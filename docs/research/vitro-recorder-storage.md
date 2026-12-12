@@ -275,7 +275,10 @@ keeps its last confirmed selection and disables edits until HA answers. The help
 writes only the affected panel's picked value or source filters. Clearing
 sources sets both to empty objects. The helper reads all four keys back, and
 Vitro checks the changed values against the request before showing them.
-A failed or missing answer invalidates the snapshot and hands control to HA.
+A handoff requested during an edit waits for its result. A failed or missing
+answer invalidates the snapshot and opens HA with the date range alone.
+Both panels prefer URL targets on mount, so including the earlier targets
+could hide a successful edit. Loading a URL does not itself save its targets.
 The operation may already have taken effect, so Vitro never resends it.
 The two writes for Clear sources are independent localStorage operations.
 If only one succeeds, HA shows the actual state. Acknowledgement says nothing

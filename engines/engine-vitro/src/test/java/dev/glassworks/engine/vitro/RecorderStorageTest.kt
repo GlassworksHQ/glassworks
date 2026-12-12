@@ -33,6 +33,14 @@ class RecorderStorageTest {
     private val first = "http://homeassistant.local"
     private val second = "$first:8123"
 
+    private val sent = mutableListOf<JSONObject>()
+
+    private fun connectedPort() = object : dev.glassworks.engine.PagePort {
+        override val url = "$first/history"
+        override val topLevel = true
+        override fun post(message: JSONObject) { sent += message }
+    }.also { storage.connect(first, it) }
+
     private fun read(origin: String): String? {
         var id: String? = null
         storage.mount(origin) { id = it?.applyTo(HistoryQuery.of("/history", 0))?.entityIds?.single() }
@@ -95,12 +103,7 @@ class RecorderStorageTest {
     }
 
     @Test fun routerChangesCannotExtendAnOpenBeyondTheDeadline() {
-        val port = object : dev.glassworks.engine.PagePort {
-            override val url = "$first/history"
-            override val topLevel = true
-            override fun post(message: JSONObject) {}
-        }
-        storage.connect(first, port)
+        connectedPort()
         var replies = 0
         storage.mount(first) { assertNull(it); replies++ }
         shadowOf(main).idleFor(java.time.Duration.ofMillis(200))
@@ -111,12 +114,7 @@ class RecorderStorageTest {
     }
 
     @Test fun disconnectSettlesThePendingLeaveAndMountOnce() {
-        val port = object : dev.glassworks.engine.PagePort {
-            override val url = "$first/history"
-            override val topLevel = true
-            override fun post(message: JSONObject) {}
-        }
-        storage.connect(first, port)
+        connectedPort()
         var restarts = 0
         var replies = 0
         storage.leave { restarts++ }
@@ -160,13 +158,7 @@ class RecorderStorageTest {
     }
 
     @Test fun aLiveEditWaitsForItsOwnReadbackWithoutStartingAnotherSession() {
-        val sent = mutableListOf<JSONObject>()
-        val port = object : dev.glassworks.engine.PagePort {
-            override val url = "$first/history"
-            override val topLevel = true
-            override fun post(message: JSONObject) { sent += message }
-        }
-        storage.connect(first, port)
+        val port = connectedPort()
         val query = HistoryQuery.of("/history", 0)
         val edit = RecorderEdit.targets(query, mapOf("entity_id" to listOf("light.porch")))
         val replies = mutableListOf<String?>()
@@ -250,13 +242,7 @@ class RecorderStorageTest {
     }
 
     @Test fun aMountDuringAnEditNeverInheritsTheWriteDeadline() {
-        val sent = mutableListOf<JSONObject>()
-        val port = object : dev.glassworks.engine.PagePort {
-            override val url = "$first/history"
-            override val topLevel = true
-            override fun post(message: JSONObject) { sent += message }
-        }
-        storage.connect(first, port)
+        connectedPort()
         storage.write(first, RecorderEdit.clear(HistoryQuery.of("/history", 0))) { error("left the panel") }
         var restarts = 0
         storage.leave { restarts++ }
@@ -272,13 +258,7 @@ class RecorderStorageTest {
     }
 
     @Test fun aFinalReadNeverReplacesAnUnconfirmedEdit() {
-        val sent = mutableListOf<JSONObject>()
-        val port = object : dev.glassworks.engine.PagePort {
-            override val url = "$first/history"
-            override val topLevel = true
-            override fun post(message: JSONObject) { sent += message }
-        }
-        storage.connect(first, port)
+        val port = connectedPort()
         val change = RecorderEdit.clear(HistoryQuery.of("/history", 0))
         var replies = 0
         var restarts = 0

@@ -44,6 +44,7 @@ internal abstract class RecorderPanelView(
 ) : LinearLayout(ctx.context) {
     internal var saveSources: (RecorderEdit, (RecorderPreferences?) -> Unit) -> Unit = { _, done -> done(null) }
     private var saving = false
+    private var deferredHandoff = false
     private var sourcesGeneration = 0
     private var selection = RecorderSources(query.entityIds, query.filters.types.size)
     protected val sourceIds get() = selection.ids
@@ -163,13 +164,10 @@ internal abstract class RecorderPanelView(
             if (gen != sourcesGeneration || handedOff) return@saveSources
             saving = false
             applyLoading()
-            if (stored == null) return@saveSources toFrontend()
+            // A lost reply can hide a successful write. URL targets would override HA's stored selection.
+            if (stored == null) return@saveSources handOff(query.copy(targets = emptyMap()))
             val next = stored.applyTo(edit.next)
-            if (reroute(next.path()) != null) {
-                handedOff = true
-                onFrontend(next.path())
-                return@saveSources
-            }
+            if (deferredHandoff || reroute(next.path()) != null) return@saveSources handOff(next)
             val replace = query.targets != next.targets
             query = next
             if (replace) onNavigate(next.path())
@@ -200,6 +198,7 @@ internal abstract class RecorderPanelView(
     fun stop() {
         sourcesGeneration++
         saving = false
+        deferredHandoff = false
         applyLoading()
         cancelLoad()
         // A picker still loading is dropped: its answer neither opens it nor hands off ([openPicker]).
@@ -273,8 +272,12 @@ internal abstract class RecorderPanelView(
 
     /** HA's frontend at the panel's URL, for a control the panel leaves to it. */
     protected fun toFrontend() {
+        if (saving) deferredHandoff = true else handOff(query)
+    }
+
+    private fun handOff(next: HistoryQuery) {
         handedOff = true
-        onFrontend(query.path())
+        onFrontend(next.path())
     }
 
     /**
@@ -416,11 +419,7 @@ internal abstract class RecorderPanelView(
         if (saving) return
         val (s, e) = HistoryQuery.shift(query.startMs, query.endMs, forward)
         val next = query.copy(startMs = s, endMs = e, back = false)
-        if (query.isLogbook && reroute(next.path()) != null) {
-            handedOff = true
-            onFrontend(next.path())
-            return
-        }
+        if (query.isLogbook && reroute(next.path()) != null) return handOff(next)
         query = next
         showRange()
         onNavigate(query.path())

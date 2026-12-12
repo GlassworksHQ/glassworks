@@ -363,7 +363,41 @@ class HistoryPanelViewTest {
         assertTrue("indicate a pending edit beside the confirmed sources", pendingIndicator())
         pending!!(null)
         assertTrue(!pendingIndicator())
-        assertEquals(listOf(original), frontend)
+        assertEquals(listOf("/history?$range"), frontend)
+        assertTrue(navigated.isEmpty())
+    }
+
+    @Test
+    fun losingTheReplyAfterHAStoredTheEditLetsTheStoredSelectionWin() {
+        putDoor()
+        val view = panel("/history?entity_id=$door%2C$temp&$range", wide = true)
+        settle()
+        lateinit var stored: RecorderPreferences
+        view.saveSources = { edit, done ->
+            stored = RecorderPreferences.parse(edit.patch)
+            done(null)
+        }
+        removeRow(view, "Front Door")
+        assertEquals("/history?$range", frontend.single())
+        val mounted = stored.applyTo(HistoryQuery.of(frontend.single(), nowMs))
+        assertEquals(listOf(temp), mounted.entityIds)
+    }
+
+    @Test
+    fun filterAndCalendarWaitForTheWriteAndHandOffTheConfirmedSelectionOnce() {
+        putDoor()
+        val view = panel("/history?entity_id=$door%2C$temp&$range", wide = true)
+        settle()
+        lateinit var acknowledge: () -> Unit
+        view.saveSources = { edit, done -> acknowledge = { done(RecorderPreferences.parse(edit.patch)) } }
+        removeRow(view, "Front Door")
+        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+        assertTrue("filter handoff while saving", frontend.isEmpty())
+        val date = all(view).filterIsInstance<TextView>().single { " – " in it.text }
+        (date.parent as View).performClick()
+        assertTrue("calendar handoff while saving", frontend.isEmpty())
+        acknowledge()
+        assertEquals(listOf("/history?entity_id=$temp&$range"), frontend)
         assertTrue(navigated.isEmpty())
     }
 
