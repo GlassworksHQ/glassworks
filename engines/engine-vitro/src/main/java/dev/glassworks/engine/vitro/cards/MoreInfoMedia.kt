@@ -48,8 +48,10 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
     private val info = LinearLayout(context).apply {
         orientation = VERTICAL
         setPadding(ctx.px(8f), ctx.px(8f), 0, ctx.px(8f))
-        addView(title, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 20f, 1.286f)).apply { bottomMargin = ctx.px(4f) })
-        addView(artist, MATCH_PARENT, lineBoxPx(ctx, 16f, 1.266f))
+        // ha-marquee-text centers an inline block on the parent's x-height. GeckoView's line
+        // boxes span 28.05 and 22.78 CSS px at the default font sizes (42 and 34 px at 1.5x).
+        addView(title, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 20f, 1.4f)).apply { bottomMargin = ctx.px(4f) })
+        addView(artist, MATCH_PARENT, lineBoxPx(ctx, 16f, 1.425f))
     }
     private val position = MediaPosition(ctx) { call("media_seek", "seek_position", it) }
     private val bottom = LinearLayout(context).apply { orientation = VERTICAL }
