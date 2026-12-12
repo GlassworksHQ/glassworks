@@ -95,6 +95,7 @@ public final class dev/glassworks/voice/VoiceAssistantController : dev/glasswork
 	public fun onTimer (ILjava/lang/String;Ljava/lang/String;IIZ)V
 	public final fun onWakeWord (Ljava/lang/String;)Z
 	public fun setActiveWakeWords (Ljava/util/List;)V
+	public final fun startListening ()Z
 	public final fun tick ()V
 }
 
