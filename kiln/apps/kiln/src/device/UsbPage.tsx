@@ -5,6 +5,8 @@
 // whose Done carries the frame card or "untested device". Off unless the address has ?apk=release (the newest release
 // of the frame's line) or ?apk=local (a file from this computer), or a demo, until its frame.json makes it installable
 // (usbOpen). The frame's words, brands and grants come from its data and its code (kiln-core UsbFrame).
+import { UsbGuide } from './UsbGuide';
+import { Outcome } from '../components/Outcome';
 import { loadOrCreateAdbKey } from '@glassworks/adb';
 import { cap, fmtSize, webUsbDevices, type SilentWords, type UsbApp, type UsbFrame, type UsbGrant, type UsbIdentified, type UsbInstalled, type UsbPhase, type UsbPlace, type UsbSilentUpdates, type UsbSim } from '@glassworks/kiln-core';
 import { KIND_TEXT, STAGE_TEXT, type FrameDesign } from '@glassworks/frame-card';
@@ -175,20 +177,21 @@ function Find({ s, session, base }: { s: UsbState; session: UsbSession; base?: s
       <h2 id="h">{s.flow === 'undo' ? `Plug in ${dev.the} to undo` : `Plug in ${dev.the}`}</h2>
       <p className="lede">{s.flow === 'undo'
         ? `Kiln removes Glassworks over USB: turn on USB debugging, then tap Allow. Kiln checks ${dev.the} first, so nothing changes until then.`
-        : `Plug it in with its USB cable (USB debugging can stay off for now). Kiln only identifies ${dev.the} here — nothing on it changes.`}</p>
+        : `Use a USB data cable to connect ${dev.the} to this computer. Kiln only checks the device here. USB debugging can stay off for now.`}</p>
+      <UsbGuide />
       <ApkField s={s} session={session} />
       {s.flow === 'install' && <p className="small">Needs {s.release ? dev.needs.release : dev.needs.local} or newer. {WHAT_KILN_DOES}</p>}
-      {s.flow === 'install' && apk && <p className="small">No USB cable? <Link className="link" href={apk}>Download the APK instead</Link>, from the tablet&apos;s own browser.</p>}
+      <div className="usb-options">
+        {s.flow === 'install' && apk && <Link className="link" href={apk}>Download the APK instead</Link>}
+        <button type="button" className="link" onClick={() => { session.brands(); }}>Not in the list? Pick your brand</button>
+        {s.flow === 'install'
+          ? <button type="button" className="link" onClick={() => { session.setFlow('undo'); }}>Undo an install</button>
+          : <button type="button" className="link" onClick={() => { session.setFlow('install'); }}>Install instead</button>}
+      </div>
       {s.changed && <p className="small">{`An earlier attempt already changed ${dev.the}.`}</p>}
       {s.finding && <p className="status work" role="status">{`Pick ${dev.the} in the browser list…`}</p>}
       {s.findError && <p className="status err" role="alert">{s.findError}</p>}
       <Foot back={{ href: '/' }} busy={s.finding}>
-        <span className="links">
-          <button type="button" className="btn ghost" onClick={() => session.brands()}>Not in the list? Pick your brand</button>
-          {s.flow === 'install'
-            ? <button type="button" className="btn ghost" onClick={() => session.setFlow('undo')}>Undo an install</button>
-            : <button type="button" className="btn ghost" onClick={() => session.setFlow('install')}>Install instead</button>}
-        </span>
         <button type="button" className="btn ember" disabled={s.finding} onClick={() => void session.find()}>Find device</button>
       </Foot>
     </section>
@@ -219,7 +222,7 @@ function Named({ s, session }: { s: UsbState; session: UsbSession }) {
       <ApkField s={s} session={session} />
       {blocked && s.apk && <p className="status err" role="alert">{blocked}</p>}
       <Foot back={{ run: () => session.restart() }}>
-        <button type="button" className="btn ghost" onClick={() => session.brands()}>Not right? Pick your brand</button>
+        <button type="button" className="btn ghost" onClick={() => { session.brands(); }}>Not right? Pick your brand</button>
         <button type="button" className="btn ember" disabled={!!blocked} onClick={() => session.toSteps()}>Continue</button>
       </Foot>
     </section>
@@ -288,7 +291,7 @@ function Debug({ s, session }: { s: UsbState; session: UsbSession }) {
         Steps from {st.sources.map((src, i) => <span key={src.href}>{i > 0 && ' and '}<a className="link" href={src.href} target="_blank" rel="noreferrer">{src.title.split(':')[0]}</a></span>)}
       </p>
       <Foot back={{ run: () => session.backFromSteps() }}>
-        <button type="button" className="btn ghost" onClick={() => session.brands()}>Different on yours?</button>
+        <button type="button" className="btn ghost" onClick={() => { session.brands(); }}>Different on yours?</button>
         <button type="button" className="btn ember" onClick={() => void session.connect()}>USB debugging is on</button>
       </Foot>
     </section>
@@ -436,8 +439,7 @@ function Done({ s, session }: { s: UsbState; session: UsbSession }) {
   if (r.flow === 'undo') {
     return (
       <section className="card" aria-labelledby="h">
-        <span className="okmark" aria-hidden="true">✓</span>
-        <h2 id="h">{r.removed.length ? `Glassworks is off ${dev.the}` : `Glassworks wasn't on ${dev.the}`}</h2>
+        <Outcome>{r.removed.length ? `Glassworks is off ${dev.the}` : `Glassworks wasn't on ${dev.the}`}</Outcome>
         <p className="lede">{r.removed.length ? 'Android opens the home screen it had, or asks which one to use.' : 'Nothing was changed.'} Unplug it when you like.</p>
         <Foot back={null}><Link className="btn ghost" href="/">Back to Kiln</Link></Foot>
         <Log s={s} />
@@ -451,8 +453,7 @@ function Done({ s, session }: { s: UsbState; session: UsbSession }) {
   const page = installed.handoff.setupPage;
   return (
     <section className="card" aria-labelledby="h">
-      <span className="okmark" aria-hidden="true">✓</span>
-      <h2 id="h">You're all set</h2>
+      <Outcome>You're all set</Outcome>
       <p className="lede">
         {home && f ? `Glassworks is now the home screen on your ${name}.` : `Glassworks is installed on your ${name}.`}
         {!home && ` Kiln couldn't confirm the home screen automatically. In Settings on ${dev.the}, open Default apps → Home app, and choose Glassworks.`}

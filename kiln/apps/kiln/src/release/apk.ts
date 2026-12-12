@@ -5,7 +5,7 @@
 // before its SHA-256 matches the .sha256 the release publishes. Never releases/latest: that is another line's.
 import { ProxyError, downloadWhole } from '@glassworks/kiln-core';
 import { ships, type Support } from '@glassworks/frame-card';
-import { download, loadRelease, type Abi, type Line, type Release } from '../device/onDevice/model';
+import { download, loadRelease, RELEASE_STALL_MS, type Abi, type Line, type Release } from '../device/onDevice/model';
 
 /** Where a page's APK comes from: the newest release, or a file the tester picks. */
 export type ApkFrom = 'release' | 'local';
@@ -56,14 +56,9 @@ export type ReleaseApk =
 /** No published release of the line has an APK for the ABI. */
 export class NoRelease extends Error {}
 
-/**
- * How long Refract may stay silent, waiting for an answer or for the APK's next bytes, before Kiln counts the connection
- * as dropped and resumes it. Without it a request that never answers left the row on "Looking…" (first real run,
- * 2026-11-19, PR 607).
- */
-export const RELEASE_STALL_MS = 30_000;
+export { RELEASE_STALL_MS };
 
-/** How a release download waits: the stall time above, and how often a dropped connection resumes before Try again. */
+/** How long to wait and how often to resume a dropped connection before offering Try again. */
 export interface ReleaseFetch {
   stallMs?: number;
   /** Resumes after a dropped or silent connection; default kiln-core's (5). */
@@ -85,21 +80,6 @@ const step = (got: number, before: number, size?: number) =>
   size ? Math.floor((got * 100) / size) !== Math.floor((before * 100) / size) : got >> 20 !== before >> 20;
 
 /**
- * The line's newest release from Kiln's list, or an error once it has been silent for `stallMs` (no answer, or no
- * body): without that deadline a list that never answers left the row on "Looking…" (first real run, 2026-11-19).
- */
-async function listed(line: Line, get: typeof fetch, stallMs: number): Promise<Release> {
-  const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), stallMs);
-  try {
-    const r = await loadRelease(line, ((u: RequestInfo | URL, init?: RequestInit) => get(u, { ...init, signal: abort.signal })) as typeof fetch);
-    return abort.signal.aborted ? { state: 'error', why: `the release server stopped responding after ${stallMs / 1000} seconds` } : r;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/**
  * The newest release's APK for `of`, its bytes checked against the release's .sha256. Throws NoRelease before the
  * first release (or when the release has no APK for the ABI), and an Error that says what went wrong otherwise,
  * including when Refract stays silent through every resume. `of.from`: that release, as an earlier call listed it, not
@@ -108,7 +88,7 @@ async function listed(line: Line, get: typeof fetch, stallMs: number): Promise<R
 export async function releaseApk(of: ReleaseLine & { from?: ListedRelease }, get: typeof fetch, onState: (s: ReleaseApk) => void, o: ReleaseFetch = {}): Promise<{ bytes: Uint8Array; ready: Extract<ReleaseApk, { state: 'ready' }>; release: ListedRelease }> {
   const dl = { fetch: get, stallMs: o.stallMs ?? RELEASE_STALL_MS, ...(o.retries !== undefined ? { retries: o.retries } : {}), ...(o.sleep ? { sleep: o.sleep } : {}) };
   onState({ state: 'looking' });
-  const r: Release = of.from ?? await listed(of.line, get, dl.stallMs);
+  const r: Release = of.from ?? await loadRelease(of.line, get, dl.stallMs);
   if (r.state === 'error') throw new Error(`Couldn't check for releases: ${r.why}`);
   const apk = download(r, of.abi);
   if (r.state !== 'out' || !apk) throw new NoRelease();

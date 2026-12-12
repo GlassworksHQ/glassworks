@@ -1,0 +1,68 @@
+.finish { overflow: visible; pointer-events: none; }
+.celebration, .trail { display: none; }
+.glint { opacity: .09; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .finish .layer {
+    transform-origin: 48px 31px;
+    animation: land 610ms cubic-bezier(.22,.7,.28,1) calc(60ms + var(--index) * 155ms) both;
+  }
+  .glint { animation: light 650ms ease-out calc(360ms + var(--index) * 155ms) both; }
+  .finish .symbol {
+    stroke-dasharray: 1;
+    animation: draw 390ms cubic-bezier(.4,0,.22,1) 720ms both;
+  }
+  .celebration { display: block; }
+  .echo, .spark { transform-origin: 48px 31px; opacity: 0; }
+  .echo { animation: ripple 780ms cubic-bezier(.16,.75,.32,1) 970ms; }
+  .echo + .echo { animation-delay: 1080ms; }
+  .spark { animation: burst 680ms ease-out; }
+  .spark:nth-child(even) { animation-duration: 880ms; }
+  .trail {
+    display: block;
+    position: absolute;
+    inset: auto 0 -1px;
+    height: 2px;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .trail::after {
+    content: "";
+    display: block;
+    width: 60%;
+    height: 100%;
+    background: linear-gradient(90deg,transparent,var(--violet),var(--sky),var(--signal),transparent);
+    animation: sweep 1s cubic-bezier(.32,.12,.24,1) 970ms both;
+  }
+}
+
+@keyframes land {
+  0% { opacity: 0; transform: translateY(-29px) scale(.76) rotate(-12deg); }
+  55% { opacity: 1; transform: translateY(3px) scale(1.04,.92); }
+  78% { transform: translateY(-1px) scale(.99,1.03); }
+  100% { transform: none; }
+}
+@keyframes light {
+  0% { opacity: 0; }
+  25% { opacity: .75; }
+  100% { opacity: .09; }
+}
+@keyframes draw {
+  0% { stroke-dashoffset: 1; opacity: 0; }
+  8% { opacity: 1; }
+  100% { stroke-dashoffset: 0; }
+}
+@keyframes ripple {
+  from { transform: scale(.94); opacity: .85; }
+  to { transform: scale(1.55); opacity: 0; }
+}
+@keyframes burst {
+  0% { opacity: 0; transform: translate(calc(var(--x) * .42),calc(var(--y) * .42)) scale(.1); }
+  28% { opacity: 1; }
+  45% { transform: translate(calc(var(--x) * .84),calc(var(--y) * .84)) rotate(45deg) scale(.85); }
+  100% { opacity: 0; transform: translate(var(--x),var(--y)) rotate(90deg) scale(.1); }
+}
+@keyframes sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(170%); }
+}
