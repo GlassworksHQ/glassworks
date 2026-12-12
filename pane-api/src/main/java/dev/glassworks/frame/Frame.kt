@@ -14,6 +14,7 @@ import dev.glassworks.pane.SettingsSection
 import dev.glassworks.platform.Platform
 import dev.glassworks.screen.LightSource
 import dev.glassworks.screen.PresenceSource
+import dev.glassworks.screen.ScreenButtonSource
 import java.util.concurrent.ScheduledExecutorService
 
 /**
@@ -42,6 +43,9 @@ interface Frame {
 
     /** Whether someone is near, for the screen policy. Null when the device has no sensor for it. */
     val presence: PresenceSource?
+
+    /** A dedicated screen key that Android does not already handle. */
+    val screenButton: ScreenButtonSource? get() = null
 
     /** Ambient light, for the screen policy's brightness curve. Null when the device has no light sensor. */
     val light: LightSource?
