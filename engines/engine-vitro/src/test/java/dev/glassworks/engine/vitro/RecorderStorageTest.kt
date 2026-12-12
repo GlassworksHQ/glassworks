@@ -39,8 +39,9 @@ class RecorderStorageTest {
     @Test fun alternatingPortsStaySeparateAndOnlyHaEditingOneInvalidatesThatSnapshot() {
         val ids = listOf("light.one", "light.two", "light.changed").iterator()
         engine.recorderResponse = { it(JSONObject().put("historyPickedValue", """{"entity_id":"${ids.next()}"}""")) }
-        storage.warm(first)
-        storage.warm(second)
+        read(first)
+        shadowOf(main).idle()
+        read(second)
         shadowOf(main).idle()
         repeat(5) {
             assertEquals("light.one", read(first))
@@ -49,7 +50,7 @@ class RecorderStorageTest {
         storage.frontend("$first/todo")
         assertEquals("light.one", read(first))
         storage.frontend("$first/history")
-        storage.warm(first)
+        read(first)
         shadowOf(main).idle()
         assertEquals("light.changed", read(first))
         assertEquals("light.two", read(second))
@@ -57,9 +58,9 @@ class RecorderStorageTest {
         storage.close()
     }
 
-    @Test fun aFailedPrewarmDoesNotPreventTheNextMountFromReadingSuccessfully() {
+    @Test fun aFailedReadDoesNotPreventTheNextMountFromReadingSuccessfully() {
         engine.recorderResponse = { it(null) }
-        storage.warm(first)
+        read(first)
         shadowOf(main).idle()
         engine.recorderResponse = { it(JSONObject().put("historyPickedValue", """{"entity_id":"light.recovered"}""")) }
         val results = mutableListOf<String?>()
@@ -71,13 +72,75 @@ class RecorderStorageTest {
         storage.close()
     }
 
-    @Test fun signOutDiscardsBothPrewarmAndPendingMount() {
+    @Test fun switchingOriginsClosesTheOldSessionBeforeOpeningAnotherAndTimeoutReleasesIt() {
+        val calls = mutableListOf<String>()
+        val reader = RecorderStorage(Handler(main), { false }) {
+            calls += "open"
+            object : dev.glassworks.engine.Page by RecordingPage(activity) {
+                override fun close() { calls += "close" }
+            }
+        }
+        reader.mount(first) { error("cancelled mount answered") }
+        shadowOf(main).idle()
+        reader.mount(second) { assertNull(it); calls += "timeout" }
+        shadowOf(main).idle()
+        assertEquals(listOf("open", "close", "open"), calls)
+        shadowOf(main).idleFor(java.time.Duration.ofMillis(250))
+        assertEquals(2, calls.count { it == "close" })
+        assertEquals(1, calls.count { it == "timeout" })
+        reader.close()
+    }
+
+    @Test fun routerChangesCannotExtendAnOpenBeyondTheDeadline() {
+        val port = object : dev.glassworks.engine.PagePort {
+            override val url = "$first/history"
+            override val topLevel = true
+            override fun post(message: JSONObject) {}
+        }
+        storage.connect(first, port)
+        var replies = 0
+        storage.mount(first) { assertNull(it); replies++ }
+        shadowOf(main).idleFor(java.time.Duration.ofMillis(200))
+        storage.frontend("$first/logbook")
+        shadowOf(main).idleFor(java.time.Duration.ofMillis(50))
+        assertEquals(1, replies)
+        storage.close()
+    }
+
+    @Test fun aNewMountJoinsTheLastReadButIgnoresAnEarlierAnswerAndAnUnrelatedPort() {
+        val requests = mutableListOf<Int>()
+        fun port() = object : dev.glassworks.engine.PagePort {
+            override val url = "$first/history"
+            override val topLevel = true
+            override fun post(message: JSONObject) { requests += message.getInt("seq") }
+        }
+        val actual = port()
+        storage.connect(first, actual)
+        var restarts = 0
+        storage.leave { restarts++ }
+        var replies = 0
+        storage.mount(first) { org.junit.Assert.assertNotNull(it); replies++ }
+        assertEquals(2, requests.size)
+        fun reply(seq: Int) = JSONObject().put("type", "recorder").put("seq", seq).put("json", "{}")
+        storage.message(actual, reply(requests.first()))
+        storage.message(port(), reply(requests.last()))
+        shadowOf(main).idle()
+        assertEquals(0, replies)
+        assertEquals(0, restarts)
+        storage.message(actual, reply(requests.last()))
+        shadowOf(main).idle()
+        assertEquals(1, replies)
+        assertEquals(1, restarts)
+        assertEquals(0, engine.recorderReads.size)
+        storage.close()
+    }
+
+    @Test fun signOutDiscardsPendingMount() {
         var reply: ((JSONObject?) -> Unit)? = null
         engine.recorderResponse = { reply = it }
-        storage.warm(first)
-        shadowOf(main).idle()
         var delivered: Boolean? = null
         storage.mount(first) { delivered = true }
+        shadowOf(main).idle()
         storage.close()
         reply!!(JSONObject())
         shadowOf(main).idleFor(java.time.Duration.ofSeconds(6))

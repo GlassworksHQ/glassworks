@@ -21,7 +21,8 @@ import java.util.concurrent.TimeUnit
 /**
  * Time the production helper's first and subsequent reads in fresh hidden sessions (#1736).
  * Pass two forwarded fake HA ports with `-e recorder_probe portA,portB` on a disposable emulator.
- * Only elapsed times leave the test. See docs/research/vitro-recorder-storage.md.
+ * With `-e recorder_pss true` pause at each phase so the host can sample process memory.
+ * Only timings and phase names leave the test. See docs/research/vitro-recorder-storage.md.
  */
 class RecorderStorageProbe {
     @Test fun readAlternatingOrigins() {
@@ -34,6 +35,12 @@ class RecorderStorageProbe {
         }
         require(origins.size == 2 && origins.distinct().size == 2)
         val ins = InstrumentationRegistry.getInstrumentation()
+        val sampleMemory = args.getString("recorder_pss") == "true"
+        fun sample(phase: String) {
+            if (!sampleMemory) return
+            ins.sendStatus(0, Bundle().apply { putString("recorder_phase", phase) })
+            SystemClock.sleep(2_000)
+        }
         val settings = EngineSettings(secureHosts = listOf("localhost"), zoom = 0f, remoteDebugging = false, dashboard = origins.first() + "/history")
         val engine = GeckoEngine(
             { settings }, GeckoEngine.Extension("resource://android/assets/extension/", "helper@s1kiosk.edm.sh", "glassworks"),
@@ -51,6 +58,7 @@ class RecorderStorageProbe {
                     ready.countDown()
                 }
                 var page: Page? = null
+                sample("before")
                 val start = SystemClock.elapsedRealtimeNanos()
                 try {
                     ins.runOnMainSync {
@@ -63,9 +71,11 @@ class RecorderStorageProbe {
                         putInt("session", index)
                         putDouble("read_ms", elapsed / 1_000_000.0)
                     })
+                    sample("open")
                 } finally {
                     ins.runOnMainSync { page?.close() }
                 }
+                sample("closed")
             }
         } finally {
             ins.runOnMainSync { activity.finish() }

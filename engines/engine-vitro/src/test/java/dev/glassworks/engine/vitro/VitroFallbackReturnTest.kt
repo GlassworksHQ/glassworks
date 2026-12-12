@@ -334,7 +334,7 @@ class VitroFallbackReturnTest {
      */
     @Test fun theHistoryPanelIsNativeWhereVitroDrawsItAndBackReturns() {
         val fb = RecordingEngine()
-        val page = readyPage(fb)
+        val page = warmPage(fb)
         val history = "$base/history?entity_id=sensor.living_room_temperature&start_date=2026-11-11T16%3A00%3A00.000Z&end_date=2026-11-12T16%3A00%3A00.000Z"
         page.load(history)
         idle()
@@ -391,13 +391,124 @@ class VitroFallbackReturnTest {
         assertEquals("$base/history?device_id=d1", fb.fallbackPage().loads.last())
     }
 
-    @Test fun recorderPrefetchWaitsForOneFilteredQueryAndReusesTheSameOrigin() {
-        var answer: ((JSONObject?) -> Unit)? = null
-        val fb = RecordingEngine().apply { recorderResponse = { answer = it } }
+    private fun settleDashboard() = shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
+
+    @Test fun dashboardLoadsNeverStartGeckoOrRetryFailedReads() {
+        val fb = RecordingEngine().apply { recorderResponse = { it(null) } }
         val page = readyPage(fb)
-        assertEquals(1, fb.recorderReads.size)
+        repeat(3) { page.load(living); settleDashboard() }
+        assertTrue(fb.recorderReads.isEmpty())
+        assertNull(fb.started)
+        page.load("$base/history")
+        idle()
+        assertTrue("a cold visit goes directly to HA", fb.recorderReads.isEmpty())
+        assertEquals("$base/history", fb.fallbackPage().loads.single())
+        page.load(living)
+        settleDashboard()
         page.load("$base/logbook")
         idle()
+        assertEquals("HA started Gecko, so try one read", 1, fb.recorderReads.size)
+        repeat(3) { page.load(living); settleDashboard() }
+        assertEquals("dashboard loads do not retry", 1, fb.recorderReads.size)
+        fb.recorderResponse = { it(JSONObject()) }
+        page.load("$base/logbook")
+        idle()
+        assertEquals(2, fb.recorderReads.size)
+        assertNotNull(vitroView(page).nativePanel)
+    }
+
+    @Test fun anIslandDashboardNeverCompetesWithRecorderReads() {
+        val fb = RecordingEngine(surfaces = true)
+        readyPage(fb, wall)
+        awaitMain("an island") { fb.islandPages().isNotEmpty() }
+        settleDashboard()
+        assertTrue(fb.recorderReads.isEmpty())
+    }
+
+    @Test fun theLastReadFromHaSeedsTheNextVisitWithoutAnotherSession() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        page.load("$base/history")
+        idle()
+        val ha = fb.fallbackOpen().host
+        var picked = "light.before"
+        val reads = mutableListOf<String>()
+        var connected: PagePort? = null
+        fun connect(address: String, top: Boolean) {
+            val port = object : PagePort {
+                override val url = address
+                override val topLevel = top
+                override fun post(message: JSONObject) {
+                    if (message.optString("type") != "readRecorder") return
+                    assertEquals("read before Gecko loses its surface", View.VISIBLE, fb.fallbackPage().view.visibility)
+                    reads += address
+                    val data = JSONObject().put("historyPickedValue", """{"entity_id":"$picked"}""").put("other", "ignored")
+                    ha.onPortMessage(this, JSONObject().put("type", "recorder").put("seq", message.getInt("seq")).put("json", data.toString()))
+                }
+            }
+            connected = port
+            ha.onConnect(port)
+        }
+        connect("$base/history", false)
+        connect("http://192.0.2.20/history", true)
+        assertTrue(reads.isEmpty())
+        connect("$base/history", true)
+        assertEquals(listOf("$base/history"), reads)
+        // The existing helper reports storage changes. Use only the signal and ask for the four keys.
+        val signal = JSONObject().put("type", "pageStorage")
+        ha.onPortMessage(connected!!, signal)
+        assertEquals("refresh from the connected document", 2, reads.size)
+        picked = "light.after"
+        page.load(living)
+        settleHandoff()
+        assertEquals("a final read before closing", 3, reads.size)
+        page.load("$base/history")
+        idle()
+        assertEquals(listOf("light.after"), vitroView(page).nativePanel!!.shown.entityIds)
+        assertTrue(fb.recorderReads.isEmpty())
+    }
+
+    @Test fun missingFinalReplyInvalidatesTheLiveSnapshotAndLateDataCannotWin() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        page.load("$base/history")
+        idle()
+        val ha = fb.fallbackOpen().host
+        var seq = 0
+        fun answer(port: PagePort) {
+            val stale = JSONObject().put("historyPickedValue", """{"entity_id":"light.stale"}""")
+            ha.onPortMessage(port, JSONObject().put("type", "recorder").put("seq", seq).put("json", stale.toString()))
+        }
+        val port = object : PagePort {
+            override val url = "$base/history"
+            override val topLevel = true
+            override fun post(message: JSONObject) {
+                val first = seq == 0
+                seq = message.getInt("seq")
+                if (first) answer(this)
+            }
+        }
+        ha.onConnect(port)
+        assertTrue(seq > 0)
+        page.load(living)
+        settleDashboard()
+        answer(port)
+        page.load("$base/history")
+        idle()
+        assertTrue(vitroView(page).nativePanel!!.shown.entityIds.isEmpty())
+        assertEquals(1, fb.recorderReads.size)
+    }
+
+    private fun warmPage(fb: RecordingEngine, testDashboard: String? = null) =
+        readyPage(fb.apply { started = settings }, testDashboard = testDashboard)
+
+    @Test fun recorderWaitsForOneFilteredQueryAndReusesTheSameOrigin() {
+        var answer: ((JSONObject?) -> Unit)? = null
+        val fb = RecordingEngine().apply { recorderResponse = { answer = it } }
+        val page = warmPage(fb)
+        page.load("$base/logbook")
+        idle()
+        assertEquals(1, fb.recorderReads.size)
         assertNull(vitroView(page).nativePanel)
         assertTrue(server.commands("logbook/event_stream").isEmpty())
         answer!!(JSONObject()
@@ -419,7 +530,7 @@ class VitroFallbackReturnTest {
                 .put("logbookPickedValue", """{"entity_id":["light.kitchen"]}""")
                 .put("logbookSourceFilters", """{"types":["sensor"]}""")) }
         }
-        val page = readyPage(fb)
+        val page = warmPage(fb)
         page.load("$base/logbook")
         idle()
         assertEquals(listOf("light.kitchen"), vitroView(page).nativePanel!!.shown.entityIds)
@@ -429,7 +540,7 @@ class VitroFallbackReturnTest {
 
     @Test fun recorderRejectsAChildFrameAtTheExactUrl() {
         val fb = RecordingEngine().apply { recorderTopLevel = false }
-        val page = readyPage(fb)
+        val page = warmPage(fb)
         page.load("$base/history")
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300))
         assertTrue(fb.recorderReads.isEmpty())
@@ -440,7 +551,7 @@ class VitroFallbackReturnTest {
         val fb = RecordingEngine().apply {
             recorderResponse = { it(JSONObject().put("historyPickedValue", """{"area_id":"kitchen"}""")) }
         }
-        val page = readyPage(fb)
+        val page = warmPage(fb)
         page.load("$base/history?back=1")
         idle()
         assertEquals("$base/history?back=1", fb.fallbackPage().loads.single())
@@ -450,8 +561,9 @@ class VitroFallbackReturnTest {
     @Test fun recorderReadAfterBackCannotMountOverAnotherView() {
         var answer: ((JSONObject?) -> Unit)? = null
         val fb = RecordingEngine().apply { recorderResponse = { answer = it } }
-        val page = readyPage(fb)
+        val page = warmPage(fb)
         page.load("$base/logbook")
+        idle()
         page.goBack()
         answer!!(JSONObject())
         idle()
@@ -462,7 +574,7 @@ class VitroFallbackReturnTest {
 
     @Test fun recorderRejectsAnotherOriginBeforeReadingAndLetsHaLoadItsDefaults() {
         val fb = RecordingEngine().apply { recorderSender = { it.replace("192.0.2.10", "192.0.2.20") } }
-        val page = readyPage(fb)
+        val page = warmPage(fb)
         page.load("$base/logbook")
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
         assertTrue(fb.recorderReads.isEmpty())
@@ -472,7 +584,7 @@ class VitroFallbackReturnTest {
 
     @Test fun aStorageFailureHandsOffTheOriginalUrlWithoutAQuery() {
         val fb = RecordingEngine().apply { recorderResponse = { it(null) } }
-        val page = readyPage(fb)
+        val page = warmPage(fb)
         val url = "$base/history?entity_id=light.kitchen&back=1"
         page.load(url)
         idle()
@@ -484,7 +596,7 @@ class VitroFallbackReturnTest {
     @Test fun recorderTimeoutNeverStartsAnUnfilteredQueryOrReplacesHaLater() {
         var answer: ((JSONObject?) -> Unit)? = null
         val fb = RecordingEngine().apply { recorderResponse = { answer = it } }
-        val page = readyPage(fb)
+        val page = warmPage(fb)
         val url = "$base/logbook"
         page.load(url)
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
@@ -501,7 +613,7 @@ class VitroFallbackReturnTest {
             recorderResponse = { it(JSONObject().put("historyPickedValue", "[").put("historySourceFilters", "}")
                 .put("unrelated", """{"entity_id":"light.kitchen"}""")) }
         }
-        val page = readyPage(fb)
+        val page = warmPage(fb)
         page.load("$base/history")
         idle()
         assertTrue(vitroView(page).nativePanel!!.shown.targets.isEmpty())
@@ -511,7 +623,7 @@ class VitroFallbackReturnTest {
 
     @Test fun backFromAllActivityReturnsToTheDashboardThatOpenedIt() {
         val fb = RecordingEngine()
-        val page = readyPage(fb)
+        val page = warmPage(fb)
         val activity = "$base/logbook?back=1"
         page.load(activity)
         idle()
@@ -529,7 +641,7 @@ class VitroFallbackReturnTest {
     @Test fun aDashboardRefreshCannotReclaimTheRouteWhileRecorderStorageIsPending() {
         var answer: ((JSONObject?) -> Unit)? = null
         val fb = RecordingEngine().apply { recorderResponse = { answer = it } }
-        val page = readyPage(fb)
+        val page = warmPage(fb)
         val view = vitroView(page)
         val history = "$base/history?back=1"
         page.load(history)
@@ -549,7 +661,7 @@ class VitroFallbackReturnTest {
 
     @Test fun theDashboardUnderTheHistoryPanelReportsNoLocationWhenItsConfigChanges() {
         val fb = RecordingEngine()
-        val page = readyPage(fb)
+        val page = warmPage(fb)
         val history = "$base/history?entity_id=sensor.living_room_temperature"
         page.load(history)
         idle()
@@ -573,7 +685,7 @@ class VitroFallbackReturnTest {
         // Two Home Assistants are the panel's (its own, and a test hold's): the page's client is on the first.
         val other = "http://192.0.2.20:8123"
         val fb = RecordingEngine()
-        val page = readyPage(fb, testDashboard = "$other/lovelace/0")
+        val page = warmPage(fb, testDashboard = "$other/lovelace/0")
         val url = "$other/history?entity_id=sensor.living_room_temperature"
         page.load(url)
         idle()
@@ -583,9 +695,13 @@ class VitroFallbackReturnTest {
 
     @Test fun returningFromTheFrontendReadsAnyChangedFiltersBeforeReopening() {
         val fb = RecordingEngine()
-        val page = readyPage(fb)
+        val page = warmPage(fb)
         val picked = "$base/history?entity_id=sensor.living_room_temperature"
         val other = "$base/history?entity_id=sensor.outside_temperature"
+        page.load("$base/history")
+        idle()
+        page.load(living)
+        idle()
         fb.recorderResponse = { it(JSONObject().put("historyPickedValue", """{"entity_id":"sensor.living_room_temperature"}""")) }
         page.load("$base/todo")
         awaitMain("fallback") { fb.opens.isNotEmpty() }
@@ -606,7 +722,7 @@ class VitroFallbackReturnTest {
     @Config(qualifiers = "w1280dp-h800dp")
     @Test fun theHistoryPanelIsNativeBesideItsSourcesPaneWhereWide() {
         val fb = RecordingEngine()
-        val page = readyPage(fb)
+        val page = warmPage(fb)
         page.load("$base/history?entity_id=sensor.living_room_temperature")
         idle()
         val panel = vitroView(page).nativePanel
@@ -617,7 +733,7 @@ class VitroFallbackReturnTest {
 
     @Config(qualifiers = "w870dp-h800dp")
     @Test fun atHasBreakpointThePanelIsNarrow() {
-        val page = readyPage(RecordingEngine())
+        val page = warmPage(RecordingEngine())
         page.load("$base/history?entity_id=sensor.living_room_temperature")
         idle()
         val panel = vitroView(page).nativePanel ?: throw AssertionError("drawn natively")
@@ -626,7 +742,7 @@ class VitroFallbackReturnTest {
 
     @Config(qualifiers = "w871dp-h800dp")
     @Test fun aPixelPastHasBreakpointThePanelIsWide() {
-        val page = readyPage(RecordingEngine())
+        val page = warmPage(RecordingEngine())
         page.load("$base/history?entity_id=sensor.living_room_temperature")
         idle()
         val panel = vitroView(page).nativePanel ?: throw AssertionError("drawn natively")
@@ -636,7 +752,11 @@ class VitroFallbackReturnTest {
     @Config(qualifiers = "w1280dp-h800dp")
     @Test fun removingATargetStaysNativeOnceTheStoredFiltersAreKnown() {
         val fb = RecordingEngine()
-        val page = readyPage(fb)
+        val page = warmPage(fb)
+        page.load("$base/history")
+        idle()
+        page.load(living)
+        idle()
         // Visiting this selection in HA used to force the rest of the flow to its frontend.
         page.load("$base/todo")
         awaitMain("fallback") { fb.opens.isNotEmpty() }

@@ -472,3 +472,26 @@ test("recorder preferences are read only for the exact top-level HA origin and o
   assert.deepEqual(JSON.parse(reply.json), prefs);
   assert.deepEqual(storage, { ...prefs, unrelated: "leave alone", dockedSidebar: '"always_hidden"' });
 });
+
+test("HA's live recorder read requires a top-level matching origin and returns fresh values for just the four keys", () => {
+  const origin = "https://homeassistant.local";
+  const request = { type: "readRecorder", seq: 1, origin };
+  for (const opts of [{ frame: true }, { origin: origin + ":8123" }]) {
+    const p = page({ origin, pathname: "/history", ...opts });
+    const n = p.gets.length;
+    p.send(request);
+    assert.equal(p.gets.length, n);
+    assert.ok(!p.posted.some(m => m.type === "recorder"));
+  }
+  const storage = { historyPickedValue: "before", unrelated: "ignored" };
+  const p = page({ origin, pathname: "/history", storage });
+  const n = p.gets.length;
+  p.send(request);
+  assert.deepEqual(p.gets.slice(n).sort(), ["historyPickedValue", "historySourceFilters", "logbookPickedValue", "logbookSourceFilters"]);
+  storage.historyPickedValue = "after";
+  p.send({ ...request, seq: 2 });
+  const replies = p.posted.filter(m => m.type === "recorder");
+  assert.deepEqual(replies.map(m => [m.seq, JSON.parse(m.json)]), [
+    [1, { historyPickedValue: "before" }], [2, { historyPickedValue: "after" }],
+  ]);
+});

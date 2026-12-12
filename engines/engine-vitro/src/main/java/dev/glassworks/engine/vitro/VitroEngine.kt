@@ -228,7 +228,9 @@ class VitroEngine(
         private val backgroundColor: Int,
     ) : Page {
         private val main = Handler(Looper.getMainLooper())
-        private val recorder = RecorderStorage(main, host::trusts) { fallback.open(activity, it, android.graphics.Color.TRANSPARENT) }
+        private val recorder = RecorderStorage(main, host::trusts, { fallback.started != null }) {
+            fallback.open(activity, it, android.graphics.Color.TRANSPARENT)
+        }
         private val container = FrameLayout(activity).apply { setBackgroundColor(backgroundColor) }
         private val touchScreen = activity.touchScreen()
         private val store = EntityStore()
@@ -361,7 +363,12 @@ class VitroEngine(
          * permissions and ports always go through; a crashed content process only while the page is in front.
          */
         private val fallbackHost = object : PageHost {
-            override fun onPageStart(url: String) { if (fallbackInFront()) host.onPageStart(url) }
+            override fun onPageStart(url: String) {
+                if (fallbackInFront()) {
+                    recorder.frontend(url, newDocument = true)
+                    host.onPageStart(url)
+                }
+            }
             // A load that stopped isn't a page painted: only a failed one uncovers HA's page (its error).
             override fun onPageStop(success: Boolean) { if (!success) curtain.painted(); if (fallbackInFront()) host.onPageStop(success) }
             override fun onFirstPaint() {
@@ -372,7 +379,10 @@ class VitroEngine(
             override fun onLocationChange(url: String?) {
                 if (!fallbackInFront()) return
                 val from = fallbackLocation
-                if (url != null) fallbackLocation = url
+                if (url != null) {
+                    fallbackLocation = url
+                    recorder.frontend(url)
+                }
                 // HA's router finishing the arrow's move (`/`, then the default panel) keeps it; any other location drops it.
                 if (pendingBack && url != null && FallbackReturn.isRoot(url, proxyOrigin)) return
                 pendingBack = false
@@ -406,11 +416,12 @@ class VitroEngine(
                 // HA's page moved on from the view the dialog opened over: closing the dialog is no way back now.
                 if (url != null && moreInfoReturn?.let { samePage(it, url) } != true) moreInfoReturn = null
                 pendingHandBack = null
-                url?.let { recorder.frontend(it); followFrontend(it) }
+                url?.let { followFrontend(it) }
                 host.onLocationChange(url)
             }
             override fun redirect(url: String): String? = host.redirect(url)
             override fun onContentGone(killed: Boolean) {
+                recorder.disconnect()
                 // In front, it's the page the user sees: the activity starts it over, as for any engine's page.
                 if (fallbackInFront()) {
                     curtain.finish()
@@ -435,9 +446,20 @@ class VitroEngine(
             override fun trusts(url: String): Boolean = host.trusts(url)
             override fun onAndroidPermissions(permissions: List<String>, answer: (Boolean) -> Unit) =
                 host.onAndroidPermissions(permissions, answer)
-            override fun onConnect(port: PagePort) = host.onConnect(port)
+            override fun onConnect(port: PagePort) {
+                val origin = currentOrigin
+                if (fallbackInFront() && origin != null && fallbackLocation?.let { OAuth.origin(it) } == origin) {
+                    recorder.connect(origin, port)
+                }
+                host.onConnect(port)
+            }
             override fun onPortMessage(port: PagePort, message: JSONObject) {
-                if (fallbackInFront()) host.onPortMessage(port, message)
+                // The final reply can arrive after the native view has covered HA.
+                if (message.optString("type") == "recorder") return recorder.message(port, message)
+                if (fallbackInFront()) {
+                    if (message.optString("type") == "pageStorage") recorder.changed(port)
+                    host.onPortMessage(port, message)
+                }
             }
         }
 
@@ -999,7 +1021,6 @@ class VitroEngine(
                 openInFallback(url, VitroDrawing.NOT_A_DASHBOARD_PAGE)
                 return
             }
-            recorder.warm(origin)
             nativeActive = true
             val (dashPath, viewPath) = LovelaceParser.parseRoute(url)
             followClarity(origin, dashPath, viewPath)
@@ -1378,11 +1399,13 @@ class VitroEngine(
             val fp = fallbackPage ?: return curtain.finish().also { islandSurfaces.show() }
             curtain.back(left && fp.view.visibility == View.VISIBLE) {
                 islandSurfaces.show()
-                fp.view.visibility = View.GONE
-                // Home Assistant's frontend doesn't keep running behind the native view: the page starts over, empty.
-                if (left) {
-                    fp.restart()
-                    fallbackFresh = true
+                // Ask while Gecko still has a surface. The native view already covers it.
+                if (left) recorder.leave {
+                    if (!disposed && !fallbackInFront() && fallbackPage === fp) {
+                        fp.view.visibility = View.GONE
+                        fp.restart()
+                        fallbackFresh = true
+                    }
                 }
             }
         }
@@ -1396,7 +1419,7 @@ class VitroEngine(
          * Home Assistant's own, and its frontend extras (an integration's panel or script) load where HA serves them.
          */
         private fun openInFallback(url: String, why: ViewDrawing, viewIndex: Int = -1) {
-            recorder.frontend(url)
+            recorder.frontend(url, newDocument = true)
             Log.i(logTag, "Routing non-dashboard URL to fallback engine: ${forLog(url)}")
             fallbackLocation = url
             frontendDrawn = why
