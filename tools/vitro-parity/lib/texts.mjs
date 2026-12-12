@@ -16,13 +16,16 @@ export const slotTexts = (slot) => {
   // The part of [r] its card lets show: the range of a text HA cuts measures the whole text, past the ancestors that
   // clip it (a tile's ellipsized name runs into the next tile's slot), so a slot is judged by what shows of it. Only
   // the box that decides the slot: the run keeps its whole range.
+  // An element in the top layer (an open popover, a modal dialog: HA's pickers, its bottom sheet) is drawn over the
+  // page, past every ancestor's overflow: no ancestor above it clips what it holds.
+  const topLayer = (e) => { try { return e.matches(':popover-open') || e.matches(':modal'); } catch { return false; } };
   const showing = (el, r) => {
     let l = r.left, t = r.top, rt = r.right, b = r.bottom;
     for (let e = el; e && e.nodeType === 1; e = up(e)) {
       const es = getComputedStyle(e);
       if (es.overflowX !== 'visible') { const er = e.getBoundingClientRect(); l = Math.max(l, er.left); rt = Math.min(rt, er.right); }
       if (es.overflowY !== 'visible') { const er = e.getBoundingClientRect(); t = Math.max(t, er.top); b = Math.min(b, er.bottom); }
-      if (e.localName === 'ha-card') break;
+      if (e.localName === 'ha-card' || topLayer(e)) break;
     }
     return { left: l, top: t, right: rt, bottom: b, width: Math.max(0, rt - l), height: Math.max(0, b - t) };
   };
@@ -119,7 +122,11 @@ export const slotTexts = (slot) => {
         let clipped = false;
         for (let e = box; e && e.nodeType === 1 && !clipped; e = up(e)) {
           const es = getComputedStyle(e);
-          if (es.overflowX === 'visible' && es.textOverflow !== 'ellipsis') continue;
+          if (es.overflowX === 'visible' && es.textOverflow !== 'ellipsis') {
+            // A top-layer element that doesn't clip still ends the walk: nothing under it cuts what it holds.
+            if (topLayer(e)) break;
+            continue;
+          }
           // Overflow clips at the padding box; an ellipsis takes the place of what runs past the content box (an
           // entity row's name has 8 px of right padding, so it is cut 8 px before its edge).
           const er = e.getBoundingClientRect();
@@ -127,7 +134,7 @@ export const slotTexts = (slot) => {
           const inL = px(es.borderLeftWidth) + (es.textOverflow === 'ellipsis' ? px(es.paddingLeft) : 0);
           const inR = px(es.borderRightWidth) + (es.textOverflow === 'ellipsis' ? px(es.paddingRight) : 0);
           if (r.left < er.left + inL - 0.5 || r.right > er.right - inR + 0.5) clipped = true;
-          if (e.localName === 'ha-card') break;
+          if (e.localName === 'ha-card' || topLayer(e)) break;
         }
         // Both values: an explicit false outweighs the bounds the comparison would otherwise guess from.
         out.push({ clipped,

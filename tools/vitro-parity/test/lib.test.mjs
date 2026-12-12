@@ -285,6 +285,9 @@ test('a home summary, however deep, keeps every state and every area, and its en
   // It counts across the home: every state the page holds, not only the ones the config names (it names none).
   assert.equal(followsAllEntities(home), true);
   assert.equal(followsAllEntities(plain), false);
+  // A panel's add-target picker lists every entity: a picker case keeps them all.
+  assert.equal(followsAllEntities({ panel: '/history' }, 'add_target'), true);
+  assert.equal(followsAllEntities({ panel: '/history' }), false);
   // The climate summary reads each area's temperature sensor: every area, named or not.
   assert.equal(readsAllAreas(home), true);
   assert.equal(readsAllAreas(plain), false);
@@ -326,7 +329,7 @@ test('the to-do, logbook and forecast subscriptions are recorded and waited for,
   sock.sent({ id: 1, type: 'todo/item/subscribe', entity_id: 'todo.x' });
   sock.sent({ id: 2, type: 'logbook/event_stream', start_time: 'a', end_time: 'b', entity_ids: ['light.x'] });
   sock.sent({ id: 3, type: 'weather/subscribe_forecast', entity_id: 'weather.x', forecast_type: 'daily' });
-  sock.sent({ id: 4, type: 'config/area_registry/list' }); // not a card's data
+  sock.sent({ id: 4, type: 'auth/current_user' }); // not a card's data
   assert.deepEqual(pendingFirstEvents(rec.calls), ['todo/item/subscribe', 'logbook/event_stream', 'weather/subscribe_forecast']);
   sock.received({ id: 1, type: 'event', event: { items: [{ uid: '0f3c9a8e2b6d4e1f8a7c5b3d9e2f1a0b', summary: 'A' }, { uid: 'f00d', summary: 'B' }] } });
   // The logbook's history in parts: a partial one isn't enough.
@@ -340,6 +343,31 @@ test('the to-do, logbook and forecast subscriptions are recorded and waited for,
   assert.deepEqual(scrubbed[0].events[0].items.map((i) => i.uid), ['item-1', 'item-2']);
   // The cause stays (what HA draws its badge from); who and which run don't.
   assert.deepEqual(scrubbed[1].events[0].events[0], { entity_id: 'light.x', when: 1, context_domain: 'script', context_event_type: 'call_service' });
+});
+
+test('scrubGraphCalls keeps of a recorded device registry only what the picker reads (#1736)', async () => {
+  const { scrubGraphCalls } = await import('../lib/scrub.mjs');
+  const device = { id: 'dev-1', name: 'Lamp', area_id: 'kitchen', config_entries: ['e1'], serial_number: 'SN-0000', connections: [['mac', '00:00:5e:00:53:01']], identifiers: [['hue', 'x']] };
+  const [c] = scrubGraphCalls([{ request: { type: 'config/device_registry/list' }, result: [device], events: [] }]);
+  assert.deepEqual(c.result, [{ id: 'dev-1', name: 'Lamp', area_id: 'kitchen', config_entries: ['e1'] }]);
+  // The fake HA's calls aren't scrubbed, but its devices are cut the same.
+  const { pickerDeviceKeys } = await import('../lib/scrub.mjs');
+  assert.deepEqual(pickerDeviceKeys([{ request: { type: 'config/device_registry/list' }, result: [device] }])[0].result, c.result);
+});
+
+test('parseKeys reads HA’s FuseWeightedKey[] literals as data, and refuses anything else (#1736)', async () => {
+  const { parseKeys } = await import('../lib/fusekeys.mjs');
+  const ts = `export const fooKeys: FuseWeightedKey[] = [
+  {
+    name: "search_labels.name",
+    weight: 10,
+  },
+  { name: "search_labels.id", weight: 4.5 },
+];
+export const barKeys: FuseWeightedKey[] = [{ name: "a", weight: 1 }, ...fooKeys];`;
+  assert.deepEqual(parseKeys(ts, 'fooKeys'), [{ name: 'search_labels.name', weight: 10 }, { name: 'search_labels.id', weight: 4.5 }]);
+  assert.throws(() => parseKeys(ts, 'barKeys'), /more than/);
+  assert.throws(() => parseKeys(ts, 'bazKeys'), /not found/);
 });
 
 test('findPrivate flags a MAC fragment but not a colour or a model id', async () => {
@@ -561,6 +589,16 @@ test('keepCall keeps the energy preferences and info only from the fake HA', asy
   for (const type of ['energy/get_prefs', 'energy/info']) {
     assert.equal(keepCall({ request: { type } }, true, { type: 'home-summary' }), true, type);
     assert.equal(keepCall({ request: { type } }, false, { type: 'home-summary' }), false, type);
+  }
+});
+
+test("keepCall keeps the add-target picker's registry reads only from the fake HA and only on a panel's page", async () => {
+  const { keepCall } = await import('../lib/wsdata.mjs');
+  for (const type of ['config/device_registry/list', 'config/area_registry/list', 'config/label_registry/list', 'config_entries/get', 'frontend/get_translations']) {
+    const call = { request: { type } };
+    assert.equal(keepCall(call, true, { panel: '/history' }), true, type);
+    assert.equal(keepCall(call, false, { panel: '/history' }), false, type);
+    assert.equal(keepCall(call, true, { type: 'tile' }), false, type);
   }
 });
 
