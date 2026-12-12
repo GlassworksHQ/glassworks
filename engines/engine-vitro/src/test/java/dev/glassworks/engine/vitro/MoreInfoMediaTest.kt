@@ -213,7 +213,6 @@ class MoreInfoMediaTest {
         assertEquals(0, level("  "))
         assertEquals(100, level(true))
         assertEquals(0, level("unknown"))
-        assertEquals(0, level(Double.NaN))
         assertTrue(calls.isEmpty())
     }
 

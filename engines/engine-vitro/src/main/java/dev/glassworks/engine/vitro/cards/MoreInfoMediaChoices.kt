@@ -14,7 +14,6 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import dev.glassworks.engine.vitro.data.EntityState
-import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import org.json.JSONObject
 
@@ -26,14 +25,14 @@ internal class MediaChoices(private val host: MoreInfoHost, private val id: Stri
     private fun options(s: EntityState, attribute: String) =
         (s.attributes[attribute + "_list"] as? List<*>)?.filterIsInstance<String>().orEmpty()
 
+    private fun labels(s: EntityState, attribute: String, items: List<String>) =
+        items.map { HaStateDisplay.attributeValue(s, attribute, it, ctx.haConfig()) }
+
     fun open(anchor: View, attribute: String, feature: Int) {
         val s = ctx.store[id] ?: return
         val items = options(s, attribute)
-        if (items.isEmpty()) return
-        val labels = items.map { HaDisplay.attributeLabel(s, attribute, it) ?: it }
-        val selected = s.attributes[attribute] as? String
-        fun pick(index: Int) {
-            val value = items.getOrNull(index) ?: return
+        if (items.isEmpty() && attribute != "source") return
+        fun pick(value: String) {
             val live = ctx.store[id] ?: return
             if (host.isDismissed || live.state == "unavailable" || !live.supports(feature)) return
             if (value.isEmpty() || value == live.attributes[attribute] || value !in options(live, attribute)) return
@@ -41,20 +40,20 @@ internal class MediaChoices(private val host: MoreInfoHost, private val id: Stri
             ctx.callService("media_player", "select_$attribute", data, null)
         }
         if (items.size > 4) {
-            picker(anchor.contentDescription.toString(), labels, items.indexOfFirst { it == selected }, ::pick)
+            picker(anchor.contentDescription.toString(), s, attribute, feature, ::pick)
             return
         }
         dismiss()
         val menu = PopupMenu(ctx.context, anchor)
         popup = menu
-        labels.forEachIndexed { i, label ->
+        labels(s, attribute, items).forEachIndexed { i, label ->
             menu.menu.add(0, i, i, label).apply {
                 isCheckable = true
-                isChecked = items[i] == selected
+                isChecked = items[i] == s.attributes[attribute]
             }
         }
         menu.setOnMenuItemClickListener { item ->
-            anchor.sheetGuarded("action") { pick(item.itemId) }
+            anchor.sheetGuarded("action") { pick(items[item.itemId]) }
             true
         }
         menu.show()
@@ -65,7 +64,7 @@ internal class MediaChoices(private val host: MoreInfoHost, private val id: Stri
         popup = null
     }
 
-    private fun picker(title: String, labels: List<String>, selected: Int, pick: (Int) -> Unit) {
+    private fun picker(title: String, initial: EntityState, attribute: String, feature: Int, pick: (String) -> Unit) {
         val body = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(ctx.px(24f), 0, ctx.px(24f), ctx.px(24f))
@@ -77,28 +76,55 @@ internal class MediaChoices(private val host: MoreInfoHost, private val id: Stri
             setSingleLine()
         }
         body.addView(filter, MATCH_PARENT, WRAP_CONTENT)
-        val rows = labels.mapIndexed { i, label ->
-            cssLine(ctx, 16f, if (i == selected) ctx.theme.primaryColor else ctx.theme.primaryTextColor).apply {
-                gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                isSelected = i == selected
-                isFocusable = true
-                text = label
-                applyHaRipple(this, ctx.px(8f).toFloat(), ctx.theme.dark)
-                setOnGuardedClick {
-                    pick(i)
-                    host.closeChild()
-                }
-                body.addView(this, MATCH_PARENT, ctx.px(48f))
+        val choices = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(choices, MATCH_PARENT, WRAP_CONTENT)
+        // Keep the query as HA refreshes the options. Shared fuzzy matching follows in #1986.
+        fun applyFilter() {
+            val query = filter.text.toString().trim()
+            for (i in 0 until choices.childCount) {
+                val row = choices.getChildAt(i) as android.widget.TextView
+                row.visibility = if (row.text.contains(query, ignoreCase = true)) View.VISIBLE else View.GONE
             }
+        }
+        var previous: EntityState? = null
+        fun bind(state: EntityState?) {
+            if (state == null || state.state == "unavailable" || !state.supports(feature)) {
+                host.closeChild()
+                return
+            }
+            if (state === previous) return
+            previous = state
+            val items = options(state, attribute)
+            // HA keys the control by usePicker. Crossing the threshold replaces it with the dropdown.
+            if (items.size <= 4) {
+                host.closeChild()
+                return
+            }
+            choices.removeAllViews()
+            labels(state, attribute, items).forEachIndexed { i, label ->
+                val value = items[i]
+                val current = value == state.attributes[attribute]
+                cssLine(ctx, 16f, if (current) ctx.theme.primaryColor else ctx.theme.primaryTextColor).apply {
+                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                    isSelected = current
+                    isFocusable = true
+                    text = label
+                    applyHaRipple(this, ctx.px(8f).toFloat(), ctx.theme.dark)
+                    setOnGuardedClick {
+                        pick(value)
+                        host.closeChild()
+                    }
+                    choices.addView(this, MATCH_PARENT, ctx.px(48f))
+                }
+            }
+            applyFilter()
         }
         filter.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun afterTextChanged(s: Editable?) = Unit
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                val query = s.toString().trim()
-                for (row in rows) row.visibility = if (row.text.contains(query, ignoreCase = true)) View.VISIBLE else View.GONE
-            }
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = applyFilter()
         })
-        host.showChild(MoreInfoChild(title, body))
+        bind(initial)
+        host.showChild(MoreInfoChild(title, body, bind = ::bind))
     }
 }

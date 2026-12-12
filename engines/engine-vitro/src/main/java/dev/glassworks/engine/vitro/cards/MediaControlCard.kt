@@ -801,7 +801,11 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
             if (title.isNullOrEmpty()) return null
             val i = title.indexOf("?authSig=")
             var clean = if (i > 0) title.substring(0, i) else title
-            if (clean.startsWith("http")) clean = runCatching { java.net.URLDecoder.decode(clean.substringAfterLast('/'), "UTF-8") }.getOrDefault(clean.substringAfterLast('/'))
+            if (clean.startsWith("http")) {
+                // decodeURIComponent treats a plus as part of the filename. URLDecoder expects form data.
+                val filename = clean.substringAfterLast('/')
+                clean = runCatching { java.net.URLDecoder.decode(filename.replace("+", "%2B"), "UTF-8") }.getOrDefault(filename)
+            }
             return clean
         }
     }

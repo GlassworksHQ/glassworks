@@ -18,6 +18,7 @@ import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.cards.MediaControlCardView as Player
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -57,6 +58,7 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
         clipChildren = false
         setPadding(ctx.px(8f), 0, ctx.px(8f), 0)
     }
+    private val volumeButtons = row()
     private val secondary = row().apply { layoutDirection = LAYOUT_DIRECTION_INHERIT }
     private val level = MediaSlider(ctx, volume = true) { call("volume_set", "volume_level", it / 100.0) }
     private val choices = MediaChoices(host, id)
@@ -69,6 +71,13 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
         addView(bottom, spaced(ctx.px(320f)))
         bottom.addView(main, MATCH_PARENT, WRAP_CONTENT)
         bottom.addView(volume, MATCH_PARENT, WRAP_CONTENT)
+        // Keep the slider attached through playback and mute changes, even in the middle of a drag.
+        volume.addView(volumeButtons, WRAP_CONTENT, WRAP_CONTENT)
+        volume.addView(level, LayoutParams(0, ctx.px(32f), 1f).apply {
+            marginStart = ctx.px(12f)
+            topMargin = -ctx.px(4f)
+            bottomMargin = -ctx.px(4f)
+        })
         bottom.addView(secondary, MATCH_PARENT, WRAP_CONTENT)
     }
 
@@ -92,7 +101,8 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
 
     // Keep focus and any active slider gesture through position, volume and metadata updates.
     private data class Controls(
-        val actions: List<Player.Control>, val features: Int, val active: Boolean, val muted: Boolean,
+        val actions: List<Player.Control>, val primary: List<Player.Control>, val features: Int,
+        val active: Boolean, val muted: Boolean,
         val members: Int, val modes: Boolean, val since202612: Boolean,
     )
     private var drawn: Controls? = null
@@ -131,11 +141,18 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
         }
         val attrs = state.attributes
         val volumeActive = Player.isActive(state) || attrs["assumed_state"] == true
-        val value = state.mediaNumber("volume_level")
+        // HA reads Number(volume_level). Keep Vitro’s guard for non-finite numeric attributes.
+        val value = when (val raw = attrs["volume_level"]) {
+            is Number -> raw.toDouble().takeIf { it.isFinite() }
+            is String -> HaFormat.jsNumber(raw) ?: 0.0
+            true -> 1.0
+            else -> 0.0
+        }
         val since202612 = HaRelease.has(HaChange.MEDIA_MORE_INFO_STOP, ctx.haConfig())
+        val actions = Player.mediaControls(state, extended = true, since202612 = since202612).orEmpty()
         val controls = Controls(
-            Player.mediaControls(state, extended = true, since202612 = since202612).orEmpty(), Player.featuresOf(state),
-            volumeActive && (!state.supports(VOLUME_SET) || attrs["volume_level"] == null || value != null),
+            actions, Player.removeSecondaryStop(state, actions).orEmpty(), Player.featuresOf(state),
+            volumeActive && (!state.supports(VOLUME_SET) || value != null),
             attrs["is_volume_muted"] == true, (attrs["group_members"] as? List<*>)?.size ?: 0,
             !(attrs["sound_mode_list"] as? List<*>).isNullOrEmpty(), since202612,
         )
@@ -147,11 +164,11 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
     }
 
     private fun drawControls(s: EntityState, controls: Controls) {
-        val actions = controls.actions
-        val primary = Player.removeSecondaryStop(s, actions).orEmpty()
-        drawTransport(actions, primary)
-        drawVolume(s, controls)
-        drawSecondary(s, controls, primary)
+        drawTransport(controls.actions, controls.primary)
+        if (drawn?.active != controls.active || drawn?.muted != controls.muted || drawn?.features != controls.features) {
+            drawVolume(s, controls)
+        }
+        drawSecondary(s, controls, controls.primary)
         // The empty controls-row still takes its gap in HA's flex column.
         val hasMain = main.visibility == VISIBLE
         (volume.layoutParams as LayoutParams).topMargin = if (hasMain) gap else 0
@@ -224,26 +241,21 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
         val show = controls.active && (sliding || s.supports(VOLUME_STEP))
         volume.visibility = if (show) VISIBLE else GONE
         if (!show || !sliding) level.cancelEdit()
-        volume.removeAllViews()
+        level.visibility = if (sliding) VISIBLE else GONE
+        volumeButtons.removeAllViews()
         fun small(icon: String, label: String, action: String) {
-            volume.addView(button(icon, label, small = true) { act(action) }, LayoutParams(ctx.px(32f), ctx.px(32f)).apply {
-                if (volume.childCount > 0) marginStart = ctx.px(12f)
+            volumeButtons.addView(button(icon, label, small = true) { act(action) }, LayoutParams(ctx.px(32f), ctx.px(32f)).apply {
+                if (volumeButtons.childCount > 0) marginStart = ctx.px(12f)
             })
         }
         if (s.supports(VOLUME_MUTE)) {
             if (controls.muted) small("mdi:volume-off", "media_volume_unmute", "volume_mute")
             else small("mdi:volume-high", "media_volume_mute", "volume_mute")
         } else if (sliding) {
-            volume.addView(MdiIconView(context).apply { setIcon("mdi:volume-high", theme.primaryTextColor) },
+            volumeButtons.addView(MdiIconView(context).apply { setIcon("mdi:volume-high", theme.primaryTextColor) },
                 LayoutParams(ctx.px(16f), ctx.px(16f)).apply { setMargins(ctx.px(4f), ctx.px(4f), ctx.px(4f), ctx.px(4f)) })
         }
-        if (sliding) {
-            volume.addView(level, LayoutParams(0, ctx.px(32f), 1f).apply {
-                marginStart = ctx.px(12f)
-                topMargin = -ctx.px(4f)
-                bottomMargin = -ctx.px(4f)
-            })
-        } else if (s.supports(VOLUME_STEP)) {
+        if (!sliding && s.supports(VOLUME_STEP)) {
             small("mdi:volume-minus", "media_volume_down", "volume_down")
             small("mdi:volume-plus", "media_volume_up", "volume_up")
         }
@@ -347,6 +359,7 @@ internal class MediaCover(
         addView(label, MATCH_PARENT, MATCH_PARENT)
     }
     private var url: String? = null
+    private var generation = 0L
 
     init {
         addView(tile, LayoutParams(resting, resting, Gravity.CENTER))
@@ -369,12 +382,16 @@ internal class MediaCover(
         if (url == next) return
         clear()
         url = next
+        val request = generation
         if (next != null) load(next, image) { bitmap ->
-            if (url == next && bitmap != null) image.setImageDrawable(RoundedCoverDrawable(bitmap, radius))
+            if (generation == request) {
+                if (bitmap == null) url = null else image.setImageDrawable(RoundedCoverDrawable(bitmap, radius))
+            }
         }
     }
 
     fun clear() {
+        generation++
         url = null
         image.setImageDrawable(null)
     }
