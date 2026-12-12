@@ -78,6 +78,22 @@ it('waits for Settings\' FallbackHome to hand over to eWeLink after boot, then i
   expect(p.home).toBe(app.home);
 });
 
+it('retries while Android\'s package service is still starting, then installs; another device fails at once', async () => {
+  const p = new SimPanel();
+  const run = p.run.bind(p);
+  let failures = 2;
+  p.run = async (cmd: string) => (cmd.startsWith('pm list packages') && failures-- > 0 ? { out: '', code: 1 } : run(cmd));
+  let naps = 0;
+  await provision(p, { apk: p.apk, sleep: async () => { naps++; } });
+  expect(naps).toBeGreaterThanOrEqual(2);
+  expect(p.home).toBe(app.home);
+  const other = new SimPanel();
+  other.props['ro.product.version'] = 'NSPanel86P_3.7.0';
+  let otherNaps = 0;
+  await expect(provision(other, { apk: other.apk, sleep: async () => { otherNaps++; } })).rejects.toThrow(/NSPanel Pro 120/);
+  expect(otherNaps).toBe(0);
+});
+
 it('refuses when Android never finishes starting, without changing anything', async () => {
   const p = new SimPanel();
   p.home = 'com.android.settings/.FallbackHome';

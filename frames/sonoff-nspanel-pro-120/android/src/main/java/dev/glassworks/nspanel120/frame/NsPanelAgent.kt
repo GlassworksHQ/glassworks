@@ -61,9 +61,9 @@ class NsPanelAgent(
         else -> false
     }
 
-    /** The agent's file, as it wrote it; the Bluetooth proxy checks the format. Never logged. */
+    /** The agent's file, only when it holds one well-formed address (upper case, as the agent writes it). Never logged. */
     override fun bluetoothAddress(): String? = try {
-        bluetoothFile.readText().takeIf { it.isNotBlank() }
+        bluetoothFile.readText().trim().uppercase().takeIf { MAC.matches(it) }
     } catch (_: Exception) {
         null
     }
@@ -94,6 +94,8 @@ class NsPanelAgent(
         const val BUNDLE_STAGE = "frame/bundle-in"
         const val BUNDLE_STATE = "$PUB_DIR/frame-bundle"
         const val BUNDLE_FORMAT = "GLASSWORKS-BUNDLE 1"
+
+        private val MAC = Regex("[0-9A-F]{2}(?::[0-9A-F]{2}){5}")
 
         /** frame.json's `agent.capabilities` (the agent contract test checks it). */
         val DECLARED: Set<AgentCapability> = setOf(TIME_ZONE, APP_UPDATES, BLUETOOTH_ADDRESS, HOTSPOT_PORTAL, FRAME_BUNDLE)
@@ -176,7 +178,13 @@ class NsPanelRootUpdates(
                 "running" -> Unit
                 else -> if (now() - started > START_TIMEOUT_MS) return "the root update service did not start (${NsPanelAgent.UPDATE_SERVICE})"
             }
-            try { sleep(1_000) } catch (_: InterruptedException) { return null }
+            try {
+                sleep(1_000)
+            } catch (_: InterruptedException) {
+                // not an install that succeeded: say so, and keep the interrupt for whoever stopped this thread
+                Thread.currentThread().interrupt()
+                return "interrupted while the root update service was installing $version"
+            }
         }
         return null
     }

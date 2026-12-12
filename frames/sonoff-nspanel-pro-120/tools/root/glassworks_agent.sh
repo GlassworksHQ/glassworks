@@ -11,6 +11,7 @@
 # Runs in the glassworks_agent slot (glassworks.rc: root, u:r:su:s0, started at boot_completed, never exits).
 # glassworks_loader.sh runs this file from the signed frame bundle (services/agent.sh) or the boot image's copy,
 # passing GW_BOOT, GW_BUNDLE, GW_SOURCE, GW_DEV.
+# shellcheck disable=SC2034  # CONTRACT, DIR, PUB_DIR and APP_DATA are read by glassworks_agent_lib.sh, sourced below
 CONTRACT=1
 BOOT=${GW_BOOT:-${0%/*}}
 DIR=${GWA_DIR:-/data/glassworks/agent}

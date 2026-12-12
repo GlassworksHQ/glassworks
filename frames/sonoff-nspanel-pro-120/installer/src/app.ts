@@ -35,10 +35,13 @@ function owner(policy: string) {
 }
 
 /** Recognizing a HOME candidate or policy is not permission to change either. */
+/** checkAndroid's error when a read fails (Android still starting, or USB): the one worth trying again. */
+export const UNREADABLE = 'Could not verify the panel over USB.';
+
 export async function checkAndroid(panel: Pick<PanelShell, 'run'>, signal?: AbortSignal) {
   const read = async (command: string) => {
     const { code, out } = await panel.run(command, signal);
-    if (code !== 0) throw new Error('Could not verify the panel over USB.');
+    if (code !== 0) throw new Error(UNREADABLE);
     return out.trim();
   };
   // Match NsPanelFrame's model check. The 86 also reports px30_evb.
