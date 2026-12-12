@@ -42,7 +42,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { connect, loadCredentials, redact } from './lib/ha.mjs';
 import { referencedEntities, scrubStates, scrubText, checkDenylist, findPrivate, hasMacFragment, scrubGraphCalls } from './lib/scrub.mjs';
-import { buildCaseRef, buildSharedRef, captureEnvNote, checkCorpusTree, checkCorpusWrite, frameMixRefusal, isCommittedCorpus, parseArgs, pick, refCaptureEnv, sharedInputsDiffer, writeCorpusFile, writeCorpusFiles, writesShared } from './lib/args.mjs';
+import { DEFAULT_CAPTURE_ENV, buildCaseRef, buildSharedRef, captureEnvNote, checkCorpusTree, checkCorpusWrite, frameMixRefusal, isCommittedCorpus, parseArgs, pick, refCaptureEnv, sharedInputsDiffer, writeCorpusFile, writeCorpusFiles, writesShared } from './lib/args.mjs';
 import { aliasPaths, assetDestination, canonicalPath, capturableImage, staleAssets } from './lib/assets.mjs';
 import { buttonCardTemplates } from './lib/batches.mjs';
 import { STRATEGY_DEVICE_KEYS, applyEntityEvent, followsAllEntities, pickKeys, snapshotStates, unmetExpectations, usesOriginalStates } from './lib/states.mjs';
@@ -84,7 +84,7 @@ function fail(msg) {
 process.on('uncaughtException', (e) => fail(`capture.mjs: ${e?.stack || e}`));
 process.on('unhandledRejection', (e) => fail(`capture.mjs: ${e?.stack || e}`));
 
-const USAGE = 'usage: capture.mjs prepare|capture [--root <dir>] [--frames s1,tablet] [--cases a,b] [--templates <file>] [--fakeha|--real-ha] [--ha <release>]';
+const USAGE = 'usage: capture.mjs prepare|capture [--root <dir>] [--frames s1,tablet] [--cases a,b] [--templates <file>] [--fakeha|--real-ha] [--ha <release>] [--capture-env 2|3]';
 let args;
 try {
   args = parseArgs(process.argv.slice(2));
@@ -93,6 +93,7 @@ try {
 }
 if (!['prepare', 'capture'].includes(args.cmd)) fail(USAGE);
 
+const captureEnv = Number(args['capture-env'] ?? DEFAULT_CAPTURE_ENV);
 const corpusRoot = resolve(args.root || DEFAULT_CORPUS);
 // Any checkout's, through any path or symlink: its rules below hold whatever names it.
 const committed = isCommittedCorpus(corpusRoot);
@@ -664,7 +665,7 @@ async function newPage(browser, frame, dark, now, cardModUrl, tz, fonts) {
   await ctx.addInitScript(() => { try { indexedDB.deleteDatabase('apexchart-card'); } catch {} });
   // Before anything else in the page (see robotoFaces and interFace). A face added from bytes is ready without a
   // request, and wins over a system font of the same name.
-  await ctx.addInitScript(installCaptureFonts, { faces: fonts, captureEnv: args['capture-env'] });
+  await ctx.addInitScript(installCaptureFonts, { faces: fonts, captureEnv });
   await ctx.addInitScript(([origin, token, dark, now, cardModUrl, css]) => {
     // Vitro's clock gets the same instant (refs/*.json "now"): the page's clock stands still.
     const RealDate = Date;
@@ -1101,6 +1102,7 @@ async function capture() {
   const refs = join(corpusRoot, 'refs');
   mkdirSync(refs, { recursive: true });
   const shared = buildSharedRef({
+    captureEnv,
     fake: fakeMode,
     haVersion: haConfig.version,
     haConfig: { time_zone: haConfig.time_zone, unit_system: haConfig.unit_system, language: haConfig.language, location_name: 'Home' },
@@ -1123,11 +1125,11 @@ async function capture() {
       const file = join(refs, frame, `${id}.json`);
       return existsSync(file) ? refCaptureEnv(JSON.parse(readFileSync(file, 'utf8'))) : null;
     };
-    const mix = frameMixRefusal({ cases: cases.filter(needsReference), selected: frameIds, allFrames: allFrames.map((f) => f.id), revisionOf });
+    const mix = frameMixRefusal({ cases: cases.filter(needsReference), selected: frameIds, allFrames: allFrames.map((f) => f.id), revisionOf, current: captureEnv });
     if (mix) fail(`capture.mjs capture: ${mix}`);
     const revisions = allFrames.flatMap((f) => (existsSync(join(refs, f.id)) ? readdirSync(join(refs, f.id)) : [])
       .filter((n) => n.endsWith('.json')).map((n) => revisionOf(n.slice(0, -5), f.id)));
-    const note = captureEnvNote(revisions);
+    const note = captureEnvNote(revisions, captureEnv);
     if (note) log(note);
   }
   // HA's version, config and themes, not the capture environment's revision: a stamp alone changes nothing drawn.
@@ -1381,6 +1383,7 @@ async function capture() {
           // themselves for one only. Written only for a user who isn't, so every other reference stays as it is.
           const pageAdmin = await page.evaluate(() => document.querySelector('home-assistant')?.hass?.user?.is_admin === true);
           const ref = buildCaseRef({
+            captureEnv,
             fake: fakeMode,
             png,
             fields: {
