@@ -57,21 +57,7 @@ class VitroA11yCorpusTest {
             // TalkBack on: VitroView gives its controls their focus and roles as it would on a panel.
             shadowOf(activity.getSystemService(AccessibilityManager::class.java)).setEnabled(true)
             val renderer = ParityRenderer(activity, frame, root, shared)
-            for (case in cases) {
-                val ref = ParityReference.find(root, frame, case)
-                val render = renderer.render(case, ref, drawBitmap = false, drawIslands = false, probeDisabledTaps = false)
-                val view = render.root as VitroView
-                problems += A11yWalk.problems(view).map { "${case.id}: $it" }
-                // Each entity's More Info sheet, over the same view.
-                val ids = ref?.states?.keys()?.asSequence()?.toList().orEmpty()
-                for (id in ids) {
-                    view.openMoreInfo(id)
-                    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
-                    view.measure(View.MeasureSpec.makeMeasureSpec(view.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(view.height, View.MeasureSpec.EXACTLY))
-                    view.layout(0, 0, view.width, view.height)
-                    problems += A11yWalk.problems(view).map { "${case.id} more-info ${id.substringBefore('.')}: $it" }
-                }
-            }
+            for (case in cases) problems += A11yWalk.case(renderer, root, frame, case)
             activity.setContentView(View(activity))
         } finally {
             Locale.setDefault(locale)
@@ -95,6 +81,28 @@ class VitroA11yCorpusTest {
 
 /** The walk: what makes a control usable without sight or touch. */
 internal object A11yWalk {
+    /**
+     * [case] drawn by [renderer] with TalkBack on (the caller's), walked, and each entity's More Info sheet over it
+     * walked too: the problems found, named by the case. Returns with the case's view still on screen.
+     */
+    fun case(renderer: ParityRenderer, root: File, frame: ParityFrame, case: ParityCase): List<String> {
+        val found = ArrayList<String>()
+        val ref = ParityReference.find(root, frame, case)
+        val render = renderer.render(case, ref, drawBitmap = false, drawIslands = false, probeDisabledTaps = false)
+        val view = render.root as VitroView
+        found += problems(view).map { "${case.id}: $it" }
+        // Each entity's More Info sheet, over the same view.
+        val ids = ref?.states?.keys()?.asSequence()?.toList().orEmpty()
+        for (id in ids) {
+            view.openMoreInfo(id)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
+            view.measure(View.MeasureSpec.makeMeasureSpec(view.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(view.height, View.MeasureSpec.EXACTLY))
+            view.layout(0, 0, view.width, view.height)
+            found += problems(view).map { "${case.id} more-info ${id.substringBefore('.')}: $it" }
+        }
+        return found
+    }
+
     fun problems(root: View): List<String> {
         val out = ArrayList<String>()
         fun visit(v: View, path: String) {
