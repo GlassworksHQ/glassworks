@@ -407,12 +407,18 @@ def usage_problems(c: Catalog, english: set, root: Path) -> list[str]:
 # the names a browser's USB list shows (`pick`, `felPick`, `listed`), links and commands, and what the code reads as
 # data (a release line, a board, an ABI, asset and storage names, a status's tone, a row's id). In `flows` and
 # `onDevice`, only a step's `title` is text. And whatever the key, an English value that reads as a link, a path or an
-# identifier (`kiln.mirror.flashed`, `arm64-v8a`, `msm8916`) isn't text either.
+# identifier (`kiln.mirror.flashed`, `arm64-v8a`, `msm8916`) isn't text either. One `line` is text: a Silent updates
+# state's (`silent.on.line`), the sentence Done shows under its word; elsewhere a `line` is a release line.
 FRAME_TEXT = ('words', 'device', 'picker', 'flows', 'onDevice')
 FRAME_TITLES_ONLY = {'flows', 'onDevice'}
 NOT_FRAME_TEXT = {'$comment', 'why', 'pick', 'picks', 'felPick', 'listed', 'help', 'undoCli', 'follow', 'route', 'id',
                   'guide', 'line', 'abi', 'board', 'assets', 'storage', 'tone', 'level3'}
 NOT_TEXT_VALUE = re.compile(r'\S*(://|[/_.:#@=])\S*|\S*\d\S*|[a-z]+(-[a-z0-9]+)+')
+
+
+def not_frame_text(key: str, path: str) -> bool:
+    """Whether [key] at [path] (where its object sits) is data, not text: NOT_FRAME_TEXT, except a Silent updates line."""
+    return key in NOT_FRAME_TEXT and not (key == 'line' and '.silent.' in f'.{path}.')
 
 
 def is_frame_text(english: str) -> bool:
@@ -478,7 +484,7 @@ def frame_words_problems(where: str, path: str, value, english, forms: set, titl
                         out.append(f'{where}: {at}.{form}: not a form this language has (languages.json: {has})')
                     elif not isinstance(text, str) or not text.strip():
                         out.append(f'{where}: {at}.{form}: should be text')
-            elif k in NOT_FRAME_TEXT:
+            elif not_frame_text(k, path):
                 out.append(f'{where}: {at}: not text a person reads, so not translated')
             elif k not in english:
                 out.append(f'{where}: {at}: {source} has none')

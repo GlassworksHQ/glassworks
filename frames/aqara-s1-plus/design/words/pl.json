@@ -1,5 +1,19 @@
 {
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Instalacja"
+        },
+        {},
+        {}
+      ]
+    }
+  },
   "words": {
+    "name": "Aqara S1 Plus",
+    "short": "S1 Plus",
     "the": "panel",
     "theForms": {
       "acc": "panel",
@@ -8,6 +22,7 @@
       "ins": "panelem",
       "loc": "panelu"
     },
+    "app": "Glassworks",
     "photoAlt": "Płytka S1 Plus bez tylnej obudowy. Przycisk odzyskiwania jest zakreślony: na prawo od wycięcia w osłonie, pod okrągłym oknem czujnika.",
     "asks": {
       "fastboot": {
@@ -61,13 +76,16 @@
     },
     "silent": {
       "on": {
-        "word": "Włączone"
+        "word": "Włączone",
+        "line": "Aktualizacje z Home Assistant instalują się automatycznie w tle."
       },
       "missing": {
-        "word": "Za każdym razem"
+        "word": "Za każdym razem",
+        "line": "Każda aktualizacja wymaga dotknięcia panelu. Uruchom Kiln ponownie w dowolnym momencie, aby włączyć automatyczne aktualizacje."
       },
       "unknown": {
-        "word": "Niepotwierdzone"
+        "word": "Niepotwierdzone",
+        "line": "Kiln nie mógł tego odczytać. Stan sprawdzisz na panelu w Ustawieniach → Urządzenie."
       }
     }
   },

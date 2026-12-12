@@ -1,3 +1,94 @@
 {
-  "words": { "the": "het paneel" }
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Installeren"
+        },
+        {
+          "title": "Installeren"
+        },
+        {},
+        {}
+      ]
+    }
+  },
+  "words": {
+    "name": "Shelly Wall Display XL",
+    "short": "Wall Display XL",
+    "the": "het paneel",
+    "app": "Glassworks",
+    "photoAlt": "Close-up van de tuimelknop rechtsboven in de rand van de Shelly Wall Display XL. De witte led brandt bij het bovenste drukpunt (knop 1).",
+    "asks": {
+      "fastboot": {
+        "title": "Eén klik om door te gaan",
+        "body": "Het paneel is opnieuw gestart in het tijdelijke installatieprogramma van Kiln."
+      },
+      "adb": {
+        "title": "Nog één klik",
+        "body": "Het paneel start zijn nieuwe software. Blijf even van het scherm af tot het klaar is met opstarten."
+      },
+      "connect": {
+        "title": "Verbind met je paneel",
+        "body": "Sluit het aan op deze computer terwijl Glassworks draait."
+      }
+    },
+    "time": {
+      "total": "ongeveer 10 minuten"
+    },
+    "recoveryNote": {
+      "title": "Gebruik een USB-C-naar-USB-A-kabel",
+      "body": "Vermijd USB-C-naar-USB-C-kabels. Die kunnen tijdens het flashen een spanningsdip in het paneel veroorzaken."
+    },
+    "recoverySteps": [
+      "**Zet het paneel uit**: haal het van de wandhouder en koppel de USB-C-kabel los.",
+      "**Houd het bovenste uiteinde van de bovenste randknop ingedrukt**, vlak bij de bovenste led rechts van het scherm.",
+      "**Steek de USB-C-naar-USB-A-kabel** van deze computer erin terwijl je de knop vasthoudt.",
+      "**Laat na ongeveer 2 seconden los.** Het scherm blijft zwart, dat is normaal."
+    ],
+    "drivers": {
+      "win": "Probeer het paneel eerst te vinden: klik op Verbinden en zoek naar Rockchip Loader (2207:350a). Verschijnt het niet (of gaat het niet open), geef het dan eenmalig het WinUSB-stuurprogramma met Zadig. Koppel de kabel daarna los en sluit hem weer aan.",
+      "linux": "Probeer het paneel eerst te vinden: klik op Verbinden en zoek naar Rockchip Loader (2207:350a). Verschijnt het niet (of gaat het niet open), voeg dan eenmalig een udev-regel toe voor 2207:350a. Koppel de kabel daarna los en sluit hem weer aan."
+    },
+    "undo": {
+      "factory": {
+        "title": "Originele software terugzetten (alleen herstelmodus)",
+        "detail": "Zet de originele software van Shelly direct in herstelmodus terug. Gebruik dit als Android niet start. Je gegevens blijven staan, zodat de cloudsleutel van Shelly bewaard blijft. Wil je daarna opnieuw beginnen, gebruik dan Fabrieksinstellingen in de instellingen van Shelly.",
+        "restored": "Je paneel start opnieuw op met de originele software van Shelly. Wil je terug naar de fabrieksinstellingen en de koppeling met Shelly Cloud behouden, gebruik dan Fabrieksinstellingen in de instellingen van Shelly."
+      },
+      "keep": {
+        "title": "Je instellingen bewaren",
+        "detail": "Zet de originele software en launcher van Shelly terug en bewaart je wifi en de instellingen van het paneel.",
+        "restored": "Je paneel start opnieuw op met de originele software en launcher van Shelly. Je wifi en instellingen zijn bewaard. Wil je later opnieuw beginnen, gebruik dan Fabrieksinstellingen in de instellingen van Shelly."
+      },
+      "giveBack": {
+        "lede": "Laat het paneel aan en aangesloten. Kiln verwijdert Glassworks en zet de launcher van Shelly weer aan voordat het je back-up terugzet.",
+        "giving": "Glassworks wordt verwijderd",
+        "back": "Glassworks is verwijderd en de launcher van Shelly staat weer aan",
+        "stillOn": "De launcher van Shelly staat weer aan, maar Glassworks is nog actief"
+      }
+    },
+    "silent": {
+      "on": {
+        "word": "Aan",
+        "line": "Updates vanuit Home Assistant worden automatisch op de achtergrond geïnstalleerd."
+      },
+      "missing": {
+        "word": "Elke keer tikken",
+        "line": "Elke update vraagt om een tik op het paneel. Start Kiln wanneer je wilt opnieuw om automatische updates aan te zetten."
+      },
+      "unknown": {
+        "word": "Niet bevestigd",
+        "line": "Kiln kon dit niet teruglezen. Kijk op het paneel bij Instellingen → Apparaat voor de status."
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "Een USB-C-naar-USB-A-datakabel (USB-C-naar-USB-C-kabels kunnen een spanningsdip in het paneel veroorzaken)",
+      "Niets openmaken: de bovenste randknop start het installatieprogramma"
+    ],
+    "wayBack": "Kiln maakt een back-up van het paneel voordat er iets wordt geschreven, en met Ongedaan maken zet je de originele software terug."
+  }
 }

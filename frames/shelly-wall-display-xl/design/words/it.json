@@ -71,13 +71,16 @@
     },
     "silent": {
       "on": {
-        "word": "Attivi"
+        "word": "Attivi",
+        "line": "Gli aggiornamenti da Home Assistant si installano automaticamente in background."
       },
       "missing": {
-        "word": "Un tocco per aggiornamento"
+        "word": "Un tocco per aggiornamento",
+        "line": "Ogni aggiornamento richiede un tocco sul pannello. Esegui di nuovo Kiln quando vuoi per attivare gli aggiornamenti automatici."
       },
       "unknown": {
-        "word": "Non confermati"
+        "word": "Non confermati",
+        "line": "Kiln non è riuscito a rileggere questa informazione. Controlla lo stato in Impostazioni → Dispositivo sul pannello."
       }
     },
     "theForms": {

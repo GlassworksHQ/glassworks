@@ -106,16 +106,20 @@
     },
     "silent": {
       "on": {
-        "word": "Activado"
+        "word": "Activado",
+        "line": "Las actualizaciones de Home Assistant se instalan automáticamente en segundo plano."
       },
       "normal-app": {
-        "word": "Un clic por actualización"
+        "word": "Un clic por actualización",
+        "line": "Android pregunta antes de cada actualización, lo que requiere un ratón USB porque el Mirror no tiene pantalla táctil. Si instalas mediante fastboot, las actualizaciones son automáticas."
       },
       "not-granted": {
-        "word": "No concedido"
+        "word": "No concedido",
+        "line": "Android no permitió que Glassworks instalara sus propias actualizaciones automáticamente, así que cada una pregunta primero. Reinstalar la imagen lo soluciona."
       },
       "unknown": {
-        "word": "No confirmado"
+        "word": "No confirmado",
+        "line": "Kiln no pudo volver a leer este dato: consulta el estado en Ajustes → Dispositivo en el Mirror."
       }
     },
     "appRows": {

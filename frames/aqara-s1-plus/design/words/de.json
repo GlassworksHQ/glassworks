@@ -1,14 +1,47 @@
 {
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Installieren"
+        },
+        {},
+        {}
+      ]
+    }
+  },
   "words": {
+    "name": "Aqara S1 Plus",
+    "short": "S1 Plus",
     "the": "das Panel",
-    "theForms": { "acc": "das Panel", "dat": "dem Panel", "gen": "des Panels" },
+    "theForms": {
+      "acc": "das Panel",
+      "dat": "dem Panel",
+      "gen": "des Panels"
+    },
+    "app": "Glassworks",
     "photoAlt": "Die Platine des S1 Plus ohne Rückwand. Die markierte Wiederherstellungstaste liegt rechts neben der Aussparung im Abschirmblech, unter dem runden Sensorfenster.",
     "asks": {
-      "fastboot": { "title": "Ein Klick zum Fortfahren", "body": "Das Panel ist mit dem temporären Installationsprogramm von Kiln neu gestartet." },
-      "adb": { "title": "Ein letzter Klick", "body": "Das Panel startet die neue Software. Warte noch kurz, bevor du den Bildschirm berührst." },
-      "connect": { "title": "Mit dem Panel verbinden", "body": "Schließe das Panel an diesen Computer an. Glassworks muss dabei laufen." }
+      "fastboot": {
+        "title": "Ein Klick zum Fortfahren",
+        "body": "Das Panel ist mit dem temporären Installationsprogramm von Kiln neu gestartet."
+      },
+      "adb": {
+        "title": "Ein letzter Klick",
+        "body": "Das Panel startet die neue Software. Warte noch kurz, bevor du den Bildschirm berührst."
+      },
+      "connect": {
+        "title": "Mit dem Panel verbinden",
+        "body": "Schließe das Panel an diesen Computer an. Glassworks muss dabei laufen."
+      }
     },
-    "time": { "total": "etwa 10 Minuten", "steps": { "first-boot": "1–2 Minuten" } },
+    "time": {
+      "total": "etwa 10 Minuten",
+      "steps": {
+        "first-boot": "1–2 Minuten"
+      }
+    },
     "recoverySteps": [
       "**Zieh den Stecker des Panels**, damit es aus ist.",
       "**Dreh die 9 Schrauben** der Rückwand heraus.",
@@ -40,9 +73,18 @@
       }
     },
     "silent": {
-      "on": { "word": "An" },
-      "missing": { "word": "Jedes Mal tippen" },
-      "unknown": { "word": "Nicht bestätigt" }
+      "on": {
+        "word": "An",
+        "line": "Updates aus Home Assistant werden automatisch im Hintergrund installiert."
+      },
+      "missing": {
+        "word": "Jedes Mal tippen",
+        "line": "Jedes Update fragt nach einem Tippen auf dem Panel. Starte Kiln jederzeit erneut, um automatische Updates einzuschalten."
+      },
+      "unknown": {
+        "word": "Nicht bestätigt",
+        "line": "Kiln konnte das nicht zurücklesen. Den Status findest du auf dem Panel unter Einstellungen → Gerät."
+      }
     }
   },
   "picker": {

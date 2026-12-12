@@ -1,6 +1,21 @@
 {
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Installeren"
+        },
+        {},
+        {}
+      ]
+    }
+  },
   "words": {
+    "name": "Aqara S1 Plus",
+    "short": "S1 Plus",
     "the": "het paneel",
+    "app": "Glassworks",
     "photoAlt": "De printplaat van de S1 Plus zonder achterkant. De herstelknop is omcirkeld: rechts van de uitsparing in de afschermplaat, onder het ronde sensorvenster.",
     "asks": {
       "fastboot": {
@@ -54,13 +69,16 @@
     },
     "silent": {
       "on": {
-        "word": "Aan"
+        "word": "Aan",
+        "line": "Updates vanuit Home Assistant worden automatisch op de achtergrond geïnstalleerd."
       },
       "missing": {
-        "word": "Elke keer tikken"
+        "word": "Elke keer tikken",
+        "line": "Elke update vraagt om een tik op het paneel. Start Kiln wanneer je wilt opnieuw om automatische updates aan te zetten."
       },
       "unknown": {
-        "word": "Niet bevestigd"
+        "word": "Niet bevestigd",
+        "line": "Kiln kon dit niet teruglezen. Kijk op het paneel bij Instellingen → Apparaat voor de status."
       }
     }
   },

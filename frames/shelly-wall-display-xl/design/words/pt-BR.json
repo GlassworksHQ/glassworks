@@ -71,13 +71,16 @@
     },
     "silent": {
       "on": {
-        "word": "Ativado"
+        "word": "Ativado",
+        "line": "As atualizações do Home Assistant são instaladas automaticamente em segundo plano."
       },
       "missing": {
-        "word": "Um toque por atualização"
+        "word": "Um toque por atualização",
+        "line": "Cada atualização pede um toque no painel. Execute o Kiln de novo quando quiser para ativar as atualizações automáticas."
       },
       "unknown": {
-        "word": "Não confirmado"
+        "word": "Não confirmado",
+        "line": "O Kiln não conseguiu confirmar isso. Verifique o status em Configurações → Dispositivo no painel."
       }
     },
     "theForms": {

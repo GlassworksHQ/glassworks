@@ -106,16 +106,20 @@
     },
     "silent": {
       "on": {
-        "word": "Activées"
+        "word": "Activées",
+        "line": "Les mises à jour depuis Home Assistant s’installent automatiquement en arrière-plan."
       },
       "normal-app": {
-        "word": "Un clic par mise à jour"
+        "word": "Un clic par mise à jour",
+        "line": "Android demande une confirmation avant chaque mise à jour, ce qui nécessite une souris USB, car le Mirror n’a pas d’écran tactile. Une installation via fastboot rend les mises à jour automatiques."
       },
       "not-granted": {
-        "word": "Non accordé"
+        "word": "Non accordé",
+        "line": "Android n’a pas autorisé Glassworks à installer ses propres mises à jour automatiquement, donc chacune demande d’abord une confirmation. Réinstaller l’image corrige ce problème."
       },
       "unknown": {
-        "word": "Non confirmées"
+        "word": "Non confirmées",
+        "line": "Kiln n’a pas pu relire cette information : vérifie l’état dans Paramètres → Appareil sur le Mirror."
       }
     },
     "appRows": {

@@ -106,16 +106,20 @@
     },
     "silent": {
       "on": {
-        "word": "Attivi"
+        "word": "Attivi",
+        "line": "Gli aggiornamenti da Home Assistant si installano automaticamente in background."
       },
       "normal-app": {
-        "word": "Un clic per aggiornamento"
+        "word": "Un clic per aggiornamento",
+        "line": "Android chiede conferma prima di ogni aggiornamento, e serve un mouse USB perché il Mirror non ha un touchscreen. Con l’installazione tramite fastboot gli aggiornamenti diventano automatici."
       },
       "not-granted": {
-        "word": "Non autorizzati"
+        "word": "Non autorizzati",
+        "line": "Android non ha permesso a Glassworks di installare automaticamente i propri aggiornamenti, quindi ognuno chiede prima conferma. Reinstallare l’immagine risolve il problema."
       },
       "unknown": {
-        "word": "Non confermati"
+        "word": "Non confermati",
+        "line": "Kiln non è riuscito a rileggere questa informazione: controlla lo stato in Impostazioni → Dispositivo sul Mirror."
       }
     },
     "appRows": {

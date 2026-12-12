@@ -243,6 +243,22 @@ class Catalogs(unittest.TestCase):
             self.assertTrue(any(f'{want}: not text a person reads' in p for p in problems), (want, problems))
         self.assertEqual(8, len(problems), problems)
 
+    def test_a_silent_updates_line_is_text_and_a_release_line_is_not(self):
+        r = Repo({'demo.title': 'Timers'})
+        self.addCleanup(r.close)
+        write(r.root, 'frames/demo/design/installer.json', {'device': {
+            'apk': {'line': 'generic-android'},
+            'silent': {'on': {'word': 'On', 'tone': 'y', 'line': 'Updates install by themselves.'}}}})
+        write(r.root, 'frames/demo/design/words/de.json', {'device': {
+            'silent': {'on': {'word': 'An', 'line': 'Updates installieren sich selbst.'}}}})
+        self.assertEqual((0, []), r.problems())
+        write(r.root, 'frames/demo/design/words/de.json', {'device': {'apk': {'line': 'x'}, 'silent': {'on': {'tone': 'n'}}}})
+        code, problems = r.problems()
+        self.assertEqual(1, code)
+        for want in ('device.apk.line: not text a person reads', 'device.silent.on.tone: not text a person reads'):
+            self.assertTrue(any(want in p for p in problems), (want, problems))
+        self.assertEqual(2, len(problems), problems)
+
     def test_a_panes_words(self):
         r = Repo({'demo.title': 'Timers'})
         self.addCleanup(r.close)
