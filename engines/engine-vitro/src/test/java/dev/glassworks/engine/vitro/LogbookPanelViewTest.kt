@@ -177,6 +177,55 @@ class LogbookPanelViewTest {
     }
 
     @Test
+    fun reconnectDiscardsAPostedSnapshotBeforeTheNewWorkerRuns() {
+        val work = mutableListOf<Runnable>()
+        val v = panel(worker = java.util.concurrent.Executor { work += it })
+        val sub = subs.single()
+        sub.event(events(3), true)
+        work.removeAt(0).run() // Posted to the main thread, which has not drawn it yet.
+        sub.event(events(1), true)
+        settle(v)
+        assertTrue("the old connection must not draw", all(v).none { it is ListView })
+        work.single().run()
+        settle(v)
+        assertEquals(1, list(v).count)
+    }
+
+    @Test
+    fun reconnectDiscardsAFilteredResultBeforeTheNewWorkerRuns() {
+        val work = mutableListOf<Runnable>()
+        val v = panel(causes = listOf("other"), worker = java.util.concurrent.Executor { work += it })
+        val sub = subs.single()
+        sub.event(events(3), true)
+        work.removeAt(0).run()
+        settle(v)
+        work.removeAt(0).run() // The old connection's cause filter posted its result.
+        sub.event(events(1), true)
+        settle(v)
+        assertTrue("the old filtered rows must not draw", all(v).none { it is ListView })
+        work.removeAt(0).run()
+        settle(v)
+        work.single().run()
+        settle(v)
+        assertEquals(1, list(v).count)
+    }
+
+    @Test
+    fun reconnectDiscardsAQueuedOverBudgetHandoff() {
+        val v = panel(budget = LogbookFeed.BYTES_PER_ROW)
+        val sub = subs.single()
+        sub.event(events(2), true)
+        sub.event(events(1), true) // Reconnected before the main thread took the handoff.
+        settle(v)
+        assertTrue("the new stream stays native", handedOff.isEmpty())
+        assertTrue(!sub.closed)
+        assertEquals(1, list(v).count)
+        sub.event(events(1), false)
+        settle(v)
+        assertEquals("the new stream still enforces its budget", listOf(v.shown.path()), handedOff)
+    }
+
+    @Test
     fun aCompletedSnapshotCannotRepopulateTheListAfterStop() {
         val v = panel()
         subs.single().event(events(1), true)
