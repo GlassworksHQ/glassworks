@@ -6,6 +6,7 @@ package dev.glassworks.assist
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.os.Looper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -13,6 +14,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlertDialog
 
@@ -23,7 +25,10 @@ class AssistPromptTest {
     private var ready = true
     private var runs = 0
     private fun open(listen: Boolean) = openAssistPrompt(activity, listen, { ready }) { runs++ }
-    private fun tap() = ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+    private fun tap() {
+        ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
 
     @Test fun waitsForTheTapAndRechecksTheRunningPane() {
         assertTrue(open(false))

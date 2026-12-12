@@ -207,9 +207,11 @@ class VitroFallbackReturnTest {
         vitroView(page).openAssist()
         overlay.onPortMessage(port, closed)
         assertEquals(2, fb.pages.size)
-        assertFalse(fb.pages.last().closed)
+        val reopened = fb.pages.last()
+        assertFalse(reopened.closed)
         page.load(wall)
-        assertTrue(fb.pages.last().closed)
+        assertTrue(reopened.closed)
+        assertNull(reopened.view.parent)
     }
 
     // ---- Back ----
