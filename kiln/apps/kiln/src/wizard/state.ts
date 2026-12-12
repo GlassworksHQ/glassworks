@@ -98,6 +98,8 @@ export interface UndoState {
   depth?: UndoDepth;
   /** The give-back over adb finished: the device is on its own apps again. Either depth then goes on to recovery mode. */
   appsBack: boolean;
+  /** The give-back also restarted the device into recovery mode itself (FrameCode `giveBack`'s `inRecovery`). */
+  inRecovery?: boolean;
   /**
    * The give-back was tried against this backup, whatever came of it (no device picked, adb gone, the app still on).
    * Enough for "factory", whose reset removes what it couldn't; "keep" still needs `appsBack`.

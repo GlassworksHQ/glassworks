@@ -42,6 +42,7 @@ export function Connect({ s, session, frame }: P) {
   const undo = s.flow === 'undo';
   const depth = undo ? undoDepth(s.undo, frame) : undefined;
   const wipes = depth === 'factory' && !!frame.wayBack?.wipe;
+  const the = frame.the ?? `the ${frame.short}`;
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">Put the panel in recovery mode</h2>
@@ -52,6 +53,11 @@ export function Connect({ s, session, frame }: P) {
         : frame.recipe.fel.checkpoint ? 'Kiln saves and verifies the loader first. It saves the full backup later, before replacing the boot image.'
         : `Nothing changes on ${frame.the} yet. Kiln backs up your original software first, before writing anything.`}</p>
       {undo && s.undo.appsBack && <Note tone="ok" title={frame.undo.giveBack.back} />}
+      {undo && s.undo.appsBack && s.undo.inRecovery && (
+        <Note tone="info" title={`${the.charAt(0).toUpperCase()}${the.slice(1)} is restarting into recovery mode by itself`}>
+          No need to open it this time. Click Connect and pick <code>{frame.felPick}</code>. If it isn’t listed after a minute, use the steps below.
+        </Note>
+      )}
       {undo && !s.undo.appsBack && s.undo.tried && (
         <Note tone="info" title={s.undo.skipped ? `Skipped removing ${frame.app}` : `Couldn’t remove ${frame.app} first`}>
           {wipes ? `The factory reset will remove ${frame.app} after your backup is restored.` : 'Kiln will still restore the original software.'}
@@ -198,7 +204,7 @@ const rowOf = (p: AppPhase): Row => (p.step === 'apk' ? (p.apk as Row) : p.step)
  * install has no app running, so nothing there is said to restart.
  */
 function nowSays(p: AppPhase, update: boolean): { sub?: string; note?: string } {
-  if (p.step === 'apk' && p.stage === 'copy') return { sub: 'Copying the app to the panel' };
+  if (p.step === 'apk' && p.stage === 'copy') return { sub: `Copying the app to the panel${p.pct === undefined ? '' : ` · ${p.pct}%`}` };
   if (p.step === 'apk' && p.apk === 'kiosk') {
     return { sub: 'Android is installing and optimizing it for this panel', note: update ? 'The app restarts briefly while it updates — that\'s normal.' : undefined };
   }

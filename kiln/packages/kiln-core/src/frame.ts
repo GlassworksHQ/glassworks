@@ -59,7 +59,7 @@ export interface FrameTimes { total?: string; steps?: Record<string, string>; wh
 
 /** The app's install phases, as the frame's setUp reports them: the rows "Installing" shows. `apk`: the frame's name for which APK. */
 export type AppPhase =
-  | { step: 'apk'; apk: string; stage: 'copy' | 'install' }
+  | { step: 'apk'; apk: string; stage: 'copy' | 'install'; /** while copying, 0-100 */ pct?: number }
   | { step: 'home' }
   | { step: 'prefs' }
   | { step: 'start' };
@@ -91,8 +91,11 @@ export interface FrameCode {
   updates(p: PanelShell, signal?: AbortSignal): Promise<{ state: string; log: string }>;
   /** Every state `updates` can give: each needs its `words.silent`. */
   updateStates: readonly string[];
-  /** Undo's `keep` depth: the device's own apps back, ours removed or disabled. */
-  giveBack(p: PanelShell, on: (step: string, detail?: string) => void): Promise<{ app: 'removed' | 'disabled' | 'running'; note: string }>;
+  /**
+   * Undo's `keep` depth: the device's own apps back, ours removed or disabled. `inRecovery`: it also restarted the device
+   * into recovery mode by itself (e.g. `reboot:bootloader` where that lands in the loader), so the person needn't.
+   */
+  giveBack(p: PanelShell, on: (step: string, detail?: string) => void): Promise<{ app: 'removed' | 'disabled' | 'running'; note: string; inRecovery?: boolean }>;
 }
 
 /** A frame's own USB for the wizard (FrameCode `usb`). */
