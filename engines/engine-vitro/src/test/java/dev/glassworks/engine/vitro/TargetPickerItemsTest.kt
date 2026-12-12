@@ -74,6 +74,23 @@ class TargetPickerItemsTest {
             "${o.opt("domain_name").takeIf { it != JSONObject.NULL }} | child=${o.getBoolean("is_child")} last=${o.getBoolean("last")}"
 
     @Test
+    fun unnamedDevicesUseTheirEntryTypeForDisplayAndSearch() {
+        val picker = inputs()
+        fun device(id: String, entryType: String?) {
+            picker.devices.put(id, JSONObject().put("id", id).put("name", "  ").put("entry_type", entryType))
+        }
+        device("weather", "service")
+        device("hall", null)
+        device("kitchen", "")
+        val devices = TargetPickerItems.devices(picker).associateBy { it.target }
+        assertEquals("Unnamed service", devices.getValue("weather").primary)
+        assertEquals("Unnamed device", devices.getValue("hall").primary)
+        assertEquals("Unnamed device", devices.getValue("kitchen").primary)
+        val hits = TargetPickerItems.rows(picker, "service", TargetPickerItems.Type.DEVICE)
+        assertTrue(hits.filterIsInstance<TargetPickerItems.Row.Item>().any { it.target == "weather" })
+    }
+
+    @Test
     fun logbookFiltersAllFourGroupsAsHaDoes() {
         val want = fx.getJSONArray("logbook")
         assertEquals((0 until want.length()).map { expectedRow(want.getJSONObject(it)) },

@@ -176,6 +176,8 @@
   const pending = new Map();
   const portListeners = [];
   portListeners.push((m) => {
+    // Live requests share a port and can overlap, so each needs a sequence number.
+    // Only a single read on the dedicated favicon port can omit the sequence number.
     if (port && Number.isInteger(m?.seq)) handleRecorder(port, m);
   });
   try {

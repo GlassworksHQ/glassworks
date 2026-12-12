@@ -98,9 +98,9 @@ internal class RecorderStorage(
     fun disconnect() {
         val page = live ?: return
         live = null
-        main.removeCallbacks(page.timeout)
         snapshots.remove(page.origin)
-        page.mount?.invoke(null)
+        // Losing the port settles the final read just like a timeout, including the deferred restart.
+        page.finish(null)
     }
 
     /** Keep HA alive through the last read, including edits that didn't change the URL. */
