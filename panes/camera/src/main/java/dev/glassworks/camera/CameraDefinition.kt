@@ -11,6 +11,7 @@ import dev.glassworks.pane.PaneDefinition
 import dev.glassworks.pane.PaneSwitch
 import dev.glassworks.pane.SettingsChange
 import dev.glassworks.pane.SettingsItem
+import dev.glassworks.pane.keyed
 import dev.glassworks.pane.SettingsSection
 import dev.glassworks.pane.SetupStep
 import java.text.DateFormat
@@ -29,7 +30,7 @@ import java.util.Date
  * cards (without it, the page offers the use as a list). [touch]: the screen takes a tap (the frame's input).
  */
 class CameraDefinition(
-    file: SharedPreferences,
+    private val file: SharedPreferences,
     private val granted: () -> Boolean = { false },
     private val pickers: CameraUsePickers? = null,
     /** A time of day as the page shows it. */
@@ -43,8 +44,9 @@ class CameraDefinition(
     val prefs = CameraPrefs(file)
 
     override val switch = PaneSwitch(
-        file, CameraPrefs.KEY_ENABLED, default = false, title = TITLE, detail = "Presence, and snapshots",
-        objectId = "camera_pane", entityName = "Camera pane", icon = "mdi:cctv", inSetup = true, offNote = OFF_NOTE,
+        file, CameraPrefs.KEY_ENABLED, default = false,
+        title = { TITLE }, detail = { cameraText("camera.setup.detail") },
+        objectId = "camera_pane", entityName = "Camera pane", icon = "mdi:cctv", inSetup = true, offNote = { OFF_NOTE },
     )
 
     private val step = CameraSetupStep(prefs, on = { switch.on }, turnOff = { switch.on = false }, granted = granted, pickers = pickers, touch = touch)
@@ -83,22 +85,22 @@ class CameraDefinition(
                     ),
                     use,
                     SettingsItem.Tiles(3) { CameraPage.tiles(read(), time) },
-                    SettingsItem.Group("Privacy", listOf(
-                        SettingsItem.Switch(PRIVACY_TITLE, CameraPage.PRIVACY_DETAIL, { prefs.privacy }) { on, done -> prefs.privacy = on; done(null) },
-                    )),
-                    SettingsItem.Group("ONVIF stream", listOf(
+                    SettingsItem.Group(cameraText("camera.privacy.group"), listOf(
+                        SettingsItem.Switch(PRIVACY_TITLE, CameraPage.PRIVACY_DETAIL, { prefs.privacy }) { on, done -> prefs.privacy = on; done(null) }.keyed("Camera privacy"),
+                    )).keyed("Privacy"),
+                    SettingsItem.Group(cameraText("camera.stream.group"), listOf(
                         // Its line follows privacy and the use: a different line draws the page again (the
                         // overlay's shape has it), so a card tapped above it updates the switch too.
-                        SettingsItem.Switch("Stream over ONVIF and RTSP", CameraPage.streamDetail(prefs.privacy, prefs.use, fit), { prefs.onvif && prefs.policy.stillsMayLeave && fit is StreamFit.Size },
-                            see = when (refusal) { CameraPage.NEEDS_CAMERA -> USE_TITLE; CameraPage.PRIVACY_ON -> "Privacy/$PRIVACY_TITLE"; else -> null }) { on, done ->
+                        SettingsItem.Switch(cameraText("camera.stream.enable"), CameraPage.streamDetail(prefs.privacy, prefs.use, fit), { prefs.onvif && prefs.policy.stillsMayLeave && fit is StreamFit.Size },
+                            see = when (refusal) { CameraPage.NEEDS_CAMERA -> USE_COPY_KEY; CameraPage.PRIVACY_ON -> "Privacy/Camera privacy"; else -> null }) { on, done ->
                             // Refused under privacy, in Presence only and on a camera that can't stream, as from Home Assistant (the approved design).
                             val no = CameraPage.streamRefusal(prefs.privacy, prefs.use, fit)
                             if (on && no != null) done(no) else { prefs.onvif = on; done(null) }
-                        },
+                        }.keyed("Stream over ONVIF and RTSP"),
                         // The user name shows; the password is write-only on every surface (maintainer, 2026-11-15).
                         // Cleared, the stream closes until someone sets a new one.
                         SettingsItem.SignIn(
-                            "Sign-in", isSet = { prefs.signIn != null || prefs.signInUnreadable }, user = { prefs.signIn?.first ?: CameraPrefs.DEFAULT_USER },
+                            cameraText("camera.stream.signIn"), isSet = { prefs.signIn != null || prefs.signInUnreadable }, user = { prefs.signIn?.first ?: CameraPrefs.DEFAULT_USER },
                             shown = { CameraPage.signIn(prefs.signIn) },
                         ) { v, done ->
                             // An empty field keeps the stored password; if it was cleared since the sheet opened, there is none to keep.
@@ -109,12 +111,12 @@ class CameraDefinition(
                                     done(if (prefs.signInUnreadable) CameraPrefs.NOT_SAVED else SettingsChange.TYPE_PASSWORD)
                                 else -> done(runCatching { prefs.signIn = v?.let { (u, p) -> u to (p ?: kept!!) } }.exceptionOrNull()?.message)
                             }
-                        },
-                        SettingsItem.Info({ "Address" }, { CameraPage.address(read().address) }),
-                        SettingsItem.Info({ "Stream" }, { CameraPage.stream(read()) }),
-                        SettingsItem.Info({ "ONVIF device" }, { CameraPage.device(read()) }),
-                        SettingsItem.Info({ "Watching now" }, { CameraPage.watching(read()) }),
-                    )),
+                        }.keyed("Sign-in"),
+                        SettingsItem.Info({ cameraText("camera.stream.address") }, { CameraPage.address(read().address) }),
+                        SettingsItem.Info({ cameraText("camera.stream.title") }, { CameraPage.stream(read()) }),
+                        SettingsItem.Info({ cameraText("camera.stream.device") }, { CameraPage.device(read()) }),
+                        SettingsItem.Info({ cameraText("camera.stream.viewers") }, { CameraPage.watching(read()) }),
+                    )).keyed("ONVIF stream"),
                 ),
                 source = pane,
                 covers = emptySet(),
@@ -129,14 +131,14 @@ class CameraDefinition(
      */
     private fun useChoice() = SettingsItem.Choice(
         USE_TITLE, { prefs.use.name },
-        { listOf(CameraUse.PRESENCE.name to CameraPrefs.USE_PRESENCE, CameraUse.PRESENCE_AND_SNAPSHOTS.name to CameraPrefs.USE_CAMERA) },
+        { listOf(CameraUse.PRESENCE.name to CameraPrefs.presenceLabel, CameraUse.PRESENCE_AND_SNAPSHOTS.name to CameraPrefs.cameraLabel) },
         cards = { id -> if (id == CameraUse.PRESENCE.name) CameraPrefs.USE_PRESENCE_LINE else CameraPrefs.USE_CAMERA_LINE },
     ) { v, done ->
-        val use = CameraUse.entries.firstOrNull { it.name == v } ?: return@Choice done("Pick ${CameraPrefs.USE_PRESENCE} or ${CameraPrefs.USE_CAMERA}.")
+        val use = CameraUse.entries.firstOrNull { it.name == v } ?: return@Choice done(cameraText("camera.use.invalid"))
         if (prefs.privacy && use != prefs.use) return@Choice done(CameraPage.PRIVACY_ON)
         prefs.use = use
         done(null)
-    }
+    }.keyed(USE_COPY_KEY)
 
     /** The two cards, as a native view: taps set the use at once, as Home Assistant's select does. */
     private fun usePickerItem(p: CameraUsePickers) = SettingsItem.Native(USE_KEY, USE_TITLE, twin = { listOf(useChoice()) }) { host ->
@@ -149,11 +151,13 @@ class CameraDefinition(
     }
 
     companion object {
-        const val TITLE = "Camera"
+        val TITLE: String get() = cameraText("camera.title")
         const val USE_KEY = "camera-use"
         /** The use's row: its key on the Manage page, and its name in the Log. */
-        const val USE_TITLE = "Camera use"
-        const val PRIVACY_TITLE = "Camera privacy"
-        const val OFF_NOTE = "The camera pane is off. The camera stays closed, and its entities are unavailable in Home Assistant until you turn it on."
+        // Manage used these English paths before catalogs. Keep the keys (and see links) stable.
+        private const val USE_COPY_KEY = "Camera use"
+        val USE_TITLE: String get() = cameraText("camera.use.title")
+        val PRIVACY_TITLE: String get() = cameraText("camera.privacy.title")
+        val OFF_NOTE: String get() = cameraText("camera.off")
     }
 }

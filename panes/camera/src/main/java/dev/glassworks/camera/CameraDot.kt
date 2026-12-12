@@ -4,6 +4,7 @@
 
 package dev.glassworks.camera
 
+import dev.glassworks.i18n.Language
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -31,11 +32,26 @@ class CameraDot(context: Context, private val platform: PlatformApi = Platform) 
             setColor(Glass.GREEN)
             setStroke(g.px(1.5f).coerceAtLeast(1), Color.argb(200, 14, 15, 19)) // seen on a light dashboard too
         }
-        contentDescription = "The camera is sending images"
+        contentDescription = cameraText("camera.indicator")
         isClickable = false
         isFocusable = false
         elevation = g.px(30f).toFloat() // above the settings menu (24 dp) and the Thread join screen (26 dp)
         visibility = GONE
+    }
+
+    private val languageChanged: () -> Unit = {
+        post { if (isAttachedToWindow) contentDescription = cameraText("camera.indicator") }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        Language.addListener(languageChanged)
+        contentDescription = cameraText("camera.indicator")
+    }
+
+    override fun onDetachedFromWindow() {
+        Language.removeListener(languageChanged)
+        super.onDetachedFromWindow()
     }
 
     /** Shown while [leaving], where Android has no camera indicator of its own; hidden otherwise. */
