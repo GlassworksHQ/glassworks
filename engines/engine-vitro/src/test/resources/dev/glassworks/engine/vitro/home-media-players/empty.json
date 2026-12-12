@@ -15,5 +15,11 @@
   "ui.panel.lovelace.strategy.home.other_areas": "Other areas",
   "ui.panel.lovelace.strategy.home_media_players.media_players": "Media players",
   "ui.panel.lovelace.strategy.home_media_players.other_media_players": "Other media players"
- }
+ },
+ "expected": {
+  "type": "sections",
+  "max_columns": 2,
+  "sections": []
+ },
+ "frontend": "20261125.1"
 }

@@ -78,5 +78,73 @@
   "ui.panel.lovelace.strategy.home.other_areas": "Other areas",
   "ui.panel.lovelace.strategy.home_media_players.media_players": "Media players",
   "ui.panel.lovelace.strategy.home_media_players.other_media_players": "Other media players"
- }
+ },
+ "expected": {
+  "type": "sections",
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Lower",
+      "icon": "mdi:home-floor-negative-1"
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Den",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "areas-den"
+      }
+     },
+     {
+      "type": "media-control",
+      "entity": "media_player.radio"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Other areas"
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Loft",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "areas-loft"
+      }
+     },
+     {
+      "type": "media-control",
+      "entity": "media_player.tv"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Other media players"
+     },
+     {
+      "type": "media-control",
+      "entity": "media_player.pod"
+     }
+    ]
+   }
+  ]
+ },
+ "frontend": "20261125.1"
 }
