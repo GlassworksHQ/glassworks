@@ -508,6 +508,9 @@ export async function buildUbootFit(spec: UbootFitSpec = {}): Promise<BuiltUboot
 export { parseCsw };
 
 export interface LoaderImageSpec {
+  /** Header version (bytes 8-11) and the word after it (12-15): a nonzero version is part of the seal. */
+  version?: number;
+  versionExtra?: number;
   /** Payload bytes (default 120,000). */
   size?: number;
   /** How many 32 MiB read guards the payload carries (default 1). */
@@ -532,6 +535,8 @@ export async function buildLoaderImage(spec: LoaderImageSpec = {}): Promise<{ co
   v.setUint32(20, size, true);
   v.setUint32(28, 32, true);
   v.setUint32(1024, spec.signTag ?? 0, true);
+  v.setUint32(8, spec.version ?? 0, true);
+  v.setUint32(12, spec.versionExtra ?? 0, true);
   for (let i = 0; i < size; i++) copy[2048 + i] = (i * 197 + 11) & 0xff;
   const guard0 = 0xe9b4;
   for (let g = 0; g < (spec.guards ?? 1); g++) {
