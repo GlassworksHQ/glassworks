@@ -4,24 +4,24 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { HeroModel } from "@/components/FrameCard";
 import { RatingLabel, RatingValue, SpecLabel, paneIcon } from "@/components/DeviceBits";
-import { Chip, FactRow, ListCard, Row, Sq, StageChip, Tile, Tiles, manage as m } from "@/components/Manage";
-import { BookGlyph, CreditGlyph, DownloadGlyph, KilnGlyph } from "@/components/Glyphs";
-import { ClarityPanel, VitroChip } from "@/components/clarity/Clarity";
+import { FactRow, ListCard, Row, Sq, StageChip, manage as m } from "@/components/Manage";
+import { BaseGlyph, BookGlyph, CreditGlyph, DownloadGlyph, KilnGlyph, SensorGlyph, DeviceGlyph, AppsGlyph, UndoGlyph, KeyGlyph } from "@/components/Glyphs";
 import { ClarityChipLink } from "@/components/clarity/ClarityChipLink";
+import { ClarityPanel } from "@/components/clarity/Clarity";
 import { CompletenessPanel } from "@/components/completeness/Completeness";
-import { RecipeList } from "@/components/Recipes";
 import { StarOnGitHub } from "@/components/StarOnGitHub";
-import { CLARITY, clarityFor, vitroFor } from "@/lib/clarity";
+import { RecipeList } from "@/components/Recipes";
+import { clarityFor, lostDecides, ms, vitroFor, type Clarity } from "@/lib/clarity";
 import { downloadLink, frameById, frames, installLink } from "@/lib/frames";
 import { obtainiumLink } from "@/lib/obtainium";
 import { recipesForFrame } from "@/lib/recipes";
 import { getDocs } from "@/lib/docs";
 import { researchUrl } from "@/lib/docs/research";
-import { KIND_TEXT, completeness, testedText } from "@glassworks/frame-card";
-import { frameSeo, ratingKeys, ratingText, ships, type Support } from "@/lib/frameText";
+import { completeness, testedText } from "@glassworks/frame-card";
+import { tierLabel, frameSeo, ratingKeys, ships, type Support } from "@/lib/frameText";
 import { JsonLd } from "@/components/JsonLd";
 import { breadcrumbLd, pageMetadata } from "@/lib/seo";
-import { panes } from "@/lib/site";
+import { panesForDevice } from "@/lib/site";
 import { support } from "@/lib/paneSupport";
 import s from "./device.module.css";
 
@@ -55,6 +55,11 @@ export default function DevicePage(props: PageProps<"/frames/[slug]">) {
 
 const RANK: Record<Support, number> = { stable: 0, beta: 1, alpha: 2, development: 3, planned: 4, depends: 5, unknown: 6, no: 7 };
 
+function usableTime(c: Clarity | null) {
+  const page = c?.state === "graded" ? c.summary.pages?.heavy : undefined;
+  return page && !lostDecides(page) ? page.usable_ms : undefined;
+}
+
 async function Device({ params }: { params: Params }) {
   const { slug } = await params;
   const d = frameById(slug);
@@ -64,25 +69,35 @@ async function Device({ params }: { params: Params }) {
   const download = downloadLink(d);
   const base = d.base ? frameById(d.base) : undefined;
   const c = clarityFor(d.id);
-  // Vitro's grade beside it, once frame.json publishes it; "Turn on Vitro" goes to /vitro's how-to
   const v = vitroFor(d);
+  const webTime = usableTime(c);
+  const vitroTime = usableTime(v);
+  const hasReport = c.state !== "none" || v != null;
+  const android = d.id === "generic-android";
+  const mirror = d.id === "lululemon-mirror";
+  const dock = d.model.parts?.some(part => part.kind === "dock");
+  const featured = ["Radio", "Presence", "Audio", "Screen", "SoC", "Android"]
+    .map(key => d.specs.find(spec => spec.label === key && spec.value !== "None"))
+    .filter(spec => spec !== undefined)
+    .slice(0, dock ? 2 : 3);
   const live = ships(d.status);
   const done = completeness(d, { base, clarity: c.state === "graded" ? (c.grade.grade ?? undefined) : undefined });
 
-  const rows = panes
+  const rows = panesForDevice(d.id)
     .map((p) => ({ p, ...support(d, p.id) }))
     .sort((a, b) => RANK[a.support] - RANK[b.support] || a.p.name.localeCompare(b.p.name, "en"));
   const runs = rows.filter((r) => r.support !== "no");
-  const notRunning = rows.filter((r) => !ships(r.support)).map((r) => r.p.name);
   const running = rows.filter((r) => ships(r.support)).length;
+  const relay = runs.find(row => row.p.frame === d.id && row.p.id === "relay" && ships(row.support));
   const all = await getDocs();
   const guides = all.filter((x) => x.frame === d.id && x.section !== "notes" && x.url !== `/docs/frames/${d.id}`);
   const notes = all.filter((x) => x.frame === d.id && x.section === "notes");
-  const installGuide = guides.find((g) => g.url.endsWith("/install"));
+  const installGuide = guides.find(g => g.url.endsWith("/install"))?.url ??
+    (download ? "/docs/frames/generic-android#install" : undefined);
   const matchingRecipes = recipesForFrame(d);
 
   return (
-    <article>
+    <article className={s.page}>
       <JsonLd
         nodes={[
           breadcrumbLd([
@@ -91,47 +106,114 @@ async function Device({ params }: { params: Params }) {
           ]),
         ]}
       />
-      <header className={`${m.card} ${s.hero}`}>
-        <div>
-          <div className={s.chips}>
+      <header className={s.hero} data-mount-type={d.model.mount}>
+        <div className={s.copy}>
+          <div className={s.eyebrow}>
+            <Link href="/frames">Devices</Link> / {tierLabel(d)}
             <StageChip support={d.status} />
-            {c.state === "graded" && (
-              <ClarityChipLink className={s.chipLink}>
-                <Chip>
-                  <b>
-                    {CLARITY} {c.grade.grade}
-                  </b>
-                </Chip>
-              </ClarityChipLink>
-            )}
-            {v?.state === "graded" && (
-              <ClarityChipLink className={s.chipLink}>
-                <VitroChip c={v} />
-              </ClarityChipLink>
-            )}
-            <Chip>
-              {KIND_TEXT[d.kind]} <code>{d.id}</code>
-            </Chip>
           </div>
-          <h1 className={s.h1}>{d.name}</h1>
+          <h1>{d.name}</h1>
           {d.aka && <p className={s.aka}>{d.aka}</p>}
-          <p className={s.lede}>{d.summary}</p>
+          <p className={s.lede}>
+            {android ? "Give your tablet or phone a dedicated Home Assistant dashboard. Install Glassworks like any other Android app."
+              : mirror ? "Put your Home Assistant dashboard behind the glass. The front camera can wake the display as you approach."
+              : dock ? "Take your dashboard from the charging dock to the couch. Home Assistant knows when you lift the tablet and when you put it back."
+              : d.summary}
+          </p>
+          {d.tested && (
+            <p className={s.tested}>
+              {testedText(d.tested)}.{d.tested.report && <> <a href={d.tested.report}>Read the report →</a></>}
+            </p>
+          )}
+          {!mirror && d.notice && <p className={s.notice}>{d.notice}</p>}
+          {mirror && <p className={s.notice}>Only the original Qualcomm MSM8916 model is supported. Choose the stock install to keep lululemon’s system. Flashing the full image removes it permanently.</p>}
           <div className={s.acts}>
-            {install?.kiln && (
-              <a href={install.href} className={`${m.btn} ${m.btnKiln}`}>
-                <KilnGlyph />
-                Open Kiln
+            {download ? (
+              <a href={download.href} className={`${m.btn} ${s.download}`}><DownloadGlyph />Download APK</a>
+            ) : install && (
+              <a href={install.href} className={`${m.btn} ${install.kiln ? m.btnKiln : ""}`}>
+                {install.kiln ? <><KilnGlyph />Install with Kiln</> : <>Open {new URL(install.href).host} ↗</>}
               </a>
             )}
-            {install && !install.kiln && (
-              <a href={install.href} className={m.btn}>
-                Open {new URL(install.href).host}
-              </a>
+            <a className={s.jump} href="#installation">{download ? "Setup options" : "Before you install"} ↓</a>
+          </div>
+          <StarOnGitHub />
+        </div>
+        <div className={s.showcase}>
+          <div className={s.model}><HeroModel f={d} /></div>
+        </div>
+        <dl className={s.highlights}>
+          {relay ? (
+            <>
+              <div><dt><BaseGlyph />Relay</dt><dd><Link href={`/panes/${relay.p.id}`}>Control the relay and read the wall switch in Home Assistant ↗</Link></dd></div>
+              <div><dt><DeviceGlyph />Bezel buttons</dt><dd>Trigger different automations with a press or a long press.</dd></div>
+              <div><dt><SensorGlyph />Radar</dt><dd>Wake the screen as you approach and adjust brightness with ambient light.</dd></div>
+            </>
+          ) : android ? (
+            <>
+              <div><dt><AppsGlyph />Compatibility</dt><dd>Android 8 and up, with a legacy build for Android 6 and 7.</dd></div>
+              <div><dt><KeyGlyph />Installation</dt><dd>Install directly on the device or use Kiln over USB. No root required.</dd></div>
+              <div><dt><UndoGlyph />Removal</dt><dd>Uninstall the app to go back to your usual setup.</dd></div>
+            </>
+          ) : (
+            <>
+              {dock && <div><dt><BaseGlyph />Charging dock</dt><dd><Link href="/docs/esphome#docked">Run an automation when you lift the tablet ↗</Link></dd></div>}
+              {featured.map(spec => (
+                <div key={spec.label}>
+                  <dt><SpecLabel label={spec.label} /></dt>
+                  <dd>{spec.value}</dd>
+                </div>
+              ))}
+            </>
+          )}
+        </dl>
+      </header>
+
+      {d.unverified && <p className={s.notice}>These details come from public writeups and haven’t been verified on hardware yet.</p>}
+
+      {hasReport && (
+        <section className={s.section} id="performance" aria-labelledby="performance-title">
+          <div className={s.performance}>
+            <div>
+              <h2 className={s.heading} id="performance-title">Dashboard performance</h2>
+              {webTime && vitroTime ? (
+                <p>Time until the dashboard was ready to use on this device, with 120 cards and four live camera feeds.</p>
+              ) : <p>Clarity grades how quickly dashboards load and respond on this device.</p>}
+              {c.state === "graded" && v?.state === "graded" && c.grade.grade && v.grade.grade ? (
+                <ClarityChipLink>Clarity grades · Browser {c.grade.grade} → Vitro {v.grade.grade}</ClarityChipLink>
+              ) : v && <Link href="/vitro">Explore Vitro in Labs →</Link>}
+            </div>
+            {webTime && vitroTime ? (
+              <div className={s.timings}>
+                {[{ name: "Browser", time: webTime }, { name: "Vitro", time: vitroTime }].map(row => (
+                  <div key={row.name}>
+                    <div className={s.measure}><span>{row.name}</span><strong>{ms(row.time)}</strong></div>
+                    <div className={s.track}><span style={{ width: `${row.time / Math.max(webTime, vitroTime) * 100}%` }} /></div>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+          <ClarityPanel frame={d} vitroHref="/vitro#try" />
+        </section>
+      )}
+
+      <section id="installation" className={s.section} aria-labelledby="install-title">
+        <div className={s.install}>
+          <div>
+            <h2 className={s.heading} id="install-title">Before you install</h2>
+            {mirror ? (
+              <p>The stock install resets app data and creates a restore point for lululemon’s system. The ratings below cover the full image, which permanently replaces the original system. Its recovery option is plain Lemon Glass Panes.</p>
+            ) : (
+              <p>{android ? "Download the APK on your tablet or connect it to a computer for guided setup with Kiln." : install ? d.install.how : `Not in Kiln yet. ${d.install.how}`}
+                {base && <> This model uses the <Link href={`/frames/${base.id}`}>{base.name}</Link> app.</>}
+              </p>
             )}
-            {download && (
-              <a href={download.href} className={m.btn}>
-                <DownloadGlyph />
-                Download APK
+          </div>
+          <div className={s.acts}>
+            {install && (
+              <a href={install.href} className={`${m.btn} ${install.kiln ? m.btnKiln : ""}`}>
+                {install.kiln ? <><KilnGlyph />{download ? "Install over USB" : "Install with Kiln"}</> : <>Open {new URL(install.href).host} ↗</>}
               </a>
             )}
             {obtainium && (
@@ -141,7 +223,7 @@ async function Device({ params }: { params: Params }) {
               </a>
             )}
             {installGuide && (
-              <Link href={installGuide.url} className={m.btn}>
+              <Link href={installGuide} className={m.btn}>
                 <BookGlyph />
                 Install guide
               </Link>
@@ -152,27 +234,87 @@ async function Device({ params }: { params: Params }) {
               </a>
             )}
           </div>
-          <p className={s.how}>
-            {install ? d.install.how : `Not in Kiln yet. ${d.install.how}`}
-            {base && (
-              <>
-                {" "}
-                This is a tested device—it runs <Link href={`/frames/${base.id}`}>{base.name}</Link> out of the box.
-              </>
-            )}
-            {d.tested && (
-              <>
-                {" "}
-                {testedText(d.tested)}.{d.tested.report && <> <a href={d.tested.report}>Read the report</a></>}
-              </>
-            )}
-          </p>
-          <StarOnGitHub />
         </div>
-        <HeroModel f={d} />
-      </header>
+        <section className={`${m.card} ${m.list}`} aria-labelledby="changes">
+          <div className={s.changesHead}>
+            <h2 id="changes">{live ? "What installing changes" : "What installing will change"}</h2>
+            {d.ratingsNote && <span>{d.ratingsNote}</span>}
+          </div>
+          <dl className={s.kvs}>
+            {ratingKeys.map((k) => (
+              <div key={k} className={s.kv}>
+                <dt>
+                  <RatingLabel field={k} />
+                </dt>
+                <dd>
+                  <RatingValue field={k} rating={d.ratings[k]} />
+                </dd>
+              </div>
+            ))}
+          </dl>
+          {/* a tested device's dated run on a real unit is the install these ratings describe */}
+          {((!live && !d.run?.on) || d.unverified) && <p className={s.expected}>Expected—we haven&rsquo;t run this on hardware yet.</p>}
+        </section>
+      </section>
 
-      {d.notice && <p className={s.notice}>{d.notice}</p>}
+      <section className={s.section} aria-labelledby="support-heading">
+        <h2 id="support-heading" className={s.heading}>What works on this device</h2>
+        <div className={m.cols2}>
+          <ListCard id="panes" title="Features" aside={<span>{live ? running ? `${running} supported` : "Varies by hardware" : `${runs.length} planned`}</span>}>
+            {runs.map(({ p, support: sup, note }) => {
+              const Icon = paneIcon[p.id];
+              return (
+                <Row
+                  key={p.id}
+                  href={`/panes/${p.id}`}
+                  lead={
+                    <Sq>
+                      <Icon />
+                    </Sq>
+                  }
+                  title={p.name}
+                  sub={note ?? p.does}
+                  end={<StageChip support={sup} />}
+                />
+              );
+            })}
+          </ListCard>
+          <div>
+            <ListCard id="hardware" title="Hardware">
+              {d.specs.map((sp) => (
+                <FactRow key={sp.label} label={<SpecLabel label={sp.label} />} value={sp.value} />
+              ))}
+            </ListCard>
+            <ListCard id="frame-docs" title="Guides and research" aside={<Link href={`/docs/frames/${d.id}`}>All docs ›</Link>}>
+              {guides.map((g) => (
+                <Row key={g.url} href={g.url} title={g.label ?? g.title} sub={g.toc.filter((t) => t.depth === 2).slice(0, 3).map((t) => t.text.replace(/\s*\(.*?\)/g, "")).join(", ")} />
+              ))}
+              {notes.length > 0 && <Row href={researchUrl(d.id)} title="Research" sub={`${notes.length} engineering notes`} />}
+              {!guides.length && !notes.length && <Row href={`/docs/frames/${d.id}`} title="About this frame" sub="What it is and how it's put together" />}
+            </ListCard>
+          </div>
+        </div>
+
+        {!hasReport && <ClarityPanel frame={d} />}
+        <details className={s.checklist}>
+          <summary>View the hardware and software checklist</summary>
+          <CompletenessPanel c={done} community={d.tested?.by === "community"} />
+        </details>
+      </section>
+
+      {matchingRecipes.length > 0 && (
+        <section style={{ marginBottom: 24 }} aria-labelledby="frame-recipes">
+          <div className={s.recipeHead}>
+            <h2 id="frame-recipes" className={s.heading}>
+              Dashboard starter prompts
+            </h2>
+            <Link href="/blueprints#recipes">
+              All blueprints &amp; prompts ›
+            </Link>
+          </div>
+          <RecipeList recipes={matchingRecipes} compact />
+        </section>
+      )}
 
       {d.credits && d.credits.length > 0 && (
         <ListCard id="credits" title="Built on community work" aside={<span>Thank you</span>}>
@@ -201,98 +343,9 @@ async function Device({ params }: { params: Params }) {
         </ListCard>
       )}
 
-      <Tiles>
-        <Tile label="Install" value={ratingText("difficulty", d.ratings.difficulty.value)} sub={d.ratings.difficulty.detail} />
-        <Tile label="Reversible" value={ratingText("reversible", d.ratings.reversible.value)} sub={d.ratings.reversible.detail} />
-        <Tile
-          label="Panes"
-          value={`${live ? running : runs.length} of ${rows.length}`}
-          sub={!live ? "Planned" : notRunning.length ? `All but ${notRunning.join(", ")}` : "All of them"}
-        />
-        <Tile label="Updates" value={ratingText("updates", d.ratings.updates.value)} sub={d.ratings.updates.detail} />
-      </Tiles>
-
-      <div className={s.clarity}>
-        <ClarityPanel frame={d} vitroHref="/vitro#try" />
-      </div>
-
-      <CompletenessPanel c={done} community={d.tested?.by === "community"} />
-
-      {d.unverified && <p className={s.notice}>These details come from public writeups and haven&rsquo;t been verified on hardware yet.</p>}
-
-      <div className={m.cols2}>
-        <ListCard id="panes" title="Panes" aside={<span>{live ? `${running} run here` : `${runs.length} planned`}</span>}>
-          {runs.map(({ p, support: sup, note }) => {
-            const Icon = paneIcon[p.id];
-            return (
-              <Row
-                key={p.id}
-                href={`/panes/${p.id}`}
-                lead={
-                  <Sq>
-                    <Icon />
-                  </Sq>
-                }
-                title={p.name}
-                sub={note}
-                end={<StageChip support={sup} />}
-              />
-            );
-          })}
-        </ListCard>
-        <div>
-          <ListCard id="hardware" title="Hardware">
-            {d.specs.map((sp) => (
-              <FactRow key={sp.label} label={<SpecLabel label={sp.label} />} value={sp.value} />
-            ))}
-          </ListCard>
-          <ListCard id="frame-docs" title="Docs for this frame" aside={<Link href={`/docs/frames/${d.id}`}>All docs ›</Link>}>
-            {guides.map((g) => (
-              <Row key={g.url} href={g.url} title={g.label ?? g.title} sub={g.toc.filter((t) => t.depth === 2).slice(0, 3).map((t) => t.text.replace(/\s*\(.*?\)/g, "")).join(", ")} />
-            ))}
-            {notes.length > 0 && <Row href={researchUrl(d.id)} title="Research" sub={`${notes.length} engineering notes`} />}
-            {!guides.length && !notes.length && <Row href={`/docs/frames/${d.id}`} title="About this frame" sub="What it is and how it's put together" />}
-          </ListCard>
-        </div>
-      </div>
-
-      <section className={`${m.card} ${m.list}`} aria-labelledby="changes">
-        <div className={s.changesHead}>
-          <h2 id="changes">{live ? "What installing changes" : "What installing will change"}</h2>
-          {d.ratingsNote && <span>{d.ratingsNote}</span>}
-        </div>
-        <dl className={s.kvs}>
-          {ratingKeys.map((k) => (
-            <div key={k} className={s.kv}>
-              <dt>
-                <RatingLabel field={k} />
-              </dt>
-              <dd>
-                <RatingValue field={k} rating={d.ratings[k]} />
-              </dd>
-            </div>
-          ))}
-        </dl>
-        {/* a tested device's dated run on a real unit is the install these ratings describe */}
-        {((!live && !d.run?.on) || d.unverified) && <p className={s.expected}>Expected—we haven&rsquo;t run this on hardware yet.</p>}
-      </section>
-
-      {matchingRecipes.length > 0 && (
-        <section style={{ marginBottom: 24 }} aria-labelledby="frame-recipes">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, flexWrap: "wrap", padding: "8px 4px 12px" }}>
-            <h2 id="frame-recipes" style={{ fontSize: 17, fontWeight: 500, letterSpacing: "-0.005em" }}>
-              Dashboard starter prompts
-            </h2>
-            <Link href="/blueprints#recipes" style={{ fontSize: 14, color: "var(--muted)", textDecoration: "none" }}>
-              All blueprints &amp; prompts ›
-            </Link>
-          </div>
-          <RecipeList recipes={matchingRecipes} compact />
-        </section>
-      )}
-
       <p className={s.back}>
-        <Link href="/frames">All supported devices</Link>
+        <Link href="/frames">← All devices</Link>
+        <Link href="/frames#compare">Compare devices →</Link>
       </p>
     </article>
   );

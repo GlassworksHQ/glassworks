@@ -2,6 +2,8 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LibraryBrowser } from "../app/(site)/developers/LibraryBrowser";
+import { ComparisonFilm } from "./vitro/ComparisonFilm";
 import { VitroDemo } from "./home/VitroDemo";
 import { DocsLandingTabs } from "./docs/DocsLandingTabs";
 import { DocsTree } from "./docs/DocsTree";
@@ -45,7 +47,39 @@ const button = (label: string) => {
 };
 const click = (node: HTMLElement) => act(() => node.click());
 
+describe("Developer libraries", () => {
+  it("shows the example only with its library and filters install commands by language", () => {
+    render(<LibraryBrowser packages={[
+      { name: "esphome-api", description: "ESPHome", platform: "Kotlin", href: "/docs/libraries/esphome-api" },
+      { name: "serial", description: "Connect", platform: "TypeScript", href: "/serial", install: "npm install serial" },
+    ]} />);
+    click(button("Kotlin"));
+    expect(element("li a[href$='#use']").textContent).toContain("Example");
+    expect(host.querySelector("details")).toBeNull();
+    click(button("TypeScript"));
+    expect(element("details code").textContent).toBe("npm install serial");
+    expect(host.querySelector("li a[href$='#use']")).toBeNull();
+    click(button("All"));
+    expect(host.querySelectorAll("li")).toHaveLength(2);
+  });
+});
+
 describe("Vitro comparison", () => {
+  it("seeks the recording by chapter and tracks native player scrubbing", () => {
+    render(<ComparisonFilm />);
+    const video = element<HTMLVideoElement>("video");
+    const play = vi.spyOn(video, "play").mockResolvedValue();
+    click(button("0:25 Taps"));
+    expect(video.currentTime).toBe(25);
+    expect(play).toHaveBeenCalledOnce();
+
+    video.currentTime = 13;
+    act(() => { video.dispatchEvent(new Event("timeupdate")); });
+    expect(button("0:12 Cold start").getAttribute("aria-current")).toBe("true");
+    click(button("0:00 Scrolling"));
+    expect(video.currentTime).toBe(0);
+  });
+
   it("starts and replays without IntersectionObserver", () => {
     vi.useFakeTimers();
     vi.stubGlobal("IntersectionObserver", undefined);
