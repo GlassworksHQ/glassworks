@@ -5,7 +5,10 @@
 package dev.glassworks.setup
 
 import android.Manifest
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.platform.PlatformApi
+
+private val T = Catalog("onboarding")
 
 /**
  * What the setup screen does about Android's permission before it asks for the hotspot (#197). The
@@ -42,12 +45,12 @@ object HotspotPermission {
 
     private fun explain(p: String) = when (p) {
         Manifest.permission.NEARBY_WIFI_DEVICES ->
-            "To open its own Wi-Fi for setup, the panel needs Android's “Nearby devices” permission. It doesn't use it to find where you are."
-        else -> "To open its own Wi-Fi for setup, Android needs the panel to have the location permission. The panel doesn't use your location."
+            T("onboarding.permission.nearby.explain")
+        else -> T("onboarding.permission.location.explain")
     }
 
     private fun blocked(p: String) = when (p) {
-        Manifest.permission.NEARBY_WIFI_DEVICES -> "Android won't ask again. Allow “Nearby devices” for this app in Android's settings, under Apps."
-        else -> "Android won't ask again. Allow “Location” for this app in Android's settings, under Apps."
+        Manifest.permission.NEARBY_WIFI_DEVICES -> T("onboarding.permission.nearby.blocked")
+        else -> T("onboarding.permission.location.blocked")
     }
 }

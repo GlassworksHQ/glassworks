@@ -49,9 +49,12 @@ import dev.glassworks.frame.Frame
 import dev.glassworks.frame.Input
 import dev.glassworks.frame.friendlyName
 import dev.glassworks.glassworks
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.ui.QrCode
 import dev.glassworks.ui.StackView
 import dev.glassworks.ui.StackView.Look
+
+private val T = Catalog("onboarding")
 
 /**
  * The first-boot setup screen (docs/onboarding.md, step 4), as drawn in #63: a native, full-screen
@@ -188,7 +191,7 @@ class SetupOverlay(
     // ---- left: the brand, the steps, the stack
     private val railRows = GroupedRail(context).apply { onTap = { id -> open(id) } }
     private val railStack = StackView(context)
-    private val previewChip = g.plain("Preview · Close").apply { textSize = 14f; setOnClickListener { onClosePreview?.invoke() } }
+    private val previewChip = g.plain(T("onboarding.preview.close")).apply { textSize = 14f; setOnClickListener { onClosePreview?.invoke() } }
 
     /** Pushes the rail's stack art to its foot. */
     private val railSpacer = View(context)
@@ -269,7 +272,7 @@ class SetupOverlay(
     }
 
     // ---- the Wi-Fi step's other ways (#468): folded behind one link, which opens them in its place
-    private val waysLink = g.plain("Other ways to connect ›").apply { setSingleLine(); setPadding(0, px(14f), px(12f), px(14f)) }
+    private val waysLink = g.plain(T("onboarding.wifi.other_ways")).apply { setSingleLine(); setPadding(0, px(14f), px(12f), px(14f)) }
     /** Each lines up with the card's text, where the link was; the gap to the next is its own end padding. */
     private val wayButtons = List(2) { g.plain("").apply { setSingleLine(); setPadding(0, px(14f), px(24f), px(14f)) } }
     private val waysRow = object : LinearLayout(context) {
@@ -576,13 +579,15 @@ class SetupOverlay(
     }
 
     // ---- Done: the lit stack on its own
-    private val donePreviewChip = g.plain("Preview · Close").apply { textSize = 14f; setOnClickListener { onClosePreview?.invoke() } }
+    private val doneTitle = g.heading(44f)
+    private val doneOpening = g.text(17f, MU)
+    private val donePreviewChip = g.plain(T("onboarding.preview.close")).apply { textSize = 14f; setOnClickListener { onClosePreview?.invoke() } }
     private val doneView = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
         addView(StackView(context), LinearLayout.LayoutParams(px(108f), px(103f)))
-        addView(g.heading(44f).apply { text = "You're all set" }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(40f) })
-        addView(g.text(17f, MU).apply { text = "Opening your dashboard…" }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(18f) })
+        addView(doneTitle, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(40f) })
+        addView(doneOpening, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(18f) })
         addView(donePreviewChip, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(28f) })
         visibility = View.GONE
     }
@@ -746,6 +751,7 @@ class SetupOverlay(
 
     private fun bind(m: Model, stepChanged: Boolean) {
         if (stepChanged) manualShown = false // "Add it by hand" folds again on another step, or when opened again
+        relabel()
         val done = shown() == SetupFlow.DONE
         doneView.visibility = if (done) View.VISIBLE else View.GONE
         donePreviewChip.visibility = if (m.preview) View.VISIBLE else View.GONE
@@ -767,7 +773,7 @@ class SetupOverlay(
                     enabled = input == Input.TOUCH && (m.preview || id == m.step || id in m.done),
                 )
             },
-            GROUPS,
+            groups(),
             shown,
         )
         // A phone's strip brings the step on screen into view.
@@ -816,12 +822,12 @@ class SetupOverlay(
         if (shown == null) return
         // A step that is done says so, also as a preview's current step (reopened on a set-up panel).
         val done = shown in m.done
-        cardLabel.text = SetupFlow.group(shown, ownIds)?.let { grp -> "${GROUPS.getValue(grp)} · ${title(shown)}" } ?: title(shown)
+        cardLabel.text = SetupFlow.group(shown, ownIds)?.let { grp -> T("onboarding.step.label", "group" to groups().getValue(grp), "step" to title(shown)) } ?: title(shown)
         // Moments after the app started (it restarts once it finds Home Assistant): no sign-in asked before the page
         // shows whether one is needed, so a session it has goes on to the dashboard with nothing in between.
         if (shown == SetupFlow.SIGNIN && !done && m.signinChecking) {
             cardTitle.text = SIGNIN_CHECKING
-            cardBody.text = "Checking if this panel is already signed in…"
+            cardBody.text = T("onboarding.signin.checking_session")
             setContent(null)
             hideKeyboard()
             return
@@ -903,13 +909,13 @@ class SetupOverlay(
         val spot = m.hotspot?.takeIf { !w.online && !done }
         if (spot?.title != null) return bindHotspotCard(spot)
         if (w.online || done) {
-            cardTitle.text = if (w.ethernet) "Connected over Ethernet" else "Connected to ${w.ssid ?: "Wi-Fi"}"
-            cardBody.text = "This panel is online and ready for Home Assistant."
+            cardTitle.text = if (w.ethernet) T("onboarding.wifi.connected_ethernet") else T("onboarding.wifi.connected", "network" to network(w.ssid))
+            cardBody.text = T("onboarding.wifi.online")
             // Nor an older line: a failed join from before it connected (a preview keeps the step across refreshes).
             status.visibility = View.GONE
             // Already there: on to the next step, or change the network.
             continueButton()
-            ghost.text = "Use another network"
+            ghost.text = T("onboarding.wifi.use_another")
             ghost.visibility = View.VISIBLE
             ghost.setOnClickListener { onChooseNetwork?.invoke() }
             return null
@@ -926,13 +932,13 @@ class SetupOverlay(
         val spotStatus = spot?.status?.takeIf { spot.action !in WifiWays.OPENS || spotButtonShown }
         when {
             spotStatus != null -> showStatus(spotStatus, tone(spot.tone))
-            !w.online && inst?.phase == InstallerWifi.Phase.FAILED -> showStatus("Couldn't join ${inst.ssid}: ${inst.detail ?: "unknown error"}", ROSE)
+            !w.online && inst?.phase == InstallerWifi.Phase.FAILED -> showStatus(T("onboarding.wifi.join_failed", "network" to inst.ssid, "detail" to (inst.detail?.let { WifiWords.failure(it, inst.restored) } ?: T("onboarding.wifi.unknown_error"))), ROSE)
             else -> w.message?.let { showStatus(it, AMBER) } ?: run { status.visibility = View.GONE } // nor the hotspot card's line from a moment ago
         }
         if (inst?.phase == InstallerWifi.Phase.CONNECTING) {
             // The computer is setting it up (Kiln, over USB): nothing to choose here.
-            cardTitle.text = "Connecting to ${inst.ssid}…"
-            cardBody.text = "Receiving Wi-Fi settings from your computer." + (inst.detail?.let { " $it" } ?: " This can take up to a minute.")
+            cardTitle.text = T("onboarding.wifi.connecting", "network" to inst.ssid)
+            cardBody.text = inst.detail?.let { T("onboarding.wifi.from_computer.detail", "detail" to WifiWords.progress(it)) } ?: T("onboarding.wifi.from_computer")
             return null
         }
         val joining = w.state == WifiSetupStatus.State.CONNECTING
@@ -948,9 +954,8 @@ class SetupOverlay(
                 if (m.improv.phase == WifiStep.Phase.AUTHORIZED || m.improv.phase == WifiStep.Phase.FAILED) {
                     cardLabel.text = m.improv.label
                 }
-                cardTitle.text = if (joining) "Connecting to ${w.ssid ?: "Wi-Fi"}…" else "Connect to Wi-Fi"
-                cardBody.text = if (firstTime) "Welcome to Glassworks. Let's start by connecting to Wi-Fi."
-                    else "Reconnect this panel to Wi-Fi so it can reach Home Assistant."
+                cardTitle.text = if (joining) T("onboarding.wifi.connecting", "network" to network(w.ssid)) else T("onboarding.wifi.improv.title")
+                cardBody.text = if (firstTime) T("onboarding.wifi.improv.welcome") else T("onboarding.wifi.improv.body")
                 improvTile.bind(m.improv)
                 // Not now and Stop end the Bluetooth window: the quietest words on the card.
                 m.improv.actions.firstOrNull { it == WifiStep.Action.NOT_NOW || it == WifiStep.Action.STOP }?.let { a ->
@@ -962,11 +967,10 @@ class SetupOverlay(
             }
             WifiWays.Way.HOTSPOT -> {
                 val a = spot!!.action!!
-                cardTitle.text = if (joining) "Connecting to ${w.ssid ?: "Wi-Fi"}…" else "Set up from a phone"
-                cardBody.text = if (firstTime) "Welcome to Glassworks. Start a temporary setup Wi-Fi on this panel, then join it from your phone to send your home network."
-                    else "Start a temporary setup Wi-Fi on this panel, then join it from your phone to send your home network."
+                cardTitle.text = if (joining) T("onboarding.wifi.connecting", "network" to network(w.ssid)) else T("onboarding.wifi.hotspot.title")
+                cardBody.text = if (firstTime) T("onboarding.wifi.hotspot.welcome") else T("onboarding.wifi.hotspot.body")
                 if (m.improv.expired && status.visibility != View.VISIBLE) {
-                    showStatus("Bluetooth setup timed out. You can restart it below.", MU)
+                    showStatus(T("onboarding.wifi.improv.timed_out"), MU)
                 }
                 primary.text = if (a == dev.glassworks.setup.HotspotStep.Action.ALLOW) a.label else dev.glassworks.setup.HotspotStep.Action.OPEN.label
                 primary.visibility = View.VISIBLE
@@ -974,10 +978,9 @@ class SetupOverlay(
                 null
             }
             WifiWays.Way.MANUAL -> {
-                cardTitle.text = if (joining) "Connecting to ${w.ssid ?: "Wi-Fi"}…" else "Choose your Wi-Fi"
-                cardBody.text = if (firstTime) "Welcome to Glassworks. Pick your Wi-Fi network and enter its password to get started."
-                    else "Pick your Wi-Fi network and enter its password on this screen."
-                primary.text = "Choose a network"
+                cardTitle.text = if (joining) T("onboarding.wifi.connecting", "network" to network(w.ssid)) else T("onboarding.wifi.manual.title")
+                cardBody.text = if (firstTime) T("onboarding.wifi.manual.welcome") else T("onboarding.wifi.manual.body")
+                primary.text = T("onboarding.wifi.choose")
                 primary.visibility = View.VISIBLE
                 primary.setOnClickListener { onChooseNetwork?.invoke() }
                 null
@@ -1011,8 +1014,8 @@ class SetupOverlay(
                     // Off: start it (or restart after a timeout). Couldn't start: start it again, and say so.
                     val a = if (WifiStep.Action.RETRY in m.improv.actions) WifiStep.Action.RETRY else WifiStep.Action.START
                     b.text = when {
-                        a == WifiStep.Action.RETRY -> "Try Bluetooth again"
-                        m.improv.expired -> "Restart Bluetooth"
+                        a == WifiStep.Action.RETRY -> T("onboarding.wifi.improv.try_again")
+                        m.improv.expired -> T("onboarding.wifi.improv.restart")
                         else -> a.label
                     }
                     b.setOnClickListener { onImprovAction?.invoke(a) }
@@ -1022,7 +1025,7 @@ class SetupOverlay(
                     b.text = dev.glassworks.setup.HotspotStep.Action.OPEN.label
                     b.setOnClickListener { onHotspotAction?.invoke(a) }
                 }
-                WifiWays.Way.MANUAL -> { b.text = "Choose a network"; b.setOnClickListener { onChooseNetwork?.invoke() } }
+                WifiWays.Way.MANUAL -> { b.text = T("onboarding.wifi.choose"); b.setOnClickListener { onChooseNetwork?.invoke() } }
                 null -> {}
             }
         }
@@ -1042,7 +1045,7 @@ class SetupOverlay(
         spot.status?.let { showStatus(it, tone(spot.tone)) } ?: run { status.visibility = View.GONE }
         val content = spot.waiting?.let { spotWaitingText.text = it; spotWaiting }
         if (input == Input.NONE) return content
-        ghost.text = "Choose a network"
+        ghost.text = T("onboarding.wifi.choose")
         ghost.visibility = View.VISIBLE
         ghost.setOnClickListener { onChooseNetwork?.invoke() }
         spot.action?.let { a ->
@@ -1069,34 +1072,22 @@ class SetupOverlay(
 
     private fun bindHa(m: Model, done: Boolean): View? {
         if (done) {
-            cardTitle.text = "Added to Home Assistant"
-            cardBody.text = SpannableStringBuilder().apply {
-                append("Connected as ")
-                val start = length
-                append(haName)
-                setSpan(ForegroundColorSpan(TX), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                append(" under ESPHome.")
-            }
+            cardTitle.text = T("onboarding.ha.added.title")
+            cardBody.text = withName(T("onboarding.ha.added.body", "name" to haName))
             continueButton()
             // Re-adding by hand: the address and port, on request.
-            plainLeft.text = if (manualShown) "${m.panelIp ?: "<panel IP>"} · port 6053" else "Show manual address"
+            plainLeft.text = if (manualShown) T("onboarding.ha.address", "ip" to panelIp(m)) else T("onboarding.ha.show_address")
             plainLeft.visibility = View.VISIBLE
             plainLeft.setOnClickListener { manualShown = true; bind(m, false) }
             return null
         }
-        cardTitle.text = "Add to Home Assistant"
-        waitingText.text = if (m.haChecking) HA_CHECKING else "Waiting for Home Assistant…"
-        cardBody.text = SpannableStringBuilder().apply {
-            append("In Home Assistant, open Settings → Devices & services, find ")
-            val start = length
-            append(haName)
-            setSpan(ForegroundColorSpan(TX), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            append(" under Discovered, and click Add.")
-        }
+        cardTitle.text = T("onboarding.ha.title")
+        waitingText.text = if (m.haChecking) HA_CHECKING else T("onboarding.ha.waiting")
+        cardBody.text = withName(T("onboarding.ha.how", "name" to haName))
         // Manual add: Add integration → ESPHome → host + port.
-        foot.text = "Adding manually? ${m.panelIp ?: "<panel IP>"} · port 6053"
+        foot.text = T("onboarding.ha.manual", "ip" to panelIp(m))
         foot.visibility = View.VISIBLE
-        plain.text = "Skip"
+        plain.text = T("onboarding.skip")
         plain.visibility = View.VISIBLE
         plain.setOnClickListener { onSkipHa?.invoke() }
         return waiting
@@ -1104,23 +1095,23 @@ class SetupOverlay(
 
     /** Home Assistant not found yet: the panel looks for it, or takes its address. */
     private fun bindFind(): View {
-        cardTitle.text = "Find Home Assistant"
-        cardBody.text = "Searching your network for Home Assistant. If it doesn't show up after a few seconds, enter its address below."
-        primary.text = "Connect"
+        cardTitle.text = T("onboarding.find.title")
+        cardBody.text = T("onboarding.find.body")
+        primary.text = T("onboarding.find.connect")
         primary.visibility = View.VISIBLE
         primary.setOnClickListener { submit() }
         return urlField
     }
 
     private fun bindPanes(m: Model, stepChanged: Boolean): View {
-        cardTitle.text = "Choose your panes"
+        cardTitle.text = T("onboarding.panes.title")
         cardBody.visibility = View.GONE
         if (stepChanged) { panes.load(); panes.view.scrollTo(0, 0) }
         // The tighter gap under the heading leaves the list room to show the top of a row it hides.
         slotLp.topMargin = px(TIGHT_GAP_DP)
-        foot.text = "You can change these anytime in Settings."
+        foot.text = T("onboarding.panes.foot")
         foot.visibility = View.VISIBLE
-        primary.text = "Continue"
+        primary.text = T("onboarding.continue")
         primary.visibility = View.VISIBLE
         primary.isEnabled = !panes.applying
         primary.alpha = if (panes.applying) 0.5f else 1f
@@ -1128,7 +1119,7 @@ class SetupOverlay(
         // Nothing to say: no line left from an earlier draw (a refusal an answer since cleared).
         if (panes.problem == null && !panes.applying) status.visibility = View.GONE
         panes.problem?.let { showStatus(it, ROSE) }
-        if (panes.applying) showStatus("Setting up…", AMBER)
+        if (panes.applying) showStatus(T("onboarding.panes.applying"), AMBER)
         return panes.view
     }
 
@@ -1141,7 +1132,7 @@ class SetupOverlay(
     }
 
     private fun continueButton() {
-        primary.text = "Continue"
+        primary.text = T("onboarding.continue")
         primary.visibility = View.VISIBLE
         primary.setOnClickListener { advance() }
     }
@@ -1154,8 +1145,8 @@ class SetupOverlay(
 
     private fun bindSignin(m: Model, done: Boolean) {
         if (done) {
-            cardTitle.text = "Signed in"
-            cardBody.text = "This panel is ready to display your Home Assistant dashboard."
+            cardTitle.text = T("onboarding.signin.done.title")
+            cardBody.text = T("onboarding.signin.done.body")
             continueButton()
             return
         }
@@ -1166,10 +1157,9 @@ class SetupOverlay(
             qrFor = url
         }
         qrGlow.visibility = View.VISIBLE
-        cardTitle.text = "Scan to sign in"
-        cardBody.text = if (m.signinMoved) "Home Assistant moved to a new address. Scan this QR code with your phone to sign in again."
-            else "Point your phone's camera at this QR code to sign in to Home Assistant without typing on this screen."
-        plainLeft.text = "Sign in on this panel instead"
+        cardTitle.text = T("onboarding.signin.title")
+        cardBody.text = if (m.signinMoved) T("onboarding.signin.moved") else T("onboarding.signin.body")
+        plainLeft.text = T("onboarding.signin.on_panel")
         plainLeft.visibility = View.VISIBLE
         plainLeft.setOnClickListener { onUsePanel?.invoke() }
     }
@@ -1191,8 +1181,8 @@ class SetupOverlay(
         }
         val ip = m.panelIp
         if (ip == null) {
-            cardTitle.text = "Waiting for Wi-Fi"
-            cardBody.text = "Connect this panel to Wi-Fi using Kiln on a computer over USB. Once it's online, this screen will show where to finish setup."
+            cardTitle.text = T("onboarding.computer.no_wifi.title")
+            cardBody.text = T("onboarding.computer.no_wifi.body")
             // Why the panel's own Wi-Fi isn't up (Wi-Fi off, Android closed it): nothing to press here, but said (A-N3).
             m.hotspot?.status?.let { showStatus(it, tone(m.hotspot.tone)) }
             return null
@@ -1205,26 +1195,43 @@ class SetupOverlay(
             qrFor = url
         }
         qrGlow.visibility = View.VISIBLE
-        cardTitle.text = "Scan to set it up"
-        cardBody.text = "Scan with your phone, or open $url in a browser on this network. A pairing code will appear here when needed."
+        cardTitle.text = T("onboarding.computer.title")
+        cardBody.text = T("onboarding.computer.body", "url" to url)
         return null
     }
 
     /** Without touch, signed in: waiting for Home Assistant to add the panel, and where to do that. */
     private fun bindAddWait(url: String, checking: Boolean): View {
-        cardTitle.text = "Add to Home Assistant"
-        cardBody.text = SpannableStringBuilder().apply {
-            append("In Home Assistant, open Settings → Devices & services, find ")
-            val start = length
-            append(haName)
-            setSpan(ForegroundColorSpan(TX), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            append(" under Discovered, and click Add. If this panel was added before a reinstall, click Reconfigure to re-authenticate its existing entry.")
-        }
-        waitingText.text = if (checking) HA_CHECKING else "Waiting for Home Assistant…"
-        foot.text = "Or finish from a browser: $url"
+        cardTitle.text = T("onboarding.ha.title")
+        cardBody.text = withName(T("onboarding.ha.how_reinstall", "name" to haName))
+        waitingText.text = if (checking) HA_CHECKING else T("onboarding.ha.waiting")
+        foot.text = T("onboarding.computer.browser", "url" to url)
         foot.visibility = View.VISIBLE
         return waiting
     }
+
+    /**
+     * The words made with the screen, set again at each draw: the HA profile's language can arrive after the screen
+     * showed in Android's (docs/i18n.md), and the screen draws again at its next tick.
+     */
+    private fun relabel() {
+        previewChip.text = T("onboarding.preview.close")
+        donePreviewChip.text = T("onboarding.preview.close")
+        waysLink.text = T("onboarding.wifi.other_ways")
+        doneTitle.text = T("onboarding.done.title")
+        doneOpening.text = T("onboarding.done.opening")
+    }
+
+    /** [text] with the panel's name in it drawn in the text's own white ([haName]), as a word to look for. */
+    private fun withName(text: String) = SpannableStringBuilder(text).apply {
+        val at = text.indexOf(haName)
+        if (at >= 0) setSpan(ForegroundColorSpan(TX), at, at + haName.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+
+    /** The network's name, or "Wi-Fi" when Android won't say it. */
+    private fun network(ssid: String?) = ssid ?: T("onboarding.wifi.network")
+
+    private fun panelIp(m: Model) = m.panelIp ?: T("onboarding.ha.no_ip")
 
     private fun showStatus(text: String, color: Int) {
         status.text = text
@@ -1250,7 +1257,7 @@ class SetupOverlay(
         if (v.isEmpty()) return
         primary.isEnabled = false
         primary.alpha = 0.5f
-        showStatus("Checking…", AMBER)
+        showStatus(T("onboarding.find.checking"), AMBER)
         hideKeyboard()
         onManualUrl?.invoke(v)
     }
@@ -1347,7 +1354,7 @@ class SetupOverlay(
                 action.visibility = View.GONE
                 action.setOnClickListener(null)
             } else {
-                action.text = if (a == WifiStep.Action.START && line.expired) "Restart Bluetooth" else a.label
+                action.text = if (a == WifiStep.Action.START && line.expired) T("onboarding.wifi.improv.restart") else a.label
                 action.visibility = View.VISIBLE
                 action.setOnClickListener { onImprovAction?.invoke(a) }
             }
@@ -1552,22 +1559,23 @@ class SetupOverlay(
 
     /** A step's name on the rail and its card's label. */
     private fun title(id: String): String = when (id) {
-        SetupFlow.WIFI -> "Wi-Fi"
-        SetupFlow.HA -> "Add panel"
-        SetupFlow.SIGNIN -> "Sign in"
-        SetupFlow.PANES -> "Choose"
-        SetupFlow.DONE -> "Done"
+        SetupFlow.WIFI -> T("onboarding.step.wifi")
+        SetupFlow.HA -> T("onboarding.step.ha")
+        SetupFlow.SIGNIN -> T("onboarding.step.signin")
+        SetupFlow.PANES -> T("onboarding.step.panes")
+        SetupFlow.DONE -> T("onboarding.step.done")
         else -> stepsById[id]?.second?.title ?: id
     }
 
     companion object {
-        private val GROUPS = mapOf(SetupFlow.HA to "Home Assistant", SetupFlow.PANES to "Panes")
+        /** The rail's groups of steps, by their first step: a group's name goes before a step's on the card's label. */
+        private fun groups() = mapOf(SetupFlow.HA to T("onboarding.group.ha"), SetupFlow.PANES to T("onboarding.group.panes"))
 
         /** Sign in's title while the page hasn't shown yet whether one is needed ([Model.signinChecking]). */
-        const val SIGNIN_CHECKING = "Connecting to Home Assistant…"
+        val SIGNIN_CHECKING: String get() = T("onboarding.signin.checking")
 
         /** Add panel's waiting line while Home Assistant may still connect on its own ([Model.haChecking]). */
-        const val HA_CHECKING = "Checking if Home Assistant already recognizes this panel…"
+        val HA_CHECKING: String get() = T("onboarding.ha.checking")
 
         /** Without touch, Bluetooth setup fills the Wi-Fi card while it takes Wi-Fi: open by itself, a retry, a join. */
         private val NO_TOUCH_IMPROV = setOf(WifiStep.Phase.AUTHORIZED, WifiStep.Phase.FAILED, WifiStep.Phase.CONNECTING)

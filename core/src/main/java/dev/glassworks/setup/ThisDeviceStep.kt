@@ -7,6 +7,7 @@ package dev.glassworks.setup
 import android.content.Context
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.pane.SetupCard
 import dev.glassworks.pane.SetupHost
 import dev.glassworks.pane.SetupOp
@@ -15,6 +16,8 @@ import dev.glassworks.pane.SetupStep
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.StatusTile
 import org.json.JSONObject
+
+private val T = Catalog("onboarding")
 
 /**
  * Setup's This device step (#403, the maintainer's reading A, 2026-11-18): after a download from the tablet's own
@@ -35,7 +38,7 @@ class ThisDeviceStep(
     private val askAdmin: (Context) -> Boolean,
 ) : SetupStep {
     override val id = ID
-    override val title = TITLE
+    override val title: String get() = TITLE
     override val reason = "the home screen or turning the screen off isn't allowed yet"
 
     /** What this device lets the app do, read from the device, not from where the APK came from. */
@@ -91,6 +94,8 @@ class ThisDeviceStep(
             val home = g?.home == true
             val admin = g?.admin == true
             card.title(TITLE_TEXT)
+            homeTile.title.text = HOME
+            adminTile.title.text = SCREEN
             card.body(null)
             homeTile.tone(when { home -> Glass.GREEN; noHome -> Glass.ROSE; else -> Glass.AMBER })
             homeTile.detail.text = when { home -> HOME_ON; noHome -> NO_HOME; else -> HOME_OFF }
@@ -101,17 +106,17 @@ class ThisDeviceStep(
                 !home -> {
                     // Each button reads the grants again on its tap: what it would open is still the next missing one (#524).
                     card.primary(MAKE_HOME) { if (grants()?.home == true) host.redraw() else ask { noHome = !askHome(context) } }
-                    card.secondary("Not now") { done() }
+                    card.secondary(NOT_NOW) { done() }
                 }
                 !admin -> {
                     card.primary(ALLOW_SCREEN_OFF) {
                         val now = grants()
                         if (now?.home != true || now.admin) host.redraw() else ask { noAdmin = !askAdmin(context) }
                     }
-                    card.secondary("Not now") { done() }
+                    card.secondary(NOT_NOW) { done() }
                 }
                 // Read again on Continue: a grant Android took back since this draw asks again (#524). Not now still skips.
-                else -> card.primary("Continue") { if (grants()?.missing == true) host.redraw() else done() }
+                else -> card.primary(T("onboarding.continue")) { if (grants()?.missing == true) host.redraw() else done() }
             }
         }
 
@@ -133,22 +138,21 @@ class ThisDeviceStep(
 
     companion object {
         const val ID = "this_device"
-        const val TITLE = "This device"
-        const val TITLE_TEXT = "Set up this device"
-        const val HOME = "Home screen"
-        const val HOME_ON = "Glassworks is your default Home app."
-        const val HOME_OFF = "Set Glassworks as your default Home app so it opens at startup."
-        const val NO_HOME = "Couldn't open Home settings automatically. Search Android Settings for “Home”."
-        const val SCREEN = "Turn the screen off"
-        const val SCREEN_ON = "Glassworks can turn the screen off when idle. Turn this off before uninstalling."
-        const val SCREEN_OFF = "Lets Glassworks turn the screen off when idle (Android calls this device admin). " +
-            "Turn this off before uninstalling."
-        const val NO_ADMIN = "Couldn't open Device admin settings automatically. Search Android Settings for “Device admin”."
-        const val MAKE_HOME = "Set as home screen"
-        const val ALLOW_SCREEN_OFF = "Allow screen off"
+        val TITLE: String get() = T("onboarding.device.step")
+        val TITLE_TEXT: String get() = T("onboarding.device.title")
+        val HOME: String get() = T("onboarding.device.home")
+        val HOME_ON: String get() = T("onboarding.device.home.on")
+        val HOME_OFF: String get() = T("onboarding.device.home.off")
+        val NO_HOME: String get() = T("onboarding.device.home.no_settings")
+        val SCREEN: String get() = T("onboarding.device.screen")
+        val SCREEN_ON: String get() = T("onboarding.device.screen.on")
+        val SCREEN_OFF: String get() = T("onboarding.device.screen.off")
+        val NO_ADMIN: String get() = T("onboarding.device.screen.no_settings")
+        val MAKE_HOME: String get() = T("onboarding.device.make_home")
+        val ALLOW_SCREEN_OFF: String get() = T("onboarding.device.allow_screen_off")
+        val NOT_NOW: String get() = T("onboarding.device.not_now")
         /** What Android's "Activate device admin app?" dialog says Glassworks wants it for (`EXTRA_ADD_EXPLANATION`). */
-        const val ADMIN_EXPLANATION = "Glassworks turns the screen off when the panel is idle or when Home Assistant " +
-            "turns it off. If you set a screen lock, Android locks the device too. Turn this off before uninstalling Glassworks."
+        val ADMIN_EXPLANATION: String get() = T("onboarding.device.admin_explanation")
         const val TILE_GAP_DP = 11f
         const val FADE_DP = 28f
     }
