@@ -29,6 +29,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 
 /**
@@ -102,6 +103,38 @@ class MoreInfoFanTest {
         assertEquals(listOf("5", "4", "3", "2", "1", "Off"), select.options.values.map { texts(it).single() })
         select.options.getValue("2").performClick()
         assertEquals(listOf("""fan.set_percentage {"entity_id":"$ID","percentage":40}"""), services)
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun numberedSpeedsShareWhatTheOffIconAndLabelLeaveOnShortScreens() {
+        val sheet = open("on", "supported_features" to 63, "percentage_step" to 20, "percentage" to 60,
+            "preset_modes" to listOf("auto", "smart"), "preset_mode" to "auto", "direction" to "forward", "oscillating" to true)
+        val select = shown(sheet, FanSpeedSelect::class.java).single() as FanSpeedSelect
+        val rows = select.options.values.toList()
+        val off = select.options.getValue("off")
+        val content = off.getChildAt(0) as ViewGroup
+        val density = activity.resources.displayMetrics.density
+        fun size(height: Int) {
+            fun exact(dp: Int) = View.MeasureSpec.makeMeasureSpec((dp * density).toInt(), View.MeasureSpec.EXACTLY)
+            select.measure(exact(130), exact(height))
+            select.layout(0, 0, select.measuredWidth, select.measuredHeight)
+            assertEquals(select.height - select.paddingBottom, off.bottom)
+        }
+        // 45vh at 480 px. The 20 px icon, 4 px gap, normal line and 2 px padding on both sides
+        // need more than one sixth of the free height. The numbered rows share the rest.
+        size(216)
+        val label = content.getChildAt(1) as TextView
+        assertTrue(label.height >= label.minHeight && label.height > 0)
+        assertEquals((28 * density).toInt() + label.height, off.height)
+        val gap = (4 * density).toInt()
+        val share = (select.height - 7 * gap - off.height) / 5.0
+        for (row in rows.dropLast(1)) assertEquals(share, row.height.toDouble(), 1.0)
+        // At the 320 px cap even Off fits its equal share, including after a resize.
+        size(320)
+        val equal = (select.height - 7 * gap) / 6.0
+        for (row in rows) assertEquals(equal, row.height.toDouble(), 1.0)
     }
 
     @Test
