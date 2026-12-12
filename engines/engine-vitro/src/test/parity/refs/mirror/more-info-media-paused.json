@@ -2,7 +2,7 @@
  "case": "more-info-media-paused",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "a97e524c629ea4dc47f23fd0d4bcc77020047b4c400788e0120254a0d4fdb885",
+ "pngSha256": "9466174307cf006e305e233073500716ce0441625ed0b24c0caa3142b69e3405",
  "captureEnv": 2,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
@@ -126,9 +126,17 @@
     "shuffle": false,
     "repeat": "one",
     "is_volume_muted": true,
-    "source": "Radio",
-    "sound_mode": "Stereo",
-    "media_artist": "Night Drive"
+    "source": "Demo Radio",
+    "sound_mode": "Demo Stereo",
+    "media_artist": "Night Drive",
+    "source_list": [
+     "Demo Radio",
+     "Demo Line in"
+    ],
+    "sound_mode_list": [
+     "Demo Live",
+     "Demo Stereo"
+    ]
    },
    "lc": 1794498180,
    "lu": 1794498180

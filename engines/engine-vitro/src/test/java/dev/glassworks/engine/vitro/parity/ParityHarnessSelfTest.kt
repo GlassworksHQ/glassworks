@@ -879,7 +879,30 @@ class ParityHarnessSelfTest {
 internal object FixtureScan {
     private val privateKeys = Regex("""\"(ip_address|mac_address|serial_number|latitude|longitude|access_token|ssid|bssid|source_list|sound_mode_list|media_playlist)\"\s*:""")
 
-    fun privateAttribute(text: String): String? = privateKeys.find(text)?.groupValues?.get(1)
+    // Complete arrays, not a prefix or a list of words that could be mixed with someone's own choices.
+    private val demoChoices = mapOf(
+        "source_list" to setOf("""["Demo Radio","Demo Line in"]""", """["Demo TV","Demo Radio","Demo HDMI","Demo USB","Demo Line in"]"""),
+        "sound_mode_list" to setOf("""["Demo Live","Demo Stereo"]""", """["Demo Stereo","Demo Sports","Demo Game","Demo Cinema","Demo Music"]"""),
+    )
+
+    /** Check every occurrence. One allowed array must never hide a second list elsewhere in the document. */
+    fun privateAttribute(text: String): String? {
+        val keys = privateKeys.findAll(text).map { it.groupValues[1] }.toList()
+        if (keys.isEmpty()) return null
+        keys.firstOrNull { it !in demoChoices }?.let { return it }
+        val doc = JSONObject(text)
+        val attrs = when {
+            !doc.has("source") -> doc.optJSONObject("fixture")?.optJSONObject("states")
+                ?.optJSONObject("media_player.lounge")?.optJSONObject("attributes")
+            doc.optString("source") == "fakeha" -> doc.optJSONObject("states")
+                ?.optJSONObject("media_player.lounge")?.optJSONObject("a")
+            else -> null
+        }
+        val seen = mutableSetOf<String>()
+        return keys.firstOrNull { key ->
+            !seen.add(key) || attrs?.optJSONArray(key)?.toString() !in demoChoices.getValue(key)
+        }
+    }
 
     private val TOKEN_PARAM = Regex("""[?&](token|access_token|authSig)=([^&"'\s#]*)""")
     // The whole authority, up to the path, query, fragment or the end of the string (schemes in any case).

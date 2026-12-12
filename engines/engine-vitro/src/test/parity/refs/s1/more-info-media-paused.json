@@ -127,9 +127,17 @@
     "shuffle": false,
     "repeat": "one",
     "is_volume_muted": true,
-    "source": "Radio",
-    "sound_mode": "Stereo",
-    "media_artist": "Night Drive"
+    "source": "Demo Radio",
+    "sound_mode": "Demo Stereo",
+    "media_artist": "Night Drive",
+    "source_list": [
+     "Demo Radio",
+     "Demo Line in"
+    ],
+    "sound_mode_list": [
+     "Demo Live",
+     "Demo Stereo"
+    ]
    },
    "lc": 1794498180,
    "lu": 1794498180

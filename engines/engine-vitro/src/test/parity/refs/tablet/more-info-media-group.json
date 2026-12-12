@@ -2,7 +2,7 @@
  "case": "more-info-media-group",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "4863599d2b3b9a7c4688ed9821f090350495240db7dad4eaeff749ace1d3a443",
+ "pngSha256": "418d2131e0377bde58dab57c86857dad75f8bfc006269c14e194f1d83f812bc2",
  "captureEnv": 2,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
@@ -90,7 +90,7 @@
    "slot": 0,
    "clipped": true,
    "text": "2",
-   "x": 298.98,
+   "x": 259,
    "y": 657.98,
    "w": 6,
    "h": 11,
@@ -116,9 +116,23 @@
     "media_series_title": "Crossing",
     "media_season": 2,
     "media_episode": 3,
-    "source": "TV",
-    "sound_mode": "Game",
-    "volume_level": 0.26
+    "source": "Demo TV",
+    "sound_mode": "Demo Game",
+    "volume_level": 0.26,
+    "source_list": [
+     "Demo TV",
+     "Demo Radio",
+     "Demo HDMI",
+     "Demo USB",
+     "Demo Line in"
+    ],
+    "sound_mode_list": [
+     "Demo Stereo",
+     "Demo Sports",
+     "Demo Game",
+     "Demo Cinema",
+     "Demo Music"
+    ]
    },
    "lc": 1794498180,
    "lu": 1794498180
