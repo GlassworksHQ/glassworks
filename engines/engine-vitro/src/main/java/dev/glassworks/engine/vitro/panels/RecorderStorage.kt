@@ -52,7 +52,7 @@ internal class RecorderStorage(
         if (!running()) return done(null)
         val read = Exchange(origin, edit, done)
         waiting = read
-        main.postDelayed(read.timeout, MOUNT_MS)
+        main.postDelayed(read.timeout, if (edit == null) MOUNT_MS else WRITE_MS)
         // Queue after the previous session's close. Back can also cancel before Gecko starts.
         main.post { if (waiting === read) read.start() }
     }
@@ -185,6 +185,8 @@ internal class RecorderStorage(
     companion object {
         // A warm second origin took 72 ms median. Never wait for a cold Gecko startup.
         const val MOUNT_MS = 250L
+        // A warm session took up to 1.42 s under load. Only an explicit edit waits for it.
+        private const val WRITE_MS = 2000L
     }
 }
 

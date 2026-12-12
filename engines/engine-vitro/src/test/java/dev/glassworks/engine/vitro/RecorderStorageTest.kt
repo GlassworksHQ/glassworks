@@ -172,6 +172,8 @@ class RecorderStorageTest {
         var replies = 0
         storage.write(first, edit) { assertNull(it); replies++ }
         shadowOf(main).idleFor(java.time.Duration.ofMillis(RecorderStorage.MOUNT_MS))
+        assertEquals("a warm write can outlast a mount", 0, replies)
+        shadowOf(main).idleFor(java.time.Duration.ofMillis(2000 - RecorderStorage.MOUNT_MS))
         assertEquals(1, replies)
         assertEquals(1, engine.recorderWrites.size)
         engine.recorderResponse = { it(JSONObject()) }
