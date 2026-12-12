@@ -67,6 +67,9 @@ if (!library) {
             filter.isFailOnNoMatchingTests = false
         }
         (project.findProperty("s1RegenGolden") as String?)?.let { systemProperty("s1.regenGolden", it) }
+        // -Ps1MockupLang=<tag> and -Ps1MockupFontScale=<scale> draw the mock-ups in that language and font size (#2130).
+        (project.findProperty("s1MockupLang") as String?)?.let { systemProperty("s1.mockupLang", it) }
+        (project.findProperty("s1MockupFontScale") as String?)?.let { systemProperty("s1.mockupFontScale", it) }
         // :engine-vitro declares its exact external test inputs in engines/engine-vitro/build.gradle.kts so
         // unrelated docs, changelog, frame, or pane changes never bust its Gradle build cache.
         if (project.path != ":engine-vitro") {

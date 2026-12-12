@@ -445,18 +445,33 @@ class SetupOverlay(
         orientation = LinearLayout.VERTICAL
         background = g.surface(34f)
         setPadding(px(41f), px(36f), px(28f), px(30f))
-        addView(textAndQr, LinearLayout.LayoutParams(-1, 0, 1f))
+        // [cardScroll], holding the text, goes in above the buttons once it exists.
         addView(buttonRow, LinearLayout.LayoutParams(-1, -2))
     }
     /**
-     * On a phone the card's text and the step's view scroll above its buttons, so a long step never loses its end
-     * ([arrange]). It fills the room it has, so a short step's buttons still sit at the card's foot.
+     * The card's text and the step's view scroll above its buttons, so a long step never loses its end and never
+     * squeezes what it holds (#2130): a longer translation or a bigger font scrolls instead of shrinking a button. It
+     * fills the room it has, so a short step's buttons still sit at the card's foot. A step whose view fills that room
+     * itself (the Panes grid on a panel, [fillsRoom]) gets exactly the room, and scrolls inside its own view as before.
      */
-    private val cardScroll = ScrollView(context).apply {
+    private val cardScroll = object : ScrollView(context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            if (!fillsRoom || childCount == 0 || MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) {
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+                return
+            }
+            val w = MeasureSpec.getSize(widthMeasureSpec)
+            val h = MeasureSpec.getSize(heightMeasureSpec)
+            getChildAt(0).measure(exactly(w - paddingLeft - paddingRight), exactly(h - paddingTop - paddingBottom))
+            setMeasuredDimension(w, h)
+        }
+    }.apply {
         isFillViewport = true
         isVerticalFadingEdgeEnabled = true
         setFadingEdgeLength(px(24f))
         overScrollMode = View.OVER_SCROLL_NEVER
+        addView(textAndQr, FrameLayout.LayoutParams(-1, -2))
+        card.addView(this, 0, LinearLayout.LayoutParams(-1, 0, 1f))
     }
     private val wizard = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -464,6 +479,9 @@ class SetupOverlay(
         addView(rail, railBeside)
         addView(card, cardBeside)
     }
+
+    /** The step's view fills the card's room itself ([setContent]): [cardScroll] gives it exactly that room. */
+    private var fillsRoom = false
 
     /** The screen stands taller than wide (the Mirror's 1080×1920): one column. */
     private var portrait = false
@@ -503,16 +521,12 @@ class SetupOverlay(
         railBeside.width = px(if (k) 176f else 227f)
         railBeside.marginEnd = px(if (k) 16f else 26f)
         qrBeside.width = px(if (k) 180f else 238f)
-        // The card's text in its scroll on a phone, straight in the card on a panel.
-        val inScroll = textAndQr.parent === cardScroll
-        if (k != inScroll) {
+        // The card's text in its scroll, on a phone and on a panel alike (#2130).
+        if (textAndQr.parent !== cardScroll) {
             (textAndQr.parent as? ViewGroup)?.removeView(textAndQr)
-            card.removeView(cardScroll)
-            if (k) {
-                cardScroll.addView(textAndQr, FrameLayout.LayoutParams(-1, -2))
-                card.addView(cardScroll, 0, LinearLayout.LayoutParams(-1, 0, 1f))
-            } else card.addView(textAndQr, 0, LinearLayout.LayoutParams(-1, 0, 1f))
+            cardScroll.addView(textAndQr, FrameLayout.LayoutParams(-1, -2))
         }
+        if (cardScroll.parent !== card) card.addView(cardScroll, 0, LinearLayout.LayoutParams(-1, 0, 1f))
         // The Panes list scrolls with the card on a phone, rather than inside it.
         model?.let { setContent(slot.getChildAt(0)) }
         railStrip(false)
@@ -881,6 +895,7 @@ class SetupOverlay(
         // On a phone the whole card scrolls ([cardScroll]): the list takes its own height in it.
         val fills = v != null && v === panes.view && !compact
         fill(fills)
+        if (fillsRoom != fills) { fillsRoom = fills; cardScroll.requestLayout() }
         if (v != null && v === panes.view) (v.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
             val h = if (fills) -1 else -2
             if (lp.height != h) { lp.height = h; v.layoutParams = lp }

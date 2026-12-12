@@ -23,10 +23,21 @@ object Mockup {
 
     val dir: String? get() = System.getProperty("s1.mockupDir")
 
-    /** Robolectric runs without the app's resources: read Inter from the source tree, as the app does from res/font. */
+    /** `-Ps1MockupLang=<tag>`: the panel's language for the mock-ups (#2130), else the test's own. */
+    val lang: String? get() = System.getProperty("s1.mockupLang")?.takeIf { it.isNotBlank() }
+
+    /** `-Ps1MockupFontScale=<scale>`: Android's font size for the mock-ups (#2130), e.g. 1.3. */
+    val fontScale: Float? get() = System.getProperty("s1.mockupFontScale")?.toFloatOrNull()
+
+    /**
+     * Robolectric runs without the app's resources: read Inter from the source tree, as the app does from res/font. Every
+     * mock-up class calls this first, so it also sets [lang] and [fontScale] when the run asks for them.
+     */
     fun interFromSources() {
         val font = RepoFiles.inModule("src/main/res/font/inter.ttf")
         Inter.load = { font.readBytes() }
+        lang?.let { dev.glassworks.i18n.Language.setProfile(it) }
+        fontScale?.let { org.robolectric.RuntimeEnvironment.setFontScale(it) }
     }
 
     fun activity(): Activity = Robolectric.buildActivity(Activity::class.java).setup().get()

@@ -32,8 +32,9 @@ class WifiWaysMockups {
 
     private val offline = WifiSetupStatus.Snapshot(WifiSetupStatus.State.NOT_CONNECTED)
     private val ready = HotspotPermission.Step.Ready
-    private val offer = HotspotStep.card(SetupHotspot.View.Off(null, null), ready, null)
-    private val wifiOff = HotspotStep.card(SetupHotspot.View.Off(null, HotspotFailure.WIFI_OFF), ready, null)
+    // Made when a shot is taken, not with the class: a card's words are read in the language set by then (#2130).
+    private val offer get() = HotspotStep.card(SetupHotspot.View.Off(null, null), ready, null)
+    private val wifiOff get() = HotspotStep.card(SetupHotspot.View.Off(null, HotspotFailure.WIFI_OFF), ready, null)
     private val btOn = ImprovFacts(running = true, advertising = true, state = ImprovState.AUTHORIZATION_REQUIRED)
     private val btAllowed = ImprovFacts(running = true, advertising = true, state = ImprovState.AUTHORIZED, authLeftMs = 115_000)
     private val btOff = ImprovFacts()
@@ -41,7 +42,7 @@ class WifiWaysMockups {
     private val noBt = ImprovFacts(startError = "this panel has no Bluetooth adapter")
 
     /** Each way leading: Bluetooth on, Bluetooth allowed, Bluetooth switched off, Bluetooth timed out, no Bluetooth, neither; then Wi-Fi off. */
-    private val cases = listOf(
+    private val cases get() = listOf(
         "1-improv-leads" to (btOn to offer),
         "1b-improv-allowed" to (btAllowed to offer),
         "2-hotspot-leads" to (btOff to offer),

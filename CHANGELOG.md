@@ -20,6 +20,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **Kiln now uses German device names with the right grammatical case throughout setup.**
 - **More of the panel follows your language, with draft German: pane states and messages, the S1's Device page, time zone picker and wall base, and the Manage page's Log sources.** What Home Assistant sees stays English.
 
+### Fixed
+- **On a small screen, the first-boot Wi-Fi card scrolls instead of squeezing its buttons.** A longer translation or a bigger font size no longer shrinks Allow to a thin bar or cuts off the hint under the card.
+
 ## [1.1.2] - 2026-12-10
 
 **Fixes the dashboard stuck on "Unable to connect to Home Assistant", and Vitro's Home summaries open again.**
