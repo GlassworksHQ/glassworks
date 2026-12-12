@@ -715,7 +715,7 @@
   "usb.apk.notApp": "das ist {pkg}, nicht {app}",
   "usb.release.none": "Es gibt noch kein Release von Glassworks für Android.",
   "usb.find.nothingPicked": "Es wurde nichts ausgewählt. Schließe {the.acc} an und wähle {the.acc} dann in der Liste.",
-  "usb.allow.nothingPicked": "Es wurde nichts ausgewählt. Wähle {the.acc} in der Liste des Browsers und tippe dann dort auf „Zulassen“.",
+  "usb.allow.nothingPicked": "Es wurde nichts ausgewählt. Wähle {the.acc} in der Liste des Browsers und tippe dann auf {the.dat} auf „Zulassen“.",
   "onDevice.release.status": "der Release-Server hat mit {status} geantwortet",
   "onDevice.rail.get": "App holen",
   "onDevice.name.model": "Das ist ein {name}",
