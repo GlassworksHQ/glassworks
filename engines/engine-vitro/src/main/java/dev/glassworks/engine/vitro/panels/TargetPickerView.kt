@@ -41,9 +41,6 @@ import dev.glassworks.ui.Inter
  * (Entities, Devices, Areas | Labels: one at a time narrows the list to its section), and the rows, each section's under
  * its title (`ha-section-title`), each row an `ha-combo-box-item` as `_renderRow` draws it. Picking a row hands its
  * target to [onPick]; a tap outside, or Back, closes it ([onClose]).
- *
- * Not drawn: a device's brand image (`brandsUrl`; Vitro has no loader for HA's brand images yet, so the row has no
- * image, as when HA's own fails to load).
  */
 internal class TargetPickerView(
     private val ctx: VitroCardContext,
@@ -59,6 +56,7 @@ internal class TargetPickerView(
     private val search: EditText
     private val chips = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP }
     private val list = ListView(ctx.context)
+    private var brands: TargetPickerBrands? = null
     private var section: TargetPickerItems.Type? = null
     private var rows: List<TargetPickerItems.Row> = emptyList()
 
@@ -163,7 +161,16 @@ internal class TargetPickerView(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        if (rows.any { it is TargetPickerItems.Row.Item && it.brandDomain != null }) {
+            brands = TargetPickerBrands(ctx) { adapter.notifyDataSetChanged() }.also { it.start() }
+        }
         requestFocus()
+    }
+
+    override fun onDetachedFromWindow() {
+        brands?.close()
+        brands = null
+        super.onDetachedFromWindow()
     }
 
     /**
@@ -336,6 +343,9 @@ internal class TargetPickerView(
             if (highlighted) setBackgroundColor(color("ha-color-fill-neutral-normal-hover", 0x1FFFFFFF))
             contentDescription = r.primary
             layoutParams = android.widget.AbsListView.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+        }
+        r.brandDomain?.let { brands?.icon(it) }?.let { image ->
+            row.addView(image, LinearLayout.LayoutParams(ctx.px(32f), ctx.px(32f)).apply { marginEnd = ctx.px(16f) })
         }
         iconFor(r)?.let { (icon, tint) ->
             row.addView(FrameLayout(ctx.context).apply {

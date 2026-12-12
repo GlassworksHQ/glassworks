@@ -409,7 +409,11 @@ class FixtureHttp(
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { ex ->
             // As the capture saved it: `%20` stays in the file name (and in imagesHaMissing).
-            val path = ex.requestURI.rawPath
+            val path = when (ex.requestURI.toString()) {
+                "/api/brands/integration/daylight/icon.png?token=fixture" -> ParityCase.FIXTURE_PREFIX + "images/brand.png"
+                "/api/brands/integration/daylight/dark_icon.png?token=fixture" -> ParityCase.FIXTURE_PREFIX + "images/brand-dark.png"
+                else -> ex.requestURI.rawPath
+            }
             if (restHistory != null && path.startsWith("/api/history/period")) {
                 val (code, body) = restHistory.invoke(path, ex.requestURI.rawQuery)
                 val bytes = body.toByteArray(Charsets.UTF_8)
