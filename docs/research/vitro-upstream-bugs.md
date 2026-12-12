@@ -14,22 +14,22 @@ class (a): H02, H05, H08, H11, H27, H38b and H40.
 
 | ID | Upstream fix (merged) | What it fixes |
 |---|---|---|
-| H43 | #56260 (2026-11-30) | Dial size when the entity appears after load |
-| H46 | #56342 (2026-12-02) | Number formatters cached before their locale data loaded |
-| H58 | #56343 (2026-12-02) | Durations losing a minute or second to floating point |
-| H01 | #56344 (2026-12-02) | Picture entity footer: long names truncate |
-| H30 | #56741 (2026-12-10) | FullCalendar locale for Chinese, Armenian, Tamil, Serbian |
-| H44 | #56742 (2026-12-10) | Media control card measures when its player appears |
-| H49 | #56743 (2026-12-10) | Alert card shows the entity-not-found warning |
-| H19 | #56744 (2026-12-10) | Disabled buttons no longer fade twice |
-| H17 | #56745 (2026-12-10) | Error card icon centred for non-admins |
-| H23 | #56746 (2026-12-10) | Tile and alarm pulse stops with reduced motion |
-| H28 | #56747 (2026-12-10) | Unavailable weather card fills its grid slot |
-| H06 | #56748 (2026-12-10) | Select rows shrink in narrow entities cards |
-| H03 | #56749 (2026-12-10) | Dial labels show an ellipsis |
-| H50 | #56750 (2026-12-10) | Vertical alert cards fill their cell |
+| H43 | home-assistant/frontend#56260 (2026-11-30) | Dial size when the entity appears after load |
+| H46 | home-assistant/frontend#56342 (2026-12-02) | Number formatters cached before their locale data loaded |
+| H58 | home-assistant/frontend#56343 (2026-12-02) | Durations losing a minute or second to floating point |
+| H01 | home-assistant/frontend#56344 (2026-12-02) | Picture entity footer: long names truncate |
+| H30 | home-assistant/frontend#56741 (2026-12-10) | FullCalendar locale for Chinese, Armenian, Tamil, Serbian |
+| H44 | home-assistant/frontend#56742 (2026-12-10) | Media control card measures when its player appears |
+| H49 | home-assistant/frontend#56743 (2026-12-10) | Alert card shows the entity-not-found warning |
+| H19 | home-assistant/frontend#56744 (2026-12-10) | Disabled buttons no longer fade twice |
+| H17 | home-assistant/frontend#56745 (2026-12-10) | Error card icon centred for non-admins |
+| H23 | home-assistant/frontend#56746 (2026-12-10) | Tile and alarm pulse stops with reduced motion |
+| H28 | home-assistant/frontend#56747 (2026-12-10) | Unavailable weather card fills its grid slot |
+| H06 | home-assistant/frontend#56748 (2026-12-10) | Select rows shrink in narrow entities cards |
+| H03 | home-assistant/frontend#56749 (2026-12-10) | Dial labels show an ellipsis |
+| H50 | home-assistant/frontend#56750 (2026-12-10) | Vertical alert cards fill their cell |
 
-**Status (2026-12-01): inventory complete, nothing filed.** Vitro copies or tolerates 138 behaviors that come from
+**Historical snapshot (2026-12-01), kept as written: inventory complete, nothing filed.** The counts and per-item statuses below are as of that date; the 2026-12-12 block above supersedes them for the fixed items. Vitro copies or tolerates 138 behaviors that come from
 somewhere else: 37 are real bugs a user would notice, 73 are intended or too small to file, 12 are browser engine
 details and 16 belong to our own harness. Of the 37, eight are already reported or fixed upstream, so 29 have a draft
 issue below. Everything here was checked read-only against each upstream's current default branch. The maintainer
@@ -223,7 +223,7 @@ behavior, differs on purpose, or works around it.
 
 ### HA frontend: class (a), with drafts
 
-#### H01 Picture-entity footer: the ellipsis does nothing and the state is pushed out (fixed upstream: #56344, ships in HA 2027.1)
+#### H01 Picture-entity footer: the ellipsis does nothing and the state is pushed out (fixed upstream: home-assistant/frontend#56344, ships in HA 2027.1)
 
 - Source: `panels/lovelace/cards/hui-picture-entity-card.ts#L141-L147, #L251-L274`
   ```css
@@ -267,7 +267,7 @@ behavior, differs on purpose, or works around it.
   grid_options: { columns: 2, rows: 2 }
   ```
 
-#### H03 Thermostat and water-heater dial labels cut with no ellipsis (fixed upstream: #56749, ships in HA 2027.1)
+#### H03 Thermostat and water-heater dial labels cut with no ellipsis (fixed upstream: home-assistant/frontend#56749, ships in HA 2027.1)
 
 - Source: `state-control/state-control-circular-slider-style.ts#L36-L48`
   ```css
@@ -317,7 +317,7 @@ behavior, differs on purpose, or works around it.
     - cover.living_room_blinds
   ```
 
-#### H06 Select and input_select rows no longer shrink (fixed upstream: #56748, ships in HA 2027.1)
+#### H06 Select and input_select rows no longer shrink (fixed upstream: home-assistant/frontend#56748, ships in HA 2027.1)
 
 - Source: `panels/lovelace/entity-rows/hui-input-select-entity-row.ts#L78-L81` and `hui-select-entity-row.ts#L97-L100`
   ```css
@@ -383,7 +383,7 @@ behavior, differs on purpose, or works around it.
   grid_options: { columns: 6, rows: 6 }
   ```
 
-#### H17 Error card: the icon isn't centered for non-admins (a regression) (fixed upstream: #56745, ships in HA 2027.1)
+#### H17 Error card: the icon isn't centered for non-admins (a regression) (fixed upstream: home-assistant/frontend#56745, ships in HA 2027.1)
 
 - Source: `panels/lovelace/cards/hui-error-card.ts#L67-L80, #L105-L116`
   ```css
@@ -405,7 +405,7 @@ behavior, differs on purpose, or works around it.
   entities: "not-a-list"
   ```
 
-#### H19 Disabled `ha-button`s are dimmed twice (fixed upstream: #56744, ships in HA 2027.1)
+#### H19 Disabled `ha-button`s are dimmed twice (fixed upstream: home-assistant/frontend#56744, ships in HA 2027.1)
 
 - Source: HA `components/ha-button.ts#L209-L217, #L243-L245, #L262-L264, #L271-L273` (disabled color tokens, then
   `.button.disabled { opacity: 1; }`). Web Awesome `@home-assistant/webawesome@3.14.0-ha.2`
@@ -426,7 +426,7 @@ behavior, differs on purpose, or works around it.
     - button.garage_door_opener   # unavailable
   ```
 
-#### H23 Alarm and lock tiles blink forever with "reduce motion" on (fixed upstream: #56746, ships in HA 2027.1)
+#### H23 Alarm and lock tiles blink forever with "reduce motion" on (fixed upstream: home-assistant/frontend#56746, ships in HA 2027.1)
 
 - Source: `panels/lovelace/cards/hui-tile-card.ts#L410-L415, #L452-L462`
   ```css
@@ -471,7 +471,7 @@ behavior, differs on purpose, or works around it.
   grid_options: { columns: 3, rows: 1 }
   ```
 
-#### H28 Unavailable weather card is 100 px tall in a taller slot (fixed upstream: #56747, ships in HA 2027.1)
+#### H28 Unavailable weather card is 100 px tall in a taller slot (fixed upstream: home-assistant/frontend#56747, ships in HA 2027.1)
 
 - Source: `panels/lovelace/cards/hui-weather-forecast-card.ts#L293-L304, #L997-L1005` (pin L998):
   `.unavailable { height: 100px; display: flex; … }` beats `ha-card { height: 100% }` (`#L766-L769`) on specificity.
@@ -487,7 +487,7 @@ behavior, differs on purpose, or works around it.
   forecast_type: daily
   ```
 
-#### H30 Calendar: FullCalendar's own strings stay English in Chinese and Armenian (fixed upstream: #56741, ships in HA 2027.1)
+#### H30 Calendar: FullCalendar's own strings stay English in Chinese and Armenian (fixed upstream: home-assistant/frontend#56741, ships in HA 2027.1)
 
 - Source: `panels/calendar/ha-full-calendar.ts#L8, #L105, #L432`: `import allLocales from "fullcalendar/locales-all"`,
   `locales: allLocales`, `locale: this.hass.language`. FullCalendar 7.1.5 matches by lowercase prefix. HA's `zh-Hans`,
@@ -662,7 +662,7 @@ asks for sizes, but says "the final layout is unchanged", so it doesn't address 
   # guest_mode on, front_door off
   ```
 
-#### H44 Media control card never measures when its player appears after the first render (fixed upstream: #56742, ships in HA 2027.1)
+#### H44 Media control card never measures when its player appears after the first render (fixed upstream: home-assistant/frontend#56742, ships in HA 2027.1)
 
 - Source: `panels/lovelace/cards/hui-media-control-card.ts#L183-L189` (no state: renders `hui-warning`, no `ha-card`),
   `#L422-L425` (`firstUpdated` attaches the observer and measures), `#L520-L543`:
@@ -691,7 +691,7 @@ asks for sizes, but says "the final layout is unchanged", so it doesn't address 
   entity: media_player.living_room_speaker
   ```
 
-#### H46 Numbers keep the previous language's format: the formatter cache (fixed upstream: #56342, ships in HA 2027.1)
+#### H46 Numbers keep the previous language's format: the formatter cache (fixed upstream: home-assistant/frontend#56342, ships in HA 2027.1)
 
 - Source: `common/number/format_number.ts#L44-L57` (#52583, 2026-06):
   ```ts
@@ -720,7 +720,7 @@ asks for sizes, but says "the final layout is unchanged", so it doesn't address 
   Repro: browser and profile in English, number format "Use language setting"; switch the profile language to Deutsch.
   A sensor at `1234.5` rendered before the German data arrives keeps showing `1,234.5` until reload.
 
-#### H49 Alert card for a removed entity leaves an empty grid cell (fixed upstream: #56743, ships in HA 2027.1)
+#### H49 Alert card for a removed entity leaves an empty grid cell (fixed upstream: home-assistant/frontend#56743, ships in HA 2027.1)
 
 - Source: `panels/lovelace/cards/hui-alert-card.ts#L110-L118`: `if (!stateObj) { return nothing; }`. It neither sets
   `hidden` (how `hui-markdown-card.ts#L236` and others collapse their slot; `hui-card.ts#L258-L261`) nor renders
@@ -737,7 +737,7 @@ asks for sizes, but says "the final layout is unchanged", so it doesn't address 
   entity: binary_sensor.removed_smoke_detector
   ```
 
-#### H50 A vertical alert card doesn't fill its two-row cell (fixed upstream: #56750, ships in HA 2027.1)
+#### H50 A vertical alert card doesn't fill its two-row cell (fixed upstream: home-assistant/frontend#56750, ships in HA 2027.1)
 
 - Source: `panels/lovelace/cards/hui-alert-card.ts#L100-L107` (`rows: vertical ? 2 : 1`), `#L140-L150, #L204-L214`:
   `:host { display: block }` with no height, so `ha-card { height: 100% }` resolves to auto. The tile card avoids this
@@ -759,7 +759,7 @@ asks for sizes, but says "the final layout is unchanged", so it doesn't address 
       vertical: true
   ```
 
-#### H58 Duration sensors show one minute too few for some values (fixed upstream: #56343, ships in HA 2027.1)
+#### H58 Duration sensors show one minute too few for some values (fixed upstream: home-assistant/frontend#56343, ships in HA 2027.1)
 
 - Source: `common/datetime/format_duration.ts#L233-L250`:
   `const hours = Math.floor(value); const minutes = Math.floor((value - hours) * 60);` (and the same for minutes and
