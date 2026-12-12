@@ -1015,6 +1015,81 @@ class VitroFallbackReturnTest {
         return page
     }
 
+    private fun openLounge(fb: RecordingEngine, admin: Boolean = false, withValve: Boolean = false): Page {
+        if (!admin) server.currentUser = wallUser
+        val registry = JSONObject("""{"entities":[{"ei":"light.lounge_lamp","ai":"lounge"}],"entity_categories":{}}""")
+        if (withValve) {
+            server.initialEntities.put("valve.tap", JSONObject("""{"s":"closed","a":{}}"""))
+            registry.getJSONArray("entities").put(JSONObject("""{"ei":"valve.tap","ai":"lounge"}"""))
+        }
+        server.entityRegistryDisplay = registry
+        val page = homePanel(fb, summaryPanels + ("home" to "home"))
+        all(vitroView(page)).filterIsInstance<dev.glassworks.engine.vitro.cards.AreaCardView>().single { it.isShown }.performClick()
+        awaitMain("Lounge") { host.locations.last() == "$base/home/areas-lounge" || fb.opens.isNotEmpty() }
+        return page
+    }
+
+    @Test fun homeAreaTileOpensNativelyAndBackReturnsToTheOverview() {
+        val fb = RecordingEngine()
+        val page = openLounge(fb)
+        assertTrue("the member's area stays native", fb.opens.isEmpty())
+        val area = vitroView(page).let { it.dashboard!!.views[it.currentViewIndex] }
+        assertTrue(area.subview)
+        assertEquals("Lounge", area.title)
+        assertEquals("light.lounge_lamp", area.sections.single().cards.last().raw.getString("entity"))
+        all(vitroView(page)).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>()
+            .single { it.isShown && it.contentDescription?.toString() == "Back" }.performClick()
+        awaitMain("Home again") { host.locations.last() == "$base/home/overview" }
+        assertTrue(fb.opens.isEmpty())
+    }
+
+    @Test fun homeAreaWithAnUnsupportedValveTileOpensTheWholeRoomInHA() {
+        val fb = RecordingEngine()
+        val page = openLounge(fb, withValve = true)
+        val room = vitroView(page).dashboard!!.views.single { it.path == "areas-lounge" }
+        assertFalse(room.strategy)
+        val entities = room.sections.flatMap { it.cards }.mapNotNull { it.raw.opt("entity") }
+        assertTrue(entities.containsAll(listOf("light.lounge_lamp", "valve.tap")))
+        awaitMain("the whole room in HA") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
+        assertEquals(listOf("$base/home/areas-lounge"), fb.fallbackPage().loads.toList())
+        assertEquals(View.GONE, vitroView(page).visibility)
+    }
+
+    @Test fun homeAreaPowerButtonCallsTheLightServiceWithoutEditingRegistries() {
+        val fb = RecordingEngine()
+        val page = openLounge(fb)
+        all(vitroView(page)).single { it.isShown && it.contentDescription?.toString() == "On, turn off all lights in Lounge" }.performClick()
+        awaitMain("the area power command") { server.commands("call_service").isNotEmpty() }
+        val call = server.commands("call_service").single()
+        assertEquals("light", call.getString("domain"))
+        assertEquals("turn_off", call.getString("service"))
+        assertEquals("lounge", call.getJSONObject("target").getString("area_id"))
+        val registryCommands = server.received.map { it.optString("type") }.filter { "_registry/" in it }
+        assertEquals(emptyList<String>(), registryCommands.filterNot { it.substringAfterLast('/') in setOf("list", "list_for_display") })
+        assertTrue(fb.opens.isEmpty())
+    }
+
+    @Test fun homeAreaDisappearingReturnsToHomeEvenWhenAnotherAreaTakesItsIndex() {
+        val fb = RecordingEngine()
+        val page = openLounge(fb)
+        assertTrue("the area opens natively", fb.opens.isEmpty())
+        server.areaRegistry = org.json.JSONArray("""[{"area_id":"den","name":"Den"}]""")
+        server.pushEvent(server.eventSubscriptionId("area_registry_updated")!!, JSONObject().put("event_type", "area_registry_updated"))
+        awaitMain("Home after removal") { host.locations.last() == "$base/home/overview" }
+        assertEquals("overview", vitroView(page).let { it.dashboard!!.views[it.currentViewIndex].path })
+        assertTrue(fb.opens.isEmpty())
+    }
+
+    @Test fun homeAreaAdminsKeepHAsInPlaceAreaEditor() {
+        val fb = RecordingEngine()
+        val page = openLounge(fb, admin = true)
+        awaitMain("HA's area editor is available") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
+        assertEquals(listOf("$base/home/areas-lounge"), fb.fallbackPage().loads.toList())
+        val area = vitroView(page).dashboard!!.views.single { it.path == "areas-lounge" }
+        val reason = vitroView(page).fallbackReason(area)
+        assertTrue("names the in-place area editor: $reason", reason?.contains("Edit area") == true)
+    }
+
     /**
      * The Home panel's Light summary (`/light?historyBack=1`) opens HA's Lights panel, which Vitro draws itself (#1893):
      * its one view, generated from HA's `light` strategy, under the panel's header (a subview's toolbar, titled

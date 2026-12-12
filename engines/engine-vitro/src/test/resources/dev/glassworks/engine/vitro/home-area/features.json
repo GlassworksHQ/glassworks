@@ -1,0 +1,268 @@
+{
+ "area": "den",
+ "states": [
+  {
+   "entity_id": "climate.heat",
+   "state": "heat",
+   "attributes": {
+    "friendly_name": "Heat",
+    "supported_features": 1
+   }
+  },
+  {
+   "entity_id": "lock.door",
+   "state": "locked",
+   "attributes": {
+    "friendly_name": "Door"
+   }
+  },
+  {
+   "entity_id": "alarm_control_panel.home",
+   "state": "disarmed",
+   "attributes": {
+    "friendly_name": "Alarm"
+   }
+  },
+  {
+   "entity_id": "water_heater.water",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Water",
+    "supported_features": 1
+   }
+  },
+  {
+   "entity_id": "light.spot",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Spot"
+   }
+  },
+  {
+   "entity_id": "cover.garage",
+   "state": "closed",
+   "attributes": {
+    "friendly_name": "Garage",
+    "device_class": "garage",
+    "supported_features": 2
+   }
+  }
+ ],
+ "entities": {
+  "entities": [
+   {
+    "ei": "climate.heat",
+    "pl": "demo",
+    "en": "Heat",
+    "ai": "den"
+   },
+   {
+    "ei": "lock.door",
+    "pl": "demo",
+    "en": "Door",
+    "ai": "den"
+   },
+   {
+    "ei": "alarm_control_panel.home",
+    "pl": "demo",
+    "en": "Alarm",
+    "ai": "den"
+   },
+   {
+    "ei": "water_heater.water",
+    "pl": "demo",
+    "en": "Water",
+    "ai": "den"
+   },
+   {
+    "ei": "light.spot",
+    "pl": "demo",
+    "en": "Spot",
+    "ai": "den"
+   },
+   {
+    "ei": "cover.garage",
+    "pl": "demo",
+    "en": "Garage",
+    "ai": "den"
+   }
+  ],
+  "entity_categories": {
+   "0": "diagnostic",
+   "1": "config"
+  }
+ },
+ "areas": [
+  {
+   "area_id": "den",
+   "name": "Den"
+  }
+ ],
+ "devices": [],
+ "floors": [],
+ "panels": [],
+ "ui": {
+  "panel.climate": "Climate",
+  "panel.light": "Lights",
+  "panel.security": "Security",
+  "ui.panel.lovelace.strategy.home.summary_list.media_players": "Media players",
+  "ui.panel.lovelace.strategy.light.off": "Off",
+  "ui.panel.lovelace.strategy.light.on": "On",
+  "ui.panel.lovelace.strategy.light.turn_off_area": "On, turn off all lights in {area}",
+  "ui.panel.lovelace.strategy.light.turn_on_area": "Off, turn on all lights in {area}",
+  "ui.panel.lovelace.strategy.home-area.no_devices_content": "Add your smart lights, switches, or sensors to this area to get started.",
+  "ui.panel.lovelace.strategy.home-area.no_devices_title": "This is a blank canvas",
+  "ui.panel.lovelace.strategy.home.scenes": "Scenes",
+  "ui.panel.lovelace.strategy.home.automations": "Automations",
+  "ui.panel.lovelace.strategy.home.others": "Others",
+  "ui.panel.lovelace.strategy.home.unnamed_device": "Unnamed device"
+ },
+ "expected": {
+  "type": "sections",
+  "header": {
+   "badges_position": "bottom"
+  },
+  "max_columns": 3,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Lights",
+      "icon": "mdi:lamps",
+      "badges": [
+       {
+        "type": "button",
+        "icon": "mdi:power",
+        "text": "Off",
+        "label": "Off, turn on all lights in Den",
+        "tap_action": {
+         "action": "perform-action",
+         "perform_action": "light.turn_on",
+         "target": {
+          "area_id": "den"
+         }
+        },
+        "visibility": [
+         {
+          "condition": "not",
+          "conditions": [
+           {
+            "condition": "or",
+            "conditions": [
+             {
+              "condition": "state",
+              "entity": "light.spot",
+              "state": "on"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "button",
+        "icon": "mdi:power",
+        "color": "orange",
+        "text": "On",
+        "label": "On, turn off all lights in Den",
+        "tap_action": {
+         "action": "perform-action",
+         "perform_action": "light.turn_off",
+         "target": {
+          "area_id": "den"
+         }
+        },
+        "visibility": [
+         {
+          "condition": "or",
+          "conditions": [
+           {
+            "condition": "state",
+            "entity": "light.spot",
+            "state": "on"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "entity": "light.spot"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Climate",
+      "icon": "mdi:home-thermometer"
+     },
+     {
+      "type": "tile",
+      "entity": "climate.heat",
+      "features": [
+       {
+        "type": "target-temperature"
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "entity": "water_heater.water",
+      "features": [
+       {
+        "type": "target-temperature"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Security",
+      "icon": "mdi:security"
+     },
+     {
+      "type": "tile",
+      "entity": "alarm_control_panel.home",
+      "features": [
+       {
+        "type": "alarm-modes"
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "entity": "lock.door",
+      "features": [
+       {
+        "type": "lock-commands"
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "entity": "cover.garage",
+      "features": [
+       {
+        "type": "cover-open-close"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "badges": []
+ },
+ "frontend": "20261125.1"
+}

@@ -938,6 +938,22 @@ class LiveCameraFeedTest {
     )
 
     @Test
+    fun homeAreaCameraUsesOnlyStillsEvenWithAStreamAvailable() {
+        val view = JSONObject(java.io.File("src/test/parity/corpus/home-area-camera.json").readText()).getJSONObject("view_config")
+        val sections = view.getJSONArray("sections")
+        val picture = (0 until sections.length()).map { sections.getJSONObject(it).getJSONArray("cards").getJSONObject(1) }
+            .single { it.getString("entity") == "camera.porch" }
+        val card = PictureCardView(context(store()), LovelaceParser.parseCard(picture))
+        activity.setContentView(card)
+        showWindow(activity.window.decorView)
+        idle()
+        assertTrue(card.isShown)
+        assertTrue("no video player", made.isEmpty())
+        assertFalse("no stream negotiation", wsCalls.any { it.optString("type") == "camera/capabilities" })
+        activity.setContentView(View(activity))
+    }
+
+    @Test
     fun aCardPlaysWhileShownPausesWhileHiddenAndClosesWhenItGoes() {
         val parent = FrameLayout(activity)
         val c = card(context(store(), kinds = setOf(HLS, MJPEG)))

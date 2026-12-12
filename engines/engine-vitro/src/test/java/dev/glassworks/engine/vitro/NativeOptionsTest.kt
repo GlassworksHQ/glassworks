@@ -84,6 +84,18 @@ class NativeOptionsTest {
     }
 
     @Test
+    fun homeAreaBadgesKeepTheirColorsWithoutClaimingUnrelatedOptions() {
+        fun badge(id: String, color: String) = JSONObject().put("type", "entity").put("entity", id).put("color", color)
+        fun check(b: JSONObject) = route(JSONObject().put("badges", JSONArray().put(b))).first
+        for (color in listOf("red", "indigo")) {
+            assertEquals("native", check(badge("sensor.room", color)))
+            assertEquals("frontend", check(badge("switch.room", color)))
+            assertEquals("frontend", check(badge("sensor.room", color).put("display_type", "compact")))
+        }
+        assertEquals("frontend", check(badge("sensor.room", "purple")))
+    }
+
+    @Test
     fun eachFindingFallsBackAndEachPlainConfigStaysNative() {
         for (c in objects(cases.getJSONArray("cards"))) {
             checkCase(c.getString("what"), JSONObject().put("cards", JSONArray().put(c.getJSONObject("card"))), c)

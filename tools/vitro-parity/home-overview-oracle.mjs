@@ -11,7 +11,7 @@
 //
 // What it touches: reads HA's source from ~/.cache/glassworks-perf/src (branches.mjs fetch; this adds the folders it
 // needs that branches.mjs doesn't to that sparse checkout), reads and writes
-// engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/{home-overview,home-media-players,home-other-devices,light-panel,climate-panel,security-panel,maintenance-panel}/*.json. No network but that git
+// engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/{home-area,home-overview,home-media-players,home-other-devices,light-panel,climate-panel,security-panel,maintenance-panel}/*.json. No network but that git
 // sparse checkout, no Home Assistant.
 //
 //   node tools/vitro-parity/home-overview-oracle.mjs          # write each fixture's `expected`
@@ -81,12 +81,6 @@ const STUBS = {
       { domain: "binary_sensor", device_class: ["tamper"], entity_category: "diagnostic" },
     ];
     export const findSecurityEntities = (sources) => findFilteredEntities(sources, securityEntityFilters);`,
-  // src/panels/lovelace/strategies/home/helpers/home-summaries.ts: the filters the overview reads (light's is
-  // lightEntityFilters, src/panels/light/strategies/light-view-strategy.ts).
-  "helpers/home-summaries": `export const HOME_SUMMARIES_FILTERS = {
-      light: [{ domain: "light", entity_category: "none" }],
-      media_players: [{ domain: "media_player", entity_category: "none" }],
-    };`,
   // src/panels/lovelace/strategies/get-strategy.ts: generateLovelaceSectionStrategy for the one section strategy the
   // overview generates (common-controls), with generateStrategy's error card.
   "get-strategy": `import { CommonControlsSectionStrategy } from "${CC}";
@@ -163,6 +157,7 @@ function under(root, rel) {
 const FRONTEND_MODULES = {
   otherDevices: "src/panels/lovelace/strategies/home/home-other-devices-view-strategy.ts",
   mediaPlayers: "src/panels/lovelace/strategies/home/home-media-players-view-strategy.ts",
+  homeArea: "src/panels/lovelace/strategies/home/home-area-view-strategy.ts",
   homeOverview: "src/panels/lovelace/strategies/home/home-overview-view-strategy.ts",
   maintenance: "src/panels/maintenance/strategies/maintenance-view-strategy.ts",
   light: "src/panels/light/strategies/light-view-strategy.ts",
@@ -174,6 +169,7 @@ const frontendModule = (name) =>
   import(pathToFileURL(under(SRC, FRONTEND_MODULES[name])).href);
 const { HomeOtherDevicesViewStrategy } = await frontendModule("otherDevices");
 const { HomeMMediaPlayersViewStrategy } = await frontendModule("mediaPlayers");
+const { HomeAreaViewStrategy } = await frontendModule("homeArea");
 const { HomeOverviewViewStrategy } = await frontendModule("homeOverview");
 const { MaintenanceViewStrategy } = await frontendModule("maintenance");
 const { LightViewStrategy } = await frontendModule("light");
@@ -185,6 +181,11 @@ process.chdir(REPO);
 
 /** Each fixture folder, its files, and the generator HA's frontend runs on them. */
 const GENERATORS = [
+  {
+    dir: "home-area",
+    files: fs.readdirSync("engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/home-area"),
+    generate: (fx, hass) => HomeAreaViewStrategy.generate({ type: "home-area", area: fx.area, home_panel: true }, hass),
+  },
   {
     dir: "home-overview",
     files: fs.readdirSync("engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/home-overview"),
