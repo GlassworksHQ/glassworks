@@ -119,7 +119,8 @@ class MoreInfoMediaTest {
         touch(MotionEvent.ACTION_MOVE, 210f)
         show("paused", features, "volume_level" to .4)
         assertFalse(detached)
-        touch(MotionEvent.ACTION_UP, bar.width * .8f)
+        // The thumb overhangs each end. Release at 80% of the visible track after relayout.
+        touch(MotionEvent.ACTION_UP, bar.paddingLeft + (bar.width - bar.paddingLeft - bar.paddingRight) * .8f)
         assertEquals(.8, last("volume_set").getDouble("volume_level"), .0001)
     }
 
