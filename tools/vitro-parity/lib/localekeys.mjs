@@ -16,6 +16,7 @@ const FRONTEND = /^(?:state|state_badge|ui)\.[A-Za-z0-9_\-]/;
  */
 const CLIMATE = 'dev/glassworks/engine/vitro/cards/MoreInfoClimate.kt';
 const LOCK = 'dev/glassworks/engine/vitro/cards/MoreInfoLock.kt';
+const MEDIA = 'dev/glassworks/engine/vitro/cards/MoreInfoMedia.kt';
 const LIGHTS = 'dev/glassworks/engine/vitro/model/LightPanel.kt';
 // LightPanel's badge: `val (state, turn) = if (on) "on" to "off" else "off" to "on"`.
 const ON = '"on" to "off"';
@@ -29,6 +30,16 @@ export const BUILT_KEYS = [
   }))),
   // The code prompt uses the service name. Lock and Unlock are also named by the buttons.
   { key: 'ui.card.lock.open', source: LOCK, literals: ['"ui.card.lock.$service"', 'call("open")'] },
+  // more-info-media_player labels each icon button by its action or the label passed with its icon.
+  ...[
+    'repeat_set', 'media_previous_track', 'media_pause', 'media_play', 'media_stop', 'media_next_track', 'shuffle_set',
+    'media_volume_down', 'media_volume_up', 'media_volume_mute', 'media_volume_unmute',
+    'browse_media', 'join', 'source', 'sound_mode', 'turn_on', 'turn_off',
+  ].map((label) => ({
+    key: `ui.card.media_player.${label}`,
+    source: MEDIA,
+    literals: ['"ui.card.media_player.$label"', `"${label}"`],
+  })),
   // The Lights panel's area badge: `"ui.panel.lovelace.strategy.light.$state"` and `…turn_${turn}_area`.
   { key: 'ui.panel.lovelace.strategy.light.on', source: LIGHTS, literals: ['"ui.panel.lovelace.strategy.light.$state"', ON] },
   { key: 'ui.panel.lovelace.strategy.light.off', source: LIGHTS, literals: ['"ui.panel.lovelace.strategy.light.$state"', OFF] },

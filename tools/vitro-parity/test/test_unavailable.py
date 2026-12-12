@@ -34,6 +34,8 @@ DOMAINS = {
     "number": ["max", "min", "mode", "step"],
     "select": ["options"],
     "sensor": ["options", "state_class"],
+    # components/siren/entity.py, SirenEntity.capability_attributes: TONES with a non-None list.
+    "siren": ["available_tones"],
     "vacuum": ["fan_speed_list"],
     "water_heater": ["max_temp", "min_temp", "operation_list", "target_temp_step", "temperature_unit"],
     "weather": ["precipitation_unit", "pressure_unit", "temperature_unit", "visibility_unit", "wind_speed_unit"],

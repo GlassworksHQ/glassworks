@@ -52,6 +52,13 @@ test('scrub drops private attributes and media lists, keeps pictures only when a
   assert.equal(scrubText('host 10.1.2.3 and 192.0.2.7', null), 'host 192.0.2.1 and 192.0.2.7');
 });
 
+test('even demo media choices are scrubbed outside the fake home', () => {
+  const a = { source_list: ['Demo Radio', 'Demo Line in'], sound_mode_list: ['Demo Live', 'Demo Stereo'] };
+  const states = { 'media_player.lounge': { s: 'paused', a } };
+  assert.deepEqual(scrubStates(states, null, { synthetic: true }), states);
+  assert.deepEqual(scrubStates(states, null, { keepPictures: true })['media_player.lounge'].a, {});
+});
+
 test('scrub drops API keys at every depth', () => {
   const states = { 'sensor.x': { s: '1', a: { api_key: 'k1', nested: { api_key: 'k2', list: [{ api_key: 'k3', keep: 1 }] } } } };
   assert.deepEqual(scrubStates(states, null)['sensor.x'].a, { nested: { list: [{ keep: 1 }] } });

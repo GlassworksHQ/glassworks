@@ -34,3 +34,21 @@
 .report-diagnostic .small { display: block; margin-top: 3px; }
 .manual-report { flex-basis: 100%; }
 .manual-report textarea { font: 13px/1.45 var(--f-mono); resize: vertical; }
+
+/* Keep the same report form and diagnostic context next to the recovery actions. */
+.body:has(.trouble-report) :is(.rail-report, .report-under.phone-only) { display: none; }
+.trouble-report { display: inline-flex; justify-self: start; }
+.trouble-report .report-problem {
+  justify-content: center;
+  padding: 11px 16px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb,var(--ink-sky) 40%,transparent);
+  background: color-mix(in srgb,var(--sky) 7%,transparent);
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink-sky);
+}
+.trouble-report .report-problem:hover { background: color-mix(in srgb,var(--sky) 15%,transparent); }
+@media (max-width: 760px) {
+  .trouble-report, .trouble-report .report-problem { width: 100%; }
+}

@@ -2616,18 +2616,12 @@ class HaDashboardClientTest {
 
     @Test
     fun anotherPanelOfHaIsNeverTheDefaultViewButHaFrontendsPage() {
-        // The Home panel's summaries go to HA's own strategy panels (`/maintenance?historyBack=1`, …): they are among
-        // the user's panels, but no Lovelace dashboard, so `lovelace/config` has no config for them. HA's frontend draws
-        // them; the "New section" view stranded the panel there. (The Lights, Climate and Security panels Vitro draws
-        // itself, below.)
-        val others = listOf("maintenance", "energy")
-        server.otherPanels = others.associateWith { it }
+        // Energy has no Lovelace config. HA's frontend handles it instead of the default view.
+        server.otherPanels = mapOf("energy" to "energy")
         val c = connected()
-        for (path in others) {
-            c.fetchDashboard(path)
-            awaitCondition("$path handed to HA's frontend") { listener.failedConfigs.any { it.first == path } }
-        }
-        assertEquals(others.map { it to HaDashboardClient.CONFIG_NOT_FOUND }, listener.failedConfigs.toList())
+        c.fetchDashboard("energy")
+        awaitCondition("Energy handed to HA's frontend") { listener.failedConfigs.any { it.first == "energy" } }
+        assertEquals(listOf("energy" to HaDashboardClient.CONFIG_NOT_FOUND), listener.failedConfigs.toList())
         assertEquals("only the dashboard at start", listOf<String?>(null), listener.configs.map { it.first })
         // A Lovelace dashboard with no config is still HA's default view, drawn natively.
         c.fetchDashboard("missing")
@@ -2917,6 +2911,85 @@ class HaDashboardClientTest {
     }
 
     @Test
+    fun haMaintenancePanelRequiresTheListedMaintenanceComponent() {
+        server.otherPanels = mapOf("maintenance" to "lovelace")
+        val c = connected()
+        c.fetchDashboard("maintenance")
+        awaitCondition("the unlisted panel goes to HA") { listener.failedConfigs.any { it.first == "maintenance" } }
+        assertEquals(listOf("maintenance" to HaDashboardClient.CONFIG_NOT_FOUND), listener.failedConfigs.toList())
+        assertTrue(listener.configs.none { it.first == "maintenance" })
+    }
+
+    @Test
+    fun haMaintenancePanelIncludesHealthyBatteriesAndResolvedProblems() {
+        server.otherPanels = mapOf("maintenance" to "maintenance")
+        server.initialEntities = JSONObject(
+            """{"sensor.battery":{"s":"95","a":{"device_class":"battery"}},
+                "binary_sensor.filter":{"s":"off","a":{"device_class":"problem"}},
+                "sensor.voltage":{"s":"3","a":{"device_class":"voltage"}}}""",
+        )
+        server.entityRegistryDisplay = JSONObject(
+            """{"entities":[{"ei":"sensor.battery","di":"fan"},{"ei":"binary_sensor.filter","di":"fan"}],"entity_categories":{}}""",
+        )
+        val c = connected()
+        c.fetchDashboard("maintenance")
+        awaitCondition("the Maintenance panel") { listener.configs.any { it.first == "maintenance" } }
+        val view = listener.configs.last { it.first == "maintenance" }.second.views.single()
+        assertTrue(view.subview)
+        val tiles = view.sections.flatMap { it.cards }.filter { it.type == "tile" }.map { it.raw }
+        assertEquals(listOf("sensor.battery", "binary_sensor.filter"), tiles.map { it.getString("entity") })
+        assertEquals("device", tiles.first().getJSONObject("name").getString("type"))
+        assertEquals("entity", tiles.last().getJSONArray("name").getJSONObject(1).getString("type"))
+        assertTrue(server.commands("lovelace/config").none { it.optString("url_path") == "maintenance" })
+    }
+
+    @Test
+    fun haMaintenanceRefreshesWhenHomeAssistantFinishesStarting() {
+        server.otherPanels = mapOf("maintenance" to "maintenance")
+        server.haConfig = JSONObject(server.haConfig.toString()).put("state", "NOT_RUNNING")
+        server.initialEntities = JSONObject()
+        connected(dashboardPath = "maintenance")
+        fun tiles() = listener.configs.last().second.views.single().sections.flatMap { it.cards }
+            .filter { it.type == "tile" }.map { it.raw.getString("entity") }
+        assertTrue(tiles().isEmpty())
+        // A battery discovered during startup is in HA's next get_states answer.
+        server.initialEntities = JSONObject("""{"sensor.remote":{"s":"75","a":{"device_class":"battery"}}}""")
+        server.haConfig = JSONObject(server.haConfig.toString()).put("state", "RUNNING")
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        awaitCondition("battery found on startup") { tiles() == listOf("sensor.remote") }
+    }
+
+    private fun openMaintenanceWithArea() {
+        server.otherPanels = mapOf("maintenance" to "maintenance")
+        server.initialEntities = JSONObject("""{"sensor.remote":{"s":"75","a":{"device_class":"battery"}}}""")
+        server.entityRegistryDisplay = JSONObject("""{"entities":[{"ei":"sensor.remote","ai":"lounge"}],"entity_categories":{}}""")
+        connected(dashboardPath = "maintenance")
+        assertEquals("Lounge" to null, maintenanceArea())
+    }
+
+    private fun maintenanceArea(): Pair<String, String?> {
+        val heading = listener.configs.last().second.views.single().sections.flatMap { it.cards }
+            .single { it.type == "heading" && it.raw.optString("heading_style") == "subtitle" }.raw
+        return heading.getString("heading") to heading.optJSONObject("tap_action")?.optString("navigation_path")
+    }
+
+    @Test
+    fun haMaintenanceRefreshesAnAreaRenamedInTheRegistry() {
+        openMaintenanceWithArea()
+        server.areaRegistry = JSONArray("""[{"area_id":"lounge","name":"Living room"}]""")
+        server.pushEvent(server.eventSubscriptionId("area_registry_updated")!!, JSONObject().put("event_type", "area_registry_updated"))
+        awaitCondition("renamed area on the open page") { maintenanceArea().first == "Living room" }
+    }
+
+    @Test
+    fun haMaintenanceRefreshesAreaLinksWhenHomeBecomesAvailable() {
+        openMaintenanceWithArea()
+        server.otherPanels = mapOf("maintenance" to "maintenance", "home" to "home")
+        server.pushEvent(server.eventSubscriptionId("panels_updated")!!, JSONObject().put("event_type", "panels_updated"))
+        awaitCondition("area heading now opens Home") { maintenanceArea().second == "/home/areas-lounge" }
+    }
+
+    @Test
     fun haClimatePanelNotListedForTheUserIsHaFrontendsToAnswer() {
         // HA lists the Lights panel here, not the Climate one: HA's frontend answers `/climate`.
         server.otherPanels = mapOf("light" to "light")
@@ -3000,11 +3073,11 @@ class HaDashboardClientTest {
         server.haConfig = JSONObject(server.haConfig.toString()).put("state", "RUNNING")
         server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
         awaitCondition("generated again once started") { paths() == listOf("overview", "areas-lounge", "media-players", "other-devices") }
-        // The overview generated in place of its strategy; the area, media players' and other devices' views keep theirs.
+        // Only the area and other devices views still need HA's frontend.
         val views = listener.configs.last().second.views
         assertFalse("the overview generated: ${views.first().raw}", views.first().strategy)
         assertEquals("overview", views.first().path)
-        assertTrue(views.drop(1).all { it.strategy })
+        assertEquals(listOf("areas-lounge", "other-devices"), views.filter { it.strategy }.map { it.path })
         assertTrue("the home system data's favorite, pinned: ${overview()}", "\"entity\":\"light.lounge_lamp\"" in overview())
 
         // A registry change that leaves the views as they are: generated, and nothing delivered.
@@ -3326,6 +3399,24 @@ class HaDashboardClientTest {
             listener.configs.none { (path, cfg) -> path == "home" && cfg.views.firstOrNull()?.path == "overview" && cfg.views.first().strategy })
     }
 
+
+    @Test
+    fun homeMediaPlayersFollowRegistryMovesAndResolveAreaLinksFromTheSubview() {
+        server.initialEntities = JSONObject("""{"media_player.radio":{"s":"idle","a":{"friendly_name":"Radio"}}}""")
+        server.entityRegistryDisplay = JSONObject("""{"entities":[{"ei":"media_player.radio","di":"radio"}],"entity_categories":{}}""")
+        server.areaRegistry = org.json.JSONArray("""[{"area_id":"den","name":"Den"}]""")
+        connected(dashboardPath = "home")
+        fun players() = listener.configs.last().second.views.single { it.path == "media-players" }
+        fun cards() = players().sections.flatMap { it.cards }
+        assertFalse("the media players strategy was expanded", players().strategy)
+        assertTrue(players().subview)
+        assertEquals(listOf("heading", "media-control"), cards().map { it.type })
+        assertEquals("media_player.radio", cards().last().raw.getString("entity"))
+        server.deviceRegistry = org.json.JSONArray("""[{"id":"radio","area_id":"den"}]""")
+        server.pushEvent(server.eventSubscriptionId("device_registry_updated")!!, JSONObject().put("event_type", "device_registry_updated"))
+        awaitCondition("the device's new area") { cards().any { it.raw.optString("heading") == "Den" } }
+        assertEquals("/home/areas-den", cards()[1].raw.getJSONObject("tap_action").getString("navigation_path"))
+    }
 
     /** Without `hass.states` there's no overview to make: it keeps its strategy, and goes to HA's frontend whole. */
     @Test

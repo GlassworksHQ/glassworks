@@ -66,7 +66,7 @@ internal fun homeInstead(url: String, overviewHome: String?): String =
 
 /**
  * The address of the view at [viewPath] (its `path`, else its index) of the dashboard at [dashPath] on [origin]. The
- * Lights and Climate panels ([StrategyPanels]) have one view and no path for it: its address is the panel's, opened
+ * native summary panels ([StrategyPanels]) have one view and no path for it: its address is the panel's, opened
  * with its back arrow.
  */
 internal fun buildViewUrl(origin: String?, dashPath: String?, viewPath: String): String? {

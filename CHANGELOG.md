@@ -9,11 +9,27 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Added
+- **About asks, once and quietly, for a star on GitHub:** "Enjoying Glassworks? Star it on GitHub to help others find
+  it." The panel shows GitHub's address under it, and the Manage page's About links to it.
 - **Kiln can include an optional diagnostic summary and copy your full report.** Report failed image downloads in Kiln, or copy a report from the panel’s setup page and paste it into the linked GitHub bug form.
 - **Report a problem from any step in Kiln.** A quiet "Report a problem" link sits under the steps (under the card on
   a phone, and on the device picker). Kiln fills in where it was and your browser, shows the report exactly as it will
   appear on GitHub, and files it without a GitHub account. You can leave your GitHub username so we can follow up, on
   this and on the device report.
+
+### Changed
+- **Kiln lets you download the saved backup ZIP directly after a failed install and report a problem beside the recovery actions.**
+- **Kiln’s installation guide adds playback controls, clearer progress, and a short glass-stack animation when setup finishes.**
+- **Kiln offers direct Android APK downloads and shows each device’s installation requirements and recovery options before you start.**
+- **GitHub issue forms now cover Android tablets, phones, dedicated panels, smart mirrors, and accessories.**
+- **Device pages now highlight hardware features, compare measured dashboard times where available and explain installation and recovery before setup.**
+- **The Devices page groups models by integration level and compares them side by side. The Features page shows which panes work on your hardware.**
+- **The Developers page now has an interactive stack diagram, searchable libraries and copyable install commands for published packages.**
+- **The Vitro page now puts the dashboard checker and measured performance gains up front, with side-by-side footage and device grades below.**
+- **The homepage now compares Vitro and browser performance, demonstrates a Home Assistant dock automation, and links to installation options for tablets and panels.**
+
+### Fixed
+- **Home Assistant remembers skipped frame updates when Glassworks restarts.** You’ll see the update again when a newer frame version is available.
 
 ## [1.1.3] - 2026-12-11
 
