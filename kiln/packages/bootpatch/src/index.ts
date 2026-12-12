@@ -23,6 +23,8 @@ export { FRAME_AGENT_OVERLAY, frameAgentOverlay, type FrameAgentOverlayInputs } 
 
 export interface PatchInput {
   boot: Uint8Array;
+  /** Expected boot header. Defaults to v2. */
+  headerVersion?: 0 | 2;
   /** The Magisk v31.1 APK; the binaries are taken out of it. */
   magiskApk: Uint8Array;
   overlay: OverlayFile[];
@@ -41,7 +43,7 @@ export async function patchBoot(input: PatchInput): Promise<PatchResult> {
   const comp = await loadCompressor();
   const { magiskinit, magisk, initLd } = await extractMagiskPayload(input.magiskApk, comp, input.abi);
   const binaries: MagiskBinaries = { magiskinit, magisk, initLd };
-  return patchWith({ boot: input.boot, magisk: binaries, overlay: input.overlay, preinitDevice: input.preinitDevice }, comp);
+  return patchWith({ boot: input.boot, headerVersion: input.headerVersion, magisk: binaries, overlay: input.overlay, preinitDevice: input.preinitDevice }, comp);
 }
 
 /**
@@ -53,6 +55,6 @@ export async function magiskBusybox(magiskApk: Uint8Array, abi?: MagiskAbi): Pro
 }
 
 /** True when the image's ramdisk has been patched by Magisk. */
-export async function isMagiskPatched(boot: Uint8Array): Promise<boolean> {
-  return ramdiskState(openBoot(boot, await loadCompressor()).ramdisk) === 'magisk';
+export async function isMagiskPatched(boot: Uint8Array, headerVersion: 0 | 2 = 2): Promise<boolean> {
+  return ramdiskState(openBoot(boot, await loadCompressor(), headerVersion).ramdisk) === 'magisk';
 }

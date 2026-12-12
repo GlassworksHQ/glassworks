@@ -18,6 +18,8 @@ export interface OverlayFile {
 
 export interface PatchImageInput {
   boot: Uint8Array;
+  /** Expected boot header. Defaults to v2. */
+  headerVersion?: 0 | 2;
   magisk: MagiskBinaries;
   overlay: OverlayFile[];
   /** PREINITDEVICE for a stock image. Default 'cache'. */
@@ -57,12 +59,21 @@ interface OpenedBoot {
   ramdisk: Ramdisk;
 }
 
-export function openBoot(img: Uint8Array, comp: Compressor): OpenedBoot {
-  const boot = readBootImage(img);
+export function openBoot(img: Uint8Array, comp: Compressor, headerVersion: 0 | 2 = 2): OpenedBoot {
+  const boot = readBootImage(img, headerVersion);
   const compression = ramdiskCompression(boot.ramdisk);
   let cpio: Uint8Array;
-  if (compression === 'gzip') cpio = comp.gunzip(boot.ramdisk);
-  else if (compression === 'xz') {
+  if (compression === 'gzip') {
+    try {
+      cpio = comp.gunzip(boot.ramdisk);
+    } catch (error) {
+      // Some v0 images count two alignment bytes in ramdisk_size. Retry only
+      // this observed layout, keeping the decoder's CRC and length checks.
+      const data = boot.ramdisk;
+      if (headerVersion !== 0 || data.length % 4 || data.at(-1) !== 0 || data.at(-2) !== 0) throw error;
+      cpio = comp.gunzip(data.subarray(0, -2));
+    }
+  } else if (compression === 'xz') {
     const d = comp.unxz(boot.ramdisk);
     if (!d) throw new Error('Damaged ramdisk: the xz data does not decode.');
     cpio = d;
@@ -159,7 +170,7 @@ export async function sha1Hex(d: Uint8Array): Promise<string> {
 
 export async function patchWith(input: PatchImageInput, comp: Compressor): Promise<PatchResult> {
   const log: string[] = [];
-  const { boot, compression, ramdisk } = openBoot(input.boot, comp);
+  const { boot, compression, ramdisk } = openBoot(input.boot, comp, input.headerVersion);
   log.push(`boot image: page ${boot.pageSize}, ${compression} ramdisk, ${boot.avb ? 'AVB footer' : 'no AVB footer'}`);
 
   const state = ramdiskState(ramdisk);
