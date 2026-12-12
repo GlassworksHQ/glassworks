@@ -191,6 +191,27 @@ const isCmpWn0 = (w: number): boolean => ((w & 0xfffffc1f) >>> 0) === 0x6b00001f
 const isBne = (w: number): boolean => ((w & 0xff00001f) >>> 0) === 0x54000001;
 
 /**
+ * Byte offsets of every 32 MiB read-guard branch in an AArch64 U-Boot payload: `cmp xN, #16, lsl #12`,
+ * then `b.ls #40`, with the `mov w1, #0xcc` fill on the capped (fall-through) path within a few
+ * instructions. Each offset is the `b.ls` word's. Shared by the FIT and legacy loader patches.
+ */
+export function findReadGuards(v: DataView, payloadStart: number, payloadWords: number): number[] {
+  const out: number[] = [];
+  for (let i = 0; i + 1 < payloadWords; i++) {
+    const w0 = rd(v, payloadStart + i * 4);
+    const w1 = rd(v, payloadStart + (i + 1) * 4);
+    if (!(isCmp16Lsl12(w0) && w1 === B_LS_40)) continue;
+    for (let j = 2; j <= 5 && i + j < payloadWords; j++) {
+      if (rd(v, payloadStart + (i + j) * 4) === MOV_W1_CC) { out.push(payloadStart + (i + 1) * 4); break; }
+    }
+  }
+  return out;
+}
+
+/** The unconditional branch a read-guard `b.ls #40` becomes. */
+export const READ_GUARD_PATCHED = B_40;
+
+/**
  * Patches a U-Boot FIT copy to lift the 32 MiB RockUSB read cap, and optionally to re-enter Loader
  * on reset without a second button press. Verifies the copy first (see {@link inspectUbootFit}),
  * works on a fresh buffer, and checks that only the intended words changed.
@@ -217,18 +238,7 @@ export async function patchUbootReadLimit(copyA: Uint8Array, opts?: { autoLoader
   const payloadWords = info.dataSize >>> 2;
 
   // ---- 1. the 32 MiB read guard ----
-  const guardMatches: number[] = [];
-  for (let i = 0; i + 1 < payloadWords; i++) {
-    const w0 = rd(pv, payloadStart + i * 4);
-    const w1 = rd(pv, payloadStart + (i + 1) * 4);
-    if (!(isCmp16Lsl12(w0) && w1 === B_LS_40)) continue;
-    // Confirm the 0xCC fill is on the capped (fall-through) path, within a few instructions.
-    let sawFill = false;
-    for (let j = 2; j <= 5 && i + j < payloadWords; j++) {
-      if (rd(pv, payloadStart + (i + j) * 4) === MOV_W1_CC) { sawFill = true; break; }
-    }
-    if (sawFill) guardMatches.push(payloadStart + (i + 1) * 4); // offset of the b.ls word
-  }
+  const guardMatches = findReadGuards(pv, payloadStart, payloadWords);
   if (guardMatches.length !== 1) {
     throw new Error(`expected exactly one 32 MiB read-guard pattern, found ${guardMatches.length}`);
   }
