@@ -1,0 +1,84 @@
+{
+ "states": [
+  {
+   "entity_id": "media_player.hidden",
+   "state": "idle",
+   "attributes": {
+    "friendly_name": "Hidden",
+    "device_class": "speaker",
+    "supported_features": 0
+   }
+  },
+  {
+   "entity_id": "media_player.config",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Config",
+    "device_class": "speaker",
+    "supported_features": 0
+   }
+  },
+  {
+   "entity_id": "sensor.temp",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Temp",
+    "device_class": "speaker",
+    "supported_features": 0
+   }
+  },
+  {
+   "entity_id": "media_player.diag",
+   "state": "on",
+   "attributes": {
+    "friendly_name": "Diag",
+    "device_class": "speaker",
+    "supported_features": 0
+   }
+  },
+  {
+   "entity_id": "media_player.visible",
+   "state": "unavailable",
+   "attributes": {
+    "friendly_name": "Visible",
+    "device_class": "speaker",
+    "supported_features": 0
+   }
+  }
+ ],
+ "entities": {
+  "entities": [
+   {
+    "ei": "media_player.hidden",
+    "hb": true
+   },
+   {
+    "ei": "media_player.config",
+    "ec": 1
+   },
+   {
+    "ei": "sensor.temp"
+   },
+   {
+    "ei": "media_player.diag",
+    "ec": 0
+   },
+   {
+    "ei": "media_player.visible"
+   }
+  ],
+  "entity_categories": {
+   "0": "diagnostic",
+   "1": "config"
+  }
+ },
+ "areas": [],
+ "devices": [],
+ "floors": [],
+ "ui": {
+  "ui.panel.lovelace.strategy.home.areas": "Areas",
+  "ui.panel.lovelace.strategy.home.other_areas": "Other areas",
+  "ui.panel.lovelace.strategy.home_media_players.media_players": "Media players",
+  "ui.panel.lovelace.strategy.home_media_players.other_media_players": "Other media players"
+ }
+}

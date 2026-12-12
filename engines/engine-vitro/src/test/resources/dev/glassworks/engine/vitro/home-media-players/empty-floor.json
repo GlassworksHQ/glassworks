@@ -1,0 +1,60 @@
+{
+ "states": [
+  {
+   "entity_id": "media_player.radio",
+   "state": "paused",
+   "attributes": {
+    "friendly_name": "Radio",
+    "device_class": "speaker",
+    "supported_features": 16389,
+    "media_title": "Evening Tide",
+    "media_artist": "The Trio",
+    "media_content_type": "music",
+    "volume_level": 0.4
+   }
+  }
+ ],
+ "entities": {
+  "entities": [
+   {
+    "ei": "media_player.radio",
+    "ai": "den"
+   }
+  ],
+  "entity_categories": {
+   "0": "diagnostic",
+   "1": "config"
+  }
+ },
+ "areas": [
+  {
+   "area_id": "den",
+   "name": "Den",
+   "floor_id": "lower"
+  },
+  {
+   "area_id": "loft",
+   "name": "Loft"
+  }
+ ],
+ "devices": [],
+ "floors": [
+  {
+   "floor_id": "lower",
+   "name": "Lower",
+   "level": -1,
+   "icon": "mdi:sofa"
+  },
+  {
+   "floor_id": "upper",
+   "name": "Upper",
+   "level": 1
+  }
+ ],
+ "ui": {
+  "ui.panel.lovelace.strategy.home.areas": "Areas",
+  "ui.panel.lovelace.strategy.home.other_areas": "Other areas",
+  "ui.panel.lovelace.strategy.home_media_players.media_players": "Media players",
+  "ui.panel.lovelace.strategy.home_media_players.other_media_players": "Other media players"
+ }
+}

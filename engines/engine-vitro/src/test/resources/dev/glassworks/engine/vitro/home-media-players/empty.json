@@ -1,0 +1,19 @@
+{
+ "states": [],
+ "entities": {
+  "entities": [],
+  "entity_categories": {
+   "0": "diagnostic",
+   "1": "config"
+  }
+ },
+ "areas": [],
+ "devices": [],
+ "floors": [],
+ "ui": {
+  "ui.panel.lovelace.strategy.home.areas": "Areas",
+  "ui.panel.lovelace.strategy.home.other_areas": "Other areas",
+  "ui.panel.lovelace.strategy.home_media_players.media_players": "Media players",
+  "ui.panel.lovelace.strategy.home_media_players.other_media_players": "Other media players"
+ }
+}
