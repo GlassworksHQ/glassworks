@@ -1,0 +1,48 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.assist
+
+import android.app.Activity
+import android.app.AlertDialog
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAlertDialog
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class AssistPromptTest {
+    private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+    private var ready = true
+    private var runs = 0
+    private fun open(listen: Boolean) = openAssistPrompt(activity, listen, { ready }) { runs++ }
+    private fun tap() = ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+
+    @Test fun waitsForTheTapAndRechecksTheRunningPane() {
+        assertTrue(open(false))
+        assertEquals(0, runs)
+        tap()
+        assertEquals(1, runs)
+        assertTrue(open(false))
+        ready = false
+        tap()
+        assertEquals(1, runs)
+        assertFalse(open(true))
+        assertEquals(1, runs)
+    }
+
+    @Test fun cancelDoesNothingAndAnExplicitStartNeedsNoSecondTap() {
+        assertTrue(open(false))
+        ShadowAlertDialog.getLatestAlertDialog().cancel()
+        assertEquals(0, runs)
+        assertTrue(open(true))
+        assertEquals(1, runs)
+    }
+}
