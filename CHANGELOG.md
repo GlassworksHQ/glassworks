@@ -14,6 +14,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ### Changed
 - **Kiln now uses German device names with the right grammatical case throughout setup.**
+- **More of the panel follows your language, with draft German: pane states and messages, the S1's Device page, time zone picker and wall base, and the Manage page's Log sources.** What Home Assistant sees stays English.
 
 ## [1.1.2] - 2026-12-10
 

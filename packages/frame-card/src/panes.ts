@@ -23,6 +23,18 @@ export interface PaneInfo {
   icon: string;
   /** the folder its files are in */
   source: string;
+  /** its words in other languages, by language (words/<lang>.json beside pane.json): read them through {@link paneIn} */
+  words?: Readonly<Record<string, PaneWords>>;
+}
+
+/**
+ * A pane's words file (docs/i18n.md, "A pane's words"): the text of its pane.json a person reads, any part of it. A
+ * list of blueprints has as many items as pane.json's, in the same order.
+ */
+export interface PaneWords {
+  name?: string;
+  does?: string;
+  blueprints?: readonly { summary?: string }[];
 }
 
 export const PANES: readonly PaneInfo[] = PANE_FILES;
@@ -50,6 +62,28 @@ export const isPaneAlias = (id: string) => Object.hasOwn(PANE_ALIASES, id);
 export const isCapability = (word: string) => Object.hasOwn(CAPABILITIES, word);
 
 export const paneById = (id: string) => PANES.find((p) => p.id === (isPaneAlias(id) ? PANE_ALIASES[id] : id));
+
+const text = (v: unknown, english: string) => (typeof v === 'string' && v.trim() ? v : english);
+
+/**
+ * [pane] in [lang]: its words file's `name`, `does` and blueprints' `summary` over pane.json's English, field by field,
+ * like a frame's words. What the file doesn't have, or has in another shape (a stale list of blueprints), stays
+ * English, so a partial file never breaks a page. English, or a language without a file, is [pane] itself.
+ */
+export function paneIn(pane: PaneInfo, lang: string): PaneInfo {
+  const w = pane.words && Object.hasOwn(pane.words, lang) ? pane.words[lang] : undefined;
+  if (!w) return pane;
+  const summaries = Array.isArray(w.blueprints) && w.blueprints.length === pane.blueprints?.length ? w.blueprints : undefined;
+  return {
+    ...pane,
+    name: text(w.name, pane.name),
+    does: text(w.does, pane.does),
+    ...(pane.blueprints ? { blueprints: pane.blueprints.map((b, i) => ({ ...b, summary: text(summaries?.[i]?.summary, b.summary) })) } : {}),
+  };
+}
+
+/** Every pane in [lang] ({@link paneIn}), in {@link PANES}' order. */
+export const panesIn = (lang: string): readonly PaneInfo[] => PANES.map((p) => paneIn(p, lang));
 
 /** "a microphone and a speaker" */
 export function capabilityText(words: readonly string[]) {
