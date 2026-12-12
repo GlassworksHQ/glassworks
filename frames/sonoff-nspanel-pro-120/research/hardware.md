@@ -133,7 +133,7 @@ and potentially the S1's coordinator interface. See [radio support](#radio-suppo
 
 **Read on the 120.** The [V1.2 photo](#bench-photo) shows an SM-044 V1.1 module. The FCC
 sample identifies an EFR32MG21. The 3.7.0 device tree and `zgateway` point to UART5
-(`/dev/ttyS5`). The labeled TX2/RX2 pads refer to a different UART. The EZSP v8 report
+(`/dev/ttyS5`). Whether the labeled TX2/RX2 pads connect to UART5 is untested. The EZSP v8 report
 above is for the 86. Neither the module marking nor the serial path identifies the
 protocol running on this unit.
 
@@ -661,6 +661,27 @@ After Undo and a fresh Kiln install with the signed arm64 app (`0.2.0` boot imag
 - **Bluetooth address and proxy (`verified`):** `/data/glassworks-pub/bluetooth-address` present and non-empty; Bluetooth proxy (scanning and reporting advertisements), touch, device-admin screen off (`lockNow`), and ambient light sensor all confirmed working on the panel.
 - **Proximity sensor STK3A5x (`verified`, fixed):** Reports binary `0.0` (near) and `1.0` (far) while its Rockchip HAL declares `maximumRange > 1.0` cm, which kept `ProximityPresence` (`raw < minOf(maxRange, 5f)`) permanently `near` and blocked idle screen-off. Fixed by setting `nearBelowCm = 0.5f` on `NsPanelFrame.presence`.
 - **Stale ADB handle on Settings screen (found & fixed):** On the first run after flashing, `connectAdb` returned as soon as `sys.boot_completed=1`, while `glassworks_agent`'s `adb_harden` restarted `adbd` (closing stock `service.adb.tcp.port=5555`). Clicking *Install Glassworks* then hung inside `provision.ts`'s unbounded `p.run()` until `#/resume` opened a fresh ADB session. Fixed in Kiln (`standard/session.ts` probes and transparently reconnects via `knownAdb`, and `wizard/session.ts` bounds `p.run()`).
+
+## Radio probe (read-only, for the bench)
+
+**Status (2026-12-12): run once** on the first unit (3.7.0, stock Zigbee stack running), results below. [`tools/radio-probe.sh`](../tools/radio-probe.sh) runs on the panel as root over stdin without writing to storage and redacts sensitive fields before output.
+
+### Results (2026-12-12, first unit)
+
+The tester ran the probe as root (`adb root`) on stock 3.7.0 after several boots. Nothing below is unit-unique.
+
+| Fact | Value | Confidence |
+|---|---|---|
+| UART owner | `zgateway` (pid 690), the only process with `/dev/ttyS5` open (two fds, `O_RDWR\|O_NOCTTY\|O_NONBLOCK`). `ttyS5` is `uart5` at `0xff178000`, a 16550A, `dw-apb-uart` | verified |
+| Who starts it | init's `rootservice` (`/init.rk3326.rc`, `disabled oneshot`) runs `rootsudaemon.sh`, which runs `run.sh &`. `run.sh` starts mosquitto, `zgateway` and `guard_process.sh` in the background and exits, so all three are init's children (ppid 1) and `rootservice` shows `stopped` once `rootsudaemon.sh` ends | verified |
+| How the guard restarts `zgateway` | every 5 s: unless exactly one process named `zgateway` shows in `ps -A`, it logs to `zgatewayStatus`, kills any `zgateway`, waits 3 s, starts a new one and sleeps 60 s. With one running, it reads mosquitto's `zigbee/system/availability` and restarts `zgateway` on a keep-alive timeout | read (script); no restart logged on this unit (`zgatewayStatus` absent) |
+| Serial settings | **115200 8N1, XON/XOFF, no RTS/CTS**: `/system/bin/busybox stty -F /dev/ttyS5 -a` (BusyBox 1.22.1; toybox has no `stty`) while `zgateway` held the port: `speed 115200`, `cs8 -parenb -cstopb`, `ixon ixoff`, `-crtscts`, raw (`-icanon -isig -echo -opost`), start `^Q`, stop `^S`. `uart5`'s `cts`/`rts` pin groups are muxed but unused; the radio runs software flow control | verified |
+| Protocol, stack version | EZSP, EmberZNet **6.10.1 build 216**, read from the radio by `zgateway` at each start (`"software":"6.10.1-216"`); host `zgateway` 2.7.2, SONOFF lib 2.7.0 (2024-12-02) | verified |
+| Firmware images on the panel | none: no `*.gbl`/`*.ebl`/`*.s37`/`*ncp*` anywhere, `ota-files` empty, `zgateway` logs `ncp not in ota mode` | verified |
+| Enable or reset GPIO | `gpio100` (`gpio3-4`, between `uart5`'s CTS and RTS pins): `rootsudaemon.sh` exports it as "zigbee en" and holds it at 0. `zgateway` also names `gpio58`, not exported during the run | verified (`gpio100`), read (`gpio58`) |
+| `zgateway`'s data | `/data/vendor/siliconlabs_host`: `version`, `zgateway.log`, `ota-files/`; device and network files were not read | verified |
+| Listeners | mosquitto on `127.0.0.1:1883` only; stock `sshd` listened on `0.0.0.0:22` and `[::]:22` (now stopped by `glassworks.rc`) | verified |
+| Also in the device tree | `relay1`–`relay4` pins (`gpio114`–`117`, out, low) and three GPIO keys (`gpio102`–`104`), on a unit with no relays fitted | verified (pins), unknown (fitted) |
 
 ## Open questions
 

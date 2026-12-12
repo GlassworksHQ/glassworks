@@ -17,7 +17,9 @@ describe('agentProblems', () => {
     const agents = ['aqara-s1-plus', 'shelly-wall-display-xl', 'sonoff-nspanel-pro-120'];
     expect(ids.filter((id) => read(id).agent).sort()).toEqual(agents);
     for (const id of agents) expect(keyProblems(read(id))).toEqual([]);
-    expect(read('sonoff-nspanel-pro-120').agent?.capabilities).toEqual(['time-zone']);
+    expect(read('sonoff-nspanel-pro-120').agent?.capabilities).toEqual([
+      'time-zone', 'app-updates', 'bluetooth-address', 'hotspot-portal', 'hotspot-name', 'frame-bundle',
+    ]);
   });
 
   it('passes a frame without one', () => {
