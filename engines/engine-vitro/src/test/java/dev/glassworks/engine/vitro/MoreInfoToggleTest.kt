@@ -159,14 +159,25 @@ class MoreInfoToggleTest {
         assertEquals(listOf("switch.turn_on", "switch.turn_off"), services.map { it.substringBefore(' ') })
     }
 
+    private fun touch(action: Int, y: Float, t: Long) {
+        val event = MotionEvent.obtain(0, t, action, 30f, y, 0)
+        toggle().dispatchTouchEvent(event)
+        event.recycle()
+    }
+
+    @Test fun aPressTogglesOnReleaseAndSpaceTogglesFromTheKeyboard() {
+        open("siren", "off")
+        touch(MotionEvent.ACTION_DOWN, 30f, 0)
+        assertTrue(services.isEmpty())
+        touch(MotionEvent.ACTION_UP, 30f, 550)
+        assertEquals(listOf("""siren.turn_on {"entity_id":"siren.study"}"""), services)
+        update("on")
+        toggle().dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE))
+        assertEquals("""siren.turn_off {"entity_id":"siren.study"}""", services.last())
+    }
+
     @Test fun aSwipeSetsItsDirectionEvenWhenAlreadyOn() {
         open("input_boolean", "on")
-        val control = toggle()
-        fun touch(action: Int, y: Float, t: Long) {
-            val event = MotionEvent.obtain(0, t, action, 30f, y, 0)
-            control.dispatchTouchEvent(event)
-            event.recycle()
-        }
         touch(MotionEvent.ACTION_DOWN, 180f, 0)
         touch(MotionEvent.ACTION_MOVE, 90f, 30)
         touch(MotionEvent.ACTION_UP, 10f, 60)
