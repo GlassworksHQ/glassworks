@@ -118,7 +118,8 @@ export function findGuard(copy: Uint8Array, img: LoaderImage, branch = B_LS_40):
   return hits;
 }
 
-export type CopyState = 'stock' | 'patched' | 'other';
+/** `partial`: Copy A differs from stock Copy B only where the patch writes (a patch that stopped partway). */
+export type CopyState = 'stock' | 'patched' | 'partial' | 'other';
 
 export interface UbootState {
   copyA: Uint8Array;
@@ -153,14 +154,27 @@ export async function readUboot(dev: RockUsbDevice, pin = STOCK_PAYLOAD_SHA256):
   const copyA = await dev.readLba(COPY_A_LBA, COPY_SECTORS);
   const copyB = await dev.readLba(COPY_B_LBA, COPY_SECTORS);
   const problems: string[] = [];
-  const a = await classify(copyA, problems, 'Copy A', pin);
+  let a = await classify(copyA, problems, 'Copy A', pin);
   const b = await classify(copyB, problems, 'Copy B', pin);
+  // An interrupted patch: Copy A's seal fails (the miniloader boots Copy B meanwhile). Restore may rebuild it from
+  // the verified stock Copy B, and only when every difference lies in a sector the patch itself writes.
+  if (a === 'other' && b === 'stock' && (await partlyPatched(copyA, copyB))) {
+    a = 'partial';
+    problems.push('Copy A: a patch that stopped partway; Restore rebuilds it from Copy B');
+  }
   let guard: number | undefined;
   if (a === 'stock') {
     const g = findGuard(copyA, parseLoader(copyA));
     if (g.length === 1) guard = g[0];
   }
   return { copyA, copyB, a, b, guard, problems };
+}
+
+/** Whether `copyA` differs from the stock `copyB` only in sectors the patch writes (and differs at all). */
+async function partlyPatched(copyA: Uint8Array, stockB: Uint8Array): Promise<boolean> {
+  const allowed = new Set(changedSectors(stockB, await buildPatched(stockB)));
+  const diff = changedSectors(copyA, stockB);
+  return diff.length > 0 && diff.every((s) => allowed.has(s));
 }
 
 /** Copy A with the guard branch made unconditional, re-sealed. */
