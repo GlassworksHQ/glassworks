@@ -47,6 +47,8 @@ internal class SourcesPaneView(
     private val onClear: () -> Unit,
     private val onRemove: (entityId: String) -> Unit,
     private val onFrontend: () -> Unit,
+    /** Add target: HA's add-target picker, natively ([TargetPickerView]), anchored to the button it's given. */
+    private val onAddTarget: (View) -> Unit = { onFrontend() },
     /** The pane's state from the one this replaces ([state]): the Entities group open or not, and the scroll. */
     restored: State = State(),
     /** HA's `.disabled=${_isLoading}` while the history loads ([setDisabled]). */
@@ -209,7 +211,7 @@ internal class SourcesPaneView(
             setLabel(HaText.ui("ui.components.target-picker.add_target"))
             setStartIcon("mdi:playlist-plus")
             setState(enabled = true, loading = false)
-            setOnClickListener { if (!disabled) onFrontend() }
+            setOnClickListener { v -> if (!disabled) onAddTarget(v) }
         }
         control(add)
         picker.addView(add, LayoutParams(WRAP_CONTENT, ctx.px(32f)).apply { topMargin = ctx.px(12f) })

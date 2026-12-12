@@ -8,6 +8,11 @@
  * The WebSocket commands whose answers a card draws: history streams and periods and long-term statistics (graphs),
  * a to-do list's items, the logbook's stream, the weather forecast and a calendar's events.
  */
+/** The add-target picker's reads (#1736): recorded, and kept only for a panel case from the fake HA ([keepCall]). */
+const PICKER_TYPES_LIST = ['config/entity_registry/list_for_display', 'config/device_registry/list', 'config/area_registry/list',
+  'config/floor_registry/list', 'config/label_registry/list', 'config_entries/get', 'frontend/get_translations'];
+const PICKER_TYPES = new Set(PICKER_TYPES_LIST);
+
 export const RECORDED_TYPES = new Set([
   'history/stream',
   'history/history_during_period',
@@ -39,6 +44,9 @@ export const RECORDED_TYPES = new Set([
   // statistics above.
   'energy/get_prefs',
   'energy/info',
+  // What HA's page reads for the History panel's add-target picker (#1736), kept only for a panel case
+  // (keepCall, PICKER_TYPES): the registries, the labels, the config entries and the integrations' titles.
+  ...PICKER_TYPES_LIST,
 ]);
 
 /**
@@ -108,7 +116,7 @@ export function wsRecorder() {
 }
 
 /** The commands answered by one result (everything recorded but the subscriptions). */
-const ONE_SHOT = new Set(['history/history_during_period', 'recorder/statistics_during_period', 'recorder/statistic_during_period', 'recorder/get_statistics_metadata', 'rest/history/period', 'config/auth/list', 'update/release_notes', 'repairs/list_issues', 'energy/get_prefs', 'energy/info']);
+const ONE_SHOT = new Set([...PICKER_TYPES_LIST, 'history/history_during_period', 'recorder/statistics_during_period', 'recorder/statistic_during_period', 'recorder/get_statistics_metadata', 'rest/history/period', 'config/auth/list', 'update/release_notes', 'repairs/list_issues', 'energy/get_prefs', 'energy/info']);
 
 /** The calls whose answers describe the home itself (its repairs, its discovered devices): only the fake HA's are kept. */
 // A home's energy preferences and `energy/info` name its meters: as private as its repairs.
@@ -122,6 +130,8 @@ const PRIVATE_EVENTS = new Set(['repairs_issue_registry_updated']);
  */
 export function keepCall(call, fake, config, moreInfo) {
   const type = call?.request?.type;
+  // The picker's reads name a home's devices, areas and labels: only the fake HA's, and only on a panel's page.
+  if (PICKER_TYPES.has(type)) return Boolean(fake) && Boolean(config?.panel);
   if (type === 'config/entity_registry/get') return Boolean(fake) && Boolean(moreInfo);
   // A home's repairs and the devices it discovered name its integrations, hosts and devices: only the fake HA's
   // fixtures go into a reference, never a real home's.
