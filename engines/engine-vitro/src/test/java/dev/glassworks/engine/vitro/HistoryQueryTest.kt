@@ -212,8 +212,69 @@ class HistoryQueryTest {
         assertNull(NativePanels.frontendReason(url, 720f, never()) { k -> if (k.startsWith("ui.panel.config.")) "" else "x" })
         assertNotNull("a device target", NativePanels.frontendReason("$url&device_id=d1", 720f, never()))
         assertNull("nothing picked: its start state", NativePanels.frontendReason("http://192.0.2.10:8123/history", 720f, never()))
-        assertNotNull("another panel", NativePanels.frontendReason("http://192.0.2.10:8123/logbook", 720f, never()))
+        assertNotNull("another panel", NativePanels.frontendReason("http://192.0.2.10:8123/energy", 720f, never()))
         assertTrue(HistoryQuery.isHistory("http://192.0.2.10:8123/history/"))
         assertFalse(HistoryQuery.isHistory("http://192.0.2.10:8123/historyx"))
+    }
+
+    @Test
+    fun theLogbookIsItsOwnPanelOnTheSameUrl() {
+        val q = HistoryQuery.of("http://192.0.2.10:8123/logbook?entity_id=light.a&start_date=2026-12-10T10%3A00%3A00.000Z", 0L, chicago)
+        assertTrue(q.isLogbook)
+        assertTrue(HistoryQuery.isLogbook("http://192.0.2.10:8123/logbook/"))
+        assertFalse(HistoryQuery.isLogbook("http://192.0.2.10:8123/history"))
+        // createHistoryLogbookUrl("/logbook", …): its own path, the same query.
+        assertTrue(q.path(), q.path().startsWith("/logbook?entity_id=light.a&start_date=2026-12-10T10%3A00%3A00.000Z&end_date="))
+        // Without dates, `_defaultState`: the hour before now to two hours after, as History's.
+        val d = HistoryQuery.of("/logbook", ms("2026-11-12T15:20:00Z"), chicago)
+        assertEquals(ms("2026-11-12T14:00:00Z"), d.startMs)
+        assertEquals(ms("2026-11-12T17:00:00Z"), d.endMs)
+    }
+
+    @Test
+    fun theLogbookWithEntitiesIsNativeAndTheWholeHomeOverADayIsHas() {
+        val base = "http://192.0.2.10:8123/logbook"
+        assertNull("the whole home, HA's default three hours", NativePanels.frontendReason(base, 720f, never()))
+        assertNull(NativePanels.frontendReason("$base?entity_id=light.a", 1280f, never()))
+        assertNotNull("a device target", NativePanels.frontendReason("$base?device_id=d1", 720f, never()))
+        val day = "start_date=2026-12-10T00%3A00%3A00.000Z&end_date=2026-12-11T00%3A00%3A00.000Z"
+        val dayAndAMinute = "start_date=2026-12-10T00%3A00%3A00.000Z&end_date=2026-12-11T00%3A01%3A00.000Z"
+        assertNull("the whole home for a day", NativePanels.frontendReason("$base?$day", 720f, never()))
+        assertNotNull("the whole home for more than a day", NativePanels.frontendReason("$base?$dayAndAMinute", 720f, never()))
+        val week = "start_date=2026-12-03T00%3A00%3A00.000Z&end_date=2026-12-10T00%3A00%3A00.000Z"
+        assertNull("picked entities at any length", NativePanels.frontendReason("$base?entity_id=light.a&$week", 720f, never()))
+        // History has no such guard: its charts read a range, not every row of it.
+        assertNull(NativePanels.frontendReason("http://192.0.2.10:8123/history?entity_id=light.a&$week", 720f, never()))
+    }
+
+    @Test
+    fun eachPanelKeepsItsOwnRecordOfWhatHasFrontendShowed() {
+        val record = never()
+        record.saw("http://192.0.2.10:8123/logbook?entity_id=light.a")
+        assertNotNull(NativePanels.frontendReason("http://192.0.2.10:8123/logbook?entity_id=light.a", 720f, record))
+        assertNotNull("HA opens /logbook on its stored targets", NativePanels.frontendReason("http://192.0.2.10:8123/logbook", 720f, record))
+        // The Logbook's storage is its own: History's same targets were never shown, nor any.
+        assertNull(NativePanels.frontendReason("http://192.0.2.10:8123/history?entity_id=light.a", 720f, record))
+        assertNull(NativePanels.frontendReason("http://192.0.2.10:8123/history", 720f, record))
+        record.saw("http://192.0.2.10:8123/history?entity_id=sensor.t")
+        assertNull("and History's don't count for the Logbook", NativePanels.frontendReason("http://192.0.2.10:8123/logbook?entity_id=sensor.t", 720f, record))
+    }
+
+    @Test
+    fun aRecordFromBeforeTheLogbookStillReadsAsHistorys() {
+        // What the app kept before the Logbook was native: History's sets and overflow mark, keyed by origin alone.
+        var kept = listOf("http://192.0.2.10:8123|entity_id=sensor.t", "!http://192.0.2.20:8123")
+        val record = FrontendHistoryTargets(object : FrontendHistoryTargets.Memory {
+            override fun load(): List<String> = kept
+            override fun save(keys: List<String>) { kept = keys }
+        })
+        assertNotNull(NativePanels.frontendReason("http://192.0.2.10:8123/history?entity_id=sensor.t", 720f, record))
+        assertNotNull("History's overflow there", NativePanels.frontendReason("http://192.0.2.20:8123/history?entity_id=sensor.x", 720f, record))
+        assertNull("not the Logbook's", NativePanels.frontendReason("http://192.0.2.10:8123/logbook?entity_id=sensor.t", 720f, record))
+        assertNull("not the Logbook's overflow", NativePanels.frontendReason("http://192.0.2.20:8123/logbook?entity_id=sensor.x", 720f, record))
+        // Recording a Logbook set leaves History's entries as they were.
+        record.saw("http://192.0.2.10:8123/logbook?entity_id=light.a")
+        assertTrue(kept.toString(), "http://192.0.2.10:8123|entity_id=sensor.t" in kept && "!http://192.0.2.20:8123" in kept)
+        assertTrue(kept.toString(), "logbook:http://192.0.2.10:8123|entity_id=light.a" in kept)
     }
 }

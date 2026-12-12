@@ -36,18 +36,30 @@ internal object NativePanels {
     fun frontendReason(
         url: String, widthCss: Float, frontendTargets: FrontendHistoryTargets? = null, words: (String) -> String = { HaText.ui(it) },
     ): String? {
-        if (!HistoryQuery.isHistory(url)) return "not a panel Vitro draws"
+        if (!HistoryQuery.isHistory(url) && !HistoryQuery.isLogbook(url)) return "not a panel Vitro draws"
         val q = HistoryQuery.of(url, 0L)
-        if (q.targets.keys.any { it != "entity_id" }) return "the History panel's device, area, floor or label targets"
+        if (q.targets.keys.any { it != "entity_id" }) return "the ${panelName(q)} panel's device, area, floor or label targets"
+        // The Logbook with nothing picked streams the whole home's activity: over a day of it (thousands of rows an hour
+        // on a busy home, about 1.5 KB each, LogbookStreamProbe) is HA's frontend's, before anything streams. Picked
+        // entities stay native at any length (LogbookPanelView's budget is the net under them).
+        if (q.isLogbook && q.targetCount == 0 && q.endMs - q.startMs > HOME_WIDE_MAX_MS) return "the whole home's logbook over more than a day"
         if (widthCss > NARROW_MAX_CSS && HaFrontend.CONFIG_KEYS.any { words(it).isEmpty() }) return "the sources pane's words (HA's config fragment) not loaded yet"
-        if (q.foreignDate) return "a History date outside the ECMAScript format, which the browser reads its own way"
+        if (q.foreignDate) return "a ${panelName(q)} date outside the ECMAScript format, which the browser reads its own way"
         if (frontendTargets?.shown(url, q) != false) return "targets HA's frontend showed, which its stored sources may narrow or fill in"
         return null
     }
 
-    /** HA's frontend is at [url] (the fallback page's location): a History page's targets go in [view]'s app's record. */
+    /** A home-wide Logbook range longer than this is HA's frontend's ([frontendReason]): a day. */
+    const val HOME_WIDE_MAX_MS = 24L * 3_600_000L
+
+    private fun panelName(q: HistoryQuery) = if (q.isLogbook) "Logbook" else "History"
+
+    /**
+     * HA's frontend is at [url] (the fallback page's location): a History or Logbook page's targets go in [view]'s app's
+     * record.
+     */
     fun sawFrontend(view: View, url: String) {
-        if (HistoryQuery.isHistory(url)) FrontendHistoryTargets.of(view.context).saw(url)
+        if (HistoryQuery.isHistory(url) || HistoryQuery.isLogbook(url)) FrontendHistoryTargets.of(view.context).saw(url)
     }
 
     /**
@@ -60,6 +72,8 @@ internal object NativePanels {
         view: VitroView, url: String, widthCss: Float, origin: String?, toFrontend: (String) -> Any?, moved: (String) -> Any?, back: () -> Unit,
     ): Boolean {
         if (origin == null || OAuth.origin(url) != origin || view.session?.haBase?.let(OAuth::origin) != origin) return false
+        // The Logbook's routing is in, its view not yet: HA's frontend draws it meanwhile.
+        if (HistoryQuery.isLogbook(url)) return false
         // Not laid out yet (the panel's first page): the screen's width, which the page will have.
         val w = widthCss.takeIf { it > 0f } ?: view.resources.displayMetrics.let { it.widthPixels / it.density }
         return frontendReason(url, w, FrontendHistoryTargets.of(view.context)) == null &&
