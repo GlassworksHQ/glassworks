@@ -101,9 +101,21 @@ class IslandMissTest {
 
     @Test
     fun theWaitCountsADrawnIslandAndAPageThatDrawsNothingAsIn() {
-        // 0 drew; 2 done 6 s and flat; 4 done since 0.5 s and flat (the wait doesn't tell it from 2). 1 is partly
-        // composited, 3 never done, 5 has no page.
-        assertEquals(3, passes(7_000).second)
+        // 0 drew; 2 done 6 s and flat, and never drew. Not 4, done since 0.5 s and flat now, which drew: it lost its
+        // surface, and the wait waits for it to draw again (#1945: CI captured such islands blank, "6 of 12 drawn, 12 of
+        // 12 pages done: in and still"). 1 is partly composited, 3 never done, 5 has no page.
+        assertEquals(2, passes(7_000).second)
+    }
+
+    @Test
+    fun anIslandThatLostItsSurfaceIsInAgainOnceItDrawsAgain() {
+        val p = IslandPasses(emptyMs = 5_000)
+        fun four(undrawn: Boolean) = listOf(IslandPasses.Island("p4", undrawn = undrawn, partial = false, done = true))
+        p.pass(four(undrawn = false), 0)
+        // Flat after it drew, its page done for far longer than the empty-card wait: not in.
+        for (t in 500L..9_000L step 500) assertEquals("at $t ms", 0, p.pass(four(undrawn = true), t))
+        // Its surface back, drawn again: in.
+        assertEquals(1, p.pass(four(undrawn = false), 9_500))
     }
 
     @Test

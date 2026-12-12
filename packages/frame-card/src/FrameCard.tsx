@@ -80,8 +80,8 @@ export function useTilt<T extends HTMLElement>() {
  * what (`tested`), under the summary; its report's link is on its page too. `pill: false` leaves out the status pill
  * (Kiln's picker shows none for a stable frame).
  */
-export function FrameCardBody({ f, idPrefix, as: Name = 'span', expected = !ships(f.status), screen, pill = true }: {
-  f: FrameDesign; idPrefix?: string; as?: 'span' | 'h2' | 'h3' | 'h4'; expected?: boolean; screen?: string; pill?: boolean;
+export function FrameCardBody({ f, idPrefix, as: Name = 'span', expected = !ships(f.status), screen, pill = true, kindLabel = KIND_TEXT[f.kind] }: {
+  f: FrameDesign; idPrefix?: string; as?: 'span' | 'h2' | 'h3' | 'h4'; expected?: boolean; screen?: string; pill?: boolean; kindLabel?: string;
 }) {
   const Box = Name === 'span' ? 'span' : 'div';
   const credit = cardCredit(f);
@@ -96,7 +96,7 @@ export function FrameCardBody({ f, idPrefix, as: Name = 'span', expected = !ship
           <Name className={s.name}>{f.name}</Name>
           {pill && <StatusPill stage={f.status} />}
         </Box>
-        <span className={s.aka}>{KIND_TEXT[f.kind]}{f.aka && ` · ${f.aka}`}</span>
+        <span className={s.aka}>{kindLabel}{f.aka && ` · ${f.aka}`}</span>
         <span id={idPrefix ? `${idPrefix}-summary` : undefined} className={s.summary}>{f.summary}</span>
         {f.tested && <span id={idPrefix ? `${idPrefix}-tested` : undefined} className={s.credit}><Check />{testedText(f.tested)}</span>}
         {f.legacy && <span id={idPrefix ? `${idPrefix}-legacy` : undefined} className={s.credit}><Lock />{f.legacy}</span>}

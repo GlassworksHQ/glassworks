@@ -52,6 +52,13 @@ test('scrub drops private attributes and media lists, keeps pictures only when a
   assert.equal(scrubText('host 10.1.2.3 and 192.0.2.7', null), 'host 192.0.2.1 and 192.0.2.7');
 });
 
+test('even demo media choices are scrubbed outside the fake home', () => {
+  const a = { source_list: ['Demo Radio', 'Demo Line in'], sound_mode_list: ['Demo Live', 'Demo Stereo'] };
+  const states = { 'media_player.lounge': { s: 'paused', a } };
+  assert.deepEqual(scrubStates(states, null, { synthetic: true }), states);
+  assert.deepEqual(scrubStates(states, null, { keepPictures: true })['media_player.lounge'].a, {});
+});
+
 test('scrub drops API keys at every depth', () => {
   const states = { 'sensor.x': { s: '1', a: { api_key: 'k1', nested: { api_key: 'k2', list: [{ api_key: 'k3', keep: 1 }] } } } };
   assert.deepEqual(scrubStates(states, null)['sensor.x'].a, { nested: { list: [{ keep: 1 }] } });
@@ -278,6 +285,10 @@ test('a home summary, however deep, keeps every state and every area, and its en
   // It counts across the home: every state the page holds, not only the ones the config names (it names none).
   assert.equal(followsAllEntities(home), true);
   assert.equal(followsAllEntities(plain), false);
+  // A panel's add-target picker lists every entity: a picker case keeps them all.
+  assert.equal(followsAllEntities({ panel: '/history' }, 'add_target'), true);
+  assert.equal(followsAllEntities({ panel: '/history' }), false);
+  assert.equal(followsAllEntities({ panel: '/logbook?back=1' }), true);
   // The climate summary reads each area's temperature sensor: every area, named or not.
   assert.equal(readsAllAreas(home), true);
   assert.equal(readsAllAreas(plain), false);
@@ -319,7 +330,7 @@ test('the to-do, logbook and forecast subscriptions are recorded and waited for,
   sock.sent({ id: 1, type: 'todo/item/subscribe', entity_id: 'todo.x' });
   sock.sent({ id: 2, type: 'logbook/event_stream', start_time: 'a', end_time: 'b', entity_ids: ['light.x'] });
   sock.sent({ id: 3, type: 'weather/subscribe_forecast', entity_id: 'weather.x', forecast_type: 'daily' });
-  sock.sent({ id: 4, type: 'config/area_registry/list' }); // not a card's data
+  sock.sent({ id: 4, type: 'auth/current_user' }); // not a card's data
   assert.deepEqual(pendingFirstEvents(rec.calls), ['todo/item/subscribe', 'logbook/event_stream', 'weather/subscribe_forecast']);
   sock.received({ id: 1, type: 'event', event: { items: [{ uid: '0f3c9a8e2b6d4e1f8a7c5b3d9e2f1a0b', summary: 'A' }, { uid: 'f00d', summary: 'B' }] } });
   // The logbook's history in parts: a partial one isn't enough.
@@ -333,6 +344,31 @@ test('the to-do, logbook and forecast subscriptions are recorded and waited for,
   assert.deepEqual(scrubbed[0].events[0].items.map((i) => i.uid), ['item-1', 'item-2']);
   // The cause stays (what HA draws its badge from); who and which run don't.
   assert.deepEqual(scrubbed[1].events[0].events[0], { entity_id: 'light.x', when: 1, context_domain: 'script', context_event_type: 'call_service' });
+});
+
+test('scrubGraphCalls keeps of a recorded device registry only what the picker reads (#1736)', async () => {
+  const { scrubGraphCalls } = await import('../lib/scrub.mjs');
+  const device = { id: 'dev-1', name: 'Lamp', area_id: 'kitchen', config_entries: ['e1'], serial_number: 'SN-0000', connections: [['mac', '00:00:5e:00:53:01']], identifiers: [['hue', 'x']] };
+  const [c] = scrubGraphCalls([{ request: { type: 'config/device_registry/list' }, result: [device], events: [] }]);
+  assert.deepEqual(c.result, [{ id: 'dev-1', name: 'Lamp', area_id: 'kitchen', config_entries: ['e1'] }]);
+  // The fake HA's calls aren't scrubbed, but its devices are cut the same.
+  const { pickerDeviceKeys } = await import('../lib/scrub.mjs');
+  assert.deepEqual(pickerDeviceKeys([{ request: { type: 'config/device_registry/list' }, result: [device] }])[0].result, c.result);
+});
+
+test('parseKeys reads HA’s FuseWeightedKey[] literals as data, and refuses anything else (#1736)', async () => {
+  const { parseKeys } = await import('../lib/fusekeys.mjs');
+  const ts = `export const fooKeys: FuseWeightedKey[] = [
+  {
+    name: "search_labels.name",
+    weight: 10,
+  },
+  { name: "search_labels.id", weight: 4.5 },
+];
+export const barKeys: FuseWeightedKey[] = [{ name: "a", weight: 1 }, ...fooKeys];`;
+  assert.deepEqual(parseKeys(ts, 'fooKeys'), [{ name: 'search_labels.name', weight: 10 }, { name: 'search_labels.id', weight: 4.5 }]);
+  assert.throws(() => parseKeys(ts, 'barKeys'), /more than/);
+  assert.throws(() => parseKeys(ts, 'bazKeys'), /not found/);
 });
 
 test('findPrivate flags a MAC fragment but not a colour or a model id', async () => {
@@ -557,12 +593,25 @@ test('keepCall keeps the energy preferences and info only from the fake HA', asy
   }
 });
 
+test("keepCall keeps the add-target picker's registry reads only from the fake HA and only on a panel's page", async () => {
+  const { keepCall } = await import('../lib/wsdata.mjs');
+  for (const type of ['config/device_registry/list', 'config/area_registry/list', 'config/label_registry/list', 'config_entries/get', 'frontend/get_translations', 'entity/source']) {
+    const call = { request: { type } };
+    assert.equal(keepCall(call, true, { panel: '/history' }), true, type);
+    assert.equal(keepCall(call, false, { panel: '/history' }), false, type);
+    assert.equal(keepCall(call, true, { type: 'tile' }), false, type);
+  }
+});
+
 test('keepCall keeps the user list only from the fake HA and only for a logbook case', async () => {
   const { keepCall } = await import('../lib/wsdata.mjs');
   const users = { request: { type: 'config/auth/list' } };
   assert.equal(keepCall(users, true, { type: 'logbook', entities: [] }), true);
   assert.equal(keepCall(users, true, { type: 'tile' }), false);
   assert.equal(keepCall(users, false, { type: 'logbook' }), false);
+  assert.equal(keepCall(users, true, { panel: '/logbook?back=1' }), true);
+  assert.equal(keepCall(users, false, { panel: '/logbook' }), false);
+  assert.equal(keepCall(users, true, { panel: '/history' }), false);
   // A More Info case: its dialog's Activity section is a logbook.
   assert.equal(keepCall(users, true, { type: 'tile' }, 'binary_sensor.door'), true);
   assert.equal(keepCall(users, false, { type: 'tile' }, 'binary_sensor.door'), false);

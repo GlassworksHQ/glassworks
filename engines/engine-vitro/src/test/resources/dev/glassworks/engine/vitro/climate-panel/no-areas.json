@@ -1,0 +1,461 @@
+{
+ "_comment": "No areas: every climate device under Devices (made up)",
+ "ui": {
+  "ui.panel.lovelace.strategy.home.areas": "Areas",
+  "ui.panel.lovelace.strategy.home.other_areas": "Other areas",
+  "ui.panel.lovelace.strategy.climate.devices": "Devices",
+  "ui.panel.lovelace.strategy.climate.other_devices": "Other devices",
+  "component.sensor.entity_component.temperature.name": "Temperature",
+  "component.sensor.entity_component.humidity.name": "Humidity"
+ },
+ "panels": [
+  "home",
+  "light",
+  "climate",
+  "security"
+ ],
+ "states": [
+  {
+   "entity_id": "sensor.kitchen_t",
+   "state": "21.5",
+   "attributes": {
+    "device_class": "temperature",
+    "unit_of_measurement": "°C",
+    "state_class": "measurement"
+   }
+  },
+  {
+   "entity_id": "sensor.kitchen_h",
+   "state": "48",
+   "attributes": {
+    "device_class": "humidity",
+    "unit_of_measurement": "%",
+    "state_class": "measurement"
+   }
+  },
+  {
+   "entity_id": "climate.kitchen",
+   "state": "heat",
+   "attributes": {
+    "supported_features": 385,
+    "hvac_modes": [
+     "off",
+     "heat"
+    ],
+    "temperature": 21,
+    "current_temperature": 21.5
+   }
+  },
+  {
+   "entity_id": "climate.odd",
+   "state": "cool",
+   "attributes": {
+    "supported_features": 1,
+    "device_class": "temperature"
+   }
+  },
+  {
+   "entity_id": "fan.kitchen",
+   "state": "on",
+   "attributes": {
+    "supported_features": 1,
+    "percentage": 50
+   }
+  },
+  {
+   "entity_id": "cover.kitchen_blind",
+   "state": "open",
+   "attributes": {
+    "supported_features": 3,
+    "device_class": "blind"
+   }
+  },
+  {
+   "entity_id": "binary_sensor.kitchen_window",
+   "state": "off",
+   "attributes": {
+    "device_class": "window"
+   }
+  },
+  {
+   "entity_id": "binary_sensor.kitchen_door",
+   "state": "off",
+   "attributes": {
+    "device_class": "door"
+   }
+  },
+  {
+   "entity_id": "sensor.kitchen_other_t",
+   "state": "20",
+   "attributes": {
+    "device_class": "temperature",
+    "unit_of_measurement": "°C"
+   }
+  },
+  {
+   "entity_id": "humidifier.lounge",
+   "state": "on",
+   "attributes": {
+    "supported_features": 1
+   }
+  },
+  {
+   "entity_id": "water_heater.lounge",
+   "state": "eco",
+   "attributes": {
+    "supported_features": 1
+   }
+  },
+  {
+   "entity_id": "water_heater.lounge_basic",
+   "state": "on",
+   "attributes": {
+    "supported_features": 2
+   }
+  },
+  {
+   "entity_id": "cover.lounge_plain",
+   "state": "closed",
+   "attributes": {
+    "supported_features": 4
+   }
+  },
+  {
+   "entity_id": "cover.lounge_shutter",
+   "state": "closed",
+   "attributes": {
+    "supported_features": 2,
+    "device_class": "shutter"
+   }
+  },
+  {
+   "entity_id": "cover.garage",
+   "state": "closed",
+   "attributes": {
+    "supported_features": 3,
+    "device_class": "garage"
+   }
+  },
+  {
+   "entity_id": "fan.lounge_plain",
+   "state": "off",
+   "attributes": {
+    "supported_features": 0
+   }
+  },
+  {
+   "entity_id": "climate.range",
+   "state": "heat_cool",
+   "attributes": {
+    "supported_features": 2
+   }
+  },
+  {
+   "entity_id": "climate.no_target",
+   "state": "off",
+   "attributes": {
+    "supported_features": 0
+   }
+  },
+  {
+   "entity_id": "climate.hidden",
+   "state": "off",
+   "attributes": {
+    "supported_features": 1
+   }
+  },
+  {
+   "entity_id": "climate.config",
+   "state": "off",
+   "attributes": {
+    "supported_features": 1
+   }
+  },
+  {
+   "entity_id": "sensor.bed_h",
+   "state": "55",
+   "attributes": {
+    "device_class": "humidity",
+    "unit_of_measurement": "%"
+   }
+  },
+  {
+   "entity_id": "sensor.attic_t",
+   "state": "17",
+   "attributes": {
+    "device_class": "temperature",
+    "unit_of_measurement": "°C"
+   }
+  },
+  {
+   "entity_id": "fan.porch",
+   "state": "on",
+   "attributes": {
+    "supported_features": 1
+   }
+  },
+  {
+   "entity_id": "climate.loose",
+   "state": "off",
+   "attributes": {
+    "supported_features": 1
+   }
+  },
+  {
+   "entity_id": "fan.hub_child",
+   "state": "off",
+   "attributes": {
+    "supported_features": 1
+   }
+  },
+  {
+   "entity_id": "binary_sensor.loose_window",
+   "state": "on",
+   "attributes": {
+    "device_class": "window"
+   }
+  }
+ ],
+ "entities": {
+  "entities": [
+   {
+    "ei": "sensor.kitchen_t"
+   },
+   {
+    "ei": "sensor.kitchen_h",
+    "ec": 1
+   },
+   {
+    "ei": "climate.kitchen"
+   },
+   {
+    "ei": "climate.odd"
+   },
+   {
+    "ei": "fan.kitchen",
+    "di": "fan_dev"
+   },
+   {
+    "ei": "cover.kitchen_blind"
+   },
+   {
+    "ei": "binary_sensor.kitchen_window"
+   },
+   {
+    "ei": "binary_sensor.kitchen_door"
+   },
+   {
+    "ei": "sensor.kitchen_other_t"
+   },
+   {
+    "ei": "humidifier.lounge"
+   },
+   {
+    "ei": "water_heater.lounge"
+   },
+   {
+    "ei": "water_heater.lounge_basic"
+   },
+   {
+    "ei": "cover.lounge_plain"
+   },
+   {
+    "ei": "cover.lounge_shutter"
+   },
+   {
+    "ei": "cover.garage"
+   },
+   {
+    "ei": "fan.lounge_plain"
+   },
+   {
+    "ei": "climate.range"
+   },
+   {
+    "ei": "climate.no_target"
+   },
+   {
+    "ei": "climate.hidden",
+    "hb": true
+   },
+   {
+    "ei": "climate.config",
+    "ec": 0
+   },
+   {
+    "ei": "sensor.bed_h"
+   },
+   {
+    "ei": "sensor.attic_t"
+   },
+   {
+    "ei": "fan.porch"
+   },
+   {
+    "ei": "climate.loose"
+   },
+   {
+    "ei": "fan.hub_child",
+    "di": "child"
+   },
+   {
+    "ei": "binary_sensor.loose_window"
+   }
+  ],
+  "entity_categories": {
+   "0": "config",
+   "1": "diagnostic"
+  }
+ },
+ "devices": [
+  {
+   "id": "fan_dev",
+   "area_id": null
+  },
+  {
+   "id": "hub",
+   "area_id": null
+  },
+  {
+   "id": "child",
+   "area_id": null
+  }
+ ],
+ "areas": [],
+ "floors": [],
+ "expected": {
+  "type": "sections",
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Devices"
+     },
+     {
+      "type": "tile",
+      "entity": "climate.kitchen",
+      "features": [
+       {
+        "type": "target-temperature"
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "entity": "climate.odd",
+      "features": [
+       {
+        "type": "target-temperature"
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "entity": "climate.range",
+      "features": [
+       {
+        "type": "target-temperature"
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "entity": "climate.no_target"
+     },
+     {
+      "type": "tile",
+      "entity": "climate.loose",
+      "features": [
+       {
+        "type": "target-temperature"
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "entity": "humidifier.lounge"
+     },
+     {
+      "type": "tile",
+      "entity": "fan.kitchen",
+      "features": [
+       {
+        "type": "fan-speed"
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "entity": "fan.lounge_plain"
+     },
+     {
+      "type": "tile",
+      "entity": "fan.porch",
+      "features": [
+       {
+        "type": "fan-speed"
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "entity": "fan.hub_child",
+      "features": [
+       {
+        "type": "fan-speed"
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "entity": "water_heater.lounge",
+      "features": [
+       {
+        "type": "target-temperature"
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "entity": "water_heater.lounge_basic"
+     },
+     {
+      "type": "tile",
+      "entity": "cover.kitchen_blind",
+      "features": [
+       {
+        "type": "cover-open-close"
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "entity": "cover.lounge_plain"
+     },
+     {
+      "type": "tile",
+      "entity": "cover.lounge_shutter",
+      "features": [
+       {
+        "type": "cover-open-close"
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "entity": "binary_sensor.kitchen_window"
+     },
+     {
+      "type": "tile",
+      "entity": "binary_sensor.loose_window"
+     }
+    ]
+   }
+  ]
+ },
+ "frontend": "20261125.1"
+}

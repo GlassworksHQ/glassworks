@@ -158,11 +158,9 @@
   "kit.progress.state.now": "Teraz",
   "kit.progress.state.turn": "Twoja kolej",
   "kit.progress.state.bad": "Zatrzymano",
-  "kit.progress.stepOf": "Krok {at} z {count}",
   "kit.progress.allDone": "Wszystko gotowe",
   "kit.progress.now": "{count}: {label}",
   "kit.progress.said": "{count}: {label}. {state}.",
-  "kit.hands.title": "Teraz tylko czekaj",
   "kit.hands.body": "Nie odłączaj {the.gen} i nie zamykaj tej karty, dopóki wszystko się nie skończy.",
   "kit.wait.soFar": "Na razie {time}",
   "kit.wait.longer": "To trwa dłużej niż zwykle. Nadal może to być normalne, a Kiln wciąż sprawdza.",
@@ -188,5 +186,7 @@
   "wifi.usb.unreachable": "Nie udało się połączyć z {app} na panelu.",
   "wifi.usb.alreadyOn": "Panel jest już połączony z Wi-Fi. Wybierz inną sieć, aby to zmienić, albo pomiń.",
   "wifi.usb.restarting": "Czekanie, aż {app} skończy się uruchamiać ponownie…",
-  "wifi.usb.slowRestart": "Ponowne uruchomienie {app} trwało dłużej niż zwykle. Kliknij Spróbuj ponownie, aby połączyć się jeszcze raz."
+  "wifi.usb.slowRestart": "Ponowne uruchomienie {app} trwało dłużej niż zwykle. Kliknij Spróbuj ponownie, aby połączyć się jeszcze raz.",
+  "star.body": "Podoba ci się Glassworks? {star}, aby pomóc innym go znaleźć.",
+  "star.link": "Daj gwiazdkę na GitHubie"
 }

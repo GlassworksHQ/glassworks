@@ -125,11 +125,11 @@ class WebFallbackTest {
     }
 
     /**
-     * The Home panel's overview is Vitro's; its other views (an area's, the media players', the other devices') show in
-     * HA's frontend, once, never blank, never half native. HA's page going around the panel (its subviews, its root, the
+     * The Home panel's overview stays native. An admin opening an area gets HA's editor in place.
+     * HA's page going around the panel (its subviews, its root, the
      * overview, its editor) stays HA's page, and a registry change (which generates the panel again) doesn't load it again.
      */
-    @Test fun theHomePanelsOverviewIsVitrosAndItsOtherViewsHAsFrontendsWithoutReloading() {
+    @Test fun anAdminOpensAnAreaFromNativeHomeWithoutReloadingTheFrontend() {
         server.areaRegistry = org.json.JSONArray("""[{"area_id": "lounge", "name": "Lounge"}]""")
         server.dashboardConfig = views(living)
         val p = page()
@@ -182,7 +182,24 @@ class WebFallbackTest {
         assertEquals(View.VISIBLE, vv.visibility)
     }
 
-    /** A cold start on a Home panel view Vitro doesn't draw: the panel natively, then that view in HA's frontend. */
+    @Test fun aMemberStartingInAnAreaGetsItsDeviceHeadingFromTheRegistry() {
+        server.currentUser = JSONObject("""{"id":"member","name":"Member","is_owner":false,"is_admin":false}""")
+        server.otherPanels = mapOf("home" to "home")
+        server.areaRegistry = org.json.JSONArray("""[{"area_id":"lounge","name":"Lounge"}]""")
+        server.initialEntities = JSONObject("""{"switch.desk":{"s":"on","a":{}}}""")
+        server.entityRegistryDisplay = JSONObject("""{"entities":[{"ei":"switch.desk","di":"strip"}],"entity_categories":{}}""")
+        server.deviceRegistry = org.json.JSONArray("""[{"id":"strip","area_id":"lounge","name":"Strip","name_by_user":"Desk"}]""")
+        val url = "$base/home/areas-lounge"
+        val p = page(settings.copy(dashboard = url))
+        p.load(url)
+        awaitMain("area from a cold start") { host.messages("ready").isNotEmpty() || pageFallback() != null }
+        assertNull(pageFallback())
+        val view = vitroView(p).let { it.dashboard!!.views[it.currentViewIndex] }
+        assertEquals("areas-lounge", view.path)
+        assertEquals("Desk", view.sections.last().cards.first().raw.getString("heading"))
+    }
+
+    /** An admin starting on the same area gets HA's in-place editor once the views are known. */
     @Test fun aColdStartOnAHomePanelViewHAsFrontendDrawsGoesThereOnceTheViewsAreKnown() {
         server.areaRegistry = org.json.JSONArray("""[{"area_id": "lounge", "name": "Lounge"}]""")
         val p = page(settings.copy(dashboard = "$base/home/areas-lounge"))
@@ -224,14 +241,14 @@ class WebFallbackTest {
         val p = page()
         p.load("$base/wall-test/living")
         awaitMain("ready") { host.messages("ready").isNotEmpty() }
-        p.load("$base/history")
+        p.load("$base/todo")
         idle()
         val fp = pageFallback()!!
         pageFallbackHost().onLocationChange("$base/home")
         idle()
         Thread.sleep(200)
         idle()
-        assertEquals("no reload", listOf("$base/history"), fp.loads.toList())
+        assertEquals("no reload", listOf("$base/todo"), fp.loads.toList())
         assertEquals(View.GONE, vitroView(p).visibility)
 
         server.haConfig = JSONObject(server.haConfig.toString()).put("state", "RUNNING")
@@ -243,7 +260,7 @@ class WebFallbackTest {
         val readies = host.messages("ready").size
         p.load("$base/home")
         awaitMain("the overview") { host.messages("ready").size > readies }
-        assertEquals("not HA's page", listOf("$base/history"), fp.loads.toList())
+        assertEquals("not HA's page", listOf("$base/todo"), fp.loads.toList())
         assertEquals(View.VISIBLE, vitroView(p).visibility)
     }
 
@@ -253,21 +270,21 @@ class WebFallbackTest {
         val p = page()
         p.load("$base/wall-test/living")
         awaitMain("ready") { host.messages("ready").isNotEmpty() }
-        p.load("$base/history")
+        p.load("$base/todo")
         idle()
         val fp = pageFallback()!!
-        assertEquals(listOf("$base/history"), fp.loads.toList())
+        assertEquals(listOf("$base/todo"), fp.loads.toList())
         pageFallbackHost().onLocationChange("$base/home")
         idle()
         pageFallbackHost().onLocationChange("$base/home/overview")
         idle()
-        assertEquals("no reload", listOf("$base/history"), fp.loads.toList())
+        assertEquals("no reload", listOf("$base/todo"), fp.loads.toList())
         assertEquals(View.GONE, vitroView(p).visibility)
         // Opened (not handed back): its overview, natively.
         val readies = host.messages("ready").size
         p.load("$base/home")
         awaitMain("the overview") { host.messages("ready").size > readies }
-        assertEquals(listOf("$base/history"), fp.loads.toList())
+        assertEquals(listOf("$base/todo"), fp.loads.toList())
         assertEquals(View.VISIBLE, vitroView(p).visibility)
     }
 
@@ -381,6 +398,7 @@ class WebFallbackTest {
         val fetches = server.commands("lovelace/config").size
         host.ports.single().post(JSONObject().put("type", "navigate").put("url", "$base/wall-test/living"))
         idle()
+        settleHandoff()
         assertEquals(View.VISIBLE, vitroView(p).visibility)
         assertEquals(View.GONE, pageFallback()!!.view.visibility)
         assertEquals("no refetch for the dashboard it already has", fetches, server.commands("lovelace/config").size)
@@ -985,6 +1003,7 @@ class WebFallbackTest {
         // Back: HA's page has no history of its own, so it returns to the native view the tab tap left.
         p.goBack()
         idle()
+        settleHandoff()
         assertEquals(View.VISIBLE, vv.visibility)
         assertEquals(View.GONE, fp.view.visibility)
         assertEquals(0, vv.currentViewIndex)

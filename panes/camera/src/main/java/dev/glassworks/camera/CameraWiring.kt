@@ -73,8 +73,9 @@ object CameraWiring {
         return CameraPane(
             paneContext, def.prefs, hub, hub, stream, egress,
             permitted = { granted(ctx) },
-            ownSensor = { glassworks.presence.ownSensor(ctx) },
-            toScreen = glassworks.presence::offer,
+            roomSensor = { glassworks.presence.roomSensor(ctx) },
+            // The relay is main-thread state (#1922): a reconcile on [host.exec] that stops presence offers its far from there.
+            toScreen = { near, raw -> main.post { glassworks.presence.offer(near, raw) } },
             exec = host.exec,
             release = hub::idle,
             facts = hub,

@@ -47,6 +47,7 @@ import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import java.util.concurrent.Executors
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.cssTypeface
@@ -116,7 +117,8 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
             // The row is at least 24.3 px: one 22.4 px name line in a 24 px icon's line box. The name's div has no
             // `white-space` rule, so a name too long for the row wraps onto more 22.4 px lines (a 150 px card's
             // "Reading" over "Lamp"), the icon centered beside them (`.icon-name { align-items: center }`).
-            minimumHeight = (24.3f * ctx.dp).roundToInt()
+            // Round the minimum up. At 1.5x, 36 px is below the line box and the loss stacks across players.
+            minimumHeight = ceil(24.3f * ctx.dp).toInt()
         }
         nameView.apply {
             maxLines = Int.MAX_VALUE
@@ -223,7 +225,8 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         background.apply(
             color = art?.background ?: ctx.theme.primaryColor,
             artwork = if (image != null && !off && !unavailableLook) art?.bitmap else null,
-            showPlaceholder = !unavailable && (image == null || off || unavailableLook),
+            // HA's .unavailable hides .no-img even when the player is off and has no TURN_ON.
+            showPlaceholder = !unavailableLook && (image == null || off),
             gray = off || unavailableLook,
         )
 
@@ -675,6 +678,8 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         const val TURN_OFF = 256
         const val STOP = 4096
         const val PLAY = 16384
+        private const val SHUFFLE_SET = 32768
+        private const val REPEAT_SET = 262144
         const val BROWSE_MEDIA = 131072
         const val GROUPING = 524288
 
@@ -717,8 +722,8 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
             (s.state == "playing" || s.state == "paused") && s.attributes.containsKey("media_duration") &&
                 s.attributes.containsKey("media_position")
 
-        /** HA's `computeMediaControls` (no extended controls). */
-        internal fun mediaControls(s: EntityState): List<Control>? {
+        /** HA's `computeMediaControls`. Only More Info requests shuffle and repeat. */
+        internal fun mediaControls(s: EntityState, extended: Boolean = false, since202612: Boolean = true): List<Control>? {
             val state = s.state
             if (state == "unavailable") return null
             val f = featuresOf(s)
@@ -729,12 +734,23 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
             if (assumed && has(TURN_ON)) out += Control("mdi:power-on", "turn_on")
             if (has(TURN_OFF)) out += Control(if (assumed) "mdi:power-off" else "mdi:power-standby", "turn_off")
             val playingOrPaused = state == "playing" || state == "paused" || assumed
+            if (extended && playingOrPaused && has(SHUFFLE_SET)) {
+                out += Control(if (s.attributes["shuffle"] == true) "mdi:shuffle" else "mdi:shuffle-disabled", "shuffle_set")
+            }
             if (playingOrPaused && has(PREVIOUS_TRACK)) out += Control("mdi:skip-previous", "media_previous_track")
             if (!assumed && state == "on" && (has(PLAY) || has(PAUSE))) out += Control("mdi:play-pause", "media_play")
             if ((assumed || state == "paused" || state == "idle") && has(PLAY)) out += Control("mdi:play", "media_play")
             if ((assumed || state == "playing") && has(PAUSE)) out += Control("mdi:pause", "media_pause")
-            if ((assumed || state == "playing" || state == "paused") && has(STOP)) out += Control("mdi:stop", "media_stop")
+            if ((assumed || state == "playing" || (state == "paused" && since202612)) && has(STOP)) out += Control("mdi:stop", "media_stop")
             if (playingOrPaused && has(NEXT_TRACK)) out += Control("mdi:skip-next", "media_next_track")
+            if (extended && playingOrPaused && has(REPEAT_SET)) {
+                val icon = when (s.attributes["repeat"]) {
+                    "all" -> "mdi:repeat"
+                    "one" -> "mdi:repeat-once"
+                    else -> "mdi:repeat-off"
+                }
+                out += Control(icon, "repeat_set")
+            }
             return out.ifEmpty { null }
         }
 
@@ -743,11 +759,8 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
          * ([since202612] false) the one difference: a paused player that can't play showed no Stop (20261028.5 gave a
          * player that wasn't assuming its state a Stop only while it played without Pause).
          */
-        internal fun cardControls(s: EntityState, since202612: Boolean): List<Control>? {
-            val controls = removeSecondaryStop(s, mediaControls(s))
-            if (since202612 || s.state != "paused" || s.attributes["assumed_state"] == true || featuresOf(s) and PLAY != 0) return controls
-            return controls?.filter { it.action != "media_stop" }?.ifEmpty { null }
-        }
+        internal fun cardControls(s: EntityState, since202612: Boolean): List<Control>? =
+            removeSecondaryStop(s, mediaControls(s, since202612 = since202612))
 
         /**
          * `more-info-media_player`'s `secondaryStop` (HA 2026.12): a Stop that `removeSecondaryStopControl` took out of
@@ -791,7 +804,11 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
             if (title.isNullOrEmpty()) return null
             val i = title.indexOf("?authSig=")
             var clean = if (i > 0) title.substring(0, i) else title
-            if (clean.startsWith("http")) clean = runCatching { java.net.URLDecoder.decode(clean.substringAfterLast('/'), "UTF-8") }.getOrDefault(clean.substringAfterLast('/'))
+            if (clean.startsWith("http")) {
+                // decodeURIComponent treats a plus as part of the filename. URLDecoder expects form data.
+                val filename = clean.substringAfterLast('/')
+                clean = runCatching { java.net.URLDecoder.decode(filename.replace("+", "%2B"), "UTF-8") }.getOrDefault(filename)
+            }
             return clean
         }
     }

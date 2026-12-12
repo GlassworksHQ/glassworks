@@ -47,3 +47,26 @@
 @media (max-width: 760px) {
   .brands { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.usb-guide {
+  display: grid;
+  justify-items: center;
+  border-radius: 18px;
+  padding: 6px 12px;
+  background:
+    radial-gradient(ellipse 40% 120% at 72% 110%, color-mix(in srgb,var(--ember-b) 22%,transparent), transparent),
+    radial-gradient(ellipse 60% 160% at 20% 20%, color-mix(in srgb,var(--sky) 14%,transparent), transparent),
+    var(--night);
+  color: var(--s-fg);
+}
+.usb-guide > svg { width: min(100%, 410px); }
+.usb-signal { stroke-dasharray: 18 82; }
+@media (prefers-reduced-motion: no-preference) {
+  .usb-signal { animation: signal 2s ease-in-out infinite; }
+  @keyframes signal { to { stroke-dashoffset: -100; } }
+}
+.usb-options { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; font-size: 14px; }
+@media (max-width: 760px) {
+  .usb-options { display: grid; justify-items: start; gap: 2px; }
+  .usb-options .link { min-height: 38px; text-align: left; }
+}

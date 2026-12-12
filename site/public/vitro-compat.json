@@ -1985,6 +1985,22 @@
               }
             }
           },
+          "trend-graph": {
+            "keys": {
+              "type": "any",
+              "hours_to_show": {
+                "range": [
+                  0,
+                  null
+                ],
+                "exclusive": [
+                  "min"
+                ]
+              },
+              "detail": "@bool"
+            },
+            "note": "hui-trend-graph-card-feature (frontend 20261125.1): a numeric sensor's history over any positive hours_to_show; HA's window collapses at 0, which Vitro leaves to HA"
+          },
           "select-options": {
             "keys": {
               "type": "any",
@@ -2367,7 +2383,8 @@
               "color": "@cssColor",
               "tap_action": "@action",
               "hold_action": "@action",
-              "double_tap_action": "@action"
+              "double_tap_action": "@action",
+              "visibility": "@badgeVisibility"
             }
           },
           "entity": {
@@ -2394,7 +2411,8 @@
               },
               "tap_action": "@action",
               "hold_action": "@action",
-              "double_tap_action": "@action"
+              "double_tap_action": "@action",
+              "visibility": "@badgeVisibility"
             }
           }
         }
@@ -2992,6 +3010,32 @@
             "cases": {
               "entity": "@entityBadge"
             }
+          },
+          {
+            "note": "Home area temperature and humidity badges. The icon takes the configured color only while the sensor is active.",
+            "keys": {
+              "type": {
+                "values": [
+                  "entity"
+                ]
+              },
+              "entity": {
+                "entity": [
+                  "sensor"
+                ]
+              },
+              "color": {
+                "values": [
+                  "red",
+                  "indigo"
+                ]
+              }
+            },
+            "required": [
+              "type",
+              "entity",
+              "color"
+            ]
           }
         ]
       },
@@ -4629,6 +4673,80 @@
           "margin": "@cssBox",
           "padding": "@cssBox"
         }
+      },
+      "badgeVisibility": {
+        "list": "@badgeCondition"
+      },
+      "badgeConditions": {
+        "list": "@badgeCondition"
+      },
+      "badgeCondition": {
+        "by": "condition",
+        "default": "state",
+        "why": "a heading badge's time or user condition, which a badge doesn't follow yet",
+        "cases": {
+          "state": {
+            "keys": {
+              "condition": "any",
+              "entity": "any",
+              "entity_id": "any",
+              "state": "any",
+              "state_not": "any",
+              "attribute": "any"
+            }
+          },
+          "numeric_state": {
+            "keys": {
+              "condition": "any",
+              "entity": "any",
+              "entity_id": "any",
+              "above": "any",
+              "below": "any",
+              "attribute": "any"
+            }
+          },
+          "screen": {
+            "keys": {
+              "condition": "any",
+              "media_query": "any"
+            }
+          },
+          "view_columns": {
+            "keys": {
+              "condition": "any",
+              "min": {
+                "range": [
+                  null,
+                  null
+                ]
+              },
+              "max": {
+                "range": [
+                  null,
+                  null
+                ]
+              }
+            }
+          },
+          "and": {
+            "keys": {
+              "condition": "any",
+              "conditions": "@badgeConditions"
+            }
+          },
+          "or": {
+            "keys": {
+              "condition": "any",
+              "conditions": "@badgeConditions"
+            }
+          },
+          "not": {
+            "keys": {
+              "condition": "any",
+              "conditions": "@badgeConditions"
+            }
+          }
+        }
       }
     },
     "common": {
@@ -4656,6 +4774,7 @@
               "cover",
               "fan",
               "group",
+              "humidifier",
               "input_boolean",
               "input_button",
               "input_number",
@@ -4687,7 +4806,7 @@
               "zone"
             ],
             "why": "HA's tile adds a badge, a countdown, a position or a date Vitro doesn't draw for this domain",
-            "note": "Compared with HA: climate (its action badge), person (its zone badge), timer (the live countdown), update (its install status), and button, input_button and scene (their state as a relative time, as HA's state-display draws a timestamp domain) in tile-climate, tile-person*, tile-timer*, tile-update*, tile-button-relative, tile-input-button-relative and tile-scene-*. Still left out: device_tracker and humidifier (badges not compared yet), valve, and the other timestamp domains (event, image, ...)"
+            "note": "Compared with HA: climate and humidifier (their action badges), person (its zone badge), timer (the live countdown), update (its install status), and button, input_button and scene (their state as a relative time, as HA's state-display draws a timestamp domain) in tile-climate, tile-humidifier*, tile-person*, tile-timer*, tile-update*, tile-button-relative, tile-input-button-relative and tile-scene-*. Still left out: device_tracker (its badge not compared yet), valve, and the other timestamp domains (event, image, ...)"
           },
           "color": "@cssColor",
           "state_content": {
@@ -8312,10 +8431,9 @@
             },
             "visibility": "@visibility",
             "content_label": "text",
-            "sidebar_label": {
-              "gap": "the single-column tab switcher between the sections and the sidebar isn't drawn"
-            }
-          }
+            "sidebar_label": "text"
+          },
+          "note": "hui-sections-view (frontend 20261125.1): on a single column, a sidebar labelling both tabs shows the sections and the sidebar one at a time, by the tab switcher floating over the bottom (SidebarTabsView)"
         }
       }
     }

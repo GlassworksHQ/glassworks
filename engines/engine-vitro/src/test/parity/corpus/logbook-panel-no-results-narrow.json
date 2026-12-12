@@ -1,0 +1,52 @@
+{
+ "title": "HA's Logbook panel (ha-panel-logbook), narrow, no activity for the selected door (#1736)",
+ "frames": [
+  "mirror"
+ ],
+ "route": "native",
+ "device": false,
+ "device_reason": "a whole page (HA's Logbook panel): the device run draws cards at its four widths, not pages, so the host judges it until the device run draws panels (#1736)",
+ "panel": "/logbook?entity_id=binary_sensor.front_door&start_date=2026-11-11T16%3A00%3A00.000Z&end_date=2026-11-12T16%3A00%3A00.000Z",
+ "fixture": {
+  "states": {
+   "binary_sensor.front_door": {
+    "state": "off",
+    "last_changed": -2700,
+    "attributes": {
+     "device_class": "door",
+     "friendly_name": "Front Door"
+    }
+   },
+   "light.kitchen": {
+    "state": "on",
+    "attributes": {
+     "friendly_name": "Kitchen"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "binary_sensor.front_door",
+    "pl": "group",
+    "en": "Front Door"
+   },
+   {
+    "ei": "light.kitchen",
+    "pl": "group",
+    "en": "Kitchen"
+   }
+  ],
+  "logbook": [
+   {
+    "entity_id": "light.kitchen",
+    "state": "on",
+    "when": "-45m",
+    "context_event_type": "automation_triggered",
+    "context_domain": "automation",
+    "context_name": "Morning lights",
+    "context_message": "triggered by state of binary_sensor.front_door",
+    "context_entity_id": "automation.morning_lights"
+   }
+  ]
+ }
+}

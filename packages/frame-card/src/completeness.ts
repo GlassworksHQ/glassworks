@@ -45,7 +45,7 @@ export interface FrameFacts {
   notes?: Partial<Record<CheckKey, string>>;
 }
 
-export type GrantWhat = 'microphone' | 'camera' | 'secure-settings' | 'overlay' | 'device-admin';
+export type GrantWhat = 'microphone' | 'camera' | 'notifications' | 'secure-settings' | 'overlay' | 'device-admin';
 
 /**
  * A tested device's run on a real unit, which its checklist comes from: Kiln's `--plan` and `--install` results
@@ -284,7 +284,7 @@ function runProblemsOf(r: unknown, out: string[]) {
   if (!isObj(i)) out.push('run.install: should be what Kiln\'s --install reported: grants, silentUpdates, home, setupPage');
   else {
     only('run.install', i, ['grants', 'silentUpdates', 'home', 'setupPage'], out);
-    const grants = ['microphone', 'camera', 'secure-settings', 'overlay', 'device-admin'];
+    const grants = ['microphone', 'camera', 'notifications', 'secure-settings', 'overlay', 'device-admin'];
     if (!isObj(i.grants) || Object.entries(i.grants).some(([k, v]) => !grants.includes(k) || !['granted', 'not-asked', 'refused'].includes(v as string))) {
       out.push(`run.install.grants: should map ${grants.join(', ')} to granted, not-asked or refused`);
     }

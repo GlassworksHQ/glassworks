@@ -45,6 +45,11 @@ class CoreSettings(
     private val now: () -> Long = System::currentTimeMillis,
     /** The device has a PIN, pattern or password ([dev.glassworks.platform.ScreenLock]): the Screen page says what that means. */
     private val screenLock: () -> Boolean = { false },
+    /**
+     * The device won't let the app turn the screen on (#1930): its notifications are off on a device that needs them for
+     * that ([dev.glassworks.frame.Frame.wakeNeedsNotifications]). The Screen page says so, and how to allow them.
+     */
+    private val wakeBlocked: () -> Boolean = { false },
     /** The master volume, for the Sound page; null leaves the page out. */
     private val volume: MasterVolume? = null,
     /** The Lovelace dashboards known for the panel's Home Assistant, for the Dashboard picker. */
@@ -119,7 +124,7 @@ class CoreSettings(
                 value = { prefs.extraSecureHosts }, restartsApp = true,
             ) { prefs.extraSecureHosts = it },
         )),
-        SettingsPlace.SCREEN to SettingsSection(SCREEN, settingsText("settings.screen.title"), presence() + listOfNotNull(
+        SettingsPlace.SCREEN to SettingsSection(SCREEN, settingsText("settings.screen.title"), listOfNotNull(wakeBlockedNote()) + presence() + listOfNotNull(
             idle(),
             lock(),
         ) + brightness() + listOfNotNull(
@@ -153,6 +158,9 @@ class CoreSettings(
         SettingsPlace.ABOUT to SettingsSection("about", settingsText("settings.about.title"), listOf(
             SettingsItem.Info(title = { "$product $version" }, detail = { "" }),
             licences,
+            // A quiet ask for a star, in Kiln's words (Done after an install). The panel can't open a page, so it
+            // shows the address; the Manage page's row links to it ([dev.glassworks.manage.ManagePages]).
+            SettingsItem.Info(title = { STAR_TITLE }, detail = { "$STAR_DETAIL\n$STAR_ADDRESS" }),
         )),
     ) + listOfNotNull(deviceSection()?.let { SettingsPlace.DEVICE to it })
 
@@ -179,7 +187,13 @@ class CoreSettings(
      */
     private fun presence(): List<SettingsItem> = when (val p = hardware.presence) {
         is ScreenHardware.Presence.Sensor -> listOfNotNull(
-            wake(if (p.ranged) sensorDetail() else settingsText("settings.screen.proximity")),
+            wake(
+                when {
+                    p.ranged -> sensorDetail()
+                    p.pane?.on == true -> settingsText("settings.screen.paneProximity", "pane" to p.pane.title)
+                    else -> settingsText("settings.screen.proximity")
+                },
+            ),
             if (p.ranged) rangeSlider() else null,
         )
         is ScreenHardware.Presence.Pane ->
@@ -288,6 +302,16 @@ class CoreSettings(
     private fun lock(): SettingsItem.Info? = if (!screenLock()) null else SettingsItem.Info(
         title = { LOCK_TITLE },
         detail = { if (prefs.screenMode == "always" || prefs.idleOffSec <= 0) LOCK_ALWAYS_ON else LOCK_TURNS_OFF },
+        fixable = { true },
+    )
+
+    /**
+     * Notifications off on a device that won't let an app without them turn the screen on (#1930): amber, first on the
+     * Screen page, since nothing below can wake it until they're allowed. None while they're on.
+     */
+    private fun wakeBlockedNote(): SettingsItem.Info? = if (!wakeBlocked()) null else SettingsItem.Info(
+        title = { WAKE_BLOCKED_TITLE },
+        detail = { wakeBlockedDetail(product) },
         fixable = { true },
     )
 
@@ -537,6 +561,12 @@ class CoreSettings(
         val LOCK_TITLE: String get() = settingsText("settings.screen.lock")
         val LOCK_TURNS_OFF: String get() = settingsText("settings.screen.locks")
         val LOCK_ALWAYS_ON: String get() = settingsText("settings.screen.locked")
+
+        val WAKE_BLOCKED_TITLE: String get() = settingsText("settings.screen.wakeBlocked")
+
+        /** Why the screen stays dark and how to fix it, with the app's name as Android's settings list it. */
+        fun wakeBlockedDetail(product: String): String =
+            settingsText("settings.screen.wakeBlockedDetail", "product" to product)
         /** The Labs page's id: a System page on both surfaces, before About. */
         const val LABS = "labs"
         val LABS_TITLE: String get() = settingsText("settings.labs.title")
@@ -557,6 +587,11 @@ class CoreSettings(
         val VITRO_OFF_NOTICE: String get() = settingsText("settings.labs.notice")
         val LICENCES_TITLE: String get() = settingsText("settings.about.licenses")
         val LICENCES_DETAIL: String get() = settingsText("settings.about.licensesHint")
+
+        /** About's ask for a star on GitHub: the same words as Kiln's and glassworks.dev's. */
+        val STAR_TITLE: String get() = settingsText("settings.about.star")
+        val STAR_DETAIL: String get() = settingsText("settings.about.starDetail")
+        const val STAR_ADDRESS = "github.com/GlassworksHQ/glassworks"
 
         /** The presence sensor's furthest (Home Assistant's `Presence range` number goes as far). */
         const val RANGE_MAX_M = 2.5f

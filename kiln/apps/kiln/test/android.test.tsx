@@ -98,7 +98,7 @@ describe('the screens', () => {
     expect(heading()).toBe('Installing Glassworks');
     expect(document.querySelector('.plist')?.textContent).toContain('Pixel Tablet, Android 14, 64-bit');
     const grants = [...document.querySelectorAll('.grants > div')].map((g) => g.textContent);
-    expect(grants).toEqual(['MicrophoneOn', 'CameraNot requested', 'Automatic locationOn', 'Show over other appsOn', 'Turn the screen offOn', 'Updates without a tapOn']);
+    expect(grants).toEqual(['MicrophoneOn', 'CameraNot requested', 'NotificationsOn', 'Automatic locationOn', 'Show over other appsOn', 'Turn the screen offOn', 'Updates without a tapOn']);
     expect(document.querySelector('.warnbox')).toBeNull();
     expect(rail()).toContain('Install:now');
   });
@@ -131,6 +131,8 @@ describe('the screens', () => {
     expect(screen.getByText('Open setup').getAttribute('href')).toBe('http://192.0.2.10:8099/setup');
     expect(embers()).toEqual(['Open setup']);
     expect(rail().every((r) => r.endsWith(':done'))).toBe(true);
+    // the same quiet ask as every install's Done (StarOnGitHub)
+    expect(screen.getByRole('link', { name: 'Star it on GitHub' }).getAttribute('href')).toBe('https://github.com/GlassworksHQ/glassworks');
   });
 
   it('5: Done says what Kiln did with silent updates, in its own block (issue 422)', async () => {

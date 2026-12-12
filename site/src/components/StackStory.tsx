@@ -1,446 +1,190 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import type { HeroPanel } from "@/lib/frames";
-import { ENTRIES, KILN_STEPS, LAYERS, type Layer } from "./Stack";
-import { HeroModel } from "./FrameCard";
-import { KilnGlyph } from "./Glyphs";
-import { links } from "@/lib/site";
+import { useRef, useState, type CSSProperties } from "react";
+import { ENTRIES, type LayerId } from "./Stack";
+import { GitHubGlyph, MicGlyph, MusicGlyph, RadioGlyph, SensorGlyph, TimerGlyph, ChipGlyph } from "./Glyphs";
+import { KILN, links } from "@/lib/links";
 import s from "./StackStory.module.css";
 
-/*
- * The hero and "How it's built" as one scroll. It opens on a real panel: the
- * reference frame's model with its dashboard render (the same image as Kiln's
- * card) and a button to install it. Scrolling swaps the panel for the stack,
- * assembled, then explodes it and walks down the layers one at a time, top to
- * bottom, ending on Kiln and the wires out to the house.
- *
- * Everything is driven by one number, p (0 → 1 through the section), eased
- * toward the scroll position each frame.
- */
-
-/* plate geometry, same as the home page stack */
-const C = 0.8660254;
-const S = 0.5;
-const W = 200;
-const D = 120;
-const COL_X = [10, 73, 136];
-const ROW_Y = [10, 56];
-const CW = 54;
-const CH = 40;
-const PLATE_H = S * (W + D); // 160: a plate's drawn height
-const plane = (y: number) => `matrix(${C} ${S} ${-C} ${S} 0 ${y})`;
-const at = (x: number, y: number, top: number) => [C * (x - y), S * (x + y) + top] as const;
-const COLUMNS: [number, number][] = [
-  [COL_X[0] + CW / 2, ROW_Y[0] + CH / 2],
-  [COL_X[2] + CW / 2, ROW_Y[0] + CH / 2],
-  [COL_X[0] + CW / 2, ROW_Y[1] + CH / 2],
-];
-
-/* the drawing's frame, in plate units */
-/*
- * The drawing's frame, in plate units. It hugs the stack until the house cards
- * arrive, then widens to make room for them, so the stack fills the column for
- * the whole story and only shrinks for the last step.
- */
-const VB_H = 500;
-const VB_TIGHT_W = 390; // the stack alone
-const VB_WIDE = { x: -110, w: 528 }; // the stack and the house cards, snug
-
-/* scroll phases */
-const EXPLODE: [number, number] = [0.06, 0.3];
-const STEPS: [number, number] = [0.34, 0.92];
-const STEP_COUNT = ENTRIES.length; // panes … kiln
-
-const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
-const ease = (a: number, b: number, v: number) => {
-  const t = clamp((v - a) / (b - a));
-  return t * t * (3 - 2 * t);
+const guides: Record<LayerId, { text: string; href: string; link: string }> = {
+  panes: {
+    text: "A pane adds a feature like voice control or synced audio. It declares the hardware it needs.",
+    href: "/panes", link: "Explore panes",
+  },
+  api: {
+    text: "The Pane API lets your feature expose entities, settings and overlays without changing core.",
+    href: "/docs/core/pane-api", link: "Read the API",
+  },
+  core: {
+    text: "Core runs the dashboard, handles setup and updates, and exposes the device to Home Assistant over ESPHome.",
+    href: "/docs/why-glassworks", link: "See how it works",
+  },
+  frame: {
+    text: "A frame connects one device’s sensors, display controls and installation steps to Glassworks.",
+    href: "/docs/frames", link: "Write a frame",
+  },
+  hardware: {
+    text: "Start with an Android tablet, wall panel or mirror. See what’s inside each device and which features it supports.",
+    href: "/research", link: "Read the hardware notes",
+  },
+  kiln: {
+    text: "Kiln runs in your browser and installs Glassworks over USB. It’s separate from the software running on the device.",
+    href: KILN, link: "Open Kiln",
+  },
 };
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
-function stepOf(p: number): number | null {
-  if (p < STEPS[0] || p >= STEPS[1]) return null;
-  return Math.min(STEP_COUNT - 1, Math.floor(((p - STEPS[0]) / (STEPS[1] - STEPS[0])) * STEP_COUNT));
-}
+const icons = [MicGlyph, TimerGlyph, RadioGlyph, SensorGlyph, ChipGlyph, MusicGlyph];
+const width = 268;
+const depth = 178;
+const step = 58;
+const height = 548;
+const projection = "matrix(.866 -.5 .866 .5 18 146)";
 
-function Cells({ layer }: { layer: Layer }) {
-  return (
-    <>
-      {layer.cells.map((cell, i) => {
-        const x = COL_X[i % 3];
-        const y = ROW_Y[Math.floor(i / 3)];
-        const lit = layer.lit?.includes(i);
-        const cls = layer.sockets
-          ? s.socket
-          : layer.chips
-            ? s.chip
-            : lit
-              ? s.lit
-              : layer.dashed?.includes(i)
-                ? s.own
-                : s.cell;
-        return (
-          <g key={i}>
-            <rect x={x} y={y} width={CW} height={CH} rx="5" className={cls} fill={lit ? "url(#gw-lit)" : undefined} />
-            {cell && (
-              <text x={x + CW / 2} y={y + CH / 2 + 2.4} textAnchor="middle" className={lit ? s.cellTextLit : s.cellText}>
-                {cell}
-              </text>
-            )}
-          </g>
-        );
-      })}
-    </>
-  );
-}
-
-function KilnCells() {
-  const sw = 42.5;
-  const gap = (W - 20 - sw * KILN_STEPS.length) / (KILN_STEPS.length - 1);
-  return (
-    <>
-      {KILN_STEPS.map((step, i) => {
-        const x = 10 + i * (sw + gap);
-        return (
-          <g key={step}>
-            <rect x={x} y={10} width={sw} height={86} rx="5" fill="url(#gw-ember)" opacity={0.32 + i * 0.16} />
-            <text x={x + sw / 2} y={56} textAnchor="middle" className={s.kilnStep}>
-              {step}
-            </text>
-          </g>
-        );
-      })}
-    </>
-  );
-}
-
-/** The hero's status line: the latest release of the reference frame's app. */
-export type StoryRelease = { name: string; version: string; href: string };
-
-/** A post from the last 30 days, for the hero's "New" pill. */
-export type StoryPost = { title: string; href: string };
-
-export function StackStory({
-  release,
-  post,
-  panel,
-  mode = "default",
-}: {
-  release: StoryRelease;
-  post?: StoryPost;
-  panel?: HeroPanel;
-  mode?: "default" | "developers";
-}) {
-  const ref = useRef<HTMLElement>(null);
-  const [p, setP] = useState(0);
-
-  useEffect(() => {
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let cur = 0;
-    let raf = 0;
-    const target = () => {
-      const el = ref.current;
-      if (!el) return 0;
-      const r = el.getBoundingClientRect();
-      return clamp(-r.top / Math.max(1, r.height - window.innerHeight));
-    };
-    // ease toward the scroll position, then stop: no frames while nothing moves
-    const tick = () => {
-      const t = target();
-      cur = reduce ? t : cur + (t - cur) * 0.14;
-      const settled = Math.abs(t - cur) < 0.0005;
-      if (settled) cur = t;
-      setP(cur);
-      raf = settled ? 0 : requestAnimationFrame(tick);
-    };
-    const kick = () => {
-      if (!raf) raf = requestAnimationFrame(tick);
-    };
-    kick();
-    window.addEventListener("scroll", kick, { passive: true });
-    window.addEventListener("resize", kick);
-    return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener("scroll", kick);
-      window.removeEventListener("resize", kick);
-    };
-  }, []);
-
-  /* jump to a layer's step */
-  const goTo = (i: number) => {
-    const el = ref.current;
-    if (!el) return;
-    const span = el.offsetHeight - window.innerHeight;
-    const mid = STEPS[0] + ((i + 0.5) / STEP_COUNT) * (STEPS[1] - STEPS[0]);
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    window.scrollTo({ top: el.offsetTop + span * mid, behavior: reduce ? "instant" : "smooth" });
-  };
-
-  const e = ease(EXPLODE[0], EXPLODE[1], p); // 0 assembled → 1 exploded
-  const gap = lerp(16, 60, e);
-  const scale = lerp(1.32, 1, e);
-  const heroO = 1 - ease(0.04, 0.16, p);
-  // the panel gives way to the stack before the stack explodes
-  const panelO = panel ? 1 - ease(0.015, 0.07, p) : 0;
-  const stackO = panel ? ease(0.03, 0.08, p) : 1;
-  const storyO = ease(0.2, 0.3, p);
-  const lightO = ease(0.24, 0.34, p);
-  const housesO = ease(0.9, 0.97, p);
-  const active = stepOf(p);
-  const done = p >= STEPS[1];
-
-  // six layers, top (panes) to bottom (Kiln), centred in the frame
-  const stackH = gap * 5 + PLATE_H + 12;
-  const top0 = (VB_H - stackH) / 2;
-  const tops = Array.from({ length: 6 }, (_, i) => top0 + i * gap);
-  const cx = C * (W - D) / 2; // horizontal centre of a plate
-  const cy = top0 + stackH / 2;
-  // the frame keeps room on the right for the house cards; until they arrive,
-  // shift the stack into the middle of the frame
-  const groupT = `translate(${cx} ${cy}) scale(${scale}) translate(${-cx} ${-cy})`;
-  // frame: centred on the stack, widening as the house cards come in
-  const vbW = lerp(VB_TIGHT_W, VB_WIDE.w, housesO);
-  const vbX = lerp(cx - VB_TIGHT_W / 2, VB_WIDE.x, housesO);
-
-  const dim = (i: number) => (active === null ? 1 : active === i ? 1 : 0.3);
-  const lift = (i: number) => (active === i ? -10 : 0);
-
-  const layerG = (layer: Layer, i: number) => (
-    <g
-      key={layer.id}
-      className={s.layer}
-      style={{ opacity: dim(i), transform: `translateY(${lift(i)}px)` }}
-    >
-      <g transform={plane(tops[i] + layer.thick)}>
-        <rect width={W} height={D} rx="9" className={s.edge} />
-      </g>
-      <g transform={plane(tops[i])}>
-        <rect width={W} height={D} rx="9" className={s.top} />
-        <Cells layer={layer} />
-        <text x="10" y="110" className={s.plateLabel}>
-          {layer.label}
-        </text>
-      </g>
+// Each drawing uses the same 30° plane and six connection points as the mark.
+function Surface({ id }: { id: LayerId }) {
+  if (id === "kiln") return (
+    <g stroke="#ff9261" fill="none">
+      {Array.from({ length: 12 }, (_, i) => (
+        <rect key={i} x={10 + i * 4} y={10 + i * 4} width={248 - i * 8} height={158 - i * 8} rx="9" opacity={0.74 - i * .05} />
+      ))}
     </g>
   );
+  if (id === "hardware") return (
+    <g stroke="currentColor" fill="none">
+      {Array.from({ length: 11 }, (_, n) => (
+        <g key={n}>
+          <path d={`M${14 + n * 7} 167v-22l27-27V${42 + n * 3}`} opacity=".6" />
+          <circle cx={14 + n * 7} cy={167} r="2" />
+          <path d={`M${174 + n * 6} 135v${10 + n}h35`} />
+        </g>
+      ))}
+      {[[22,18,42,38],[99,43,75,74],[204,18,48,34],[202,80,39,46],[18,115,30,20]].map(([x,y,w,h]) => (
+        <g key={x}>
+          <rect x={x - 3} y={y - 3} width={w + 6} height={h + 6} strokeWidth="4" strokeDasharray="2 4" />
+          <rect x={x} y={y} width={w} height={h} rx="3" fill="#0a1724" />
+          <circle cx={x + 6} cy={y + 6} r="1.7" />
+        </g>
+      ))}
+    </g>
+  );
+  if (id === "frame") return (
+    <g stroke="currentColor" fill="none">
+      <rect x="12" y="12" width="244" height="154" rx="8" />
+      <rect x="26" y="26" width="216" height="126" rx="6" strokeDasharray="4 4" />
+      {[19,249].flatMap((x) => [20,158].map((y) => <circle key={x + "-" + y} cx={x} cy={y} r="3" />))}
+      <rect x="99" y="155" width="70" height="8" rx="4" fill="currentColor" />
+    </g>
+  );
+  return icons.map((Icon, i) => (
+    <g key={i} transform={`translate(${13 + (i % 3) * 83} ${13 + Math.floor(i / 3) * 80})`}>
+      {id === "panes" ? (
+        <>
+          <rect y="4" width="76" height="72" rx="12" fill="#225ba0" />
+          <rect width="76" height="72" rx="12" fill="url(#dev-tile)" stroke="#d1f6ff" strokeWidth="1.3" />
+          <Icon x="21" y="19" width="34" height="34" color="#0b2753" />
+        </>
+      ) : id === "api" ? (
+        <rect width="76" height="72" rx="9" stroke="currentColor" strokeWidth="1.8" strokeDasharray="5 4" fill="#81c5ff12" />
+      ) : (
+        <g stroke="currentColor" fill="#152c4c">
+          <rect width="76" height="72" rx="7" />
+          {[0,1,2,3].map((j) => <path key={j} d={`M11 ${13 + j * 10}h${j % 2 ? 32 : 53}`} />)}
+          <circle cx="14" cy="60" r="3" fill="currentColor" />
+        </g>
+      )}
+    </g>
+  ));
+}
 
-  // wires out to the house: each card sits level with where its wire starts,
-  // nudged apart so they never overlap, and the wire ends on the card's edge
-  const ex = 210;
-  const CARD_W = 206;
-  const CARD_H = 56;
-  const sources = [
-    { title: "ZHA · Z2M · OTBR", sub: "Radio over TCP, firewalled", from: at(COL_X[2] + CW, ROW_Y[0] + CH / 2, tops[0]) },
-    { title: "Music Assistant", sub: "Synced audio over Sendspin", from: at(COL_X[2] + CW, ROW_Y[1] + CH / 2, tops[0]) },
-    { title: "Home Assistant", sub: "ESPHome device · dashboard · updates", from: at(W, D / 2, tops[2]) },
-  ];
-  let floor = -Infinity;
-  const houses = sources.map((h) => {
-    const mid = Math.max(h.from[1], floor + CARD_H + 12);
-    floor = mid;
-    return { ...h, mid };
-  });
-
+function Diagram({ active, select }: { active: LayerId; select: (id: LayerId) => void }) {
   return (
-    <section ref={ref} className={s.story} aria-label="Glassworks, and how it's built">
-      <div className={s.sticky}>
-        <div className={s.text}>
-          <div className={s.hero} style={{ opacity: heroO, transform: `translateY(${-24 * (1 - heroO)}px)` }} inert={heroO < 0.5}>
-            {post && (
-              <a className={s.newPill} href={post.href} title={post.title}>
-                <span className={s.newTag}>New</span>
-                <b>{post.title}</b>
-                <span className={s.newRead}>Read the post →</span>
-              </a>
-            )}
-            <span className={s.status}>
-              <span className={s.statusChip}>
-                <b>Open source</b> MPL-2.0
-              </span>
-              <a className={s.statusChip} href={release.href}>
-                {release.name} <b>{release.version}</b>
-              </a>
-            </span>
-            <h1 className={s.h1}>The open core for Home Assistant wall panels</h1>
-            <p className={s.lede}>
-              Home Assistant stays the brain; one MPL-2.0 core handles the dashboard, ESPHome device, setup flow, and updates for any wall panel. Hardware features plug in as panes: Assist voice, synced music, Zigbee and Thread radios, or panes you build yourself.
-            </p>
-            <div className={s.ctas}>
-              {mode === "developers" ? (
-                <>
-                  <Link className={s.primary} href="/docs/frames">
-                    Write a frame
-                  </Link>
-                  <Link className={s.secondary} href="/docs/core/pane-api">
-                    Pane API
-                  </Link>
-                  <a className={s.secondary} href={links.org}>
-                    GitHub
-                  </a>
-                </>
-              ) : (
-                <>
-                  {panel && (
-                    <a className={s.install} href={panel.href}>
-                      <KilnGlyph />
-                      Install on {panel.frame.name}
-                    </a>
-                  )}
-                  <a className={panel ? s.secondary : s.primary} href={links.org}>
-                    Follow on GitHub
-                  </a>
-                </>
-              )}
-            </div>
-            <span className={s.scrollHint} aria-hidden="true">
-              Scroll to take it apart
-            </span>
-          </div>
-
-          <div className={s.steps} style={{ opacity: storyO }} inert={storyO < 0.5}>
-            <span className="label">How it&rsquo;s built</span>
-            <h2 className={s.h2}>A frame holds panes, and Kiln installs it</h2>
-            <ol className={s.list}>
-              {ENTRIES.map((l, i) => {
-                const open = active === i;
-                return (
-                  <li key={l.id} className={`${s.item} ${open ? s.open : ""} ${active !== null && !open ? s.itemDim : ""}`}>
-                    <button type="button" className={s.itemBtn} onClick={() => goTo(i)} aria-current={open}>
-                      <span className={`${s.itemName} ${l.id === "kiln" ? s.ember : ""}`}>{l.name}</span>
-                      <code className={s.itemCode}>{l.code}</code>
-                    </button>
-                    <div className={s.itemBody}>
-                      <div className={s.itemInner}>
-                        <p className={s.itemDesc}>{l.desc}</p>
-                        <ul className={s.chips}>
-                          {l.items.map((it) => (
-                            <li key={it}>{it}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
-            <p className={s.coda} style={{ opacity: done ? 1 : 0 }}>
-              Supporting a new panel means writing a new frame. The Aqara S1 Plus is one, with the radio
-              and wall-base panes.
-            </p>
-          </div>
-        </div>
-
-        <div className={s.stage}>
-          {panel && (
-            <figure
-              className={s.panel}
-              style={{ opacity: panelO, transform: `scale(${lerp(0.9, 1, panelO)})`, visibility: panelO > 0 ? undefined : "hidden" }}
-              inert={panelO < 0.5}
-            >
-              <HeroModel f={panel.frame} />
-              <figcaption className={s.caption}>
-                <a href={panel.page}>{panel.frame.name}</a>
-              </figcaption>
-            </figure>
-          )}
-          <div className={s.float} style={{ opacity: stackO, animationPlayState: p > 0.02 ? "paused" : "running" }}>
-          <svg
-            viewBox={`${vbX} 0 ${vbW} ${VB_H}`}
-            role="img"
-            aria-label="An exploded view of a Glassworks panel: panes, pane API, core, frame and hardware, on Kiln"
-            className={s.svg}
-          >
-            <defs>
-              <radialGradient id="story-sky">
-                <stop offset="0" className={s.skyStop} />
-                <stop offset="1" className={s.skyStop} stopOpacity="0" />
-              </radialGradient>
-              <radialGradient id="story-ember">
-                <stop offset="0" className={s.emberStop} />
-                <stop offset="1" className={s.emberStop} stopOpacity="0" />
-              </radialGradient>
-            </defs>
-            <g>
-              <g transform={groupT}>
-                {/* light under the lit panes, heat under Kiln */}
-                <ellipse cx={cx} cy={tops[0] + 70} rx="240" ry="120" fill="url(#story-sky)" className={s.skyGlow} />
-                <ellipse cx={cx} cy={tops[5] + 90} rx="220" ry="96" fill="url(#story-ember)" className={s.emberGlow} />
-
-                {/* Kiln, then its heat rising into the hardware */}
-                <g className={s.layer} style={{ opacity: dim(5), transform: `translateY(${lift(5)}px)` }}>
-                  <g transform={plane(tops[5] + 6)}>
-                    <rect width={W} height={D} rx="9" className={s.kilnEdge} />
-                  </g>
-                  <g transform={plane(tops[5])}>
-                    <rect width={W} height={D} rx="9" className={s.kilnTop} />
-                    <KilnCells />
-                    <text x="10" y="110" className={s.kilnLabel}>
-                      KILN · INSTALLS OVER USB, FROM THE BROWSER
-                    </text>
-                  </g>
+    <div className={s.diagram} role="group" aria-label="Explore the Glassworks stack">
+      <svg viewBox={`0 0 605 ${height}`} aria-hidden="true">
+        <defs>
+          <linearGradient id="dev-tile" x2=".65" y2="1">
+            <stop stopColor="#97efff" /><stop offset=".52" stopColor="#63baff" /><stop offset="1" stopColor="#a59aff" />
+          </linearGradient>
+          <linearGradient id="dev-edge">
+            <stop stopColor="#2567a6" /><stop offset=".39" stopColor="#88dcff" /><stop offset=".41" stopColor="#336abb" /><stop offset="1" stopColor="#7a61eb" />
+          </linearGradient>
+          <linearGradient id="dev-plane" x2="1" y2=".5">
+            <stop stopColor="#172b44" /><stop offset=".55" stopColor="#0c1b30" /><stop offset="1" stopColor="#263653" />
+          </linearGradient>
+          <radialGradient id="dev-heat"><stop stopColor="#fb633b" stopOpacity=".52" /><stop offset="1" stopColor="#e83262" stopOpacity="0" /></radialGradient>
+        </defs>
+        <ellipse cx="209" cy="434" rx="220" ry="112" fill="url(#dev-heat)" />
+        <g stroke="#84cfff" opacity=".45" strokeDasharray="3 6">
+          <path d="M18 146v290M250 12v290M404 101v290M172 235v290" />
+        </g>
+        {ENTRIES.map(({ id }, i) => (
+          <g key={id} className={s.level} data-selected={id === active} data-layer={id} style={{ "--lift": `${(ENTRIES.length - 1 - i) * 46}px` } as CSSProperties}>
+            <g transform={`translate(0 ${i * step})`}>
+              <g className={s.surface} onClick={() => { select(id); }}>
+                <g transform={`translate(0 7) ${projection}`}>
+                  <rect width={width} height={depth} rx="14" fill={id === "kiln" ? "#fa5731" : "url(#dev-edge)"} />
                 </g>
-                <g style={{ opacity: lightO }}>
-                  {COLUMNS.map(([x, y], c) => {
-                    const [bx, by] = at(x, y, tops[5]);
-                    const [, ty] = at(x, y, tops[4] + LAYERS[4].thick);
-                    return (
-                      <g key={c}>
-                        <line x1={bx} y1={by} x2={bx} y2={ty} className={s.heatRail} />
-                        <line x1={bx} y1={by} x2={bx} y2={ty} className={s.heat} style={{ animationDelay: `${c * 0.4}s` }} />
-                      </g>
-                    );
-                  })}
+                <g transform={projection}>
+                  <rect width={width} height={depth} rx="14" fill={id === "kiln" ? "#481b21" : "url(#dev-plane)"} stroke="currentColor" strokeWidth="2" />
+                  <Surface id={id} />
                 </g>
-
-                {/* hardware → frame → core → pane API, light rising through them */}
-                {[4, 3, 2, 1].map((i) => layerG(LAYERS[i], i))}
-                <g style={{ opacity: lightO }}>
-                  {COLUMNS.map(([x, y], c) => {
-                    const [bx, by] = at(x, y, tops[4]);
-                    const [, ty] = at(x, y, tops[0] + LAYERS[0].thick);
-                    return (
-                      <g key={c}>
-                        <line x1={bx} y1={by} x2={bx} y2={ty} className={s.beamRail} />
-                        <line x1={bx} y1={by} x2={bx} y2={ty} className={s.beam} style={{ animationDelay: `${c * 0.6}s` }} />
-                      </g>
-                    );
-                  })}
-                </g>
-                {layerG(LAYERS[0], 0)}
-
-                {/* out to the house */}
-                <g style={{ opacity: housesO }}>
-                  {houses.map((h, k) => {
-                    const [fx, fy] = h.from;
-                    const bend = (ex - fx) * 0.5;
-                    const y = h.mid - CARD_H / 2;
-                    return (
-                      <g key={h.title}>
-                        <path d={`M${fx} ${fy} C ${fx + bend} ${fy}, ${ex - bend} ${h.mid}, ${ex} ${h.mid}`} className={s.wireRail} />
-                        <path
-                          d={`M${fx} ${fy} C ${fx + bend} ${fy}, ${ex - bend} ${h.mid}, ${ex} ${h.mid}`}
-                          className={s.wire}
-                          style={{ animationDelay: `${k * 0.5}s` }}
-                        />
-                        <circle cx={fx} cy={fy} r="2.2" className={s.wireEnd} />
-                        <rect x={ex} y={y} width={CARD_W} height={CARD_H} rx="10" className={s.extBox} />
-                        <circle cx={ex + 16} cy={y + 21} r="3.5" className={s.extDot} />
-                        <text x={ex + 27} y={y + 25} className={s.extTitle}>
-                          {h.title}
-                        </text>
-                        <text x={ex + 16} y={y + 42} className={s.extSub}>
-                          {h.sub}
-                        </text>
-                      </g>
-                    );
-                  })}
-                </g>
+                <path className={s.signal} d="M22 148 163 230Q172 236 182 230L399 105" stroke="#e7fcff" strokeWidth="2.5" fill="none" />
               </g>
             </g>
-          </svg>
-          </div>
+          </g>
+        )).reverse()}
+        {ENTRIES.map(({ id }, i) => (
+          <g key={id} className={s.lead} data-selected={id === active} data-layer={id} transform={`translate(0 ${i * step})`}>
+            <path d="M366 120h40l24-18h22" fill="none" stroke="currentColor" />
+            <circle cx="366" cy="120" r="3.5" fill="currentColor" />
+          </g>
+        ))}
+      </svg>
+      {ENTRIES.map(({ id, name }, index) => (
+        <button type="button" key={id} style={{ top: `${(102 + step * index) / height * 100}%` }}
+          aria-label={id === "core" ? "Core" : name} aria-pressed={id === active} aria-controls="layer-guide" onClick={() => { select(id); }}>
+          {id === "core" ? "Core" : name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function StackStory({ release }: { release: { version: string; href: string } }) {
+  const [active, setActive] = useState<LayerId>("panes");
+  const guide = guides[active];
+  const explorer = useRef<HTMLDivElement>(null);
+
+  function selectLayer(id: LayerId) {
+    setActive(id);
+    // Wait for the new description to wrap. Desktop uses display: contents,
+    // so only the mobile explorer has a box to bring into view.
+    requestAnimationFrame(() => {
+      const box = explorer.current;
+      if (!box?.offsetHeight) return;
+      const target = box.offsetHeight + 96 <= window.innerHeight ? box : box.querySelector("#layer-guide");
+      target?.scrollIntoView({
+        block: "nearest",
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+      });
+    });
+  }
+  return (
+    <section className={s.hero} aria-labelledby="developer-title">
+      <div className={s.copy}>
+        <a className={s.release} href={release.href}>Glassworks {release.version} ↗</a>
+        <h1 id="developer-title">Build on<br />Glassworks.</h1>
+        <p>Bring a new Android device to Home Assistant, build a pane, or use our libraries in your own app.</p>
+        <div className={s.actions}>
+          <a href="#libraries">Browse libraries ↓</a>
+          <a href={links.s1}><GitHubGlyph width="19" height="19" /> GitHub ↗</a>
+        </div>
+      </div>
+      <div ref={explorer} className={s.explorer}>
+        <Diagram active={active} select={selectLayer} />
+        <div id="layer-guide" aria-live="polite" className={s.guide}>
+          <div><span>{ENTRIES.find((entry) => entry.id === active)?.name}</span><Link href={guide.href}>{guide.link} →</Link></div>
+          <p>{guide.text}</p>
         </div>
       </div>
     </section>

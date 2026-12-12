@@ -1,0 +1,385 @@
+{
+ "title": "Security panel: two floors, favorites, an unlocked door's active alert, and the activity (HA's generated view, security-panel/parity-floors.json)",
+ "expect": {
+  "lock.front_door": "unlocked",
+  "binary_sensor.front_door": "off",
+  "binary_sensor.hall_smoke": "off",
+  "binary_sensor.bedroom_window": "on",
+  "alarm_control_panel.home": "disarmed",
+  "person.alex": "home"
+ },
+ "view_config": {
+  "type": "sections",
+  "max_columns": 3,
+  "sections": [
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Favorites",
+      "heading_style": "title"
+     },
+     {
+      "type": "tile",
+      "entity": "lock.front_door",
+      "state_content": [
+       "state",
+       "area_name"
+      ],
+      "show_entity_picture": true
+     },
+     {
+      "type": "tile",
+      "entity": "alarm_control_panel.home",
+      "state_content": [
+       "state",
+       "area_name"
+      ],
+      "show_entity_picture": true
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Ground floor",
+      "icon": "mdi:home-floor-0"
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Hall",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-hall"
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "lock.front_door"
+     },
+     {
+      "type": "tile",
+      "entity": "binary_sensor.front_door"
+     },
+     {
+      "type": "tile",
+      "entity": "binary_sensor.hall_smoke"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Upstairs",
+      "icon": "mdi:home-floor-1"
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Bedroom",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-bedroom"
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "binary_sensor.bedroom_window"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Other devices"
+     },
+     {
+      "type": "tile",
+      "entity": "alarm_control_panel.home"
+     }
+    ]
+   }
+  ],
+  "sidebar": {
+   "sections": [
+    {
+     "type": "grid",
+     "visibility": [
+      {
+       "condition": "or",
+       "conditions": [
+        {
+         "condition": "and",
+         "conditions": [
+          {
+           "condition": "state",
+           "entity": "alarm_control_panel.home",
+           "state": "triggered"
+          }
+         ]
+        },
+        {
+         "condition": "and",
+         "conditions": [
+          {
+           "condition": "state",
+           "entity": "lock.front_door",
+           "state": [
+            "jammed",
+            "unlocked",
+            "open"
+           ]
+          }
+         ]
+        },
+        {
+         "condition": "and",
+         "conditions": [
+          {
+           "condition": "state",
+           "entity": "binary_sensor.hall_smoke",
+           "state": "on"
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "cards": [
+      {
+       "type": "heading",
+       "heading": "Active alerts",
+       "heading_style": "title"
+      },
+      {
+       "type": "alert",
+       "entity": "alarm_control_panel.home",
+       "alert_color": "red",
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "alarm_control_panel.home",
+         "state": "triggered"
+        }
+       ],
+       "grid_options": {
+        "columns": 12
+       }
+      },
+      {
+       "type": "alert",
+       "entity": "lock.front_door",
+       "alert_color": "amber",
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "lock.front_door",
+         "state": [
+          "jammed",
+          "unlocked",
+          "open"
+         ]
+        }
+       ],
+       "grid_options": {
+        "columns": 12
+       }
+      },
+      {
+       "type": "alert",
+       "entity": "binary_sensor.hall_smoke",
+       "alert_color": "red",
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "binary_sensor.hall_smoke",
+         "state": "on"
+        }
+       ],
+       "grid_options": {
+        "columns": 12
+       }
+      }
+     ]
+    },
+    {
+     "type": "grid",
+     "cards": [
+      {
+       "type": "heading",
+       "heading": "Activity",
+       "heading_style": "title"
+      },
+      {
+       "type": "logbook",
+       "target": {
+        "entity_id": [
+         "alarm_control_panel.home",
+         "lock.front_door",
+         "binary_sensor.front_door",
+         "binary_sensor.hall_smoke",
+         "binary_sensor.bedroom_window",
+         "person.alex"
+        ]
+       },
+       "hours_to_show": 24,
+       "grid_options": {
+        "columns": 12
+       }
+      }
+     ]
+    }
+   ],
+   "content_label": "Devices",
+   "sidebar_label": "Activity"
+  }
+ },
+ "fixture": {
+  "states": {
+   "lock.front_door": {
+    "state": "unlocked",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Front door",
+     "supported_features": 0
+    }
+   },
+   "binary_sensor.front_door": {
+    "state": "off",
+    "last_changed": "-12m",
+    "attributes": {
+     "device_class": "door",
+     "friendly_name": "Front door sensor"
+    }
+   },
+   "binary_sensor.hall_smoke": {
+    "state": "off",
+    "last_changed": "-5h",
+    "attributes": {
+     "device_class": "smoke",
+     "friendly_name": "Hall smoke"
+    }
+   },
+   "binary_sensor.bedroom_window": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "device_class": "window",
+     "friendly_name": "Bedroom window"
+    }
+   },
+   "alarm_control_panel.home": {
+    "state": "disarmed",
+    "last_changed": "-2h",
+    "attributes": {
+     "friendly_name": "Home alarm",
+     "code_arm_required": false,
+     "supported_features": 3
+    }
+   },
+   "person.alex": {
+    "state": "home",
+    "last_changed": "-3h",
+    "attributes": {
+     "friendly_name": "Alex"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "lock.front_door",
+    "en": "Front door",
+    "ai": "hall"
+   },
+   {
+    "ei": "binary_sensor.front_door",
+    "en": "Front door sensor",
+    "ai": "hall"
+   },
+   {
+    "ei": "binary_sensor.hall_smoke",
+    "en": "Hall smoke",
+    "ai": "hall"
+   },
+   {
+    "ei": "binary_sensor.bedroom_window",
+    "en": "Bedroom window",
+    "ai": "bedroom"
+   },
+   {
+    "ei": "alarm_control_panel.home",
+    "en": "Home alarm"
+   },
+   {
+    "ei": "person.alex",
+    "en": "Alex"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "hall",
+    "name": "Hall",
+    "floor_id": "ground"
+   },
+   {
+    "area_id": "bedroom",
+    "name": "Bedroom",
+    "floor_id": "upstairs"
+   }
+  ],
+  "floors": [
+   {
+    "floor_id": "ground",
+    "name": "Ground floor",
+    "level": 0,
+    "icon": null
+   },
+   {
+    "floor_id": "upstairs",
+    "name": "Upstairs",
+    "level": 1,
+    "icon": null
+   }
+  ],
+  "logbook": [
+   {
+    "state": "on",
+    "entity_id": "binary_sensor.front_door",
+    "when": "-14m"
+   },
+   {
+    "state": "off",
+    "entity_id": "binary_sensor.front_door",
+    "when": "-12m"
+   },
+   {
+    "state": "unlocked",
+    "entity_id": "lock.front_door",
+    "when": "-10m"
+   },
+   {
+    "state": "on",
+    "entity_id": "binary_sensor.bedroom_window",
+    "when": "-40m"
+   },
+   {
+    "state": "home",
+    "entity_id": "person.alex",
+    "when": "-3h"
+   }
+  ]
+ }
+}

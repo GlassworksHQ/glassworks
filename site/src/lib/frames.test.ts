@@ -1,5 +1,6 @@
 import type { FrameDesign } from "@glassworks/frame-card";
 import { describe, expect, it } from "vitest";
+import { hardwareTier, tierLabel } from "./frameText";
 import { downloadLink, frameById, frames, heroPanel, installLink } from "./frames";
 
 const fake = (id: string, extra: Partial<FrameDesign>) => ({ id, name: id, install: {}, ...extra }) as FrameDesign;
@@ -42,5 +43,15 @@ describe("downloadLink", () => {
   it("has none for a frame whose installer declares no on-device page", () => {
     expect(downloadLink(frameById("aqara-s1-plus")!)).toBeUndefined();
     expect(downloadLink(fake("alone", {}))).toBeUndefined();
+  });
+});
+
+
+describe("public device tiers", () => {
+  it("keeps the Android app separate and distinguishes verified installs from community reports", () => {
+    expect(hardwareTier(frameById("generic-android")!)).toBeNull();
+    expect(tierLabel(frameById("google-pixel-tablet")!)).toBe("Frame");
+    expect(tierLabel(frameById("samsung-galaxy-tab-a-10-1-2016")!)).toBe("Tested");
+    expect(tierLabel(frameById("aqara-s1-plus")!)).toBe("Full device frame");
   });
 });

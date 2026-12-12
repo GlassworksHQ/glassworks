@@ -53,6 +53,8 @@ class ShellyXlFrame(
     /** The radar on `gpio_keys` ([RadarPresence]). */
     override val presence = RadarPresence()
 
+    override val screenButton = ScreenButton()
+
     /** The STK3A5x, through Android's standard light sensor (it shows in the sensor service; Shelly's launcher reads it there). */
     override val light = AmbientLight("Glassworks.Screen")
 

@@ -52,7 +52,7 @@ export interface Plan {
 
 /** One permission or power the app asks for, and whether adb could give it. */
 export interface Grant {
-  what: 'microphone' | 'camera' | 'secure-settings' | 'overlay' | 'device-admin';
+  what: 'microphone' | 'camera' | 'notifications' | 'secure-settings' | 'overlay' | 'device-admin';
   /** `granted`: read back as on; `not-asked`: this build doesn't ask for it; `refused`: the device said no */
   result: 'granted' | 'not-asked' | 'refused';
   /** for `refused`: what the device answered, one line */
@@ -200,17 +200,27 @@ function installError(out: string, app: GenericApp): Error {
 const firstLine = (s: string) => s.trim().split(/\r?\n/).find((l) => l.trim())?.trim() ?? '';
 
 /**
- * Each permission adb's shell can grant, if this build asks for it: microphone and camera (runtime
- * permissions), secure settings (the Bluetooth proxy turns Location on with them), the overlay (an app-op), and the
+ * Android 13 (API 33): the first where notifications are a runtime permission, off until granted. Below it the
+ * permission doesn't exist and `pm grant` refuses it.
+ */
+export const NOTIFICATIONS_API = 33;
+const NOTIFICATIONS = 'android.permission.POST_NOTIFICATIONS';
+
+/**
+ * Each permission adb's shell can grant, if this build asks for it: microphone, camera and, on Android 13+,
+ * notifications (runtime permissions; Samsung's One UI won't let an app whose notifications are off turn the screen
+ * on, #1930), secure settings (the Bluetooth proxy turns Location on with them), the overlay (an app-op), and the
  * device admin it turns the screen off with. Each is read back from the device: a vendor build may answer 0 and still not
  * grant it.
  */
 async function grant(r: Steps, app: GenericApp, apk: Uint8Array, sdk: number): Promise<Grant[]> {
   const asks = new Set(await apkPermissions(apk, sdk));
+  if (sdk < NOTIFICATIONS_API) asks.delete(NOTIFICATIONS);
   const pkg = app.package;
   const PERMS = [
     ['microphone', 'android.permission.RECORD_AUDIO'],
     ['camera', 'android.permission.CAMERA'],
+    ['notifications', NOTIFICATIONS],
     ['secure-settings', 'android.permission.WRITE_SECURE_SETTINGS'],
   ] as const;
   const answers = new Map<Grant['what'], string>();

@@ -1,0 +1,159 @@
+{
+ "states": [
+  {
+   "entity_id": "sensor.temp",
+   "state": "23",
+   "attributes": {
+    "friendly_name": "Temperature",
+    "unit_of_measurement": "°C",
+    "device_class": "temperature"
+   }
+  },
+  {
+   "entity_id": "sensor.ghost",
+   "state": "0",
+   "attributes": {
+    "friendly_name": "Ghost"
+   }
+  },
+  {
+   "entity_id": "sensor.none",
+   "state": "0",
+   "attributes": {
+    "friendly_name": "None"
+   }
+  },
+  {
+   "entity_id": "sensor.hidden",
+   "state": "1",
+   "attributes": {
+    "friendly_name": "Hidden"
+   }
+  },
+  {
+   "entity_id": "sensor.phone",
+   "state": "1",
+   "attributes": {
+    "friendly_name": "Phone"
+   }
+  },
+  {
+   "entity_id": "device_tracker.car",
+   "state": "away",
+   "attributes": {
+    "friendly_name": "Car"
+   }
+  },
+  {
+   "entity_id": "sensor.weather",
+   "state": "1",
+   "attributes": {
+    "friendly_name": "Weather"
+   }
+  }
+ ],
+ "entities": {
+  "entities": [
+   {
+    "ei": "sensor.temp",
+    "di": "desk",
+    "pl": "demo",
+    "en": "Temperature"
+   },
+   {
+    "ei": "sensor.ghost",
+    "di": "absent",
+    "pl": "demo",
+    "en": "Ghost"
+   },
+   {
+    "ei": "sensor.hidden",
+    "di": "porch",
+    "pl": "demo",
+    "en": "Hidden",
+    "hb": true
+   },
+   {
+    "ei": "sensor.phone",
+    "di": "porch",
+    "pl": "mobile_app",
+    "en": "Phone"
+   },
+   {
+    "ei": "device_tracker.car",
+    "di": "porch",
+    "pl": "demo",
+    "en": "Car"
+   },
+   {
+    "ei": "sensor.weather",
+    "di": "porch",
+    "pl": "demo",
+    "en": "Weather",
+    "ai": "den"
+   }
+  ],
+  "entity_categories": {
+   "0": "diagnostic",
+   "1": "config"
+  }
+ },
+ "areas": [
+  {
+   "area_id": "den",
+   "name": "Den"
+  }
+ ],
+ "devices": [
+  {
+   "id": "desk",
+   "name": "Meter",
+   "name_by_user": "  Desk  "
+  },
+  {
+   "id": "porch",
+   "name": "Porch"
+  }
+ ],
+ "floors": [],
+ "ui": {
+  "ui.panel.lovelace.strategy.home.unnamed_device": "Unnamed device",
+  "ui.panel.lovelace.strategy.home-other-devices.all_organized_title": "All devices are organized",
+  "ui.panel.lovelace.strategy.home-other-devices.all_organized_content": "There are no unassigned devices left. All devices are organized into areas."
+ },
+ "expected": {
+  "type": "sections",
+  "header": {
+   "badges_position": "bottom"
+  },
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Desk",
+      "tap_action": {
+       "action": "none"
+      },
+      "badges": []
+     },
+     {
+      "type": "entities",
+      "entities": [
+       {
+        "entity": "sensor.temp",
+        "name": {
+         "type": "entity"
+        }
+       }
+      ]
+     }
+    ],
+    "column_span": 2
+   }
+  ]
+ },
+ "frontend": "20261125.1"
+}

@@ -1,0 +1,915 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.ChartView
+import dev.glassworks.engine.vitro.cards.HaHistory
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.panels.HistoryPanelView
+import dev.glassworks.engine.vitro.panels.HistoryQuery
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * HA's History panel drawn natively (#1736), against HA's answers one at a time: a refused or failed history request,
+ * an empty one, a range moved while a load is still on its way, and a target the dashboard doesn't show.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w720dp-h1280dp")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class HistoryPanelViewTest {
+    private val nowMs = 1_765_382_400_000L // 2025-12-10T16:00:00Z
+    private val door = "binary_sensor.front_door"
+
+    /** One `history/stream` subscription the panel asked for. */
+    private class Sub(val msg: JSONObject, val onEvent: (JSONObject, Boolean) -> Unit, val onError: (JSONObject?) -> Unit) {
+        var closed = false
+    }
+
+    private val subs = ArrayList<Sub>()
+    private val statsCalls = ArrayList<(Boolean, Any?, JSONObject?) -> Unit>()
+    private val watched = ArrayList<String>()
+    private val store = EntityStore()
+    private val navigated = ArrayList<String>()
+    private var backs = 0
+    private val frontend = ArrayList<String>()
+    private val temp = "sensor.office_temperature"
+    private val range = "start_date=2025-12-10T13%3A00%3A00.000Z&end_date=2025-12-10T16%3A00%3A00.000Z"
+    private val connection = ArrayList<(Boolean) -> Unit>()
+
+    /** The picker's reads HA answers ([pickerAnswers]); null: HA refuses them. */
+    private var pickerAsked: ArrayList<JSONObject>? = null
+
+    /** When set, the picker's answers wait here until a test runs them (HA still answering). */
+    private var pickerHeld: ArrayList<() -> Unit>? = null
+
+    private fun answerPicker() {
+        val held = pickerHeld!!.toList()
+        pickerHeld!!.clear()
+        held.forEach { it() }
+        idle()
+    }
+    private val kitchen = "light.kitchen_ceiling"
+    private val pickerAnswers: Map<String, Any> by lazy {
+        mapOf(
+            "config/entity_registry/list_for_display" to JSONObject().put("entity_categories", JSONObject()).put("entities", org.json.JSONArray()
+                .put(JSONObject().put("ei", kitchen).put("en", "Kitchen Ceiling").put("di", "dev_lamp").put("lb", org.json.JSONArray()))
+                .put(JSONObject().put("ei", temp).put("en", "Office Temperature").put("ai", "office").put("lb", org.json.JSONArray()))),
+            "config/device_registry/list" to org.json.JSONArray().put(JSONObject().put("id", "dev_lamp").put("name", "Ceiling Lamp")
+                .put("area_id", "kitchen").put("config_entries", org.json.JSONArray().put("entry_hue")).put("labels", org.json.JSONArray())),
+            "config/area_registry/list" to org.json.JSONArray()
+                .put(JSONObject().put("area_id", "kitchen").put("name", "Kitchen").put("floor_id", "ground").put("labels", org.json.JSONArray()).put("aliases", org.json.JSONArray()))
+                .put(JSONObject().put("area_id", "office").put("name", "Office").put("labels", org.json.JSONArray()).put("aliases", org.json.JSONArray())),
+            "config/floor_registry/list" to org.json.JSONArray().put(JSONObject().put("floor_id", "ground").put("name", "Ground Floor").put("level", 0).put("aliases", org.json.JSONArray())),
+            "config/label_registry/list" to org.json.JSONArray().put(JSONObject().put("label_id", "night").put("name", "Night").put("icon", "mdi:weather-night")),
+            "config_entries/get" to org.json.JSONArray().put(JSONObject().put("entry_id", "entry_hue").put("domain", "hue")),
+            "frontend/get_translations" to JSONObject().put("resources", JSONObject().put("component.hue.title", "Philips Hue")),
+            "get_states" to org.json.JSONArray()
+                .put(JSONObject().put("entity_id", kitchen).put("state", "on").put("attributes", JSONObject().put("friendly_name", "Kitchen Ceiling").put("icon", "mdi:ceiling-light")))
+                .put(JSONObject().put("entity_id", temp).put("state", "21.3").put("attributes", JSONObject().put("friendly_name", "Office Temperature")))
+                .put(JSONObject().put("entity_id", door).put("state", "off").put("attributes", JSONObject().put("friendly_name", "Front Door"))),
+        )
+    }
+
+    private fun panel(url: String = "/history?entity_id=$door&$range", wide: Boolean = false,
+        types: List<String> = emptyList(), reroute: (String) -> String? = { null }): HistoryPanelView {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val session = testSession(
+            store = store,
+            now = { nowMs },
+            subscribeWsFresh = { message, onEvent, onError ->
+                val sub = Sub(message(), onEvent, onError)
+                subs += sub
+                ({ sub.closed = true })
+            },
+            callWs = { msg, done ->
+                val type = msg.optString("type")
+                when {
+                    type == "recorder/statistics_during_period" -> statsCalls += done
+                    pickerAsked != null && type in pickerAnswers -> {
+                        pickerAsked!! += msg
+                        val answer = { done(true, pickerAnswers[type], null) }
+                        pickerHeld?.add(answer) ?: answer()
+                    }
+                    pickerHeld != null && type in pickerAnswers -> pickerHeld!!.add { done(false, null, null) }
+                    else -> done(false, null, null)
+                }
+            },
+            watchEntity = { watched += it },
+            // HA's connection: the panel's watches on it, until their handles drop them.
+            watchConnection = { onChange -> connection += onChange; { connection -= onChange } },
+        )
+        val ctx = testContext(activity, store, session = session, viewIndex = -1)
+        val view = HistoryPanelView(ctx, HistoryQuery.of(url, nowMs).copy(
+            filters = dev.glassworks.engine.vitro.panels.RecorderFilters(types = types)),
+            { frontend += it }, { navigated += it }, { backs++ }, wide, reroute, java.util.concurrent.Executor { it.run() })
+        activity.setContentView(FrameLayout(activity).apply { addView(view, ViewGroup.LayoutParams(-1, -1)) })
+        idle()
+        return view
+    }
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    private fun layout(v: View) {
+        v.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY))
+        v.layout(0, 0, 1080, 1920)
+    }
+
+    private fun texts(v: View): List<String> = all(v).filterIsInstance<TextView>().map { it.text.toString() }.toList()
+
+    private fun all(v: View): Sequence<View> = sequence {
+        yield(v)
+        if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(all(v.getChildAt(i)))
+    }
+
+    private fun charts(v: View) = all(v).filterIsInstance<ChartView>().toList()
+
+    private fun doorStream(vararg steps: Pair<String, Long>) = JSONObject().put(
+        "states",
+        JSONObject().put(door, org.json.JSONArray(steps.map { (s, at) -> JSONObject().put("s", s).put("lu", at / 1000.0) })),
+    )
+
+    private fun answerStats(ok: Boolean = true) {
+        statsCalls.removeAt(0)(ok, if (ok) JSONObject() else null, null)
+        idle()
+    }
+
+    private fun putDoor() {
+        store.applyCompressedEvent(JSONObject().put("a", JSONObject().put(door, JSONObject()
+            .put("s", "off").put("lc", (nowMs - 600_000) / 1000.0)
+            .put("a", JSONObject().put("friendly_name", "Front Door").put("device_class", "door")))))
+        idle()
+    }
+
+    @Test
+    fun aRefusedHistoryRequestShowsNothingFound() {
+        putDoor()
+        val view = panel()
+        assertEquals(1, subs.size)
+        subs[0].onError(JSONObject().put("code", "unauthorized"))
+        answerStats(ok = false)
+        // `_subscribed.catch`: an empty history; the statistics failed too: HA's "nothing found" state.
+        assertTrue(texts(view).toString(), HaText.ui("ui.panel.history.no_results_title") in texts(view))
+        assertTrue(charts(view).isEmpty())
+    }
+
+    @Test
+    fun anEmptyAnswerShowsNothingFoundUntilTheTargetsStateFillsIt() {
+        val view = panel()
+        subs[0].onEvent(JSONObject().put("states", JSONObject()), true)
+        answerStats()
+        assertTrue(HaText.ui("ui.panel.history.no_results_title") in texts(view))
+        // `computeHistory` draws an entity HA answered nothing for from its current state, once there is one.
+        putDoor()
+        assertEquals(1, charts(view).size)
+    }
+
+    @Test
+    fun aRangeMovedWhileTheFirstLoadsDropsTheFirstsAnswer() {
+        putDoor()
+        val view = panel()
+        val first = subs.single()
+        all(view).first { it.contentDescription == HaText.ui("ui.common.next") }.performClick()
+        idle()
+        // The URL moved (replaced), the first subscription closed, a second asked for the next three hours.
+        assertEquals(1, navigated.size)
+        assertTrue(navigated[0], navigated[0].contains("start_date=2025-12-10T16%3A00%3A00.000Z"))
+        assertTrue("the first subscription is closed", first.closed)
+        assertEquals(2, subs.size)
+        assertEquals("2025-12-10T16:00:00.000Z", subs[1].msg.getString("start_time"))
+        // The first range's stream answers late: dropped, still loading.
+        val firstStats = statsCalls.removeAt(0)
+        first.onEvent(doorStream("on" to nowMs - 3 * 3_600_000L), true)
+        idle()
+        assertTrue(charts(view).isEmpty())
+        // The second range's stream answers; its statistics haven't: still loading.
+        subs[1].onEvent(doorStream("off" to nowMs), true)
+        idle()
+        assertTrue(charts(view).isEmpty())
+        // The first range's statistics land now, with the door's: not this range's, so it still waits for its own.
+        firstStats(true, JSONObject().put(door, org.json.JSONArray()), null)
+        idle()
+        assertTrue("the first range's statistics don't finish this one", charts(view).isEmpty())
+        assertTrue(HaText.ui("ui.panel.history.no_results_title") !in texts(view))
+        // The second range's statistics: it draws.
+        answerStats()
+        assertEquals(1, charts(view).size)
+    }
+
+    @Test
+    fun aTargetTheDashboardDoesntShowIsAskedOfHaAndDrawnWithItsState() {
+        // The store has no state for the door (it's on no card of the dashboard): the panel asks HA for it.
+        val view = panel()
+        assertEquals(listOf(door), watched)
+        subs[0].onEvent(doorStream("off" to nowMs - 3 * 3_600_000L, "on" to nowMs - 3_600_000L), true)
+        answerStats()
+        // Its state lands: the charts again, with its name.
+        putDoor()
+        layout(view)
+        val names = charts(view).flatMap { c -> c.builtScene?.texts.orEmpty().map { it.text } }
+        assertTrue(names.toString(), "Front Door" in names)
+        // Followed once: a later state doesn't ask again.
+        putDoor()
+        assertEquals(listOf(door), watched)
+    }
+
+    private fun putTemp() {
+        store.applyCompressedEvent(JSONObject().put("a", JSONObject().put(temp, JSONObject()
+            .put("s", "21.3").put("lc", (nowMs - 600_000) / 1000.0)
+            .put("a", JSONObject().put("friendly_name", "Office Temperature").put("unit_of_measurement", "°C").put("device_class", "temperature")))))
+        idle()
+    }
+
+    /** The remove button (HA's `ui.common.remove`) of the pane's row named [name]. */
+    private fun removeRow(view: View, name: String) {
+        val row = all(view).filterIsInstance<TextView>().first { it.text.toString() == name }.parent.parent as ViewGroup
+        all(row).first { it.contentDescription?.toString() == HaText.ui("ui.common.remove") }.performClick()
+        idle()
+    }
+
+    /** HA's answers for the range on screen (its history and statistics): the sources are enabled again. */
+    private fun settle() {
+        subs.lastOrNull()?.onEvent(JSONObject().put("states", JSONObject()), true)
+        while (statsCalls.isNotEmpty()) statsCalls.removeAt(0)(true, JSONObject(), null)
+        idle()
+    }
+
+    private fun pane(view: View) = all(view).filterIsInstance<dev.glassworks.engine.vitro.panels.SourcesPaneView>().single()
+
+    private fun tap(view: View, description: String) {
+        all(view).first { it.contentDescription?.toString() == description }.performClick()
+        idle()
+    }
+
+    private fun withRegisteredSources(check: () -> Unit) {
+        val previous = HaLocale.current
+        try {
+            putDoor()
+            putTemp()
+            HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray()
+                .put(JSONObject().put("ei", door).put("di", "entry").put("en", "Contact").put("np", "device"))
+                .put(JSONObject().put("ei", temp).put("di", "desk").put("en", "Temperature").put("np", "device"))))
+            HaDisplay.applyDevices(JSONArray()
+                .put(JSONObject().put("id", "entry").put("name", "Door").put("area_id", "hall"))
+                .put(JSONObject().put("id", "desk").put("name", "Desk")))
+            HaDisplay.applyAreas(JSONArray().put(JSONObject().put("area_id", "hall").put("name", "Hall")))
+            check()
+        } finally {
+            HaLocale.set(previous, notify = false)
+            HaDisplay.reset()
+        }
+    }
+
+    private fun withChildDevices(check: (String) -> Unit) = withRegisteredSources {
+        // Desk has the same parent as Door but stops at its own name.
+        HaDisplay.applyDevices(JSONArray("""[
+            {"id":"hub","name":"Hub","name_by_user":" Bridge ","area_id":"hall"},
+            {"id":"entry","name":" Door ","parent_device_id":"hub","next_name_part":"parent_device"},
+            {"id":"desk","name":"Desk","parent_device_id":"hub"}
+        ]"""))
+        for ((language, separator) in listOf("en" to "▸", "he" to "◂")) {
+            HaLocale.set(HaLocale.current.copy(language = language), notify = false)
+            check(separator)
+        }
+    }
+
+    @Test
+    fun historyUsesTheIdForAnEmptyRegistryEntryAndTheFriendlyNameForAMissingEntry() = withRegisteredSources {
+        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray().put(JSONObject().put("ei", door))))
+        val result = HaHistory.compute(store::get, emptyMap(), listOf(door, temp), null)
+        assertEquals(door, result.timeline.single().name)
+        assertEquals("Office Temperature", result.line.single().data.single().name)
+    }
+
+    @Test
+    fun historyRequestsTheParentExplicitlyEvenWhenTheDeviceStopsTheChain() = withChildDevices { separator ->
+        // Frontend 20261125.1: history.ts passes DEFAULT_ENTITY_NAME explicitly (followContext=false).
+        val result = HaHistory.compute(store::get, emptyMap(), listOf(door, temp), null)
+        assertEquals("Bridge $separator Desk $separator Temperature", result.line.single().data.single().name)
+        assertEquals("Bridge $separator Door $separator Contact", result.timeline.single().name)
+    }
+
+    @Test
+    fun pickerInheritsTheAreaButOnlyNamesTheParentReachedByBothLinks() = withChildDevices { separator ->
+        val view = panel("/history?entity_id=$door%2C$temp&$range", wide = true)
+        settle()
+        val labels = texts(pane(view))
+        assertTrue(labels.toString(), "Hall $separator Bridge $separator Door" in labels)
+        assertTrue(labels.toString(), "Hall $separator Desk" in labels)
+    }
+
+    @Test
+    fun chartAndTimelineUseTheHaLanguageForTheDeviceSeparator() = withRegisteredSources {
+        for ((language, separator) in listOf("en" to "▸", "he" to "◂")) {
+            HaLocale.set(HaLocale.current.copy(language = language), notify = false)
+            val result = HaHistory.compute(store::get, emptyMap(), listOf(door, temp), null)
+            assertEquals("Desk $separator Temperature", result.line.single().data.single().name)
+            assertEquals("Door $separator Contact", result.timeline.single().name)
+        }
+    }
+
+    @Test
+    fun sourcesUseTheHaLanguageForTheAreaSeparator() = withRegisteredSources {
+        for ((language, separator) in listOf("en" to "▸", "ar" to "◂")) {
+            HaLocale.set(HaLocale.current.copy(language = language), notify = false)
+            val view = panel("/history?entity_id=$door%2C$temp&$range", wide = true)
+            settle()
+            val labels = texts(pane(view))
+            assertTrue(labels.toString(), "Hall $separator Door" in labels)
+            assertTrue(labels.toString(), "Desk" in labels)
+        }
+    }
+
+    @Test
+    fun wideThePaneListsTheTargetsAndRemovingOneMovesTheUrl() {
+        putDoor()
+        putTemp()
+        val view = panel("/history?entity_id=$door%2C$temp&$range", wide = true)
+        settle()
+        assertTrue(view.paneShown)
+        val sources = HaText.ui("ui.panel.history.sources_count", "count" to 2)
+        // The pane's header chip; the toolbar's is left out while the pane shows (`_sourcesShown() && !narrow`).
+        assertEquals(listOf(sources), texts(view).filter { it == sources })
+        assertTrue(texts(view).containsAll(listOf("Front Door", "Office Temperature", HaText.ui("ui.components.target-picker.type.entities"),
+            HaText.ui("ui.components.target-picker.add_target"), HaText.ui("ui.components.filter-entity-types.caption"),
+            HaText.ui("ui.panel.config.integrations.caption"))))
+        // The door's remove button: the URL replaced without it, the history asked for the temperature alone.
+        removeRow(view, "Front Door")
+        assertEquals("/history?entity_id=$temp&$range", navigated.last())
+        assertEquals(listOf(temp), (0 until subs.last().msg.getJSONArray("entity_ids").length()).map { subs.last().msg.getJSONArray("entity_ids").getString(it) })
+        assertTrue("Front Door" !in texts(view))
+        assertTrue(HaText.ui("ui.panel.history.sources_count", "count" to 1) in texts(view))
+        // Clear: no targets, HA's start states in the pane and the results.
+        settle()
+        tap(view, HaText.ui("ui.components.subpage-data-table.clear_filter"))
+        assertEquals("/history?$range", navigated.last())
+        assertTrue(texts(view).containsAll(listOf(HaText.ui("ui.panel.history.no_targets"), HaText.ui("ui.panel.history.start_search_title"))))
+        assertTrue("nothing to clear", all(view).none { it.contentDescription?.toString() == HaText.ui("ui.components.subpage-data-table.clear_filter") })
+        assertTrue("all stays native", frontend.isEmpty())
+    }
+
+    @Test
+    fun wideThePaneClosesFromItsChipAndTheToolbarsReopensIt() {
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        val label = HaText.ui("ui.panel.history.sources_count", "count" to 1)
+        fun chips() = all(view).filterIsInstance<TextView>().filter { it.text.toString() == label }.toList()
+        chips().single().let { (it.parent as View).performClick() }
+        idle()
+        assertTrue(!view.paneShown)
+        assertTrue("Front Door" !in texts(view))
+        chips().single().let { (it.parent as View).performClick() }
+        idle()
+        assertTrue(view.paneShown)
+        assertTrue("Front Door" in texts(view))
+        assertTrue(frontend.isEmpty())
+    }
+
+    @Test
+    fun wideAddTargetWithoutHasListsAndTheFiltersOpenHasPicker() {
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        // HA refuses the picker's reads: HA's own picker.
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        assertEquals(null, view.shownPicker)
+        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+        tap(view, HaText.ui("ui.panel.config.integrations.caption"))
+        assertEquals(List(3) { "/history?entity_id=$door&$range" }, frontend)
+    }
+
+    private fun item(r: dev.glassworks.engine.vitro.panels.TargetPickerItems.Row) =
+        r as? dev.glassworks.engine.vitro.panels.TargetPickerItems.Row.Item
+
+    private fun shownItems(view: HistoryPanelView) = view.shownPicker!!.shownRows.mapNotNull { item(it)?.primary }
+
+    @Test
+    fun wideAddTargetOpensThePickerAndAnEntityPickedIsAddedNatively() {
+        putDoor()
+        pickerAsked = ArrayList()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        val picker = view.shownPicker!!
+        // HA's lists asked once each; the door already picked isn't offered again.
+        assertEquals(pickerAnswers.keys.toSet(), pickerAsked!!.map { it.getString("type") }.toSet())
+        assertEquals(pickerAnswers.size, pickerAsked!!.size)
+        assertTrue(shownItems(view).toString(), shownItems(view).containsAll(listOf("Kitchen Ceiling", "Office Temperature", "Ceiling Lamp", "Kitchen", "Office", "Ground Floor", "Night")))
+        assertTrue("Front Door" !in shownItems(view))
+        // A search narrows it as HA's does.
+        picker.type("office temp")
+        idle()
+        assertEquals("Office Temperature", shownItems(view).first())
+        // Picked: added last, natively, and the picker closes.
+        picker.pick(picker.shownRows.indexOfFirst { item(it)?.primary == "Office Temperature" })
+        idle()
+        assertEquals(null, view.shownPicker)
+        assertEquals("/history?entity_id=$door%2C$temp&$range", navigated.last())
+        assertTrue(frontend.isEmpty())
+    }
+
+    @Test
+    fun wideTheSectionChipsNarrowThePickerToOneSection() {
+        pickerAsked = ArrayList()
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        val picker = view.shownPicker!!
+        tap(picker, HaText.ui("ui.components.target-picker.type.devices"))
+        assertEquals(listOf("Ceiling Lamp"), shownItems(view))
+        // The chip on again: every section.
+        tap(picker, HaText.ui("ui.components.target-picker.type.devices"))
+        assertTrue(shownItems(view).containsAll(listOf("Kitchen Ceiling", "Ceiling Lamp", "Night")))
+        tap(picker, HaText.ui("ui.components.target-picker.type.labels"))
+        assertEquals(listOf("Night"), shownItems(view))
+    }
+
+    @Test
+    fun wideADevicePickedIsRoutedAsANavigationTo() {
+        pickerAsked = ArrayList()
+        putDoor()
+        val routed = ArrayList<String>()
+        val view = panel(wide = true, reroute = { url -> routed += url; if ("device_id" in url) "a device" else null })
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        val picker = view.shownPicker!!
+        picker.pick(picker.shownRows.indexOfFirst { item(it)?.primary == "Ceiling Lamp" })
+        idle()
+        assertEquals(listOf("/history?entity_id=$door&device_id=dev_lamp&$range"), frontend)
+        assertEquals(null, view.shownPicker)
+    }
+
+    @Test
+    fun aTapOutsideThePickerClosesIt() {
+        pickerAsked = ArrayList()
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        val picker = view.shownPicker!!
+        picker.performClick()
+        idle()
+        assertEquals(null, view.shownPicker)
+        assertEquals(null, picker.parent)
+        assertTrue(navigated.isEmpty() && frontend.isEmpty())
+    }
+
+    @Test
+    fun anEntityTheDashboardDoesntFollowHasItsIconFromThePickersStates() {
+        pickerAsked = ArrayList()
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        val picker = view.shownPicker!!
+        // The kitchen light is in no card (not in the store): `state-badge` draws it from the picker's own states, its
+        // icon attribute and its active color, as it does the door's from the store.
+        val (icon, color) = picker.rowIcon(kitchen)!!
+        assertEquals("mdi:ceiling-light", icon)
+        val (_, offColor) = picker.rowIcon(temp)!!
+        assertTrue("on: the light's active color, not the secondary text's", color != offColor)
+    }
+
+    @Test
+    fun thePaneClosedWhileThePickerLoadsOpensNothing() {
+        pickerAsked = ArrayList()
+        pickerHeld = ArrayList()
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        val failures = dev.glassworks.engine.vitro.VitroFailures.contained
+        // HA hasn't answered; the pane's chip closes the pane, Add target with it.
+        val label = HaText.ui("ui.panel.history.sources_count", "count" to 1)
+        all(view).filterIsInstance<TextView>().single { it.text.toString() == label }.let { (it.parent as View).performClick() }
+        idle()
+        assertTrue(!view.paneShown)
+        answerPicker()
+        assertEquals(null, view.shownPicker)
+        assertTrue(frontend.isEmpty())
+        // Not anchored to the button the pane took with it (that throws, and the guarded handler reports it).
+        assertEquals(failures, dev.glassworks.engine.vitro.VitroFailures.contained)
+        // Reopened, Add target opens it again.
+        all(view).filterIsInstance<TextView>().single { it.text.toString() == label }.let { (it.parent as View).performClick() }
+        idle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        answerPicker()
+        assertTrue(view.shownPicker != null)
+    }
+
+    @Test
+    fun aPickerLoadThePanelStoppedOpensNothing() {
+        pickerAsked = ArrayList()
+        pickerHeld = ArrayList()
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        // Stopped (the engine's page changed) while HA answers, the panel still on screen: that load is over.
+        view.stop()
+        answerPicker()
+        assertEquals(null, view.shownPicker)
+    }
+
+    @Test
+    fun aPickerLoadThePanelLeftNeitherOpensNorHandsOff() {
+        pickerHeld = ArrayList() // HA refuses, late
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        val host = view.parent as ViewGroup
+        (host.parent as ViewGroup).removeView(host)
+        idle()
+        answerPicker()
+        assertEquals(null, view.shownPicker)
+        assertTrue("no hand-off from a page already left: $frontend", frontend.isEmpty())
+    }
+
+    private fun enter(picker: View) {
+        all(picker).filterIsInstance<android.widget.EditText>().single().onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH)
+        idle()
+    }
+
+    @Test
+    fun enterPicksTheTopMatchTheOnlyOptionOrNothing() {
+        pickerAsked = ArrayList()
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        // No search, several options: nothing is highlighted, and Enter picks nothing (`_initializeSelectedIndex`).
+        enter(view.shownPicker!!)
+        assertTrue("still open", view.shownPicker != null)
+        assertTrue(navigated.isEmpty())
+        // A search highlights its top match, and Enter (or the keyboard's Search) picks it.
+        view.shownPicker!!.type("office temp")
+        idle()
+        enter(view.shownPicker!!)
+        assertEquals(null, view.shownPicker)
+        assertEquals("/history?entity_id=$door%2C$temp&$range", navigated.last())
+        // One option (the Labels chip): Enter picks it, searched or not. (Add target waits for the new history.)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        tap(view.shownPicker!!, HaText.ui("ui.components.target-picker.type.labels"))
+        enter(view.shownPicker!!)
+        assertEquals(null, view.shownPicker)
+        assertTrue(navigated.last(), navigated.last().contains("label_id=night"))
+    }
+
+    @Test
+    fun thePopoverFlipsOverAddTargetWhenItsResultsDontFitUnder() {
+        val place = dev.glassworks.engine.vitro.panels.TargetPickerView.Companion::popoverPlacement
+        // 600 px tall at 1x: the cap is min(70vh, 400) = 400.
+        assertEquals("room under it", 100 to 400, place(600, 60, 100, 16, 1f))
+        // Add target near the bottom (a 1024 x 600 panel with five targets): over it, its whole cap.
+        assertEquals("flipped over it", 80 to 400, place(600, 480, 520, 16, 1f))
+        // Room for the cap on neither side: the side with more, as tall as it less 16 px (`auto-size-padding`).
+        assertEquals("under, the roomier", 300 to 284, place(600, 260, 300, 16, 1f))
+        assertEquals("over, the roomier", 16 to 314, place(600, 330, 370, 16, 1f))
+    }
+
+    @Test
+    fun backClosesThePickerAndStaysOnThePanel() {
+        pickerAsked = ArrayList()
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        val picker = view.shownPicker!!
+        assertTrue("the picker has focus", picker.hasFocus())
+        // Through the window, as the Back key comes: the picker takes it, so the activity's Back never runs.
+        val root = picker.rootView
+        assertTrue(root.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_BACK)))
+        assertTrue(root.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_BACK)))
+        idle()
+        assertEquals(null, view.shownPicker)
+        assertEquals(0, backs)
+        assertTrue(navigated.isEmpty() && frontend.isEmpty())
+        // With the search field focused (typing), Back still closes the picker first.
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        val again = view.shownPicker!!
+        all(again).filterIsInstance<android.widget.EditText>().single().requestFocus()
+        again.rootView.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ESCAPE))
+        again.rootView.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_ESCAPE))
+        idle()
+        assertEquals(null, view.shownPicker)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun thePickerIsAPopoverWhereHaOpensOneAndASheetWhereNarrow() {
+        pickerAsked = ArrayList()
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        assertTrue("1280 x 800: a popover", !view.shownPicker!!.isSheet)
+        assertEquals("no scrim under a popover", null, view.shownPicker!!.background)
+    }
+
+    @Test
+    fun thePickerIsASheetUpTo870Wide() {
+        pickerAsked = ArrayList()
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        assertTrue("720 wide: a sheet", view.shownPicker!!.isSheet)
+        // HA's scrim, `brightness(68%)`: black at 32 % over the page.
+        assertEquals(0x52000000, (view.shownPicker!!.background as android.graphics.drawable.ColorDrawable).color)
+    }
+
+    @Test
+    fun thePanelDetachedWithThePickerOpenLeavesNoPicker() {
+        pickerAsked = ArrayList()
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        val picker = view.shownPicker!!
+        val host = view.parent as ViewGroup
+        // As a page change drops the page (setContentView): the host detaches, walking its children in order, the panel
+        // before the picker. The walk survives, and the picker goes after it.
+        (host.parent as ViewGroup).removeView(host)
+        idle()
+        assertEquals(null, view.shownPicker)
+        assertEquals(null, picker.parent)
+    }
+
+    @Test
+    fun wideATargetHaHasNoneOfReadsEntityNotFound() {
+        val missing = "sensor.missing_meter"
+        val view = panel("/history?entity_id=$missing&$range", wide = true)
+        assertTrue(missing in texts(view))
+        assertTrue("not before HA answered", HaText.ui("ui.components.target-picker.entity_not_found") !in texts(view))
+        // HA's answer covers it without a state: it doesn't exist.
+        store.markSnapshot(emptySet())
+        idle()
+        assertTrue(texts(view).toString(), HaText.ui("ui.components.target-picker.entity_not_found") in texts(view))
+    }
+
+    @Test
+    fun narrowTheChipIsHasSheet() {
+        putDoor()
+        val view = panel()
+        settle()
+        assertTrue(!view.paneShown)
+        val label = HaText.ui("ui.panel.history.sources_count", "count" to 1)
+        (all(view).filterIsInstance<TextView>().single { it.text.toString() == label }.parent as View).performClick()
+        idle()
+        assertEquals(listOf("/history?entity_id=$door&$range"), frontend)
+    }
+
+    @Test
+    fun changingTheRangeClearsTheOldChartWhileSavedTypesResolve() {
+        putDoor()
+        pickerAsked = ArrayList()
+        val view = panel(wide = true, types = listOf("binary_sensor"))
+        subs.single().onEvent(doorStream("off" to nowMs), true)
+        answerStats()
+        assertEquals(1, charts(view).size)
+        pickerHeld = ArrayList()
+        all(view).first { it.contentDescription == HaText.ui("ui.common.next") }.performClick()
+        idle()
+        assertEquals(1, pickerHeld!!.size)
+        assertTrue("the old chart cannot appear under the new dates", charts(view).isEmpty())
+        answerPicker()
+        assertEquals(2, subs.size)
+    }
+
+    @Test
+    fun statisticsTheConnectionLostAreAskedAgainWhenHaIsBack() {
+        putDoor()
+        val view = panel()
+        subs[0].onEvent(doorStream("off" to nowMs), true)
+        // The statistics fail with the connection: the history draws without them meanwhile.
+        statsCalls.removeAt(0)(false, null, JSONObject().put("code", "disconnected"))
+        idle()
+        assertEquals(1, charts(view).size)
+        assertEquals("waits for HA's connection", 1, connection.size)
+        // HA is back: the same range's statistics again, once; the watch goes.
+        connection.toList().forEach { it(true) }
+        idle()
+        assertEquals(1, statsCalls.size)
+        assertTrue(connection.isEmpty())
+        answerStats()
+        assertEquals(1, charts(view).size)
+        // HA's own refusal stands: nothing to wait for.
+        all(view).first { it.contentDescription == HaText.ui("ui.common.next") }.performClick()
+        idle()
+        statsCalls.removeAt(0)(false, null, JSONObject().put("code", "unauthorized"))
+        idle()
+        assertTrue(connection.isEmpty())
+    }
+
+    @Test
+    fun aRangeMovedDropsTheWaitForTheConnection() {
+        putDoor()
+        val view = panel()
+        statsCalls.removeAt(0)(false, null, JSONObject().put("code", "disconnected"))
+        idle()
+        assertEquals(1, connection.size)
+        all(view).first { it.contentDescription == HaText.ui("ui.common.next") }.performClick()
+        idle()
+        assertTrue("the old range's wait is dropped", connection.isEmpty())
+        assertEquals("only the new range's statistics", 1, statsCalls.size)
+    }
+
+    @Test
+    fun theBackArrowStaysTheBackArrowWhenTheRangeMoves() {
+        putDoor()
+        val view = panel("/history?entity_id=$door&$range&back=1")
+        all(view).first { it.contentDescription == HaText.ui("ui.common.next") }.performClick()
+        idle()
+        assertTrue("the URL drops back=1", !navigated.last().contains("back="))
+        tap(view, HaText.ui("ui.common.back"))
+        assertEquals(1, backs)
+        assertTrue("the sidebar isn't HA's to open here", frontend.isEmpty())
+    }
+
+    @Test
+    fun wideATargetChangeIsRoutedAsANavigationIs() {
+        putDoor()
+        putTemp()
+        val routes = { _: String -> "let HA handle this navigation" }
+        val view = panel("/history?entity_id=$door%2C$temp&$range", wide = true, reroute = routes)
+        settle()
+        // Removing the door leaves HA's set: HA's frontend at the new URL, nothing moved here.
+        removeRow(view, "Front Door")
+        assertEquals(listOf("/history?entity_id=$temp&$range"), frontend)
+        assertTrue(navigated.isEmpty())
+        assertTrue("the panel as it was", "Front Door" in texts(view))
+        // Clearing leaves none, which HA fills with its stored targets: HA's frontend too.
+        tap(view, HaText.ui("ui.components.subpage-data-table.clear_filter"))
+        assertEquals("/history?$range", frontend.last())
+        assertTrue(navigated.isEmpty())
+    }
+
+    @Test
+    fun wideTheChartsAreDrawnAgainAtTheWidthThePaneLeaves() {
+        putDoor()
+        val view = panel(wide = true)
+        subs[0].onEvent(doorStream("off" to nowMs), true)
+        answerStats()
+        val beside = view.renderedWidthCss
+        assertTrue("drawn beside the pane: $beside", beside > 0)
+        // The pane closes: drawn again once laid out at the results' new width (the activity's layout), not before.
+        val label = HaText.ui("ui.panel.history.sources_count", "count" to 1)
+        (all(view).filterIsInstance<TextView>().first { it.text.toString() == label }.parent as View).performClick()
+        idle()
+        assertEquals("the pane's 340 px back to the charts", beside + 340.0, view.renderedWidthCss, 2.0)
+    }
+
+    @Test
+    fun widePaneRowsFollowTheirEntitiesWhileThePaneShows() {
+        putDoor()
+        val before = store.listenerCount(door)
+        val view = panel(wide = true)
+        settle()
+        assertTrue("Front Door" in texts(view))
+        // HA renames the door: its row reads the new name.
+        store.applyCompressedEvent(JSONObject().put("a", JSONObject().put(door, JSONObject()
+            .put("s", "off").put("lc", (nowMs - 600_000) / 1000.0)
+            .put("a", JSONObject().put("friendly_name", "Main Door").put("device_class", "door")))))
+        idle()
+        assertTrue(texts(view).toString(), "Main Door" in texts(view))
+        // The pane closes: its rows stop following.
+        val following = store.listenerCount(door)
+        val label = HaText.ui("ui.panel.history.sources_count", "count" to 1)
+        (all(view).filterIsInstance<TextView>().first { it.text.toString() == label }.parent as View).performClick()
+        idle()
+        assertTrue("$following > ${store.listenerCount(door)} >= $before", store.listenerCount(door) < following)
+    }
+
+    @Test
+    fun wideTheEntitiesGroupCollapsesAndExpands() {
+        putDoor()
+        putTemp()
+        val view = panel("/history?entity_id=$door%2C$temp&$range", wide = true)
+        settle()
+        val entities = HaText.ui("ui.components.target-picker.type.entities")
+        tap(view, entities)
+        assertTrue("collapsed: its count, no rows", "$entities (2)" in texts(view) && "Front Door" !in texts(view))
+        tap(view, "$entities (2)")
+        assertTrue("expanded again", "Front Door" in texts(view) && "$entities (2)" !in texts(view))
+    }
+
+    @Test
+    fun wideThePaneDrawnAgainKeepsItsScroll() {
+        // Enough targets to scroll the pane.
+        val ids = (0 until 40).map { "sensor.s$it" }
+        store.applyCompressedEvent(JSONObject().put("a", JSONObject().apply {
+            for (id in ids) put(id, JSONObject().put("s", "1").put("a", JSONObject().put("friendly_name", id.removePrefix("sensor."))))
+        }))
+        idle()
+        val view = panel("/history?entity_id=${ids.joinToString("%2C")}&$range", wide = true)
+        settle()
+        val scroller = all(pane(view)).filterIsInstance<android.widget.ScrollView>().single()
+        scroller.scrollTo(0, 200)
+        assertEquals(200, pane(view).state.scrollY)
+        // A target goes: the pane is drawn again, as far down as it was.
+        removeRow(view, "s39")
+        idle()
+        assertEquals(200, all(pane(view)).filterIsInstance<android.widget.ScrollView>().single().scrollY)
+    }
+
+    @Test
+    fun aPaneDrawnAgainKeepsItsGroupCollapsed() {
+        putDoor()
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val ctx = testContext(activity, store, viewIndex = -1)
+        val q = HistoryQuery.of("/history?entity_id=$door&$range", nowMs)
+        val pane = dev.glassworks.engine.vitro.panels.SourcesPaneView(ctx, q, "x", {}, {}, {}, {},
+            restored = dev.glassworks.engine.vitro.panels.SourcesPaneView.State(entitiesOpen = false))
+        val shown = all(pane).filterIsInstance<TextView>().map { it.text.toString() }.toList()
+        assertTrue(shown.toString(), HaText.ui("ui.components.target-picker.type.entities") + " (1)" in shown && "Front Door" !in shown)
+        assertEquals(false, pane.state.entitiesOpen)
+    }
+
+    @Test
+    fun wideRemovingTheLastEntityLeavesTheStartStates() {
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        removeRow(view, "Front Door")
+        assertEquals("/history?$range", navigated.last())
+        assertTrue(texts(view).containsAll(listOf(HaText.ui("ui.panel.history.no_targets"), HaText.ui("ui.panel.history.start_search_title"))))
+        assertEquals(HaText.ui("ui.panel.history.sources"), texts(view).first { it.startsWith(HaText.ui("ui.panel.history.sources")) })
+    }
+
+    @Test
+    fun aTargetNotFoundDrawsThePaneOnceNotOnEverySnapshot() {
+        val missing = "sensor.missing_meter"
+        val view = panel("/history?entity_id=$missing&$range", wide = true)
+        val first = pane(view)
+        store.markSnapshot(emptySet())
+        idle()
+        assertTrue(HaText.ui("ui.components.target-picker.entity_not_found") in texts(view))
+        val builds = first.builds
+        // Later snapshots that change nothing for it: the same pane, its rows not drawn again.
+        store.resetSnapshot()
+        store.markSnapshot(emptySet())
+        idle()
+        assertTrue("the same pane", pane(view) === first)
+        assertEquals(builds, first.builds)
+    }
+
+    @Test
+    fun aRemovedTargetIsNoLongerFollowed() {
+        putDoor()
+        val missing = "sensor.missing_meter"
+        val view = panel("/history?entity_id=$door%2C$missing&$range", wide = true)
+        settle()
+        assertTrue(store.listenerCount(missing) > 0)
+        removeRow(view, missing)
+        assertEquals("neither the panel nor its pane follows it", 0, store.listenerCount(missing))
+    }
+
+    @Test
+    fun whileTheHistoryLoadsTheSourcesAreDisabledAsHas() {
+        putDoor()
+        val view = panel(wide = true)
+        fun enabled(description: String) = all(view).first { it.contentDescription?.toString() == description }.isEnabled
+        val clear = HaText.ui("ui.components.subpage-data-table.clear_filter")
+        val remove = HaText.ui("ui.common.remove")
+        assertTrue("loading", !enabled(clear) && !enabled(remove))
+        // A tap meanwhile does nothing.
+        removeRow(view, "Front Door")
+        assertTrue(navigated.isEmpty())
+        subs[0].onEvent(doorStream("off" to nowMs), true)
+        answerStats()
+        assertTrue("loaded", enabled(clear) && enabled(remove))
+        // Narrow: the toolbar's chip, the same.
+        val narrow = panel()
+        val label = HaText.ui("ui.panel.history.sources_count", "count" to 1)
+        val chip = all(narrow).filterIsInstance<TextView>().first { it.text.toString() == label }.parent as View
+        assertTrue(!chip.isEnabled)
+        chip.performClick()
+        idle()
+        assertTrue("no sheet while loading", frontend.isEmpty())
+    }
+}

@@ -38,6 +38,17 @@ describe.each(withRecovery)('%s recovery.json', (id) => {
   const { w, h, thickness } = f.body;
   const inside = ([x, y]: Screw) => x >= 0 && x <= w && y >= 0 && y <= h;
 
+  it('ignores invalid seeks and still lets you jump to a valid step', () => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    const beats: number[] = [];
+    const player = mount(svg, f, (beat) => { beats.push(beat); });
+    const before = svg.innerHTML;
+    for (const index of [-1, 0.5, NaN, Infinity, f.steps.length]) player.seek(index);
+    expect(svg.innerHTML).toBe(before);
+    player.seek(0);
+    expect(beats.at(-1)).toBe(0);
+  });
+
   it('names its frame, uses known fields and moves, and has what each move needs', () => {
     expect(f.frame).toBe(id);
     expect(f.name).toBe(read(`frames/${id}/design/frame.json`).name);

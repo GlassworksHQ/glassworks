@@ -158,11 +158,9 @@
   "kit.progress.state.now": "Nu",
   "kit.progress.state.turn": "Jouw beurt",
   "kit.progress.state.bad": "Gestopt",
-  "kit.progress.stepOf": "Stap {at} van {count}",
   "kit.progress.allDone": "Alles klaar",
   "kit.progress.now": "{count}: {label}",
   "kit.progress.said": "{count}: {label}. {state}.",
-  "kit.hands.title": "Gewoon wachten",
   "kit.hands.body": "Houd {the} aangesloten en dit tabblad open tot het klaar is.",
   "kit.wait.soFar": "{time} tot nu toe",
   "kit.wait.longer": "Dit duurt langer dan normaal. Dat kan nog steeds normaal zijn, en Kiln blijft controleren.",
@@ -188,5 +186,7 @@
   "wifi.usb.unreachable": "Kon {app} op het paneel niet bereiken.",
   "wifi.usb.alreadyOn": "Het paneel zit al op wifi. Kies een ander netwerk om dat te wijzigen, of sla over.",
   "wifi.usb.restarting": "Wachten tot {app} klaar is met herstarten…",
-  "wifi.usb.slowRestart": "{app} deed er langer over dan verwacht om te herstarten. Klik op Opnieuw proberen om opnieuw te verbinden."
+  "wifi.usb.slowRestart": "{app} deed er langer over dan verwacht om te herstarten. Klik op Opnieuw proberen om opnieuw te verbinden.",
+  "star.body": "Vind je Glassworks fijn? {star}, zodat anderen het vinden.",
+  "star.link": "Geef het een ster op GitHub"
 }

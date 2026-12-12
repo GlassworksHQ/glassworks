@@ -6,6 +6,8 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.view.View
 import android.view.ViewGroup
@@ -388,6 +390,26 @@ class MediaControlCardTest {
         apply.invoke(bg, Color.rgb(200, 30, 30), art, false, false)
         bg.draw(canvas)
         assertFalse("a new one for a new color", first === shader.get(bg))
+    }
+
+    /** HA's `.unavailable .no-img` also hides the placeholder for an off player without TURN_ON. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun anOffPlayerOnlyShowsThePlaceholderWhenItCanTurnOn() {
+        fun drawsPicture(state: String, features: Int): Boolean {
+            val c = card(player(state, features))
+            val picture = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+            c.javaClass.getDeclaredField("placeholder").apply { isAccessible = true }.set(c, picture)
+            measureAt(c, 400)
+            val bg = all(c).single { it.javaClass.simpleName == "MediaBackgroundView" }
+            val bitmap = Bitmap.createBitmap(bg.width, bg.height, Bitmap.Config.ARGB_8888)
+            bg.draw(Canvas(bitmap))
+            return bitmap.getPixel(bg.width * 3 / 4, bg.height / 2) != bitmap.getPixel(bg.width / 4, bg.height / 2)
+        }
+        assertFalse(drawsPicture("off", 0))
+        assertTrue(drawsPicture("off", MediaControlCardView.TURN_ON))
+        assertFalse(drawsPicture("unavailable", MediaControlCardView.TURN_ON))
+        assertTrue(drawsPicture("idle", 0))
     }
 
     private fun measureAt(c: View, cssWidth: Int) {

@@ -14,9 +14,13 @@ import { FlowAction, GoControl, LinkContext, LockGlyph, NavContext, type Go, typ
 import { LanguagePicker } from './LanguagePicker';
 import { useText } from '../i18n/I18n';
 import { useKilnT } from '../i18n/kiln';
+import type { Diagnostic } from '../report/diagnostics';
+import { ReportProblem } from '../report/ProblemDialog';
+import { browserLine, whereLine } from '../report/problem';
 
 /** A flow's own action (Start over, Restore the original system): under the rail, and in the phone's Steps sheet. */
 export interface FlowActionSpec { label: string; icon?: 'restart' | 'restore'; run(): void }
+import { rich } from '../i18n/rich';
 import type { RailStep } from '../wizard/state';
 
 export type Chip = { kind: 'ok' | 'work' | 'bad'; text: string };
@@ -116,7 +120,8 @@ function RailFoot({ steps, lock, actions, run = (a) => a.run() }: { steps: RailS
   );
 }
 
-export function Shell({ steps: given, level, error, chip, href, lock, actions, back, children }: {
+export function Shell({ steps: given, level, error, chip, href, lock, actions, back, diagnostic, children }: {
+  diagnostic?: Diagnostic;
   steps: RailStep[];
   /** where a set-up step on the rail goes back to; undefined while it can't (something runs) */
   href?: (route: SubRoute) => string;
@@ -136,7 +141,12 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
   const now = Math.max(0, steps.findIndex((s) => s.mark !== 'done'));
   const allDone = steps.every((s) => s.mark === 'done');
   const at = allDone ? steps.length : now + 1;
-  const cur = steps[now];
+  const cur = steps.at(now);
+  const badge = chip?.kind === 'bad' ? chip
+    : error || cur?.mark === 'bad' ? { kind: 'stopped', text: t('shell.stopped') }
+    : allDone ? { kind: 'ok', text: t('shell.complete') }
+    : cur?.mark === 'turn' ? { kind: 'work', text: t('wizard.yourTurn') }
+    : chip?.kind === 'ok' ? undefined : chip;
   const tx = useText();
   const curName = allDone ? t('shell.done') : tx(cur?.sub?.find((x) => x.mark !== 'done')?.name ?? cur?.name ?? '');
   const [sheet, setSheet] = useState(false);
@@ -169,6 +179,12 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
     h.focus({ preventScroll: true });
     if (typeof h.scrollIntoView === 'function' && h.getBoundingClientRect().top < 0) h.scrollIntoView({ block: 'start' });
   });
+  // "Report a problem" on every step: under the rail, or on a phone under the card. Both stay mounted and the stylesheet
+  // shows one (report.css), so an open sheet and what's typed in it live through a resize or a rotation across 760px.
+  // Each reads where Kiln is as it opens.
+  const whereNow = () => whereLine(document.title, curName, !!error);
+  const report = <ReportProblem diagnostic={diagnostic} where={whereNow} browser={() => browserLine()} />;
+  const reportUnder = <ReportProblem diagnostic={diagnostic} where={whereNow} browser={() => browserLine()} demos={false} />;
   const nav = useMemo<NavValue>(() => {
     if (back === null) return {};
     if (back) return { back };
@@ -188,13 +204,20 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
         </Link>
         <span className="top-end">
           <LanguagePicker />
-          {chip && <span className={`chip ${chip.kind}`}><span className="dot" />{chip.text}</span>}
+          {badge && <span className={`chip ${badge.kind}`}><span className="dot" />{badge.text}</span>}
         </span>
       </header>
       <div className="body">
         <nav className="rail" aria-label={t('shell.steps')}>
+          <div className="rail-progress">
+            <span>{allDone
+              ? rich(t, 'shell.completedOf', { at: <b>{at}</b> }, { count: steps.length })
+              : rich(t, 'shell.stepOf', { at: <b>{at}</b> }, { count: steps.length })}</span>
+            <div aria-hidden="true">{steps.map((step, i) => <i key={i} className={step.mark} />)}</div>
+          </div>
           <Rail steps={steps} />
           <RailFoot steps={steps} lock={lock} actions={actions} />
+          <div className="rail-report">{report}</div>
           <div className="rail-stack"><Stack level={level} error={error} /></div>
         </nav>
         {/* a phone: the step, its place, and the whole rail one tap away */}
@@ -221,13 +244,14 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
           </Dialog.Root>
         </div>
         <main className="main" ref={main}>
-          <NavContext.Provider value={nav}>{children}</NavContext.Provider>
+          <NavContext.Provider value={{ ...nav, report: reportUnder }}>{children}</NavContext.Provider>
           {/* a phone: the flow's ways out stay one tap away, under the card, not only in the Steps sheet */}
           {phone && !!actions?.length && (
             <div className="flow-under">
               {actions.map((a) => <FlowAction key={a.label} icon={a.icon} onClick={() => a.run()}>{tx(a.label)}</FlowAction>)}
             </div>
           )}
+          <div className="report-under phone-only">{reportUnder}</div>
         </main>
       </div>
     </div>

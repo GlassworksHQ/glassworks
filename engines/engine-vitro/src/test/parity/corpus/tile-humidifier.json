@@ -1,0 +1,48 @@
+{
+ "title": "Tile: a humidifier humidifying, with its action badge (HA's Climate panel's tiles)",
+ "expect": {
+  "humidifier.bedroom": "on"
+ },
+ "card": {
+  "type": "tile",
+  "entity": "humidifier.bedroom"
+ },
+ "fixture": {
+  "states": {
+   "humidifier.bedroom": {
+    "state": "on",
+    "last_changed": "-45m",
+    "attributes": {
+     "min_humidity": 30,
+     "max_humidity": 80,
+     "available_modes": [
+      "normal",
+      "eco",
+      "sleep"
+     ],
+     "current_humidity": 41,
+     "humidity": 45,
+     "mode": "normal",
+     "action": "humidifying",
+     "device_class": "humidifier",
+     "friendly_name": "Bedroom Humidifier",
+     "supported_features": 1
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "humidifier.bedroom",
+    "pl": "zha",
+    "di": "dev-bedroom-humidifier",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-bedroom-humidifier",
+    "name": "Humidifier"
+   }
+  ]
+ }
+}

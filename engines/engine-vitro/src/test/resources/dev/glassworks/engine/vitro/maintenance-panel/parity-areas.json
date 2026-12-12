@@ -1,0 +1,124 @@
+{
+ "states": [
+  {
+   "entity_id": "sensor.kitchen_level",
+   "state": "55",
+   "attributes": {
+    "device_class": "battery",
+    "friendly_name": "Kitchen timer",
+    "unit_of_measurement": "%"
+   }
+  },
+  {
+   "entity_id": "binary_sensor.fault",
+   "state": "on",
+   "attributes": {
+    "device_class": "problem",
+    "friendly_name": "Water filter"
+   }
+  },
+  {
+   "entity_id": "sensor.spare",
+   "state": "unavailable",
+   "attributes": {
+    "device_class": "battery",
+    "friendly_name": "Travel remote",
+    "unit_of_measurement": "%"
+   }
+  }
+ ],
+ "entities": {
+  "entities": [
+   {
+    "ei": "sensor.kitchen_level",
+    "en": "Kitchen timer",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "binary_sensor.fault",
+    "en": "Water filter",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "sensor.spare",
+    "en": "Travel remote"
+   }
+  ],
+  "entity_categories": {
+   "0": "diagnostic"
+  }
+ },
+ "devices": [],
+ "areas": [
+  {
+   "area_id": "kitchen",
+   "name": "Kitchen"
+  }
+ ],
+ "floors": [],
+ "panels": [
+  "home"
+ ],
+ "ui": {
+  "ui.panel.lovelace.strategy.home.areas": "Areas",
+  "ui.panel.lovelace.strategy.maintenance.devices": "Devices",
+  "ui.panel.lovelace.strategy.maintenance.other_devices": "Other devices"
+ },
+ "expected": {
+  "type": "sections",
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Areas"
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Kitchen",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-kitchen"
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "sensor.kitchen_level",
+      "name": {
+       "type": "entity"
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "binary_sensor.fault",
+      "name": {
+       "type": "entity"
+      }
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Other devices"
+     },
+     {
+      "type": "tile",
+      "entity": "sensor.spare",
+      "name": {
+       "type": "entity"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "frontend": "20261125.1"
+}

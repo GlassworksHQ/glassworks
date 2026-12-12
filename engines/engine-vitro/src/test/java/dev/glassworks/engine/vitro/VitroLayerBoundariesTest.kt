@@ -219,7 +219,6 @@ class VitroLayerBoundariesTest {
 
         /** The cards/ and ui/ files that compare a result's error code with the client's DISCONNECTED or SEND_FAILED, and why. */
         val CLIENT_CODES_ALLOWED: Map<String, String> = mapOf(
-            "cards/MoreInfoSheet.kt" to "a More Info call that failed because the connection went shows HA's \"unknown\" state",
             "cards/WebIslandBridge.kt" to "an island's callWS answered for a dropped connection is retried, as HA's frontend does",
         )
     }

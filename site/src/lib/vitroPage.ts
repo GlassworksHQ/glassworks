@@ -1,4 +1,4 @@
-import { clarityFor, ms, taskNumber, vitroFor, type Clarity, type Page } from "./clarity";
+import { clarityFor, ms, taskNumber, vitroFor, type Clarity } from "./clarity";
 import { frames } from "./frames";
 import manifest from "../../public/vitro-compat.json";
 
@@ -17,8 +17,6 @@ export const NATIVE_HACS_CARDS = manifest.nativeHacsTypes;
 /** The frame whose two runs tell the story: the Aqara S1 Plus, the panel Clarity graded first. */
 export const STORY_FRAME = "aqara-s1-plus";
 
-type Measured = Page & { usable_ms?: number | null };
-
 export type EngineFacts = {
   grade: string;
   /** idle PSS, every process of the app, in MB */
@@ -36,7 +34,7 @@ export type StoryFacts = { frame: string; web: EngineFacts; vitro: EngineFacts }
 
 function facts(c: Clarity | null, where: string): EngineFacts {
   if (c?.state !== "graded" || !c.grade.grade) throw new Error(`/vitro: ${where} has no graded Clarity summary`);
-  const heavy = c.summary.pages?.heavy as Measured | undefined;
+  const heavy = c.summary.pages?.heavy;
   const ram = c.summary.ram?.idle_app_pss_kb;
   const restart = (c.summary as { restart_ms?: number | null }).restart_ms;
   const usable = heavy?.usable_ms;

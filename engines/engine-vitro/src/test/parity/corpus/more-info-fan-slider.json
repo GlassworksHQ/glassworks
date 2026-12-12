@@ -1,0 +1,46 @@
+{
+ "title": "HA 2026.12: More Info of a fan with a percentage slider at 40 % (#1908): ha-control-slider and the outlined power button under it",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "fan.bedroom"
+ },
+ "more_info": "fan.bedroom",
+ "expect": {
+  "fan.bedroom": "on"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "fan.bedroom": {
+    "state": "on",
+    "last_changed": -1500,
+    "attributes": {
+     "friendly_name": "Bedroom Fan",
+     "supported_features": 49,
+     "percentage_step": 1,
+     "percentage": 40
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "fan.bedroom",
+    "pl": "demo",
+    "di": "dev-bedroom-fan",
+    "en": "Fan",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-bedroom-fan",
+    "name": "Bedroom"
+   }
+  ]
+ }
+}

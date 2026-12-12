@@ -11,7 +11,7 @@ const read = (lang: string): Record<string, string> => JSON.parse(readFileSync(`
 const de = translator('de', read('de'), read('en')).t;
 
 describe('report problems', () => {
-  it('has a German text for every problem report.ts finds', () => {
+  it('localizes the known validation problems and falls back for new fields', () => {
     const cases: ReportFields[] = [
       { ...EMPTY },
       { ...EMPTY, osKind: 'x' as never, flow: 'x' as never, step: 'x' as never, clarity: 'Z', appVersion: 'v1', model: '<b>', abi: '!!' },
@@ -22,7 +22,9 @@ describe('report problems', () => {
       for (const [k, english] of Object.entries(problems(f)) as [keyof ReportFields, string][]) {
         seen++;
         const shown = problemText(de, k, english);
-        expect(shown, `${k}: ${english}`).not.toBe(english);
+        // The GitHub field is new. It falls back to English until its first translation.
+        if (k === 'github') expect(shown).toBe(read('de')['report.problem.github'] ?? read('en')['report.problem.github']);
+        else expect(shown, `${k}: ${english}`).not.toBe(english);
       }
     }
     expect(seen).toBeGreaterThan(20);

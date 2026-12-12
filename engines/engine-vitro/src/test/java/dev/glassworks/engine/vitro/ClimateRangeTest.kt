@@ -93,7 +93,8 @@ class ClimateRangeTest {
 
     private fun View.byDescription(d: String): View = all().single { it.contentDescription?.toString() == d }
 
-    private fun View.dial(): ThermostatDialView = all().filterIsInstance<ThermostatDialView>().single()
+    // More Info's climate keeps a humidity dial too, hidden until its toggle picks it (#1906): the one showing.
+    private fun View.dial(): ThermostatDialView = all().filterIsInstance<ThermostatDialView>().single { it.visibility == View.VISIBLE && (it.parent as View).visibility == View.VISIBLE }
 
     private fun assertRange(call: Call, low: Double, high: Double) {
         assertEquals("climate.set_temperature", "${call.domain}.${call.service}")

@@ -67,10 +67,34 @@ class ScreenPolicyTest {
         light: LightSource? = null,
         settings: Settings = Settings(),
         sleepMode: SleepMode = SleepMode.LOCK,
+        screenButton: ScreenButtonSource? = null,
     ) = ScreenPolicy(
         presence, light, admin = Application::class.java, settings = { settings },
-        logTag = "Test.Screen", wakeLockTag = "test:wake", sleepMode = sleepMode,
+        logTag = "Test.Screen", wakeLockTag = "test:wake", sleepMode = sleepMode, screenButton = screenButton,
     )
+
+    @Test fun screenButtonTogglesWhilePresenceStaysNearAndNewApproachesStillWake() {
+        val radar = FakeSource()
+        val button = object : ScreenButtonSource {
+            var press: (() -> Unit)? = null
+            override fun start(onPress: () -> Unit) { press = onPress }
+            override fun stop() { press = null }
+        }
+        val screen = policy(presence = radar, sleepMode = SleepMode.BACKLIGHT_OFF, screenButton = button)
+        screen.start(context)
+        radar.presence!!(true, 1f)
+        button.press!!()
+        radar.presence!!(true, 1f)
+        assertFalse(screen.screenOn)
+        button.press!!()
+        assertTrue(screen.screenOn)
+        button.press!!()
+        radar.presence!!(false, 0f)
+        radar.presence!!(true, 1f)
+        assertTrue(screen.screenOn)
+        screen.stop()
+        assertEquals(null, button.press)
+    }
 
     private fun advance(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
@@ -109,6 +133,39 @@ class ScreenPolicyTest {
         val woke = ShadowLog.getLogsForTag("Test.Screen").any { it.msg == "wake (approach)" }
         screen.stop()
         return woke
+    }
+
+    /** #1922: someone arrives at one presence source while another already reads near (a phone's stuck proximity sensor). */
+    private fun arrivalAtAScreenThatIsOff(settings: Settings): Boolean {
+        ShadowLog.clear()
+        val presence = FakeSource()
+        val screen = policy(presence = presence, settings = settings)
+        screen.start(context)
+        presence.presence!!(true, 0f) // the proximity sensor reads near
+        screen.sleep("home assistant")
+        shadowOf(context.getSystemService(PowerManager::class.java)).setIsInteractive(false)
+        context.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+        advance(10)
+        assertFalse(screen.screenOn)
+        ShadowLog.clear()
+
+        screen.arrived()
+
+        val woke = ShadowLog.getLogsForTag("Test.Screen").any { it.msg == "wake (approach)" }
+        screen.stop()
+        return woke
+    }
+
+    @Test fun anArrivalWhilePresenceIsAlreadyNearWakesLikeAnApproach() {
+        assertTrue(arrivalAtAScreenThatIsOff(Settings(screenMode = "presence")))
+        assertFalse("not in always (#601)", arrivalAtAScreenThatIsOff(Settings(screenMode = "always")))
+        assertFalse(arrivalAtAScreenThatIsOff(Settings(screenMode = "presence", wakeOnApproach = false)))
+    }
+
+    @Test fun anArrivalBeforeStartDoesNothing() {
+        ShadowLog.clear()
+        policy(presence = FakeSource(), settings = Settings(screenMode = "presence")).arrived()
+        assertTrue(ShadowLog.getLogsForTag("Test.Screen").none { it.msg == "wake (approach)" })
     }
 
     /** #601: the Mirror's camera turned on a screen Home Assistant had turned off, in "always". */
@@ -1032,6 +1089,48 @@ class ScreenPolicyTest {
         AndroidSettings.System.putInt(context.contentResolver, AndroidSettings.System.SCREEN_BRIGHTNESS, v)
         context.contentResolver.notifyChange(systemBrightnessUri, null)
         advance(10)
+    }
+
+    /** Android's adaptive brightness on or off (`Settings.System.SCREEN_BRIGHTNESS_MODE`). */
+    private fun systemAdaptiveBrightness(on: Boolean) = AndroidSettings.System.putInt(
+        context.contentResolver, AndroidSettings.System.SCREEN_BRIGHTNESS_MODE,
+        if (on) AndroidSettings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC else AndroidSettings.System.SCREEN_BRIGHTNESS_MODE_MANUAL,
+    )
+
+    /** The S1's shade: with Android's adaptive brightness off, a change is the slider, and the screen follows it. */
+    @Test fun theSystemSliderTurnsAutoBrightnessOffAndIsFollowed() {
+        systemAdaptiveBrightness(false)
+        val settings = Settings(autoBrightness = true)
+        val screen = policy(light = FakeSource(), settings = settings)
+        screen.start(context)
+        advance(31_000)
+
+        systemBrightness(90)
+
+        assertFalse("auto brightness off", settings.autoBrightness)
+        assertEquals("no override: the system value", 0f, settings.manualBrightness, 0f)
+        assertEquals(-1f, screen.brightness, 0f)
+        screen.stop()
+    }
+
+    /** #1962: on a phone, Android's adaptive brightness writes the setting itself as the light changes. */
+    @Test fun androidsAdaptiveBrightnessWritesLeaveAutoBrightnessOn() {
+        systemAdaptiveBrightness(true)
+        val light = FakeSource()
+        val settings = Settings(autoBrightness = true)
+        val screen = policy(light = light, settings = settings)
+        screen.start(context)
+        light.lux!!(300f)
+        advance(31_000)
+        val before = screen.brightness
+
+        systemBrightness(90)
+        systemBrightness(140)
+
+        assertTrue("auto brightness stays on", settings.autoBrightness)
+        assertEquals("nothing saved", emptyList<String>(), settings.writes)
+        assertEquals("still following the room", before, screen.brightness, 0f)
+        screen.stop()
     }
 
     @Test fun awakeBrightnessKeepsABacklightOffFrameVisible() {

@@ -388,6 +388,45 @@ class ParityHarnessSelfTest {
     }
 
     @Test
+    fun savedRecorderTargetsDecideTheInitialPanelRoute() {
+        val root = ParityFiles.committed
+        val mirror = ParityFrame.load().first { it.id == "mirror" }
+        fun route(path: String, key: String, picked: JSONObject) = ParityRoute.of(ParityCase.parse("p",
+            JSONObject().put("panel", path).put("route", "native").put("recorder", JSONObject().put(key, picked))), root, mirror)?.first
+        val week = "/logbook?start_date=2026-12-01&end_date=2026-12-08"
+        assertEquals(ParityRoute.NATIVE, route(week, "logbookPickedValue", JSONObject().put("entity_id", "light.desk")))
+        assertEquals(ParityRoute.FRONTEND, route("/history", "historyPickedValue", JSONObject().put("area_id", "kitchen")))
+        assertEquals(ParityRoute.NATIVE, route("/history?entity_id=light.desk", "historyPickedValue", JSONObject().put("area_id", "kitchen")))
+    }
+
+    /** A `panel` case (#1736): a page of HA's frontend by its URL, which Vitro hands to HA's frontend for now. */
+    @Test
+    fun aPanelCaseIsRoutedWhereVitroDrawsIt() {
+        val root = ParityFiles.committed
+        val ok = ParityCase.parse("p", JSONObject().put("panel", "/history?entity_id=sensor.a").put("route", "frontend"))
+        assertEquals("/history?entity_id=sensor.a", ok.panel)
+        // Native where Vitro draws it, entity targets: HA's narrow layout (the Mirror, 720 px) and its wide one beside
+        // the sources pane (the S1, 960 px; no frame: the widest).
+        val mirror = ParityFrame.load().first { it.id == "mirror" }
+        val s1 = ParityFrame.load().first { it.id == "s1" }
+        assertEquals(ParityRoute.NATIVE, ParityRoute.of(ok, root, mirror)?.first)
+        assertEquals(ParityRoute.NATIVE, ParityRoute.of(ok, root, s1)?.first)
+        assertEquals(ParityRoute.NATIVE, ParityRoute.of(ok, root)?.first)
+        // HA's frontend for what it doesn't draw: a device target, with why.
+        val device = ParityCase.parse("d", JSONObject().put("panel", "/history?device_id=d1").put("route", "frontend"))
+        assertEquals(ParityRoute.FRONTEND, ParityRoute.of(device, root, s1)?.first)
+        assertTrue(ParityRoute.of(device, root, s1)?.second.orEmpty().contains("history panel"))
+        val narrowOnly = ParityCase.parse("n", JSONObject().put("panel", "/history?entity_id=sensor.a").put("route", "native").put("frames", org.json.JSONArray().put("mirror")))
+        assertEquals("by its narrowest frame", ParityRoute.NATIVE, ParityRoute.of(narrowOnly, root)?.first)
+        fun refused(o: JSONObject) = runCatching { ParityCase.parse("p", o) }.isFailure
+        assertTrue("a path on HA", refused(JSONObject().put("panel", "history").put("route", "frontend")))
+        assertTrue("native or HA's frontend, never an island", refused(JSONObject().put("panel", "/history").put("route", "island")))
+        assertTrue("a page of its own", refused(JSONObject().put("panel", "/history").put("route", "frontend").put("card", JSONObject().put("type", "tile"))))
+        assertTrue("compared as HA draws it", refused(JSONObject().put("panel", "/history").put("route", "frontend").put("compare", "route")))
+        assertTrue("no dashboard to build", runCatching { ok.dashboardJson(root) }.isFailure)
+    }
+
+    @Test
     fun aCaseWithAMistypedFrameIsCaught() {
         val ids = setOf("s1", "tablet", "mirror")
         assertEquals(listOf("sl"), ParityCase.parse("x", JSONObject().put("frames", org.json.JSONArray().put("sl").put("tablet"))).unknownFrames(ids))
@@ -753,6 +792,24 @@ class ParityHarnessSelfTest {
         }
     }
 
+    @Test
+    fun onlyTheDemoPlayersExactChoicesBelongInFixturesAndFakeReferences() {
+        fun fixture(attrs: String) =
+            """{"fixture":{"states":{"media_player.lounge":{"attributes":{$attrs}}}}}"""
+        fun reference(source: String, attrs: String) =
+            """{"source":"$source","states":{"media_player.lounge":{"a":{$attrs}}}}"""
+        val sources = """"source_list":["Demo Radio","Demo Line in"]"""
+        val modes = """"sound_mode_list":["Demo Live","Demo Stereo"]"""
+        assertEquals(null, FixtureScan.privateAttribute(fixture("$sources,$modes")))
+        assertEquals(null, FixtureScan.privateAttribute(reference("fakeha", "$sources,$modes")))
+        assertEquals("source_list", FixtureScan.privateAttribute(reference("ha", sources)))
+        assertEquals("source_list", FixtureScan.privateAttribute(fixture(sources.replace("Demo Radio", "Office speaker"))))
+        assertEquals("sound_mode_list", FixtureScan.privateAttribute(fixture("$sources," + modes.replace("Demo Live", "Living room"))))
+        assertEquals("source_list", FixtureScan.privateAttribute(fixture(""""source_list":"Demo Radio"""")))
+        assertEquals("media_playlist", FixtureScan.privateAttribute(fixture("""$sources,"media_playlist":"Morning mix"""")))
+        assertEquals("source_list", FixtureScan.privateAttribute(fixture("""$sources,"other":{$sources}""")))
+    }
+
     /** CLAUDE.md hard rule 2: no tokens, addresses, MACs or serials in fixtures, references or reports. */
     @Test
     fun committedFixturesHoldNothingPrivate() {
@@ -762,9 +819,6 @@ class ParityHarnessSelfTest {
         val ipv4 = Regex("""\b(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\b""")
         val mac = Regex("""\b[0-9a-fA-F]{2}([:-])[0-9a-fA-F]{2}(\1[0-9a-fA-F]{2}){4}\b""")
         val jwt = Regex("""eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}""")
-        // The fixtures are made up (the fake HA serves them), so a playing speaker's title and artist are fine; a media
-        // list (sources, playlists) still isn't: those came from real homes.
-        val privateKeys = Regex("""\"(ip_address|mac_address|serial_number|latitude|longitude|access_token|ssid|bssid|source_list|sound_mode_list|media_playlist)\"\s*:""")
         val problems = ArrayList<String>()
         for (f in files) {
             val text = f.readText()
@@ -779,7 +833,7 @@ class ParityHarnessSelfTest {
             // The end of a MAC in a device name or hostname; a CSS colour (#34d399) is fine.
             if (MAC_FRAGMENT.containsMatchIn(text)) problems += "$rel: a MAC fragment"
             if (FixtureScan.tokenParameter(text)) problems += "$rel: a token parameter"
-            privateKeys.find(text)?.let { problems += "$rel: a private attribute (${it.groupValues[1]})" }
+            FixtureScan.privateAttribute(text)?.let { problems += "$rel: a private attribute ($it)" }
             if (FixtureScan.externalHost(text)) problems += "$rel: an absolute URL to a host"
         }
         assertTrue(problems.joinToString("\n"), problems.isEmpty())
@@ -833,8 +887,35 @@ class ParityHarnessSelfTest {
     }
 }
 
-/** The committed-fixture checks for a token parameter and an absolute URL to another host. */
+/** The committed-fixture checks for private attributes, token parameters and external URLs. */
 internal object FixtureScan {
+    private val privateKeys = Regex("""\"(ip_address|mac_address|serial_number|latitude|longitude|access_token|ssid|bssid|source_list|sound_mode_list|media_playlist)\"\s*:""")
+
+    // Complete arrays, not a prefix or a list of words that could be mixed with someone's own choices.
+    private val demoChoices = mapOf(
+        "source_list" to setOf("""["Demo Radio","Demo Line in"]""", """["Demo TV","Demo Radio","Demo HDMI","Demo USB","Demo Line in"]"""),
+        "sound_mode_list" to setOf("""["Demo Live","Demo Stereo"]""", """["Demo Stereo","Demo Sports","Demo Game","Demo Cinema","Demo Music"]"""),
+    )
+
+    /** Check every occurrence. One allowed array must never hide a second list elsewhere in the document. */
+    fun privateAttribute(text: String): String? {
+        val keys = privateKeys.findAll(text).map { it.groupValues[1] }.toList()
+        if (keys.isEmpty()) return null
+        keys.firstOrNull { it !in demoChoices }?.let { return it }
+        val doc = JSONObject(text)
+        val attrs = when {
+            !doc.has("source") -> doc.optJSONObject("fixture")?.optJSONObject("states")
+                ?.optJSONObject("media_player.lounge")?.optJSONObject("attributes")
+            doc.optString("source") == "fakeha" -> doc.optJSONObject("states")
+                ?.optJSONObject("media_player.lounge")?.optJSONObject("a")
+            else -> null
+        }
+        val seen = mutableSetOf<String>()
+        return keys.firstOrNull { key ->
+            !seen.add(key) || attrs?.optJSONArray(key)?.toString() !in demoChoices.getValue(key)
+        }
+    }
+
     private val TOKEN_PARAM = Regex("""[?&](token|access_token|authSig)=([^&"'\s#]*)""")
     // The whole authority, up to the path, query, fragment or the end of the string (schemes in any case).
     private val URL_AUTHORITY = Regex("""(?i)https?://([^/\s"'?#\\]*)""")

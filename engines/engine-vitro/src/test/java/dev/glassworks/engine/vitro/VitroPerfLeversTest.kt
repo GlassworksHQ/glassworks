@@ -640,6 +640,28 @@ class VitroPerfLeversTest {
         assertEquals("nor the tile's own, from its setup", 0, store.listenerCount("light.desk"))
     }
 
+    @Test
+    fun homeAreaSensorBadgesFollowTheReadingAndItsAvailability() {
+        val store = EntityStore()
+        val view = vitroView(store, """{"views":[{"cards":[]}]}""")
+        val context = ctx(store)
+        for (color in listOf("red", "indigo")) {
+            put(store, "sensor.room", "0")
+            val raw = JSONObject("""{"type":"entity","entity":"sensor.room","color":"$color"}""")
+            val badge = view.buildBadge(LovelaceParser.parseCard(raw, strip = false), context)!!
+            activity.setContentView(badge)
+            idle()
+            val icon = all(badge).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>().single()
+            val active = dev.glassworks.engine.vitro.cards.HaStateColor.cssColor(context, color)!!
+            assertEquals("zero is a reading", active, icon.tintColor)
+            for (state in listOf("unknown", "off", "unavailable", "21")) {
+                put(store, "sensor.room", state)
+                idle()
+                assertEquals(state, if (state == "21") active else context.theme.stateInactiveColor, icon.tintColor)
+            }
+        }
+    }
+
     /**
      * HA's names and icons landing ([EntityStore.renotifyAll]) re-send the same state objects: a badge detached then
      * heard nothing, and draws them once it's attached again.

@@ -1,0 +1,55 @@
+{
+ "title": "HA 2026.12: More Info of a fan with five numbered speeds, presets, direction and oscillation (#1908): the numbered buttons, and the three menus in the select container",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "fan.bedroom"
+ },
+ "more_info": "fan.bedroom",
+ "expect": {
+  "fan.bedroom": "on"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "fan.bedroom": {
+    "state": "on",
+    "last_changed": -1500,
+    "attributes": {
+     "friendly_name": "Bedroom Fan",
+     "supported_features": 63,
+     "percentage_step": 20,
+     "percentage": 60,
+     "preset_modes": [
+      "auto",
+      "smart",
+      "sleep",
+      "nature"
+     ],
+     "preset_mode": "auto",
+     "direction": "forward",
+     "oscillating": true
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "fan.bedroom",
+    "pl": "demo",
+    "di": "dev-bedroom-fan",
+    "en": "Fan",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-bedroom-fan",
+    "name": "Bedroom"
+   }
+  ]
+ }
+}

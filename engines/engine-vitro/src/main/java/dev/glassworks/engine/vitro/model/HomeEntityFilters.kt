@@ -34,10 +34,20 @@ object HomeEntityFilters {
     )
 
     /** One `hass.devices` entry. */
-    class Device(val id: String, val areaId: String? = null, val parentDeviceId: String? = null)
+    class Device(val id: String, val areaId: String? = null, val parentDeviceId: String? = null, val name: String = "")
 
-    /** One `hass.areas` entry: its floor, and the sensor it shows its temperature from (the overview's area card reads it). */
-    class Area(val id: String, val floorId: String? = null, val temperatureEntityId: String? = null, val humidityEntityId: String? = null)
+    /**
+     * One `hass.areas` entry: its floor, the sensors it shows its temperature and humidity from (the overview's area card
+     * reads them), and its name (the Lights panel's headings read it).
+     */
+    class Area(
+        val id: String,
+        val floorId: String? = null,
+        val temperatureEntityId: String? = null,
+        val humidityEntityId: String? = null,
+        val name: String = "",
+        val icon: String? = null,
+    )
 
     /** One `hass.floors` entry: its name, icon and level (the overview's floor heading reads them). */
     class Floor(val id: String, val name: String = "", val icon: String? = null, val level: Int? = null)
@@ -94,8 +104,16 @@ object HomeEntityFilters {
                             labels = e.optJSONArray("labels")?.let { a -> (0 until a.length()).mapNotNull { a.optString(it, "").ifEmpty { null } } }.orEmpty(),
                         )
                     },
-                    devices = devices?.each().orEmpty().associate { (id, d) -> id to Device(id, d.text("area_id"), d.text("parent_device_id")) },
-                    areas = areas.mapNotNull { a -> a.text("area_id")?.let { Area(it, a.text("floor_id"), a.text("temperature_entity_id"), a.text("humidity_entity_id")) } },
+                    devices = devices?.each().orEmpty().associate { (id, d) ->
+                        // computeDeviceName picks the user name before trimming it.
+                        val name = (d.text("name_by_user") ?: d.text("name")).orEmpty().trim()
+                        id to Device(id, d.text("area_id"), d.text("parent_device_id"), name)
+                    },
+                    areas = areas.mapNotNull { a ->
+                        a.text("area_id")?.let {
+                            Area(it, a.text("floor_id"), a.text("temperature_entity_id"), a.text("humidity_entity_id"), a.text("name").orEmpty(), a.text("icon"))
+                        }
+                    },
                     floors = floors.mapNotNull { f ->
                         f.text("floor_id")?.let {
                             // A level is a whole number HA's `switch` can match; any other (none, a fraction, one past

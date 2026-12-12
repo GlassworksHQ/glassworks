@@ -1,6 +1,6 @@
 // The capture environment's revision (#1869, #1870's review): every reference records the revision of the capture
-// environment it was taken in (`captureEnv`; none is revision 1, before the check), and refs/shared.json the revision
-// of the full refresh that wrote it. Each case's reference stands alone (its own PNG and JSON, compared on its own),
+// environment it was taken in (`captureEnv`; none is revision 1, before the check), and refs/shared.json carries only HA inputs.
+// Each case's reference stands alone (its own PNG and JSON, compared on its own),
 // so a partial refresh goes ahead and says how many references are still older; it refuses only to leave one case
 // with different revisions on different frames (--frames). Pure, apart from reading the committed corpus and
 // capture.mjs.
@@ -10,8 +10,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  CAPTURE_ENV, buildCaseRef, buildSharedRef, captureEnvNote, frameMixRefusal, refCaptureEnv, sharedInputsDiffer,
-  writesShared,
+  CAPTURE_ENV, DEFAULT_CAPTURE_ENV, buildCaseRef, buildSharedRef, captureEnvNote, captureGroups, frameMixRefusal, refCaptureEnv, sharedInputsDiffer,
+  parseArgs, writesShared,
 } from '../lib/args.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -19,14 +19,15 @@ const REFS = join(HERE, '..', '..', '..', 'engines', 'engine-vitro', 'src', 'tes
 const PNG = Buffer.from('89504e470d0a1a0a', 'hex');
 
 test('revision 2 is the environment #1869 made: overlay scrollbars and a CJK font, checked', () => {
-  assert.equal(CAPTURE_ENV, 2);
+  assert.equal(DEFAULT_CAPTURE_ENV, 2);
+  assert.equal(CAPTURE_ENV, 3);
 });
 
-test('the capture stamps its environment\'s revision on every reference and on the shared inputs', () => {
+test('the capture stamps its environment\'s revision only on case references', () => {
   const ref = buildCaseRef({ fake: true, png: PNG, fields: { case: 'c', frame: 's1', now: 1 } });
-  assert.equal(ref.captureEnv, CAPTURE_ENV);
+  assert.equal(ref.captureEnv, DEFAULT_CAPTURE_ENV);
   const shared = buildSharedRef({ fake: true, haVersion: 'x', haConfig: {}, themes: {} });
-  assert.equal(shared.captureEnv, CAPTURE_ENV);
+  assert.ok(!Object.hasOwn(shared, 'captureEnv'));
 });
 
 test('a reference or shared file without a revision is revision 1: taken before the check', () => {
@@ -38,7 +39,7 @@ test('a reference or shared file without a revision is revision 1: taken before 
 test('a partial refresh says how many committed references are still an older revision, and goes ahead', () => {
   const note = captureEnvNote([1, 1, 2, 1, 2]);
   assert.match(note, /3 committed references are still capture environment revision 1/);
-  assert.match(note, /a full --refresh re-captures them/);
+  assert.match(note, /A full --refresh re-captures them/);
   assert.match(captureEnvNote([1, 2]), /1 committed reference is still/);
   assert.equal(captureEnvNote([2, 2]), null);
   assert.equal(captureEnvNote([]), null);
@@ -72,8 +73,7 @@ test('--frames goes ahead when the frames it leaves are current, have no referen
 
 test('a revision stamp alone is not a change to HA\'s shared inputs', () => {
   const shared = buildSharedRef({ fake: true, haVersion: 'x', haConfig: { a: 1 }, themes: {} });
-  const { captureEnv, ...old } = shared;
-  assert.equal(captureEnv, CAPTURE_ENV);
+  const old = { ...shared, captureEnv: 2 };
   assert.equal(sharedInputsDiffer(JSON.stringify(old, null, 1) + '\n', shared), false);
   assert.equal(sharedInputsDiffer(JSON.stringify(shared, null, 1) + '\n', shared), false);
   assert.equal(sharedInputsDiffer(JSON.stringify({ ...old, haVersion: 'y' }, null, 1) + '\n', shared), true);
@@ -95,7 +95,7 @@ test('capture.mjs notes older references, refuses mixed frames, and compares sha
   assert.match(src, /sharedInputsDiffer\(readFileSync\(sharedFile, 'utf8'\), JSON\.parse\(sharedText\)\)/);
 });
 
-test('a partial refresh leaves refs/shared.json, and the revision it claims, as it was', () => {
+test('a partial refresh leaves an existing refs/shared.json alone', () => {
   assert.equal(writesShared({ ownShared: true, partial: true, committedExists: true }), false);
   assert.equal(writesShared({ ownShared: true, partial: false, committedExists: true }), true);
   assert.equal(writesShared({ ownShared: true, partial: true, committedExists: false }), true);
@@ -123,6 +123,81 @@ test('the committed corpus is honest about its revisions: shared.json claims non
 });
 
 test('more-info-input-number-box\'s references are re-captured with the check (#1869)', () => {
-  const current = new Set(committedRefs().filter(([, rev]) => rev === CAPTURE_ENV).map(([name]) => name));
+  const current = new Set(committedRefs().filter(([, rev]) => rev === 2).map(([name]) => name));
   for (const f of ['tablet', 's1', 'mirror']) assert.ok(current.has(`${f}/more-info-input-number-box.json`), f);
+});
+
+test('revision 3 is opt-in for named cases and stamps the selected environment', () => {
+  const args = parseArgs(['capture', '--cases', 'new-case', '--capture-env', '3']);
+  const captureEnv = Number(args['capture-env']);
+  assert.equal(buildCaseRef({ fake: true, png: PNG, fields: {}, captureEnv }).captureEnv, 3);
+  assert.ok(!Object.hasOwn(buildSharedRef({ fake: true, captureEnv }), 'captureEnv'));
+  assert.throws(() => parseArgs(['capture', '--capture-env', '3']), /--cases/);
+  for (const revision of ['1', '4', '3.0']) {
+    assert.throws(() => parseArgs(['capture', '--cases', 'c', '--capture-env', revision]), /--capture-env/);
+  }
+  assert.match(captureEnvNote([1, 2, 3], captureEnv), /2 committed references.*only to the selected cases/);
+  const cases = [{ id: 'c' }];
+  const selected = new Set(['s1']);
+  const allFrames = ['s1', 'tablet'];
+  assert.match(frameMixRefusal({ cases, selected, allFrames, current: captureEnv, revisionOf: () => 2 }), /c on tablet/);
+  assert.equal(frameMixRefusal({ cases, selected, allFrames, current: captureEnv, revisionOf: () => 3 }), null);
+});
+
+test('a full refresh keeps each case in its own browser environment, even when shared inputs change', () => {
+  const cases = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }, { id: 'legacy' }];
+  const allFrames = ['s1', 'tablet'];
+  const revisionOf = (id, frame) => ({ a: 2, b: 3, c: frame === 's1' ? 3 : null, legacy: 1 })[id] ?? null;
+  const shared = buildSharedRef({ fake: true, haVersion: 'new' });
+  assert.ok(sharedInputsDiffer(JSON.stringify({ ...shared, haVersion: 'old' }), shared));
+  const refresh = (argv) => {
+    const args = parseArgs(['capture', ...argv]);
+    const result = {};
+    for (const [captureEnv, group] of captureGroups({ cases, allFrames, revisionOf, args })) {
+      for (const { id } of group) {
+        const ref = buildCaseRef({ fake: true, png: PNG, fields: { case: id }, captureEnv });
+        result[id] = ref.captureEnv;
+      }
+    }
+    return result;
+  };
+  const expected = { a: 2, b: 3, c: 3, d: 2, legacy: 2 };
+  assert.deepEqual(refresh([]), expected);
+  assert.deepEqual(refresh(['--cases', '*']), expected);
+  assert.deepEqual(refresh(['--capture-env', '2']), expected);
+  assert.deepEqual(refresh(['--cases', '*', '--capture-env', '3']), { a: 3, b: 3, c: 3, d: 3, legacy: 3 });
+  assert.deepEqual(refresh(['--cases', '*', '--capture-env', '2']), { a: 2, b: 2, c: 2, d: 2, legacy: 2 });
+});
+
+test('a new corpus can add default cases after an initial partial revision 3 capture', () => {
+  let shared;
+  const refs = [];
+  for (const captureEnv of [3, 2]) {
+    if (writesShared({ ownShared: true, partial: true, committedExists: Boolean(shared) })) {
+      shared = buildSharedRef({ fake: true, haVersion: 'x', captureEnv });
+    }
+    refs.push(buildCaseRef({ fake: true, png: PNG, fields: {}, captureEnv }));
+  }
+  assert.deepEqual(refs.map(refCaptureEnv), [3, 2]);
+  assert.ok(!Object.hasOwn(shared, 'captureEnv'));
+  assert.equal(sharedInputsDiffer(JSON.stringify({ ...shared, captureEnv: 3 }), shared), false);
+});
+
+test('the environment flag only applies to a capture, never prepare or comparison', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const { mkdtempSync, mkdirSync, copyFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  // Isolate the script from Gradle even if it mistakenly continues to the comparison.
+  const root = mkdtempSync(join(tmpdir(), 'capture-env-'));
+  try {
+    const script = join(root, 'tools', 'vitro-parity', 'run.sh');
+    mkdirSync(dirname(script), { recursive: true });
+    copyFileSync(join(HERE, '..', 'run.sh'), script);
+    const result = spawnSync('bash', [script, '--cases', 'c', '--capture-env', '3'], { encoding: 'utf8' });
+    assert.equal(result.status, 2, result.stderr);
+    assert.match(result.stderr, /--capture-env needs --refresh/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+  assert.throws(() => parseArgs(['prepare', '--cases', 'c', '--capture-env', '3']), /--capture-env/);
 });

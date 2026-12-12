@@ -7,7 +7,14 @@ import { VitroChip } from "./clarity/Clarity";
 import s from "./FrameGrid.module.css";
 
 /** The frames as 3D cards under a section head. `children` are more grid items, such as "Your panel". */
-export function FrameGrid({ id, title, aside, frames, children }: { id: string; title: ReactNode; aside?: ReactNode; frames: FrameDesign[]; children?: ReactNode }) {
+export function FrameGrid({ id, title, aside, frames, installNotes, children }: {
+  id: string;
+  title: ReactNode;
+  aside?: ReactNode;
+  frames: FrameDesign[];
+  installNotes?: Record<string, string>;
+  children?: ReactNode;
+}) {
   return (
     <section className={s.section} aria-labelledby={id}>
       <div className={s.head}>
@@ -15,28 +22,7 @@ export function FrameGrid({ id, title, aside, frames, children }: { id: string; 
         {aside}
       </div>
       <ul className={s.grid}>
-        {frames.map((f) => {
-          const c = clarityFor(f.id);
-          const v = vitroFor(f);
-          return (
-            <li key={f.id}>
-              <FrameCard f={f}>
-                {(c.state === "graded" || v) && (
-                  <span className={s.line}>
-                    {c.state === "graded" && (
-                      <Chip>
-                        <b>
-                          {CLARITY} {c.grade.grade}
-                        </b>
-                      </Chip>
-                    )}
-                    <VitroChip c={v} />
-                  </span>
-                )}
-              </FrameCard>
-            </li>
-          );
-        })}
+        {frames.map((f) => <FrameItem key={f.id} f={f} note={installNotes?.[f.id]} />)}
         {children}
       </ul>
     </section>
@@ -56,6 +42,30 @@ export function AddCard({ href, title, children }: { href: string; title: string
           <span>{children}</span>
         </span>
       </a>
+    </li>
+  );
+}
+
+export function FrameItem({ f, note }: { f: FrameDesign; note?: string }) {
+  const c = clarityFor(f.id);
+  const v = vitroFor(f);
+  return (
+    <li>
+      <FrameCard f={f}>
+        {(c.state === "graded" || v) && (
+          <span className={s.line}>
+            {c.state === "graded" && (
+              <Chip>
+                <b>
+                  {CLARITY} {c.grade.grade}
+                </b>
+              </Chip>
+            )}
+            <VitroChip c={v} />
+          </span>
+        )}
+        {note && <p className={s.installNote}>{note}</p>}
+      </FrameCard>
     </li>
   );
 }

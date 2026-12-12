@@ -14,6 +14,7 @@ import dev.glassworks.pane.SettingsSection
 import dev.glassworks.platform.Platform
 import dev.glassworks.screen.LightSource
 import dev.glassworks.screen.PresenceSource
+import dev.glassworks.screen.ScreenButtonSource
 import java.util.concurrent.ScheduledExecutorService
 
 /**
@@ -43,6 +44,9 @@ interface Frame {
     /** Whether someone is near, for the screen policy. Null when the device has no sensor for it. */
     val presence: PresenceSource?
 
+    /** A dedicated screen key that Android does not already handle. */
+    val screenButton: ScreenButtonSource? get() = null
+
     /** Ambient light, for the screen policy's brightness curve. Null when the device has no light sensor. */
     val light: LightSource?
 
@@ -66,6 +70,14 @@ interface Frame {
      * accelerometer or exposes a disabled/stub AOSP sensor (Aqara S1 Plus, Shelly Wall Display XL, lululemon Mirror).
      */
     val mayAutoRotate: Boolean get() = true
+
+    /**
+     * Whether the device refuses to turn the screen on for an app whose notifications are off (#1930). False (the
+     * default). True on Samsung's One UI, which cancels an `ACQUIRE_CAUSES_WAKEUP` wake lock then ("Screen__On : Cancel
+     * (notifications are disabled …)"), so nothing wakes the screen: not someone near, Home Assistant, voice or a
+     * notification. The Screen page says so while they're off.
+     */
+    val wakeNeedsNotifications: Boolean get() = false
 
     /**
      * The most pixels the camera and its stream may run at (frame.json's `camera.maxPixels`), for a device whose memory

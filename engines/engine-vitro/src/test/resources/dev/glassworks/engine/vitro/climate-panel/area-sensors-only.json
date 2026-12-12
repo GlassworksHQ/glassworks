@@ -1,0 +1,86 @@
+{
+ "_comment": "Only an area's temperature sensor: its area still shows, with its trend graph (made up)",
+ "ui": {
+  "ui.panel.lovelace.strategy.home.areas": "Areas",
+  "ui.panel.lovelace.strategy.home.other_areas": "Other areas",
+  "ui.panel.lovelace.strategy.climate.devices": "Devices",
+  "ui.panel.lovelace.strategy.climate.other_devices": "Other devices",
+  "component.sensor.entity_component.temperature.name": "Temperature",
+  "component.sensor.entity_component.humidity.name": "Humidity"
+ },
+ "panels": [
+  "home",
+  "light",
+  "climate",
+  "security"
+ ],
+ "states": [
+  {
+   "entity_id": "sensor.t",
+   "state": "20",
+   "attributes": {
+    "device_class": "temperature",
+    "unit_of_measurement": "°C"
+   }
+  }
+ ],
+ "entities": {
+  "entities": [
+   {
+    "ei": "sensor.t",
+    "ai": "kitchen"
+   }
+  ],
+  "entity_categories": {
+   "0": "config",
+   "1": "diagnostic"
+  }
+ },
+ "devices": [],
+ "areas": [
+  {
+   "area_id": "kitchen",
+   "name": "Kitchen",
+   "floor_id": null,
+   "temperature_entity_id": "sensor.t",
+   "humidity_entity_id": null
+  }
+ ],
+ "floors": [],
+ "expected": {
+  "type": "sections",
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Areas"
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Kitchen",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-kitchen"
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "sensor.t",
+      "name": "Temperature",
+      "features": [
+       {
+        "type": "trend-graph"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "frontend": "20261125.1"
+}

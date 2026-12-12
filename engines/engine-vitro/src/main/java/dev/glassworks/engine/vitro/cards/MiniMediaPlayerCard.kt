@@ -46,7 +46,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
     private val art = MmpArtView(ctx).apply { mode = c.artwork; visibility = GONE }
     private val iconView = MdiIconView(ctx.context)
     private val thumb = MmpThumbView(ctx).apply { visibility = GONE }
-    private val nameView = text(fontCss, cut = true, view = MmpNameText(ctx.context, ctx.dp)) as MmpNameText
+    private val nameView = text(fontCss, cut = true, view = ClippedNameText(ctx.context, ctx.dp)) as ClippedNameText
     private val mediaView = text(fontCss, cut = false)
     private val labelView = text(fontCss, cut = true)
     private val levelView = text(fontCss, cut = false)
@@ -564,11 +564,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             val b = boxOf(v, r, widthCss) ?: MmpBox(0f, 0f, 0f, 0f)
             // `.entity__info__name` is cut with an ellipsis, but where not one letter fits before the "…" GeckoView
             // draws the name itself, clipped at its box ("Re" in the 12 px info of a 150 px card).
-            if (v === nameView) (v as GeckoCutText).let { tv ->
-                val clip = noLetterFits(tv, b.w, ctx.dp)
-                if (tv.clip != clip) { tv.clip = clip; if (!clip) tv.ellipsize = TextUtils.TruncateAt.END }
-                nameView.clipCss = if (clip) b.w else null
-            }
+            if (v === nameView) nameView.fitName(b.w)
             // The media line's box is its text's width when it fits: rounded down, its last glyph would go to an ellipsis.
             // The media line's box is its text's width when it fits, and so are the times': rounded down, a last glyph
             // would go to an ellipsis or the next line.
@@ -604,7 +600,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             // glyph is `--mdc-icon-size: calc(var(--mmp-unit) * 0.6)`: 24 px at scale 1, 30 at 1.25 (HA's page, #1666).
             v === iconView -> r.icon?.let { val g = unit * 0.6f; MmpBox(it.x + (it.w - g) / 2f, it.y + (it.h - g) / 2f + 1.3f * unit / 40f, g, g) }
             v === thumb -> r.icon
-            v === nameView -> r.name?.also { nameView.let { tv -> (tv as? GeckoCutText)?.exactBox = it.w * ctx.dp } }
+            v === nameView -> r.name
             v === mediaView -> r.media
             v === labelView -> r.strip.firstOrNull { it.first == MmpStrip.LABEL }?.second
             v === sourceButton -> r.strip.firstOrNull { it.first == MmpStrip.SOURCE }?.second

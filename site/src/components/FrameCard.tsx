@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRef } from "react";
 import { preload } from "react-dom";
 import { DeviceModel, FrameCardBody, frameCardClass, useTilt, type FrameDesign } from "@glassworks/frame-card";
+import { tierLabel } from "../lib/frameText";
 import s from "./FrameCard.module.css";
 
 /** The frame's render on the model's screen, served from frames/ by src/app/(site)/frames/[slug]/render.webp
@@ -18,7 +19,7 @@ export function FrameCard({ f, children }: { f: FrameDesign; children?: React.Re
   const tilt = useTilt<HTMLAnchorElement>();
   return (
     <Link {...tilt} href={`/frames/${f.id}`} className={`glass ${frameCardClass} ${s.link}`}>
-      <FrameCardBody f={f} as="h3" screen={renderUrl(f)} />
+      <FrameCardBody f={f} kindLabel={tierLabel(f)} as="h3" screen={renderUrl(f)} />
       {children}
     </Link>
   );

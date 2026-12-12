@@ -6,8 +6,10 @@
 // Nothing is sent or kept unless the person presses Send.
 import * as Dialog from '@radix-ui/react-dialog';
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { clean, FLOWS, githubForm, GRADES, issueOf, LIMITS, OS_KINDS, prefilled, problems, STEPS, type Problems, type ReportFields, type ReportPrefill } from './report';
+import { clean, FLOWS, GITHUB_MAX, githubForm, GRADES, issueOf, LIMITS, OS_KINDS, prefilled, problems, STEPS, type Problems, type ReportFields, type ReportPrefill } from './report';
+import type { ProblemFields, ReportKind } from './problem';
 import { reportDemo } from './demo';
+import { CopyReport, ReportPreview } from './CopyReport';
 import { useText } from '../i18n/I18n';
 import { kilnText as t, useKilnT } from '../i18n/kiln';
 import { ENGLISH } from '../i18n/made';
@@ -24,8 +26,12 @@ export class SendError extends Error {
 export interface ReportTransport {
   /** Whether Kiln can send from here, and the time token for this form. */
   open(): Promise<{ token: string } | 'off'>;
-  send(fields: ReportFields, token: string, honeypot: string): Promise<Sent>;
+  /** `kind`: a problem report's fields; without it, a device report's. */
+  send(fields: ReportFields | ProblemFields, token: string, honeypot: string, kind?: ReportKind): Promise<Sent>;
 }
+
+/** The longest the username box takes: GitHub's longest name, pasted as its profile address (cleanGithub trims it). */
+const GITHUB_TYPED_MAX = 'https://www.github.com/'.length + GITHUB_MAX + 1;
 
 const why = (error: string): string | undefined => ({
   'rate-limited': () => t('report.why.rateLimited'),
@@ -66,10 +72,10 @@ export function routeTransportFor(ms = REQUEST_MS): ReportTransport {
         return typeof j.token === 'string' ? { token: j.token } : 'off';
       } catch { return 'off'; }
     },
-    async send(fields, token, honeypot) {
+    async send(fields, token, honeypot, kind) {
       let got: { status: number; ok: boolean; j: { url?: unknown; number?: unknown; error?: unknown; problems?: Problems } };
       try {
-        got = await timed('/api/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fields, token, kiln_leave_empty: honeypot }) },
+        got = await timed('/api/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...(kind && kind !== 'device' ? { kind } : {}), fields, token, kiln_leave_empty: honeypot }) },
           async (res) => ({ status: res.status, ok: res.ok, j: await res.json().catch(() => ({})) }), ms);
       } catch { throw new SendError(t('report.send.unreachable')); }
       const { j, status, ok } = got;
@@ -87,7 +93,7 @@ type Stage = 'form' | 'preview' | 'sending' | 'sent' | 'error';
 /** The issue as GitHub will show it: its title, then its markdown, exactly as sent. */
 export const previewOf = (f: ReportFields) => issueOf(clean(f));
 
-function Field({ label, error, children }: { label: string; error?: string; children: (id: string) => ReactNode }) {
+export function Field({ label, error, children }: { label: string; error?: string; children: (id: string) => ReactNode }) {
   const id = useId();
   return (
     <label className="field" htmlFor={id}>
@@ -116,7 +122,7 @@ export function ReportSheet({ prefill, transport = routeTransport, start = 'form
   const form = githubForm(f);
   const github = form.url;
   /** Said wherever GitHub's form is offered, when it gets less than was written. */
-  const cut = form.cut && <p className="small" role="note">{t('report.cut')}</p>;
+  const cut = form.cut && <p className="small" role="note">{t('report.cutCopy')}</p>;
 
   function preview() {
     const wrong = problems(clean(f));
@@ -162,6 +168,7 @@ export function ReportSheet({ prefill, transport = routeTransport, start = 'form
         {cut}
         <div className="report-foot">
           <a className="btn ember" href={github} target="_blank" rel="noreferrer">{t('report.githubInstead')}</a>
+          <CopyReport {...previewOf(f)} />
           <button type="button" className="link" onClick={() => setStage('preview')}>{t('common.back')}</button>
         </div>
       </>
@@ -173,10 +180,7 @@ export function ReportSheet({ prefill, transport = routeTransport, start = 'form
       <>
         <Dialog.Title asChild><h3>{t('report.preview.title')}</h3></Dialog.Title>
         <Dialog.Description>{t('report.preview.body')}</Dialog.Description>
-        <div className="report-preview" aria-label={t('report.preview.label')}>
-          <b className="report-title">{title}</b>
-          <pre>{body}</pre>
-        </div>
+        <ReportPreview title={title} body={body} />
         {off && <p className="small" role="status">{t('report.preview.off')}</p>}
         {cut}
         <div className="report-foot">
@@ -184,6 +188,7 @@ export function ReportSheet({ prefill, transport = routeTransport, start = 'form
             ? <a className="btn ember" href={github} target="_blank" rel="noreferrer">{t('report.github')}</a>
             : <button type="button" className="btn ember" disabled={stage === 'sending' || !access} onClick={() => void go()}>{stage === 'sending' ? t('report.sending') : t('report.send')}</button>}
           <button type="button" className="link" disabled={stage === 'sending'} onClick={() => setStage('form')}>{t('report.edit')}</button>
+          {stage === 'preview' && <CopyReport title={title} body={body} />}
           {!off && <a className="link" href={github} target="_blank" rel="noreferrer">{t('report.githubInstead')}</a>}
         </div>
       </>
@@ -235,6 +240,7 @@ export function ReportSheet({ prefill, transport = routeTransport, start = 'form
             {GRADES.map((g) => <option key={g} value={g}>{g}</option>)}
           </select>
         )}</Field>
+        <GithubField value={f.github} onChange={set('github')} error={problem('github')} />
         {/* for bots only: hidden from people and screen readers, and never autofilled */}
         <div className="report-trap" aria-hidden="true">
           <label>{t('report.trap')}<input name="kiln_leave_empty" tabIndex={-1} autoComplete="off" value={honeypot} onChange={(e) => setHoneypot(e.target.value)} /></label>
@@ -247,6 +253,24 @@ export function ReportSheet({ prefill, transport = routeTransport, start = 'form
         </div>
       </form>
     </>
+  );
+}
+
+/**
+ * The optional GitHub username, on both reports: so we can follow up under the issue. It shows on GitHub as typed, in a
+ * code span (no @: GitHub doesn't notify anyone), and Kiln doesn't check it.
+ */
+export function GithubField({ value, onChange, error }: { value: string; onChange: (e: { target: { value: string } }) => void; error?: string }) {
+  const id = useId();
+  const t = useKilnT();
+  return (
+    <div className="field">
+      {/* in a span, as Field's label words are (.field > span); the line under it stays outside the label */}
+      <span><label htmlFor={id}>{t('report.githubName')}</label></span>
+      <input id={id} className="input" value={value} onChange={onChange} maxLength={GITHUB_TYPED_MAX} placeholder="octocat" autoComplete="username" autoCapitalize="none" spellCheck={false} aria-describedby={`${id}-why`} />
+      <span id={`${id}-why`} className="small">{t('report.githubFollowUp')}</span>
+      {error && <span className="status err" role="alert">{error}</span>}
+    </div>
   );
 }
 

@@ -118,7 +118,7 @@ class CameraMockups {
                     build = AppBuild("1.0.0", 10000, debug = false),
                 ),
                 def.prefs, camera, { byteArrayOf(1) }, stream, egress,
-                permitted = { allowed }, ownSensor = { false }, toScreen = { _, _ -> }, exec = exec,
+                permitted = { allowed }, roomSensor = { false }, toScreen = { _, _ -> }, exec = exec,
                 // The front camera: presence asks 5 frames a second, the stream 15 (CameraHub on a device).
                 facts = object : CameraFacts {
                     override val lens = CameraFacts.Lens.FRONT

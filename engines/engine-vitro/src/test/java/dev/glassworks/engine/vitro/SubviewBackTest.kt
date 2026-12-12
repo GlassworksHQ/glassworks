@@ -80,13 +80,14 @@ class SubviewBackTest {
     private inner class Panel(url: String, hidden: Boolean) {
         val host = RecordingHost()
         val fallback = RecordingEngine()
+        val settings = EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = at("home"))
         val page: Page
         val view: VitroView
 
         init {
             val engine = VitroEngine(
                 fallback = fallback,
-                settings = { EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = at("home")) },
+                settings = { settings },
                 enabled = { true },
                 tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
                 socketFactory = server::connect,
@@ -163,6 +164,19 @@ class SubviewBackTest {
         p.open(at("list"))
         assertEquals(listOf(at("home")), p.back())
         assertEquals("Home", p.title)
+    }
+
+    @Test
+    fun backFromTheHistoryPanelOverASubviewReturnsToTheSubview() {
+        // The subview opened HA's History panel (its `back=1` arrow): Back leaves the panel, not the subview under it
+        // by its back_path.
+        val p = Panel(at("list"), hidden = false)
+        p.fallback.started = p.settings // A warm runtime can resolve saved sources and draw History natively.
+        p.open("$base/history?entity_id=sensor.x&back=1")
+        assertTrue("drawn natively", dev.glassworks.engine.vitro.panels.NativePanels.isOpen(p.view))
+        assertEquals(listOf(at("list")), p.back())
+        assertEquals("List", p.title)
+        assertFalse(dev.glassworks.engine.vitro.panels.NativePanels.isOpen(p.view))
     }
 
     @Test

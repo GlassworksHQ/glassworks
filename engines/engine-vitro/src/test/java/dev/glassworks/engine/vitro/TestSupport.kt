@@ -13,10 +13,15 @@ import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.PagePort
+import dev.glassworks.engine.vitro.cards.GraphWork
 import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.robolectric.shadows.ShadowLooper
+import org.robolectric.shadows.ShadowPausedLooper
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -89,6 +94,9 @@ class ManualClock {
 
     /** How many tasks wait for the clock. */
     fun waiting(): Int = synchronized(lock) { tasks.size }
+
+    /** Whether a task is scheduled for exactly [delayMs] from the current time. */
+    fun hasTaskDueIn(delayMs: Long): Boolean = synchronized(lock) { tasks.any { it.at == now + delayMs } }
 
     /** Moves the clock on by [ms], running every task due by then (a task scheduled on the way runs too if due). */
     fun advance(ms: Long) {
@@ -339,6 +347,56 @@ class FakeHaServer {
         pushEvent(eventSubscriptionId("panels_updated")!!, JSONObject().put("event_type", "panels_updated"))
     }
 
+    /** `get_states` goes unanswered until [releaseStates], as from a busy Home Assistant. */
+    @Volatile var holdStates: Boolean = false
+    private val heldStates = ArrayList<Pair<Socket, Int>>()
+
+    /** Answers the `get_states` [holdStates] held, and stops holding them. */
+    fun releaseStates() {
+        val held = synchronized(heldStates) { holdStates = false; heldStates.toList().also { heldStates.clear() } }
+        held.forEach { (sock, id) -> ok(sock, id, statesList()) }
+    }
+
+    /** `entity_component` translations go unanswered until [releaseComponentTranslations], as on a slow connection. */
+    @Volatile var holdComponentTranslations: Boolean = false
+    private val heldComponentTranslations = ArrayList<Triple<Socket, Int, JSONObject>>()
+
+    /** Answers the `entity_component` translations [holdComponentTranslations] held, and stops holding them. */
+    fun releaseComponentTranslations() {
+        val held = synchronized(heldComponentTranslations) {
+            holdComponentTranslations = false
+            heldComponentTranslations.toList().also { heldComponentTranslations.clear() }
+        }
+        held.forEach { (sock, id, m) -> answerComponentTranslations(sock, id, m) }
+    }
+
+    private fun answerComponentTranslations(sock: Socket, id: Int, m: JSONObject) {
+        componentTranslations?.let { all ->
+            val names = m.optJSONArray("integration")?.let { a -> (0 until a.length()).map { a.getString(it) } }
+            val res = JSONObject()
+            for (k in all.keys()) if (names == null || names.any { k.startsWith("component.$it.") }) res.put(k, all.get(k))
+            ok(sock, id, JSONObject().put("resources", res))
+        } ?: fail(sock, id, "unknown_command")
+    }
+
+    /** `get_states`' answer: `hass.states` as a list, from the same states `subscribe_entities` answers with. */
+    private fun statesList() = org.json.JSONArray().apply {
+        for (k in initialEntities.keys()) {
+            val e = initialEntities.getJSONObject(k)
+            put(JSONObject().put("entity_id", k).put("state", e.optString("s")).put("attributes", e.optJSONObject("a") ?: JSONObject()))
+        }
+    }
+
+    /** `get_panels` goes unanswered until [releasePanels], as on a slow connection. */
+    @Volatile var holdPanels: Boolean = false
+    private val heldPanels = ArrayList<Pair<Socket, Int>>()
+
+    /** Answers the `get_panels` [holdPanels] held, and stops holding them. */
+    fun releasePanels() {
+        val held = synchronized(heldPanels) { holdPanels = false; heldPanels.toList().also { heldPanels.clear() } }
+        held.forEach { (sock, id) -> ok(sock, id, panels()) }
+    }
+
     /** `auth/current_user` goes unanswered, for a test to answer it later (on [sockets]). */
     @Volatile var holdCurrentUser: Boolean = false
 
@@ -382,6 +440,9 @@ class FakeHaServer {
 
     /** `config/floor_registry/list`'s answer; null refuses it, as a Home Assistant without floors does. */
     @Volatile var floorRegistry: org.json.JSONArray? = null
+
+    /** The code `config/floor_registry/list` fails with while [floorRegistry] is null (an older HA: `unknown_command`). */
+    @Volatile var floorRegistryError: String = "unknown_command"
 
     /**
      * Commands of these types aren't answered until [release]: they're recorded as they come, and answered in order
@@ -575,7 +636,11 @@ class FakeHaServer {
             "lovelace/dashboards/list" -> if (failDashboardList) fail(sock, id, "unknown_error") else ok(sock, id, dashboards)
             "frontend/get_user_data" -> coreUserData?.takeIf { m.optString("key") == "core" }
                 ?.let { ok(sock, id, JSONObject().put("value", it)) } ?: fail(sock, id, "unknown_command")
-            "get_panels" -> if (failPanels) fail(sock, id, "unknown_error") else ok(sock, id, panels())
+            "get_panels" -> when {
+                failPanels -> fail(sock, id, "unknown_error")
+                synchronized(heldPanels) { holdPanels.also { if (it) heldPanels += sock to id } } -> Unit
+                else -> ok(sock, id, panels())
+            }
             "auth/current_user" -> if (!holdCurrentUser) currentUser?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
             "lovelace/resources" -> ok(sock, id, resources)
             "lovelace/config" -> {
@@ -608,12 +673,12 @@ class FakeHaServer {
             "frontend/get_translations" -> when (m.optString("category")) {
                 "exceptions" -> ok(sock, id, JSONObject().put("resources", exceptionTranslations))
                 "title" -> ok(sock, id, JSONObject().put("resources", titleTranslations))
-                "entity_component" -> componentTranslations?.let { all ->
-                    val names = m.optJSONArray("integration")?.let { a -> (0 until a.length()).map { a.getString(it) } }
-                    val res = JSONObject()
-                    for (k in all.keys()) if (names == null || names.any { k.startsWith("component.$it.") }) res.put(k, all.get(k))
-                    ok(sock, id, JSONObject().put("resources", res))
-                } ?: fail(sock, id, "unknown_command")
+                "entity_component" -> when {
+                    synchronized(heldComponentTranslations) {
+                        holdComponentTranslations.also { if (it) heldComponentTranslations += Triple(sock, id, m) }
+                    } -> Unit
+                    else -> answerComponentTranslations(sock, id, m)
+                }
                 "entity" -> entityTranslations?.let { all ->
                     val names = m.optJSONArray("integration")?.let { a -> (0 until a.length()).map { a.getString(it) } }
                     val res = JSONObject()
@@ -623,12 +688,11 @@ class FakeHaServer {
                 else -> fail(sock, id, "unknown_command")
             }
             // `hass.states` as a list, from the same states `subscribe_entities` answers with.
-            "get_states" -> if (failStates) fail(sock, id, "unknown_error") else ok(sock, id, org.json.JSONArray().apply {
-                for (k in initialEntities.keys()) {
-                    val e = initialEntities.getJSONObject(k)
-                    put(JSONObject().put("entity_id", k).put("state", e.optString("s")).put("attributes", e.optJSONObject("a") ?: JSONObject()))
-                }
-            })
+            "get_states" -> when {
+                failStates -> fail(sock, id, "unknown_error")
+                synchronized(heldStates) { holdStates.also { if (it) heldStates += sock to id } } -> Unit
+                else -> ok(sock, id, statesList())
+            }
             // HA's config flows in progress: accepted; a test pushes the flow messages (a list) itself.
             "config_entries/flow/subscribe" -> ok(sock, id, JSONObject.NULL)
             "ping" -> if (answerPings) sock.push(JSONObject().put("id", id).put("type", "pong"))
@@ -660,7 +724,7 @@ class FakeHaServer {
             "config/entity_registry/list_for_display" ->
                 entityRegistryDisplay?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
             "config/device_registry/list" -> deviceRegistry?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
-            "config/floor_registry/list" -> floorRegistry?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
+            "config/floor_registry/list" -> floorRegistry?.let { ok(sock, id, it) } ?: fail(sock, id, floorRegistryError)
             else -> fail(sock, id, "unknown_command")
         }
     }
@@ -702,7 +766,13 @@ class RecordingHost : PageHost {
     /** Which pages may have the microphone and camera without a prompt (#847). None, unless a test says so. */
     @Volatile var trust: (String) -> Boolean = { false }
     override fun trusts(url: String): Boolean = trust(url)
-    override fun onAndroidPermissions(permissions: List<String>, answer: (Boolean) -> Unit) = answer(true)
+    /** Every Android permission request the host was asked (its prompt), and what it answers. */
+    val androidPermissions = CopyOnWriteArrayList<List<String>>()
+    @Volatile var androidAnswer: Boolean = true
+    override fun onAndroidPermissions(permissions: List<String>, answer: (Boolean) -> Unit) {
+        androidPermissions += permissions
+        answer(androidAnswer)
+    }
     override fun onConnect(port: PagePort) { ports += port }
     override fun onPortMessage(port: PagePort, message: JSONObject) { portMessages += message }
 
@@ -715,6 +785,11 @@ class RecordingEngine(
     override val lockedDown: Boolean = false,
     /** Each page's view holds a [android.view.SurfaceView], as a GeckoView does. */
     private val surfaces: Boolean = false,
+    /**
+     * Each page paints its first screen as soon as a load starts, as a quick page does (posted to the main looper):
+     * false for a page that hasn't painted until the test says so (its host's onFirstPaint).
+     */
+    private val paints: Boolean = true,
 ) : Engine {
     class Opened(val activity: Activity, val host: PageHost, val background: Int)
 
@@ -722,10 +797,35 @@ class RecordingEngine(
     val opens = CopyOnWriteArrayList<Opened>()
     val pages = CopyOnWriteArrayList<RecordingPage>()
 
+    /** Hidden recorder helper reads are separate from visible fallback pages and web islands. */
+    val recorderReads = mutableListOf<String>()
+    var recorderSender: ((String) -> String) = { it }
+    var recorderTopLevel = true
+    var recorderResponse: ((reply: (JSONObject?) -> Unit) -> Unit) = { it(JSONObject()) }
+
+    private fun recorderPage(activity: Activity, host: PageHost): Page = object : Page by RecordingPage(activity) {
+        override fun load(url: String) {
+            host.onConnect(object : PagePort {
+                override val url: String = recorderSender(url)
+                override val topLevel = recorderTopLevel
+                override fun post(message: JSONObject) {
+                    if (message.optString("type") != "readRecorder") return
+                    recorderReads += url
+                    recorderResponse { values ->
+                        val response = JSONObject().put("type", "recorder")
+                        if (values != null) response.put("json", values.toString())
+                        host.onPortMessage(this, response)
+                    }
+                }
+            })
+        }
+    }
+
     override fun open(activity: Activity, host: PageHost, background: Int): Page {
+        if (host is dev.glassworks.engine.vitro.panels.RecorderStorageHost) return recorderPage(activity, host)
         started = EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false)
         opens += Opened(activity, host, background)
-        return RecordingPage(activity).also { page ->
+        return RecordingPage(activity, host.takeIf { paints }).also { page ->
             if (surfaces) (page.view as FrameLayout).addView(android.view.SurfaceView(activity))
             pages += page
         }
@@ -734,7 +834,16 @@ class RecordingEngine(
     override fun isContentProcess(processName: String): Boolean = processName.endsWith(":tab")
 }
 
-class RecordingPage(activity: Activity) : Page {
+/**
+ * Runs the main looper on past the hand-off's fade (#1892): coming back from HA's frontend, the native view fades in over
+ * HA's page, which goes once it's in ([HandoffCurtain.FADE_MS]).
+ */
+fun settleHandoff() {
+    org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        .idleFor(java.time.Duration.ofMillis(HandoffCurtain.FADE_MS + 2 * HandoffCurtain.FRAME_MS))
+}
+
+class RecordingPage(activity: Activity, private val paintsTo: PageHost? = null) : Page {
     override val view: View = FrameLayout(activity)
     val loads = CopyOnWriteArrayList<String>()
     val posted = CopyOnWriteArrayList<JSONObject>()
@@ -754,7 +863,10 @@ class RecordingPage(activity: Activity) : Page {
 
     override fun setActive(active: Boolean) { if (!closed) actives += active }
     override fun close() { closed = true }
-    override fun load(url: String) { loads += url }
+    override fun load(url: String) {
+        loads += url
+        paintsTo?.let { h -> android.os.Handler(android.os.Looper.getMainLooper()).post { if (!closed) h.onFirstPaint() } }
+    }
     override fun reload() { reloads++ }
     override fun goBack() { backs++ }
     override fun restart() { restarts++ }
@@ -763,6 +875,26 @@ class RecordingPage(activity: Activity) : Page {
     /** What [capture] answers (null: no picture). */
     var picture: android.graphics.Bitmap? = null
     override fun capture(done: (android.graphics.Bitmap?) -> Unit) = done(picture)
+}
+
+/**
+ * GraphWork finishes a job in its main-thread callback. Let that callback run before Robolectric
+ * discards this test's queue. Waiting for a message leaves the virtual minute timer alone.
+ */
+internal fun withGraphWork(test: () -> Unit) {
+    try {
+        test()
+    } finally {
+        val main = ShadowLooper.getShadowMainLooper() as ShadowPausedLooper
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (GraphWork.pending.get() > 0) {
+            val remaining = deadline - System.nanoTime()
+            if (remaining <= 0) break
+            main.poll(TimeUnit.NANOSECONDS.toMillis(remaining).coerceAtLeast(1))
+            main.idle()
+        }
+        assertEquals("Unfinished graph work at test teardown", 0, GraphWork.pending.get())
+    }
 }
 
 /**

@@ -9,19 +9,26 @@ import org.json.JSONObject
 /**
  * A sections view's `sidebar` (`LovelaceViewSidebarConfig`, drawn by `hui-view-sidebar.ts`): its own [sections],
  * stacked in one column beside the view's, shown while its [visibility] conditions hold. HA's Home dashboard puts its
- * summaries there on screens of two columns or more (`view_columns` conditions).
+ * summaries there on screens of two columns or more (`view_columns` conditions). With both tabs labelled
+ * ([contentLabel], [sidebarLabel]), a single column shows the view's sections and the sidebar one at a time, by a tab
+ * switcher ([tabbed]).
  */
 data class ViewSidebar(
     val sections: List<SectionConfig>,
     val visibility: List<VisibilityCondition>,
+    val contentLabel: String? = null,
+    val sidebarLabel: String? = null,
 ) {
+    /** `content_label && sidebar_label`: HA's tab switcher is opt-in, by labelling both tabs. */
+    val tabbed: Boolean get() = contentLabel != null && sidebarLabel != null
+
     companion object {
         /** The view's `sidebar`, or null when it has none (HA tests `this._config?.sidebar`: any object is one). */
         fun parse(raw: JSONObject?, parseSection: (JSONObject) -> SectionConfig): ViewSidebar? {
             raw ?: return null
             val arr = raw.optJSONArray("sections")
             val sections = if (arr == null) emptyList() else (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(parseSection) }
-            return ViewSidebar(sections, VisibilityCondition.parseList(raw.optJSONArray("visibility")))
+            return ViewSidebar(sections, VisibilityCondition.parseList(raw.optJSONArray("visibility")), raw.text("content_label"), raw.text("sidebar_label"))
         }
     }
 }
