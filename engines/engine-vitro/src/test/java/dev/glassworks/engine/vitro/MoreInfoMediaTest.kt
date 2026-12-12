@@ -303,7 +303,7 @@ class MoreInfoMediaTest {
         // Device parity at 1.5x: HA's title contributes 28.05 CSS px and its artist 22.78.
         // Check each line alone and together so their rounding cannot cancel out.
         fun height(vararg attrs: Pair<String, Any>): Int {
-            show("playing", 1024, *attrs)
+            show("playing", 1024, "media_content_type" to "music", *attrs)
             val row = visible().filterIsInstance<TextView>().first { it.text == "Midday" || it.text == "Quartet" }.parent as View
             row.measure(View.MeasureSpec.makeMeasureSpec(798, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
