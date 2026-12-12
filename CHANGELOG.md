@@ -20,6 +20,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ### Changed
 - **The homepage now compares Vitro and browser performance, demonstrates a Home Assistant dock automation, and links to installation options for tablets and panels.**
 
+### Fixed
+- **Home Assistant remembers skipped frame updates when Glassworks restarts.** You’ll see the update again when a newer frame version is available.
+
 ## [1.1.3] - 2026-12-11
 
 **Vitro draws climate and light More Info as Home Assistant's own dialogs, and opening a page in Home Assistant no longer looks like a restart.**
