@@ -32,7 +32,7 @@ interface HaGateway {
     fun currentUser(haBase: String, accessToken: String): HaUser?
 
     /** `grant_type=refresh_token`: a new access token from [refreshToken]. Not every gateway can (tests' fakes). */
-    fun refresh(haBase: String, clientId: String, refreshToken: String): Tokens = Tokens.Failed("This panel can't renew a sign-in.")
+    fun refresh(haBase: String, clientId: String, refreshToken: String): Tokens = Tokens.Failed(manageText("manage.auth.noRefresh"))
 
     /** `POST <haBase>/auth/revoke` with the refresh token: HA drops it and every access token made from it. */
     fun revoke(haBase: String, clientId: String, refreshToken: String): Boolean
@@ -111,7 +111,7 @@ class HaSignIn(
     /** The URL to send the browser to, or why not. */
     fun start(haBase: String, host: String, browser: String, remember: Boolean, next: String): Pair<String?, String?> {
         val base = haBase.trim().trimEnd('/')
-        if (!isLocal(base)) return null to "The panel only signs in through Home Assistant on your own network, and its address ($base) isn't. Use the code on the panel."
+        if (!isLocal(base)) return null to manageText("manage.auth.remote", "base" to base)
         val clientId = "http://$host/"
         val redirect = "http://$host$CALLBACK"
         val p = Pending(token(24), token(32), browser, base, clientId, redirect, remember, next, clock())
@@ -128,18 +128,18 @@ class HaSignIn(
     /** HA sent the browser back with [code] and [state]. [browser] is its pre-sign-in cookie. */
     fun finish(state: String?, code: String?, error: String?, browser: String?): Result {
         val p = synchronized(pending) { prune(); state?.let { pending.remove(it) } }
-            ?: return Result.Failed("This sign-in has expired", "Start again from the Manage page.")
+            ?: return Result.Failed(manageText("manage.auth.expired"), manageText("manage.auth.again"))
         // Another browser's state (login CSRF): refuse, the code is not used.
-        if (browser == null || !MessageDigest.isEqual(browser.toByteArray(), p.browser.toByteArray())) return Result.Failed("Can't sign in", "Start again from the Manage page, in this browser.")
-        if (error != null) return Result.Failed("Sign-in canceled", "Home Assistant answered: $error.")
-        if (code.isNullOrEmpty()) return Result.Failed("Can't sign in", "Home Assistant didn't finish sending the sign-in response.")
+        if (browser == null || !MessageDigest.isEqual(browser.toByteArray(), p.browser.toByteArray())) return Result.Failed(manageText("manage.auth.error"), manageText("manage.auth.browser"))
+        if (error != null) return Result.Failed(manageText("manage.auth.canceled"), manageText("manage.auth.response", "error" to error))
+        if (code.isNullOrEmpty()) return Result.Failed(manageText("manage.auth.error"), manageText("manage.auth.incomplete"))
         val tokens = gateway.exchangeCode(p.haBase, p.clientId, code, p.verifier)
         if (tokens !is HaGateway.Tokens.Ok) {
             val f = tokens as HaGateway.Tokens.Failed
             return when {
-                f.invalidCode -> Result.Failed("This sign-in has expired", "Start again from the Manage page.")
-                f.unreachable -> Result.Failed("Can't reach Home Assistant", "Check the network, or sign in with the code shown on the panel instead.")
-                else -> Result.Failed("Can't sign in", "Home Assistant refused the sign-in (${f.reason}).")
+                f.invalidCode -> Result.Failed(manageText("manage.auth.expired"), manageText("manage.auth.again"))
+                f.unreachable -> Result.Failed(manageText("manage.auth.offline"), manageText("manage.auth.network"))
+                else -> Result.Failed(manageText("manage.auth.error"), manageText("manage.auth.refused", "reason" to f.reason))
             }
         }
         var user: HaUser? = null
@@ -153,8 +153,8 @@ class HaSignIn(
         }
         val kept = tokens.refreshToken?.let { Kept(p.haBase, p.clientId, it) }
         return when {
-            user == null -> Result.Failed("Can't sign in", "Home Assistant didn't say who signed in.")
-            !user.isAdmin -> Result.Failed("Administrators only", "${user.name} isn't a Home Assistant administrator. Sign in with an administrator's account.")
+            user == null -> Result.Failed(manageText("manage.auth.error"), manageText("manage.auth.unknown"))
+            !user.isAdmin -> Result.Failed(manageText("manage.auth.onlyAdmin"), manageText("manage.auth.notAdmin", "name" to user.name))
             else -> Result.Ok(user, p.remember, p.next, p.haBase, kept)
         }
     }

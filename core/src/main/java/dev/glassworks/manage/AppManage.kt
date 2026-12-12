@@ -86,7 +86,7 @@ open class AppManage(
         /** The app's own log tags, in words, before [AppManage.logSource]'s. */
         val logSource: (String) -> String? = { null },
         /** The About section's licence line. */
-        val licence: String = "MPL-2.0 and MIT (see Open source licenses)",
+        val licence: String? = null,
         /**
          * The computers let in over USB adb, where the app's root side keeps `adb_keys` (the S1's frame agent): made
          * with the app, the Manage files dir and a line for the Log. Null, or null back: none. Used only where
@@ -247,11 +247,11 @@ open class AppManage(
                 sections = model.sections,
                 // After the About section's own items (the version, the licences).
                 about = listOf(
-                    "Frame" to runtime.frame.hardware.let { "${it.manufacturer} ${it.model}" },
+                    manageText("manage.about.frame") to runtime.frame.hardware.let { "${it.manufacturer} ${it.model}" },
                     "Android" to Build.VERSION.RELEASE,
-                    "Engine" to runtime.engine.name.ifEmpty { "Unknown" },
-                    "License" to own.licence,
-                    "Source" to "github.com/GlassworksHQ/glassworks",
+                    manageText("manage.engine.label") to runtime.engine.name.ifEmpty { manageText("manage.unknown") },
+                    manageText("manage.about.license") to (own.licence ?: manageText("manage.about.licenses")),
+                    manageText("manage.about.source") to "github.com/GlassworksHQ/glassworks",
                 ),
                 legacy = runtime.engine.lockedDown,
             )
@@ -325,15 +325,15 @@ open class AppManage(
 
     private fun haTile(): Tile {
         val base = prefs.haBase
-        val host = base?.substringAfter("://")?.substringBefore('/')?.substringBefore(':') ?: "No address yet"
+        val host = base?.substringAfter("://")?.substringBefore('/')?.substringBefore(':') ?: manageText("manage.ha.noAddress")
         val connected = runtime.homeAssistantConnected()
         val value = when {
-            connected -> "Connected"
-            prefs.haSeen -> "Not connected"
-            else -> "Not added yet"
+            connected -> manageText("manage.connected")
+            prefs.haSeen -> manageText("manage.disconnected")
+            else -> manageText("manage.ha.notAdded")
         }
         // The dashboard's own sign-in is the QR flow: offer it here while the panel has none.
-        return if (!HaAuth.signedIn && base != null) Tile("Home Assistant", value, "Dashboard not signed in · Sign in", if (connected) Tile.Tone.WORKING else Tile.Tone.OFF, href = "/signin")
+        return if (!HaAuth.signedIn && base != null) Tile("Home Assistant", value, manageText("manage.ha.dashboard"), if (connected) Tile.Tone.WORKING else Tile.Tone.OFF, href = "/signin")
         else Tile("Home Assistant", value, host, if (connected) Tile.Tone.OK else if (prefs.haSeen) Tile.Tone.PROBLEM else Tile.Tone.OFF)
     }
 
@@ -343,9 +343,9 @@ open class AppManage(
         } catch (e: RuntimeException) {
             // The query failed, which says nothing about the link: not "Not connected".
             Log.w(TAG, "can't read the Wi-Fi link", e)
-            return Tile("Wi-Fi", "Unknown", "", null)
-        } ?: return Tile("Wi-Fi", "Not connected", "", Tile.Tone.PROBLEM)
-        return Tile("Wi-Fi", link.ssid ?: "Connected", listOfNotNull(link.rssi?.let { "$it dBm".replace('-', '−') }, link.ipv4).joinToString(" · "), Tile.Tone.OK)
+            return Tile(manageText("manage.wifi.label"), manageText("manage.unknown"), "", null)
+        } ?: return Tile(manageText("manage.wifi.label"), manageText("manage.disconnected"), "", Tile.Tone.PROBLEM)
+        return Tile(manageText("manage.wifi.label"), link.ssid ?: manageText("manage.connected"), listOfNotNull(link.rssi?.let { "$it dBm".replace('-', '−') }, link.ipv4).joinToString(" · "), Tile.Tone.OK)
     }
 
     private fun engineTile(): Tile = engineTile(runtime.engine.name, vitroTurnedOff = prefs.vitroTurnedOff != null,
@@ -354,9 +354,9 @@ open class AppManage(
     private fun memoryTile(): Tile {
         val mi = ActivityManager.MemoryInfo()
         runCatching { app.getSystemService(ActivityManager::class.java)?.getMemoryInfo(mi) }
-        fun gb(b: Long) = String.format(Locale.ENGLISH, "%.1f", b / 1e9).removeSuffix(".0")
-        if (mi.totalMem <= 0) return Tile("Memory", "Unknown", "", null)
-        return Tile("Memory", "${gb(mi.totalMem - mi.availMem)} of ${gb(mi.totalMem)} GB", "Free ${gb(mi.availMem)} GB", null)
+        fun gb(b: Long) = String.format(Locale.forLanguageTag(manageText.language()), "%.1f", b / 1e9).removeSuffix(".0").removeSuffix(",0")
+        if (mi.totalMem <= 0) return Tile(manageText("manage.memory.label"), manageText("manage.unknown"), "", null)
+        return Tile(manageText("manage.memory.label"), manageText("manage.memory.used", "used" to gb(mi.totalMem - mi.availMem), "total" to gb(mi.totalMem)), manageText("manage.memory.free", "free" to gb(mi.availMem)), null)
     }
 
     private inner class Actions : PanelActions {
@@ -384,7 +384,7 @@ open class AppManage(
         override val canReboot: Boolean get() = holdsReboot || (deviceOwner && Platform.hasDeviceOwnerReboot)
 
         override fun reboot(): String? {
-            if (!canReboot) return "Glassworks can only restart the device when installed as a system app or set as device owner (Android 7 or newer)."
+            if (!canReboot) return manageText("manage.overview.rebootUnavailable")
             main.postDelayed({
                 runCatching {
                     if (holdsReboot) app.getSystemService(PowerManager::class.java)?.reboot(null)
@@ -395,7 +395,7 @@ open class AppManage(
         }
 
         override fun checkForUpdates(): String? {
-            val u = runtime.updates ?: return "The update service isn't running."
+            val u = runtime.updates ?: return manageText("manage.overview.noUpdates")
             u.onCommand(UpdateManager.CMD_CHECK)
             return null
         }
@@ -449,18 +449,18 @@ open class AppManage(
          */
         fun engineTile(name: String, vitroTurnedOff: Boolean = false, drawing: Drawing? = null): Tile {
             val m = Regex("""^(.*?) ((\d+)(?:\.\d+)*)""").find(name)
-            val value = m?.destructured?.let { (product, _, major) -> "$product $major" } ?: name.ifEmpty { "Unknown" }
+            val value = m?.destructured?.let { (product, _, major) -> "$product $major" } ?: name.ifEmpty { manageText("manage.unknown") }
             // VitroSentinel turned Vitro off after it crashed the app at start: the tile says so, and opens Labs.
-            if (vitroTurnedOff) return Tile("Engine", value, VITRO_OFF_TILE, Tile.Tone.PROBLEM, href = "/${CoreSettings.LABS}")
-            val version = m?.destructured?.component2()?.let { "Version $it" }.orEmpty()
+            if (vitroTurnedOff) return Tile(manageText("manage.engine.label"), value, VITRO_OFF_TILE, Tile.Tone.PROBLEM, href = "/${CoreSettings.LABS}")
+            val version = m?.destructured?.component2()?.let { manageText("manage.engine.version", "it" to it) }.orEmpty()
             // While Vitro draws a view: how it draws it ("2 browser views") in place of the version, which About keeps, and
             // the tile opens Labs, which says which cards and why.
-            drawing?.shown?.let { v -> return Tile("Engine", value, VitroDrawingRows.tile(v), Tile.Tone.OK, href = "/${CoreSettings.LABS}") }
-            return Tile("Engine", value, version, Tile.Tone.OK)
+            drawing?.shown?.let { v -> return Tile(manageText("manage.engine.label"), value, VitroDrawingRows.tile(v), Tile.Tone.OK, href = "/${CoreSettings.LABS}") }
+            return Tile(manageText("manage.engine.label"), value, version, Tile.Tone.OK)
         }
 
         /** The Engine tile's line while VitroSentinel has Vitro off. */
-        const val VITRO_OFF_TILE = "Vitro turned off after crashes"
+        val VITRO_OFF_TILE: String get() = manageText("manage.engine.crash")
 
         /** An Android system property, "" when unset or unreadable. */
         fun prop(key: String): String = runCatching {
