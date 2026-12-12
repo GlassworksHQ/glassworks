@@ -1492,6 +1492,7 @@ class WebFallbackTest {
 
     /** The tab whose label is [title]. */
     private fun tab(vv: VitroView, title: String): View {
+        vv.hideHeader = false
         fun find(v: View): View? {
             if (v.isClickable && v.tag is Int && v is ViewGroup && hasText(v, title)) return v
             if (v is ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))?.let { return it }
