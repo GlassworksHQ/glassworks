@@ -1063,6 +1063,8 @@ class VitroView(
                 FrameLayout(context).apply { addView(wrapped, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
             } else {
                 PanelScrollView(context).apply {
+                    // hui-empty-state-card sets both :host and ha-card to height: 100%. Keep tall content scrollable.
+                    isFillViewport = card.type == "empty-state"
                     isVerticalScrollBarEnabled = false
                     addView(wrapped, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 }

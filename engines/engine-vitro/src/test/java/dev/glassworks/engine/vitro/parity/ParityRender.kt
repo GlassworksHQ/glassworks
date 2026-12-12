@@ -785,7 +785,9 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 drawBitmap -> draw()
                 else -> Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
             }
-            val content = scroll?.getChildAt(0) ?: view.viewCache[view.currentViewIndex] ?: view
+            // panelViewSlots needs the frame around the card, as in VitroDump. Its child is already the card.
+            val content = if (scroll is dev.glassworks.engine.vitro.ui.PanelScrollView) scroll
+                else scroll?.getChildAt(0) ?: view.viewCache[view.currentViewIndex] ?: view
             val overlay = (0 until view.overlayLayer.childCount).map { view.overlayLayer.getChildAt(it) }.firstOrNull { it.visibility == View.VISIBLE }
             val pinned = (overlay as? ViewGroup)?.let { g -> (0 until g.childCount).map { g.getChildAt(it) } }.orEmpty()
             val slotViews = ParityViews.cardSlots(content, pinned)
