@@ -180,7 +180,7 @@ object HomeOverviewStrategy {
      * `resolveSecurityAlertSeverity` (`security/strategies/security-alerts.ts`): the item's own `severity` (`??`: any
      * value but null), else `computeDefaultSecurityAlertSeverity` from its entity's state ([hasState], [deviceClass]).
      */
-    private fun severity(item: Any?, hasState: (String) -> Boolean, deviceClass: (String) -> Any?): String? {
+    internal fun severity(item: Any?, hasState: (String) -> Boolean, deviceClass: (String) -> Any?): String? {
         if (item == null || item == JSONObject.NULL) throw ConfigError("alert_entities item is null")
         val own = (item as? JSONObject)?.takeIf { it.has("severity") && !it.isNull("severity") }?.opt("severity")
         if (own != null) return own.toString().takeIf { own is String }
@@ -207,7 +207,7 @@ object HomeOverviewStrategy {
     private val DANGER_CLASSES = setOf("carbon_monoxide", "gas", "glass_break", "moisture", "safety", "smoke")
 
     /** `computeDefaultSecurityAlertVisibility`: shown while the entity is in an active state (`computeAlertActiveStates`). */
-    private fun alertVisibility(entity: String): JSONArray {
+    internal fun alertVisibility(entity: String): JSONArray {
         val states = HomeSummaries.alertActiveStates(entity)
         val condition = JSONObject().put("condition", "state").put("entity", entity)
             .put("state", if (states.size == 1) states[0] else JSONArray().also { a -> states.forEach { a.put(it) } })

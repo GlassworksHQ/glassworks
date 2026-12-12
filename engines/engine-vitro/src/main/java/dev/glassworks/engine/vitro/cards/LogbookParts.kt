@@ -306,3 +306,42 @@ internal class LogbookRow(context: Context) : android.widget.LinearLayout(contex
     override fun fractionalHeight(): Float = line?.fractionalHeight() ?: measuredHeight.toFloat()
     override fun placeAt(exactTop: Float, top: Int) { line?.placeAt(exactTop, top) }
 }
+
+/**
+ * A list row's first line (`.primary`, a flex row 8 px apart, baselines aligned): the [subject] takes what [value]
+ * leaves (`flex: 1 1 auto`, cut short), and the value its own width, at most 60 % (`flex: 0 0 auto; max-width: 60%`).
+ */
+internal class LogbookListPrimary(context: Context, private val subject: ClippedNameText, private val value: TextView, private val gap: Int) : ViewGroup(context) {
+    init {
+        addView(subject)
+        addView(value)
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        val hasValue = value.text.isNotEmpty()
+        val limit = w * 0.6f
+        val valueW = if (hasValue) {
+            value.measure(MeasureSpec.makeMeasureSpec(limit.roundToInt(), MeasureSpec.AT_MOST), unspecified)
+            value.measuredWidth
+        } else 0
+        // Keep the fractional flex allocation when the value reaches its 60% limit.
+        val used = if (hasValue && valueW == limit.roundToInt()) limit else valueW.toFloat()
+        val subjectPx = (w - used - if (hasValue) gap else 0).coerceAtLeast(0f)
+        subject.fitName(subjectPx / resources.displayMetrics.density)
+        val subjectW = subjectPx.roundToInt()
+        subject.measure(MeasureSpec.makeMeasureSpec(subjectW, MeasureSpec.EXACTLY), unspecified)
+        if (!hasValue) value.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY), unspecified)
+        setMeasuredDimension(w, maxOf(subject.measuredHeight, value.measuredHeight))
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        // `align-items: baseline`: both on the first line's baseline.
+        val base = maxOf(subject.baseline, value.baseline)
+        val sTop = base - subject.baseline
+        subject.layout(0, sTop, subject.measuredWidth, sTop + subject.measuredHeight)
+        val vTop = base - value.baseline
+        value.layout(r - l - value.measuredWidth, vTop, r - l, vTop + value.measuredHeight)
+    }
+}
