@@ -69,8 +69,17 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
     }
     private val position = MediaPosition(ctx) { call("media_seek", "seek_position", it) }
     private val controlsWidth = ctx.px(320f)
-    private val bottom = LinearLayout(context).apply { orientation = VERTICAL }
     private val main = row()
+    private val bottom = object : LinearLayout(ctx.context) {
+        init { orientation = VERTICAL }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            // Align the widened row to the original 320 px span. Centering it first and
+            // adding half the overflow separately loses a pixel at some densities.
+            if (main.width > controlsWidth) main.offsetLeftAndRight((width - controlsWidth) / 2 - main.left)
+        }
+    }
     private val volume = row().apply {
         clipChildren = false
         clipToPadding = false
@@ -230,11 +239,8 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
         var empty = ICON_SLOTS.size - filled
         var remaining = controlsWidth - filled * iconWidth - centers.size * centerWidth
         val overflow = (-remaining).coerceAtLeast(0)
-        // Keep the 320 px row's left edge and extend its touch bounds through the last button.
-        (main.layoutParams as LayoutParams).apply {
-            width = controlsWidth + overflow
-            leftMargin = overflow / 2
-        }
+        // Extend the touch bounds through the last button.
+        main.layoutParams.width = controlsWidth + overflow
         fun slot(action: String) {
             val item = actions.find { it.action == action }
             if (item != null) {

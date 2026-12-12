@@ -128,7 +128,11 @@ internal class MediaChoices(private val host: MoreInfoHost, private val id: Stri
                     row.setTextColor(if (selected) ctx.theme.primaryColor else ctx.theme.primaryTextColor)
                 }
             }
-            if (choices.childCount > items.size) choices.removeViews(items.size, choices.childCount - items.size)
+            // A removed option won't receive the gesture's final up event.
+            for (i in choices.childCount - 1 downTo items.size) {
+                choices.getChildAt(i).isPressed = false
+                choices.removeViewAt(i)
+            }
             applyFilter()
         }
         filter.addTextChangedListener(object : TextWatcher {
