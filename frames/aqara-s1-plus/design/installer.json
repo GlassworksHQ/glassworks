@@ -51,6 +51,11 @@
       "steps": { "first-boot": "1–2 minutes" },
       "why": "total: the frame's README and docs/install.md (What you need, Before you start), also the picker's What you'll need line. first-boot: docs/install.md, the second Your turn (First boot takes one to two minutes). The FEL boot, backup, patch and write have no timed source yet, so their rows show none"
     },
+    "recoveryNote": {
+      "title": "Kiln may not be able to flash batch 2023-W16",
+      "body": "Two Chinese S1 Plus panels (JYMKP01LM) marked 1623 on the board didn’t show up over USB. Every other batch tested so far has worked.",
+      "link": { "text": "Follow issue #971", "href": "https://github.com/GlassworksHQ/glassworks/issues/971" }
+    },
     "recoverySteps": [
       "**Unplug the panel**, so it’s off.",
       "**Take out the 9 screws** in the back cover.",

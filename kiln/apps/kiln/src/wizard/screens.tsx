@@ -39,6 +39,7 @@ export function Connect({ s, session, frame }: P) {
   const os = useMemo(() => hostOs(), []);
   const driver = os === 'other' ? undefined : frame.drivers[os];
   const steps = frame.recoverySteps;
+  const note = frame.recoveryNote;
   const undo = s.flow === 'undo';
   const depth = undo ? undoDepth(s.undo, frame) : undefined;
   const wipes = depth === 'factory' && !!frame.wayBack?.wipe;
@@ -58,7 +59,12 @@ export function Connect({ s, session, frame }: P) {
       )}
       {/* how long the whole install takes, from the frame's words, in the same line as a choice card's */}
       {!undo && <Usually time={frame.time?.total} />}
-      {frame.recoveryNote && <Note tone="info" title={frame.recoveryNote.title}>{frame.recoveryNote.body}</Note>}
+      {note && (
+        <Note tone="info" title={note.title}>
+          {note.body}
+          {note.link && <>{' '}<a className="link" href={note.link.href} target="_blank" rel="noopener">{note.link.text}</a></>}
+        </Note>
+      )}
       <DriverNote os={os} line={driver} guide={frame.help.drivers} />
       {steps?.length
         ? <div className="howto">
