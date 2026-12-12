@@ -29,6 +29,8 @@ class ManageLanguageTest {
         assertTrue(page().contains("All panels"))
         assertEquals("Restart app", OverviewAction.RESTART.label)
         Language.setProfile("de-CH")
+        assertEquals("1 Tag, 2 Std.", ManagePages.duration(26 * 3_600_000L))
+        assertEquals("2 Tage, 0 Std.", ManagePages.duration(48 * 3_600_000L))
         val html = page()
         assertTrue(html.contains("""<html lang="de">"""))
         assertTrue(html.contains("Alle Panels"))

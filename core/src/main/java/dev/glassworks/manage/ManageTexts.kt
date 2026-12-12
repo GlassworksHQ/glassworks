@@ -104,3 +104,6 @@ internal fun panelWords(): JSONObject {
         put("summary", forms { n -> manageText("manage.panels.summary", "n" to n) })
     }
 }
+
+internal fun String.inPanelLanguage() =
+    replaceFirst("<html lang=\"en\">", """<html lang="${manageText.language()}">""")
