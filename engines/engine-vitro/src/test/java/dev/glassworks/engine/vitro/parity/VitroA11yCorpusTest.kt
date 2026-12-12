@@ -26,6 +26,7 @@ import org.robolectric.shadows.ShadowAccessibilityManager
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.lang.ref.WeakReference
 import java.time.Duration
 import java.util.Locale
 
@@ -54,12 +55,7 @@ class VitroA11yCorpusTest {
         try {
             Locale.setDefault(Locale.US)
             RuntimeEnvironment.setQualifiers(frame.qualifiers)
-            val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-            // TalkBack on: VitroView gives its controls their focus and roles as it would on a panel.
-            shadowOf(activity.getSystemService(AccessibilityManager::class.java)).setEnabled(true)
-            val renderer = ParityRenderer(activity, frame, root, shared)
-            for (case in cases) problems += A11yWalk.case(renderer, root, frame, case)
-            activity.setContentView(View(activity))
+            for (case in cases) problems += A11yWalk.case(root, frame, shared, case).problems
         } finally {
             Locale.setDefault(locale)
         }
@@ -82,11 +78,21 @@ class VitroA11yCorpusTest {
 
 /** The walk: what makes a control usable without sight or touch. */
 internal object A11yWalk {
+    /** A case walked: the [problems] found, named by the case, and its view, which nothing should keep ([view]). */
+    class Walked(val problems: List<String>, val view: WeakReference<View>)
+
     /**
-     * [case] drawn by [renderer] with TalkBack on (the caller's), walked, and each entity's More Info sheet over it
-     * walked too: the problems found, named by the case. Returns with the case's view still on screen.
+     * [case] drawn with TalkBack on, walked, and each entity's More Info sheet over it walked too, in an activity of its
+     * own that ends with it (#1943). One activity for the whole corpus held native drawing memory for every case it drew,
+     * which no Java object of it kept: a third of the corpus took 5 GB, the whole of it about 13 GB, against 1.4 GB for a
+     * third with an activity per case. The caller sets the frame's qualifiers.
      */
-    fun case(renderer: ParityRenderer, root: File, frame: ParityFrame, case: ParityCase): List<String> {
+    fun case(root: File, frame: ParityFrame, shared: ParityShared?, case: ParityCase): Walked {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = controller.get()
+        // TalkBack on: VitroView gives its controls their focus and roles as it would on a panel.
+        shadowOf(activity.getSystemService(AccessibilityManager::class.java)).setEnabled(true)
+        val renderer = ParityRenderer(activity, frame, root, shared)
         val found = ArrayList<String>()
         val ref = ParityReference.find(root, frame, case)
         val render = renderer.render(case, ref, drawBitmap = false, drawIslands = false, probeDisabledTaps = false)
@@ -102,11 +108,12 @@ internal object A11yWalk {
             found += problems(view).map { "${case.id} more-info ${id.substringBefore('.')}: $it" }
         }
         // Robolectric's AccessibilityManager keeps every event sent while TalkBack is on (sentAccessibilityEvents,
-        // static), and each event its view's whole tree: every case's views and their native drawing, for the whole
-        // run (#1943: about 13 GB). Its reset lets this case's go; TalkBack stays on for the next.
+        // static), and each event its view's whole tree: every case's views, for the whole run (#1943). Its reset lets
+        // this case's go; the next case's activity turns TalkBack on again.
         ShadowAccessibilityManager.reset()
-        shadowOf(view.context.getSystemService(AccessibilityManager::class.java)).setEnabled(true)
-        return found
+        activity.setContentView(View(activity))
+        controller.pause().stop().destroy()
+        return Walked(found, WeakReference(view))
     }
 
     fun problems(root: View): List<String> {
