@@ -28,18 +28,18 @@ object RadioAllow {
      * IPv6 RFC 5952), CIDRs are reduced to their network address, /32 and /128 become plain addresses,
      * duplicates are dropped.
      */
-    fun parse(text: String): Parsed {
+    fun parse(text: String, panel: Boolean = false): Parsed {
         val tokens = text.split(',', ' ', '\t', '\n', '\r').map { it.trim() }.filter { it.isNotEmpty() }
         if (tokens.isEmpty() || (tokens.size == 1 && tokens[0].equals("auto", ignoreCase = true))) return Parsed("", null)
         if (tokens.any { it.equals(ANY, ignoreCase = true) }) {
-            return if (tokens.size == 1) Parsed(ANY, null) else Parsed(null, "“any” can't be combined with addresses.")
+            return if (tokens.size == 1) Parsed(ANY, null) else Parsed(null, if (panel) radioText("radio.anyError") else "“any” can't be combined with addresses.")
         }
         val out = LinkedHashSet<String>()
         for (t in tokens) {
-            out += normalizeEntry(t) ?: return Parsed(null, "Not an IP address or CIDR: “${t.take(48)}”.")
+            out += normalizeEntry(t) ?: return Parsed(null, if (panel) radioText("radio.addressError", "value" to t.take(48)) else "Not an IP address or CIDR: “${t.take(48)}”.")
         }
         val v = out.joinToString(" ")
-        if (v.length > MAX_LEN) return Parsed(null, "Too long: at most $MAX_LEN characters of addresses.")
+        if (v.length > MAX_LEN) return Parsed(null, if (panel) radioText("radio.lengthError", "limit" to MAX_LEN) else "Too long: at most $MAX_LEN characters of addresses.")
         return Parsed(v, null)
     }
 

@@ -22,7 +22,7 @@ object ThreadDataset {
     const val PATTERN = "^[0-9a-fA-F\\s\\u00a0\\u1680\\u2000-\\u200d\\u2028\\u2029\\u202f\\u205f\\u2060\\u3000\\ufeff]*$"
 
     /** Zero-width characters a copy can carry (not whitespace to Java or Kotlin). */
-    private const val ZERO_WIDTH = "​‌‍⁠﻿᠎"
+    private const val ZERO_WIDTH = "\u200b\u200c\u200d\u2060\ufeff\u180e"
 
     fun invisible(c: Char): Boolean = c.isWhitespace() || Character.isSpaceChar(c) || c in ZERO_WIDTH
 
@@ -30,14 +30,14 @@ object ThreadDataset {
     fun clean(raw: String): String = raw.filterNot(::invisible).lowercase()
 
     /** Null when [raw] is a usable dataset after [clean], else why not (never echoing the value). */
-    fun problem(raw: String): String? {
+    fun problem(raw: String, panel: Boolean = false): String? {
         val d = clean(raw)
         return when {
-            d.isEmpty() -> "Not a Thread dataset: it's empty."
+            d.isEmpty() -> if (panel) radioText("radio.emptyDataset") else "Not a Thread dataset: it's empty."
             !d.all { it in '0'..'9' || it in 'a'..'f' } ->
-                "Not a Thread dataset: only hex digits (0-9, a-f) are allowed. Copy “Active dataset TLVs” from Home Assistant's Thread page."
-            d.length % 2 != 0 -> "Not a Thread dataset: an odd number of hex digits (part of it is missing?)."
-            d.length > 2 * MAX_BYTES -> "Not a Thread dataset: longer than $MAX_BYTES bytes."
+                if (panel) radioText("radio.badDigits") else "Not a Thread dataset: only hex digits (0-9, a-f) are allowed. Copy “Active dataset TLVs” from Home Assistant's Thread page."
+            d.length % 2 != 0 -> if (panel) radioText("radio.incomplete") else "Not a Thread dataset: an odd number of hex digits (part of it is missing?)."
+            d.length > 2 * MAX_BYTES -> if (panel) radioText("radio.tooLong", "limit" to MAX_BYTES) else "Not a Thread dataset: longer than $MAX_BYTES bytes."
             else -> null
         }
     }
@@ -57,7 +57,7 @@ data class ThreadRouterState(val dataset: Boolean, val role: String?, val networ
     val joined: Boolean get() = role in setOf("child", "router", "leader")
 
     /** One line for the card and HA's `Radio status`. */
-    fun describe(): String = when {
+    fun describe(panel: Boolean = false): String = when {
         !dataset -> "not on a Thread network yet"
         else -> {
             val net = network?.let { " “$it”" } ?: ""
@@ -65,9 +65,12 @@ data class ThreadRouterState(val dataset: Boolean, val role: String?, val networ
                 "router" -> "joined$net as a router"
                 "leader" -> "joined$net as the leader"
                 "child" -> "joined$net as a child; it becomes a router when the network promotes it (a few minutes)"
-                "detached" -> "dataset set, looking for the network$net (detached)"
-                "disabled", null -> "dataset set, Thread starting$net"
-                else -> "dataset set, Thread state $role$net"
+                "detached" -> if (panel) radioText("radio.detached", "net" to net)
+                    else "dataset set, looking for the network$net (detached)"
+                "disabled", null -> if (panel) radioText("radio.threadStarting", "net" to net)
+                    else "dataset set, Thread starting$net"
+                else -> if (panel) radioText("radio.threadState", "role" to role, "net" to net)
+                    else "dataset set, Thread state $role$net"
             }
         }
     }
@@ -76,11 +79,11 @@ data class ThreadRouterState(val dataset: Boolean, val role: String?, val networ
     fun short(): String {
         val net = network?.let { " “$it”" } ?: ""
         return when {
-            !dataset -> "not joined yet"
-            role == "router" || role == "leader" -> "joined$net as a $role"
-            role == "child" -> "joined$net, a router in a few minutes"
-            role == "detached" -> "looking for the network$net"
-            else -> "starting$net"
+            !dataset -> radioText("radio.noNetwork")
+            role == "router" || role == "leader" -> radioText("radio.joinedAs", "net" to net, "role" to if (role == "router") radioText("radio.roleRouter") else radioText("radio.roleLeader"))
+            role == "child" -> radioText("radio.childShort", "net" to net)
+            role == "detached" -> radioText("radio.looking", "net" to net)
+            else -> radioText("radio.startingThread", "net" to net)
         }
     }
 

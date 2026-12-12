@@ -1,5 +1,6 @@
 package dev.glassworks.radio.ui
 
+import dev.glassworks.radio.radioText
 import dev.glassworks.radio.HelperFacts
 import dev.glassworks.radio.RadioMode
 import dev.glassworks.radio.ThreadRouterState
@@ -34,12 +35,15 @@ object RadioFollowUp {
     )
 
     /** The role buttons, with the HA button each one mirrors. */
-    enum class Action(val label: String, val busyLabel: String) {
-        ROUTER_JOIN("Join Zigbee network", "Joining…"),       // zigbee_router_join
-        ROUTER_LEAVE("Leave Zigbee network", "Leaving…"),     // zigbee_router_leave
-        THREAD_LEAVE("Leave Thread network", "Leaving…"),     // thread_leave
+    enum class Action(val copyKey: String, private val nameText: () -> String, private val busyText: () -> String) {
+        ROUTER_JOIN("Join Zigbee network", { radioText("radio.joinZigbee") }, { radioText("radio.joining") }),       // zigbee_router_join
+        ROUTER_LEAVE("Leave Zigbee network", { radioText("radio.leaveZigbee") }, { radioText("radio.leaving") }),     // zigbee_router_leave
+        THREAD_LEAVE("Leave Thread network", { radioText("radio.leaveThread") }, { radioText("radio.leaving") }),     // thread_leave
         /** auth/ThreadJoin: the preferred network's dataset from Home Assistant (QR code for an admin sign-in if needed). */
-        THREAD_JOIN_HA("Get it from Home Assistant", "Getting…"), // thread_join_ha
+        THREAD_JOIN_HA("Get it from Home Assistant", { radioText("radio.get") }, { radioText("radio.getting") });
+
+        val label: String get() = nameText()
+        val busyLabel: String get() = busyText()
     }
 
     /** Something the user asked for: a role button, a Zigbee stack, or (settings menu picker) a mode. */
@@ -67,8 +71,15 @@ object RadioFollowUp {
     }
 
     /** How the active role is doing, for the panel's status pill and the tile's dot. */
-    enum class Health(val label: String) {
-        OFF("Off"), RUNNING("Running"), JOINED("Joined"), WAITING("Waiting"), STARTING("Starting"), ERROR("Error")
+    enum class Health(private val nameText: () -> String) {
+        OFF({ radioText("radio.off") }),
+        RUNNING({ radioText("radio.running") }),
+        JOINED({ radioText("radio.joined") }),
+        WAITING({ radioText("radio.waiting") }),
+        STARTING({ radioText("radio.starting") }),
+        ERROR({ radioText("radio.error") });
+
+        val label: String get() = nameText()
     }
 
     /** [Health] from RadioController's status (and the Thread router's parsed state). */
@@ -93,20 +104,20 @@ object RadioFollowUp {
 
     /** What a role does, for the tile preview (before it is turned on). */
     fun pitch(m: RadioMode): String = when (m) {
-        RadioMode.OFF -> "Stops the radio. Nothing is sent or received."
-        RadioMode.ZIGBEE_TCP -> "Your Zigbee devices connect to the panel. For ZHA or Zigbee2MQTT."
-        RadioMode.ZIGBEE_ROUTER -> "Joins the Zigbee network you already have and extends its range. You'll open joining in ZHA and press Join."
-        RadioMode.THREAD -> "Starts a Thread network for Matter devices, through Home Assistant's OpenThread Border Router integration."
-        RadioMode.THREAD_ROUTER -> "Joins the Thread network you already have and extends its range. The panel gets the network from Home Assistant."
+        RadioMode.OFF -> radioText("radio.pitchOff")
+        RadioMode.ZIGBEE_TCP -> radioText("radio.pitchCoordinator")
+        RadioMode.ZIGBEE_ROUTER -> radioText("radio.pitchZigbee")
+        RadioMode.THREAD -> radioText("radio.pitchBorder")
+        RadioMode.THREAD_ROUTER -> radioText("radio.pitchThread")
     }
 
     /** A refused mode switch (RadioController's status) in plain words. */
     fun refusedText(status: String): String = when {
         status.contains("needs the root helper v") ->
-            "The panel's system software is too old for this role. Update it once with Kiln — your settings stay safe."
+            radioText("radio.oldSystem")
         status.contains("needs the root helper") ->
-            "The panel needs its radio helper before this role can run. Run Kiln once to install it."
-        status.contains("firmware update is running") -> "A radio firmware update is running. Try again when it's done."
+            radioText("radio.helperNeeded")
+        status.contains("firmware update is running") -> radioText("radio.updating")
         else -> status
     }
 
@@ -138,15 +149,15 @@ object RadioFollowUp {
         val more: List<String> = emptyList(),
     )
 
-    const val DATASET_DISCLOSURE = "Advanced: paste a dataset on the panel"
-    const val DATASET_HINT =
-        "In Home Assistant: Thread page → Preferred network → ⓘ Network information → Active dataset TLVs."
-    const val DATASET_KEY = "The dataset contains the network key: paste it only into the panel's Thread dataset."
+    val DATASET_DISCLOSURE: String get() = radioText("radio.advanced")
+    val DATASET_HINT: String get() =
+        radioText("radio.datasetPath")
+    val DATASET_KEY: String get() = radioText("radio.datasetWarning")
 
     /** Labels for the stack choice (short). */
     fun stackTitle(z: ZigbeeStack): String = when (z) {
-        ZigbeeStack.AQARA -> "Aqara (for ZHA)"
-        ZigbeeStack.SISDK -> "Silicon Labs (for Zigbee2MQTT)"
+        ZigbeeStack.AQARA -> radioText("radio.aqara")
+        ZigbeeStack.SISDK -> radioText("radio.silabs")
     }
 
     /**
@@ -179,13 +190,13 @@ object RadioFollowUp {
         if (rest.startsWith(label)) rest = rest.removePrefix(label).trimStart().removePrefix(":").trim()
         // The helper still runs another role: "ok Zigbee coordinator (TCP) (wanted Thread router (repeater))".
         val wanted = " (wanted $label)"
-        if (state != null && wanted in rest) rest = "still in " + rest.replace(wanted, "")
+        if (state != null && wanted in rest) rest = radioText("radio.still", "mode" to rest.replace(wanted, ""))
         val words = when (state) {
-            "applying" -> rest.ifEmpty { "starting" }
-            "error" -> rest.ifEmpty { "failed" }
+            "applying" -> rest.ifEmpty { radioText("radio.startingDetail") }
+            "error" -> rest.ifEmpty { radioText("radio.failed") }
             else -> rest
         }
-        return listOf(label, words).filter { it.isNotEmpty() }.joinToString(" · ")
+        return listOf(RadioStep.modeLabel(f.mode), words).filter { it.isNotEmpty() }.joinToString(" · ")
     }
 
     /** The root helper's state words, first in its status (RadioReports.parseStatus). */
@@ -194,34 +205,33 @@ object RadioFollowUp {
     fun card(f: Facts, place: Place): Card {
         if (place == Place.SETUP) return setupCard(f)
         val leave = if (showThreadLeave(f)) listOf(Action.THREAD_LEAVE) else emptyList()
-        val allowHint = "Only Home Assistant may connect to the radio, unless you add other addresses under Who may connect."
+        val allowHint = radioText("radio.allowHint")
         return when (f.mode) {
             RadioMode.OFF -> Card(
-                f.mode, "The radio is off", listOf("Want to turn it on? Tap a role above."),
+                f.mode, radioText("radio.offTitle"), listOf(radioText("radio.offTip")),
                 actions = leave,
-                note = if (leave.isNotEmpty()) "A Thread network from the Thread router role is still stored on the panel." else null,
+                note = if (leave.isNotEmpty()) radioText("radio.stored") else null,
             )
             RadioMode.ZIGBEE_TCP -> {
                 val add = RadioStep.zhaAddUrl(f.haBase)
                 val sisdk = f.stack == ZigbeeStack.SISDK && f.helper.v4
-                val kv = mutableListOf(Kv("Radio type", "EZSP"), Kv("Serial path", RadioStep.zhaPath(f.panelIp)))
+                val kv = mutableListOf(Kv(radioText("radio.type"), "EZSP"), Kv(radioText("radio.serial"), RadioStep.zhaPath(f.panelIp)))
                 var note: String? = null
                 if (sisdk) {
-                    kv += Kv("Zigbee2MQTT adapter", "ember")
-                    kv += Kv("Zigbee2MQTT port", RadioStep.z2mPort(f.panelIp))
-                    note = "Zigbee2MQTT on another computer: add its address under Who may connect, below."
+                    kv += Kv(radioText("radio.adapter"), "ember")
+                    kv += Kv(radioText("radio.port"), RadioStep.z2mPort(f.panelIp))
+                    note = radioText("radio.otherHost")
                 } else if (!f.helper.v4) {
-                    note = "Zigbee2MQTT uses Silicon Labs' stack, which needs a one-time update from Kiln."
+                    note = radioText("radio.updateStack")
                 }
                 Card(
-                    f.mode, if (add != null) "Add it to ZHA · scan to pair" else "Add it to ZHA", emptyList(), kv,
-                    qr = add?.let { Qr(it, "Scan to pair Zigbee devices in ZHA") },
+                    f.mode, if (add != null) radioText("radio.addZhaScan") else radioText("radio.addZha"), emptyList(), kv,
+                    qr = add?.let { Qr(it, radioText("radio.scanPair")) },
                     stackChoice = f.helper.v4,
                     actions = leave, note = note,
                     more = listOf(
-                        "In Home Assistant, add Zigbee Home Automation (ZHA): radio type EZSP and this serial path." +
-                            (if (add != null) " The code opens ZHA's Add device page on your phone, to pair devices." else ""),
-                        "Zigbee2MQTT: choose Silicon Labs as the Zigbee stack, then use adapter ember and the port shown.",
+                        if (add != null) radioText("radio.addZhaDetailScan") else radioText("radio.addZhaDetail"),
+                        radioText("radio.mqttDetail"),
                         allowHint,
                     ),
                 )
@@ -229,31 +239,28 @@ object RadioFollowUp {
             RadioMode.ZIGBEE_ROUTER -> {
                 val add = RadioStep.zhaAddUrl(f.haBase)
                 Card(
-                    f.mode, "Open joining in ZHA, then press Join", emptyList(),
-                    qr = add?.let { Qr(it, "Scan to open joining in ZHA") },
+                    f.mode, radioText("radio.openZha"), emptyList(),
+                    qr = add?.let { Qr(it, radioText("radio.scanJoin")) },
                     state = statusDetail(f),
                     actions = listOf(Action.ROUTER_JOIN, Action.ROUTER_LEAVE) + leave,
                     more = listOf(
-                        "The panel joins your Zigbee network as a router and extends its range. Open joining in ZHA " +
-                            "(Add device" + (if (add != null) "; the code opens it" else "") + "), then press Join within that window. " +
-                            "ZHA lists the panel as a router.",
-                        "Leave makes the panel forget the network; remove it from ZHA too.",
+                        if (add != null) radioText("radio.routerInfoScan") else radioText("radio.routerInfo"),
+                        radioText("radio.forgetZigbee"),
                     ),
                 )
             }
             RadioMode.THREAD -> {
                 val add = RadioStep.otbrAddUrl(f.haBase)
                 Card(
-                    f.mode, if (add != null) "Scan to add OpenThread Border Router" else "Add OpenThread Border Router in Home Assistant",
-                    listOf("Then enter this URL:"),
+                    f.mode, if (add != null) radioText("radio.scanOtbr") else radioText("radio.addOtbr"),
+                    listOf(radioText("radio.enterUrl")),
                     kv = listOf(Kv("URL", RadioStep.otbrUrl(f.panelIp), big = true)),
-                    qr = add?.let { Qr(it, "Scan to add OpenThread Border Router") },
+                    qr = add?.let { Qr(it, radioText("radio.scanOtbr")) },
                     actions = leave,
-                    note = "This runs its own Thread network. To join yours as a repeater, choose Thread repeater.",
+                    note = radioText("radio.ownNetwork"),
                     more = listOf(
-                        "The panel becomes a Thread border router with a Thread network of its own, for Matter devices. " +
-                            "In Home Assistant, add the OpenThread Border Router integration with this URL.",
-                        "To extend a Thread network you already have instead, choose Thread repeater: it joins that network.",
+                        radioText("radio.borderDetail"),
+                        radioText("radio.extend"),
                         allowHint,
                     ),
                 )
@@ -261,33 +268,28 @@ object RadioFollowUp {
             RadioMode.THREAD_ROUTER -> {
                 val t = f.thread
                 val more = listOf(
-                    "The panel joins your Thread network as a router and extends its range. It needs the network's active " +
-                        "dataset, which Home Assistant shows on its Thread page: Preferred network → ⓘ Network information → " +
-                        "Active dataset TLVs (for administrator users, for a network from an OpenThread Border Router it manages).",
-                    "Paste it into the panel's Thread dataset in Home Assistant (the panel's device page → Configuration), " +
-                        "or under Advanced here. $DATASET_KEY",
-                    "Get it from Home Assistant does that for you: Home Assistant only gives the dataset to administrators, " +
-                        "so the panel uses its own sign-in if it is one, or asks for a one-time administrator sign-in on a " +
-                        "phone (a QR code). That sign-in is deleted right after.",
-                    "It joins as a child first, and becomes a router when the network promotes it, which takes a few minutes.",
+                    radioText("radio.datasetInfo"),
+                    radioText("radio.paste", "warning" to DATASET_KEY),
+                    radioText("radio.admin"),
+                    radioText("radio.promotion"),
                 )
                 if (t?.joined == true) Card(
                     f.mode, "", emptyList(),
-                    headline = t.network ?: "Thread network",
+                    headline = t.network ?: radioText("radio.network"),
                     subline = when (t.role) {
-                        "child" -> "Child · becomes a router when the network promotes it (a few minutes)"
-                        "leader" -> "Leader · relaying for your Thread devices"
-                        else -> "Router · relaying for your Thread devices"
+                        "child" -> radioText("radio.child")
+                        "leader" -> radioText("radio.leader")
+                        else -> radioText("radio.router")
                     },
-                    badge = "Dataset set",
+                    badge = radioText("radio.datasetSet"),
                     datasetField = true, actions = leave, more = more,
                 ) else Card(
-                    f.mode, "Give the panel your Thread network",
-                    listOf("Get it from Home Assistant. Not signed in as an administrator? The panel will show a QR code for a one-time sign-in."),
+                    f.mode, radioText("radio.giveThread"),
+                    listOf(radioText("radio.getDetail")),
                     // No network yet: the title says it all, and the one way forward is Get it from Home Assistant.
                     // A network but not in it yet (joining): Leave, to start over.
-                    state = if (t?.dataset == true) t.describe() else if (t == null) statusDetail(f) else null,
-                    badge = if (t?.dataset == true) "Joining" else "Not joined",
+                    state = if (t?.dataset == true) t.describe(panel = true) else if (t == null) statusDetail(f) else null,
+                    badge = if (t?.dataset == true) radioText("radio.joiningBadge") else radioText("radio.notJoined"),
                     note = DATASET_KEY,
                     datasetField = true,
                     actions = if (t?.dataset == true) leave else listOf(Action.THREAD_JOIN_HA), more = more,
@@ -303,23 +305,23 @@ object RadioFollowUp {
      * in the settings menu's card and frames/aqara-s1-plus/docs/radio-guide.md.
      */
     private fun setupCard(f: Facts): Card = when (f.mode) {
-        RadioMode.OFF -> Card(f.mode, "The radio is off", listOf("You can choose a role later in the panel's settings menu or in Home Assistant."))
+        RadioMode.OFF -> Card(f.mode, radioText("radio.offTitle"), listOf(radioText("radio.later")))
         RadioMode.ZIGBEE_TCP -> {
             val add = RadioStep.zhaAddUrl(f.haBase)
-            val kv = mutableListOf(Kv("Serial path (ZHA)", RadioStep.zhaPath(f.panelIp)))
+            val kv = mutableListOf(Kv(radioText("radio.zhaPath"), RadioStep.zhaPath(f.panelIp)))
             if (f.stack == ZigbeeStack.SISDK && f.helper.v4) kv += Kv("Zigbee2MQTT", "ember · ${RadioStep.z2mPort(f.panelIp)}")
             Card(
-                f.mode, "Add the radio to ZHA",
-                listOf("In Home Assistant, add ZHA: radio type EZSP, this serial path." + if (add != null) " Then scan to pair devices." else ""),
-                kv, qr = add?.let { Qr(it, "Scan to pair Zigbee devices in ZHA") },
+                f.mode, radioText("radio.addRadio"),
+                listOf(if (add != null) radioText("radio.zhaShortScan") else radioText("radio.zhaShort")),
+                kv, qr = add?.let { Qr(it, radioText("radio.scanPair")) },
             )
         }
         RadioMode.ZIGBEE_ROUTER -> {
             val add = RadioStep.zhaAddUrl(f.haBase)
             Card(
-                f.mode, "Join your Zigbee network",
-                listOf("Open joining in ZHA" + (if (add != null) " (scan the code)" else "") + ", then press Join."),
-                qr = add?.let { Qr(it, "Scan to open joining in ZHA") },
+                f.mode, radioText("radio.joinZigbeeTitle"),
+                listOf(if (add != null) radioText("radio.openJoinScan") else radioText("radio.openJoin")),
+                qr = add?.let { Qr(it, radioText("radio.scanJoin")) },
                 state = statusDetail(f),
                 actions = listOf(Action.ROUTER_JOIN),
             )
@@ -327,19 +329,20 @@ object RadioFollowUp {
         RadioMode.THREAD -> {
             val add = RadioStep.otbrAddUrl(f.haBase)
             Card(
-                f.mode, "Add the border router to Home Assistant",
+                f.mode, radioText("radio.border"),
                 listOf(
-                    (if (add != null) "Scan to add" else "In Home Assistant, add") + " “OpenThread Border Router” with this URL.",
+                    if (add != null) radioText("radio.scanBorder")
+                    else radioText("radio.enterBorder"),
                 ),
                 kv = listOf(Kv("URL", RadioStep.otbrUrl(f.panelIp), big = true)),
-                qr = add?.let { Qr(it, "Scan to add OpenThread Border Router") },
-                note = "It runs its own Thread network. To join yours, choose Thread router (repeater).",
+                qr = add?.let { Qr(it, radioText("radio.scanOtbr")) },
+                note = radioText("radio.borderNote"),
             )
         }
         RadioMode.THREAD_ROUTER -> {
             Card(
-                f.mode, "Join your Thread network",
-                listOf("Get it from Home Assistant. Not signed in as an administrator? The panel will show a QR code for a one-time sign-in."),
+                f.mode, radioText("radio.joinThread"),
+                listOf(radioText("radio.getDetail")),
                 state = f.thread?.short() ?: statusDetail(f),
                 actions = if (f.thread?.joined == true) emptyList() else listOf(Action.THREAD_JOIN_HA),
             )
@@ -350,23 +353,23 @@ object RadioFollowUp {
     fun ask(r: Request, f: Facts?): Ask? = when (r) {
         is Request.Act -> when (r.action) {
             Action.ROUTER_JOIN -> null
-            Action.ROUTER_LEAVE -> Ask(r, "Leave the Zigbee network?", "The panel forgets this Zigbee network; remove it from ZHA too.", "Leave", destructive = true)
-            Action.THREAD_LEAVE -> Ask(r, "Leave the Thread network?", "Deletes the stored Thread network and its key from the panel.", "Leave", destructive = true)
+            Action.ROUTER_LEAVE -> Ask(r, radioText("radio.leaveZigbeeTitle"), radioText("radio.leaveZigbeeBody"), radioText("radio.leave"), destructive = true)
+            Action.THREAD_LEAVE -> Ask(r, radioText("radio.leaveThreadTitle"), radioText("radio.leaveThreadBody"), radioText("radio.leave"), destructive = true)
             Action.THREAD_JOIN_HA -> null
         }
         is Request.Stack -> if (f != null && f.stack == r.stack) null else Ask(
-            r, "Switch the Zigbee stack to ${stackTitle(r.stack)}?",
-            (if (f?.mode == RadioMode.ZIGBEE_TCP) "The radio restarts. " else "") + "ZHA or Zigbee2MQTT may need to be set up again for it.",
-            "Switch",
+            r, radioText("radio.switchStack", "stack" to stackTitle(r.stack)),
+            if (f?.mode == RadioMode.ZIGBEE_TCP) radioText("radio.restartStack") else radioText("radio.reset"),
+            radioText("radio.switch"),
         )
         is Request.Mode -> if (f != null && f.mode == r.mode) null else {
             // The short name, as the picker says it (#63 D3).
             val to = RadioStep.shortName(r.mode)
             Ask(
                 r,
-                if (r.mode == RadioMode.OFF) "Turn the radio off?" else "Switch to $to?",
+                if (r.mode == RadioMode.OFF) radioText("radio.turnOffTitle") else radioText("radio.switchTitle", "to" to to),
                 switchConsequence(f?.mode, r.mode),
-                if (r.mode == RadioMode.OFF) "Turn off" else "Switch",
+                if (r.mode == RadioMode.OFF) radioText("radio.turnOff") else radioText("radio.switch"),
                 from = f?.mode, to = r.mode,
             )
         }
@@ -375,13 +378,13 @@ object RadioFollowUp {
     /** What a mode switch costs, in plain words. */
     fun switchConsequence(from: RadioMode?, to: RadioMode): String {
         val lose = when (from) {
-            RadioMode.ZIGBEE_TCP -> "ZHA loses its Zigbee radio and your Zigbee devices stop working until you switch back."
-            RadioMode.ZIGBEE_ROUTER -> "The panel stops repeating for your Zigbee network."
-            RadioMode.THREAD -> "Home Assistant loses this border router, and Thread devices that use it lose their connection."
-            RadioMode.THREAD_ROUTER -> "The panel stops repeating for your Thread network; it keeps the dataset."
+            RadioMode.ZIGBEE_TCP -> radioText("radio.stopCoordinator")
+            RadioMode.ZIGBEE_ROUTER -> radioText("radio.stopZigbee")
+            RadioMode.THREAD -> radioText("radio.stopBorder")
+            RadioMode.THREAD_ROUTER -> radioText("radio.stopThread")
             RadioMode.OFF, null -> null
         }
-        val start = if (to == RadioMode.OFF) "The radio stops." else if (from == RadioMode.OFF || from == null) "The radio starts." else "The radio restarts."
+        val start = if (to == RadioMode.OFF) radioText("radio.stops") else if (from == RadioMode.OFF || from == null) radioText("radio.starts") else radioText("radio.restarts")
         return listOfNotNull(start, lose).joinToString(" ")
     }
 
@@ -448,9 +451,9 @@ object RadioFollowUp {
             if (!actDone(r.action, status, before, clock() - since)) return false
             running = null
             result = when {
-                r.action == Action.THREAD_LEAVE && status.contains("Thread network left") -> "Thread network left."
+                r.action == Action.THREAD_LEAVE && status.contains("Thread network left") -> radioText("radio.threadLeft")
                 r.action == Action.THREAD_JOIN_HA -> null
-                status == before -> "No change yet: see the status line."
+                status == before -> radioText("radio.noChange")
                 else -> null
             }
             return true

@@ -1,6 +1,8 @@
 package dev.glassworks.radio.ui
 
+import dev.glassworks.radio.radioText
 import dev.glassworks.pane.SettingsItem
+import dev.glassworks.pane.keyed
 import dev.glassworks.radio.RadioDefinition
 import dev.glassworks.radio.RadioMode
 import dev.glassworks.radio.ZigbeeStack
@@ -21,11 +23,11 @@ import dev.glassworks.radio.ui.RadioFollowUp.Request
  * a request for the mode in effect would restart the radio for nothing.
  */
 object RadioTwin {
-    const val ROLE = "Role"
-    const val STACK = "Zigbee stack"
-    const val OFF_TITLE = "The radio is off"
-    const val OFF_TEXT = "Turn it on at the top right, then pick what it does."
-    const val PICK = "Pick a role"
+    val ROLE: String get() = radioText("radio.role")
+    val STACK: String get() = radioText("radio.stack")
+    val OFF_TITLE: String get() = radioText("radio.offTitle")
+    val OFF_TEXT: String get() = radioText("radio.offBody")
+    val PICK: String get() = radioText("radio.pick")
     /** What the radio's log says a request came from. */
     const val SOURCE = "Manage page"
 
@@ -54,7 +56,7 @@ object RadioTwin {
             val state = if (health == RadioFollowUp.Health.ERROR) RadioFollowUp.statusDetail(f) else c.state
             val ok = health == RadioFollowUp.Health.RUNNING || health == RadioFollowUp.Health.JOINED
             state?.let { out += SettingsItem.Status({ it }, { ok }, { health == RadioFollowUp.Health.ERROR }) }
-            c.badge?.let { b -> out += SettingsItem.Status({ b }, { b == "Dataset set" }) }
+            c.badge?.let { b -> out += SettingsItem.Status({ b }, { f.thread?.joined == true }) }
             if (c.stackChoice) out += stack(def, f, send)
         }
         c.actions.forEach { a -> out += action(def, a, f, send) }
@@ -66,17 +68,17 @@ object RadioTwin {
     private fun role(def: RadioDefinition, send: Send) = SettingsItem.Choice(
         ROLE,
         value = { def.readout.mode().takeIf { it != RadioMode.OFF }?.id.orEmpty() },
-        options = { RadioStep.OPTIONS.filter { it.mode != RadioMode.OFF }.map { it.mode.id to it.title } },
+        options = { RadioStep.OPTIONS.filter { it.mode != RadioMode.OFF }.map { it.mode.id to RadioStep.title(it.mode) } },
         line = { id -> RadioMode.fromId(id)?.takeIf { it != RadioMode.OFF }?.let(RadioStep::shortName) ?: PICK },
         // Only for a role in the list: Off isn't one, so it asks nothing and is refused (#269 verifier).
         confirm = { id -> roleOf(id)?.let { m -> RadioFollowUp.ask(Request.Mode(m), def.readout.facts())?.confirm() } },
     ) { id, done ->
-        val m = roleOf(id) ?: return@Choice done("Pick one of the roles.")
+        val m = roleOf(id) ?: return@Choice done(radioText("radio.pickError"))
         if (m == def.readout.mode()) return@Choice done(null)
         val r = Request.Mode(m)
         if (!start(def, r)) return@Choice done(BUSY)
         sending(def, r) { send.send(r) { why -> def.twinGuard.finish(r); if (why == null) def.choosing = false; done(why) } }
-    }
+    }.keyed("Role")
 
     private fun roleOf(id: String) = RadioMode.fromId(id)?.takeIf { it != RadioMode.OFF }
 
@@ -87,12 +89,12 @@ object RadioTwin {
         options = { ZigbeeStack.entries.map { it.id to RadioFollowUp.stackTitle(it) } },
         confirm = { id -> ZigbeeStack.entries.firstOrNull { it.id == id }?.let { z -> RadioFollowUp.ask(Request.Stack(z), def.readout.facts())?.confirm() } },
     ) { id, done ->
-        val z = ZigbeeStack.entries.firstOrNull { it.id == id } ?: return@Choice done("Pick one of the stacks.")
+        val z = ZigbeeStack.entries.firstOrNull { it.id == id } ?: return@Choice done(radioText("radio.pickStack"))
         if (z == def.readout.facts()?.stack) return@Choice done(null)
         val r = Request.Stack(z)
         if (!start(def, r)) return@Choice done(BUSY)
         sending(def, r) { send.send(r) { why -> def.twinGuard.finish(r); done(why) } }
-    }
+    }.keyed("Zigbee stack")
 
     /**
      * A role's button (Join, Leave, Get it from Home Assistant). Join and Leave have no answer of their own on
@@ -113,7 +115,7 @@ object RadioTwin {
             }
         }
         if (!answered) { answered = true; done(null) }
-    }
+    }.keyed(a.copyKey)
 
     /**
      * Sends [r] through [block]; a send that throws frees the guard at once (#269 delta verifier), and the
@@ -163,15 +165,15 @@ object RadioTwin {
 
     /** The button's word on the Manage page, where the row's title says the rest. */
     fun short(a: RadioFollowUp.Action): String = when (a) {
-        RadioFollowUp.Action.ROUTER_JOIN -> "Join"
-        RadioFollowUp.Action.ROUTER_LEAVE, RadioFollowUp.Action.THREAD_LEAVE -> "Leave"
-        RadioFollowUp.Action.THREAD_JOIN_HA -> "Get it"
+        RadioFollowUp.Action.ROUTER_JOIN -> radioText("radio.join")
+        RadioFollowUp.Action.ROUTER_LEAVE, RadioFollowUp.Action.THREAD_LEAVE -> radioText("radio.leave")
+        RadioFollowUp.Action.THREAD_JOIN_HA -> radioText("radio.getShort")
     }
 
     /** A second request while one runs, in plain words. */
-    const val BUSY = "The radio is still busy with the last change. Try again when it's done."
+    val BUSY: String get() = radioText("radio.busy")
 
-    const val JOIN_HA_DETAIL = "If the panel's own sign-in isn't an administrator, the panel shows a code to sign in once."
+    val JOIN_HA_DETAIL: String get() = radioText("radio.getNote")
 
     private fun RadioFollowUp.Ask.confirm() = SettingsItem.Confirm(title, body, button)
 }

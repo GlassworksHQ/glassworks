@@ -234,8 +234,8 @@ class RadioController(
      * `Radio allowed clients` (HA text entity): addresses/CIDRs, `any`, or empty for automatic.
      * Returns null when stored, else why not (the old value stays). Any thread.
      */
-    fun setAllowedClients(text: String): String? {
-        val p = RadioAllow.parse(text)
+    fun setAllowedClients(text: String, panel: Boolean = false): String? {
+        val p = RadioAllow.parse(text, panel)
         val v = p.value ?: return p.error
         if (allow.explicit != v) {
             allow.explicit = v
@@ -251,27 +251,29 @@ class RadioController(
      * seconds, and the helper every 3 s. Home Assistant's address (its last authenticated ESPHome connection)
      * is named; the time it connected is in the panel's time zone.
      */
-    fun connectedNow(): String {
-        if (mode != RadioMode.ZIGBEE_TCP) return "Only the Zigbee coordinator takes a client"
+    fun connectedNow(panel: Boolean = false): String {
+        if (mode != RadioMode.ZIGBEE_TCP) return if (panel) radioText("radio.coordinatorOnly") else "Only the Zigbee coordinator takes a client"
         return when (val p = RadioReports.parsePeer(radio.peek(RadioStatus.PEER))) {
-            RadioReports.Peer.NotReported -> "Not known (the root helper doesn't report it yet)"
-            RadioReports.Peer.Nobody -> "Nobody"
+            RadioReports.Peer.NotReported -> if (panel) radioText("radio.notReported") else "Not known (the root helper doesn't report it yet)"
+            RadioReports.Peer.Nobody -> if (panel) radioText("radio.nobody") else "Nobody"
             is RadioReports.Peer.Connected -> {
                 val name = when {
-                    p.address == "127.0.0.1" || p.address == "::1" -> "The panel itself"
+                    p.address == "127.0.0.1" || p.address == "::1" -> if (panel) radioText("radio.local") else "The panel itself"
                     p.address == allow.haV4 || p.address == allow.haV6 -> "Home Assistant"
                     else -> null
                 }
-                listOfNotNull(name, p.address, "since ${since(p.sinceEpochSeconds * 1000)}").joinToString(" · ")
+                val time = since(p.sinceEpochSeconds * 1000, panel)
+                listOfNotNull(name, p.address, if (panel) radioText("radio.since", "time" to time) else "since $time").joinToString(" · ")
             }
         }
     }
 
     /** "14:32" today, else "14 Nov 14:32". */
-    private fun since(ms: Long): String {
+    private fun since(ms: Long, panel: Boolean): String {
         val day = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.ROOT)
         val today = day.format(java.util.Date(ms)) == day.format(java.util.Date(clock()))
-        return java.text.SimpleDateFormat(if (today) "HH:mm" else "d MMM HH:mm", java.util.Locale.ENGLISH).format(java.util.Date(ms))
+        val locale = if (panel) java.util.Locale.forLanguageTag(radioText.language()) else java.util.Locale.ENGLISH
+        return java.text.SimpleDateFormat(if (today) "HH:mm" else "d MMM HH:mm", locale).format(java.util.Date(ms))
     }
 
     /** Radio thread (or inline): recompute [shown]; notifies [onChange] when it changed. */
@@ -496,11 +498,11 @@ class RadioController(
      * owner-only to the app's files dir, where the root helper picks it up within seconds (and deletes
      * it). Never logged. Returns null when stored, else why not.
      */
-    fun setThreadDataset(hex: String): String? {
+    fun setThreadDataset(hex: String, panel: Boolean = false): String? {
         // Invisible characters a copy carries (spaces, line breaks, no-break and zero-width spaces) are dropped.
-        ThreadDataset.problem(hex)?.let { return it }
+        ThreadDataset.problem(hex, panel)?.let { return it }
         val d = ThreadDataset.clean(hex)
-        val dir = filesDir ?: return "No place to store the dataset."
+        val dir = filesDir ?: return if (panel) radioText("radio.noStorage") else "No place to store the dataset."
         val f = File(dir, radio.file(RadioFile.THREAD_DATASET))
         return try {
             f.parentFile?.let { d ->
@@ -519,7 +521,7 @@ class RadioController(
             refreshSoon()
             null
         } catch (e: Exception) {
-            "Couldn't store the dataset: ${e.message}"
+            if (panel) radioText("radio.saveError", "error" to e.message) else "Couldn't store the dataset: ${e.message}"
         }
     }
 
