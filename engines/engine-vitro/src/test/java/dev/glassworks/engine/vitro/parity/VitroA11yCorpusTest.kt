@@ -22,6 +22,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowAccessibilityManager
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -100,6 +101,11 @@ internal object A11yWalk {
             view.layout(0, 0, view.width, view.height)
             found += problems(view).map { "${case.id} more-info ${id.substringBefore('.')}: $it" }
         }
+        // Robolectric's AccessibilityManager keeps every event sent while TalkBack is on (sentAccessibilityEvents,
+        // static), and each event its view's whole tree: every case's views and their native drawing, for the whole
+        // run (#1943: about 13 GB). Its reset lets this case's go; TalkBack stays on for the next.
+        ShadowAccessibilityManager.reset()
+        shadowOf(view.context.getSystemService(AccessibilityManager::class.java)).setEnabled(true)
         return found
     }
 
