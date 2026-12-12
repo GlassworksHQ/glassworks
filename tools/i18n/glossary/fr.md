@@ -17,7 +17,7 @@ use its displayed name, including English labels such as `Radio mode`, `Base rel
 | wall base | base murale | Aqara S1 Plus |
 | set up (verb) / setup (noun) | configurer / configuration |  |
 | sign in / signed in | se connecter / connecté |  |
-| sign out | déconnexion | Manage action |
+| sign out | se déconnecter | Manage action |
 | Manage page | page Gestion |  |
 | Settings → Devices & services | Paramètres → Appareils et services | HA |
 | dashboard | tableau de bord | HA |
