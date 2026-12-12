@@ -292,6 +292,10 @@ object ParityCompare {
         }
         val pixel = ParityDiff.compare(refBmp, vitroCrop, sw, sh, masks)
         val side = ParityDiff.sideBySide(refBmp, vitroCrop, pixel.image, "${pct(pixel.tolerant)} differ", d)
+        // Their pixels are native memory, which Robolectric frees only when the Java object is collected: rarely, with
+        // the harness's small Java heap, so a corpus run's bitmaps added up (#1943's follow-up). Freed now.
+        refBmp.recycle()
+        if (vitroCrop !== render.bitmap) vitroCrop.recycle()
         return pixel to side
     }
 

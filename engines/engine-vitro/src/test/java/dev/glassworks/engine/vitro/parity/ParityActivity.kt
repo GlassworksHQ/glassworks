@@ -19,7 +19,14 @@ internal object ParityActivity {
     fun <T> use(frame: ParityFrame, block: (Activity) -> T): T {
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         val activity = controller.get()
-        assertEquals("${frame.id}: density from ${frame.qualifiers}", frame.density, activity.resources.displayMetrics.density, 0.01f)
-        return block(activity)
+        try {
+            assertEquals("${frame.id}: density from ${frame.qualifiers}", frame.density, activity.resources.displayMetrics.density, 0.01f)
+            return block(activity)
+        } finally {
+            // The case's view leaves the window: a view still on screen would answer the next case's font notices
+            // (WebFonts) with its own dashboard and server.
+            activity.setContentView(View(activity))
+            controller.pause().stop().destroy()
+        }
     }
 }
