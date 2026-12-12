@@ -1,0 +1,118 @@
+{
+ "states": [
+  {
+   "entity_id": "sensor.hidden",
+   "state": "2",
+   "attributes": {
+    "device_class": "battery",
+    "friendly_name": "Hidden",
+    "unit_of_measurement": "%"
+   }
+  },
+  {
+   "entity_id": "binary_sensor.charge",
+   "state": "on",
+   "attributes": {
+    "device_class": "battery_charging",
+    "friendly_name": "Charging"
+   }
+  },
+  {
+   "entity_id": "sensor.diag",
+   "state": "100",
+   "attributes": {
+    "device_class": "battery",
+    "friendly_name": "Diagnostic",
+    "unit_of_measurement": "%"
+   }
+  },
+  {
+   "entity_id": "sensor.fault",
+   "state": "5",
+   "attributes": {
+    "device_class": "problem",
+    "friendly_name": "Wrong domain"
+   }
+  },
+  {
+   "entity_id": "binary_sensor.diag",
+   "state": "off",
+   "attributes": {
+    "device_class": "problem",
+    "friendly_name": "Diagnostic problem"
+   }
+  }
+ ],
+ "entities": {
+  "entities": [
+   {
+    "ei": "sensor.hidden",
+    "en": "Hidden",
+    "hb": true
+   },
+   {
+    "ei": "binary_sensor.charge",
+    "en": "Charging"
+   },
+   {
+    "ei": "sensor.diag",
+    "en": "Diagnostic",
+    "ec": 0
+   },
+   {
+    "ei": "sensor.fault",
+    "en": "Wrong domain"
+   },
+   {
+    "ei": "binary_sensor.diag",
+    "en": "Diagnostic problem",
+    "ec": 0
+   }
+  ],
+  "entity_categories": {
+   "0": "diagnostic"
+  }
+ },
+ "devices": [],
+ "areas": [],
+ "floors": [],
+ "panels": [
+  "home"
+ ],
+ "ui": {
+  "ui.panel.lovelace.strategy.home.areas": "Areas",
+  "ui.panel.lovelace.strategy.maintenance.devices": "Devices",
+  "ui.panel.lovelace.strategy.maintenance.other_devices": "Other devices"
+ },
+ "expected": {
+  "type": "sections",
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Devices"
+     },
+     {
+      "type": "tile",
+      "entity": "sensor.diag",
+      "name": {
+       "type": "entity"
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "binary_sensor.diag",
+      "name": {
+       "type": "entity"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "frontend": "20261125.1"
+}

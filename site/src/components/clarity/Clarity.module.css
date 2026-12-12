@@ -250,8 +250,11 @@
   font-weight: 500;
 }
 
+/* Reserve the wider label in both states so expanding the report never
+   changes the line breaks in the grade summary. */
 .more {
-  display: inline-flex;
+  display: inline-grid;
+  grid-template-columns: auto auto;
   gap: 6px;
   align-items: center;
   font-size: 13.5px;
@@ -272,17 +275,23 @@
   transform: rotate(180deg);
 }
 
+.open, .close {
+  grid-area: 1 / 1;
+  text-align: right;
+}
+
 .close,
 .panel[open] .open {
-  display: none;
+  visibility: hidden;
 }
 
 .panel[open] .close {
-  display: inline;
+  visibility: visible;
 }
 
 .body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 22px;
   padding: 20px 24px 24px;
   border-top: 1px solid var(--edge);
@@ -504,7 +513,13 @@
   vertical-align: -3px;
 }
 
+/* Put the toggle beside the Clarity heading, leaving both cards full width. */
+.twoHead + .more {
+  grid-area: 1 / 2;
+}
+
 .twoHead {
+  grid-area: 1 / 1 / 2 / -1;
   display: grid;
   gap: 14px;
   min-width: 0;
@@ -641,6 +656,7 @@
 
 .engineBody {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 22px;
 }
 
@@ -769,6 +785,11 @@
 
   .cmpChange {
     display: none;
+  }
+
+  .cmp {
+    font-size: 13px;
+    overflow-wrap: anywhere;
   }
 
   .cmp th,

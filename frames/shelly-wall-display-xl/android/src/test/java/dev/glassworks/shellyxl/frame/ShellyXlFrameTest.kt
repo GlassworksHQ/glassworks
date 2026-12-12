@@ -2,6 +2,7 @@ package dev.glassworks.shellyxl.frame
 
 import android.app.Application
 import dev.glassworks.frame.Capability
+import dev.glassworks.frame.Frame
 import dev.glassworks.frame.FrameRelease
 import dev.glassworks.frame.GenericAndroid
 import dev.glassworks.pane.SettingsItem
@@ -33,8 +34,9 @@ class ShellyXlFrameTest {
     private val json by lazy { JSONObject(RepoFiles.file("frames/shelly-wall-display-xl/design/frame.json").readText()) }
 
     @Test fun itSaysWhatItsFrameJsonSays() {
-        val frame = ShellyXlFrame(app)
+        val frame: Frame = ShellyXlFrame(app)
         assertEquals(json.getString("id"), frame.board)
+        assertEquals(json.getJSONObject("display").optBoolean("screenButton"), frame.screenButton != null)
         assertEquals(json.getString("name"), frame.displayName)
         val provides = json.getJSONArray("provides").let { a -> (0 until a.length()).map(a::getString).toSet() }
         assertEquals(provides, frame.provides.map { it.id }.toSet())

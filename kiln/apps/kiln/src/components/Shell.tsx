@@ -130,7 +130,12 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
   const now = Math.max(0, steps.findIndex((s) => s.mark !== 'done'));
   const allDone = steps.every((s) => s.mark === 'done');
   const at = allDone ? steps.length : now + 1;
-  const cur = steps[now];
+  const cur = steps.at(now);
+  const badge = chip?.kind === 'bad' ? chip
+    : error || cur?.mark === 'bad' ? { kind: 'stopped', text: 'Stopped' }
+    : allDone ? { kind: 'ok', text: 'Complete' }
+    : cur?.mark === 'turn' ? { kind: 'work', text: 'Your turn' }
+    : chip?.kind === 'ok' ? undefined : chip;
   const curName = allDone ? 'Done' : cur?.sub?.find((x) => x.mark !== 'done')?.name ?? cur?.name ?? '';
   const [sheet, setSheet] = useState(false);
   // an action from the Steps sheet runs once the sheet has gone: its own dialog (Start over) must not open under a closing one
@@ -185,10 +190,14 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
           <span className="wide">Glassworks <b>Kiln</b></span>
           <span className="narrow">Kiln</span>
         </Link>
-        {chip && <span className={`chip ${chip.kind}`}><span className="dot" />{chip.text}</span>}
+        {badge && <span className={`chip ${badge.kind}`}><span className="dot" />{badge.text}</span>}
       </header>
       <div className="body">
         <nav className="rail" aria-label="Steps">
+          <div className="rail-progress">
+            <span>{allDone ? 'Completed' : 'Step'} <b>{at}</b> of {steps.length}</span>
+            <div aria-hidden="true">{steps.map((step, i) => <i key={i} className={step.mark} />)}</div>
+          </div>
           <Rail steps={steps} />
           <RailFoot steps={steps} lock={lock} actions={actions} />
           <div className="rail-report">{report}</div>
@@ -218,7 +227,7 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
           </Dialog.Root>
         </div>
         <main className="main" ref={main}>
-          <NavContext.Provider value={nav}>{children}</NavContext.Provider>
+          <NavContext.Provider value={{ ...nav, report: reportUnder }}>{children}</NavContext.Provider>
           {/* a phone: the flow's ways out stay one tap away, under the card, not only in the Steps sheet */}
           {phone && !!actions?.length && (
             <div className="flow-under">
