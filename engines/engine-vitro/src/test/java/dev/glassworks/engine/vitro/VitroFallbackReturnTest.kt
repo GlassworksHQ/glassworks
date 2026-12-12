@@ -328,8 +328,8 @@ class VitroFallbackReturnTest {
 
     /**
      * HA's History panel (#1736): on a narrow panel (HA's 870 px breakpoint, where its sources pane is closed) with
-     * entity targets, Vitro draws it over the native view, and Back returns to the view it came from. Wider, or for a
-     * device target, it stays HA's frontend's; the native panel's sources chip opens it there too.
+     * entity targets, Vitro draws it over the native view, and Back returns to the view it came from. The narrow
+     * panel's Sources chip opens HA's frontend once the range loads. A device target also opens the frontend.
      */
     @Test fun theHistoryPanelIsNativeWhereVitroDrawsItAndBackReturns() {
         val fb = RecordingEngine()
@@ -346,6 +346,10 @@ class VitroFallbackReturnTest {
 
         // Previous: the range moves back by its length here, the page's location replaced with the panel's new URL.
         fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        // Idling the main looper doesn't wait for the socket. Hold the new range's statistics so the
+        // disabled chip and its eventual handoff are exercised regardless of how quickly HA replies.
+        val statistics = "recorder/statistics_during_period"
+        server.holdTypes += statistics
         all(panel).single { it.contentDescription == "Previous" }.performClick()
         idle()
         val moved = "$base/history?entity_id=sensor.living_room_temperature&start_date=2026-11-10T16%3A00%3A00.000Z&end_date=2026-11-11T16%3A00%3A00.000Z"
@@ -354,6 +358,12 @@ class VitroFallbackReturnTest {
 
         // The Sources chip: HA's sources sheet, in HA's frontend at the panel's URL.
         val chip = all(panel).filterIsInstance<android.widget.TextView>().single { it.text.toString() == "Sources: 1" }.parent as View
+        assertFalse("Sources disabled while the new range loads", chip.isEnabled)
+        chip.performClick()
+        idle()
+        assertTrue("no handoff while loading", fb.opens.none { it.background == Color.BLACK })
+        server.release(statistics)
+        awaitMain("Sources enabled after the history and statistics arrive") { chip.isEnabled }
         chip.performClick()
         idle()
         assertEquals(listOf("$base/history?entity_id=sensor.living_room_temperature&start_date=2026-11-10T16%3A00%3A00.000Z&end_date=2026-11-11T16%3A00%3A00.000Z"),
