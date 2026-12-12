@@ -10,6 +10,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ### Added
 - **Kiln warns that it may not be able to flash S1 Plus panels from batch 2023-W16 (marked 1623 on the board).**
+- **Glassworks stops the SSH server that stock SONOFF NSPanel Pro 120 firmware opens on the network.** Stock 3.7.0 starts `sshd` on port 22 with root and password logins allowed. Glassworks stops it at every boot; Undo brings back the stock behavior. This is untested on a panel.
 - **Kiln turns Location on for the SONOFF NSPanel Pro 120's Bluetooth proxy and setup hotspot.** Android 8.1 gives neither one results without it. Kiln grants the location permission, turns Location on only if it was off, and Undo turns it back off. This is untested on a panel.
 - **The SONOFF NSPanel Pro 120's setup hotspot is called Glassworks_NNNN.** A one-string overlay replaces Android 8.1's AndroidShare_NNNN from the first restart after the install, as on the S1 and the Wall Display XL. This is untested on a panel.
 - **Installing on the SONOFF NSPanel Pro 120 needs the UBOOT pad only once.** Kiln's temporary loader now restarts straight back into the Loader, as on the Shelly Wall Display XL. This is untested on a panel.

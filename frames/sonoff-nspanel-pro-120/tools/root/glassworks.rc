@@ -32,6 +32,12 @@ on property:service.adb.tcp.port=5555 && property:ro.glassworks.frame.id=sonoff-
     setprop service.adb.tcp.port -1
     restart adbd
 
+# Stock 3.7.0 also starts an SSH server on every interface, port 22 (init.rk3326.rc: `start sshd` at boot_completed,
+# /system/bin/start-ssh, sshd_config with PermitRootLogin and PasswordAuthentication on). Stop it whenever it starts,
+# which can't lose a race with SONOFF's own boot_completed trigger. The stock boot (Undo) starts it again.
+on property:init.svc.sshd=running && property:ro.glassworks.frame.id=sonoff-nspanel-pro-120
+    stop sshd
+
 service glassworks_firstboot /system/bin/sh /dev/glassworks_boot/glassworks_loader.sh run firstboot
     user root
     group root system
