@@ -1,0 +1,52 @@
+// Read-only preflight over an already authorized USB connection.
+import type { PanelShell } from '@glassworks/adb';
+import type { AppId } from '@glassworks/app-adb';
+import { app } from '../../design/frame.json';
+
+export const NSPANEL_APP = {
+  package: app.id,
+  activity: `${app.id}/${app.activity}`,
+  admin: `${app.id}/${app.admin}`,
+  home: `${app.id}/${app.home}`,
+} satisfies AppId & { home: string };
+
+// HOME in the stock 3.7.0 kz_app manifest. Android can print a relative class name.
+const stock = 'com.eWeLinkControlPanel';
+function launcher(component: string) {
+  if (component === NSPANEL_APP.home) return 'glassworks';
+  if (component === `${stock}/.MainActivity` || component === `${stock}/${stock}.MainActivity`) return 'stock';
+  return 'other';
+}
+
+// Only expose the role, never the other administrator's name or the raw policy dump.
+function owner(policy: string) {
+  // [ \t]* rather than \s*: with /m, \s* at a line start could run across line breaks and backtrack.
+  if (!/^[ \t]*Current Device Policy Manager state:/m.test(policy)) return 'unknown';
+  const block = /^[ \t]*Device Owner:[ \t]*\r?\n[ \t]*admin=ComponentInfo\{([^}]+)\}/m.exec(policy);
+  if (block) return block[1] === NSPANEL_APP.admin ? 'glassworks' : 'other';
+  if (/Device Owner/i.test(policy)) return 'unknown';
+  return /^[ \t]*Enabled Device Admins \(User 0(?:, provisioningState: \d+)?\):/m.test(policy) ? 'none' : 'unknown';
+}
+
+/** Recognizing a HOME candidate or policy is not permission to change either. */
+export async function checkAndroid(panel: Pick<PanelShell, 'run'>, signal?: AbortSignal) {
+  const read = async (command: string) => {
+    const { code, out } = await panel.run(command, signal);
+    if (code !== 0) throw new Error('Could not verify the panel over USB.');
+    return out.trim();
+  };
+  if (await read('getprop ro.product.version') !== 'NSPanel120P_3.7.0' ||
+      await read('getprop ro.product.device') !== 'px30_evb' ||
+      await read('getprop ro.board.platform') !== 'rk3326' ||
+      await read('getprop ro.build.version.sdk') !== '27') {
+    throw new Error('Expected NSPanel Pro 120 firmware 3.7.0 on Android 8.1.');
+  }
+  const packages = await read(`pm list packages ${NSPANEL_APP.package}`);
+  const home = await read('cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME');
+  const policy = await read('dumpsys device_policy');
+  return {
+    installed: packages.split(/\r?\n/).includes(`package:${NSPANEL_APP.package}`),
+    home: launcher(home.split(/\r?\n/).at(-1) ?? ''),
+    deviceOwner: owner(policy),
+  };
+}

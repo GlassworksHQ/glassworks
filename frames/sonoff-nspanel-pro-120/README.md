@@ -32,7 +32,7 @@ with test keys. Its boot chain is unsigned, which is what makes a reversible Gla
 | Frame design (this folder) | `frame.json`, render; measurements from the manual and FCC photos, not yet a unit |
 | Boot splash and animation | [Preview](../../branding/sonoff-nspanel-pro-120/preview.webp) and [offline fit check](research/hardware.md#offline-branding-test-2026-12-11) complete. Live boot pending. |
 | App, panes, frame agent | ARM64 development APK and time-zone agent tested offline. Panel verification pending. |
-| Kiln install | Not started |
+| Kiln install | [Read-only preflight](installer/src/index.ts) and two-partition backup checks. No install or restore writes. |
 
 ## Hardware
 
@@ -59,6 +59,26 @@ frames/sonoff-nspanel-pro-120/tools/root/test/run.sh
 
 The app uses the shared panel panes. Sensor reporting and wake still need a bench test.
 The [frame agent](tools/root) handles time-zone requests only. The APK alone doesn't install it.
+
+## Check a panel or backup in Kiln
+
+The [installer library](installer) has no public route. On authorized USB, `checkAndroid` checks the
+model and firmware, reports the selected HOME and classifies device ownership. An unknown owner
+or an unexpected HOME needs investigation before setup. No settings change.
+
+`checkStock` validates the storage layout and reads the stock partitions twice. If the Loader masks
+the boot image it returns `boot-unreadable` without producing a backup. For the existing bench
+captures, `importStockCaptures` uses the original 32 MiB read for stock U-Boot and the full raw
+capture for boot. It checks that both partition tables match. `verifyStockBackup` checks each
+image against the known 3.7.0 hashes.
+
+The resulting ZIP covers **only U-Boot and boot**. Keep the full backup private and separate.
+The ZIP cannot restore other partitions such as `resource` or `oem`.
+
+```sh
+npm run typecheck -w @glassworks/sonoff-nspanel-pro-120-installer
+npm test -w @glassworks/sonoff-nspanel-pro-120-installer
+```
 
 ## How it will install
 
