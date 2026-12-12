@@ -31,6 +31,7 @@ const MAGISK = env('MAGISK_APK', join(homedir(), 'src/magisk/Magisk-v31.1.apk'))
 const MAGISK_SHA256 = '89cefac0a318afa39fb3880c45c87b036c05bc1ebf02a7a715b7f8d7c26ac6e7';
 const KIOSK = env('KIOSK_APK', join(REPO, 'frames/aqara-s1-plus/android/build/outputs/apk/debug/kiosk-debug.apk'));
 const XL_APK = env('XL_APK', join(REPO, 'frames/shelly-wall-display-xl/android/build/outputs/apk/debug/shelly-xl-debug.apk'));
+const NSPANEL_APK = env('NSPANEL_APK', join(REPO, 'frames/sonoff-nspanel-pro-120/android/build/outputs/apk/debug/nspanel-pro-120-debug.apk'));
 const KEYBOARD = process.env.KEYBOARD_APK;
 
 const repo = (p) => join(REPO, p);
@@ -74,8 +75,15 @@ const assets = [
   { name: 'xl-rro-boot-strings', file: repo('frames/shelly-wall-display-xl/tools/root/overlays/out/boot-strings.apk'), license: 'MIT', source: `${SRC}/tree/main/frames/shelly-wall-display-xl/tools/root/overlays/boot-strings` },
   { name: 'xl-bootanimation', file: repo('branding/shelly-wall-display-xl/bootanimation.zip'), license: 'MIT', source: `${SRC}/tree/main/branding/shelly-wall-display-xl` },
   { name: 'xl-splash', file: repo('branding/shelly-wall-display-xl/bootlogo.bmp'), license: 'MIT', source: `${SRC}/tree/main/branding/shelly-wall-display-xl` },
+  // SONOFF NSPanel Pro 120: frame config, init services, agent, boot animation, and the uncompressed RSCE bootloader splash
+  { name: 'ns-rc', file: repo('frames/sonoff-nspanel-pro-120/tools/root/glassworks.rc'), license: 'MIT', source: SRC },
+  { name: 'ns-frame-sh', file: repo('frames/sonoff-nspanel-pro-120/tools/root/glassworks_frame.sh'), license: 'MIT', source: SRC },
+  { name: 'ns-agent-sh', file: repo('frames/sonoff-nspanel-pro-120/tools/root/glassworks_agent.sh'), license: 'MIT', source: SRC },
+  { name: 'ns-bootanimation', file: repo('branding/sonoff-nspanel-pro-120/bootanimation.zip'), license: 'MIT', source: `${SRC}/tree/main/branding/sonoff-nspanel-pro-120` },
+  { name: 'ns-splash', file: repo('branding/sonoff-nspanel-pro-120/bootlogo.bmp'), license: 'MIT', source: `${SRC}/tree/main/branding/sonoff-nspanel-pro-120` },
   { name: 'kiosk-apk', file: KIOSK, license: 'MIT', source: `${SRC}/tree/main/app` },
   ...(process.env.XL_APK || existsSync(XL_APK) ? [{ name: 'xl-apk', file: XL_APK, license: 'MIT', source: `${SRC}/tree/main/frames/shelly-wall-display-xl/android` }] : []),
+  ...(process.env.NSPANEL_APK || existsSync(NSPANEL_APK) ? [{ name: 'ns-apk', file: NSPANEL_APK, license: 'MIT', source: `${SRC}/tree/main/frames/sonoff-nspanel-pro-120/android` }] : []),
   ...(KEYBOARD || process.argv.includes('--remote') ? [{ name: 'keyboard-apk', file: KEYBOARD ?? '', license: 'Apache-2.0', source: 'https://github.com/rkkr/simple-keyboard' }] : []),
 ];
 

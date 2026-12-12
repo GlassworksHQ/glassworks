@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
+import { provision, unprovision } from '../src';
 import { NSPANEL_APP as app, STOCK_HOME } from '../src/app';
-import { kilnFrame } from '../src/kiln';
-import { SimPanel } from '../src/sim';
+import { SimPanel } from './fakes';
 
 const sleep = async () => {};
-const install = (p: SimPanel) => kilnFrame.install(p, { apk: p.apk, sleep });
-const undo = (p: SimPanel) => kilnFrame.undo(p, { sleep });
+const install = (p: SimPanel) => provision(p, { apk: p.apk, sleep });
+const undo = (p: SimPanel) => unprovision(p, () => {}, sleep);
 
 it('verifies the APK before granting admin, resumes without reinstalling, and restores HOME before removal', async () => {
   const p = new SimPanel();
@@ -21,7 +21,7 @@ it('verifies the APK before granting admin, resumes without reinstalling, and re
   expect(p.visible).toBe(STOCK_HOME);
   expect(p.admin || p.installed).toBe(false);
   expect(p.calls.indexOf(`cmd package set-home-activity ${STOCK_HOME}`)).toBeLessThan(p.calls.indexOf(`pm uninstall ${app.package}`));
-  expect((await undo(p)).removed).toEqual([]);
+  expect((await undo(p)).app).toBe('removed');
   expect(p.calls.join('\n')).not.toMatch(/set-device-owner|disable-user|reboot|vendor_storage|setprop/);
 });
 

@@ -32,7 +32,7 @@ afterEach(() => cleanup());
 
 const touchOf = (id: string) => INSTALLERS[id]!.touch !== false;
 /** Each engine frame's app package, as its session passes it to set-up. */
-const PACKAGES: Record<string, string> = { [s1Frame.id]: s1Frame.appId.package, [mirrorFrame.id]: mirrorFrame.app.package, [android.id]: android.apps[0]!.package, [xlFrame.id]: XL_APP.package, [nsPanel.id]: nsPanel.apps[0]!.package };
+const PACKAGES: Record<string, string> = { [s1Frame.id]: s1Frame.appId.package, [mirrorFrame.id]: mirrorFrame.app.package, [android.id]: android.apps[0]!.package, [xlFrame.id]: XL_APP.package, [nsPanel.id]: nsPanel.appId.package };
 
 /** Set-up as every session builds it, for frame `id`, on `panel`; `shown` is every state it showed, in order. */
 function setUpOn(id: string, panel: PanelShell, simulated = true) {

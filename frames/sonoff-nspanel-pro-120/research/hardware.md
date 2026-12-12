@@ -29,6 +29,10 @@ the bottom edge reads `UBOOT`, `RST`, `GND` from left to right. The three pads t
 right of the shield are labeled `TX2`, `RX2` and `GND`. The labels are visible in the
 photo. Signal order, voltage and console output remain untested.
 
+The owner's marked-up photo also circles **four back-cover screws** aligned with the brass inserts (2026-12-11).
+The [recovery drawing](../design/recovery.json) uses them, then the case's clips, before the pads and the
+internal micro-USB.
+
 ## Question
 
 Can the NSPanel Pro 120 run Glassworks, and which kind of frame should it be? What do we check first
@@ -501,15 +505,25 @@ read back exactly, leaving 5,419,008 bytes before adding the frame agent.
 the transition into Android. The offline test left the separate `resource` partition
 and stock OEM animation untouched.
 
-## Kiln first boot and app handoff (2026-12-11)
+## Kiln RockUSB install and app handoff (2026-12-11)
 
-**Read.** The extracted 3.7.0 vendor defaults set `ro.adb.secure=0`. The Android USB init
-files include an `mtp,adb` configuration. Seeing MTP alone on the bench did not establish
-whether Android would enable that configuration after a change in Developer options.
+**Read.** The extracted 3.7.0 vendor defaults set `ro.adb.secure=0`. The Android USB init files include an
+`mtp,adb` configuration. Seeing MTP alone on the bench did not establish whether Android would enable that
+configuration after a change in Developer options.
 
-**Verified offline.** Run the following with the original boot partition and pinned Magisk APK
-in a private directory as `boot-stock.img` and `Magisk-v31.1.apk`. The optional tests skip
-when their inputs aren't provided.
+**Verified offline.** The installer (`installer/src/recipe.ts`) starts in the RockUSB Loader and follows the
+bench log: read the chip, the GPT and both U-Boot copies; pin the stock U-Boot header SHA-256
+(`38b96a1b…5f539`); write the read-guard-lifted loader to Copy A only and read both copies back; read boot
+twice and store the backup (GPT, U-Boot, Copy A, boot, recovery, misc); patch boot at header v0 for arm64
+with the frame agent, the RSCE `logo.bmp` and the boot animation; write boot whole and read it back; put
+stock Copy A back and read both copies again; restart into Android. Undo runs the same loader step, gives
+eWeLink the home screen back over ADB, then restores boot and Copy A from the backup. Copy B and the
+unit-unique partitions (`keypart`, `STSN`, `stback`, `smatek`, `security`, `frp`) are never written.
+
+The browser tests use a throwaway Kiln key pair and check that only its public half reaches the overlay; a
+second browser key does not match. The boot image reopens as Magisk with the kernel and RSCE second stage
+byte-identical. The recovery drawing (`design/recovery.json`) uses the case's clips, the `UBOOT`/`RST`/`GND`
+row and the internal micro-USB; its annotated photo is `research/board-recovery.webp`.
 
 ```sh
 frames/sonoff-nspanel-pro-120/tools/root/test/run.sh
@@ -517,17 +531,9 @@ NSPANEL_BOOT_INPUTS="$private_dir" NSPANEL_APK="$debug_apk" npm test -w @glasswo
 npm test -w @glassworks/kiln-app -- test/contract
 ```
 
-The first test image contained no browser key. Opening Settings would have required a manual
-setup step. The revised in-memory test uses a throwaway Kiln key pair and checks that only
-its public half is present in the overlay. A second browser key does not match. The rebuilt
-image fits the partition with identical kernel and second stage. The shell harness checks
-missing, mismatched and revoked keys, unauthenticated debugging, TCP debugging, repeated runs
-and the installed-app case. The USB simulator verifies APK read-back, HOME selection and
-return to eWeLink. Neither test writes firmware.
-
-**Untested.** The stock-to-development-image transition, live USB re-enumeration, Android's
-key authentication, current HOME, screen lock, sensor wake and return to stock all need a panel.
-The USB app flow cannot bridge a masked boot read. Do not treat passing simulation as a flash test.
+**Untested.** The stock-to-development boot, live USB re-enumeration after the temporary loader, Android's
+key authentication, the splash and animation on the display, screen lock, sensor wake and a full Undo back to
+stock all need a panel. Passing simulation is not a flash test.
 
 ## Open questions
 

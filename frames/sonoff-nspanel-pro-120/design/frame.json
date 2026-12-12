@@ -111,7 +111,7 @@
     }
   },
   "install": {
-    "how": "Not installable yet. Planned: in the browser over USB through RockUSB Loader (case open, UBOOT pad), with a full eMMC backup first."
+    "how": "In the browser over USB through the RockUSB Loader (case open, UBOOT pad bridged to GND). Backs up boot, both U-Boot copies and recovery first, then patches and installs. Untested on a panel yet."
   },
   "ratings": {
     "difficulty": {
@@ -149,6 +149,7 @@
       "value": "ha"
     }
   },
-  "ratingsNote": "Planned values: nothing installs on this frame yet. The research and the bench log are in research/hardware.md.",
+  "ratingsNote": "The Kiln install and its undo are built and tested offline; the stock-to-development boot and the live USB handoff still need a real panel. The research and the bench log are in research/hardware.md.",
+  "recovery": "recovery.json",
   "unverified": true
 }

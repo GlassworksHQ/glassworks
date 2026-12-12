@@ -19,9 +19,11 @@ export interface RecoveryData {
    * go through.
    */
   stand?: { edge: Shown; depth?: number; tube?: { reach: number; inset: number; z: number; diameter: number; bend: number; closed?: boolean } };
-  board?: (Rect | { kind: 'window'; at: Mm; r: number } | { kind: 'button'; at: Mm })[];
-  button?: { at: Mm; what: string };
-  port?: { edge: 'top' | 'bottom' | 'left' | 'right'; at: number; kind: string };
+  board?: (Rect | { kind: 'window'; at: Mm; r: number } | { kind: 'button' | 'pad'; at: Mm })[];
+  /** For a bridge, hold the two named pads at `at` and `to` together. The player draws both. */
+  button?: { at: Mm; what: string; bridge?: { to: Mm; labels: [string, string] } };
+  /** An internal socket sits `inset` mm in from the case edge, on the exposed board. */
+  port?: { edge: 'top' | 'bottom' | 'left' | 'right'; at: number; kind: string; inset?: number };
   /** A power socket under the back at `at`, its cord running out toward a side face. The `cord` move plugs it in. */
   cord?: { at: Mm; toward: Shown; kind: string };
   /** A power switch in a side face, `at` mm along it. The `power` move flips it on. */

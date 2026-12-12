@@ -2,7 +2,7 @@
 
 <p align="center">
   <b>A 4.7-inch portrait wall panel with a built-in Zigbee radio</b><br>
-  Under development: researched and backed up on a real unit, not installable yet.
+  Under development: the Kiln install is built and tested offline; the first boot on a panel is next.
 </p>
 
 <p align="center">
@@ -22,7 +22,7 @@ The NSPanel Pro 120 is SONOFF's larger NSPanel Pro: a Rockchip RK3326-S with 2 G
 a 750 × 1334 portrait screen, a Silicon Labs EFR32MG21 Zigbee module, and Android 8.1 built as `userdebug`
 with test keys. Its boot chain is unsigned, which is what makes a reversible Glassworks install possible.
 
-**Bench development only.** Kiln can rehearse setup and install the APK on a prepared panel. It cannot flash a stock MTP-only panel.
+**Bench development only.** Kiln's browser install reaches the panel through its RockUSB Loader over the internal micro-USB: it backs up, writes a temporary loader to U-Boot Copy A, patches boot, and restores U-Boot Copy A before Android starts. Built and tested offline in a simulator; the stock-to-Glassworks boot still needs a real panel.
 
 ## Status
 
@@ -32,7 +32,7 @@ with test keys. Its boot chain is unsigned, which is what makes a reversible Gla
 | Frame design (this folder) | `frame.json`, render; measurements from the manual and FCC photos, not yet a unit |
 | Boot splash and animation | [Preview](../../branding/sonoff-nspanel-pro-120/preview.webp) and [offline fit check](research/hardware.md#offline-branding-test-2026-12-11) complete. Live boot pending. |
 | App, panes, frame agent | ARM64 development APK and time-zone agent tested offline. Panel verification pending. |
-| Kiln install | [USB app setup and Undo](installer/src/kiln.ts) for a paired panel. Stock backup checks are read-only. No firmware writes. |
+| Kiln install | [RockUSB install and Undo](installer/src/recipe.ts): a temporary loader in U-Boot Copy A, the boot patch (Magisk, the frame agent, splash and animation), and provisioning over ADB. Tested offline against a simulated Loader; a real panel run is pending. |
 
 ## Hardware
 
@@ -66,21 +66,12 @@ Run `npm run dev -w @glassworks/kiln-app` and use a desktop Chromium browser.
 
 | Route | What to expect |
 |---|---|
-| [Simulate setup](http://localhost:5174/sonoff-nspanel-pro-120?demo=run) | A simulated panel and APK in the shared wizard. No physical USB. |
-| [Simulate Undo](http://localhost:5174/sonoff-nspanel-pro-120?demo=undo-done) | The result after restoring the stock launcher. |
-| [USB bench check](http://localhost:5174/sonoff-nspanel-pro-120?apk=local) | Find device checks USB interfaces. MTP alone stops here. Only proceed on a prepared panel. |
+| [Simulate the install](http://localhost:5174/sonoff-nspanel-pro-120?demo=run) | A simulated panel in the shared wizard: the RockUSB Loader, the temporary loader, the backup and the boot patch. No physical USB. |
+| [Simulate Undo](http://localhost:5174/sonoff-nspanel-pro-120?demo=undo-done) | The result after restoring the stock boot and U-Boot. |
 
-**On a stock panel, stop after Find device.** Keep the full backup private. Don't change the
-eWeLink account, enter a developer agreement or force recovery. The test page does not write
-firmware. A recovery shell cannot stand in for a running Android system.
+**On a real panel**, the install starts in the RockUSB Loader: case open, `UBOOT` bridged to `GND` with tweezers, the internal micro-USB plugged in. Kiln reads the chip, the partition table and both U-Boot copies before its first write, and backs up U-Boot, boot, recovery and misc before patching. It stops instead of writing if the loader is not the stock 3.7.0 U-Boot or the layout is unexpected.
 
-**On a paired panel**, stay in the browser profile and origin that prepared the image. If Android
-asks to approve a new key, cancel and check the pairing. Select the ARM64 debug APK from the build
-above. Kiln checks stock firmware 3.7.0, the primary Android user, USB authentication, device
-ownership and the launcher. It verifies the installed APK against the selected bytes and checks
-that Glassworks opens before making it HOME. Reopening the same file resumes an interrupted setup.
-Undo restores and starts eWeLink before removing admin and the app, including its data.
-It does not restore firmware.
+**On a panel with Glassworks already installed**, stay in the browser profile and origin that prepared the boot image. Kiln bakes that browser's ADB key into the image; an unexpected approval prompt means the pairing is wrong, so stop. The app step installs the ARM64 development APK, checks stock firmware 3.7.0, the primary user, USB authentication, device ownership and the launcher, verifies the installed bytes, and checks that Glassworks opens before making it HOME. Undo gives eWeLink the home screen back over ADB, removes the app, then restores the stock boot and U-Boot from the backup.
 
 ## Check a panel or backup in Kiln
 
@@ -95,7 +86,7 @@ capture for boot. It checks that both partition tables match. `verifyStockBackup
 image against the known 3.7.0 hashes.
 
 The resulting ZIP covers **only U-Boot and boot**. Keep the full backup private and separate.
-The ZIP cannot restore other partitions such as `resource` or `oem`.
+The ZIP cannot restore other partitions such as `resource` or `oem`. The install's own backup, taken over RockUSB before any write, adds Copy A, `recovery`, `misc` and the GPT.
 
 ```sh
 npm run typecheck -w @glassworks/sonoff-nspanel-pro-120-installer
@@ -104,19 +95,20 @@ npm test -w @glassworks/sonoff-nspanel-pro-120-installer
 
 ## Remaining firmware work
 
-The plan, from the [research](research/hardware.md), keeps the panel returnable to stock with SONOFF's updates:
+Kiln's install now does the plan from the [research](research/hardware.md), keeping the panel returnable to stock with SONOFF's updates:
 
-1. Open the case and connect the internal micro-USB. Enter Loader with the `UBOOT` pad.
-2. Patch one of U-Boot's two copies so RockUSB can read past 32 MiB, back up the whole eMMC, and put the
-   stock copy back.
-3. Patch `boot` with Magisk and the frame agent, and install the app.
+1. Open the case, bridge `UBOOT` to `GND`, and plug in the internal micro-USB to enter Loader.
+2. Read the chip, the partition table and both U-Boot copies; back up U-Boot, boot, recovery and misc first.
+3. Write a temporary loader to U-Boot Copy A only so RockUSB can read past 32 MiB; Copy B stays stock.
+4. Read boot twice, patch it with Magisk and the frame agent (boot header v0, arm64), write it whole and read it back.
+5. Put stock U-Boot Copy A back from the backup, verify both copies, and restart into Android.
+6. Install the app over authenticated ADB, keep eWeLink, and make Glassworks HOME.
 
-The app flow uses active admin for screen lock only. It keeps eWeLink enabled and leaves SONOFF's boot service alone.
-On the bench, verify Glassworks starts, locks and wakes across two cold boots, then switch HOME
-back and confirm the original launcher works. [Five restarts aren't a rollback plan](research/hardware.md#launcher-and-boot-accounting-2026-12-11).
+Verified offline: the loader patch and its seal, the boot image's kernel and RSCE second stage preserved, the overlay's files and the baked ADB key, the backup and undo order, Copy B never written, and every write read back. The installer unit tests and Kiln's full forgiveness contract (clean, auth refused, USB drop, reload in every step, stalled download, no touch) pass in simulation.
 
-Undo must also restore every written partition from the backup. Nothing in this plan uses the eWeLink developer
-agreement, which SONOFF's users report ends official updates for good.
+**Still needs a real panel:** the stock-to-development boot, live USB re-enumeration after the temporary loader, Android's key authentication, the splash on the display, screen lock and wake, and a full Undo back to stock. Five restarts aren't a rollback plan ([why](research/hardware.md#launcher-and-boot-accounting-2026-12-11)); the backup is.
+
+Nothing in this plan uses the eWeLink developer agreement, which SONOFF's users report ends official updates for good.
 
 ## Tools
 

@@ -10,6 +10,9 @@ export const NSPANEL_APP = {
   home: `${app.id}/${app.home}`,
 } satisfies AppId & { home: string };
 
+/** The ABI this frame's APK ships: one arm64 build for the RK3326 (frames/sonoff-nspanel-pro-120/android). */
+export const APK_ABI = 'arm64-v8a';
+
 // HOME in the stock 3.7.0 kz_app manifest. Android can print a relative class name.
 const stock = 'com.eWeLinkControlPanel';
 export const STOCK_HOME = `${stock}/.MainActivity`;

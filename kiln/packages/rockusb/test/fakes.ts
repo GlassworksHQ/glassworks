@@ -50,6 +50,11 @@ export interface FakeRockUsbOptions {
   ubootStockA?: Uint8Array;
   /** The read-unlocked FIT that, written to Copy A and reset, lifts the 32 MiB wall. */
   ubootPatchedA?: Uint8Array;
+  /**
+   * What a reset makes of Copy A, for a loader format other than a FIT (a frame's own legacy "LOADER  "
+   * image, say): which copy boots and whether the wall lifts. Default: the FIT check the tests build.
+   */
+  bootCopyA?: (copy: Uint8Array) => Promise<{ copy: 'copyA' | 'copyB'; unlocked: boolean }>;
   flashId?: Uint8Array;
   flashInfo?: Uint8Array;
   chipInfo?: Uint8Array;
@@ -63,6 +68,7 @@ export class FakeRockUsbDevice implements RockUsbTransport {
   private readonly sectors = new Map<number, Uint8Array>();
   private readonly stockA?: Uint8Array;
   private readonly patchedA?: Uint8Array;
+  private readonly bootCopyA?: (copy: Uint8Array) => Promise<{ copy: 'copyA' | 'copyB'; unlocked: boolean }>;
   readonly flashId: Uint8Array;
   readonly flashInfo: Uint8Array;
   readonly chipInfo: Uint8Array;
@@ -83,6 +89,7 @@ export class FakeRockUsbDevice implements RockUsbTransport {
     this.totalSectors = opts.totalSectors ?? 70000;
     this.stockA = opts.ubootStockA;
     this.patchedA = opts.ubootPatchedA;
+    this.bootCopyA = opts.bootCopyA;
     this.flashId = opts.flashId ?? Uint8Array.of(0x15, 0x00, 0x00, 0x00, 0x04);
     this.flashInfo = opts.flashInfo ?? defaultFlashInfo(this.totalSectors);
     this.chipInfo = opts.chipInfo ?? Uint8Array.of(0x38, 0x36, 0x35, 0x33, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
@@ -176,6 +183,12 @@ export class FakeRockUsbDevice implements RockUsbTransport {
     this.resetLog.push(subcode);
     if (subcode !== 0) return;
     const cur = this.readRaw(UBOOT_COPY_A_LBA, COPY_SECTORS);
+    if (this.bootCopyA) {
+      const boot = await this.bootCopyA(cur);
+      this.bootedCopy = boot.copy;
+      this.unlocked = boot.unlocked;
+      return;
+    }
     // Model SPL's FIT check: invalid magic or a stale payload digest falls through to stock Copy B.
     try {
       await inspectUbootFit(cur);

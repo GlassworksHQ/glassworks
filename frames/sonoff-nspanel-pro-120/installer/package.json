@@ -2,10 +2,15 @@
   "name": "@glassworks/sonoff-nspanel-pro-120-installer",
   "version": "0.0.0",
   "private": true,
-  "description": "Kiln USB setup and stock backup for the SONOFF NSPanel Pro 120.",
+  "description": "Kiln's recipe for the SONOFF NSPanel Pro 120: RockUSB Loader through the UBOOT pad, a temporary loader in Copy A only, backup, boot patch, and provisioning over adb.",
   "license": "MIT",
   "type": "module",
-  "exports": { ".": "./src/index.ts", "./kiln": "./src/kiln.ts", "./sim": "./src/sim.ts" },
+  "exports": {
+    ".": "./src/index.ts",
+    "./kiln": "./src/kiln.ts",
+    "./sim": "./src/sim.ts",
+    "./fakes": "./test/fakes.ts"
+  },
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit"

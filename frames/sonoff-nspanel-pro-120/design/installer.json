@@ -1,40 +1,206 @@
 {
+  "$comment": "Kiln's install for this frame, as data. Format: docs/design/kiln/frames-as-data.md. Over the RockUSB Loader (transport rockusb) on the shared wizard, with this frame's recipe (installer/src/recipe.ts).",
   "route": "/sonoff-nspanel-pro-120",
+  "releases": [
+    {
+      "line": "sonoff-nspanel-pro-120",
+      "tag": "^sonoff-nspanel-pro-120-v(\\d+\\.\\d+\\.\\d+)$",
+      "assets": [
+        "glassworks-sonoff-nspanel-pro-120-arm64-v8a-{version}.apk"
+      ],
+      "why": "Glassworks for the SONOFF NSPanel Pro 120: sonoff-nspanel-pro-120-vX.Y.Z, arm64-v8a APK"
+    }
+  ],
+  "apk": {
+    "line": "sonoff-nspanel-pro-120",
+    "asset": "ns-apk",
+    "why": "The app is the newest NSPanel Pro 120 release's APK when one is published; a staged ns-apk (the local development build) wins for testing."
+  },
   "touch": true,
-  "setUp": { "remove": { "radio": "The stock Zigbee service keeps the radio during this test." } },
+  "setUp": {
+    "remove": {
+      "radio": "The stock Zigbee service keeps the radio during this test."
+    }
+  },
   "flows": {
     "install": {
       "steps": [
-        { "id": "find", "route": "", "transport": "usb", "inputs": ["apk"] },
-        { "id": "connect", "route": "connect", "title": "Connect", "transport": "adb", "enter": { "how": "usb-debugging" } },
-        { "id": "install", "route": "install", "title": "Install", "transport": "adb", "writes": true, "checks": ["firmware", "abi", "device-owner", "home", "apk-sha256", "foreground"] }
+        {
+          "id": "connect",
+          "route": "",
+          "transport": "rockusb",
+          "enter": {
+            "how": "button",
+            "reachable": true,
+            "why": "Bridging the board's UBOOT pad to GND while the internal micro-USB is plugged in starts the RockUSB Loader. The case comes off; recovery.json draws every step (research/hardware.md, bench log step 4)."
+          },
+          "checks": [
+            "chip",
+            "layout",
+            "loader-copies"
+          ],
+          "backup": true,
+          "downloads": [
+            "magisk",
+            "ns-rc",
+            "ns-frame-sh",
+            "ns-agent-sh",
+            "loader-sh",
+            "agent-lib-sh",
+            "update-sh",
+            "firstboot-sh",
+            "ns-apk"
+          ]
+        },
+        {
+          "id": "unlock",
+          "route": "install",
+          "title": "Install",
+          "transport": "rockusb",
+          "checks": [
+            "copy-a-read-back",
+            "copy-b-stock"
+          ],
+          "writes": true,
+          "reboots": true
+        },
+        {
+          "id": "install",
+          "route": "install",
+          "title": "Install",
+          "transport": "rockusb",
+          "enter": {
+            "how": "loader"
+          },
+          "checks": [
+            "read-wall-gone",
+            "layout",
+            "boot-read-twice"
+          ],
+          "backup": true,
+          "writes": true,
+          "reboots": true,
+          "downloads": [
+            "ns-bootanimation",
+            "ns-splash"
+          ]
+        },
+        {
+          "id": "first-boot",
+          "route": "set-up",
+          "transport": "adb",
+          "enter": {
+            "how": "boot",
+            "why": "Kiln bakes its ADB public key into the boot image, closes stock TCP ADB (port 5555), and enforces ro.adb.secure=1 before adbd starts."
+          }
+        },
+        {
+          "id": "app",
+          "route": "set-up",
+          "transport": "adb",
+          "writes": true,
+          "downloads": [
+            "ns-apk"
+          ]
+        }
       ],
       "then": "set-up"
     }
   },
-  "wayBack": { "how": "remove-app" },
-  "picker": {
-    "needs": ["Firmware 3.7.0", "Android running with authenticated USB debugging", "The ARM64 test APK"],
-    "wayBack": "Undo restores eWeLink as HOME before removing the app. It leaves firmware alone."
+  "wayBack": {
+    "how": "restore-backup",
+    "depths": [
+      "keep",
+      "factory"
+    ],
+    "why": "Undo restores SONOFF's original boot and U-Boot Copy A from the backup Kiln takes before writing. Keep gives eWeLink's launcher the screen back over ADB and removes Glassworks first; factory is for a panel whose Android won't start and leaves /data as it is. The stock `recovery` and `resource` partitions and the unit-unique partitions are never written. A patched boot won't take a SONOFF update, so restore before taking one (research/hardware.md, 'Keeping Sonoff's updates')."
   },
-  "device": {
+  "words": {
     "name": "SONOFF NSPanel Pro 120",
     "short": "panel",
     "the": "the panel",
     "app": "Glassworks",
-    "apk": { "line": "sonoff-nspanel-pro-120", "abi": "arm64-v8a" },
-    "needs": { "release": "Android 8.1", "local": "Android 8.1" },
-    "off": { "title": "NSPanel Pro 120 is still in development", "follow": "https://github.com/GlassworksHQ/glassworks/pull/2013" },
-    "connect": { "title": "Connect the panel", "body": "Keep Android running and use the same USB cable and browser profile.", "pick": "the panel" },
-    "prepared": {
-      "intro": "Test on firmware 3.7.0 in normal Android with authenticated USB debugging. File transfer (MTP), recovery and Loader cannot install the APK here. Keep your private stock backup.",
-      "confirm": "Use the browser profile and address that prepared the panel. An unexpected approval prompt means you should stop and check the pairing. Kiln checks firmware, USB authentication, device ownership and the current home screen before it makes changes.",
-      "missing": "No Android debugging interface was found. File transfer alone cannot install the app. Stop here and report the USB mode. Do not accept the eWeLink developer agreement or repeat power cycles."
+    "photoAlt": "NSPanel Pro 120 V1.2 board with UBOOT and GND circled on either side of RST, and the internal micro-USB socket outlined.",
+    "asks": {
+      "fastboot": {
+        "title": "One click to continue",
+        "body": "The panel restarted into Kiln's temporary installer.",
+        "pick": "Rockchip Loader (2207:330d)"
+      },
+      "adb": {
+        "title": "One last click",
+        "body": "The panel is starting its new software. Leave its screen alone for a moment while it finishes booting.",
+        "pick": "px30_evb (2207:0001)"
+      },
+      "connect": {
+        "title": "Connect to your panel",
+        "body": "Keep the micro-USB cable plugged in and look for the panel in the browser's list.",
+        "pick": "px30_evb (2207:0001)"
+      }
     },
-    "screenLock": { "line": "Check that the panel wakes and unlocks before enabling an idle timeout.", "help": "https://support.google.com/android/answer/9079129" },
-    "grants": {
-      "microphone": { "name": "Microphone", "without": "Assist cannot hear you" },
-      "device-admin": { "name": "Screen lock", "without": "Glassworks cannot lock the screen" }
+    "time": {
+      "total": "about 12 minutes",
+      "why": "total: the same steps as the Wall Display XL's install (back up, patch, write, first start, the app), with a 32 MiB boot and a 64 MiB recovery read over USB 2, on a slower RK3326. No timed run from Kiln yet, so no step shows a time"
+    },
+    "recoveryNote": {
+      "title": "Keep mains power disconnected",
+      "body": "Leave the rear power box disconnected while the case is open. Power the panel only through the internal micro-USB cable from this computer."
+    },
+    "recoverySteps": [
+      "**Disconnect all power**, including USB.",
+      "**Remove the four screws** from the back cover.",
+      "**Unclip the back cover** with a plastic spudger.",
+      "**Find the six pads at lower left**, with the micro-USB socket at the bottom. The bottom row reads UBOOT, RST, GND from left to right.",
+      "**Bridge UBOOT and GND** with a small piece of bare metal, such as a bent paper clip. Leave the middle pad (RST) untouched.",
+      "**Keep the bridge in place** while you plug the micro-USB data cable from this computer into the board.",
+      "**Remove the bridge after 3–5 seconds.** The screen stays black in RockUSB Loader."
+    ],
+    "felPick": "Rockchip Loader (2207:330d)",
+    "drivers": {
+      "win": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:330d). If it doesn't appear (or won't open), use Zadig to give it the WinUSB driver once, then unplug and reconnect it. That replaces Rockchip's driver, so RKDevTool stops seeing the panel until you roll it back.",
+      "linux": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:330d). If it doesn't appear (or won't open), add a udev rule once for 2207:330d, then unplug and reconnect it."
+    },
+    "help": {
+      "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/sonoff-nspanel-pro-120/README.md#status",
+      "undo": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/sonoff-nspanel-pro-120/README.md#status",
+      "undoCli": "rkdeveloptool wl 139264 boot.img && rkdeveloptool wl 16384 uboot_a.img (from the backup, in Loader)",
+      "drivers": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/sonoff-nspanel-pro-120/README.md#status",
+      "learn": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/sonoff-nspanel-pro-120/README.md"
+    },
+    "undo": {
+      "factory": {
+        "title": "Restore original software (recovery only)",
+        "detail": "Restores SONOFF's original boot image and U-Boot directly in Loader — use this if Android won't start. Your data and settings are left as they are.",
+        "restored": "Your panel is restarting with SONOFF's original software. Your data and settings were left as they were."
+      },
+      "keep": {
+        "title": "Keep your settings",
+        "detail": "Gives eWeLink the home screen back over ADB, removes Glassworks, then restores SONOFF's original boot image and U-Boot from your backup.",
+        "restored": "Your panel is restarting with SONOFF's original software and eWeLink as the home screen, and your data and settings were kept."
+      },
+      "giveBack": {
+        "lede": "Leave the panel powered on and connected. Kiln removes Glassworks and lets eWeLink take the home screen back before restoring your backup.",
+        "giving": "Removing Glassworks",
+        "back": "Glassworks is removed and eWeLink is back on",
+        "stillOn": "eWeLink is back on, but Glassworks is still active"
+      }
+    },
+    "silent": {
+      "missing": {
+        "word": "Manual",
+        "tone": "n",
+        "line": "This development image has no update service. Reinstalling from Kiln is how it updates."
+      }
     }
+  },
+  "picker": {
+    "needs": [
+      "A micro-USB to USB-A data cable (the only USB socket is inside the case)",
+      "A small Phillips screwdriver and a plastic spudger for the back cover",
+      "A small piece of bare metal, such as a bent paper clip, to bridge UBOOT and GND",
+      "Mains disconnected: power the open board from USB only"
+    ],
+    "wayBack": "Kiln backs up the boot image, both U-Boot copies and recovery before writing anything, and Undo restores them.",
+    "why": "The picker's What you'll need bar, as research/hardware.md found the way in (the internal micro-USB and the UBOOT pad; the case opens). Its time line comes from words.time.total"
   }
 }
