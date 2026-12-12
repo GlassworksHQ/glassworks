@@ -1092,7 +1092,8 @@ public class ApiServer(
                 val st = safeState(e) ?: return@mapNotNull null
                 val prev = lastStates[e.key]
                 lastStates[e.key] = st
-                if (prev != null && !prev.contentEquals(st)) {
+                // A deferred state may become available between another client’s subscription and the first publish.
+                if (prev == null || !prev.contentEquals(st)) {
                     connections.filter { it !== this && it.subscribedStates }
                         .forEach { it.sendStates(listOf(e.key to Frame(e.stateType, st))) }
                 }

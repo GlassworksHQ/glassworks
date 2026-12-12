@@ -15,6 +15,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   appear on GitHub, and files it without a GitHub account. You can leave your GitHub username so we can follow up, on
   this and on the device report.
 
+### Fixed
+- **Home Assistant remembers skipped frame updates when Glassworks restarts.** You’ll see the update again when a newer frame version is available.
+
 ## [1.1.3] - 2026-12-11
 
 **Vitro draws climate and light More Info as Home Assistant's own dialogs, and opening a page in Home Assistant no longer looks like a restart.**

@@ -12,6 +12,7 @@ line of each version is what Home Assistant shows on the update card. A change o
 ## [Unreleased]
 
 ### Fixed
+- **Home Assistant remembers skipped frame updates when Glassworks restarts.** You’ll see the update again when a newer frame version is available.
 - **Auto brightness stays on when you turn it on.** On a phone or tablet with Android's own Adaptive brightness on,
   Android changes the system brightness by itself as the room's light changes. Glassworks took each change for you
   moving the brightness slider and turned its Auto brightness off, a little after you'd turned it on (#1962). It now
