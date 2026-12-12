@@ -137,11 +137,14 @@ object ParityCompare {
      * forecast's fifth high, "15.3°", whose "°" the forecast's scroller cuts off at the card's edge) is no match for
      * the text HA shows next to it (that day's low, "7" and "°").
      */
-    fun shownOccurrence(render: VitroRender, vt: VitroText, needle: String, from: Int, slot: CssRect?): Int {
+    fun shownOccurrence(render: VitroRender, vt: VitroText, needle: String, from: Int, slot: CssRect?, exact: Boolean = false): Int {
         var at = from
         while (true) {
             val idx = indexOfFolded(vt.normalized, needle, at, whole = standalone(needle))
-            if (idx < 0 || slot == null || render.showsIn(vt, vt.offsets[idx], vt.offsets[idx + needle.length - 1] + 1, slot)) return idx
+            if (idx < 0) return idx
+            // [exact]: only where the run has the text in HA's own case.
+            val sameCase = !exact || vt.normalized.regionMatches(idx, needle, 0, needle.length, ignoreCase = false)
+            if (sameCase && (slot == null || render.showsIn(vt, vt.offsets[idx], vt.offsets[idx + needle.length - 1] + 1, slot))) return idx
             at = idx + 1
         }
     }
@@ -190,14 +193,18 @@ object ParityCompare {
             var hit: Pair<VitroText, Int>? = null
             var elidedHit: Pair<VitroText, Int>? = null
             val slotV = render.slots.getOrNull(t.slot)
-            // A run that is the whole text first: HA's "Entities" chip is Vitro's "Entities" chip, not the word in a
-            // sentence an earlier view holds ("Select areas, devices, entities or labels…").
-            for (vt in candidates.sortedByDescending { it.normalized.trim().equals(needle, ignoreCase = true) }) {
-                val idx = shownOccurrence(render, vt, needle, used[vt] ?: 0, slotV)
-                if (idx < 0) continue
-                val cut = ParityViews.elided(vt, vt.offsets[idx], vt.offsets[idx + needle.length - 1] + 1) && !haCut
-                if (!cut) { hit = vt to idx; break }
-                if (elidedHit == null) elidedHit = vt to idx
+            // The text as HA wrote it before a case-folded match: HA's "Entities" chip is Vitro's "Entities" chip, not
+            // the lowercase word in a sentence an earlier view holds ("Select areas, devices, entities or labels…").
+            // Within each pass the views keep their order (a tile's state "Heat" before its dropdown's "Heat").
+            for (exact in listOf(true, false)) {
+                for (vt in candidates) {
+                    val idx = shownOccurrence(render, vt, needle, used[vt] ?: 0, slotV, exact)
+                    if (idx < 0) continue
+                    val cut = ParityViews.elided(vt, vt.offsets[idx], vt.offsets[idx + needle.length - 1] + 1) && !haCut
+                    if (!cut) { hit = vt to idx; break }
+                    if (elidedHit == null) elidedHit = vt to idx
+                }
+                if (hit != null) break
             }
             if (hit == null && elidedHit != null) {
                 used[elidedHit.first] = elidedHit.second + needle.length
