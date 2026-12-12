@@ -151,7 +151,7 @@ out and orders the rest:
    Expected USB id `2207:330d` (RK3326/PX30 Loader and MaskROM share it; `rkdeveloptool` tells them
    apart). Prove `ld`/`rid`/`rfi`/`ppt` and a plain `rkdeveloptool rd` back to Android *before* any
    write. Probe the 32 MiB `0xCC` read wall Shelly's U-Boot had; this U-Boot may not have it.
-3. **The `UBOOT` pad** (cold, untested), if USB `adb` doesn't answer. On Rockchip boards a pad like
+3. **The `UBOOT` pad** (cold; enters Loader, verified 2026-12-11), if USB `adb` doesn't answer. On Rockchip boards a pad like
    this is usually the recovery key: held to `GND` while the board powers up, U-Boot enters Loader,
    and RockUSB can then read the whole eMMC with nothing running from it. It's on the display side of
    the main board, so the board comes out of the housing. A full backup over Loader needs a read
@@ -276,8 +276,7 @@ likely the same key without a button fitted.
    board out, powered only from the micro-USB, `UBOOT` bridged to the neighbouring `GND` with
    tweezers while plugging in, held 3–5 s: Windows saw `2207:330d` *USB download gadget* (the vendor
    U-Boot's RockUSB), screen black. Unplugging returns to normal boot. Nothing was written. The pad
-   wasn't measured first (no meter to hand); the short drew nothing visible and the panel boots as
-   before.
+   wasn't measured first (no meter to hand).
 
 ## Open questions
 
