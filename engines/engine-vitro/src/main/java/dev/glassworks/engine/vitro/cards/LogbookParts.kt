@@ -45,12 +45,18 @@ internal class LogbookUsersFeed(private val ctx: VitroCardContext, private val o
     private val watchedPersons = HashSet<String>()
     private val personWatches = ArrayList<() -> Unit>()
 
-    fun start() {
+    fun start(onDisplay: (() -> Unit)? = null) {
         val gen = ++generation
         refresh()
         watchPersons(gen)
         // HA's registry can land after the logbook opened: the persons it lists are followed then.
-        personWatches += ctx.store.subscribe(EntityStore.DISPLAY_KEY) { ctx.main.post { if (gen == generation) watchPersons(gen) } }
+        personWatches += ctx.store.subscribe(EntityStore.DISPLAY_KEY) {
+            ctx.main.post {
+                if (gen != generation) return@post
+                watchPersons(gen)
+                onDisplay?.invoke()
+            }
+        }
         if (ctx.haUser().optBoolean("is_admin", false)) {
             ctx.callWs(JSONObject().put("type", "config/auth/list")) { ok, result, _ ->
                 ctx.main.post {
