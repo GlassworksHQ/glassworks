@@ -90,7 +90,8 @@ describe('frame designs', () => {
     const f = read(id);
     expect(f.render, 'frame.json render').toBe('render.webp');
     const b = readFileSync(join(frames, id, 'design', f.render!));
-    expect(webpSize(b)).toEqual(f.display ?? TABLET);
+    const { width, height } = f.display ?? TABLET;
+    expect(webpSize(b)).toEqual({ width, height });
     expect(b.length, 'bytes').toBeLessThan(80 * 1024);
     expect(RENDERS[id], 'Kiln imports it').toMatch(/render/);
   });

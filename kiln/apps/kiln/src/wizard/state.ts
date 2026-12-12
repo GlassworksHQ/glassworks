@@ -72,6 +72,8 @@ export interface RadioPlan {
 }
 
 export interface Failure {
+  /** Only the backup saved by the install that stopped, never an older tab record. */
+  backup?: DoneState['backup'];
   title: string;
   /** what happened and how to fix it, in one paragraph: for announcements and the failure report */
   body: string;

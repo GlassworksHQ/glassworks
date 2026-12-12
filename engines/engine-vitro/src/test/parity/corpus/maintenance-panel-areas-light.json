@@ -1,0 +1,119 @@
+{
+ "title": "Maintenance panel, areas (light, HA MaintenanceViewStrategy.generate, maintenance-panel/parity-areas.json)",
+ "dark": false,
+ "expect": {
+  "sensor.kitchen_level": "55",
+  "binary_sensor.fault": "on",
+  "sensor.spare": "unavailable"
+ },
+ "view_config": {
+  "type": "sections",
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Areas"
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Kitchen",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-kitchen"
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "sensor.kitchen_level",
+      "name": {
+       "type": "entity"
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "binary_sensor.fault",
+      "name": {
+       "type": "entity"
+      }
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Other devices"
+     },
+     {
+      "type": "tile",
+      "entity": "sensor.spare",
+      "name": {
+       "type": "entity"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.kitchen_level": {
+    "state": "55",
+    "attributes": {
+     "device_class": "battery",
+     "friendly_name": "Kitchen timer",
+     "unit_of_measurement": "%"
+    },
+    "last_changed": "-40m"
+   },
+   "binary_sensor.fault": {
+    "state": "on",
+    "attributes": {
+     "device_class": "problem",
+     "friendly_name": "Water filter"
+    },
+    "last_changed": "-40m"
+   },
+   "sensor.spare": {
+    "state": "unavailable",
+    "attributes": {
+     "device_class": "battery",
+     "friendly_name": "Travel remote",
+     "unit_of_measurement": "%"
+    },
+    "last_changed": "-40m"
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.kitchen_level",
+    "en": "Kitchen timer",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "binary_sensor.fault",
+    "en": "Water filter",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "sensor.spare",
+    "en": "Travel remote"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen"
+   }
+  ],
+  "floors": []
+ }
+}

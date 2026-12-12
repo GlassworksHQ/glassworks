@@ -67,10 +67,34 @@ class ScreenPolicyTest {
         light: LightSource? = null,
         settings: Settings = Settings(),
         sleepMode: SleepMode = SleepMode.LOCK,
+        screenButton: ScreenButtonSource? = null,
     ) = ScreenPolicy(
         presence, light, admin = Application::class.java, settings = { settings },
-        logTag = "Test.Screen", wakeLockTag = "test:wake", sleepMode = sleepMode,
+        logTag = "Test.Screen", wakeLockTag = "test:wake", sleepMode = sleepMode, screenButton = screenButton,
     )
+
+    @Test fun screenButtonTogglesWhilePresenceStaysNearAndNewApproachesStillWake() {
+        val radar = FakeSource()
+        val button = object : ScreenButtonSource {
+            var press: (() -> Unit)? = null
+            override fun start(onPress: () -> Unit) { press = onPress }
+            override fun stop() { press = null }
+        }
+        val screen = policy(presence = radar, sleepMode = SleepMode.BACKLIGHT_OFF, screenButton = button)
+        screen.start(context)
+        radar.presence!!(true, 1f)
+        button.press!!()
+        radar.presence!!(true, 1f)
+        assertFalse(screen.screenOn)
+        button.press!!()
+        assertTrue(screen.screenOn)
+        button.press!!()
+        radar.presence!!(false, 0f)
+        radar.presence!!(true, 1f)
+        assertTrue(screen.screenOn)
+        screen.stop()
+        assertEquals(null, button.press)
+    }
 
     private fun advance(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 

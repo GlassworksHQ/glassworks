@@ -984,7 +984,7 @@ class VitroFallbackReturnTest {
     private fun summaryTile(page: Page, key: String): View = all(vitroView(page))
         .filterIsInstance<dev.glassworks.engine.vitro.cards.HomeSummaryCardView>()
         .filter { v -> v.isShown && v.javaClass.getDeclaredField("summary").also { it.isAccessible = true }.get(v) == key }
-        .also { assertTrue("the Light summary is on screen", it.isNotEmpty()) }
+        .also { assertTrue("the $key summary is on screen", it.isNotEmpty()) }
         .first()
 
     /** The Home panel, natively, its Light summary on screen, with HA's [panels] ([summaryPanels]). */
@@ -1022,6 +1022,25 @@ class VitroFallbackReturnTest {
         assertEquals("$base/home/overview", host.locations.last())
         assertEquals("overview", vitroView(page).let { it.dashboard!!.views[it.currentViewIndex].path })
         assertTrue("still no page of HA's", fb.opens.isEmpty())
+    }
+
+    @Test fun theMediaPlayersSummaryOpensANativeSubviewAndItsBackArrowReturnsHome() {
+        server.initialEntities = JSONObject("""{"media_player.radio":{"s":"idle","a":{"friendly_name":"Radio"}}}""")
+        val fb = RecordingEngine()
+        val page = homePanel(fb)
+        summaryTile(page, "media_players").performClick()
+        fun current() = vitroView(page).let { it.dashboard!!.views[it.currentViewIndex] }
+        awaitMain("the Media players view") { current().path == "media-players" || fb.opens.isNotEmpty() }
+        assertTrue("the subview stays native", fb.opens.isEmpty())
+        assertEquals("$base/home/media-players", host.locations.last())
+        assertTrue(current().subview)
+        assertEquals("media-control", current().sections.single().cards.last().type)
+        val arrow = all(vitroView(page)).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>()
+            .single { it.isShown && it.contentDescription?.toString() == "Back" }
+        arrow.performClick()
+        awaitMain("back on Home") { current().path == "overview" }
+        assertEquals("$base/home/overview", host.locations.last())
+        assertTrue(fb.opens.isEmpty())
     }
 
     /** The Lights panel's own back arrow (HA's `goBack()`) goes Back the same way: to the Home panel, natively. */
@@ -1134,13 +1153,30 @@ class VitroFallbackReturnTest {
         assertTrue(fb.opens.isEmpty())
     }
 
+    @Test fun theMaintenancePanelsBackArrowReturnsToHome() {
+        server.initialEntities.put("sensor.remote", JSONObject("""{"s":"83","a":{"device_class":"battery","unit_of_measurement":"%"}}"""))
+        val fb = RecordingEngine()
+        val page = homePanel(fb)
+        val before = host.messages("ready").size
+        summaryTile(page, "maintenance").performClick()
+        awaitMain("native Maintenance panel") { host.messages("ready").size > before }
+        assertTrue(fb.opens.isEmpty())
+        assertEquals("$base/maintenance?historyBack=1", host.locations.last())
+        val back = host.messages("ready").size
+        all(vitroView(page)).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>()
+            .single { it.isShown && it.contentDescription?.toString() == "Back" }.performClick()
+        awaitMain("back to Home") { host.messages("ready").size > back }
+        assertEquals("$base/home/overview", host.locations.last())
+        assertTrue(fb.opens.isEmpty())
+    }
+
     /** Every summary that opens one of HA's panels Vitro doesn't draw yet hands it to HA's frontend, with its query. */
-    @Test fun everySummaryPanelButLightsAndClimateIsHomeAssistantsPage() {
+    @Test fun remainingWebSummaryPanelsKeepTheirQueryAndReturnToHome() {
         // The test's user is an admin: the Security panel's pencil makes theirs HA's page too.
         val fb = RecordingEngine()
         val page = homePanel(fb)
         val paths = listOf("/security?historyBack=1",
-            "/maintenance?historyBack=1&backPath=/home", "/energy?historyBack=1&backPath=/home")
+            "/energy?historyBack=1&backPath=/home")
         for (path in paths) {
             val loads = fb.opens.size.let { if (it == 0) 0 else fb.fallbackPage().loads.size }
             page.load(path)
