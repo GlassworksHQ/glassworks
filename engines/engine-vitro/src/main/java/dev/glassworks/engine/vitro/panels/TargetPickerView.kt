@@ -65,6 +65,7 @@ internal class TargetPickerView(
     private val search: EditText
     private val chips = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP }
     private val list = ListView(ctx.context)
+    private var brands: TargetPickerBrands? = null
     private var section: TargetPickerItems.Type? = null
     private var rows: List<TargetPickerItems.Row> = emptyList()
 
@@ -177,7 +178,20 @@ internal class TargetPickerView(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        ensureBrands()
         requestFocus()
+    }
+
+    private fun ensureBrands() {
+        if (brands == null && rows.any { it is TargetPickerItems.Row.Item && it.brandDomain != null }) {
+            brands = TargetPickerBrands(ctx) { adapter.notifyDataSetChanged() }.also { it.start() }
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        brands?.close()
+        brands = null
+        super.onDetachedFromWindow()
     }
 
     /**
@@ -316,6 +330,7 @@ internal class TargetPickerView(
 
     private fun refresh() {
         rows = TargetPickerItems.rows(inputs(), search.text?.toString().orEmpty(), section)
+        if (isAttachedToWindow) ensureBrands()
         adapter.notifyDataSetChanged()
         list.setSelection(0)
     }
@@ -350,6 +365,9 @@ internal class TargetPickerView(
             if (highlighted) setBackgroundColor(color("ha-color-fill-neutral-normal-hover", 0x1FFFFFFF))
             contentDescription = r.primary
             layoutParams = android.widget.AbsListView.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+        }
+        r.brandDomain?.let { brands?.icon(it) }?.let { image ->
+            row.addView(image, LinearLayout.LayoutParams(ctx.px(32f), ctx.px(32f)).apply { marginEnd = ctx.px(16f) })
         }
         iconFor(r)?.let { (icon, tint) ->
             // Of the icons drawn here, state-badge wraps its 24 px SVG in a 32 px slot.
