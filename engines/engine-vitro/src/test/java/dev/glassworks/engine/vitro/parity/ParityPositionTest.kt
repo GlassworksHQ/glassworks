@@ -6,9 +6,11 @@ package dev.glassworks.engine.vitro.parity
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.TextView
 import org.json.JSONArray
@@ -60,6 +62,60 @@ class ParityPositionTest {
             return ParityCompare.measureStructure(case, ref, render)
         } finally {
             bitmap.recycle()
+        }
+    }
+
+    private fun editor(value: String, left: Int, type: Int = InputType.TYPE_CLASS_NUMBER, align: Int = Gravity.END) {
+        val view = EditText(slot.context).apply {
+            inputType = type or if (type == InputType.TYPE_CLASS_NUMBER) InputType.TYPE_NUMBER_FLAG_DECIMAL else 0
+            gravity = align or Gravity.CENTER_VERTICAL
+            textSize = 14f
+            setPadding(0, 0, 0, 0)
+            setHorizontallyScrolling(false)
+            setText(value)
+        }
+        slot.addView(view, FrameLayout.LayoutParams(80, 40).apply { leftMargin = left })
+    }
+
+    @Test
+    fun numberFieldPositionUsesTheUnitBoundaryEvenWhenTheEditorMoves() {
+        // Like entities-controls-light: the value ends 27 px before the unit, which starts at x=150.
+        val value = ha("16.5", 20, 95).put("w", 28)
+        val unit = ha("kg", 20, 150).put("w", 16)
+        for (shift in listOf(60, -60, 0)) {
+            slot.removeAllViews()
+            editor("16.5", 70 + shift)
+            label("kg", 0, width = 30) { translationX = 150f }
+            val m = measure(value, unit)
+            assertEquals(kotlin.math.abs(shift.toDouble()), m.positionDelta, 1.0)
+            assertEquals(shift.toDouble(), m.texts.first().dx!!, 0.001)
+            assertTrue(m.texts.first().nativeInputDx!! > shift + 15)
+            assertEquals(0.0, m.texts.last().dx!!, 0.001)
+        }
+    }
+
+    @Test
+    fun unitlessNumberCorrectsOnlyTheSpinnerAndKeepsBothAxes() {
+        editor("250", 70)
+        // HA's value ends at 111, so the field ends at 126. Vitro ends at 150.
+        val value = ha("250", 20, 87).put("w", 24)
+        val m = measure(value)
+        assertEquals(24.0, m.positionDelta, 0.001)
+        assertEquals(24.0, m.texts.single().dx!!, 0.001)
+        val high = measure(ha("250", 50, 111).put("w", 24))
+        assertEquals(0.0, high.texts.single().dx!!, 0.001)
+        assertEquals(30.0, high.positionDelta, 1.0)
+        assertNull(measure(value.put("clipped", true)).texts.single().dx)
+    }
+
+    @Test
+    fun centeredTimersAndEndAlignedNamesKeepTheirTextOffsets() {
+        editor("05", 0, align = Gravity.CENTER)
+        editor("Office", 100, type = InputType.TYPE_CLASS_TEXT)
+        val m = measure(ha("05", 20), ha("Office", 20))
+        for (run in m.texts) {
+            assertNull(run.nativeInputDx)
+            assertTrue(run.dx!! > 20)
         }
     }
 
