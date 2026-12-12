@@ -3,6 +3,7 @@
 // (floating 3D catalog on the left, sticky inspector rail on the right; slide-over / bottom sheet on narrow screens),
 // search + plain-English filters, and derived Clarity grades. All frame data comes from @glassworks/frames/catalog —
 // zero frame names live here.
+import { useInstaller } from '../i18n/frameNames';
 import {
   DeviceModel,
   StatusPill,
@@ -339,7 +340,7 @@ export function Picker() {
   // Reconcile selection against the filtered catalog so Continue never targets a hidden panel.
   const design = visible.find((f) => f.id === picked) ?? visible[0];
   const frame = (design && kilnRoute(design)) ?? '';
-  const data = design ? INSTALLERS[installsAs(design)] : undefined;
+  const data = useInstaller(design ? installsAs(design) : '');
   // undo has routes of its own where the way back restores a backup, or an in-place flow's restore point (restore-blocks:
   // someone back on another day, or in a new tab, finds it here); elsewhere it is on the frame's own screens
   const undo = data?.wayBack?.how === 'restore-backup'

@@ -2,6 +2,7 @@
 // The standard flow's page for a frame whose install ran on its own screens (a device frame's page): the same shell,
 // rail, set-up screens, Done, error screen and "your turn" sheet as the wizard's (wizard/screens.tsx), on any frame's
 // StandardSession. The routes are useRouteSync's, as the wizard's are: /<frame>/set-up, /set-up/wifi, …, /done.
+import { useDisplayFrame } from '../i18n/frameNames';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import { Shell, useBrowserChip } from '../components/Shell';
@@ -22,7 +23,7 @@ import type { StandardSession } from './session';
 export function StandardWizard({ session, base, before, outcome }: { session: StandardSession; base: string; before: readonly string[]; outcome?: ReactNode }) {
   const s = useSyncExternalStore(session.store.subscribe, session.store.get, session.store.get);
   const chip = useBrowserChip();
-  const f = session.standard;
+  const f = useDisplayFrame(session.standard);
   const t = useKilnT();
   const tx = useText();
   useEffect(() => {

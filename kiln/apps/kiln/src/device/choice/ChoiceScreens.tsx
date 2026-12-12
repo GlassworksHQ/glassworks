@@ -215,7 +215,7 @@ function WifiFields({ f, s, r }: P & { r: ImageRecipe }) {
 }
 
 /** Kiln's checks and the wipe warning before a community image is written: its safety steps, as for Glassworks. */
-export function ConfirmCommunity({ f, s, reversible }: P & { reversible?: string }) {
+export function ConfirmCommunity({ f, s, reversible, vendor = f.frame.words['community.ifVendor'] }: P & { reversible?: string; vendor?: string }) {
   const t = useKilnT();
   const tx = useText();
   const r = f.recipe;
@@ -225,7 +225,7 @@ export function ConfirmCommunity({ f, s, reversible }: P & { reversible?: string
       <h2 id="h">{t('confirm.community.title', { the: f.frame.the })}</h2>
       <ol className="join">{s.fastboot!.checks.map((x) => <li key={x.what} className="done">{t('image.check', { what: tx(x.what), found: tx(x.found) })}</li>)}</ol>
       <p className="lede">
-        {`${t('confirm.community.lede', { the: f.frame.the })} ${f.frame.words['community.ifVendor']}`}
+        {`${t('confirm.community.lede', { the: f.frame.the })} ${vendor}`}
       </p>
       {reversible && <p className="small">{reversible}.</p>}
       <label className="check"><input type="checkbox" checked={s.understood} onChange={(e) => f.understand(e.target.checked)} />{' '}{t('confirm.community.understand', { the: f.frame.the })}</label>

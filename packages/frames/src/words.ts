@@ -2,7 +2,7 @@
 // the English in its installer.json, text only and in the same shape (tools/i18n/check.py checks both). A language's
 // file is loaded when a page in that language needs it, like Kiln's catalogs; a frame without one stays English.
 import type { Noun } from '@glassworks/i18n';
-import { FRAME_WORDS, panel } from './words.generated';
+import { FRAME_WORDS, panelNouns } from './words.generated';
 
 export { FRAME_WORDS };
 
@@ -27,7 +27,7 @@ export const DEFAULT_PANEL = 'the panel';
 
 /** /setup needs only this noun. Keep installer data and the other frames out of its bundle (DeviceNamesTest). */
 export async function panelNoun(lang: string): Promise<Noun> {
-  return nounOf(DEFAULT_PANEL, (await wordsIn(panel, lang))?.words);
+  return nounOf(DEFAULT_PANEL, Object.hasOwn(panelNouns, lang) ? panelNouns[lang] : undefined);
 }
 
 async function wordsIn(langs: Languages | undefined, lang: string): Promise<FrameWordsIn | undefined> {
@@ -49,13 +49,27 @@ const plain = (v: unknown): v is Record<string, unknown> =>
  * numbers, a list the patch doesn't match) stays as it is, so a stale or partial file never breaks a frame.
  */
 export function overlay<T>(english: T, patch: unknown): T {
+  return applyWords(english, patch, false);
+}
+
+// As in tools/i18n/check.py, word files can never supply data, even from a stale translation.
+const data = new Set(['$comment', 'why', 'pick', 'picks', 'felPick', 'listed', 'help', 'undoCli', 'follow', 'route',
+  'id', 'guide', 'line', 'abi', 'board', 'assets', 'storage', 'tone', 'level3', 'apk', 'recipe',
+  'appId', 'apps', 'appFlow', 'releases', 'legacy', 'timings', 'credits', 'recovery', 'photo', 'channels']);
+
+function applyWords<T>(english: T, patch: unknown, titlesOnly: boolean): T {
   if (typeof english === 'string') return (typeof patch === 'string' && patch.trim() ? patch : english) as T;
   if (Array.isArray(english)) {
-    return (Array.isArray(patch) && patch.length === english.length ? english.map((e, i) => overlay(e, patch[i])) : english) as T;
+    return (Array.isArray(patch) && patch.length === english.length ? english.map((e, i) => applyWords(e, patch[i], titlesOnly)) : english) as T;
   }
   if (plain(english) && plain(patch)) {
     const out: Record<string, unknown> = { ...english };
-    for (const k of Object.keys(patch)) if (Object.hasOwn(english, k)) out[k] = overlay(english[k], patch[k]);
+    for (const k of Object.keys(patch)) {
+      if (!Object.hasOwn(english, k) || data.has(k)) continue;
+      const titles = titlesOnly || k === 'flows' || k === 'onDevice';
+      if (typeof english[k] === 'string' && ((titles && k !== 'title') || /^\S*[:/_.#@=]\S*$/.test(english[k]))) continue;
+      out[k] = applyWords(english[k], patch[k], titles);
+    }
     return out as T;
   }
   return english;

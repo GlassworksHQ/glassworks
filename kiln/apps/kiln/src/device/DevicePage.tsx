@@ -4,6 +4,7 @@
 // wizard's own screens and routes). Locked to the public (Off) until its frame.json makes it installable (deviceOpen);
 // until then ?apk=release (its newest release) and ?apk=local (a file from this computer) are test links, or a demo.
 // The screens follow Kiln's (docs/design/kiln): one idea each, one ember button, the log one click away.
+import { useDisplayFrame } from '../i18n/frameNames';
 import { Panel, adbKeyFromPkcs8, loadOrCreateAdbKey, type AdbKey, type PanelShell } from '@glassworks/adb';
 import { Assets, fmtSize, webUsbDevices, type DeviceEntry, type DeviceFrame, type DevicePhase, type StepCredits } from '@glassworks/kiln-core';
 import * as Collapsible from '@radix-ui/react-collapsible';
@@ -407,10 +408,9 @@ function Inputs({ s, session }: { s: AppState; session: AppSession }) {
   );
 }
 
-function Pick({ s, session }: { s: AppState; session: AppSession }) {
+function Pick({ s, session, f }: { s: AppState; session: AppSession; f: DeviceFrame }) {
   const t = useKilnT();
   const tx = useText();
-  const f = session.frame;
   return (
     <section className="card" aria-labelledby="h">
       <TestOnly f={f} />
@@ -433,10 +433,9 @@ function Pick({ s, session }: { s: AppState; session: AppSession }) {
   );
 }
 
-function Checks({ s, session }: { s: AppState; session: AppSession }) {
+function Checks({ s, session, f }: { s: AppState; session: AppSession; f: DeviceFrame }) {
   const t = useKilnT();
   const tx = useText();
-  const f = session.frame;
   const r = s.report!;
   const blocked = session.installBlocked();
   return (
@@ -491,10 +490,9 @@ function Working({ s, f }: { s: AppState; f: DeviceFrame }) {
 const opened = (f?: string) => (!f ? t('app.opened.nothing') : /ResolverActivity|ChooserActivity/.test(f) ? t('app.opened.list') : f.split('/')[0] ?? f);
 
 /** An undo's Done (an install's is the standard flow's, with AppOutcome under it). */
-function Done({ s, session }: { s: AppState; session: AppSession }) {
+function Done({ s, session, f }: { s: AppState; session: AppSession; f: DeviceFrame }) {
   const t = useKilnT();
   const tx = useText();
-  const f = session.frame;
   const r = s.result as Extract<NonNullable<AppState['result']>, { flow: 'undo' }>;
   const title = r.removed.removed ? t('app.undo.off', { the: f.the }) : t('app.undo.wasntOn', { the: f.the });
   const previous = r.removed.previousHome?.split('/')[0];
@@ -678,17 +676,18 @@ const noState = () => undefined as never;
 
 export function LiveImageOutcome({ image, away }: { image: ImageSession; away: () => void }) {
   const s = useSyncExternalStore(image.subscribe, image.get, image.get);
-  return image.recipe.community ? null : <ImageOutcome f={image} s={s} away={away} />;
+  const d = useDisplayFrame(image.frame);
+  return image.recipe.community ? null : <ImageOutcome d={d} f={image} s={s} away={away} />;
 }
 
 export function LiveAppOutcome({ app }: { app: AppSession }) {
   const s = useSyncExternalStore(app.subscribe, app.get, app.get);
-  return <AppOutcome s={s} f={app.frame} />;
+  return <AppOutcome s={s} f={useDisplayFrame(app.frame)} />;
 }
 
 /** `base`: the frame's route, whose step routes the address follows; none in demos and tests. */
 export function ImageFlow({ image, app, toApp, base }: { image: ImageSession; app: AppSession; toApp?: () => void; base?: string }) {
-  const f = image.frame;
+  const f = useDisplayFrame(image.frame);
   const s = useSyncExternalStore(image.subscribe, image.get, image.get);
   const routes = installRoutes(f.id);
   useInstallRoute(base ?? '', base === undefined ? undefined
@@ -703,15 +702,15 @@ export function ImageFlow({ image, app, toApp, base }: { image: ImageSession; ap
   return (
     <Shell steps={imageNav(image, s)} lock={imageLock(image)} actions={imageActions({ f: image, s })} level={imageLevel(s, image.recipe.community)} error={s.screen === 'error' || s.undo?.at === 'error'} chip={chip}>
       {/* no WebUSB: stop on the first screen, before a download and a build that only fail at the first USB call */}
-      {chip?.kind === 'bad' ? <Browser /> : <ImageScreens f={image} s={s} m={app} ms={ms} />}
+      {chip?.kind === 'bad' ? <Browser /> : <ImageScreens d={f} f={image} s={s} m={app} ms={ms} />}
       {toApp && community && chip?.kind !== 'bad' && s.screen === 'image' && !image.inPlace && <p className="small">{rich(t, 'image.toApp', { link: <button type="button" className="link" onClick={toApp}>{t('image.toApp.link')}</button> }, { name: community.name })}</p>}
-      <ImageStartOver f={image} s={s} />
+      <ImageStartOver d={f} f={image} s={s} />
     </Shell>
   );
 }
 
 export function AppFlow({ session, toImage, base }: { session: AppSession; toImage?: () => void; base?: string }) {
-  const f = session.frame;
+  const f = useDisplayFrame(session.frame);
   const s = useSyncExternalStore(session.subscribe, session.get, session.get);
   useInstallRoute(base ?? '', base === undefined || s.screen === 'off' ? undefined : installRoutes(f.id).app[appStep(s)]);
   const chip = useBrowserChip();
@@ -719,7 +718,7 @@ export function AppFlow({ session, toImage, base }: { session: AppSession; toIma
   useEffect(() => {
     document.title = t('wizard.title', { name: f.name });
   }, [s, f, t]);
-  const p = { s, session };
+  const p = { s, session, f };
   const appNav = appNavOf(session);
   return (
     <Shell steps={appNav(s)} level={level(s, f)} error={s.screen === 'error'} chip={chip}>
