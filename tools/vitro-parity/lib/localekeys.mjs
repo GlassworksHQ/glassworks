@@ -7,6 +7,36 @@ const LITERAL = /"([A-Za-z0-9_.\-]+)"/g;
 const FRONTEND = /^(?:state|state_badge|ui)\.[A-Za-z0-9_\-]/;
 
 /**
+ * The keys Vitro's code builds at run time, which no literal names whole (#1966): each with the Kotlin file (its path
+ * under engines/engine-vitro/src/main/java) that builds it, and every literal that file must hold for it to build
+ * that key: the template and the key's own branch (`"temperature_up"`, `"on" to "off"`). locale-data.mjs copies them
+ * with the literal ones, and `--check` fails when the file no longer holds one of them, so the list follows the code
+ * key by key. Add one here when a key is built (`"ui.panel.x." + name`, `"ui.panel.x.$state"`), never by hand to the
+ * string files.
+ */
+const CLIMATE = 'dev/glassworks/engine/vitro/cards/MoreInfoClimate.kt';
+const LOCK = 'dev/glassworks/engine/vitro/cards/MoreInfoLock.kt';
+const LIGHTS = 'dev/glassworks/engine/vitro/model/LightPanel.kt';
+// LightPanel's badge: `val (state, turn) = if (on) "on" to "off" else "off" to "on"`.
+const ON = '"on" to "off"';
+const OFF = '"off" to "on"';
+export const BUILT_KEYS = [
+  // The climate control's − and + names: `"ui.components.climate-control." + when (handle) { … "temperature_up" … }`.
+  ...['temperature', 'lower_temperature', 'upper_temperature'].flatMap((t) => ['down', 'up'].map((d) => ({
+    key: `ui.components.climate-control.${t}_${d}`,
+    source: CLIMATE,
+    literals: ['"ui.components.climate-control." + when', `"${t}_${d}"`],
+  }))),
+  // The code prompt uses the service name. Lock and Unlock are also named by the buttons.
+  { key: 'ui.card.lock.open', source: LOCK, literals: ['"ui.card.lock.$service"', 'call("open")'] },
+  // The Lights panel's area badge: `"ui.panel.lovelace.strategy.light.$state"` and `…turn_${turn}_area`.
+  { key: 'ui.panel.lovelace.strategy.light.on', source: LIGHTS, literals: ['"ui.panel.lovelace.strategy.light.$state"', ON] },
+  { key: 'ui.panel.lovelace.strategy.light.off', source: LIGHTS, literals: ['"ui.panel.lovelace.strategy.light.$state"', OFF] },
+  { key: 'ui.panel.lovelace.strategy.light.turn_on_area', source: LIGHTS, literals: ['"ui.panel.lovelace.strategy.light.turn_${turn}_area"', OFF] },
+  { key: 'ui.panel.lovelace.strategy.light.turn_off_area', source: LIGHTS, literals: ['"ui.panel.lovelace.strategy.light.turn_${turn}_area"', ON] },
+];
+
+/**
  * Every string literal in [source] shaped like a frontend key (`"ui.card.lock.lock"`, `"state.default.unknown"`) or a
  * panel's name (`"panel.light"`). Matched in two flat steps, a literal of key characters and then its shape, so no
  * pattern repeats a repetition: a long or malformed string costs one pass.

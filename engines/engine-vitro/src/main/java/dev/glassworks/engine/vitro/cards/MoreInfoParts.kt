@@ -154,9 +154,16 @@ internal class MoreInfoStateHeader(private val ctx: VitroCardContext) : LinearLa
 
 /**
  * One `ha-control-button`: a [sizeDp] square with `--control-button-border-radius` corners, `--disabled-color` at 20 %
- * behind a 20 px icon in `--primary-text-color` (`--disabled-text-color` when disabled), named [label] for TalkBack.
+ * behind a 20 px icon ([iconDp] where `--mdc-icon-size` says otherwise) in `--primary-text-color`
+ * (`--disabled-text-color` when disabled), named [label] for TalkBack.
  */
-internal class HaControlButton(private val ctx: VitroCardContext, icon: String, label: String, radiusDp: Float) : FrameLayout(ctx.context) {
+internal class HaControlButton(
+    private val ctx: VitroCardContext,
+    icon: String,
+    label: String,
+    radiusDp: Float,
+    iconDp: Float = 20f,
+) : FrameLayout(ctx.context) {
     private val iconView = MdiIconView(ctx.context)
     private var iconName = icon
 
@@ -166,7 +173,7 @@ internal class HaControlButton(private val ctx: VitroCardContext, icon: String, 
             cornerRadius = radiusDp * ctx.dp
             setColor(CardSurface.withAlpha(disabledColor(ctx), 0.2f))
         }
-        addView(iconView, LayoutParams(ctx.px(20f), ctx.px(20f), Gravity.CENTER))
+        addView(iconView, LayoutParams(ctx.px(iconDp), ctx.px(iconDp), Gravity.CENTER))
         isClickable = true
         isFocusable = true
         applyHaRipple(this, radiusDp * ctx.dp, ctx.theme.dark)

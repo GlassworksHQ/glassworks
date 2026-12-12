@@ -1,0 +1,748 @@
+{
+ "case": "security-panel-floors-light",
+ "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "47efbb6857b5fa41369ebf25964f3610f2dbb9bb64701ecc74a07be764c069ca",
+ "captureEnv": 2,
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 720,
+  "height": 1280,
+  "density": 1.5
+ },
+ "clip": {
+  "x": 0,
+  "y": 0,
+  "width": 720,
+  "height": 1280
+ },
+ "docSize": {
+  "width": 720,
+  "height": 1280
+ },
+ "slots": [
+  {
+   "x": 110,
+   "y": 24,
+   "w": 500,
+   "h": 25.59,
+   "type": "hui-heading-card"
+  },
+  {
+   "x": 110,
+   "y": 57.59,
+   "w": 246,
+   "h": 56,
+   "type": "hui-tile-card"
+  },
+  {
+   "x": 364,
+   "y": 57.59,
+   "w": 246,
+   "h": 56,
+   "type": "hui-tile-card"
+  },
+  {
+   "x": 110,
+   "y": 137.59,
+   "w": 500,
+   "h": 25.59,
+   "type": "hui-heading-card"
+  },
+  {
+   "x": 110,
+   "y": 171.19,
+   "w": 500,
+   "h": 24,
+   "type": "hui-heading-card"
+  },
+  {
+   "x": 110,
+   "y": 203.19,
+   "w": 246,
+   "h": 56,
+   "type": "hui-tile-card"
+  },
+  {
+   "x": 364,
+   "y": 203.19,
+   "w": 246,
+   "h": 56,
+   "type": "hui-tile-card"
+  },
+  {
+   "x": 110,
+   "y": 267.19,
+   "w": 246,
+   "h": 56,
+   "type": "hui-tile-card"
+  },
+  {
+   "x": 110,
+   "y": 347.19,
+   "w": 500,
+   "h": 25.59,
+   "type": "hui-heading-card"
+  },
+  {
+   "x": 110,
+   "y": 380.78,
+   "w": 500,
+   "h": 24,
+   "type": "hui-heading-card"
+  },
+  {
+   "x": 110,
+   "y": 412.78,
+   "w": 246,
+   "h": 56,
+   "type": "hui-tile-card"
+  },
+  {
+   "x": 110,
+   "y": 492.78,
+   "w": 500,
+   "h": 25.59,
+   "type": "hui-heading-card"
+  },
+  {
+   "x": 110,
+   "y": 526.38,
+   "w": 246,
+   "h": 56,
+   "type": "hui-tile-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Favorites",
+   "x": 4,
+   "y": 3,
+   "w": 65.91,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "Front door",
+   "x": 56,
+   "y": 12.61,
+   "w": 67,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "Unlocked",
+   "x": 56,
+   "y": 32,
+   "w": 53.2,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "·",
+   "x": 112.59,
+   "y": 32,
+   "w": 3.42,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "Hall",
+   "x": 119.41,
+   "y": 32,
+   "w": 23.61,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "Home alarm",
+   "x": 56,
+   "y": 12.61,
+   "w": 79,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "Disarmed",
+   "x": 56,
+   "y": 32,
+   "w": 55.2,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "Ground floor",
+   "x": 30,
+   "y": 3,
+   "w": 90.2,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 4,
+   "clipped": false,
+   "text": "Hall",
+   "x": 4,
+   "y": 6.59,
+   "w": 26.41,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 5,
+   "clipped": false,
+   "text": "Front door",
+   "x": 56,
+   "y": 12.61,
+   "w": 67,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 5,
+   "clipped": false,
+   "text": "Unlocked",
+   "x": 56,
+   "y": 32,
+   "w": 53.2,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 6,
+   "clipped": false,
+   "text": "Front door sensor",
+   "x": 56,
+   "y": 12.61,
+   "w": 113.7,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 6,
+   "clipped": false,
+   "text": "Closed",
+   "x": 56,
+   "y": 32,
+   "w": 39.41,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 7,
+   "clipped": false,
+   "text": "Hall smoke",
+   "x": 56,
+   "y": 12.61,
+   "w": 72,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 7,
+   "clipped": false,
+   "text": "Clear",
+   "x": 56,
+   "y": 32,
+   "w": 30,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 8,
+   "clipped": false,
+   "text": "Upstairs",
+   "x": 30,
+   "y": 3,
+   "w": 58.81,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 9,
+   "clipped": false,
+   "text": "Bedroom",
+   "x": 4,
+   "y": 6.59,
+   "w": 58.7,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 10,
+   "clipped": false,
+   "text": "Bedroom window",
+   "x": 56,
+   "y": 12.61,
+   "w": 110.41,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 10,
+   "clipped": false,
+   "text": "Open",
+   "x": 56,
+   "y": 32,
+   "w": 29.61,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 11,
+   "clipped": false,
+   "text": "Other devices",
+   "x": 4,
+   "y": 3,
+   "w": 96.31,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 12,
+   "clipped": false,
+   "text": "Home alarm",
+   "x": 56,
+   "y": 12.61,
+   "w": 79,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 12,
+   "clipped": false,
+   "text": "Disarmed",
+   "x": 56,
+   "y": 32,
+   "w": 55.2,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "alarm_control_panel.home": {
+   "s": "disarmed",
+   "a": {
+    "friendly_name": "Home alarm",
+    "code_arm_required": false,
+    "supported_features": 3
+   },
+   "lc": 1794492480,
+   "lu": 1794492480
+  },
+  "binary_sensor.bedroom_window": {
+   "s": "on",
+   "a": {
+    "device_class": "window",
+    "friendly_name": "Bedroom window"
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "binary_sensor.front_door": {
+   "s": "off",
+   "a": {
+    "device_class": "door",
+    "friendly_name": "Front door sensor"
+   },
+   "lc": 1794498960,
+   "lu": 1794498960
+  },
+  "binary_sensor.hall_smoke": {
+   "s": "off",
+   "a": {
+    "device_class": "smoke",
+    "friendly_name": "Hall smoke"
+   },
+   "lc": 1794481680,
+   "lu": 1794481680
+  },
+  "lock.front_door": {
+   "s": "unlocked",
+   "a": {
+    "friendly_name": "Front door",
+    "supported_features": 0
+   },
+   "lc": 1794499080,
+   "lu": 1794499080
+  },
+  "person.alex": {
+   "s": "home",
+   "a": {
+    "friendly_name": "Alex"
+   },
+   "lc": 1794488880,
+   "lu": 1794488880
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "alarm_control_panel.home",
+    "en": "Home alarm"
+   },
+   {
+    "ei": "binary_sensor.bedroom_window",
+    "en": "Bedroom window",
+    "ai": "bedroom"
+   },
+   {
+    "ei": "binary_sensor.front_door",
+    "en": "Front door sensor",
+    "ai": "hall"
+   },
+   {
+    "ei": "binary_sensor.hall_smoke",
+    "en": "Hall smoke",
+    "ai": "hall"
+   },
+   {
+    "ei": "lock.front_door",
+    "en": "Front door",
+    "ai": "hall"
+   },
+   {
+    "ei": "person.alex",
+    "en": "Alex"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "hall",
+    "name": "Hall",
+    "floor_id": "ground"
+   },
+   {
+    "area_id": "bedroom",
+    "name": "Bedroom",
+    "floor_id": "upstairs"
+   }
+  ],
+  "floors": [
+   {
+    "floor_id": "ground",
+    "name": "Ground floor",
+    "level": 0
+   },
+   {
+    "floor_id": "upstairs",
+    "name": "Upstairs",
+    "level": 1
+   }
+  ],
+  "requested": {
+   "domains": [
+    "alarm_control_panel",
+    "binary_sensor",
+    "lock",
+    "person"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "alarm_control_panel": {
+     "_": {
+      "default": "mdi:shield",
+      "state": {
+       "armed_away": "mdi:shield-lock",
+       "armed_custom_bypass": "mdi:security",
+       "armed_home": "mdi:shield-home",
+       "armed_night": "mdi:shield-moon",
+       "armed_vacation": "mdi:shield-airplane",
+       "disarmed": "mdi:shield-off",
+       "pending": "mdi:shield-outline",
+       "triggered": "mdi:bell-ring"
+      }
+     }
+    },
+    "binary_sensor": {
+     "_": {
+      "default": "mdi:radiobox-blank",
+      "state": {
+       "on": "mdi:checkbox-marked-circle"
+      }
+     },
+     "door": {
+      "default": "mdi:door-closed",
+      "state": {
+       "on": "mdi:door-open"
+      }
+     },
+     "smoke": {
+      "default": "mdi:smoke-detector-variant",
+      "state": {
+       "on": "mdi:smoke-detector-variant-alert"
+      }
+     },
+     "window": {
+      "default": "mdi:window-closed-variant",
+      "state": {
+       "on": "mdi:window-open-variant"
+      }
+     }
+    },
+    "lock": {
+     "_": {
+      "default": "mdi:lock",
+      "state": {
+       "jammed": "mdi:lock-alert",
+       "locking": "mdi:lock-clock",
+       "open": "mdi:lock-open-variant",
+       "opening": "mdi:lock-clock",
+       "unlocked": "mdi:lock-open-variant",
+       "unlocking": "mdi:lock-clock"
+      }
+     }
+    },
+    "person": {
+     "_": {
+      "default": "mdi:account",
+      "state": {
+       "not_home": "mdi:account-arrow-right"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.alarm_control_panel.entity_component._.state.armed": "Armed",
+    "component.alarm_control_panel.entity_component._.state.armed_away": "Armed away",
+    "component.alarm_control_panel.entity_component._.state.armed_custom_bypass": "Armed custom bypass",
+    "component.alarm_control_panel.entity_component._.state.armed_home": "Armed home",
+    "component.alarm_control_panel.entity_component._.state.armed_night": "Armed night",
+    "component.alarm_control_panel.entity_component._.state.armed_vacation": "Armed vacation",
+    "component.alarm_control_panel.entity_component._.state.arming": "Arming",
+    "component.alarm_control_panel.entity_component._.state.disarmed": "Disarmed",
+    "component.alarm_control_panel.entity_component._.state.disarming": "Disarming",
+    "component.alarm_control_panel.entity_component._.state.pending": "Pending",
+    "component.alarm_control_panel.entity_component._.state.triggered": "Triggered",
+    "component.alarm_control_panel.entity_component._.state_attributes.changed_by.name": "Changed by",
+    "component.alarm_control_panel.entity_component._.state_attributes.code_arm_required.name": "Code for arming",
+    "component.alarm_control_panel.entity_component._.state_attributes.code_arm_required.state.false": "Not required",
+    "component.alarm_control_panel.entity_component._.state_attributes.code_arm_required.state.true": "Required",
+    "component.alarm_control_panel.entity_component._.state_attributes.code_format.name": "Code format",
+    "component.alarm_control_panel.entity_component._.state_attributes.code_format.state.number": "Number",
+    "component.alarm_control_panel.entity_component._.state_attributes.code_format.state.text": "Text",
+    "component.binary_sensor.entity_component._.state.off": "Off",
+    "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.door.name": "Door",
+    "component.binary_sensor.entity_component.door.state.off": "Closed",
+    "component.binary_sensor.entity_component.door.state.on": "Open",
+    "component.binary_sensor.entity_component.smoke.name": "Smoke",
+    "component.binary_sensor.entity_component.smoke.state.off": "Clear",
+    "component.binary_sensor.entity_component.smoke.state.on": "Detected",
+    "component.binary_sensor.entity_component.window.name": "Window",
+    "component.binary_sensor.entity_component.window.state.off": "Closed",
+    "component.binary_sensor.entity_component.window.state.on": "Open",
+    "component.lock.entity_component._.state.jammed": "Jammed",
+    "component.lock.entity_component._.state.locked": "Locked",
+    "component.lock.entity_component._.state.locking": "Locking",
+    "component.lock.entity_component._.state.open": "Open",
+    "component.lock.entity_component._.state.opening": "Opening",
+    "component.lock.entity_component._.state.unlocked": "Unlocked",
+    "component.lock.entity_component._.state.unlocking": "Unlocking",
+    "component.lock.entity_component._.state_attributes.changed_by.name": "Changed by",
+    "component.lock.entity_component._.state_attributes.code_format.name": "Code format",
+    "component.person.entity_component._.state.home": "Home",
+    "component.person.entity_component._.state.not_home": "Away",
+    "component.person.entity_component._.state_attributes.device_trackers.name": "Device trackers",
+    "component.person.entity_component._.state_attributes.gps_accuracy.name": "GPS accuracy",
+    "component.person.entity_component._.state_attributes.latitude.name": "Latitude",
+    "component.person.entity_component._.state_attributes.longitude.name": "Longitude",
+    "component.person.entity_component._.state_attributes.source.name": "Source"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/auth/list"
+   },
+   "events": [],
+   "result": [
+    {
+     "id": "parity-user",
+     "name": "Sam",
+     "is_owner": true,
+     "is_admin": true,
+     "credentials": [
+      {
+       "auth_provider_type": "homeassistant",
+       "auth_provider_id": null
+      }
+     ],
+     "mfa_modules": [],
+     "system_generated": false,
+     "group_ids": [
+      "system-admin"
+     ],
+     "username": "parity",
+     "is_active": true,
+     "local_only": false
+    }
+   ]
+  },
+  {
+   "request": {
+    "type": "logbook/event_stream",
+    "start_time": "2026-11-11T16:08:00.000Z",
+    "end_time": "2027-11-12T16:08:00.000Z",
+    "entity_ids": [
+     "alarm_control_panel.home",
+     "lock.front_door",
+     "binary_sensor.front_door",
+     "binary_sensor.hall_smoke",
+     "binary_sensor.bedroom_window",
+     "person.alex"
+    ]
+   },
+   "events": [
+    {
+     "events": [
+      {
+       "state": "home",
+       "entity_id": "person.alex",
+       "when": 1794488880
+      },
+      {
+       "state": "on",
+       "entity_id": "binary_sensor.bedroom_window",
+       "when": 1794497280
+      },
+      {
+       "state": "on",
+       "entity_id": "binary_sensor.front_door",
+       "when": 1794498840
+      },
+      {
+       "state": "off",
+       "entity_id": "binary_sensor.front_door",
+       "when": 1794498960
+      },
+      {
+       "state": "unlocked",
+       "entity_id": "lock.front_door",
+       "when": 1794499080
+      }
+     ],
+     "start_time": 1794413280,
+     "end_time": 1794499680,
+     "partial": true
+    },
+    {
+     "events": [],
+     "start_time": 1794413280,
+     "end_time": 1794499680
+    }
+   ],
+   "result": null
+  }
+ ]
+}
