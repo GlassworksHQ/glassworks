@@ -485,7 +485,8 @@ class HistoryPanelViewTest {
         enter(view.shownPicker!!)
         assertEquals(null, view.shownPicker)
         assertEquals("/history?entity_id=$door%2C$temp&$range", navigated.last())
-        // One option (the Labels chip): Enter picks it, searched or not.
+        // One option (the Labels chip): Enter picks it, searched or not. (Add target waits for the new history.)
+        settle()
         tap(view, HaText.ui("ui.components.target-picker.add_target"))
         tap(view.shownPicker!!, HaText.ui("ui.components.target-picker.type.labels"))
         enter(view.shownPicker!!)
