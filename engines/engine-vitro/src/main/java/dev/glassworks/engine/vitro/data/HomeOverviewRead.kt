@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.data
 
+import dev.glassworks.engine.vitro.model.HomeAreaStrategy
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.HomeEntityFilters
 import dev.glassworks.engine.vitro.model.HomeMediaPlayersStrategy
@@ -109,11 +110,13 @@ internal object HomeOverviewRead {
         val states = results["states"]?.takeIf(::ok)?.optJSONArray("result") ?: return dashboard to null
         val ids = ArrayList<String>(states.length())
         val classes = HashMap<String, Any?>()
+        val attributes = HashMap<String, JSONObject>()
         for (i in 0 until states.length()) {
             val s = states.optJSONObject(i) ?: continue
             val id = s.optString("entity_id").ifEmpty { continue }
             ids += id
-            classes[id] = s.optJSONObject("attributes")?.opt("device_class")?.takeUnless { it == JSONObject.NULL }
+            s.optJSONObject("attributes")?.let { attributes[id] = it }
+            classes[id] = attributes[id]?.opt("device_class")?.takeUnless { it == JSONObject.NULL }
         }
         fun list(a: JSONArray?) = (0 until (a?.length() ?: 0)).mapNotNull { a!!.optJSONObject(it) }
         // An older Home Assistant without floors answers an error: no floors, as `hass.floors` is then.
@@ -152,10 +155,13 @@ internal object HomeOverviewRead {
             base.remove("strategy")
             for (key in generated.keys()) base.put(key, generated.get(key))
         }
-        // An invalid overview config leaves that view to HA, without losing the independent Media players view.
+        // An admin's area toolbar opens HA's registry dialog in place. Keep that whole view in HA.
+        val areas = if (known.isAdmin) null else HomeAreaStrategy(inputs, attributes::get, HaDisplay::deviceName)
         for (i in 0 until views.length()) {
-            if (views.getJSONObject(i).optJSONObject("strategy")?.optString("type") == "home-media-players") {
-                expandView(i, HomeMediaPlayersStrategy.generate(inputs))
+            val config = views.getJSONObject(i).optJSONObject("strategy") ?: continue
+            when (config.optString("type")) {
+                "home-media-players" -> expandView(i, HomeMediaPlayersStrategy.generate(inputs))
+                "home-area" -> if (areas != null) reg.areas[config.optString("area")]?.let { expandView(i, areas.generate(it)) }
             }
         }
         try {

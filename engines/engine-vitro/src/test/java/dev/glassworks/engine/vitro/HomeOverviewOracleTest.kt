@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import dev.glassworks.engine.vitro.data.HassRegistries
 import dev.glassworks.engine.vitro.data.HomeOverviewRead
+import dev.glassworks.engine.vitro.model.HomeAreaStrategy
 import dev.glassworks.engine.vitro.model.HomeEntityFilters
 import dev.glassworks.engine.vitro.model.HomeMediaPlayersStrategy
 import dev.glassworks.engine.vitro.model.HomeOverviewStrategy
@@ -81,6 +82,29 @@ class HomeOverviewOracleTest {
                     val case = File("src/test/parity/corpus/home-media-players-$name$suffix.json")
                     assertEquals(case.name, canon(view), canon(JSONObject(case.readText()).getJSONObject("view_config")))
                 }
+            }
+        }
+    }
+
+    @Test fun homeAreasMatchThePinnedStrategyAndBothParityThemes() {
+        val pin = JSONObject(File("src/main/resources/dev/glassworks/engine/vitro/compat/ha-reads.json").readText()).getString("frontend")
+        val files = File(dir.parentFile, "home-area").listFiles { f -> f.extension == "json" }.orEmpty()
+        assertTrue("area fixtures", files.size >= 9)
+        for (file in files) {
+            val fx = JSONObject(file.readText())
+            assertEquals(file.name, pin, fx.getString("frontend"))
+            val source = inputs(fx)
+            val area = source.registries.areas.getValue(fx.getString("area"))
+            val attrs = list(fx.getJSONArray("states")).associate { it.getString("entity_id") to it.getJSONObject("attributes") }
+            val names = list(fx.getJSONArray("devices")).associate { it.getString("id") to it.optString("name_by_user", it.optString("name")) }
+            val view = HomeAreaStrategy(source, attrs::get, names::get).generate(area)
+            assertEquals(file.name, canon(fx.getJSONObject("expected")), canon(view))
+            if (!file.name.startsWith("parity-")) continue
+            HomeOverviewRead.absolutePaths(view, "/home/areas-${area.id}")
+            val name = file.nameWithoutExtension.removePrefix("parity-")
+            for (suffix in listOf("", "-light")) {
+                val case = File("src/test/parity/corpus/home-area-$name$suffix.json")
+                assertEquals(case.name, canon(view), canon(JSONObject(case.readText()).getJSONObject("view_config")))
             }
         }
     }

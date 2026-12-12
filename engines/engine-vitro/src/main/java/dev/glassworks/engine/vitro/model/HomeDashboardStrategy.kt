@@ -14,7 +14,7 @@ import org.json.JSONObject
  * strategy config [config] makes, from the panel's `home` and `security` system data (`frontend/get_system_data`).
  *
  * Home lists the overview, a subview per area, Media players and Other devices. Vitro draws the starting view,
- * then the overview and Media players ([NATIVE_VIEWS]). Recovery mode, areas, Other devices and any view Vitro
+ * then the overview, Media players and members’ areas ([NATIVE_VIEWS]). Recovery mode, Other devices and any view Vitro
  * cannot render in full go to HA's frontend ([drawsView], [dev.glassworks.engine.vitro.compat.WebFallback.viewReason]).
  */
 object HomeDashboardStrategy {
@@ -104,7 +104,7 @@ object HomeDashboardStrategy {
     }
 
     /** [dev.glassworks.engine.vitro.data.HomeOverviewRead] expands these views from the same Home data. */
-    private val NATIVE_VIEWS = setOf("home-overview", "home-media-players")
+    private val NATIVE_VIEWS = setOf("home-overview", "home-media-players", "home-area")
 
     /**
      * The view strategy of the Home panel's view at [viewPath] (null: the first, the overview), as [generate] names its
