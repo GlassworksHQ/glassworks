@@ -150,6 +150,7 @@ class MoreInfoToggleTest {
 
     @Test fun arrowKeysSetTheStateAndOnlySendChanges() {
         open("switch", "off")
+        assertTrue(toggle().requestFocus())
         fun key(code: Int) = toggle().dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         assertTrue(services.isEmpty())
@@ -172,6 +173,7 @@ class MoreInfoToggleTest {
         touch(MotionEvent.ACTION_UP, 30f, 550)
         assertEquals(listOf("""siren.turn_on {"entity_id":"siren.study"}"""), services)
         update("on")
+        assertTrue(toggle().requestFocus())
         toggle().dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE))
         assertEquals("""siren.turn_off {"entity_id":"siren.study"}""", services.last())
     }

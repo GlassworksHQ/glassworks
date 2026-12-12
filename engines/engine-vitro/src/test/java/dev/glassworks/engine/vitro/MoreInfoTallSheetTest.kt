@@ -249,8 +249,11 @@ class MoreInfoTallSheetTest {
 
     @Test
     @Config(qualifiers = S1)
-    fun aSwitchsToggleStaysUnderItsStateOnTheS1() {
-        assertEquals(0, switchRoom().first)
+    fun aSwitchsToggleSharesTheSmallGapOnTheS1() {
+        // 432 px sheet less 68 header, 48 padding, 96.8 state header and 216 switch leaves 3.2 CSS px.
+        val (over, under) = switchRoom()
+        assertEquals(1.6f * dp, over.toFloat(), 1f)
+        assertEquals(1.6f * dp, under.toFloat(), 1f)
     }
 
     private companion object {

@@ -48,7 +48,9 @@ private class MoreInfoToggle(private val host: MoreInfoHost, private val entityI
     private val more = if (!siren) null else HaButton(ctx, accent = false, small = true).apply {
         setLabel(HaText.ui("ui.components.siren.more_controls"))
         setOnGuardedClick {
-            if (advanced(ctx.store[entityId])) host.inFrontend(entityId, "info", "More Info: siren tones, volume and duration in Home Assistant")
+            if (!host.isDismissed && advanced(ctx.store[entityId])) {
+                host.inFrontend(entityId, "info", "More Info: siren tones, volume and duration in Home Assistant")
+            }
         }
     }
 
@@ -66,9 +68,15 @@ private class MoreInfoToggle(private val host: MoreInfoHost, private val entityI
         VitroAccess.role(toggle, A11yRole.SWITCH) { ctx.store[entityId]?.state == "on" }
         toggle.onToggle = { on ->
             val state = ctx.store[entityId]
-            if (state != null && state.state != "unavailable" && !explicit(state)) host.optimisticToggle(entityId, domain, on)
+            if (!host.isDismissed && state != null && state.state != "unavailable" && !explicit(state)) {
+                host.optimisticToggle(entityId, domain, on)
+            }
         }
         toggle.setOnKeyListener { _, key, event ->
+            if (key == KeyEvent.KEYCODE_ENTER || key == KeyEvent.KEYCODE_SPACE) {
+                if (event.action == KeyEvent.ACTION_DOWN) toggle.performClick()
+                return@setOnKeyListener true
+            }
             if (key != KeyEvent.KEYCODE_DPAD_UP && key != KeyEvent.KEYCODE_DPAD_DOWN) return@setOnKeyListener false
             val on = key == KeyEvent.KEYCODE_DPAD_UP
             if (event.action == KeyEvent.ACTION_DOWN && on != (ctx.store[entityId]?.state == "on")) toggle.onToggle?.invoke(on)
@@ -77,24 +85,28 @@ private class MoreInfoToggle(private val host: MoreInfoHost, private val entityI
         gestures()
     }
 
-    // ha-control-switch uses Hammer's vertical Swipe and Tap. A swipe sets a direction even when already there.
+    // ha-control-switch uses Hammer's vertical Swipe, Tap and Press (on release). A swipe sets a direction even when already there.
     private fun gestures() {
         var x = 0f
         var y = 0f
+        var single = false
         toggle.setOnTouchListener { view, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     view.parent.requestDisallowInterceptTouchEvent(true)
+                    single = true
                     x = event.x
                     y = event.y
                 }
+                MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> single = false
                 MotionEvent.ACTION_UP -> {
+                    if (!single) return@setOnTouchListener true
                     val dx = abs(event.x - x)
                     val dy = event.y - y
                     val elapsed = event.eventTime - event.downTime
                     if (abs(dy) > dx && abs(dy) > 10 * ctx.dp && abs(dy) > 0.3f * elapsed * ctx.dp) {
                         toggle.onToggle?.invoke(dy < 0)
-                    } else if (dx < 9 * ctx.dp && abs(dy) < 9 * ctx.dp && elapsed < 250) {
+                    } else if (dx < 9 * ctx.dp && abs(dy) < 9 * ctx.dp) {
                         view.performClick()
                     }
                 }
@@ -108,7 +120,7 @@ private class MoreInfoToggle(private val host: MoreInfoHost, private val entityI
         return HaControlButton(ctx, if (on) iconOn else iconOff, label, 36f, 24f).apply {
             setOnGuardedClick {
                 val state = ctx.store[entityId] ?: return@setOnGuardedClick
-                if (state.state == "unavailable" || !explicit(state)) return@setOnGuardedClick
+                if (host.isDismissed || state.state == "unavailable" || !explicit(state)) return@setOnGuardedClick
                 ctx.callService(domain, if (on) "turn_on" else "turn_off", JSONObject().put("entity_id", entityId), null)
             }
         }
