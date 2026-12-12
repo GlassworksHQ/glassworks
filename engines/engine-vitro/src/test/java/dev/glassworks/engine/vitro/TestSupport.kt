@@ -268,6 +268,7 @@ class FakeHaServer {
      * url path that is no dashboard.
      */
     @Volatile var otherPanels: Map<String, String> = emptyMap()
+    @Volatile var panelTitles: Map<String, String> = emptyMap()
 
     /**
      * Error codes the next `lovelace/config` requests answer with, one per request, before the config (HA still
@@ -338,6 +339,7 @@ class FakeHaServer {
             if (effective && !admin) continue
             out.put(path, JSONObject().put("component_name", "lovelace").put("url_path", path).put("require_admin", effective))
         }
+        for ((path, title) in panelTitles) out.optJSONObject(path)?.put("title", title)
         for ((path, component) in otherPanels) out.put(path, JSONObject().put("component_name", component).put("url_path", path).put("require_admin", false))
         return out
     }

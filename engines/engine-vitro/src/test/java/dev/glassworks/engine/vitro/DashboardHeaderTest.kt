@@ -17,6 +17,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.parity.ParityViews
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroView
@@ -160,6 +161,24 @@ class DashboardHeaderTest {
         measureAt(150)
         assertEquals(56, contentHost.top)
         assertTrue(tab(4).isSelected)
+    }
+
+    @Test
+    fun aViewThemeSetsTheToolbarAndSelectionBar() = dashboard(tabs) {
+        val colors = mapOf(
+            "app-header-background-color" to "#334455", "app-header-text-color" to "#ccddff",
+            "app-header-selection-bar-color" to "#ffaa11", "header-height" to "60px",
+        )
+        setThemes(ThemeCatalog(themes = mapOf("Sea" to ThemeCatalog.ThemeDefinition(colors))))
+        setUserTheme("Sea", true)
+        measureAt(498)
+        assertEquals(60, contentHost.top)
+        val toolbar = (contentHost.parent as ViewGroup).getChildAt(0)
+        assertEquals(0xff334455.toInt(), (toolbar.background as ColorDrawable).color)
+        assertEquals(0xffccddff.toInt(), label("Rooms").currentTextColor)
+        val bar = ParityViews.all(tab(0)).single { it.height == 2 }
+        assertEquals(0xffffaa11.toInt(), (bar.background as ColorDrawable).color)
+        assertEquals(tab(0).width, bar.width)
     }
 
     @Test

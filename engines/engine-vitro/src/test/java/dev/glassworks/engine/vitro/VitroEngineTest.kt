@@ -1213,6 +1213,21 @@ class VitroEngineTest {
     }
 
     @Test
+    fun aViewWithoutATitleFollowsThePanelsTitleWhenItChanges() {
+        server.dashboardConfig = JSONObject("""{"title":"Old title","views":[{"path":"living","cards":[]}]}""")
+        server.panelTitles = mapOf("wall-test" to "Family room")
+        val vv = vitroView(readyPage())
+        vv.hideHeader = false
+        fun shown(title: String) = vv.allViews().filterIsInstance<android.widget.TextView>().any { it.text == title }
+        awaitMain("the panel title from get_panels") { shown("Family room") }
+        val built = vv.viewCache[vv.currentViewIndex]
+        server.panelTitles = mapOf("wall-test" to "Upstairs")
+        server.pushPanelsUpdated()
+        awaitMain("the new panel title") { shown("Upstairs") }
+        assertSame(built, vv.viewCache[vv.currentViewIndex])
+    }
+
+    @Test
     fun viewTabsShowTheIconAloneUnlessTheViewAsksForItsTitleToo() {
         // HA's hui-root: a view with an icon has an icon-only tab (the title is its label), `show_icon_and_title` adds
         // the title, and a view with neither shows "Unnamed view".
