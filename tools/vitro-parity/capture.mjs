@@ -42,7 +42,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { connect, loadCredentials, redact } from './lib/ha.mjs';
 import { referencedEntities, scrubStates, scrubText, checkDenylist, findPrivate, hasMacFragment, pickerDeviceKeys, scrubGraphCalls } from './lib/scrub.mjs';
-import { buildCaseRef, buildSharedRef, captureEnvNote, checkCorpusTree, checkCorpusWrite, frameMixRefusal, isCommittedCorpus, parseArgs, pick, refCaptureEnv, sharedInputsDiffer, writeCorpusFile, writeCorpusFiles, writesShared } from './lib/args.mjs';
+import { buildCaseRef, buildSharedRef, captureEnvNote, captureGroups, checkCorpusTree, checkCorpusWrite, frameMixRefusal, isCommittedCorpus, parseArgs, pick, refCaptureEnv, sharedInputsDiffer, writeCorpusFile, writeCorpusFiles, writesShared } from './lib/args.mjs';
 import { aliasPaths, assetDestination, canonicalPath, capturableImage, staleAssets } from './lib/assets.mjs';
 import { buttonCardTemplates } from './lib/batches.mjs';
 import { STRATEGY_DEVICE_KEYS, applyEntityEvent, followsAllEntities, pickKeys, snapshotStates, unmetExpectations, usesOriginalStates } from './lib/states.mjs';
@@ -53,6 +53,7 @@ import { HARNESS, HARNESS_META, MARKER_KEY, MARKER_VALUE, notOurs } from './lib/
 import { FIXTURE_PREFIX, fixtureBody, fixtureFile, fixtureResources } from './lib/fixtures.mjs';
 import { masonrySettle } from './lib/devicepage.mjs';
 import { afterGrow, captureMode, capturedWithTouch } from './lib/pointer.mjs';
+import { installCaptureFonts, ROBOTO_FACES } from './lib/panel-fonts.mjs';
 import { interBytes } from './lib/inter.mjs';
 import { checkCaptureEnv, launchForCapture } from './lib/browser.mjs';
 import { topLevelViewCards } from './lib/slots.mjs';
@@ -83,7 +84,7 @@ function fail(msg) {
 process.on('uncaughtException', (e) => fail(`capture.mjs: ${e?.stack || e}`));
 process.on('unhandledRejection', (e) => fail(`capture.mjs: ${e?.stack || e}`));
 
-const USAGE = 'usage: capture.mjs prepare|capture [--root <dir>] [--frames s1,tablet] [--cases a,b] [--templates <file>] [--fakeha|--real-ha] [--ha <release>]';
+const USAGE = 'usage: capture.mjs prepare|capture [--root <dir>] [--frames s1,tablet] [--cases a,b] [--templates <file>] [--fakeha|--real-ha] [--ha <release>] [--capture-env 2|3]';
 let args;
 try {
   args = parseArgs(process.argv.slice(2));
@@ -663,7 +664,6 @@ async function saveDrawnImages(loaded, drawn) {
  * (measureTextWidth, on a canvas) in the fallback font, then draw them in Roboto: the axis came out ~2 px wider
  * than on a panel. HA's own files, from its `/static`, added to each page before HA's code runs; kept in memory.
  */
-const ROBOTO_FACES = [['Light', '300'], ['Regular', '400'], ['Medium', '500'], ['Bold', '700']];
 async function robotoFaces() {
   const faces = [];
   for (const [name, weight] of ROBOTO_FACES) {
@@ -687,7 +687,7 @@ function interFace() {
   return { family: 'Inter', weight: '100 900', data: bytes.toString('base64') };
 }
 
-async function newPage(browser, frame, dark, now, cardModUrl, tz, fonts) {
+async function newPage(browser, frame, dark, now, cardModUrl, tz, fonts, captureEnv) {
   const ctx = await browser.newContext({
     viewport: { width: frame.width, height: frame.height }, deviceScaleFactor: frame.density,
     // A touch frame's browser has a coarse pointer, which HA's chart legend styles for (40 px rows).
@@ -702,13 +702,7 @@ async function newPage(browser, frame, dark, now, cardModUrl, tz, fonts) {
   await ctx.addInitScript(() => { try { indexedDB.deleteDatabase('apexchart-card'); } catch {} });
   // Before anything else in the page (see robotoFaces and interFace). A face added from bytes is ready without a
   // request, and wins over a system font of the same name.
-  await ctx.addInitScript((faces) => {
-    for (const f of faces) {
-      const bytes = Uint8Array.from(atob(f.data), (ch) => ch.charCodeAt(0));
-      const face = new FontFace(f.family, bytes, { weight: f.weight, style: 'normal' });
-      document.fonts.add(face);
-    }
-  }, fonts);
+  await ctx.addInitScript(installCaptureFonts, { faces: fonts, captureEnv });
   await ctx.addInitScript(([origin, token, dark, now, cardModUrl, css]) => {
     // Vitro's clock gets the same instant (refs/*.json "now"): the page's clock stands still.
     const RealDate = Date;
@@ -1162,16 +1156,20 @@ async function capture() {
   // The capture environment's revision (#1869): each reference records its own, and each case's reference stands
   // alone, so a partial refresh goes ahead beside older ones and says how many there are. It refuses only to leave
   // one case at different revisions on different frames (--frames).
+  const revisionOf = (id, frame) => {
+    const file = join(refs, frame, `${id}.json`);
+    return existsSync(file) ? refCaptureEnv(JSON.parse(readFileSync(file, 'utf8'))) : null;
+  };
+  const frameNames = allFrames.map((f) => f.id);
+  const groups = captureGroups({ cases: cases.filter(needsReference), allFrames: frameNames, revisionOf, args });
   if (partial) {
-    const revisionOf = (id, frame) => {
-      const file = join(refs, frame, `${id}.json`);
-      return existsSync(file) ? refCaptureEnv(JSON.parse(readFileSync(file, 'utf8'))) : null;
-    };
-    const mix = frameMixRefusal({ cases: cases.filter(needsReference), selected: frameIds, allFrames: allFrames.map((f) => f.id), revisionOf });
-    if (mix) fail(`capture.mjs capture: ${mix}`);
+    for (const [current, members] of groups) {
+      const mix = frameMixRefusal({ cases: members, selected: frameIds, allFrames: frameNames, revisionOf, current });
+      if (mix) fail(`capture.mjs capture: ${mix}`);
+    }
     const revisions = allFrames.flatMap((f) => (existsSync(join(refs, f.id)) ? readdirSync(join(refs, f.id)) : [])
       .filter((n) => n.endsWith('.json')).map((n) => revisionOf(n.slice(0, -5), f.id)));
-    const note = captureEnvNote(revisions);
+    const note = captureEnvNote(revisions, args['capture-env'] ? Number(args['capture-env']) : undefined);
     if (note) log(note);
   }
   // HA's version, config and themes, not the capture environment's revision: a stamp alone changes nothing drawn.
@@ -1192,14 +1190,13 @@ async function capture() {
   // The fake HA's fixed now (home.json); a real HA's pinned 10:08.
   const now = fakeNow ?? pinnedNow(haConfig.time_zone);
   let failures = 0;
+  const contexts = [...groups].flatMap(([captureEnv, members]) =>
+    [true, false].map((dark) => ({ captureEnv, members, dark })));
   for (const frame of frames) {
-    // A generated case Vitro hands off (HA's frontend draws it, or only its route is checked) is compared with
-    // nothing: it gets no reference.
-    const mine = cases.filter((c) => (!c.frames || c.frames.includes(frame.id)) && needsReference(c));
-    for (const dark of [true, false]) {
-      const group = mine.filter((c) => (c.dark ?? true) === dark);
+    for (const { captureEnv, members, dark } of contexts) {
+      const group = members.filter((c) => (!c.frames || c.frames.includes(frame.id)) && (c.dark ?? true) === dark);
       if (!group.length) continue;
-      const { ctx, page, states, images, graphs } = await newPage(browser, frame, dark, now, cardModUrl, haConfig.time_zone, fonts);
+      const { ctx, page, states, images, graphs } = await newPage(browser, frame, dark, now, cardModUrl, haConfig.time_zone, fonts, captureEnv);
       let loaded = false;
       for (const c of group) {
         const t0 = Date.now();
@@ -1430,6 +1427,7 @@ async function capture() {
           // themselves for one only. Written only for a user who isn't, so every other reference stays as it is.
           const pageAdmin = await page.evaluate(() => document.querySelector('home-assistant')?.hass?.user?.is_admin === true);
           const ref = buildCaseRef({
+            captureEnv,
             fake: fakeMode,
             png,
             fields: {
@@ -1503,7 +1501,7 @@ async function capture() {
   // Each file checked where it goes, as it resolves now, before any is written: a committed corpus takes only the
   // fake HA's captures.
   try {
-    // A partial refresh leaves refs/shared.json, and the capture environment's revision it claims, as it was (#1869).
+    // An existing shared file already has the same HA inputs on a partial refresh.
     const shareIt = writesShared({ ownShared, partial, committedExists: existsSync(sharedFile) });
     writeCorpusFiles([...staged, ...(shareIt ? [[sharedFile, sharedText + '\n']] : [])], { fake: fakeMode });
   } catch (e) {

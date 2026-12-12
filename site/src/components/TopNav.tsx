@@ -58,7 +58,7 @@ export function TopNav({ hasFreshPost = false }: { hasFreshPost?: boolean }) {
   const isActive = (href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`));
 
   return (
-    <header className={path === "/" ? `${s.bar} ${s.home}` : s.bar}>
+    <header className={`${s.bar} ${path === "/" ? s.home : isActive("/frames") || ["/vitro", "/developers", "/panes"].includes(path) ? s.ink : ""}`}>
       <div className={s.inner}>
         <Link href="/" className={s.brand} aria-label="Glassworks home">
           <Mark cut="small" className={s.mark} />

@@ -767,15 +767,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             }
         }
 
-        val TOGGLE: MoreInfoPresenter = Adapter(setOf("switch", "input_boolean")) { id, domain, _ -> buildToggle(id, domain) }
-
-        /** more-info-siren: the toggle; the tones, volume and duration open a view of their own ("More controls"). */
-        val SIREN: MoreInfoPresenter = object : Adapter(setOf("siren"), build = { id, domain, _ -> buildToggle(id, domain) }) {
-            override fun handOff(entityId: String, state: EntityState?): String? =
-                MoreInfoRoute.entityGap(state)
-                    ?: if (state.supports(SIREN_TONES or SIREN_VOLUME or SIREN_DURATION)) "siren's advanced controls" else null
-        }
-
         /**
          * more-info-humidifier (the target humidity dial) is HA's, which the route always hands off; the toggle is what
          * the sheet draws where nothing routes (no HA page to hand off to, or Clarity's run), without a History button.
@@ -815,11 +806,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             override fun handOff(entityId: String, state: EntityState?): String? =
                 MoreInfoRoute.handOff(entityId, state)
         }
-
-        /** HA's `SirenEntityFeature` bits behind its advanced controls. */
-        private const val SIREN_TONES = 4
-        private const val SIREN_VOLUME = 8
-        private const val SIREN_DURATION = 16
     }
 
     /**
