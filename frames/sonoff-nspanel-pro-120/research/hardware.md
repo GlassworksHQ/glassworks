@@ -144,8 +144,10 @@ The [radio probe](#radio-probe-read-only-for-the-bench) does this without touchi
 [Zigbee coordinator design](#zigbee-coordinator-over-tcp-design) depends on its answers.
 
 **First candidate, untested.** If the 120 reports a compatible EZSP network coprocessor,
-start with the Zigbee coordinator role for ZHA. Verify exclusive serial ownership,
-recovery after a disconnect and a return to the stock service across a reboot.
+start with the Zigbee coordinator role for ZHA. Before ZHA forms or takes over a network on the radio, back up
+SONOFF's network from the radio itself (it lives on the EFR32, not in the eMMC backup) and prove it restores; until
+then, only read-only diagnostics. Verify exclusive serial ownership, recovery after a disconnect and a return to the
+stock service across a reboot.
 The [S1 radio](../../aqara-s1-plus/docs/radio.md) uses a different transport. Its
 stack selector and router mode assume specific host software and protocol versions.
 Limit setup, Home Assistant options and stored mode requests to roles verified on this frame.
