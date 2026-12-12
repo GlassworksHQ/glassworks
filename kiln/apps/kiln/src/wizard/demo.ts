@@ -356,14 +356,16 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       await session.applyRadio('thread_router');
       return;
     case 'done':
-    case 'done-old-boot': // set up on a panel whose boot image is from before the root update service
+    case 'done-old-boot': { // set up on a panel whose boot image is from before the root update service
+      const updates = (await frame.updates(simulatedPanel(d, false, true, undefined, which === 'done'))).state;
       dispatch({ type: 'done', done: {
         title: t('done.title'), body: cap(t('done.body.onWifi', { the: 'the panel', ssid: 'Home Net' })),
         backup: { name: `${plan.idPrefix}-20261112-101500.zip`, info: sim.backupInfo, hint: 'Original software, backed up. Keep it.' },
         managePage: `http://${IP}:8099/`,
-        updates: frame.silent[(await frame.updates(simulatedPanel(d, false, true, undefined, which === 'done'))).state],
+        updates: frame.silent[updates], updatesState: updates,
       } });
       return;
+    }
     case 'undo':
       await session.openUndo();
       return;

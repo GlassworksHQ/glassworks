@@ -11,13 +11,15 @@ import { useKilnT } from '../i18n/kiln';
 import { Browser, Connect, Done, Failure, Firing, SetUp, Undo, UndoRemove, YourTurn } from './screens';
 import type { Session } from './session';
 import { ROUTES, status } from './routes';
-import { milestones, rail, stackLevel, type RailStep, type WizardState } from './state';
+import { milestones, rail, shownUpdates, stackLevel, type RailStep, type WizardState } from './state';
+import type { SilentWords } from '../components/SilentUpdates';
 
 type T = ReturnType<typeof useKilnT>;
 type Tx = ReturnType<typeof useText>;
 
 /** What a screen reader hears as the wizard moves on. Shared with the standard flow's page (`askTitle`/`pick`: its ask). */
-export function announce(t: T, tx: Tx, s: WizardState, ask?: { title: string; pick: string }, milestone?: { text: string; done: boolean }): string {
+/** The live line. [silent]: the same display frame's words Done shows (`sp.frame.silent`), so both say one word. */
+export function announce(t: T, tx: Tx, s: WizardState, ask?: { title: string; pick: string }, milestone?: { text: string; done: boolean }, silent?: Record<string, SilentWords>): string {
   if (s.ask && ask) return t('wizard.announce.ask', { title: ask.title, pick: ask.pick });
   if (s.screen === 'firing') {
     if (!milestone) return '';
@@ -27,7 +29,8 @@ export function announce(t: T, tx: Tx, s: WizardState, ask?: { title: string; pi
   // the Silent updates read-back lands after Done opens: its word changes the text, so it is read out too
   if (s.screen === 'done') {
     if (!s.done) return '';
-    return s.done.updates ? t('wizard.announce.doneUpdates', { title: tx(s.done.title), word: s.done.updates.word }) : t('wizard.announce.done', { title: tx(s.done.title) });
+    const updates = shownUpdates(s.done, silent);
+    return updates ? t('wizard.announce.doneUpdates', { title: tx(s.done.title), word: updates.word }) : t('wizard.announce.done', { title: tx(s.done.title) });
   }
   return '';
 }
@@ -77,7 +80,7 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
         : s.screen === 'undo-remove' ? <UndoRemove {...p} />
         : <Failure s={s} session={session} help={frame.help} />}
       <YourTurn s={s} session={session} asks={frame.asks} />
-      <p className="visually-hidden" aria-live="polite">{announce(t, tx, s, s.ask && frame.asks[s.ask.kind], milestones(s, frame.short).at(-1))}</p>
+      <p className="visually-hidden" aria-live="polite">{announce(t, tx, s, s.ask && frame.asks[s.ask.kind], milestones(s, frame.short).at(-1), sp.frame.silent)}</p>
     </Shell>
   );
 }
