@@ -164,5 +164,10 @@
   "settings.status.disabled": "Wyłączone",
   "settings.status.off": "Wył.",
   "settings.status.problem": "Problem",
-  "settings.status.unavailable": "Nie może działać"
+  "settings.status.unavailable": "Nie może działać",
+  "settings.screen.paneProximity": "Używa modułu {pane} i czujnika zbliżeniowego",
+  "settings.screen.wakeBlocked": "Ekran nie wybudza się sam",
+  "settings.screen.wakeBlockedDetail": "Gdy powiadomienia aplikacji {product} są wyłączone, urządzenie nie pozwala jej włączyć ekranu. Ekran nie wybudzi się wtedy, gdy ktoś się zbliży. Nie wybudzą go też Home Assistant, polecenia głosowe ani powiadomienia. Włącz powiadomienia w ustawieniach Androida: Aplikacje → {product} → Powiadomienia.",
+  "settings.about.star": "Podoba ci się Glassworks?",
+  "settings.about.starDetail": "Daj gwiazdkę na GitHubie, aby pomóc innym go znaleźć."
 }

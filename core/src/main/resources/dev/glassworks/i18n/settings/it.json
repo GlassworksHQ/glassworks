@@ -164,5 +164,10 @@
   "settings.status.disabled": "Disattivato",
   "settings.status.off": "Disattivato",
   "settings.status.problem": "Problema",
-  "settings.status.unavailable": "Impossibile avviare"
+  "settings.status.unavailable": "Impossibile avviare",
+  "settings.screen.paneProximity": "Usa il modulo {pane} e il sensore di prossimità",
+  "settings.screen.wakeBlocked": "Lo schermo non si riattiva da solo",
+  "settings.screen.wakeBlockedDetail": "Se le notifiche di {product} sono disattivate, questo dispositivo impedisce all’app di accendere lo schermo. Lo schermo resta spento quando qualcuno si avvicina e non si riattiva con Home Assistant, i comandi vocali o le notifiche. Consenti le notifiche nelle impostazioni di Android: App → {product} → Notifiche.",
+  "settings.about.star": "Ti piace Glassworks?",
+  "settings.about.starDetail": "Dai una stella su GitHub per aiutare gli altri a trovarlo."
 }

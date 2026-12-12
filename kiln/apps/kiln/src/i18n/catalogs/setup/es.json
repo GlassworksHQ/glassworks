@@ -188,5 +188,22 @@
   "wifi.usb.restarting": "Esperando a que {app} finalice el reinicio…",
   "wifi.usb.slowRestart": "{app} ha tardado más de lo esperado en reiniciarse. Pulsa «Volver a intentarlo» para restablecer la conexión.",
   "star.body": "¿Te gusta Glassworks? {star} para que más gente lo descubra.",
-  "star.link": "Dale una estrella en GitHub"
+  "star.link": "Dale una estrella en GitHub",
+  "kit.progress.operation": "Operación {at} de {count}",
+  "kit.progress.withAside": "{count}: {label}, {aside}",
+  "kit.hands.working": "Kiln está trabajando",
+  "lan.report.copy": "Copia el informe y, cuando tengas conexión, pégalo en el campo «What happened» de GitHub. Los informes enviados son públicos.",
+  "lan.report.github": "Abrir el formulario de incidencias de GitHub",
+  "lan.report.edit": "Editar informe",
+  "lan.report.private": "El informe se queda en este dispositivo hasta que lo compartas. Las incidencias de GitHub son públicas, así que no incluyas datos privados.",
+  "lan.report.what": "¿Qué ha pasado?",
+  "lan.report.preview": "Vista previa",
+  "lan.report.close": "Cerrar informe",
+  "lan.report.open": "Informar de un problema",
+  "lan.report.lost": "Se ha perdido la conexión",
+  "lan.report.connecting": "Conectando",
+  "lan.report.title": "Configuración del panel Glassworks · {where}",
+  "report.previewLabel": "Así se verá tu informe",
+  "report.copy": "Copiar informe",
+  "report.manual": "Selecciona el informe y cópialo manualmente."
 }

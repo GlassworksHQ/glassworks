@@ -164,5 +164,10 @@
   "settings.status.disabled": "Deshabilitado",
   "settings.status.off": "Desactivado",
   "settings.status.problem": "Problema",
-  "settings.status.unavailable": "No se puede ejecutar"
+  "settings.status.unavailable": "No se puede ejecutar",
+  "settings.screen.paneProximity": "Usa el módulo {pane} y el sensor de proximidad",
+  "settings.screen.wakeBlocked": "La pantalla no se activa sola",
+  "settings.screen.wakeBlockedDetail": "Si las notificaciones de {product} están desactivadas, este dispositivo impide que la aplicación encienda la pantalla. No se activará cuando alguien se acerque ni al recibir órdenes de Home Assistant, comandos de voz o notificaciones. Permite las notificaciones en los ajustes de Android: Aplicaciones → {product} → Notificaciones.",
+  "settings.about.star": "¿Te gusta Glassworks?",
+  "settings.about.starDetail": "Dale una estrella en GitHub para que más gente lo descubra."
 }

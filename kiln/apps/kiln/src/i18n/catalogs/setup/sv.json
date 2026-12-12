@@ -188,5 +188,22 @@
   "wifi.usb.restarting": "Väntar på att {app} startar om…",
   "wifi.usb.slowRestart": "Det tog längre tid än väntat för {app} att starta om. Klicka på Försök igen för att ansluta igen.",
   "star.body": "Gillar du Glassworks? {star} så att andra hittar det.",
-  "star.link": "Ge det en stjärna på GitHub"
+  "star.link": "Ge det en stjärna på GitHub",
+  "kit.progress.operation": "Åtgärd {at} av {count}",
+  "kit.progress.withAside": "{count}: {label}, {aside}",
+  "kit.hands.working": "Kiln arbetar",
+  "lan.report.copy": "Kopiera rapporten och klistra in den i fältet ”What happened” på GitHub när du är online. Inskickade ärenden är offentliga.",
+  "lan.report.github": "Öppna formuläret för felrapporter på GitHub",
+  "lan.report.edit": "Redigera rapport",
+  "lan.report.private": "Rapporten stannar på den här enheten tills du delar den. Ärenden på GitHub är offentliga, så utelämna privata uppgifter.",
+  "lan.report.what": "Vad hände?",
+  "lan.report.preview": "Förhandsvisning",
+  "lan.report.close": "Stäng rapporten",
+  "lan.report.open": "Rapportera ett problem",
+  "lan.report.lost": "Anslutningen bröts",
+  "lan.report.connecting": "Ansluter",
+  "lan.report.title": "Konfiguration av Glassworks-panelen · {where}",
+  "report.previewLabel": "Så här kommer rapporten att se ut",
+  "report.copy": "Kopiera rapporten",
+  "report.manual": "Markera rapporten och kopiera den manuellt."
 }

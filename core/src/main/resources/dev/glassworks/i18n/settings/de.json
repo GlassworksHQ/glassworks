@@ -164,5 +164,10 @@
   "settings.status.disabled": "Ausgeschaltet",
   "settings.status.off": "Aus",
   "settings.status.problem": "Problem",
-  "settings.status.unavailable": "Nicht verfügbar"
+  "settings.status.unavailable": "Nicht verfügbar",
+  "settings.screen.paneProximity": "Verwendet das Modul „{pane}“ und den Näherungssensor",
+  "settings.screen.wakeBlocked": "Bildschirm geht nicht automatisch an",
+  "settings.screen.wakeBlockedDetail": "Auf diesem Gerät darf {product} den Bildschirm nur einschalten, wenn Benachrichtigungen erlaubt sind. Sonst bleibt er bei Annäherung, Sprachbefehlen und Benachrichtigungen aus. Auch Home Assistant kann ihn dann nicht einschalten. Erlaube Benachrichtigungen in den Android-Einstellungen unter Apps → {product} → Benachrichtigungen.",
+  "settings.about.star": "Gefällt dir Glassworks?",
+  "settings.about.starDetail": "Gib ihm einen Stern auf GitHub, damit andere es leichter finden."
 }
