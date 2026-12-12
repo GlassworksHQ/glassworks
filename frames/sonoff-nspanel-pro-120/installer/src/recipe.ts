@@ -82,8 +82,8 @@ export function nspanelRecipe(o: NspanelRecipeOptions = {}): Recipe<AssetName, S
       boot: (dev, _loader, onProgress) => dev.unlock(layout, onProgress),
       writes: { title: 'Opening the panel to Kiln', sub: `Writing a temporary loader to ${layout.loader.part} Copy A · Copy B stays as it is` },
       // Nothing comes back on its own: the reset starts Android, and the panel returns only when the person bridges the
-      // UBOOT pad again. Show those steps (installer.json `asks.fastboot`) right away instead of after a silent wait.
-      reconnectAskAfterMs: 1_000,
+      // UBOOT pad again. Give a quick re-plug 15 s to reappear, then show those steps (installer.json `asks.fastboot`).
+      reconnectAskAfterMs: 15_000,
     },
 
     async checkLayout(link) {
