@@ -5,7 +5,7 @@
 // Text lives in catalogs by namespace (catalogs/<namespace>/<lang>.json): `setup`, everything the panel's /setup page
 // can show, and `kiln`, the rest. Each namespace has its own hook (setup.ts, kiln.ts), so /setup never bundles Kiln's
 // text. English is always there, imported; another language loads when it's needed.
-import { pickLanguage, translator, type Catalog, type TArgs } from '@glassworks/i18n';
+import { pickLanguage, translator, type Catalog, type Noun, type TArgs } from '@glassworks/i18n';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AVAILABLE, LANG_KEY, PENDING_ATTR } from './available';
 import { PENDING_MS } from './early';
@@ -13,7 +13,21 @@ import { ENGLISH, madeFrom, upperFirst } from './made';
 
 export type Namespace = 'setup' | 'kiln';
 export type Loader = (lang: string) => Promise<Catalog>;
-type Catalogs = Partial<Record<Namespace, Catalog>>;
+export interface FrameNames {
+  the: ReadonlyMap<string, Noun>;
+  short?: ReadonlyMap<string, Noun>;
+}
+type Loaders = Partial<Record<Namespace, Loader>> & { names?: (lang: string) => Promise<FrameNames> };
+type Catalogs = Partial<Record<Namespace, Catalog>> & { names?: FrameNames };
+
+/** Only frame arguments are looked up. Keep the English even for an uninflected name if the message falls back. */
+function frameArgs(args: TArgs | undefined, names?: FrameNames): TArgs | undefined {
+  if (!args || !names) return args;
+  const the = typeof args.the === 'string' && names.the.get(args.the);
+  const short = typeof args.short === 'string' && names.short?.get(args.short);
+  if (!the && !short) return args;
+  return { ...args, ...(the && { the }), ...(short && { short }) };
+}
 
 interface Value {
   lang: string;
@@ -38,14 +52,14 @@ export function browserLanguage(): string {
 }
 
 /**
- * Every namespace's catalog for [lang]. One that fails, or takes longer than [timeoutMs] (as long as the page may stay
+ * The catalogs and frame names for [lang]. One that fails, or takes longer than [timeoutMs] (as long as the page may stay
  * hidden), is left out and its text stays English; the others still apply.
  */
-export async function loadCatalogs(lang: string, loaders: Partial<Record<Namespace, Loader>>, timeoutMs = PENDING_MS): Promise<Catalogs> {
+export async function loadCatalogs(lang: string, loaders: Loaders, timeoutMs = PENDING_MS): Promise<Catalogs> {
   if (lang === 'en') return {};
   const late = () => new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), timeoutMs));
   const entries = await Promise.all(
-    Object.entries(loaders).map(async ([ns, load]) => [ns, await Promise.race([load!(lang).catch(() => undefined), late()])] as const),
+    Object.entries(loaders).map(async ([ns, load]) => [ns, await Promise.race([load(lang).catch(() => undefined), late()])] as const),
   );
   return Object.fromEntries(entries.filter(([, c]) => c !== undefined));
 }
@@ -62,7 +76,7 @@ function settle(lang: string) {
  * page stays hidden meanwhile (early.ts), so nobody sees English flash first.
  */
 export function I18nProvider({ loaders, initial, timeoutMs, children }: {
-  loaders: Partial<Record<Namespace, Loader>>;
+  loaders: Loaders;
   initial?: { lang: string; catalogs: Catalogs };
   /** How long a namespace may take to load before its text stays English (tests shorten it). */
   timeoutMs?: number;
@@ -104,14 +118,18 @@ export function hookFor(ns: Namespace, english: Catalog): () => (key: string, ar
   return function useT() {
     const { lang, catalogs } = useContext(I18nContext);
     const own = catalogs[ns];
-    return useMemo(() => translator(lang, own ?? english, english).t, [lang, own]);
+    const names = catalogs.names;
+    return useMemo(() => {
+      const { t } = translator(lang, own, english);
+      if (!names || lang === 'en') return t;
+      return (key: string, args?: TArgs) => t(key, frameArgs(args, names));
+    }, [lang, own, names]);
   };
 }
 
 /**
  * Shows a text a session made (made.ts) in the current language: one `textFor` made is translated, and so are the
- * arguments it named as made (`nested`); any other text or argument (the panel's own words, a network's name) is shown
- * as it is.
+ * arguments it named as made (`nested`) and frame names. Other text (the panel's own words, a network's name) stays as is.
  */
 export function useText(): <T extends string | undefined>(s: T) => T {
   const { lang, catalogs } = useContext(I18nContext);
@@ -122,7 +140,7 @@ export function useText(): <T extends string | undefined>(s: T) => T {
       const english = m && ENGLISH[m.ns];
       if (!m || !english) return s;
       const args = m.args && Object.fromEntries(Object.entries(m.args).map(([k, v]) => [k, typeof v === 'string' && m.nested?.includes(k) ? show(v) : v]));
-      const out = translator(lang, catalogs[m.ns] ?? english, english).t(m.key, args);
+      const out = translator(lang, catalogs[m.ns], english).t(m.key, frameArgs(args, catalogs.names));
       return m.cap ? upperFirst(out) : out;
     };
     return <T extends string | undefined>(s: T) => (s === undefined ? s : show(s)) as T;

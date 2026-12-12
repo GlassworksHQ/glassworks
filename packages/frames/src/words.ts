@@ -13,18 +13,32 @@ export interface FrameWordsIn {
 }
 
 type Load = () => Promise<{ default: unknown }>;
+type Languages = Readonly<Record<string, Load>>;
+
+const panel: Languages = { de: () => import('../../../frames/aqara-s1-plus/design/words/de.json') };
 
 /** By frame id, then language: every words file there is. A test checks this against the folders. */
-export const FRAME_WORDS: Readonly<Record<string, Readonly<Record<string, Load>>>> = {
-  'aqara-s1-plus': { de: () => import('../../../frames/aqara-s1-plus/design/words/de.json') },
+export const FRAME_WORDS: Readonly<Record<string, Languages>> = {
+  'aqara-s1-plus': panel,
   'generic-android': { de: () => import('../../../frames/generic-android/design/words/de.json') },
   'lululemon-mirror': { de: () => import('../../../frames/lululemon-mirror/design/words/de.json') },
   'shelly-wall-display-xl': { de: () => import('../../../frames/shelly-wall-display-xl/design/words/de.json') },
 };
 
 /** Frame [id]'s words in [lang], or none: English, a frame or language without a file, or a file that won't load. */
-export async function frameWordsIn(id: string, lang: string): Promise<FrameWordsIn | undefined> {
-  const langs = Object.hasOwn(FRAME_WORDS, id) ? FRAME_WORDS[id] : undefined;
+export function frameWordsIn(id: string, lang: string): Promise<FrameWordsIn | undefined> {
+  return wordsIn(Object.hasOwn(FRAME_WORDS, id) ? FRAME_WORDS[id] : undefined, lang);
+}
+
+/** The setup steps use this when no frame supplied a name, as on the panel's own /setup page. */
+export const DEFAULT_PANEL = 'the panel';
+
+/** /setup needs only this noun. Keep installer data and the other frames out of its bundle (DeviceNamesTest). */
+export async function panelNoun(lang: string): Promise<Noun> {
+  return nounOf(DEFAULT_PANEL, (await wordsIn(panel, lang))?.words);
+}
+
+async function wordsIn(langs: Languages | undefined, lang: string): Promise<FrameWordsIn | undefined> {
   const load = langs && Object.hasOwn(langs, lang) ? langs[lang] : undefined;
   if (!load) return undefined;
   try {

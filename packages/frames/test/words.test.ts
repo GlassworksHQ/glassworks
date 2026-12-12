@@ -2,7 +2,7 @@
 import { readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { FRAME_WORDS, frameWordsIn, nounOf, overlay } from '../src/words';
+import { FRAME_WORDS, frameWordsIn, nounOf, overlay, panelNoun } from '../src/words';
 import { INSTALLERS } from '../src/catalog';
 
 const repo = join(import.meta.dirname, '../../..');
@@ -31,6 +31,21 @@ describe("a frame's words", () => {
     expect(the).toEqual({ text: 'das Panel', forms: { acc: 'das Panel', dat: 'dem Panel', gen: 'des Panels' }, en: 'the panel' });
     expect(nounOf('the Mirror', (await frameWordsIn('lululemon-mirror', 'de'))?.device).forms?.acc).toBe('den Mirror');
     expect(nounOf('the panel')).toEqual({ text: 'the panel', forms: {}, en: 'the panel' });
+  });
+
+  it('agrees on every form when frames share an English noun, including the panel on /setup', async () => {
+    const languages = new Set(Object.values(FRAME_WORDS).flatMap(Object.keys));
+    for (const lang of languages) {
+      const panel = await panelNoun(lang);
+      const nouns = new Map([[panel.en, panel]]);
+      for (const [id, installer] of Object.entries(INSTALLERS)) {
+        const en = installer.words ?? installer.device!;
+        const patch = await frameWordsIn(id, lang);
+        const noun = nounOf(en.the, patch?.words ?? patch?.device);
+        if (nouns.has(en.the)) expect(noun, `${id} ${lang}`).toEqual(nouns.get(en.the));
+        nouns.set(en.the, noun);
+      }
+    }
   });
 
   it('lays text over text and leaves the rest of a frame alone', () => {

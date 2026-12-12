@@ -12,6 +12,7 @@ vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string
 
 import { abiFor, buildFor, download, firstScreen, loadRelease, rail, SETTINGS_LINKS, type Line, type Release } from '../src/device/onDevice/model';
 import { TABLET_DEMOS, TabletPage, TabletScreens, tabletDemo, type TabletDemo } from './android-frame';
+import { KilnI18n } from '../src/i18n/KilnI18n';
 import { lookOf } from '../src/device/onDevice/OnDevicePage';
 import { FRAMES, RENDERS } from '../src/frames/catalog';
 
@@ -120,6 +121,16 @@ describe('the screens', () => {
     await show('galaxy');
     expect(heading()).toBe('This is a Galaxy Tab A8');
     expect(document.querySelector('.kv')?.textContent).toContain('Galaxy Tab A8 (SM-X200)');
+  });
+
+  it('uses the German short name and dative on the tablet page', async () => {
+    using languages = vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['de']);
+    const demo = tabletDemo('computer')!;
+    render(<KilnI18n><TabletScreens on={demo.on} load={demo.load} /></KilnI18n>);
+    expect(screen.getByText('This page installs Glassworks directly from the browser on your Android tablet.')).toBeTruthy();
+    expect(await screen.findByText('Diese Seite installiert Glassworks direkt aus dem Browser auf deinem Android-Tablet.')).toBeTruthy();
+    expect(heading()).toBe('Öffne diese Seite auf dem Tablet');
+    expect(document.title).toBe('Android-Tablet · Kiln');
   });
 
   it('a computer: open it on the tablet, or install from this computer', async () => {

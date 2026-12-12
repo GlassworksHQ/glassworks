@@ -1,6 +1,7 @@
 // The setup steps on the Kiln design: Wi-Fi, Home Assistant, the radio role and what to do next in Home
 // Assistant. Kiln's wizard shows them over USB, the panel's own page over the LAN or the panel's setup
 // hotspot (#34, issue 197); `steps` is the wizard's Session or the page's controller.
+import { DEFAULT_PANEL } from '@glassworks/frames/words';
 import * as Collapsible from '@radix-ui/react-collapsible';
 import * as RadioGroup from '@radix-ui/react-radio-group';
 import { useEffect, useState } from 'react';
@@ -32,7 +33,7 @@ function Lock() {
 export function Wifi({ busy, steps, setup }: { busy: boolean; steps: WifiSteps; setup: Extract<Setup, { phase: 'wifi' }> }) {
   const t = useSetupT();
   const tx = useText();
-  const the = steps.the ?? 'the panel';
+  const the = steps.the ?? DEFAULT_PANEL;
   const nets: Network[] = setup.networks ?? [];
   const [pick, setPick] = useState('');
   const [other, setOther] = useState('');
@@ -141,7 +142,7 @@ export function Wifi({ busy, steps, setup }: { busy: boolean; steps: WifiSteps; 
 export function HomeAssistant({ busy, steps, setup }: StepProps<'ha'>) {
   const t = useSetupT();
   const tx = useText();
-  const the = steps.the ?? 'the panel';
+  const the = steps.the ?? DEFAULT_PANEL;
   const suggested = setup.ha.url || setup.ha.discovered || 'http://homeassistant.local:8123';
   // kept in the session as it is typed, so another set-up step and back doesn't lose it
   const [typed, setTyped] = useState<string | undefined>(() => steps.haAddress);
