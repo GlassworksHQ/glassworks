@@ -1,0 +1,267 @@
+---
+topic: hardware
+evidence: read
+---
+
+# Hardware: what the SONOFF NSPanel Pro 120 is, and the plan for its first day on the bench
+
+**Status (2026-12-11): untested.** Phase 0 of the [bring-up playbook](bringup.md): public recon only,
+before the unit arrives. It looks like a strong candidate for a `full` frame (Rockchip, Android 8.1,
+reportedly a `userdebug` build with `adb root`). Its FCC internal photos show no outside USB port: an
+internal micro-USB, and `UBOOT`/`RST` pads that look like Rockchip's Loader entry. Nothing here has run
+on a real panel yet. Every claim is *read*, from the sources listed, and the day-1 runbook below turns
+each one into a check.
+
+Device: SONOFF NSPanel Pro 120 (`NSPanel120PW` white, `NSPanel120PB` dark grey; FCC ID
+`2APN5PANELPRO120`, IC `29127-PANELPRO120`). Tools for the bench:
+[`tools/nspanel-pro/recon.sh`](../../tools/nspanel-pro/recon.sh) (macOS, Linux) or
+[`recon.ps1`](../../tools/nspanel-pro/recon.ps1) (Windows PowerShell 5.1+, same modes and output; both send
+the same [`panel/*.sh`](../../tools/nspanel-pro/panel) commands), `adb`, `fastboot`, `rkdeveloptool`.
+
+This note moves to `frames/sonoff-nspanel-pro-120/research/hardware.md` when the frame's folder exists
+(PR 1 of the stack), and becomes that note's first section.
+
+## Question
+
+Can the NSPanel Pro 120 run Glassworks, and which kind of frame should it be? What do we check first
+when it arrives, in what order, so the first session ends with a byte-exact backup and a known way
+back before anything is written?
+
+## How we got here
+
+The 120 is the larger sibling of the 86-type NSPanel Pro (PX30, 480×480). Most community work targets
+the 86, so each 86 fact below is a lead for the 120, not a fact about it. Two sources separate the
+models: Sonoff's manual and a community hardware page that has read both over `adb`.
+
+The finding that shapes the whole plan: the community page reports the stock image as a **`userdebug`
+build with test keys** (`ro.debuggable=1`), where `adb root` works with no exploit. If that holds on the
+120, the backup needs no recovery mode at all (`dd` from `/dev/block/by-name` as root, read-only on the
+panel), and a persistent Magisk `boot` can be written and read back from Android. The Rockchip Loader
+then becomes the safety net, proven *before* the first write, rather than the way in.
+
+The catch is how `adb` gets switched on. On the firmware Sonoff ships now, the documented way is the
+eWeLink app (tap *Device ID* repeatedly) and an agreement that, per the community, **can't be reverted
+and ends official updates**. If that flag lives in Sonoff's cloud, restoring every partition wouldn't
+bring the updates back. The maintainer wants this panel returnable to stock *with* Sonoff's updates
+(2026-12-11), so the plan avoids that unlock and goes in through the internal micro-USB instead (see
+[Keeping Sonoff's updates](#keeping-sonoffs-updates)).
+
+## What the sources say
+
+| Fact | Value | Source | Confidence |
+|---|---|---|---|
+| SoC | Rockchip **RK3326-S**, 4× Cortex-A35 (408 MHz idle, 1.512 GHz max), Mali-G31 MP2 | Manual; panel-assistant.io | read |
+| Platform props | `ro.board.platform=rk3326`, device tree `rockchip,px30`; `ro.product.model/device/name = px30_evb` on **both** 86 and 120 | panel-assistant.io | read |
+| RAM / storage | 2 GB DDR3 (~1960 MB usable), 8 GB eMMC 5.1, `/data` ~3.5 GB | panel-assistant.io; seaky #137 | read |
+| Android | 8.1 (API 27), `arm64-v8a`, `userdebug`, test keys, `ro.debuggable=1` | panel-assistant.io | read |
+| Display | 4.7″ 750×1334, **native portrait**, 240 dpi (override 250); firmware offers landscape | Manual; panel-assistant.io | read |
+| Firmware strings | `ro.product.version` = `NSPanel120P_x.y.z`; OTA channel `nspanel-pro-ver120`; full ROM `SN_3326S_750X1334_…` | panel-assistant.io | read |
+| Zigbee | EFR32MG21, EZSP v8 (NCP, not the S1's multi-PAN RCP), on UART `/dev/ttyS5`; host `/vendor/bin/siliconlabs_host/zgateway`, kept alive by `guard_process.sh`; anonymous mosquitto on `127.0.0.1:1883` | panel-assistant.io (86 data) | read, 86 only |
+| Sensors | Sensortek STK3A5x light + proximity at I²C `2-0046` (alt. STK3x3x at `2-0047`), accelerometer; proximity is **binary** on the 120 through 4.0.12; no temperature or humidity | panel-assistant.io; manual | read |
+| Audio | 1 W speaker, two digital mics | Manual | read |
+| Radios | Wi-Fi 2.4 GHz b/g/n, Bluetooth, Zigbee 3.0; Matter bridge/controller in recent firmware | Manual; retailers | read |
+| PMIC / touch | RK809 at `0-0020` (a Rockchip `RK809-5` is on the board); CST226/CST226SE touch | panel-assistant.io; FCC photos | read |
+| Main board | Silkscreen `NSPANEL PRO 120-V1.1`. SoC marked `RK3326-S` under the shield, one CXMT DRAM package (`CXDB4CBAM-MK-A`), Samsung eMMC `KLM8G1GETF-B041` (8 GB, eMMC 5.1) on the back | FCC photos | read |
+| Wi-Fi / BT | Realtek `RTL8723DS` module (SDIO Wi-Fi, UART Bluetooth), on-board antenna | FCC photos | read |
+| Zigbee module | `SM-044 V1.1` module with an EFR32**MG21**, its own antenna; `D0`/`GND` pads beside it | FCC photos | read |
+| USB | **Internal only:** a micro-USB socket (`USB`) on the main board's edge, with `DM`/`VCC` pads next to it. Nothing reaches the outside of the case | FCC photos | read |
+| Board pads | Back of the main board (the side facing the display): **`UBOOT`, `RST`, `GND`**, plus `VCC`/`GND`, `RL1`–`RL4`, `TE`. No pads labelled TX/RX in the photos | FCC photos | read |
+| Power and relays | Mains goes to a separate power board, `YX-02 T5 3CH POWER V1.0.1`, with `L`, `N` and `CH1`–`CH3` tabs and a 2×4 connector to the main board. Its relay footprints `K1`–`K3` are **empty** in the FCC sample and `CH3` is bare: a board shared with a relay model. The main board still routes `RL1`–`RL4` | FCC photos | read |
+| WebView | `com.android.webview` 107 on 86 firmware 3.5.1 (too old for HA; irrelevant to us, the app ships GeckoView) | panel-assistant.io | read |
+| Geekbench 4 | CPU 396 / 1058, GPU 954 (86P: 452 / 1306, 1005) | seaky #137 | read |
+| Vendor launcher | `com.eWeLinkNSPro.dev`, `com.eWeLinkControlPanel` | panel-assistant.io | read |
+| Kiosk trap | "If the factory application is not running, the device may enter deep sleep"; AOSP build "does not support wake functionality" | seaky README | read |
+
+### Turning `adb` on, by firmware
+
+| Firmware | Route (community-reported) |
+|---|---|
+| < 1.3.2 | Case open, internal OTG USB port |
+| 1.3.2+ | eWeLink app → *Device Settings* → tap **Device ID** about eight times → accept the ADB agreement (irreversible; ends official OTA) |
+| 1.4+ (developer menu gone) | Power-cycle five times during the Sonoff boot animation to open a recovery window, `adb install` a small launcher, set it as home, then *Build number* × 7 → USB debugging |
+
+Which route the shipping 4.x firmware takes on a 120 is the first open question. Note the version on
+the box and on first boot before connecting it to Wi-Fi (an OTA may land during setup).
+
+### Firmware to know about
+
+- **3.8.0 (120P):** a watchdog bug (recursive `LD_LIBRARY_PATH`) pins a core and kills `zgateway`.
+- **4.0.12:** the community's conservative full-ROM pin.
+- **4.5.1 / 4.5.2:** restart loops every 10–60 min reported.
+- **4.6.0:** adds a local web portal (`nspanelpro.local`).
+
+## Viability
+
+Against the playbook's [Phase 0 table](bringup.md#phase-0--pre-hardware-viability-and-public-recon-before-buying-or-plugging-in):
+
+| Signal | Reading |
+|---|---|
+| Rockchip, Android 8+, 2 GB RAM | yes (RK3326-S, 8.1, 2 GB) |
+| Open `adb` | yes, behind the eWeLink unlock; `userdebug` + `adb root` reported |
+| External-button USB loader | no: the only USB is the internal micro-USB, so Loader means opening the case. `UBOOT`/`RST`/`GND` pads are the likely cold route; `adb reboot loader` the likely warm one |
+| Known secure boot | none reported; a `userdebug` test-keys build makes enforced AVB unlikely, to verify |
+
+**Call: high, `full` frame.** Fallback if the boot chain turns out signed: a `device` frame on the
+generic app (Android 8.1 runs standard Glassworks, not the legacy build).
+
+**The install route.** With no outside USB port, a Kiln install over WebUSB means opening the case,
+as the S1's FEL does. The no-disassembly alternative, network `adb` after the eWeLink unlock, is
+reported to end Sonoff's updates for good, which the maintainer wants to avoid, and WebUSB can't reach
+it from a browser anyway. So case-open USB is the default route unless day 1 finds a better one.
+
+**Performance caveat.** Four A35 cores (Geekbench 4 single-core ~400) and 2 GB, which the community names as the binding limit. Expect a
+low Clarity grade on the web engine; Vitro is where this panel earns its place. The roadmap already
+files it as a "light dashboards" device.
+
+**Reuse from earlier frames.** Rockchip RockUSB transport (`kiln/packages/rockusb`), arm64 Magisk patch
+(`abi: 'arm64-v8a'`), RSCE splash support in `@glassworks/bootpatch`, the Shelly XL's ADB hardening,
+and the S1's EFR32 work for a Zigbee coordinator pane (though this radio runs EZSP NCP firmware, not
+multi-PAN RCP over CPC).
+
+## Keeping Sonoff's updates
+
+Everything on day 1 has to leave the panel able to take Sonoff's next update. That rules some things
+out and orders the rest:
+
+- **Don't accept the eWeLink developer agreement.** It's the one step reported as permanent, and it
+  may be recorded server-side, where no restore reaches it. Network `adb` through it is the last
+  resort, and only with the owner's go-ahead.
+- **Read before anything else.** USB `adb`, `adb root` (a runtime switch a reboot clears) and
+  RockUSB reads change nothing on the panel. They come first, and the full backup is the gate for
+  everything after.
+- **Install Glassworks only onto a backed-up panel, and restore before taking an update.** Undo is
+  the stock `boot` (and anything else written) from the backup, verified by read-back, and every
+  partition compared with the backup's SHA-256. Then Sonoff's OTA sees the image it shipped. A patched
+  `boot` won't take a Sonoff update cleanly, so Glassworks and Sonoff updates are either/or at any
+  one time, never both.
+- **Keep Sonoff's cloud out of it.** First boot offline; don't add the panel to an eWeLink account
+  until the backup exists. Joining eWeLink later, to take updates, is then the owner's choice.
+- **Watch for updates closing doors.** If a Sonoff update turns off USB `adb` or adds signed boot, the
+  backup from day 1 still restores the old firmware, but newer firmware may not be patchable. Record
+  each firmware version's posture when it changes.
+
+## Entry points, ranked for day 1
+
+1. **USB `adb` through the internal micro-USB** (case open, read-only first). The community's route
+   on firmware before 1.3.2, and the one that doesn't touch eWeLink. A `userdebug` build may well
+   start `adbd` on USB by default; if `adb devices` shows it, `adb root` gives identity, every node,
+   and a full partition backup with `dd`. Check first whether that socket alone powers the board,
+   with the mains disconnected.
+2. **Rockchip Loader via `adb reboot loader`** (warm, RAM-only, untested), over the same cable.
+   Expected USB id `2207:330d` (RK3326/PX30 Loader and MaskROM share it; `rkdeveloptool` tells them
+   apart). Prove `ld`/`rid`/`rfi`/`ppt` and a plain `rkdeveloptool rd` back to Android *before* any
+   write. Probe the 32 MiB `0xCC` read wall Shelly's U-Boot had; this U-Boot may not have it.
+3. **The `UBOOT` pad** (cold, untested), if USB `adb` doesn't answer. On Rockchip boards a pad like
+   this is usually the recovery key: held to `GND` while the board powers up, U-Boot enters Loader,
+   and RockUSB can then read the whole eMMC with nothing running from it. It's on the display side of
+   the main board, so the board comes out of the housing. A full backup over Loader needs a read
+   loop beyond `recon.sh rockusb` (which reads only the first sectors and the 32 MiB probe).
+4. **Debug UART** (watch-only). No TX/RX pads are labelled in the FCC photos; the `D0`/`GND` pads by
+   the Zigbee module and `TE` are leads, not answers. Rockchip's debug UART usually runs at
+   **1500000** 8N1, 3.3 V; an ESP32-S3 bridge needs that baud rate set explicitly.
+5. **Network `adb` after the eWeLink unlock** (last resort, owner's call). Reported to end Sonoff's
+   updates permanently. If it's ever used: an isolated bench network only, since it's a root shell
+   open to the whole LAN on port 5555.
+6. **Not attempted:** a cold MaskROM short on the eMMC clock (rule 1), warm MaskROM (`rkdeveloptool rd 3`,
+   which wedged USB on the RK3566), and anything touching the vendor cloud.
+
+## Day-1 runbook
+
+Each step says what it touches. Stop at the first surprise and write it down. Steps 1–9 change nothing
+on the panel.
+
+1. **Unbox and record** (no power): box firmware sticker, model, revision. Photos of the back and
+   terminals: `L`/`N` only, or `CH` outputs too (the FCC sample had no relays fitted)? Redact the
+   serial and MAC labels in any photo you keep.
+2. **First boot, sealed and offline**, on mains through its own power board (a fused bench lead and an
+   enclosure, never live terminals on an open desk). Don't join Wi-Fi or eWeLink. Note the firmware
+   version in its settings, then power off and **unplug the mains**.
+3. **Open the case** (spudgers; the back cover clips off, the main board sits behind it). Photograph
+   the board before touching anything. The power board stays disconnected from now on.
+4. **Power from the micro-USB alone**, from a current-limited 5 V port or supply. If it doesn't boot
+   without the mains board, stop: a low-voltage feed into the 2×4 connector needs measuring first,
+   and nothing gets done on an open board with live mains attached.
+5. **`tools/nspanel-pro/recon.sh usb`** (or `recon.ps1 usb`; read-only). Does it enumerate as `adb`
+   (Google `18d1`), as a Rockchip device (`2207`), or not at all?
+6. **If `adb` answers: `recon.sh adb`** (read-only). Then answer, in this order:
+   - `ro.build.type`, `ro.debuggable`, `ro.adb.secure`, SELinux, `ro.boot.verifiedbootstate`,
+     `ro.boot.flash.locked`, `ro.build.system_root_image`, `ro.treble.enabled`.
+   - The partition list: is it Rockchip's Android 8.1 layout (`uboot`, `trust`, `misc`, `resource`,
+     `kernel`, `boot`, `recovery`, `backup`, `security`, `system`, `vendor`, `oem`, …) with the kernel
+     outside `boot`? That decides how Magisk patches it, and where the splash lives (`resource`).
+   - `ro.product.version` and display metrics (the frame match: `Build.DEVICE` is `px30_evb`, shared
+     with other RK3326 boards, so it can't identify the panel alone).
+   - Listeners: `5555` (network adb), `1883` (mosquitto), anything on `0.0.0.0`.
+   - Zigbee tty and its owner, `zgateway` and `guard_process.sh`; relays or GPIO switches.
+7. **`adb root`, then `recon.sh backup`** (read-only on the panel, writes the host). Every partition
+   but `userdata` and `cache`, SHA-256 on host and panel, the boot chain read twice. Copy it to the
+   off-repo archive before anything else happens. This backup is what "undo" restores, every time.
+8. **Offline, on the host:** unpack `boot` (header version, kernel inside or not, ramdisk ABI, single-
+   or two-stage init), `vbmeta` flags if present, `resource` (RSCE logos), `uboot` DTB keys (is
+   `UBOOT` the recovery key?), the eWeLink APKs' `AndroidManifest`s (jadx, local only). Nothing
+   extracted is committed.
+9. **Prove the way back:** `adb reboot loader` → `recon.sh rockusb` → `rkdeveloptool rd` → Android
+   boots. Only once that round trip works twice does any write get planned.
+10. **If `adb` didn't answer in step 5:** Loader through the `UBOOT` pad instead (entry point 3), a
+    read-only backup over RockUSB, and the same offline reading. Network `adb` stays off the table
+    unless the owner decides otherwise.
+11. **Leave the panel** on stock, never added to eWeLink, case closed. Record its state in this note.
+
+What day 1 doesn't do: write `boot`, remount `system`, push `su`, disable eWeLink packages (the
+community warns the panel may deep-sleep without the factory app; that's a day-2 experiment, with a
+kiosk running), or accept the eWeLink developer agreement.
+
+## Decisions before the unit arrives
+
+- **Keep Sonoff's updates possible** (maintainer, 2026-12-11): no eWeLink developer agreement; the
+  internal micro-USB and Loader are the way in; restore to the byte-exact backup before any Sonoff
+  update. For Kiln, that points at a case-open USB install (like the S1's FEL) as the default route.
+- **Firmware pin.** Keep whatever ships (and record it). Taking Sonoff's update before day 1 is fine
+  too, as long as the version is written down first; just know a newer version may close USB `adb`.
+- **Frame id:** `sonoff-nspanel-pro-120` (ids never change once Kiln routes use them).
+
+## Bench kit
+
+- A micro-USB to USB-A data cable (the board's only USB socket is internal micro-USB) and a powered hub.
+- Mains: a fused bench lead and an enclosure for a wall panel on the desk. A current-limited 5 V
+  supply, to test whether the micro-USB alone powers the board.
+- Plastic spudgers for the case; the main board's back (pads, eMMC) faces the display.
+- `adb`, `fastboot`, `rkdeveloptool` (1.3, as used for the Shelly XL), `jadx`, `dtc`, `xxd`.
+- On Windows: platform-tools on `PATH`; for Loader, a libusb build of `rkdeveloptool` with WinUSB bound to
+  `2207:330d` through Zadig (that replaces Rockchip's driver, so RKDevTool stops seeing the panel until it's rolled
+  back). `recon.ps1 usb` prints which driver each interface has.
+- ESP32-S3 UART bridge at 1500000 baud and fine probes, only if USB and Loader both fail.
+- Spare storage for the backup (~8 GB eMMC minus `userdata`, likely under 4 GB).
+
+## Open questions
+
+- Does `userdebug` / `adb root` hold on current 120 firmware, or did 4.x move to `user`?
+- Partition layout and `boot` header: kernel in `boot` or in a separate `kernel` partition?
+- Is AVB or dm-verity enforced (`ro.boot.veritymode`, `vbmeta` flags)?
+- Does `adb reboot loader` reach RockUSB, and does Sonoff's U-Boot cap reads at 32 MiB?
+- Is the `UBOOT` pad U-Boot's recovery key (check the DTB), and does it reach Loader with `RST`?
+- Does the internal micro-USB power the board on its own, or only with mains present?
+- Where is the debug UART, if anywhere?
+- Relays: the FCC sample had none fitted, but the main board routes `RL1`–`RL4`. Does a relay model
+  exist, and does the firmware expose `switch_1`/`switch_2` (as on the 86) on a unit without them?
+- Does USB `adb` answer on the internal micro-USB without the eWeLink unlock, on current firmware?
+- Is the eWeLink developer flag local (a property or file a restore undoes) or in Sonoff's cloud?
+- Does a panel restored to its byte-exact backup take Sonoff's next update normally?
+- Does the panel deep-sleep with eWeLink disabled while our kiosk holds a wake lock?
+- Native portrait: which way should the frame run (portrait 750×1334, or turned landscape), and does
+  the boot animation need `boot.rotate`?
+
+## Sources
+
+- [SONOFF NSPanel Pro 120 manual (ManualsLib)](https://www.manualslib.com/manual/3695242/Sonoff-Nspanel-Pro-120.html)
+- [ITEAD product page](https://itead.cc/product/sonoff-nspanel-pro-smart-home-control-panel-120-type/) (FCC and IC ids)
+- [panel-assistant.io: Sonoff NSPanel Pro](https://panel-assistant.io/hardware/panels/sonoff/) (platform props, `adb` routes, Zigbee, sensors, firmware notes)
+- [seaky/nspanel_pro_tools_apk](https://github.com/seaky/nspanel_pro_tools_apk) and [discussion #137](https://github.com/seaky/nspanel_pro_tools_apk/discussions/137) (86 vs 120, Geekbench, unlock agreement)
+- FCC ID `2APN5PANELPRO120` internal photos (CTC Laboratories exhibit, 6 pages; read 2026-12-11): main
+  board, power board, module and pad markings
+- [fccid.io: NSPanel Pro 86 internal photos](https://fccid.io/2APN5NSPANELPRO/Internal-Photos/Internal-photos-6568167) (sibling board, for orientation only)
+
+<!--
+Before committing: no serials, MACs, EUI64s, keys, PAN IDs, tokens or Wi-Fi details. No vendor firmware
+or binaries. Day-1 results replace the "read" rows above with "verified (date)".
+-->

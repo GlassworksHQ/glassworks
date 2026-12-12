@@ -222,6 +222,7 @@ This page is the index of every note. Notes about one device live with its frame
 |---|---|
 | [bringup.md](bringup.md) | The end-to-end generic bring-up playbook: recon, backup, boot patch, branding/RROs, app/agent/panes, Kiln recipe, stacked PRs, and Allwinner/Rockchip platform lessons |
 | [TEMPLATE.md](TEMPLATE.md) | Start a new note from this |
+| [nspanel-pro-120-recon.md](nspanel-pro-120-recon.md) | Phase 0 recon on the SONOFF NSPanel Pro 120 before it reaches the bench: RK3326-S, Android 8.1 reportedly `userdebug` with `adb root`, the `adb` unlock routes by firmware, ranked entry points, and the day-1 runbook that ends with a byte-exact backup and a proven way back (read, untested) |
 | [microwakeword.md](microwakeword.md) | Replacing openWakeWord with microWakeWord: the Kotlin port of TFLite Micro's audio frontend, the models, test speech, and what is left for the panel |
 | [vitro-mini-graph.md](vitro-mini-graph.md) | mini-graph-card 0.13.0 drawn natively: its graph is a 500-wide SVG whose "smoothing" is a quadratic through midpoints, its fill a flat 15%, its points and labels hover-only, its header's height set by the icon's line box; which options Vitro claims, from the census sample, and what still falls back |
 | [vitro-mini-media-player.md](vitro-mini-media-player.md) | mini-media-player 1.16.12 drawn natively: its flex rows resolved as CSS resolves them, HA 2026.12's 48 px icon buttons and Web Awesome slider, the media line joined by " - ", each control's service call; which options Vitro claims and what still falls back |
