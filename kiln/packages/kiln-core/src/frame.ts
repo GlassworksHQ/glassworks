@@ -81,6 +81,8 @@ export interface FrameCode {
   usb?: FrameUsb;
   /** The app on the device. */
   appId: AppId;
+  /** False when the frame uses its existing keyboard and ships no keyboard APK. */
+  offersKeyboard?: boolean;
   /** The recipe's setUp options from the person's settings. `confirm` asks the person; `onPhase` reports progress. */
   appOptions(s: AppSettings, confirm: (question: string) => boolean, onPhase: (p: AppPhase) => void): unknown;
   /** The Wi-Fi network the device is on, read-only. */
@@ -105,6 +107,10 @@ export interface FrameUsb {
  * its hardware steps faked and what it logs. Never part of the frame Kiln installs; the demo path takes it beside it.
  */
 export interface FrameSim {
+  /** A simulated device with its own partition formats can keep the same in-memory device across steps. */
+  requestInstaller?: Devices['requestFastboot'];
+  /** Stateful Android side of that same in-memory device for the interactive demo. */
+  android?: () => Promise<PanelShell>;
   recipe: Recipe<string, unknown, AppResult, LoaderDevice>;
   /** getprop answers on a device whose software is current */
   props: Record<string, string>;

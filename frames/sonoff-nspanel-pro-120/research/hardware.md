@@ -535,6 +535,44 @@ npm test -w @glassworks/kiln-app -- test/contract
 key authentication, the splash and animation on the display, screen lock, sensor wake and a full Undo back to
 stock all need a panel. Passing simulation is not a flash test.
 
+## Firmware identity and handoff checks (2026-12-12)
+
+**Read offline.** The stock 3.7.0 vendor image contains the 120 model and revision. The system image
+identifies a board shared with other panels. The normal Android property values and their availability
+during startup remain **untested**. In the extracted image, filter the output to these fields only.
+
+```sh
+grep '^ro.product.version=' vendor/build.prop
+# ro.product.version=NSPanel120P_3.7.0
+grep -E '^ro.(product.device|build.version.sdk)=' system/build.prop
+# ro.product.device=px30_evb
+# ro.build.version.sdk=27
+```
+
+**Verified offline.** The app checks the same 120 model pattern as the Android frame. The exact
+revision in the development startup configuration still limits that part of the flow. The 3.7.0
+archive hashes establish the provenance of the early two-image backup. A second firmware revision
+has not been tested. The loader snapshot is verified separately before the first write. Browser
+storage failure and a corrupt saved copy both stopped the simulator before any write or reset.
+
+**Verified offline with the stock release files.** Recreating the two-image ZIP in memory from the
+private 3.7.0 boot and U-Boot artifacts passed the wizard's restore checks. The recovered Copy A and
+boot matched the originals byte for byte. No device was connected or written.
+
+```sh
+NSPANEL_STOCK_INPUTS="$private_release_dir" npm test -w @glassworks/sonoff-nspanel-pro-120-installer -- test/stock-undo.test.ts
+```
+
+**Staging mismatch resolved offline.** The original build selected the shared `firstboot-sh`.
+It differed from the frame's tested script and assumed Android paths in the host test harness.
+The recipe now selects `ns-firstboot-sh`. All seven source mappings and all seven staged files
+passed verification against the manifest and offline test inputs. The frame's shell tests also
+passed. These checks cover local assets. First boot on hardware remains unverified.
+
+```sh
+npm run check:staged -w @glassworks/sonoff-nspanel-pro-120-installer
+```
+
 ## Open questions
 
 - Does `userdebug` / `adb root` hold on current 120 firmware, or did 4.x move to `user`?

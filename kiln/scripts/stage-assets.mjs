@@ -79,6 +79,8 @@ const assets = [
   { name: 'ns-rc', file: repo('frames/sonoff-nspanel-pro-120/tools/root/glassworks.rc'), license: 'MIT', source: SRC },
   { name: 'ns-frame-sh', file: repo('frames/sonoff-nspanel-pro-120/tools/root/glassworks_frame.sh'), license: 'MIT', source: SRC },
   { name: 'ns-agent-sh', file: repo('frames/sonoff-nspanel-pro-120/tools/root/glassworks_agent.sh'), license: 'MIT', source: SRC },
+  // the frame's own first boot (tools/root/test/run.sh), not the shared one: it only enables USB debugging for the key the loader already authorized
+  { name: 'ns-firstboot-sh', file: repo('frames/sonoff-nspanel-pro-120/tools/root/glassworks_firstboot.sh'), license: 'MIT', source: SRC },
   { name: 'ns-bootanimation', file: repo('branding/sonoff-nspanel-pro-120/bootanimation.zip'), license: 'MIT', source: `${SRC}/tree/main/branding/sonoff-nspanel-pro-120` },
   { name: 'ns-splash', file: repo('branding/sonoff-nspanel-pro-120/bootlogo.bmp'), license: 'MIT', source: `${SRC}/tree/main/branding/sonoff-nspanel-pro-120` },
   { name: 'kiosk-apk', file: KIOSK, license: 'MIT', source: `${SRC}/tree/main/app` },

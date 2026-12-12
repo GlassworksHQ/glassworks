@@ -56,6 +56,8 @@ export interface Recipe<A extends string, O, R, D extends LoaderDevice = FelDevi
     boot(fel: D, loader: Uint8Array[], onProgress: (x: number) => void): Promise<void>;
     /** Set when `boot` writes to the device's flash: its words. Without it, `boot` writes nothing (FEL's RAM boot). */
     writes?: BootWrites;
+    /** Original bytes to persist and verify before a writing connect step, including during Undo. */
+    checkpoint?(fel: D): Promise<{ part: string; data: Uint8Array }>;
     /**
      * How long (ms) to poll already-permitted USB devices before asking for a click after the loader restarts.
      * Defaults to 4000 ms; frames whose second stage keeps the same USB VID:PID can wait longer so auto-reconnect
@@ -93,6 +95,8 @@ export interface BackupPlan {
   parts: readonly string[];
   /** What undo writes back, in this order: boot and everything `writesBeforeBoot` writes. Undo refuses a backup that lacks any of these. */
   restore: readonly string[];
+  /** Optional reader for earlier backup formats. Validate the archive before deriving any missing restore parts. */
+  readUndoBackup?(zip: Blob): Promise<{ id: string; files: Map<string, Uint8Array> }>;
   /** Backup ids, and the zip's name, are `<idPrefix>-YYYYMMDD-HHMMSS`. */
   idPrefix: string;
   /** The IndexedDB database that keeps backups. It holds people's only copy of their original software: never rename it. */

@@ -356,7 +356,7 @@ export interface Milestone { text: string; done: boolean }
 const ORDER: Phase[] = ['boot', 'backup', 'patch', 'flash', 'verify'];
 
 /** The plain log: what is done and what is happening, in words, not partition names. */
-export function milestones(s: WizardState, panelName: string): Milestone[] {
+export function milestones(s: WizardState, panelName: string, writesLoader = false): Milestone[] {
   const { overall, phase } = s.progress;
   // A writing connect step (e.g. RockUSB temporary loader) reports phase 'flash' while overall <= 0.05 so a failure
   // knows flash was touched, but visually it is still the loader step, not the final write step.
@@ -371,7 +371,7 @@ export function milestones(s: WizardState, panelName: string): Milestone[] {
       ]
     : [
         [`Found your ${panelName}`, overall > 0, overall >= 0.01],
-        ['Started the installer in memory', overall >= 0.01, at >= 1],
+        [writesLoader ? 'Started the temporary installer' : 'Started the installer in memory', overall >= 0.01, at >= 1],
         ['Backed up and verified the copy', at >= 1, at >= 2],
         ['Prepared the new software', at >= 2, at >= 3],
         ['Writing and verifying the new software', at >= 3, restarting],
@@ -395,7 +395,7 @@ export function firstStart(f: Pick<KilnFrame, 'time' | 'the' | 'short'>): Extrac
 }
 
 /** `step`: the install flow's step a row belongs to, where it maps to one (installer.json), so its time can be said. */
-export function firingSteps(s: WizardState, panelName: string): { text: string; reached: boolean; done: boolean; step?: string }[] {
+export function firingSteps(s: WizardState, panelName: string, writesLoader = false): { text: string; reached: boolean; done: boolean; step?: string }[] {
   const { overall, phase } = s.progress;
   // A writing connect step (e.g. RockUSB temporary loader) reports phase 'flash' while overall <= 0.05 so a failure
   // knows flash was touched, but visually it is still the loader step, not the final write step.
@@ -410,7 +410,7 @@ export function firingSteps(s: WizardState, panelName: string): { text: string; 
       ]
     : [
         [`Find your ${panelName}`, overall > 0, overall >= 0.01],
-        ['Start the installer in its memory', overall >= 0.01, at >= 1],
+        [writesLoader ? 'Start the temporary installer' : 'Start the installer in its memory', overall >= 0.01, at >= 1],
         ['Back up your original software and check the copy', at >= 1, at >= 2],
         ['Prepare the new software', at >= 2, at >= 3],
         ['Write the new software and check every write', at >= 3, restarting],

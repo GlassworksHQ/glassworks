@@ -39,11 +39,12 @@ export async function checkAndroid(panel: Pick<PanelShell, 'run'>, signal?: Abor
     if (code !== 0) throw new Error('Could not verify the panel over USB.');
     return out.trim();
   };
-  if (await read('getprop ro.product.version') !== 'NSPanel120P_3.7.0' ||
+  // Match NsPanelFrame's model check. The 86 also reports px30_evb.
+  if (!/^NSPanel120P_[0-9]+\.[0-9]+\.[0-9]+$/.test(await read('getprop ro.product.version')) ||
       await read('getprop ro.product.device') !== 'px30_evb' ||
       await read('getprop ro.board.platform') !== 'rk3326' ||
       await read('getprop ro.build.version.sdk') !== '27') {
-    throw new Error('Expected NSPanel Pro 120 firmware 3.7.0 on Android 8.1.');
+    throw new Error('Expected NSPanel Pro 120 on Android 8.1 (RK3326).');
   }
   const packages = await read(`pm list packages ${NSPANEL_APP.package}`);
   const home = await read('cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME');

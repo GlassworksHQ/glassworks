@@ -3,10 +3,12 @@
 // wall, the two legacy loader copies, the reset into the temporary loader), the patch and the app's setup are stepped
 // through with no panel. Kiln's demo path takes it beside the frame (kiln/apps/kiln/src/wizard/demo.ts); the frame
 // Kiln installs never has it.
-import { RockUsbLoader, type AppPhase, type FrameSim } from '@glassworks/kiln-core';
+import { RockUsbInstaller, RockUsbLoader, type AppPhase, type FrameSim } from '@glassworks/kiln-core';
 import { fakeNspanel, type FakeNspanel } from '../test/fakes';
+import { NSPANEL_APP } from './app';
 import { SIM_LAYOUT } from './stock';
 import { nspanelRecipe } from './recipe';
+import { loaderFrom } from './uboot';
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -27,7 +29,9 @@ export const simRecipe: typeof real = {
       loader.log = dev.log;
       Object.assign(dev, { read: loader.read.bind(loader), unlock: loader.unlock.bind(loader) });
       await wait(400);
-      return `${await real.fel.checkChip(dev)} (simulated)`;
+      const info = await real.fel.checkChip(dev);
+      dev.found = loader.found;
+      return `${info} (simulated)`;
     },
     loader: [],
   },
@@ -41,8 +45,8 @@ export const simRecipe: typeof real = {
   },
   setUp: async (_panel, opts, { step }) => {
     const phases: [AppPhase, string, number][] = [
-      [{ step: 'apk', apk: 'glassworks', stage: 'copy' }, 'Install Glassworks', 600],
-      [{ step: 'apk', apk: 'glassworks', stage: 'install' }, '', 2500],
+      [{ step: 'apk', apk: 'kiosk', stage: 'copy' }, 'Install Glassworks', 600],
+      [{ step: 'apk', apk: 'kiosk', stage: 'install' }, '', 2500],
       [{ step: 'home' }, 'Permissions', 600],
       [{ step: 'prefs' }, 'Home screen', 300],
       [{ step: 'start' }, 'Start the app', 400],
@@ -52,12 +56,18 @@ export const simRecipe: typeof real = {
       if (s) step(s);
       await wait(ms);
     }
+    const { android } = await simulated();
+    android.home = android.visible = NSPANEL_APP.home;
+    android.installed = android.admin = true;
     return {};
   },
 };
 
 export const kilnSim: FrameSim = {
   recipe: simRecipe,
+  android: async () => (await simulated()).android,
+  // The generic demo has a v2 boot image. Keep the simulated 120's v0 image and backup partitions.
+  requestInstaller: async () => RockUsbInstaller.open((await simulated()).device, SIM_LAYOUT, loaderFrom(null)),
   props: {},
   installLog: [
     'chip 3326; GPT read (20 partitions), layout OK; uboot: Copy A stock, Copy B stock',

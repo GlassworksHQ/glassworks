@@ -45,7 +45,7 @@ export interface Devices {
 export interface FlowDeps<A extends string> {
   asset(name: A, onProgress?: (done: number, total: number) => void): Promise<Uint8Array>;
   hasAsset(name: A): Promise<boolean>;
-  backups: Pick<BackupStore, 'save' | 'original'>;
+  backups: Pick<BackupStore, 'save' | 'original'> & Partial<Pick<BackupStore, 'files'>>;
   key: AdbKey;
   devices: Devices;
   sleep?: (ms: number) => Promise<void>;
@@ -105,6 +105,24 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
           if (await this.d.hasAsset(n)) await this.d.asset(n);
         }
       }
+    }
+    if (this.recipe.fel.checkpoint) {
+      const store = this.d.backups;
+      if (!store.files) throw new BackupRefused('Cannot verify browser storage. Nothing was written.');
+      p(0.008, 'Backing up the loader', 'Checking the saved copy before writing');
+      const { part, data } = await this.recipe.fel.checkpoint(fel);
+      if (!data.length) throw new BackupRefused('Empty loader backup. Nothing was written.');
+      const file = await backupFile(part, data);
+      const meta: BackupMeta = {
+        id: backupId(this.recipe.backup.idPrefix + '-loader') + '-' + crypto.randomUUID(),
+        created: new Date().toISOString(), checkpoint: true, bootWasPatched: false,
+        files: [{ part, size: data.length, sha256: file.sha256 }],
+      };
+      await store.save(meta, [file]);
+      const [saved] = await store.files(meta);
+      if (!saved || saved.part !== part || (await backupFile(part, saved.data)).sha256 !== meta.files[0]!.sha256)
+        throw new BackupRefused('The saved loader does not match the panel. Nothing was written.');
+      this.log('Loader saved in this browser and verified');
     }
     const title = writes?.title ?? 'Starting the installer on the panel';
     const sub = writes?.sub ?? 'Loading it into memory · nothing is written';

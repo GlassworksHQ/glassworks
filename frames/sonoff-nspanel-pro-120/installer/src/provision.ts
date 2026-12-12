@@ -3,7 +3,7 @@
 // shows no chooser, then hand over to set-up. Undo's "keep its settings" gives the screen back the same way, in
 // reverse. Everything here reads before it writes, and refuses an unexpected panel before changing anything.
 import type { PanelShell } from '@glassworks/adb';
-import { apkHome, apkInfo, dropAdmin, kioskVersion, Steps, type StepFn } from '@glassworks/app-adb';
+import { applySettings, apkHome, apkInfo, dropAdmin, kioskVersion, Steps, type StepFn } from '@glassworks/app-adb';
 import { Refused, sha256Hex, type AppPhase, type AppResult, type UsbGrant, type UsbIdentified, type UsbPlan } from '@glassworks/kiln-core';
 import design from '../../design/frame.json';
 import { APK_ABI, checkAndroid, NSPANEL_APP, STOCK_HOME } from './app';
@@ -49,9 +49,18 @@ async function installedHash(p: PanelShell) {
   return (await read(p, `sha256sum ${path.slice(8)}`)).split(/\s/)[0];
 }
 
+// Same read-only health contract as NsPanelAgent.version(). Undo must also work when the agent is down.
+async function checkAgent(p: PanelShell) {
+  if (await read(p, 'getprop ro.glassworks.frame.id') !== design.id ||
+      await read(p, 'getprop init.svc.glassworks_agent') !== 'running' ||
+      await read(p, 'getprop sys.glassworks.agent.version') !== '1')
+    throw new Refused('Could not confirm the NSPanel frame agent is running. Setup stopped. Undo is available.');
+}
+
 /** What the install will do, worked out read-only. Throws (and writes nothing) on an APK or panel that doesn't match. */
 export async function plan(p: PanelShell, apk: Uint8Array): Promise<UsbPlan> {
   const state = await inspect(p);
+  await checkAgent(p);
   const abis = (await read(p, 'getprop ro.product.cpu.abilist')).split(',');
   const info = await apkInfo(apk);
   const homes = await apkHome(apk);
@@ -86,14 +95,18 @@ async function home(p: PanelShell, to: 'stock' | 'glassworks', sleep: typeof wai
 
 export interface ProvisionOptions {
   apk: Uint8Array;
+  locale?: string;
+  timezone?: string;
+  clock24?: boolean;
+  now?: number;
   onStep?: StepFn;
   onPhase?: (p: AppPhase) => void;
   sleep?: (ms: number) => Promise<void>;
 }
 
 /**
- * Install the app and give it the screen, keeping eWeLink for Undo. The panel must be the stock 3.7.0 Android this
- * frame reads (checkAndroid), with authenticated USB debugging and no device owner.
+ * Install the app and give it the screen, keeping eWeLink for Undo. Requires the 120 on Android 8.1
+ * with authenticated USB debugging and no device owner.
  */
 export async function provision(p: PanelShell, o: ProvisionOptions): Promise<AppResult> {
   const phase = o.onPhase ?? (() => {});
@@ -102,8 +115,8 @@ export async function provision(p: PanelShell, o: ProvisionOptions): Promise<App
   const steps = new Steps(p, o.onStep);
   if (!checked.installed) {
     steps.step('Install Glassworks');
-    phase({ step: 'apk', apk: 'glassworks', stage: 'copy' });
-    await steps.install('glassworks-nspanel120', o.apk, false, () => phase({ step: 'apk', apk: 'glassworks', stage: 'install' }));
+    phase({ step: 'apk', apk: 'kiosk', stage: 'copy' });
+    await steps.install('glassworks-nspanel120', o.apk, false, () => phase({ step: 'apk', apk: 'kiosk', stage: 'install' }));
     if (await installedHash(p) !== await sha256Hex(o.apk)) throw new Error('APK read-back failed. Use Undo before continuing.');
   }
   steps.step('Permissions');
@@ -118,10 +131,13 @@ export async function provision(p: PanelShell, o: ProvisionOptions): Promise<App
     { what: 'device-admin', result: 'granted' },
   ];
   steps.detail(grants.map((g) => `${g.what}: ${g.result}`).join(', '));
-  steps.step('Home screen');
   phase({ step: 'prefs' });
+  await applySettings(steps, o, app);
+  phase({ step: 'start' });
+  steps.step('Home screen');
   await read(p, `am start -W -n ${app.home}`);
   await foreground(p, pkg, sleep);
+  await checkAgent(p);
   try {
     await home(p, 'glassworks', sleep);
   } catch {
@@ -129,7 +145,6 @@ export async function provision(p: PanelShell, o: ProvisionOptions): Promise<App
     catch { throw new Error('Could not verify either launcher. Reconnect and run Undo before restarting.'); }
     throw new Error('Glassworks did not stay HOME. eWeLink is back. Use Undo to remove the app.');
   }
-  phase({ step: 'start' });
   return {};
 }
 

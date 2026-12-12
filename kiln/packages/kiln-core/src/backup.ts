@@ -10,6 +10,8 @@ export interface BackupMeta {
   serial?: string;       // fastboot serial: shown only in this browser, never sent anywhere
   /** The boot partition was already patched (the recipe's `isPatched`, a re-run): not the original software. */
   bootWasPatched: boolean;
+  /** A pre-write snapshot of one partition. Never a complete Undo backup. */
+  checkpoint?: true;
   files: { part: string; size: number; sha256: string }[];
 }
 
@@ -111,23 +113,32 @@ export async function readBackupZip(zip: Blob): Promise<{ id: string; files: Map
     const size = v.getUint32(o + 18, true), nlen = v.getUint16(o + 26, true), xlen = v.getUint16(o + 28, true);
     const name = new TextDecoder().decode(buf.subarray(o + 30, o + 30 + nlen));
     const data = buf.subarray(o + 30 + nlen + xlen, o + 30 + nlen + xlen + size);
-    const [dir, base] = name.split('/');
-    if (dir && base) {
-      id = dir;
-      if (base === 'SHA256SUMS') sums = new TextDecoder().decode(data);
-      else if (base.endsWith('.img')) files.set(base.slice(0, -4), data);
+    const [dir, base, extra] = name.split('/');
+    if (!dir || extra !== undefined || (id && dir !== id)) throw new Error('Expected a single backup folder.');
+    id = dir;
+    if (base === 'SHA256SUMS') {
+      if (sums) throw new Error('Duplicate SHA256SUMS in backup.');
+      sums = new TextDecoder().decode(data);
+    } else if (base?.endsWith('.img')) {
+      const part = base.slice(0, -4);
+      if (files.has(part)) throw new Error('Duplicate partition image in backup.');
+      files.set(part, data);
     }
     o += 30 + nlen + xlen + size;
   }
   if (!sums) throw new Error('this zip has no SHA256SUMS: not a panel backup');
+  const checked = new Set<string>();
   for (const line of sums.trim().split('\n')) {
     const [sha, name] = line.split(/\s+/);
     const part = name?.replace(/\.img$/, '');
     const data = part ? files.get(part) : undefined;
-    if (!data) throw new Error(`backup is missing ${name}`);
+    if (!part || !data) throw new Error(`backup is missing ${name}`);
+    if (checked.has(part)) throw new Error('Duplicate partition in SHA256SUMS.');
+    checked.add(part);
     const got = toHex(await crypto.subtle.digest('SHA-256', data as Uint8Array<ArrayBuffer>));
     if (got !== sha) throw new Error(`${name} does not match its SHA256SUMS: the backup is damaged`);
   }
+  if (files.size !== checked.size) throw new Error('Backup contains an image missing from SHA256SUMS.');
   return { id, files };
 }
 
@@ -149,7 +160,7 @@ export class BackupStore {
     const db = await this.open();
     try {
       await new Promise<void>((resolve, reject) => {
-        const tx = db.transaction(['meta', 'files'], 'readwrite');
+        const tx = db.transaction(['meta', 'files'], 'readwrite', { durability: 'strict' });
         tx.objectStore('meta').put(meta);
         for (const f of files) tx.objectStore('files').put(f, `${meta.id}/${f.part}`);
         tx.oncomplete = () => resolve();
@@ -183,6 +194,6 @@ export class BackupStore {
 
   /** The oldest backup whose boot was not already patched: the original software. */
   async original(): Promise<BackupMeta | undefined> {
-    return (await this.list()).find((m) => !m.bootWasPatched);
+    return (await this.list()).find((m) => !m.checkpoint && !m.bootWasPatched);
   }
 }

@@ -9,13 +9,16 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Added
-- **Kiln can install Glassworks on the SONOFF NSPanel Pro 120 over its RockUSB Loader.** The browser backs up U-Boot, boot and recovery, writes a temporary loader to Copy A, patches boot, and restores stock U-Boot before Android starts; Undo puts the backup back. Tested in simulation; the first run on a real panel is still pending.
+- **Kiln can simulate an install and Undo on the SONOFF NSPanel Pro 120.** The staged first-boot script passed offline checks. First boot on hardware remains unverified.
 - **Kiln's recovery drawing can show two pads bridged together.** A frame names the second pad and both labels, so a board that needs a jumper (the NSPanel's UBOOT to GND) draws the connection instead of one button.
 - **Kiln can include an optional diagnostic summary and copy your full report.** Report failed image downloads in Kiln, or copy a report from the panel’s setup page and paste it into the linked GitHub bug form.
 - **Report a problem from any step in Kiln.** A quiet "Report a problem" link sits under the steps (under the card on
   a phone, and on the device picker). Kiln fills in where it was and your browser, shows the report exactly as it will
   appear on GitHub, and files it without a GitHub account. You can leave your GitHub username so we can follow up, on
   this and on the device report.
+
+### Fixed
+- **Kiln verifies a separate NSPanel loader backup before the first write and checks the original two-image backup for Undo.** Android setup now applies language, time zone and clock preferences and checks the frame agent before switching HOME.
 
 ## [1.1.3] - 2026-12-11
 

@@ -58,9 +58,11 @@ export class Session extends StandardSession {
         // safe in this browser from here on: the tab's record, so any later Done offers it
         save: async (meta, files) => {
           await this.d.backups.save(meta, files);
+          if (meta.checkpoint) return;
           const { serial: _, ...backup } = meta;
           this.dispatch({ type: 'backup', backup });
         },
+        files: (meta) => this.d.backups.files(meta),
         original: () => this.d.backups.original(),
       },
       key,
@@ -247,7 +249,9 @@ export class Session extends StandardSession {
     this.undoFiles = undefined;
     this.dispatch({ type: 'undo', patch: { source: 'file', ready: false, checking: true, appsBack: false, tried: false, skipped: false, note: undefined, file: `Checking ${f.name}…` } });
     try {
-      const b = await readBackupZip(f);
+      const plan = this.d.recipe.backup;
+      const b = await (plan.readUndoBackup ?? readBackupZip)(f);
+      if (plan.readUndoBackup) await checkRestorable(plan, b.files);
       if (mine !== this.choice) return;
       this.undoBackup = undefined;
       this.undoFiles = b.files;

@@ -4,7 +4,9 @@
 //    both U-Boot copies are read and checked before anything is written. Copy A must be stock (equal to Copy B) or
 //    Kiln's own temporary loader. The stock U-Boot's header SHA-256 is pinned (bench log step 8).
 // 2. Unlock: the temporary loader (the 32 MiB read wall lifted) goes into Copy A only, the changed sectors written;
-//    Copy A is read back whole and Copy B, never written, is read back stock. Then a reset.
+//    Copy A is read back whole and Copy B, never written, is read back stock. Then a reset, which starts Android: this
+//    temporary loader only lifts the read wall (no auto-Loader patch like the Wall Display XL's), so the person
+//    re-enters Loader with the UBOOT pad, the bench-verified way back in (research/hardware.md, bench log step 10).
 // 3. Install, in the temporary loader: the backup (GPT, the stock loader, Copy A, boot whole, recovery whole, misc;
 //    boot read twice), the boot patch (Magisk for arm64 on the v0 header, the RSCE `logo.bmp` splash, the frame-agent
 //    overlay, the boot animation), boot written whole and read back whole, then Copy A put back to stock and read back
@@ -16,6 +18,7 @@ import {
   BackupRefused, copyAName, type AppResult, type InstallerLink, type LoaderDevice, type MakeLoader, type PatchContext, type Recipe,
 } from '@glassworks/kiln-core';
 import type { RockUsbLoader, RockUsbLayout } from '@glassworks/kiln-core';
+import { readUndoBackup } from './backup';
 import { LAYOUT } from './stock';
 import { nspanelOverlay } from './overlay';
 import { provision, type ProvisionOptions } from './provision';
@@ -23,7 +26,7 @@ import { loaderFrom, isTemporaryLoader, STOCK_LOADER_SHA256 } from './uboot';
 
 /** The blobs the install takes (kiln/assets.lock.json once the frame's root side is staged). `ns-apk`: Glassworks. */
 export type AssetName =
-  | 'magisk' | 'ns-rc' | 'ns-frame-sh' | 'ns-agent-sh' | 'loader-sh' | 'agent-lib-sh' | 'update-sh' | 'firstboot-sh'
+  | 'magisk' | 'ns-rc' | 'ns-frame-sh' | 'ns-agent-sh' | 'loader-sh' | 'agent-lib-sh' | 'update-sh' | 'ns-firstboot-sh'
   | 'ns-bootanimation' | 'ns-splash'
   | 'ns-apk';
 
@@ -61,15 +64,26 @@ export function nspanelRecipe(o: NspanelRecipeOptions = {}): Recipe<AssetName, S
         const a = f.state === 'stock' ? 'stock' : f.state === 'temporary' ? 'already Kiln\'s temporary loader' : 'partly Kiln\'s temporary loader (a run stopped there)';
         return `chip ${f.chip}; GPT read (${f.gpt.partitions.length} partitions), layout OK; ${layout.loader.part}: Copy A ${a}, Copy B stock`;
       },
+      async checkpoint(dev) {
+        const found = dev.found;
+        const size = layout.loader.copyBytes;
+        if (!found || found.copyA.length !== size || found.stock.length !== size)
+          throw new BackupRefused('Incomplete loader read. Nothing was written.');
+        // Preserve the actual bytes, including an interrupted prior run. The later Undo backup holds stock.
+        const data = new Uint8Array(2 * size);
+        data.set(found.copyA);
+        data.set(found.stock, size);
+        return { part: layout.loader.part, data };
+      },
       // unlock uses only the stock loader read from the device (Copy B), so undo needs no network downloads
       loader: [],
-      installAssets: ['magisk', 'ns-rc', 'ns-frame-sh', 'ns-agent-sh', 'loader-sh', 'agent-lib-sh', 'update-sh', 'firstboot-sh', 'ns-apk'],
+      installAssets: ['magisk', 'ns-rc', 'ns-frame-sh', 'ns-agent-sh', 'loader-sh', 'agent-lib-sh', 'update-sh', 'ns-firstboot-sh', 'ns-apk'],
       brandingAssets: ['ns-bootanimation', 'ns-splash'],
       boot: (dev, _loader, onProgress) => dev.unlock(layout, onProgress),
       writes: { title: 'Opening the panel to Kiln', sub: `Writing a temporary loader to ${layout.loader.part} Copy A · Copy B stays as it is` },
-      // Copy A restarts back into the same RockUSB Loader VID:PID (2207:330d) in a few seconds; give WebUSB auto-reconnect
-      // time to pick it up silently instead of flashing the picker at 4 s.
-      reconnectAskAfterMs: 15_000,
+      // Nothing comes back on its own: the reset starts Android, and the panel returns only when the person bridges the
+      // UBOOT pad again. Show those steps (installer.json `asks.fastboot`) right away instead of after a silent wait.
+      reconnectAskAfterMs: 1_000,
     },
 
     async checkLayout(link) {
@@ -85,6 +99,7 @@ export function nspanelRecipe(o: NspanelRecipeOptions = {}): Recipe<AssetName, S
       // boot, then Copy A. Never keypart, STSN, stback, smatek, security or frp: those are unit-unique.
       parts: ['gpt', layout.loader.part, copyA, 'boot', 'recovery', 'misc'],
       restore: ['boot', copyA],
+      readUndoBackup: zip => readUndoBackup(zip, layout),
       idPrefix: 'nspanel-pro-120-backup',
       db: 'nspanel-pro-120-backups',
       isPatched,
@@ -105,7 +120,7 @@ export function nspanelRecipe(o: NspanelRecipeOptions = {}): Recipe<AssetName, S
       const has = async (n: AssetName) => (await ctx.hasAsset?.(n)) ?? false;
       const [magiskApk, rc, frameSh, agentSh, loaderSh, agentLibSh, updateSh, firstbootSh] = await Promise.all([
         asset('magisk'), asset('ns-rc'), asset('ns-frame-sh'), asset('ns-agent-sh'), asset('loader-sh'),
-        asset('agent-lib-sh'), asset('update-sh'), asset('firstboot-sh'),
+        asset('agent-lib-sh'), asset('update-sh'), asset('ns-firstboot-sh'),
       ]);
       const overlay = nspanelOverlay({
         rc, frameSh, agentSh, loaderSh, agentLibSh, updateSh, firstbootSh,
@@ -139,8 +154,8 @@ export function nspanelRecipe(o: NspanelRecipeOptions = {}): Recipe<AssetName, S
       log('restarting into the panel\'s original software');
     },
 
-    async setUp(panel, opts, { asset }) {
-      return provision(panel, { ...opts, apk: await asset('ns-apk') });
+    async setUp(panel, opts, { asset, step }) {
+      return provision(panel, { ...opts, onStep: opts.onStep ?? step, apk: await asset('ns-apk') });
     },
   };
 }

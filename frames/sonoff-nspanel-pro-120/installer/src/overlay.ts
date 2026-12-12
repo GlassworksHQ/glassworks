@@ -30,7 +30,7 @@ export interface NspanelOverlayInputs {
   agentSh: Uint8Array;
   /** The shared silent update service (frame-agent/glassworks_update.sh). */
   updateSh: Uint8Array;
-  /** The frame's first boot (frames/sonoff-nspanel-pro-120/tools/root/glassworks_firstboot.sh). */
+  /** The frame's first boot (frames/sonoff-nspanel-pro-120/tools/root/glassworks_firstboot.sh, staged as `ns-firstboot-sh`). */
   firstbootSh: Uint8Array;
   /** lib/arm64-v8a/libbusybox.so from the Magisk APK (`magiskBusybox(apk, 'arm64-v8a')`): Magisk loads no module without it. */
   magiskBusybox: Uint8Array;

@@ -10,15 +10,17 @@ import installer from '../../design/installer.json';
 import recovery from '../../design/recovery.json';
 import { NSPANEL_APP } from './app';
 import { LAYOUT } from './stock';
-import { nspanel } from './recipe';
+import { nspanel, type SetUpOptions } from './recipe';
 import { temporaryLoader } from './uboot';
 import { unprovision } from './provision';
 
 export const code = {
   recipe: nspanel,
   appId: NSPANEL_APP,
-  // The app step installs and starts Glassworks; the standard set-up that follows applies the person's settings.
-  appOptions: (_s: AppSettings, _confirm: (q: string) => boolean, onPhase: (p: AppPhase) => void) => ({ onPhase }),
+  offersKeyboard: false,
+  appOptions: (s: AppSettings, _confirm: (q: string) => boolean, onPhase: (p: AppPhase) => void): SetUpOptions => ({
+    locale: s.locale, timezone: s.timezone, clock24: s.clock24, now: Date.now(), onPhase,
+  }),
   wifiName: (p: PanelShell, signal?: AbortSignal) => wifiSsid(p, signal),
   // This development image has no silent update service: every update is a fresh Kiln install.
   async updates() {

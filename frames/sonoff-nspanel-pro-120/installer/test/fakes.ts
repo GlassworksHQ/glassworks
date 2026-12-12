@@ -86,6 +86,8 @@ export class SimPanel implements PanelShell {
   props: Record<string, string> = {
     'ro.product.version': 'NSPanel120P_3.7.0', 'ro.product.device': 'px30_evb', 'ro.board.platform': 'rk3326',
     'ro.build.version.sdk': '27', 'ro.product.cpu.abilist': 'arm64-v8a,armeabi-v7a', 'sys.boot_completed': '1',
+    'ro.glassworks.frame.id': 'sonoff-nspanel-pro-120', 'init.svc.glassworks_agent': 'running',
+    'sys.glassworks.agent.version': '1',
     'ro.adb.secure': '1', 'ro.secure': '1', 'service.adb.tcp.port': '-1',
   };
   async push(_path: string, data: Uint8Array, _mode?: number) { this.apk = data; }

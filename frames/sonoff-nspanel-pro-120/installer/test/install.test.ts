@@ -2,14 +2,14 @@
 // order of the writes against the backup, every write read back, Copy B never written, and the panel left booting its
 // own loader with the patched boot. Then undo, the same way back.
 import { isMagiskPatched } from '@glassworks/bootpatch';
-import { checkRestorable } from '@glassworks/kiln-core';
+import { backupFile, backupZip, checkRestorable, InstallFlow } from '@glassworks/kiln-core';
 import { describe, expect, it } from 'vitest';
 import { NSPANEL_APP } from '../src/app';
 import { kilnFrame } from '../src/kiln';
 import { SIM_LAYOUT } from '../src/stock';
 import { isTemporaryLoader } from '../src/uboot';
 import { fakeNspanel } from './fakes';
-import { install, testRecipe, undo, type UsbEvent } from './run';
+import { install, testRecipe, undo, world, type UsbEvent } from './run';
 
 const equal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 
@@ -54,6 +54,30 @@ describe('the install', async () => {
     expect(run.r.logs.some((l) => l.includes('uboot_a flashed and verified (the temporary loader)'))).toBe(true);
   });
 
+  it('persists and reads back both original loader copies before the first write', () => {
+    const snapshot = run.r.checkpoint!;
+    expect(snapshot.verifiedAt).toBeLessThanOrEqual(run.r.usb.findIndex(e => e.kind === 'write'));
+    expect(snapshot.files.map(f => f.part)).toEqual(['uboot']);
+    const data = snapshot.files[0]!.data;
+    expect(equal(data.subarray(0, x.stock.length), x.stock) && equal(data.subarray(x.stock.length), x.stock)).toBe(true);
+  });
+
+  it.each([false, true])('stops on a failed save or corrupt storage before any write (Undo %s)', async forUndo => {
+    for (const failure of ['save', 'read']) {
+      const panel = await fakeNspanel();
+      const w = world(panel);
+      if (failure === 'save') w.deps.backups.save = async () => { throw new Error('out of space'); };
+      else w.deps.backups.files = async () => {
+        const files = w.r.checkpoint!.files;
+        files[0]!.data.fill(0);
+        return files;
+      };
+      const flow = new InstallFlow(testRecipe(panel), w.deps, w.ui);
+      await expect(flow.bootFromFel(w.loader(), { forUndo })).rejects.toThrow(/out of space|does not match/);
+      expect(w.r.usb.every(e => e.kind === 'read')).toBe(true);
+    }
+  });
+
   it('stores the backup before writing boot, with the stock loader, boot and recovery whole', () => {
     const firstBootWrite = run.r.usb.findIndex((e) => e.kind === 'write' && inBoot(e));
     expect(run.r.beforeSave).toBeLessThanOrEqual(firstBootWrite);
@@ -67,6 +91,17 @@ describe('the install', async () => {
     expect(files.get('gpt')!.length).toBe(32 * 1024);
     expect(run.r.saved[0]!.meta.id).toMatch(/^nspanel-pro-120-backup-\d{8}-\d{6}$/);
     expect(run.r.saved[0]!.meta.bootWasPatched).toBe(false);
+  });
+
+  it('accepts a complete wizard backup and refuses a conflicting separate loader copy', async () => {
+    const { files, meta } = run.r.saved[0]!;
+    const plan = testRecipe(x).backup;
+    const backup = await plan.readUndoBackup!(backupZip(meta, files));
+    await checkRestorable(plan, backup.files);
+    const wrongTable = await backupFile('gpt', new Uint8Array(x.layout.gptSectors * 512));
+    await expect(plan.readUndoBackup!(backupZip(meta, files.map(f => f.part === 'gpt' ? wrongTable : f)))).rejects.toThrow();
+    const bad = await backupFile('uboot_a', new Uint8Array(x.stock.length));
+    await expect(plan.readUndoBackup!(backupZip(meta, files.map(f => f.part === bad.part ? bad : f)))).rejects.toThrow(/disagree/);
   });
 
   it('reads boot twice before the backup, and reads every boot sector it wrote back', () => {

@@ -2,7 +2,7 @@
 
 <p align="center">
   <b>A 4.7-inch portrait wall panel with a built-in Zigbee radio</b><br>
-  Under development: the Kiln install is built and tested offline; the first boot on a panel is next.
+  Under development. The staged files passed offline checks. First boot on a real panel remains unverified.
 </p>
 
 <p align="center">
@@ -69,14 +69,17 @@ Run `npm run dev -w @glassworks/kiln-app` and use a desktop Chromium browser.
 | [Simulate the install](http://localhost:5174/sonoff-nspanel-pro-120?demo=run) | A simulated panel in the shared wizard: the RockUSB Loader, the temporary loader, the backup and the boot patch. No physical USB. |
 | [Simulate Undo](http://localhost:5174/sonoff-nspanel-pro-120?demo=undo-done) | The result after restoring the stock boot and U-Boot. |
 
-**On a real panel**, the install starts in the RockUSB Loader: case open, `UBOOT` bridged to `GND` with tweezers, the internal micro-USB plugged in. Kiln reads the chip, the partition table and both U-Boot copies before its first write, and backs up U-Boot, boot, recovery and misc before patching. It stops instead of writing if the loader is not the stock 3.7.0 U-Boot or the layout is unexpected.
+**Verified offline.** Kiln's staged first-boot script matches the one covered by the frame's safety tests.
+USB reconnection, first boot and a full Undo still need verification on a real panel.
 
-**On a panel with Glassworks already installed**, stay in the browser profile and origin that prepared the boot image. Kiln bakes that browser's ADB key into the image; an unexpected approval prompt means the pairing is wrong, so stop. The app step installs the ARM64 development APK, checks stock firmware 3.7.0, the primary user, USB authentication, device ownership and the launcher, verifies the installed bytes, and checks that Glassworks opens before making it HOME. Undo gives eWeLink the home screen back over ADB, removes the app, then restores the stock boot and U-Boot from the backup.
+**Android setup** checks the model, board, Android API, primary user, USB authentication, device ownership,
+launcher and running frame agent. It verifies that Glassworks opens before switching HOME. Undo can return
+HOME to eWeLink even if the frame agent is down.
 
 ## Check a panel or backup in Kiln
 
 In the [installer library](installer), `checkAndroid` checks the
-model and firmware, reports the selected HOME and classifies device ownership. An unknown owner
+120 model, RK3326 board and Android 8.1 API level, reports the selected HOME and classifies device ownership. An unknown owner
 or an unexpected HOME needs investigation before setup. No settings change.
 
 `checkStock` validates the storage layout and reads the stock partitions twice. If the Loader masks
@@ -86,9 +89,14 @@ capture for boot. It checks that both partition tables match. `verifyStockBackup
 image against the known 3.7.0 hashes.
 
 The resulting ZIP covers **only U-Boot and boot**. Keep the full backup private and separate.
-The ZIP cannot restore other partitions such as `resource` or `oem`. The install's own backup, taken over RockUSB before any write, adds Copy A, `recovery`, `misc` and the GPT.
+The ZIP cannot restore other partitions such as `resource` or `oem`. Undo derives Copy A from this ZIP only after checking both known hashes and comparing both loader copies.
+
+Before the first loader write, Kiln saves both copies as found and verifies the saved bytes in browser
+storage. This snapshot is separate from the full Undo backup. Before writing boot, the wizard stores
+the full backup, which adds a separate stock Copy A, `recovery`, `misc` and the GPT.
 
 ```sh
+npm run check:staged -w @glassworks/sonoff-nspanel-pro-120-installer
 npm run typecheck -w @glassworks/sonoff-nspanel-pro-120-installer
 npm test -w @glassworks/sonoff-nspanel-pro-120-installer
 ```

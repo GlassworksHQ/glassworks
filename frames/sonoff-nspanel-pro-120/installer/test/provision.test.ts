@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import { provision, unprovision } from '../src';
 import { NSPANEL_APP as app, STOCK_HOME } from '../src/app';
+import { code } from '../src/kiln';
 import { SimPanel } from './fakes';
 
 const sleep = async () => {};
@@ -25,7 +26,8 @@ it('verifies the APK before granting admin, resumes without reinstalling, and re
   expect(p.calls.join('\n')).not.toMatch(/set-device-owner|disable-user|reboot|vendor_storage|setprop/);
 });
 
-it.each([['ro.adb.secure', '0'], ['service.adb.tcp.port', '5555'], ['persist.adb.tcp.port', '1234'],
+it.each([['ro.glassworks.frame.id', 'other'], ['init.svc.glassworks_agent', 'stopped'],
+  ['sys.glassworks.agent.version', '2'], ['ro.adb.secure', '0'], ['service.adb.tcp.port', '5555'], ['persist.adb.tcp.port', '1234'],
   ['sys.boot_completed', '0'], ['ro.product.cpu.abilist', 'armeabi-v7a'], ['ro.product.version', 'NSPanel86P_3.7.0']])(
   'rejects unsafe or incompatible %s before writing', async (key, value) => {
     const p = new SimPanel();
@@ -34,6 +36,31 @@ it.each([['ro.adb.secure', '0'], ['service.adb.tcp.port', '5555'], ['persist.adb
     await expect(install(p)).rejects.toThrow();
     expect(push).not.toHaveBeenCalled();
   });
+
+it('passes wizard preferences to Android and reports setup steps', async () => {
+  const p = new SimPanel();
+  const step = vi.fn();
+  const phase = vi.fn();
+  const options = code.appOptions({ locale: 'en-GB', timezone: 'Europe/London', clock24: false, keyboard: false }, () => true, phase);
+  await code.recipe.setUp(p, { ...options, sleep }, { asset: async () => p.apk, hasAsset: async () => true, step });
+  expect(p.calls).toContain('date +%s');
+  expect(p.calls).toContain("service call alarm 3 s16 'Europe/London'");
+  expect(p.calls).toContain("settings put system system_locales 'en-GB'");
+  expect(p.calls).toContain('settings put system time_12_24 12');
+  expect(p.calls.some(c => c.endsWith("--es set_locale 'en-GB'"))).toBe(true);
+  expect(step.mock.calls.map(([s]) => s)).toContain('Home screen');
+  expect(phase.mock.calls.map(([p]) => p.step).slice(-2)).toEqual(['prefs', 'start']);
+});
+
+it('keeps eWeLink as HOME and allows Undo if the agent stops during app setup', async () => {
+  const p = new SimPanel();
+  await expect(provision(p, { apk: p.apk, sleep, onPhase: phase => {
+    if (phase.step === 'prefs') p.props['init.svc.glassworks_agent'] = 'stopped';
+  } })).rejects.toThrow(/frame agent/);
+  expect(p.home).toBe(STOCK_HOME);
+  await undo(p);
+  expect(p.installed).toBe(false);
+});
 
 it('refuses another HOME on install and undo', async () => {
   const p = new SimPanel();

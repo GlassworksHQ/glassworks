@@ -4,6 +4,7 @@ import { RockUsbDevice, SECTOR_SIZE } from '@glassworks/rockusb';
 import { buildGpt, FakeRockUsbDevice } from '@glassworks/rockusb/fakes';
 import { describe, expect, it, vi } from 'vitest';
 import { checkStock, importStockCaptures, verifyStockBackup } from '../src';
+import { readUndoBackup } from '../src/backup';
 import { LAYOUT, TOTAL_SECTORS } from '../src/stock';
 
 // Synthetic firmware only. Keep the real reader, GPT checks, partition lengths and zip format.
@@ -43,6 +44,11 @@ describe('read-only Kiln preflight', () => {
     expect(result.meta.files.map(f => f.part)).toEqual(['uboot', 'boot']);
     expect(result.meta.serial).toBeUndefined();
     await verifyStockBackup(result.zip);
+    const undo = await readUndoBackup(result.zip);
+    expect([...undo.files.keys()]).toEqual(['uboot', 'boot', 'uboot_a']);
+    const copy = undo.files.get('uboot_a')!;
+    expect(copy.length).toBe(LAYOUT.loader.copyBytes);
+    expect(copy.every(byte => byte === 0x11)).toBe(true);
     const { files } = await readBackupZip(result.zip);
     expect([...files.keys()]).toEqual(['uboot', 'boot']);
   });
@@ -99,6 +105,7 @@ describe('read-only Kiln preflight', () => {
     const full = capture(false);
     const load = vi.spyOn(full, 'arrayBuffer');
     await expect(verifyStockBackup(full)).rejects.toThrow(/Too large/);
+    await expect(readUndoBackup(full)).rejects.toThrow(/Too large/);
     expect(load).not.toHaveBeenCalled();
   });
 
@@ -106,6 +113,15 @@ describe('read-only Kiln preflight', () => {
     const files = [await backupFile('uboot', loader), await backupFile('boot', new Uint8Array(10))];
     const zip = backupZip({ id: 'nspanel-pro-120-backup-20261211-000000', created: '', bootWasPatched: false, files: [] }, files);
     await expect(verifyStockBackup(zip)).rejects.toThrow(/non-stock boot/);
+    await expect(readUndoBackup(zip)).rejects.toThrow(/non-stock boot/);
+  });
+
+  it('rejects unrelated, duplicate and incomplete archives before deriving a loader copy', async () => {
+    const meta = { id: 'nspanel-pro-120-backup-20261211-000000', created: '', bootWasPatched: false, files: [] };
+    const part = await backupFile('uboot', new Uint8Array(4));
+    await expect(readUndoBackup(backupZip({ ...meta, id: 'other' }, [part]))).rejects.toThrow(/NSPanel/);
+    await expect(readUndoBackup(backupZip(meta, [part, part]))).rejects.toThrow(/Duplicate/);
+    await expect(readUndoBackup(backupZip(meta, [part]))).rejects.toThrow(/Incomplete/);
   });
 });
 

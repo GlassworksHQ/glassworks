@@ -1,7 +1,7 @@
 // Read-only bring-up. The caller owns the USB session. No Loader transitions, writes or restarts.
 import {
-  BackupRefused, backupFile, backupId, backupZip, checkRockUsbLayout, readBackupZip, sha256Hex,
-  type BackupFile, type BackupMeta,
+  BackupRefused, backupFile, backupId, backupZip, checkRockUsbLayout, copyAName, readBackupZip, sha256Hex,
+  type BackupFile, type BackupMeta, type RockUsbLayout,
 } from '@glassworks/kiln-core';
 import { parseGpt, SECTOR_SIZE, type RockUsbDevice } from '@glassworks/rockusb';
 import { LAYOUT, STOCK_SHA256, TOTAL_SECTORS } from './stock';
@@ -25,10 +25,10 @@ async function readTwice(dev: Reader, part: Part): Promise<BackupFile> {
   return file;
 }
 
-function checkGpt(data: Uint8Array): void {
+function checkGpt(data: Uint8Array, layout: RockUsbLayout = LAYOUT): void {
   const gpt = parseGpt(data);
-  if (gpt.partitions.length !== Object.keys(LAYOUT.parts).length) throw new BackupRefused('Unexpected partition count.');
-  checkRockUsbLayout(gpt, LAYOUT);
+  if (gpt.partitions.length !== Object.keys(layout.parts).length) throw new BackupRefused('Unexpected partition count.');
+  checkRockUsbLayout(gpt, layout);
 }
 
 interface StockBackup { kind: 'backup'; meta: BackupMeta; zip: Blob }
@@ -93,10 +93,42 @@ export async function verifyStockBackup(zip: Blob): Promise<void> {
   // Kiln's reader buffers the entire zip. Reject a full eMMC capture selected by accident.
   const payload = (LAYOUT.parts.uboot.sectors + LAYOUT.parts.boot.sectors) * SECTOR_SIZE;
   if (zip.size > payload + 64 * 1024) throw new BackupRefused('Too large for a two-partition Kiln backup.');
-  const { id, files } = await readBackupZip(zip);
+  await verifyOriginals(await readBackupZip(zip));
+}
+
+async function verifyOriginals({ id, files }: Awaited<ReturnType<typeof readBackupZip>>) {
   if (!id.startsWith(prefix + '-') || files.size !== 2) throw new BackupRefused('Expected an NSPanel Pro 120 backup.');
   for (const [part, hash] of Object.entries(STOCK_SHA256)) {
     const data = files.get(part);
     if (!data || await sha256Hex(data) !== hash) throw new BackupRefused(`Missing or non-stock ${part} image.`);
   }
+}
+
+/** The bench archive has both original partitions but no separate Copy A. Only derive it for the
+ * exact independently verified originals. Modern backups already carry Copy A and must agree. */
+export async function readUndoBackup(zip: Blob, layout: RockUsbLayout = LAYOUT) {
+  const name = copyAName(layout);
+  const size = layout.loader.copyBytes;
+  const sizes = new Map([
+    ['gpt', layout.gptSectors * SECTOR_SIZE], [name, size], ['uboot', 2 * size],
+    ...['boot', 'recovery', 'misc'].map(p => [p, layout.parts[p]!.sectors * SECTOR_SIZE] as const),
+  ]);
+  const limit = [...sizes.values()].reduce((a, b) => a + b) + 64 * 1024;
+  if (zip.size > limit) throw new BackupRefused('Too large for an NSPanel Pro 120 backup.');
+  const backup = await readBackupZip(zip);
+  const { files, id } = backup;
+  if (!id.startsWith(prefix + '-')) throw new BackupRefused('Expected an NSPanel Pro 120 backup.');
+  const legacy = files.size === 2;
+  if (legacy) await verifyOriginals(backup);
+  else {
+    if (files.size !== sizes.size || [...sizes].some(([part, n]) => files.get(part)?.length !== n))
+      throw new BackupRefused('Incomplete NSPanel Pro 120 backup or incorrect partition sizes.');
+    checkGpt(files.get('gpt')!, layout);
+  }
+  const loader = files.get('uboot')!;
+  const a = legacy ? loader.slice(0, size) : files.get(name)!;
+  if (loader.length !== 2 * size || !a.every((byte, i) => byte === loader[i] && byte === loader[i + size]))
+    throw new BackupRefused('The saved loader copies disagree.');
+  if (legacy) files.set(name, a);
+  return backup;
 }

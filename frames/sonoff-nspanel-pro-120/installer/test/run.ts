@@ -49,7 +49,7 @@ export const ASSETS: Partial<Record<AssetName, Uint8Array>> = {
   'loader-sh': ROOT_FILES.loaderSh,
   'agent-lib-sh': ROOT_FILES.agentLibSh,
   'update-sh': ROOT_FILES.updateSh,
-  'firstboot-sh': ROOT_FILES.firstbootSh,
+  'ns-firstboot-sh': ROOT_FILES.firstbootSh,
   'ns-apk': testApk(),
 };
 
@@ -76,6 +76,7 @@ export interface Run {
   saved: { meta: BackupMeta; files: BackupFile[] }[];
   /** USB events before the backup was stored. */
   beforeSave?: number;
+  checkpoint?: { meta: BackupMeta; files: BackupFile[]; verifiedAt?: number };
   patched: Patched[];
   android: SimPanel;
 }
@@ -90,7 +91,15 @@ export function world(x: FakeNspanel, o: { failWriteAt?: number; assets?: Partia
     asset: async (n: AssetName) => { const b = assets[n]; if (!b) throw new Error(`no ${n}`); return b; },
     hasAsset: async (n: AssetName) => !!assets[n],
     backups: {
-      save: async (meta: BackupMeta, files: BackupFile[]) => { r.beforeSave = r.usb.length; r.saved.push({ meta, files }); },
+      save: async (meta: BackupMeta, files: BackupFile[]) => {
+        if (meta.checkpoint) r.checkpoint = structuredClone({ meta, files });
+        else { r.beforeSave = r.usb.length; r.saved.push({ meta, files }); }
+      },
+      files: async (meta: BackupMeta) => {
+        if (r.checkpoint?.meta.id !== meta.id) throw new Error('missing checkpoint');
+        r.checkpoint.verifiedAt = r.usb.length;
+        return r.checkpoint.files;
+      },
       original: async () => r.saved.find((s) => !s.meta.bootWasPatched)?.meta,
     },
     key: { publicKey: 'QAAAAtest kiln@test' } as AdbKey,
