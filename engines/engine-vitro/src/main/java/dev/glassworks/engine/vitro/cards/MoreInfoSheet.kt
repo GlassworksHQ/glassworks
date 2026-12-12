@@ -74,7 +74,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private val controlGap = if (compact) 10f else 24f
     private val dockGap = if (compact) 10f else 20f
     private val dialGap = if (compact) 6f else 12f
-    private val panel = DialogSurface(ctx.context, wide, ctx.dp)
+    private val panel = DialogSurface(ctx.context, wide, ctx.dp) { child?.footer != null }
 
     /** The header's two lines: `.breadcrumb` (area ▸ device) over `.main` (the entity's own name). */
     private val breadcrumbView = cssText(ctx, 14f, theme.secondaryTextColor).apply {
@@ -235,7 +235,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             addView(body, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         panel.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1f))
-        // A dialog's sticky footer (an update's actions): under the content, at the panel's bottom while it scrolls.
+        // A child view's sticky footer follows its content until it scrolls. The main dialog owns the full sheet.
         panel.addView(footerSlot, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         if (wide) {
