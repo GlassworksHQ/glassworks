@@ -16,7 +16,9 @@ import dev.glassworks.engine.Page
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.panels.nativePanel
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.fallbackReason
 import org.json.JSONObject
@@ -122,6 +124,42 @@ class VitroFallbackReturnTest {
         settleHandoff()
         assertEquals("the native view is gone", View.GONE, vitroView(page).visibility)
         assertEquals("the fallback page is in front", View.VISIBLE, fp.view.visibility)
+    }
+
+    private fun ask(page: Page, config: String = """{"action":"assist"}""") {
+        val view = vitroView(page)
+        val ctx = view.cardContext(ThemeResolver.resolve(view.themeCatalog, true), view.currentViewIndex)!!
+        ctx.performAction(ActionConfig.parse(JSONObject(config)), null)
+        idle()
+    }
+
+    @Test fun assistUsesTheRunningPaneWithoutOpeningABrowser() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        val requests = mutableListOf<Boolean>()
+        host.assist = { requests.add(it) }
+        ask(page)
+        ask(page, """{"action":"assist","start_listening":true}""")
+        assertEquals(listOf(false, true), requests)
+        assertTrue(fb.pages.isEmpty())
+    }
+
+    @Test fun assistWithoutAPaneClosesOnlyTheDialogOnBack() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        val view = vitroView(page)
+        ask(page)
+        val dialog = fb.pages.single()
+        assertEquals(listOf("$living?conversation=1"), dialog.loads.toList())
+        assertEquals(View.VISIBLE, view.visibility)
+        // hui-root removes the parameter before it opens the dialog.
+        fb.opens.single().host.onLocationChange(living)
+        idle()
+        assertFalse(dialog.closed)
+        page.goBack()
+        assertTrue(dialog.closed)
+        assertNull(dialog.view.parent)
+        assertTrue(vitroView(page) === view)
     }
 
     // ---- Back ----
