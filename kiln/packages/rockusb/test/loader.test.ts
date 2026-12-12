@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Glassworks contributors
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { inspectLoaderImage, loaderSeal, parseLoaderImage, patchLoaderReadLimit, rkCrc32 } from '../src/index.ts';
 import { buildLoaderImage } from './fakes.ts';
@@ -20,6 +21,25 @@ describe('legacy loader images', () => {
     expect(info).toMatchObject({ loadAddr: 0x200000, size: 120_000, hashLen: 32, signTag: 0 });
     await expect(inspectLoaderImage(copy)).resolves.toMatchObject({ hash: info.hash });
     expect((await loaderSeal(copy)).hash).toBe(info.hash);
+  });
+
+  // The seal computed here with node:crypto, not with loaderSeal: Rockchip's loaderimage hashes header bytes 8-15 after
+  // the payload only when the version is nonzero.
+  it.each([[0, 0], [1, 0], [0x10002, 0x5a5a5a5a]])('seals version %i the way Rockchip packs it', async (version, versionExtra) => {
+    const { copy, guardOffset } = await buildLoaderImage({ version, versionExtra });
+    const size = 120_000;
+    const tail = new Uint8Array(12);
+    const tv = new DataView(tail.buffer);
+    tv.setUint32(0, 0x200000, true); tv.setUint32(4, size, true); tv.setUint32(8, 32, true);
+    const h = createHash('sha256').update(copy.subarray(2048, 2048 + size));
+    if (version !== 0) h.update(copy.subarray(8, 16));
+    const want = h.update(tail).digest('hex');
+    expect((await loaderSeal(copy)).hash).toBe(want);
+    await expect(inspectLoaderImage(copy)).resolves.toMatchObject({ version, hash: want });
+    const r = await patchLoaderReadLimit(copy);
+    expect(r.readGuardOffset).toBe(guardOffset);
+    // re-sealed the same way: the patched copy verifies, with its version kept
+    await expect(inspectLoaderImage(r.patched)).resolves.toMatchObject({ version, hash: r.patchedSha256 });
   });
 
   it('rejects a bad magic, a payload too big, and a non-SHA-256 seal', async () => {

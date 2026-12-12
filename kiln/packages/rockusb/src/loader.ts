@@ -81,13 +81,19 @@ export function rkCrc32(data: Uint8Array): number {
   return c;
 }
 
-/** The hash and CRC a loader's header should carry for its payload. */
+/**
+ * The hash and CRC a loader's header should carry for its payload. As Rockchip's loaderimage packs it: SHA-256 over the
+ * payload, then (only for a nonzero version) header bytes 8-15, the version and the word after it, then the load
+ * address, the payload size and the hash length.
+ */
 export async function loaderSeal(copy: Uint8Array): Promise<{ hash: string; crc32: number }> {
   const info = parseLoaderImage(copy);
   const payload = copy.subarray(LOADER_HEADER_SIZE, LOADER_HEADER_SIZE + info.size);
-  const buf = new Uint8Array(payload.length + 12);
+  const versioned = info.version !== 0 ? copy.subarray(8, 16) : new Uint8Array(0);
+  const buf = new Uint8Array(payload.length + versioned.length + 12);
   buf.set(payload);
-  const t = new DataView(buf.buffer, payload.length, 12);
+  buf.set(versioned, payload.length);
+  const t = new DataView(buf.buffer, payload.length + versioned.length, 12);
   t.setUint32(0, info.loadAddr, true);
   t.setUint32(4, info.size, true);
   t.setUint32(8, info.hashLen, true);
