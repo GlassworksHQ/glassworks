@@ -44,7 +44,7 @@
   },
   "boot": {
     "androidApi": 27,
-    "splash": "rockchip-rsce"
+    "splash": "rockchip-rsce-rgb8"
   },
   "abis": ["arm64-v8a", "armeabi-v7a"],
   "engines": [

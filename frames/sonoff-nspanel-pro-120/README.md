@@ -31,7 +31,7 @@ comes in the next layers of the bring-up (below).
 |---|---|
 | Hardware research and bench backup | Done on one unit (2026-12-11): Loader through the board's `UBOOT` pad, U-Boot's 32 MiB read guard patched in one copy, the whole eMMC read |
 | Frame design (this folder) | `frame.json`, render; measurements from the manual and FCC photos, not yet a unit |
-| Boot splash and animation | Not started: `resource` is an `RSCE` container, like the Shelly XL's |
+| Boot splash and animation | [Preview](../../branding/sonoff-nspanel-pro-120/preview.webp) and [offline fit check](research/hardware.md#offline-branding-test-2026-12-11) complete. Live boot pending. |
 | App, panes, frame agent | Not started |
 | Kiln install | Not started |
 
