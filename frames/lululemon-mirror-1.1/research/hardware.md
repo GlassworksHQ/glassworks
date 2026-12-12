@@ -5,7 +5,7 @@ evidence: verified
 
 # lululemon Studio Mirror 1.1: hardware, UART access, and boot chain
 
-**Status (2026-12-12): stock UART U-Boot entry and full eMMC backups verified on a real unit; `boot_a.img` and `super.img` inspected offline; Glassworks not yet booted on hardware.**
+**Status (2026-12-12): stock UART U-Boot entry, lock/HAB state, full eMMC backups, `boot_a.img`, `dtbo_a.img`, `vbmeta_a.img`, and `super.img` verified/inspected; RAM-only `booti` control test pending.**
 
 On a stock Mirror 1.1 (`mirror_v1_1`, NXP i.MX8M Mini, Android 10), interrupting autoboot over the 1.8 V `A53_UART` header drops directly to the stock `u-boot=>` prompt — no PROG1, SDP, JTAG, or bootloader exploit required. Stock U-Boot exposes `ums 0 mmc 2` (USB mass storage) and `mmc read` / `md`, which let us capture and independently SHA-256-verify the full 15.68 GB eMMC user area plus both 4 MiB hardware boot partitions (`boot0` and `boot1`). Factory Android remains untouched on the unit.
 
@@ -17,19 +17,19 @@ Fills in the [bring-up checklist](../../../docs/research/bringup.md#checklist-fo
 
 | Question | lululemon Studio Mirror 1.1 | Confidence |
 |---|---|---|
-| SoC, RAM, storage | NXP i.MX8M Mini (`imx`, `mirror_v1_1`), 2 GiB RAM, 15.68 GB eMMC + 4 MiB `boot0` / `boot1` | `verified` (eMMC + UART) / `read` (`boot_a.img`, community reports) |
-| Recovery / console entry | Open `A53_UART` (1.8 V TTL, 115200 8N1, case opened) interrupts autoboot to `u-boot=>`; stock `ums 0 mmc 2` exposes full eMMC over USB | `verified` (2026-12-12) |
-| Secure boot / AVB | `boot0` (SPL + U-Boot + ATF + OP-TEE) is HAB-signed (never overwrite `boot0`/`boot1`). `boot_a`, `system_a`, `vendor_a`, `product_a` carry unsigned `AVBf`/`AVB0` descriptors (`alg=0`) chained to `vbmeta_a`; `product_b` has no `AVBf` footer. `vbmeta_a` and `dtbo_a` inspection pending. | `read` (`boot_a.img`, `super.img`, LemonadeMirror) |
-| Bootloader quirk / backup path | Full user area backed up and hash-verified via `ums 0 mmc 2`; `boot0` and `boot1` double-read and SHA-256-verified via U-Boot `mmc read`/`md` over UART. Stock U-Boot reads a 4 KiB saved env at user-area offset `0x400000` (untested on our unit; documented by LemonadeMirror and jmurzy). | `verified` (backup) / `read` (saved env) |
+| SoC, RAM, storage | NXP i.MX8M Mini Quad Cortex-A53 (`imx`, `mirror_v1_1`), 2 GiB RAM (`0x40000000`–`0xbfffffff`), 15.68 GB eMMC (12 GPT partitions) + 4 MiB `boot0` / `boot1`, NXP `pca9450@25` PMIC | `verified` (eMMC, UART, `dtbo_a`) |
+| Recovery / console entry | Open `A53_UART` (1.8 V TTL, 115200 8N1, case opened) with `bootdelay=2` interrupts stock U-Boot (`2020.04-00004-gfbe316d-dirty`, Apr 2021) to `u-boot=>`; `ums 0 mmc 2`, `booti`, `fdt`, `fastboot`, and `saveenv` compiled in | `verified` (2026-12-12) |
+| Secure boot / AVB | `hab_status`: **Secure boot enabled** (`0xcc`/`0x99`, 0 HAB events) — `boot0` is HAB-signed (never write `boot0`/`boot1`). `lock_status`: **`fastboot lock status: locked.`** `vbmeta_a` (3,456 B, `SHA256_RSA4096`, `flags=0`, rollback `0`) verifies `boot`, `dtbo`, `system`, `vendor`, `product`; `bootcmd=boota mmc2` boots `green`/`locked` slot `_a` and initializes Trusty AVB + Keymaster. | `verified` (UART, `vbmeta_a`, `dtbo_a`) |
+| Bootloader quirk / backup path | Full user area backed up and hash-verified via `ums 0 mmc 2`; `boot0` and `boot1` double-read and SHA-256-verified via U-Boot `mmc read`/`md` over UART. Stock boot prints `Loading Environment from MMC... *** Warning - bad CRC, using default environment` (confirming blank 4 KiB env slot at `0x400000`). `fdt_high` and `initrd_high` default to `0xffffffffffffffff`, so `booti` requires `fdt resize` in RAM before writing `/chosen/bootargs`. | `verified` (UART, `printenv`) |
 | Root method & ABI | Candidate: stock kernel + Magisk (`arm64-v8a` — `/init` is 64-bit AArch64 ELF) booted via U-Boot while leaving `boot0`, `boot_a`, `vbmeta_a`, and `super` untouched | `untested` |
 | Android version, `build.type`, SELinux | Android 10 (API 29, patch `2020-08-05`, Linux 5.4.47), `user` / `release-keys`, `vendor.mirror.version=5.1.0`, SELinux Enforcing | `read` (`boot_a.img`, `super.img`) |
-| Display size, orientation, backlight | 1080×1920 portrait (`imx-drm` + TI `sn65dsi84` DSI-to-LVDS bridge, `persist.panel.orientation=270`, `lcd_density=240`), no touchscreen (`scrcpy --otg` mouse works). PWM backlight at `/sys/class/backlight/backlight/brightness` (`0660 system:system`). | `verified` (OTG mouse) / `read` (`super.img`) |
+| Display size, orientation, backlight | BOE `DV430FHM-NN5` 1080×1920 portrait (`imx-drm` + TI `sn65dsi84@2c` + `tn,dsi2lvds-panel`, 498×885 mm, `persist.panel.orientation=270`, `lcd_density=240`), no touchscreen (`scrcpy --otg` mouse works). `pwm-backlight` (levels `0..100`, default `80`, `power-supply = regulator_blpwr`), `/sys/class/backlight/backlight/brightness`, plus `DISP_BLE_EN` GPIO LED (`default-state="on"`). | `verified` (OTG mouse, `dtbo_a`) / `read` (`super.img`) |
 | Early splash & boot animation | Stock animation at `/product/media/bootanimation.zip` (`1080×1920`, `Stored`, single frame). `libbootanimation.so` checks `/product/media/bootanimation.zip` before `/system/media/`. Early U-Boot splash TBD. | `read` (`super.img`) |
 | Branding RROs | Zero `/vendor/overlay` APKs. Both `"Mirror is starting…"` / `"Mirror is updating…"` and hotspot SSID `"AndroidShare"` live in `/system/framework/framework-res.apk`, so one static `/product/overlay/` RRO targeting `android` can override both. | `read` (`super.img`) |
-| Radios (chip, bus) | Murata 1MW (`BCM43455` / `BCM4345C0`): SDIO Wi-Fi (`brcmfmac.ko`, concurrent `wlan0` + `wlan1` + `p2p0`), Bluetooth over `/dev/ttymxc0` + `rfkill0` | `read` (`super.img`) |
-| Camera, audio, mic | Front 5 MP `ov5640` MIPI-CSI (`mx6s-csi`, `orientation=90`; NXP HAL also declares a dummy `back` entry on the same node). TI `tas5806` smart amp (`AUDIO_CHANNEL_OUT_QUAD`) + `fsl-micfil` PDM mic (`pcmC1D1c` → `pcmC1D0c` symlink). | `read` (`super.img`) |
-| Sensors & thermal | **No `android.hardware.sensors` HAL** (no ALS/proximity). CPU thermal via `thermal@2.0-service.imx` (`cpu-thermal`, 85 °C / 95 °C thresholds). | `read` (`super.img`) |
-| Buttons | Kernel includes `gpio-keys` and `snvs-pwrkey`; no custom vendor `.kl` files. Exact GPIO/keycodes pending `dtbo_a` + `getevent -p`. | `read` (`boot_a.img`, `super.img`) |
+| Radios (chip, bus) | Murata 1MW (`BCM43455` / `BCM4345C0`): SDIO Wi-Fi (`brcmfmac.ko`, concurrent `wlan0` + `wlan1` + `p2p0`), Bluetooth over `/dev/ttymxc0` + `rfkill0` | `read` (`super.img`, `dtbo_a`) |
+| Camera, audio, mic | Front 5 MP `ov5640@3c` MIPI-CSI (`mx6s-csi`, `orientation=90`; NXP HAL also declares a dummy `back` entry on the same node). Dual TI `tas5806` smart amps (`@2c`, `@2f`, `AUDIO_CHANNEL_OUT_QUAD`) + `fsl-micfil` PDM mic (`pcmC1D1c` → `pcmC1D0c` symlink). | `read` (`super.img`, `dtbo_a`) |
+| Sensors & thermal | **No `android.hardware.sensors` HAL** (no ALS/proximity). CPU thermal via `thermal@2.0-service.imx` (`cpu-thermal`, 85 °C / 95 °C thresholds). `gpio-ir-receiver` node is present in DT. | `read` (`super.img`, `dtbo_a`) |
+| Buttons | NXP `pca9450@25` PMIC carries `button_status` GPIO; `snvs-powerkey` maps `KEY_POWER` (`0x74`). No custom vendor `.kl` files; live keycodes still need `getevent -p`. | `read` (`dtbo_a`, `super.img`) |
 | Vendor daemons that fight a kiosk | `co.mirror.elevator` (`persistent=true`) keeps `com.mirror.services` and `com.mirror.watchdog` alive; `com.mirror.services` (`KioskController`) re-enables and lock-tasks `com.mirror.launcher` when Device Owner. See [stock-android.md](stock-android.md). | `read` (`super.img`) |
 | Stock ADB posture | `persist.sys.usb.config=adb` enabled by default (`ro.adb.secure=1`, `ro.debuggable=0`, no LAN `tcp:5555`). Unmodified AOSP `adbd` + `AdbDebuggingManager` + `IAdbManager$Stub` (transactions `1/2/3`); stock `/adb_keys` carries one pre-baked vendor key. Normal boot shows `unauthorized` with no on-screen approval prompt. | `verified` (normal boot) / `read` (`super.img`) |
 | Undo path | Keep `boot0`, `boot1`, `boot_a`, `vbmeta_a`, and `super` untouched; if persistent boot uses `boot_b` + 4 KiB U-Boot env at `0x400000`, clearing `0x400000` (and restoring `boot_b`) returns to factory Android. Full eMMC restore remains untested. | `untested` |
@@ -39,25 +39,37 @@ Fills in the [bring-up checklist](../../../docs/research/bringup.md#checklist-fo
 **Verified on one untouched stock Mirror 1.1** (device left in factory Android state):
 
 - **Normal Android USB behavior:** Windows enumerates the device as Mirror v1.1 and `adb devices` reports `unauthorized`. No on-screen USB debugging dialog appears. `scrcpy --otg` works for mouse input; keyboard shortcuts produced no visible response.
-- **UART U-Boot access:** Connected a **1.8 V** USB-to-TTL adapter to the `A53_UART` pads at 115200 8N1 (never apply 3.3 V or 5 V to these pads). Interrupting autoboot drops directly into the stock `u-boot=>` prompt without PROG1, SDP, or JTAG.
+- **UART U-Boot access & status:** Connected a **1.8 V** USB-to-TTL adapter to the `A53_UART` pads at 115200 8N1 (never apply 3.3 V or 5 V to these pads). Interrupting autoboot (`bootdelay=2`) drops directly into stock U-Boot `2020.04-00004-gfbe316d-dirty` (`Apr 15 2021`) without PROG1, SDP, or JTAG:
+  - `printenv`: `bootcmd=boota mmc2`, `bootdelay=2`, `fastboot_dev=mmc2`, `keystore=trusty`, `loadaddr=0x40480000`, `fdt_high=0xffffffffffffffff`, `initrd_high=0xffffffffffffffff`, no `bootargs`.
+  - `lock_status`: `fastboot lock status: locked.`
+  - `hab_status`: `Secure boot enabled`, `HAB Configuration: 0xcc, HAB State: 0x99`, `No HAB Events Found!`
+  - `mmc part`: 12 EFI partitions on `mmc2(part 0)` (`dtbo_a`, `dtbo_b`, `boot_a`, `boot_b`, `misc`, `metadata`, `presistdata`, `super`, `userdata`, `fbmisc`, `vbmeta_a`, `vbmeta_b`), all matching the stored user-area image.
+  - `help` confirms `boota`, `booti`, `fdt`, `fastboot`, `ums`, `fatload`, `ext4load`, `loadb`/`loadx`/`loady`, `mmc`, `saveenv`, `lock_status`, and `hab_status` are all compiled in.
 - **Verified full backups:**
-  - **User area (15.68 GB):** Exposed over USB via `ums 0 mmc 2` at `u-boot=>`, read and independently verified against the source disk.
+  - **User area (15,678,308,352 bytes):** Exposed over USB via `ums 0 mmc 2` at `u-boot=>`, read and independently verified against the source disk.
   - **`boot0` and `boot1` (4 MiB each):** Read twice via U-Boot `mmc read` + `md` over UART and confirmed matching SHA-256 hashes on the host.
   - All three backups are archived outside the repository in two locations.
 
-## Offline `boot_a.img` and AVB / `fstab` analysis
+## Offline `boot_a.img`, `dtbo_a.img`, and `vbmeta_a.img` analysis
 
-**Verified offline, 2026-12-12** on the unit's `boot_a.img` (64 MiB, Android header v1, 2,048-byte pages, 31,797,760-byte ARM64 Linux 5.4.47 `Image`, 7,134,106-byte gzip cpio ramdisk, 431 entries, zero APKs):
+**Verified offline, 2026-12-12** on the unit's own `boot_a.img`, `dtbo_a.img`, and `vbmeta_a.img`:
 
-- **`/init` ABI:** `/init -> /system/bin/init` is a 64-bit AArch64 ELF (`arm64-v8a`), matching `ro.product.cpu.abilist=arm64-v8a,armeabi-v7a,armeabi` and `ro.zygote=zygote64_32`. Any Magisk boot patch must use `arm64-v8a` binaries.
-- **Kernel command line (`boot_a.img` offset `0x40`):**
-  `init=/init androidboot.console=ttymxc1 androidboot.hardware=freescale firmware_class.path=/vendor/firmware loop.max_part=7 transparent_hugepage=never androidboot.lcd_density=240 androidboot.primary_display=imx-drm androidboot.wificountrycode=US cma=800M@0x400M-0xb80M buildvariant=user`
+- **`boot_a.img`** (64 MiB, Android header v1, 2,048-byte pages, 31,797,760-byte ARM64 Linux 5.4.47 `Image` with `text_offset=0x80000` / `image_size=0x1eeb000`, 7,134,106-byte gzip cpio ramdisk, 431 entries, zero APKs):
+  - **`/init` ABI:** `/init -> /system/bin/init` is a 64-bit AArch64 ELF (`arm64-v8a`), matching `ro.product.cpu.abilist=arm64-v8a,armeabi-v7a,armeabi` and `ro.zygote=zygote64_32`. Any Magisk boot patch must use `arm64-v8a` binaries.
+  - **Kernel command line (`boot_a.img` offset `0x40`):**
+    `init=/init androidboot.console=ttymxc1 androidboot.hardware=freescale firmware_class.path=/vendor/firmware loop.max_part=7 transparent_hugepage=never androidboot.lcd_density=240 androidboot.primary_display=imx-drm androidboot.wificountrycode=US cma=800M@0x400M-0xb80M buildvariant=user`
+- **`dtbo_a.img`** (4 MiB partition; DT table v0 with 1 FDT, 47,871 bytes at offset 64, plus embedded unsigned AVB footer):
+  - **`/firmware/android/fstab`:** mounts `system`, `vendor`, and `product` (`ext4`, read-only) with `wait,slotselect,avb,logical,first_stage_mount` (`system` also sets `avb_keys=/avb/q-gsi.avbpubkey:/avb/r-gsi.avbpubkey:/avb/s-gsi.avbpubkey`), and `metadata` (`/dev/block/by-name/metadata`, `wait,formattable,first_stage_mount`).
+  - **`/firmware/android/vbmeta`:** `parts = "vbmeta,dtbo,boot,system,vendor,product"`.
+  - **RAM reservations:** 2 GiB (`0x40000000`–`0xbfffffff`); `ramoops@0xb7f00000` (1 MiB), `rpmsg@0xb8000000` (4 MiB), `pmem@0xb8500000` (64 KiB), and `android,trusty-smc-v1` (Trusty TEE above `0xbe000000`).
+- **`vbmeta_a.img`** (1 MiB partition; 3,456-byte `AVB0` structure, `avbtool 1.1.0`, `SHA256_RSA4096`, `flags=0`, rollback index `0`):
+  - Covers salted SHA-256 hash descriptors for `boot` and `dtbo`, SHA-1 hashtree descriptors for `system`, `vendor`, and `product`, and 6 property descriptors. Offline signature verification against its embedded public key passed.
 - **`fstab.freescale` (identical in ramdisk `system/etc/recovery.fstab` and `vendor:/etc/fstab.freescale`):**
   - `/data`: `ext4`, `latemount,wait,formattable,quota,fileencryption=software,reservedsize=128M,checkpoint=block`
   - `/metadata`: `ext4`, `wait,formattable,first_stage_mount`
   - `/misc`: `emmc`
-  - `system`, `vendor`, and `product` are **not** listed in `fstab.freescale` — Android 10 two-stage `init` mounts them from the device tree (`/proc/device-tree/firmware/android/fstab` supplied by `dtbo_a`/U-Boot).
-- **AVB footers (`AVBf` v1.0):** `boot_a.img`, `system_a`/`system_b`, `vendor_a`/`vendor_b`, and `product_a` all carry unsigned `AVB0` descriptors (`alg=0`, `flags=0`, `avbtool 1.1.0`) chained to `vbmeta_a`. `product_b` has its final 64 bytes zeroed (no `AVBf` footer), which explains the 64-byte slot difference noted in [stock-android.md](stock-android.md) and confirms slot `_a` is the intact verified Android slot.
+- **Slot AVB footers:** `boot_a.img`, `dtbo_a.img`, `system_a`/`system_b`, `vendor_a`/`vendor_b`, and `product_a` carry unsigned `AVBf`/`AVB0` descriptors (`alg=0`, chained to `vbmeta_a`). `product_b` has its final 64 bytes zeroed (no `AVBf` footer), confirming slot `_a` is the intact verified Android slot.
+- **Trusty handoff note:** The stock Dec 8 UART boot log shows `boota` initializing Trusty AVB and Keymaster clients before launching Linux. Because NXP's `/vendor/etc/init/` ships both `keymaster@3.0-trusty` and `keymaster@3.0-imx` (switched via `ro.boot.keystore`), the `booti` control test will establish whether `androidboot.keystore=trusty` works without `boota` or whether `androidboot.keystore=software` is needed.
 
 ## Hardware quirks to verify on live silicon
 
@@ -86,11 +98,11 @@ Instead of replacing Android with Linux or patching `super`, the cleanest path a
 2. **Verify live Android 10 + hardware:** Confirm Trusty/FBE, `dumpsys device_policy` (whether `com.mirror.services` is Device Owner), disabling the Mirror kiosk chain cleanly, backlight sleep, OV5640 camera, audio/mic, Murata 1MW Wi-Fi/BLE Improv, and physical button keycodes.
 3. **Persistent boot + reversible undo (only after RAM-only passes):** Place the patched boot image on `boot_b` (64 MiB) and set a short `bootcmd` in the 4 KiB U-Boot env at `0x400000` (`saveenv`). Clearing `0x400000` and restoring `boot_b` returns the Mirror to factory stock Android.
 
-## Next checks (read-only)
+## Next checks
 
-1. **Extract `dtbo_a.img` and `vbmeta_a.img`** from the existing 15.68 GB eMMC user-area backup to read `/firmware/android/fstab` (DT mount/AVB flags, button GPIOs) and `vbmeta_a` flags/keys.
-2. **Capture `printenv` and `mmc part` from `u-boot=>`** over `A53_UART` (read-only, no `saveenv`, serial/MAC redacted) to record exact stock `bootcmd`, `bootargs`, load addresses, and `androidboot.keystore` / slot arguments.
-3. **Run the first RAM-only Magisk boot test** once `dtbo_a`, `vbmeta_a`, and `printenv` confirm how stock U-Boot launches Android.
+1. **Inspect the Dec 8 `boota` → Trusty AVB/Keymaster log lines** to see exactly what `boota` initializes in secure world before launching Linux.
+2. **Run the U-Boot `booti` control test** (loading unmodified stock `boot_a` kernel/ramdisk + `dtbo_a` into RAM with `fdt resize 0x4000`, zero `saveenv`/firmware writes) to establish whether stock Android 10 + `dm-verity` + Trusty/Keymaster/`/data` FBE boots cleanly via `booti`, or whether `androidboot.keystore=software` (`keymaster@3.0-imx`) is needed.
+3. **Run the RAM-only Magisk (`arm64-v8a`) boot test** once `booti` is proven, get an authorized ADB + root shell, inspect `dumpsys device_policy`, and test the hardware quirks (backlight, OV5640 camera, BT MAC, buttons).
 
 ## Extraction tools
 
