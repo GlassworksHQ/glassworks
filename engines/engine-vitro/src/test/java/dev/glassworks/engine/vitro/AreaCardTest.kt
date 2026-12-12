@@ -39,7 +39,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * HA 2026's area card: the area's icon from the area registry over a tile row, the `sensor_classes` line and the
- * `alert_classes` boxes from the area's entities (its own or its device's area), and HA's grid size.
+ * `alert_classes` boxes from the area's entities (own, device or parent device area), and HA's grid size.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -159,6 +159,18 @@ class AreaCardTest {
         store.putLocal(EntityState("sensor.hygro_h", "48", mapOf("device_class" to "humidity", "unit_of_measurement" to "%")))
         val card = card("""{"type": "area", "area": "kitchen", "sensor_classes": ["temperature", "humidity"]}""")
         assertEquals(listOf("Kitchen", "21\u00A0°C · 48%"), shownTexts(card))
+    }
+
+    @Test
+    fun aSensorOnAChildDeviceAppearsInItsParentsAreaSummary() {
+        kitchen()
+        HaDisplay.applyDevices(JSONArray("""[
+            {"id":"hub","area_id":"kitchen"},{"id":"probe","parent_device_id":"hub"}
+        ]"""))
+        HaDisplay.applyRegistry(JSONObject("""{"entities":[{"ei":"sensor.probe","di":"probe"}]}"""))
+        store.putLocal(EntityState("sensor.probe", "21", mapOf("device_class" to "temperature", "unit_of_measurement" to "°C")))
+        val card = card("""{"type":"area","area":"kitchen","sensor_classes":["temperature"]}""")
+        assertEquals(listOf("Kitchen", "21\u00A0°C"), shownTexts(card))
     }
 
     @Test

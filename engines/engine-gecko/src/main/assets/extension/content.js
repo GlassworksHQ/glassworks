@@ -1,3 +1,4 @@
+/* global browser */
 /* Glassworks helper content script (MIT).
  *
  * - Kiosk mode for Home Assistant: hides the dashboard header (toolbar) and the sidebar.
@@ -15,6 +16,31 @@
 (() => {
   "use strict";
   const APP = "glassworks";
+  // Read on native request. The live page and the warm session both check the top-level origin.
+  function readRecorder(reader, m) {
+    if (window !== window.top || m?.type !== "readRecorder" || m.origin !== location.origin) return;
+    const reply = { type: "recorder" };
+    if (Number.isInteger(m.seq)) reply.seq = m.seq;
+    try {
+      const values = {};
+      for (const k of ["historySourceFilters", "logbookSourceFilters", "historyPickedValue", "logbookPickedValue"]) {
+        const value = localStorage.getItem(k);
+        if (value !== null) values[k] = value;
+      }
+      reply.json = JSON.stringify(values);
+    } catch (_) { /* No json means storage was unavailable. */ }
+    reader.postMessage(reply);
+  }
+
+  // A warm read uses this exact document. Stop before the kiosk code touches sidebar preferences.
+  if (location.pathname === "/static/icons/favicon-16x16.png" && location.search === "?glassworks_recorder=1") {
+    if (window !== window.top) return;
+    try {
+      const reader = browser.runtime.connectNative(APP);
+      reader.onMessage.addListener((m) => readRecorder(reader, m));
+    } catch (_) { /* A missing port times out to the frontend. */ }
+    return;
+  }
   const params = new URLSearchParams(location.search);
   const disabledByUrl = params.get("kiosk") === "0" || params.has("edit");
 
@@ -127,6 +153,9 @@
   let nextId = 1;
   const pending = new Map();
   const portListeners = [];
+  portListeners.push((m) => {
+    if (port && Number.isInteger(m?.seq)) readRecorder(port, m);
+  });
   try {
     port = browser.runtime.connectNative(APP);
     port.onMessage.addListener((m) => {

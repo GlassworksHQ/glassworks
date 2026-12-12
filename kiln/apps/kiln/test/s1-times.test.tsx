@@ -53,6 +53,14 @@ describe('the S1: times and recovery steps from its data', () => {
     expect(screen.getByRole('button', { name: 'Show me a photo' })).toBeTruthy();
   });
 
+  it('links the 2023-W16 warning to the USB issue without taking users away from Connect', async () => {
+    await show('connect');
+    const link = screen.getByRole('link', { name: /issue #971/ });
+    expect(link.closest('[role="note"]')?.textContent).toMatch(/2023-W16.*1623/);
+    expect(link.getAttribute('href')).toBe('https://github.com/GlassworksHQ/glassworks/issues/971');
+    expect(link.getAttribute('target')).toBe('_blank');
+  });
+
   it('starts paused with reduced motion and lets the reader inspect and replay the guide', async () => {
     await show('connect');
     const guide = within(screen.getByRole('group', { name: 'Animation controls' }));

@@ -1,0 +1,76 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import dev.glassworks.engine.vitro.cards.HaLogbook
+import dev.glassworks.engine.vitro.cards.LogbookEntry
+import dev.glassworks.engine.vitro.panels.HistoryQuery
+import dev.glassworks.engine.vitro.panels.RecorderFilters
+import dev.glassworks.engine.vitro.panels.RecorderPreferences
+import dev.glassworks.engine.vitro.panels.RecorderSources
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RecorderSourcesTest {
+    private val states = JSONArray("""[
+        {"entity_id":"sensor.room","state":"2","attributes":{"device_class":"power","unit_of_measurement":"W"}},
+        {"entity_id":"binary_sensor.door","state":"on","attributes":{"device_class":"door"}},
+        {"entity_id":"binary_sensor.other","state":"off","attributes":{}},
+        {"entity_id":"light.desk","state":"on","attributes":{}}
+    ]""")
+
+    @Test fun allFiltersMustMatchWithRegistryPlatformBeforeEntitySource() {
+        val filters = RecorderFilters(listOf("sensor/power", "binary_sensor/none", "light"), listOf("group"))
+        val query = HistoryQuery.of("/history?entity_id=sensor.room,binary_sensor.unknown,binary_sensor.door,binary_sensor.other,light.desk", 0)
+            .copy(filters = filters)
+        val entities = JSONObject("""{"sensor.room":{"platform":"group"},"light.desk":{"platform":"demo"}}""")
+        val sources = JSONObject("""{
+            "binary_sensor.other":{"domain":"group"},"binary_sensor.door":{"domain":"group"},
+            "binary_sensor.unknown":{"domain":"group"},"light.desk":{"domain":"group"}
+        }""")
+        assertEquals(listOf("sensor.room", "binary_sensor.other"), RecorderSources.resolve(query, states, entities, sources).ids)
+    }
+
+    @Test fun wholeHomeActivityUsesCompatibleStatesWhileExplicitTargetsAlwaysCount() {
+        val filter = RecorderFilters(listOf("sensor", "binary_sensor"))
+        val query = HistoryQuery.of("/logbook", 0).copy(filters = filter)
+        val result = RecorderSources.resolve(query, states)
+        assertEquals(listOf("binary_sensor.door", "binary_sensor.other"), result.ids)
+        assertEquals(3, result.typeCount)
+        val explicit = query.copy(targets = mapOf("entity_id" to listOf("sensor.room")))
+        assertEquals(listOf("sensor.room"), RecorderSources.resolve(explicit, states).ids)
+        assertTrue(RecorderSources.resolve(query.copy(panel = "/history"), states).ids.isEmpty())
+    }
+
+    @Test fun malformedItemsDoNotEraseValidSiblingItemsOrReadArbitraryKeys() {
+        val values = JSONObject()
+            .put("historyPickedValue", """{"entity_id":"light.desk","unexpected":["switch.other"]}""")
+            .put("historySourceFilters", "not JSON")
+            .put("logbookSourceFilters", """{"types":true,"causes":["other"]}""")
+            .put("unrelated", """{"device_id":"ignored"}""")
+        val prefs = RecorderPreferences.parse(values)
+        val history = prefs.applyTo(HistoryQuery.of("/history", 0))
+        assertEquals(mapOf("entity_id" to listOf("light.desk")), history.targets)
+        assertEquals(RecorderFilters(), history.filters)
+        val activity = prefs.applyTo(HistoryQuery.of("/logbook", 0))
+        assertEquals(RecorderFilters(causes = listOf("other")), activity.filters)
+        assertTrue(activity.targets.isEmpty())
+    }
+
+    @Test fun causeKeysDistinguishPeopleServiceAccountsAndServiceCalls() {
+        val users = HaLogbook.Users(mapOf("alex" to "Alex", "bot" to "Bridge"), emptySet(), mapOf("alex" to "person.alex"))
+        val row = LogbookEntry("light.a", null, null, "on", 1.0)
+        fun key(e: LogbookEntry) = HaLogbook.causeKey(e, users) { null }
+        assertEquals("user/alex", key(row.copy(contextUserId = "alex")))
+        assertEquals("integration", key(row.copy(contextUserId = "bot")))
+        assertEquals("other", key(row.copy(contextEventType = "call_service", contextDomain = "light")))
+        assertEquals("other", key(row))
+        assertEquals("script", key(row.copy(contextName = "Evening", contextEventType = "script_started", contextUserId = "alex")))
+        assertEquals("automation", key(row.copy(contextName = "Away", contextEventType = "automation_triggered")))
+    }
+}

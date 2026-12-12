@@ -243,18 +243,20 @@ object HaDisplay {
     /** HA's computeDeviceName trims each name before the formatter joins the nonempty parts. */
     internal fun deviceNamePart(deviceId: String?): String? = deviceId?.let { devices[it] }?.trim()?.takeIf { it.isNotEmpty() }
 
-    /** The area [entityId] is in: its own, else its device's (HA's `getEntityContext`). */
-    fun areaOf(entityId: String): String? {
-        val e = registry[entityId] ?: return null
-        return e.areaId ?: e.deviceId?.let { deviceAreas[it] }
-    }
+    fun areaOf(entityId: String): String? = areaOf(registry[entityId])
+
+    /** HA's `getEntityAreaId` and `getDeviceAreaId` stop at the immediate parent, regardless of the name chain. */
+    internal fun areaOf(entry: Entry?): String? =
+        entry?.areaId ?: entry?.deviceId?.let { device ->
+            deviceAreas[device] ?: deviceParents[device]?.let { deviceAreas[it] }
+        }
 
     /**
      * The entities of [areaId] an area card counts, in HA's registry order: not hidden, no entity category
      * (`generateEntityFilter` with `entity_category: "none"`).
      */
     fun areaEntityIds(areaId: String): List<String> =
-        registry.entries.filter { (id, e) -> !e.hidden && !e.categorized && areaOf(id) == areaId }.map { it.key }
+        registry.entries.filter { (_, e) -> !e.hidden && !e.categorized && areaOf(e) == areaId }.map { it.key }
 
     /** HA keeps context names in order and flips the separator for the current frontend language. */
     internal val contextSeparator: String
@@ -289,8 +291,7 @@ object HaDisplay {
         val own = ownName ?: if (device == null) friendlyName else null
         val parentId = deviceId?.let { deviceParents[it] }
         val parent = if (linked && deviceId != null && deviceId in devicesNamingParent) deviceNamePart(parentId) else null
-        val areaId = entry.areaId ?: deviceId?.let { deviceAreas[it] } ?: parentId?.let { deviceAreas[it] }
-        return NameParts(areaId?.let { areas[it]?.name }, device, own, parent)
+        return NameParts(areaOf(entry)?.let { areas[it]?.name }, device, own, parent)
     }
 
     /** The domains and platforms among [entityIds] whose icons and translations aren't loaded yet. */

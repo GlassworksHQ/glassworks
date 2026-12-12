@@ -179,6 +179,31 @@ class VitroRender(
         return r - slot.x > 1.0 && l - slot.x < slot.w - 1.0 && b - slot.y > 1.0 && t - slot.y < slot.h - 1.0
     }
 
+    /**
+     * HA measures the physical rectangle of a range. At a bidi boundary the primary caret can be on the other
+     * side of the run. Read only the matched characters' boxes, excluding both adjacent text and line breaks.
+     */
+    fun rangeMetrics(vt: VitroText, start: Int, last: Int): Triple<Double, Double, Double> {
+        val first = textMetrics(vt, start)
+        val layout = vt.layout ?: return first
+        // A line clamp can leave the original text in the view but a shorter string in its layout.
+        val end = minOf(last + 1, layout.text.length, layout.getLineEnd(layout.lineCount - 1))
+        if (end <= start) return first
+        val bounds = FloatArray(4 * (end - start))
+        layout.fillCharacterBounds(start, end, bounds, 0)
+        var left = Float.POSITIVE_INFINITY
+        for (i in start until end) {
+            val at = (i - start) * 4
+            if (bounds[at + 2] > bounds[at]) left = minOf(left, bounds[at])
+        }
+        val (vx, _) = ParityViews.contentOrigin(root, vt.view)
+        val x = if (left.isFinite()) (vx + vt.originX + left) / density.toDouble() else first.first
+        val lastLine = layout.getLineForOffset(end - 1)
+        val center = if (layout.getLineForOffset(start) == lastLine) first.second
+            else (first.second + textMetrics(vt, layout.getLineStart(lastLine)).second) / 2
+        return Triple(x, center, first.third)
+    }
+
     /** Where offset [o] of [vt]'s text sits (left, vertical center, CSS px, in the page) and its font size (CSS px). */
     fun textMetrics(vt: VitroText, o: Int): Triple<Double, Double, Double> {
         val (vx, vy) = ParityViews.contentOrigin(root, vt.view)
@@ -744,9 +769,11 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             // grew to show all of it (capture.mjs). The panel is the one slot.
             case.panel?.let { url ->
                 // In HA's wide layout beside its sources pane on a frame wider than HA's narrow breakpoint.
-                val ok = view.showRecorderPanel(url, ref?.now ?: System.currentTimeMillis(), {}, {}, {},
+                val now = ref?.now ?: System.currentTimeMillis()
+                val ok = view.showRecorderPanel(url, now, {}, {}, {},
+                    query = case.recorderQuery(now),
                     wide = frame.width > dev.glassworks.engine.vitro.panels.NativePanels.NARROW_MAX_CSS,
-                    logbookWorker = java.util.concurrent.Executor { it.run() })
+                    worker = java.util.concurrent.Executor { it.run() })
                 check(ok) { "${case.id}: the panel needs the view's session" }
                 h = max(h, ref?.json?.optJSONObject("docSize")?.optDouble("height")?.let { Math.round(it * frame.density).toInt() } ?: 0)
                 layout(view, w, h)

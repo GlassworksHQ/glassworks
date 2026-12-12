@@ -36,13 +36,14 @@ class RaopReceiverTest {
     private val hw = byteArrayOf(0x02, 0x11, 0x22, 0x33, 0x44, 0x55)
     private val out = RecordingOutput()
     private val events = CopyOnWriteArrayList<String>()
-    private val receiver = RaopReceiver("Test panel", hw, out, object : RaopReceiver.Listener {
+    private val listener = object : RaopReceiver.Listener {
         override fun onSessionStarted(sender: String) { events += "started" }
         override fun onSessionEnded() { events += "ended" }
         override fun onVolume(db: Float) { events += "volume $db" }
         override fun onMetadata(metadata: RaopReceiver.Metadata) { events += "meta ${metadata.title}/${metadata.artist}/${metadata.album}" }
         override fun onProgress(positionMs: Long, durationMs: Long) { events += "progress $positionMs/$durationMs" }
-    })
+    }
+    private val receiver = RaopReceiver("Test panel", hw, out, listener)
 
     @After fun stop() = receiver.stop()
 
@@ -84,29 +85,17 @@ class RaopReceiverTest {
             "m=audio 0 RTP/AVP 96\r\na=rtpmap:96 AppleLossless\r\na=fmtp:$fmtp\r\n" +
             "a=rsaaeskey:${Base64.encode(wrapped).trimEnd('=')}\r\na=aesiv:${Base64.encode(iv).trimEnd('=')}\r\n"
 
+        // A timing reply can refine the offset between any two packets. Hold both clocks at whole
+        // seconds so every exchange gives the same offset and NTP represents the sync time exactly.
+        val receiverNow = 10_000_000_000L
+        val senderNow = receiverNow + 5_000_000_000L
+        val timedReceiver = RaopReceiver("Test panel", hw, out, listener, nowNanos = { receiverNow })
         val control = DatagramSocket(0, loopback)
         val timing = DatagramSocket(0, loopback)
         val audioOut = DatagramSocket(0, loopback)
         try {
-            val offsetNs = 5_000_000_000L // the sender's clock runs 5 s ahead of ours
-            fun senderNow() = System.nanoTime() + offsetNs
-            Thread {
-                // Answer timing requests as the sender: echo the request time, add ours.
-                val buf = ByteArray(64)
-                val p = DatagramPacket(buf, buf.size)
-                while (!timing.isClosed) {
-                    try { timing.receive(p) } catch (_: Exception) { return@Thread }
-                    if ((buf[1].toInt() and 0x7F) != 0x52) continue
-                    val reply = ByteArray(32)
-                    reply[0] = 0x80.toByte(); reply[1] = 0xD3.toByte(); reply[3] = 7
-                    System.arraycopy(buf, 24, reply, 8, 8)
-                    putU64(reply, 16, ClockSync.nanosToNtp(senderNow()))
-                    putU64(reply, 24, ClockSync.nanosToNtp(senderNow()))
-                    timing.send(DatagramPacket(reply, 32, p.address, p.port))
-                }
-            }.apply { isDaemon = true }.start()
-
-            val port = receiver.start(0, loopback)
+            answerTiming(timing) { senderNow }
+            val port = timedReceiver.start(0, loopback)
             Rtsp(port).use { rtsp ->
                 assertEquals(200, rtsp.request("ANNOUNCE", "rtsp://127.0.0.1/1", mapOf("Content-Type" to "application/sdp"), sdp.toByteArray()).code)
                 val setup = rtsp.request("SETUP", "rtsp://127.0.0.1/1", mapOf("Transport" to
@@ -119,7 +108,7 @@ class RaopReceiverTest {
                 assertEquals(200, rtsp.request("RECORD", "rtsp://127.0.0.1/1", mapOf("RTP-Info" to "seq=0;rtptime=1000")).code)
 
                 // Sync: RTP time 1000 is heard 1 s from now (sender's clock).
-                val firstHeardSender = senderNow() + 1_000_000_000L
+                val firstHeardSender = senderNow + 1_000_000_000L
                 val sync = ByteArray(20)
                 sync[0] = 0x90.toByte(); sync[1] = 0xD4.toByte(); sync[3] = 7
                 putU32(sync, 4, 1000L)
@@ -160,11 +149,12 @@ class RaopReceiverTest {
                 val sorted = out.chunks.sortedBy { it.second }
                 val pcm = sorted.flatMap { it.first.asList() }.toShortArray()
                 assertArrayEquals(source, pcm)
-                // Heard at the sender's time, on our clock: within a few ms (loopback, a little rounding).
-                val expectFirst = firstHeardSender - offsetNs
-                assertTrue("first at ${sorted[0].second - expectFirst} ns off", kotlin.math.abs(sorted[0].second - expectFirst) < 5_000_000)
-                val step = sorted[1].second - sorted[0].second
-                assertEquals(cfg.frameLength * 1_000_000_000L / 44100, step)
+                // Convert each RTP delta from the sync point once, including the resent packet.
+                val firstHeard = receiverNow + 1_000_000_000L
+                sorted.forEachIndexed { i, (_, at) ->
+                    val frames = i.toLong() * cfg.frameLength
+                    assertEquals("packet $i", firstHeard + frames * 1_000_000_000L / cfg.sampleRate, at)
+                }
 
                 assertEquals(200, rtsp.request("SET_PARAMETER", "rtsp://127.0.0.1/1", mapOf("Content-Type" to "text/parameters"), "volume: -15.000000\r\n".toByteArray()).code)
                 val vol = rtsp.request("GET_PARAMETER", "rtsp://127.0.0.1/1", mapOf("Content-Type" to "text/parameters"), "volume\r\n".toByteArray())
@@ -181,6 +171,7 @@ class RaopReceiverTest {
             while (events.size < expected.size && System.nanoTime() < until) Thread.sleep(10)
             assertEquals(expected, events.toList())
         } finally {
+            timedReceiver.stop()
             control.close(); timing.close(); audioOut.close()
         }
     }
@@ -229,7 +220,7 @@ class RaopReceiverTest {
         val timing = DatagramSocket(0, loopback)
         val audioOut = DatagramSocket(0, loopback)
         try {
-            answerTiming(timing, offsetNs = 0)
+            answerTiming(timing)
             val port = r.start(0, loopback)
             Rtsp(port).use { rtsp ->
                 assertEquals(200, rtsp.request("ANNOUNCE", "rtsp://x/1", mapOf("Content-Type" to "application/sdp"), sdp.toByteArray()).code)
@@ -367,7 +358,7 @@ class RaopReceiverTest {
         val timing = DatagramSocket(0, loopback)
         val audioOut = DatagramSocket(0, loopback)
         try {
-            answerTiming(timing, offsetNs = 0)
+            answerTiming(timing)
             val port = receiver.start(0, loopback)
             Rtsp(port).use { rtsp ->
                 assertEquals(200, rtsp.request("ANNOUNCE", "rtsp://x/1", mapOf("Content-Type" to "application/sdp"),
@@ -482,8 +473,8 @@ class RaopReceiverTest {
         assertEquals("Song", Dmap.parse(item("mlit", item("mlit", item("minm", "Song".toByteArray())))).title)
     }
 
-    /** Answers the receiver's timing requests as a sender whose clock is [offsetNs] ahead of ours. */
-    private fun answerTiming(timing: DatagramSocket, offsetNs: Long) = Thread {
+    /** Answers the receiver's timing requests using the sender's clock. */
+    private fun answerTiming(timing: DatagramSocket, senderNow: () -> Long = System::nanoTime) = Thread {
         val buf = ByteArray(64)
         val p = DatagramPacket(buf, buf.size)
         while (!timing.isClosed) {
@@ -492,8 +483,8 @@ class RaopReceiverTest {
             val reply = ByteArray(32)
             reply[0] = 0x80.toByte(); reply[1] = 0xD3.toByte(); reply[3] = 7
             System.arraycopy(buf, 24, reply, 8, 8)
-            putU64(reply, 16, ClockSync.nanosToNtp(System.nanoTime() + offsetNs))
-            putU64(reply, 24, ClockSync.nanosToNtp(System.nanoTime() + offsetNs))
+            putU64(reply, 16, ClockSync.nanosToNtp(senderNow()))
+            putU64(reply, 24, ClockSync.nanosToNtp(senderNow()))
             timing.send(DatagramPacket(reply, 32, p.address, p.port))
         }
     }.apply { isDaemon = true }.start()

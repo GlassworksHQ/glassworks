@@ -9,7 +9,7 @@
  * a to-do list's items, the logbook's stream, the weather forecast and a calendar's events.
  */
 /** The add-target picker's reads (#1736): recorded, and kept only for a panel case from the fake HA ([keepCall]). */
-const PICKER_TYPES_LIST = ['config/entity_registry/list_for_display', 'config/device_registry/list', 'config/area_registry/list',
+const PICKER_TYPES_LIST = ['entity/source', 'config/entity_registry/list_for_display', 'config/device_registry/list', 'config/area_registry/list',
   'config/floor_registry/list', 'config/label_registry/list', 'config_entries/get', 'frontend/get_translations'];
 const PICKER_TYPES = new Set(PICKER_TYPES_LIST);
 
