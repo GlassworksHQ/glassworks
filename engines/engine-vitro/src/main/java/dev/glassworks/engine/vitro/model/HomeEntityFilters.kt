@@ -34,7 +34,7 @@ object HomeEntityFilters {
     )
 
     /** One `hass.devices` entry. */
-    class Device(val id: String, val areaId: String? = null, val parentDeviceId: String? = null)
+    class Device(val id: String, val areaId: String? = null, val parentDeviceId: String? = null, val name: String = "")
 
     /**
      * One `hass.areas` entry: its floor, the sensors it shows its temperature and humidity from (the overview's area card
@@ -103,7 +103,11 @@ object HomeEntityFilters {
                             labels = e.optJSONArray("labels")?.let { a -> (0 until a.length()).mapNotNull { a.optString(it, "").ifEmpty { null } } }.orEmpty(),
                         )
                     },
-                    devices = devices?.each().orEmpty().associate { (id, d) -> id to Device(id, d.text("area_id"), d.text("parent_device_id")) },
+                    devices = devices?.each().orEmpty().associate { (id, d) ->
+                        // computeDeviceName picks the user name before trimming it.
+                        val name = (d.text("name_by_user") ?: d.text("name")).orEmpty().trim()
+                        id to Device(id, d.text("area_id"), d.text("parent_device_id"), name)
+                    },
                     areas = areas.mapNotNull { a ->
                         a.text("area_id")?.let {
                             Area(it, a.text("floor_id"), a.text("temperature_entity_id"), a.text("humidity_entity_id"), if (a.isNull("name")) "" else a.optString("name", ""))
