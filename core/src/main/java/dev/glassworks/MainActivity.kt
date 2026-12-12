@@ -19,6 +19,7 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.Toast
+import dev.glassworks.assist.AssistLauncher
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.PagePort
@@ -1482,6 +1483,12 @@ open class MainActivity : Activity() {
     // ---- what the page reports (dev.glassworks.engine)
 
     private val pageHost = object : PageHost {
+        override fun openAssist(startListening: Boolean): Boolean {
+            if (!resumed) return false
+            val pane = glassworks.runningPane("assist") as? AssistLauncher ?: return false
+            return pane.openAssist(this@MainActivity, startListening)
+        }
+
         // Home Assistant and the secure-context hosts, and a test's own dashboard's origin while it has one (#847).
         override fun trusts(url: String): Boolean =
             TrustedPages.trusts(url, HaAuth.signedInBase, prefs.secureHosts(), glassworks.screen.testDashboard)

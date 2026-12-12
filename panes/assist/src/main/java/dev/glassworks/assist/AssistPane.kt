@@ -4,6 +4,8 @@
 
 package dev.glassworks.assist
 
+import android.app.Activity
+import android.widget.Toast
 import dev.glassworks.voice.VoiceConfig
 import dev.glassworks.voice.VoiceEvent
 import dev.glassworks.pane.Pane
@@ -60,8 +62,22 @@ class AssistPane(
     private val wakeChime: () -> Unit,
     private val onVoiceEvent: (VoiceEvent) -> Unit,
     private val createInput: (VoiceConfig, String, (String) -> Unit) -> VoiceInput,
-) : Pane {
+) : Pane, AssistLauncher {
     override val id = "assist"
+
+    override fun openAssist(activity: Activity, startListening: Boolean): Boolean {
+        val current = controller ?: return false
+        // A muted panel must not silently hand automatic listening to a browser microphone.
+        if (prefs.micMuted) {
+            Toast.makeText(activity, "Microphone is muted", Toast.LENGTH_SHORT).show()
+            return true
+        }
+        return openAssistPrompt(activity, startListening, ready = {
+            // The wake word model isn't needed when the person starts the run by hand.
+            controller === current && current.isSubscribed && !prefs.micMuted &&
+                readiness != VoiceReadiness.MicrophoneUnavailable && readiness != VoiceReadiness.MicrophoneNotAllowed
+        }) { current.startListening() }
+    }
 
     private val prefs = VoicePrefs(ctx.prefs(id))
 

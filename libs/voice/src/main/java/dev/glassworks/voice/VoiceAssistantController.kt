@@ -146,7 +146,12 @@ public class VoiceAssistantController(
     // ------------------------------------------------------------------ device side
 
     /** A local wake word, [phrase], fired: starts a run unless one runs. Returns true if a run was requested. */
-    public fun onWakeWord(phrase: String): Boolean {
+    public fun onWakeWord(phrase: String): Boolean = requestRun(phrase)
+
+    /** A person tapped the microphone. The run has no wake word and goes straight to listening. */
+    public fun startListening(): Boolean = requestRun(null)
+
+    private fun requestRun(phrase: String?): Boolean {
         var started = false
         locked {
             if (state != State.IDLE) return@locked
