@@ -182,3 +182,22 @@ test('a new corpus can add default cases after an initial partial revision 3 cap
   assert.ok(!Object.hasOwn(shared, 'captureEnv'));
   assert.equal(sharedInputsDiffer(JSON.stringify({ ...shared, captureEnv: 3 }), shared), false);
 });
+
+test('the environment flag only applies to a capture, never prepare or comparison', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const { mkdtempSync, mkdirSync, copyFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  // Isolate the script from Gradle even if it mistakenly continues to the comparison.
+  const root = mkdtempSync(join(tmpdir(), 'capture-env-'));
+  try {
+    const script = join(root, 'tools', 'vitro-parity', 'run.sh');
+    mkdirSync(dirname(script), { recursive: true });
+    copyFileSync(join(HERE, '..', 'run.sh'), script);
+    const result = spawnSync('bash', [script, '--cases', 'c', '--capture-env', '3'], { encoding: 'utf8' });
+    assert.equal(result.status, 2, result.stderr);
+    assert.match(result.stderr, /--capture-env needs --refresh/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+  assert.throws(() => parseArgs(['prepare', '--cases', 'c', '--capture-env', '3']), /--capture-env/);
+});
