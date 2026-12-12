@@ -13,7 +13,6 @@ import dev.glassworks.manage.SettingsNav
 import dev.glassworks.pane.ChipTone
 import dev.glassworks.pane.PaneState
 import dev.glassworks.pane.chipTone
-import dev.glassworks.pane.chipWord
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.StackView
@@ -32,6 +31,7 @@ class SettingsSidebar(context: Context) : LinearLayout(context) {
     val foot = FrameLayout(context)
 
     private val g = Glass(context)
+    private val heading = g.text(18f, Glass.TX, Inter.MEDIUM)
     private val frameName = g.text(13.5f, Glass.MU).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END }
     private val list = LinearLayout(context).apply { orientation = VERTICAL }
     private val scroll = ScrollView(context).apply {
@@ -51,7 +51,7 @@ class SettingsSidebar(context: Context) : LinearLayout(context) {
             addView(StackView(context), LayoutParams(g.px(26f), g.px(25f)).apply { marginEnd = g.px(12f) })
             addView(LinearLayout(context).apply {
                 orientation = VERTICAL
-                addView(g.text(18f, Glass.TX, Inter.MEDIUM).apply { text = "Settings" })
+                addView(heading)
                 addView(frameName, LayoutParams(-1, -2).apply { topMargin = g.px(2f) })
             }, LayoutParams(0, -2, 1f))
         }, LayoutParams(-1, -2))
@@ -65,22 +65,23 @@ class SettingsSidebar(context: Context) : LinearLayout(context) {
     /** Draws [nav] with [selected] picked. [overview]: the menu has an Overview. [frame]: the frame's name, under "Settings". */
     fun bind(nav: SettingsNav, selected: String?, overview: Boolean, frame: String) {
         // The refresh ticks bind the same list again: drawn anew, it would cancel a tap in progress.
-        val key = listOf(nav, selected, overview, frame)
+        val key = listOf(nav, selected, overview, frame, settingsText.language())
         if (key == drawn) return
         drawn = key
         val moved = selected != shown
         shown = selected
+        heading.text = settingsText("settings.nav.title")
         frameName.text = frame
         frameName.visibility = if (frame.isEmpty()) View.GONE else View.VISIBLE
         list.removeAllViews()
-        if (overview) add(row(SettingsNav.OVERVIEW, "Overview", selected))
-        group("Panel", nav.panel.map { row(it.id, it.title, selected) })
+        if (overview) add(row(SettingsNav.OVERVIEW, settingsText("settings.nav.overview"), selected))
+        group(settingsText("settings.nav.panel"), nav.panel.map { row(it.id, it.title, selected) })
         val off = if (nav.off.isEmpty()) emptyList() else {
             val open = nav.off.any { it.id == selected }
             listOf(fold(nav.off.size, open) { onTap?.invoke(nav.off.first().id) }) + if (open) nav.off.map { row(it.id, it.title, selected, it.state) } else emptyList()
         }
-        group("Panes", nav.panes.map { row(it.id, it.title, selected, it.state) } + off)
-        group("System", nav.system.map { row(it.id, it.title, selected) })
+        group(settingsText("settings.nav.panes"), nav.panes.map { row(it.id, it.title, selected, it.state) } + off)
+        group(settingsText("settings.nav.system"), nav.system.map { row(it.id, it.title, selected) })
         // A page picked from elsewhere (the Overview's list) brings its row into view; the refresh ticks don't move the list.
         if (moved) scroll.post {
             val row = (0 until list.childCount).map(list::getChildAt).firstOrNull { it.isSelected } ?: return@post
@@ -120,8 +121,8 @@ class SettingsSidebar(context: Context) : LinearLayout(context) {
         // A long name ("Home Assistant & dashboard" in the S1's narrow sidebar) takes a second line.
         addView(g.text(16f, color).apply { text = title; maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setLineSpacing(0f, 1.1f) }, LayoutParams(0, -2, 1f))
         // The pane's state as a dot at the row's end, every name at the same x; its word is the Overview's chip.
-        state?.chipWord?.let { word ->
-            addView(g.dot(dotColor(state)).apply { contentDescription = "status $word" }, LayoutParams(g.px(8f), g.px(8f)).apply { marginStart = g.px(10f) })
+        state?.statusWord?.let { word ->
+            addView(g.dot(dotColor(state)).apply { contentDescription = settingsText("settings.nav.status", "word" to word) }, LayoutParams(g.px(8f), g.px(8f)).apply { marginStart = g.px(10f) })
         }
         background = if (on) g.surface(Tokens.R_PANE.toFloat()) else null
         isSelected = on
@@ -135,12 +136,12 @@ class SettingsSidebar(context: Context) : LinearLayout(context) {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(g.px(12f), 0, g.px(12f), 0)
-        addView(g.text(13f, Glass.FA, Inter.MEDIUM).apply { text = "Off · $n"; isAllCaps = true; letterSpacing = 0.12f }, LayoutParams(0, -2, 1f))
+        addView(g.text(13f, Glass.FA, Inter.MEDIUM).apply { text = settingsText("settings.nav.off", "n" to n); isAllCaps = true; letterSpacing = 0.12f }, LayoutParams(0, -2, 1f))
         addView(TextView(context).apply {
             text = "›"; textSize = 20f; setTextColor(Glass.FA); includeFontPadding = false
             rotation = if (open) 90f else 0f
         })
-        contentDescription = "Off: $n panes"
+        contentDescription = settingsText("settings.nav.offLabel", "n" to n)
         isClickable = true
         setOnClickListener { onClick() }
     }

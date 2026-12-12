@@ -4,6 +4,7 @@
 
 package dev.glassworks.settings
 
+import android.view.View
 import dev.glassworks.KioskPrefs
 import dev.glassworks.dashboard.Dashboard
 import dev.glassworks.i18n.Language
@@ -11,6 +12,7 @@ import dev.glassworks.manage.ManageApi
 import dev.glassworks.manage.SettingsRequests
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsPlace
+import dev.glassworks.pane.SettingsSection
 import dev.glassworks.screen.ScreenHardware
 import dev.glassworks.screen.ScreenRotation
 import org.json.JSONArray
@@ -27,6 +29,37 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class SettingsLanguageTest {
     @After fun reset() = Language.reset()
+
+    @Test fun openMenuKeepsTheSelectedPageAndUpdatesRetainedControls() {
+        Language.setProfile("en")
+        val menu = KioskSettingsOverlay(RuntimeEnvironment.getApplication())
+        fun model() = KioskSettingsOverlay.Model(listOf(
+            SettingsSection("screen", settingsText("settings.screen.title"), emptyList()),
+            SettingsSection("sound", CoreSettings.SOUND_TITLE, listOf(SettingsItem.Note { CoreSettings.MUTE_DETAIL })),
+        ), "1.2")
+        fun has(text: String) = ArrayList<View>().also {
+            menu.findViewsWithText(it, text, View.FIND_VIEWS_WITH_TEXT)
+        }.isNotEmpty()
+
+        menu.reload = ::model
+        menu.show(model())
+        menu.previewSection("sound")
+        assertTrue(has("Done"))
+        val redraw = menu::languageChanged
+        Language.addListener(redraw)
+        try {
+            Language.setProfile("de")
+            assertTrue(has("Fertig"))
+            assertTrue(has("Einstellungen"))
+            assertTrue(has("Kritische Benachrichtigungen"))
+            assertFalse(has("Done"))
+            Language.setProfile("en")
+            assertTrue(has("Done"))
+            assertFalse(has("Fertig"))
+        } finally {
+            Language.removeListener(redraw)
+        }
+    }
 
     @Test fun rebuildingSectionsChangesLabelsButKeepsCopyKeysAndValues() {
         val prefs = KioskPrefs(RuntimeEnvironment.getApplication())

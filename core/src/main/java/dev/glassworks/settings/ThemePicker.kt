@@ -119,7 +119,11 @@ class ThemePicker(context: Context, private val item: SettingsItem.Choice, priva
         private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp; color = if (s.dark) Color.argb(36, 255, 255, 255) else Color.argb(26, 16, 20, 32) }
 
         init {
-            contentDescription = if (s.auto) "${s.group}, light or dark as Home Assistant is" else "${s.group}, ${if (s.dark) "dark" else "light"}"
+            contentDescription = when {
+                s.auto -> settingsText("settings.appearance.autoName", "name" to s.group)
+                s.dark -> settingsText("settings.appearance.darkName", "name" to s.group)
+                else -> settingsText("settings.appearance.lightName", "name" to s.group)
+            }
             isClickable = true
             setOnClickListener { if (!picked) onPick(id) }
         }
