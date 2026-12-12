@@ -5,6 +5,7 @@
 package dev.glassworks.manage
 
 import dev.glassworks.dock.DockRow
+import dev.glassworks.pane.copyKey
 import dev.glassworks.settings.VitroDrawingRows
 import dev.glassworks.pane.BlueprintAction
 import dev.glassworks.pane.BlueprintSurface
@@ -231,8 +232,13 @@ ${foot(viewer)}"""
         return """<form class="tgf" method="post" action="/settings">${fields(v, section, key)}<button class="tg${if (on) " on" else ""}" type="submit" name="value" value="${if (on) "off" else "on"}" role="switch" aria-checked="$on" aria-label="${esc(label)}"><i></i></button></form>"""
     }
 
+    /**
+     * The rows of [items], each with its key: the steps from the section down, `/`-joined, each its copy key, else the
+     * section's stable name for its title ([ManageApi.keyFallback]). A form posts this key, so a page made before a change
+     * of language still names the item it showed.
+     */
     private fun items(v: Viewer, path: String, section: String, items: List<SettingsItem>, prefix: String = ""): String = items.joinToString("") { item ->
-        val key = prefix + SettingsChange.titleOf(item)
+        val key = prefix + step(section, item, SettingsChange.titleOf(item))
         fun edit(title: String, value: String, dot: Int? = null) =
             """<a class="row" id="${anchor(key)}" href="${esc(path)}?edit=${esc(enc(key))}"><div><b>${esc(title)}</b><span>""" +
                 dot?.let { """<i class="dot" style="background:${css(it)}" aria-hidden="true"></i>""" }.orEmpty() +
@@ -262,9 +268,9 @@ ${foot(viewer)}"""
             // Only another app (Android's settings, the licences) is on the panel alone: say so, rather than drop the row.
             is SettingsItem.Link -> item.section?.let { id ->
                 """<a class="row" href="/${esc(id)}"><div><b>${esc(item.title)}</b>${if (item.detail.isNotEmpty()) "<span>${esc(item.detail)}</span>" else ""}</div><i class="chev" aria-hidden="true">›</i></a>"""
-            } ?: SettingsChange.twinOf(item).takeIf { it.isNotEmpty() }?.let { group(v, path, section, item.title, it, prefix) }
+            } ?: SettingsChange.twinOf(item).takeIf { it.isNotEmpty() }?.let { group(v, path, section, item, item.title, it, prefix) }
                 ?: row(item.title, item.detail, right = ON_THE_PANEL, dim = item.detail.isEmpty())
-            is SettingsItem.Group -> group(v, path, section, item.title, item.items, prefix)
+            is SettingsItem.Group -> group(v, path, section, item, item.title, item.items, prefix)
             // A view only the panel draws: its typed twin's rows here (#269).
             is SettingsItem.Native -> items(v, path, section, SettingsChange.twinOf(item), prefix)
             // A button on its row; one that asks first on the panel asks here too (ManageServer).
@@ -297,9 +303,12 @@ ${foot(viewer)}"""
         }
     }
 
-    /** [list] under [title], their keys under it too ([SettingsChange.changeable]). */
-    private fun group(v: Viewer, path: String, section: String, title: String, list: List<SettingsItem>, prefix: String) =
-        """<div class="grp"><div class="gl">${esc(title)}</div>${items(v, path, section, list, "$prefix$title/")}</div>"""
+    /** [list] under [title], [owner]'s rows, their keys under its step too ([SettingsChange.keyed]). */
+    private fun group(v: Viewer, path: String, section: String, owner: SettingsItem, title: String, list: List<SettingsItem>, prefix: String) =
+        """<div class="grp"><div class="gl">${esc(title)}</div>${items(v, path, section, list, "$prefix${step(section, owner, title)}/")}</div>"""
+
+    /** One step of an item's key in [section]: its copy key, else the section's name for its [title]. */
+    private fun step(section: String, item: SettingsItem, title: String) = item.copyKey ?: ManageApi.keyFallback(section)(title)
 
     /** A choice drawn as cards (#117's approved look): each card a button that posts its option, the picked one lit. */
     private fun cards(v: Viewer, section: String, key: String, item: SettingsItem.Choice, lines: (String) -> String): String {
@@ -395,7 +404,7 @@ ${foot(viewer)}"""
 
     /** The edit for [d.key] in [sec], or the question before a switch: the panel's sheet as a dialog. */
     private fun dialog(v: Viewer, path: String, sec: SettingsSection, d: Dialog): String {
-        val item = SettingsChange.find(sec, d.key) ?: return ""
+        val item = ManageApi.find(sec, d.key) ?: return ""
         fun sheet(title: String, hint: String, body: String, action: String?, problem: String?, more: String = "") =
             """<div class="scrim"><form class="dlg" method="post" action="/settings" role="dialog" aria-modal="true" aria-labelledby="dlg-t">${fields(v, sec.id, d.key)}""" +
                 // Enter submits the form's first button: make that the action, not Show or Clear.

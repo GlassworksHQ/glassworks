@@ -64,8 +64,11 @@ class ManageApi(
     private fun change(req: HttpRequest, user: HaUser, owner: String): HttpResponse {
         val f = req.form
         val section = host.status().sections.firstOrNull { it.id == f["section"] }
+        // By its copy key, the same on every panel (`key`); or, asked for by its titles in this panel's language, by its
+        // path (`path`). Each is looked for in its own space: a title path never stands for another item's key.
         val key = f["key"].orEmpty()
-        val item = section?.let { copyItems(it).firstOrNull { row -> row.key == key }?.item }
+        val path = f["path"]
+        val item = section?.let { s -> copyItems(s).firstOrNull { if (path != null) it.path == path else it.key == key }?.item }
             ?: return json(req, 404, JSONObject().put("problem", manageText("manage.api.missing")).put("missing", true))
         if (item is SettingsItem.SignIn || item is SettingsItem.Action) return json(req, 422, JSONObject().put("problem", manageText("manage.api.local")))
         // The panel's own connection and dashboard choice: never overwritten from another panel's page (#466 panel run).
@@ -127,13 +130,24 @@ class ManageApi(
 
         internal class CopyItem(val key: String, val path: String, val item: SettingsItem)
 
-        internal fun copyItems(section: SettingsSection): List<CopyItem> {
-            val keys = copyKeys(section.id)
-            return SettingsChange.changeable(section).map { (path, item) ->
-                val key = if (keys.isEmpty()) path else path.split('/').joinToString("/") { keys[it] ?: it }
-                CopyItem(key, path, item)
-            }
+        /**
+         * [section]'s changeable items with their copy keys: each step's own key ([dev.glassworks.pane.copyKey]) where it
+         * has one, else the core's English title for its own sections ([copyKeys]), else the title as it reads now.
+         */
+        internal fun copyItems(section: SettingsSection): List<CopyItem> =
+            SettingsChange.keyed(section, keyFallback(section.id)).map { CopyItem(it.key, it.path, it.item) }
+
+        /**
+         * A key step for a title in section [sectionId], for a step with no copy key: the core's English title for its
+         * own sections ([copyKeys], their names before catalogs), else the title as it reads now.
+         */
+        internal fun keyFallback(sectionId: String): (String) -> String {
+            val keys = copyKeys(sectionId)
+            return { title -> keys[title] ?: title }
         }
+
+        /** The item at copy key [key] in [section], as the Manage page and the API name it; null when it has none now. */
+        internal fun find(section: SettingsSection, key: String): SettingsItem? = SettingsChange.find(section, key, keyFallback(section.id))
 
         /** Every section with something to change, and its items, as [item] lists them. */
         fun settings(status: PanelStatus): JSONObject = JSONObject()

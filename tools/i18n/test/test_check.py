@@ -119,6 +119,14 @@ class Catalogs(unittest.TestCase):
         self.assertEqual(1, len(problems), problems)
         self.assertIn('Catalog("other") reads', problems[0])
 
+    def test_a_key_in_a_comment_is_an_example_not_a_lookup(self):
+        code = ('private val T = Catalog("demo")\n'
+                '/** Ask for it by key: `T("demo.example", "n" to 4)`. */\n'
+                '// T("demo.other")\n'
+                'fun f() = T("demo.title")\n')
+        _, problems = self.run_repo({'demo.title': 'A'}, code=code)
+        self.assertEqual([], problems)
+
     def test_a_name_asks_the_catalog_its_own_file_binds(self):
         # Two files of one module each call their own catalog T, as `private val T` is the file's in Kotlin.
         r = Repo({'demo.title': 'A'}, code='private val T = Catalog("demo")\nfun f() = T("demo.title")\n')

@@ -315,6 +315,14 @@ is the source; the other languages are translations of it. The plan and the rule
    Upper-case a label with `uppercase(Language.locale)`.
 4. Keys are literal strings in the call (`T("timers.board.paused")`, not `T(key)`): the check reads them from the
    code.
+5. A pane's on/off takes its words as lookups, read when shown: `PaneSwitch(file, key, default, title = { T("lamp.title") },
+   detail = { T("lamp.line") }, objectId = "lamp", entityName = "Lamp")`. `entityName` stays English: Home Assistant
+   keeps entity names in English (docs/i18n.md).
+6. Give each setting a person can change, and each `Group` and `Link` above one, a **copy key**:
+   `SettingsItem.Switch(T("lamp.wake"), …).keyed("wake")`. The Manage page names a setting by its titles when it copies
+   it to other panels, and titles are in each panel's language; the key is the same on every panel, so a setting
+   copied from a German panel finds its twin on an English one (`SettingsChange.keyed`). A setting without a key goes
+   by its titles. A key has no `/` and isn't `on` (a section's own on/off). Never rename a key a release has shipped.
 
 `tools/i18n/check.py` runs in CI ([`docs/ci.md`](../../../../../../docs/ci.md)). It fails when the code asks for a key
 `en.json` lacks, when `en.json` has a key no code asks for, when a translation has a key English lacks, other

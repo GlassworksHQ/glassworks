@@ -679,7 +679,7 @@ class ManageServer(
         if (pane == null && section == null) return null
         // An edit link for an item the page doesn't have now, or one changed in its row (a switch, a slider), is the page itself.
         val shown = dialog?.takeIf { d ->
-            val item = section?.let { SettingsChange.find(it, d.key) }
+            val item = section?.let { ManageApi.find(it, d.key) }
             d is ManagePages.Dialog.Confirm || (item != null && item !is SettingsItem.Switch && item !is SettingsItem.Slider && item !is SettingsItem.Action)
         }
         if (pane == null && id == ManagePages.SECURITY) return html(code, securityPage(status, viewer, mine, sectionNotice(done), dialog = shown, problem = problem))
@@ -706,7 +706,7 @@ class ManageServer(
         val section = status.sections.firstOrNull { it.id == id } ?: return HttpResponse.seeOther("/")
         val page = "/" + (status.panes.firstOrNull { it.sectionId == id }?.id ?: id)
         val key = req.form["key"].orEmpty()
-        val item = SettingsChange.find(section, key) ?: return HttpResponse.seeOther("$page?done=gone")
+        val item = ManageApi.find(section, key) ?: return HttpResponse.seeOther("$page?done=gone")
         val what = ManageApi.what(section, key)
         if (item is SettingsItem.SignIn) return changeSignIn(req, s, viewer, page, key, what, item)
         // The time window's dialog sends On, From and To; the rest send their value as text. Trimmed here, as
@@ -741,7 +741,7 @@ class ManageServer(
             else ManagePages.Dialog.Edit(key, problem, typed = raw.takeIf { item is SettingsItem.Text })
         // The link follows the page as it is now: the refusal came from the state the save saw, not the one posted against.
         val now = host.status()
-        val see = (now.sections.firstOrNull { it.id == id }?.let { SettingsChange.find(it, key) } as? SettingsItem.Switch)?.see
+        val see = (now.sections.firstOrNull { it.id == id }?.let { ManageApi.find(it, key) } as? SettingsItem.Switch)?.see
         return settingsPage(now, viewer, page.removePrefix("/"), dialog, problem = if (dialog == null) problem else null, code = 422, problemSee = see, mine = s.id)!!
     }
 
