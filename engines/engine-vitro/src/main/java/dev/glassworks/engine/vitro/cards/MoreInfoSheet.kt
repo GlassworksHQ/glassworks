@@ -803,13 +803,13 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     /**
-     * The header's title as HA's dialog names an entity (`computeEntityNameParts`): its area, device and own name, the
+     * HA's dialog names an entity (`computeEntityNameParts`) by its area, parent device, device and own name, the
      * last one present on the `.main` line and the rest over it, joined by [HaDisplay.contextSeparator]. Without a registry entry, the
      * friendly name alone.
      */
     private fun setTitle(id: String, s: EntityState?) {
         val parts = HaDisplay.nameParts(id, s?.friendlyName ?: id)
-        val crumbs = listOfNotNull(parts.area, parts.device, parts.entity)
+        val crumbs = listOfNotNull(parts.area, parts.parentDevice, parts.device, parts.entity)
         // A child view's title is its own (`_computeViewTitle`), over the whole name (HA pops none off the breadcrumb).
         val viewTitle = child?.title
         val main = viewTitle ?: crumbs.lastOrNull() ?: id

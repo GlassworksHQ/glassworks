@@ -41,7 +41,7 @@ import { mountChanges, mountChangesNote, redrawNote, vitroStep, widthLoopFailure
 import { brokenHoldFailure, configHoldNote } from './lib/confighold.mjs';
 import { LOAD_CMD, loadNote, startSampler } from './lib/load.mjs';
 import { heightOf as planHeightOf, loadCases as loadCorpusCases, refOf as corpusRefOf } from './lib/corpus.mjs';
-import { prepareEmulator } from './lib/emulator.mjs';
+import { prepareEmulator, ShardHeap } from './lib/emulator.mjs';
 import { topLevelViewCards } from './lib/slots.mjs';
 import { interBytes } from './lib/inter.mjs';
 import { AdbWatch, adbRecord, adbRunner, drawToken, reconnect, sameDraw, settleDrops } from './lib/adbdrop.mjs';
@@ -108,11 +108,11 @@ async function waitForSystem() {
   throw new Error("the emulator's system didn't come back in 4 minutes");
 }
 
-/** [waitForSystem], and once more after `adb reboot` when the system stays down. */
+/** [waitForSystem], and once more after `adb reboot` when the system stays down. True on a new boot. */
 async function waitOrReboot() {
   try {
     await waitForSystem();
-    return;
+    return false;
   } catch (e) {
     console.warn(`  ${e.message}: rebooting the emulator`);
   }
@@ -122,12 +122,13 @@ async function waitOrReboot() {
     await new Promise((r) => setTimeout(r, 10000));
     await withTimeout(adb('wait-for-device'), 120000);
     await waitForSystem();
-    return;
+    return true;
   } catch (e) {
     if (!process.env.EMULATOR_CMD) throw e;
     console.warn(`  ${e.message}: starting the emulator again`);
   }
   await restartEmulator();
+  return true;
 }
 
 /** Redraws a shard spends finding the cards of screens with no frame after their layout (see [unframedSplits]). */
@@ -242,13 +243,13 @@ async function main() {
   const dpi = Math.round(CANVAS.density * 160);
   // The emulator's setup, again after Android restarts its system (a screen that exhausted it): adbd as root, the
   // time zone, animations and automatic time off, the screen's size and density (lib/emulator.mjs).
-  const emulatorState = { framework: 'as booted' };
+  const heap = new ShardHeap();
   const prepare = () => prepareEmulator({
-    adb, shell, waitOrReboot, fail, tz, sizePx, dpi,
+    adb, shell, withTimeout, waitOrReboot, fail, tz, sizePx, dpi,
     waitForDevice: () => withTimeout(adb('wait-for-device'), 120000).catch(() => {}),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     log: (m) => console.log(m), warn: (m) => console.warn(m),
-  }, emulatorState);
+  }, heap);
   await prepare();
   if (!args['no-install']) await adb('install', '-r', '-t', '-g', args.apk);
 
@@ -384,7 +385,10 @@ async function main() {
   const server = createServer(async (req, res) => {
     try {
       const u = new URL(req.url, 'http://x');
-      if (req.method === 'GET' && u.pathname === '/plan') return send(res, 200, { origin: fake.origin, dashboard: 'vitro-harness' });
+      if (req.method === 'GET' && u.pathname === '/plan') {
+        const { status, body } = heap.plan(u, { origin: fake.origin, dashboard: 'vitro-harness' });
+        return send(res, status, body);
+      }
       // Inter for HA's page (the parity extension adds it as a FontFace), as the host capture gives it to Chromium.
       if (req.method === 'GET' && u.pathname === '/font/inter.ttf') {
         res.writeHead(200, { 'Content-Type': 'font/ttf', 'Content-Length': inter.length, 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'max-age=3600' });
@@ -709,56 +713,68 @@ async function main() {
   await shell('logcat -b all -c').catch(() => {});
   const t0 = Date.now();
   let launches = 0;
-  let lost = null;
+  const launch = async () => {
+    if (launches > mine.length * 3 + 10) throw new Error('too many restarts: the app keeps dying outside any screen');
+    launches++;
+    const launchStart = Date.now();
+    await shell(`am force-stop ${PKG}`).catch(() => {});
+    const child = spawn(ADB, adbArgs(['shell', 'am', 'instrument', '-w', '-r', '-e', 'control', `http://127.0.0.1:${controlPort}`, '-e', 'class', TEST, RUNNER]), { stdio: ['ignore', 'pipe', 'pipe'] });
+    let log = '';
+    // adb's own stderr apart too: its lines are what can say the connection dropped, and a chunk of the test's stdout
+    // with no newline before one would hide its prefix in [log].
+    let adbErr = '';
+    child.stdout.on('data', (d) => { log += d; });
+    child.stderr.on('data', (d) => { log += d; adbErr += d; });
+    // A screen that takes longer than twice its budget is stopped: the instrumentation ends, and the batch is retried.
+    let stopped = false;
+    const watchdog = setInterval(() => {
+      // Each engine has the screen's budget (`--timeout`) inside the app; past both plus a minute, it's stuck.
+      // Stopped and still running a minute later: the device doesn't answer, so the instrumentation never ends.
+      // A transition screen waits twice on each side: its states before, then after the change.
+      const budget = (current?.transition ? 2 : 1) * 2 * timeoutMs;
+      if (stopped && Date.now() - currentStart > budget + 120000) { try { child.kill('SIGKILL'); } catch {} }
+      if (current && !stopped && Date.now() - currentStart > budget + 60000) {
+        stopped = true;
+        // What the stuck screen shows and what the app logged, before it's stopped: the first place to look.
+        const dir = join(out, current.id);
+        mkdirSync(dir, { recursive: true });
+        run(ADB, adbArgs(['exec-out', 'screencap', '-p']), { encoding: 'buffer', maxBuffer: 64 * 1024 * 1024 })
+          .then(({ stdout }) => writeFileSync(join(dir, 'stuck.png'), stdout)).catch(() => {});
+        shell('logcat -d -v time -t 3000').then((o) => writeFileSync(join(dir, 'stuck-logcat.txt'), o)).catch(() => {});
+        shell('dumpsys meminfo -s').then((o) => writeFileSync(join(dir, 'stuck-meminfo.txt'), o)).catch(() => {});
+        console.warn(`  ${current.id}: no result in ${Math.round((Date.now() - currentStart) / 1000)} s, stopping the app`);
+        shell(`am force-stop ${PKG}`).catch(() => {});
+      }
+    }, 5000);
+    const code = await new Promise((ok) => child.on('exit', ok));
+    clearInterval(watchdog);
+    // The adb drops while the screen drew, read before anything below restarts adbd (prepare's `adb root` is a drop
+    // of its own): what adb wrote to `am instrument`'s stderr counts too (its connection is adb's).
+    adbWatch.note(adbErr);
+    // And the connection checked now: an adb server or transport that went away ends `am instrument` at once, before
+    // any other call or the poll could see it (the next call starts the server again, saying so on stderr).
+    await adbWatch.idle();
+    await adbWatch.check(() => withTimeout(adb('get-state'), 15000));
+    // The current screen's draw's, or between screens this app start's: either way adb is recovered below.
+    const screenDrops = adbWatch.since(current ? drawStart : launchStart);
+    const crashed = /INSTRUMENTATION_RESULT: shortMsg=Process crashed|Process crashed|FAILURES!!!|INSTRUMENTATION_FAILED/.test(log);
+    // This start's log, before a system restart below can lose it; then cleared for the next start.
+    const launchLog = await withTimeout(shell(LAUNCH_LOG), 20000).catch(() => '');
+    launchLogs.push(`--------- app start ${launches}${current ? ` (stopped in ${current.id})` : ''}\n${launchLog}`);
+    await withTimeout(shell('logcat -b all -c'), 15000).catch(() => {});
+    return { code, log, stopped, screenDrops, crashed, launchLog };
+  };
+  // A rejected /plan took no screen. Restore the ports and clock a framework restart can lose.
+  const restart = async () => {
+    console.warn(`device parity: ${heap.problem}. Restarting Android's framework once more.`);
+    await prepare();
+    await reverse();
+    await setClock(nowEpoch);
+  };
+  let heapFailure;
   try {
     while (queue.length || current) {
-      launches++;
-      const launchStart = Date.now();
-      await shell(`am force-stop ${PKG}`).catch(() => {});
-      const child = spawn(ADB, adbArgs(['shell', 'am', 'instrument', '-w', '-r', '-e', 'control', `http://127.0.0.1:${controlPort}`, '-e', 'class', TEST, RUNNER]), { stdio: ['ignore', 'pipe', 'pipe'] });
-      let log = '';
-      // adb's own stderr apart too: its lines are what can say the connection dropped, and a chunk of the test's stdout
-      // with no newline before one would hide its prefix in [log].
-      let adbErr = '';
-      child.stdout.on('data', (d) => { log += d; });
-      child.stderr.on('data', (d) => { log += d; adbErr += d; });
-      // A screen that takes longer than twice its budget is stopped: the instrumentation ends, and the batch is retried.
-      let stopped = false;
-      const watchdog = setInterval(() => {
-        // Each engine has the screen's budget (`--timeout`) inside the app; past both plus a minute, it's stuck.
-        // Stopped and still running a minute later: the device doesn't answer, so the instrumentation never ends.
-        // A transition screen waits twice on each side: its states before, then after the change.
-        const budget = (current?.transition ? 2 : 1) * 2 * timeoutMs;
-        if (stopped && Date.now() - currentStart > budget + 120000) { try { child.kill('SIGKILL'); } catch {} }
-        if (current && !stopped && Date.now() - currentStart > budget + 60000) {
-          stopped = true;
-          // What the stuck screen shows and what the app logged, before it's stopped: the first place to look.
-          const dir = join(out, current.id);
-          mkdirSync(dir, { recursive: true });
-          run(ADB, adbArgs(['exec-out', 'screencap', '-p']), { encoding: 'buffer', maxBuffer: 64 * 1024 * 1024 })
-            .then(({ stdout }) => writeFileSync(join(dir, 'stuck.png'), stdout)).catch(() => {});
-          shell('logcat -d -v time -t 3000').then((o) => writeFileSync(join(dir, 'stuck-logcat.txt'), o)).catch(() => {});
-          shell('dumpsys meminfo -s').then((o) => writeFileSync(join(dir, 'stuck-meminfo.txt'), o)).catch(() => {});
-          console.warn(`  ${current.id}: no result in ${Math.round((Date.now() - currentStart) / 1000)} s, stopping the app`);
-          shell(`am force-stop ${PKG}`).catch(() => {});
-        }
-      }, 5000);
-      const code = await new Promise((ok) => child.on('exit', ok));
-      clearInterval(watchdog);
-      // The adb drops while the screen drew, read before anything below restarts adbd (prepare's `adb root` is a drop
-      // of its own): what adb wrote to `am instrument`'s stderr counts too (its connection is adb's).
-      adbWatch.note(adbErr);
-      // And the connection checked now: an adb server or transport that went away ends `am instrument` at once, before
-      // any other call or the poll could see it (the next call starts the server again, saying so on stderr).
-      await adbWatch.idle();
-      await adbWatch.check(() => withTimeout(adb('get-state'), 15000));
-      // The current screen's draw's, or between screens this app start's: either way adb is recovered below.
-      const screenDrops = adbWatch.since(current ? drawStart : launchStart);
-      const crashed = /INSTRUMENTATION_RESULT: shortMsg=Process crashed|Process crashed|FAILURES!!!|INSTRUMENTATION_FAILED/.test(log);
-      // This start's log, before a system restart below can lose it; then cleared for the next start.
-      const launchLog = await withTimeout(shell(LAUNCH_LOG), 20000).catch(() => '');
-      launchLogs.push(`--------- app start ${launches}${current ? ` (stopped in ${current.id})` : ''}\n${launchLog}`);
-      await withTimeout(shell('logcat -b all -c'), 15000).catch(() => {});
+      const { code, log, stopped, screenDrops, crashed, launchLog } = await heap.run(launch, restart);
       // A screen can take Android's whole system down (out of memory): wait for it, set the emulator up again (a
       // restarted adbd forgets its reverse ports), and only then draw the next screen.
       if (code !== 0) {
@@ -821,15 +837,18 @@ async function main() {
       } else if (code !== 0 && queue.length) {
         console.warn(`  instrumentation ended (${code}) between screens:\n${log.slice(-2000)}`);
       }
-      if (launches > mine.length * 3 + 10) throw new Error('too many restarts: the app keeps dying outside any screen');
     }
   } catch (e) {
-    // The emulator is gone for good: every card not drawn yet is one the run couldn't draw, said as such.
-    console.error(`device parity: ${e.message}`);
-    for (const b of [current, ...queue].filter(Boolean)) for (const id of b.cases) failures[id] = { why: `the emulator was lost (${e.message})`, batch: b.id, log: '' };
-    current = null;
-    queue.length = 0;
-    lost = e;
+    // A bad heap is a shard setup failure. Never record the queued cards as failures of their own.
+    if (heap.problem) {
+      heapFailure = e;
+    } else {
+      // The emulator is gone for good: every card not drawn yet is one the run couldn't draw, said as such.
+      console.error(`device parity: ${e.message}`);
+      for (const b of [current, ...queue].filter(Boolean)) for (const id of b.cases) failures[id] = { why: `the emulator was lost (${e.message})`, batch: b.id, log: '' };
+      current = null;
+      queue.length = 0;
+    }
   } finally {
     clearInterval(pin);
     adbWatch.stop();
@@ -848,6 +867,7 @@ async function main() {
   const summary = {
     canvas: CANVAS, widths: WIDTHS.map((w) => w.css), shard: args.shard, screens: Object.keys(done).length, launches, ms: Date.now() - t0,
     skipped, failures, frontend, unsettled, screenMs: done,
+    ...(heapFailure ? { heapError: heapFailure.message } : {}),
     ...(Object.keys(configHolds).length ? { configHolds } : {}),
     // The screens drawn again because adb's connection dropped while they drew (#1691), and any that never drew without.
     ...(Object.keys(adbScreens).length ? { adb: adbScreens } : {}),
@@ -856,6 +876,7 @@ async function main() {
     ...(want ? { partial: { cases: cases.length, corpus: corpusSize } } : {}),
   };
   writeFileSync(join(out, `run-${si}-of-${sn}.json`), JSON.stringify(summary, null, 1));
+  if (heapFailure) throw heapFailure;
   const adbRedrawn = Object.keys(adbScreens).length;
   console.log(`device parity: ${summary.screens} screens in ${Math.round(summary.ms / 1000)} s, ${launches} app start(s), ${Object.keys(failures).length} card(s) failed on their own${adbRedrawn ? `, ${adbRedrawn} screen(s) drawn again after an adb drop` : ''}; ${out}`);
   // A broken strategy config hold (lib/confighold.mjs): the summary above is written, and the run fails.

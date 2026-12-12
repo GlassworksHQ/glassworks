@@ -378,19 +378,19 @@
  },
  "tablet/more-info-update-notes": {
   "pixel": 0,
-  "bounds": 25.5,
+  "bounds": 4.5,
   "font": 0.2,
   "missingText": 0,
   "region": 0,
-  "reason": "GeckoView's `line-height: normal` (#1235): the notes are HA Markdown, and they, the h3, the version rows and the release link sit on Android Roboto's 1.32 em typo line, as GeckoView lays them out (37 device px for a 14 px line at 2x, 18.5 CSS px), against the Chromium reference's hhea line, which Blink rounds to 13 + 3 = 16 CSS px. The dialog, which only the tablet's wide window shows at its own height, is 25.4 px taller: 16.9 from the notes, 8.5 from the h3, the rows and the link (2026-12-03, fake HA)"
+  "reason": "On the tablet, Chromium capture environment 3 and GeckoView round Roboto’s normal line boxes differently across the release notes dialog. Vitro is 4.406 CSS px taller than Chromium. At 2x, GeckoView measures 565.133 CSS px and Vitro 565.500 (#1994, 2026-12-12, fake HA)."
  },
  "tablet/more-info-update-skipped": {
   "pixel": 0,
-  "bounds": 10.3,
+  "bounds": 2.3,
   "font": 0,
   "missingText": 0,
   "region": 0,
-  "reason": "GeckoView's `line-height: normal` (#1235): the release summary is HA Markdown, and it, the h3 and the version rows sit on Android Roboto's 1.32 em typo line, as GeckoView lays them out (37 device px for a 14 px line at 2x, 18.5 CSS px), against the Chromium reference's hhea line, which Blink rounds to 13 + 3 = 16 CSS px. The dialog, which only the tablet's wide window shows at its own height, is 10.3 px taller: 3.8 from the summary, 6.5 from the h3 and the rows (2026-12-03, fake HA)"
+  "reason": "On the tablet, Chromium capture environment 3 and GeckoView round Roboto’s normal line boxes differently across the skipped update dialog. Vitro is 2.250 CSS px taller than Chromium. At 2x, GeckoView measures 379.767 CSS px and Vitro 380.000 (#1994, 2026-12-12, fake HA)."
  },
  "tablet/markdown-basic": {
   "pixel": 0.0445,

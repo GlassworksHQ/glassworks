@@ -1,0 +1,24 @@
+{
+ "title": "Panel empty state inside a conditional",
+ "frames": [
+  "s1"
+ ],
+ "dark": true,
+ "fixture": {
+  "states": {}
+ },
+ "view_config": {
+  "type": "panel",
+  "cards": [
+   {
+    "type": "conditional",
+    "conditions": [],
+    "card": {
+     "type": "empty-state",
+     "title": "No devices",
+     "content": "Your devices are organized."
+    }
+   }
+  ]
+ }
+}

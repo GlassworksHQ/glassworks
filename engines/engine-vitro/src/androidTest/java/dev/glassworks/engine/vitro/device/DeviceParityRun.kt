@@ -113,10 +113,11 @@ class DeviceParityRun {
         assumeTrue("no control argument: tools/vitro-parity/device.mjs runs this test", control != null)
         control!!
         // The heap this process got (an emulator's can be far below a panel's), for the run's log.
-        val rt = Runtime.getRuntime()
+        val heapMb = Runtime.getRuntime().maxMemory() / 1048576
         val am = instrumentation.targetContext.getSystemService(android.app.ActivityManager::class.java)
-        Log.i(TAG, "heap: max ${rt.maxMemory() / 1048576} MB, memoryClass ${am?.memoryClass} MB, largeMemoryClass ${am?.largeMemoryClass} MB")
-        val plan = JSONObject(http("GET", "$control/plan"))
+        Log.i(TAG, "heap: max $heapMb MB, memoryClass ${am?.memoryClass} MB, largeMemoryClass ${am?.largeMemoryClass} MB")
+        // The driver can reject this process before either engine starts or /next takes a batch off the queue.
+        val plan = JSONObject(http("GET", "$control/plan?heapMb=$heapMb"))
         val origin = plan.getString("origin")
         haOrigin = origin
 

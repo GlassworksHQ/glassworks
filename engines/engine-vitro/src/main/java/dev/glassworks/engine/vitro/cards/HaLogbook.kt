@@ -149,9 +149,12 @@ internal object HaLogbook {
     fun shows(entityId: String, s: EntityState?, haConfig: JSONObject): Boolean {
         if (!loaded(haConfig) || s == null) return false
         val domain = entityId.substringBefore('.')
-        if (domain in CONTINUOUS_DOMAINS || domain in NO_HISTORY_DOMAINS) return false
-        return !(domain == "sensor" && isNumeric(s))
+        return domain !in NO_HISTORY_DOMAINS && compatible(s)
     }
+
+    /** HA's filterLogbookCompatibleEntities. Cameras are pickable, even though More Info omits their logbook. */
+    fun compatible(s: EntityState): Boolean =
+        s.domain !in CONTINUOUS_DOMAINS && !(s.domain == "sensor" && isNumeric(s))
 
     /**
      * `_processStreamMessage`: [incoming] (as the stream sent it, oldest first) put newest first, merged with
@@ -255,12 +258,6 @@ internal object HaLogbook {
         return message
     }
 
-    private fun areaId(entry: HaDisplay.Entry?): String? {
-        val device = entry?.deviceId
-        return entry?.areaId ?: device?.let { HaDisplay.deviceAreas[it] }
-            ?: device?.let { HaDisplay.deviceParents[it] }?.let { HaDisplay.deviceAreas[it] }
-    }
-
     /** HA's `LogbookNameDetail`: how much of a row's entity naming shows, least to most. */
     enum class NameDetail { NONE, ENTITY, DEVICE, AREA }
 
@@ -276,7 +273,7 @@ internal object HaLogbook {
         for (id in entityIds) {
             val entry = HaDisplay.registry[id]
             devices += entry?.deviceId?.takeIf { it in HaDisplay.devices }
-            areas += areaId(entry)?.takeIf { it in HaDisplay.areas }
+            areas += HaDisplay.areaOf(entry)?.takeIf { it in HaDisplay.areas }
         }
         if (devices.size == 1 && null !in devices) return NameDetail.ENTITY
         if (areas.size == 1 && null !in areas) return NameDetail.DEVICE
@@ -297,7 +294,7 @@ internal object HaLogbook {
         val deviceName = entry.deviceId?.let { HaDisplay.devices[it] }
         val parentName = entry.deviceId?.takeIf { linked && it in HaDisplay.devicesNamingParent }
             ?.let { HaDisplay.deviceParents[it] }?.let { HaDisplay.devices[it] }
-        val areaName = areaId(entry)?.let { HaDisplay.areas[it]?.name }
+        val areaName = HaDisplay.areaOf(entry)?.let { HaDisplay.areas[it]?.name }
         val qualifier = if (linked && entityName != null) deviceName else null
         val parts = when (detail) {
             NameDetail.NONE, NameDetail.ENTITY -> emptyList()
@@ -412,6 +409,17 @@ internal object HaLogbook {
         val context = contextCause(e, store)
         if (context?.type == "automation" || context?.type == "script") return context
         return userCause(e, users) ?: context
+    }
+
+    /** HA's computeLogbookCauseKey. A service's domain alone does not identify the actor. */
+    fun causeKey(e: LogbookEntry, users: Users, store: (String) -> EntityState?): String {
+        val cause = rowCause(e, users, store) ?: return "other"
+        return when (cause.type) {
+            "user" -> if (cause.userId in users.persons) "user/${cause.userId}" else "integration"
+            "automation", "script" -> cause.type
+            "integration" -> if (e.contextEventType == "call_service") "other" else "integration"
+            else -> "other"
+        }
     }
 
     /** `computeCausePhrase`: what the cause badge's tooltip says ("Triggered by …", "By Alex"). */

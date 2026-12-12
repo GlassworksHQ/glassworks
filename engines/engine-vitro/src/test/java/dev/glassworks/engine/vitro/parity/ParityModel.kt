@@ -7,6 +7,8 @@ package dev.glassworks.engine.vitro.parity
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.testing.RepoFiles
 import org.json.JSONArray
+import dev.glassworks.engine.vitro.panels.HistoryQuery
+import dev.glassworks.engine.vitro.panels.RecorderPreferences
 import org.json.JSONObject
 import java.io.File
 import java.util.zip.CRC32
@@ -239,7 +241,21 @@ data class ParityCase(
      * `native` where Vitro draws the panel at the frame's width, else `frontend` ([ParityRoute.of]).
      */
     val panel: String? = null,
+    /**
+     * `panel_action` (#1736): a step after the panel's page settles, as a user takes it. `add_target`: the History
+     * panel's sources pane opens its add-target picker. [panelSearch] (`panel_search`) is then typed into its search.
+     */
+    val panelAction: String? = null,
+    val panelSearch: String? = null,
+    val recorder: JSONObject? = null,
 ) {
+    /** Mount with the same saved selections for route classification and rendering. */
+    fun recorderQuery(now: Long): HistoryQuery {
+        val items = JSONObject()
+        recorder?.let { saved -> saved.keys().forEach { items.put(it, saved.get(it).toString()) } }
+        return RecorderPreferences.parse(items).applyTo(HistoryQuery.of(requireNotNull(panel), now))
+    }
+
     fun runsOn(frame: ParityFrame) = frames == null || frame.id in frames
 
     /** The frame ids this case lists that aren't in frames.json: a typo ("sl") would otherwise skip the case. */
@@ -311,6 +327,14 @@ data class ParityCase(
                     require(o.optString("route") in setOf(ParityRoute.FRONTEND, ParityRoute.NATIVE)) { "$id: a `panel` case is `route: native` where Vitro draws it, else `frontend`" }
                     require(o.optString("compare", "render") == "render") { "$id: a `panel` case is compared as HA draws it: no `compare: route`" }
                 },
+                panelAction = o.optString("panel_action").ifBlank { null }?.also { a ->
+                    require(o.has("panel")) { "$id: `panel_action` is a step on a panel's page: the case needs `panel`" }
+                    require(a == "add_target") { "$id: `panel_action` is `add_target`, not $a" }
+                },
+                recorder = o.optJSONObject("recorder"),
+                panelSearch = o.optString("panel_search").ifBlank { null }?.also {
+                    require(o.optString("panel_action") == "add_target") { "$id: `panel_search` is typed into the add-target picker: the case needs `panel_action: add_target`" }
+                },
                 buttonCardTemplates = o.optJSONObject("button_card_templates")?.also {
                     require(o.optString("dashboard").isBlank()) { "$id: `button_card_templates` is for a card or a view_config; a dashboard has its own" }
                 },
@@ -355,11 +379,10 @@ object ParityRoute {
         // A page of HA's frontend that isn't a dashboard (#1736): native where Vitro draws it at the frame's width
         // (NativePanels), else HA's frontend's.
         case.panel?.let { url ->
-            // Without a frame (the route dump), the case's narrowest: a case of narrow frames only is native there. A
-            // fresh app's: HA's frontend has shown no History targets, so none of HA's stored sources apply.
+            // Without a frame (the route dump), use the case's narrowest frame.
             val width = frame?.width ?: case.frames?.let { ids -> ParityFrame.load().filter { it.id in ids }.minOfOrNull { it.width } }
-            val why = dev.glassworks.engine.vitro.panels.NativePanels.frontendReason(url, width?.toFloat() ?: Float.MAX_VALUE,
-                dev.glassworks.engine.vitro.panels.FrontendHistoryTargets.fresh())
+            val now = frame?.let { ParityReference.find(root, it, case)?.now } ?: dev.glassworks.engine.vitro.VitroClock.now()
+            val why = dev.glassworks.engine.vitro.panels.NativePanels.frontendReason(case.recorderQuery(now), width?.toFloat() ?: Float.MAX_VALUE)
             return if (why == null) NATIVE to null else FRONTEND to "HA's ${url.removePrefix("/").substringBefore('?')} panel: $why"
         }
         // A view HA's `original-states` strategy generates is routed as Vitro generates it (ParityStrategy).

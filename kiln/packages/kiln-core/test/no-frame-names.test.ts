@@ -5,7 +5,9 @@ import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const ROOT = join(__dirname, '..');
-const SELF = relative(ROOT, __filename);
+// Paths are compared POSIX-style below; on Windows relative() gives backslashes.
+const rel = (f: string) => relative(ROOT, f).replaceAll('\\', '/');
+const SELF = rel(__filename);
 
 /** Each pattern with names it must catch, one per alternative, so a weakened pattern fails a test. */
 const FRAME_NAMES: [what: string, pattern: RegExp, catches: string[]][] = [
@@ -31,10 +33,10 @@ function files(dir: string): string[] {
 }
 
 describe('kiln-core names no frame', () => {
-  const sources = files(ROOT).filter((f) => relative(ROOT, f) !== SELF);
+  const sources = files(ROOT).filter((f) => rel(f) !== SELF);
 
   it('has sources to check', () => {
-    expect(sources.map((f) => relative(ROOT, f))).toEqual(expect.arrayContaining(['package.json', 'src/flow.ts', 'src/recipe.ts']));
+    expect(sources.map((f) => rel(f))).toEqual(expect.arrayContaining(['package.json', 'src/flow.ts', 'src/recipe.ts']));
   });
 
   it.each(FRAME_NAMES.flatMap(([what, pattern, catches]) => catches.map((name) => [name, what, pattern] as const)))(
@@ -51,7 +53,7 @@ describe('kiln-core names no frame', () => {
 
   it.each(FRAME_NAMES)('nothing names %s', (_, pattern) => {
     const hits = sources.flatMap((f) => readFileSync(f, 'utf8').split('\n')
-      .map((line, i) => (pattern.test(line) ? `${relative(ROOT, f)}:${i + 1}: ${line.trim()}` : ''))
+      .map((line, i) => (pattern.test(line) ? `${rel(f)}:${i + 1}: ${line.trim()}` : ''))
       .filter(Boolean));
     expect(hits).toEqual([]);
   });

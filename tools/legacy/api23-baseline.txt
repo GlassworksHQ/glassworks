@@ -163,4 +163,5 @@ dev/glassworks/engine/vitro/ui/HaCardDrawable.kt|android.graphics.Canvas#drawDou
 dev/glassworks/engine/vitro/model/JsSort.kt|android.icu.text.Collator#getInstance
 dev/glassworks/engine/vitro/model/JsSort.kt|android.icu.text.RuleBasedCollator
 dev/glassworks/engine/vitro/model/JsSort.kt|android.icu.text.RuleBasedCollator#setNumericCollation
+dev/glassworks/engine/vitro/model/JsSort.kt|android.icu.text.RuleBasedCollator#setStrength
 dev/glassworks/engine/vitro/model/JsSort.kt|android.icu.util.ULocale#forLocale

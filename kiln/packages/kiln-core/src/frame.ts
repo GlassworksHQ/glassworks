@@ -51,7 +51,7 @@ export interface FrameWords {
    */
   recoverySteps?: string[];
   /** Optional hardware warning shown prominently on the Connect screen (e.g. a USB cable requirement). */
-  recoveryNote?: { title: string; body: string };
+  recoveryNote?: { title: string; body: string; link?: { text: string; href: string } };
 }
 
 /** How long a frame's install usually takes (FrameWords `time`). `why`: where the times come from. */
@@ -227,6 +227,9 @@ export function frameWords(w: unknown, silent: readonly string[]): FrameWords {
   if (o.recoverySteps !== undefined && (!Array.isArray(o.recoverySteps) || !o.recoverySteps.length || o.recoverySteps.some((x) => typeof x !== 'string' || !x))) {
     throw new Error('installer.json words.recoverySteps: one non-empty line per step');
   }
-  if (o.recoveryNote !== undefined) need(o.recoveryNote, 'recoveryNote.', ['title', 'body']);
+  if (o.recoveryNote !== undefined) {
+    need(o.recoveryNote, 'recoveryNote.', ['title', 'body']);
+    if (o.recoveryNote.link !== undefined) need(o.recoveryNote.link, 'recoveryNote.link.', ['text', 'href']);
+  }
   return o;
 }

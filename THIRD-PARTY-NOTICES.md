@@ -238,6 +238,16 @@ carry it.
   `custom:swipe-card`). swipe-card: MIT (its `package.json`), Bram Kragten, https://github.com/bramkragten/swipe-card at
   tag `v5.0.0`. Swiper 6: MIT, Copyright (c) Vladimir Kharlampidi, https://github.com/nolimits4web/swiper. Ported in
   `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/SwipeCard.kt`, which stays under MIT.
+- **Fuse.js** (its index of weighted keys and field-length norms, its bitap fuzzy match, its diacritics stripping,
+  its scoring and its `$and`/`$or` logical search, for the pickers of Vitro's native pages: HA's History panel's
+  add-target picker). Apache-2.0 (`LICENSES/Apache-2.0.txt`), Copyright (c) 2026 Kiro Risk (http://kiro.me). Ported
+  from Fuse.js 7.5.0 (https://github.com/krisk/Fuse, the version Home Assistant's frontend 20261125.1 pins), with Home
+  Assistant's own search on top of it (`src/resources/fuseMultiTerm.ts`, Apache-2.0, Home Assistant contributors,
+  https://github.com/home-assistant/frontend tag `20261125.1`), to Kotlin in
+  `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/panels/search/FuseSearch.kt`, which stays under
+  Apache-2.0 and says what it leaves out (extended and token search, string lists, match indices). Fuse.js ships no
+  NOTICE file. `tools/vitro-parity/fuse-oracle.mjs` runs the original on the real Fuse.js to check the port; Fuse.js is
+  a development dependency of that tool, not in the APK.
 - **Apple's ALAC decoder** (`codec/ALACDecoder.cpp`, `ag_dec.c`, `dp_dec.c`, `matrix_dec.c`,
   `ALACBitUtilities.c`). Apache-2.0, Copyright (c) 2011 Apple Inc. Ported to Kotlin for 16-bit output in
   `libs/raop/src/main/java/dev/glassworks/raop/Alac.kt`, which stays under Apache-2.0 and says what changed.

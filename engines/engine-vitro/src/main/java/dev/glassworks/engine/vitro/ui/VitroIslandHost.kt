@@ -43,7 +43,7 @@ internal fun VitroView.learnedViewReason(view: ViewConfig, resources: List<Lovel
  * ([IslandCoordinator.islandBudget]). Null: Vitro draws it.
  */
 internal fun VitroView.fallbackReason(view: ViewConfig): String? =
-    view.webFallbackReason ?: entityReason(view) ?: islands.gaveUpReason(view)
+    panelFrontendReason?.invoke(view) ?: view.webFallbackReason ?: entityReason(view) ?: islands.gaveUpReason(view)
         ?: (if (IslandFrontend.isEmpty && SvgFallback.isEmpty && islands.gaveUpIslands.isEmpty()) null else WebFallback.viewReason(view) { islands.learnedReason(it, resourcesList) })
         ?: WebFallback.matchedRowsReason(view, IslandScripts.of(resourcesList), store.ordered(), store::get)
         ?: WebFallback.haIframeReason(view, haOrigin())

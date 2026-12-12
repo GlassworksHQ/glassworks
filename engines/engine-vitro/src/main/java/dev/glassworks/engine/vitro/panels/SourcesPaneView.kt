@@ -47,10 +47,13 @@ internal class SourcesPaneView(
     private val onClear: () -> Unit,
     private val onRemove: (entityId: String) -> Unit,
     private val onFrontend: () -> Unit,
+    /** Add target: HA's add-target picker, natively ([TargetPickerView]), anchored to the button it's given. */
+    private val onAddTarget: (View) -> Unit = { onFrontend() },
     /** The pane's state from the one this replaces ([state]): the Entities group open or not, and the scroll. */
     restored: State = State(),
     /** HA's `.disabled=${_isLoading}` while the history loads ([setDisabled]). */
     disabled: Boolean = false,
+    private val typeCount: Int = query.filters.types.size,
 ) : LinearLayout(ctx.context) {
     private val theme = ctx.theme
     private val content = LinearLayout(ctx.context).apply { orientation = VERTICAL }
@@ -122,7 +125,7 @@ internal class SourcesPaneView(
 
     init {
         orientation = VERTICAL
-        addView(header(label), LayoutParams(MATCH_PARENT, ctx.px(HistoryPanelView.HEADER) - hairline()))
+        addView(header(label), LayoutParams(MATCH_PARENT, ctx.px(RecorderPanelView.HEADER) - hairline()))
         addView(divider(), LayoutParams(MATCH_PARENT, hairline()))
         addView(scroll.apply {
             isFillViewport = true
@@ -155,7 +158,7 @@ internal class SourcesPaneView(
         }
         row.addView(control(sourcesChip(ctx, label, active = true) { if (!disabled) onClose() }, header = true), LayoutParams(WRAP_CONTENT, ctx.px(32f)))
         row.addView(View(ctx.context), LayoutParams(0, 1, 1f))
-        if (query.targetCount > 0) {
+        if (query.targetCount > 0 || query.filters.active) {
             row.addView(control(iconButton("mdi:filter-variant-remove", theme.primaryTextColor, HaText.ui("ui.components.subpage-data-table.clear_filter"), 48f) { onClear() }, header = true),
                 LayoutParams(ctx.px(48f), ctx.px(48f)))
         }
@@ -189,7 +192,7 @@ internal class SourcesPaneView(
                 minimumHeight = ctx.px(92f)
             }
             val text = cssText(ctx, 14f, theme.secondaryTextColor).apply {
-                text = HaText.ui("ui.panel.history.no_targets")
+                text = HaText.ui(if (query.isLogbook) "ui.panel.logbook.no_targets" else "ui.panel.history.no_targets")
                 gravity = Gravity.CENTER
             }
             lineBox(ctx, text, 14f, 1.5f)
@@ -209,15 +212,20 @@ internal class SourcesPaneView(
             setLabel(HaText.ui("ui.components.target-picker.add_target"))
             setStartIcon("mdi:playlist-plus")
             setState(enabled = true, loading = false)
-            setOnClickListener { if (!disabled) onFrontend() }
+            setOnClickListener { v -> if (!disabled) onAddTarget(v) }
         }
         control(add)
         picker.addView(add, LayoutParams(WRAP_CONTENT, ctx.px(32f)).apply { topMargin = ctx.px(12f) })
         content.addView(picker, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // `.filters`: a divider over the filters, each closed.
         content.addView(divider(), LayoutParams(MATCH_PARENT, hairline()))
-        for (key in listOf("ui.components.filter-entity-types.caption", "ui.panel.config.integrations.caption")) {
-            content.addView(filterHeader(HaText.ui(key)), LayoutParams(MATCH_PARENT, ctx.px(48f)))
+        val filters = buildList {
+            add("ui.components.filter-entity-types.caption" to typeCount)
+            add("ui.panel.config.integrations.caption" to query.filters.integrations.size)
+            if (query.isLogbook) add("ui.components.logbook.cause_filter.caption" to query.filters.causes.size)
+        }
+        for ((key, count) in filters) {
+            content.addView(filterHeader(HaText.ui(key), count), LayoutParams(MATCH_PARENT, ctx.px(48f)))
             content.addView(divider(), LayoutParams(MATCH_PARENT, hairline()))
         }
     }
@@ -307,20 +315,20 @@ internal class SourcesPaneView(
     }
 
     /**
-     * `computeEntityPickerDisplay`: the entity's own name (else its device's, else its id) and, under it, its area and
-     * its device when the name is the entity's own. Without a state, the id alone (HA's `{ primary: item }`).
+     * `computeEntityPickerDisplay`: the entity's own name (else its device's, else its id) and, under it, the area,
+     * parent device and device, omitting the device if already shown above. Without a state, the id alone.
      */
     private fun pickerDisplay(id: String): Pair<String, String?> {
         val s = ctx.store[id] ?: return id to null
         val parts = HaDisplay.nameParts(id, s.friendlyName ?: id)
         val primary = parts.entity ?: parts.device ?: id
-        val secondary = listOfNotNull(parts.area, if (parts.entity != null) parts.device else null)
+        val secondary = listOfNotNull(parts.area, parts.parentDevice, if (parts.entity != null) parts.device else null)
             .joinToString(HaDisplay.contextSeparator).ifEmpty { null }
         return primary to secondary
     }
 
     /** A filter's closed `ha-expansion-panel` (`left-chevron`): 48 px, 8 px in, the chevron, a medium label. */
-    private fun filterHeader(label: String): View {
+    private fun filterHeader(label: String, count: Int): View {
         val row = LinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -333,7 +341,14 @@ internal class SourcesPaneView(
             LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = ctx.px(8f) })
         val text = cssText(ctx, 14f, theme.primaryTextColor, Inter.MEDIUM).apply { this.text = label }
         lineBox(ctx, text, 14f, 1.5f)
-        row.addView(text, LayoutParams(0, WRAP_CONTENT, 1f))
+        row.addView(text, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        if (count > 0) {
+            row.addView(filterBadge(ctx, count), LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(8f) })
+            row.addView(View(context), LayoutParams(0, 1, 1f))
+            val clear = HaText.ui("ui.components.subpage-data-table.clear_filter")
+            row.addView(iconButton("mdi:filter-variant-remove", theme.primaryTextColor, clear, 48f, onFrontend),
+                LayoutParams(ctx.px(48f), ctx.px(48f)))
+        }
         return row
     }
 

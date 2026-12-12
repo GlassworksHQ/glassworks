@@ -1404,9 +1404,15 @@ jobs:
           disable-animations: true
           disk-size: 4096M
           ram-size: 4096M
-          # A panel's Java heap, not the AVD default's 16 MB: with 16 MB the test app ran out of memory on most shards
-          # (one screen's 1440x3600 screenshot alone is 20 MB), and a card drawn after that could crash or hang alone.
-          heap-size: 512M
+          # v2.38.0's heap-size writes hw.heapSize. The emulator reads vm.heapSize (MB). The driver also checks
+          # Runtime.maxMemory() on every app start, since even a 576m property left a shard with 16 MB (#2014).
+          # The runner executes each line in a new sh and still boots after a failed hook. Run one strict
+          # command, then check the setting again before handing any work to the emulator.
+          pre-emulator-launch-script: >-
+            bash -euo pipefail -c 'config="$ANDROID_AVD_HOME/test.avd/config.ini";
+            test -f "$config" || { echo "Missing AVD config $config" >&2; exit 1; };
+            sed -i "/^[[:space:]]*vm[.]heapSize[[:space:]]*=/d" "$config";
+            echo "vm.heapSize=576" >> "$config"'
           # The device run's canvas, no panel's: 1080x5400 CSS px at 1.5 (tools/vitro-parity/lib/batches.mjs, CANVAS),
           # so a batch of cards at every width fits one screenshot (device.mjs sets the same with wm size/density); the
           # fake HA's time zone. swangle_indirect, as conformance's API 34 job: with
@@ -1414,7 +1420,9 @@ jobs:
           # even `adb reboot` unanswered) on three shards of #1064's first full runs.
           emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim -skin 1620x8100 -timezone America/Chicago
           # EMULATOR_CMD: how device.mjs starts the AVD again if a screen wedges it for good (the runner's AVD is `test`).
-          script: EMULATOR_CMD="$ANDROID_HOME/emulator/emulator -avd test -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim -skin 1620x8100 -timezone America/Chicago" node tools/vitro-parity/device.mjs --apk engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk $DEVICE_CASES --shard ${{ matrix.shard }}/$SHARDS --out build/vitro-parity-device
+          script: >-
+            grep -Eq '^[[:space:]]*vm[.]heapSize[[:space:]]*=[[:space:]]*576[[:space:]]*$' "$ANDROID_AVD_HOME/test.avd/config.ini" &&
+            EMULATOR_CMD="$ANDROID_HOME/emulator/emulator -avd test -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim -skin 1620x8100 -timezone America/Chicago" node tools/vitro-parity/device.mjs --apk engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk $DEVICE_CASES --shard ${{ matrix.shard }}/$SHARDS --out build/vitro-parity-device
       - name: Compare
         run: ./gradlew :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' -PvitroDeviceParity=$PWD/build/vitro-parity-device $DEVICE_AFFECTED
       # Each card's web | Vitro | diff strip is img/<case>.png in the report artifact: tools/vitro-parity/summary.py,

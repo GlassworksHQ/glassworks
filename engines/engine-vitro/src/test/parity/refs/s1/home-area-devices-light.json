@@ -1,0 +1,475 @@
+{
+ "case": "home-area-devices-light",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "af7f32a11cb714371ba243fc30d8455e471ba6a29e7c0165631a2c7a525f4f27",
+ "captureEnv": 2,
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 0,
+  "y": 0,
+  "width": 960,
+  "height": 480
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 32,
+   "y": 24,
+   "w": 432,
+   "h": 25.59,
+   "type": "hui-heading-card"
+  },
+  {
+   "x": 32,
+   "y": 57.59,
+   "w": 212,
+   "h": 56,
+   "type": "hui-tile-card"
+  },
+  {
+   "x": 32,
+   "y": 137.59,
+   "w": 896,
+   "h": 24,
+   "type": "hui-heading-card"
+  },
+  {
+   "x": 32,
+   "y": 185.59,
+   "w": 432,
+   "h": 25.59,
+   "type": "hui-heading-card"
+  },
+  {
+   "x": 32,
+   "y": 219.19,
+   "w": 212,
+   "h": 56,
+   "type": "hui-tile-card"
+  },
+  {
+   "x": 496,
+   "y": 185.59,
+   "w": 432,
+   "h": 25.59,
+   "type": "hui-heading-card"
+  },
+  {
+   "x": 496,
+   "y": 219.19,
+   "w": 212,
+   "h": 56,
+   "type": "hui-tile-card"
+  },
+  {
+   "x": 32,
+   "y": 299.19,
+   "w": 432,
+   "h": 25.59,
+   "type": "hui-heading-card"
+  },
+  {
+   "x": 32,
+   "y": 332.78,
+   "w": 212,
+   "h": 56,
+   "type": "hui-tile-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Scenes",
+   "x": 30,
+   "y": 3,
+   "w": 51.61,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "Movie",
+   "x": 56,
+   "y": 12.61,
+   "w": 39.5,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "Unknown",
+   "x": 56,
+   "y": 32,
+   "w": 53.81,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "Desk",
+   "x": 4,
+   "y": 3,
+   "w": 35.41,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "73%",
+   "x": 401.69,
+   "y": 4.8,
+   "w": 26.31,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 4,
+   "clipped": false,
+   "text": "Outlet",
+   "x": 56,
+   "y": 12.61,
+   "w": 40.61,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 4,
+   "clipped": false,
+   "text": "Off",
+   "x": 56,
+   "y": 32,
+   "w": 17.2,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 5,
+   "clipped": false,
+   "text": "Others",
+   "x": 4,
+   "y": 3,
+   "w": 46.61,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 6,
+   "clipped": false,
+   "text": "Motion",
+   "x": 56,
+   "y": 12.61,
+   "w": 45.61,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 6,
+   "clipped": false,
+   "text": "Clear",
+   "x": 56,
+   "y": 32,
+   "w": 30,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 7,
+   "clipped": false,
+   "text": "Automations",
+   "x": 30,
+   "y": 3,
+   "w": 92.11,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 8,
+   "clipped": false,
+   "text": "Night mode",
+   "x": 56,
+   "y": 12.61,
+   "w": 75,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 8,
+   "clipped": false,
+   "text": "On",
+   "x": 56,
+   "y": 32,
+   "w": 15.81,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "automation.night": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Night mode"
+   },
+   "lc": 1794498960,
+   "lu": 1794498960
+  },
+  "binary_sensor.motion": {
+   "s": "off",
+   "a": {
+    "friendly_name": "Motion",
+    "device_class": "motion"
+   },
+   "lc": 1794498960,
+   "lu": 1794498960
+  },
+  "scene.movie": {
+   "s": "unknown",
+   "a": {
+    "friendly_name": "Movie"
+   },
+   "lc": 1794498960,
+   "lu": 1794498960
+  },
+  "sensor.cell": {
+   "s": "73",
+   "a": {
+    "friendly_name": "Battery",
+    "device_class": "battery",
+    "unit_of_measurement": "%"
+   },
+   "lc": 1794498960,
+   "lu": 1794498960
+  },
+  "switch.fan": {
+   "s": "off",
+   "a": {
+    "friendly_name": "Outlet"
+   },
+   "lc": 1794498960,
+   "lu": 1794498960
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "automation.night",
+    "pl": "demo",
+    "en": "Night mode",
+    "ai": "den"
+   },
+   {
+    "ei": "binary_sensor.motion",
+    "pl": "demo",
+    "en": "Motion",
+    "ai": "den"
+   },
+   {
+    "ei": "scene.movie",
+    "pl": "demo",
+    "en": "Movie",
+    "ai": "den"
+   },
+   {
+    "ei": "sensor.cell",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Battery",
+    "ec": 0
+   },
+   {
+    "ei": "switch.fan",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Outlet"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Desk",
+    "area_id": "den"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "den",
+    "name": "Den"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "automation",
+    "binary_sensor",
+    "scene",
+    "sensor",
+    "switch"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "automation": {
+     "_": {
+      "default": "mdi:robot",
+      "state": {
+       "off": "mdi:robot-off",
+       "unavailable": "mdi:robot-confused"
+      }
+     }
+    },
+    "binary_sensor": {
+     "_": {
+      "default": "mdi:radiobox-blank",
+      "state": {
+       "on": "mdi:checkbox-marked-circle"
+      }
+     },
+     "motion": {
+      "default": "mdi:motion-sensor-off",
+      "state": {
+       "on": "mdi:motion-sensor"
+      }
+     }
+    },
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "battery": {
+      "default": "mdi:battery-unknown",
+      "range": {
+       "0": "mdi:battery-alert",
+       "10": "mdi:battery-10",
+       "20": "mdi:battery-20",
+       "30": "mdi:battery-30",
+       "40": "mdi:battery-40",
+       "50": "mdi:battery-50",
+       "60": "mdi:battery-60",
+       "70": "mdi:battery-70",
+       "80": "mdi:battery-80",
+       "90": "mdi:battery-90",
+       "100": "mdi:battery"
+      }
+     }
+    },
+    "switch": {
+     "_": {
+      "default": "mdi:toggle-switch-variant",
+      "state": {
+       "off": "mdi:toggle-switch-variant-off"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.automation.entity_component._.state.off": "Off",
+    "component.automation.entity_component._.state.on": "On",
+    "component.automation.entity_component._.state_attributes.current.name": "Running automations",
+    "component.automation.entity_component._.state_attributes.id.name": "ID",
+    "component.automation.entity_component._.state_attributes.last_triggered.name": "Last triggered",
+    "component.automation.entity_component._.state_attributes.max.name": "Max running automations",
+    "component.automation.entity_component._.state_attributes.mode.name": "Run mode",
+    "component.automation.entity_component._.state_attributes.mode.state.parallel": "Parallel",
+    "component.automation.entity_component._.state_attributes.mode.state.queued": "Queued",
+    "component.automation.entity_component._.state_attributes.mode.state.restart": "Restart",
+    "component.automation.entity_component._.state_attributes.mode.state.single": "Single",
+    "component.binary_sensor.entity_component._.state.off": "Off",
+    "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.motion.name": "Motion",
+    "component.binary_sensor.entity_component.motion.state.off": "Clear",
+    "component.binary_sensor.entity_component.motion.state.on": "Detected",
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.battery.name": "Battery",
+    "component.switch.entity_component._.state.off": "Off",
+    "component.switch.entity_component._.state.on": "On"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

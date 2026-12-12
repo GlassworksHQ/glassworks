@@ -1,0 +1,4 @@
+{
+ "note": "What the add-target picker reads of a device (TargetPickerItems, HA's getDevices). A recorded config/device_registry/list keeps only these (lib/scrub.mjs pickerDeviceKeys), and test_fakehome.py trims the fake's answer the same way before comparing it with a reference.",
+ "keys": ["id", "name", "name_by_user", "area_id", "entry_type", "parent_device_id", "via_device_id", "primary_config_entry", "config_entries", "disabled_by", "labels", "next_name_part"]
+}

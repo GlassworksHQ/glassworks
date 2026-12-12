@@ -236,13 +236,14 @@ internal class VacuumCleanAreasView(
         sections.forEachIndexed { i, section ->
             content.addView(sectionView(section, labels), LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (i > 0) topMargin = ctx.px(16f) })
         }
-        val hint = cssBlockText(ctx, 12f, theme.secondaryTextColor).apply {
+        val hintSize = 12f
+        val hint = cssBlockText(ctx, hintSize, theme.secondaryTextColor).apply {
             gravity = Gravity.CENTER_HORIZONTAL
             text = HaText.ui("ui.dialogs.more_info_control.vacuum.clean_areas_order_hint")
             // The hint has a normal line box on every line, including a translated hint that wraps.
             val fm = paint.fontMetrics
             val line = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, textSize)[0]
-            lineBox(ctx, this, 12f, line / textSize, gecko = true)
+            lineBox(ctx, this, hintSize, line / textSize, gecko = true)
         }
         content.addView(hint, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(16f) })
         addView(content, LayoutParams(MATCH_PARENT, WRAP_CONTENT))

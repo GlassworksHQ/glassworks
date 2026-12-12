@@ -310,7 +310,7 @@ object HomeOverviewStrategy {
     }
 
     /** `climateEntityFilters` (`climate/strategies/climate-view-strategy.ts`). */
-    private val CLIMATE = listOf(
+    internal val CLIMATE = listOf(
         HomeSummaries.Filter(setOf("climate"), categories = setOf("none")),
         HomeSummaries.Filter(setOf("humidifier"), categories = setOf("none")),
         HomeSummaries.Filter(setOf("fan"), categories = setOf("none")),

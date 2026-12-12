@@ -182,6 +182,16 @@ class MoreInfoVacuumCleanAreasTest {
     }
 
     @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun otherAreasTakesOnlyTheNormalTextLineWithoutAFloorIcon() {
+        mapping = listOf("kitchen", "shed")
+        val other = all(sheet().openAreas()).filterIsInstance<TextView>().single { it.text.toString() == "Other areas" }
+        // At 2x a 14 CSS px Roboto line takes 37 device px. No icon extends below it.
+        assertEquals(37, measuredHeight(other.parent as View, 548 * 2))
+    }
+
+    @Test
     fun areasArePickedInOrderAndStartCleaningSendsThemSo() {
         val s = sheet().openAreas()
         s.areaCard("Office").performClick()
