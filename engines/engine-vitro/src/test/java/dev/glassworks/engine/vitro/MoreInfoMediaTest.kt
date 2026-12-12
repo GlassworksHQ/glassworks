@@ -126,7 +126,7 @@ class MoreInfoMediaTest {
 
     private fun artwork(state: String) = EntityState(ID, state, mapOf("entity_picture" to "/local/cover.png?t=1"))
 
-    @Test fun failedCoverRetriesOnNextBindButPendingAndLoadedCoversDoNot() {
+    @Test fun anUnchangedArtworkUrlIsLoadedOnceEvenAfterFailure() {
         val callbacks = mutableListOf<(Bitmap?) -> Unit>()
         val cover = MediaCover(context()) { _, _, done -> callbacks += done }
         val s = artwork("playing")
@@ -134,6 +134,9 @@ class MoreInfoMediaTest {
         cover.bind(s)
         assertEquals(1, callbacks.size)
         callbacks.single()(null)
+        repeat(5) { cover.bind(artwork("paused")) }
+        assertEquals(1, callbacks.size)
+        cover.bind(artwork("unavailable"))
         cover.bind(s)
         assertEquals(2, callbacks.size)
         callbacks.last()(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888))
@@ -173,6 +176,45 @@ class MoreInfoMediaTest {
         } finally {
             HaDisplay.reset()
         }
+    }
+
+    @Test fun theOpenPickerKeepsItsPressedRowWhenPlaybackAndSelectionChange() {
+        fun update(state: String, selected: String) = show(state, 2048,
+            "source_list" to listOf("TV", "Music", "Game", "Radio", "Aux"), "source" to selected)
+        update("playing", "TV")
+        button("Source").performClick()
+        fun music() = visible().filterIsInstance<TextView>().single { it.text.toString() == "Music" }
+        val row = music()
+        row.isPressed = true
+        update("paused", "TV")
+        assertTrue(row === music() && row.isPressed)
+        update("paused", "Music")
+        assertTrue(row === music() && row.isSelected)
+        update("playing", "Aux")
+        assertFalse(row.isSelected)
+        row.performClick()
+        assertEquals("Music", last("select_source").getString("source"))
+    }
+
+    @Test fun aShorterReorderedSourceListKeepsMovedRowsAndDropsThePressedOne() {
+        fun options(items: List<String>) = show("playing", 2048, "source_list" to items)
+        val original = listOf("TV", "Music", "Game", "Radio", "Aux", "Video", "Line")
+        options(original)
+        button("Source").performClick()
+        fun rows() = visible().filterIsInstance<TextView>().filter { it.text.toString() in original }
+        val before = rows().associateBy { it.text.toString() }
+        val dropped = before.getValue("Music")
+        dropped.isPressed = true
+        val remaining = listOf("Line", "Radio", "TV", "Aux", "Game")
+        options(remaining)
+        assertEquals(remaining.map { before.getValue(it) }, rows())
+        assertTrue(dropped.parent == null)
+        assertFalse(dropped.isPressed)
+        assertTrue(rows().none { it.isPressed })
+        options(remaining + "Music")
+        assertTrue(rows().last() !== dropped)
+        assertFalse(rows().last().isPressed)
+        assertTrue(calls.isEmpty())
     }
 
     @Test fun openPickerTracksTheOptionsAndSelectionWithoutLosingTheFilter() {
@@ -307,6 +349,10 @@ class MoreInfoMediaTest {
         checkThumb(75)
         show("on", 4, "volume_level" to 0.0)
         checkThumb(63)
+        show("on", 4, "volume_level" to "unknown")
+        checkThumb(75)
+        show("on", 4, "volume_level" to "  ")
+        checkThumb(63)
     }
 
     @Test fun tappingVolumeStepsTwoPercentInsteadOfJumpingToTheTouch() {
@@ -336,6 +382,100 @@ class MoreInfoMediaTest {
         // At 2x, Roboto's normal lines are 53 and 42 px. The inline blocks' vertical-align
         // adds 3.43 and 2.55 px respectively, before the final pixel snap.
         checkMarquees(32, 56, 8, 45)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun marqueeMeasuresAgainWithTheCurrentFacesXHeight() {
+        show("playing", 1024, "media_title" to "Midday")
+        val title = visible().filterIsInstance<TextView>().single { it.text.toString() == "Midday" }
+        val info = title.parent as View
+        fun measure(): Int {
+            info.measure(View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            return title.measuredHeight
+        }
+        measure()
+        title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 28f)
+        // Inter at 28 device px has a 34 px normal line, 27 above and 7 below the baseline.
+        // Changing optical size changes the x-height from 1118 to 1084 units per 2048.
+        title.typeface = dev.glassworks.ui.Inter.typeface(activity, 400, 14f)
+        assertEquals(36, measure())
+        title.typeface = dev.glassworks.ui.Inter.typeface(activity, 400, 24f)
+        assertEquals(37, measure())
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    fun filledTransportSlotsKeepTheirWidthsAndOnlyEmptySpacersShrink() {
+        val tracks = 1 or 16 or 32 or 4096 or 16384
+        fun layout(extra: Int): ViewGroup {
+            show("unknown", tracks or extra, "assumed_state" to true)
+            val row = button("Previous track").parent as ViewGroup
+            val dialog = row.parent.parent as View
+            dialog.measure(View.MeasureSpec.makeMeasureSpec(1064, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            dialog.layout(0, 0, dialog.measuredWidth, dialog.measuredHeight)
+            return row
+        }
+        val full = layout(32768 or 262144)
+        // HA places the first icon at the usual start and lets the last extend 46 CSS px.
+        assertEquals(96, button("Repeat mode").width)
+        assertEquals(96, button("Previous track").left)
+        assertEquals(636, button("Shuffle").left)
+        assertEquals(96, button("Shuffle").width)
+        assertTrue("the last button remains inside the touch target", full.width >= button("Shuffle").right)
+        assertEquals(212, (full.parent as View).left + full.left)
+        layout(32768)
+        assertEquals(4, button("Previous track").left)
+        layout(0)
+        assertEquals(50, button("Previous track").left)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun fullTransportStartsAtTheSamePixelAsTheVolumeRowWithOddOverflow() {
+        show("unknown", 316849, "assumed_state" to true)
+        val transport = button("Repeat mode").parent as View
+        val volume = button("Volume up").parent.parent as View
+        val dialog = transport.parent.parent as View
+        // At 1.5x the extra 46 CSS px take 69 device px. Center the original 480 px once.
+        for (width in listOf(894, 895, 576, 577)) {
+            dialog.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            dialog.layout(0, 0, width, dialog.measuredHeight)
+            assertEquals((width - 480) / 2, volume.left)
+            assertEquals("sheet width $width", volume.left, transport.left)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w384dp-h800dp-port-mdpi")
+    fun aNarrowSheetDispatchesTapsToBothEndsOfTheFullTransportRow() {
+        show("unknown", 316849, "assumed_state" to true, "repeat" to "all", "shuffle" to true)
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(600))
+        assertEquals(384, sheet.width)
+        fun tap(label: String, x: Int) {
+            val target = button(label)
+            val bounds = android.graphics.Rect()
+            target.getDrawingRect(bounds)
+            sheet.offsetDescendantRectToMyCoords(target, bounds)
+            assertEquals(label, x, bounds.centerX())
+            assertTrue(label, bounds.centerY() in 0 until sheet.height)
+            val time = android.os.SystemClock.uptimeMillis()
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val event = MotionEvent.obtain(time, time, action, x.toFloat(), bounds.exactCenterY(), 0)
+                sheet.dispatchTouchEvent(event)
+                event.recycle()
+            }
+            ShadowLooper.idleMainLooper()
+        }
+        // HA starts at x=32. Shuffle's center is visible in the sheet's right padding (x=360..383).
+        tap("Repeat mode", 56)
+        assertEquals("one", last("repeat_set").getString("repeat"))
+        tap("Shuffle", 374)
+        assertFalse(last("shuffle_set").getBoolean("shuffle"))
+        assertEquals(2, calls.size)
     }
 
     private fun checkMarquees(padding: Int, titleHeight: Int, margin: Int, artistHeight: Int) {

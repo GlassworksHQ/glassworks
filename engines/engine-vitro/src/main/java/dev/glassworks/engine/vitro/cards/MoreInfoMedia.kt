@@ -34,7 +34,14 @@ internal object MoreInfoMediaPresenter : MoreInfoPresenter {
     override val padding = MoreInfoPadding.CONTENT
 
     override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding =
-        MediaDialog(host, entityId).also { host.body.addView(it, MATCH_PARENT, WRAP_CONTENT) }
+        MediaDialog(host, entityId).also { dialog ->
+            // A full transport row can reach into the sheet padding. Android only dispatches
+            // taps inside every ancestor, so let the dialog and its controls span the sheet.
+            host.body.addView(dialog, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                leftMargin = -host.body.paddingLeft
+                rightMargin = -host.body.paddingRight
+            })
+        }
 }
 
 private class MediaDialog(private val host: MoreInfoHost, private val id: String) :
@@ -45,15 +52,34 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
     private val cover = MediaCover(ctx)
     private val title = marquee(20f, theme.primaryTextColor, 700)
     private val artist = marquee(16f, theme.secondaryTextColor, Inter.REGULAR)
-    private val info = LinearLayout(context).apply {
-        orientation = VERTICAL
-        setPadding(ctx.px(8f), ctx.px(8f), 0, ctx.px(8f))
-        addView(title, LayoutParams(MATCH_PARENT, marqueeHeight(title)).apply { bottomMargin = ctx.px(4f) })
-        addView(artist, MATCH_PARENT, marqueeHeight(artist))
+    private val info = object : LinearLayout(ctx.context) {
+        init {
+            orientation = VERTICAL
+            setPadding(ctx.px(8f), ctx.px(8f), 0, ctx.px(8f))
+            addView(title, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(4f) })
+            addView(artist, MATCH_PARENT, WRAP_CONTENT)
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            // A theme font can replace the fallback after the sheet opens.
+            title.layoutParams.height = marqueeHeight(title)
+            artist.layoutParams.height = marqueeHeight(artist)
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
     }
     private val position = MediaPosition(ctx) { call("media_seek", "seek_position", it) }
-    private val bottom = LinearLayout(context).apply { orientation = VERTICAL }
+    private val controlsWidth = ctx.px(320f)
     private val main = row()
+    private val bottom = object : LinearLayout(ctx.context) {
+        init { orientation = VERTICAL }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            // Align the widened row to the original 320 px span. Centering it first and
+            // adding half the overflow separately loses a pixel at some densities.
+            if (main.width > controlsWidth) main.offsetLeftAndRight((width - controlsWidth) / 2 - main.left)
+        }
+    }
     private val volume = row().apply {
         clipChildren = false
         clipToPadding = false
@@ -74,11 +100,11 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
         clipChildren = false
         host.body.clipChildren = false
         host.body.clipToPadding = false
-        addView(cover, MATCH_PARENT, cover.boxHeight)
-        addView(info, spaced())
-        addView(bottom, spaced(ctx.px(320f)))
-        bottom.addView(main, MATCH_PARENT, WRAP_CONTENT)
-        bottom.addView(volume, MATCH_PARENT, WRAP_CONTENT)
+        addView(cover, inset(cover.boxHeight))
+        addView(info, inset().apply { topMargin = gap })
+        addView(bottom, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = gap })
+        bottom.addView(main, controlsRow())
+        bottom.addView(volume, controlsRow())
         // Keep the slider attached through playback and mute changes, even in the middle of a drag.
         volume.addView(volumeButtons, WRAP_CONTENT, WRAP_CONTENT)
         volume.addView(level, LayoutParams(0, ctx.px(32f), 1f).apply {
@@ -87,12 +113,16 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
             topMargin = -ctx.px(4f)
             bottomMargin = -ctx.px(4f)
         })
-        bottom.addView(secondary, MATCH_PARENT, WRAP_CONTENT)
+        bottom.addView(secondary, controlsRow())
     }
 
-    private fun spaced(w: Int = MATCH_PARENT) = LayoutParams(w, WRAP_CONTENT).apply {
-        topMargin = gap
+    private fun controlsRow() = LayoutParams(controlsWidth, WRAP_CONTENT).apply {
         gravity = Gravity.CENTER_HORIZONTAL
+    }
+
+    private fun inset(height: Int = WRAP_CONTENT) = LayoutParams(MATCH_PARENT, height).apply {
+        leftMargin = host.body.paddingLeft
+        rightMargin = host.body.paddingRight
     }
 
     private fun row() = LinearLayout(context).apply {
@@ -105,7 +135,7 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
     private fun marqueeHeight(text: android.widget.TextView): Int {
         val fm = text.paint.fontMetrics
         val (line, above) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, text.textSize)
-        val xHeight = text.textSize * (1082f / 2048f) // Roboto's OS/2 sxHeight.
+        val xHeight = GeckoMiddleIcon.xHeight(text.paint)
         val shift = above - (line + xHeight) / 2f
         return (line + kotlin.math.abs(shift)).roundToInt()
     }
@@ -143,9 +173,9 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
         info.visibility = if (available && (title.visibility == VISIBLE || artist.visibility == VISIBLE)) VISIBLE else GONE
         val duration = state.mediaNumber("media_duration") ?: 0.0
         if (available && duration > 0) {
-            if (position.parent == null) addView(position, 2, spaced().apply {
+            if (position.parent == null) addView(position, 2, inset().apply {
                 // The top half of ha-slider's expanded touch area uses part of the gap above it.
-                topMargin -= ctx.px(MediaPosition.EXTRA_TOUCH_DP)
+                topMargin = gap - ctx.px(MediaPosition.EXTRA_TOUCH_DP)
             })
             position.bind(state, duration)
         } else {
@@ -161,17 +191,19 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
         val attrs = state.attributes
         val volumeActive = Player.isActive(state) || attrs["assumed_state"] == true
         // HA reads Number(volume_level). Keep Vitro’s guard for non-finite numeric attributes.
-        val value = when (val raw = attrs["volume_level"]) {
+        val raw = attrs["volume_level"]
+        val value = when (raw) {
             is Number -> raw.toDouble().takeIf { it.isFinite() }
-            is String -> HaFormat.jsNumber(raw) ?: 0.0
+            is String -> HaFormat.jsNumber(raw)
             true -> 1.0
             else -> 0.0
         }
+        val missing = "volume_level" !in attrs || (raw is String && value == null)
         val since202612 = HaRelease.has(HaChange.MEDIA_MORE_INFO_STOP, ctx.haConfig())
         val actions = Player.mediaControls(state, extended = true, since202612 = since202612).orEmpty()
         val controls = Controls(
             actions, Player.removeSecondaryStop(state, actions).orEmpty(), Player.featuresOf(state),
-            volumeActive && (!state.supports(VOLUME_SET) || value != null),
+            volumeActive && (!state.supports(VOLUME_SET) || value != null || missing),
             attrs["is_volume_muted"] == true, (attrs["group_members"] as? List<*>)?.size ?: 0,
             !(attrs["sound_mode_list"] as? List<*>).isNullOrEmpty(), since202612,
         )
@@ -179,7 +211,7 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
             drawControls(state, controls)
             drawn = controls
         }
-        level.bind(100, ((value ?: 0.0).coerceIn(0.0, 1.0) * 100).roundToInt(), missing = "volume_level" !in attrs)
+        level.bind(100, ((value ?: 0.0).coerceIn(0.0, 1.0) * 100).roundToInt(), missing = missing)
     }
 
     private fun drawControls(s: EntityState, controls: Controls) {
@@ -199,16 +231,26 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
         main.removeAllViews()
         main.visibility = if (actions.isEmpty()) GONE else VISIBLE
         if (actions.isEmpty()) return
-        // Space-between and HA's 48 px spacers. With all three centre buttons, the empty
-        // outer slots shrink to keep each filled button at 24 px + two 16 px insets and borders.
         val centers = CENTER.mapNotNull { action -> primary.find { it.action == action } }
-        val spare = (320f - 58f * centers.size - 96f) / 2
+        // HA's flex row shrinks only empty spacers. Occupied slots keep their full hit area.
+        val iconWidth = ctx.px(48f)
+        val centerWidth = ctx.px(58f)
+        val filled = actions.count { it.action in ICON_SLOTS }
+        var empty = ICON_SLOTS.size - filled
+        var remaining = controlsWidth - filled * iconWidth - centers.size * centerWidth
+        val overflow = (-remaining).coerceAtLeast(0)
+        // Extend the touch bounds through the last button.
+        main.layoutParams.width = controlsWidth + overflow
         fun slot(action: String) {
             val item = actions.find { it.action == action }
-            val outer = action == "repeat_set" || action == "shuffle_set"
-            val width = if (outer) minOf(spare, 48f) else 48f
-            if (item == null) main.addView(View(context), ctx.px(width), 0)
-            else main.addView(button(item.icon, action), ctx.px(width), ctx.px(48f))
+            if (item != null) {
+                main.addView(button(item.icon, action), iconWidth, iconWidth)
+            } else {
+                val width = (remaining / empty).coerceIn(0, iconWidth)
+                main.addView(View(context), width, 0)
+                remaining -= width
+                empty--
+            }
         }
         slot("repeat_set")
         main.space()
@@ -217,7 +259,7 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
         // space-between has one gap per adjacent pair. Without a center action there is just
         // one gap between Previous and Next. Each actual center action contributes one more.
         for (item in centers) {
-            main.addView(button(item.icon, item.action, center = true), ctx.px(58f), ctx.px(56f))
+            main.addView(button(item.icon, item.action, center = true), centerWidth, ctx.px(56f))
             main.space()
         }
         slot("media_next_track")
@@ -359,6 +401,7 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
         const val VOLUME_STEP = 1024
         const val SELECT_SOURCE = 2048
         const val SELECT_SOUND_MODE = 65536
+        val ICON_SLOTS = setOf("repeat_set", "media_previous_track", "media_next_track", "shuffle_set")
         val CENTER = listOf("media_pause", "media_play", "media_stop")
     }
 }
@@ -410,9 +453,8 @@ internal class MediaCover(
         url = next
         val request = generation
         if (next != null) load(next, image) { bitmap ->
-            if (generation == request) {
-                if (bitmap == null) url = null else image.setImageDrawable(RoundedCoverDrawable(bitmap, radius))
-            }
+            // Like an unchanged img src, a failed URL stays bound until the picture changes.
+            if (generation == request && bitmap != null) image.setImageDrawable(RoundedCoverDrawable(bitmap, radius))
         }
     }
 
