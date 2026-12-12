@@ -2,7 +2,10 @@ package dev.glassworks.setup
 
 import dev.glassworks.frame.Input
 import dev.glassworks.improv.ImprovState
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.improv.WifiProvisioner
+
+private val T = Catalog("onboarding")
 
 /**
  * Improv (Wi-Fi over Bluetooth) as the setup screen sees it: a plain snapshot that
@@ -50,7 +53,18 @@ object WifiStep {
      * (authorize for 2 min / end the provisioning window); [STOP] ends an allowed window; [START]
      * opens a new one.
      */
-    enum class Action(val label: String) { ALLOW("Allow"), NOT_NOW("Not now"), STOP("Stop"), START("Use Bluetooth"), RETRY("Try again") }
+    enum class Action {
+        ALLOW, NOT_NOW, STOP, START, RETRY;
+
+        /** Its button's words, in the panel's language. */
+        val label: String get() = when (this) {
+            ALLOW -> T("onboarding.improv.action.allow")
+            NOT_NOW -> T("onboarding.improv.action.not_now")
+            STOP -> T("onboarding.improv.action.stop")
+            START -> T("onboarding.improv.action.start")
+            RETRY -> T("onboarding.improv.action.retry")
+        }
+    }
 
     /** One status block for the Wi-Fi step: a label, a title, a detail line and its buttons. */
     data class ImprovLine(
@@ -69,22 +83,21 @@ object WifiStep {
      * authorized by itself (dev.glassworks.provisioning.ImprovSelfAuth) the line says what to do on a phone instead.
      */
     fun improv(f: ImprovFacts, input: Input = Input.TOUCH): ImprovLine {
-        val label = "Bluetooth setup"
         if (!f.running) {
             val err = f.startError
             return when {
                 err != null -> ImprovLine(
-                    Phase.UNAVAILABLE, "$label · off", "Bluetooth setup couldn't start",
-                    "${sentence(err)} Try again or choose another way to connect.", Tone.ROSE, listOf(Action.RETRY),
+                    Phase.UNAVAILABLE, T("onboarding.improv.label.off"), T("onboarding.improv.unavailable.title"),
+                    T("onboarding.improv.unavailable.body", "reason" to sentence(err)), Tone.ROSE, listOf(Action.RETRY),
                 )
                 f.expired -> ImprovLine(
-                    Phase.OFF, "$label · timed out", "Bluetooth setup timed out",
-                    "Turn it back on to send your Wi-Fi from Home Assistant.",
+                    Phase.OFF, T("onboarding.improv.label.timed_out"), T("onboarding.improv.timed_out.title"),
+                    T("onboarding.improv.timed_out.body"),
                     Tone.MUTED, listOf(Action.START), expired = true,
                 )
                 else -> ImprovLine(
-                    Phase.OFF, "$label · off", "Bluetooth setup is off",
-                    "Turn it on so Home Assistant can send your Wi-Fi over Bluetooth.",
+                    Phase.OFF, T("onboarding.improv.label.off"), T("onboarding.improv.off.title"),
+                    T("onboarding.improv.off.body"),
                     Tone.MUTED, listOf(Action.START),
                 )
             }
@@ -93,55 +106,56 @@ object WifiStep {
         return when (f.state) {
             null, ImprovState.AUTHORIZATION_REQUIRED -> when {
                 !f.advertising -> ImprovLine(
-                    Phase.STARTING, "$label · starting", "Starting Bluetooth setup…",
-                    "This panel will appear in Home Assistant in a few seconds.", Tone.AMBER, listOf(Action.NOT_NOW),
+                    Phase.STARTING, T("onboarding.improv.label.starting"), T("onboarding.improv.starting.title"),
+                    T("onboarding.improv.starting.body"), Tone.AMBER, listOf(Action.NOT_NOW),
                 )
                 f.clients > 0 -> ImprovLine(
-                    Phase.ASKING, "$label · device connected", "A device wants to send Wi-Fi",
-                    "Tap Allow if you're setting up this panel from Home Assistant or your phone.",
+                    Phase.ASKING, T("onboarding.improv.label.asking"), T("onboarding.improv.asking.title"),
+                    T("onboarding.improv.asking.body"),
                     Tone.AMBER, listOf(Action.ALLOW, Action.NOT_NOW),
                 )
                 else -> ImprovLine(
-                    Phase.READY, "$label · ready", "Bluetooth setup is ready",
-                    "In Home Assistant, open Settings → Devices & services, click Add under Discovered (Improv via BLE), then tap Allow here.",
+                    Phase.READY, T("onboarding.improv.label.ready"), T("onboarding.improv.ready.title"),
+                    T("onboarding.improv.ready.body"),
                     Tone.AMBER, listOf(Action.ALLOW, Action.NOT_NOW),
                 )
             }
             ImprovState.AUTHORIZED -> {
                 val fail = f.failure
                 if (input == Input.NONE) ImprovLine(
-                    if (fail != null) Phase.FAILED else Phase.AUTHORIZED, "$label · open for ${clock(f.authLeftMs)}",
-                    if (fail != null) "Couldn't connect to ${ssid ?: "the network"}" else "Send Wi-Fi from a phone",
-                    if (fail != null) failureText(fail) else NO_TOUCH_HOW + approval(f),
+                    if (fail != null) Phase.FAILED else Phase.AUTHORIZED, T("onboarding.improv.label.open_for", "time" to clock(f.authLeftMs)),
+                    if (fail != null) couldntConnect(ssid) else T("onboarding.improv.no_touch.title"),
+                    if (fail != null) failureText(fail) else withApproval(T("onboarding.improv.no_touch.body"), f),
                     if (fail != null) Tone.ROSE else Tone.AMBER, emptyList(),
                 ) else if (fail != null) ImprovLine(
-                    Phase.FAILED, "$label · allowed for ${clock(f.authLeftMs)}",
-                    "Couldn't connect to ${ssid ?: "the network"}",
+                    Phase.FAILED, T("onboarding.improv.label.allowed_for", "time" to clock(f.authLeftMs)),
+                    couldntConnect(ssid),
                     failureText(fail),
                     Tone.ROSE, listOf(Action.STOP),
                 ) else ImprovLine(
-                    Phase.AUTHORIZED, "$label · allowed for ${clock(f.authLeftMs)}", "Waiting for Wi-Fi details",
-                    "Enter your Wi-Fi network and password in Home Assistant." + approval(f),
+                    Phase.AUTHORIZED, T("onboarding.improv.label.allowed_for", "time" to clock(f.authLeftMs)), T("onboarding.improv.authorized.title"),
+                    withApproval(T("onboarding.improv.authorized.body"), f),
                     Tone.AMBER, listOf(Action.STOP),
                 )
             }
             ImprovState.PROVISIONING -> ImprovLine(
-                Phase.CONNECTING, "$label · connecting", "Connecting to ${ssid ?: "Wi-Fi"}…",
+                Phase.CONNECTING, T("onboarding.improv.label.connecting"), T("onboarding.wifi.connecting", "network" to (ssid ?: T("onboarding.wifi.network"))),
                 // Up to 15 s for the Wi-Fi client, 6 s for a first scan, then 30 s to join: about 51 s at worst.
-                f.progress ?: "This can take up to a minute.", Tone.AMBER, emptyList(),
+                f.progress ?: T("onboarding.improv.connecting.body"), Tone.AMBER, emptyList(),
             )
             ImprovState.PROVISIONED -> ImprovLine(
-                Phase.CONNECTED, "$label · done", if (ssid != null) "Connected to $ssid" else "The panel is online",
-                "Bluetooth setup will turn off automatically in a few seconds.", Tone.GREEN, emptyList(),
+                Phase.CONNECTED, T("onboarding.improv.label.done"), if (ssid != null) T("onboarding.wifi.connected", "network" to ssid) else T("onboarding.improv.connected.online"),
+                T("onboarding.improv.connected.body"), Tone.GREEN, emptyList(),
             )
         }
     }
 
-    private fun approval(f: ImprovFacts) =
-        if (f.needsApproval) " The panel will then ask you to approve the network in a notification." else ""
+    /** [text], and when Android will ask to approve the network, a sentence that says so. */
+    private fun withApproval(text: String, f: ImprovFacts) =
+        if (f.needsApproval) "$text ${T("onboarding.improv.approval")}" else text
 
-    /** Without touch, while it is open by itself: where to send the Wi-Fi from. */
-    private const val NO_TOUCH_HOW = "Open Home Assistant (Settings → Devices & services) or improv-wifi.com on your phone to send your Wi-Fi."
+    private fun couldntConnect(ssid: String?) =
+        if (ssid != null) T("onboarding.improv.failed.title", "network" to ssid) else T("onboarding.improv.failed.title_no_network")
 
     /** m:ss, rounded up (the overlay's countdown). */
     fun clock(ms: Long): String {
@@ -154,10 +168,7 @@ object WifiStep {
      * to do ([WifiProvisioner.saysWhatToDo]). The setup step and the Improv overlay both say it this way (#418 verifier).
      */
     fun failureText(fail: String): String =
-        sentence(fail) + if (WifiProvisioner.saysWhatToDo(fail)) "" else " $CHECK_PASSWORD"
-
-    /** The one place the app says it. */
-    private const val CHECK_PASSWORD = "Check the password and send it again."
+        if (WifiProvisioner.saysWhatToDo(fail)) sentence(fail) else T("onboarding.improv.check_password", "reason" to sentence(fail))
 
     private fun sentence(s: String): String {
         val t = s.trim().replaceFirstChar { it.uppercaseChar() }
