@@ -40,7 +40,11 @@ internal abstract class RecorderPanelView(
      * change the pane makes is routed as a navigation to its new URL is.
      */
     private val reroute: (path: String) -> String? = { null },
+    protected val worker: java.util.concurrent.Executor,
 ) : LinearLayout(ctx.context) {
+    private var sourcesGeneration = 0
+    private var selection = RecorderSources(query.entityIds, query.filters.types.size)
+    protected val sourceIds get() = selection.ids
     protected val theme = ctx.theme
     protected val results = LinearLayout(ctx.context).apply { orientation = VERTICAL }
     private val rangeLabel: TextView
@@ -119,9 +123,9 @@ internal abstract class RecorderPanelView(
         val kept = (main.getChildAt(0) as? SourcesPaneView)?.state ?: SourcesPaneView.State()
         while (main.childCount > 1) main.removeViewAt(0)
         if (wide && sourcesShown) {
-            val pane = SourcesPaneView(ctx, query, sourcesLabel(), onClose = { showSources(false) }, onClear = { setTargets(emptyMap()) },
+            val pane = SourcesPaneView(ctx, query, sourcesLabel(), onClose = { showSources(false) }, onClear = { if (query.filters.active) toFrontend() else setTargets(emptyMap()) },
                 onRemove = { id -> setTargets(removed(id)) }, onFrontend = { toFrontend() }, onAddTarget = ::openPicker,
-                restored = kept, disabled = loading)
+                restored = kept, disabled = loading, typeCount = selection.typeCount)
             main.addView(pane, 0, LayoutParams(ctx.px(SourcesPaneView.WIDTH) - ctx.px(1f).coerceAtLeast(1), MATCH_PARENT))
             main.addView(divider(), 1, LayoutParams(ctx.px(1f).coerceAtLeast(1), MATCH_PARENT))
         }
@@ -150,8 +154,6 @@ internal abstract class RecorderPanelView(
      */
     private fun setTargets(targets: Map<String, List<String>>) {
         val next = query.copy(targets = targets, back = false)
-        // Routed as a navigation to the new URL is: targets HA's frontend showed (its stored filters), or none once it
-        // showed any (HA opens its stored targets), are HA's frontend's at that URL.
         if (reroute(next.path()) != null) {
             handedOff = true
             onFrontend(next.path())
@@ -159,17 +161,16 @@ internal abstract class RecorderPanelView(
         }
         query = next
         onNavigate(query.path())
-        sources()
-        load()
+        reload()
     }
 
     private fun sourcesLabel(): String =
-        if (query.targetCount > 0) HaText.ui(if (query.isLogbook) "ui.panel.logbook.sources_count" else "ui.panel.history.sources_count", "count" to query.entityIds.size)
+        if (query.targetCount > 0 || query.filters.filtersEntities) HaText.ui(if (query.isLogbook) "ui.panel.logbook.sources_count" else "ui.panel.history.sources_count", "count" to sourceIds.size)
         else HaText.ui(if (query.isLogbook) "ui.panel.logbook.sources" else "ui.panel.history.sources")
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        load()
+        reload()
     }
 
     override fun onDetachedFromWindow() {
@@ -184,6 +185,7 @@ internal abstract class RecorderPanelView(
 
     /** Stops the history subscription, drops answers still on their way, and stops following the targets. */
     fun stop() {
+        sourcesGeneration++
         cancelLoad()
         // A picker still loading is dropped: its answer neither opens it nor hands off ([openPicker]).
         pickerLoad++
@@ -271,6 +273,20 @@ internal abstract class RecorderPanelView(
         ctx.main.post { (parent as? android.view.ViewGroup)?.removeView(this) }
     }
 
+    private fun reload() {
+        val gen = ++sourcesGeneration
+        cancelLoad()
+        val start = query
+        RecorderSources.load(ctx, start, wide, worker) { resolved ->
+            if (gen != sourcesGeneration || handedOff) return@load
+            if (resolved == null) return@load toFrontend()
+            val changed = selection != resolved || start.filters.active
+            selection = resolved
+            if (changed) sources()
+            load()
+        }
+    }
+
     protected abstract fun load()
     protected abstract fun cancelLoad()
 
@@ -330,7 +346,7 @@ internal abstract class RecorderPanelView(
      * The toolbar's `ha-filter-pane-chip`, active with targets: on a wide screen it opens the pane, on a narrow one HA's
      * sources sheet (HA's frontend).
      */
-    private fun sourcesChip(): View = sourcesChip(ctx, sourcesLabel(), query.targetCount > 0) {
+    private fun sourcesChip(): View = sourcesChip(ctx, sourcesLabel(), query.targetCount > 0 || query.filters.active, query.filters.count) {
         if (loading) return@sourcesChip
         if (wide) showSources(true) else toFrontend()
     }
@@ -391,7 +407,7 @@ internal abstract class RecorderPanelView(
         query = next
         showRange()
         onNavigate(query.path())
-        load()
+        reload()
     }
 
     private fun divider(): View = View(ctx.context).apply { setBackgroundColor(theme.dividerColor) }
@@ -468,7 +484,7 @@ internal abstract class RecorderPanelView(
  * `ha-filter-pane-chip`: the tune icon and [label] in an outlined chip (10 px corners), its container tinted while
  * [active] (`--ha-assist-chip-active-container-color`). The toolbar's, and the pane header's (always active).
  */
-internal fun sourcesChip(ctx: VitroCardContext, label: String, active: Boolean, onClick: () -> Unit): View {
+internal fun sourcesChip(ctx: VitroCardContext, label: String, active: Boolean, count: Int = 0, onClick: () -> Unit): View {
     val theme = ctx.theme
     val outline = theme.vars["outline-color"]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, theme.vars, 0)) } ?: theme.dividerColor
     val fill = if (!active) 0 else theme.vars["ha-assist-chip-active-container-color"]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, theme.vars, 0)) }
@@ -489,5 +505,26 @@ internal fun sourcesChip(ctx: VitroCardContext, label: String, active: Boolean, 
     val text = cssText(ctx, RecorderPanelView.CHIP_TEXT, theme.primaryTextColor).apply { this.text = label }
     lineBox(ctx, text, RecorderPanelView.CHIP_TEXT, 20f / RecorderPanelView.CHIP_TEXT)
     chip.addView(text, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(8f) })
-    return chip
+    if (count == 0) return chip
+    return FrameLayout(ctx.context).apply {
+        clipChildren = false
+        addView(chip, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+        addView(filterBadge(ctx, count), FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.END).apply {
+            marginEnd = -ctx.px(4f)
+            topMargin = -ctx.px(4f)
+        })
+    }
 }
+
+internal fun filterBadge(ctx: VitroCardContext, count: Int) =
+    cssText(ctx, 10f, ThemeResolver.parseColor(ctx.theme.vars["text-primary-color"] ?: "#ffffff") ?: android.graphics.Color.WHITE).apply {
+        text = count.toString()
+        gravity = Gravity.CENTER
+        minWidth = ctx.px(16f)
+        setPadding(ctx.px(2f), 0, ctx.px(2f), 0)
+        lineBox(ctx, this, 10f, 1.6f)
+        background = GradientDrawable().apply {
+            cornerRadius = 16f * ctx.dp
+            setColor(ctx.theme.primaryColor)
+        }
+    }
