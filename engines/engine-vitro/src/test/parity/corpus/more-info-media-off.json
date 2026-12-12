@@ -1,0 +1,45 @@
+{
+ "title": "HA 2026.12, dark theme, media player More Info (#1908). Only power on and a source button without a list. No volume or transport.",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "media_player.lounge"
+ },
+ "more_info": "media_player.lounge",
+ "expect": {
+  "media_player.lounge": "off"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "media_player.lounge": {
+    "state": "off",
+    "last_changed": -1500,
+    "attributes": {
+     "friendly_name": "Lounge speaker",
+     "supported_features": 18829,
+     "volume_level": 0.7
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "media_player.lounge",
+    "pl": "demo",
+    "di": "dev-lounge",
+    "en": "Speaker",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-lounge",
+    "name": "Lounge"
+   }
+  ]
+ }
+}
