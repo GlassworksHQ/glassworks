@@ -11,7 +11,6 @@ import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AlarmModesSelect
 import dev.glassworks.engine.vitro.cards.CoverActionButton
 import dev.glassworks.engine.vitro.cards.CoverControlView
@@ -21,7 +20,7 @@ import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.MoreInfoStateHeader
 import dev.glassworks.engine.vitro.cards.MoreInfoVacuumView
 import dev.glassworks.engine.vitro.cards.VacuumStatusView
-import dev.glassworks.engine.vitro.cards.VerticalTogglePillView
+import dev.glassworks.engine.vitro.cards.HaControlSwitchView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
@@ -230,14 +229,14 @@ class MoreInfoTallSheetTest {
         assertEquals("the robot", 0, vacuumRoom(vacuum("cleaning", fanSpeed = false), fanSpeed = false).first)
     }
 
-    /** A switch's toggle, a control view of the sheet's own: under its state and time, `controlGap` (24 dp) over it. */
+    /** The switch sits between the state header and the bottom of the content. */
     private fun switchRoom(): Pair<Int, Int> {
         val s = sheet(EntityState("switch.fan", "on", mapOf("friendly_name" to "Fan")))
         val body = s.body()
-        val pill = s.one<VerticalTogglePillView>()
-        val time = body.getChildAt(1) as TextView
-        val gap = (pill.layoutParams as LinearLayout.LayoutParams).topMargin
-        return room(time.bottom, pill.top - gap, pill.bottom, body.height - body.paddingBottom)
+        val pill = s.one<HaControlSwitchView>()
+        val header = s.one<MoreInfoStateHeader>()
+        val top = topIn(pill, body)
+        return room(topIn(header, body) + header.height, top, top + pill.height, body.height - body.paddingBottom)
     }
 
     @Test
@@ -251,7 +250,6 @@ class MoreInfoTallSheetTest {
     @Test
     @Config(qualifiers = S1)
     fun aSwitchsToggleStaysUnderItsStateOnTheS1() {
-        // The S1's smaller controls leave room HA's 45vh ones don't: they stay where they were.
         assertEquals(0, switchRoom().first)
     }
 
