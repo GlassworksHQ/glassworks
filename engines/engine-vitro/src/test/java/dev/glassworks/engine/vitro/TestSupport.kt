@@ -95,6 +95,9 @@ class ManualClock {
     /** How many tasks wait for the clock. */
     fun waiting(): Int = synchronized(lock) { tasks.size }
 
+    /** Whether a task is scheduled for exactly [delayMs] from the current time. */
+    fun hasTaskDueIn(delayMs: Long): Boolean = synchronized(lock) { tasks.any { it.at == now + delayMs } }
+
     /** Moves the clock on by [ms], running every task due by then (a task scheduled on the way runs too if due). */
     fun advance(ms: Long) {
         val target = synchronized(lock) { now + ms }

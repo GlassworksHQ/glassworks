@@ -4245,12 +4245,18 @@ class HaDashboardClientTest {
         assertEquals("dropped once", 1, listener.disconnected.size)
     }
 
+    private fun startPinging(clock: ManualClock, keepAliveMs: Long, pongTimeoutMs: Long): HaDashboardClient {
+        val c = newClient(keepAliveMs = keepAliveMs, pongTimeoutMs = pongTimeoutMs, clock = clock)
+        c.start(null)
+        // Startup can queue the language fallback before keepAlive. Advancing then delays the first ping by a period.
+        awaitCondition("connected, its first ping due") { listener.connected.size == 1 && clock.hasTaskDueIn(keepAliveMs) }
+        return c
+    }
+
     @Test
     fun aConnectionThatAnswersItsPingsIsKept() {
         val clock = ManualClock()
-        val c = newClient(keepAliveMs = 100, pongTimeoutMs = 300, clock = clock)
-        c.start(null)
-        awaitCondition("connected, its first ping due") { listener.connected.size == 1 && clock.waiting() > 0 }
+        val c = startPinging(clock, keepAliveMs = 100, pongTimeoutMs = 300)
         // Six keep-alive periods, each ping answered before the next: on the way, the checks of the first three fall due
         // (each 300 ms after its ping), and each finds its pong.
         for (n in 1..6) {
@@ -4266,9 +4272,7 @@ class HaDashboardClientTest {
     fun aConnectionLivingOnOtherTrafficWithoutPongsLeavesNoPingBehind() {
         // HA streams events but never answers a ping: the connection lives, and no ping's callback piles up.
         val clock = ManualClock()
-        val c = newClient(keepAliveMs = 50, pongTimeoutMs = 50, clock = clock)
-        c.start(null)
-        awaitCondition("connected, its first ping due") { listener.connected.size == 1 && clock.waiting() > 0 }
+        val c = startPinging(clock, keepAliveMs = 50, pongTimeoutMs = 50)
         val heard = AtomicInteger(0)
         c.subscribeWs(JSONObject().put("type", "todo/item/subscribe").put("entity_id", "todo.shopping"), { heard.incrementAndGet() }, {})
         awaitCondition("subscribed, everything answered") { heard.get() == 1 && c.pendingCount() == 0 }
