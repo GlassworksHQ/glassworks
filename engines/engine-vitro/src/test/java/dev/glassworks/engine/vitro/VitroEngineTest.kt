@@ -1285,9 +1285,9 @@ class VitroEngineTest {
     fun backFollowsTabTapsAndLoadsInTheOrderTheyHappened() {
         val page = readyPage()
         val vv = vitroView(page)
+        vv.hideHeader = false
         // A tab tap after the load: back returns to the tab's previous view first, not the older load.
-        val wallTab = (0 until vv.childCount).asSequence().flatMap { vv.getChildAt(it).let { c -> if (c is android.view.ViewGroup) c.allViews() else sequenceOf(c) } }
-            .first { it.tag == 1 && it.isClickable }
+        val wallTab = vv.allViews().first { it.tag == 1 && it.isClickable }
         wallTab.performClick()
         idle()
         assertEquals(1, vv.currentViewIndex)
