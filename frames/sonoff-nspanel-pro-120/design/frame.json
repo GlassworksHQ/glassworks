@@ -3,7 +3,7 @@
   "kind": "full",
   "name": "SONOFF NSPanel Pro 120",
   "brand": "SONOFF",
-  "status": "development",
+  "status": "alpha",
   "kiln": "/sonoff-nspanel-pro-120",
   "summary": "A 4.7-inch portrait wall panel with a built-in Zigbee radio, on Android 8.1 with an unsigned boot chain.",
   "tagline": "RK3326-S 4.7-inch Zigbee wall panel.",
@@ -129,7 +129,7 @@
   "panes": {
     "radio": {
       "support": "planned",
-      "note": "Stock firmware points zgateway at /dev/ttyS5. The radio protocol and version still need confirmation on a 120. Thread support is unverified."
+      "note": "EFR32MG21 EZSP v8 (EmberZNet 6.10.1-216) on /dev/ttyS5 (115200 8N1, XON/XOFF). SONOFF's stock Zigbee stack stays untouched for now; ZHA coordinator mode over TCP will follow as an OTA frame and app update."
     },
     "relay": {
       "support": "no",
@@ -137,7 +137,7 @@
     }
   },
   "install": {
-    "how": "In the browser over USB through the RockUSB Loader (case open, UBOOT pad bridged to GND). Backs up boot, both U-Boot copies and recovery first, then patches and installs. Untested on a panel yet."
+    "how": "In the browser over USB through the RockUSB Loader (case open, UBOOT pad bridged to GND once). Backs up boot, both U-Boot copies and recovery first, then patches and installs. Verified on stock 3.7.0 (alpha)."
   },
   "ratings": {
     "difficulty": {
@@ -175,7 +175,6 @@
       "value": "ha"
     }
   },
-  "ratingsNote": "The Kiln install and its undo are built and tested offline; the stock-to-development boot and the live USB handoff still need a real panel. The research and the bench log are in research/hardware.md.",
-  "recovery": "recovery.json",
-  "unverified": true
+  "ratingsNote": "Verified on a real NSPanel Pro 120 running stock 3.7.0 (install, warm Undo, frame agent, Bluetooth proxy, touch, SSH closed, Glassworks_NNNN hotspot overlay). Zigbee coordinator mode is planned as an OTA update. The research and bench log are in research/hardware.md.",
+  "recovery": "recovery.json"
 }

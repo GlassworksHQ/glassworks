@@ -2,7 +2,7 @@
 
 <p align="center">
   <b>A 4.7-inch portrait wall panel with a built-in Zigbee radio</b><br>
-  Under development. The staged files passed offline checks. First boot on a real panel remains unverified.
+  Alpha. Verified on stock 3.7.0 (install, warm Undo, frame agent, Bluetooth proxy, touch, SSH closed, Glassworks hotspot overlay).
 </p>
 
 <p align="center">
@@ -13,8 +13,8 @@
     </picture>
   </a>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-status-under-development-on-dark.svg">
-    <img alt="Status: under development" src="https://www.glassworks.dev/brand/badge-status-under-development-on-light.svg" height="30">
+    <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-status-alpha-on-dark.svg">
+    <img alt="Status: alpha" src="https://www.glassworks.dev/brand/badge-status-alpha-on-light.svg" height="30">
   </picture>
 </p>
 
@@ -22,17 +22,18 @@ The NSPanel Pro 120 is SONOFF's larger NSPanel Pro: a Rockchip RK3326-S with 2 G
 a 750 × 1334 portrait screen, a Silicon Labs EFR32MG21 Zigbee module, and Android 8.1 built as `userdebug`
 with test keys. Its boot chain is unsigned, which is what makes a reversible Glassworks install possible.
 
-**Bench development only.** Kiln's browser install reaches the panel through its RockUSB Loader over the internal micro-USB: it backs up, writes a temporary loader to U-Boot Copy A, patches boot, and restores U-Boot Copy A before Android starts. Built and tested offline in a simulator; the stock-to-Glassworks boot still needs a real panel.
+**Alpha in Kiln.** Kiln's browser install reaches the panel through its RockUSB Loader over the internal micro-USB: it backs up, writes a temporary loader to U-Boot Copy A, patches boot, and restores U-Boot Copy A before Android starts. Verified on a real unit running stock 3.7.0; Zigbee coordinator mode will follow as an OTA frame and app update.
 
 ## Status
 
 | Layer | State |
 |---|---|
 | Hardware research and bench backup | Done on one unit (2026-12-11): Loader through the board's `UBOOT` pad, U-Boot's 32 MiB read guard patched in one copy, the whole eMMC read |
-| Frame design (this folder) | `frame.json`, render; measurements from the manual and FCC photos, not yet a unit |
-| Boot splash and animation | [Preview](../../branding/sonoff-nspanel-pro-120/preview.webp) and [offline fit check](research/hardware.md#offline-branding-test-2026-12-11) complete. Live boot pending. |
-| App, panes, frame agent | ARM64 development APK and time-zone agent tested offline. Panel verification pending. |
-| Kiln install | [RockUSB install and Undo](installer/src/recipe.ts): a temporary loader in U-Boot Copy A, the boot patch (Magisk, the frame agent, splash and animation), and provisioning over ADB. Tested offline against a simulated Loader; a real panel run is pending. |
+| Frame design (this folder) | `frame.json`, render; alpha status in Kiln |
+| Boot splash and animation | Verified on stock 3.7.0 ([preview](../../branding/sonoff-nspanel-pro-120/preview.webp)) |
+| App, panes, frame agent | Verified on stock 3.7.0: signed ARM64 app, frame agent (`0.2.0` boot image with hybrid OTA bundle verifier), SSH closed, ADB hardened, Bluetooth proxy, touch, `Glassworks_NNNN` hotspot overlay |
+| Zigbee radio | Planned as an OTA frame + app update (EFR32MG21 EZSP v8, 115200 8N1 XON/XOFF on `/dev/ttyS5`; stock `zgateway` stays untouched for now) |
+| Kiln install and Undo | Verified on stock 3.7.0: one `UBOOT` pad bridge on install, warm `adb reboot bootloader` on Undo |
 
 ## Hardware
 

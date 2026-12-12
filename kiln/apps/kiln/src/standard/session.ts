@@ -321,6 +321,9 @@ export class StandardSession implements SetupSteps, WifiSteps {
     };
     at(); // an APK downloads before the first phase
     try {
+      // adbd can restart between connectAdb() and clicking Install (e.g. closing stock TCP ADB at boot_completed):
+      // reconnect transparently before touching the panel so a stale WebUSB handle never hangs the install.
+      await this.ensurePanel();
       // an update replaces a running app, which Android restarts; a first install has none running
       update = await this.appInstalled();
       at();
@@ -365,6 +368,28 @@ export class StandardSession implements SetupSteps, WifiSteps {
   /** Whether the device still answers over adb (one bounded read). */
   private alive(): Promise<boolean> {
     return this.panel!.run('true', this.lid(5000)).then(() => true, () => false);
+  }
+
+  /** Reconnects over knownAdb if the held adb handle stopped answering (e.g. adbd restarted while on Settings). */
+  protected async ensurePanel(): Promise<void> {
+    if (this.panel && await this.alive()) return;
+    if (this.panel) {
+      this.setUp.close();
+      await (this.panel as { close?: () => Promise<void> }).close?.().catch(() => {});
+      this.panel = undefined;
+    }
+    const key = await this.keyReady;
+    for (let i = 0; i < 5 && !this.closed; i++) {
+      const p = await this.sd.devices.knownAdb(key).catch(() => undefined);
+      if (p) {
+        if (this.closed) { await p.close?.().catch(() => {}); return; }
+        this.panel = p;
+        this.ui.note('adb reconnected');
+        return;
+      }
+      if (i < 4) await this.sleep(1000);
+    }
+    throw new Error('the panel\'s USB connection stopped answering; check the cable and try again');
   }
 
   /**

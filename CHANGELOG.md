@@ -10,15 +10,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ### Added
 - **Kiln warns that it may not be able to flash S1 Plus panels from batch 2023-W16 (marked 1623 on the board).**
-- **Glassworks stops the SSH server that stock SONOFF NSPanel Pro 120 firmware opens on the network.** Stock 3.7.0 starts `sshd` on port 22 with root and password logins allowed. Glassworks stops it at every boot; Undo brings back the stock behavior. This is untested on a panel.
-- **Kiln turns Location on for the SONOFF NSPanel Pro 120's Bluetooth proxy and setup hotspot.** Android 8.1 gives neither one results without it. Kiln grants the location permission, turns Location on only if it was off, and Undo turns it back off. This is untested on a panel.
-- **The SONOFF NSPanel Pro 120's setup hotspot is called Glassworks_NNNN.** A one-string overlay replaces Android 8.1's AndroidShare_NNNN from the first restart after the install, as on the S1 and the Wall Display XL. This is untested on a panel.
-- **Installing on the SONOFF NSPanel Pro 120 needs the UBOOT pad only once.** Kiln's temporary loader now restarts straight back into the Loader, as on the Shelly Wall Display XL. This is untested on a panel.
-- **Glassworks on the SONOFF NSPanel Pro 120 can update itself.** Its boot image now carries the update service and the frame-bundle verifier, so after one more Kiln install, app and frame updates arrive from Home Assistant. It also publishes the Bluetooth address for the Bluetooth proxy and keeps network debugging closed. This is untested on a panel.
-- **Kiln can simulate an install and Undo on the SONOFF NSPanel Pro 120.** The staged first-boot script passed offline checks. First boot on hardware remains unverified.
+- **SONOFF NSPanel Pro 120 is now available in Kiln as alpha.** Verified on stock 3.7.0: one `UBOOT` pad bridge on install, warm `adb reboot bootloader` on Undo, signed ARM64 app, frame agent (`0.2.0` boot image with hybrid OTA bundle verifier), Bluetooth proxy, touch, SSH closed on port 22, Location permission & toggle, and `Glassworks_NNNN` setup hotspot overlay.
 - **Kiln's recovery drawing can show two pads bridged together.** A frame names the second pad and both labels, so a board that needs a jumper (the NSPanel's UBOOT to GND) draws the connection instead of one button.
 
 ### Fixed
+- **Kiln reconnects automatically if USB ADB restarts while sitting on the Settings screen,** and bounds app-setup shell commands so a stale WebUSB handle can no longer hang *Installing Glassworks*.
 - **Kiln verifies a separate NSPanel loader backup before the first write and checks the original two-image backup for Undo.** Android setup now applies language, time zone and clock preferences and checks the frame agent before switching HOME. The flow no longer pins firmware 3.7.0: the app and boot scripts accept any `NSPanel120P_x.y.z`, as the other frames do.
 
 ## [1.1.4] - 2026-12-12

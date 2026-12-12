@@ -171,7 +171,18 @@ export class Session extends StandardSession {
 
   /** The App step's work: the app, installed (or updated) with the person's settings by the recipe's setUp. */
   protected override async appStep(opts: AppSettings, at: (p: AppPhase) => void): Promise<AppResult> {
-    return this.getFlow(await this.keyReady).setUpApp(this.panel!, this.d.frame.appOptions(opts, (q) => (this.d.confirm ?? window.confirm)(q), at));
+    const p = this.panel!;
+    // Bound every shell command (3 min covers a slow 112 MB `pm install`) so a dead adb handle can never hang forever.
+    // Delegate each PanelShell method explicitly because Panel's methods live on its prototype, not own properties.
+    const bounded: PanelShell = {
+      run: (cmd, signal) => p.run(cmd, signal ?? this.lid(180_000)),
+      push: (path, data, mode, onProgress) => p.push(path, data, mode, onProgress),
+      ...(p.openStream ? { openStream: (svc) => p.openStream!(svc) } : {}),
+      ...(p.pull ? { pull: (path, o) => p.pull!(path, o) } : {}),
+      ...(p.rebootToBootloader ? { rebootToBootloader: () => p.rebootToBootloader!() } : {}),
+      ...(p.close ? { close: () => p.close!() } : {}),
+    };
+    return this.getFlow(await this.keyReady).setUpApp(bounded, this.d.frame.appOptions(opts, (q) => (this.d.confirm ?? window.confirm)(q), at));
   }
 
   /** Done and failed installs download the files from this session's run, or from this browser's store for an earlier session's. */

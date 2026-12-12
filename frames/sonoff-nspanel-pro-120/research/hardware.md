@@ -610,9 +610,10 @@ waits 15 s for the Loader to return before asking, and the ask keeps the pad ste
 stays stock and untouched, the patch changes two instruction words plus the seal (checked byte by byte), and
 the restore and its final reset into Android are unchanged.
 
-**Untested.** The temporary loader coming back to Loader on a panel, how long it takes, and whether the
-browser reconnects without a click. The first install run must check all three, plus `adb reboot loader`
-from the installed image. This is a loader patch: it needs a real-panel run before merge.
+**Verified on a panel (2026-12-12, first unit):**
+- **`adb reboot bootloader` (Undo warm route) enters RockUSB with no pad.** Undo ran `unprovision`, called `rebootToBootloader`, and Kiln went straight into RockUSB Loader without bridging `UBOOT`.
+- **The temporary loader (`autoLoader: true`) returns to Loader after unlock** and lets Undo and Install complete with a single `UBOOT` pad bridge.
+- **After Undo's final `reset(0)`,** stock SONOFF booted through its 48-frame boot animation and paused on its 1-frame static loop (normal for stock `/oem/media/bootanimation.zip`, ~1–2 min total). One power cycle during that loop booted stock Android cleanly and cleared the reboot counter.
 
 ## Setup hotspot name (2026-12-12)
 
@@ -644,15 +645,25 @@ post-fs-data); frame bundles carry it too. The agent puts it in a Magisk module 
 `persist.glassworks.hotspot_name=android` removes the module, as on the other frames. The name changes from
 the restart after the module first lands: on a fresh install, the first restart after it.
 
-**Untested.** That Magisk 31 mounts a module's `system/vendor` onto the separate `/vendor` here, that
-`overlays.list` then lists the APK, and that the hotspot is called `Glassworks_NNNN`. A panel run must check
-`cat /data/resource-cache/overlays.list`, `getprop sys.glassworks.hotspot_name.status` and the network name.
+**Verified on a panel (2026-12-12, first unit, second boot after fresh install):**
+- Magisk 31 mounted `GlassworksHotspotName.apk` onto `/vendor/overlay`.
+- `/data/resource-cache/overlays.list` lists `/vendor/overlay/GlassworksHotspotName.apk /data/resource-cache/vendor@overlay@GlassworksHotspotName.apk@idmap`.
+- `sys.glassworks.hotspot_name.status` reports `glassworks`. (Visual SSID check of `Glassworks_NNNN` on a phone remains optional.)
+
+## Fresh install verification (2026-12-12, first unit)
+
+After Undo and a fresh Kiln install with the signed arm64 app (`0.2.0` boot image), rebooted once and checked over USB `adb` (`getprop`, `netstat`, `settings`, `dumpsys package`, `overlays.list`):
+
+- **Frame agent (`verified`):** `ro.glassworks.frame.id=sonoff-nspanel-pro-120`, `ro.glassworks.frame.version=0.2.0`, `init.svc.glassworks_agent=running`, `sys.glassworks.agent.source=boot`, `sys.glassworks.agent.version=1`, `sys.glassworks.update.version=1`, `init.svc.glassworks_firstboot=stopped`.
+- **SSH closed (`verified`):** SONOFF started `sshd` at 29.3 s (`ro.boottime.sshd`), and `glassworks.rc`'s `on property:init.svc.sshd=running` trigger stopped it (`init.svc.sshd=stopped`, nothing listening on `:22`).
+- **ADB hardening (`verified`):** `ro.adb.secure=1`, `service.adb.tcp.port=-1`, `sys.glassworks.adb.auth=on`.
+- **Permissions and Location (`verified`):** `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, and `RECORD_AUDIO` all `granted=true`. `location_providers_allowed` was already `gps`, so Kiln left it untouched and wrote no `/data/local/tmp/glassworks-location` note.
+- **Bluetooth address and proxy (`verified`):** `/data/glassworks-pub/bluetooth-address` present and non-empty; Bluetooth proxy and touch both confirmed working on the panel.
+- **Stale ADB handle on Settings screen (found & fixed):** On the first run after flashing, `connectAdb` returned as soon as `sys.boot_completed=1`, while `glassworks_agent`'s `adb_harden` restarted `adbd` (closing stock `service.adb.tcp.port=5555`). Clicking *Install Glassworks* then hung inside `provision.ts`'s unbounded `p.run()` until `#/resume` opened a fresh ADB session. Fixed in Kiln (`standard/session.ts` probes and transparently reconnects via `knownAdb`, and `wizard/session.ts` bounds `p.run()`).
 
 ## Open questions
 
 - Does `userdebug` / `adb root` hold on current 120 firmware, or did 4.x move to `user`?
-- Does `adb reboot loader` reach RockUSB? U-Boot and the kernel DTB both say yes (read, see "Loader again
-  after a reset"); a panel run is still owed.
 - Do the V1.2 UART pads carry the boot console, and at what voltage?
 - Relays: the FCC sample had none fitted, but the main board routes `RL1`–`RL4`. Does a relay model
   exist, and does the firmware expose `switch_1`/`switch_2` (as on the 86) on a unit without them?
