@@ -46,8 +46,7 @@ const toHex = (b: Uint8Array): string => [...b].map((x) => x.toString(16).padSta
 /** Parses a legacy loader header. Throws on a bad magic, a payload that doesn't fit, or a non-SHA-256 seal. */
 export function parseLoaderImage(copy: Uint8Array): LoaderImageInfo {
   if (copy.length < LOADER_HEADER_SIZE) throw new Error('buffer is shorter than a loader header');
-  let magic = '';
-  for (let i = 0; i < 8; i++) magic += String.fromCharCode(copy[i]!);
+  const magic = String.fromCharCode(...copy.subarray(0, 8));
   if (magic !== LOADER_MAGIC) throw new Error(`not a legacy loader image (magic ${JSON.stringify(magic)})`);
   const v = new DataView(copy.buffer, copy.byteOffset, copy.byteLength);
   const size = v.getUint32(20, true);
@@ -77,7 +76,7 @@ export function rkCrc32(data: Uint8Array): number {
     }
   }
   let c = 0;
-  for (let i = 0; i < data.length; i++) c = ((c << 8) ^ crcTable[((c >>> 24) ^ data[i]!) & 0xff]!) >>> 0;
+  for (const x of data) c = ((c << 8) ^ (crcTable[((c >>> 24) ^ x) & 0xff] ?? 0)) >>> 0; // the index is always 0-255
   return c;
 }
 
@@ -137,8 +136,8 @@ export async function patchLoaderReadLimit(copy: Uint8Array, opts?: { autoLoader
   const patched = new Uint8Array(copy); // a fresh buffer (Buffer.prototype.slice would share)
   const pv = new DataView(patched.buffer, patched.byteOffset, patched.byteLength);
   const guards = findReadGuards(pv, LOADER_HEADER_SIZE, info.size >>> 2);
-  if (guards.length !== 1) throw new Error(`expected exactly one 32 MiB read-guard pattern, found ${guards.length}`);
-  const readGuardOffset = guards[0]!;
+  const [readGuardOffset, another] = guards;
+  if (readGuardOffset === undefined || another !== undefined) throw new Error(`expected exactly one 32 MiB read-guard pattern, found ${guards.length}`);
   pv.setUint32(readGuardOffset, READ_GUARD_PATCHED, true);
   const changed = [readGuardOffset];
 
