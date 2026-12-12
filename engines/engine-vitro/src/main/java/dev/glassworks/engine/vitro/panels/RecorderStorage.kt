@@ -29,7 +29,9 @@ internal class RecorderStorage(
         cancelMount()
         live?.takeIf { it.origin == origin }?.let {
             it.mount = done
-            if (it.leaving == null) it.refresh()
+            // Join an in-flight readback without extending either deadline. finish cancels both callbacks.
+            if (it.edit != null) main.postDelayed(it.timeout, MOUNT_MS)
+            else if (it.leaving == null) it.refresh()
             return
         }
         snapshots[origin]?.let { return done(it) }
@@ -38,7 +40,7 @@ internal class RecorderStorage(
 
     /** At most one edit at a time. A missing answer may mean the write already ran. Never replay it. */
     fun write(origin: String, edit: RecorderEdit, done: (RecorderPreferences?) -> Unit) {
-        if (waiting != null || live?.mount != null || live?.leaving != null) return done(null)
+        if (waiting != null || live?.edit != null || live?.mount != null || live?.leaving != null) return done(null)
         snapshots.remove(origin)
         live?.takeIf { it.origin == origin }?.let {
             it.mount = done
@@ -73,7 +75,7 @@ internal class RecorderStorage(
         if (origin == null) return
         if (newDocument || HistoryQuery.isHistory(url) || HistoryQuery.isLogbook(url)) snapshots.remove(origin)
         // HA router churn must not extend the deadline of a navigation already waiting.
-        live?.takeIf { it.mount == null }?.refresh()
+        live?.takeIf { it.mount == null && it.edit == null }?.refresh()
     }
 
     fun connect(origin: String, port: PagePort) {
@@ -85,7 +87,7 @@ internal class RecorderStorage(
 
     /** The existing storage watcher signals same-document edits. Never use its general copy as panel state. */
     fun changed(port: PagePort) {
-        live?.takeIf { it.port === port && it.mount == null && it.leaving == null }?.refresh()
+        live?.takeIf { it.port === port && it.mount == null && it.edit == null && it.leaving == null }?.refresh()
     }
 
     fun message(port: PagePort, message: JSONObject) {

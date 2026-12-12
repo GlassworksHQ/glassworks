@@ -12,10 +12,10 @@ import dev.glassworks.engine.vitro.panels.HistoryQuery
 import dev.glassworks.engine.vitro.panels.RecorderEdit
 import dev.glassworks.engine.vitro.panels.RecorderFilters
 import dev.glassworks.engine.vitro.panels.RecorderStorage
-import org.junit.Assert.assertTrue
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -247,6 +247,28 @@ class RecorderStorageTest {
             override val topLevel = true
             override fun post(message: JSONObject) { error("late write") }
         })
+    }
+
+    @Test fun aMountDuringAnEditNeverInheritsTheWriteDeadline() {
+        val sent = mutableListOf<JSONObject>()
+        val port = object : dev.glassworks.engine.PagePort {
+            override val url = "$first/history"
+            override val topLevel = true
+            override fun post(message: JSONObject) { sent += message }
+        }
+        storage.connect(first, port)
+        storage.write(first, RecorderEdit.clear(HistoryQuery.of("/history", 0))) { error("left the panel") }
+        var restarts = 0
+        storage.leave { restarts++ }
+        var replies = 0
+        storage.mount(first) { assertNull(it); replies++ }
+        shadowOf(main).idleFor(java.time.Duration.ofMillis(RecorderStorage.MOUNT_MS))
+        assertEquals(1, replies)
+        assertEquals(1, restarts)
+        shadowOf(main).idleFor(java.time.Duration.ofSeconds(2))
+        assertEquals(1, replies)
+        assertEquals(1, restarts)
+        assertEquals("the initial read and one write", 2, sent.size)
     }
 
     @Test fun aFinalReadNeverReplacesAnUnconfirmedEdit() {
