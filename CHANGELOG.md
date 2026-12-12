@@ -8,6 +8,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ## [Unreleased]
 
+### Added
+- **Kiln warns that it may not be able to flash S1 Plus panels from batch 2023-W16 (marked 1623 on the board).**
+
 ## [1.1.4] - 2026-12-12
 
 **Vitro draws History, Activity and more of the Home panel natively, and matches Home Assistant's More Info for locks, fans, media players and switches.**
