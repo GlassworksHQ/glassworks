@@ -46,6 +46,15 @@
     "androidApi": 27,
     "splash": "rockchip-rsce-rgb8"
   },
+  "app": {
+    "id": "dev.glassworks.nspanel_pro_120",
+    "activity": "dev.glassworks.MainActivity",
+    "home": "dev.glassworks.nspanel120.Launcher",
+    "admin": "dev.glassworks.AdminReceiver"
+  },
+  "agent": {
+    "capabilities": ["time-zone"]
+  },
   "abis": ["arm64-v8a", "armeabi-v7a"],
   "engines": [
     { "id": "web", "default": true },
@@ -125,8 +134,8 @@
       "detail": "The only USB socket is inside the case"
     },
     "vendorApps": {
-      "value": "disabled",
-      "detail": "eWeLink stays installed and can be re-enabled"
+      "value": "kept",
+      "detail": "Keep eWeLink available so the original launcher can be restored"
     },
     "wipes": {
       "value": "no"

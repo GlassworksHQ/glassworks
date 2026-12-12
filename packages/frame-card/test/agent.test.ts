@@ -14,9 +14,10 @@ describe('agentProblems', () => {
   });
 
   it('knows which frames have an agent', () => {
-    expect(ids.filter((id) => read(id).agent).sort()).toEqual(['aqara-s1-plus', 'shelly-wall-display-xl']);
-    expect(keyProblems(read('aqara-s1-plus'))).toEqual([]);
-    expect(keyProblems(read('shelly-wall-display-xl'))).toEqual([]);
+    const agents = ['aqara-s1-plus', 'shelly-wall-display-xl', 'sonoff-nspanel-pro-120'];
+    expect(ids.filter((id) => read(id).agent).sort()).toEqual(agents);
+    for (const id of agents) expect(keyProblems(read(id))).toEqual([]);
+    expect(read('sonoff-nspanel-pro-120').agent?.capabilities).toEqual(['time-zone']);
   });
 
   it('passes a frame without one', () => {

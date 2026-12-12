@@ -74,6 +74,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":panel-app"))
     // The core, the Gecko engine, the panes the XL's hardware runs, and its own relay pane. No camera (the XL has
     // none), no radio (it has no Zigbee or Thread radio), nothing of the S1's.
     implementation(project(":glassworks-pane-api"))

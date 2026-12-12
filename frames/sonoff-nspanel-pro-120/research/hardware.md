@@ -408,8 +408,8 @@ both pass their CRCs. Unit-unique partitions (`keypart`, `STSN`, `stback`, `smat
   `/system`): U-Boot counts reboots in Rockchip vendor storage and passes `smatekrepair=<n>` on the
   cmdline; recovery then installs **`/smatekback/update.zip`** from `stback`, through Rockchip's
   `rkupdate`, which can also rewrite the IDB, the loader and `uboot`. Android clears the counter on
-  every normal boot (`rootsudaemon.sh` runs `clean_vendor_storage`). So **five boots that never reach
-  Sonoff's `rootservice` reinstall stock**, which matches the bench log. `backup` (112 MiB) is all
+  a normal boot (`rootsudaemon.sh` runs `clean_vendor_storage`). Five boots that never reach
+  Sonoff's `rootservice` can trigger a reinstall, consistent with the bench log. `backup` (112 MiB) is all
   zeros. A second path (`storage_detection.sh`) writes `--wipe_data` if `/data` has under 100 MB free
   and boot hasn't completed after 180 s.
 - **`install-recovery.sh`** (verified): rebuilds `recovery` from stock `boot` plus
@@ -434,10 +434,31 @@ both pass their CRCs. Unit-unique partitions (`keypart`, `STSN`, `stback`, `smat
 
 **For the boot patch.** Patch `boot` only, keep header v0 and a gzip ramdisk (magiskboot keeps the
 kernel and the RSCE second stage), put Glassworks' hooks in Magisk's `overlay.d`/`service.d`, and
-leave Sonoff's `rootservice` running so the reboot counter keeps clearing. A patch that boot-loops
-gets undone by the protect pass after five boots, which also reinstalls stock, so never leave a test
-unit looping. Never write `stback`. Branding touches two files outside the ramdisk: `logo.bmp` in the
+leave Sonoff's `rootservice` running so the reboot counter keeps clearing. Stop a looping test immediately.
+Recovery can replace more than the patched image, and late failures may never trigger recovery. Never write `stback`. Branding touches two files outside the ramdisk: `logo.bmp` in the
 RSCE (in `boot`'s second stage and in `resource`, 8 bpp uncompressed) and `/oem/media/bootanimation.zip`.
+
+## Launcher and boot accounting (2026-12-11)
+
+**Read from stock 3.7.0.** In the extracted ramdisk and system image, check the startup order
+and the HOME intent filter. Keep the output local.
+
+```sh
+grep -nE '^on boot|start rootservice|^service rootservice' boot/ramdisk/init.rk3326.rc
+grep -n clean_vendor_storage system/bin/rootsudaemon.sh
+aapt2 dump xmltree --file AndroidManifest.xml system/app/kz_app/kz_app.apk
+dtc -I dtb -O dts resource/rk-kernel.dtb | grep -E 'soc-thermal|stk3a5x'
+```
+
+Android init starts `rootservice` during `on boot`. That script calls `clean_vendor_storage`
+independently of eWeLink. The stock HOME candidate is `com.eWeLinkControlPanel/.MainActivity`.
+A broken launcher can fail after the counter has already cleared. Glassworks leaves that counter
+alone. We haven't established what else the vendor helper changes.
+
+**Untested on hardware.** Confirm the resolved HOME and admin state over authorized USB before
+setup. Keep the original launcher available for undo. Verify lock, wake, light and proximity
+events and the SoC temperature reading. The device tree names the sensors and thermal zone
+but doesn't tell us which readings Android exposes to the app.
 
 ## Offline boot test (2026-12-11)
 
