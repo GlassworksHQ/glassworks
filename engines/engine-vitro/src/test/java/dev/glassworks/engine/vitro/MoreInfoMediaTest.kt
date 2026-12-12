@@ -6,13 +6,16 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.SeekBar
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.MediaCover
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
@@ -43,17 +46,18 @@ class MoreInfoMediaTest {
     private var version = "2026.12.0"
     private lateinit var sheet: MoreInfoSheet
 
+    private fun context() = VitroCardContext(
+        context = activity, haBase = FakeHaServer.BASE, store = store,
+        theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+        accessToken = { FakeHaServer.TOKEN }, now = { now }, haConfig = { JSONObject().put("version", version) },
+        callService = { domain, action, data, _ -> calls += "$domain.$action" to checkNotNull(data) },
+        navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+    )
+
     private fun show(state: String, features: Int, vararg attrs: Pair<String, Any>) {
         store.putLocal(EntityState(ID, state, mapOf("supported_features" to features) + attrs))
         if (!::sheet.isInitialized) {
-            val ctx = VitroCardContext(
-                context = activity, haBase = FakeHaServer.BASE, store = store,
-                theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
-                accessToken = { FakeHaServer.TOKEN }, now = { now }, haConfig = { JSONObject().put("version", version) },
-                callService = { domain, action, data, _ -> calls += "$domain.$action" to checkNotNull(data) },
-                navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-            )
-            sheet = MoreInfoSheet(ctx) {}
+            sheet = MoreInfoSheet(context()) {}
             sheet.inFrontend = { id, view, reason -> web += "$id/$view/$reason" }
             activity.setContentView(sheet)
             sheet.show(ID)
@@ -78,6 +82,111 @@ class MoreInfoMediaTest {
         button(label).performClick()
         assertEquals(before + 1, calls.size)
         return last(action)
+    }
+
+    @Test fun urlTitlesDecodeEscapesWithoutLosingLiteralPlusSigns() {
+        show("playing", 0, "media_title" to "https://homeassistant.local/music/A+B%20%2B%20C.mp3")
+        assertTrue(texts().toString(), "A+B + C.mp3" in texts())
+    }
+
+    @Test fun assumedStateMovesStopEvenWithIdenticalActions() {
+        version = "2026.11.0"
+        show("playing", 1 or 4096)
+        assertFalse("Stop" in labels())
+        show("playing", 1 or 4096, "assumed_state" to true)
+        click("Stop", "media_stop")
+        show("playing", 1 or 4096)
+        assertFalse("Stop" in labels())
+    }
+
+    @Test fun pausingDuringVolumeDragDoesNotDetachTheSlider() {
+        val features = 1 or 4 or 16384
+        show("playing", features, "volume_level" to .4)
+        val bar = visible().filterIsInstance<SeekBar>().single()
+        bar.layout(0, 0, 300, 40)
+        var detached = false
+        bar.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = Unit
+            override fun onViewDetachedFromWindow(v: View) { detached = true }
+        })
+        fun touch(action: Int, x: Float) {
+            val event = MotionEvent.obtain(0, 10, action, x, 20f, 0)
+            bar.dispatchTouchEvent(event)
+            event.recycle()
+        }
+        touch(MotionEvent.ACTION_DOWN, 120f)
+        touch(MotionEvent.ACTION_MOVE, 210f)
+        show("paused", features, "volume_level" to .4)
+        assertFalse(detached)
+        touch(MotionEvent.ACTION_UP, bar.width * .8f)
+        assertEquals(.8, last("volume_set").getDouble("volume_level"), .0001)
+    }
+
+    private fun artwork(state: String) = EntityState(ID, state, mapOf("entity_picture" to "/local/cover.png?t=1"))
+
+    @Test fun failedCoverRetriesOnNextBindButPendingAndLoadedCoversDoNot() {
+        val callbacks = mutableListOf<(Bitmap?) -> Unit>()
+        val cover = MediaCover(context()) { _, _, done -> callbacks += done }
+        val s = artwork("playing")
+        cover.bind(s)
+        cover.bind(s)
+        assertEquals(1, callbacks.size)
+        callbacks.single()(null)
+        cover.bind(s)
+        assertEquals(2, callbacks.size)
+        callbacks.last()(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888))
+        cover.bind(s)
+        assertEquals(2, callbacks.size)
+    }
+
+    @Test fun staleArtCannotReplaceANewerLoadOfTheSameUrl() {
+        val callbacks = mutableListOf<(Bitmap?) -> Unit>()
+        lateinit var image: android.widget.ImageView
+        val cover = MediaCover(context()) { _, target, done -> image = target; callbacks += done }
+        cover.bind(artwork("playing"))
+        cover.bind(artwork("unavailable"))
+        cover.bind(artwork("playing"))
+        assertEquals(2, callbacks.size)
+        callbacks.last()(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888))
+        val current = checkNotNull(image.drawable)
+        callbacks.first()(Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888))
+        assertTrue(current === image.drawable)
+    }
+
+    @Test fun memberTranslationsForSourceChoicesStartWithDecember() {
+        try {
+            HaDisplay.applyRegistry(JSONObject().put("entities", org.json.JSONArray()
+                .put(JSONObject().put("ei", "media_player.study").put("pl", "demo").put("tk", "speaker"))))
+            HaDisplay.applyTranslations(JSONObject().put("resources", JSONObject()
+                .put("component.demo.entity.media_player.speaker.state_attributes.source.state.fm", "Radio")), false, listOf("demo"))
+            fun label(release: String): String {
+                version = release
+                show("playing", 2048, "source_list" to listOf("fm"), "group_entities" to listOf("media_player.study"))
+                button("Source").performClick()
+                val menu = ShadowPopupMenu.getLatestPopupMenu()
+                return menu.menu.getItem(0).title.toString().also { menu.dismiss() }
+            }
+            assertEquals("fm", label("2026.11.0"))
+            assertEquals("Radio", label("2026.12.0"))
+        } finally {
+            HaDisplay.reset()
+        }
+    }
+
+    @Test fun openPickerTracksTheOptionsAndSelectionWithoutLosingTheFilter() {
+        fun update(modes: List<String>, selected: String) =
+            show("playing", 65536, "sound_mode_list" to modes, "sound_mode" to selected)
+        update(listOf("Stereo", "Movie", "Game", "Hall", "Music"), "Movie")
+        button("Sound mode").performClick()
+        val filter = visible().filterIsInstance<android.widget.EditText>().single()
+        filter.setText("m")
+        update(listOf("Stereo", "Cinema", "Game", "Hall", "Music"), "Music")
+        assertFalse("Movie" in texts())
+        assertTrue("Cinema" in texts() && "Hall" !in texts())
+        assertTrue(visible().filterIsInstance<TextView>().single { it.text.toString() == "Music" }.isSelected)
+        update(listOf("Stereo", "Cinema", "Hall", "Music"), "Cinema")
+        assertTrue("Sound mode" in labels())
+        assertTrue(calls.isEmpty())
     }
 
     @Test fun transportAndPowerFollowTheLiveFeaturesAndState() {

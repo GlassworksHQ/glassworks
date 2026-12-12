@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
@@ -325,7 +326,12 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
 }
 
 /** The cover's box stays the same height when the art grows on play. A missing picture always uses the smaller size. */
-private class MediaCover(private val ctx: VitroCardContext) : FrameLayout(ctx.context) {
+internal class MediaCover(
+    private val ctx: VitroCardContext,
+    private val load: (String, ImageView, (Bitmap?) -> Unit) -> Unit = { url, view, done ->
+        ctx.loadImage(url, view, fullColor = true, done = done)
+    },
+) : FrameLayout(ctx.context) {
     private val small = resources.displayMetrics.heightPixels / ctx.dp <= 750f
     val boxHeight = ctx.px(if (small) 120f else 320f)
     private val resting = ctx.px(if (small) 100f else 240f)
@@ -363,7 +369,7 @@ private class MediaCover(private val ctx: VitroCardContext) : FrameLayout(ctx.co
         if (url == next) return
         clear()
         url = next
-        if (next != null) ctx.loadImage(next, image, fullColor = true) { bitmap ->
+        if (next != null) load(next, image) { bitmap ->
             if (url == next && bitmap != null) image.setImageDrawable(RoundedCoverDrawable(bitmap, radius))
         }
     }
