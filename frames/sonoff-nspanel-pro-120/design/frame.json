@@ -55,7 +55,7 @@
   "agent": {
     "capabilities": ["time-zone"]
   },
-  "abis": ["arm64-v8a", "armeabi-v7a"],
+  "abis": ["arm64-v8a"],
   "engines": [
     { "id": "web", "default": true },
     { "id": "vitro", "maturity": "labs", "published": false }
