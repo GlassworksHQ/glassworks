@@ -1,56 +1,150 @@
-/*
- * Kiln recovery-mode player (design prototype).
- *
- * Draws a frame's device face down at the brand's 30° stack angle and animates the steps
- * that put it in recovery mode, from data alone (see README.md, "The recovery section").
- * No per-device art: every frame gets the same moves and transitions.
- *
- *   const p = KilnRecovery.mount(svgElement, labelsElement, frameData);
- *   p.draw(seconds)   // render one moment
- *   p.play()          // loop; respects prefers-reduced-motion
- *
- * Moves: screws, cover, hold, plug. Between them the player adds its own transitions:
- * the light passes over the board once the cover is off, a spotlight closes on the button,
- * then opens to the port and a guide line shows where the cable goes.
- */
-(function () {
-  const C = Math.cos(Math.PI / 6);
-  const SN = 0.5;
-  const VB = { w: 640, h: 400 };
-  const LABELS = { screws: "Take out the screws", cover: "Remove the back cover", hold: "Hold the button", plug: "Plug in the USB cable" };
+// The recovery-mode player for these prototype pages, generated from the typed player Kiln ships:
+//   npx esbuild kiln/apps/kiln/src/recovery/player.ts --bundle --format=iife --global-name=KilnRecovery --target=chrome110 --legal-comments=none --outfile=docs/design/kiln/recovery/player.js
+// Keep it generated: a hand edit here drifts from Kiln. The API is `KilnRecovery.mount(svg, labels, frameData)`.
+"use strict";
+var KilnRecovery = (() => {
+  var __defProp = Object.defineProperty;
+  var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+  var __getOwnPropNames = Object.getOwnPropertyNames;
+  var __hasOwnProp = Object.prototype.hasOwnProperty;
+  var __export = (target, all) => {
+    for (var name in all)
+      __defProp(target, name, { get: all[name], enumerable: true });
+  };
+  var __copyProps = (to, from, except, desc) => {
+    if (from && typeof from === "object" || typeof from === "function") {
+      for (let key of __getOwnPropNames(from))
+        if (!__hasOwnProp.call(to, key) && key !== except)
+          __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+    }
+    return to;
+  };
+  var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-  const clamp = (v) => Math.max(0, Math.min(1, v));
-  const seg = (t, a, b) => (b <= a ? (t >= b ? 1 : 0) : clamp((t - a) / (b - a)));
-  const ease = (x) => x * x * (3 - 2 * x);
-  const outBack = (x) => 1 + 2.5 * Math.pow(x - 1, 3) + 1.5 * Math.pow(x - 1, 2);
-  const lerp = (a, b, k) => a + (b - a) * k;
+  // kiln/apps/kiln/src/recovery/player.ts
+  var player_exports = {};
+  __export(player_exports, {
+    LABELS: () => LABELS,
+    mount: () => mount,
+    timeline: () => timeline
+  });
 
-  /* The timeline, built from the frame's steps. Each move gets a window; transitions are folded in. */
+  // kiln/apps/kiln/src/recovery/materials.ts
+  var MATERIAL = {
+    caseA: "#2a2d36",
+    caseB: "#1a1c23",
+    caseSide: "#101116",
+    boardBed: "#0c0d11",
+    dark: "#050506",
+    rib: "#22252d",
+    ribLine: "#2c2f38",
+    plate: "#262932",
+    stand: "#3b3f4a",
+    tube: "#4b4f58",
+    hole: "#1e2028",
+    clip: "#0b0c10",
+    buttonCap: "#9a9ca3",
+    button: "#2b2c33",
+    screw: "#c6c9cf",
+    screwEdge: "#8d9199",
+    slot: "#5f636b",
+    cable: "#2a2d35",
+    boot: "#30333c",
+    pins: "#c8cbd2",
+    plugA: "#6b6f7a",
+    plugB: "#3d414b",
+    plugC: "#2a2d35",
+    sweep: "#e4e4e7"
+  };
+
+  // kiln/apps/kiln/src/recovery/player.ts
+  var LABELS = { screws: "Take out the screws", cover: "Remove the back cover", hold: "Hold the button", plug: "Plug in the USB cable", cord: "Plug in the power cord", power: "Switch the power on" };
+  var C = Math.cos(Math.PI / 6);
+  var SN = 0.5;
+  var S = 0.78;
+  var VB = { w: 640, h: 400 };
+  var FULL = 2.3;
+  var clamp = (v) => Math.max(0, Math.min(1, v));
+  var seg = (t, a, b) => b <= a ? t >= b ? 1 : 0 : clamp((t - a) / (b - a));
+  var ease = (x) => x * x * (3 - 2 * x);
+  var outBack = (x) => 1 + 2.5 * Math.pow(x - 1, 3) + 1.5 * Math.pow(x - 1, 2);
+  var lerp = (a, b, k) => a + (b - a) * k;
+  function zoomPath(a, b, e) {
+    const rho = Math.SQRT2;
+    const dx = b.c[0] - a.c[0], dy = b.c[1] - a.c[1];
+    const d2 = dx * dx + dy * dy, d = Math.sqrt(d2);
+    if (d < 1e-6) {
+      const S3 = Math.log(b.w / a.w) / rho;
+      return { c: [a.c[0] + dx * e, a.c[1] + dy * e], w: a.w * Math.exp(rho * e * S3) };
+    }
+    const b0 = (b.w * b.w - a.w * a.w + rho ** 4 * d2) / (2 * a.w * rho * rho * d);
+    const b1 = (b.w * b.w - a.w * a.w - rho ** 4 * d2) / (2 * b.w * rho * rho * d);
+    const r0 = Math.log(Math.sqrt(b0 * b0 + 1) - b0), r1 = Math.log(Math.sqrt(b1 * b1 + 1) - b1);
+    const S2 = (r1 - r0) / rho, sv = e * S2;
+    const coshr0 = Math.cosh(r0);
+    const u = a.w / (rho * rho) * (coshr0 * Math.tanh(rho * sv + r0) - Math.sinh(r0));
+    return { c: [a.c[0] + dx * u / d, a.c[1] + dy * u / d], w: a.w * coshr0 / Math.cosh(rho * sv + r0) };
+  }
+  function fit(f) {
+    const st = f.stand;
+    const out = st ? Math.max(st.depth ?? 0, st.tube?.reach ?? 0) : 0;
+    const w = f.body.w + (st?.edge === "right" ? out : 0), h = f.body.h + (st?.edge === "bottom" ? out : 0);
+    const k = Math.min(520 / w, 300 / h);
+    return { k, g: Math.min(1, k * S / FULL) };
+  }
+  var onStand = (f, [x, y, z]) => !!f.stand && z !== void 0 && (f.stand.edge === "right" ? x >= f.body.w : y >= f.body.h);
   function timeline(f) {
-    const steps = f.steps;
-    const tl = { beats: [] };
+    const tl = { beats: [], out: 0, T: 0 };
+    const far = fit(f).g < 1;
+    const pan = () => far ? 1.5 : 0.8;
+    const powers = f.steps.filter((st) => st === "plug" || st === "power").pop();
+    const seconds = f.ready?.seconds ?? 2;
+    const wait = seconds <= 2 ? seconds * 0.4 + 0.2 : seconds;
     let t = 0.3;
-    for (const step of steps) {
+    for (const step of f.steps) {
       const start = t;
       if (step === "screws") {
-        const n = (f.cover && f.cover.screws.length) || 0;
-        tl.screws = { start: t, each: 0.32, dur: 0.6 };
-        t += n * 0.32 + 0.6;
+        const screws = f.cover?.screws ?? [];
+        const last = screws.map((s) => onStand(f, s)).lastIndexOf(true);
+        let shift = 0;
+        if (f.stand) {
+          const from = last >= 0 ? t + last * 0.32 + 0.6 : t;
+          tl.stand = { start: from, end: from + 0.8 };
+          shift = tl.stand.end - (t + (last + 1) * 0.32);
+        }
+        tl.screws = { starts: screws.map((_, i) => t + i * 0.32 + (i > last ? shift : 0)), dur: 0.6 };
+        t += screws.length * 0.32 + 0.6 + shift;
       } else if (step === "cover") {
         tl.cover = { start: t, end: t + 1.6 };
-        tl.reveal = { start: t + 1.4, end: t + 2.2 }; // the light passes over the board
+        tl.reveal = { start: t + 1.4, end: t + 2.2 };
         t += 1.8;
       } else if (step === "hold") {
-        tl.focus = { start: t, end: t + 0.8 }; // spotlight closes on the button
-        tl.hold = { start: t + 0.6 };
-        t += 2.6;
+        const d = pan();
+        tl.focus = { start: t, end: t + d };
+        tl.hold = { start: t + d - 0.2, end: 0 };
+        t += d + 1.8;
+      } else if (step === "cord") {
+        const d = pan();
+        tl.toCord = { start: t, end: t + d };
+        tl.cordIn = { start: t + d, end: t + d + 0.7 };
+        tl.cordClick = { start: t + d + 0.65, end: t + d + 1.2 };
+        t += d + 1.2;
       } else if (step === "plug") {
-        tl.toPort = { start: t, end: t + 0.8 }; // spotlight opens to the port, guide draws
-        tl.plug = { start: t + 0.8, end: t + 1.5 };
-        tl.click = { start: t + 1.45, end: t + 2.0 };
-        t += 1.5;
-        tl.ready = { start: t + Math.min(2, (f.ready && f.ready.seconds) || 2) * 0.4 + 0.2 };
-        t += 2.3;
+        const d = pan();
+        tl.toPort = { start: t, end: t + d };
+        tl.plug = { start: t + d, end: t + d + 0.7 };
+        tl.click = { start: t + d + 0.65, end: t + d + 1.2 };
+        t += d + 0.7;
+      } else if (step === "power") {
+        const d = pan();
+        tl.toSwitch = { start: t, end: t + d };
+        tl.flip = { start: t + d, end: t + d + 0.5 };
+        t += d + 0.5;
+        if (far && f.button) tl.back = { start: t + 0.3, end: t + 0.3 + d };
+      }
+      if (step === powers) {
+        tl.ready = { start: t + wait };
+        t += wait + 1.3;
       }
       tl.beats.push([start, t]);
     }
@@ -59,185 +153,339 @@
     tl.T = t + 0.6;
     return tl;
   }
-
-  function mount(svg, labelsEl, f) {
+  function mount(svg, f, onBeat) {
     const W = f.body.w, H = f.body.h;
-    const k = Math.min(520 / W, 300 / H); // plate units per mm
-    const s = 0.78;
+    const { k, g } = fit(f);
+    const s = S;
     const u = (mm) => mm * k;
     const Wu = u(W), Hu = u(H);
+    const st = f.stand;
+    const Du = st ? u(st.depth ?? 0) : 0;
+    const Ou = st ? u(Math.max(st.depth ?? 0, st.tube?.reach ?? 0)) : 0;
+    const Wx = Wu + (st?.edge === "right" ? Ou : 0), Hx = Hu + (st?.edge === "bottom" ? Ou : 0);
     const depth = f.body.thickness * k * s * 0.4;
-    // centre the projected plate in the view, leaving headroom for the cover and the cable
     const proj0 = (x, y) => [C * s * (x - y), SN * s * (x + y)];
-    const cs = [proj0(0, 0), proj0(Wu, 0), proj0(Wu, Hu), proj0(0, Hu)];
+    const cs = [proj0(0, 0), proj0(Wx, 0), proj0(Wx, Hx), proj0(0, Hx)];
     const xs = cs.map((c) => c[0]), ys = cs.map((c) => c[1]);
     const OX = VB.w / 2 - (Math.min(...xs) + Math.max(...xs)) / 2;
     const OY = VB.h / 2 + 14 - (Math.min(...ys) + Math.max(...ys) + depth) / 2;
     const P = (x, y) => [OX + C * s * (x - y), OY + SN * s * (x + y)];
-    const M = `matrix(${C * s} ${SN * s} ${-C * s} ${SN * s} ${OX} ${OY})`;
-    const R = u(f.body.radius || 3);
-
+    const MX = `matrix(${C * s} ${SN * s} ${-C * s} ${SN * s} ${OX} ${OY})`;
+    const R = u(f.body.radius ?? 3);
+    const face = (edge2) => edge2 === "right" ? [-C * s * k, SN * s * k] : [C * s * k, SN * s * k];
+    const down = 0.4 * s * k;
     const BTN = f.button ? f.button.at.map(u) : null;
-    const SCREWS = ((f.cover && f.cover.screws) || []).map((p) => p.map(u));
-
-    // the port: a point on an edge of the top surface, its outward direction, and whether that side face is visible
+    const bridge = f.button?.bridge;
+    const pads = bridge && BTN ? [BTN, bridge.to.map(u)] : null;
+    const SCREWS = (f.cover?.screws ?? []).map((sc) => {
+      const [x, y, z] = sc;
+      const out = onStand(f, sc) ? Du : 0;
+      const [X, Y] = P(u(x) + (st?.edge === "right" ? out : 0), u(y) + (st?.edge === "bottom" ? out : 0));
+      if (z === void 0) return { back: [u(x), u(y)], at: [X, Y], out: [0, -16], stand: false };
+      const [nx, ny] = x >= W ? [1, 0] : [0, 1];
+      return { at: [X, Y + u(z) * s * 0.4], out: [16 * C * (nx - ny), 16 * SN * (nx + ny)], stand: onStand(f, sc) };
+    });
     let PORT = null;
     if (f.port) {
       const a = u(f.port.at);
-      const e = f.port.edge;
-      const edge = { top: [a, 0, -30, false], bottom: [a, Hu, 150, true], left: [0, a, -150, false], right: [Wu, a, 30, true] }[e];
-      const [x, y, angle, visible] = edge;
+      const inset = u(f.port.inset ?? 0);
+      const edge2 = { top: [a, inset, -30, false], bottom: [a, Hu - inset, 150, true], left: [inset, a, -150, false], right: [Wu - inset, a, 30, true] }[f.port.edge];
+      const [x, y, angle, visible] = edge2;
       const [px, py] = P(x, y);
-      PORT = { top: [px, py], at: [px, py + depth / 2], angle, visible };
+      PORT = { top: [px, py], at: [px, inset ? py : py + depth / 2], angle, visible: visible || inset > 0 };
     }
-
+    const SW = f.power ? (() => {
+      const [px, py] = f.power.edge === "right" ? P(Wu, u(f.power.at)) : P(u(f.power.at), Hu);
+      return [px, py + depth / 2];
+    })() : null;
     const rect = (r, extra) => `<rect x="${u(r.at[0])}" y="${u(r.at[1])}" width="${u(r.size[0])}" height="${u(r.size[1])}" rx="${u(1)}" ${extra}/>`;
-    const board = (f.board || []).map((b) => {
-      if (b.kind === "window") return `<circle cx="${u(b.at[0])}" cy="${u(b.at[1])}" r="${u(b.r)}" fill="#050506" stroke="#f4f4f5" stroke-opacity=".14"/>`;
-      if (b.kind === "shield") return rect(b, `fill="#f4f4f5" fill-opacity=".1" stroke="#f4f4f5" stroke-opacity=".15"`);
-      if (b.kind === "speaker") return rect(b, `fill="#050506" stroke="#f4f4f5" stroke-opacity=".1"`);
-      return rect(b, `fill="#f4f4f5" fill-opacity=".08"`);
+    const cap = ([x, y], id = "") => `<rect x="${x - 6 * g}" y="${y - 6 * g}" width="${12 * g}" height="${12 * g}" rx="${2 * g}" fill="${MATERIAL.buttonCap}"/><circle ${id} cx="${x}" cy="${y}" r="${3.6 * g}" style="fill:${MATERIAL.button}"/>`;
+    const pad = ([x, y]) => `<circle cx="${x}" cy="${y}" r="${3.6 * g}" fill="${MATERIAL.buttonCap}"/>`;
+    const board = (f.board ?? []).map((b) => {
+      if (b.kind === "pad") return pad(b.at.map(u));
+      if (b.kind === "button") return cap(b.at.map(u));
+      if (b.kind === "window" && "r" in b) return `<circle cx="${u(b.at[0])}" cy="${u(b.at[1])}" r="${u(b.r)}" fill="${MATERIAL.dark}" style="stroke:var(--s-fg)" stroke-opacity=".14"/>`;
+      const r = b;
+      if (r.kind === "socket") return rect(r, `fill="${MATERIAL.pins}" fill-opacity=".65" style="stroke:var(--s-fg)" stroke-opacity=".6"`);
+      if (r.kind === "shield") return rect(r, `style="fill:var(--s-fg);stroke:var(--s-fg)" fill-opacity=".1" stroke-opacity=".15"`);
+      if (r.kind === "speaker") return rect(r, `fill="${MATERIAL.dark}" style="stroke:var(--s-fg)" stroke-opacity=".1"`);
+      return rect(r, `style="fill:var(--s-fg)" fill-opacity=".08"`);
     }).join("");
-    const coverArt = ((f.cover && f.cover.features) || []).map((c) => {
-      if (c.kind === "ribs") return rect(c, `fill="url(#kr-rib)"`);
-      if (c.kind === "plate") return rect(c, `fill="#262932" stroke="rgba(244,244,245,.1)"`);
-      if (c.kind === "hole") return `<ellipse cx="${u(c.at[0])}" cy="${u(c.at[1])}" rx="${u(c.size[0]) / 2}" ry="${u(c.size[1]) / 2}" fill="#1e2028" stroke="rgba(244,244,245,.1)"/>`;
-      if (c.kind === "clip") return rect(c, `fill="#0b0c10"`);
+    const edge = 'style="stroke:var(--s-fg)" stroke-opacity=".1"';
+    const coverArt = (f.cover?.features ?? []).map((c) => {
+      if (c.kind === "ribs") return rect(c, 'fill="url(#kr-rib)"');
+      if (c.kind === "plate") return rect(c, `fill="${MATERIAL.plate}" ${edge}`);
+      if (c.kind === "hole") return `<ellipse cx="${u(c.at[0])}" cy="${u(c.at[1])}" rx="${u(c.size[0]) / 2}" ry="${u(c.size[1]) / 2}" fill="${MATERIAL.hole}" ${edge}/>`;
+      if (c.kind === "clip") return rect(c, `fill="${MATERIAL.clip}"`);
+      if (c.kind === "grille") return rect(c, `fill="url(#kr-grille)" ${edge}`);
       return "";
     }).join("");
-
-    const plug = PORT
-      ? `<g transform="translate(${PORT.at[0]} ${PORT.at[1]}) rotate(${PORT.angle})"><clipPath id="kr-out"><rect x="0" y="-60" width="400" height="120"/></clipPath>
-         <path id="kr-guide" d="M8 0H8" stroke="#fdba74" stroke-opacity=".55" stroke-width="1" stroke-dasharray="4 4" fill="none"/>
-         <g clip-path="url(#kr-out)"><g id="kr-plug">
-           <path d="M42 0 C 87 0, 112 26, 182 40" stroke="#2a2d35" stroke-width="9" fill="none" stroke-linecap="round"/>
-           <path d="M30 -4.5 L42 -3.6 L42 3.6 L30 4.5 Z" fill="#30333c"/>
-           <rect x="-10" y="-3.2" width="11" height="6.4" rx="1.6" fill="#c8cbd2"/>
-           <rect x="0" y="-6.5" width="31" height="13" rx="3.5" fill="url(#kr-plugG)" stroke="rgba(244,244,245,.25)" stroke-width=".6"/>
-         </g></g></g>`
-      : "";
-
-    const [bx, by] = BTN ? P(...BTN) : [VB.w / 2, VB.h / 2];
+    const recesses = (f.cover?.features ?? []).filter((c) => c.kind === "recess");
+    const recessArt = recesses.map((c) => rect(c, `fill="${MATERIAL.dark}" style="stroke:var(--s-fg)" stroke-opacity=".2"`)).join("");
+    const coverHoles = recesses.length ? `<mask id="kr-holes" maskUnits="userSpaceOnUse" x="${-Wu}" y="${-Hu}" width="${3 * Wu}" height="${3 * Hu}"><rect x="${-Wu}" y="${-Hu}" width="${3 * Wu}" height="${3 * Hu}" fill="white"/>${recesses.map((c) => rect(c, 'fill="black"')).join("")}</mask>` : "";
+    const plugArt = (id, [x, y], angle, scale, flip = false) => `<g transform="translate(${x} ${y}) rotate(${angle})${scale !== 1 || flip ? ` scale(${scale}${flip ? ` ${-scale}` : ""})` : ""}"><clipPath id="kr-out${id}"><rect x="0" y="-60" width="400" height="120"/></clipPath>
+       <path id="kr-guide${id}" d="M8 0H8" style="stroke:var(--ember-a)" stroke-opacity=".55" stroke-width="1" stroke-dasharray="4 4" fill="none"/>
+       <g clip-path="url(#kr-out${id})"><g id="kr-plug${id}">
+         <path d="M42 0 C 87 0, 112 26, 182 40" stroke="${MATERIAL.cable}" stroke-width="9" fill="none" stroke-linecap="round"/>
+         <path d="M30 -4.5 L42 -3.6 L42 3.6 L30 4.5 Z" fill="${MATERIAL.boot}"/>
+         <rect x="-10" y="-3.2" width="11" height="6.4" rx="1.6" fill="${MATERIAL.pins}"/>
+         <rect x="0" y="-6.5" width="31" height="13" rx="3.5" fill="url(#kr-plugG)" style="stroke:var(--s-fg)" stroke-opacity=".25" stroke-width=".6"/>
+       </g></g></g>`;
+    const plug = PORT ? plugArt("", PORT.at, PORT.angle, g < 1 ? g : 1) : "";
+    const CORD = f.cord ? P(u(f.cord.at[0]), u(f.cord.at[1])) : null;
+    const cordArt = CORD && f.cord ? `<g transform="${MX}"><rect x="${u(f.cord.at[0]) - u(6)}" y="${u(f.cord.at[1]) - u(10)}" width="${u(12)}" height="${u(20)}" rx="${u(2)}" fill="${MATERIAL.clip}" style="stroke:var(--s-fg)" stroke-opacity=".3"/></g>
+  ${plugArt("C", CORD, f.cord.toward === "right" ? 30 : 150, 2 * g, true)}
+  <ellipse id="kr-cordGlow" cx="${CORD[0]}" cy="${CORD[1]}" rx="${24 * g}" ry="${14 * g}" fill="none" style="stroke:var(--ember-b)" stroke-width="${1.6 * g}" opacity="0"/>
+  <ellipse id="kr-cordClick" cx="${CORD[0]}" cy="${CORD[1]}" rx="${14 * g}" ry="${8 * g}" fill="none" style="stroke:var(--ember-a)" stroke-width="${1.5 * g}" opacity="0"/>` : "";
+    const sideHalo = ([X, Y]) => `<circle class="kr-halo" cx="${X}" cy="${Y}" r="9" fill="none" style="stroke:var(--ember-b)" stroke-width="1.5"/>`;
+    const standRect = st ? st.edge === "right" ? `x="${Wu}" y="0" width="${Du}" height="${Hu}"` : `x="0" y="${Hu}" width="${Wu}" height="${Du}"` : "";
+    const tube = st?.tube ? (() => {
+      const { reach, inset, z, diameter, bend, closed } = st.tube;
+      const top = (st.depth ?? 0) + (closed ? diameter / 2 : 0);
+      const across = st.edge === "right" ? H : W;
+      const at = (o, a) => {
+        const [x, y] = st.edge === "right" ? P(Wu + u(o), u(a)) : P(u(a), Hu + u(o));
+        return [x, y + u(z) * s * 0.4];
+      };
+      const arc = (co, ca, from, to) => Array.from({ length: 9 }, (_, i) => {
+        const th = from + (to - from) * i / 8;
+        return at(co + bend * Math.cos(th), ca + bend * Math.sin(th));
+      });
+      const pts = [
+        at(top, inset),
+        ...arc(reach - bend, inset + bend, -Math.PI / 2, 0),
+        ...arc(reach - bend, across - inset - bend, 0, Math.PI / 2),
+        at(top, across - inset)
+      ];
+      const d = "M" + pts.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join("L") + (closed ? "Z" : "");
+      const wd = u(diameter) * s;
+      return `<path d="${d}" fill="none" stroke="${MATERIAL.tube}" stroke-width="${wd}" stroke-linejoin="round" stroke-linecap="round"/>
+      <path d="${d}" fill="none" style="stroke:var(--s-fg)" stroke-opacity=".22" stroke-width="${wd * 0.3}" transform="translate(0 ${-wd * 0.25})" stroke-linejoin="round"/>`;
+    })() : "";
+    const bar = st?.depth ? `<g transform="translate(0 ${depth})"><g transform="${MX}"><rect ${standRect} rx="${R}" fill="${MATERIAL.caseSide}" style="stroke:var(--s-fg)" stroke-opacity=".16"/></g></g>
+       <g transform="${MX}"><rect ${standRect} rx="${R}" fill="${MATERIAL.stand}" style="stroke:var(--s-fg)" stroke-opacity=".3"/></g>` : "";
+    const stand = st ? `<g id="kr-stand">${bar}${tube}
+       ${SCREWS.filter((x) => x.stand).map((x) => sideHalo(x.at)).join("")}</g>` : "";
+    const switchArt = SW && f.power ? (() => {
+      const [ax, ay] = face(f.power.edge);
+      return `<g transform="matrix(${ax} ${ay} 0 ${down} ${SW[0]} ${SW[1]})">
+        <rect x="-11" y="-8" width="22" height="16" rx="2" fill="${MATERIAL.dark}" style="stroke:var(--s-fg)" stroke-opacity=".3" stroke-width=".8"/>
+        <rect x="-9" y="-6" width="18" height="12" rx="1.5" fill="${MATERIAL.button}"/>
+        <rect id="kr-rocker" x="-9" y="-6" width="9" height="12" rx="1.5" fill="${MATERIAL.buttonCap}"/></g>`;
+    })() : "";
+    const midpoint = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const [bx, by] = pads ? P(...midpoint(...pads)) : BTN ? P(...BTN) : [VB.w / 2, VB.h / 2];
+    const contacts = pads ? `${pads.map(pad).join("")}<g id="kr-bridge" opacity="0">
+    ${pads.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${3.6 * g}" style="fill:var(--ember-a)"/>
+      <circle cx="${x}" cy="${y}" r="${5.4 * g}" fill="none" style="stroke:var(--ember-a)" stroke-width="${g}"/>`).join("")}
+  </g>` : "";
+    const callouts = pads?.map((_, i) => `<g id="kr-pad${i}" opacity="0">
+    <path d="M0 0h${i ? 50 : -50}" style="stroke:var(--ember-a)" stroke-width="1.5"/>
+    <rect x="${i ? 50 : -134}" y="-16" width="84" height="32" rx="9" style="fill:var(--night);stroke:var(--ember-a)"/>
+    <text x="${i ? 92 : -92}" y="5" text-anchor="middle" font-family="var(--f-sans)" font-size="16" font-weight="600" style="fill:var(--ember-a)"></text>
+  </g>`).join("") ?? "";
+    const says = f.ready?.says ?? "Ready.";
     svg.setAttribute("viewBox", `0 0 ${VB.w} ${VB.h}`);
     svg.innerHTML = `
 <defs>
-  <linearGradient id="kr-ember" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fdba74"/><stop offset="1" stop-color="#f43f5e"/></linearGradient>
-  <linearGradient id="kr-case" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a2d36"/><stop offset="1" stop-color="#1a1c23"/></linearGradient>
-  <pattern id="kr-rib" width="5" height="10" patternUnits="userSpaceOnUse"><rect width="5" height="10" fill="#22252d"/><rect width="1.6" height="10" fill="#2c2f38"/></pattern>
-  <linearGradient id="kr-plugG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6b6f7a"/><stop offset=".5" stop-color="#3d414b"/><stop offset="1" stop-color="#2a2d35"/></linearGradient>
-  <linearGradient id="kr-sweepG" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#e4e4e7" stop-opacity="0"/><stop offset=".5" stop-color="#e4e4e7" stop-opacity=".09"/><stop offset="1" stop-color="#e4e4e7" stop-opacity="0"/></linearGradient>
-  <radialGradient id="kr-spot" gradientUnits="userSpaceOnUse" cx="${bx}" cy="${by}" r="80"><stop offset=".45" stop-color="#0a0b0f" stop-opacity="0"/><stop offset="1" stop-color="#0a0b0f" stop-opacity=".78"/></radialGradient>
-  <radialGradient id="kr-warm" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#f43f5e" stop-opacity=".14"/><stop offset="1" stop-color="#f43f5e" stop-opacity="0"/></radialGradient>
+  <linearGradient id="kr-case" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${MATERIAL.caseA}"/><stop offset="1" stop-color="${MATERIAL.caseB}"/></linearGradient>
+  <pattern id="kr-rib" width="5" height="10" patternUnits="userSpaceOnUse"><rect width="5" height="10" fill="${MATERIAL.rib}"/><rect width="1.6" height="10" fill="${MATERIAL.ribLine}"/></pattern>${f.cover?.features.some((c) => c.kind === "grille") ? `
+  <pattern id="kr-grille" width="${u(7)}" height="${u(7)}" patternUnits="userSpaceOnUse"><rect width="${u(7)}" height="${u(7)}" fill="${MATERIAL.plate}"/><circle cx="${u(3.5)}" cy="${u(3.5)}" r="${u(2)}" fill="${MATERIAL.dark}"/></pattern>` : ""}
+  <linearGradient id="kr-plugG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${MATERIAL.plugA}"/><stop offset=".5" stop-color="${MATERIAL.plugB}"/><stop offset="1" stop-color="${MATERIAL.plugC}"/></linearGradient>
+  <linearGradient id="kr-sweepG" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${MATERIAL.sweep}" stop-opacity="0"/><stop offset=".5" stop-color="${MATERIAL.sweep}" stop-opacity=".09"/><stop offset="1" stop-color="${MATERIAL.sweep}" stop-opacity="0"/></linearGradient>
+  <radialGradient id="kr-spot" gradientUnits="userSpaceOnUse" cx="${bx}" cy="${by}" r="80"><stop offset=".45" style="stop-color:var(--night)" stop-opacity="0"/><stop offset="1" style="stop-color:var(--night)" stop-opacity=".78"/></radialGradient>
+  <radialGradient id="kr-warm" cx=".5" cy=".5" r=".5"><stop offset="0" style="stop-color:var(--ember-b)" stop-opacity=".14"/><stop offset="1" style="stop-color:var(--ember-b)" stop-opacity="0"/></radialGradient>
   <clipPath id="kr-board"><rect x="${u(3)}" y="${u(3)}" width="${Wu - u(6)}" height="${Hu - u(6)}" rx="${R * 0.6}"/></clipPath>
 </defs>
-<rect width="${VB.w}" height="${VB.h}" fill="#0a0b0f"/>
+<rect width="${VB.w}" height="${VB.h}" style="fill:var(--night)"/>
 <ellipse cx="${VB.w / 2}" cy="${VB.h * 0.58}" rx="300" ry="170" fill="url(#kr-warm)"/>
 <g id="kr-all"><g id="kr-zoom">
   ${PORT && !PORT.visible ? plug : ""}
-  <g transform="translate(0 ${depth})"><g transform="${M}"><rect width="${Wu}" height="${Hu}" rx="${R}" fill="#101116" stroke="rgba(244,244,245,.16)"/></g></g>
-  <g transform="${M}">
-    <rect width="${Wu}" height="${Hu}" rx="${R}" fill="url(#kr-case)" stroke="rgba(244,244,245,.22)"/>
-    <rect x="${u(3)}" y="${u(3)}" width="${Wu - u(6)}" height="${Hu - u(6)}" rx="${R * 0.6}" fill="#0c0d11" stroke="rgba(244,244,245,.08)"/>
+  <g transform="translate(0 ${depth})"><g transform="${MX}"><rect width="${Wu}" height="${Hu}" rx="${R}" fill="${MATERIAL.caseSide}" style="stroke:var(--s-fg)" stroke-opacity=".16"/></g></g>
+  <g transform="${MX}">
+    <rect width="${Wu}" height="${Hu}" rx="${R}" fill="url(#kr-case)" style="stroke:var(--s-fg)" stroke-opacity=".22"/>
+    <rect x="${u(3)}" y="${u(3)}" width="${Wu - u(6)}" height="${Hu - u(6)}" rx="${R * 0.6}" fill="${MATERIAL.boardBed}" style="stroke:var(--s-fg)" stroke-opacity=".08"/>
     <g clip-path="url(#kr-board)">${board}<rect id="kr-sweep" x="-200" y="-60" width="160" height="${Hu + 120}" fill="url(#kr-sweepG)" transform="rotate(20 ${Wu / 2} ${Hu / 2})"/></g>
-    ${BTN ? `${[0, 1, 2].map((i) => `<circle id="kr-r${i}" cx="${BTN[0]}" cy="${BTN[1]}" r="10" fill="none" stroke="#f43f5e" stroke-width="2"/>`).join("")}
-    <rect x="${BTN[0] - 6}" y="${BTN[1] - 6}" width="12" height="12" rx="2" fill="#9a9ca3"/><circle id="kr-btn" cx="${BTN[0]}" cy="${BTN[1]}" r="3.6" fill="#2b2c33"/>` : ""}
+    ${pads ? contacts : BTN ? `${[0, 1, 2].map((i) => `<circle id="kr-r${i}" cx="${BTN[0]}" cy="${BTN[1]}" r="${10 * g}" fill="none" style="stroke:var(--ember-b)" stroke-width="${2 * g}"/>`).join("")}
+    ${cap(BTN, 'id="kr-btn"')}` : ""}${recessArt}
   </g>
-  ${PORT ? `<ellipse id="kr-portGlow" cx="${PORT.top[0]}" cy="${PORT.top[1]}" rx="16" ry="9" fill="none" stroke="#f43f5e" stroke-width="1.6"/>
-  <ellipse id="kr-click" cx="${PORT.top[0]}" cy="${PORT.top[1]}" rx="9" ry="5" fill="none" stroke="#fdba74" stroke-width="1.5"/>` : ""}
+  ${cordArt}
+  ${switchArt}
+  ${PORT ? `<ellipse id="kr-portGlow" cx="${PORT.top[0]}" cy="${PORT.top[1]}" rx="${16 * g}" ry="${9 * g}" fill="none" style="stroke:var(--ember-b)" stroke-width="${1.6 * g}"/>
+  <ellipse id="kr-click" cx="${PORT.top[0]}" cy="${PORT.top[1]}" rx="${9 * g}" ry="${5 * g}" fill="none" style="stroke:var(--ember-a)" stroke-width="${1.5 * g}"/>` : ""}
+  ${SW ? `<ellipse id="kr-swGlow" cx="${SW[0]}" cy="${SW[1]}" rx="${16 * g}" ry="${9 * g}" fill="none" style="stroke:var(--ember-b)" stroke-width="${1.6 * g}" opacity="0"/>
+  <ellipse id="kr-swClick" cx="${SW[0]}" cy="${SW[1]}" rx="${9 * g}" ry="${5 * g}" fill="none" style="stroke:var(--ember-a)" stroke-width="${1.5 * g}" opacity="0"/>` : ""}
   ${PORT && PORT.visible ? plug : ""}
-  ${f.cover ? `<g id="kr-cover"><g transform="${M}">
-    <rect width="${Wu}" height="${Hu}" rx="${R}" fill="url(#kr-case)" stroke="rgba(244,244,245,.28)"/>${coverArt}
-    ${SCREWS.map(([x, y]) => `<circle class="kr-halo" cx="${x}" cy="${y}" r="12" fill="none" stroke="#f43f5e" stroke-width="1.5"/>`).join("")}
+  ${f.cover ? `<g id="kr-cover"><g transform="${MX}">${coverHoles}
+    <rect width="${Wu}" height="${Hu}" rx="${R}" fill="url(#kr-case)" style="stroke:var(--s-fg)" stroke-opacity=".28"${coverHoles ? ' mask="url(#kr-holes)"' : ""}/>${coverArt}
+    ${SCREWS.map(({ back }) => back ? `<circle class="kr-halo" cx="${back[0]}" cy="${back[1]}" r="12" fill="none" style="stroke:var(--ember-b)" stroke-width="1.5"/>` : "").join("")}
   </g></g>
-  <g>${SCREWS.map(([x, y], i) => { const [X, Y] = P(x, y); return `<g id="kr-s${i}"><ellipse cx="${X}" cy="${Y}" rx="6.5" ry="4" fill="#c6c9cf" stroke="#8d9199"/><path id="kr-slot${i}" d="M${X - 4} ${Y}H${X + 4}" stroke="#5f636b" stroke-width="1.4"/></g>`; }).join("")}</g>` : ""}
-  <rect id="kr-spotRect" width="${VB.w}" height="${VB.h}" fill="url(#kr-spot)"/>
+  ${stand}
+  <g>${SCREWS.map((x) => x.back || x.stand ? "" : sideHalo(x.at)).join("")}${SCREWS.map(({ at: [X, Y] }, i) => `<g id="kr-s${i}"><ellipse cx="${X}" cy="${Y}" rx="6.5" ry="4" fill="${MATERIAL.screw}" stroke="${MATERIAL.screwEdge}"/><path id="kr-slot${i}" d="M${X - 4} ${Y}H${X + 4}" stroke="${MATERIAL.slot}" stroke-width="1.4"/></g>`).join("")}</g>` : stand}
+  <rect id="kr-spotRect" x="${-2 * VB.w}" y="${-2 * VB.h}" width="${5 * VB.w}" height="${5 * VB.h}" fill="url(#kr-spot)"/>
 </g>
-<g id="kr-hold" opacity="0"><rect x="0" y="-16" width="132" height="32" rx="16" fill="rgba(10,11,15,.92)" stroke="rgba(253,186,116,.45)"/><circle cx="16" cy="0" r="4" fill="#fdba74"/><text x="28" y="4.5" font-family="Inter, sans-serif" font-size="12.5" fill="#fed7aa">Keep holding</text></g>
-<g id="kr-ready" opacity="0"><rect x="0" y="-16" width="${36 + 6.6 * ((f.ready && f.ready.says) || "Ready").length}" height="32" rx="16" fill="rgba(10,11,15,.92)" stroke="rgba(52,211,153,.5)"/><circle cx="16" cy="0" r="4" fill="#34d399"/><text x="28" y="4.5" font-family="Inter, sans-serif" font-size="12.5" fill="#d1fae5">${(f.ready && f.ready.says) || "Ready."}</text></g>
+${callouts}
+<g id="kr-hold" opacity="0"><rect x="0" y="-16" width="132" height="32" rx="16" style="fill:var(--night);stroke:var(--ember-a)" fill-opacity=".92" stroke-opacity=".45"/><circle cx="16" cy="0" r="4" style="fill:var(--ember-a)"/><text x="28" y="4.5" font-family="var(--f-sans)" font-size="12.5" style="fill:var(--s-fg)">Keep holding</text></g>
+<g id="kr-ready" opacity="0"><rect x="0" y="-16" width="${36 + 6.6 * says.length}" height="32" rx="16" style="fill:var(--night);stroke:var(--green)" fill-opacity=".92" stroke-opacity=".5"/><circle cx="16" cy="0" r="4" style="fill:var(--green)"/><text x="28" y="4.5" font-family="var(--f-sans)" font-size="12.5" style="fill:var(--s-fg)">${says}</text></g>
 </g>`;
-
     const tl = timeline(f);
-    if (labelsEl) labelsEl.innerHTML = f.steps.map((st, i) => `<span>${i + 1} · ${(f.labels && f.labels[st]) || LABELS[st] || st}</span>`).join("");
-    const beats = labelsEl ? [...labelsEl.children] : [];
     const $ = (id) => svg.querySelector("#kr-" + id);
-    const set = (id, a, v) => { const el = $(id); if (el) el.setAttribute(a, v); };
-    const MID = PORT ? [(bx + PORT.top[0]) / 2, (by + PORT.top[1]) / 2] : [bx, by];
+    bridge?.labels.forEach((label, i) => {
+      $("pad" + i).querySelector("text").textContent = label;
+    });
+    const set = (id, a, v) => {
+      $(id)?.setAttribute(a, String(v));
+    };
     const never = { start: 1e9, end: 1e9 };
-
+    const beat = (t) => tl.beats.findIndex(([a, e]) => t >= a && t < e);
+    let lastBeat = -2;
+    const CEN = [VB.w / 2, VB.h / 2];
+    const zoom = 1 / g;
+    const closeUp = (p, z, r) => g < 1 ? { f: p, a: CEN, z: z * zoom, r: r * g, dim: 1 } : { f: p, a: p, z, r, dim: 1 };
+    const cam0 = { f: [bx, by], a: [bx, by], z: 1, r: 700, dim: 0 };
+    const moves = [];
+    if (tl.focus) moves.push({ span: tl.focus, to: closeUp([bx, by], pads ? 4.5 : 1.16, 90) });
+    if (tl.toCord && CORD) moves.push({ span: tl.toCord, to: closeUp(CORD, 1.1, 190) });
+    if (tl.toPort && PORT) {
+      const center = BTN && (pads || g === 1) ? midpoint([bx, by], PORT.top) : PORT.top;
+      moves.push({ span: tl.toPort, to: closeUp(center, pads ? 2.5 : 1.1, 190) });
+    }
+    if (tl.toSwitch && SW) moves.push({ span: tl.toSwitch, to: closeUp(SW, 1.1, 150) });
+    if (tl.back) moves.push({ span: tl.back, to: closeUp([bx, by], 1.16, 90) });
+    moves.sort((a, b) => a.span.start - b.span.start);
+    const last = moves.length ? moves[moves.length - 1].to : cam0;
+    moves.push({ span: { start: tl.out - 0.8, end: tl.out }, to: { ...last, a: last.f, z: 1, dim: 0 } });
+    const view = (c) => ({ c: [c.f[0] + (CEN[0] - c.a[0]) / c.z, c.f[1] + (CEN[1] - c.a[1]) / c.z], w: VB.w / c.z });
+    const mix = (c, d, e) => {
+      if (g === 1) {
+        return {
+          f: [lerp(c.f[0], d.f[0], e), lerp(c.f[1], d.f[1], e)],
+          a: [lerp(c.a[0], d.a[0], e), lerp(c.a[1], d.a[1], e)],
+          z: lerp(c.z, d.z, e),
+          r: lerp(c.r, d.r, e),
+          dim: lerp(c.dim, d.dim, e)
+        };
+      }
+      const v = zoomPath(view(c), view(d), e);
+      return { f: v.c, a: CEN, z: VB.w / v.w, r: lerp(c.r, d.r, e), dim: lerp(c.dim, d.dim, e) };
+    };
+    const camera = (t) => moves.reduce((c, m) => mix(c, m.to, ease(seg(t, m.span.start, m.span.end))), cam0);
     function draw(t) {
       const sc = tl.screws;
-      SCREWS.forEach(([x, y], i) => {
-        const kk = sc ? ease(seg(t, sc.start + i * sc.each, sc.start + i * sc.each + sc.dur)) : 1;
-        const [X, Y] = P(x, y);
-        set("s" + i, "transform", `translate(0 ${-16 * kk})`);
+      SCREWS.forEach(({ at: [X, Y], out }, i) => {
+        const kk = sc ? ease(seg(t, sc.starts[i], sc.starts[i] + sc.dur)) : 1;
+        set("s" + i, "transform", `translate(${out[0] * kk} ${out[1] * kk})`);
         set("s" + i, "opacity", (1 - kk).toFixed(3));
         set("slot" + i, "transform", `rotate(${-540 * kk} ${X} ${Y})`);
       });
+      if (st) {
+        const e = ease(seg(t, (tl.stand ?? never).start, (tl.stand ?? never).end));
+        const [dx, dy] = st.edge === "right" ? [C, SN] : [-C, SN];
+        set("stand", "transform", `translate(${dx * 60 * e} ${dy * 60 * e})`);
+        set("stand", "opacity", (1 - e).toFixed(3));
+      }
       const coverStart = tl.cover ? tl.cover.start : 0;
-      svg.querySelectorAll(".kr-halo").forEach((h) => h.setAttribute("opacity", sc && t < coverStart ? 0.8 : 0));
+      svg.querySelectorAll(".kr-halo").forEach((h) => h.setAttribute("opacity", sc && t < coverStart ? "0.8" : "0"));
       if (tl.cover) {
         const c = ease(seg(t, tl.cover.start, tl.cover.end));
         set("cover", "transform", `translate(${40 * c} ${-110 * c})`);
         set("cover", "opacity", (1 - c).toFixed(3));
       }
-      const rv = tl.reveal || never;
+      const rv = tl.reveal ?? never;
       set("sweep", "x", lerp(-200, Wu + 40, ease(seg(t, rv.start, rv.end))).toFixed(1));
-      const fo = tl.focus || never, tp = tl.toPort || never;
-      const close = ease(seg(t, fo.start, fo.end)), open = ease(seg(t, tp.start, tp.end)), out = ease(seg(t, tl.out - 0.8, tl.out));
-      const fx = lerp(bx, MID[0], open), fy = lerp(by, MID[1], open);
-      set("spot", "cx", fx.toFixed(1)); set("spot", "cy", fy.toFixed(1));
-      const spot = svg.querySelector("#kr-spot");
-      spot.setAttribute("cx", fx.toFixed(1)); spot.setAttribute("cy", fy.toFixed(1));
-      spot.setAttribute("r", lerp(lerp(700, 90, close), 190, open).toFixed(1));
-      set("spotRect", "opacity", Math.min(close, 1 - out).toFixed(3));
-      const z = 1 + 0.16 * close - 0.06 * open - 0.1 * out;
-      set("zoom", "transform", `translate(${fx} ${fy}) scale(${z.toFixed(4)}) translate(${-fx} ${-fy})`);
-      const hd = tl.hold || never;
+      const cam = camera(t);
+      const { f: [fx, fy], a: [ax, ay], z } = cam;
+      const spot = $("spot");
+      spot.setAttribute("cx", fx.toFixed(1));
+      spot.setAttribute("cy", fy.toFixed(1));
+      spot.setAttribute("r", cam.r.toFixed(1));
+      set("spotRect", "opacity", cam.dim.toFixed(3));
+      set("zoom", "transform", `translate(${ax} ${ay}) scale(${z.toFixed(4)}) translate(${-fx} ${-fy})`);
+      const hd = tl.hold ?? never;
       const holding = t > hd.start && t < hd.end;
-      [0, 1, 2].forEach((i) => {
-        const ph = (((t - hd.start) / 1.5) + i / 3) % 1;
-        set("r" + i, "r", (8 + 30 * ph).toFixed(1));
-        set("r" + i, "opacity", holding ? (0.9 * (1 - ph)).toFixed(3) : 0);
-      });
-      set("btn", "fill", holding ? "#f43f5e" : "#2b2c33");
-      if (PORT) {
-        const g = ease(seg(t, tp.start + 0.1, tp.end));
-        set("guide", "d", `M8 0H${(8 + 122 * g).toFixed(1)}`);
-        const pl = tl.plug;
-        set("guide", "opacity", t > tp.start && t < pl.start + 0.5 ? 1 - seg(t, pl.start + 0.2, pl.start + 0.5) : 0);
-        set("portGlow", "opacity", t > tp.start + 0.1 && t < pl.start + 0.55 ? (0.35 + 0.6 * (Math.sin((t - tp.start) * 7) + 1) / 2).toFixed(3) : 0);
+      if (pads) {
+        set("bridge", "opacity", holding ? 1 : 0);
+        pads.forEach((p, i) => {
+          const [px, py] = P(...p);
+          set("pad" + i, "transform", `translate(${ax + (px - fx) * z} ${ay + (py - fy) * z})`);
+          set("pad" + i, "opacity", holding ? 1 : 0);
+        });
+      } else {
+        [0, 1, 2].forEach((i) => {
+          const ph = (((t - hd.start) / 1.5 + i / 3) % 1 + 1) % 1;
+          set("r" + i, "r", ((8 + 30 * ph) * g).toFixed(1));
+          set("r" + i, "opacity", holding ? (0.9 * (1 - ph)).toFixed(3) : 0);
+        });
+        $("btn")?.style.setProperty("fill", holding ? "var(--ember-b)" : MATERIAL.button);
+      }
+      const plugIn = (id, glow, click, [cx, cy], tp, pl, cl) => {
+        const gd = ease(seg(t, tp.start + 0.1, tp.end));
+        set("guide" + id, "d", `M8 0H${(8 + 122 * gd).toFixed(1)}`);
+        set("guide" + id, "opacity", t > tp.start && t < pl.start + 0.5 ? 1 - seg(t, pl.start + 0.2, pl.start + 0.5) : 0);
+        set(glow, "opacity", t > tp.start + 0.1 && t < pl.start + 0.55 ? (0.35 + 0.6 * (Math.sin((t - tp.start) * 7) + 1) / 2).toFixed(3) : 0);
         const pp = seg(t, pl.start, pl.end);
         const d = t < pl.start - 0.3 ? 170 : t < pl.start ? lerp(170, 120, ease(seg(t, pl.start - 0.3, pl.start))) : 120 * (1 - outBack(pp));
-        set("plug", "transform", `translate(${d.toFixed(2)} 0)`);
-        set("plug", "opacity", (t > pl.start - 0.3 && t < tl.T ? ease(seg(t, pl.start - 0.3, pl.start + 0.3)) * (1 - out) : 0).toFixed(3));
-        const kc = seg(t, tl.click.start, tl.click.end);
-        const [cx, cy] = PORT.top, scl = 1 + 2.4 * kc;
-        set("click", "transform", `translate(${cx} ${cy}) scale(${scl}) translate(${-cx} ${-cy})`);
-        set("click", "opacity", t > tl.click.start && t < tl.click.end ? (1 - kc).toFixed(3) : 0);
+        set("plug" + id, "transform", `translate(${d.toFixed(2)} 0)`);
+        const out = ease(seg(t, tl.out - 0.8, tl.out));
+        set("plug" + id, "opacity", (t > pl.start - 0.3 && t < tl.T ? ease(seg(t, pl.start - 0.3, pl.start + 0.3)) * (1 - out) : 0).toFixed(3));
+        const kc = seg(t, cl.start, cl.end);
+        const scl = 1 + 2.4 * kc;
+        set(click, "transform", `translate(${cx} ${cy}) scale(${scl}) translate(${-cx} ${-cy})`);
+        set(click, "opacity", t > cl.start && t < cl.end ? (1 - kc).toFixed(3) : 0);
+      };
+      if (PORT && tl.plug && tl.click) plugIn("", "portGlow", "click", PORT.top, tl.toPort ?? never, tl.plug, tl.click);
+      if (CORD && tl.toCord && tl.cordIn && tl.cordClick) plugIn("C", "cordGlow", "cordClick", CORD, tl.toCord, tl.cordIn, tl.cordClick);
+      if (SW && tl.toSwitch && tl.flip) {
+        const ts = tl.toSwitch, fl = tl.flip;
+        set("swGlow", "opacity", t > ts.start + 0.1 && t < fl.start + 0.1 ? (0.35 + 0.6 * (Math.sin((t - ts.start) * 7) + 1) / 2).toFixed(3) : 0);
+        const on = ease(seg(t, fl.start, fl.start + 0.15));
+        set("rocker", "x", (-9 + 9 * on).toFixed(2));
+        $("rocker")?.style.setProperty("fill", on > 0.5 ? "var(--ember-b)" : MATERIAL.buttonCap);
+        const kc = seg(t, fl.start + 0.1, fl.end);
+        const [cx, cy] = SW, scl = 1 + 2.4 * kc;
+        set("swClick", "transform", `translate(${cx} ${cy}) scale(${scl}) translate(${-cx} ${-cy})`);
+        set("swClick", "opacity", t > fl.start + 0.1 && t < fl.end ? (1 - kc).toFixed(3) : 0);
       }
-      const lx = fx + (bx - fx) * z + 46, ly = fy + (by - fy) * z - 56;
-      set("hold", "transform", `translate(${lx} ${ly})`);
-      set("ready", "transform", `translate(${lx} ${ly})`);
+      const lx = ax + (bx - fx) * z + 46, ly = ay + (by - fy) * z - (pads ? 100 : 56);
+      const inView = (x, y, w) => `translate(${Math.min(Math.max(x, 8), VB.w - w - 8)} ${Math.min(Math.max(y, 24), VB.h - 24)})`;
+      set("hold", "transform", inView(lx, ly, 132));
+      set("ready", "transform", inView(lx, ly, 36 + 6.6 * says.length));
       set("hold", "opacity", holding ? 1 : 0);
       set("ready", "opacity", tl.ready && t >= tl.ready.start && t < tl.out - 0.2 ? 1 : 0);
       set("all", "opacity", (t < 0.4 ? seg(t, 0, 0.4) : 1 - seg(t, tl.out, tl.T)).toFixed(3));
-      beats.forEach((b, i) => {
-        const [a, e] = tl.beats[i];
-        b.classList.toggle("on", t >= a && t < e);
-        b.classList.toggle("past", t >= e);
-      });
+      const b = beat(t);
+      if (b !== lastBeat) {
+        lastBeat = b;
+        onBeat?.(b);
+      }
     }
-
     let raf = 0;
     function play() {
-      if (matchMedia("(prefers-reduced-motion: reduce)").matches) { draw(tl.ready ? tl.ready.start - 0.4 : tl.T / 2); return; }
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        draw(tl.ready ? tl.ready.start - 0.4 : tl.T / 2);
+        return;
+      }
       const start = performance.now();
-      const loop = (now) => { if (!window.KILN_PAUSED) draw(((now - start) / 1000) % tl.T); raf = requestAnimationFrame(loop); };
+      const loop = (now) => {
+        draw((now - start) / 1e3 % tl.T);
+        raf = requestAnimationFrame(loop);
+      };
       raf = requestAnimationFrame(loop);
     }
     draw(0.5);
-    return { draw, play, stop: () => cancelAnimationFrame(raf), duration: tl.T, timeline: tl };
+    return { draw, play, stop: () => cancelAnimationFrame(raf), duration: tl.T, beat };
   }
-
-  window.KilnRecovery = { mount, timeline };
+  return __toCommonJS(player_exports);
+})();
+// These prototype pages pass the step-chip element as the second argument (the typed player renders chips in React):
+// adapt them to Kiln's `mount(svg, frameData)` and fill the chips here.
+;(() => {
+  const typed = KilnRecovery;
+  window.KilnRecovery = {
+    ...typed,
+    mount: (svg, labelsEl, f) => {
+      if (labelsEl) labelsEl.innerHTML = f.steps.map((st, i) => `<span>${i + 1} · ${(f.labels && f.labels[st]) || typed.LABELS[st] || st}</span>`).join('');
+      return typed.mount(svg, f);
+    },
+  };
 })();
