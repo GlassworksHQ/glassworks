@@ -11,12 +11,12 @@
 # file, property, setting or GPIO, never mounts anything, never talks to MQTT, and stops nothing. It reads /proc,
 # /sys, the device tree, SONOFF's scripts and logs, and `logcat -d`. Output goes through a redaction filter (keys,
 # EUI64s, MACs, PAN IDs, passwords, LAN addresses), but read the file before you share it.
-# Toybox (Android 8.1) only: no python, no busybox.
+# Toybox (Android 8.1) only: no python, no busybox, no awk.
 
 {
 TTY=/dev/ttyS5
 say() { echo; echo "=== $* ==="; }
-args() { tr '\0' ' ' < "/proc/$1/cmdline" 2>/dev/null; echo; }
+args() { { tr '\0' ' ' < "/proc/$1/cmdline"; } 2>/dev/null; echo; }   # a process can exit mid-scan
 proc() { # pid: one line per fact
   [ -d "/proc/$1" ] || return 0
   echo "pid $1 comm $(cat /proc/$1/comm 2>/dev/null) ppid $(sed -n 's/^PPid:[[:space:]]*//p' /proc/$1/status 2>/dev/null) state $(sed -n 's/^State:[[:space:]]*//p' /proc/$1/status 2>/dev/null)"
@@ -68,7 +68,7 @@ grep -n -A8 -E '^service (rootservice|.*zig.*|.*gateway.*)' /init*.rc /system/et
 
 say "5. SONOFF's scripts: the lines about the radio (never the whole file)"
 for s in $(find /system /vendor /oem -name 'rootsudaemon*' -o -name 'guard_process*' -o -name '*zgateway*' -o -name '*zigbee*.sh' 2>/dev/null); do
-  echo "--- $s ($(ls -l "$s" | awk '{print $5}') bytes)"
+  echo "--- $s ($(stat -c %s "$s" 2>/dev/null) bytes)"
   [ -f "$s" ] && case "$s" in *.sh|*daemon*) grep -n -i -E 'zgateway|guard|ttyS|gpio|/sys/class|baud|flow|rtscts|-b |-f |-p |kill|pidof|sleep|while|restart|nohup|&$|mosquitto|clean_vendor_storage|\.gbl|\.ebl|ncp|bootload|update' "$s" ;; esac
 done
 
@@ -84,7 +84,7 @@ fi
 
 say "7. radio firmware images on the panel (names, sizes, hashes)"
 find /system /vendor /oem /odm /product /data -xdev \( -iname '*.gbl' -o -iname '*.ebl' -o -iname '*.s37' -o -iname '*ncp*' -o -iname '*efr32*' -o -iname '*mg21*' \) 2>/dev/null |
-  while read -r f; do echo "$(ls -l "$f" | awk '{print $5}') $f"; case "$f" in *.gbl|*.ebl|*.s37) echo "sha256 $(sha256sum "$f" | cut -d' ' -f1)  $f" ;; esac; done
+  while read -r f; do echo "$(stat -c %s "$f" 2>/dev/null) $f"; case "$f" in *.gbl|*.ebl|*.s37) echo "sha256 $(sha256sum "$f" | cut -d' ' -f1)  $f" ;; esac; done
 
 say "8. what zgateway logged about the radio (version lines only)"
 for N in zgateway guard_process.sh; do
@@ -101,14 +101,14 @@ logcat -d -b all 2>/dev/null | grep -i -E 'zgateway|ezsp|emberznet|zigbee|ncp|tt
 # Names and sizes for the dir; never the device or network files (devices.*, device.db, netinfo).
 ZH=${ZH:-/data/vendor/siliconlabs_host}
 echo "--- $ZH (names and sizes)"
-ls -la "$ZH" "$ZH/ota-files" 2>/dev/null | awk '{print $1, $5, $NF}'
+ls -la "$ZH" "$ZH/ota-files" 2>/dev/null
 echo "--- $ZH/version"; cat "$ZH/version" 2>/dev/null; echo
 echo "--- $ZH/zgateway.log: firmware, stack and radio update lines (last 25)"
 grep -a -i -E 'software|firmware|version|ezsp|emberznet|stack ver|ncp|ota mode|bootload' "$ZH/zgateway.log" 2>/dev/null | tail -n 25
 echo "--- $ZH/zgatewayStatus: guard_process.sh's restarts of zgateway (count, then the last 10)"
 [ -f "$ZH/zgatewayStatus" ] && { wc -l < "$ZH/zgatewayStatus"; tail -n 10 "$ZH/zgatewayStatus"; }
 echo "--- radio update files SONOFF downloaded (ota-files)"
-for f in "$ZH"/ota-files/*; do [ -f "$f" ] && { echo "$(ls -l "$f" | awk '{print $5}') $f"; echo "sha256 $(sha256sum "$f" | cut -d' ' -f1)  $f"; }; done
+for f in "$ZH"/ota-files/*; do [ -f "$f" ] && { echo "$(stat -c %s "$f" 2>/dev/null) $f"; echo "sha256 $(sha256sum "$f" | cut -d' ' -f1)  $f"; }; done
 echo "--- run.sh's start stamp"; cat /data/vendor/run.log 2>/dev/null
 
 say "9. the UART in the kernel and the device tree"
@@ -151,7 +151,8 @@ echo; echo "done"
   -e 's/(0x)?[0-9A-Fa-f]{16}/<hex16>/g' \
   -e 's/([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}/<mac>/g' \
   -e 's/(-P|-u|--pw|--username|--password|-k)([ =])[^ ]+/\1\2<redacted>/g' \
-  -e 's/([Pp]ass(word|wd)?|PASS(WORD|WD)?|[Tt]oken|[Ss]ecret|[Kk]ey)([=: ]+)[^ ,;"<]+/\1\4<redacted>/g' \
+  -e 's/([Pp]ass(word|wd)?|PASS(WORD|WD)?|[Tt]oken|[Ss]ecret)([=: ]+)[^ ,;"<]+/\1\4<redacted>/g' \
+  -e 's/([Kk]ey)([=:] *)[^ ,;"<]+/\1\2<redacted>/g' \
   -e 's/([Pp][Aa][Nn][ _-]?([Ii][Dd])?[^0-9A-Za-z]{0,3})(0x)?[0-9A-Fa-f]{4}/\1<pan>/g' \
   -e 's/127\.0\.0\.1/LOOPBACK4/g' \
   -e 's/(^|[^0-9.])[0-9]{2,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}/\1<ip>/g' \

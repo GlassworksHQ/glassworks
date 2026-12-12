@@ -159,8 +159,9 @@ path for the radio's own firmware or network state. No radio writes were perform
 
 ## Radio probe (read-only, for the bench)
 
-**Status (2026-12-12): untested.** Nobody has run this on a 120 yet. It answers the questions the
-`zigbee_tcp` design below leaves open, and changes nothing on the panel.
+**Status (2026-12-12): run once** on the tester's 120 (3.7.0, stock Zigbee stack running), results
+[below](#results-2026-12-12-first-unit). It answers the questions the `zigbee_tcp` design below leaves open, and
+changes nothing on the panel.
 
 ### Question
 
@@ -241,17 +242,39 @@ and also remove:
 Firmware hashes and names are fine to share: they're the same on every unit. Never share the panel's
 serial number, MAC or the network key.
 
-### Expected answers (to fill in)
+### Results (2026-12-12, first unit)
+
+The tester ran the probe as root (`adb root`) on stock 3.7.0 after several boots that day. The output was
+redacted before it was shared; nothing below is unit-unique.
 
 | Fact | Value | Confidence |
 |---|---|---|
-| UART owner | `zgateway` (3.7.0 strings name `ttyS5`) | read |
-| Baud, flow control | unknown | untested |
-| Protocol, EZSP version, stack version | EZSP v8 reported on the 86 | read, 86 only |
-| Firmware images on the panel | unknown | untested |
-| Enable or reset GPIO | `rootsudaemon.sh` sets "the Zigbee enable pin" | read |
-| How `guard_process.sh` restarts `zgateway` | unknown | untested |
-| `zgateway`'s own data files | unknown | untested |
+| UART owner | `zgateway` (pid 690), the only process with `/dev/ttyS5` open (two fds, `O_RDWR\|O_NOCTTY\|O_NONBLOCK`). `ttyS5` is `uart5` at `0xff178000`, a 16550A, `dw-apb-uart` | verified |
+| Who starts it | init's `rootservice` (`/init.rk3326.rc`, `disabled oneshot`) runs `rootsudaemon.sh`, which runs `run.sh &`. `run.sh` starts mosquitto, `zgateway` and `guard_process.sh` in the background and exits, so all three are init's children (ppid 1) and `rootservice` shows `stopped` once `rootsudaemon.sh` ends | verified |
+| How the guard restarts `zgateway` | every 5 s: unless exactly one process named `zgateway` shows in `ps -A`, it logs to `zgatewayStatus`, kills any `zgateway`, waits 3 s, starts a new one and sleeps 60 s. With one running, it reads mosquitto's `zigbee/system/availability` and restarts `zgateway` on a keep-alive timeout | read (script); no restart logged on this unit (`zgatewayStatus` absent) |
+| Flow control | `uart5`'s `cts` and `rts` pin groups are muxed (`pinmux-pins`), so hardware RTS/CTS is wired. The kernel showed `RTS\|DTR` at that moment, CTS not asserted. `zgateway`'s usage text offers `0=… 115200 bps, RTS/CTS` | read |
+| Baud | not in `zgateway`'s arguments (none) or its log; a `#baudrate:%d` format exists. 115200 is the EZSP UART default | unknown |
+| Protocol, stack version | EZSP, EmberZNet **6.10.1 build 216**, read from the radio by `zgateway` at each start (`"software":"6.10.1-216"`); host `zgateway` 2.7.2, SONOFF lib 2.7.0 (2024-12-02). The `FWGW-AIB01-EFR32MG21-1.0.0-20220831…-FACTORY` label is a constant in `zgateway`, not a reading | verified |
+| Firmware images on the panel | none: no `*.gbl`/`*.ebl`/`*.s37`/`*ncp*` anywhere, `ota-files` empty, `zgateway` logs `ncp not in ota mode` | verified |
+| Enable or reset GPIO | `gpio100` (`gpio3-4`, between `uart5`'s CTS and RTS pins): `rootsudaemon.sh` exports it as "zigbee en" and holds it at 0. `zgateway` also names `gpio58`, not exported during the run (probably only for a radio update) | verified (gpio100), read (gpio58) |
+| `zgateway`'s data | `/data/vendor/siliconlabs_host`: `version`, `zgateway.log`, `ota-files/`; the device and network files were not read | verified |
+| Listeners | mosquitto on `127.0.0.1:1883` only. **An SSH server listens on `0.0.0.0:22` and `[::]:22`** | verified |
+| Also in the device tree | `relay1`–`relay4` pins (`gpio114`–`117`, out, low) and three GPIO keys (`gpio102`–`104`), on a unit with no relays fitted that we know of | verified (pins), unknown (fitted) |
+
+**For the [`zigbee_tcp` design](#zigbee-coordinator-over-tcp-design):**
+- The guard restarts a missing `zgateway` within about 8 s, so `off` can resume it as planned. The guard also
+  restarts when it sees *more* than one `zgateway`, so nothing of ours may be named that.
+- `zgateway` is init's child, not the guard's, so a stopped `zgateway` doesn't linger as a zombie.
+- `rootservice` and `rootsudaemon.sh` have already finished by the time the agent runs. There's nothing to keep
+  running; the counter clearing has happened.
+- `ZIGBEE_FLOW=rtscts` fits the wiring, and `ZIGBEE_BAUD=115200` is the likely speed, but the baud is still
+  unconfirmed. `stty -F /dev/ttyS5 -a` while `zgateway` holds the port would read it without moving the modem
+  lines (the port is already open, so a second open doesn't re-raise RTS/DTR), but that is a step past the probe's
+  "never opens `ttyS5`" rule and needs its own go-ahead.
+
+**Probe fixes from this run:** 8.1's toybox has no `awk` (sizes came out empty; now `stat -c %s` and plain
+`ls -la`); processes that exit mid-scan printed `can't open /proc/<pid>/cmdline` (now silent); and the redaction
+turned the device tree's `GPIO Key <name>` labels into `<redacted>` (a bare `key` now needs `=` or `:` after it).
 
 ## Zigbee coordinator over TCP (design)
 
