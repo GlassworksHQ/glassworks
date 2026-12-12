@@ -13,6 +13,7 @@ import { browserLine, whereLine } from '../../report/problem';
 import { TestOnly } from '../ReleaseApk';
 import { Foot } from '../../components/Nav';
 import { Usually } from '../../components/Kit';
+import { StarOnGitHub } from '../../components/StarOnGitHub';
 import { totalTime } from '../words';
 import c from './choice.module.css';
 
@@ -269,6 +270,7 @@ export function DoneCommunity({ f, log }: { f: ImageSession; log: React.ReactNod
         </div>
       </div>
       <WayBack f={f} other={f.recipes[0]!} />
+      <StarOnGitHub />
       {log}
     </section>
   );
