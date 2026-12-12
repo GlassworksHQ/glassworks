@@ -1,0 +1,60 @@
+{
+ "states": [
+  {
+   "entity_id": "sensor.temp",
+   "state": "23",
+   "attributes": {
+    "friendly_name": "Temperature",
+    "unit_of_measurement": "°C",
+    "device_class": "temperature"
+   }
+  }
+ ],
+ "entities": {
+  "entities": [
+   {
+    "ei": "sensor.temp",
+    "di": "desk",
+    "pl": "demo",
+    "en": "Temperature"
+   }
+  ],
+  "entity_categories": {
+   "0": "diagnostic",
+   "1": "config"
+  }
+ },
+ "areas": [
+  {
+   "area_id": "den",
+   "name": "Den"
+  }
+ ],
+ "devices": [
+  {
+   "id": "desk",
+   "name": "Meter",
+   "name_by_user": "  Desk  ",
+   "area_id": "den"
+  }
+ ],
+ "floors": [],
+ "ui": {
+  "ui.panel.lovelace.strategy.home.unnamed_device": "Unnamed device",
+  "ui.panel.lovelace.strategy.home-other-devices.all_organized_title": "All devices are organized",
+  "ui.panel.lovelace.strategy.home-other-devices.all_organized_content": "There are no unassigned devices left. All devices are organized into areas."
+ },
+ "expected": {
+  "type": "panel",
+  "cards": [
+   {
+    "type": "empty-state",
+    "icon": "mdi:check-all",
+    "content_only": true,
+    "title": "All devices are organized",
+    "content": "There are no unassigned devices left. All devices are organized into areas."
+   }
+  ]
+ },
+ "frontend": "20261125.1"
+}
