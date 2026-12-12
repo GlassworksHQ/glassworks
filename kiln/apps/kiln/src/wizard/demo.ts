@@ -231,6 +231,9 @@ export function demoSession(d: DemoFrame, which: Demo): Session {
     ? { url: 'http://homeassistant.local:8123', signedIn: true, dashboards: ['Default', 'Tablet', 'Energy'], dashboard: 'Default' }
     : undefined;
   const panel = simulatedPanel(d, which === 'wifi-fail', which !== 'wifi-fail' && which !== 'wifi-new', app, true, panes, ha);
+  const connectedPanel = async () => which === 'run' && sim.android
+    ? withAppStreams(await sim.android(), { online: true, radio: false })
+    : panel;
   let adbAllowed = which !== 'run'; // the static states start on an installed panel
   const deps: SessionDeps = {
     recipe: sim.recipe,
@@ -246,20 +249,20 @@ export function demoSession(d: DemoFrame, which: Demo): Session {
     hasAsset: async () => false,
     backups: {
       save: async (meta, files) => { saved.push({ meta, files }); },
-      original: async () => saved[0]?.meta ?? (which.startsWith('undo')
+      original: async () => saved.find(s => !s.meta.checkpoint)?.meta ?? (which.startsWith('undo')
         ? { id: `${frame.recipe.backup.idPrefix}-20261112-090000`, created: '', bootWasPatched: false, files: parts.map((part) => ({ part, size: 4096, sha256: '' })) }
         : undefined),
-      files: async () => {
+      files: async (meta) => {
         if (which === 'undo-unreadable') throw new DOMException('The operation failed for reasons unrelated to the database itself.', 'UnknownError');
-        return saved[0]?.files ?? parts.map((part) => ({ part, data: new Uint8Array(4096), sha256: '', crc: 0 }));
+        return saved.find(s => s.meta.id === meta.id)?.files ?? parts.map((part) => ({ part, data: new Uint8Array(4096), sha256: '', crc: 0 }));
       },
     },
     loadKey: async () => ({ publicKey: 'QAAAAdemo kiln@demo' }) as never,
     devices: {
       knownFastboot: async () => undefined,
-      requestFastboot: async () => fakeFastboot(parts),
-      knownAdb: async () => (adbAllowed ? panel : undefined),
-      requestAdb: async () => { adbAllowed = true; return panel; },
+      requestFastboot: sim.requestInstaller ?? (async () => fakeFastboot(parts)),
+      knownAdb: async () => (adbAllowed ? connectedPanel() : undefined),
+      requestAdb: async () => { adbAllowed = true; return connectedPanel(); },
     },
     openTab: () => null,
     confirm: () => true,

@@ -22,13 +22,18 @@ it('checks the 120 before reading Glassworks and HOME, with no package changes',
   expect(NSPANEL_APP.home).toBe('dev.glassworks.nspanel_pro_120/dev.glassworks.nspanel120.Launcher');
 });
 
+it('recognizes the 120 on another firmware revision with the same board and Android API', async () => {
+  const panel = shell('NSPanel120P_4.0.0', ...stock.slice(1), '', 'example.app/.Home', policy);
+  expect((await checkAndroid(panel)).deviceOwner).toBe('none');
+});
+
 it('keeps a similar package and another launcher distinct', async () => {
   const panel = shell(...stock, `package:${NSPANEL_APP.package}.test`, 'example.app/.Home', 'Permission Denial');
   expect(await checkAndroid(panel)).toEqual({ installed: false, home: 'other', deviceOwner: 'unknown' });
 });
 
 it.each([
-  ['NSPanel86P_3.7.0'], ['NSPanel120P_4.0.0'], [stock[0]!, 'other'], [...stock.slice(0, 2), 'rk3566'], [...stock.slice(0, 3), '28'],
+  ['NSPanel86P_3.7.0'], ['NSPanel120P_4.0'], ['NSPanel120P_3.7.0-extra'], ['NSPanel120P_'], [stock[0]!, 'other'], [...stock.slice(0, 2), 'rk3566'], [...stock.slice(0, 3), '28'],
 ])('stops on unsupported firmware or hardware (%s)', async (...props) => {
   const panel = shell(...props);
   await expect(checkAndroid(panel)).rejects.toThrow(/Expected NSPanel/);

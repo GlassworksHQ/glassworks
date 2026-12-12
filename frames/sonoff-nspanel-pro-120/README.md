@@ -2,7 +2,7 @@
 
 <p align="center">
   <b>A 4.7-inch portrait wall panel with a built-in Zigbee radio</b><br>
-  Under development: researched and backed up on a real unit, not installable yet.
+  Under development. The staged files passed offline checks. First boot on a real panel remains unverified.
 </p>
 
 <p align="center">
@@ -22,7 +22,7 @@ The NSPanel Pro 120 is SONOFF's larger NSPanel Pro: a Rockchip RK3326-S with 2 G
 a 750 × 1334 portrait screen, a Silicon Labs EFR32MG21 Zigbee module, and Android 8.1 built as `userdebug`
 with test keys. Its boot chain is unsigned, which is what makes a reversible Glassworks install possible.
 
-**Bench development only.** The Android app builds locally. Kiln has no public install flow for this panel.
+**Bench development only.** Kiln's browser install reaches the panel through its RockUSB Loader over the internal micro-USB: it backs up, writes a temporary loader to U-Boot Copy A, patches boot, and restores U-Boot Copy A before Android starts. Built and tested offline in a simulator; the stock-to-Glassworks boot still needs a real panel.
 
 ## Status
 
@@ -32,7 +32,7 @@ with test keys. Its boot chain is unsigned, which is what makes a reversible Gla
 | Frame design (this folder) | `frame.json`, render; measurements from the manual and FCC photos, not yet a unit |
 | Boot splash and animation | [Preview](../../branding/sonoff-nspanel-pro-120/preview.webp) and [offline fit check](research/hardware.md#offline-branding-test-2026-12-11) complete. Live boot pending. |
 | App, panes, frame agent | ARM64 development APK and time-zone agent tested offline. Panel verification pending. |
-| Kiln install | [Read-only preflight](installer/src/index.ts) and two-partition backup checks. No install or restore writes. |
+| Kiln install | [RockUSB install and Undo](installer/src/recipe.ts): a temporary loader in U-Boot Copy A, the boot patch (Magisk, the frame agent, splash and animation), and provisioning over ADB. Tested offline against a simulated Loader; a real panel run is pending. |
 
 ## Hardware
 
@@ -60,10 +60,26 @@ frames/sonoff-nspanel-pro-120/tools/root/test/run.sh
 The app uses the shared panel panes. Sensor reporting and wake still need a bench test.
 The [frame agent](tools/root) handles time-zone requests only. The APK alone doesn't install it.
 
+## Try Kiln locally
+
+Run `npm run dev -w @glassworks/kiln-app` and use a desktop Chromium browser.
+
+| Route | What to expect |
+|---|---|
+| [Simulate the install](http://localhost:5174/sonoff-nspanel-pro-120?demo=run) | A simulated panel in the shared wizard: the RockUSB Loader, the temporary loader, the backup and the boot patch. No physical USB. |
+| [Simulate Undo](http://localhost:5174/sonoff-nspanel-pro-120?demo=undo-done) | The result after restoring the stock boot and U-Boot. |
+
+**Verified offline.** Kiln's staged first-boot script matches the one covered by the frame's safety tests.
+USB reconnection (including the temporary loader's return to Loader after a reset), first boot and a full Undo still need verification on a real panel.
+
+**Android setup** checks the model, board, Android API, primary user, USB authentication, device ownership,
+launcher and running frame agent. It verifies that Glassworks opens before switching HOME. Undo can return
+HOME to eWeLink even if the frame agent is down.
+
 ## Check a panel or backup in Kiln
 
-The [installer library](installer) has no public route. On authorized USB, `checkAndroid` checks the
-model and firmware, reports the selected HOME and classifies device ownership. An unknown owner
+In the [installer library](installer), `checkAndroid` checks the
+120 model, RK3326 board and Android 8.1 API level, reports the selected HOME and classifies device ownership. An unknown owner
 or an unexpected HOME needs investigation before setup. No settings change.
 
 `checkStock` validates the storage layout and reads the stock partitions twice. If the Loader masks
@@ -73,29 +89,34 @@ capture for boot. It checks that both partition tables match. `verifyStockBackup
 image against the known 3.7.0 hashes.
 
 The resulting ZIP covers **only U-Boot and boot**. Keep the full backup private and separate.
-The ZIP cannot restore other partitions such as `resource` or `oem`.
+The ZIP cannot restore other partitions such as `resource` or `oem`. Undo derives Copy A from this ZIP only after checking both known hashes and comparing both loader copies.
+
+Before the first loader write, Kiln saves both copies as found and verifies the saved bytes in browser
+storage. This snapshot is separate from the full Undo backup. Before writing boot, the wizard stores
+the full backup, which adds a separate stock Copy A, `recovery`, `misc` and the GPT.
 
 ```sh
+npm run check:staged -w @glassworks/sonoff-nspanel-pro-120-installer
 npm run typecheck -w @glassworks/sonoff-nspanel-pro-120-installer
 npm test -w @glassworks/sonoff-nspanel-pro-120-installer
 ```
 
-## How it will install
+## Remaining firmware work
 
-The plan, from the [research](research/hardware.md), keeps the panel returnable to stock with SONOFF's updates:
+Kiln's install now does the plan from the [research](research/hardware.md), keeping the panel returnable to stock with SONOFF's updates:
 
-1. Open the case and connect the internal micro-USB. Enter Loader with the `UBOOT` pad.
-2. Patch one of U-Boot's two copies so RockUSB can read past 32 MiB, back up the whole eMMC, and put the
-   stock copy back.
-3. Patch `boot` with Magisk and the frame agent, and install the app.
+1. Open the case, bridge `UBOOT` to `GND`, and plug in the internal micro-USB to enter Loader.
+2. Read the chip, the partition table and both U-Boot copies; back up U-Boot, boot, recovery and misc first.
+3. Write a temporary loader to U-Boot Copy A only so RockUSB can read past 32 MiB and the panel restarts straight back into Loader (no second pad bridge); Copy B stays stock.
+4. Read boot twice, patch it with Magisk and the frame agent (boot header v0, arm64), write it whole and read it back.
+5. Put stock U-Boot Copy A back from the backup, verify both copies, and restart into Android.
+6. Install the app over authenticated ADB, keep eWeLink, and make Glassworks HOME.
 
-Before changing HOME, record the current launcher and check for a device owner. Plan to request
-active admin for screen lock only. Keep eWeLink enabled and leave SONOFF's boot service alone.
-On the bench, verify Glassworks starts, locks and wakes across two cold boots, then switch HOME
-back and confirm the original launcher works. [Five restarts aren't a rollback plan](research/hardware.md#launcher-and-boot-accounting-2026-12-11).
+Verified offline: the loader patch and its seal, the boot image's kernel and RSCE second stage preserved, the overlay's files and the baked ADB key, the backup and undo order, Copy B never written, and every write read back. The installer unit tests and Kiln's full forgiveness contract (clean, auth refused, USB drop, reload in every step, stalled download, no touch) pass in simulation.
 
-Undo must also restore every written partition from the backup. Nothing in this plan uses the eWeLink developer
-agreement, which SONOFF's users report ends official updates for good.
+**Still needs a real panel:** the stock-to-development boot, live USB re-enumeration after the temporary loader, Android's key authentication, the splash on the display, screen lock and wake, and a full Undo back to stock. Five restarts aren't a rollback plan ([why](research/hardware.md#launcher-and-boot-accounting-2026-12-11)); the backup is.
+
+Nothing in this plan uses the eWeLink developer agreement, which SONOFF's users report ends official updates for good.
 
 ## Tools
 

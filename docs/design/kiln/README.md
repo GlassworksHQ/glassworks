@@ -19,7 +19,7 @@ in `kiln/`. It's the reference for building Kiln's UI, and for the per-frame rec
 | [system.md](system.md) | Kiln's screens, round two: what people hit on a real install, the principles, and the component kit every screen is built from (progress, waits, instructions, the browser's list, notes, errors, the restore point's copy). Draft, built on a branch |
 | [community-images.md](community-images.md) | Community images (#579): the choice on a frame's page, the community install, its Done and the way back. Approved 2026-11-19 and built |
 | [lineageos.md](lineageos.md) | Kiln installs LineageOS, then Glassworks (#748): LineageOS's devices counted by install method, how Kiln knows the device, downloads and CORS, each step with its undo, the copy, the spike and the libraries. Design, post-v1 |
-| [recovery/player.js](recovery/player.js) | The recovery-mode player: draws any frame's device and animates its steps from data |
+| [recovery/player.js](recovery/player.js) | The recovery-mode player: draws any frame's device and animates its steps from data. Generated from `kiln/apps/kiln/src/recovery/player.ts` (see its header) |
 | [recovery/aqara-s1-plus.json](recovery/aqara-s1-plus.json) | The S1 Plus's recovery data |
 | [recovery/index.html](recovery/index.html) | Preview: plays `?frame=<id>` from `<id>.json` in that folder |
 | `img/` | The screens and the recovery loop, rendered for the issue |
@@ -71,9 +71,9 @@ prototype's input and adds only `photo`. Kiln's tests fail if the two differ oth
 | `cover.screws` | Screw centres, `[x, y]` mm, in the order they come out. A screw in a side face is `[x, y, z]`: on the face at `x = w` or `y = h` (the two the drawing shows), `z` mm down from the back |
 | `cover.features` | What the back looks like: `ribs`, `plate`, `hole`, `clip`, `grille` (a speaker's holes), `recess` rectangles (`at`, `size`). A `recess` is the body's: the back has a hole there, and it stays when the back lifts off |
 | `stand` | Optional. A stand fixed to a side face the drawing shows: `edge` (`right` is `x = w`, `bottom` is `y = h`) and, for a bar, `depth`: mm out from that face. The side screws in that face hold it, and it comes off once they're out. Optional `tube`: a U of tube from that face (or the bar's ends), `inset` mm in from the corners and `z` mm down from the back, out to `reach` mm, `diameter` thick, its corners bent to `bend` mm; `closed` adds its top bar along the face, which the screws go through (the Mirror's matches its 3D model in `frame.json`) |
-| `board` | What's under the cover: `speaker`, `shield`, `chip` rectangles, `window` circles, and `button` (`at` only): a button next to the one to hold, drawn plain |
-| `button` | The button to hold: `at` in mm, and `what` (a sentence for the photo's caption) |
-| `port` | `edge` (`top`, `bottom`, `left`, `right`), `at` (mm along that edge), `kind` |
+| `board` | What's under the cover: `speaker`, `shield`, `chip`, `socket` rectangles, `window` circles, and `button` or `pad` (`at` only): a button or a bare contact next to the one to hold, drawn plain |
+| `button` | The button (or pad) to hold: `at` in mm, and `what` (a sentence for the photo's caption). Optional `bridge`: `to` (the second pad's `at`) and its two `labels`, for a frame held together with a jumper (the NSPanel's UBOOT to GND): the player holds both pads and draws the pair |
+| `port` | `edge` (`top`, `bottom`, `left`, `right`), `at` (mm along that edge), `kind`. Optional `inset`: mm in from that edge, for a socket on the exposed board rather than in the case's side |
 | `cord` | Optional. A power socket under the back: `at` in mm, `toward` (`right` or `bottom`), the face its cord runs out of, and `kind`. The `cord` move plugs it in |
 | `power` | Optional. A power switch in a side face the drawing shows: `edge` (`right` or `bottom`), `at` (mm along it), `kind` |
 | `steps` | Moves, in order: `screws`, `cover`, `cord`, `hold`, `plug`, `power`. The last of `plug` and `power` is the one that switches the device on; `ready` counts from it |

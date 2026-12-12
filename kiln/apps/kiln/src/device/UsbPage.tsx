@@ -65,9 +65,13 @@ function realSession(dev: UsbFrame, base: string, on: boolean, from: ApkFrom = '
     // no filter: before USB debugging is on, the device shows only as itself (charging or file transfer)
     findUsb: async () => {
       const d = await navigator.usb.requestDevice({ filters: [] });
+      if (dev.prepared && !d.configurations.some((c) => c.interfaces.some((i) => i.alternates.some((a) =>
+        a.interfaceClass === 255 && a.interfaceSubclass === 66 && a.interfaceProtocol === 1)))) {
+        throw new Error(dev.prepared.missing);
+      }
       return { vendorId: d.vendorId, ...(d.productName ? { productName: d.productName } : {}) };
     },
-    connect: () => adb.request(),
+    connect: () => adb.request(dev.prepared ? { authMs: 15_000 } : undefined),
     reopen: adb.reopen,
     picked: adb.picked,
     ...(from === 'release' ? { release: releaseRoute } : {}),
@@ -175,15 +179,16 @@ function Find({ s, session, base }: { s: UsbState; session: UsbSession; base?: s
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{s.flow === 'undo' ? `Plug in ${dev.the} to undo` : `Plug in ${dev.the}`}</h2>
-      <p className="lede">{s.flow === 'undo'
+      <p className="lede">{dev.prepared ? dev.prepared.intro : s.flow === 'undo'
         ? `Kiln removes Glassworks over USB: turn on USB debugging, then tap Allow. Kiln checks ${dev.the} first, so nothing changes until then.`
         : `Use a USB data cable to connect ${dev.the} to this computer. Kiln only checks the device here. USB debugging can stay off for now.`}</p>
       <UsbGuide />
       <ApkField s={s} session={session} />
-      {s.flow === 'install' && <p className="small">Needs {s.release ? dev.needs.release : dev.needs.local} or newer. {WHAT_KILN_DOES}</p>}
+      {s.flow === 'install' && dev.prepared && <p className="small">Kiln installs the test APK, requests microphone and screen lock access, then checks that the app opens before switching HOME. Undo restores the original launcher.</p>}
+      {s.flow === 'install' && !dev.prepared && <p className="small">Needs {s.release ? dev.needs.release : dev.needs.local} or newer. {WHAT_KILN_DOES}</p>}
       <div className="usb-options">
         {s.flow === 'install' && apk && <Link className="link" href={apk}>Download the APK instead</Link>}
-        <button type="button" className="link" onClick={() => { session.brands(); }}>Not in the list? Pick your brand</button>
+        {!dev.prepared && <button type="button" className="link" onClick={() => { session.brands(); }}>Not in the list? Pick your brand</button>}
         {s.flow === 'install'
           ? <button type="button" className="link" onClick={() => { session.setFlow('undo'); }}>Undo an install</button>
           : <button type="button" className="link" onClick={() => { session.setFlow('install'); }}>Install instead</button>}
@@ -207,8 +212,8 @@ function Named({ s, session }: { s: UsbState; session: UsbSession }) {
   const blocked = session.blocked();
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">This looks like a {who}</h2>
-      <p className="lede">{lede} Next, we&apos;ll walk you through turning on USB debugging so Kiln can {s.flow === 'undo' ? 'remove' : 'install'} Glassworks.</p>
+      <h2 id="h">{dev.prepared ? "Check the selected device" : `This looks like a ${who}`}</h2>
+      {dev.prepared ? <p className="lede">{dev.prepared.confirm}</p> : <p className="lede">{lede} Next, we&apos;ll walk you through turning on USB debugging so Kiln can {s.flow === 'undo' ? 'remove' : 'install'} Glassworks.</p>}
       <div className={f ? 'split' : undefined}>
         {f && (
           <div className="fc">
@@ -222,7 +227,7 @@ function Named({ s, session }: { s: UsbState; session: UsbSession }) {
       <ApkField s={s} session={session} />
       {blocked && s.apk && <p className="status err" role="alert">{blocked}</p>}
       <Foot back={{ run: () => session.restart() }}>
-        <button type="button" className="btn ghost" onClick={() => { session.brands(); }}>Not right? Pick your brand</button>
+        {!dev.prepared && <button type="button" className="btn ghost" onClick={() => { session.brands(); }}>Not right? Pick your brand</button>}
         <button type="button" className="btn ember" disabled={!!blocked} onClick={() => session.toSteps()}>Continue</button>
       </Foot>
     </section>
@@ -267,6 +272,18 @@ const pageOf = (p: UsbPlace) => (p.path.at(-1) === SWITCH ? p.path.slice(0, -1) 
 
 function Debug({ s, session }: { s: UsbState; session: UsbSession }) {
   const dev = useDevice();
+  if (dev.prepared) return (
+    <section className="card" aria-labelledby="h">
+      <h2 id="h">{s.flow === 'undo' ? 'Restore the original launcher' : 'Connect to Android'}</h2>
+      <p className="lede">{dev.prepared.confirm}</p>
+      {s.flow === 'undo' && <p className="small">Undo removes Glassworks and its app data. Firmware stays unchanged.</p>}
+      {s.connectError && <p className="status err" role="alert">{s.connectError}</p>}
+      <Foot back={{ run: () => session.backFromSteps() }}>
+        <span />
+        <button type="button" className="btn ember" onClick={() => void session.connect()}>{s.flow === 'undo' ? 'Connect and undo' : 'Connect and install'}</button>
+      </Foot>
+    </section>
+  );
   const st = s.identified!.steps;
   const one = st.debugging.length === 1;
   return (
@@ -303,26 +320,31 @@ function Allow({ s, session }: { s: UsbState; session: UsbSession }) {
   const [help, setHelp] = useState(false);
   return (
     <section className="card" aria-labelledby="h">
-      <span className="turn-label"><span className="pulse" />Your turn</span>
-      <h2 id="h">{`Tap Allow on ${dev.the}`}</h2>
-      <p className="lede">{`${cap(dev.the)} asks whether to trust this computer. Tick “Always allow from this computer”, then tap Allow.`}</p>
-      <div className="tab" aria-hidden="true">
-        <div className="scr">
-          <div className="dlg">
-            <b>Allow USB debugging?</b>
-            <span>The computer&apos;s RSA key fingerprint is: …</span>
-            <span className="cb"><i />Always allow from this computer</span>
-            <div className="acts"><span>Cancel</span><span className="ring">Allow</span></div>
+      {dev.prepared ? <>
+        <h2 id="h">Waiting for the paired browser</h2>
+        <p className="lede">{dev.prepared.confirm}</p>
+      </> : <>
+        <span className="turn-label"><span className="pulse" />Your turn</span>
+        <h2 id="h">{`Tap Allow on ${dev.the}`}</h2>
+        <p className="lede">{`${cap(dev.the)} asks whether to trust this computer. Tick “Always allow from this computer”, then tap Allow.`}</p>
+        <div className="tab" aria-hidden="true">
+          <div className="scr">
+            <div className="dlg">
+              <b>Allow USB debugging?</b>
+              <span>The computer&apos;s RSA key fingerprint is: …</span>
+              <span className="cb"><i />Always allow from this computer</span>
+              <div className="acts"><span>Cancel</span><span className="ring">Allow</span></div>
+            </div>
           </div>
         </div>
-      </div>
+      </>}
       {s.connectError && <p className="status err" role="alert">{s.connectError}</p>}
       <Collapsible.Root open={help} onOpenChange={setHelp} className="tech">
         <Collapsible.Content>
           <ul className="tips">
             <li>{`Pick ${dev.the} in the browser's list first. It shows once USB debugging is on.`}</li>
             <li>Unplug the cable and plug it in again, then click <b>Try again</b>.</li>
-            <li>Turn USB debugging off and on again.</li>
+            {!dev.prepared && <li>Turn USB debugging off and on again.</li>}
             <li>{`Another tool on this computer may be using ${dev.the}: close other Kiln tabs or Android tools, or run `}<code>adb kill-server</code>.</li>
           </ul>
         </Collapsible.Content>

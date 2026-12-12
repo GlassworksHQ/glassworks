@@ -4,10 +4,11 @@ import marks from './expected-failures.json';
 import { android } from './android';
 import { flowData, type Driver, type Knobs } from './harness';
 import { mirrorApp, mirrorFastboot, mirrorInPlace } from './mirror';
+import { nspanel } from './nspanel';
 import { s1 } from './s1';
 import { shellyXl } from './shelly-xl';
 
-export const DRIVERS: Driver[] = [s1, mirrorFastboot, mirrorInPlace, mirrorApp, android, shellyXl];
+export const DRIVERS: Driver[] = [s1, mirrorFastboot, mirrorInPlace, mirrorApp, android, shellyXl, nspanel];
 
 export type CaseKind = 'clean' | 'auth-refused-while-booting' | 'usb-drop' | 'reload' | 'stalled-download' | 'no-touch' | 'channel-drop';
 export interface Case { id: string; kind: CaseKind; knobs: Knobs; what: string; step?: string }

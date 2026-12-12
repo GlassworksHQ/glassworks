@@ -19,9 +19,10 @@
 // more copies in the `uboot` partition, and the miniloader moves on to the next copy when one's
 // checks fail.
 //
-// The patch lifts the same 32 MiB RockUSB read cap as the FIT one (fit.ts, findReadGuards), then
-// re-seals the header. We refuse a signed image (signTag set), so we never touch verified boot.
-import { READ_GUARD_PATCHED, findReadGuards } from './fit.ts';
+// The patch lifts the same 32 MiB RockUSB read cap as the FIT one (fit.ts, findReadGuards), optionally
+// sends every boot back to Loader the same way (fit.ts, findAutoLoaderBranches), then re-seals the
+// header. We refuse a signed image (signTag set), so we never touch verified boot.
+import { AUTO_LOADER_PATCHED, READ_GUARD_PATCHED, findAutoLoaderBranches, findReadGuards } from './fit.ts';
 
 export const LOADER_MAGIC = 'LOADER  ';
 export const LOADER_HEADER_SIZE = 2048;
@@ -113,6 +114,8 @@ export interface LoaderPatchResult {
   patched: Uint8Array;
   /** Byte offset (within the copy) of the read-guard branch word that was flipped. */
   readGuardOffset: number;
+  /** Byte offset (within the copy) of the auto-Loader branch word, if `autoLoader` was set. */
+  autoLoaderOffset?: number;
   /** The stock header hash (hex). */
   stockSha256: string;
   /** The patched header hash (hex). */
@@ -121,11 +124,14 @@ export interface LoaderPatchResult {
 
 /**
  * Lifts the 32 MiB RockUSB read cap in one legacy loader copy and re-seals its header. Verifies the
- * copy first ({@link inspectLoaderImage}), works on a fresh buffer, requires the guard exactly once,
- * and checks that only the guard word, the CRC and the hash changed. The caller keeps another stock
+ * copy first ({@link inspectLoaderImage}), works on a fresh buffer, requires each pattern exactly once,
+ * and checks that only the patched words, the CRC and the hash changed. The caller keeps another stock
  * copy untouched as the miniloader's fallback, and restores this one from it when done.
+ *
+ * With `autoLoader`, the BOOT_LOADER compare's `b.ne` becomes a `nop` too, so every reset (a power
+ * cycle included) lands back in Loader until stock Copy A is restored, as the FIT patch does.
  */
-export async function patchLoaderReadLimit(copy: Uint8Array): Promise<LoaderPatchResult> {
+export async function patchLoaderReadLimit(copy: Uint8Array, opts?: { autoLoader?: boolean }): Promise<LoaderPatchResult> {
   // Snapshot first: inspection awaits the digest, so the caller's buffer could change meanwhile. The snapshot is what's
   // inspected, patched (in a second fresh buffer, as Buffer.prototype.slice would share) and compared against.
   const original = new Uint8Array(copy);
@@ -136,15 +142,25 @@ export async function patchLoaderReadLimit(copy: Uint8Array): Promise<LoaderPatc
   const readGuardOffset = guards.length === 1 ? guards.at(0) : undefined;
   if (readGuardOffset === undefined) throw new Error(`expected exactly one 32 MiB read-guard pattern, found ${guards.length}`);
   pv.setUint32(readGuardOffset, READ_GUARD_PATCHED, true);
+  const changed = [readGuardOffset];
+
+  let autoLoaderOffset: number | undefined;
+  if (opts?.autoLoader) {
+    const found = findAutoLoaderBranches(pv, LOADER_HEADER_SIZE, info.size >>> 2);
+    if (found.length !== 1) throw new Error(`expected exactly one BOOT_LOADER (0x5242c301) compare pattern, found ${found.length}`);
+    autoLoaderOffset = found[0]!;
+    pv.setUint32(autoLoaderOffset, AUTO_LOADER_PATCHED, true);
+    changed.push(autoLoaderOffset);
+  }
 
   const seal = await loaderSeal(patched);
   pv.setUint32(24, seal.crc32, true);
   for (let i = 0; i < SHA256_LEN; i++) patched[32 + i] = parseInt(seal.hash.slice(i * 2, i * 2 + 2), 16);
 
   const allowed = (off: number): boolean =>
-    (off >= readGuardOffset && off < readGuardOffset + 4) || (off >= 24 && off < 28) || (off >= 32 && off < 32 + SHA256_LEN);
+    changed.some((c) => off >= c && off < c + 4) || (off >= 24 && off < 28) || (off >= 32 && off < 32 + SHA256_LEN);
   for (let i = 0; i < patched.length; i++) {
     if (patched[i] !== original[i] && !allowed(i)) throw new Error(`patch changed an unexpected byte at offset 0x${i.toString(16)}`);
   }
-  return { patched, readGuardOffset, stockSha256: info.hash, patchedSha256: seal.hash };
+  return { patched, readGuardOffset, autoLoaderOffset, stockSha256: info.hash, patchedSha256: seal.hash };
 }

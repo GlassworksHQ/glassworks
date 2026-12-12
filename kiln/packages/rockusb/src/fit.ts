@@ -212,6 +212,26 @@ export function findReadGuards(v: DataView, payloadStart: number, payloadWords: 
 export const READ_GUARD_PATCHED = B_40;
 
 /**
+ * Byte offsets of every auto-Loader branch in an AArch64 U-Boot payload: the boot-mode read's compare against
+ * `0x5242c301` (BOOT_LOADER), `movz w0, #0xc301; movk w0, #0x5242, lsl #16; cmp wN, w0; b.ne ...`. Each offset is the
+ * `b.ne` word's. Nopping it sends every boot down the Loader path, whatever the reboot flag says. Shared by the FIT
+ * and legacy loader patches.
+ */
+export function findAutoLoaderBranches(v: DataView, payloadStart: number, payloadWords: number): number[] {
+  const out: number[] = [];
+  for (let i = 0; i + 3 < payloadWords; i++) {
+    const at = payloadStart + i * 4;
+    if (rd(v, at) === MOVZ_W0_C301 && rd(v, at + 4) === MOVK_W0_5242_16 && isCmpWn0(rd(v, at + 8)) && isBne(rd(v, at + 12))) {
+      out.push(at + 12);
+    }
+  }
+  return out;
+}
+
+/** What an auto-Loader `b.ne` becomes. */
+export const AUTO_LOADER_PATCHED = NOP;
+
+/**
  * Patches a U-Boot FIT copy to lift the 32 MiB RockUSB read cap, and optionally to re-enter Loader
  * on reset without a second button press. Verifies the copy first (see {@link inspectUbootFit}),
  * works on a fresh buffer, and checks that only the intended words changed.
@@ -251,16 +271,7 @@ export async function patchUbootReadLimit(copyA: Uint8Array, opts?: { autoLoader
   // ---- 2. optional auto-Loader re-entry ----
   let autoLoaderOffset: number | undefined;
   if (opts?.autoLoader) {
-    const alMatches: number[] = [];
-    for (let i = 0; i + 3 < payloadWords; i++) {
-      const w0 = rd(pv, payloadStart + i * 4);
-      const w1 = rd(pv, payloadStart + (i + 1) * 4);
-      const w2 = rd(pv, payloadStart + (i + 2) * 4);
-      const w3 = rd(pv, payloadStart + (i + 3) * 4);
-      if (w0 === MOVZ_W0_C301 && w1 === MOVK_W0_5242_16 && isCmpWn0(w2) && isBne(w3)) {
-        alMatches.push(payloadStart + (i + 3) * 4); // offset of the b.ne word
-      }
-    }
+    const alMatches = findAutoLoaderBranches(pv, payloadStart, payloadWords);
     if (alMatches.length !== 1) {
       throw new Error(`expected exactly one BOOT_LOADER (0x5242c301) compare pattern, found ${alMatches.length}`);
     }

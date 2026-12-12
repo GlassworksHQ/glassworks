@@ -269,14 +269,15 @@ export class UsbSession {
     }, {
       // each try waits for Allow as long as the window has left, as the first one does: a deadline would close the
       // device and redraw its dialog under the person's finger
-      authMs: Number.POSITIVE_INFINITY, sleep: this.d.sleep ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms))),
+      authMs: this.frame.prepared ? 15_000 : Number.POSITIVE_INFINITY, sleep: this.d.sleep ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms))),
       onWait: (why) => this.log('', `${cap(this.d.frame.the)} didn't let this browser in yet (${why}). Asking again in 5 s.`),
     });
     this.set({ screen: 'allow', connecting: true, connectError: undefined, error: undefined });
     const asked = await asking;
     if (!asked.panel) {
       const e = asked.last;
-      this.set({ connecting: false, connectError: nothingPicked(e) && !asked.picked ? `Nothing was picked. Pick ${this.d.frame.the} in the browser's list, then tap Allow on it.` : (e as Error).message });
+      const hint = this.frame.prepared ? `Select ${this.frame.the} using the paired browser.` : `Pick ${this.frame.the} in the browser's list, then tap Allow on it.`;
+      this.set({ connecting: false, connectError: nothingPicked(e) && !asked.picked ? `Nothing was picked. ${hint}` : (e as Error).message });
       return;
     }
     this.device = asked.panel as Device;

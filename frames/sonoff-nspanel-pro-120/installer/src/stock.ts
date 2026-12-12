@@ -30,7 +30,21 @@ export const LAYOUT = {
   },
   loader: { part: 'uboot', copyBytes: 2 * 1024 * 1024 },
   readWall: { lba: 65536, sectors: 16, fill: 0xcc },
-  writable: [],
+  // only boot is written by the installer; Copy A goes through the loader path, and nothing else is ever written
+  writable: ['boot'],
+} as const satisfies RockUsbLayout;
+
+/**
+ * The same layout with boot and recovery scaled down, for the simulated device (sim.ts) and the tests: the loader
+ * partition, misc, the read wall and every start LBA stay where the real panel has them. Never the real install's.
+ */
+export const SIM_LAYOUT = {
+  ...LAYOUT,
+  parts: {
+    ...LAYOUT.parts,
+    boot: { startLba: LAYOUT.parts.boot.startLba, sectors: 1024 },
+    recovery: { startLba: LAYOUT.parts.recovery.startLba, sectors: 256 },
+  },
 } as const satisfies RockUsbLayout;
 
 // Whole, uncompressed stock partitions. U-Boot comes from the original read before Copy A changed.

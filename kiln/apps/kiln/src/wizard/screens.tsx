@@ -39,9 +39,11 @@ export function Connect({ s, session, frame }: P) {
   const os = useMemo(() => hostOs(), []);
   const driver = os === 'other' ? undefined : frame.drivers[os];
   const steps = frame.recoverySteps;
+  const pads = !!frame.recovery.button?.bridge;
   const undo = s.flow === 'undo';
   const depth = undo ? undoDepth(s.undo, frame) : undefined;
   const wipes = depth === 'factory' && !!frame.wayBack?.wipe;
+  const the = frame.the ?? `the ${frame.short}`;
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">Put the panel in recovery mode</h2>
@@ -49,8 +51,14 @@ export function Connect({ s, session, frame }: P) {
         ? (wipes
           ? 'Once it connects, Kiln will restore your backup and erase the panel.'
           : 'Once it connects, Kiln will restore your original software from your backup.')
+        : frame.recipe.fel.checkpoint ? 'Kiln saves and verifies the loader first. It saves the full backup later, before replacing the boot image.'
         : `Nothing changes on ${frame.the} yet. Kiln backs up your original software first, before writing anything.`}</p>
       {undo && s.undo.appsBack && <Note tone="ok" title={frame.undo.giveBack.back} />}
+      {undo && s.undo.appsBack && s.undo.inRecovery && (
+        <Note tone="info" title={`${the.charAt(0).toUpperCase()}${the.slice(1)} is restarting into recovery mode by itself`}>
+          No need to open it this time. Click Connect and pick <code>{frame.felPick}</code>. If it isn’t listed after a minute, use the steps below.
+        </Note>
+      )}
       {undo && !s.undo.appsBack && s.undo.tried && (
         <Note tone="info" title={s.undo.skipped ? `Skipped removing ${frame.app}` : `Couldn’t remove ${frame.app} first`}>
           {wipes ? `The factory reset will remove ${frame.app} after your backup is restored.` : 'Kiln will still restore the original software.'}
@@ -79,9 +87,11 @@ export function Connect({ s, session, frame }: P) {
             <Dialog.Portal>
               <Dialog.Overlay className="overlay" />
               <Dialog.Content className="sheet" style={{ width: 'min(640px, calc(100vw - 32px))' }}>
-                <Dialog.Title asChild><h3>The recovery button</h3></Dialog.Title>
+                <Dialog.Title asChild><h3>{pads ? 'The recovery pads' : 'The recovery button'}</h3></Dialog.Title>
                 <img className="photo" src={frame.photo.src} width={frame.photo.width} height={frame.photo.height} alt={frame.photoAlt} />
-                <Dialog.Description>Look for {frame.recovery.button?.what}{frame.recovery.cover ? ', rather than the reset button on the outside of the case' : ''}.</Dialog.Description>
+                <Dialog.Description>{pads
+                  ? 'The photo shows the pads on the circuit board.'
+                  : `Look for ${frame.recovery.button?.what}${frame.recovery.cover ? ', rather than the reset button on the outside of the case' : ''}.`}</Dialog.Description>
                 <Dialog.Close className="btn ghost">Close</Dialog.Close>
               </Dialog.Content>
             </Dialog.Portal>
@@ -148,7 +158,8 @@ function TechLog({ s }: { s: WizardState }) {
 export function Firing({ s, frame }: P) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
-  const steps = firingSteps(s, frame.short);
+  const writesLoader = !!frame.recipe.fel.writes;
+  const steps = firingSteps(s, frame.short, writesLoader);
   const at = steps.findIndex((m) => !m.done);
   const undo = s.flow === 'undo';
   // how long a step usually takes, where the frame's words say: the restart is the install's first boot
@@ -161,6 +172,7 @@ export function Firing({ s, frame }: P) {
       <Progress rows={rows} label={s.progress.title} overall={s.progress.overall} aside={s.ask ? undefined : eta(s, now)} />
       {/* what keeps the person safe while it writes (issue 672): the backup comes first, and every write is read back */}
       <Note tone={!undo && (s.progress.phase === 'boot' || s.progress.phase === 'backup') ? 'info' : 'ok'}>{undo ? 'Kiln verifies every part after writing it.'
+        : frame.recipe.fel.checkpoint && (s.progress.phase === 'boot' || s.progress.phase === 'backup') ? 'Kiln verifies the loader backup first. The full Undo backup is still pending.'
         : s.progress.phase === 'boot' || s.progress.phase === 'backup' ? `Kiln backs up the ${frame.short} before it writes anything.`
         : 'Your backup is saved in this browser. Kiln reads every write back to check it.'}</Note>
       <BuiltOn credits={stepCredits(frame.id, frame.credits, undo ? ['boot'] : undefined)} />
@@ -195,7 +207,7 @@ const rowOf = (p: AppPhase): Row => (p.step === 'apk' ? (p.apk as Row) : p.step)
  * install has no app running, so nothing there is said to restart.
  */
 function nowSays(p: AppPhase, update: boolean): { sub?: string; note?: string } {
-  if (p.step === 'apk' && p.stage === 'copy') return { sub: 'Copying the app to the panel' };
+  if (p.step === 'apk' && p.stage === 'copy') return { sub: `Copying the app to the panel${p.pct === undefined ? '' : ` · ${p.pct}%`}` };
   if (p.step === 'apk' && p.apk === 'kiosk') {
     return { sub: 'Android is installing and optimizing it for this panel', note: update ? 'The app restarts briefly while it updates — that\'s normal.' : undefined };
   }
@@ -246,7 +258,8 @@ function Settings({ s, session, frame, setup }: SP & { setup: Extract<Setup, { p
   const [locale, setLocale] = useState(() => was ? was.locale ?? '' : (LOCALES.includes(here) ? here : LOCALES.find((t) => t.split('-')[0] === here.split('-')[0]) ?? ''));
   const [tz, setTz] = useState(was ? was.timezone ?? '' : tzs.includes(tzHere) ? tzHere : '');
   const [clock, setClock] = useState(was ? (was.clock24 ? '24' : '12') : new Intl.DateTimeFormat(here, { hour: 'numeric' }).resolvedOptions().hour12 ? '12' : '24');
-  const [keyboard, setKeyboard] = useState(was?.keyboard ?? frame.touch);
+  const offersKeyboard = frame.touch && frame.offersKeyboard !== false;
+  const [keyboard, setKeyboard] = useState(offersKeyboard && (was?.keyboard ?? true));
   const busy = !!setup.installing;
   // kept as it changes, so going to another set-up step and back doesn't lose an edit not yet installed
   useEffect(() => {
@@ -278,7 +291,7 @@ function Settings({ s, session, frame, setup }: SP & { setup: Extract<Setup, { p
           <RadioGroup.Item value="12">12-hour</RadioGroup.Item>
           <RadioGroup.Item value="24">24-hour</RadioGroup.Item>
         </RadioGroup.Root>
-        {frame.touch && !setup.apply && <label className="check"><input type="checkbox" checked={keyboard} onChange={(e) => setKeyboard(e.target.checked)} disabled={busy} /> On-screen keyboard</label>}
+        {offersKeyboard && !setup.apply && <label className="check"><input type="checkbox" checked={keyboard} onChange={(e) => setKeyboard(e.target.checked)} disabled={busy} /> On-screen keyboard</label>}
       </div>
       {setup.error && <p className="status err" role="alert">{setup.error}</p>}
       <Foot>

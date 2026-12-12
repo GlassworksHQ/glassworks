@@ -1,0 +1,190 @@
+// A simulated NSPanel Pro 120 for the tests, Kiln's contract driver and the demo: its RockUSB Loader is rockusb's
+// FakeRockUsbDevice with this frame's legacy "LOADER  " copies (the 32 MiB read wall, the two copies, Loader again
+// after a reset with the temporary loader in Copy A), a GPT laid out as the frame's layout says, a synthetic arm64
+// v0 boot image, and a small adb shell that keeps what provisioning changes. Everything is made up here: no SONOFF
+// bytes.
+import type { PanelShell } from '@glassworks/adb';
+import { app as appManifest, fakeApk, HOME_ACTIVITY } from '@glassworks/app-adb/fakes';
+import { S_IFDIR, S_IFREG, bootImage, cpioNewc, elf, gzipStored, pattern } from '@glassworks/bootpatch/synth';
+import type { RockUsbLayout } from '@glassworks/kiln-core';
+import { sha256Hex } from '@glassworks/kiln-core';
+import { RockUsbDevice, inspectLoaderImage } from '@glassworks/rockusb';
+import { FakeRockUsbDevice, buildGpt, buildLoaderImage, type FakeFaults } from '@glassworks/rockusb/fakes';
+import { NSPANEL_APP as a, STOCK_HOME } from '../src/app';
+import { SIM_LAYOUT, TOTAL_SECTORS } from '../src/stock';
+import { loaderFrom } from '../src/uboot';
+
+export const EM_AARCH64 = 0xb7;
+const enc = new TextEncoder();
+const eq = (x: Uint8Array, y: Uint8Array) => x.length === y.length && x.every((b, i) => b === y[i]);
+
+/** The chip info a Loader sends: the id's four ASCII digits, reversed, then zeros. */
+export const chipInfo = (id: string) => Uint8Array.from([...enc.encode(id)].reverse().concat(new Array(12).fill(0)));
+
+/** A stock legacy loader copy and Kiln's temporary loader made of it (the read guard lifted, Loader on reset, re-sealed). */
+export async function loaders(copyBytes: number): Promise<{ stock: Uint8Array; temporary: Uint8Array }> {
+  const { copy } = await buildLoaderImage({ autoLoader: true });
+  const stock = new Uint8Array(copyBytes);
+  stock.set(copy);
+  return { stock, temporary: await loaderFrom(null)(stock) };
+}
+
+/** A GPT with the layout's partitions, at the layout's starts and sizes. */
+export function gptFor(l: RockUsbLayout, change: Record<string, { startLba: number; sectors: number }> = {}): Uint8Array {
+  return buildGpt(Object.entries({ ...l.parts, ...change }).map(([name, p]) => ({ name, ...p })));
+}
+
+/** An arm64 boot image (header v0, a gzip cpio ramdisk whose /init is AArch64), `size` bytes. */
+export function bootV0(size: number, seed = 80): Uint8Array {
+  const kernel = pattern(12000, seed);
+  kernel.set(enc.encode('ARM\x64'), 0x38);
+  return bootImage({
+    version: 0, pageSize: 2048, kernel, second: pattern(4000, seed + 1), size, id: 'sha1',
+    ramdisk: gzipStored(cpioNewc([
+      { name: 'init', mode: S_IFREG | 0o750, data: elf(EM_AARCH64, pattern(5000, seed + 3)) },
+      { name: 'system', mode: S_IFDIR | 0o755 },
+      { name: 'init.rc', mode: S_IFREG | 0o750, data: 'on init\n' },
+    ])),
+  });
+}
+
+export function testApk() {
+  return fakeApk(a.package, {
+    minSdk: 26, libs: { 'arm64-v8a': { 'libdemo.so': new Uint8Array([1]) } },
+    home: appManifest(HOME_ACTIVITY({ name: a.home.split('/')[1]! })),
+  });
+}
+
+/** Magisk's arm64 binaries and busybox, made up: what a test patch takes in place of the APK's. */
+export const ARM64_MAGISK = {
+  magiskinit: elf(EM_AARCH64, pattern(1500, 90)),
+  magisk: elf(EM_AARCH64, pattern(6000, 91)),
+  initLd: elf(EM_AARCH64, pattern(800, 92)),
+};
+export const ARM64_BUSYBOX = elf(EM_AARCH64, pattern(500, 93));
+
+const encText = (s: string) => enc.encode(s);
+/** The root side's files, made up, as the overlay checks them. */
+export const ROOT_FILES = {
+  rc: encText('service glassworks_agent /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh run agent\n    disabled\nservice glassworks_firstboot /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh run firstboot\n    oneshot\n    disabled\n'),
+  frameSh: encText('FRAME_ID=sonoff-nspanel-pro-120\nBOOT_FRAME_VERSION=0.1.0\nPKG=dev.glassworks.nspanel_pro_120\n'),
+  agentSh: encText('#!/system/bin/sh\necho agent\n'),
+  loaderSh: encText('#!/system/bin/sh\necho loader\n'),
+  agentLibSh: encText('# shared agent lib\n'),
+  updateSh: encText('#!/system/bin/sh\necho update\n'),
+  firstbootSh: encText('#!/system/bin/sh\necho firstboot\n'),
+};
+
+/** The adb shell the tests and the contract keep their app state in. */
+export class SimPanel implements PanelShell {
+  home = STOCK_HOME;
+  visible = STOCK_HOME;
+  admin = false;
+  installed = false;
+  apk = testApk();
+  calls: string[] = [];
+  props: Record<string, string> = {
+    'ro.product.version': 'NSPanel120P_3.7.0', 'ro.product.device': 'px30_evb', 'ro.board.platform': 'rk3326',
+    'ro.build.version.sdk': '27', 'ro.product.cpu.abilist': 'arm64-v8a,armeabi-v7a', 'sys.boot_completed': '1',
+    'ro.glassworks.frame.id': 'sonoff-nspanel-pro-120', 'init.svc.glassworks_agent': 'running',
+    'sys.glassworks.agent.version': '1',
+    'ro.adb.secure': '1', 'ro.secure': '1', 'service.adb.tcp.port': '-1',
+  };
+  async push(_path: string, data: Uint8Array, _mode?: number) { this.apk = data; }
+  async run(cmd: string) {
+    this.calls.push(cmd);
+    const ok = (out = '') => ({ out, code: 0 });
+    if (cmd.startsWith('getprop ')) return ok(this.props[cmd.slice(8)] ?? '');
+    if (cmd === 'am get-current-user') return ok('0');
+    if (cmd === 'pm list packages -e com.eWeLinkControlPanel') return ok('package:com.eWeLinkControlPanel');
+    if (cmd === `pm list packages ${a.package}`) return ok(this.installed ? `package:${a.package}` : '');
+    if (cmd.startsWith('cmd package resolve-activity')) return ok(this.home);
+    if (cmd === 'dumpsys device_policy') return ok('Current Device Policy Manager state:\n  Enabled Device Admins (User 0, provisioningState: 0):\n' + (this.admin ? a.admin : ''));
+    if (cmd.startsWith('pm install ')) { this.installed = true; return ok('Success'); }
+    if (cmd === `pm path ${a.package}` && this.installed) return ok(`package:/data/app/${a.package}-demo/base.apk`);
+    if (cmd.startsWith('sha256sum ')) return ok(await sha256Hex(this.apk));
+    if (cmd === `dumpsys package ${a.package}` && this.installed)
+      return ok('versionName=0.1.0\nversionCode=1\nandroid.permission.RECORD_AUDIO: granted=true');
+    if (cmd === `dpm set-active-admin ${a.admin}`) { this.admin = true; return ok(); }
+    if (cmd === `am start -n ${a.activity} --ez remove_admin true`) { this.admin = false; return ok(); }
+    if (cmd.startsWith('cmd package set-home-activity ')) { this.home = cmd.split(' ').at(-1)!; return ok(); }
+    if (cmd === `am start -W -n ${a.home}`) { this.visible = a.home; return ok(); }
+    if (cmd.startsWith('am start -W -a android.intent.action.MAIN')) { this.visible = this.home; return ok(); }
+    if (cmd === 'dumpsys activity activities') return ok(`mResumedActivity: ActivityRecord{demo u0 ${this.visible} t1}`);
+    if (cmd === `pm uninstall ${a.package}` && !this.admin) { this.installed = false; return ok('Success'); }
+    if (cmd.startsWith('pm grant ') || cmd.startsWith('rm -f ') || cmd.startsWith('settings ') || cmd.startsWith('am start -n ')) return ok();
+    if (cmd === 'date +%s') return ok(String(Math.floor(Date.now() / 1000)));
+    return { code: 1, out: '' };
+  }
+}
+
+export interface FakeNspanelOptions {
+  layout?: RockUsbLayout;
+  /** The chip id its Loader reports. Default 3326. */
+  chip?: string;
+  /** Another partition table in place of the layout's. */
+  gpt?: Uint8Array;
+  /** Copy A at the start: stock (default), Kiln's temporary loader, or something else. */
+  copyA?: Uint8Array;
+  /** A different stock loader in Copy B. */
+  copyB?: Uint8Array;
+  /** The boot partition's bytes. */
+  boot?: Uint8Array;
+  faults?: FakeFaults;
+}
+
+export interface FakeNspanel {
+  device: FakeRockUsbDevice;
+  android: SimPanel;
+  layout: RockUsbLayout;
+  stock: Uint8Array;
+  temporary: Uint8Array;
+  /** Copy A of the loader partition, as it is now. */
+  copyA(): Uint8Array;
+  /** Copy B of the loader partition, as it is now. */
+  copyB(): Uint8Array;
+  /** A partition's bytes, by the layout's name. */
+  part(name: string): Uint8Array;
+}
+
+/**
+ * The panel: a Loader whose reset reads Copy A as a legacy image (a valid seal, then stock or our temporary loader;
+ * a copy that doesn't verify falls back to Copy B, as the miniloader does), the GPT at the frame's starts and sizes,
+ * and the boot image in place.
+ */
+export async function fakeNspanel(o: FakeNspanelOptions = {}): Promise<FakeNspanel> {
+  const layout = o.layout ?? SIM_LAYOUT;
+  const { stock, temporary } = await loaders(layout.loader.copyBytes);
+  const copyB = o.copyB ?? stock;
+  const copyA = o.copyA ?? stock;
+  const device = new FakeRockUsbDevice({
+    totalSectors: TOTAL_SECTORS,
+    chipInfo: chipInfo(o.chip ?? '3326'),
+    gpt: o.gpt ?? gptFor(layout),
+    faults: o.faults,
+    bootCopyA: async (copy) => {
+      try { await inspectLoaderImage(copy); } catch { return { copy: 'copyB', unlocked: false }; }
+      if (eq(copy, temporary)) return { copy: 'copyA', unlocked: true }; // read-unlocked Copy A booted
+      if (eq(copy, stock)) return { copy: 'copyA', unlocked: false }; // stock Copy A: wall stays
+      return { copy: 'copyB', unlocked: false };
+    },
+  });
+  const dev = new RockUsbDevice(device);
+  const uboot = layout.parts.uboot!;
+  await dev.writeLba(uboot.startLba, copyA);
+  await dev.writeLba(uboot.startLba + layout.loader.copyBytes / 512, copyB);
+  await dev.writeLba(layout.parts.boot!.startLba, o.boot ?? bootV0(layout.parts.boot!.sectors * 512));
+  // a stock panel's misc is blank (no pending recovery command), and the factory-depth check reads it first
+  await dev.writeLba(layout.parts.misc!.startLba, new Uint8Array(layout.parts.misc!.sectors * 512));
+  const bytes = (lba: number, sectors: number) => device.rawSectors(lba, sectors);
+  return {
+    device, android: new SimPanel(), layout, stock, temporary,
+    copyA: () => bytes(uboot.startLba, layout.loader.copyBytes / 512),
+    copyB: () => bytes(uboot.startLba + layout.loader.copyBytes / 512, layout.loader.copyBytes / 512),
+    part(name: string) {
+      const p = (layout.parts as Record<string, { startLba: number; sectors: number }>)[name];
+      if (!p) throw new Error(`no partition ${name}`);
+      return bytes(p.startLba, p.sectors);
+    },
+  };
+}

@@ -9,7 +9,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Added
-- **The SONOFF NSPanel Pro 120 is listed as an upcoming frame**, with its hardware, the planned install and the way back to stock. Nothing installs on it yet.
+- **The SONOFF NSPanel Pro 120 is listed as an upcoming frame**, with its hardware, the planned install and the way back to stock.
+- **Installing on the SONOFF NSPanel Pro 120 needs the UBOOT pad only once.** Kiln's temporary loader now restarts straight back into the Loader, as on the Shelly Wall Display XL. This is untested on a panel.
+- **Kiln can simulate an install and Undo on the SONOFF NSPanel Pro 120.** The staged first-boot script passed offline checks. First boot on hardware remains unverified.
+- **Kiln's recovery drawing can show two pads bridged together.** A frame names the second pad and both labels, so a board that needs a jumper (the NSPanel's UBOOT to GND) draws the connection instead of one button.
 - **About asks, once and quietly, for a star on GitHub:** "Enjoying Glassworks? Star it on GitHub to help others find
   it." The panel shows GitHub's address under it, and the Manage page's About links to it.
 - **Kiln can include an optional diagnostic summary and copy your full report.** Report failed image downloads in Kiln, or copy a report from the panel’s setup page and paste it into the linked GitHub bug form.
@@ -30,6 +33,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **The homepage now compares Vitro and browser performance, demonstrates a Home Assistant dock automation, and links to installation options for tablets and panels.**
 
 ### Fixed
+- **Kiln verifies a separate NSPanel loader backup before the first write and checks the original two-image backup for Undo.** Android setup now applies language, time zone and clock preferences and checks the frame agent before switching HOME. The flow no longer pins firmware 3.7.0: the app and boot scripts accept any `NSPanel120P_x.y.z`, as the other frames do.
 - **Home Assistant remembers skipped frame updates when Glassworks restarts.** You’ll see the update again when a newer frame version is available.
 
 ## [1.1.3] - 2026-12-11

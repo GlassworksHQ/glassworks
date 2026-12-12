@@ -9,7 +9,7 @@ export GW_SH=${SH:-$(command -v mksh || command -v dash || command -v sh)}
 export GW_ROOT="$tmp/root" GW_RUN="$tmp/run" GW_PUB="$tmp/pub" GW_KMSG="$tmp/kmsg"
 export GWA_ONCE=1 STATE="$tmp/state"
 mkdir "$STATE"
-cp "$repo"/frame-agent/glassworks_{loader,agent_lib}.sh "$here"/glassworks_{frame,agent}.sh "$tmp/"
+cp "$repo"/frame-agent/glassworks_{loader,agent_lib}.sh "$here"/glassworks_{frame,agent,firstboot}.sh "$tmp/"
 cat > "$tmp/getprop" <<'MOCK'
 #!/bin/sh
 if [ -f "$STATE/$1" ]; then cat "$STATE/$1"; fi
@@ -20,7 +20,11 @@ printf '%s' "$2" > "$STATE/$1"
 MOCK
 cat > "$tmp/settings" <<'MOCK'
 #!/bin/sh
-echo 0
+case "$*" in
+  'get global adb_enabled') getprop test.enabled ;;
+  'put global adb_enabled 1') echo enabled >> "$STATE/actions"; setprop test.enabled 1 ;;
+  *) exit 1 ;;
+esac
 MOCK
 cat > "$tmp/service" <<'MOCK'
 #!/bin/sh
@@ -34,9 +38,7 @@ export PATH="$tmp:$PATH"
 loader() { "$GW_SH" "$tmp/glassworks_loader.sh" "$@"; }
 agent() { loader run agent; }
 if agent; then echo 'ran without the frame stamp'; exit 1; fi
-for slot in update firstboot; do
-  if loader run "$slot"; then echo "unexpected slot $slot"; exit 1; fi
-done
+if loader run update; then echo 'unexpected update slot'; exit 1; fi
 setprop ro.glassworks.frame.id sonoff-nspanel-pro-120
 agent
 test "$(getprop sys.glassworks.agent.version)" = 1
@@ -55,4 +57,55 @@ setprop persist.glassworks.timezone '(off)'
 agent
 test "$(getprop sys.glassworks.timezone.status)" = 'none: off'
 test "$(cat "$STATE/requests")" = Etc/UTC
-echo 'NSPanel Pro 120 agent tests passed'
+cat > "$tmp/pm" <<'MOCK'
+#!/bin/sh
+[ "$1 $2" = "list packages" ] || exit 1
+getprop test.packages
+MOCK
+chmod +x "$tmp/pm"
+export GWF_ADB_KEYS="$STATE/approved"
+setprop ro.product.version NSPanel120P_3.7.0
+setprop sys.boot_completed 1
+setprop ro.secure 1
+setprop ro.adb.secure 1
+setprop service.adb.tcp.port -1
+setprop test.enabled 0
+refused() { if loader run firstboot; then echo "unexpected firstboot success"; exit 1; fi; }
+refused
+echo simulated-installer > "$tmp/glassworks_adb_keys"
+echo unrelated > "$GWF_ADB_KEYS"
+refused
+cat "$tmp/glassworks_adb_keys" >> "$GWF_ADB_KEYS"
+setprop ro.adb.secure 0
+refused
+setprop ro.adb.secure 1
+setprop service.adb.tcp.port 5555
+refused
+setprop service.adb.tcp.port -1
+mkdir -p "$GW_ROOT/agent"
+touch "$GW_ROOT/agent/adb-revoked"
+refused
+rm "$GW_ROOT/agent/adb-revoked"
+test ! -e "$STATE/actions"
+printf '#!/bin/sh\nexit 0\n' > "$tmp/sleep"
+chmod +x "$tmp/sleep"
+setprop sys.usb.state mtp
+refused
+setprop sys.usb.state mtp,adb
+refused
+setprop init.svc.adbd running
+# No firmware revision is pinned: any 120 revision passes, the 86 does not (as the app checks).
+setprop ro.product.version NSPanel120P_4.2.0
+loader run firstboot
+setprop ro.product.version NSPanel86P_3.7.0
+refused
+setprop ro.product.version NSPanel120P_3.7.0
+loader run firstboot
+loader run firstboot
+setprop test.packages package:dev.glassworks.nspanel_pro_120
+setprop test.enabled 0
+loader run firstboot
+test "$(getprop test.enabled)" = 0
+test "$(cat "$STATE/actions")" = enabled
+test "$(wc -l < "$GWF_ADB_KEYS")" -eq 2
+echo 'NSPanel Pro 120 agent and first boot tests passed'

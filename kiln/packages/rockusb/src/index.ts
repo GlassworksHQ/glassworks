@@ -58,6 +58,7 @@ export {
 } from './loader.ts';
 export {
   findReadGuards,
+  findAutoLoaderBranches,
   inspectUbootFit,
   parseFdt,
   patchUbootReadLimit,

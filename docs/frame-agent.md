@@ -179,6 +179,10 @@ The [development agent](../frames/sonoff-nspanel-pro-120/tools/root) starts afte
 booting on the 120 with stock firmware 3.7.0. Contract 1 advertises only `time-zone`. No first-boot
 job changes HOME, device policy or SONOFF's reboot counter. The existing vendor service owns
 [boot accounting](../frames/sonoff-nspanel-pro-120/research/hardware.md#launcher-and-boot-accounting-2026-12-11).
+The first-boot service checks the existing installer key, USB authentication and the network
+debugging state. It skips setup once the app is present. A prepared image should recognize the
+same Kiln profile and origin without an Android authorization prompt. Only the offline image
+test builds this overlay today. The app-only route does not create or flash a boot image.
 The agent still needs a real-panel test.
 
 ## In the code
