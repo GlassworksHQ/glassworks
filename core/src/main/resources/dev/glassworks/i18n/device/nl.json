@@ -1,0 +1,23 @@
+{
+  "device.page": "Apparaat",
+  "device.checking": "Controleren",
+  "device.silent_updates": "Stille updates",
+  "device.home": "Startscherm",
+  "device.home.yes": "Ja: Glassworks is de standaard startscherm-app",
+  "device.home.no": "Nee: Glassworks is niet de standaard startscherm-app. Zoek in de Android-instellingen naar “Startscherm” om dit te wijzigen",
+  "device.screen_off": "Scherm uitzetten",
+  "device.screen_off.yes": "Ja: Glassworks heeft apparaatbeheerdersrechten, dus het kan het scherm uitzetten als het paneel inactief is. Zet dit uit in de Android-instellingen (“Apparaatbeheer”) voordat je het verwijdert.",
+  "device.screen_off.yes_owner": "Ja: Glassworks is ingesteld als apparaateigenaar, dus het kan het scherm uitzetten als het paneel inactief is. Maak apparaateigenaar ongedaan in Kiln voordat je het verwijdert.",
+  "device.screen_off.backlight": "Ja: bij inactiviteit zet Glassworks de achtergrondverlichting uit en blijft het scherm zwart. Alles wat het scherm wekt, zet het weer aan.",
+  "device.screen_off.no": "Nee: Glassworks kan het scherm niet automatisch uitzetten. Zet het aan bij de installatiestap Dit apparaat, of zoek in de Android-instellingen naar “Apparaatbeheer”",
+  "device.owner": "Apparaateigenaar",
+  "device.owner.yes": "Ja: Glassworks kan het apparaat herstarten en het scherm uitzetten bij inactiviteit",
+  "device.owner.no": "Nee",
+  "device.model": "Model",
+  "device.frame_version": "Frameversie",
+  "device.frame_update": "Frame-update",
+  "device.frame_update.install": "Installeren",
+  "device.frame_update.confirm.title": "Frame-update installeren?",
+  "device.frame_update.confirm.body": "Het paneel downloadt hem, controleert hem en herstart één keer om af te ronden. Dat duurt een paar minuten.",
+  "device.frame_update.no_service": "De updateservice draait niet."
+}
