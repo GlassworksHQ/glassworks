@@ -9,7 +9,10 @@ import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
 import dev.glassworks.engine.vitro.panels.HistoryQuery
+import dev.glassworks.engine.vitro.panels.RecorderEdit
+import dev.glassworks.engine.vitro.panels.RecorderFilters
 import dev.glassworks.engine.vitro.panels.RecorderStorage
+import org.junit.Assert.assertTrue
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -133,6 +136,113 @@ class RecorderStorageTest {
         assertEquals(1, restarts)
         assertEquals(0, engine.recorderReads.size)
         storage.close()
+    }
+
+    @Test fun aLiveEditWaitsForItsOwnReadbackWithoutStartingAnotherSession() {
+        val sent = mutableListOf<JSONObject>()
+        val port = object : dev.glassworks.engine.PagePort {
+            override val url = "$first/history"
+            override val topLevel = true
+            override fun post(message: JSONObject) { sent += message }
+        }
+        storage.connect(first, port)
+        val query = HistoryQuery.of("/history", 0)
+        val edit = RecorderEdit.targets(query, mapOf("entity_id" to listOf("light.porch")))
+        val replies = mutableListOf<String?>()
+        storage.write(first, edit) { replies += it?.applyTo(query)?.entityIds?.single() }
+        val request = sent.last()
+        assertEquals("writeRecorder", request.getString("type"))
+        val patch = request.getJSONObject("patch")
+        assertEquals(1, patch.length())
+        assertEquals("light.porch", JSONObject(patch.getString("historyPickedValue")).getString("entity_id"))
+        val reply = JSONObject().put("type", "recorder").put("written", true).put("json", patch.toString())
+        storage.message(port, reply.put("seq", sent.first().getInt("seq")))
+        assertTrue(replies.isEmpty())
+        storage.message(port, reply.put("seq", request.getInt("seq")))
+        assertEquals(listOf("light.porch"), replies)
+        assertTrue(engine.recorderReads.isEmpty())
+    }
+
+    @Test fun missingAcknowledgementInvalidatesTheSnapshotAndNeverReplaysTheEdit() {
+        read(first)
+        shadowOf(main).idle()
+        val q = HistoryQuery.of("/history", 0)
+        val edit = RecorderEdit.clear(q)
+        engine.recorderResponse = { }
+        var replies = 0
+        storage.write(first, edit) { assertNull(it); replies++ }
+        shadowOf(main).idleFor(java.time.Duration.ofMillis(RecorderStorage.MOUNT_MS))
+        assertEquals(1, replies)
+        assertEquals(1, engine.recorderWrites.size)
+        engine.recorderResponse = { it(JSONObject()) }
+        read(first)
+        shadowOf(main).idle()
+        assertEquals(2, engine.recorderReads.size)
+        assertEquals(1, engine.recorderWrites.size)
+    }
+
+    @Test fun warmEditsReadBackJustTheChangedPanelAndNeverStartAColdRuntime() {
+        val q = HistoryQuery.of("/logbook", 0)
+        val edit = RecorderEdit.clear(q)
+        val cold = RecorderStorage(Handler(main), { false }, { false }) { error("cold start") }
+        var failed = false
+        cold.write(first, edit) { failed = it == null }
+        assertTrue(failed)
+        val values = JSONObject().put("logbookPickedValue", "{}").put("logbookSourceFilters", "{}")
+        values.put("historyPickedValue", """{"entity_id":"light.porch"}""")
+        engine.recorderResponse = { it(values) }
+        var saved = false
+        storage.write(first, edit) { saved = it != null }
+        shadowOf(main).idle()
+        assertTrue(saved)
+        assertEquals("light.porch", read(first))
+        assertEquals(setOf("logbookPickedValue", "logbookSourceFilters"),
+            engine.recorderWrites.single().getJSONObject("patch").keys().asSequence().toSet())
+        storage.write(first, RecorderEdit.targets(q, mapOf("entity_id" to listOf("light.other")))) { saved = it != null }
+        shadowOf(main).idle()
+        assertTrue("a readback with a different value is not success", !saved)
+    }
+
+    @Test fun filtersOmitEmptyKeysAndRemovingAnEntityKeepsTheArray() {
+        val q = HistoryQuery.of("/logbook?entity_id=light.porch,light.desk", 0)
+        val change = RecorderEdit.targets(q, mapOf("entity_id" to listOf("light.desk")))
+        val value = JSONObject(change.patch.getString("logbookPickedValue"))
+        assertEquals("light.desk", value.getJSONArray("entity_id").getString(0))
+        val filters = RecorderEdit.filters(q, RecorderFilters(causes = listOf("other")))
+        assertEquals(1, filters.patch.length())
+        assertEquals("""{"causes":["other"]}""", filters.patch.getString("logbookSourceFilters"))
+    }
+
+    @Test fun aLatePortCannotStartACancelledWrite() {
+        val update = RecorderEdit.clear(HistoryQuery.of("/history", 0))
+        val host = dev.glassworks.engine.vitro.panels.RecorderStorageHost(first, { false }, update, { false }) {
+            error("cancelled")
+        }
+        host.onConnect(object : dev.glassworks.engine.PagePort {
+            override val url = host.url
+            override val topLevel = true
+            override fun post(message: JSONObject) { error("late write") }
+        })
+    }
+
+    @Test fun aFinalReadNeverReplacesAnUnconfirmedEdit() {
+        val sent = mutableListOf<JSONObject>()
+        val port = object : dev.glassworks.engine.PagePort {
+            override val url = "$first/history"
+            override val topLevel = true
+            override fun post(message: JSONObject) { sent += message }
+        }
+        storage.connect(first, port)
+        val change = RecorderEdit.clear(HistoryQuery.of("/history", 0))
+        var replies = 0
+        var restarts = 0
+        storage.write(first, change) { assertNull(it); replies++ }
+        storage.leave { restarts++ }
+        assertEquals("one initial read and one edit", 2, sent.size)
+        storage.message(port, JSONObject().put("type", "recorder").put("seq", sent.last().getInt("seq")).put("json", "{}"))
+        shadowOf(main).idle()
+        assertEquals(1, replies)
+        assertEquals(1, restarts)
     }
 
     @Test fun signOutDiscardsPendingMount() {

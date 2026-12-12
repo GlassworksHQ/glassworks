@@ -36,7 +36,7 @@ import dev.glassworks.ui.Inter
  *   Then "Add target" (`ha-generic-picker`'s add button).
  * - The filters (`ha-filter-entity-types`, `ha-filter-integrations`), closed, each a 48 px header over a divider.
  *
- * What the pane doesn't draw yet goes to HA's frontend ([onFrontend]): the add-target picker and the filters' lists.
+ * What the pane doesn't draw yet goes to HA's frontend ([onFrontend]): the filters' lists.
  */
 internal class SourcesPaneView(
     private val ctx: VitroCardContext,
@@ -54,6 +54,7 @@ internal class SourcesPaneView(
     /** HA's `.disabled=${_isLoading}` while the history loads ([setDisabled]). */
     disabled: Boolean = false,
     private val typeCount: Int = query.filters.types.size,
+    private val onClearFilter: (RecorderFilters) -> Unit = { onFrontend() },
 ) : LinearLayout(ctx.context) {
     private val theme = ctx.theme
     private val content = LinearLayout(ctx.context).apply { orientation = VERTICAL }
@@ -220,12 +221,13 @@ internal class SourcesPaneView(
         // `.filters`: a divider over the filters, each closed.
         content.addView(divider(), LayoutParams(MATCH_PARENT, hairline()))
         val filters = buildList {
-            add("ui.components.filter-entity-types.caption" to typeCount)
-            add("ui.panel.config.integrations.caption" to query.filters.integrations.size)
-            if (query.isLogbook) add("ui.components.logbook.cause_filter.caption" to query.filters.causes.size)
+            add(Triple("ui.components.filter-entity-types.caption", typeCount, query.filters.copy(types = emptyList())))
+            add(Triple("ui.panel.config.integrations.caption", query.filters.integrations.size, query.filters.copy(integrations = emptyList())))
+            if (query.isLogbook) add(Triple("ui.components.logbook.cause_filter.caption", query.filters.causes.size,
+                query.filters.copy(causes = emptyList())))
         }
-        for ((key, count) in filters) {
-            content.addView(filterHeader(HaText.ui(key), count), LayoutParams(MATCH_PARENT, ctx.px(48f)))
+        for ((key, count, cleared) in filters) {
+            content.addView(filterHeader(HaText.ui(key), count, cleared), LayoutParams(MATCH_PARENT, ctx.px(48f)))
             content.addView(divider(), LayoutParams(MATCH_PARENT, hairline()))
         }
     }
@@ -328,7 +330,7 @@ internal class SourcesPaneView(
     }
 
     /** A filter's closed `ha-expansion-panel` (`left-chevron`): 48 px, 8 px in, the chevron, a medium label. */
-    private fun filterHeader(label: String, count: Int): View {
+    private fun filterHeader(label: String, count: Int, cleared: RecorderFilters): View {
         val row = LinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -346,7 +348,9 @@ internal class SourcesPaneView(
             row.addView(filterBadge(ctx, count), LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(8f) })
             row.addView(View(context), LayoutParams(0, 1, 1f))
             val clear = HaText.ui("ui.components.subpage-data-table.clear_filter")
-            row.addView(iconButton("mdi:filter-variant-remove", theme.primaryTextColor, clear, 48f, onFrontend),
+            row.addView(control(iconButton("mdi:filter-variant-remove", theme.primaryTextColor, clear, 48f) {
+                if (!disabled) onClearFilter(cleared)
+            }),
                 LayoutParams(ctx.px(48f), ctx.px(48f)))
         }
         return row

@@ -495,3 +495,49 @@ test("HA's live recorder read requires a top-level matching origin and returns f
     [1, { historyPickedValue: "before" }], [2, { historyPickedValue: "after" }],
   ]);
 });
+
+test("a recorder edit writes only its panel, then reads back the four preferences", () => {
+  const origin = "https://homeassistant.local";
+  const patch = { historyPickedValue: '{"entity_id":"light.porch"}', historySourceFilters: "{}" };
+  for (const [pathname, search] of [["/history", ""], ["/static/icons/favicon-16x16.png", "?glassworks_recorder=1"]]) {
+    const storage = { logbookSourceFilters: '{"causes":["other"]}', unrelated: "unchanged" };
+    const p = page({ origin, pathname, search, storage });
+    p.send({ type: "writeRecorder", origin, seq: 8, patch });
+    const reply = p.posted.find(m => m.type === "recorder");
+    assert.equal(reply?.seq, 8);
+    assert.equal(reply.written, true);
+    assert.deepEqual(JSON.parse(reply.json), { ...patch, logbookSourceFilters: storage.logbookSourceFilters });
+    assert.equal(storage.historyPickedValue, patch.historyPickedValue);
+    assert.equal(storage.historySourceFilters, "{}");
+    assert.equal(storage.unrelated, "unchanged");
+  }
+});
+
+test("a recorder edit cannot cross origins, frames, panels or the four-key allowlist", () => {
+  const origin = "https://homeassistant.local";
+  const patch = { logbookSourceFilters: "{}" };
+  const request = { type: "writeRecorder", origin, seq: 2, patch };
+  for (const [opts, changes] of [
+    [{ frame: true }, {}], [{ origin: origin + ":8123" }, {}], [{}, { seq: undefined }],
+    [{}, { patch: { ...patch, unrelated: "{}" } }], [{}, { patch: { ...patch, historyPickedValue: "{}" } }],
+    [{}, { patch: { logbookSourceFilters: "invalid" } }],
+  ]) {
+    const storage = { unrelated: "unchanged" };
+    const p = page({ origin, pathname: "/logbook", storage, ...opts });
+    p.send({ ...request, ...changes });
+    assert.equal(storage.unrelated, "unchanged");
+    assert.equal(storage.logbookSourceFilters, undefined);
+    assert.equal(storage.historyPickedValue, undefined);
+    assert.ok(!p.posted.some(m => m.written));
+  }
+});
+
+test("a failed or ignored storage write gets no successful acknowledgement", () => {
+  const origin = "https://homeassistant.local";
+  for (const set of [() => true, () => { throw new Error("unavailable"); }]) {
+    const storage = new Proxy({ historySourceFilters: "{}" }, { set });
+    const p = page({ origin, pathname: "/history", storage });
+    p.send({ type: "writeRecorder", origin, seq: 3, patch: { historySourceFilters: '{"types":["light"]}' } });
+    assert.ok(!p.posted.some(m => m.written));
+  }
+});

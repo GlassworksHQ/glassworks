@@ -42,6 +42,8 @@ internal abstract class RecorderPanelView(
     private val reroute: (path: String) -> String? = { null },
     protected val worker: java.util.concurrent.Executor,
 ) : LinearLayout(ctx.context) {
+    internal var saveSources: (RecorderEdit, (RecorderPreferences?) -> Unit) -> Unit = { _, done -> done(null) }
+    private var saving = false
     private var sourcesGeneration = 0
     private var selection = RecorderSources(query.entityIds, query.filters.types.size)
     protected val sourceIds get() = selection.ids
@@ -123,9 +125,10 @@ internal abstract class RecorderPanelView(
         val kept = (main.getChildAt(0) as? SourcesPaneView)?.state ?: SourcesPaneView.State()
         while (main.childCount > 1) main.removeViewAt(0)
         if (wide && sourcesShown) {
-            val pane = SourcesPaneView(ctx, query, sourcesLabel(), onClose = { showSources(false) }, onClear = { if (query.filters.active) toFrontend() else setTargets(emptyMap()) },
+            val pane = SourcesPaneView(ctx, query, sourcesLabel(), onClose = { showSources(false) }, onClear = { save(RecorderEdit.clear(query)) },
                 onRemove = { id -> setTargets(removed(id)) }, onFrontend = { toFrontend() }, onAddTarget = ::openPicker,
-                restored = kept, disabled = loading, typeCount = selection.typeCount)
+                restored = kept, disabled = loading || saving, typeCount = selection.typeCount,
+                onClearFilter = { filters -> save(RecorderEdit.filters(query, filters)) })
             main.addView(pane, 0, LayoutParams(ctx.px(SourcesPaneView.WIDTH) - ctx.px(1f).coerceAtLeast(1), MATCH_PARENT))
             main.addView(divider(), 1, LayoutParams(ctx.px(1f).coerceAtLeast(1), MATCH_PARENT))
         }
@@ -148,20 +151,31 @@ internal abstract class RecorderPanelView(
     private fun removed(id: String): Map<String, List<String>> =
         query.targets.mapValues { (k, v) -> if (k == "entity_id") v - id else v }.filterValues { it.isNotEmpty() }
 
-    /**
-     * `_targetsChanged` / `_clearSources`: the panel's targets are [targets] now, its URL replaced with theirs
-     * (`_updatePath`), and the history asked for again. HA's storage keeps its own (stored on its page only).
-     */
-    private fun setTargets(targets: Map<String, List<String>>) {
-        val next = query.copy(targets = targets, back = false)
-        if (reroute(next.path()) != null) {
-            handedOff = true
-            onFrontend(next.path())
-            return
+    private fun setTargets(targets: Map<String, List<String>>) = save(RecorderEdit.targets(query, targets))
+
+    /** A single edit owns the controls until the helper confirms the stored values or HA takes over. */
+    private fun save(edit: RecorderEdit) {
+        if (saving || handedOff) return
+        saving = true
+        applyLoading()
+        val gen = sourcesGeneration
+        saveSources(edit) { stored ->
+            if (gen != sourcesGeneration || handedOff) return@saveSources
+            saving = false
+            applyLoading()
+            if (stored == null) return@saveSources toFrontend()
+            val next = stored.applyTo(edit.next)
+            if (reroute(next.path()) != null) {
+                handedOff = true
+                onFrontend(next.path())
+                return@saveSources
+            }
+            val replace = query.targets != next.targets
+            query = next
+            if (replace) onNavigate(next.path())
+            sources()
+            reload()
         }
-        query = next
-        onNavigate(query.path())
-        reload()
     }
 
     private fun sourcesLabel(): String =
@@ -186,6 +200,7 @@ internal abstract class RecorderPanelView(
     /** Stops the history subscription, drops answers still on their way, and stops following the targets. */
     fun stop() {
         sourcesGeneration++
+        saving = false
         cancelLoad()
         // A picker still loading is dropped: its answer neither opens it nor hands off ([openPicker]).
         pickerLoad++
@@ -352,10 +367,11 @@ internal abstract class RecorderPanelView(
     }
 
     private fun applyLoading() {
-        (main.getChildAt(0) as? SourcesPaneView)?.setDisabled(loading)
+        val disabled = loading || saving
+        (main.getChildAt(0) as? SourcesPaneView)?.setDisabled(disabled)
         toolbarChip?.let {
-            it.isEnabled = !loading
-            it.alpha = if (loading) SourcesPaneView.DISABLED_ALPHA else 1f
+            it.isEnabled = !disabled
+            it.alpha = if (disabled) SourcesPaneView.DISABLED_ALPHA else 1f
         }
     }
 
@@ -397,6 +413,7 @@ internal abstract class RecorderPanelView(
 
     /** Previous or next: `shiftDateRange`, the URL replaced, the history asked for again. */
     private fun step(forward: Boolean) {
+        if (saving) return
         val (s, e) = HistoryQuery.shift(query.startMs, query.endMs, forward)
         val next = query.copy(startMs = s, endMs = e, back = false)
         if (query.isLogbook && reroute(next.path()) != null) {

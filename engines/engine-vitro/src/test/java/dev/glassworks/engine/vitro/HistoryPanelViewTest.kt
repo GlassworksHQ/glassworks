@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro
 
 import android.app.Activity
+import dev.glassworks.engine.vitro.panels.RecorderPreferences
 import android.app.Application
 import android.os.Looper
 import android.view.View
@@ -124,6 +125,7 @@ class HistoryPanelViewTest {
         val view = HistoryPanelView(ctx, HistoryQuery.of(url, nowMs).copy(
             filters = dev.glassworks.engine.vitro.panels.RecorderFilters(types = types)),
             { frontend += it }, { navigated += it }, { backs++ }, wide, reroute, java.util.concurrent.Executor { it.run() })
+        view.saveSources = { change, done -> done(RecorderPreferences.parse(change.patch)) }
         activity.setContentView(FrameLayout(activity).apply { addView(view, ViewGroup.LayoutParams(-1, -1)) })
         idle()
         return view
@@ -339,6 +341,60 @@ class HistoryPanelViewTest {
             assertTrue(labels.toString(), "Hall $separator Door" in labels)
             assertTrue(labels.toString(), "Desk" in labels)
         }
+    }
+
+    @Test
+    fun removingATargetWaitsForHAAndHandsOffOnAnUnconfirmedWrite() {
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        val original = view.shown.path()
+        var pending: ((RecorderPreferences?) -> Unit)? = null
+        view.saveSources = { change, done ->
+            assertEquals("{}", change.patch.getString("historyPickedValue"))
+            pending = done
+        }
+        removeRow(view, "Front Door")
+        assertEquals(original, view.shown.path())
+        assertTrue(navigated.isEmpty() && frontend.isEmpty())
+        assertTrue(all(view).filter { it.contentDescription == HaText.ui("ui.common.remove") }.none { it.isEnabled })
+        pending!!(null)
+        assertEquals(listOf(original), frontend)
+        assertTrue(navigated.isEmpty())
+    }
+
+    @Test
+    fun aLateSourceWriteCannotReopenAPanelOrNavigateAfterStop() {
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        var reply: (() -> Unit)? = null
+        view.saveSources = { change, done -> reply = { done(RecorderPreferences.parse(change.patch)) } }
+        removeRow(view, "Front Door")
+        view.stop()
+        reply!!()
+        assertTrue(navigated.isEmpty() && frontend.isEmpty())
+    }
+
+    @Test
+    fun clearingOneFilterKeepsTheTargetsAndDoesNotChangeTheAddress() {
+        putDoor()
+        pickerAsked = ArrayList()
+        val view = panel(wide = true, types = listOf("binary_sensor"))
+        settle()
+        val before = view.shown
+        var saved: JSONObject? = null
+        view.saveSources = { change, done ->
+            saved = change.patch
+            done(RecorderPreferences.parse(change.patch))
+        }
+        val clear = HaText.ui("ui.components.subpage-data-table.clear_filter")
+        all(view).filter { it.contentDescription == clear }.last().performClick()
+        assertEquals("{}", saved!!.getString("historySourceFilters"))
+        assertEquals(1, saved!!.length())
+        assertEquals(before.targets, view.shown.targets)
+        assertTrue(!view.shown.filters.active)
+        assertTrue(navigated.isEmpty() && frontend.isEmpty())
     }
 
     @Test

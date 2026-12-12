@@ -243,3 +243,40 @@ Discard the data image and stop the fake homes when finished.
 How long does persistence take on other Android builds and under memory
 pressure? A future editor needs to distinguish an in-session response from a
 durable save.
+
+## Native edits and HA's next mount
+
+A native panel already has a confirmed snapshot from Gecko in this process.
+Send one change at a time to the connected top-level HA page for that exact
+origin. Without a live page, borrow a session on the same favicon URL only
+when Gecko is running. The same 250 ms deadline covers opening it, writing and
+reading back. A cold runtime stays cold until the user needs HA's frontend.
+
+HA's `@storage` decorator reads preferences during mount. Replaying a pending
+change when the next page connects can miss that read, overwrite a newer HA
+edit or lose a change that Vitro already showed if Android ends the process.
+Instead, the picker disables edits until HA's storage answers. The helper
+writes only the affected panel's picked value or source filters. Clearing
+sources sets both to empty objects. The helper reads all four keys back, and
+Vitro checks the changed values against the request before showing them.
+A failed or missing answer invalidates the snapshot and hands control to HA.
+The operation may already have taken effect, so Vitro never resends it.
+The two writes for Clear sources are independent localStorage operations.
+If only one succeeds, HA shows the actual state. Acknowledgement says nothing
+about survival across a forced exit.
+
+### Reproduce the round trip
+
+Use a fresh disposable AVD and the debug instrumentation APK. Run
+`python3 tools/vitro-parity/recorder_probe.py` at the repository root.
+It prints a loopback port. Forward that port to the AVD and pass it as
+`-e recorder_write "$port"` to
+`dev.glassworks.engine.vitro.device.RecorderWriteProbe` with AndroidJUnitRunner.
+Stop the fake server and remove the forward after the test.
+
+The probe writes two targets and a type filter for each panel, then opens
+the pinned HA frontend at plain `/history` and `/logbook` on the same origin.
+Only HA's frontend subscribes to the fake HA's streams. First it must request
+the selected light alone. After the native helper clears the filter and HA
+mounts again, it must request both the light and the sensor. The fake reports
+only which expected requests arrived. No preference values leave the test.
