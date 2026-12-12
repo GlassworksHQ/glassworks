@@ -106,6 +106,22 @@ class MoreInfoFanTest {
     }
 
     @Test
+    @Config(qualifiers = "w960dp-h456dp-land-hdpi")
+    fun speedHeightUsesTheFullViewportWhenConfigurationExcludesTheStatusBar() {
+        // The fullscreen emulator draws 480 CSS px but Android's configuration deducts 24.
+        val metrics = activity.resources.displayMetrics
+        val oldHeight = metrics.heightPixels
+        try {
+            metrics.heightPixels = 720
+            val sheet = open("on", "supported_features" to 1, "percentage_step" to 20, "percentage" to 60)
+            val select = shown(sheet, FanSpeedSelect::class.java).single()
+            assertEquals(324, select.layoutParams.height) // 45vh at 1.5x
+        } finally {
+            metrics.heightPixels = oldHeight
+        }
+    }
+
+    @Test
     @Config(qualifiers = "w960dp-h480dp-land-hdpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun numberedSpeedsShareWhatTheOffIconAndLabelLeaveOnShortScreens() {
