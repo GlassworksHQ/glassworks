@@ -606,6 +606,18 @@
    "zigbee": [],
    "phone bat": [
     "sensor.phone_battery"
+   ],
+   "kitchen ﻿ light": [
+    "light.kitchen_ceiling",
+    "light.kitchen_island"
+   ],
+   "kitchen   light": [
+    "light.kitchen_ceiling",
+    "light.kitchen_island"
+   ],
+   "kitchen  light": [
+    "light.kitchen_ceiling",
+    "light.kitchen_island"
    ]
   },
   "device": {
@@ -680,7 +692,16 @@
    "zigbee": [
     "d2"
    ],
-   "phone bat": []
+   "phone bat": [],
+   "kitchen ﻿ light": [
+    "d1"
+   ],
+   "kitchen   light": [
+    "d1"
+   ],
+   "kitchen  light": [
+    "d1"
+   ]
   },
   "area": {
    "12": [],
@@ -755,7 +776,10 @@
     "floor_ground"
    ],
    "zigbee": [],
-   "phone bat": []
+   "phone bat": [],
+   "kitchen ﻿ light": [],
+   "kitchen   light": [],
+   "kitchen  light": []
   },
   "label": {
    "12": [
@@ -804,7 +828,10 @@
    "  kitchen  ": [],
    "li ro": [],
    "zigbee": [],
-   "phone bat": []
+   "phone bat": [],
+   "kitchen ﻿ light": [],
+   "kitchen   light": [],
+   "kitchen  light": []
   }
  }
 }
