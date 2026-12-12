@@ -1,0 +1,205 @@
+{
+ "case": "more-info-input-boolean-unavailable-light",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "3b0bea05f0e24d89385bcf9aa2a97ba68eb33a38d5aa40a73fb32496b5864353",
+ "captureEnv": 2,
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 0,
+  "y": 40,
+  "width": 960,
+  "height": 440
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 0,
+   "y": 48,
+   "w": 960,
+   "h": 432,
+   "type": "ha-more-info-dialog",
+   "mode": "bottom-sheet"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Study",
+   "x": 56,
+   "y": 18,
+   "w": 36,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Quiet mode",
+   "x": 56,
+   "y": 34,
+   "w": 103,
+   "h": 24,
+   "size": 20,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Unavailable",
+   "x": 387,
+   "y": 92,
+   "w": 186,
+   "h": 42,
+   "size": 36,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "25 minutes ago",
+   "x": 423.8,
+   "y": 142.19,
+   "w": 112.41,
+   "h": 19,
+   "size": 16,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "input_boolean.study": {
+   "s": "unavailable",
+   "a": {
+    "friendly_name": "Study Quiet mode",
+    "assumed_state": true
+   },
+   "lc": 1794498180,
+   "lu": 1794498180
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "input_boolean.study",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Quiet mode",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Study"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "input_boolean"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "input_boolean": {
+     "_": {
+      "default": "mdi:check-circle-outline",
+      "state": {
+       "off": "mdi:close-circle-outline"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.input_boolean.entity_component._.state.off": "Off",
+    "component.input_boolean.entity_component._.state.on": "On",
+    "component.input_boolean.entity_component._.state_attributes.editable.name": "Managed via UI",
+    "component.input_boolean.entity_component._.state_attributes.editable.state.false": "No",
+    "component.input_boolean.entity_component._.state_attributes.editable.state.true": "Yes"
+   },
+   "entity": {}
+  }
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "input_boolean.study"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": "dev-study",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "input_boolean.study",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-input_boolean-study",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {},
+    "original_name": "Quiet mode",
+    "platform": "demo",
+    "translation_key": null,
+    "unique_id": "input_boolean.study",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  }
+ ]
+}

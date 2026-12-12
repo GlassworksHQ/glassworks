@@ -236,7 +236,7 @@ color wheel, the thermostat dial, a chart or a row of options, or in content tha
 | Light | Brightness dimmer, an HSV color wheel, a Kelvin color-temperature picker, and color swatches |
 | Climate | A circular thermostat dial with mode buttons, and two thumbs for a heat/cool range |
 | Cover | A top-down position slider |
-| Fan, lock, media player, siren, script and scene | Their controls as in Home Assistant's dialog. A siren's tones, volume and duration, and a script that asks for fields, open Home Assistant's own dialog |
+| Fan, lock, media player, script and scene | Their controls as in Home Assistant's dialog. A script that asks for fields opens Home Assistant's own dialog |
 | Automation | Its on/off switch, when it last ran ("Never" if it hasn't), and Run actions, which skips its conditions |
 | Timer | The time left counting down (a red pulse when it finishes), Home Assistant's hours, minutes and seconds field, Start, Pause, Set, Cancel and Finish as its state allows, and the presets from its settings. Editing the presets opens Home Assistant's own dialog |
 | Weather | The condition's picture, the temperature with today's high and low, the pressure, humidity, wind (with its compass point) and visibility it reports, the forecast (a tab for each kind it offers; hourly and twice-daily entries under their day), and its attribution |
@@ -245,7 +245,7 @@ color wheel, the thermostat dial, a chart or a row of options, or in content tha
 | Sensor, binary sensor and the like | Its icon, name, last change and state, then the last 24 hours: Home Assistant's 5-minute statistics for a sensor with a state class ("5-minute aggregated"), its state history otherwise, and "Show more", which opens the history page in Home Assistant's frontend (Back returns to the dashboard). Under it, the Activity section lists the entity's recent changes and what caused them, as Home Assistant's does |
 | Number and input number | Its slider or box, then the history and the Activity section |
 | Camera | A live stream, chosen as on the picture cards (WebRTC, then HLS and MJPEG) |
-| Switch | A toggle pill |
+| Switch, input boolean and siren | A vertical switch, or separate Turn on and Turn off buttons for unknown or assumed states. A siren’s More controls button opens Home Assistant for tones, volume and duration. |
 | Alarm panel | Its modes in a vertical selector, or while it's triggered, arming or pending, its pulsing status and Disarm. A mode that needs a code opens Home Assistant's code dialog: a keypad for a number code, a field for a text one |
 | Select, input select | The options menu next to the entity's icon, then the history and the Activity section |
 | Button, input button | Its icon, name and last press, a Press button, then the history and the Activity section |

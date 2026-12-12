@@ -208,6 +208,7 @@
  "ui.components.number-buttons.decrement": "Verringern",
  "ui.components.number-buttons.increment": "Erhöhen",
  "ui.components.relative_time.never": "Niemals",
+ "ui.components.siren.more_controls": "Weitere Steuerelemente",
  "ui.components.statistics_charts.no_statistics_found": "Keine Statistik gefunden.",
  "ui.components.subpage-data-table.clear_filter": "Filter löschen",
  "ui.components.target-picker.add_target": "Ziel hinzufügen",
