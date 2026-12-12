@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { ImprovSerialClient, PacketReader, PacketType, Rpc, State, frame, parseResult, rpc, strings, wifiSettings, type ByteStream, type Packet } from '../src';
+import { ImprovSerialClient, PacketReader, PacketType, Rpc, State, frame, parseResult, rpc, stateMessage, strings, wifiSettings, type ByteStream, type Packet } from '../src';
 
 /** The device's side of Improv Serial, as an app behind adb implements it (state Ready = no Allow tap). */
 class FakePanel implements ByteStream {
   private reader = new PacketReader();
   private cb: (c: Uint8Array) => void = () => {};
   password = 'right';
+  state: number = State.Ready;
   got: Packet[] = [];
   onData(cb: (c: Uint8Array) => void) { this.cb = cb; }
   private send(type: number, data: Uint8Array) {
@@ -24,7 +25,7 @@ class FakePanel implements ByteStream {
       expect(p.type).toBe(PacketType.Rpc);
       const { command } = { command: p.data[0] };
       const body = p.data.subarray(2, 2 + p.data[1]!);
-      if (command === Rpc.RequestState) this.send(PacketType.State, Uint8Array.of(State.Ready));
+      if (command === Rpc.RequestState) this.send(PacketType.State, Uint8Array.of(this.state));
       if (command === Rpc.RequestInfo) this.result(Rpc.RequestInfo, 'Glassworks', '0.1.0', 'Allwinner A133', 'S1 Panel');
       if (command === Rpc.ScanWifi) {
         this.result(Rpc.ScanWifi, 'Home Net', '-61', 'YES');
@@ -82,6 +83,16 @@ describe('ImprovSerialClient against a simulated panel', () => {
     expect(await c.provision('Home Net', 'right', (s) => progress.push(s))).toBe('http://192.168.1.50:6053');
     expect(progress).toEqual(['Connecting to Home Net…']);
     await expect(c.provision('Home Net', 'wrong')).rejects.toThrow(/^The device could not join/);
+  });
+
+  it('names the stopped state (0x00): the device is not ready to set up Wi-Fi', async () => {
+    const panel = new FakePanel();
+    panel.state = State.Stopped;
+    const c = new ImprovSerialClient(panel);
+    expect(State.Stopped).toBe(0x00);
+    expect(await c.requestState()).toBe(State.Stopped);
+    expect(c.state).toBe(State.Stopped);
+    expect(stateMessage(State.Stopped, 'panel')).toBe("The panel isn't ready to set up Wi-Fi right now.");
   });
 
   it('names the device in errors as asked', async () => {

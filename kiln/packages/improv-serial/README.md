@@ -88,8 +88,8 @@ name, which Tango leaves out on newer protocol versions. Without the NUL, adbd c
 
 Exports: `ImprovSerialClient` (`requestState`, `info`, `scan`, `provision`, `close`, `onState`),
 the packet helpers `frame`, `rpc`, `strings`, `wifiSettings`, `parseResult` and `PacketReader`,
-the constants `PacketType`, `Rpc` and `State`, and `errorMessage`. From `@glassworks/improv-serial/adb`:
-`openAdbStream` and `localAbstract`.
+the constants `PacketType`, `Rpc` and `State`, and the message helpers `errorMessage` and
+`stateMessage`. From `@glassworks/improv-serial/adb`: `openAdbStream` and `localAbstract`.
 
 ## Compared with the Improv spec
 
