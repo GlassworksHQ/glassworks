@@ -8,28 +8,30 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ## [Unreleased]
 
-### Added
-- **About asks, once and quietly, for a star on GitHub:** "Enjoying Glassworks? Star it on GitHub to help others find
-  it." The panel shows GitHub's address under it, and the Manage page's About links to it.
-- **Kiln can include an optional diagnostic summary and copy your full report.** Report failed image downloads in Kiln, or copy a report from the panel’s setup page and paste it into the linked GitHub bug form.
-- **Report a problem from any step in Kiln.** A quiet "Report a problem" link sits under the steps (under the card on
-  a phone, and on the device picker). Kiln fills in where it was and your browser, shows the report exactly as it will
-  appear on GitHub, and files it without a GitHub account. You can leave your GitHub username so we can follow up, on
-  this and on the device report.
+## [1.1.4] - 2026-12-12
 
-### Changed
-- **Kiln lets you download the saved backup ZIP directly after a failed install and report a problem beside the recovery actions.**
-- **Kiln’s installation guide adds playback controls, clearer progress, and a short glass-stack animation when setup finishes.**
-- **Kiln offers direct Android APK downloads and shows each device’s installation requirements and recovery options before you start.**
-- **GitHub issue forms now cover Android tablets, phones, dedicated panels, smart mirrors, and accessories.**
-- **Device pages now highlight hardware features, compare measured dashboard times where available and explain installation and recovery before setup.**
-- **The Devices page groups models by integration level and compares them side by side. The Features page shows which panes work on your hardware.**
-- **The Developers page now has an interactive stack diagram, searchable libraries and copyable install commands for published packages.**
-- **The Vitro page now puts the dashboard checker and measured performance gains up front, with side-by-side footage and device grades below.**
-- **The homepage now compares Vitro and browser performance, demonstrates a Home Assistant dock automation, and links to installation options for tablets and panels.**
+**Vitro draws History, Activity and more of the Home panel natively, and matches Home Assistant's More Info for locks, fans, media players and switches.**
+
+### Added
+- **Vitro draws History and Activity natively:** History's charts, date range, sources pane and Add target
+  picker, and Activity as a timeline or a list.
+- **More of the Home panel opens natively in Vitro:** the Climate, Security and Maintenance pages, and the Media
+  players, Other devices and area views. Admins still get Home Assistant's Edit area and Assign area dialogs.
+- **Vitro's More Info matches Home Assistant's for more devices:** locks (code prompt and Open door confirmation),
+  fans, media players (artwork, progress, volume, source and sound mode), switches, input booleans and sirens.
+- **Sections views with sidebar tabs open natively in Vitro.**
+- **About asks, once and quietly, for a star on GitHub.**
 
 ### Fixed
-- **Home Assistant remembers skipped frame updates when Glassworks restarts.** You’ll see the update again when a newer frame version is available.
+- **Home Assistant remembers skipped frame updates when Glassworks restarts.**
+- **Custom camera cards that reach their add-on through Home Assistant's ingress** (like scrypted-camera-card) load in
+  Vitro and keep a live connection.
+- **Vitro matches Home Assistant in smaller details:** parent device names, right-to-left separators, the vacuum's
+  Clean areas spacing, and empty states in panel views.
+
+### Changed
+- **Kiln and glassworks.dev were redesigned:** direct APK downloads, guided setup, backup recovery, and a way to report
+  a problem from any step.
 
 ## [1.1.3] - 2026-12-11
 
