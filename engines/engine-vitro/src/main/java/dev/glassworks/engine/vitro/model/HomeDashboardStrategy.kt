@@ -13,12 +13,9 @@ import org.json.JSONObject
  * the parity harness pins (20261125.1). The panel has no Lovelace config: it generates its dashboard from the
  * strategy config [config] makes, from the panel's `home` and `security` system data (`frontend/get_system_data`).
  *
- * The dashboard strategy lists the views: the overview, a subview per area, the media players' and the other
- * devices'. Each keeps its own view strategy (`home-overview`, `home-area`, ...). Vitro generates and draws the
- * `starting` view while Home Assistant is starting and the `home-overview` view once running ([NATIVE_VIEWS],
- * [HomeOverviewStrategy]); the overview goes to HA's frontend whole if any part of it isn't drawn natively, and
- * `recovery-mode` (while Home Assistant is in recovery mode), the area, media players' and other devices' views
- * go to HA's frontend ([drawsView], [dev.glassworks.engine.vitro.compat.WebFallback.viewReason]).
+ * Home lists the overview, a subview per area, Media players and Other devices. Vitro draws the starting view,
+ * then the overview and Media players ([NATIVE_VIEWS]). Recovery mode, areas, Other devices and any view Vitro
+ * cannot render in full go to HA's frontend ([drawsView], [dev.glassworks.engine.vitro.compat.WebFallback.viewReason]).
  */
 object HomeDashboardStrategy {
     /** The Home panel's url path (`src/data/panel.ts` HOME_PANEL). */
@@ -106,13 +103,8 @@ object HomeDashboardStrategy {
         return JSONObject().put("views", views)
     }
 
-    /**
-     * The view strategies whose views Vitro generates and draws itself: the overview
-     * ([dev.glassworks.engine.vitro.data.HomeOverviewRead]), which goes to HA's frontend whole if any of it isn't drawn
-     * as HA draws it ([dev.glassworks.engine.vitro.compat.WebFallback.viewReason]). The area, media players' and other
-     * devices' views go to HA's frontend.
-     */
-    private val NATIVE_VIEWS = setOf("home-overview")
+    /** [dev.glassworks.engine.vitro.data.HomeOverviewRead] expands these views from the same Home data. */
+    private val NATIVE_VIEWS = setOf("home-overview", "home-media-players")
 
     /**
      * The view strategy of the Home panel's view at [viewPath] (null: the first, the overview), as [generate] names its
