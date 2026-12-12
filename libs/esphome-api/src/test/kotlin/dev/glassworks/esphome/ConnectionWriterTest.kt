@@ -17,6 +17,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Each connection's writer and queue (#213): a client that stops reading (a stuck Home Assistant, a
@@ -57,6 +58,22 @@ class ConnectionWriterTest {
             }
             start()
         }.also { servers += it }
+
+    @Test fun firstUpdateStateReachesExistingSubscribersEvenIfAnotherClientSubscribesBeforePublish() {
+        val state = AtomicReference<UpdateStateData?>()
+        val s = server(UpdateEntity("frame_update", "Frame update", get = state::get, onCommand = {}))
+        PlainClient(s.localPort).use { first ->
+            first.send(Msg.SUBSCRIBE_STATES_REQUEST)
+            assertFalse(first.roundTrip().any { it.type == Msg.UPDATE_STATE })
+            state.set(UpdateStateData(false, false, false, 0f, "1.0.0", "1.0.1", "Frame", "", ""))
+            PlainClient(s.localPort).use { second ->
+                second.send(Msg.SUBSCRIBE_STATES_REQUEST)
+                assertEquals("1.0.1", second.await(Msg.UPDATE_STATE).string(7))
+                s.publishStates()
+                assertEquals("1.0.1", first.await(Msg.UPDATE_STATE).string(7))
+            }
+        }
+    }
 
     /** A subscribed client that has read its first states and then stops reading; returns its socket on the server. */
     /** [cameras]: the server has a camera, so the client first waits for its empty image (sent on subscribe). */
