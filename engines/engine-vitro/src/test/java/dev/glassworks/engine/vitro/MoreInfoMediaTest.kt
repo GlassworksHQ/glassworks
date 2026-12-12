@@ -31,6 +31,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import org.robolectric.shadows.ShadowPopupMenu
 
@@ -299,7 +300,21 @@ class MoreInfoMediaTest {
 
     @Test
     @Config(qualifiers = "w1080dp-h5400dp-hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun marqueeLineBoxesPlaceTheControlsAtGeckoViewsHeight() {
+        checkMarquees(24, 42, 6, 34)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun marqueeLinesRoundAtTheTabletsDensity() {
+        // At 2x, Roboto's normal lines are 53 and 42 px. The inline blocks' vertical-align
+        // adds 3.43 and 2.55 px respectively, before the final pixel snap.
+        checkMarquees(32, 56, 8, 45)
+    }
+
+    private fun checkMarquees(padding: Int, titleHeight: Int, margin: Int, artistHeight: Int) {
         // Device parity at 1.5x: HA's title contributes 28.05 CSS px and its artist 22.78.
         // Check each line alone and together so their rounding cannot cancel out.
         fun height(vararg attrs: Pair<String, Any>): Int {
@@ -312,9 +327,9 @@ class MoreInfoMediaTest {
         val title = "media_title" to "Midday"
         val artist = "media_artist" to "Quartet"
         // 8 CSS px top and bottom, plus 4 below a title even if the artist is absent.
-        assertEquals(24 + 42 + 6, height(title))
-        assertEquals(24 + 34, height(artist))
-        assertEquals(24 + 42 + 6 + 34, height(title, artist))
+        assertEquals(padding + titleHeight + margin, height(title))
+        assertEquals(padding + artistHeight, height(artist))
+        assertEquals(padding + titleHeight + margin + artistHeight, height(title, artist))
     }
 
     @Test
@@ -332,7 +347,7 @@ class MoreInfoMediaTest {
 
     @Test
     @Config(qualifiers = "hdpi")
-    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun seekThumbCentersOnBothTrackEndpoints() {
         show("playing", 2, "media_duration" to 240)
         val slider = button("Track position") as SeekBar
