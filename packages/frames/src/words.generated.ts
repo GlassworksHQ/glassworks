@@ -2,15 +2,19 @@
 type Loaders = Readonly<Record<string, () => Promise<{ default: unknown }>>>;
 export const words0: Loaders = {
   "de": () => import("../../../frames/aqara-s1-plus/design/words/de.json"),
+  "fr": () => import("../../../frames/aqara-s1-plus/design/words/fr.json"),
 };
 export const words1: Loaders = {
   "de": () => import("../../../frames/generic-android/design/words/de.json"),
+  "fr": () => import("../../../frames/generic-android/design/words/fr.json"),
 };
 export const words2: Loaders = {
   "de": () => import("../../../frames/lululemon-mirror/design/words/de.json"),
+  "fr": () => import("../../../frames/lululemon-mirror/design/words/fr.json"),
 };
 export const words3: Loaders = {
   "de": () => import("../../../frames/shelly-wall-display-xl/design/words/de.json"),
+  "fr": () => import("../../../frames/shelly-wall-display-xl/design/words/fr.json"),
 };
 export const panelNouns: Readonly<Record<string, Record<string, unknown>>> = {
   "de": {
@@ -19,6 +23,13 @@ export const panelNouns: Readonly<Record<string, Record<string, unknown>>> = {
       "acc": "das Panel",
       "dat": "dem Panel",
       "gen": "des Panels"
+    }
+  },
+  "fr": {
+    "the": "le panneau",
+    "theForms": {
+      "de": "du panneau",
+      "a": "au panneau"
     }
   }
 };

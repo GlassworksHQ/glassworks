@@ -1,0 +1,4 @@
+{
+  "name": "Video",
+  "does": "Joue un lien vidéo ou audio provenant de Home Assistant ou d’un téléphone, en plein écran ou en tant que carte Now playing."
+}

@@ -1,0 +1,68 @@
+{
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Se connecter"
+        },
+        {
+          "title": "Installer"
+        }
+      ]
+    }
+  },
+  "onDevice": {
+    "title": "Depuis la tablette"
+  },
+  "device": {
+    "name": "Appareil Android",
+    "short": "tablette",
+    "the": "la tablette",
+    "theForms": {
+      "de": "de la tablette",
+      "a": "à la tablette"
+    },
+    "app": "Glassworks for Android",
+    "needs": {
+      "release": "Android 8",
+      "local": "Android 6"
+    },
+    "off": {
+      "title": "Kiln ne s’installe pas sur les appareils Android pour l’instant"
+    },
+    "connect": {
+      "title": "Se connecter à ton tableau de bord",
+      "body": "Branche-le sur cet ordinateur, avec le débogage USB activé."
+    },
+    "grants": {
+      "microphone": {
+        "name": "Microphone",
+        "without": "Assist ne pourra pas t’entendre"
+      },
+      "camera": {
+        "name": "Caméra",
+        "without": "le panneau caméra n’aura pas d’image"
+      },
+      "secure-settings": {
+        "name": "Emplacement automatique",
+        "without": "le proxy Bluetooth ne peut pas activer automatiquement la localisation"
+      },
+      "overlay": {
+        "name": "Afficher au-dessus des autres applications",
+        "without": "les codes d’appairage ne peuvent pas apparaître au-dessus d’autres applications"
+      },
+      "device-admin": {
+        "name": "Éteins l’écran",
+        "without": "Glassworks ne peut pas éteindre l’écran automatiquement"
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "Le câble USB de la tablette",
+      "Le débogage USB sur le tableau de bord : Kiln t’explique comment"
+    ],
+    "wayBack": "Rien sur le tableau de bord n’est remplacé. Annuler supprime l’application."
+  }
+}

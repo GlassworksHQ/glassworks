@@ -1,0 +1,14 @@
+{
+  "name": "Notifications",
+  "does": "Les notifications de Home Assistant sur le tableau de bord, avec une image, des boutons et un son.",
+  "blueprints": [
+    {
+      "file": "blueprints/doorbell-panels.yaml",
+      "summary": "Quand la sonnette sonne, les panneaux sonnent et affichent la vue de la porte et la caméra."
+    },
+    {
+      "file": "blueprints/ask-panels.yaml",
+      "summary": "Une question avec des boutons sur les panneaux. Chaque bouton exécute un script que tu choisis."
+    }
+  ]
+}

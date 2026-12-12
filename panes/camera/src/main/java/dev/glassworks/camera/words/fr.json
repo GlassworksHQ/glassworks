@@ -1,0 +1,14 @@
+{
+  "name": "Camera",
+  "does": "Réveille l’écran sur le mouvement qui n’est pas un changement de lumière ; captures instantanées et flux ONVIF si tu les autorises.",
+  "blueprints": [
+    {
+      "file": "blueprints/panel-presence-lights.yaml",
+      "summary": "Quelqu’un se place devant le panneau : les lumières s’allument, puis s’éteignent après un moment."
+    },
+    {
+      "file": "blueprints/panel-motion-snapshot.yaml",
+      "summary": "Si le panneau détecte un mouvement en ton absence, tu reçois une photo sur ton téléphone."
+    }
+  ]
+}

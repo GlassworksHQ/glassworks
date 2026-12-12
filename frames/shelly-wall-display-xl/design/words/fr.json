@@ -1,0 +1,95 @@
+{
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Installer"
+        },
+        {
+          "title": "Installer"
+        },
+        {},
+        {}
+      ]
+    }
+  },
+  "words": {
+    "name": "Shelly Wall Display XL",
+    "short": "Wall Display XL",
+    "the": "le panneau",
+    "theForms": {
+      "de": "du panneau",
+      "a": "au panneau"
+    },
+    "app": "Glassworks",
+    "photoAlt": "Vue rapprochée du bouton supérieur droit du Shelly Wall Display XL, avec la LED blanche allumée au point de pression supérieur (Bouton 1).",
+    "asks": {
+      "fastboot": {
+        "title": "Un clic pour continuer",
+        "body": "Le panneau a redémarré dans l’installateur temporaire de Kiln."
+      },
+      "adb": {
+        "title": "Dernier clic",
+        "body": "Le panneau démarre son nouveau logiciel. Laisse son écran tranquille pendant qu’il finit de démarrer."
+      },
+      "connect": {
+        "title": "Connecte-toi à ton panneau",
+        "body": "Branche-le sur cet ordinateur avec Glassworks en cours d’exécution."
+      }
+    },
+    "time": {
+      "total": "10 minutes"
+    },
+    "recoveryNote": {
+      "title": "Utilise un câble USB-C vers USB-A",
+      "body": "Évite les câbles USB-C vers USB-C, qui risquent de provoquer une chute de tension pendant l’installation."
+    },
+    "recoverySteps": [
+      "**Éteins le panneau** — détache-le de la base murale et débranche le USB-C.",
+      "**Maintiens enfoncée l’extrémité haute du bouton supérieur du cadre**, juste à côté du voyant du haut, à droite de l’écran.",
+      "Sans relâcher le bouton, **branche le câble USB-C vers USB-A** relié à cet ordinateur.",
+      "**Relâche le bouton après environ 2 secondes.** L’écran reste éteint, c’est normal."
+    ],
+    "drivers": {
+      "win": "Clique d’abord sur Se connecter et cherche Rockchip Loader (2207:350a). S’il est absent ou ne s’ouvre pas, installe le pilote WinUSB avec Zadig, puis débranche et rebranche le panneau.",
+      "linux": "Clique d’abord sur Se connecter et cherche Rockchip Loader (2207:350a). S’il est absent ou ne s’ouvre pas, ajoute une règle udev pour 2207:350a, puis débranche et rebranche le panneau."
+    },
+    "undo": {
+      "factory": {
+        "title": "Restaurer le logiciel d’origine (rétablissement uniquement)",
+        "detail": "Restaure le logiciel d’origine de Shelly directement en mode de récupération — utilise-le si Android ne démarre pas. Préserve tes données afin que la clé de provisionnement en nuage de Shelly soit conservée ; utilise ensuite le Réinitialisation usine dans les paramètres de Shelly pour commencer à partir de zéro.",
+        "restored": "Ton panneau redémarre avec le logiciel d’origine de Shelly. Pour réinitialiser en usine tout en conservant la configuration Shelly Cloud, utilise Réinitialisation en usine dans les paramètres de Shelly."
+      },
+      "keep": {
+        "title": "Garde tes paramètres",
+        "detail": "Restaure le logiciel et le lanceur d’origine de Shelly tout en conservant tes paramètres Wi-Fi et panneau.",
+        "restored": "Ton panneau redémarre avec le logiciel et le lanceur d’origine de Shelly, et ton Wi-Fi et tes paramètres ont été conservés. Pour démarrer à neuf plus tard, utilise le Réinitialisation usine dans les paramètres de Shelly."
+      },
+      "giveBack": {
+        "lede": "Laisse le panneau allumé et branché. Kiln retire Glassworks et réactive le lanceur de Shelly avant de restaurer ta sauvegarde.",
+        "giving": "Suppression de Glassworks",
+        "back": "Glassworks est retiré et le lanceur de Shelly est de retour sur",
+        "stillOn": "Le lanceur de Shelly est de retour, mais Glassworks reste actif"
+      }
+    },
+    "silent": {
+      "on": {
+        "word": "Activé"
+      },
+      "missing": {
+        "word": "Un appui par étape"
+      },
+      "unknown": {
+        "word": "Non confirmé"
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "Un câble de données USB-C vers USB-A (les câbles USB-C vers USB-C peuvent provoquer une chute de tension sur le panneau)",
+      "Rien à ouvrir : le bouton de la partie supérieure démarre l’installateur"
+    ],
+    "wayBack": "Kiln effectue une sauvegarde du panneau avant d’écrire quoi que ce soit, et Annuler restaure son logiciel d’origine."
+  }
+}
