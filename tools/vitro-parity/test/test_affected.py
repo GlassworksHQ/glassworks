@@ -495,6 +495,19 @@ class ChooseTest(unittest.TestCase):
         # The smoke set is never this change's own: a stale known check there doesn't fail the run.
         self.assertEqual(p["affected_cases"], [])
 
+    def test_the_panels_own_text_and_pages_run_the_smoke_set(self):
+        # A language's catalogs (docs/i18n.md) are read by the panel's settings, overlays and setup, never by a card.
+        cat = "core/src/main/resources/dev/glassworks/i18n/onboarding/fr.json"
+        p = A.plan(self.choose(cat), self.cases)
+        self.assertEqual((p["mode"], p["cases"], p["affected"]), ("selected", list(A.SMOKE), 0))
+        # So do the pages the panel serves a browser: Manage's script and the /setup bundle.
+        for page in ("core/src/main/assets/setup/setup.js", "core/src/main/assets/manage/panels.js"):
+            self.assertEqual(A.plan(self.choose(page), self.cases)["mode"], "selected", page)
+            self.assertIsNone(self.choose(page).full, page)
+        # ... but the core's code still draws everything, alongside a catalog or alone.
+        self.assertIsNotNone(self.choose(cat, "core/src/main/java/dev/glassworks/MainActivity.kt").full)
+        self.assertIsNotNone(self.choose("core/src/main/resources/dev/glassworks/other.json").full)
+
     def test_corpus_changes_pick_their_cases(self):
         root = "engines/engine-vitro/src/test/parity/"
         sel = self.choose(root + "corpus/tile-a.json", root + "refs/s1/island-a.png", root + "fixtures/images/pic-a.png",

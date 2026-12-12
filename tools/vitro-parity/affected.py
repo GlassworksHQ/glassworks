@@ -26,6 +26,7 @@ How it decides, with no list of which file draws which card kept by hand:
   - What every screen depends on (DEVICE_WIDE: the device harness, the fake HA, the engines' other code, the core, the
     build, the workflow, this file) draws everything: the full 12 shards.
   - Host-only parts of the harness (capture, sweep, the reporter) change nothing drawn: the smoke set alone checks them.
+    So do the panel's own catalogs and its Manage and /setup pages (PANEL_TEXT): no card reads them.
 Every selection adds the smoke set (SMOKE), so the device harness itself always runs.
 """
 import argparse
@@ -117,11 +118,15 @@ DEVICE_WIDE = (
     "engines",  # what isn't Vitro's main Kotlin or the corpus, taken back out below
     "tools/vitro-parity", "tools/perf/fakeha.py", "tools/perf/hafrontend.py", "tools/perf/dashboards.py",
 )
+# The panel's own text and pages: its catalogs (docs/i18n.md), read by its settings, overlays and setup, and the Manage
+# and /setup pages it serves to a browser. No card Vitro draws reads them; a change runs the smoke set alone, which
+# still starts the app that loads them.
+PANEL_TEXT = ("core/src/main/resources/dev/glassworks/i18n", "core/src/main/assets/manage", "core/src/main/assets/setup")
 # Under DEVICE_WIDE, decided case by case instead: Vitro's own Kotlin and the corpus. Then what the device run never
 # reads: the host harness's own Kotlin tests (the device run's comparison, DeviceParityReportTest with its gates and spill masks, stay
 # device-wide), the conformance module, Markdown, and the harness's host-only tools.
 NOT_WIDE = (
-    "!" + VITRO_SRC + "**/*.kt", "!" + PARITY, "!" + VITRO_RES,
+    "!" + VITRO_SRC + "**/*.kt", "!" + PARITY, "!" + VITRO_RES, *("!" + p for p in PANEL_TEXT),
     "!engines/*/src/test/{java,kotlin,resources,js}/**", "!engines/conformance", "!**/*.md",
     "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{DeviceParityReportTest,NeighbourSpill,ParityGates,ParityDiff,IslandFrames}.kt",
 )
@@ -792,6 +797,7 @@ class Selection:
         self.affected = {}      # case -> [why]
         self.reasons = []       # what each change selected, for the summary
         self.smoke = list(SMOKE)
+        self.smoke_only = False  # a change only the smoke set checks: the harness's host-only parts, the panel's text
 
     def add(self, case, why):
         self.affected.setdefault(case, [])
@@ -842,7 +848,11 @@ def choose(changes, cases, kotlin=None, device_known=None, native_options=None, 
         elif p.startswith(PARITY + "/"):
             corpus_change(sel, p, cases, device_known, ref_provenance_only)
         elif matches(p, ("tools/vitro-parity",)):
+            sel.smoke_only = True
             sel.reasons.append(f"`{p}`: a host-only part of the harness (the smoke set checks it)")
+        elif matches(p, PANEL_TEXT):
+            sel.smoke_only = True
+            sel.reasons.append(f"`{p}`: the panel's own text or pages, which no card reads (the smoke set checks it)")
         else:
             sel.reasons.append(f"`{p}`: the device run never reads it")
     if (kt or res) and sel.full is None:
@@ -923,7 +933,7 @@ def plan(sel, cases):
                 "affected_cases": [], "summary": lines + reason_lines(sel)}
     affected = {c: w for c, w in sel.affected.items() if c in cases and drawn(cases[c])}
     not_drawn = sorted(c for c in sel.affected if c in cases and not drawn(cases[c]))
-    if not affected and not any(r for r in sel.reasons if "host-only" in r):
+    if not affected and not sel.smoke_only:
         lines += ["**Skipped:** nothing this pull request changes is drawn on the device.", ""]
         if not_drawn:
             lines += [f"{len(not_drawn)} affected case(s) the device run doesn't draw (HA's frontend draws them, …): "
