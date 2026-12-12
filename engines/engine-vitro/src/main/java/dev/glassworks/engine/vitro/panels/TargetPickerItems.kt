@@ -307,7 +307,7 @@ object TargetPickerItems {
         deviceName(device)?.ifEmpty { null } ?: inputs.localize(
             "ui.panel.config.devices.unnamed_device",
             // The type goes in as the template's own argument, so a translation places it (compute_device_name.ts).
-            mapOf("type" to inputs.localize("ui.panel.config.devices.type.${str(device, "entry_type") ?: "device"}", emptyMap())),
+            mapOf("type" to inputs.localize("ui.panel.config.devices.type.${str(device, "entry_type")?.ifEmpty { null } ?: "device"}", emptyMap())),
         )
 
     /** `getDeviceAreaId`: its own area, else its parent's. */
