@@ -7,11 +7,14 @@ import dev.glassworks.esphome.EntityCategory
 import dev.glassworks.esphome.EventEntity
 import dev.glassworks.esphome.SelectEntity
 import dev.glassworks.esphome.SwitchEntity
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
+
+private val T = Catalog("relay")
 
 /**
  * The relay pane: the panel's mains relay, its wall switch input, its four bezel buttons and their LEDs, as Home
@@ -45,9 +48,11 @@ class RelayPane(
     @Volatile var switchClosed: Boolean? = null
         private set
 
-    /** The last button event, for the settings page ("Button 2: long press"). */
-    @Volatile var lastPress: String? = null
-        private set
+    /** The last button event (button, long press), for the settings page. */
+    @Volatile private var last: Pair<Int, Boolean>? = null
+
+    /** [last] in the panel's language when read ("Button 2: long press"): on the relay page only, never sent. */
+    val lastPress: String? get() = last?.let { (n, long) -> if (long) T("relay.press.long", "n" to n.toString()) else T("relay.press.short", "n" to n.toString()) }
 
     private val lock = Any()
     private val ledStates = arrayOfNulls<Boolean>(RelayKeys.BUTTONS.size)
@@ -217,7 +222,7 @@ class RelayPane(
     internal fun onButtonEvent(e: InputEvent) {
         val hit = synchronized(lock) {
             val h = presses.on(e) ?: return
-            lastPress = "Button ${h.first}: ${if (h.second == ButtonPresses.LONG_PRESS) "long press" else "press"}"
+            last = h.first to (h.second == ButtonPresses.LONG_PRESS)
             h
         }
         val (n, type) = hit

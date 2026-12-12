@@ -11,7 +11,7 @@
  "frames/aqara-s1-plus/panes/wall-base": 58,
  "frames/generic-android/android": 2,
  "frames/shelly-wall-display-xl/android": 16,
- "frames/shelly-wall-display-xl/panes/relay": 37,
+ "frames/shelly-wall-display-xl/panes/relay": 21,
  "kiln/apps/kiln": 176,
  "pane-api": 26,
  "panes/assist": 87,
