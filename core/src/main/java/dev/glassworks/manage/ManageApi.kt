@@ -4,6 +4,7 @@
 
 package dev.glassworks.manage
 
+import dev.glassworks.settings.copyKeys
 import dev.glassworks.pane.SettingsChange
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
@@ -64,7 +65,7 @@ class ManageApi(
         val f = req.form
         val section = host.status().sections.firstOrNull { it.id == f["section"] }
         val key = f["key"].orEmpty()
-        val item = section?.let { SettingsChange.find(it, key) }
+        val item = section?.let { copyItems(it).firstOrNull { row -> row.key == key }?.item }
             ?: return json(req, 404, JSONObject().put("problem", manageText("manage.api.missing")).put("missing", true))
         if (item is SettingsItem.SignIn || item is SettingsItem.Action) return json(req, 422, JSONObject().put("problem", manageText("manage.api.local")))
         // The panel's own connection and dashboard choice: never overwritten from another panel's page (#466 panel run).
@@ -124,12 +125,24 @@ class ManageApi(
             return runCatching { HaSignIn.isLocalAddress(java.net.InetAddress.getByName(host)) }.getOrDefault(false)
         }
 
+        internal class CopyItem(val key: String, val path: String, val item: SettingsItem)
+
+        internal fun copyItems(section: SettingsSection): List<CopyItem> {
+            val keys = copyKeys(section.id)
+            return SettingsChange.changeable(section).map { (path, item) ->
+                val key = if (keys.isEmpty()) path else path.split('/').joinToString("/") { keys[it] ?: it }
+                CopyItem(key, path, item)
+            }
+        }
+
         /** Every section with something to change, and its items, as [item] lists them. */
         fun settings(status: PanelStatus): JSONObject = JSONObject()
             .put("api", VERSION).put("name", status.name).put("frame", status.frame).put("version", status.version)
             .put("sections", JSONArray().also { out ->
                 for (s in status.sections) {
-                    val items = SettingsChange.changeable(s).mapNotNull { (k, i) -> item(k, i) }
+                    val items = copyItems(s).mapNotNull { row ->
+                        item(row.key, row.item)?.also { if (row.path != row.key) it.put("path", row.path) }
+                    }
                     if (items.isNotEmpty()) out.put(JSONObject().put("id", s.id).put("title", s.title).put("items", JSONArray(items)))
                 }
             })

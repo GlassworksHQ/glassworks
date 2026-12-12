@@ -36,9 +36,13 @@ internal class SettingsRequests(sections: () -> List<SettingsSection>) {
         answered = { _, _, _, _, _ -> false },
     )
 
+    private val headers = mapOf("authorization" to "Bearer test")
+
+    fun get(): HttpResponse = api.handle(HttpRequest("GET", ManageApi.SETTINGS, emptyMap(), headers))
+
     fun post(section: String, key: String, value: String): HttpResponse {
         val form = "section=${HttpServer.enc(section)}&key=${HttpServer.enc(key)}&value=${HttpServer.enc(value)}"
-        val headers = mapOf("authorization" to "Bearer test", "content-type" to "application/x-www-form-urlencoded")
-        return api.handle(HttpRequest("POST", ManageApi.SETTINGS, emptyMap(), headers, form.toByteArray()))
+        val formHeaders = headers + ("content-type" to "application/x-www-form-urlencoded")
+        return api.handle(HttpRequest("POST", ManageApi.SETTINGS, emptyMap(), formHeaders, form.toByteArray()))
     }
 }
