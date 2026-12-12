@@ -4,13 +4,15 @@
 
 package dev.glassworks.engine.vitro.panels
 
+import dev.glassworks.engine.vitro.cards.HaLogbook
+import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.HaStringCompare
 import dev.glassworks.engine.vitro.panels.search.FuseIndex
 import dev.glassworks.engine.vitro.panels.search.FuseKey
 import dev.glassworks.engine.vitro.panels.search.MultiTermSearch
+import java.util.Locale
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.Locale
 
 /**
  * The rows of HA's add-target picker (`ha-target-picker`'s `_getItemsMemoized`, frontend 20261125.1) as the History
@@ -79,7 +81,16 @@ object TargetPickerItems {
         val locale: Locale = Locale.getDefault(),
         /** The picked targets, left out of the list (`targetValue`). */
         val picked: Map<String, List<String>> = emptyMap(),
+        val logbook: Boolean = false,
     ) {
+        /** ha-panel-logbook's filterLogbookCompatibleEntities. Explicit targets in the URL remain selected. */
+        internal val compatible by lazy {
+            states.filter { (id, state) -> HaLogbook.compatible(EntityStore.stateOf(id, state)) }.keys
+        }
+
+        /** Filtered registry groups are independent of the current search and section. */
+        internal val groups by lazy { if (logbook) compatibleGroups(this) else null }
+
         /**
          * `caseInsensitiveStringCompare` in the user's language: one collator for every sort while the picker is open
          * (building one is costly, and a sort compares thousands of times).
@@ -143,11 +154,34 @@ object TargetPickerItems {
 
     // --- Entities ------------------------------------------------------------------------------------------------
 
+    internal class Groups(val devices: Set<String>, val areas: Set<String>, val labels: Set<String>)
+
+    /** getDevices includes a matching child's parent. getAreasAndFloors and getLabels use direct membership. */
+    private fun compatibleGroups(inputs: Inputs): Groups {
+        val entities = jsObjectValues(inputs.entities).filter { str(it, "entity_id") in inputs.compatible }
+        val deviceIds = entities.mapNotNull { str(it, "device_id") }.toSet()
+        val devices = jsObjectValues(inputs.devices).filter { str(it, "id") in deviceIds }
+        val areas = (entities + devices).mapNotNull { str(it, "area_id") }.toSet()
+        val labels = mutableSetOf<String>()
+        fun collect(item: JSONObject) {
+            val ids = item.optJSONArray("labels") ?: return
+            for (i in 0 until ids.length()) labels += ids.optString(i)
+        }
+        devices.forEach(::collect)
+        entities.forEach(::collect)
+        // getLabels starts with labeled entities, plus devices and the areas of those two sets.
+        val labeled = entities.filter { (it.optJSONArray("labels")?.length() ?: 0) > 0 }
+        for (item in devices + labeled) {
+            str(item, "area_id")?.let { inputs.areas.optJSONObject(it) }?.let(::collect)
+        }
+        return Groups(deviceIds + devices.mapNotNull { str(it, "parent_device_id") }, areas, labels)
+    }
+
     /** `getEntities`: every entity with a state, but the picked ones, with its picker display and search labels. */
     internal fun entities(inputs: Inputs): List<Row.Item> {
         val picked = inputs.picked["entity_id"].orEmpty().toSet()
         val domainNames = HashMap<String, String>()
-        return inputs.states.keys.filter { it !in picked }.map { entityId ->
+        return inputs.states.keys.filter { it !in picked && (!inputs.logbook || it in inputs.compatible) }.map { entityId ->
             val stateObj = inputs.states.getValue(entityId)
             val domain = entityId.substringBefore('.')
             val domainName = domainNames.getOrPut(domain) { domainToName(inputs, domain) }
@@ -226,7 +260,9 @@ object TargetPickerItems {
         val picked = inputs.picked["device_id"].orEmpty().toSet()
         val all = jsObjectValues(inputs.devices)
         val exclude = if (picked.isEmpty()) emptySet() else picked + all.filter { str(it, "parent_device_id") in picked }.mapNotNull { str(it, "id") }
-        val input = all.filter { str(it, "disabled_by") == null }.filter { str(it, "id") !in exclude }
+        val groups = inputs.groups
+        val input = all.filter { str(it, "disabled_by") == null && str(it, "id") !in exclude &&
+            (groups == null || str(it, "id") in groups.devices) }
         val itemById = LinkedHashMap<String, Row.Item>()
         for (device in input) {
             val id = str(device, "id") ?: continue
@@ -298,7 +334,9 @@ object TargetPickerItems {
     internal fun areasAndFloors(inputs: Inputs): List<Row.Item> {
         val pickedAreas = inputs.picked["area_id"].orEmpty().toSet()
         val pickedFloors = inputs.picked["floor_id"].orEmpty().toSet()
+        val groups = inputs.groups
         val areas = jsObjectValues(inputs.areas).filter { str(it, "area_id") !in pickedAreas }
+            .filter { groups == null || str(it, "area_id") in groups.areas }
             .filter { str(it, "floor_id") == null || str(it, "floor_id") !in pickedFloors }
         val floors = jsObjectValues(inputs.floors).filter { str(it, "floor_id") !in pickedFloors }
         val byFloor = LinkedHashMap<String, MutableList<JSONObject>>()
@@ -319,6 +357,7 @@ object TargetPickerItems {
         for (floor in floors) {
             val id = str(floor, "floor_id") ?: continue
             val floorAreas = byFloor[id].orEmpty()
+            if (groups != null && floorAreas.isEmpty()) continue
             val floorName = str(floor, "name")?.trim()
             val related = floorAreas.flatMap { a -> listOfNotNull(str(a, "area_id"), str(a, "name")?.trim()?.ifEmpty { null }) + aliases(a) }
             out += Row.Item(type = Type.FLOOR, target = id, primary = floorName ?: "", icon = str(floor, "icon"),
@@ -335,8 +374,9 @@ object TargetPickerItems {
     /** `getLabels`: every label but the picked ones, by name. */
     internal fun labels(inputs: Inputs): List<Row.Item> {
         val picked = inputs.picked["label_id"].orEmpty().toSet()
+        val groups = inputs.groups
         return (0 until inputs.labels.length()).mapNotNull { inputs.labels.optJSONObject(it) }
-            .filter { str(it, "label_id") !in picked }
+            .filter { str(it, "label_id") !in picked && (groups == null || str(it, "label_id") in groups.labels) }
             .map { label ->
                 val id = str(label, "label_id")!!
                 val name = label.optString("name")

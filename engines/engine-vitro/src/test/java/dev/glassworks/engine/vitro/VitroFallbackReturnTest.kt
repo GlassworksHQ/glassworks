@@ -321,7 +321,7 @@ class VitroFallbackReturnTest {
         fb.fallbackOpen().host.onFirstPaint()
         idle()
         assertEquals("fading out: the island's surface gone", View.INVISIBLE, surface.visibility)
-        page.load("$base/logbook")
+        page.load("$base/logbook?area_id=kitchen")
         idle()
         assertEquals("covering again", View.VISIBLE, vitroView(page).visibility)
         assertEquals("with its island", View.VISIBLE, surface.visibility)
@@ -389,6 +389,23 @@ class VitroFallbackReturnTest {
         idle()
         assertNull(vv.nativePanel)
         assertEquals("$base/history?device_id=d1", fb.fallbackPage().loads.last())
+    }
+
+    @Test fun backFromAllActivityReturnsToTheDashboardThatOpenedIt() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        val activity = "$base/logbook?back=1"
+        page.load(activity)
+        idle()
+        val view = vitroView(page)
+        assertTrue(view.nativePanel?.shown?.isLogbook == true)
+        assertEquals(activity, host.locations.last())
+        assertTrue(fb.opens.none { it.background == Color.BLACK })
+
+        page.goBack()
+        idle()
+        assertNull(view.nativePanel)
+        assertEquals(living, host.locations.last())
     }
 
     @Test fun theDashboardUnderTheHistoryPanelReportsNoLocationWhenItsConfigChanges() {
@@ -524,11 +541,11 @@ class VitroFallbackReturnTest {
 
         page.goBack()
         awaitMain("the dashboard") { host.messages("ready").isNotEmpty() }
-        page.load("/logbook")
+        page.load("/logbook?area_id=kitchen")
         idle()
         page.load("config/dashboard")
         idle()
-        assertEquals(listOf("$base/todo?entity_id=light.kitchen#top", "$base/logbook", "$base/config/dashboard"), fp.loads.toList())
+        assertEquals(listOf("$base/todo?entity_id=light.kitchen#top", "$base/logbook?area_id=kitchen", "$base/config/dashboard"), fp.loads.toList())
         assertTrue("every load has Home Assistant's origin", fp.loads.all { it.startsWith("$base/") })
 
         // A dashboard path draws natively, on Home Assistant's origin.
@@ -596,9 +613,9 @@ class VitroFallbackReturnTest {
         assertFallback(page, fp)
         assertEquals(1, fp.restarts)
         // A second page Vitro sends while one shows starts over too.
-        page.load("$base/logbook")
+        page.load("$base/logbook?area_id=kitchen")
         assertEquals(2, fp.restarts)
-        assertEquals(listOf("$base/energy", "$base/todo", "$base/logbook"), fp.loads.toList())
+        assertEquals(listOf("$base/energy", "$base/todo", "$base/logbook?area_id=kitchen"), fp.loads.toList())
         assertEquals("one fallback page for all of them", 1, fb.opens.count { it.background == Color.BLACK })
 
         // Back from it goes to the native view, not through the pages HA's frontend drew on the way (one of them can
@@ -606,7 +623,7 @@ class VitroFallbackReturnTest {
         page.goBack()
         idle()
         assertNative(page, fp)
-        assertEquals(listOf("$base/energy", "$base/todo", "$base/logbook"), fp.loads.toList())
+        assertEquals(listOf("$base/energy", "$base/todo", "$base/logbook?area_id=kitchen"), fp.loads.toList())
     }
 
     @Test fun aMoreInfoOpenBeforeTheFallbackClosesAndDoesNotTakeTheFirstBack() {
@@ -1494,7 +1511,7 @@ class VitroFallbackReturnTest {
         val page = readyPage(fb)
         page.load(wall)
         idle()
-        page.load("$base/logbook")
+        page.load("$base/logbook?area_id=kitchen")
         idle()
         page.load(webDash)
         awaitMain("no config in the fallback") { fb.fallbackPage().loads.size == 2 }

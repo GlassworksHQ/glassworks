@@ -288,6 +288,7 @@ test('a home summary, however deep, keeps every state and every area, and its en
   // A panel's add-target picker lists every entity: a picker case keeps them all.
   assert.equal(followsAllEntities({ panel: '/history' }, 'add_target'), true);
   assert.equal(followsAllEntities({ panel: '/history' }), false);
+  assert.equal(followsAllEntities({ panel: '/logbook?back=1' }), true);
   // The climate summary reads each area's temperature sensor: every area, named or not.
   assert.equal(readsAllAreas(home), true);
   assert.equal(readsAllAreas(plain), false);
@@ -608,6 +609,9 @@ test('keepCall keeps the user list only from the fake HA and only for a logbook 
   assert.equal(keepCall(users, true, { type: 'logbook', entities: [] }), true);
   assert.equal(keepCall(users, true, { type: 'tile' }), false);
   assert.equal(keepCall(users, false, { type: 'logbook' }), false);
+  assert.equal(keepCall(users, true, { panel: '/logbook?back=1' }), true);
+  assert.equal(keepCall(users, false, { panel: '/logbook' }), false);
+  assert.equal(keepCall(users, true, { panel: '/history' }), false);
   // A More Info case: its dialog's Activity section is a logbook.
   assert.equal(keepCall(users, true, { type: 'tile' }, 'binary_sensor.door'), true);
   assert.equal(keepCall(users, false, { type: 'tile' }, 'binary_sensor.door'), false);

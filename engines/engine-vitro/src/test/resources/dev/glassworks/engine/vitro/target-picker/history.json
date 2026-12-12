@@ -1359,5 +1359,155 @@
    }
   ],
   "all|zzz": []
- }
+ },
+ "logbook": [
+  {
+   "title": "Entities"
+  },
+  {
+   "id": "entity________light.kitchen_ceiling",
+   "primary": "Ceiling",
+   "secondary": "Kitchen",
+   "domain_name": "Light",
+   "is_child": false,
+   "last": false
+  },
+  {
+   "id": "entity________switch.coffee_maker",
+   "primary": "Espresso",
+   "secondary": "Kitchen",
+   "domain_name": "Switch",
+   "is_child": false,
+   "last": false
+  },
+  {
+   "id": "entity________binary_sensor.front_door",
+   "primary": "Front Door",
+   "secondary": "Hallway",
+   "domain_name": "Binary sensor",
+   "is_child": false,
+   "last": false
+  },
+  {
+   "id": "entity________light.kitchen_island",
+   "primary": "Island",
+   "secondary": "Kitchen",
+   "domain_name": "Light",
+   "is_child": false,
+   "last": false
+  },
+  {
+   "id": "entity________sensor.no_registry",
+   "primary": "no registry",
+   "secondary": null,
+   "domain_name": "Sensor",
+   "is_child": false,
+   "last": false
+  },
+  {
+   "id": "entity________light.plug_child",
+   "primary": "Outlet 1",
+   "secondary": "Living Room",
+   "domain_name": "Light",
+   "is_child": false,
+   "last": false
+  },
+  {
+   "id": "entity________sensor.phone_battery",
+   "primary": "Phone Battery",
+   "secondary": null,
+   "domain_name": "Sensor",
+   "is_child": false,
+   "last": false
+  },
+  {
+   "id": "entity________sensor.hub_signal",
+   "primary": "Signal",
+   "secondary": null,
+   "domain_name": "Sensor",
+   "is_child": false,
+   "last": false
+  },
+  {
+   "title": "Devices"
+  },
+  {
+   "id": "device________dev-coffee",
+   "primary": "Espresso",
+   "secondary": "Kitchen",
+   "domain_name": "Shelly",
+   "is_child": false,
+   "last": false
+  },
+  {
+   "id": "device________dev-hub",
+   "primary": "Hub",
+   "secondary": null,
+   "domain_name": "Zigbee Home Automation",
+   "is_child": false,
+   "last": false
+  },
+  {
+   "id": "device________dev-kitchen",
+   "primary": "Kitchen Lights",
+   "secondary": "Kitchen",
+   "domain_name": "Philips Hue",
+   "is_child": false,
+   "last": false
+  },
+  {
+   "id": "device________dev-plug",
+   "primary": "Smart Plug",
+   "secondary": "Living Room",
+   "domain_name": "Shelly",
+   "is_child": false,
+   "last": false
+  },
+  {
+   "id": "device________dev-plug-1",
+   "primary": "Outlet 1",
+   "secondary": "Living Room",
+   "domain_name": "Shelly",
+   "is_child": true,
+   "last": true
+  },
+  {
+   "title": "Areas"
+  },
+  {
+   "id": "floor________ground",
+   "primary": "Ground floor",
+   "secondary": null,
+   "domain_name": null,
+   "is_child": false,
+   "last": false
+  },
+  {
+   "id": "area________kitchen",
+   "primary": "Kitchen",
+   "secondary": null,
+   "domain_name": null,
+   "is_child": false,
+   "last": false
+  },
+  {
+   "id": "area________hallway",
+   "primary": "Hallway",
+   "secondary": null,
+   "domain_name": null,
+   "is_child": false,
+   "last": true
+  },
+  {
+   "title": "Labels"
+  },
+  {
+   "id": "label________security",
+   "primary": "Security",
+   "secondary": null,
+   "domain_name": null,
+   "is_child": false,
+   "last": false
+  }
+ ]
 }

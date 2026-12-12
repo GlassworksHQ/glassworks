@@ -13,8 +13,8 @@ import java.util.Calendar
 import java.util.TimeZone
 
 /**
- * What HA's History panel shows (`ha-panel-history`, frontend 20261125.1): its targets and its date range, read from
- * its URL as the panel reads them (`decodeHistoryLogbookQueryParams`, `src/common/url/history-logbook-query-params.ts`)
+ * What HA's History panel shows (`ha-panel-history`, frontend 20261125.1), or its Logbook panel (`ha-panel-logbook`,
+ * whose URL is the same: [panel] says which): its targets and its date range, read from its URL as the panel reads them (`decodeHistoryLogbookQueryParams`, `src/common/url/history-logbook-query-params.ts`)
  * and written back as it writes them (`createHistoryLogbookUrl`) when the range moves.
  *
  * [targets] by key (`entity_id`, `label_id`, `floor_id`, `area_id`, `device_id`), each a list as the URL's comma list.
@@ -28,30 +28,41 @@ data class HistoryQuery(
     val endMs: Long,
     val back: Boolean = false,
     val foreignDate: Boolean = false,
+    /** The panel's path: [PATH] (History) or [LOGBOOK_PATH]. */
+    val panel: String = PATH,
 ) {
+    /** Whether this is the Logbook panel's query. */
+    val isLogbook: Boolean get() = panel == LOGBOOK_PATH
+
     /** The panel's entity ids: its targets' `entity_id`s. Devices, areas, floors and labels resolve through the registries. */
     val entityIds: List<String> get() = targets["entity_id"].orEmpty()
 
     /** `countTargets`: every picked target, whatever its type. */
     val targetCount: Int get() = targets.values.sumOf { it.size }
 
-    /** `createHistoryLogbookUrl("/history", targets, start, end)`: the targets in HA's key order, then the dates. */
+    /** `createHistoryLogbookUrl(panel, targets, start, end)`: the targets in HA's key order, then the dates. */
     fun path(): String {
         val parts = ArrayList<String>()
         for (k in TARGET_KEYS) targets[k]?.takeIf { it.isNotEmpty() }?.let { parts += "$k=" + enc(it.joinToString(",")) }
         parts += "start_date=" + enc(HaGraph.isoString(startMs))
         parts += "end_date=" + enc(HaGraph.isoString(endMs))
-        return PATH + "?" + parts.joinToString("&")
+        return panel + "?" + parts.joinToString("&")
     }
 
     companion object {
         const val PATH = "/history"
+
+        /** The Logbook panel's path. */
+        const val LOGBOOK_PATH = "/logbook"
 
         /** `historyLogbookTargetParamKeys`, in the order `createQueryString` writes them. */
         val TARGET_KEYS = listOf("entity_id", "label_id", "floor_id", "area_id", "device_id")
 
         /** True when [url] is the History panel's page (`/history`, with or without a query). */
         fun isHistory(url: String): Boolean = runCatching { URI(url).path?.trimEnd('/') == PATH }.getOrDefault(false)
+
+        /** True when [url] is the Logbook panel's page (`/logbook`, with or without a query). */
+        fun isLogbook(url: String): Boolean = runCatching { URI(url).path?.trimEnd('/') == LOGBOOK_PATH }.getOrDefault(false)
 
         /**
          * The panel's state for [url], as it starts: the URL's targets and dates, and for a date it leaves out the
@@ -84,6 +95,7 @@ data class HistoryQuery(
                 endMs = dates[1]?.ms ?: hour(2),
                 back = params["back"] == "1",
                 foreignDate = dates.any { it?.foreign == true },
+                panel = if (isLogbook(url)) LOGBOOK_PATH else PATH,
             )
         }
 

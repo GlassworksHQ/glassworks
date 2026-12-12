@@ -1,0 +1,493 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.panels
+
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.cssText
+import dev.glassworks.engine.vitro.cards.lineBox
+import dev.glassworks.engine.vitro.data.HaFormat
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.ui.Inter
+
+/** Shared navigation, date toolbar, source picker and empty state of ha-panel-history and ha-panel-logbook. */
+internal abstract class RecorderPanelView(
+    protected val ctx: VitroCardContext,
+    protected var query: HistoryQuery,
+    /** HA's frontend at [url] (a control the native panel leaves to it). */
+    private val onFrontend: (url: String) -> Unit,
+    /** The panel's URL moved (previous or next): replaces the page's location, as HA's `navigate(…, {replace: true})`. */
+    private val onNavigate: (path: String) -> Unit,
+    /** The back arrow (`back=1`). */
+    private val onBack: () -> Unit,
+    /** HA's wide layout (wider than [NativePanels.NARROW_MAX_CSS]): the sources pane beside the results. */
+    protected val wide: Boolean = false,
+    /**
+     * Why HA's frontend shows the panel at a path rather than Vitro ([NativePanels.frontendReason]), or null: a target
+     * change the pane makes is routed as a navigation to its new URL is.
+     */
+    private val reroute: (path: String) -> String? = { null },
+) : LinearLayout(ctx.context) {
+    protected val theme = ctx.theme
+    protected val results = LinearLayout(ctx.context).apply { orientation = VERTICAL }
+    private val rangeLabel: TextView
+    private val toolbar = LinearLayout(ctx.context)
+
+    /** The date range pill, built once: [sources] lays the toolbar out again around it. */
+    private val pill: View by lazy { rangePill() }
+    private val main = LinearLayout(ctx.context)
+
+    private var toolbarChip: View? = null
+
+    /**
+     * Whether the history is loading (`_isLoading`): HA disables the pane, its chip and clear, the targets' remove and
+     * Add target, and the toolbar's chip meanwhile.
+     */
+    protected var loading = false
+        set(value) {
+            if (field == value) return
+            field = value
+            applyLoading()
+        }
+
+
+    /** `_sourcesShown()`: `_showSources ?? !narrow`, the pane open on a wide screen until closed. */
+    private var sourcesShown = wide
+
+    /**
+     * The back arrow (`_showBack`): set once from `back=1` as HA's `firstUpdated` reads it, for the panel's life. The
+     * URL drops `back` (HA removes it at once); the arrow stays an arrow whatever the range does after.
+     */
+    private val showBack = query.back
+
+    /** A control went to HA's frontend: once its page covers the panel ([onVisibilityChanged]), the panel goes. */
+    private var handedOff = false
+
+    init {
+        orientation = VERTICAL
+        setBackgroundColor(theme.backgroundColor)
+        addView(topBar(), LayoutParams(MATCH_PARENT, ctx.px(HEADER)))
+        // `.main`: the pane (wide, while shown), then `.content-column`: the toolbar over the results.
+        main.orientation = HORIZONTAL
+        addView(main, LayoutParams(MATCH_PARENT, 0, 1f))
+        val column = LinearLayout(ctx.context).apply { orientation = VERTICAL }
+        toolbar.apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
+        }
+        rangeLabel = cssText(ctx, CHIP_TEXT, theme.primaryTextColor)
+        // HA's toolbar scrolls horizontally when the two controls cannot fit side by side.
+        column.addView(HorizontalScrollView(ctx.context).apply {
+            isHorizontalScrollBarEnabled = false
+            isFillViewport = true
+            addView(toolbar, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+        }, LayoutParams(MATCH_PARENT, ctx.px(55f)))
+        column.addView(divider(), LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1)))
+        // Logbook's virtualized list owns its scrolling. History scrolls the entire column of charts.
+        val content = if (query.isLogbook) results else ScrollView(ctx.context).apply {
+            isFillViewport = true
+            val side = ctx.px(if (wide) 16f else 8f)
+            results.setPadding(side, ctx.px(16f), side, ctx.px(16f))
+            addView(results, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        column.addView(content, LayoutParams(MATCH_PARENT, 0, 1f))
+        main.addView(column, LayoutParams(0, MATCH_PARENT, 1f))
+        sources()
+        showRange()
+    }
+
+    /**
+     * The sources as they are now: the pane beside the results (wide, while shown) with its 1 px end border, and the
+     * toolbar's chip, which `ha-panel-history` leaves out while the pane shows on a wide screen.
+     */
+    private fun sources() {
+        // What the pane drawn again keeps of the last one: its group open or not, its scroll.
+        val kept = (main.getChildAt(0) as? SourcesPaneView)?.state ?: SourcesPaneView.State()
+        while (main.childCount > 1) main.removeViewAt(0)
+        if (wide && sourcesShown) {
+            val pane = SourcesPaneView(ctx, query, sourcesLabel(), onClose = { showSources(false) }, onClear = { setTargets(emptyMap()) },
+                onRemove = { id -> setTargets(removed(id)) }, onFrontend = { toFrontend() }, onAddTarget = ::openPicker,
+                restored = kept, disabled = loading)
+            main.addView(pane, 0, LayoutParams(ctx.px(SourcesPaneView.WIDTH) - ctx.px(1f).coerceAtLeast(1), MATCH_PARENT))
+            main.addView(divider(), 1, LayoutParams(ctx.px(1f).coerceAtLeast(1), MATCH_PARENT))
+        }
+        toolbar.removeAllViews()
+        toolbarChip = if (wide && sourcesShown) null else sourcesChip().also {
+            toolbar.addView(it, LayoutParams(WRAP_CONTENT, ctx.px(32f)).apply { marginEnd = ctx.px(16f) })
+        }
+        applyLoading()
+        toolbar.addView(pill, LayoutParams(WRAP_CONTENT, ctx.px(34f)))
+    }
+
+    /** The chip opens or closes the pane on a wide screen (`_toggleSources`); on a narrow one, HA's sheet. */
+    private fun showSources(show: Boolean) {
+        if (sourcesShown == show) return
+        sourcesShown = show
+        sources()
+    }
+
+    /** The targets less [id]'s entity (`remove-target-item`), its key dropped when empty. */
+    private fun removed(id: String): Map<String, List<String>> =
+        query.targets.mapValues { (k, v) -> if (k == "entity_id") v - id else v }.filterValues { it.isNotEmpty() }
+
+    /**
+     * `_targetsChanged` / `_clearSources`: the panel's targets are [targets] now, its URL replaced with theirs
+     * (`_updatePath`), and the history asked for again. HA's storage keeps its own (stored on its page only).
+     */
+    private fun setTargets(targets: Map<String, List<String>>) {
+        val next = query.copy(targets = targets, back = false)
+        // Routed as a navigation to the new URL is: targets HA's frontend showed (its stored filters), or none once it
+        // showed any (HA opens its stored targets), are HA's frontend's at that URL.
+        if (reroute(next.path()) != null) {
+            handedOff = true
+            onFrontend(next.path())
+            return
+        }
+        query = next
+        onNavigate(query.path())
+        sources()
+        load()
+    }
+
+    private fun sourcesLabel(): String =
+        if (query.targetCount > 0) HaText.ui(if (query.isLogbook) "ui.panel.logbook.sources_count" else "ui.panel.history.sources_count", "count" to query.entityIds.size)
+        else HaText.ui(if (query.isLogbook) "ui.panel.logbook.sources" else "ui.panel.history.sources")
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        load()
+    }
+
+    override fun onDetachedFromWindow() {
+        detaching = true
+        stop()
+        detaching = false
+        super.onDetachedFromWindow()
+    }
+
+    /** In [onDetachedFromWindow]: the parent may be walking its children to detach them all. */
+    private var detaching = false
+
+    /** Stops the history subscription, drops answers still on their way, and stops following the targets. */
+    fun stop() {
+        cancelLoad()
+        // A picker still loading is dropped: its answer neither opens it nor hands off ([openPicker]).
+        pickerLoad++
+        pickerLoading = false
+        closePicker()
+    }
+
+    /** HA's add-target picker over the panel, while it shows. */
+    private var picker: TargetPickerView? = null
+    private var pickerLoading = false
+
+    /** Counts picker loads: an answer to an earlier one, or one the panel stopped meanwhile, is dropped. */
+    private var pickerLoad = 0
+
+    /** The picker on screen (tests). */
+    internal val shownPicker: TargetPickerView? get() = picker
+
+    /**
+     * Add target (`ha-target-picker`'s `ha-generic-picker`): HA's lists read ([TargetPickerData]), then the picker over
+     * the panel, a bottom sheet where `ha-generic-picker` opens one (`(max-width: 870px)` or `(max-height: 500px)`),
+     * else a popover under [button]. Without HA's lists, HA's frontend's picker.
+     */
+    private fun openPicker(button: View) {
+        if (picker != null || pickerLoading) return
+        pickerLoading = true
+        val load = ++pickerLoad
+        TargetPickerData.load(ctx, query.targets, logbook = query.isLogbook) { inputs ->
+            // The panel stopped (left, or another page) while HA answered: nothing opens, not even HA's picker.
+            if (load != pickerLoad || !isAttachedToWindow) return@load
+            pickerLoading = false
+            val host = parent as? android.view.ViewGroup ?: return@load
+            // The pane closed meanwhile (its chip): Add target is gone, and with it the picker it asked for.
+            if (!button.isAttachedToWindow || !isAncestorOf(button)) return@load
+            if (inputs == null) { toFrontend(); return@load }
+            val sheet = width / ctx.dp <= NativePanels.NARROW_MAX_CSS || height / ctx.dp <= 500f
+            val rect = android.graphics.Rect(0, 0, button.width, button.height)
+            host.offsetDescendantRectToMyCoords(button, rect)
+            val view = TargetPickerView(ctx, sheet, rect, { inputs }, onPick = { type, id ->
+                closePicker()
+                setTargets(added(type, id))
+            }, onClose = ::closePicker)
+            picker = view
+            host.addView(view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        }
+    }
+
+    private fun closePicker() {
+        val p = picker ?: return
+        picker = null
+        val host = p.parent as? android.view.ViewGroup ?: return
+        // While the panel detaches its parent may be detaching every child: removing one then breaks that walk, so
+        // the picker goes once it's done.
+        if (!detaching) host.removeView(p)
+        else android.os.Handler(android.os.Looper.getMainLooper()).post { if (p.parent === host) host.removeView(p) }
+    }
+
+    private fun isAncestorOf(v: View): Boolean {
+        var p = v.parent
+        while (p != null) { if (p === this) return true; p = p.parent }
+        return false
+    }
+
+    /** `_targetPicked`: the targets with [id] added under its type's key, last. */
+    private fun added(type: TargetPickerItems.Type, id: String): Map<String, List<String>> {
+        val key = "${type.key}_id"
+        val out = LinkedHashMap(query.targets)
+        out[key] = (out[key].orEmpty() - id) + id
+        return out
+    }
+
+    /** HA's frontend at the panel's URL, for a control the panel leaves to it. */
+    protected fun toFrontend() {
+        handedOff = true
+        onFrontend(query.path())
+    }
+
+    /**
+     * The engine hides the native view once HA's page has painted over it (the hand-off's curtain settled): a panel
+     * that handed off then stops its history and leaves, this panel only (a later one isn't this one's to remove).
+     */
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (!handedOff || changedView === this || visibility == VISIBLE) return
+        stop()
+        ctx.main.post { (parent as? android.view.ViewGroup)?.removeView(this) }
+    }
+
+    protected abstract fun load()
+    protected abstract fun cancelLoad()
+
+    // --- The top bar ------------------------------------------------------------------------------------------------
+
+    private fun topBar(): View {
+        val vars = theme.vars
+        fun varColor(name: String, fallback: Int): Int =
+            vars[name]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, vars, 0)) } ?: fallback
+        val fg = varColor("app-header-text-color", theme.primaryTextColor)
+        val bar = FrameLayout(ctx.context).apply { setBackgroundColor(varColor("app-header-background-color", theme.backgroundColor)) }
+        val row = LinearLayout(ctx.context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(ctx.px(12f), 0, ctx.px(12f), 0)
+        }
+        // `ha-menu-button` (the sidebar, HA's frontend's) or, for `back=1`, `ha-icon-button-arrow-prev`.
+        val lead = iconButton(if (showBack) "mdi:arrow-left" else "mdi:menu", fg,
+            HaText.ui(if (showBack) "ui.common.back" else "ui.sidebar.sidebar_toggle")) {
+            if (showBack) onBack() else toFrontend()
+        }
+        row.addView(lead, LayoutParams(ctx.px(48f), ctx.px(48f)))
+        val title = cssText(ctx, 20f, fg).apply {
+            text = HaText.ui(if (query.isLogbook) "panel.logbook" else "panel.history")
+            maxLines = 1
+        }
+        lineBox(ctx, title, 20f, 1.2f)
+        row.addView(title, LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = ctx.px(8f) })
+        row.addView(iconButton("mdi:dots-vertical", fg, HaText.ui("ui.common.menu")) { toFrontend() },
+            LayoutParams(ctx.px(48f), ctx.px(48f)))
+        bar.addView(row, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        // `--app-header-border-bottom`: the divider along its bottom edge.
+        bar.addView(divider(), FrameLayout.LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1), Gravity.BOTTOM))
+        return bar
+    }
+
+    private fun iconButton(icon: String, tint: Int, name: String, onClick: () -> Unit): View = FrameLayout(ctx.context).apply {
+        addView(MdiIconView(ctx.context).apply { setIcon(icon, tint) }, FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
+        contentDescription = name
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { onClick() }
+    }
+
+    // --- The toolbar ------------------------------------------------------------------------------------------------
+
+    private fun outline(radius: Float, fill: Int = 0): GradientDrawable = GradientDrawable().apply {
+        cornerRadius = radius * ctx.dp
+        setColor(fill)
+        setStroke(ctx.px(1f).coerceAtLeast(1), outlineColor())
+    }
+
+    private fun outlineColor(): Int =
+        theme.vars["outline-color"]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, theme.vars, 0)) } ?: theme.dividerColor
+
+    /**
+     * The toolbar's `ha-filter-pane-chip`, active with targets: on a wide screen it opens the pane, on a narrow one HA's
+     * sources sheet (HA's frontend).
+     */
+    private fun sourcesChip(): View = sourcesChip(ctx, sourcesLabel(), query.targetCount > 0) {
+        if (loading) return@sourcesChip
+        if (wide) showSources(true) else toFrontend()
+    }
+
+    private fun applyLoading() {
+        (main.getChildAt(0) as? SourcesPaneView)?.setDisabled(loading)
+        toolbarChip?.let {
+            it.isEnabled = !loading
+            it.alpha = if (loading) SourcesPaneView.DISABLED_ALPHA else 1f
+        }
+    }
+
+    /** `ha-date-range-nav`: one pill of previous, the range (its calendar icon) and next, the range's borders between. */
+    private fun rangePill(): View {
+        val pill = LinearLayout(ctx.context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = outline(10f)
+            val pad = ctx.px(1f).coerceAtLeast(1)
+            setPadding(pad, pad, pad, pad)
+        }
+        pill.addView(iconButton("mdi:chevron-left", theme.primaryTextColor, HaText.ui("ui.common.previous")) { step(false) },
+            LayoutParams(ctx.px(32f), ctx.px(32f)))
+        pill.addView(divider(), LayoutParams(ctx.px(1f).coerceAtLeast(1), MATCH_PARENT))
+        val range = LinearLayout(ctx.context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(ctx.px(8f), 0, ctx.px(16f), 0)
+            isClickable = true
+            setOnClickListener { toFrontend() }
+        }
+        range.addView(MdiIconView(ctx.context).apply { setIcon("mdi:calendar", theme.primaryTextColor) }, LayoutParams(ctx.px(18f), ctx.px(18f)))
+        lineBox(ctx, rangeLabel, CHIP_TEXT, 20f / CHIP_TEXT)
+        range.addView(rangeLabel, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(8f) })
+        pill.addView(range, LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+        pill.addView(divider(), LayoutParams(ctx.px(1f).coerceAtLeast(1), MATCH_PARENT))
+        pill.addView(iconButton("mdi:chevron-right", theme.primaryTextColor, HaText.ui("ui.common.next")) { step(true) },
+            LayoutParams(ctx.px(32f), ctx.px(32f)))
+        return pill
+    }
+
+    /** `_formatRange(" – ")`: each end as `formatShortDateTimeWithConditionalYear`. */
+    private fun showRange() {
+        val now = ctx.now()
+        rangeLabel.text = HaFormat.formatShortDateTimeWithConditionalYear(query.startMs, now) + " – " +
+            HaFormat.formatShortDateTimeWithConditionalYear(query.endMs, now)
+    }
+
+    /** Previous or next: `shiftDateRange`, the URL replaced, the history asked for again. */
+    private fun step(forward: Boolean) {
+        val (s, e) = HistoryQuery.shift(query.startMs, query.endMs, forward)
+        val next = query.copy(startMs = s, endMs = e, back = false)
+        if (query.isLogbook && reroute(next.path()) != null) {
+            handedOff = true
+            onFrontend(next.path())
+            return
+        }
+        query = next
+        showRange()
+        onNavigate(query.path())
+        load()
+    }
+
+    private fun divider(): View = View(ctx.context).apply { setBackgroundColor(theme.dividerColor) }
+
+    /**
+     * `_renderEmptyState`: `ha-empty-state`'s chart icon (64 px), its heading and description, and "Change sources",
+     * centered in what the results leave.
+     */
+    protected fun showEmpty(hasTargets: Boolean) {
+        loading = false
+        results.removeAllViews()
+        val col = LinearLayout(ctx.context).apply {
+            orientation = VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(ctx.px(16f), ctx.px(32f), ctx.px(16f), ctx.px(32f))
+        }
+        col.addView(MdiIconView(ctx.context).apply { setIcon(if (query.isLogbook) "mdi:text-box-outline" else "mdi:chart-box-outline", theme.secondaryTextColor) }, LayoutParams(ctx.px(64f), ctx.px(64f)))
+        val heading = cssText(ctx, 20f, theme.primaryTextColor, Inter.MEDIUM).apply {
+            text = HaText.ui(when {
+                query.isLogbook -> "ui.panel.logbook.no_results_title"
+                hasTargets -> "ui.panel.history.no_results_title"
+                else -> "ui.panel.history.start_search_title"
+            })
+            gravity = Gravity.CENTER
+        }
+        lineBox(ctx, heading, 20f, 1.2f)
+        heading.maxWidth = ctx.px(EMPTY_TEXT_MAX)
+        col.addView(heading, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ctx.px(16f) })
+        val description = cssText(ctx, 14f, theme.secondaryTextColor).apply {
+            text = HaText.ui(when {
+                query.isLogbook -> "ui.panel.logbook.no_results"
+                hasTargets -> "ui.panel.history.no_results"
+                else -> "ui.panel.history.start_search"
+            })
+            gravity = Gravity.CENTER
+        }
+        lineBox(ctx, description, 14f, 1.5f)
+        description.maxWidth = ctx.px(EMPTY_TEXT_MAX)
+        col.addView(description, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ctx.px(16f) })
+        val change = cssText(ctx, 14f, theme.primaryColor, Inter.MEDIUM).apply {
+            text = HaText.ui(if (query.isLogbook) "ui.panel.logbook.change_sources" else "ui.panel.history.change_sources")
+            isClickable = true
+            // `_openSources`: the pane on a wide screen (already open: it stays), HA's sheet on a narrow one.
+            setOnClickListener { if (wide) showSources(true) else toFrontend() }
+        }
+        lineBox(ctx, change, 14f, 1.2f)
+        // HA's `ha-button appearance="plain"`: its label centered in the button's 40 px.
+        change.gravity = Gravity.CENTER
+        col.addView(change, LayoutParams(WRAP_CONTENT, ctx.px(40f)).apply { topMargin = ctx.px(16f) })
+        results.addView(FrameLayout(ctx.context).apply {
+            addView(col, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
+        }, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    }
+
+    /** Whether the sources pane shows (tests). */
+    internal val paneShown: Boolean get() = wide && sourcesShown
+
+    /** The query the panel shows now (tests). */
+    internal val shown: HistoryQuery get() = query
+
+    companion object {
+        /** `--header-height`. */
+        const val HEADER = 56f
+
+        /** The chips' label size, as HA's page draws it (`ha-assist-chip`'s label). */
+        const val CHIP_TEXT = 12.25f
+
+        /** `ha-empty-state`'s `.content`: 500 px at most, less its 16 px sides, for its text. */
+        const val EMPTY_TEXT_MAX = 468f
+    }
+}
+
+/**
+ * `ha-filter-pane-chip`: the tune icon and [label] in an outlined chip (10 px corners), its container tinted while
+ * [active] (`--ha-assist-chip-active-container-color`). The toolbar's, and the pane header's (always active).
+ */
+internal fun sourcesChip(ctx: VitroCardContext, label: String, active: Boolean, onClick: () -> Unit): View {
+    val theme = ctx.theme
+    val outline = theme.vars["outline-color"]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, theme.vars, 0)) } ?: theme.dividerColor
+    val fill = if (!active) 0 else theme.vars["ha-assist-chip-active-container-color"]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, theme.vars, 0)) }
+        ?: ((theme.primaryColor and 0x00FFFFFF) or (0x33 shl 24))
+    val chip = LinearLayout(ctx.context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(ctx.px(8f), 0, ctx.px(16f), 0)
+        background = GradientDrawable().apply {
+            cornerRadius = 10f * ctx.dp
+            setColor(fill)
+            setStroke(ctx.px(1f).coerceAtLeast(1), outline)
+        }
+        isClickable = true
+        setOnClickListener { onClick() }
+    }
+    chip.addView(MdiIconView(ctx.context).apply { setIcon("mdi:tune-variant", theme.primaryTextColor) }, LinearLayout.LayoutParams(ctx.px(18f), ctx.px(18f)))
+    val text = cssText(ctx, RecorderPanelView.CHIP_TEXT, theme.primaryTextColor).apply { this.text = label }
+    lineBox(ctx, text, RecorderPanelView.CHIP_TEXT, 20f / RecorderPanelView.CHIP_TEXT)
+    chip.addView(text, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(8f) })
+    return chip
+}

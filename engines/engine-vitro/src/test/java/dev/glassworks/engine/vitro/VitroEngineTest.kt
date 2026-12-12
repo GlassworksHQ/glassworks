@@ -28,6 +28,7 @@ import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.island.VitroIslandServer
+import dev.glassworks.engine.vitro.panels.NativePanels
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -712,8 +713,11 @@ class VitroEngineTest {
             val loopback = engine.islandOrigin()
             assertTrue(loopback, loopback.startsWith("http://127.0.0.1:"))
 
+            // All activity opens natively. Area targets still need HA's registry resolution.
+            page.load("$base/logbook")
+            assertTrue(NativePanels.isOpen(vitroView(page)))
             val pages = listOf(
-                "$base/auth/authorize?client_id=abc&redirect_uri=def", "$base/todo", "$base/logbook",
+                "$base/auth/authorize?client_id=abc&redirect_uri=def", "$base/todo", "$base/logbook?area_id=kitchen",
                 "$base/profile/general", "$base/config/dashboard", "https://example.com/config/blueprint/import",
             )
             pages.forEach(page::load)
@@ -743,7 +747,7 @@ class VitroEngineTest {
         idle()
         assertEquals(View.INVISIBLE, surface.visibility)
         assertEquals("one hidden by its own card stays as it was", View.GONE, alreadyGone.visibility)
-        page.load("$base/logbook")
+        page.load("$base/logbook?area_id=kitchen")
         idle()
         assertEquals(View.INVISIBLE, surface.visibility)
 
@@ -1359,7 +1363,7 @@ class VitroEngineTest {
         idle()
         page.capture { }
         idle()
-        page.load("$base/logbook")
+        page.load("$base/logbook?area_id=kitchen")
         idle()
         var called = false
         var pic: Bitmap? = null

@@ -124,7 +124,7 @@ internal class SourcesPaneView(
 
     init {
         orientation = VERTICAL
-        addView(header(label), LayoutParams(MATCH_PARENT, ctx.px(HistoryPanelView.HEADER) - hairline()))
+        addView(header(label), LayoutParams(MATCH_PARENT, ctx.px(RecorderPanelView.HEADER) - hairline()))
         addView(divider(), LayoutParams(MATCH_PARENT, hairline()))
         addView(scroll.apply {
             isFillViewport = true
@@ -191,7 +191,7 @@ internal class SourcesPaneView(
                 minimumHeight = ctx.px(92f)
             }
             val text = cssText(ctx, 14f, theme.secondaryTextColor).apply {
-                text = HaText.ui("ui.panel.history.no_targets")
+                text = HaText.ui(if (query.isLogbook) "ui.panel.logbook.no_targets" else "ui.panel.history.no_targets")
                 gravity = Gravity.CENTER
             }
             lineBox(ctx, text, 14f, 1.5f)
@@ -218,7 +218,8 @@ internal class SourcesPaneView(
         content.addView(picker, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // `.filters`: a divider over the filters, each closed.
         content.addView(divider(), LayoutParams(MATCH_PARENT, hairline()))
-        for (key in listOf("ui.components.filter-entity-types.caption", "ui.panel.config.integrations.caption")) {
+        val filters = listOf("ui.components.filter-entity-types.caption", "ui.panel.config.integrations.caption")
+        for (key in if (query.isLogbook) filters + "ui.components.logbook.cause_filter.caption" else filters) {
             content.addView(filterHeader(HaText.ui(key)), LayoutParams(MATCH_PARENT, ctx.px(48f)))
             content.addView(divider(), LayoutParams(MATCH_PARENT, hairline()))
         }

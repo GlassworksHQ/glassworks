@@ -9,8 +9,12 @@ import dev.glassworks.auth.OAuth
 import dev.glassworks.web.HaPageData
 
 /**
- * The History targets HA's frontend has shown (#1736), per Home Assistant, kept between app starts: where HA's stored
- * source filters may apply, so the native panel leaves them to it.
+ * The History and Logbook targets HA's frontend has shown (#1736), per panel and per Home Assistant, kept between app
+ * starts: where HA's stored source filters may apply, so the native panel leaves them to it.
+ *
+ * The Logbook panel stores its own (`logbookPickedValue`, `logbookSourceFilters`, its types, integrations and causes)
+ * and applies them as History does: its entries carry [LOGBOOK]'s prefix, and History's carry none, as they did before
+ * the Logbook was native, so a record from then reads as it did.
  *
  * HA's History panel keeps its last targets and its Type and Integrations filters in the page's storage
  * (`historySourceFilters`, `ha-panel-history.ts` `willUpdate`), and narrows a URL's targets by those filters when they
@@ -33,18 +37,24 @@ internal class FrontendHistoryTargets(private val memory: Memory) {
 
     private val lock = Any()
 
-    /** HA's frontend is at [url]: the History panel's targets, if any, are recorded for its HA (the newest last). */
+    /**
+     * HA's frontend is at [url]: the History or Logbook panel's targets, if any, are recorded for that panel on its HA
+     * (the newest last).
+     */
     fun saw(url: String) {
-        if (!HistoryQuery.isHistory(url)) return
-        val origin = originOf(url)
-        val entry = key(HistoryQuery.of(url, 0L))?.let { entry(origin, it) } ?: return
+        if (!HistoryQuery.isHistory(url) && !HistoryQuery.isLogbook(url)) return
+        val query = HistoryQuery.of(url, 0L)
+        val scope = scope(query, originOf(url))
+        // With no targets, Logbook can still apply stored filters to all activity. History has no results then.
+        val targets = key(query) ?: if (query.isLogbook) "" else return
+        val entry = "$scope|$targets"
         synchronized(lock) {
             val all = memory.load().filter { it != entry }
             val (marks, entries) = all.partition { it.startsWith(MARK) }
-            val mine = entries.filter { it.startsWith("$origin|") } + entry
+            val mine = entries.filter { it.startsWith("$scope|") } + entry
             val kept = mine.takeLast(MAX)
-            val overflowed = mine.size > kept.size && overflow(origin) !in marks
-            memory.save(marks + listOfNotNull(overflow(origin).takeIf { overflowed }) + entries.filterNot { it.startsWith("$origin|") } + kept)
+            val overflowed = mine.size > kept.size && "$MARK$scope" !in marks
+            memory.save(marks + listOfNotNull("$MARK$scope".takeIf { overflowed }) + entries.filterNot { it.startsWith("$scope|") } + kept)
         }
     }
 
@@ -54,11 +64,11 @@ internal class FrontendHistoryTargets(private val memory: Memory) {
      * Once that HA's record overflowed, any.
      */
     fun shown(url: String, query: HistoryQuery): Boolean {
-        val origin = originOf(url)
+        val scope = scope(query, originOf(url))
         val all = synchronized(lock) { memory.load() }
-        if (overflow(origin) in all) return true
-        val key = key(query) ?: return all.any { it.startsWith("$origin|") }
-        return entry(origin, key) in all
+        if ("$MARK$scope" in all) return true
+        val key = key(query) ?: return all.any { it.startsWith("$scope|") }
+        return "$scope|$key" in all
     }
 
     companion object {
@@ -70,12 +80,14 @@ internal class FrontendHistoryTargets(private val memory: Memory) {
         /** Marks a Home Assistant whose record dropped a set ([overflow]). */
         private const val MARK = "!"
 
+        /** The Logbook panel's entries' prefix (History's have none). */
+        const val LOGBOOK = "logbook:"
+
         /** [url]'s Home Assistant, as its page storage is keyed (its origin); "" for a path alone. */
         private fun originOf(url: String): String = OAuth.origin(url).orEmpty()
 
-        private fun entry(origin: String, key: String) = "$origin|$key"
-
-        private fun overflow(origin: String) = "$MARK$origin"
+        /** One panel's record on one Home Assistant: History's is the origin alone, as it was before the Logbook's. */
+        private fun scope(query: HistoryQuery, origin: String) = if (query.isLogbook) "$LOGBOOK$origin" else origin
 
         /** [query]'s targets as HA compares them (each key's list, in order), or null with none. */
         fun key(query: HistoryQuery): String? = HistoryQuery.TARGET_KEYS

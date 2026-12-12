@@ -27,7 +27,7 @@ import java.util.Locale
 class TargetPickerItemsTest {
     private val fx = JSONObject(javaClass.getResourceAsStream("/dev/glassworks/engine/vitro/target-picker/history.json")!!.readBytes().toString(Charsets.UTF_8))
 
-    private fun inputs(): TargetPickerItems.Inputs {
+    private fun inputs(logbook: Boolean = false): TargetPickerItems.Inputs {
         val hass = fx.getJSONObject("hass")
         val states = hass.getJSONObject("states").let { s -> s.keys().asSequence().associateWith { s.getJSONObject(it) } }
         val registries = hass.getJSONObject("registries")
@@ -35,6 +35,7 @@ class TargetPickerItemsTest {
         val entries = hass.getJSONObject("configEntryLookup")
         return TargetPickerItems.Inputs(
             states = LinkedHashMap(states),
+            logbook = logbook,
             entities = registries.getJSONObject("entities"),
             devices = registries.getJSONObject("devices"),
             areas = registries.getJSONObject("areas"),
@@ -71,6 +72,13 @@ class TargetPickerItemsTest {
         if (o.has("title")) "title ${o.getString("title")}"
         else "${o.getString("id")} | ${o.getString("primary")} | ${o.opt("secondary").takeIf { it != JSONObject.NULL }} | " +
             "${o.opt("domain_name").takeIf { it != JSONObject.NULL }} | child=${o.getBoolean("is_child")} last=${o.getBoolean("last")}"
+
+    @Test
+    fun logbookFiltersAllFourGroupsAsHaDoes() {
+        val want = fx.getJSONArray("logbook")
+        assertEquals((0 until want.length()).map { expectedRow(want.getJSONObject(it)) },
+            TargetPickerItems.rows(inputs(logbook = true), "").map(::row))
+    }
 
     @Test
     fun everyQueryListsWhatHasPickerLists() {

@@ -149,9 +149,12 @@ internal object HaLogbook {
     fun shows(entityId: String, s: EntityState?, haConfig: JSONObject): Boolean {
         if (!loaded(haConfig) || s == null) return false
         val domain = entityId.substringBefore('.')
-        if (domain in CONTINUOUS_DOMAINS || domain in NO_HISTORY_DOMAINS) return false
-        return !(domain == "sensor" && isNumeric(s))
+        return domain !in NO_HISTORY_DOMAINS && compatible(s)
     }
+
+    /** HA's filterLogbookCompatibleEntities. Cameras are pickable, even though More Info omits their logbook. */
+    fun compatible(s: EntityState): Boolean =
+        s.domain !in CONTINUOUS_DOMAINS && !(s.domain == "sensor" && isNumeric(s))
 
     /**
      * `_processStreamMessage`: [incoming] (as the stream sent it, oldest first) put newest first, merged with

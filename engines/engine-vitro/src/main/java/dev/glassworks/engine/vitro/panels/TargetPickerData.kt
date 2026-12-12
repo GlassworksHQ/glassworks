@@ -31,7 +31,7 @@ internal object TargetPickerData {
      * Asks HA for the picker's lists with [ctx]'s session, then gives [done] the inputs for [picked] targets, on the main
      * thread; null when HA refused one or couldn't be reached (the picker is HA's frontend's then).
      */
-    fun load(ctx: VitroCardContext, picked: Map<String, List<String>>, done: (TargetPickerItems.Inputs?) -> Unit) {
+    fun load(ctx: VitroCardContext, picked: Map<String, List<String>>, logbook: Boolean = false, done: (TargetPickerItems.Inputs?) -> Unit) {
         val language = HaLocale.current.language.ifEmpty { "en" }
         val reqs = requests(language)
         val results = arrayOfNulls<Any>(reqs.size)
@@ -43,14 +43,14 @@ internal object TargetPickerData {
                     if (failed) return@post
                     if (!ok) { failed = true; done(null); return@post }
                     results[i] = result
-                    if (--left == 0) done(inputs(results.toList(), picked, ctx))
+                    if (--left == 0) done(inputs(results.toList(), picked, ctx, logbook))
                 }
             }
         }
     }
 
     /** The inputs from the answers to [requests], in its order. */
-    internal fun inputs(results: List<Any?>, picked: Map<String, List<String>>, ctx: VitroCardContext?): TargetPickerItems.Inputs {
+    internal fun inputs(results: List<Any?>, picked: Map<String, List<String>>, ctx: VitroCardContext?, logbook: Boolean = false): TargetPickerItems.Inputs {
         val kinds = HassRegistries.Kind.entries
         val registries = HassRegistries.build(kinds.withIndex().associate { (i, k) -> k to results[i] })
         val n = kinds.size
@@ -77,6 +77,7 @@ internal object TargetPickerData {
             localize = { key, args -> if (titles.has(key)) titles.optString(key) else HaText.ui(key, args) },
             locale = HaLocale.current.let { java.util.Locale.forLanguageTag(it.language.ifEmpty { "en" }) },
             picked = picked,
+            logbook = logbook,
         )
     }
 }

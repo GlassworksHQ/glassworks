@@ -125,7 +125,7 @@ const PRIVATE_EVENTS = new Set(['repairs_issue_registry_updated']);
 
 /**
  * Whether a recorded call belongs in a reference: the user list only from the fake HA ([fake]) and only for a case
- * whose card shows a logbook ([config]) or that opens a More Info dialog ([moreInfo]), whose Activity section is one;
+ * whose panel or card shows a logbook ([config]) or that opens a More Info dialog ([moreInfo]), whose Activity section is one;
  * a home's repairs and discovered devices only from the fake HA; every other recorded call always.
  */
 export function keepCall(call, fake, config, moreInfo) {
@@ -138,7 +138,8 @@ export function keepCall(call, fake, config, moreInfo) {
   if (PRIVATE_TYPES.has(type)) return Boolean(fake);
   if (type === 'subscribe_events' && PRIVATE_EVENTS.has(call?.request?.event_type)) return Boolean(fake);
   if (type !== 'config/auth/list') return true;
-  return Boolean(fake) && (Boolean(moreInfo) || JSON.stringify(config ?? null).includes('"logbook"'));
+  return Boolean(fake) && (Boolean(moreInfo) || /^\/logbook(?:[/?#]|$)/.test(config?.panel) ||
+    JSON.stringify(config ?? null).includes('"logbook"'));
 }
 
 /**

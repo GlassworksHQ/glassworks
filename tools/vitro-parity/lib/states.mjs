@@ -36,6 +36,8 @@ const FOLLOWS_ALL_TYPES = new Set(['custom:auto-entities', 'updates', 'home-summ
 export function followsAllEntities(config, panelAction) {
   // HA's add-target picker on a panel (a case's `panel_action`) lists every entity the page holds.
   if (panelAction) return true;
+  // Home-wide Logbook rows can name entities absent from the URL.
+  if (config?.panel?.split("?")[0] === "/logbook") return true;
   const walk = (o) => {
     if (Array.isArray(o)) return o.some(walk);
     if (!o || typeof o !== 'object') return false;

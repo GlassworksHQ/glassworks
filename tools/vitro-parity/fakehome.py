@@ -307,6 +307,8 @@ def panels():
     # "mdi:chart-box")`): the harness's panel cases open it (`"panel": "/history?…"`, #1736).
     out["history"] = {"component_name": "history", "icon": "mdi:chart-box", "title": "history", "config": None,
                       "url_path": "history", "require_admin": False, "config_panel_domain": None}
+    out["logbook"] = {"component_name": "logbook", "icon": "mdi:format-list-bulleted", "title": "logbook", "config": None,
+                      "url_path": "logbook", "require_admin": False, "config_panel_domain": None}
     return out
 
 
