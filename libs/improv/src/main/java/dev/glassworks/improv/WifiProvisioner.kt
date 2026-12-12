@@ -565,19 +565,53 @@ public class WifiProvisioner(
 
         // The rest of the reasons an [Outcome.Failed] gives, and the [onProgress] lines, by name: an app shows them in its
         // own words by matching these, and shows any other reason (one with a value in it) as it is.
+
+        /** [Outcome.Failed.reason]: Android rejected the password twice while joining (authentication failed). */
         public const val WRONG_PASSWORD: String = "wrong password (authentication failed)"
+
+        /** [Outcome.Failed.reason]: the network didn't connect and get an address within the join's time limit. */
         public const val TIMED_OUT: String = "timed out"
+
+        /** [Outcome.Failed.reason]: Wi-Fi was off at the moment the join went to connect. */
         public const val WIFI_OFF: String = "Wi-Fi is turned off"
+
+        /** [Outcome.Failed.reason]: Wi-Fi was off, and Android refused to turn it on, or it didn't come on in time. */
         public const val WIFI_WONT_TURN_ON: String = "Wi-Fi is turned off and could not be turned on"
+
+        /**
+         * [Outcome.Failed.reason]: the device is already on a network, and without the location permission Android hides
+         * which one, so the join couldn't tell the new network from the old and didn't start.
+         */
         public const val NO_LOCATION: String = "Panel is on Wi-Fi but can't verify networks without the location permission"
+
+        /** [Outcome.Failed.reason]: on Android 7 and earlier, the coming change couldn't be recorded first, so nothing was changed. */
         public const val NOT_RECORDED: String = "couldn't record the Wi-Fi change, so nothing was changed"
+
+        /** [Outcome.Failed.reason]: the app can't add networks directly, and this Android version has no network suggestions. */
         public const val NO_SUGGESTIONS: String = "cannot add networks on this Android version"
+
+        /** [Outcome.Failed.reason]: before joining, the password doesn't fit a WPA/WPA2 network (8 to 63 printable ASCII characters, or 64 hex digits). */
         public const val PSK_PASSWORD: String = "WPA/WPA2 passwords are 8-63 printable ASCII characters (or 64 hex digits)"
+
+        /** [Outcome.Failed.reason]: before joining, a WPA3 network was given no password. */
         public const val SAE_PASSWORD: String = "WPA3 needs a password"
+
+        /** [Outcome.Failed.reason]: before joining, the key doesn't fit a WEP network (5, 13 or 16 characters, or 10, 26 or 32 hex digits). */
         public const val WEP_KEY: String = "WEP keys are 5/13/16 characters or 10/26/32 hex digits"
+
+        /** [Outcome.Failed.reason]: the network is WPA2/WPA3 Enterprise (EAP), which needs more than a password; Improv can't send that. */
         public const val EAP_UNSUPPORTED: String = "WPA2/WPA3 Enterprise (EAP) networks need a username/certificate; not supported over Improv"
+
+        /** [onProgress]: Wi-Fi's switch is on, and the join waits for the Wi-Fi client to come up (after a hotspot, for example). */
         public const val WAITING_FOR_WIFI: String = "Waiting for Wi-Fi…"
+
+        /** [onProgress]: Wi-Fi was off, and the join is turning it on first. */
         public const val TURNING_WIFI_ON: String = "Turning Wi-Fi on…"
+
+        /**
+         * [onProgress]: the network was added as a suggestion (Android 10 and newer, without the legacy Wi-Fi API), and
+         * Android waits for someone to allow it in its notification before joining.
+         */
         public const val APPROVE_SUGGESTION: String = "Approve “Allow suggested Wi-Fi networks?” in the notification shade"
 
         /** [Outcome.Failed.restored] when the device went back to a network whose name it can't read. */
