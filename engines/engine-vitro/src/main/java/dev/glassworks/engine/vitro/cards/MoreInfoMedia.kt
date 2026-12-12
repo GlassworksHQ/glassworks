@@ -48,10 +48,8 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
     private val info = LinearLayout(context).apply {
         orientation = VERTICAL
         setPadding(ctx.px(8f), ctx.px(8f), 0, ctx.px(8f))
-        // ha-marquee-text centers an inline block on the parent's x-height. GeckoView's line
-        // boxes span 28.05 and 22.78 CSS px at the default font sizes (42 and 34 px at 1.5x).
-        addView(title, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 20f, 1.4f)).apply { bottomMargin = ctx.px(4f) })
-        addView(artist, MATCH_PARENT, lineBoxPx(ctx, 16f, 1.425f))
+        addView(title, LayoutParams(MATCH_PARENT, marqueeHeight(title)).apply { bottomMargin = ctx.px(4f) })
+        addView(artist, MATCH_PARENT, marqueeHeight(artist))
     }
     private val position = MediaPosition(ctx) { call("media_seek", "seek_position", it) }
     private val bottom = LinearLayout(context).apply { orientation = VERTICAL }
@@ -93,6 +91,16 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
     private fun row() = LinearLayout(context).apply {
         gravity = Gravity.CENTER
         layoutDirection = LAYOUT_DIRECTION_LTR
+    }
+
+    // ha-marquee-text puts a normal-height inline block at vertical-align: middle. Its center
+    // is half an x-height above the parent's baseline. The line must contain both boxes.
+    private fun marqueeHeight(text: android.widget.TextView): Int {
+        val fm = text.paint.fontMetrics
+        val (line, above) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, text.textSize)
+        val xHeight = text.textSize * (1082f / 2048f) // Roboto's OS/2 sxHeight.
+        val shift = above - (line + xHeight) / 2f
+        return (line + kotlin.math.abs(shift)).roundToInt()
     }
 
     private fun marquee(size: Float, color: Int, weight: Int) = cssText(ctx, size, color, weight).apply {
