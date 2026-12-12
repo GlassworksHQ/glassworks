@@ -172,10 +172,35 @@ class MoreInfoSensorTest {
     }
 
     @Test
+    fun theBreadcrumbFollowsBothNameLinksAndInheritsTheParentsArea() {
+        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray().put(JSONObject()
+            .put("ei", SENSOR).put("di", "desk").put("en", "Illuminance").put("np", "device"))))
+        HaDisplay.applyDevices(JSONArray("""[
+            {"id":"desk","name":"Desk","parent_device_id":"hub","next_name_part":"parent_device"},
+            {"id":"hub","name":"Bridge","area_id":"study"}
+        ]"""))
+        HaDisplay.applyAreas(JSONArray().put(JSONObject().put("area_id", "study").put("name", "Study")))
+        val previous = HaLocale.current
+        try {
+            for ((language, separator) in listOf("en" to "▸", "he" to "◂")) {
+                HaLocale.set(previous.copy(language = language), notify = false)
+                val shown = texts(open(sensor(emptyMap())))
+                assertTrue(shown.toString(), "Study $separator Bridge $separator Desk" in shown)
+                assertEquals(shown.toString(), 2, shown.count { it == "Illuminance" })
+            }
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
+    }
+
+    @Test
     fun aNameThatDoesntReachItsDeviceLeavesTheDeviceOut() {
         // HA's computeEntityEntryNameParts: a named entity without next_name_part "device" is named by its area and itself.
         HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray().put(JSONObject().put("ei", SENSOR).put("di", "d1").put("en", "Illuminance"))))
-        HaDisplay.applyDevices(JSONArray().put(JSONObject().put("id", "d1").put("name", "Study Desk Sensor").put("area_id", "study")))
+        HaDisplay.applyDevices(JSONArray("""[
+            {"id":"d1","name":"Study Desk Sensor","area_id":"study","parent_device_id":"hub","next_name_part":"parent_device"},
+            {"id":"hub","name":"Bridge"}
+        ]"""))
         HaDisplay.applyAreas(JSONArray().put(JSONObject().put("area_id", "study").put("name", "Study")))
         assertEquals(HaDisplay.NameParts("Study", null, "Illuminance"), HaDisplay.nameParts(SENSOR, "x"))
         val shown = texts(open(sensor(emptyMap())))

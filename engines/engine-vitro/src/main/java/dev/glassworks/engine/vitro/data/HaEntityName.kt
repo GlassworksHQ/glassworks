@@ -29,12 +29,13 @@ object HaEntityName {
 
     /**
      * HA's `formatEntityName(stateObj, DEFAULT_ENTITY_NAME)`: the parent device, device and entity parts as a
-     * name-picker list, which `getStatisticLabel` asks for. Unlike a card with no `name` (which falls back to the
+     * name-picker list, used by statistics and History. Unlike a card with no `name` (which falls back to the
      * friendly name), it may be empty: an entity whose registry entry has no name of its own and no device.
      */
-    fun formatDefault(entityId: String?, friendlyName: String?): String = formatParts(DEFAULT_NAME, entityId, friendlyName)
-
-    private val DEFAULT_NAME: List<JSONObject> get() = listOf("parent_device", "device", "entity").map { JSONObject().put("type", it) }
+    fun formatDefault(entityId: String?, friendlyName: String?, separator: String = " "): String {
+        val parts = parts(entityId, friendlyName)
+        return listOfNotNull(parts.parentDevice, parts.device, parts.entity).joinToString(separator)
+    }
 
     /** Whether [name] is HA's name-picker form (a part or a list of parts), not plain text. */
     fun isStructured(name: Any?): Boolean = name is JSONObject || name is JSONArray
