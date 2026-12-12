@@ -196,6 +196,27 @@ class MoreInfoMediaTest {
         assertEquals("Music", last("select_source").getString("source"))
     }
 
+    @Test fun aShorterReorderedSourceListKeepsMovedRowsAndDropsThePressedOne() {
+        fun options(items: List<String>) = show("playing", 2048, "source_list" to items)
+        val original = listOf("TV", "Music", "Game", "Radio", "Aux", "Video", "Line")
+        options(original)
+        button("Source").performClick()
+        fun rows() = visible().filterIsInstance<TextView>().filter { it.text.toString() in original }
+        val before = rows().associateBy { it.text.toString() }
+        val dropped = before.getValue("Music")
+        dropped.isPressed = true
+        val remaining = listOf("Line", "Radio", "TV", "Aux", "Game")
+        options(remaining)
+        assertEquals(remaining.map { before.getValue(it) }, rows())
+        assertTrue(dropped.parent == null)
+        assertFalse(dropped.isPressed)
+        assertTrue(rows().none { it.isPressed })
+        options(remaining + "Music")
+        assertTrue(rows().last() !== dropped)
+        assertFalse(rows().last().isPressed)
+        assertTrue(calls.isEmpty())
+    }
+
     @Test fun openPickerTracksTheOptionsAndSelectionWithoutLosingTheFilter() {
         fun update(modes: List<String>, selected: String) =
             show("playing", 65536, "sound_mode_list" to modes, "sound_mode" to selected)
@@ -409,6 +430,23 @@ class MoreInfoMediaTest {
         assertEquals(4, button("Previous track").left)
         layout(0)
         assertEquals(50, button("Previous track").left)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun fullTransportStartsAtTheSamePixelAsTheVolumeRowWithOddOverflow() {
+        show("unknown", 316849, "assumed_state" to true)
+        val transport = button("Repeat mode").parent as View
+        val volume = button("Volume up").parent.parent as View
+        val dialog = transport.parent.parent as View
+        // At 1.5x the extra 46 CSS px take 69 device px. Center the original 480 px once.
+        for (width in listOf(894, 895, 576, 577)) {
+            dialog.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            dialog.layout(0, 0, width, dialog.measuredHeight)
+            assertEquals((width - 480) / 2, volume.left)
+            assertEquals("sheet width $width", volume.left, transport.left)
+        }
     }
 
     @Test
