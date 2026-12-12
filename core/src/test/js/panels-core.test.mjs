@@ -535,3 +535,14 @@ test("a tab's own sign-in goes to its own panel to keep, with the form token (20
     assert.equal(await panelKeep('CSRF', 'R', answer(status, body), 1_000), false, String(status));
   }
 });
+
+test('copy matches English wire keys and displays the localized path', () => {
+  const panel = (title, item) => ({ sections: [{ id: 'screen', title, items: [{ kind: 'switch', key: 'Auto brightness', ...item }] }] });
+  const de = panel('Bildschirm', { path: 'Automatische Helligkeit', value: 'on' });
+  const en = panel('Screen', { value: 'off' });
+  const [row] = plan(de, en).rows;
+  assert.equal(row.label, 'Bildschirm › Automatische Helligkeit');
+  assert.equal(row.key, 'Auto brightness');
+  assert.equal(row.state, 'send');
+  assert.equal(plan(en, de).rows[0].state, 'send');
+});

@@ -54,16 +54,16 @@ class PanelBlueprints(
      * none for this context yet (Checking until it answers).
      */
     fun access(): BlueprintAccess {
-        val now = context()
+        val now = context() to settingsText.language()
         val a = answer?.takeIf { it.context == now }
         if ((a == null || clock() - a.at > FRESH_MS) && checking.compareAndSet(false, true)) {
             exec.execute {
-                val about = context()
+                val about = context() to settingsText.language()
                 val access = runCatching(check).getOrElse { BlueprintAccess.Off(HaBlueprintClient.UNREACHABLE) }
                 answer = Answer(about, access, clock())
                 checking.set(false)
                 // Home Assistant or the sign-in changed while it ran: check again for the new one.
-                if (context() != about) access()
+                if ((context() to settingsText.language()) != about) access()
             }
         }
         return a?.access ?: BlueprintAccess.Checking
@@ -78,8 +78,8 @@ class PanelBlueprints(
     companion object {
         private const val TAG = "Glassworks.Blueprints"
         const val FRESH_MS = 15_000L
-        const val NOT_SIGNED_IN = "The panel isn't signed in to Home Assistant, so it can't open the import."
-        const val OTHER_HA = "The panel is signed in to another Home Assistant than its dashboard's."
+        val NOT_SIGNED_IN: String get() = settingsText("settings.blueprints.signedOut")
+        val OTHER_HA: String get() = settingsText("settings.blueprints.wrongServer")
 
         /** The panel's: its catalog asset, the app's version on its release line, the dashboard's address and [HaAuth]'s sign-in. */
         fun forPanel(context: Context, glassworks: Glassworks, prefs: KioskPrefs): PanelBlueprints {

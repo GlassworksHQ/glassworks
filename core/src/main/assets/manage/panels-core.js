@@ -180,7 +180,7 @@ export function plan(from, to) {
   let same = 0;
   for (const s of from.sections) {
     for (const i of s.items) {
-      const row = { section: s.id, key: i.key, label: label(s, i.key), from: i.shown ?? '' };
+      const row = { section: s.id, key: i.key, label: label(s, i.path ?? i.key), from: i.shown ?? '' };
       const t = theirs.get(s.id + '\n' + i.key);
       // The panel's own connection (its Home Assistant address): never copied (the 2026-11-18 panel run signed a dashboard out).
       if (i.copy === false || (t && t.copy === false)) rows.push({ ...row, state: 'own' });
