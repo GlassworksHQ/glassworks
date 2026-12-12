@@ -134,6 +134,22 @@ describe('the Mirror', () => {
     expect(screen.getByRole('group', { name: 'Silent updates' }).textContent).toMatch(/^Silent updatesOn/);
   });
 
+  it("Done in another language: the block and the live line both take the frame's word for it", async () => {
+    const de = (ns: string) => JSON.parse(readFileSync(`${process.cwd()}/src/i18n/catalogs/${ns}/de.json`, 'utf8'));
+    // The Mirror's German words file has no Silent updates words yet: these stand in for one that does.
+    const names = { the: new Map(), frames: new Map([['lululemon-mirror', { device: { silent: { on: { word: 'An' } } } }]]) };
+    const h = handTo();
+    await imageDemo(mirrorEntry, 'flash-done', true, {}, h.handOver);
+    const ss = h.standard();
+    render(<I18nProvider loaders={{}} initial={{ lang: 'de', catalogs: { setup: de('setup'), kiln: de('kiln'), names } }}>
+      <StandardWizard session={ss} base="/lululemon-mirror" before={[]} />
+    </I18nProvider>);
+    await until('Done', () => ss.store.state.screen === 'done' && !!document.querySelector('.su i'));
+    expect(document.querySelector('.su i')?.textContent).toBe('An');
+    expect(document.querySelector('[aria-live="polite"]')?.textContent).toContain(': An.');
+    expect(ss.store.state.done?.updates?.word).toBe('On');
+  });
+
   it('a read that fails says Not confirmed, and undo shows no block', async () => {
     const m = new FakeMirror();
     const run = m.run.bind(m);

@@ -18,6 +18,7 @@ type T = ReturnType<typeof useKilnT>;
 type Tx = ReturnType<typeof useText>;
 
 /** What a screen reader hears as the wizard moves on. Shared with the standard flow's page (`askTitle`/`pick`: its ask). */
+/** The live line. [silent]: the same display frame's words Done shows (`sp.frame.silent`), so both say one word. */
 export function announce(t: T, tx: Tx, s: WizardState, ask?: { title: string; pick: string }, milestone?: { text: string; done: boolean }, silent?: Record<string, SilentWords>): string {
   if (s.ask && ask) return t('wizard.announce.ask', { title: ask.title, pick: ask.pick });
   if (s.screen === 'firing') {
@@ -79,7 +80,7 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
         : s.screen === 'undo-remove' ? <UndoRemove {...p} />
         : <Failure s={s} session={session} help={frame.help} />}
       <YourTurn s={s} session={session} asks={frame.asks} />
-      <p className="visually-hidden" aria-live="polite">{announce(t, tx, s, s.ask && frame.asks[s.ask.kind], milestones(s, frame.short).at(-1), frame.silent)}</p>
+      <p className="visually-hidden" aria-live="polite">{announce(t, tx, s, s.ask && frame.asks[s.ask.kind], milestones(s, frame.short).at(-1), sp.frame.silent)}</p>
     </Shell>
   );
 }
