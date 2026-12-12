@@ -219,7 +219,7 @@ the panel; tap **Allow**.
 | 5 | `grep` of radio lines in SONOFF's scripts, never the whole file | How `guard_process.sh` restarts `zgateway`, and any GPIO or baud lines |
 | 6 | `zgateway`'s size, hash, folder and printable strings that mention EZSP, versions, baud, flow or devices | Its options and the stack it was built for |
 | 7 | `*.gbl`, `*.ebl`, `*.s37`, `*ncp*`, `*efr32*`, `*mg21*` under `/system`, `/vendor`, `/oem`, `/odm`, `/product`, `/data` | The bundled radio firmware: names, sizes, SHA-256 |
-| 8 | Version lines from `zgateway`'s own log files, and `logcat -d` filtered for Zigbee | The EZSP protocol and stack version the radio reported |
+| 8 | Version lines from `zgateway`'s open log files and `logcat -d` filtered for Zigbee; then SONOFF's host dir `/data/vendor/siliconlabs_host` read directly: names and sizes, `version`, `zgateway.log`'s firmware/stack lines, `zgatewayStatus` (restart count and last 10), `ota-files` (sizes, SHA-256), `/data/vendor/run.log`. Never `devices.*`, `device.db` or `netinfo` | The EZSP protocol and stack version the radio reported (6.10.1-216 on the dump), how often `guard_process.sh` restarts `zgateway`, and any radio update SONOFF downloaded |
 | 9 | `/proc/tty/driver/serial`, ttyS5's `uevent`, the device tree's `serial@*` nodes and the pin groups their `pinctrl-0` points to | Whether `uart5`'s RTS/CTS pins are muxed (hardware flow control is possible) and the live modem lines |
 | 10 | `/sys/class/gpio`, debugfs `gpio` and `pinmux-pins` if debugfs is already mounted | An enable or reset pin, read only. Nothing is exported and debugfs is never mounted |
 | 11 | `netstat -lntu`, filtered to a few ports | Listeners such as mosquitto on 1883 |

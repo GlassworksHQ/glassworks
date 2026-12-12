@@ -96,6 +96,20 @@ for N in zgateway guard_process.sh; do
   done
 done
 logcat -d -b all 2>/dev/null | grep -i -E 'zgateway|ezsp|emberznet|zigbee|ncp|ttyS5' | tail -n 60
+# SONOFF's host data dir, read directly (zgateway needn't hold its log open). On a 3.7.0 dump the radio's stack
+# version is in zgateway.log as `"software":"6.10.1-216"` and the firmware label as `"firmware":"FWGW-..."`.
+# Names and sizes for the dir; never the device or network files (devices.*, device.db, netinfo).
+ZH=${ZH:-/data/vendor/siliconlabs_host}
+echo "--- $ZH (names and sizes)"
+ls -la "$ZH" "$ZH/ota-files" 2>/dev/null | awk '{print $1, $5, $NF}'
+echo "--- $ZH/version"; cat "$ZH/version" 2>/dev/null; echo
+echo "--- $ZH/zgateway.log: firmware, stack and radio update lines (last 25)"
+grep -a -i -E 'software|firmware|version|ezsp|emberznet|stack ver|ncp|ota mode|bootload' "$ZH/zgateway.log" 2>/dev/null | tail -n 25
+echo "--- $ZH/zgatewayStatus: guard_process.sh's restarts of zgateway (count, then the last 10)"
+[ -f "$ZH/zgatewayStatus" ] && { wc -l < "$ZH/zgatewayStatus"; tail -n 10 "$ZH/zgatewayStatus"; }
+echo "--- radio update files SONOFF downloaded (ota-files)"
+for f in "$ZH"/ota-files/*; do [ -f "$f" ] && { echo "$(ls -l "$f" | awk '{print $5}') $f"; echo "sha256 $(sha256sum "$f" | cut -d' ' -f1)  $f"; }; done
+echo "--- run.sh's start stamp"; cat /data/vendor/run.log 2>/dev/null
 
 say "9. the UART in the kernel and the device tree"
 cat /proc/tty/driver/serial 2>/dev/null
