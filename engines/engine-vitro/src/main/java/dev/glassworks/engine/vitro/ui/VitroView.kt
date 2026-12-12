@@ -271,6 +271,9 @@ class VitroView(
      */
     var onWebView: ((ViewConfig, String) -> Unit)? = null
 
+    /** The engine knows when a panel needs HA's editor. Prefer that reason over a generic strategy handoff. */
+    internal var panelFrontendReason: ((ViewConfig) -> String?)? = null
+
     /**
      * The origin of the Home Assistant this dashboard is from, or null while none: an `iframe` card of a page on it goes
      * to HA's frontend ([WebFallback.haIframeReason]). The engine sets it.

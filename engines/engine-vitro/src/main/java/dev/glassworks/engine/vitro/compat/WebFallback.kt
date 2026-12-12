@@ -12,7 +12,6 @@ import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.EntityFilterConfig
 import dev.glassworks.engine.vitro.model.NATIVE_VIEW_TYPES
 import dev.glassworks.engine.vitro.model.ViewConfig
-import dev.glassworks.engine.vitro.panels.NativePanels
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -60,7 +59,7 @@ object WebFallback {
      * ([IslandFrontend]): a reason for a card an island found drawing with HA's own elements, or null.
      */
     fun viewReason(view: ViewConfig, learned: ((CardConfig) -> String?)? = null): String? {
-        if (view.strategy) return NativePanels.frontendReason(view) ?: "a strategy view (HA's frontend generates its cards)"
+        if (view.strategy) return "a strategy view (HA's frontend generates its cards)"
         if (view.type !in NATIVE_VIEW_TYPES) return "a `${view.type}` view (a layout Vitro doesn't draw)"
         if (view.allSections.any { it.strategy }) return "a strategy section (HA's frontend generates its cards)"
         NativeOptions.viewReasons(view.raw).firstOrNull()?.let { return it }

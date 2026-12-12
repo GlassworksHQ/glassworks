@@ -22,7 +22,8 @@ import dev.glassworks.engine.vitro.ui.VitroView
  */
 internal object NativePanels {
     /** Home leaves Other devices unexpanded for admins, so HA can open the registry dialog in place. */
-    fun frontendReason(view: ViewConfig): String? {
+    fun frontendReason(view: ViewConfig, isAdmin: Boolean): String? {
+        if (!isAdmin || !view.strategy) return null
         val strategy = view.raw.optJSONObject("strategy") ?: return null
         return if (strategy.opt("type") == "home-other-devices" && strategy.optBoolean("home_panel")) {
             "Home's Other devices view (HA opens Assign area in place for admins)"
