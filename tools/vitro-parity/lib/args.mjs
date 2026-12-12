@@ -37,6 +37,7 @@ export function parseArgs(argv) {
     i++;
   }
   if (o.fakeha && o['real-ha']) throw new Error('--fakeha and --real-ha: one or the other');
+  if ('capture-env' in o && cmd !== 'capture') throw new Error('--capture-env requires the capture command');
   if ('capture-env' in o && !['2', '3'].includes(o['capture-env'])) throw new Error('--capture-env needs 2 or 3');
   if (o['capture-env'] === '3' && !o.cases) throw new Error('--capture-env 3 needs --cases to opt in');
   return o;

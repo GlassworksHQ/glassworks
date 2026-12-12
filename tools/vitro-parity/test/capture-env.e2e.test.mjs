@@ -66,9 +66,14 @@ test('revision 3 adds panel leading only to normal Roboto lines', { skip }, asyn
         });
       }
       const original = await measure(2);
-      assert.equal(original.title, 25.71875);
-      assert.equal(original.artist, 20.265625);
-      assert.deepEqual(await measure(3), { ...original, title: 28.21875, artist: 22.265625 });
+      const panel = await measure(3);
+      // As in captureEnvProblems, allow half a CSS pixel for host font rounding.
+      for (const [actual, expected] of [[original.title, 25.71875], [original.artist, 20.265625],
+        [panel.title, 28.21875], [panel.artist, 22.265625]]) {
+        assert.ok(Math.abs(actual - expected) <= 0.5, `at ${deviceScaleFactor}x: expected ${expected}, got ${actual}`);
+      }
+      assert.equal(panel.explicit, original.explicit);
+      assert.equal(panel.inter, original.inter);
       await page.close();
     }
   } finally {

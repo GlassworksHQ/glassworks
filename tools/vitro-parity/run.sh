@@ -59,7 +59,14 @@ gradle_props=()
 node_args=()
 [ -n "$frames" ] && gradle_props+=("-PvitroParityFrames=$frames") && node_args+=(--frames "$frames")
 [ -n "$cases" ] && gradle_props+=("-PvitroParityCases=$cases") && node_args+=(--cases "$cases")
-[ -n "$capture_env" ] && node_args+=(--capture-env "$capture_env")
+if [ -n "$capture_env" ]; then
+  if [ "$refresh" != 1 ]; then echo "--capture-env needs --refresh" >&2; exit 2; fi
+  case "$capture_env" in
+    2) ;;
+    3) if [ -z "$cases" ]; then echo "--capture-env 3 needs --cases" >&2; exit 2; fi ;;
+    *) echo "--capture-env needs 2 or 3" >&2; exit 2 ;;
+  esac
+fi
 [ -n "$ha" ] && node_args+=(--ha "$ha")
 if [ -n "$out" ]; then
   # Gradle runs the test in engines/engine-vitro: a relative --out is the caller's, made absolute here.
@@ -88,6 +95,7 @@ if [ "$refresh" = 1 ]; then
   echo "== 2/4 Vitro: which templates do the cases ask Home Assistant for"
   harness -PvitroParityCollect=true -q
   echo "== 3/4 Home Assistant: render every case on every frame"
+  [ -n "$capture_env" ] && node_args+=(--capture-env "$capture_env")
   node "$HERE/capture.mjs" capture ${node_args[@]+"${node_args[@]}"}
 fi
 

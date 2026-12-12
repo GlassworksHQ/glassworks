@@ -1152,10 +1152,10 @@ async function capture() {
   // The fake HA's fixed now (home.json); a real HA's pinned 10:08.
   const now = fakeNow ?? pinnedNow(haConfig.time_zone);
   let failures = 0;
+  const contexts = [...groups].flatMap(([captureEnv, members]) =>
+    [true, false].map((dark) => ({ captureEnv, members, dark })));
   for (const frame of frames) {
-    // A generated case Vitro hands off (HA's frontend draws it, or only its route is checked) is compared with
-    // nothing: it gets no reference.
-    for (const [captureEnv, members] of groups) for (const dark of [true, false]) {
+    for (const { captureEnv, members, dark } of contexts) {
       const group = members.filter((c) => (!c.frames || c.frames.includes(frame.id)) && (c.dark ?? true) === dark);
       if (!group.length) continue;
       const { ctx, page, states, images, graphs } = await newPage(browser, frame, dark, now, cardModUrl, haConfig.time_zone, fonts, captureEnv);
