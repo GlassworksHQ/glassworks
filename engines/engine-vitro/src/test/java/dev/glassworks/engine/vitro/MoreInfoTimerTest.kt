@@ -14,6 +14,7 @@ import android.widget.EditText
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
+import dev.glassworks.engine.vitro.cards.MoreInfoStateHeader
 import dev.glassworks.engine.vitro.cards.MoreInfoTimerView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -76,22 +77,55 @@ class MoreInfoTimerTest {
     private fun MoreInfoSheet.texts() = all(this).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
     private fun MoreInfoSheet.button(label: String) = all(this).filterIsInstance<HaButton>().single { it.contentDescription == label }
 
+    private fun MoreInfoSheet.sizeTo(width: Int, height: Int) {
+        measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+        layout(0, 0, width, height)
+    }
+
+    private fun MoreInfoSheet.bounds(v: View) = Rect(0, 0, v.width, v.height).also { offsetDescendantRectToMyCoords(v, it) }
+
     @Test
     @Config(qualifiers = "w720dp-h1280dp-mdpi")
     fun theTimerControlsShareTheSpaceBelowTheStateHeader() {
         val sheet = sheet(timer("idle"))
         fun center(height: Int): Int {
-            sheet.measure(View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
-            sheet.layout(0, 0, 720, height)
-            val start = sheet.button("Start")
-            val bounds = Rect(0, 0, start.width, start.height)
-            sheet.offsetDescendantRectToMyCoords(start, bounds)
-            return bounds.centerY()
+            sheet.sizeTo(720, height)
+            return sheet.bounds(sheet.button("Start")).centerY()
         }
         // HA centers the field and actions in the space left by the header. Another 800 px adds 400 above them.
         val short = center(480)
         assertEquals(short + 400, center(1280))
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-mdpi")
+    fun theTimerGivesUpBothGapsWhenTheControlsJustFit() {
+        val sheet = sheet(timer("idle"), ctx(entry = null))
+        sheet.sizeTo(960, 480)
+        val header = all(sheet).filterIsInstance<MoreInfoStateHeader>().single()
+        // 48 above the sheet, 68 for its title, 24 padding at each end, then field, spacing and Start.
+        sheet.sizeTo(960, 48 + 68 + 2 * 24 + header.height + 56 + 24 + 32)
+        val field = sheet.bounds(sheet.view().durationField)
+        val start = sheet.bounds(sheet.button("Start"))
+        assertEquals(sheet.bounds(header).bottom, field.top)
+        assertEquals(56, field.height())
+        assertEquals(32, start.height())
+        assertEquals(sheet.height - 24, start.bottom)
+        assertEquals(start.bottom, sheet.bounds(sheet.view()).bottom)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun theTimerDialogWrapsTheControlsEvenWithHeightToSpare() {
+        val sheet = sheet(timer("idle"), ctx(entry = null))
+        sheet.sizeTo(1280, 800)
+        val header = all(sheet).filterIsInstance<MoreInfoStateHeader>().single()
+        assertEquals(sheet.bounds(header).bottom, sheet.bounds(sheet.view().durationField).top)
+        assertEquals(sheet.bounds(sheet.button("Start")).bottom + 24, sheet.bounds(sheet.surface).bottom)
+        val height = sheet.surface.height
+        sheet.sizeTo(1280, 1200)
+        assertEquals(height, sheet.surface.height)
     }
 
     @Test
