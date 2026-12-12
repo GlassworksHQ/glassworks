@@ -1,0 +1,74 @@
+{
+  "words": {
+    "the": "het paneel",
+    "photoAlt": "De printplaat van de S1 Plus zonder achterkant. De herstelknop is omcirkeld: rechts van de uitsparing in de afschermplaat, onder het ronde sensorvenster.",
+    "asks": {
+      "fastboot": {
+        "title": "Eén klik om door te gaan",
+        "body": "Het paneel is opnieuw gestart in het tijdelijke installatieprogramma van Kiln."
+      },
+      "adb": {
+        "title": "Nog één klik",
+        "body": "Het paneel start zijn nieuwe software. Blijf even van het scherm af tot het klaar is met opstarten."
+      },
+      "connect": {
+        "title": "Verbind met je paneel",
+        "body": "Sluit het aan op deze computer terwijl Glassworks draait."
+      }
+    },
+    "time": {
+      "total": "ongeveer 10 minuten",
+      "steps": {
+        "first-boot": "1–2 minuten"
+      }
+    },
+    "recoverySteps": [
+      "**Haal de stekker van het paneel eruit**, zodat het uit staat.",
+      "**Draai de 9 schroeven** van de achterkant los.",
+      "**Haal de achterkant eraf.**",
+      "**Zoek de herstelknop** op de printplaat, rechts van de uitsparing in de metalen afschermplaat en onder het ronde sensorvenster. Het is niet de resetknop op de behuizing.",
+      "**Houd de knop ingedrukt en steek de USB-C-kabel** van deze computer erin.",
+      "**Laat na ongeveer 2 seconden los.** Het scherm blijft zwart, dat is normaal."
+    ],
+    "drivers": {
+      "win": "Probeer het paneel eerst te vinden: klik op Verbinden en zoek naar USB Device (1f3a:efe8). Verschijnt het niet (of gaat het niet open), geef het dan eenmalig het WinUSB-stuurprogramma met Zadig. Koppel de kabel daarna los en sluit hem weer aan.",
+      "linux": "Probeer het paneel eerst te vinden: klik op Verbinden en zoek naar USB Device (1f3a:efe8). Verschijnt het niet (of gaat het niet open), voeg dan eenmalig een udev-regel toe voor 1f3a:efe8 en 1f3a:1010. Koppel de kabel daarna los en sluit hem weer aan."
+    },
+    "undo": {
+      "factory": {
+        "title": "Terug naar de fabrieksinstellingen van Aqara",
+        "detail": "Zet de originele software van Aqara terug en wist het paneel, zodat het als nieuw start. Wifi, instellingen en de Aqara-koppeling gaan verloren.",
+        "restored": "Je paneel start opnieuw op om zichzelf te wissen. Over een paar minuten verschijnt de eerste installatie van Aqara, net als bij een nieuw paneel. Laat het tot dan aangesloten."
+      },
+      "keep": {
+        "title": "Mijn instellingen bewaren",
+        "detail": "Zet de originele software en apps van Aqara terug en bewaart je wifi en de instellingen van het paneel.",
+        "restored": "Je paneel start opnieuw op met de originele software en apps van Aqara. Je wifi en instellingen zijn bewaard. Wil je later opnieuw beginnen, gebruik dan Fabrieksinstellingen in de geavanceerde instellingen van Aqara."
+      },
+      "giveBack": {
+        "lede": "Laat het paneel aan en aangesloten. Kiln verwijdert Glassworks en zet de apps van Aqara weer aan voordat het je back-up terugzet.",
+        "giving": "Glassworks wordt verwijderd",
+        "back": "Glassworks is verwijderd en de apps van Aqara staan weer aan",
+        "stillOn": "De apps van Aqara staan weer aan, maar Glassworks is nog actief"
+      }
+    },
+    "silent": {
+      "on": {
+        "word": "Aan"
+      },
+      "missing": {
+        "word": "Elke keer tikken"
+      },
+      "unknown": {
+        "word": "Niet bevestigd"
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "Een USB-C-datakabel, direct op deze computer aangesloten",
+      "Een kleine schroevendraaier voor de achterkant"
+    ],
+    "wayBack": "Kiln maakt een back-up van het paneel voordat er iets wordt geschreven, en met Ongedaan maken zet je de originele software terug."
+  }
+}
