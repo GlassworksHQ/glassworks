@@ -270,7 +270,14 @@ gives `2207:330d` Loader through the vendor U-Boot, and `rkdeveloptool rl` read 
 12.6 MiB/s with no read cap ([gangsto.org](https://www.gangsto.org/posts/sonoff-nspanel-pro/)). The
 BOOT key is a SARADC input idling near full scale (1018–1020 of 1023) that U-Boot treats as pressed
 at ≤ 100 ([wallview #133](https://github.com/bzumik1/wallview/issues/133)). The 120's `UBOOT` pad is very
-likely the same key without a button fitted (read, untested on a 120).
+likely the same key without a button fitted.
+
+4. **The `UBOOT` pad enters Loader on the 120** (verified 2026-12-11). Main
+   board out, powered only from the micro-USB, `UBOOT` bridged to the neighbouring `GND` with
+   tweezers while plugging in, held 3–5 s: Windows saw `2207:330d` *USB download gadget* (the vendor
+   U-Boot's RockUSB), screen black. Unplugging returns to normal boot. Nothing was written. The pad
+   wasn't measured first (no meter to hand); the short drew nothing visible and the panel boots as
+   before.
 
 ## Open questions
 
