@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Rect
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -74,6 +75,24 @@ class MoreInfoTimerTest {
     private fun MoreInfoSheet.view() = all(this).filterIsInstance<MoreInfoTimerView>().single()
     private fun MoreInfoSheet.texts() = all(this).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
     private fun MoreInfoSheet.button(label: String) = all(this).filterIsInstance<HaButton>().single { it.contentDescription == label }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1280dp-mdpi")
+    fun theTimerControlsShareTheSpaceBelowTheStateHeader() {
+        val sheet = sheet(timer("idle"))
+        fun center(height: Int): Int {
+            sheet.measure(View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+            sheet.layout(0, 0, 720, height)
+            val start = sheet.button("Start")
+            val bounds = Rect(0, 0, start.width, start.height)
+            sheet.offsetDescendantRectToMyCoords(start, bounds)
+            return bounds.centerY()
+        }
+        // HA centers the field and actions in the space left by the header. Another 800 px adds 400 above them.
+        val short = center(480)
+        assertEquals(short + 400, center(1280))
+    }
 
     @Test
     fun anIdleTimerStartsForTheDurationInTheField() {
