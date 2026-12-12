@@ -101,16 +101,6 @@ describe('ImprovSerialClient against a simulated panel', () => {
     expect(stateMessage(State.Stopped, 'panel')).toBe("The panel isn't ready to set up Wi-Fi right now.");
   });
 
-  it('names the awaiting-authorization state (0x01), not a bare number', async () => {
-    const panel = new FakePanel();
-    panel.state = State.AuthorizationRequired;
-    const c = new ImprovSerialClient(panel);
-    expect(State.AuthorizationRequired).toBe(0x01);
-    expect(await c.requestState()).toBe(State.AuthorizationRequired);
-    expect(c.state).toBe(State.AuthorizationRequired);
-    expect(stateMessage(State.AuthorizationRequired, 'panel')).toBe('The panel is waiting for authorization.');
-  });
-
   it('stateMessage covers Ready, Provisioning, Provisioned, and unknown states', () => {
     expect(stateMessage(State.Ready, 'panel')).toBe('The panel is ready to set up Wi-Fi.');
     expect(stateMessage(State.Provisioning, 'panel')).toBe('The panel is connecting to Wi-Fi…');
@@ -126,7 +116,7 @@ describe('ImprovSerialClient against a simulated panel', () => {
     // A short timeout keeps a regression (waiting it out) from hanging the test.
     await expect(c.provision('Home Net', 'right', (s) => progress.push(s), 1000))
       .rejects.toThrow("The panel isn't ready to set up Wi-Fi right now.");
-    expect(progress).toEqual(["The panel isn't ready to set up Wi-Fi right now."]);
+    expect(progress).toEqual([]);
     // The pending waiter was cleaned up, so a later provision still works.
     panel.stopOnProvision = false;
     expect(await c.provision('Home Net', 'right')).toBe('http://192.168.1.50:6053');

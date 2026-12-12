@@ -11,8 +11,6 @@ the release notes.
 - **The "stopped" state has a name and ends provisioning.** `State.Stopped` (0x00) and `stateMessage` say the device
   isn't ready to set up Wi-Fi, instead of showing a bare number. `provision` fails with that message as soon as a
   device reports Stopped, instead of waiting for the timeout.
-- **The awaiting-authorization state has a name too.** `State.AuthorizationRequired` (0x01) and `stateMessage` say
-  the device is waiting for authorization, instead of showing a bare number.
 
 ## [0.1.1] - 2026-11-23
 

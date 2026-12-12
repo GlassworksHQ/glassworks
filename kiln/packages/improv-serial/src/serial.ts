@@ -9,7 +9,7 @@ const VERSION = 1;
 
 export const PacketType = { State: 0x01, Error: 0x02, Rpc: 0x03, RpcResult: 0x04 } as const;
 export const Rpc = { WifiSettings: 0x01, RequestState: 0x02, RequestInfo: 0x03, ScanWifi: 0x04 } as const;
-export const State = { Stopped: 0x00, AuthorizationRequired: 0x01, Ready: 0x02, Provisioning: 0x03, Provisioned: 0x04 } as const;
+export const State = { Stopped: 0x00, Ready: 0x02, Provisioning: 0x03, Provisioned: 0x04 } as const;
 /** User-facing text for an Improv error code; `device` is what to call the device ("panel", "tablet"…). */
 export function errorMessage(code: number, device = 'device'): string {
   switch (code) {
@@ -25,7 +25,6 @@ export function errorMessage(code: number, device = 'device'): string {
 export function stateMessage(state: number, device = 'device'): string {
   switch (state) {
     case State.Stopped: return `The ${device} isn't ready to set up Wi-Fi right now.`;
-    case State.AuthorizationRequired: return `The ${device} is waiting for authorization.`;
     case State.Ready: return `The ${device} is ready to set up Wi-Fi.`;
     case State.Provisioning: return `The ${device} is connecting to Wi-Fi…`;
     case State.Provisioned: return `The ${device} is on Wi-Fi.`;
@@ -234,7 +233,6 @@ export class ImprovSerialClient {
     this.onState = (s) => {
       prev(s);
       if (s === State.Provisioning) onProgress(`Connecting to ${ssid}…`);
-      else if (s === State.Stopped) onProgress(stateMessage(s, this.device));
     };
     try {
       await this.io.write(wifiSettings(ssid, psk));
