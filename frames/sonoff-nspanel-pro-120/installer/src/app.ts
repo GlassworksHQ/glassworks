@@ -25,11 +25,12 @@ function launcher(component: string) {
 
 // Only expose the role, never the other administrator's name or the raw policy dump.
 function owner(policy: string) {
-  if (!/^\s*Current Device Policy Manager state:/m.test(policy)) return 'unknown';
-  const block = /^\s*Device Owner:\s*\n\s*admin=ComponentInfo\{([^}]+)\}/m.exec(policy);
+  // [ \t]* rather than \s*: with /m, \s* at a line start could run across line breaks and backtrack.
+  if (!/^[ \t]*Current Device Policy Manager state:/m.test(policy)) return 'unknown';
+  const block = /^[ \t]*Device Owner:[ \t]*\r?\n[ \t]*admin=ComponentInfo\{([^}]+)\}/m.exec(policy);
   if (block) return block[1] === NSPANEL_APP.admin ? 'glassworks' : 'other';
   if (/Device Owner/i.test(policy)) return 'unknown';
-  return /^\s*Enabled Device Admins \(User 0(?:, provisioningState: \d+)?\):/m.test(policy) ? 'none' : 'unknown';
+  return /^[ \t]*Enabled Device Admins \(User 0(?:, provisioningState: \d+)?\):/m.test(policy) ? 'none' : 'unknown';
 }
 
 /** Recognizing a HOME candidate or policy is not permission to change either. */
