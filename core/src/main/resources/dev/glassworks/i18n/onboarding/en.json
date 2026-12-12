@@ -10,7 +10,6 @@
   "onboarding.preview.close": "Preview · Close",
   "onboarding.continue": "Continue",
   "onboarding.skip": "Skip",
-
   "onboarding.wifi.network": "Wi-Fi",
   "onboarding.wifi.connected": "Connected to {network}",
   "onboarding.wifi.connected_ethernet": "Connected over Ethernet",
@@ -35,7 +34,6 @@
   "onboarding.wifi.manual.title": "Choose your Wi-Fi",
   "onboarding.wifi.manual.welcome": "Welcome to Glassworks. Pick your Wi-Fi network and enter its password to get started.",
   "onboarding.wifi.manual.body": "Pick your Wi-Fi network and enter its password on this screen.",
-
   "onboarding.improv.label.off": "Bluetooth setup · off",
   "onboarding.improv.label.timed_out": "Bluetooth setup · timed out",
   "onboarding.improv.label.starting": "Bluetooth setup · starting",
@@ -73,7 +71,6 @@
   "onboarding.improv.action.stop": "Stop",
   "onboarding.improv.action.start": "Use Bluetooth",
   "onboarding.improv.action.retry": "Try again",
-
   "onboarding.hotspot.action.open": "Set up from a phone",
   "onboarding.hotspot.action.allow": "Allow",
   "onboarding.hotspot.action.stop": "Close setup Wi-Fi",
@@ -93,12 +90,10 @@
   "onboarding.hotspot.failed.unknown": "Android didn't say why.",
   "onboarding.hotspot.closed_by_android": "Android closed the setup Wi-Fi because no device joined. It will reopen if Wi-Fi stays disconnected.",
   "onboarding.hotspot.timed_out": "The setup Wi-Fi closed after 15 minutes. The panel is checking for your Wi-Fi again.",
-
   "onboarding.permission.nearby.explain": "To open its own Wi-Fi for setup, the panel needs Android's “Nearby devices” permission. It doesn't use it to find where you are.",
   "onboarding.permission.location.explain": "To open its own Wi-Fi for setup, Android needs the panel to have the location permission. The panel doesn't use your location.",
   "onboarding.permission.nearby.blocked": "Android won't ask again. Allow “Nearby devices” for this app in Android's settings, under Apps.",
   "onboarding.permission.location.blocked": "Android won't ask again. Allow “Location” for this app in Android's settings, under Apps.",
-
   "onboarding.ha.title": "Add to Home Assistant",
   "onboarding.ha.how": "In Home Assistant, open Settings → Devices & services, find {name} under Discovered, and click Add.",
   "onboarding.ha.how_reinstall": "In Home Assistant, open Settings → Devices & services, find {name} under Discovered, and click Add. If this panel was added before a reinstall, click Reconfigure to re-authenticate its existing entry.",
@@ -110,12 +105,10 @@
   "onboarding.ha.added.body": "Connected as {name} under ESPHome.",
   "onboarding.ha.show_address": "Show manual address",
   "onboarding.ha.address": "{ip} · port 6053",
-
   "onboarding.find.title": "Find Home Assistant",
   "onboarding.find.body": "Searching your network for Home Assistant. If it doesn't show up after a few seconds, enter its address below.",
   "onboarding.find.connect": "Connect",
   "onboarding.find.checking": "Checking…",
-
   "onboarding.signin.title": "Scan to sign in",
   "onboarding.signin.body": "Point your phone's camera at this QR code to sign in to Home Assistant without typing on this screen.",
   "onboarding.signin.moved": "Home Assistant moved to a new address. Scan this QR code with your phone to sign in again.",
@@ -124,20 +117,17 @@
   "onboarding.signin.checking_session": "Checking if this panel is already signed in…",
   "onboarding.signin.done.title": "Signed in",
   "onboarding.signin.done.body": "This panel is ready to display your Home Assistant dashboard.",
-
   "onboarding.panes.title": "Choose your panes",
   "onboarding.panes.foot": "You can change these anytime in Settings.",
   "onboarding.panes.applying": "Setting up…",
   "onboarding.panes.no_answer": "{pane} didn't respond in time.",
   "onboarding.panes.couldnt_start": "couldn't start ({error})",
   "onboarding.panes.busy": "The panel is setting up its panes already. Try again in a moment.",
-
   "onboarding.computer.no_wifi.title": "Waiting for Wi-Fi",
   "onboarding.computer.no_wifi.body": "Connect this panel to Wi-Fi using Kiln on a computer over USB. Once it's online, this screen will show where to finish setup.",
   "onboarding.computer.title": "Scan to set it up",
   "onboarding.computer.body": "Scan with your phone, or open {url} in a browser on this network. A pairing code will appear here when needed.",
   "onboarding.computer.browser": "Or finish from a browser: {url}",
-
   "onboarding.device.step": "This device",
   "onboarding.device.title": "Set up this device",
   "onboarding.device.home": "Home screen",
@@ -152,19 +142,35 @@
   "onboarding.device.allow_screen_off": "Allow screen off",
   "onboarding.device.not_now": "Not now",
   "onboarding.device.admin_explanation": "Glassworks turns the screen off when the panel is idle or when Home Assistant turns it off. If you set a screen lock, Android locks the device too. Turn this off before uninstalling Glassworks.",
-
   "onboarding.done.title": "You're all set",
   "onboarding.done.opening": "Opening your dashboard…",
-
   "onboarding.loading.connecting": "Connecting to Home Assistant",
   "onboarding.loading.unreachable": "Can't reach Home Assistant",
   "onboarding.loading.retry_in": "Trying again in {seconds} s",
   "onboarding.loading.retrying": "Trying again…",
-
   "onboarding.offline.connecting": "Connecting to Wi-Fi…",
   "onboarding.offline.connecting.detail": "Home Assistant loads as soon as it's connected",
   "onboarding.offline.no_network": "No network yet",
   "onboarding.offline.wifi_off": "Wi-Fi is off",
   "onboarding.offline.setup_hint": "Set it up from the setup screen, or from Home Assistant.",
-  "onboarding.offline.setup_action": "Set up Wi-Fi"
+  "onboarding.offline.setup_action": "Set up Wi-Fi",
+  "onboarding.wifi.reason.radio_didnt_come_back": "The Wi-Fi radio didn't come back. Try again",
+  "onboarding.wifi.reason.unusable_password": "Android can't use that password for this network. Check it, and send it again",
+  "onboarding.wifi.reason.wrong_password": "wrong password (authentication failed)",
+  "onboarding.wifi.reason.timed_out": "timed out",
+  "onboarding.wifi.reason.wifi_off": "Wi-Fi is turned off",
+  "onboarding.wifi.reason.wifi_wont_turn_on": "Wi-Fi is turned off and could not be turned on",
+  "onboarding.wifi.reason.no_location": "Panel is on Wi-Fi but can't verify networks without the location permission",
+  "onboarding.wifi.reason.not_recorded": "couldn't record the Wi-Fi change, so nothing was changed",
+  "onboarding.wifi.reason.no_suggestions": "cannot add networks on this Android version",
+  "onboarding.wifi.reason.psk_password": "WPA/WPA2 passwords are 8-63 printable ASCII characters (or 64 hex digits)",
+  "onboarding.wifi.reason.sae_password": "WPA3 needs a password",
+  "onboarding.wifi.reason.wep_key": "WEP keys are 5/13/16 characters or 10/26/32 hex digits",
+  "onboarding.wifi.reason.eap_unsupported": "WPA2/WPA3 Enterprise (EAP) networks need a username/certificate; not supported over Improv",
+  "onboarding.wifi.reason.previous_network": "previous network",
+  "onboarding.wifi.reason.previous_network_auto_join": "previous network (auto-join)",
+  "onboarding.wifi.reason.back_on": "{reason}. Back on {network}",
+  "onboarding.wifi.progress.waiting": "Waiting for Wi-Fi…",
+  "onboarding.wifi.progress.turning_on": "Turning Wi-Fi on…",
+  "onboarding.wifi.progress.approve": "Approve “Allow suggested Wi-Fi networks?” in the notification shade"
 }

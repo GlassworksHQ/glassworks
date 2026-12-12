@@ -27,8 +27,10 @@ data class ImprovFacts(
     val ssid: String = "",
     /** Progress from the Wi-Fi side (e.g. "approve the notification"), while connecting. */
     val progress: String? = null,
-    /** Why the last connect failed (the session is back to AUTHORIZED, waiting for a retry). */
+    /** Why the last connect failed (the session is back to AUTHORIZED, waiting for a retry): the library's reason. */
     val failure: String? = null,
+    /** The network the panel went back to after that failure, if it did ([WifiProvisioner.Outcome.Failed.restored]). */
+    val failureRestored: String? = null,
     /** Why Bluetooth setup couldn't start or stopped by itself (no adapter, advertising failed...). */
     val startError: String? = null,
     /** Joining needs the user to approve a Wi-Fi suggestion notification (no legacy Wi-Fi API). */
@@ -38,7 +40,14 @@ data class ImprovFacts(
 )
 
 /** Wi-Fi details sent from the computer (web installer, over Improv Serial): one attempt. */
-data class InstallerWifi(val ssid: String, val phase: Phase, val detail: String? = null) {
+data class InstallerWifi(
+    val ssid: String,
+    val phase: Phase,
+    /** While connecting, the library's progress line; once failed, its reason ([WifiWords] says both on screen). */
+    val detail: String? = null,
+    /** Once failed, the network the panel went back to, if it did. */
+    val restored: String? = null,
+) {
     enum class Phase { CONNECTING, CONNECTED, FAILED }
 }
 
@@ -125,12 +134,12 @@ object WifiStep {
                 if (input == Input.NONE) ImprovLine(
                     if (fail != null) Phase.FAILED else Phase.AUTHORIZED, T("onboarding.improv.label.open_for", "time" to clock(f.authLeftMs)),
                     if (fail != null) couldntConnect(ssid) else T("onboarding.improv.no_touch.title"),
-                    if (fail != null) failureText(fail) else withApproval(T("onboarding.improv.no_touch.body"), f),
+                    if (fail != null) failureText(fail, f.failureRestored) else withApproval(T("onboarding.improv.no_touch.body"), f),
                     if (fail != null) Tone.ROSE else Tone.AMBER, emptyList(),
                 ) else if (fail != null) ImprovLine(
                     Phase.FAILED, T("onboarding.improv.label.allowed_for", "time" to clock(f.authLeftMs)),
                     couldntConnect(ssid),
-                    failureText(fail),
+                    failureText(fail, f.failureRestored),
                     Tone.ROSE, listOf(Action.STOP),
                 ) else ImprovLine(
                     Phase.AUTHORIZED, T("onboarding.improv.label.allowed_for", "time" to clock(f.authLeftMs)), T("onboarding.improv.authorized.title"),
@@ -141,7 +150,7 @@ object WifiStep {
             ImprovState.PROVISIONING -> ImprovLine(
                 Phase.CONNECTING, T("onboarding.improv.label.connecting"), T("onboarding.wifi.connecting", "network" to (ssid ?: T("onboarding.wifi.network"))),
                 // Up to 15 s for the Wi-Fi client, 6 s for a first scan, then 30 s to join: about 51 s at worst.
-                f.progress ?: T("onboarding.improv.connecting.body"), Tone.AMBER, emptyList(),
+                f.progress?.let(WifiWords::progress) ?: T("onboarding.improv.connecting.body"), Tone.AMBER, emptyList(),
             )
             ImprovState.PROVISIONED -> ImprovLine(
                 Phase.CONNECTED, T("onboarding.improv.label.done"), if (ssid != null) T("onboarding.wifi.connected", "network" to ssid) else T("onboarding.improv.connected.online"),
@@ -164,11 +173,15 @@ object WifiStep {
     }
 
     /**
-     * A failed join, in words: the reason as a sentence, then "check the password" unless the reason already says what
-     * to do ([WifiProvisioner.saysWhatToDo]). The setup step and the Improv overlay both say it this way (#418 verifier).
+     * A failed join, in words: the reason as a sentence (and the network the panel went back to, [restored]), then
+     * "check the password" unless the reason already says what to do. That's decided on the library's own reason
+     * ([WifiProvisioner.saysWhatToDo]), never on the words shown ([WifiWords]). The setup step and the Improv overlay both
+     * say it this way (#418 verifier).
      */
-    fun failureText(fail: String): String =
-        if (WifiProvisioner.saysWhatToDo(fail)) sentence(fail) else T("onboarding.improv.check_password", "reason" to sentence(fail))
+    fun failureText(fail: String, restored: String? = null): String {
+        val said = sentence(WifiWords.failure(fail, restored))
+        return if (WifiProvisioner.saysWhatToDo(fail)) said else T("onboarding.improv.check_password", "reason" to said)
+    }
 
     private fun sentence(s: String): String {
         val t = s.trim().replaceFirstChar { it.uppercaseChar() }

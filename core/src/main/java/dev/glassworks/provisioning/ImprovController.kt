@@ -105,6 +105,7 @@ object ImprovController {
                 ssid = connectingSsid,
                 progress = progress,
                 failure = failure,
+                failureRestored = failureRestored,
                 needsApproval = !wifi.legacyApiAllowed,
             )
         }
@@ -119,6 +120,8 @@ object ImprovController {
     private var connectingSsid = ""
     private var progress: String? = null
     private var failure: String? = null
+    /** The network the last failed join went back to, if it did: said apart from [failure], in the panel's words. */
+    private var failureRestored: String? = null
     private var provisionedUrl: String? = null
     private var lastNear = false
     private var resumed: WeakReference<Activity>? = null
@@ -222,7 +225,7 @@ object ImprovController {
         val server = ble ?: ImprovBleServer(app, main, bleListener).also { ble = it }
         val s = ImprovSelfAuth.session(effects, input)
         session = s
-        reason = why; auto = isAuto; failure = null; progress = null; provisionedUrl = null; connectingSsid = ""; joinPath.sessionStarted()
+        reason = why; auto = isAuto; failure = null; failureRestored = null; progress = null; provisionedUrl = null; connectingSsid = ""; joinPath.sessionStarted()
         startError = null; expired = false; advertising = false; clients.clear()
         windowEndsAt = now + WINDOW_MS
         s.start(requireAuthorization = !selfAuth, now = now)
@@ -268,6 +271,7 @@ object ImprovController {
         val s = session ?: return
         Log.i(TAG, "authorized by $source")
         failure = null
+        failureRestored = null
         s.authorize(SystemClock.elapsedRealtime())
     }
 
@@ -322,9 +326,8 @@ object ImprovController {
                 InstallerWifi(ssid, InstallerWifi.Phase.CONNECTED, o.ip)
             }
             is WifiProvisioner.Outcome.Failed -> {
-                val why = o.reason + (o.restored?.let { ". Back on $it" } ?: "")
                 Log.i(TAG, "installer Wi-Fi: joining the chosen network failed: $o")
-                InstallerWifi(ssid, InstallerWifi.Phase.FAILED, why)
+                InstallerWifi(ssid, InstallerWifi.Phase.FAILED, o.reason, o.restored)
             }
         }
         if (seq != installerSeq) return // superseded by a newer request: that one is on screen
@@ -405,6 +408,7 @@ object ImprovController {
             connectingSsid = ssid
             joinPath.sent(ImprovDone.Via.BLUETOOTH, ssid)
             failure = null
+            failureRestored = null
             progress = null
             installerJoining = false
             app.glassworks.setupHotspot?.configured()
@@ -430,7 +434,8 @@ object ImprovController {
                 s.onWifiResult(true, provisionedUrl, now)
             }
             is WifiProvisioner.Outcome.Failed -> {
-                failure = o.reason + (o.restored?.let { ". Back on $it" } ?: "")
+                failure = o.reason
+                failureRestored = o.restored
                 joinPath.failed(ImprovDone.Via.BLUETOOTH)
                 Log.w(TAG, "connect failed: $o")
                 s.onWifiResult(false, null, now)
@@ -604,7 +609,7 @@ object ImprovController {
                 ImprovOverlay.Model(
                     label = "Wi-Fi setup · allowed for ${left / 60}:${"%02d".format(left % 60)}",
                     title = if (fail != null) "Couldn't connect to $connectingSsid" else "Ready for Wi-Fi details",
-                    body = if (fail != null) WifiStep.failureText(fail) else
+                    body = if (fail != null) WifiStep.failureText(fail, failureRestored) else
                         "Enter your Wi-Fi network and password in Home Assistant." +
                             if (!wifi.legacyApiAllowed) " You'll then be asked to approve the network in a notification." else "",
                     secondary = ("Stop" to { stop("stopped on panel") }).takeIf { input == Input.TOUCH },

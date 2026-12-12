@@ -226,8 +226,24 @@ public final class dev/glassworks/improv/SerialPacketReader$Item$Packet : dev/gl
 
 public final class dev/glassworks/improv/WifiProvisioner {
 	public static final field Companion Ldev/glassworks/improv/WifiProvisioner$Companion;
+	public static final field APPROVE_SUGGESTION Ljava/lang/String;
+	public static final field EAP_UNSUPPORTED Ljava/lang/String;
+	public static final field NOT_RECORDED Ljava/lang/String;
+	public static final field NO_LOCATION Ljava/lang/String;
+	public static final field NO_SUGGESTIONS Ljava/lang/String;
+	public static final field PREVIOUS_NETWORK Ljava/lang/String;
+	public static final field PREVIOUS_NETWORK_AUTO_JOIN Ljava/lang/String;
+	public static final field PSK_PASSWORD Ljava/lang/String;
 	public static final field RADIO_DIDNT_COME_BACK Ljava/lang/String;
+	public static final field SAE_PASSWORD Ljava/lang/String;
+	public static final field TIMED_OUT Ljava/lang/String;
+	public static final field TURNING_WIFI_ON Ljava/lang/String;
 	public static final field UNUSABLE_PASSWORD Ljava/lang/String;
+	public static final field WAITING_FOR_WIFI Ljava/lang/String;
+	public static final field WEP_KEY Ljava/lang/String;
+	public static final field WIFI_OFF Ljava/lang/String;
+	public static final field WIFI_WONT_TURN_ON Ljava/lang/String;
+	public static final field WRONG_PASSWORD Ljava/lang/String;
 	public fun <init> (Landroid/content/Context;Landroid/os/Handler;Landroid/content/ComponentName;)V
 	public synthetic fun <init> (Landroid/content/Context;Landroid/os/Handler;Landroid/content/ComponentName;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun cancel ()V

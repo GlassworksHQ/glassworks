@@ -579,13 +579,15 @@ class SetupOverlay(
     }
 
     // ---- Done: the lit stack on its own
+    private val doneTitle = g.heading(44f)
+    private val doneOpening = g.text(17f, MU)
     private val donePreviewChip = g.plain(T("onboarding.preview.close")).apply { textSize = 14f; setOnClickListener { onClosePreview?.invoke() } }
     private val doneView = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
         addView(StackView(context), LinearLayout.LayoutParams(px(108f), px(103f)))
-        addView(g.heading(44f).apply { text = T("onboarding.done.title") }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(40f) })
-        addView(g.text(17f, MU).apply { text = T("onboarding.done.opening") }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(18f) })
+        addView(doneTitle, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(40f) })
+        addView(doneOpening, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(18f) })
         addView(donePreviewChip, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(28f) })
         visibility = View.GONE
     }
@@ -749,6 +751,7 @@ class SetupOverlay(
 
     private fun bind(m: Model, stepChanged: Boolean) {
         if (stepChanged) manualShown = false // "Add it by hand" folds again on another step, or when opened again
+        relabel()
         val done = shown() == SetupFlow.DONE
         doneView.visibility = if (done) View.VISIBLE else View.GONE
         donePreviewChip.visibility = if (m.preview) View.VISIBLE else View.GONE
@@ -929,13 +932,13 @@ class SetupOverlay(
         val spotStatus = spot?.status?.takeIf { spot.action !in WifiWays.OPENS || spotButtonShown }
         when {
             spotStatus != null -> showStatus(spotStatus, tone(spot.tone))
-            !w.online && inst?.phase == InstallerWifi.Phase.FAILED -> showStatus(T("onboarding.wifi.join_failed", "network" to inst.ssid, "detail" to (inst.detail ?: T("onboarding.wifi.unknown_error"))), ROSE)
+            !w.online && inst?.phase == InstallerWifi.Phase.FAILED -> showStatus(T("onboarding.wifi.join_failed", "network" to inst.ssid, "detail" to (inst.detail?.let { WifiWords.failure(it, inst.restored) } ?: T("onboarding.wifi.unknown_error"))), ROSE)
             else -> w.message?.let { showStatus(it, AMBER) } ?: run { status.visibility = View.GONE } // nor the hotspot card's line from a moment ago
         }
         if (inst?.phase == InstallerWifi.Phase.CONNECTING) {
             // The computer is setting it up (Kiln, over USB): nothing to choose here.
             cardTitle.text = T("onboarding.wifi.connecting", "network" to inst.ssid)
-            cardBody.text = inst.detail?.let { T("onboarding.wifi.from_computer.detail", "detail" to it) } ?: T("onboarding.wifi.from_computer")
+            cardBody.text = inst.detail?.let { T("onboarding.wifi.from_computer.detail", "detail" to WifiWords.progress(it)) } ?: T("onboarding.wifi.from_computer")
             return null
         }
         val joining = w.state == WifiSetupStatus.State.CONNECTING
@@ -1205,6 +1208,18 @@ class SetupOverlay(
         foot.text = T("onboarding.computer.browser", "url" to url)
         foot.visibility = View.VISIBLE
         return waiting
+    }
+
+    /**
+     * The words made with the screen, set again at each draw: the HA profile's language can arrive after the screen
+     * showed in Android's (docs/i18n.md), and the screen draws again at its next tick.
+     */
+    private fun relabel() {
+        previewChip.text = T("onboarding.preview.close")
+        donePreviewChip.text = T("onboarding.preview.close")
+        waysLink.text = T("onboarding.wifi.other_ways")
+        doneTitle.text = T("onboarding.done.title")
+        doneOpening.text = T("onboarding.done.opening")
     }
 
     /** [text] with the panel's name in it drawn in the text's own white ([haName]), as a word to look for. */

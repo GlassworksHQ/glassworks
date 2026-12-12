@@ -212,7 +212,7 @@ public class WifiProvisioner(
             val now = SystemClock.elapsedRealtime()
             if (!wm.isWifiEnabled) {
                 if (now > enableDeadline) {
-                    return finishPreparing(this, Outcome.Failed(if (waitingForClient) RADIO_DIDNT_COME_BACK else "Wi-Fi is turned off and could not be turned on", null))
+                    return finishPreparing(this, Outcome.Failed(if (waitingForClient) RADIO_DIDNT_COME_BACK else WIFI_WONT_TURN_ON, null))
                 }
                 main.postDelayed(this, 500)
                 return
@@ -260,8 +260,8 @@ public class WifiProvisioner(
             @Suppress("DEPRECATION")
             val ok = switchOn || runCatching { wm.setWifiEnabled(true) }.getOrDefault(false)
             Log.i(TAG, if (switchOn) "Wi-Fi client is down with the switch on: waiting for it" else "Wi-Fi is off: setWifiEnabled(true) -> $ok")
-            if (!ok) return cb(Outcome.Failed("Wi-Fi is turned off and could not be turned on", null))
-            onProgress?.invoke(if (switchOn) "Waiting for Wi-Fi…" else "Turning Wi-Fi on…")
+            if (!ok) return cb(Outcome.Failed(WIFI_WONT_TURN_ON, null))
+            onProgress?.invoke(if (switchOn) WAITING_FOR_WIFI else TURNING_WIFI_ON)
             val p = Preparing(ssid, password, hidden, cb, waitingForClient = switchOn)
             preparing = p
             main.postDelayed(p, 500)
@@ -298,7 +298,7 @@ public class WifiProvisioner(
     private fun connectNow(ssid: String, password: String, hidden: Boolean?, cb: (Outcome) -> Unit) {
         ensureLocationIfDeviceOwner()
         Log.i(TAG, "connect to the chosen network (${ssid.length} char name, ${password.length} char password); ${status()}")
-        if (!wm.isWifiEnabled) return cb(Outcome.Failed("Wi-Fi is turned off", null))
+        if (!wm.isWifiEnabled) return cb(Outcome.Failed(WIFI_OFF, null))
 
         val loc = hasLocationAccess
         val info = wm.connectionInfo
@@ -316,8 +316,7 @@ public class WifiProvisioner(
         if (!loc && wifiUpAtStart) {
             // Without location access WifiInfo is redacted, so we couldn't tell our network from the
             // old one. Refuse rather than risk reporting a false success.
-            return cb(Outcome.Failed(
-                "Panel is on Wi-Fi but can't verify networks without the location permission", null))
+            return cb(Outcome.Failed(NO_LOCATION, null))
         }
 
         val scan = if (loc) runCatching { wm.scanResults.filter { it.SSID == ssid }.maxByOrNull { it.level } }.getOrNull() else null
@@ -421,7 +420,7 @@ public class WifiProvisioner(
             // Android 7 and earlier: record that a change is coming, durably, before addNetwork makes it; a change that
             // can't be recorded isn't made, so a later save can never keep a credential nothing tested
             if (Compat.mustSaveNetworks && !saveGate.beginChange()) {
-                finish(Outcome.Failed("couldn't record the Wi-Fi change, so nothing was changed", null))
+                finish(Outcome.Failed(NOT_RECORDED, null))
                 return true
             }
             netId = wm.addNetwork(conf)
@@ -450,7 +449,7 @@ public class WifiProvisioner(
         }
 
         fun startSuggestion(security: WifiSecurity, password: String, hidden: Boolean) {
-            if (!Compat.hasNetworkSuggestions) return finish(Outcome.Failed("cannot add networks on this Android version", null))
+            if (!Compat.hasNetworkSuggestions) return finish(Outcome.Failed(NO_SUGGESTIONS, null))
             if (security == WifiSecurity.WEP || security == WifiSecurity.EAP) {
                 return finish(Outcome.Failed("$security networks can't be suggested; make the app device owner", null))
             }
@@ -464,7 +463,7 @@ public class WifiProvisioner(
             }
             suggestion = s
             method = "suggestion"
-            onProgress?.invoke("Approve “Allow suggested Wi-Fi networks?” in the notification shade")
+            onProgress?.invoke(APPROVE_SUGGESTION)
             begin(SUGGESTION_TIMEOUT_MS)
         }
 
@@ -494,8 +493,8 @@ public class WifiProvisioner(
                 }
                 return Outcome.Connected(ssid, ip, method)
             }
-            if (authErrors >= 2) return failAndRestore("wrong password (authentication failed)")
-            if (SystemClock.elapsedRealtime() > deadline) return failAndRestore("timed out")
+            if (authErrors >= 2) return failAndRestore(WRONG_PASSWORD)
+            if (SystemClock.elapsedRealtime() > deadline) return failAndRestore(TIMED_OUT)
             return null
         }
 
@@ -515,13 +514,13 @@ public class WifiProvisioner(
             if (netId != -1) {
                 if (prevNetId != -1) {
                     Log.i(TAG, "re-select previous network $prevNetId -> ${wm.enableNetwork(prevNetId, true)}")
-                    restored = prevSsid ?: "previous network"
+                    restored = prevSsid ?: PREVIOUS_NETWORK
                 } else if (wifiUpAtStart) {
-                    restored = "previous network (auto-join)"
+                    restored = PREVIOUS_NETWORK_AUTO_JOIN
                 }
                 wm.reconnect()
             } else if (wifiUpAtStart) {
-                restored = prevSsid ?: "previous network" // suggestions never displace saved networks
+                restored = prevSsid ?: PREVIOUS_NETWORK // suggestions never displace saved networks
             }
             return Outcome.Failed(reason, restored)
         }
@@ -563,6 +562,28 @@ public class WifiProvisioner(
 
         /** Android refused the password for the network's security (a non-ASCII WPA2 or WPA3 password, CodeRabbit on #418). */
         public const val UNUSABLE_PASSWORD: String = "Android can't use that password for this network. Check it, and send it again"
+
+        // The rest of the reasons an [Outcome.Failed] gives, and the [onProgress] lines, by name: an app shows them in its
+        // own words by matching these, and shows any other reason (one with a value in it) as it is.
+        public const val WRONG_PASSWORD: String = "wrong password (authentication failed)"
+        public const val TIMED_OUT: String = "timed out"
+        public const val WIFI_OFF: String = "Wi-Fi is turned off"
+        public const val WIFI_WONT_TURN_ON: String = "Wi-Fi is turned off and could not be turned on"
+        public const val NO_LOCATION: String = "Panel is on Wi-Fi but can't verify networks without the location permission"
+        public const val NOT_RECORDED: String = "couldn't record the Wi-Fi change, so nothing was changed"
+        public const val NO_SUGGESTIONS: String = "cannot add networks on this Android version"
+        public const val PSK_PASSWORD: String = "WPA/WPA2 passwords are 8-63 printable ASCII characters (or 64 hex digits)"
+        public const val SAE_PASSWORD: String = "WPA3 needs a password"
+        public const val WEP_KEY: String = "WEP keys are 5/13/16 characters or 10/26/32 hex digits"
+        public const val EAP_UNSUPPORTED: String = "WPA2/WPA3 Enterprise (EAP) networks need a username/certificate; not supported over Improv"
+        public const val WAITING_FOR_WIFI: String = "Waiting for Wi-Fi…"
+        public const val TURNING_WIFI_ON: String = "Turning Wi-Fi on…"
+        public const val APPROVE_SUGGESTION: String = "Approve “Allow suggested Wi-Fi networks?” in the notification shade"
+
+        /** [Outcome.Failed.restored] when the device went back to a network whose name it can't read. */
+        public const val PREVIOUS_NETWORK: String = "previous network"
+        /** [Outcome.Failed.restored] when Android rejoins a network of its own choosing. */
+        public const val PREVIOUS_NETWORK_AUTO_JOIN: String = "previous network (auto-join)"
 
         /**
          * True when a [Outcome.Failed] reason already says what to do ([RADIO_DIDNT_COME_BACK], the unusable password), so a
