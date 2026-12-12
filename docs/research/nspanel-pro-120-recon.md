@@ -291,6 +291,31 @@ likely the same key without a button fitted.
    wall as Shelly's U-Boot. A 2023 dump of an 86 read the whole chip with no wall, so Sonoff's
    U-Boot most likely added it later (read, inferred). Next: read everything below the wall, then
    study `uboot` offline for a Copy-A-only patch like the Shelly's, or a RAM-only route.
+8. **Everything below the wall, read twice, identical** (verified 2026-12-11, 32 MiB, kept off-repo).
+   Read offline from that dump:
+   - **Boot chain:** Rockchip's legacy one, not SPL + FIT. LBA 64 holds an RC4-scrambled IDB
+     (`RK28` at LBA 65: DDR init + miniloader); `trust` is a `BL3X` image; `resource` is `RSCE`.
+   - **`uboot` holds two `LOADER  ` (second-loader) images**, Copy A at LBA 16384 and Copy B at LBA
+     20480, byte-identical: U-Boot 2017.09 built 2024-12-09, 949,408 bytes, load address `0x200000`.
+   - **Unsigned:** `signTag = 0`, no RSA. Integrity only: `hash_len = 32`, the hash is **SHA-256 of
+     the payload followed by `load_addr`, `load_size`, `hash_len` (LE u32 each)**, and `crc32` is
+     **Rockchip's CRC-32: polynomial `0x04C10DB7`, MSB-first, init 0, no final XOR**. Both reproduce
+     the stored values exactly, and re-sealing the stock copy gives the stock copy byte for byte.
+   - **The 32 MiB guard is the Shelly's exact pattern, once:** payload offset `0xe9b4` (59828):
+     `cmp x4, #16, lsl #12` / `b.ls #40` / `mov w1, #0xcc` (fill). `b.ls #40` (`0x54000149`) →
+     `b #40` (`0x1400000a`) always takes the real read. The `BOOT_LOADER` (`0x5242c301`) compare is
+     also there (payload `0x297c`), not needed while the `UBOOT` pad works.
+   - **A patched Copy A built offline** (re-sealed with the new SHA-256 and CRC) differs from stock in
+     exactly three places: header `0x18`–`0x1b` (CRC), `0x20`–`0x3f` (SHA-256), and the one
+     instruction at `0xf1b4`. Checked with `llvm-mc` before and after. Not written to the panel.
+
+   **Plan, pending the maintainer's OK to write:** write the patched Copy A only (Copy B untouched,
+   the stock copy kept from the dump), verify by read-back, re-enter Loader with the `UBOOT` pad, read
+   the whole eMMC twice, then write stock Copy A back and verify it, so the panel ends byte-identical
+   to stock. Open question for the risk: this miniloader's fallback to Copy B on a bad hash is
+   Rockchip's design (why `uboot.img` carries copies) but untested here; a U-Boot that passes its
+   checks and then misbehaves wouldn't fall back, and the one-instruction change is what keeps that
+   risk small.
 
 ## Open questions
 
