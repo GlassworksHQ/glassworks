@@ -22,8 +22,7 @@ The NSPanel Pro 120 is SONOFF's larger NSPanel Pro: a Rockchip RK3326-S with 2 G
 a 750 × 1334 portrait screen, a Silicon Labs EFR32MG21 Zigbee module, and Android 8.1 built as `userdebug`
 with test keys. Its boot chain is unsigned, which is what makes a reversible Glassworks install possible.
 
-**Nothing installs on it yet.** This folder holds the frame's design data and its research; the install
-comes in the next layers of the bring-up (below).
+**Bench development only.** The Android app builds locally. Kiln has no public install flow for this panel.
 
 ## Status
 
@@ -32,7 +31,7 @@ comes in the next layers of the bring-up (below).
 | Hardware research and bench backup | Done on one unit (2026-12-11): Loader through the board's `UBOOT` pad, U-Boot's 32 MiB read guard patched in one copy, the whole eMMC read |
 | Frame design (this folder) | `frame.json`, render; measurements from the manual and FCC photos, not yet a unit |
 | Boot splash and animation | [Preview](../../branding/sonoff-nspanel-pro-120/preview.webp) and [offline fit check](research/hardware.md#offline-branding-test-2026-12-11) complete. Live boot pending. |
-| App, panes, frame agent | Not started |
+| App, panes, frame agent | ARM64 development APK and time-zone agent tested offline. Panel verification pending. |
 | Kiln install | Not started |
 
 ## Hardware
@@ -51,6 +50,16 @@ comes in the next layers of the bring-up (below).
 | Recovery | RockUSB Loader: bridge the `UBOOT` pad to `GND` while plugging in USB (case open) |
 | Android | 8.1, `userdebug`, test keys, stock software 3.7.0 |
 
+## Build and test locally
+
+```sh
+./gradlew -Ps1Abi=arm64-v8a :nspanel-pro-120:assembleDebug :nspanel-pro-120:testDebugUnitTest
+frames/sonoff-nspanel-pro-120/tools/root/test/run.sh
+```
+
+The app uses the shared panel panes. Sensor reporting and wake still need a bench test.
+The [frame agent](tools/root) handles time-zone requests only. The APK alone doesn't install it.
+
 ## How it will install
 
 The plan, from the [research](research/hardware.md), keeps the panel returnable to stock with SONOFF's updates:
@@ -60,7 +69,12 @@ The plan, from the [research](research/hardware.md), keeps the panel returnable 
    stock copy back.
 3. Patch `boot` with Magisk and the frame agent, and install the app.
 
-Undo restores every written partition from the backup. Nothing in this plan uses the eWeLink developer
+Before changing HOME, record the current launcher and check for a device owner. Plan to request
+active admin for screen lock only. Keep eWeLink enabled and leave SONOFF's boot service alone.
+On the bench, verify Glassworks starts, locks and wakes across two cold boots, then switch HOME
+back and confirm the original launcher works. [Five restarts aren't a rollback plan](research/hardware.md#launcher-and-boot-accounting-2026-12-11).
+
+Undo must also restore every written partition from the backup. Nothing in this plan uses the eWeLink developer
 agreement, which SONOFF's users report ends official updates for good.
 
 ## Tools

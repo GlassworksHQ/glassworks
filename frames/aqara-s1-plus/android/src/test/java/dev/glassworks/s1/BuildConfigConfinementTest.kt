@@ -15,14 +15,14 @@ import org.junit.Test
  * trips it too. It covers every module but the libraries, wherever they sit ([RepoFiles]).
  */
 class BuildConfigConfinementTest {
-    /** The one file per app that reads it: the S1 app's, the generic app's (#23) and the Shelly Wall Display XL app's. */
-    private val readers = setOf("dev/glassworks/s1/KioskApp.kt", "dev/glassworks/generic/GenericApp.kt", "dev/glassworks/shellyxl/ShellyXlApp.kt")
+    /** The one file per app that reads it: the S1 app's, the generic app's (#23) and the dedicated panel apps' files. */
+    private val readers = setOf("dev/glassworks/s1/KioskApp.kt", "dev/glassworks/generic/GenericApp.kt", "dev/glassworks/shellyxl/ShellyXlApp.kt", "dev/glassworks/nspanel120/NsPanelApp.kt")
 
     /**
      * The import, or a bare `BuildConfig.` (same package or a wildcard import), also with the dot on the next
      * line. Not another library's, such as GeckoView's.
      */
-    private val use = Regex("""(dev\.glassworks\.s1|dev\.glassworks\.generic_android|dev\.glassworks\.shelly_xl)\.BuildConfig\b|(?<![\w.])BuildConfig\s*\.""")
+    private val use = Regex("""(dev\.glassworks\.s1|dev\.glassworks\.generic_android|dev\.glassworks\.shelly_xl|dev\.glassworks\.nspanel_pro_120)\.BuildConfig\b|(?<![\w.])BuildConfig\s*\.""")
 
     /** The 1-based lines of [text] where a read starts. The whole text is scanned, so a read split over lines counts. */
     private fun reads(text: String): List<Int> = use.findAll(text).map { m -> text.substring(0, m.range.first).count { it == '\n' } + 1 }.toList()

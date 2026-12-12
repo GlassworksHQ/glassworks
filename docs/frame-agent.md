@@ -173,6 +173,14 @@ goes with the agent itself; `frame-bundle`'s marker is `ro.glassworks.frame.id` 
 "Glassworks is starting…". SELinux is permissive on its stock firmware, so the S1's threat model holds as it is. The
 app's side is `ShellyXlAgent`, with its contract driver `ShellyXlAgentContractTest`.
 
+## SONOFF NSPanel Pro 120
+
+The [development agent](../frames/sonoff-nspanel-pro-120/tools/root) starts after Android finishes
+booting on the 120 with stock firmware 3.7.0. Contract 1 advertises only `time-zone`. No first-boot
+job changes HOME, device policy or SONOFF's reboot counter. The existing vendor service owns
+[boot accounting](../frames/sonoff-nspanel-pro-120/research/hardware.md#launcher-and-boot-accounting-2026-12-11).
+The agent still needs a real-panel test.
+
 ## In the code
 
 The core's side is `dev.glassworks.frame.FrameAgent`, reached as `frame.agent`:

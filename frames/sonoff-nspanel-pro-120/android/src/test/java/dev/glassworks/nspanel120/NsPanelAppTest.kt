@@ -1,0 +1,76 @@
+package dev.glassworks.nspanel120
+
+import android.app.Application
+import android.content.ComponentName
+import android.content.Intent
+import dev.glassworks.GlassworksRuntime
+import dev.glassworks.frame.GenericAndroid
+import dev.glassworks.frame.NoAgent
+import dev.glassworks.frame.Orientation
+import dev.glassworks.nspanel120.frame.NsPanelFrame
+import dev.glassworks.panel.PanelParts
+import dev.glassworks.panel.panelEngine
+import dev.glassworks.platform.AppBuild
+import dev.glassworks.testing.RepoFiles
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [27], application = Application::class)
+class NsPanelAppTest {
+    private val app get() = RuntimeEnvironment.getApplication()
+    private val json by lazy { JSONObject(RepoFiles.file("frames/sonoff-nspanel-pro-120/design/frame.json").readText()) }
+
+    @Test fun rockchipDeviceNameAloneDoesNotIdentifyThe120() {
+        for (version in listOf("", "NSPanelP_3.7.0", "NSPanel120P_", "NSPanel120P_3.7.0-extra")) {
+            val frame = NsPanelApp.frame(app, "px30_evb", version)
+            assertTrue(frame is GenericAndroid)
+            assertSame(NoAgent, frame.agent)
+        }
+        assertTrue(NsPanelApp.frame(app, "other", "NSPanel120P_3.7.0") is GenericAndroid)
+    }
+
+    @Test fun the120MatchesItsProfileWithoutAnAgent() {
+        val frame = NsPanelApp.frame(app, "px30_evb", "NSPanel120P_3.7.0")
+        assertTrue(frame is NsPanelFrame)
+        assertEquals(json.getString("id"), frame.board)
+        assertEquals(json.getString("name"), frame.displayName)
+        val provides = json.getJSONArray("provides")
+        assertEquals((0 until provides.length()).map(provides::getString).toSet(), frame.provides.map { it.id }.toSet())
+        assertEquals(Orientation.PORTRAIT_FIXED, frame.orientation)
+        assertFalse(frame.mayAutoRotate)
+        assertFalse(frame.mayHaveBattery)
+        assertEquals("soc-thermal", frame.cpuThermalZone)
+        assertNull(frame.agent.version())
+        assertNull(frame.agent.radio)
+        assertNull(frame.frameRelease)
+        val build = AppBuild("0.1.0", 1, debug = true)
+        val runtime = GlassworksRuntime(frame, build, panelEngine(build), PanelParts(), releases = NsPanelApp.RELEASES)
+        assertEquals(listOf("assist", "sendspin", "notifications", "video", "bluetooth-proxy", "diagnostics"),
+            runtime.paneDefinitions(app).map { it.id })
+    }
+
+    @Test fun launcherAndAdminMatchTheInstallerAndDirectSettingsAreProtected() {
+        val info = json.getJSONObject("app")
+        assertEquals(info.getString("id"), app.packageName)
+        val pm = app.packageManager
+        for (category in listOf(Intent.CATEGORY_HOME, Intent.CATEGORY_LAUNCHER)) {
+            val intent = Intent(Intent.ACTION_MAIN).addCategory(category).setPackage(app.packageName)
+            val alias = pm.queryIntentActivities(intent, 0).single().activityInfo
+            assertEquals(info.getString("home"), alias.name)
+            assertEquals(info.getString("activity"), alias.targetActivity)
+            assertNull(alias.permission)
+        }
+        val activity = pm.getActivityInfo(ComponentName(app.packageName, info.getString("activity")), 0)
+        assertEquals("android.permission.WRITE_SECURE_SETTINGS", activity.permission)
+        val admin = pm.getReceiverInfo(ComponentName(app.packageName, info.getString("admin")), 0)
+        assertEquals("android.permission.BIND_DEVICE_ADMIN", admin.permission)
+        assertNull(NsPanelApp.RELEASES.tagVersion("shelly-wall-display-xl-v1.0.0"))
+        assertNull(NsPanelApp.RELEASES.tagVersion("v1.0.0"))
+    }
+}
