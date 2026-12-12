@@ -41,7 +41,7 @@ import { mountChanges, mountChangesNote, redrawNote, vitroStep, widthLoopFailure
 import { brokenHoldFailure, configHoldNote } from './lib/confighold.mjs';
 import { LOAD_CMD, loadNote, startSampler } from './lib/load.mjs';
 import { heightOf as planHeightOf, loadCases as loadCorpusCases, refOf as corpusRefOf } from './lib/corpus.mjs';
-import { prepareEmulator } from './lib/emulator.mjs';
+import { prepareEmulator, ShardHeap } from './lib/emulator.mjs';
 import { topLevelViewCards } from './lib/slots.mjs';
 import { interBytes } from './lib/inter.mjs';
 import { AdbWatch, adbRecord, adbRunner, drawToken, reconnect, sameDraw, settleDrops } from './lib/adbdrop.mjs';
@@ -242,13 +242,13 @@ async function main() {
   const dpi = Math.round(CANVAS.density * 160);
   // The emulator's setup, again after Android restarts its system (a screen that exhausted it): adbd as root, the
   // time zone, animations and automatic time off, the screen's size and density (lib/emulator.mjs).
-  const emulatorState = { framework: 'as booted' };
+  const heap = new ShardHeap();
   const prepare = () => prepareEmulator({
     adb, shell, waitOrReboot, fail, tz, sizePx, dpi,
     waitForDevice: () => withTimeout(adb('wait-for-device'), 120000).catch(() => {}),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     log: (m) => console.log(m), warn: (m) => console.warn(m),
-  }, emulatorState);
+  }, heap);
   await prepare();
   if (!args['no-install']) await adb('install', '-r', '-t', '-g', args.apk);
 
@@ -384,7 +384,13 @@ async function main() {
   const server = createServer(async (req, res) => {
     try {
       const u = new URL(req.url, 'http://x');
-      if (req.method === 'GET' && u.pathname === '/plan') return send(res, 200, { origin: fake.origin, dashboard: 'vitro-harness' });
+      if (req.method === 'GET' && u.pathname === '/plan') {
+        const mb = u.searchParams.get('heapMb');
+        const problem = heap.check(mb);
+        if (problem) return send(res, 409, problem);
+        console.log(`device parity: Runtime.maxMemory() verified at ${mb} MB`);
+        return send(res, 200, { origin: fake.origin, dashboard: 'vitro-harness' });
+      }
       // Inter for HA's page (the parity extension adds it as a FontFace), as the host capture gives it to Chromium.
       if (req.method === 'GET' && u.pathname === '/font/inter.ttf') {
         res.writeHead(200, { 'Content-Type': 'font/ttf', 'Content-Length': inter.length, 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'max-age=3600' });
@@ -745,6 +751,13 @@ async function main() {
       }, 5000);
       const code = await new Promise((ok) => child.on('exit', ok));
       clearInterval(watchdog);
+      // A rejected /plan took no screen. Restore the ports and clock a framework restart can lose.
+      if (await heap.recover(async () => {
+        console.warn(`device parity: ${heap.problem}. Restarting Android's framework once more.`);
+        await prepare();
+        await reverse();
+        await setClock(nowEpoch);
+      })) continue;
       // The adb drops while the screen drew, read before anything below restarts adbd (prepare's `adb root` is a drop
       // of its own): what adb wrote to `am instrument`'s stderr counts too (its connection is adb's).
       adbWatch.note(adbErr);
@@ -824,6 +837,8 @@ async function main() {
       if (launches > mine.length * 3 + 10) throw new Error('too many restarts: the app keeps dying outside any screen');
     }
   } catch (e) {
+    // A bad heap is a shard setup failure. Never record the queued cards as failures of their own.
+    if (heap.problem) throw e;
     // The emulator is gone for good: every card not drawn yet is one the run couldn't draw, said as such.
     console.error(`device parity: ${e.message}`);
     for (const b of [current, ...queue].filter(Boolean)) for (const id of b.cases) failures[id] = { why: `the emulator was lost (${e.message})`, batch: b.id, log: '' };
