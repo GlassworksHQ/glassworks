@@ -1,0 +1,4 @@
+{
+  "name": "Video",
+  "does": "Odtwarza wideo lub dźwięk z linku przesłanego z Home Assistant lub telefonu, na pełnym ekranie lub na karcie „Teraz odtwarzane”."
+}

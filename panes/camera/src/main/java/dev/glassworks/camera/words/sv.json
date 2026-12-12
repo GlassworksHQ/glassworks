@@ -1,0 +1,14 @@
+{
+  "name": "Camera",
+  "does": "Väcker skärmen vid rörelse, men inte om bara ljuset ändras. Om du tillåter det kan kameran också ta bilder och strömma video via ONVIF.",
+  "blueprints": [
+    {
+      "file": "blueprints/panel-presence-lights.yaml",
+      "summary": "När någon rör sig framför panelen tänds ljuset och släcks igen efter en stund."
+    },
+    {
+      "file": "blueprints/panel-motion-snapshot.yaml",
+      "summary": "Om panelen känner av rörelse när ingen är hemma får du en bild på telefonen."
+    }
+  ]
+}

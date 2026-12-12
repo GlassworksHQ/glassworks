@@ -1,0 +1,14 @@
+{
+  "name": "Camera",
+  "does": "Wybudza ekran po wykryciu ruchu, ale nie przy samej zmianie oświetlenia. Za twoją zgodą może też robić zdjęcia i przesyłać obraz przez ONVIF.",
+  "blueprints": [
+    {
+      "file": "blueprints/panel-presence-lights.yaml",
+      "summary": "Gdy ktoś poruszy się przed panelem, światło się włączy, a po chwili zgaśnie."
+    },
+    {
+      "file": "blueprints/panel-motion-snapshot.yaml",
+      "summary": "Gdy nikogo nie ma w domu, panel wysyła zdjęcie na twój telefon, jeśli wykryje przed sobą ruch."
+    }
+  ]
+}

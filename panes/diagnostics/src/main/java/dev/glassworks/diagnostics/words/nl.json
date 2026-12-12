@@ -1,0 +1,4 @@
+{
+  "name": "Diagnostics",
+  "does": "CPU, temperatuur, RAM, opslag, wifi, batterij en tijd sinds de laatste start in Home Assistant."
+}

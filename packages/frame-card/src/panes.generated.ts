@@ -32,9 +32,21 @@ export const PANE_FILES: readonly PaneInfo[] = [
         "name": "Assist",
         "does": "Parola di attivazione e interfaccia vocale in sovrimpressione."
       },
+      "nl": {
+        "name": "Assist",
+        "does": "Activeringswoord en een overlay voor spraakbediening."
+      },
+      "pl": {
+        "name": "Assist",
+        "does": "Słowo wybudzające i nakładka do sterowania głosem."
+      },
       "pt-BR": {
         "name": "Assist",
         "does": "Palavra de ativação e sobreposição de voz."
+      },
+      "sv": {
+        "name": "Assist",
+        "does": "Väckningsord och ett fönster som visar vad du säger och svaret du får."
       }
     }
   },
@@ -66,9 +78,21 @@ export const PANE_FILES: readonly PaneInfo[] = [
         "name": "Bluetooth proxy",
         "does": "Inoltra a Home Assistant i dati dei sensori BLE vicini e si connette ai dispositivi che lo richiedono."
       },
+      "nl": {
+        "name": "Bluetooth proxy",
+        "does": "Stuurt gegevens van BLE-sensoren in de buurt door naar Home Assistant en maakt zo nodig verbinding met apparaten."
+      },
+      "pl": {
+        "name": "Bluetooth proxy",
+        "does": "Przekazuje dane z pobliskich czujników BLE do Home Assistant i w razie potrzeby łączy się z urządzeniami."
+      },
       "pt-BR": {
         "name": "Bluetooth proxy",
         "does": "Repassa dados de sensores BLE próximos ao Home Assistant e se conecta aos dispositivos que exigem conexão."
+      },
+      "sv": {
+        "name": "Bluetooth proxy",
+        "does": "Skickar data från BLE-sensorer i närheten till Home Assistant och ansluter vid behov till enheter."
       }
     }
   },
@@ -150,6 +174,34 @@ export const PANE_FILES: readonly PaneInfo[] = [
           }
         ]
       },
+      "nl": {
+        "name": "Camera",
+        "does": "Zet het scherm aan bij beweging, maar niet als alleen het licht verandert. Met je toestemming zijn ook foto’s en een ONVIF-stream mogelijk.",
+        "blueprints": [
+          {
+            "file": "blueprints/panel-presence-lights.yaml",
+            "summary": "Als iemand voor het paneel beweegt, gaat het licht aan en na een tijdje weer uit."
+          },
+          {
+            "file": "blueprints/panel-motion-snapshot.yaml",
+            "summary": "Beweegt er iets voor het paneel terwijl er niemand thuis is? Dan krijg je een foto op je telefoon."
+          }
+        ]
+      },
+      "pl": {
+        "name": "Camera",
+        "does": "Wybudza ekran po wykryciu ruchu, ale nie przy samej zmianie oświetlenia. Za twoją zgodą może też robić zdjęcia i przesyłać obraz przez ONVIF.",
+        "blueprints": [
+          {
+            "file": "blueprints/panel-presence-lights.yaml",
+            "summary": "Gdy ktoś poruszy się przed panelem, światło się włączy, a po chwili zgaśnie."
+          },
+          {
+            "file": "blueprints/panel-motion-snapshot.yaml",
+            "summary": "Gdy nikogo nie ma w domu, panel wysyła zdjęcie na twój telefon, jeśli wykryje przed sobą ruch."
+          }
+        ]
+      },
       "pt-BR": {
         "name": "Camera",
         "does": "Ativa a tela ao detectar movimento, ignorando mudanças de iluminação. Se você permitir, também oferece capturas e transmissão ONVIF.",
@@ -161,6 +213,20 @@ export const PANE_FILES: readonly PaneInfo[] = [
           {
             "file": "blueprints/panel-motion-snapshot.yaml",
             "summary": "Se houver movimento em frente ao painel quando não houver ninguém em casa, o painel enviará uma foto ao seu celular."
+          }
+        ]
+      },
+      "sv": {
+        "name": "Camera",
+        "does": "Väcker skärmen vid rörelse, men inte om bara ljuset ändras. Om du tillåter det kan kameran också ta bilder och strömma video via ONVIF.",
+        "blueprints": [
+          {
+            "file": "blueprints/panel-presence-lights.yaml",
+            "summary": "När någon rör sig framför panelen tänds ljuset och släcks igen efter en stund."
+          },
+          {
+            "file": "blueprints/panel-motion-snapshot.yaml",
+            "summary": "Om panelen känner av rörelse när ingen är hemma får du en bild på telefonen."
           }
         ]
       }
@@ -192,9 +258,21 @@ export const PANE_FILES: readonly PaneInfo[] = [
         "name": "Diagnostics",
         "does": "CPU, temperatura, RAM, spazio di archiviazione, Wi-Fi, batteria e tempo di attività in Home Assistant."
       },
+      "nl": {
+        "name": "Diagnostics",
+        "does": "CPU, temperatuur, RAM, opslag, wifi, batterij en tijd sinds de laatste start in Home Assistant."
+      },
+      "pl": {
+        "name": "Diagnostics",
+        "does": "Procesor, temperatura, pamięć RAM, miejsce na dysku, Wi-Fi, bateria i czas pracy od uruchomienia w Home Assistant."
+      },
       "pt-BR": {
         "name": "Diagnostics",
         "does": "CPU, temperatura, RAM, armazenamento, Wi-Fi, bateria e tempo de funcionamento no Home Assistant."
+      },
+      "sv": {
+        "name": "Diagnostics",
+        "does": "Processor, temperatur, RAM, lagring, wifi, batteri och drifttid i Home Assistant."
       }
     }
   },
@@ -274,6 +352,34 @@ export const PANE_FILES: readonly PaneInfo[] = [
           }
         ]
       },
+      "nl": {
+        "name": "Notifications",
+        "does": "Toont meldingen van Home Assistant over het dashboard heen, met een afbeelding, knoppen en geluid.",
+        "blueprints": [
+          {
+            "file": "blueprints/doorbell-panels.yaml",
+            "summary": "Als de deurbel gaat, rinkelen de panelen en tonen ze de deurweergave en het camerabeeld."
+          },
+          {
+            "file": "blueprints/ask-panels.yaml",
+            "summary": "Toont een vraag met knoppen op de panelen. Elke knop start een script dat je zelf kiest."
+          }
+        ]
+      },
+      "pl": {
+        "name": "Notifications",
+        "does": "Wyświetla na dashboardzie powiadomienia z Home Assistant z obrazem, przyciskami i dźwiękiem.",
+        "blueprints": [
+          {
+            "file": "blueprints/doorbell-panels.yaml",
+            "summary": "Gdy ktoś zadzwoni do drzwi, panele dzwonią i pokazują widok drzwi oraz obraz z kamery."
+          },
+          {
+            "file": "blueprints/ask-panels.yaml",
+            "summary": "Wyświetla na panelach pytanie z przyciskami. Każdy przycisk uruchamia wybrany przez ciebie skrypt."
+          }
+        ]
+      },
       "pt-BR": {
         "name": "Notifications",
         "does": "Notificações do Home Assistant sobre o dashboard, com imagem, botões e som.",
@@ -285,6 +391,20 @@ export const PANE_FILES: readonly PaneInfo[] = [
           {
             "file": "blueprints/ask-panels.yaml",
             "summary": "Uma pergunta com botões nos painéis. Cada botão executa um script que você escolhe."
+          }
+        ]
+      },
+      "sv": {
+        "name": "Notifications",
+        "does": "Visar aviseringar från Home Assistant med bild, knappar och ljud ovanpå instrumentpanelen.",
+        "blueprints": [
+          {
+            "file": "blueprints/doorbell-panels.yaml",
+            "summary": "När det ringer på dörren ringer panelerna och visar dörrvyn och kamerabilden."
+          },
+          {
+            "file": "blueprints/ask-panels.yaml",
+            "summary": "Visar en fråga med knappar på panelerna. Varje knapp kör ett skript som du väljer."
           }
         ]
       }
@@ -318,9 +438,21 @@ export const PANE_FILES: readonly PaneInfo[] = [
         "name": "Sendspin",
         "does": "Lettore sincronizzato con Music Assistant e altoparlante AirPlay."
       },
+      "nl": {
+        "name": "Sendspin",
+        "does": "Gesynchroniseerde speler voor Music Assistant en luidspreker voor AirPlay."
+      },
+      "pl": {
+        "name": "Sendspin",
+        "does": "Zsynchronizowany odtwarzacz Music Assistant i głośnik AirPlay."
+      },
       "pt-BR": {
         "name": "Sendspin",
         "does": "Reprodutor sincronizado com o Music Assistant e alto-falante AirPlay."
+      },
+      "sv": {
+        "name": "Sendspin",
+        "does": "Synkroniserad spelare för Music Assistant och högtalare för AirPlay."
       }
     }
   },
@@ -353,9 +485,21 @@ export const PANE_FILES: readonly PaneInfo[] = [
         "name": "Timers",
         "does": "Timer vocali sullo schermo."
       },
+      "nl": {
+        "name": "Timers",
+        "does": "Toont timers die je met je stem instelt."
+      },
+      "pl": {
+        "name": "Timers",
+        "does": "Pokazuje na ekranie minutniki ustawione głosem."
+      },
       "pt-BR": {
         "name": "Timers",
         "does": "Temporizadores de voz na tela."
+      },
+      "sv": {
+        "name": "Timers",
+        "does": "Visar de timrar du ställer in med rösten."
       }
     }
   },
@@ -387,9 +531,21 @@ export const PANE_FILES: readonly PaneInfo[] = [
         "name": "Zigbee / Thread radio",
         "does": "Coordinatore o router Zigbee, border router Thread."
       },
+      "nl": {
+        "name": "Zigbee / Thread radio",
+        "does": "Zigbee-coördinator, Zigbee-router of Thread-border-router."
+      },
+      "pl": {
+        "name": "Zigbee / Thread radio",
+        "does": "Koordynator lub router Zigbee albo border router Thread."
+      },
       "pt-BR": {
         "name": "Zigbee / Thread radio",
         "does": "Coordenador ou roteador Zigbee, roteador de borda Thread."
+      },
+      "sv": {
+        "name": "Zigbee / Thread radio",
+        "does": "Zigbee-koordinator, Zigbee-router eller Thread-gränsrouter."
       }
     }
   },
@@ -421,9 +577,21 @@ export const PANE_FILES: readonly PaneInfo[] = [
         "name": "Video",
         "does": "Riproduce un link video o audio da Home Assistant o da un telefono, a schermo intero o nella scheda In riproduzione."
       },
+      "nl": {
+        "name": "Video",
+        "does": "Speelt video of audio af via een link van Home Assistant of een telefoon, op het hele scherm of op de kaart ‘Speelt nu’."
+      },
+      "pl": {
+        "name": "Video",
+        "does": "Odtwarza wideo lub dźwięk z linku przesłanego z Home Assistant lub telefonu, na pełnym ekranie lub na karcie „Teraz odtwarzane”."
+      },
       "pt-BR": {
         "name": "Video",
         "does": "Reproduz um link de vídeo ou áudio do Home Assistant ou de um celular, em tela cheia ou em um cartão Tocando agora."
+      },
+      "sv": {
+        "name": "Video",
+        "does": "Spelar upp video eller ljud via en länk från Home Assistant eller en telefon, i helskärmsläge eller på kortet ”Spelas nu”."
       }
     }
   },
@@ -453,9 +621,21 @@ export const PANE_FILES: readonly PaneInfo[] = [
         "name": "Time zone",
         "does": "Mantiene il fuso orario che Aqara reimposta a ogni avvio."
       },
+      "nl": {
+        "name": "Time zone",
+        "does": "Behoudt de tijdzone die Aqara bij elke start terugzet."
+      },
+      "pl": {
+        "name": "Time zone",
+        "does": "Zachowuje strefę czasową, którą Aqara resetuje przy każdym uruchomieniu."
+      },
       "pt-BR": {
         "name": "Time zone",
         "does": "Mantém o fuso horário que a Aqara redefine a cada inicialização."
+      },
+      "sv": {
+        "name": "Time zone",
+        "does": "Behåller tidszonen som Aqara återställer vid varje start."
       }
     }
   },
@@ -488,9 +668,21 @@ export const PANE_FILES: readonly PaneInfo[] = [
         "name": "Wall base",
         "does": "La base a parete cablata dell’S1."
       },
+      "nl": {
+        "name": "Wall base",
+        "does": "De bedrade wandbasis van de S1."
+      },
+      "pl": {
+        "name": "Wall base",
+        "does": "Przewodowa podstawa ścienna panelu S1."
+      },
       "pt-BR": {
         "name": "Wall base",
         "does": "A base de parede com fio do S1."
+      },
+      "sv": {
+        "name": "Wall base",
+        "does": "Den kabelanslutna väggbasen till S1."
       }
     }
   },
@@ -523,9 +715,21 @@ export const PANE_FILES: readonly PaneInfo[] = [
         "name": "Relay",
         "does": "Il relè di alimentazione del pannello, l’ingresso dell’interruttore a parete, i pulsanti della cornice e i rispettivi LED in Home Assistant."
       },
+      "nl": {
+        "name": "Relay",
+        "does": "Het netspanningsrelais van het paneel, de ingang voor de wandschakelaar, de knoppen op de rand en hun leds in Home Assistant."
+      },
+      "pl": {
+        "name": "Relay",
+        "does": "Przekaźnik sieciowy panelu, wejście włącznika ściennego, przyciski na ramce i ich diody LED w Home Assistant."
+      },
       "pt-BR": {
         "name": "Relay",
         "does": "O relé de alimentação do painel, a entrada do interruptor de parede, os botões da moldura e os LEDs dos botões no Home Assistant."
+      },
+      "sv": {
+        "name": "Relay",
+        "does": "Panelens nätspänningsrelä, ingång för väggströmbrytare, knappar på ramen och deras lysdioder i Home Assistant."
       }
     }
   }

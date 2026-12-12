@@ -1,0 +1,14 @@
+{
+  "name": "Camera",
+  "does": "Zet het scherm aan bij beweging, maar niet als alleen het licht verandert. Met je toestemming zijn ook foto’s en een ONVIF-stream mogelijk.",
+  "blueprints": [
+    {
+      "file": "blueprints/panel-presence-lights.yaml",
+      "summary": "Als iemand voor het paneel beweegt, gaat het licht aan en na een tijdje weer uit."
+    },
+    {
+      "file": "blueprints/panel-motion-snapshot.yaml",
+      "summary": "Beweegt er iets voor het paneel terwijl er niemand thuis is? Dan krijg je een foto op je telefoon."
+    }
+  ]
+}
