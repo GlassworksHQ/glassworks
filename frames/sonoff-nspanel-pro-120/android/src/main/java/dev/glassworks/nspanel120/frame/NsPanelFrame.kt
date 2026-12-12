@@ -29,7 +29,8 @@ class NsPanelFrame(
     override val namedBy = NamedBy.FRAME
     override val displayName = "SONOFF NSPanel Pro 120"
     override val hardware = Hardware("SONOFF", "NSPanel Pro 120", "Rockchip RK3326-S")
-    override val provides = setOf(Capability.MICROPHONE, Capability.SPEAKER, Capability.BLUETOOTH_LE, Capability.SILABS_RADIO)
+    // frame.json's `provides`. The EFR32MG21 is on the board, but no silabs-radio until Glassworks drives it.
+    override val provides = setOf(Capability.MICROPHONE, Capability.SPEAKER, Capability.BLUETOOTH_LE)
     override val orientation = Orientation.PORTRAIT_FIXED
     override val mayHaveBattery = false
     override val mayAutoRotate = false

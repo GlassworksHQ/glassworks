@@ -125,7 +125,7 @@
       "value": "RockUSB Loader through the board's UBOOT pad (case open); U-Boot's 32 MiB read guard patched in one copy, which restarts back into Loader"
     }
   ],
-  "provides": ["microphone", "speaker", "bluetooth-le", "silabs-radio"],
+  "provides": ["microphone", "speaker", "bluetooth-le"],
   "panes": {
     "radio": {
       "support": "planned",
