@@ -18,6 +18,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   this and on the device report.
 
 ### Changed
+- **Kiln lets you download the saved backup ZIP directly after a failed install and report a problem beside the recovery actions.**
+- **Kiln’s installation guide adds playback controls, clearer progress, and a short glass-stack animation when setup finishes.**
+- **Kiln offers direct Android APK downloads and shows each device’s installation requirements and recovery options before you start.**
+- **GitHub issue forms now cover Android tablets, phones, dedicated panels, smart mirrors, and accessories.**
 - **Device pages now highlight hardware features, compare measured dashboard times where available and explain installation and recovery before setup.**
 - **The Devices page groups models by integration level and compares them side by side. The Features page shows which panes work on your hardware.**
 - **The Developers page now has an interactive stack diagram, searchable libraries and copyable install commands for published packages.**

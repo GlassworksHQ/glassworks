@@ -4,7 +4,6 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import dev.glassworks.engine.vitro.data.HaRelease
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.graphics.Canvas
@@ -13,7 +12,6 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -24,7 +22,6 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.ScrollView
-import android.widget.SeekBar
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.HaLocale
@@ -45,7 +42,6 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
-import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
 
@@ -786,8 +782,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         val COVER: MoreInfoPresenter = Adapter(setOf("cover")) { id, _, s -> buildCover(id, s) }
 
 
-        val MEDIA_PLAYER: MoreInfoPresenter = Adapter(setOf("media_player")) { id, _, _ -> buildMedia(id) }
-
         /** Drawn from HA's own parts (the state header, the modes select) inside its 24 px `.content`. */
         val ALARM: MoreInfoPresenter = Adapter(setOf("alarm_control_panel"), MoreInfoPadding.CONTENT) { id, _, s -> buildAlarm(id, s) }
 
@@ -810,7 +804,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /**
      * The header's title as HA's dialog names an entity (`computeEntityNameParts`): its area, device and own name, the
-     * last one present on the `.main` line and the rest over it, joined by " ▸ ". Without a registry entry, the
+     * last one present on the `.main` line and the rest over it, joined by [HaDisplay.contextSeparator]. Without a registry entry, the
      * friendly name alone.
      */
     private fun setTitle(id: String, s: EntityState?) {
@@ -819,7 +813,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // A child view's title is its own (`_computeViewTitle`), over the whole name (HA pops none off the breadcrumb).
         val viewTitle = child?.title
         val main = viewTitle ?: crumbs.lastOrNull() ?: id
-        val crumb = (if (viewTitle != null) crumbs else crumbs.dropLast(1)).joinToString(" ▸ ")
+        val crumb = (if (viewTitle != null) crumbs else crumbs.dropLast(1)).joinToString(HaDisplay.contextSeparator)
         if (titleView.text?.toString() != main) titleView.text = main
         if (breadcrumbView.text?.toString() != crumb) breadcrumbView.text = crumb
         breadcrumbView.visibility = if (crumb.isEmpty()) GONE else VISIBLE
@@ -1124,127 +1118,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
     }
 
-    private fun buildMedia(id: String): (EntityState?) -> Unit {
-        val title = text(20f, theme.primaryTextColor, Inter.MEDIUM).apply {
-            gravity = Gravity.CENTER; maxLines = 2; ellipsize = TextUtils.TruncateAt.END
-        }
-        val artist = text(15f, theme.secondaryTextColor).apply {
-            gravity = Gravity.CENTER; maxLines = 1; ellipsize = TextUtils.TruncateAt.END
-        }
-        val state = text(13f, theme.secondaryTextColor, Inter.MEDIUM).apply { gravity = Gravity.CENTER }
-        body.addView(title, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(12f) })
-        body.addView(artist, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(4f) })
-        body.addView(state, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(4f) })
-
-        fun media(service: String) = ctx.callService("media_player", service, JSONObject().put("entity_id", id), null)
-        val transport = LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        val playIcon = MdiIconView(ctx.context)
-        val play = circleButton(playIcon, "mdi:play", HaText.ui("ui.card.media_player.media_play"), 64f, 30f) { media("media_play_pause") }
-        transport.addView(circleButton("mdi:skip-previous", HaText.ui("ui.card.media_player.media_previous_track"), 52f, 24f) { media("media_previous_track") },
-            LinearLayout.LayoutParams(ctx.px(52f), ctx.px(52f)))
-        transport.addView(play, LinearLayout.LayoutParams(ctx.px(64f), ctx.px(64f)).apply {
-            marginStart = ctx.px(20f); marginEnd = ctx.px(20f)
-        })
-        transport.addView(circleButton("mdi:skip-next", HaText.ui("ui.card.media_player.media_next_track"), 52f, 24f) { media("media_next_track") },
-            LinearLayout.LayoutParams(ctx.px(52f), ctx.px(52f)))
-        addCentered(transport, topDp = 20f)
-
-        val volumeRow = LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        var tracking = false
-        // The volume HA reported last, or the one sent since: what a dropped key edit shows again.
-        var bound = -1
-        fun setVolume(percent: Int) {
-            bound = percent
-            ctx.callService("media_player", "volume_set", JSONObject().put("entity_id", id).put("volume_level", percent / 100.0), null)
-        }
-        // HA's slider sends a key edit when its key comes up (`keyup`), as a drag on release: a held arrow is one call.
-        var keyEdit = 0
-        var keyFrom = 0
-        val volume = object : SeekBar(ctx.context) {
-            override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-                if (keyEdit == 0) keyFrom = progress
-                val wasEdit = keyEdit
-                keyEdit = keyCode
-                val moved = super.onKeyDown(keyCode, event)
-                // A key the bar didn't take (focus moves on): no edit, unless it's the held one's repeat.
-                if (!moved && wasEdit != keyCode) keyEdit = wasEdit
-                return moved
-            }
-
-            override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-                if (keyEdit == 0 || keyCode != keyEdit) return super.onKeyUp(keyCode, event)
-                keyEdit = 0
-                if (event.isCanceled) progress = if (bound >= 0) bound else keyFrom else if (progress != keyFrom) setVolume(progress)
-                return true
-            }
-
-            override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: android.graphics.Rect?) {
-                super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
-                // Focus left mid-edit: nothing is sent, HA's volume shows again.
-                if (!gainFocus && keyEdit != 0) {
-                    keyEdit = 0
-                    progress = if (bound >= 0) bound else keyFrom
-                }
-            }
-        }.apply {
-            max = 100
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
-                    // TalkBack's steps go to HA at once (outside any touch or key). A held key sends when it comes up, a drag on release.
-                    if (fromUser && !tracking && keyEdit == 0) volumeRow.sheetGuarded("action") { setVolume(progress) }
-                }
-                override fun onStartTrackingTouch(sb: SeekBar?) { tracking = true }
-                override fun onStopTrackingTouch(sb: SeekBar?) {
-                    tracking = false
-                    setVolume(sb?.progress ?: return)
-                }
-            })
-        }
-        volumeRow.addView(MdiIconView(ctx.context).apply { setIcon("mdi:volume-high", theme.secondaryTextColor) },
-            LinearLayout.LayoutParams(ctx.px(22f), ctx.px(22f)).apply { marginEnd = ctx.px(8f) })
-        volumeRow.addView(volume, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        body.addView(volumeRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(24f) })
-
-        // HA 2026.12's `.controls-row`, 24 px under the volume: Stop, when play or pause is the main control
-        // (`secondaryStop`), a 48 px round icon button on `--ha-color-fill-neutral-quiet-resting` (neutral-05 dark,
-        // neutral-95 light) with its icon in `--ha-color-on-neutral-quiet`. The row's other controls (browse, join,
-        // source, sound mode) aren't drawn by the sheet, in either release.
-        val stopIcon = MdiIconView(ctx.context)
-        val stop = circleButton(stopIcon, "mdi:stop", HaText.ui("ui.card.media_player.media_stop"), 48f, 24f) { media("media_stop") }
-        stopIcon.setIcon("mdi:stop", ThemeResolver.parseColor(theme.vars["ha-color-on-neutral-quiet"])
-            ?: if (theme.dark) 0xFFB1B1B1.toInt() else 0xFF7A7A7A.toInt())
-        (stop.background as GradientDrawable).setColor(ThemeResolver.parseColor(theme.vars["ha-color-fill-neutral-quiet-resting"])
-            ?: if (theme.dark) 0xFF141414.toInt() else 0xFFF3F3F3.toInt())
-        val controlsRow = LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            addView(stop, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)))
-        }
-        body.addView(controlsRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(24f) })
-
-        return { s ->
-            val playing = s?.state == "playing"
-            title.text = (s?.attributes?.get("media_title") as? String)?.takeIf { it.isNotBlank() } ?: s?.friendlyName ?: id
-            val a = (s?.attributes?.get("media_artist") as? String)?.takeIf { it.isNotBlank() }
-            artist.text = a.orEmpty()
-            artist.visibility = if (a == null) GONE else VISIBLE
-            state.text = listOf(s?.formattedState().orEmpty(), relativeTime(s)).filter { it.isNotEmpty() }.joinToString(" · ")
-            playIcon.setIcon(if (playing) "mdi:pause" else "mdi:play", theme.primaryTextColor)
-            play.contentDescription = HaText.ui(if (playing) "ui.card.media_player.media_pause" else "ui.card.media_player.media_play")
-            val level = (s?.attributes?.get("volume_level") as? Number)?.toDouble()?.takeIf { it.isFinite() }
-            volumeRow.visibility = if (level == null) GONE else VISIBLE
-            if (level != null) bound = (level * 100).roundToInt()
-            if (level != null && !tracking && keyEdit == 0) volume.progress = bound
-            controlsRow.visibility = if (s != null && HaRelease.is202612(ctx.haConfig()) && MediaControlCardView.secondaryStop(s)) VISIBLE else GONE
-        }
-    }
-
     private fun buildScript(id: String): (EntityState?) -> Unit {
         val timeLabel = timeLabel()
         val button = text(16f, Color.WHITE, Inter.MEDIUM).apply {
@@ -1492,26 +1365,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /** HA's ripple on a sheet control, clipped to [radiusPx] (a pill or circle by default). */
     private fun ripple(v: View, radiusPx: Float = 999f) = applyHaRipple(v, radiusPx, theme.dark)
-
-    private fun circleButton(name: String, label: String, sizeDp: Float, iconDp: Float, onClick: () -> Unit): FrameLayout =
-        circleButton(MdiIconView(ctx.context), name, label, sizeDp, iconDp, onClick)
-
-    /** A round icon button, named [label] for TalkBack (HA's `.label`). */
-    private fun circleButton(icon: MdiIconView, name: String, label: String, sizeDp: Float, iconDp: Float, onClick: () -> Unit): FrameLayout =
-        FrameLayout(ctx.context).apply {
-            contentDescription = label
-            icon.setIcon(name, theme.primaryTextColor)
-            addView(icon, LayoutParams(ctx.px(iconDp), ctx.px(iconDp), Gravity.CENTER))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(BUTTON_SURFACE)
-            }
-            minimumWidth = ctx.px(sizeDp)
-            minimumHeight = ctx.px(sizeDp)
-            isClickable = true
-            ripple(this)
-            setOnGuardedClick { onClick() }
-        }
 
     private fun roundedButton(name: String, onClick: () -> Unit): FrameLayout = FrameLayout(ctx.context).apply {
         val icon = MdiIconView(ctx.context).apply { setIcon(name, theme.primaryTextColor) }

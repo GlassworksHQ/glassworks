@@ -177,7 +177,7 @@ export interface Installer {
   /** The picker's What you'll need bar for this frame: what to have at hand, and its way back, in a sentence or two. */
   picker?: { needs: string[]; wayBack: string };
   /** An install from the device's own browser, at `route` under the frame's, its page's title `title`. */
-  onDevice?: { route: string; title: string };
+  onDevice?: { route: string; title: string; lines: { generic: string; legacy: string } };
   /**
    * The standard flow after its install (Kiln's App, Wi-Fi, Home Assistant, Panes, Radio, Done): every step unless this
    * says otherwise. `remove`: a step it leaves out, by name, with why. A step its hardware lacks needs no line here.
