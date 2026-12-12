@@ -1,3 +1,166 @@
 {
-  "device": { "the": "de Mirror" }
+  "flows": {
+    "fastboot": {
+      "steps": [
+        {},
+        {
+          "title": "Fastboot"
+        },
+        {
+          "title": "Installeren"
+        },
+        {
+          "title": "Eerste start"
+        }
+      ]
+    },
+    "stock": {
+      "steps": [
+        {
+          "title": "Op de originele software"
+        },
+        {
+          "title": "Fastboot"
+        },
+        {
+          "title": "Installatiehulp"
+        },
+        {
+          "title": "Kopiëren"
+        },
+        {
+          "title": "Installeren"
+        },
+        {
+          "title": "Eerste start"
+        }
+      ]
+    },
+    "app": {
+      "steps": [
+        {
+          "title": "Alleen de app"
+        },
+        {
+          "title": "Installeren"
+        }
+      ]
+    }
+  },
+  "device": {
+    "short": "Mirror",
+    "the": "de Mirror",
+    "connect": {
+      "title": "Verbind met je Mirror",
+      "body": "Sluit hem via micro-USB aan op deze computer terwijl Glassworks draait."
+    },
+    "drivers": {
+      "win": "Probeer de Mirror eerst te vinden: klik op Verbinden en zoek naar Android. Verschijnt hij niet (of gaat hij niet open), geef USB-ID 18d1:d00d dan eenmalig het WinUSB-stuurprogramma met Zadig. Koppel de kabel daarna los en sluit hem weer aan.",
+      "linux": "Probeer de Mirror eerst te vinden: klik op Verbinden en zoek naar Android. Verschijnt hij niet (of gaat hij niet open), voeg dan eenmalig een udev-regel toe voor USB-ID 18d1:d00d. Koppel de kabel daarna los en sluit hem weer aan."
+    },
+    "words": {
+      "firstStart.note": "Het scherm blijft zwart tot alles klaar is. Dat is normaal.",
+      "time.total.glassworks-in-place": "20–30 minuten",
+      "time.total.glassworks": "ongeveer 10 minuten",
+      "time.total.glass-panes": "ongeveer 10 minuten",
+      "time.flash-userdata": "1–2 minuten",
+      "time.agent": "5–7 minuten",
+      "time.fastboot": "ongeveer 10 minuten",
+      "time.first-start": "4–5 minuten",
+      "fastboot.lede": "In fastbootmodus kan Kiln via USB naar de Mirror schrijven. Daarvoor heb je eenmalig een schroevendraaier en een paar minuten nodig.",
+      "image.vendor": "De leveranciersbestanden komen van Qualcomm en Quectel, via de release van Lemon Glass Panes.",
+      "image.lede": "Kiln voegt Glassworks toe aan de systeemimage van Lemon Glass Panes en schrijft die via USB.",
+      "image.apkLabel": "Glassworks-APK (legacy-build, alleen om te testen)",
+      "fastboot.restarted": "De Mirror herstart in fastbootmodus. Klik op Verbinden en kies `Android`.",
+      "fastboot.byHandSteps": "**Zet de Mirror uit** met de tuimelschakelaar in de onderrand, haal de stekker eruit en leg hem met het scherm naar beneden.\n**Haal de standaard eraf:** draai de 4 schroeven in de onderrand los en til hem eraf.\n**Haal de achterkant eraf:** draai de 14 schroeven in de achterkant los, waaronder 2 aan weerszijden van de uitsparing bij de voetjes, en til hem eraf (of open het kleine serviceluik achterop als je Mirror dat heeft).\n**Sluit het netsnoer weer aan** op de aansluiting in die uitsparing, met de schakelaar nog uit.\n**Verbind de micro-USB-poort** bij de bovenhoek met deze computer.\n**Houd VOL− (SW3) ingedrukt** op het kleine groene printplaatje aan de bovenkant: van de twee knoppen de knop die het dichtst bij de bovenrand zit (alleen VOL−; VOL+ of beide knoppen starten andere modi).\n**Blijf hem ingedrukt houden terwijl je de Mirror aanzet**, en nog ongeveer 5 seconden langer. Het scherm blijft zwart, dat is normaal.",
+      "fastboot.overUsb": "Draait Glassworks of Lemon Glass Panes er al op? Herstarten via USB",
+      "confirm.title": "Dit vervangt de software van lululemon voorgoed",
+      "confirm.lede": "De bootloader van de Mirror kan de originele software niet teruglezen, dus Kiln kan geen back-up maken voordat die wordt vervangen. Je kunt via Kiln altijd terug naar de gewone image van Lemon Glass Panes.",
+      "confirm.understand": "Ik begrijp dat de originele software van lululemon niet kan worden teruggezet.",
+      "image.wayBack": "Terug te zetten naar de community-image, niet naar de software van lululemon",
+      "adb.firstStart": "De eerste start duurt een paar minuten en het scherm blijft zwart tot alles klaar is. Klik nu op Verbinden: Kiln wacht en gaat vanzelf verder.",
+      "done.noTouch": "De Mirror heeft geen touchscreen: verberg de andere launcher opnieuw, of sluit een USB-muis aan om Glassworks en dan Altijd te kiezen.",
+      "done.noHomeFix": "Installeer via USB een build van Glassworks voor Android 6.",
+      "error.noFill": "Mislukte het schrijven op een sparse chunk, probeer dan hieronder de compatibele schrijfmodus. Die verstuurt ongeveer 200 MB meer en omzeilt zo problemen met oudere bootloaders.",
+      "keep.steps": "Sluit de micro-USB-kabel van de Mirror aan op deze computer terwijl Glassworks draait.",
+      "community.ifVendor": "Draait de Mirror nog de software van lululemon, dan kan die originele software daarna niet worden teruggezet.",
+      "app.pick.release": "Kiln installeert de nieuwste release van Glassworks via USB en stelt die in als het enige startscherm van de Mirror.",
+      "app.pick.local": "Kies de legacy-build van Glassworks voor Android. Kiln stelt die in als het enige startscherm van de Mirror.",
+      "app.connectHelp": "Sluit de Mirror aan op deze computer, klik op Verbinden en selecteer hem in de lijst. Kies daarna met een USB-muis **Toestaan** op de Mirror.",
+      "app.toImage": "Draait de Mirror nog de software van lululemon?",
+      "fastboot.notLetIn": "De Mirror stond deze browser niet toe om te verbinden. Misschien draait hij nog de software van lululemon, of is Glassworks vanuit een andere browser geïnstalleerd. Zet hem in fastbootmodus met de stappen hierboven.",
+      "inPlace.stage.lede": "Kiln houdt het systeem van lululemon en verandert alleen de delen die Glassworks nodig heeft. Voordat daar iets aan verandert, sla je een herstelpunt op om naar terug te gaan.",
+      "inPlace.receive.lede": "De Mirror herstart in een kleine installatiehulp. Android optimaliseert bij deze start zijn apps, dus het duurt 5–7 minuten voordat zijn wifi verschijnt, en het scherm kan zwart blijven. Laat hem aangesloten, met de achterkant er nog af.",
+      "inPlace.receive.waiting": "Wachten tot de Mirror zijn installatiehulp start",
+      "inPlace.receive.lan": "Kopiëren via je lokale netwerk",
+      "inPlace.receive.ble": "Kopiëren via Bluetooth. Dit duurt ongeveer vijf minuten, dus houd deze computer in de buurt van de Mirror.",
+      "inPlace.receive.file": "Open de downloadpagina van de Mirror, sla het bestand op en kies het dan hier.",
+      "inPlace.restorePoint.lede": "Voordat Kiln iets aan het systeem verandert, bewaart het precies de delen die het gaat veranderen, uit de eigen kopie van je Mirror. Ze worden in deze browser opgeslagen, en jij houdt ook een kopie.",
+      "inPlace.confirm.lede": "Kiln zet een kleine installatiehulp in de app-opslag van de Mirror. Het systeem van lululemon wordt nog niet aangeraakt, en er verandert niets aan tot je een herstelpunt hebt opgeslagen.",
+      "inPlace.appInstall.lede": "Daarna installeert Kiln Glassworks, verbergt het de apps van lululemon en laat het Glassworks zijn eigen updates installeren.",
+      "inPlace.wayBack": "Kiln schrijft het herstelpunt over de delen die het heeft veranderd, zodat het systeem van lululemon weer is zoals het was. De app-gegevens van de Mirror beginnen in beide gevallen opnieuw.",
+      "inPlace.fastboot.again": "**Zet de Mirror uit** met de tuimelschakelaar.\n**Houd VOL− (SW3) ingedrukt** op het kleine groene printplaatje.\n**Blijf hem ingedrukt houden terwijl je de Mirror aanzet**, en nog ongeveer 5 seconden langer. Het scherm blijft zwart.",
+      "inPlace.coverNote": "Je hebt VOL− nog één keer nodig, nadat Kiln heeft gekopieerd wat het nodig heeft. Laat de achterkant eraf tot de installatie klaar is.",
+      "inPlace.changes": "De app-gegevens van de Mirror beginnen opnieuw, terwijl het systeem van lululemon blijft staan. Alleen de delen die Kiln in het herstelpunt heeft bewaard veranderen, dus je kunt altijd terug.",
+      "inPlace.startOver": "Kiln voegt de installatiehulp opnieuw toe, en de app-gegevens van de Mirror beginnen weer opnieuw. Het systeem van lululemon blijft zoals het is."
+    },
+    "silent": {
+      "on": {
+        "word": "Aan",
+        "line": "Updates vanuit Home Assistant worden automatisch op de achtergrond geïnstalleerd."
+      },
+      "normal-app": {
+        "word": "Elke keer klikken",
+        "line": "Android vraagt het voor elke update, en daarvoor heb je een USB-muis nodig omdat de Mirror geen touchscreen heeft. Installeren via fastboot maakt updates automatisch."
+      },
+      "not-granted": {
+        "word": "Niet verleend",
+        "line": "Android liet Glassworks zijn eigen updates niet automatisch installeren, dus elke update vraagt het eerst. De image opnieuw installeren lost dit op."
+      },
+      "unknown": {
+        "word": "Niet bevestigd",
+        "line": "Kiln kon dit niet teruglezen. Kijk op de Mirror bij Instellingen → Apparaat voor de status."
+      }
+    },
+    "appRows": {
+      "install": [
+        {
+          "text": "Glassworks naar de Mirror kopiëren"
+        },
+        {
+          "text": "Android installeert en optimaliseert de app"
+        },
+        {
+          "text": "Rechten verlenen"
+        },
+        {
+          "text": "Het scherm staand zetten"
+        },
+        {
+          "text": "Glassworks voor het eerst starten"
+        },
+        {
+          "text": "Instellen als enige startscherm"
+        }
+      ],
+      "undo": [
+        {
+          "text": "Het schermvergrendelingsrecht van Glassworks intrekken"
+        },
+        {
+          "text": "Glassworks verwijderen"
+        },
+        {
+          "text": "Het vorige startscherm terugzetten"
+        }
+      ]
+    }
+  },
+  "picker": {
+    "needs": [
+      "Een micro-USB-datakabel",
+      "Bij een eerste installatie vanaf de software van lululemon: een schroevendraaier voor de achterkant"
+    ],
+    "wayBack": "De bootloader van de Mirror kan zijn software niet teruglezen. Daarom heeft de Glassworks-image geen back-up, maar Kiln kan altijd in plaats daarvan de gewone image van Lemon Glass Panes installeren. De installatie op de originele software houdt het systeem van lululemon en slaat eerst een herstelpunt op."
+  }
 }

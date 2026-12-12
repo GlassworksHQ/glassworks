@@ -1,6 +1,21 @@
 {
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Installera"
+        },
+        {},
+        {}
+      ]
+    }
+  },
   "words": {
+    "name": "Aqara S1 Plus",
+    "short": "S1 Plus",
     "the": "panelen",
+    "app": "Glassworks",
     "photoAlt": "Kretskortet i S1 Plus utan bakstycket. Återställningsknappen är ringad: till höger om skärmplåtens skåra, under det runda sensorfönstret.",
     "asks": {
       "fastboot": {
@@ -54,13 +69,16 @@
     },
     "silent": {
       "on": {
-        "word": "På"
+        "word": "På",
+        "line": "Uppdateringar från Home Assistant installeras automatiskt i bakgrunden."
       },
       "missing": {
-        "word": "Ett tryck varje gång"
+        "word": "Ett tryck varje gång",
+        "line": "Varje uppdatering kräver ett tryck på panelen. Kör Kiln igen när du vill för att slå på automatiska uppdateringar."
       },
       "unknown": {
-        "word": "Inte bekräftat"
+        "word": "Inte bekräftat",
+        "line": "Kiln kunde inte läsa tillbaka det här. Kontrollera statusen under Inställningar → Enhet på panelen."
       }
     }
   },

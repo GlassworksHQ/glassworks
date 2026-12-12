@@ -1,3 +1,94 @@
 {
-  "words": { "the": "panelen" }
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Installera"
+        },
+        {
+          "title": "Installera"
+        },
+        {},
+        {}
+      ]
+    }
+  },
+  "words": {
+    "name": "Shelly Wall Display XL",
+    "short": "Wall Display XL",
+    "the": "panelen",
+    "app": "Glassworks",
+    "photoAlt": "Närbild av vippknappen uppe till höger på ramen till Shelly Wall Display XL, med den vita lysdioden tänd vid den övre tryckpunkten (knapp 1).",
+    "asks": {
+      "fastboot": {
+        "title": "Ett klick för att fortsätta",
+        "body": "Panelen startade om i Kilns tillfälliga installationsprogram."
+      },
+      "adb": {
+        "title": "Ett sista klick",
+        "body": "Panelen startar sin nya programvara. Rör inte skärmen en stund medan den startar klart."
+      },
+      "connect": {
+        "title": "Anslut till din panel",
+        "body": "Anslut den till den här datorn medan Glassworks körs."
+      }
+    },
+    "time": {
+      "total": "cirka 10 minuter"
+    },
+    "recoveryNote": {
+      "title": "Använd en USB-C-till-USB-A-kabel",
+      "body": "Undvik USB-C-till-USB-C-kablar — de kan ge panelen spänningsfall under flashningen."
+    },
+    "recoverySteps": [
+      "**Stäng av panelen** — ta loss den från väggfästet och dra ur USB-C-kabeln.",
+      "**Håll in den övre änden av den övre ramknappen**, precis vid den översta lysdioden till höger om skärmen.",
+      "**Anslut USB-C-till-USB-A-kabeln** från den här datorn medan du håller in knappen.",
+      "**Släpp efter cirka 2 sekunder.** Skärmen förblir svart, vilket är normalt."
+    ],
+    "drivers": {
+      "win": "Försök hitta panelen först: klicka på Anslut och leta efter Rockchip Loader (2207:350a). Om den inte syns (eller inte går att öppna) ger du den WinUSB-drivrutinen en gång med Zadig och kopplar sedan ur och ansluter kabeln igen.",
+      "linux": "Försök hitta panelen först: klicka på Anslut och leta efter Rockchip Loader (2207:350a). Om den inte syns (eller inte går att öppna) lägger du till en udev-regel en gång för 2207:350a och kopplar sedan ur och ansluter kabeln igen."
+    },
+    "undo": {
+      "factory": {
+        "title": "Återställ originalprogramvaran (endast återställningsläge)",
+        "detail": "Återställer Shellys ursprungliga programvara direkt i återställningsläget — använd det här om Android inte startar. Dina data lämnas orörda, så Shellys nyckel för molnregistrering behålls. Använd sedan Fabriksåterställning i Shellys inställningar för att börja om från början.",
+        "restored": "Panelen startar om med Shellys ursprungliga programvara. Om du vill fabriksåterställa och behålla registreringen i Shelly Cloud använder du Fabriksåterställning i Shellys inställningar."
+      },
+      "keep": {
+        "title": "Behåll dina inställningar",
+        "detail": "Återställer Shellys ursprungliga programvara och startskärm och behåller ditt wifi och panelens inställningar.",
+        "restored": "Panelen startar om med Shellys ursprungliga programvara och startskärm. Ditt wifi och dina inställningar har behållits. Vill du börja om senare använder du Fabriksåterställning i Shellys inställningar."
+      },
+      "giveBack": {
+        "lede": "Låt panelen vara påslagen och ansluten. Kiln tar bort Glassworks och slår på Shellys startskärm igen innan din säkerhetskopia återställs.",
+        "giving": "Tar bort Glassworks",
+        "back": "Glassworks är borttaget och Shellys startskärm är påslagen igen",
+        "stillOn": "Shellys startskärm är påslagen igen, men Glassworks är fortfarande aktivt"
+      }
+    },
+    "silent": {
+      "on": {
+        "word": "På",
+        "line": "Uppdateringar från Home Assistant installeras automatiskt i bakgrunden."
+      },
+      "missing": {
+        "word": "Ett tryck varje gång",
+        "line": "Varje uppdatering kräver ett tryck på panelen. Kör Kiln igen när du vill för att slå på automatiska uppdateringar."
+      },
+      "unknown": {
+        "word": "Inte bekräftat",
+        "line": "Kiln kunde inte läsa tillbaka det här. Kontrollera statusen under Inställningar → Enhet på panelen."
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "En USB-C-till-USB-A-datakabel (USB-C-till-USB-C-kablar kan ge panelen spänningsfall)",
+      "Inget att öppna: den övre ramknappen startar installationsprogrammet"
+    ],
+    "wayBack": "Kiln säkerhetskopierar panelen innan något skrivs, och med Ångra återställer du dess ursprungliga programvara."
+  }
 }

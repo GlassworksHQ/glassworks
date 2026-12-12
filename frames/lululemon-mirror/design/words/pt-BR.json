@@ -106,16 +106,20 @@
     },
     "silent": {
       "on": {
-        "word": "Ativado"
+        "word": "Ativado",
+        "line": "As atualizações do Home Assistant são instaladas automaticamente em segundo plano."
       },
       "normal-app": {
-        "word": "Um clique por atualização"
+        "word": "Um clique por atualização",
+        "line": "O Android pede confirmação antes de cada atualização, o que exige um mouse USB, já que o Mirror não tem tela sensível ao toque. Instalar via fastboot torna as atualizações automáticas."
       },
       "not-granted": {
-        "word": "Não concedido"
+        "word": "Não concedido",
+        "line": "O Android não permitiu que o Glassworks instalasse as próprias atualizações automaticamente, então cada uma pede confirmação antes. Reinstalar a imagem resolve isso."
       },
       "unknown": {
-        "word": "Não confirmado"
+        "word": "Não confirmado",
+        "line": "O Kiln não conseguiu confirmar isso: verifique o status em Configurações → Dispositivo no Mirror."
       }
     },
     "appRows": {

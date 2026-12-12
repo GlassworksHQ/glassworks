@@ -71,13 +71,16 @@
     },
     "silent": {
       "on": {
-        "word": "Activées"
+        "word": "Activées",
+        "line": "Les mises à jour depuis Home Assistant s’installent automatiquement en arrière-plan."
       },
       "missing": {
-        "word": "Un appui par mise à jour"
+        "word": "Un appui par mise à jour",
+        "line": "Chaque mise à jour demande un appui sur le panneau. Relance Kiln quand tu veux pour activer les mises à jour automatiques."
       },
       "unknown": {
-        "word": "Non confirmées"
+        "word": "Non confirmées",
+        "line": "Kiln n’a pas pu relire cette information. Vérifie l’état dans Paramètres → Appareil sur le panneau."
       }
     },
     "theForms": {
