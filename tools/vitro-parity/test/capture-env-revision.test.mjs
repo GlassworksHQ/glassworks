@@ -4,6 +4,7 @@
 // so a partial refresh goes ahead and says how many references are still older; it refuses only to leave one case
 // with different revisions on different frames (--frames). Pure, apart from reading the committed corpus and
 // capture.mjs.
+import * as capture from '../lib/args.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -143,4 +144,43 @@ test('revision 3 is opt-in for named cases and stamps the selected environment',
   const allFrames = ['s1', 'tablet'];
   assert.match(frameMixRefusal({ cases, selected, allFrames, current: captureEnv, revisionOf: () => 2 }), /c on tablet/);
   assert.equal(frameMixRefusal({ cases, selected, allFrames, current: captureEnv, revisionOf: () => 3 }), null);
+});
+
+test('a full refresh keeps each case in its own browser environment, even when shared inputs change', () => {
+  const cases = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }, { id: 'legacy' }];
+  const allFrames = ['s1', 'tablet'];
+  const revisionOf = (id, frame) => ({ a: 2, b: 3, c: frame === 's1' ? 3 : null, legacy: 1 })[id] ?? null;
+  const shared = buildSharedRef({ fake: true, haVersion: 'new' });
+  assert.ok(sharedInputsDiffer(JSON.stringify({ ...shared, haVersion: 'old' }), shared));
+  const refresh = (argv) => {
+    const args = parseArgs(['capture', ...argv]);
+    const result = {};
+    for (const [captureEnv, group] of capture.captureGroups({ cases, allFrames, revisionOf, args })) {
+      for (const { id } of group) {
+        const ref = buildCaseRef({ fake: true, png: PNG, fields: { case: id }, captureEnv });
+        result[id] = ref.captureEnv;
+      }
+    }
+    return result;
+  };
+  const expected = { a: 2, b: 3, c: 3, d: 2, legacy: 2 };
+  assert.deepEqual(refresh([]), expected);
+  assert.deepEqual(refresh(['--cases', '*']), expected);
+  assert.deepEqual(refresh(['--capture-env', '2']), expected);
+  assert.deepEqual(refresh(['--cases', '*', '--capture-env', '3']), { a: 3, b: 3, c: 3, d: 3, legacy: 3 });
+  assert.deepEqual(refresh(['--cases', '*', '--capture-env', '2']), { a: 2, b: 2, c: 2, d: 2, legacy: 2 });
+});
+
+test('a new corpus can add default cases after an initial partial revision 3 capture', () => {
+  let shared;
+  const refs = [];
+  for (const captureEnv of [3, 2]) {
+    if (writesShared({ ownShared: true, partial: true, committedExists: Boolean(shared) })) {
+      shared = buildSharedRef({ fake: true, haVersion: 'x', captureEnv });
+    }
+    refs.push(buildCaseRef({ fake: true, png: PNG, fields: {}, captureEnv }));
+  }
+  assert.deepEqual(refs.map(refCaptureEnv), [3, 2]);
+  assert.ok(!Object.hasOwn(shared, 'captureEnv'));
+  assert.equal(sharedInputsDiffer(JSON.stringify({ ...shared, captureEnv: 3 }), shared), false);
 });
