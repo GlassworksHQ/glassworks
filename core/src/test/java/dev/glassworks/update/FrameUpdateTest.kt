@@ -179,10 +179,10 @@ class FrameUpdateTest {
     @Test fun theInstallRowSaysWhatInstallDoes() {
         val m = FrameUpdateModel(FrameRelease("aqara-s1-plus", "1.0.0", install = null), "Aqara S1 Plus frame", installs = true)
         assertEquals("Not checked yet", m.installLine())
-        assertEquals(FrameUpdateModel.NOT_CHECKED, (m.begin(0, null) as FrameUpdateModel.Begin.Refused).reason)
+        assertEquals(FrameUpdateModel.NOT_CHECKED.ha, (m.begin(0, null) as FrameUpdateModel.Begin.Refused).reason)
         m.onChecked(null)
         assertEquals("Up to date", m.installLine())
-        assertEquals(FrameUpdateModel.UP_TO_DATE, (m.begin(0, null) as FrameUpdateModel.Begin.Refused).reason)
+        assertEquals(FrameUpdateModel.UP_TO_DATE.ha, (m.begin(0, null) as FrameUpdateModel.Begin.Refused).reason)
         assertEquals("up to date is no error on the card", "", m.view().releaseSummary)
         val tag = "frames/aqara-s1-plus/v1.0.1"
         val zip = "frame-bundle-aqara-s1-plus-1.0.1.zip"

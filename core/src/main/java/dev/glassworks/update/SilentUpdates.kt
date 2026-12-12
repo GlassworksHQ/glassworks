@@ -10,8 +10,11 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.SystemClock
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.platform.Platform
 import dev.glassworks.platform.PlatformApi
+
+private val T = Catalog("update")
 
 /**
  * Whether the app's updates install with nobody at the screen on this device, and why (#422): the one answer the
@@ -40,11 +43,35 @@ sealed class SilentUpdates(
     /** How to make them silent on this kind of device; null when they are, or when there is no way. */
     val fix: String? = null,
 ) {
-    /** "Yes: …" or "No: …": Home Assistant's state. */
+    /** "Yes: …" or "No: …": Home Assistant's state, in English whatever the panel's language (docs/i18n.md). */
     val state: String get() = (if (silent) "Yes: " else "No: ") + reason
 
-    /** The settings row: the state, and how to change it when there's a way. */
-    val detail: String get() = fix?.let { "$state. $it" } ?: state
+    /**
+     * The settings row, the same answer as [state] in the panel's language: whether, why, and how to change it when
+     * there's a way ([fix]).
+     */
+    val detail: String get() {
+        val why = when (this) {
+            RootService -> T("update.silent.why.root_service")
+            SystemApp -> T("update.silent.why.system_app")
+            DeviceOwner -> T("update.silent.why.device_owner")
+            SelfUpdate -> T("update.silent.why.self_update")
+            NoRootService -> T("update.silent.why.no_root_service")
+            is OldAndroid -> T("update.silent.why.old_android", "android" to android)
+            is TargetTooLow -> T("update.silent.why.target_too_low", "android" to android, "needed" to needed, "has" to has)
+            UnknownAppsOff -> T("update.silent.why.unknown_apps_off")
+        }
+        val answer = if (silent) T("update.silent.yes", "why" to why) else T("update.silent.no", "why" to why)
+        val change = when (this) {
+            NoRootService -> T("update.silent.fix.boot_image")
+            is OldAndroid -> T("update.silent.fix.device_owner")
+            is TargetTooLow -> if (unknownApps) T("update.silent.fix.target", "needed" to needed)
+                else T("update.silent.fix.target_unknown_apps", "needed" to needed)
+            UnknownAppsOff -> T("update.silent.fix.unknown_apps")
+            else -> null
+        }
+        return change?.let { T("update.silent.detail", "answer" to answer, "fix" to it) } ?: answer
+    }
 
     data object RootService : SilentUpdates(true, "the boot image's root update service installs them")
     data object SystemApp : SilentUpdates(true, "the app is a system app that may install apps")

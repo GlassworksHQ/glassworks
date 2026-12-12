@@ -5,8 +5,11 @@
 package dev.glassworks.update
 
 import dev.glassworks.frame.BundleAgent
+import dev.glassworks.i18n.Catalog
 import java.io.File
 import java.io.IOException
+
+private val T = Catalog("update")
 
 /**
  * A frame update from Home Assistant's Frame update entity (#139), on a frame whose loader installs signed bundles (the
@@ -65,7 +68,7 @@ class FrameInstaller(
     fun loaderHolds(): Boolean = handedOff && bundle.running()
 
     /** Why the device can't take a frame update now, or null; [appBusy]: an app update is under way. Reads the device. */
-    fun busy(appBusy: Boolean): String? = when {
+    fun busy(appBusy: Boolean): Said? = when {
         appBusy -> APP_BUSY
         bundle.running() -> SERVICE_BUSY
         FrameBundleState.parse(bundle.state()) == null -> NO_LOADER
@@ -200,9 +203,11 @@ class FrameInstaller(
         return !model.isActive(a)
     }
 
-    private fun fail(a: FrameUpdateModel.Attempt, reason: String) {
-        if (model.onFailed(a, reason)) {
-            log("install of frame ${a.offer.version} failed: $reason")
+    private fun fail(a: FrameUpdateModel.Attempt, reason: String) = fail(a, Said(reason) { reason })
+
+    private fun fail(a: FrameUpdateModel.Attempt, why: Said) {
+        if (model.onFailed(a, why)) {
+            log("install of frame ${a.offer.version} failed: ${why.ha}")
             onChange()
         }
     }
@@ -212,9 +217,9 @@ class FrameInstaller(
         const val DOWNLOAD_DIR = "frame-update"
         /** The staged bundle's `manifest.pqsig`, kept beside the staging dir for the boot writer (glassworks_bootwriter.sh). */
         const val KEPT_PQSIG = "manifest.pqsig"
-        const val APP_BUSY = "an app update is installing. Try again once it's done."
-        const val SERVICE_BUSY = "the panel's bundle service is busy. Try again in a minute."
-        const val NO_LOADER = "the panel's loader hasn't written its record. Try again after a restart."
+        val APP_BUSY = Said("an app update is installing. Try again once it's done.") { T("update.frame.app_busy") }
+        val SERVICE_BUSY = Said("the panel's bundle service is busy. Try again in a minute.") { T("update.frame.service_busy") }
+        val NO_LOADER = Said("the panel's loader hasn't written its record. Try again after a restart.") { T("update.frame.no_loader") }
         private const val FREE_SPACE_MARGIN = 32L * 1024 * 1024
         private const val PROGRESS_PUBLISH_MS = 1_000L
         internal const val POLL_MS = 500L
