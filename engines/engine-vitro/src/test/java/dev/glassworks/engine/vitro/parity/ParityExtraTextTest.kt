@@ -47,7 +47,7 @@ class ParityExtraTextTest {
     }
 
     @Test
-    fun onlyTheNumberFieldsNativeHorizontalOffsetIsSeparateFromTextPosition() {
+    fun numberFieldsKeepTheirHorizontalAndVerticalPlacementErrors() {
         val value = EditText(ctx).apply {
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
@@ -74,24 +74,36 @@ class ParityExtraTextTest {
         }
         val render = render(row, slotW = 500)
         val offsets = mapOf("Target" to 2, "16.5" to 28, "kg" to 3, "05" to 4, "Office" to 5)
+        // The reference unit starts at the field's end. The value itself ends 27 CSS px earlier
+        // in entities-controls-light, with a further pixel of font width difference.
+        val fieldEnd = value.right / render.density.toDouble() - offsets.getValue("kg")
         val ref = ParityReference(java.io.File("none.png"), org.json.JSONObject()
             .put("slots", org.json.JSONArray().put(org.json.JSONObject().put("x", 0).put("y", 0).put("w", 500).put("h", 80)))
             .put("texts", org.json.JSONArray().apply {
                 for (run in render.texts(0)) {
                     val (x, center, size) = render.textMetrics(run, 0)
-                    val dy = if (run.view === value) 11 else 0
+                    val left = x - offsets.getValue(run.normalized)
+                    val width = if (run.view === value) fieldEnd - 27 - left else 40.0
+                    val y = if (run.view === value) center - 11 else center
                     put(org.json.JSONObject().put("slot", 0).put("text", run.normalized).put("size", size)
-                        .put("x", x - offsets.getValue(run.normalized)).put("y", center - 8 - dy).put("w", 40).put("h", 16))
+                        .put("x", left).put("y", y - 8).put("w", width).put("h", 16))
                 }
             }))
         val case = ParityCase.parse("c", org.json.JSONObject().put("card", org.json.JSONObject().put("type", "entities")))
         val m = ParityCompare.measureStructure(case, ref, render)
         assertEquals(emptyList<String>(), m.missingTexts)
         assertEquals(offsets.keys, m.texts.map { it.text }.toSet())
+        val originalLeft = value.left
+        for (shift in listOf(60, -60)) {
+            value.offsetLeftAndRight(originalLeft - value.left + (shift * render.density).toInt())
+            val moved = ParityCompare.measureStructure(case, ref, render)
+            assertEquals(kotlin.math.abs(shift + 3.0), moved.positionDelta, 0.001)
+            assertEquals(shift + 3.0, moved.texts.single { it.text == "16.5" }.dx!!, 0.001)
+        }
         assertEquals(11.0, m.positionDelta, 0.001)
         for (check in m.texts) {
             if (check.text == "16.5") {
-                assertEquals(null, check.dx)
+                assertEquals(3.0, check.dx!!, 0.001)
                 assertEquals(28.0, check.nativeInputDx!!, 0.001)
                 assertEquals(11.0, check.dy!!, 0.001)
             } else assertEquals(offsets.getValue(check.text).toDouble(), check.dx!!, 0.001)
