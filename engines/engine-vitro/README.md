@@ -234,7 +234,8 @@ color wheel, the thermostat dial, a chart or a row of options, or in content tha
 | Light | Brightness dimmer, an HSV color wheel, a Kelvin color-temperature picker, and color swatches |
 | Climate | A circular thermostat dial with mode buttons, and two thumbs for a heat/cool range |
 | Cover | A top-down position slider |
-| Fan, lock, media player, siren, script and scene | Their controls as in Home Assistant's dialog. A siren's tones, volume and duration, and a script that asks for fields, open Home Assistant's own dialog |
+| Media player | Cover art, track details and position, transport, repeat, shuffle, volume and power follow the player’s state and capabilities. Source and Sound mode have searchable lists above four options. Browse media and Join open Home Assistant’s More Info dialog, where you choose the action again. |
+| Fan, lock, siren, script and scene | Their controls as in Home Assistant's dialog. A siren's tones, volume and duration, and a script that asks for fields, open Home Assistant's own dialog |
 | Automation | Its on/off switch, when it last ran ("Never" if it hasn't), and Run actions, which skips its conditions |
 | Timer | The time left counting down (a red pulse when it finishes), Home Assistant's hours, minutes and seconds field, Start, Pause, Set, Cancel and Finish as its state allows, and the presets from its settings. Editing the presets opens Home Assistant's own dialog |
 | Weather | The condition's picture, the temperature with today's high and low, the pressure, humidity, wind (with its compass point) and visibility it reports, the forecast (a tab for each kind it offers; hourly and twice-daily entries under their day), and its attribution |
@@ -379,7 +380,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `THEME_PRIMARY_PALETTE` | 2026.12 | A custom theme that sets `primary-color` and no palette gets its own primary palette, so switches, filled buttons and links follow it | `theme/ThemeResolver.kt` (through `HaPalette`) |
 | `GROUP_ATTRIBUTE_VALUES` | 2026.12 | A group's attribute value, such as a light group's effect, takes a member's translation and icon | `cards/TileCard.kt`, `cards/HaStateDisplay.kt` (through `HaDisplay`) |
 | `MEDIA_CARD_PAUSED_STOP` | 2026.12 | The media control card shows Stop for a paused player that can't play | `cards/MediaControlCard.kt` |
-| `MEDIA_MORE_INFO_STOP` | 2026.12 | A media player's More Info has a row of secondary controls with Stop | `cards/MoreInfoSheet.kt`, which still calls `HaRelease.is202612` until it moves to its row |
+| `MEDIA_MORE_INFO_STOP` | 2026.12 | A media player's More Info has a row of secondary controls with Stop | `cards/MoreInfoMedia.kt` |
 | `TIMER_FINISHES_AT` | 2026.12 | A timer's `finishes_at` in `state_content` shows as a date and time | `cards/HaStateDisplay.kt` |
 | `TODO_LIST_ROWS` | 2026.12 | The to-do list's rows are taller (12 px above and below, a 1.6 line height) and the list loses its 8 px padding | `cards/TodoListCard.kt` |
 | `FAN_SPEED_FIT` | 2026.12 | A fan's speed buttons give way to the slider when they don't fit at 24 px each | `cards/TileCardFeatures.kt` |
