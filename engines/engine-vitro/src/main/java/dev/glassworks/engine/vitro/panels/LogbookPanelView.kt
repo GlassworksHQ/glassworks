@@ -38,12 +38,13 @@ internal class LogbookPanelView(
     ctx: VitroCardContext, query: HistoryQuery, onFrontend: (String) -> Unit, onNavigate: (String) -> Unit,
     onBack: () -> Unit, wide: Boolean, reroute: (String) -> String? = { null },
     private val budget: () -> Long = { LogbookFeed.budget() },
-    private val worker: Executor = WORKER,
-) : RecorderPanelView(ctx, query, onFrontend, onNavigate, onBack, wide, reroute) {
+    worker: Executor = WORKER,
+) : RecorderPanelView(ctx, query, onFrontend, onNavigate, onBack, wide, reroute, worker) {
     private var unsubscribe: (() -> Unit)? = null
     private var snapshot: (() -> Unit)? = null
     @Volatile private var generation = 0
     private var entries = emptyList<LogbookEntry>()
+    private var allEntries: List<LogbookEntry>? = null
     private val users = LogbookUsersFeed(ctx) { refreshRows() }
     private val rows = LogbookRows(ctx, { users.users },
         if (wide) LogbookRows.Layout.TIMELINE else LogbookRows.Layout.LIST, showCause = true)
@@ -74,13 +75,15 @@ internal class LogbookPanelView(
         snapshot?.invoke()
         snapshot = null
         users.stop()
+        allEntries = null
         entries = emptyList()
         adapter.notifyDataSetChanged()
         results.removeAllViews()
     }
 
     override fun load() {
-        cancelLoad()
+        val ids = sourceIds
+        if (ids.isEmpty() && (query.targetCount > 0 || query.filters.filtersEntities)) return showEmpty(hasTargets = true)
         val gen = generation
         val range = query
         val limit = budget()
@@ -97,7 +100,7 @@ internal class LogbookPanelView(
             JSONObject().put("type", "logbook/event_stream")
                 .put("start_time", HaGraph.isoString(range.startMs))
                 .put("end_time", HaGraph.isoString(range.endMs))
-                .apply { if (range.entityIds.isNotEmpty()) put("entity_ids", JSONArray(range.entityIds)) }
+                .apply { if (ids.isNotEmpty()) put("entity_ids", JSONArray(ids)) }
         }, event@{ message, first ->
             if (generation != gen) return@event
             // Reserve the chunk before queueing it. Otherwise a slow parser could retain an unbounded
@@ -120,7 +123,7 @@ internal class LogbookPanelView(
                 if (first) feed = LogbookFeed(limit)
                 feed.take(LogbookCardView.parseInOrder(events))
                 if (pending.getAndSet(feed.entries) == null) ctx.main.post {
-                    if (generation == gen) pending.getAndSet(null)?.let(::render)
+                    if (generation == gen) pending.getAndSet(null)?.let(::applyCauses)
                 }
             }
         }, { error ->
@@ -132,13 +135,31 @@ internal class LogbookPanelView(
         })
     }
 
-    private fun refreshRows() { adapter.notifyDataSetChanged() }
+    private fun refreshRows() {
+        adapter.notifyDataSetChanged()
+        allEntries?.let(::applyCauses)
+    }
+
+    /** ha-logbook filters the accumulated rows, so changes to the person list never resubscribe. */
+    private fun applyCauses(next: List<LogbookEntry>) {
+        val causes = query.filters.causes
+        if (causes.isEmpty()) return render(next)
+        allEntries = next
+        val people = users.users
+        val gen = generation
+        worker.execute {
+            val visible = next.filter { e -> HaLogbook.causeKey(e, people) { ctx.store[it] } in causes }
+            ctx.main.post {
+                if (gen == generation && next === allEntries && people === users.users) render(visible)
+            }
+        }
+    }
 
     private fun render(next: List<LogbookEntry>) {
         if (next === entries && timeline.parent != null) return
         entries = next
         if (next.isEmpty()) {
-            if (query.targetCount > 0) showEmpty(hasTargets = true)
+            if (query.targetCount > 0 || query.filters.active) showEmpty(hasTargets = true)
             else message(HaText.ui("ui.components.logbook.entries_not_found"))
             return
         }

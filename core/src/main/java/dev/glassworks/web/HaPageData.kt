@@ -18,14 +18,13 @@ import java.io.File
  * - the sizes its custom cards gave in islands, by a digest of each card's config ([CARD_SIZES_CACHE], in the cache folder);
  * - its warm start: per Home Assistant and sign-in, the themes, the user's theme choice, the Lovelace resources and the
  *   configs of the last few dashboards, never entity states or tokens ([WARM_CACHE], in the cache folder);
- * - the History targets HA's frontend showed, per Home Assistant ([PANEL_PREFS]), which decide where HA's stored
- *   History filters may apply.
+ * - the legacy History targets record ([PANEL_PREFS]).
  */
 object HaPageData {
     /** Vitro's island server keeps its port here (VitroEngine). */
     const val ISLAND_PREFS = "vitro_island"
 
-    /** Vitro's record of the History targets HA's frontend showed (FrontendHistoryTargets). */
+    /** Legacy History targets. Clear on reset for upgrades from earlier builds. */
     const val PANEL_PREFS = "vitro_native_panels"
 
     /** Vitro's cache of HA's frontend strings, under the app's cache folder (VitroEngine, HaFrontend). */

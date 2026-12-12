@@ -15,6 +15,28 @@
 (() => {
   "use strict";
   const APP = "glassworks";
+  // Vitro prewarms a hidden same-origin document. Stop here before the kiosk code touches
+  // sidebar preferences. The native host checks the top-level port and its exact URL too.
+  if (location.pathname === "/static/icons/favicon-16x16.png" && location.search === "?glassworks_recorder=1") {
+    if (window !== window.top) return;
+    try {
+      const reader = browser.runtime.connectNative(APP);
+      reader.onMessage.addListener((m) => {
+        if (m?.type !== "readRecorder" || m.origin !== location.origin) return;
+        const reply = { type: "recorder" };
+        try {
+          const values = {};
+          for (const k of ["historySourceFilters", "logbookSourceFilters", "historyPickedValue", "logbookPickedValue"]) {
+            const value = localStorage.getItem(k);
+            if (value !== null) values[k] = value;
+          }
+          reply.json = JSON.stringify(values);
+        } catch (_) { /* No json means storage was unavailable. */ }
+        reader.postMessage(reply);
+      });
+    } catch (_) { /* A missing port times out to the frontend. */ }
+    return;
+  }
   const params = new URLSearchParams(location.search);
   const disabledByUrl = params.get("kiosk") === "0" || params.has("edit");
 

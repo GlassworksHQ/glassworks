@@ -245,6 +245,7 @@ data class ParityCase(
      */
     val panelAction: String? = null,
     val panelSearch: String? = null,
+    val recorder: JSONObject? = null,
 ) {
     fun runsOn(frame: ParityFrame) = frames == null || frame.id in frames
 
@@ -321,6 +322,7 @@ data class ParityCase(
                     require(o.has("panel")) { "$id: `panel_action` is a step on a panel's page: the case needs `panel`" }
                     require(a == "add_target") { "$id: `panel_action` is `add_target`, not $a" }
                 },
+                recorder = o.optJSONObject("recorder"),
                 panelSearch = o.optString("panel_search").ifBlank { null }?.also {
                     require(o.optString("panel_action") == "add_target") { "$id: `panel_search` is typed into the add-target picker: the case needs `panel_action: add_target`" }
                 },
@@ -368,11 +370,9 @@ object ParityRoute {
         // A page of HA's frontend that isn't a dashboard (#1736): native where Vitro draws it at the frame's width
         // (NativePanels), else HA's frontend's.
         case.panel?.let { url ->
-            // Without a frame (the route dump), the case's narrowest: a case of narrow frames only is native there. A
-            // fresh app's: HA's frontend has shown no History targets, so none of HA's stored sources apply.
+            // Without a frame (the route dump), use the case's narrowest frame.
             val width = frame?.width ?: case.frames?.let { ids -> ParityFrame.load().filter { it.id in ids }.minOfOrNull { it.width } }
-            val why = dev.glassworks.engine.vitro.panels.NativePanels.frontendReason(url, width?.toFloat() ?: Float.MAX_VALUE,
-                dev.glassworks.engine.vitro.panels.FrontendHistoryTargets.fresh())
+            val why = dev.glassworks.engine.vitro.panels.NativePanels.frontendReason(url, width?.toFloat() ?: Float.MAX_VALUE)
             return if (why == null) NATIVE to null else FRONTEND to "HA's ${url.removePrefix("/").substringBefore('?')} panel: $why"
         }
         // A view HA's `original-states` strategy generates is routed as Vitro generates it (ParityStrategy).
