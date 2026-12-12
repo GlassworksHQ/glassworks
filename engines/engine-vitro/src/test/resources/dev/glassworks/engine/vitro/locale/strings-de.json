@@ -283,6 +283,8 @@
  "ui.dialogs.more_info_control.zone.graph_unit": "Personen in der Zone",
  "ui.notification_toast.action_failed": "Die Aktion {service} konnte nicht ausgeführt werden.",
  "ui.notification_toast.connection_lost": "Verbindung getrennt. Wird erneut verbunden …",
+ "ui.panel.config.devices.type.device": "Gerät",
+ "ui.panel.config.devices.type.service": "Dienst",
  "ui.panel.config.devices.unnamed_device": "Unbenannter {type}",
  "ui.panel.config.integrations.caption": "Integrationen",
  "ui.panel.history.change_sources": "Quellen ändern",
