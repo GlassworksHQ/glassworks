@@ -22,7 +22,7 @@ The NSPanel Pro 120 is SONOFF's larger NSPanel Pro: a Rockchip RK3326-S with 2 G
 a 750 × 1334 portrait screen, a Silicon Labs EFR32MG21 Zigbee module, and Android 8.1 built as `userdebug`
 with test keys. Its boot chain is unsigned, which is what makes a reversible Glassworks install possible.
 
-**Bench development only.** The Android app builds locally. Kiln has no public install flow for this panel.
+**Bench development only.** Kiln can rehearse setup and install the APK on a prepared panel. It cannot flash a stock MTP-only panel.
 
 ## Status
 
@@ -32,7 +32,7 @@ with test keys. Its boot chain is unsigned, which is what makes a reversible Gla
 | Frame design (this folder) | `frame.json`, render; measurements from the manual and FCC photos, not yet a unit |
 | Boot splash and animation | [Preview](../../branding/sonoff-nspanel-pro-120/preview.webp) and [offline fit check](research/hardware.md#offline-branding-test-2026-12-11) complete. Live boot pending. |
 | App, panes, frame agent | ARM64 development APK and time-zone agent tested offline. Panel verification pending. |
-| Kiln install | [Read-only preflight](installer/src/index.ts) and two-partition backup checks. No install or restore writes. |
+| Kiln install | [USB app setup and Undo](installer/src/kiln.ts) for a paired panel. Stock backup checks are read-only. No firmware writes. |
 
 ## Hardware
 
@@ -60,9 +60,31 @@ frames/sonoff-nspanel-pro-120/tools/root/test/run.sh
 The app uses the shared panel panes. Sensor reporting and wake still need a bench test.
 The [frame agent](tools/root) handles time-zone requests only. The APK alone doesn't install it.
 
+## Try Kiln locally
+
+Run `npm run dev -w @glassworks/kiln-app` and use a desktop Chromium browser.
+
+| Route | What to expect |
+|---|---|
+| [Simulate setup](http://localhost:5174/sonoff-nspanel-pro-120?demo=run) | A simulated panel and APK in the shared wizard. No physical USB. |
+| [Simulate Undo](http://localhost:5174/sonoff-nspanel-pro-120?demo=undo-done) | The result after restoring the stock launcher. |
+| [USB bench check](http://localhost:5174/sonoff-nspanel-pro-120?apk=local) | Find device checks USB interfaces. MTP alone stops here. Only proceed on a prepared panel. |
+
+**On a stock panel, stop after Find device.** Keep the full backup private. Don't change the
+eWeLink account, enter a developer agreement or force recovery. The test page does not write
+firmware. A recovery shell cannot stand in for a running Android system.
+
+**On a paired panel**, stay in the browser profile and origin that prepared the image. If Android
+asks to approve a new key, cancel and check the pairing. Select the ARM64 debug APK from the build
+above. Kiln checks stock firmware 3.7.0, the primary Android user, USB authentication, device
+ownership and the launcher. It verifies the installed APK against the selected bytes and checks
+that Glassworks opens before making it HOME. Reopening the same file resumes an interrupted setup.
+Undo restores and starts eWeLink before removing admin and the app, including its data.
+It does not restore firmware.
+
 ## Check a panel or backup in Kiln
 
-The [installer library](installer) has no public route. On authorized USB, `checkAndroid` checks the
+In the [installer library](installer), `checkAndroid` checks the
 model and firmware, reports the selected HOME and classifies device ownership. An unknown owner
 or an unexpected HOME needs investigation before setup. No settings change.
 
@@ -80,7 +102,7 @@ npm run typecheck -w @glassworks/sonoff-nspanel-pro-120-installer
 npm test -w @glassworks/sonoff-nspanel-pro-120-installer
 ```
 
-## How it will install
+## Remaining firmware work
 
 The plan, from the [research](research/hardware.md), keeps the panel returnable to stock with SONOFF's updates:
 
@@ -89,8 +111,7 @@ The plan, from the [research](research/hardware.md), keeps the panel returnable 
    stock copy back.
 3. Patch `boot` with Magisk and the frame agent, and install the app.
 
-Before changing HOME, record the current launcher and check for a device owner. Plan to request
-active admin for screen lock only. Keep eWeLink enabled and leave SONOFF's boot service alone.
+The app flow uses active admin for screen lock only. It keeps eWeLink enabled and leaves SONOFF's boot service alone.
 On the bench, verify Glassworks starts, locks and wakes across two cold boots, then switch HOME
 back and confirm the original launcher works. [Five restarts aren't a rollback plan](research/hardware.md#launcher-and-boot-accounting-2026-12-11).
 

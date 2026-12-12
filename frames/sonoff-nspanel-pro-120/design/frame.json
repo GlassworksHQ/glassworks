@@ -4,6 +4,7 @@
   "name": "SONOFF NSPanel Pro 120",
   "brand": "SONOFF",
   "status": "development",
+  "kiln": "/sonoff-nspanel-pro-120",
   "summary": "A 4.7-inch portrait wall panel with a built-in Zigbee radio, on Android 8.1 with an unsigned boot chain.",
   "tagline": "RK3326-S 4.7-inch Zigbee wall panel.",
   "model": {

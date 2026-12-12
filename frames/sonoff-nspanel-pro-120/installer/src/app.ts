@@ -12,9 +12,11 @@ export const NSPANEL_APP = {
 
 // HOME in the stock 3.7.0 kz_app manifest. Android can print a relative class name.
 const stock = 'com.eWeLinkControlPanel';
+export const STOCK_HOME = `${stock}/.MainActivity`;
 function launcher(component: string) {
   if (component === NSPANEL_APP.home) return 'glassworks';
   if (component === `${stock}/.MainActivity` || component === `${stock}/${stock}.MainActivity`) return 'stock';
+  if (component === 'android/com.android.internal.app.ResolverActivity') return 'chooser';
   return 'other';
 }
 
@@ -24,7 +26,7 @@ function owner(policy: string) {
   const block = /^\s*Device Owner:\s*\n\s*admin=ComponentInfo\{([^}]+)\}/m.exec(policy);
   if (block) return block[1] === NSPANEL_APP.admin ? 'glassworks' : 'other';
   if (/Device Owner/i.test(policy)) return 'unknown';
-  return /^\s*Enabled Device Admins \(User 0\):/m.test(policy) ? 'none' : 'unknown';
+  return /^\s*Enabled Device Admins \(User 0(?:, provisioningState: \d+)?\):/m.test(policy) ? 'none' : 'unknown';
 }
 
 /** Recognizing a HOME candidate or policy is not permission to change either. */

@@ -7,6 +7,13 @@ on property:service.adb.tcp.port=5555 && property:ro.glassworks.frame.id=sonoff-
     setprop service.adb.tcp.port -1
     restart adbd
 
+service glassworks_firstboot /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh run firstboot
+    user root
+    group root system
+    seclabel u:r:su:s0
+    disabled
+    oneshot
+
 service glassworks_agent /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh run agent
     user root
     group root system
@@ -15,3 +22,4 @@ service glassworks_agent /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh run ag
 
 on property:sys.boot_completed=1 && property:ro.glassworks.frame.id=sonoff-nspanel-pro-120
     start glassworks_agent
+    start glassworks_firstboot

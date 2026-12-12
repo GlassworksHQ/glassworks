@@ -1,0 +1,40 @@
+{
+  "route": "/sonoff-nspanel-pro-120",
+  "touch": true,
+  "setUp": { "remove": { "radio": "The stock Zigbee service keeps the radio during this test." } },
+  "flows": {
+    "install": {
+      "steps": [
+        { "id": "find", "route": "", "transport": "usb", "inputs": ["apk"] },
+        { "id": "connect", "route": "connect", "title": "Connect", "transport": "adb", "enter": { "how": "usb-debugging" } },
+        { "id": "install", "route": "install", "title": "Install", "transport": "adb", "writes": true, "checks": ["firmware", "abi", "device-owner", "home", "apk-sha256", "foreground"] }
+      ],
+      "then": "set-up"
+    }
+  },
+  "wayBack": { "how": "remove-app" },
+  "picker": {
+    "needs": ["Firmware 3.7.0", "Android running with authenticated USB debugging", "The ARM64 test APK"],
+    "wayBack": "Undo restores eWeLink as HOME before removing the app. It leaves firmware alone."
+  },
+  "device": {
+    "name": "SONOFF NSPanel Pro 120",
+    "short": "panel",
+    "the": "the panel",
+    "app": "Glassworks",
+    "apk": { "line": "sonoff-nspanel-pro-120", "abi": "arm64-v8a" },
+    "needs": { "release": "Android 8.1", "local": "Android 8.1" },
+    "off": { "title": "NSPanel Pro 120 is still in development", "follow": "https://github.com/GlassworksHQ/glassworks/pull/2013" },
+    "connect": { "title": "Connect the panel", "body": "Keep Android running and use the same USB cable and browser profile.", "pick": "the panel" },
+    "prepared": {
+      "intro": "Test on firmware 3.7.0 in normal Android with authenticated USB debugging. File transfer (MTP), recovery and Loader cannot install the APK here. Keep your private stock backup.",
+      "confirm": "Use the browser profile and address that prepared the panel. An unexpected approval prompt means you should stop and check the pairing. Kiln checks firmware, USB authentication, device ownership and the current home screen before it makes changes.",
+      "missing": "No Android debugging interface was found. File transfer alone cannot install the app. Stop here and report the USB mode. Do not accept the eWeLink developer agreement or repeat power cycles."
+    },
+    "screenLock": { "line": "Check that the panel wakes and unlocks before enabling an idle timeout.", "help": "https://support.google.com/android/answer/9079129" },
+    "grants": {
+      "microphone": { "name": "Microphone", "without": "Assist cannot hear you" },
+      "device-admin": { "name": "Screen lock", "without": "Glassworks cannot lock the screen" }
+    }
+  }
+}

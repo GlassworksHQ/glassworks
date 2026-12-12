@@ -501,6 +501,34 @@ read back exactly, leaving 5,419,008 bytes before adding the frame agent.
 the transition into Android. The offline test left the separate `resource` partition
 and stock OEM animation untouched.
 
+## Kiln first boot and app handoff (2026-12-11)
+
+**Read.** The extracted 3.7.0 vendor defaults set `ro.adb.secure=0`. The Android USB init
+files include an `mtp,adb` configuration. Seeing MTP alone on the bench did not establish
+whether Android would enable that configuration after a change in Developer options.
+
+**Verified offline.** Run the following with the original boot partition and pinned Magisk APK
+in a private directory as `boot-stock.img` and `Magisk-v31.1.apk`. The optional tests skip
+when their inputs aren't provided.
+
+```sh
+frames/sonoff-nspanel-pro-120/tools/root/test/run.sh
+NSPANEL_BOOT_INPUTS="$private_dir" NSPANEL_APK="$debug_apk" npm test -w @glassworks/sonoff-nspanel-pro-120-installer
+npm test -w @glassworks/kiln-app -- test/contract
+```
+
+The first test image contained no browser key. Opening Settings would have required a manual
+setup step. The revised in-memory test uses a throwaway Kiln key pair and checks that only
+its public half is present in the overlay. A second browser key does not match. The rebuilt
+image fits the partition with identical kernel and second stage. The shell harness checks
+missing, mismatched and revoked keys, unauthenticated debugging, TCP debugging, repeated runs
+and the installed-app case. The USB simulator verifies APK read-back, HOME selection and
+return to eWeLink. Neither test writes firmware.
+
+**Untested.** The stock-to-development-image transition, live USB re-enumeration, Android's
+key authentication, current HOME, screen lock, sensor wake and return to stock all need a panel.
+The USB app flow cannot bridge a masked boot read. Do not treat passing simulation as a flash test.
+
 ## Open questions
 
 - Does `userdebug` / `adb root` hold on current 120 firmware, or did 4.x move to `user`?

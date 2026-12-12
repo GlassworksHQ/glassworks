@@ -55,6 +55,24 @@ class NsPanelAppTest {
             runtime.paneDefinitions(app).map { it.id })
     }
 
+    @Test fun bootReceiverLeavesStockHomeAlone() {
+        val pm = app.packageManager
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val stock = android.content.pm.ResolveInfo().apply {
+            activityInfo = android.content.pm.ActivityInfo().apply {
+                packageName = "com.eWeLinkControlPanel"
+                name = "com.eWeLinkControlPanel.MainActivity"
+                applicationInfo = android.content.pm.ApplicationInfo()
+            }
+            isDefault = true
+        }
+        org.robolectric.Shadows.shadowOf(pm).setResolveInfosForIntent(home, listOf(stock))
+        assertEquals(stock.activityInfo.name, pm.resolveActivity(home, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.name)
+        NsPanelBootReceiver().onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED))
+        assertNull(org.robolectric.Shadows.shadowOf(app).nextStartedActivity)
+        assertNull(org.robolectric.Shadows.shadowOf(app).nextStartedService)
+    }
+
     @Test fun launcherAndAdminMatchTheInstallerAndDirectSettingsAreProtected() {
         val info = json.getJSONObject("app")
         assertEquals(info.getString("id"), app.packageName)
