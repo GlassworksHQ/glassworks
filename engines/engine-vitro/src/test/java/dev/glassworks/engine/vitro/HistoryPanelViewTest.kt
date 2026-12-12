@@ -463,6 +463,48 @@ class HistoryPanelViewTest {
         assertTrue("no hand-off from a page already left: $frontend", frontend.isEmpty())
     }
 
+    private fun enter(picker: View) {
+        all(picker).filterIsInstance<android.widget.EditText>().single().onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH)
+        idle()
+    }
+
+    @Test
+    fun enterPicksTheTopMatchTheOnlyOptionOrNothing() {
+        pickerAsked = ArrayList()
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        // No search, several options: nothing is highlighted, and Enter picks nothing (`_initializeSelectedIndex`).
+        enter(view.shownPicker!!)
+        assertTrue("still open", view.shownPicker != null)
+        assertTrue(navigated.isEmpty())
+        // A search highlights its top match, and Enter (or the keyboard's Search) picks it.
+        view.shownPicker!!.type("office temp")
+        idle()
+        enter(view.shownPicker!!)
+        assertEquals(null, view.shownPicker)
+        assertEquals("/history?entity_id=$door%2C$temp&$range", navigated.last())
+        // One option (the Labels chip): Enter picks it, searched or not.
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        tap(view.shownPicker!!, HaText.ui("ui.components.target-picker.type.labels"))
+        enter(view.shownPicker!!)
+        assertEquals(null, view.shownPicker)
+        assertTrue(navigated.last(), navigated.last().contains("label_id=night"))
+    }
+
+    @Test
+    fun thePopoverFlipsOverAddTargetWhenItsResultsDontFitUnder() {
+        val place = dev.glassworks.engine.vitro.panels.TargetPickerView.Companion::popoverPlacement
+        // 600 px tall at 1x: the cap is min(70vh, 400) = 400.
+        assertEquals("room under it", 100 to 400, place(600, 60, 100, 16, 1f))
+        // Add target near the bottom (a 1024 x 600 panel with five targets): over it, its whole cap.
+        assertEquals("flipped over it", 80 to 400, place(600, 480, 520, 16, 1f))
+        // Room for the cap on neither side: the side with more, as tall as it less 16 px (`auto-size-padding`).
+        assertEquals("under, the roomier", 300 to 284, place(600, 260, 300, 16, 1f))
+        assertEquals("over, the roomier", 16 to 314, place(600, 330, 370, 16, 1f))
+    }
+
     @Test
     fun backClosesThePickerAndStaysOnThePanel() {
         pickerAsked = ArrayList()

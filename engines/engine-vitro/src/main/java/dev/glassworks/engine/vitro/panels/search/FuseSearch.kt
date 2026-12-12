@@ -65,12 +65,12 @@ class FuseIndex(val keys: List<FuseKey>, val docs: List<Map<String, Any?>>) {
                 value.forEachIndexed { i, item ->
                     when (item) {
                         null -> Unit
-                        is String -> if (item.isNotBlank()) subs += Value(item, norm(item), i)
-                        is Indexed -> if (item.v.isNotBlank()) subs += Value(item.v, norm(item.v), item.i)
+                        is String -> if (!jsBlank(item)) subs += Value(item, norm(item), i)
+                        is Indexed -> if (!jsBlank(item.v)) subs += Value(item.v, norm(item.v), item.i)
                     }
                 }
                 values[keyIndex] = subs
-            } else if (value is String && value.isNotBlank()) {
+            } else if (value is String && !jsBlank(value)) {
                 values[keyIndex] = Value(value, norm(value))
             }
         }
@@ -349,7 +349,7 @@ object Fuse {
 object MultiTermSearch {
     private const val DEFAULT_MIN_CHAR_LENGTH = 2
 
-    private fun terms(search: String) = search.lowercase(java.util.Locale.ROOT).split(" ").filter { it.isNotBlank() }
+    private fun terms(search: String) = search.lowercase(java.util.Locale.ROOT).split(" ").filter { !jsBlank(it) }
 
     /** `searchTerm`: the term's own `minMatchCharLength` (2, or its length below that) unless one is given. */
     private fun searchTerm(index: FuseIndex, term: String, shouldSort: Boolean, minMatch: Int? = null): List<FuseResult> =
@@ -405,3 +405,15 @@ object MultiTermSearch {
 
 /** `Math.round`: halves up, as JS rounds. */
 private fun jsRound(x: Double): Double = floor(x + 0.5)
+
+/**
+ * Whether [s] is blank as JavaScript's `trim()` sees it (`!s.trim()`, Fuse's `isBlank` and `fuseMultiTerm`'s term
+ * filter): only ECMAScript's WhiteSpace and LineTerminator characters, which include U+FEFF and every space separator
+ * (Zs), unlike Kotlin's `isBlank`.
+ */
+internal fun jsBlank(s: String): Boolean = s.all { c ->
+    c.code in JS_SPACES || Character.getType(c) == Character.SPACE_SEPARATOR.toInt()
+}
+
+/** ECMAScript's WhiteSpace and LineTerminator characters that aren't space separators (Zs): tab, VT, FF, ZWNBSP, LF, CR, LS, PS. */
+private val JS_SPACES = setOf(0x09, 0x0B, 0x0C, 0xFEFF, 0x0A, 0x0D, 0x2028, 0x2029)

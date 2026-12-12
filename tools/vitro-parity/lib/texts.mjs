@@ -122,7 +122,11 @@ export const slotTexts = (slot) => {
         let clipped = false;
         for (let e = box; e && e.nodeType === 1 && !clipped; e = up(e)) {
           const es = getComputedStyle(e);
-          if (es.overflowX === 'visible' && es.textOverflow !== 'ellipsis') continue;
+          if (es.overflowX === 'visible' && es.textOverflow !== 'ellipsis') {
+            // A top-layer element that doesn't clip still ends the walk: nothing under it cuts what it holds.
+            if (topLayer(e)) break;
+            continue;
+          }
           // Overflow clips at the padding box; an ellipsis takes the place of what runs past the content box (an
           // entity row's name has 8 px of right padding, so it is cut 8 px before its edge).
           const er = e.getBoundingClientRect();

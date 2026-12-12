@@ -381,7 +381,10 @@
   "  kitchen  ",
   "li ro",
   "zigbee",
-  "phone bat"
+  "phone bat",
+  "kitchen ﻿ light",
+  "kitchen   light",
+  "kitchen  light"
  ],
  "fuse": "7.5.0",
  "frontend": "20261125.1",

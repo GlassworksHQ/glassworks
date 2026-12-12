@@ -54,6 +54,18 @@ test('texts: a popover in the top layer shows past the pane it sits in, whole (#
   assert.equal(light.clipped, false);
 });
 
+test("texts: a popover that doesn't clip its overflow still isn't cut by the pane it sits in (#1980)", { skip }, async () => {
+  // As above, but the popover lets its overflow show: the walk ends at it all the same.
+  const html = `<div style="position:absolute;left:0;top:0;width:120px;height:200px;overflow:hidden">
+    <div id="pop" popover="manual" style="position:fixed;inset:auto;left:0;top:0;width:300px;height:40px;margin:0;padding:0;border:0;overflow:visible">
+      <span style="position:absolute;left:250px;top:10px;font:12px sans-serif;white-space:nowrap">Light</span></div></div>
+    <script>document.getElementById('pop').showPopover()</script>`;
+  const [a] = await texts(html, [{ x: 0, y: 0, w: 500, h: 200 }]);
+  const light = a.find((t) => t.text === 'Light');
+  assert.ok(light, "the popover's text shows");
+  assert.equal(light.clipped, false);
+});
+
 test('texts: a text that overflows visibly shows in the next slot too, and is kept there', { skip }, async () => {
   // No ancestor clips it (a tile without overflow: hidden): the text shows over the next tile, so both slots have it.
   const html = tile(0, LONG, false).replace('overflow:hidden;box-sizing', 'box-sizing') + tile(196, 'Fan');

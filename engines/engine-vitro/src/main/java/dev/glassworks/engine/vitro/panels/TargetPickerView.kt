@@ -146,6 +146,13 @@ internal class TargetPickerView(
         }
         surface.addView(list, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         addView(surface)
+        // Enter, or the keyboard's Search: `_pickItem`, the one option there is, else the row search highlighted.
+        search.setOnEditorActionListener { _, actionId, event ->
+            val enter = actionId == EditorInfo.IME_ACTION_SEARCH ||
+                (event != null && event.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
+            if (enter) pickActive()
+            enter
+        }
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
@@ -186,7 +193,24 @@ internal class TargetPickerView(
 
     /** Picks the row at [position], as a tap on it does (tests). */
     internal fun pick(position: Int) {
+        if (picked) return
+        picked = true
         list.performItemClick(null, position, position.toLong())
+    }
+
+    /** A row went to [onPick]: the picker is closing, and nothing picks twice. */
+    private var picked = false
+
+    /**
+     * `_pickItem` (`ha-picker-combo-box`, Enter): the only option when there is one, else the highlighted row (the top
+     * match while a search is typed, `_initializeSelectedIndex`); nothing without one. True when it picked.
+     */
+    internal fun pickActive(): Boolean {
+        val options = rows.indices.filter { rows[it] is TargetPickerItems.Row.Item }
+        val index = options.singleOrNull() ?: firstItem()
+        if (index < 0) return false
+        pick(index)
+        return true
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -203,13 +227,35 @@ internal class TargetPickerView(
             val a = anchor ?: android.graphics.Rect(ctx.px(16f), 0, ctx.px(416f), 0)
             lp.width = minOf(ctx.px(400f), w - ctx.px(32f))
             lp.gravity = Gravity.TOP or Gravity.START
-            lp.leftMargin = a.left
-            lp.topMargin = a.bottom
-            // `max-height: min(70vh, 500px)`, `min(70vh, 400px)` up to 1000 px tall; `auto-size-padding` 16 px.
-            val cap = minOf((h * 0.7f).toInt(), ctx.px(if (h / ctx.dp <= 1000f) 400f else 500f))
-            lp.height = minOf(cap, h - a.bottom - ctx.px(16f))
+            // `shift` (8 px padding): kept on screen across.
+            lp.leftMargin = a.left.coerceIn(ctx.px(8f), (w - ctx.px(8f) - lp.width).coerceAtLeast(ctx.px(8f)))
+            val place = popoverPlacement(h, a.top, a.bottom, ctx.px(16f), ctx.dp)
+            lp.topMargin = place.first
+            lp.height = place.second
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    companion object {
+        /**
+         * Where `wa-popover` puts the picker for an anchor from [top] to [bottom] in a window [h] tall (`placement`
+         * bottom-start, `flip`, `auto-size="vertical"` with [pad], 16 px): its body is as tall as its cap (`max-height:
+         * min(70vh, 500px)`, `min(70vh, 400px)` up to 1000 px tall; it opens on the whole list, and `--body-min-height`
+         * keeps that height while a search narrows it). Under the anchor when that fits, else over it when that fits,
+         * else on the side with more room (floating-ui's `bestFit`), as tall as that side's room less [pad]. The top and
+         * the height, in px.
+         */
+        fun popoverPlacement(h: Int, top: Int, bottom: Int, pad: Int, dp: Float): Pair<Int, Int> {
+            val cap = minOf((h * 0.7f).toInt(), (dp * if (h / dp <= 1000f) 400f else 500f).toInt())
+            val below = h - bottom - pad
+            val above = top - pad
+            return when {
+                cap <= below -> bottom to cap
+                cap <= above -> (top - cap) to cap
+                below >= above -> bottom to below.coerceAtLeast(0)
+                else -> (top - above) to above.coerceAtLeast(0)
+            }
+        }
     }
 
     private fun color(name: String, fallback: Int): Int =
@@ -264,7 +310,7 @@ internal class TargetPickerView(
     }
 
     /** The row Enter would pick: the first while a search is typed (`_resetSelectedItem` then highlights it). */
-    private fun firstItem(): Int = if (search.text.isNullOrBlank()) -1 else rows.indexOfFirst { it is TargetPickerItems.Row.Item }
+    private fun firstItem(): Int = if (search.text.isNullOrEmpty()) -1 else rows.indexOfFirst { it is TargetPickerItems.Row.Item }
 
     /** `ha-section-title`: 4 px 16 px inside, bold, secondary, on the neutral quiet fill. */
     private fun titleView(text: String): View = cssText(ctx, 14f, theme.secondaryTextColor, 700).apply {
