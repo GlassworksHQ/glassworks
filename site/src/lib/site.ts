@@ -39,7 +39,9 @@ export const panes: Pane[] = PANES.map((p) => ({
 }));
 
 export const generalPanes = panes.filter((p) => !p.frame);
-export const framePanes = panes.filter((p) => p.frame);
+export function panesForDevice(id?: string) {
+  return id ? panes.filter(p => !p.frame || p.frame === id) : generalPanes;
+}
 
 const STAGES: Stage[] = ["stable", "beta", "alpha", "development", "planned"];
 

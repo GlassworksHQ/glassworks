@@ -22,30 +22,7 @@ export function FrameGrid({ id, title, aside, frames, installNotes, children }: 
         {aside}
       </div>
       <ul className={s.grid}>
-        {frames.map((f) => {
-          const c = clarityFor(f.id);
-          const v = vitroFor(f);
-          const note = installNotes?.[f.id];
-          return (
-            <li key={f.id}>
-              <FrameCard f={f}>
-                {(c.state === "graded" || v) && (
-                  <span className={s.line}>
-                    {c.state === "graded" && (
-                      <Chip>
-                        <b>
-                          {CLARITY} {c.grade.grade}
-                        </b>
-                      </Chip>
-                    )}
-                    <VitroChip c={v} />
-                  </span>
-                )}
-                {note && <p className={s.installNote}>{note}</p>}
-              </FrameCard>
-            </li>
-          );
-        })}
+        {frames.map((f) => <FrameItem key={f.id} f={f} note={installNotes?.[f.id]} />)}
         {children}
       </ul>
     </section>
@@ -65,6 +42,30 @@ export function AddCard({ href, title, children }: { href: string; title: string
           <span>{children}</span>
         </span>
       </a>
+    </li>
+  );
+}
+
+export function FrameItem({ f, note }: { f: FrameDesign; note?: string }) {
+  const c = clarityFor(f.id);
+  const v = vitroFor(f);
+  return (
+    <li>
+      <FrameCard f={f}>
+        {(c.state === "graded" || v) && (
+          <span className={s.line}>
+            {c.state === "graded" && (
+              <Chip>
+                <b>
+                  {CLARITY} {c.grade.grade}
+                </b>
+              </Chip>
+            )}
+            <VitroChip c={v} />
+          </span>
+        )}
+        {note && <p className={s.installNote}>{note}</p>}
+      </FrameCard>
     </li>
   );
 }
