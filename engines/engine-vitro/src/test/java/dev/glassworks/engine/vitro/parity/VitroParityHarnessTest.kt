@@ -93,7 +93,7 @@ class VitroParityHarnessTest {
                     // Each case in an activity of its own, which ends with it (#1943's follow-up): one activity for a
                     // frame's whole corpus held native drawing memory for every case it drew.
                     for (case in runs) mine += ParityActivity.use(frame) { activity ->
-                        ParityHarnessCase.run(label, root, frame, case, ParityRenderer(activity, frame, root, shared), baseline, open, outDir, wanted)
+                        ParityHarnessCase.run(label, root, frame, case, ParityRenderer(activity, frame, root, shared)::render, baseline, open, outDir, wanted)
                     }
                 }
                 if (ParityFiles.collect) writeWanted(label, wanted)
@@ -132,12 +132,23 @@ class VitroParityHarnessTest {
 
 /** One case of the parity harness: drawn, measured against HA's reference and judged (VitroParityHarnessTest). */
 internal object ParityHarnessCase {
+    fun writeStrip(file: File, pixel: PixelDiff, side: Bitmap) {
+        try {
+            file.parentFile.mkdirs()
+            file.outputStream().use { side.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        } finally {
+            // The report only reads the diff's numbers.
+            side.recycle()
+            pixel.image.recycle()
+        }
+    }
+
     fun run(
         label: String,
         root: File,
         frame: ParityFrame,
         case: ParityCase,
-        renderer: ParityRenderer,
+        renderer: (ParityCase, ParityReference?) -> VitroRender,
         baseline: ParityBaseline,
         open: ParityOpen,
         outDir: File,
@@ -170,7 +181,8 @@ internal object ParityHarnessCase {
             }
             // Inside the try: unreadable reference metadata is this case's error, not the end of the run.
             val ref = ParityReference.find(root, frame, case)
-            val render = renderer.render(case, ref)
+            val render = renderer(case, ref)
+            rendered = render
             wanted.getOrPut(case.id) { LinkedHashSet() }.addAll(render.templatesAsked)
             // An island that found its card drawing with HA's elements the page doesn't have hands the card's view to
             // HA's frontend on a panel (frontend-watch.js): what the panel shows is HA's own render, as for a case routed
@@ -207,8 +219,6 @@ internal object ParityHarnessCase {
                     listOf("Vitro's graph call differs from every call HA made (or the capture predates it): ${render.wsUnmatched.distinct().joinToString(" | ").take(600)}"), notes, null)
             }
             val structural = ParityCompare.measureStructure(case, ref, render)
-            // Nothing reads Vitro's render after the measures below: freed when they're done (the finally).
-            rendered = render
             if (structural.slotsHa != structural.slotsVitro) notes += "HA shows ${structural.slotsHa} card slot(s), Vitro ${structural.slotsVitro}"
             if (structural.extraUnjudged) notes += "HA's reference holds ${ParityReference.TEXT_CAP} texts, as many as the capture keeps: text only Vitro shows isn't judged"
             if (structural.cutTexts.isNotEmpty()) notes += "cut by Vitro's ellipsis on the host (the device run judges where text is cut): " + structural.cutTexts.take(3).joinToString { "“$it”" }
@@ -228,12 +238,7 @@ internal object ParityHarnessCase {
                 val (pixel, side) = ParityCompare.measureVisual(case, frame, ref, render)
                 m = structural.copy(pixel = pixel)
                 img = "img/$label/${frame.id}/${case.id}.png"
-                File(outDir, img).apply { parentFile.mkdirs() }.outputStream().use { side.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                // The strip is on disk, and the result keeps the diff's numbers only (the report reads nothing else of
-                // it): their pixels go now, not with the run's results at its end (#1943's follow-up: every case's diff
-                // image stayed, in native memory).
-                side.recycle()
-                pixel.image.recycle()
+                writeStrip(File(outDir, img), pixel, side)
             } else {
                 m = structural
                 img = null

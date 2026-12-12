@@ -5,14 +5,12 @@
 package dev.glassworks.engine.vitro.parity
 
 import android.app.Application
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.lang.ref.WeakReference
 import java.util.Locale
 
 /**
@@ -41,28 +39,9 @@ class A11yCorpusRetentionTest {
             RuntimeEnvironment.setQualifiers(frame.qualifiers)
             val first = A11yWalk.case(root, frame, shared, cases[0]).view
             for (case in cases.drop(1)) A11yWalk.case(root, frame, shared, case)
-            assertTrue("the first case's view is still held after ${cases.size - 1} more cases, ${GC_DEADLINE_MS / 1000} s of collections later",
-                collected(first))
+            assertCollected(first, "view", cases.size - 1)
         } finally {
             Locale.setDefault(locale)
         }
-    }
-
-    /**
-     * Whether [ref]'s object is collected within [GC_DEADLINE_MS], asking for collections meanwhile: a JVM may collect
-     * later than asked, so a view nothing holds still clears in time, and one something holds never does.
-     */
-    private fun collected(ref: WeakReference<*>): Boolean {
-        val deadline = System.nanoTime() + GC_DEADLINE_MS * 1_000_000
-        while (ref.get() != null && System.nanoTime() < deadline) {
-            System.gc()
-            System.runFinalization()
-            Thread.sleep(100)
-        }
-        return ref.get() == null
-    }
-
-    private companion object {
-        const val GC_DEADLINE_MS = 10_000L
     }
 }

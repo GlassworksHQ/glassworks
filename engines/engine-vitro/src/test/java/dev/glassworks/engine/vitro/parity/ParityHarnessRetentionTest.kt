@@ -6,8 +6,13 @@ package dev.glassworks.engine.vitro.parity
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.view.View
 import dev.glassworks.testing.RepoFiles
 import dev.glassworks.ui.Inter
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -18,6 +23,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.io.IOException
 import java.lang.ref.WeakReference
 import java.util.Locale
 
@@ -33,6 +39,30 @@ import java.util.Locale
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ParityHarnessRetentionTest {
     @get:Rule val tmp = TemporaryFolder()
+
+    @Test
+    fun aRenderWithoutAReferenceIsRecycledBeforeReturning() {
+        val root = tmp.root
+        val frame = ParityFrame.load().first { it.id == "s1" }
+        val case = ParityCase.parse("no-reference", JSONObject("""{"card":{"type":"heading","heading":"Kitchen"}}"""))
+        val bitmap = Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888)
+        val result = ParityHarnessCase.run("local", root, frame, case, { _, _ ->
+            VitroRender(bitmap, frame.density, emptyList(), emptyList(), View(RuntimeEnvironment.getApplication()),
+                emptyList(), emptyList(), emptyList())
+        }, ParityBaseline(File(root, "baseline.json")), ParityOpen(File(root, "open.json")), root, LinkedHashMap())
+        assertEquals(result.reasons.toString(), if (ParityFiles.collect) ParityStatus.COLLECTED else ParityStatus.NO_REFERENCE, result.status)
+        assertTrue("the unjudged render is still held", bitmap.isRecycled)
+    }
+
+    @Test
+    fun aFailedStripWriteStillRecyclesBothImages() {
+        val side = Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888)
+        val diff = Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888)
+        // Opening a directory as a PNG fails before compression.
+        assertThrows(IOException::class.java) { ParityHarnessCase.writeStrip(tmp.root, PixelDiff(0.0, 0.0, 0.0, diff), side) }
+        assertTrue("the strip is still held", side.isRecycled)
+        assertTrue("the diff is still held", diff.isRecycled)
+    }
 
     @Test
     fun aCasesBitmapsAndActivityGoOnceItIsJudged() {
@@ -57,32 +87,16 @@ class ParityHarnessRetentionTest {
             val results = cases.map { case ->
                 ParityActivity.use(frame) { activity ->
                     if (first == null) first = WeakReference(activity)
-                    ParityHarnessCase.run("committed", root, frame, case, ParityRenderer(activity, frame, root, shared), baseline, open, out, LinkedHashMap())
+                    ParityHarnessCase.run("committed", root, frame, case, ParityRenderer(activity, frame, root, shared)::render, baseline, open, out, LinkedHashMap())
                 }
             }
             // Off CI every measured case writes its strip (on CI a clean match makes none, and keeps no image).
             for (r in results) if (r.image != null) {
                 assertTrue("${r.key}: its diff image's pixels are still held after its strip was written", r.measure!!.pixel.image.isRecycled)
             }
-            assertTrue("the first case's activity is still held after ${cases.size - 1} more cases, ${GC_DEADLINE_MS / 1000} s of collections later",
-                collected(first!!))
+            assertCollected(first!!, "activity", cases.size - 1)
         } finally {
             Locale.setDefault(locale)
         }
-    }
-
-    /** Whether [ref]'s object is collected within [GC_DEADLINE_MS], asking for collections meanwhile. */
-    private fun collected(ref: WeakReference<*>): Boolean {
-        val deadline = System.nanoTime() + GC_DEADLINE_MS * 1_000_000
-        while (ref.get() != null && System.nanoTime() < deadline) {
-            System.gc()
-            System.runFinalization()
-            Thread.sleep(100)
-        }
-        return ref.get() == null
-    }
-
-    private companion object {
-        const val GC_DEADLINE_MS = 10_000L
     }
 }
