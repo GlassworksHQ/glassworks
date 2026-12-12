@@ -84,6 +84,38 @@ async function checkAgent(p: PanelShell) {
   }
 }
 
+/** Where Kiln notes the location providers it turned on (shell-owned, kept across restarts), so Undo turns off only those. */
+export const LOCATION_NOTE = '/data/local/tmp/glassworks-location';
+const PROVIDERS = ['network', 'gps'] as const;
+type Provider = (typeof PROVIDERS)[number];
+
+async function providers(p: PanelShell) {
+  return (await read(p, 'settings get secure location_providers_allowed')).split(',').map((x) => x.trim()).filter((x) => x && x !== 'null');
+}
+
+/**
+ * Location on, for the app's Bluetooth proxy and setup hotspot: Android 8 to 12 give an app Bluetooth scan results, and
+ * let it open a local-only hotspot, only while Location is on. On 8.x Location's mode is worked out from
+ * location_providers_allowed, where `+name` adds one provider. A panel with any provider on is left as it is. Otherwise
+ * the providers Kiln adds are noted first (a re-run keeps the first run's note), so Undo puts Location back off.
+ */
+async function locationOn(p: PanelShell): Promise<'already' | 'turned-on' | 'refused'> {
+  if ((await providers(p)).length) return 'already';
+  if ((await p.run(`cat ${LOCATION_NOTE} 2>/dev/null`)).code !== 0) await read(p, `echo ${PROVIDERS.join(',')} > ${LOCATION_NOTE}`);
+  for (const x of PROVIDERS) await p.run(`settings put secure location_providers_allowed +${x}`);
+  return (await providers(p)).length ? 'turned-on' : 'refused';
+}
+
+/** Undo: the providers Kiln turned on, off again. Nothing noted (Location was already on): nothing changes. */
+async function locationBack(p: PanelShell): Promise<boolean> {
+  const noted = await p.run(`cat ${LOCATION_NOTE} 2>/dev/null`);
+  if (noted.code !== 0) return false;
+  const added = noted.out.trim().split(',').filter((x): x is Provider => (PROVIDERS as readonly string[]).includes(x));
+  for (const x of added) await p.run(`settings put secure location_providers_allowed -${x}`);
+  await read(p, `rm -f ${LOCATION_NOTE}`);
+  return added.length > 0;
+}
+
 /** What the install will do, worked out read-only. Throws (and writes nothing) on an APK or panel that doesn't match. */
 export async function plan(p: PanelShell, apk: Uint8Array, sleep: (ms: number) => Promise<void> = wait): Promise<UsbPlan> {
   const state = await inspect(p, sleep);
@@ -153,15 +185,22 @@ export async function provision(p: PanelShell, o: ProvisionOptions): Promise<App
   steps.step('Permissions');
   phase({ step: 'home' });
   await p.run(`pm grant ${pkg} android.permission.RECORD_AUDIO`);
-  const mic = /android\.permission\.RECORD_AUDIO: granted=true/.test(await read(p, `dumpsys package ${pkg}`));
+  // the Bluetooth proxy's scan and the setup hotspot (Android 8.1 asks for location for both), as on the Mirror
+  for (const perm of ['ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION']) await p.run(`pm grant ${pkg} android.permission.${perm}`);
+  const granted = await read(p, `dumpsys package ${pkg}`);
+  const mic = /android\.permission\.RECORD_AUDIO: granted=true/.test(granted);
+  const location = /android\.permission\.ACCESS_FINE_LOCATION: granted=true/.test(granted);
+  const locationMode = await locationOn(p);
   if (!(await read(p, 'dumpsys device_policy')).includes(app.admin)) await p.run(`dpm set-active-admin ${app.admin}`);
   const admin = (await read(p, 'dumpsys device_policy')).includes(app.admin);
   if (!admin) throw new Error('Screen lock admin was not confirmed. Use Undo to remove the test app.');
   const grants: UsbGrant[] = [
     { what: 'microphone', result: mic ? 'granted' : 'refused' },
+    { what: 'location', result: location ? 'granted' : 'refused' },
+    { what: 'location-on', result: locationMode === 'refused' ? 'refused' : 'granted', detail: locationMode === 'turned-on' ? 'turned on by Kiln; Undo turns it off' : undefined },
     { what: 'device-admin', result: 'granted' },
   ];
-  steps.detail(grants.map((g) => `${g.what}: ${g.result}`).join(', '));
+  steps.detail(grants.map((g) => `${g.what}: ${g.result}${g.detail ? ` (${g.detail})` : ''}`).join(', '));
   phase({ step: 'prefs' });
   await applySettings(steps, o, app);
   phase({ step: 'start' });
@@ -185,7 +224,11 @@ export async function provision(p: PanelShell, o: ProvisionOptions): Promise<App
  */
 export async function unprovision(p: PanelShell, onStep: StepFn = () => {}, sleep: (ms: number) => Promise<void> = wait):
   Promise<{ app: 'removed' | 'disabled' | 'running'; note: string }> {
-  if (!(await inspect(p, sleep)).installed) return { app: 'removed', note: 'Glassworks was not installed, so eWeLink stays as the home screen.' };
+  const off = ' Location is off again, as it was.';
+  if (!(await inspect(p, sleep)).installed) {
+    const back = await locationBack(p);
+    return { app: 'removed', note: `Glassworks was not installed, so eWeLink stays as the home screen.${back ? off : ''}` };
+  }
   onStep('Restore eWeLink');
   await home(p, 'stock', sleep);
   if ((await read(p, 'dumpsys device_policy')).includes(app.admin) && !await dropAdmin(p, sleep, app))
@@ -199,5 +242,6 @@ export async function unprovision(p: PanelShell, onStep: StepFn = () => {}, slee
   if (await read(p, `pm uninstall ${pkg}`) !== 'Success') throw new Error('Android did not remove the app.');
   const after = await checkAndroid(p);
   if (after.installed || after.home !== 'stock') throw new Error('Could not confirm Undo. Check the panel before restarting.');
-  return { app: 'removed', note: 'Glassworks is removed, and eWeLink is the home screen again.' };
+  const back = await locationBack(p);
+  return { app: 'removed', note: `Glassworks is removed, and eWeLink is the home screen again.${back ? off : ''}` };
 }

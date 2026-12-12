@@ -89,6 +89,10 @@ export class SimPanel implements PanelShell {
   installed = false;
   apk = testApk();
   calls: string[] = [];
+  /** location_providers_allowed, comma-separated; stock off by default. */
+  providers = '';
+  /** Files under /data/local/tmp, by path. */
+  files: Record<string, string> = {};
   props: Record<string, string> = {
     'ro.product.version': 'NSPanel120P_3.7.0', 'ro.product.device': 'px30_evb', 'ro.board.platform': 'rk3326',
     'ro.build.version.sdk': '27', 'ro.product.cpu.abilist': 'arm64-v8a,armeabi-v7a', 'sys.boot_completed': '1',
@@ -114,7 +118,21 @@ export class SimPanel implements PanelShell {
     if (cmd === `pm path ${a.package}` && this.installed) return ok(`package:/data/app/${a.package}-demo/base.apk`);
     if (cmd.startsWith('sha256sum ')) return ok(await sha256Hex(this.apk));
     if (cmd === `dumpsys package ${a.package}` && this.installed)
-      return ok('versionName=0.1.0\nversionCode=1\nandroid.permission.RECORD_AUDIO: granted=true');
+      return ok('versionName=0.1.0\nversionCode=1\nandroid.permission.RECORD_AUDIO: granted=true\nandroid.permission.ACCESS_FINE_LOCATION: granted=true');
+    if (cmd === 'settings get secure location_providers_allowed') return ok(this.providers);
+    const provider = /^settings put secure location_providers_allowed ([+-])(\w+)$/.exec(cmd);
+    if (provider) {
+      const set = new Set(this.providers.split(',').filter(Boolean));
+      if (provider[1] === '+') set.add(provider[2]!); else set.delete(provider[2]!);
+      this.providers = [...set].join(',');
+      return ok();
+    }
+    const cat = /^cat (\/data\/local\/tmp\/\S+) 2>\/dev\/null$/.exec(cmd);
+    if (cat) return cat[1]! in this.files ? ok(this.files[cat[1]!]) : { code: 1, out: '' };
+    const echo = /^echo (\S+) > (\/data\/local\/tmp\/\S+)$/.exec(cmd);
+    if (echo) { this.files[echo[2]!] = `${echo[1]}\n`; return ok(); }
+    const rm = /^rm -f (\/data\/local\/tmp\/\S+)$/.exec(cmd);
+    if (rm) { delete this.files[rm[1]!]; return ok(); }
     if (cmd === `dpm set-active-admin ${a.admin}`) { this.admin = true; return ok(); }
     if (cmd === `am start -n ${a.activity} --ez remove_admin true`) { this.admin = false; return ok(); }
     if (cmd.startsWith('cmd package set-home-activity ')) { this.home = cmd.split(' ').at(-1)!; return ok(); }

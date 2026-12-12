@@ -26,6 +26,43 @@ it('verifies the APK before granting admin, resumes without reinstalling, and re
   expect(p.calls.join('\n')).not.toMatch(/set-device-owner|disable-user|reboot|vendor_storage|setprop/);
 });
 
+it('grants location and turns Location on for the Bluetooth proxy and hotspot, and Undo turns off only what it turned on', async () => {
+  const p = new SimPanel();
+  await install(p);
+  expect(p.calls).toContain(`pm grant ${app.package} android.permission.ACCESS_FINE_LOCATION`);
+  expect(p.calls).toContain(`pm grant ${app.package} android.permission.ACCESS_COARSE_LOCATION`);
+  expect(p.providers).toBe('network,gps');
+  // the note is written before Location changes, so an interrupted run still leaves Undo what to turn off
+  expect(p.calls.findIndex(c => c.startsWith('echo network,gps > '))).toBeLessThan(p.calls.findIndex(c => c.endsWith('+network')));
+  // a resumed install finds Location on and keeps the first run's note
+  await install(p);
+  expect(p.calls.filter(c => c.startsWith('echo '))).toHaveLength(1);
+  expect(Object.values(p.files)).toEqual(['network,gps\n']);
+  expect((await undo(p)).note).toMatch(/Location is off again/);
+  expect(p.providers).toBe('');
+  expect(p.files).toEqual({});
+});
+
+it('leaves Location alone when the panel already had it on, through install and Undo', async () => {
+  const p = new SimPanel();
+  p.providers = 'network';
+  await install(p);
+  expect(p.calls.filter(c => c.startsWith('settings put secure location_providers_allowed'))).toEqual([]);
+  expect(p.files).toEqual({});
+  expect((await undo(p)).note).not.toMatch(/Location/);
+  expect(p.providers).toBe('network');
+});
+
+it('Undo turns Location back off even when the app never got installed', async () => {
+  const p = new SimPanel();
+  p.files['/data/local/tmp/glassworks-location'] = 'network,gps\n';
+  p.providers = 'network,gps';
+  const r = await undo(p);
+  expect(r.app).toBe('removed');
+  expect(r.note).toMatch(/Location is off again/);
+  expect(p.providers).toBe('');
+});
+
 it.each([['ro.glassworks.frame.id', 'other'], ['init.svc.glassworks_agent', 'stopped'],
   ['sys.glassworks.agent.version', '2'], ['ro.adb.secure', '0'], ['service.adb.tcp.port', '5555'], ['persist.adb.tcp.port', '1234'],
   ['sys.boot_completed', '0'], ['ro.product.cpu.abilist', 'armeabi-v7a'], ['ro.product.version', 'NSPanel86P_3.7.0']])(
