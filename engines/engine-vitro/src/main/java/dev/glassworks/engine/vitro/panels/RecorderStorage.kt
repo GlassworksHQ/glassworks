@@ -187,8 +187,8 @@ internal class RecorderStorage(
     companion object {
         // A warm second origin took 72 ms median. Never wait for a cold Gecko startup.
         const val MOUNT_MS = 250L
-        // The AVD took up to 1.43 s for a warm write and 547 ms on a live page.
-        private const val WRITE_MS = 2000L
+        // One warm write took 1,897 ms on the AVD. Give explicit edits headroom on slower panels.
+        private const val WRITE_MS = 4000L
     }
 }
 

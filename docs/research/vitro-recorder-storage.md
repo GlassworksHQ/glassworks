@@ -250,7 +250,7 @@ A native panel already has a confirmed snapshot from Gecko in this process.
 Send one change at a time to the connected top-level HA page for that exact
 origin. Without a live page, borrow a session on the same favicon URL only
 when Gecko is running. Panel mounts keep the 250 ms limit. An explicit
-edit has two seconds for the entire operation, including any session startup
+edit has four seconds for the entire operation, including any session startup
 and the readback. A cold runtime stays cold until the user needs HA's frontend.
 
 On the loaded 1024 × 600 AVD (verified 2026-12-12), the first two writes
@@ -258,20 +258,21 @@ through warm sessions took 1,385 and 1,429 ms. The next four on live HA pages
 took 547, 100, 395 and 60 ms. The mount deadline would have cut four of the six
 short. With two seconds, HA requested only the light on each first mount
 and both entities after each filter clear. These are observations from one
-instrumented run. They do not guarantee a response within the deadline.
+instrumented run with the original two-second edit limit.
 
 The project instrumentation APK also passed on the dedicated AVD at 1024,
 672, 498, 324 and 150 px. The first 150 px run missed the second warm
 acknowledgement. A new run on a fresh data image passed, with the first
-warm write taking 1,897 ms. Keep the timeout and handoff even on a warm
-runtime. The probe aborts on a missing acknowledgement without replaying
-the edit.
+warm write taking 1,897 ms. That left only 103 ms of headroom, so the edit
+limit is now four seconds. S1 timing still needs measurement on hardware.
+The probe aborts on a missing acknowledgement without replaying the edit.
 
 HA's `@storage` decorator reads preferences during mount. Replaying a pending
 change when the next page connects can miss that read, overwrite a newer HA
 edit or lose a change that Vitro already showed if Android ends the process.
 While the edit is pending, the Sources header shows a spinner. The pane
-keeps its last confirmed selection and disables edits until HA answers. The helper
+keeps its last confirmed selection and disables edits and date navigation
+until HA answers. The helper rejects any patch value over 64 KiB in UTF-8 and
 writes only the affected panel's picked value or source filters. Clearing
 sources sets both to empty objects. The helper reads all four keys back, and
 Vitro checks the changed values against the request before showing them.

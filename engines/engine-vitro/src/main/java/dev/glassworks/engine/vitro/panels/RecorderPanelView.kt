@@ -54,7 +54,7 @@ internal abstract class RecorderPanelView(
     private val toolbar = LinearLayout(ctx.context)
 
     /** The date range pill, built once: [sources] lays the toolbar out again around it. */
-    private val pill: View by lazy { rangePill() }
+    private val pill: LinearLayout by lazy { rangePill() }
     private val main = LinearLayout(ctx.context)
 
     private var toolbarChip: View? = null
@@ -370,6 +370,9 @@ internal abstract class RecorderPanelView(
     }
 
     private fun applyLoading() {
+        // Keep date changes available while fetching results, but never navigate mid-edit.
+        pill.alpha = if (saving) SourcesPaneView.DISABLED_ALPHA else 1f
+        for (i in 0 until pill.childCount) pill.getChildAt(i).isEnabled = !saving
         val disabled = loading || saving
         (main.getChildAt(0) as? SourcesPaneView)?.setDisabled(disabled, saving)
         toolbarChip?.let {
@@ -379,7 +382,7 @@ internal abstract class RecorderPanelView(
     }
 
     /** `ha-date-range-nav`: one pill of previous, the range (its calendar icon) and next, the range's borders between. */
-    private fun rangePill(): View {
+    private fun rangePill(): LinearLayout {
         val pill = LinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL

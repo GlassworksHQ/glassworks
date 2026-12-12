@@ -16,6 +16,7 @@
 (() => {
   "use strict";
   const APP = "glassworks";
+  const maxRecorderValueBytes = 64 * 1024;
   const recorderKeys = ["historySourceFilters", "logbookSourceFilters", "historyPickedValue", "logbookPickedValue"];
 
   // Only native messages reach this handler. Validate the entire change before touching storage.
@@ -26,8 +27,10 @@
     if (!keys.length || !keys.every(k => recorderKeys.includes(k))) return null;
     if (keys.some(k => k.startsWith("history") !== keys[0].startsWith("history"))) return null;
     for (const k of keys) {
-      if (typeof patch[k] !== "string") return null;
-      const value = JSON.parse(patch[k]);
+      const raw = patch[k];
+      if (typeof raw !== "string" || raw.length > maxRecorderValueBytes) return null;
+      if (new TextEncoder().encode(raw).length > maxRecorderValueBytes) return null;
+      const value = JSON.parse(raw);
       if (!value || typeof value !== "object" || Array.isArray(value)) return null;
     }
     return keys;

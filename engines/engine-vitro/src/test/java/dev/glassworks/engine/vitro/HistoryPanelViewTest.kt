@@ -394,9 +394,17 @@ class HistoryPanelViewTest {
         tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
         assertTrue("filter handoff while saving", frontend.isEmpty())
         val date = all(view).filterIsInstance<TextView>().single { " – " in it.text }
-        (date.parent as View).performClick()
+        val calendar = date.parent as View
+        val pill = calendar.parent as View
+        val controls = all(pill).filter { it.isClickable }.toList()
+        assertEquals(3, controls.size)
+        assertTrue(controls.none { it.isEnabled })
+        assertTrue(pill.alpha < 1f)
+        calendar.performClick()
         assertTrue("calendar handoff while saving", frontend.isEmpty())
         acknowledge()
+        assertTrue(controls.all { it.isEnabled })
+        assertEquals(1f, pill.alpha, 0f)
         assertEquals(listOf("/history?entity_id=$temp&$range"), frontend)
         assertTrue(navigated.isEmpty())
     }

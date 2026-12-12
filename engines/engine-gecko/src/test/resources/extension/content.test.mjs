@@ -65,6 +65,7 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
     window, document, console,
     location: { origin, pathname, search: search ?? (externalAuth ? "?external_auth=1" : "") },
     URLSearchParams,
+    TextEncoder,
     localStorage: {
       get length() { storageReads++; return Object.keys(items).length; },
       key: (i) => Object.keys(items)[i] ?? null,
@@ -512,6 +513,21 @@ test("a recorder edit writes only its panel, then reads back the four preference
     assert.equal(storage.historyPickedValue, patch.historyPickedValue);
     assert.equal(storage.historySourceFilters, "{}");
     assert.equal(storage.unrelated, "unchanged");
+  }
+});
+
+test("each recorder value is limited to 64 KiB of UTF-8 before any key is written", () => {
+  const origin = "https://homeassistant.local";
+  const limit = 64 * 1024;
+  for (const extra of [0, 1]) {
+    const value = JSON.stringify({ name: "é".repeat((limit - 12) / 2) + "x".repeat(1 + extra) });
+    assert.equal(new TextEncoder().encode(value).length, limit + extra);
+    const storage = {};
+    const p = page({ origin, pathname: "/static/icons/favicon-16x16.png", search: "?glassworks_recorder=1", storage });
+    const patch = { historySourceFilters: "{}", historyPickedValue: value };
+    p.send({ type: "writeRecorder", origin, seq: 4, patch });
+    assert.equal(p.posted.some(m => m.type === "recorder"), extra === 0);
+    assert.deepEqual(storage, extra ? {} : patch);
   }
 });
 

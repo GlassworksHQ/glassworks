@@ -187,7 +187,9 @@ class RecorderStorageTest {
         storage.write(first, edit) { assertNull(it); replies++ }
         shadowOf(main).idleFor(java.time.Duration.ofMillis(RecorderStorage.MOUNT_MS))
         assertEquals("a warm write can outlast a mount", 0, replies)
-        shadowOf(main).idleFor(java.time.Duration.ofMillis(2000 - RecorderStorage.MOUNT_MS))
+        shadowOf(main).idleFor(java.time.Duration.ofMillis(3999 - RecorderStorage.MOUNT_MS))
+        assertEquals(0, replies)
+        shadowOf(main).idleFor(java.time.Duration.ofMillis(1))
         assertEquals(1, replies)
         assertEquals(1, engine.recorderWrites.size)
         engine.recorderResponse = { it(JSONObject()) }
@@ -251,10 +253,35 @@ class RecorderStorageTest {
         shadowOf(main).idleFor(java.time.Duration.ofMillis(RecorderStorage.MOUNT_MS))
         assertEquals(1, replies)
         assertEquals(1, restarts)
-        shadowOf(main).idleFor(java.time.Duration.ofSeconds(2))
+        shadowOf(main).idleFor(java.time.Duration.ofSeconds(4))
         assertEquals(1, replies)
         assertEquals(1, restarts)
         assertEquals("the initial read and one write", 2, sent.size)
+    }
+
+    @Test fun joiningALiveEditKeepsTheEarlierDeadlineAndIgnoresItsLateAck() {
+        val port = connectedPort()
+        val clock = shadowOf(main)
+        val edit = RecorderEdit.clear(HistoryQuery.of("/history", 0))
+        for (elapsed in listOf(0L, 3900L)) {
+            storage.write(first, edit) { error("navigation replaced the edit callback") }
+            val write = sent.last()
+            clock.idleFor(java.time.Duration.ofMillis(elapsed))
+            var replies = 0
+            storage.mount(first) { assertNull(it); replies++ }
+            val wait = minOf(RecorderStorage.MOUNT_MS, 4000L - elapsed)
+            clock.idleFor(java.time.Duration.ofMillis(wait - 1))
+            assertEquals(0, replies)
+            clock.idleFor(java.time.Duration.ofMillis(1))
+            assertEquals(1, replies)
+            storage.mount(first) { org.junit.Assert.assertNotNull(it); replies++ }
+            val ack = JSONObject().put("type", "recorder").put("written", true)
+                .put("json", edit.patch.toString()).put("seq", write.getInt("seq"))
+            storage.message(port, ack)
+            assertEquals("late write cannot satisfy a new read", 1, replies)
+            storage.message(port, JSONObject().put("seq", sent.last().getInt("seq")).put("json", "{}"))
+            assertEquals(2, replies)
+        }
     }
 
     @Test fun aFinalReadNeverReplacesAnUnconfirmedEdit() {
