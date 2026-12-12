@@ -37,6 +37,8 @@ comes in the next layers of the bring-up (below).
 
 ## Hardware
 
+[See the V1.2 board photo and connector locations](research/hardware.md#bench-photo).
+
 | | |
 |---|---|
 | SoC | Rockchip RK3326-S, 4× Cortex-A35, Mali-G31 |

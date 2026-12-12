@@ -3,14 +3,13 @@ topic: hardware
 evidence: read
 ---
 
-# Hardware: what the SONOFF NSPanel Pro 120 is, and the plan for its first day on the bench
+# SONOFF NSPanel Pro 120 hardware and bench log
 
-**Status (2026-12-11): untested.** Phase 0 of the [bring-up playbook](../../../docs/research/bringup.md): public recon only,
-before the unit arrives. It looks like a strong candidate for a `full` frame (Rockchip, Android 8.1,
-reportedly a `userdebug` build with `adb root`). Its FCC internal photos show no outside USB port: an
-internal micro-USB, and `UBOOT`/`RST` pads that look like Rockchip's Loader entry. Nothing here has run
-on a real panel yet. Every claim is *read*, from the sources listed, and the day-1 runbook below turns
-each one into a check.
+**Bench status (2026-12-11).** One unit entered Loader over internal micro-USB. Two full
+eMMC reads matched, and the owner confirmed that U-Boot Copy A was restored. The full
+capture predates that restore. Keep the original stock capture with it. The earlier
+[bring-up plan](../../../docs/research/bringup.md) and public research below give context
+for the [bench log](#bench-log).
 
 Device: SONOFF NSPanel Pro 120 (`NSPanel120PW` white, `NSPanel120PB` dark grey; FCC ID
 `2APN5PANELPRO120`, IC `29127-PANELPRO120`). Tools for the bench:
@@ -18,8 +17,17 @@ Device: SONOFF NSPanel Pro 120 (`NSPanel120PW` white, `NSPanel120PB` dark grey; 
 [`recon.ps1`](../../../tools/nspanel-pro/recon.ps1) (Windows PowerShell 5.1+, same modes and output; both send
 the same [`panel/*.sh`](../../../tools/nspanel-pro/panel) commands), `adb`, `fastboot`, `rkdeveloptool`.
 
-Started as Phase 0 recon in `docs/research/` and moved here with the frame's folder; the
-[bench log](#bench-log) records each session on the real unit.
+## Bench photo
+
+[![NSPanel Pro 120 V1.2 board with the internal USB cable at bottom center, six pads at lower left and three pads beside the shield](board-v1-2.webp)](board-v1-2.webp)
+
+*Owner-supplied photo, identifying marks redacted. Directions follow the photo with USB at the bottom.*
+
+The board reads `NSPANEL PRO 120-V1.2`, dated 2024-09-27. The FCC sample below is V1.1.
+On V1.2 the six pads at lower left are visible with the board seated. The row nearest
+the bottom edge reads `UBOOT`, `RST`, `GND` from left to right. The three pads to the
+right of the shield are labeled `TX2`, `RX2` and `GND`. The labels are visible in the
+photo. Signal order, voltage and console output remain untested.
 
 ## Question
 
@@ -153,12 +161,10 @@ out and orders the rest:
    write. Probe the 32 MiB `0xCC` read wall Shelly's U-Boot had; this U-Boot may not have it.
 3. **The `UBOOT` pad** (cold; enters Loader, verified 2026-12-11), if USB `adb` doesn't answer. On Rockchip boards a pad like
    this is usually the recovery key: held to `GND` while the board powers up, U-Boot enters Loader,
-   and RockUSB can then read the whole eMMC with nothing running from it. It's on the display side of
-   the main board, so the board comes out of the housing. A full backup over Loader needs a read
+   and RockUSB can then read the whole eMMC with nothing running from it. See the [V1.2 board photo](#bench-photo) for the pad location. A full backup over Loader needs a read
    loop beyond `recon.sh rockusb` (which reads only the first sectors and the 32 MiB probe).
-4. **Debug UART** (watch-only). No TX/RX pads are labelled in the FCC photos; the `D0`/`GND` pads by
-   the Zigbee module and `TE` are leads, not answers. Rockchip's debug UART usually runs at
-   **1500000** 8N1, 3.3 V; an ESP32-S3 bridge needs that baud rate set explicitly.
+4. **Debug UART** (watch-only). The [V1.2 board](#bench-photo) has UART labels absent from the FCC photos.
+   The device tree selects UART2 at **1500000** baud. Confirm the signal voltage independently.
 5. **Network `adb` after the eWeLink unlock** (last resort, owner's call). Reported to end Sonoff's
    updates permanently. If it's ever used: an isolated bench network only, since it's a root shell
    open to the whole LAN on port 5555.
