@@ -52,7 +52,7 @@
 #            checked; no budget yet. Every APK also goes through tools/release/check-update-compat.sh --app (it still updates
 #            installed copies in place). Last, its Google Play bundle (#1499): its id, target, ABIs and the
 #            permissions Play refuses checked with bundletool
-#   branding rebuilds the S1's and the Mirror's boot animation and splash (branding/boot/generate.py) in a
+#   branding rebuilds each frame's boot animation and splash (branding/boot/generate.py) in a
 #            pinned Python image, one frame per runner, and fails if the committed files differ
 #   site     glassworks.dev (site/): lint, typecheck, the static build, and the SEO check on the built
 #            site (every page in the sitemap with a title, description, canonical and preview image).
@@ -1932,6 +1932,8 @@ jobs:
             out: branding/lululemon-mirror
           - frame: shelly-wall-display-xl
             out: branding/shelly-wall-display-xl
+          - frame: sonoff-nspanel-pro-120
+            out: branding/sonoff-nspanel-pro-120
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:

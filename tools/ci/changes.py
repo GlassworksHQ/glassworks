@@ -195,6 +195,7 @@ RULES = {
         'tools/release/check-update-compat.sh', 'tools/release/check-play-bundle.sh')),
     'branding': Rule('branding', when=(
         'branding/boot', 'branding/glass-tile', 'branding/lululemon-mirror', 'branding/bootlogos.json',
+        'branding/sonoff-nspanel-pro-120', 'frames/sonoff-nspanel-pro-120/design/frame.json',
         'frames/aqara-s1-plus/design/frame.json', 'frames/lululemon-mirror/design/frame.json')),
     # site/scripts/api-docs.mjs reads the libraries' build files and gradle.properties; site's tests also check
     # Vitro's compat lists (SITE_VITRO_COMPAT).

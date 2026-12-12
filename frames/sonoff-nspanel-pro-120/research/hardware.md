@@ -432,15 +432,35 @@ layout. The original vendor ID remains unexplained.
 before merge. Preserve the original boot image for undo. Repacking cannot reproduce the
 vendor ID reliably.
 
+## Offline branding test (2026-12-11)
+
+**Verified offline on 3.7.0.** Run the [boot generator](../../../branding/boot/README.md)
+with the pinned dependencies and the frame's native portrait dimensions.
+
+```sh
+python3 branding/boot/generate.py --frame sonoff-nspanel-pro-120 --out branding/sonoff-nspanel-pro-120
+```
+
+The uncompressed 8-bit BMP matches all 54 stock header bytes. Each bottom-up row
+has 750 palette indices and two padding bytes. A final two bytes align the complete
+file to 1,004,248 bytes. Use `replaceBootRsceEntries` for `logo.bmp` alone. This
+container has no `logo_kernel.bmp`. All 11 other entries matched after replacement
+and every recorded digest checked out. Putting the original logo back reproduced
+every byte after the header page.
+
+With the 3,952,306-byte animation in the ramdisk overlay and the new logo in the
+second stage, the image used 28,135,424 bytes including page alignment. Both assets
+read back exactly, leaving 5,419,008 bytes before adding the frame agent.
+
+**Untested on hardware.** Confirm which resource copy the panel displays and check
+the transition into Android. The offline test left the separate `resource` partition
+and stock OEM animation untouched.
+
 ## Open questions
 
 - Does `userdebug` / `adb root` hold on current 120 firmware, or did 4.x move to `user`?
-- Partition layout and `boot` header: kernel in `boot` or in a separate `kernel` partition?
-- Is AVB or dm-verity enforced (`ro.boot.veritymode`, `vbmeta` flags)?
-- Does `adb reboot loader` reach RockUSB, and does Sonoff's U-Boot cap reads at 32 MiB?
-- Is the `UBOOT` pad U-Boot's recovery key (check the DTB), and does it reach Loader with `RST`?
-- Does the internal micro-USB power the board on its own, or only with mains present?
-- Where is the debug UART, if anywhere?
+- Does `adb reboot loader` reach RockUSB?
+- Do the V1.2 UART pads carry the boot console, and at what voltage?
 - Relays: the FCC sample had none fitted, but the main board routes `RL1`–`RL4`. Does a relay model
   exist, and does the firmware expose `switch_1`/`switch_2` (as on the 86) on a unit without them?
 - Does USB `adb` answer on the internal micro-USB without the eWeLink unlock, on current firmware?
