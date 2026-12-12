@@ -176,6 +176,19 @@ describe('the picker, split 3D catalog + sticky inspector rail', () => {
     expect(within(rail).getByText('Clarity · not measured yet')).toBeTruthy();
   });
 
+  it('shows all matching tested tablets with the same installer until the base matches', () => {
+    render(<Picker />);
+    const search = screen.getByRole('searchbox');
+    fireEvent.change(search, { target: { value: 'tested by' } });
+    for (const name of [/Google Pixel Tablet/, /Samsung Galaxy Tab/]) {
+      fireEvent.click(screen.getByRole('radio', { name }));
+      expect(within(screen.getByLabelText('Selected panel')).getByRole('heading', { name })).toBeTruthy();
+    }
+    fireEvent.change(search, { target: { value: 'Android' } });
+    expect(screen.getByRole('radio', { name: /Generic Android/ })).toBeTruthy();
+    expect(screen.queryByRole('radio', { name: /Google Pixel Tablet/ })).toBeNull();
+  });
+
   it('keeps selection in sync with search and restores the catalog when cleared', () => {
     render(<Picker />);
     const rail = screen.getByRole('complementary', { name: 'Selected panel' });

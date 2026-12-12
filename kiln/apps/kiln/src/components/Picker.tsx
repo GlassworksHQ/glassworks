@@ -212,8 +212,7 @@ export function Picker() {
     if (!q) return CHOICES;
     return CHOICES.flatMap((base) => {
       if (matchesSearch(base, q)) return [base];
-      const model = INSTALLABLE.find((f) => f.base === base.id && kilnRoute(f) === kilnRoute(base) && matchesSearch(f, q));
-      return model ? [model] : [];
+      return INSTALLABLE.filter((f) => f.kind === 'tested' && f.base === base.id && kilnRoute(f) === kilnRoute(base) && matchesSearch(f, q));
     });
   }, [q]);
   // Reconcile selection against the filtered catalog so Continue never targets a hidden panel.

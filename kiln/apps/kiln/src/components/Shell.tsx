@@ -130,7 +130,7 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
   const now = Math.max(0, steps.findIndex((s) => s.mark !== 'done'));
   const allDone = steps.every((s) => s.mark === 'done');
   const at = allDone ? steps.length : now + 1;
-  const cur = steps[now];
+  const cur = steps.at(now);
   const badge = chip?.kind === 'bad' ? chip
     : error || cur?.mark === 'bad' ? { kind: 'stopped', text: 'Stopped' }
     : allDone ? { kind: 'ok', text: 'Complete' }

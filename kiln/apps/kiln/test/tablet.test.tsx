@@ -12,6 +12,7 @@ vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string
 
 import { abiFor, buildFor, download, firstScreen, loadRelease, rail, SETTINGS_LINKS, type Line, type Release } from '../src/device/onDevice/model';
 import { TABLET_DEMOS, TabletPage, TabletScreens, tabletDemo, type TabletDemo } from './android-frame';
+import { ApkDownload } from '../src/components/ApkDownload';
 import { lookOf } from '../src/device/onDevice/OnDevicePage';
 import { FRAMES, RENDERS } from '../src/frames/catalog';
 
@@ -134,6 +135,21 @@ describe('the screens', () => {
     expect(document.querySelector('.kv')?.textContent).toContain('Galaxy Tab A8 (SM-X200)');
   });
 
+  it('retries a failed release lookup and an unavailable ABI without changing the chosen build', async () => {
+    const lines = { generic: 'generic-android', legacy: 'generic-android-legacy' };
+    const load = vi.fn<(line: string) => Promise<Release>>()
+      .mockResolvedValueOnce({ state: 'error', why: 'offline' })
+      .mockResolvedValueOnce({ ...rel(lines.generic), assets: [] })
+      .mockResolvedValueOnce(rel(lines.generic));
+    render(<ApkDownload lines={lines} load={load} />);
+    await screen.findByText('Couldn’t load release');
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    await screen.findByText('Build unavailable');
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    const apk = await screen.findByRole('link', { name: 'Download APK' });
+    expect(apk.getAttribute('download')).toBe('glassworks-generic-android-arm64-v8a-1.0.0.apk');
+  });
+
   it('a computer: download a build directly, open it on the tablet, or install over USB', async () => {
     await show('computer');
     expect(heading()).toBe('Download the app');
@@ -146,6 +162,8 @@ describe('the screens', () => {
     expect(screen.queryByRole('link', { name: 'Download APK' })).toBeNull();
     await screen.findByRole('link', { name: 'Download APK' });
     expect(apk()).toBe('glassworks-generic-android-legacy-armeabi-v7a-1.0.0.apk');
+    fireEvent.change(builds, { target: { value: '2' } });
+    expect(apk()).toBe('glassworks-generic-android-legacy-arm64-v8a-1.0.0.apk');
     expect(screen.getByText('Install from this computer').getAttribute('href')).toBe('/android');
     fireEvent.click(screen.getByText('I\'m already on the tablet'));
     expect(heading()).toBe('This is an Android tablet');

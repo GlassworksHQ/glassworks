@@ -99,11 +99,11 @@ function Device({ on, go, release }: P & { release?: Release }) {
       {on.app === 'either' && <p className="small">{dev.onDevice.needs.either}</p>}
       <div className="foot">
         <span className="links"><Link className="link" href={base}>Installing from a computer?</Link></span>
-        {(checking || file) && <button type="button" className="link" onClick={() => go('get')}>Installation steps</button>}
+        {(checking || file) && <button type="button" className="link" onClick={() => { go('get'); }}>Installation steps</button>}
         {file ? (
-          <a className="btn ember" href={file.href} download={file.name} onClick={() => go('get')}>Download APK</a>
+          <a className="btn ember" href={file.href} download={file.name} onClick={() => { go('get'); }}>Download APK</a>
         ) : (
-          <button type="button" className="btn ember" disabled={checking} onClick={() => go('get')}>
+          <button type="button" className="btn ember" disabled={checking} onClick={() => { go('get'); }}>
             {checking ? 'Checking release…' : 'Continue'}
           </button>
         )}
@@ -228,7 +228,7 @@ function Setup({ go }: Pick<P, 'go'>) {
         </span>
       </div>
       <div className="foot">
-        <span className="links"><button type="button" className="link" onClick={() => go('get')}>Back</button></span>
+        <span className="links"><button type="button" className="link" onClick={() => { go('get'); }}>Back</button></span>
         <button type="button" className="btn ghost" onClick={() => go('kiln')}>Finish with Kiln</button>
       </div>
     </section>

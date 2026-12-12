@@ -459,7 +459,8 @@ export function mount(svg: SVGSVGElement, f: RecoveryData, onBeat?: (i: number) 
     raf = requestAnimationFrame(loop);
   }
   function seek(index: number) {
-    const span = tl.beats[index];
+    if (!Number.isInteger(index) || index < 0 || index >= tl.beats.length) return;
+    const span = tl.beats.at(index);
     if (!span) return;
     const playing = !!raf;
     stop();

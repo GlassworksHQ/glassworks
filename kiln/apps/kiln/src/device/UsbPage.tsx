@@ -183,10 +183,10 @@ function Find({ s, session, base }: { s: UsbState; session: UsbSession; base?: s
       {s.flow === 'install' && <p className="small">Needs {s.release ? dev.needs.release : dev.needs.local} or newer. {WHAT_KILN_DOES}</p>}
       <div className="usb-options">
         {s.flow === 'install' && apk && <Link className="link" href={apk}>Download the APK instead</Link>}
-        <button type="button" className="link" onClick={() => session.brands()}>Not in the list? Pick your brand</button>
+        <button type="button" className="link" onClick={() => { session.brands(); }}>Not in the list? Pick your brand</button>
         {s.flow === 'install'
-          ? <button type="button" className="link" onClick={() => session.setFlow('undo')}>Undo an install</button>
-          : <button type="button" className="link" onClick={() => session.setFlow('install')}>Install instead</button>}
+          ? <button type="button" className="link" onClick={() => { session.setFlow('undo'); }}>Undo an install</button>
+          : <button type="button" className="link" onClick={() => { session.setFlow('install'); }}>Install instead</button>}
       </div>
       {s.changed && <p className="small">{`An earlier attempt already changed ${dev.the}.`}</p>}
       {s.finding && <p className="status work" role="status">{`Pick ${dev.the} in the browser list…`}</p>}
@@ -222,7 +222,7 @@ function Named({ s, session }: { s: UsbState; session: UsbSession }) {
       <ApkField s={s} session={session} />
       {blocked && s.apk && <p className="status err" role="alert">{blocked}</p>}
       <Foot back={{ run: () => session.restart() }}>
-        <button type="button" className="btn ghost" onClick={() => session.brands()}>Not right? Pick your brand</button>
+        <button type="button" className="btn ghost" onClick={() => { session.brands(); }}>Not right? Pick your brand</button>
         <button type="button" className="btn ember" disabled={!!blocked} onClick={() => session.toSteps()}>Continue</button>
       </Foot>
     </section>
@@ -291,7 +291,7 @@ function Debug({ s, session }: { s: UsbState; session: UsbSession }) {
         Steps from {st.sources.map((src, i) => <span key={src.href}>{i > 0 && ' and '}<a className="link" href={src.href} target="_blank" rel="noreferrer">{src.title.split(':')[0]}</a></span>)}
       </p>
       <Foot back={{ run: () => session.backFromSteps() }}>
-        <button type="button" className="btn ghost" onClick={() => session.brands()}>Different on yours?</button>
+        <button type="button" className="btn ghost" onClick={() => { session.brands(); }}>Different on yours?</button>
         <button type="button" className="btn ember" onClick={() => void session.connect()}>USB debugging is on</button>
       </Foot>
     </section>

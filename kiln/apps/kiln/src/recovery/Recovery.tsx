@@ -8,7 +8,9 @@ export function Recovery({ data }: { data: RecoveryData }) {
   const [beat, setBeat] = useState(0);
   const [playing, setPlaying] = useState(false);
   useEffect(() => {
-    const p = mount(svg.current!, data, (i) => { if (i >= 0) setBeat(i); });
+    const element = svg.current;
+    if (!element) return;
+    const p = mount(element, data, (i) => { if (i >= 0) setBeat(i); });
     player.current = p;
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const update = () => {
@@ -19,9 +21,9 @@ export function Recovery({ data }: { data: RecoveryData }) {
       setPlaying(!motion.matches);
     };
     update();
-    motion.addEventListener?.('change', update);
+    motion.addEventListener('change', update);
     return () => {
-      motion.removeEventListener?.('change', update);
+      motion.removeEventListener('change', update);
       p.stop();
       player.current = null;
     };
