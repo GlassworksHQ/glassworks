@@ -283,6 +283,8 @@
  "ui.dialogs.more_info_control.zone.graph_unit": "People in zone",
  "ui.notification_toast.action_failed": "Failed to perform the action {service}.",
  "ui.notification_toast.connection_lost": "Connection lost. Reconnecting…",
+ "ui.panel.config.devices.type.device": "device",
+ "ui.panel.config.devices.type.service": "service",
  "ui.panel.config.devices.unnamed_device": "Unnamed {type}",
  "ui.panel.config.integrations.caption": "Integrations",
  "ui.panel.history.change_sources": "Change sources",
