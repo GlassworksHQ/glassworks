@@ -45,7 +45,7 @@ SIGNATURE              Ed25519 + SLH-DSA over the other files' hashes, the schem
 ```
 
 - **Authors don't build zips by hand.** A Gradle plugin, `dev.glassworks.shard`, turns an Android library module into a `.gwp`: it runs d8, copies the `.so` files and signs.
-- **One ABI or many.** The S1 Plus is `armeabi-v7a`; most other frames are `arm64-v8a`. Install refuses a shard that has no libraries for the panel's ABI. The Shards list says why.
+- **One ABI or many.** The S1 Plus is `armeabi-v7a`; most other frames are `arm64-v8a`. A shard with no native libraries installs on every ABI. A shard that ships native libraries must include the panel's ABI, or install refuses it and the Shards list says why.
 - **No Android resources.** Shards build their UI in code or from Core's components, and their words come from `words/`. That avoids loading a second APK's resources, which Android only allows for installed apps.
 
 ## Loading
@@ -59,7 +59,9 @@ The panel copies the shard into app-private storage. Then it marks the dex file 
 A shard can crash the panel app. Glassworks already guards Vitro this way ([`VitroSentinel`](../../../core/src/main/java/dev/glassworks/VitroSentinel.kt)), and shards reuse the same counting:
 
 - **Two failed starts in a row with shards on:** the next start leaves every shard off. The Manage Overview shows "Shards paused after the app crashed", with a button per shard to turn it back on.
-- **When Android names the crash** (Android 11 and later, through `ApplicationExitInfo`): if the stack is in a shard's class loader, or in its native library for a native crash, only that shard turns off, and the others keep running.
+- **A Java or Kotlin crash in a shard:** Glassworks' uncaught-exception handler records which shard's class loader the crashing stack runs in, before the app dies. That works on every Android version. On the next start, only that shard turns off, and the others keep running.
+- **A native crash:** on Android 12 and later, `ApplicationExitInfo` gives the next start the crash's tombstone. If the crashing frame is in one shard's `.so`, only that shard turns off.
+- **When no shard can be named** (a native crash on Android 8–11, a crash with no shard frame, or a missing record): the crash counts against every enabled shard, so the two-failed-starts rule above applies.
 - **A shard that throws in a callback** is logged and skipped, like a pane ([`forEachPane`](../../../pane-api/src/main/java/dev/glassworks/pane/Pane.kt)). It never stops the others.
 
 ## The SDK
@@ -90,7 +92,10 @@ interface ShardContext {
 }
 ```
 
-- **Binary-stable.** The SDK only adds members, with defaults. A shard declares the `apiVersion` it needs, and a panel with an older one refuses it with a clear message instead of crashing.
+- **Binary-stable.** The SDK only adds members. A shard declares the `apiVersion` it needs, and a panel with an older one refuses it with a clear message instead of crashing.
+  - Interfaces a shard implements (`Shard`) get new members only with a body. The SDK compiles with Kotlin's `-jvm-default=enable` (all-compatibility), so those bodies are real JVM default methods: a shard built against an older SDK never hits `AbstractMethodError`.
+  - Interfaces Core implements (`ShardContext` and the hosts) can grow freely, since a shard only calls them.
+  - CI keeps the hello shard built against each released SDK and loads every one on the current panel. The SDK's public API is pinned with the binary-compatibility validator, like the libraries.
 - **Not the pane API.** Panes keep `PaneContext`, which can change between releases. Shards only see the SDK, so we can keep changing Core without breaking them.
 - **Vitro cards are separate.** Third-party Vitro cards (#940 part 2) are data and sandboxed JavaScript that HACS authors ship with their cards. They aren't shards, and a shard doesn't need to be installed for one to work.
 
