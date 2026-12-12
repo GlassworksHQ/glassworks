@@ -42,7 +42,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { connect, loadCredentials, redact } from './lib/ha.mjs';
 import { referencedEntities, scrubStates, scrubText, checkDenylist, findPrivate, hasMacFragment, scrubGraphCalls } from './lib/scrub.mjs';
-import { DEFAULT_CAPTURE_ENV, buildCaseRef, buildSharedRef, captureEnvNote, checkCorpusTree, checkCorpusWrite, frameMixRefusal, isCommittedCorpus, parseArgs, pick, refCaptureEnv, sharedInputsDiffer, writeCorpusFile, writeCorpusFiles, writesShared } from './lib/args.mjs';
+import { buildCaseRef, buildSharedRef, captureEnvNote, captureGroups, checkCorpusTree, checkCorpusWrite, frameMixRefusal, isCommittedCorpus, parseArgs, pick, refCaptureEnv, sharedInputsDiffer, writeCorpusFile, writeCorpusFiles, writesShared } from './lib/args.mjs';
 import { aliasPaths, assetDestination, canonicalPath, capturableImage, staleAssets } from './lib/assets.mjs';
 import { buttonCardTemplates } from './lib/batches.mjs';
 import { STRATEGY_DEVICE_KEYS, applyEntityEvent, followsAllEntities, pickKeys, snapshotStates, unmetExpectations, usesOriginalStates } from './lib/states.mjs';
@@ -93,7 +93,6 @@ try {
 }
 if (!['prepare', 'capture'].includes(args.cmd)) fail(USAGE);
 
-const captureEnv = Number(args['capture-env'] ?? DEFAULT_CAPTURE_ENV);
 const corpusRoot = resolve(args.root || DEFAULT_CORPUS);
 // Any checkout's, through any path or symlink: its rules below hold whatever names it.
 const committed = isCommittedCorpus(corpusRoot);
@@ -650,7 +649,7 @@ function interFace() {
   return { family: 'Inter', weight: '100 900', data: bytes.toString('base64') };
 }
 
-async function newPage(browser, frame, dark, now, cardModUrl, tz, fonts) {
+async function newPage(browser, frame, dark, now, cardModUrl, tz, fonts, captureEnv) {
   const ctx = await browser.newContext({
     viewport: { width: frame.width, height: frame.height }, deviceScaleFactor: frame.density,
     // A touch frame's browser has a coarse pointer, which HA's chart legend styles for (40 px rows).
@@ -1102,7 +1101,6 @@ async function capture() {
   const refs = join(corpusRoot, 'refs');
   mkdirSync(refs, { recursive: true });
   const shared = buildSharedRef({
-    captureEnv,
     fake: fakeMode,
     haVersion: haConfig.version,
     haConfig: { time_zone: haConfig.time_zone, unit_system: haConfig.unit_system, language: haConfig.language, location_name: 'Home' },
@@ -1120,16 +1118,20 @@ async function capture() {
   // The capture environment's revision (#1869): each reference records its own, and each case's reference stands
   // alone, so a partial refresh goes ahead beside older ones and says how many there are. It refuses only to leave
   // one case at different revisions on different frames (--frames).
+  const revisionOf = (id, frame) => {
+    const file = join(refs, frame, `${id}.json`);
+    return existsSync(file) ? refCaptureEnv(JSON.parse(readFileSync(file, 'utf8'))) : null;
+  };
+  const frameNames = allFrames.map((f) => f.id);
+  const groups = captureGroups({ cases: cases.filter(needsReference), allFrames: frameNames, revisionOf, args });
   if (partial) {
-    const revisionOf = (id, frame) => {
-      const file = join(refs, frame, `${id}.json`);
-      return existsSync(file) ? refCaptureEnv(JSON.parse(readFileSync(file, 'utf8'))) : null;
-    };
-    const mix = frameMixRefusal({ cases: cases.filter(needsReference), selected: frameIds, allFrames: allFrames.map((f) => f.id), revisionOf, current: captureEnv });
-    if (mix) fail(`capture.mjs capture: ${mix}`);
+    for (const [current, members] of groups) {
+      const mix = frameMixRefusal({ cases: members, selected: frameIds, allFrames: frameNames, revisionOf, current });
+      if (mix) fail(`capture.mjs capture: ${mix}`);
+    }
     const revisions = allFrames.flatMap((f) => (existsSync(join(refs, f.id)) ? readdirSync(join(refs, f.id)) : [])
       .filter((n) => n.endsWith('.json')).map((n) => revisionOf(n.slice(0, -5), f.id)));
-    const note = captureEnvNote(revisions, captureEnv);
+    const note = captureEnvNote(revisions, args['capture-env'] ? Number(args['capture-env']) : undefined);
     if (note) log(note);
   }
   // HA's version, config and themes, not the capture environment's revision: a stamp alone changes nothing drawn.
@@ -1153,11 +1155,10 @@ async function capture() {
   for (const frame of frames) {
     // A generated case Vitro hands off (HA's frontend draws it, or only its route is checked) is compared with
     // nothing: it gets no reference.
-    const mine = cases.filter((c) => (!c.frames || c.frames.includes(frame.id)) && needsReference(c));
-    for (const dark of [true, false]) {
-      const group = mine.filter((c) => (c.dark ?? true) === dark);
+    for (const [captureEnv, members] of groups) for (const dark of [true, false]) {
+      const group = members.filter((c) => (!c.frames || c.frames.includes(frame.id)) && (c.dark ?? true) === dark);
       if (!group.length) continue;
-      const { ctx, page, states, images, graphs } = await newPage(browser, frame, dark, now, cardModUrl, haConfig.time_zone, fonts);
+      const { ctx, page, states, images, graphs } = await newPage(browser, frame, dark, now, cardModUrl, haConfig.time_zone, fonts, captureEnv);
       let loaded = false;
       for (const c of group) {
         const t0 = Date.now();
@@ -1457,7 +1458,7 @@ async function capture() {
   // Each file checked where it goes, as it resolves now, before any is written: a committed corpus takes only the
   // fake HA's captures.
   try {
-    // A partial refresh leaves refs/shared.json, and the capture environment's revision it claims, as it was (#1869).
+    // An existing shared file already has the same HA inputs on a partial refresh.
     const shareIt = writesShared({ ownShared, partial, committedExists: existsSync(sharedFile) });
     writeCorpusFiles([...staged, ...(shareIt ? [[sharedFile, sharedText + '\n']] : [])], { fake: fakeMode });
   } catch (e) {

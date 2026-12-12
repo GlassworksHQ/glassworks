@@ -1,17 +1,16 @@
 // The capture environment's revision (#1869, #1870's review): every reference records the revision of the capture
-// environment it was taken in (`captureEnv`; none is revision 1, before the check), and refs/shared.json the revision
-// of the full refresh that wrote it. Each case's reference stands alone (its own PNG and JSON, compared on its own),
+// environment it was taken in (`captureEnv`; none is revision 1, before the check), and refs/shared.json carries only HA inputs.
+// Each case's reference stands alone (its own PNG and JSON, compared on its own),
 // so a partial refresh goes ahead and says how many references are still older; it refuses only to leave one case
 // with different revisions on different frames (--frames). Pure, apart from reading the committed corpus and
 // capture.mjs.
-import * as capture from '../lib/args.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  CAPTURE_ENV, DEFAULT_CAPTURE_ENV, buildCaseRef, buildSharedRef, captureEnvNote, frameMixRefusal, refCaptureEnv, sharedInputsDiffer,
+  CAPTURE_ENV, DEFAULT_CAPTURE_ENV, buildCaseRef, buildSharedRef, captureEnvNote, captureGroups, frameMixRefusal, refCaptureEnv, sharedInputsDiffer,
   parseArgs, writesShared,
 } from '../lib/args.mjs';
 
@@ -24,11 +23,11 @@ test('revision 2 is the environment #1869 made: overlay scrollbars and a CJK fon
   assert.equal(CAPTURE_ENV, 3);
 });
 
-test('the capture stamps its environment\'s revision on every reference and on the shared inputs', () => {
+test('the capture stamps its environment\'s revision only on case references', () => {
   const ref = buildCaseRef({ fake: true, png: PNG, fields: { case: 'c', frame: 's1', now: 1 } });
   assert.equal(ref.captureEnv, DEFAULT_CAPTURE_ENV);
   const shared = buildSharedRef({ fake: true, haVersion: 'x', haConfig: {}, themes: {} });
-  assert.equal(shared.captureEnv, DEFAULT_CAPTURE_ENV);
+  assert.ok(!Object.hasOwn(shared, 'captureEnv'));
 });
 
 test('a reference or shared file without a revision is revision 1: taken before the check', () => {
@@ -74,8 +73,7 @@ test('--frames goes ahead when the frames it leaves are current, have no referen
 
 test('a revision stamp alone is not a change to HA\'s shared inputs', () => {
   const shared = buildSharedRef({ fake: true, haVersion: 'x', haConfig: { a: 1 }, themes: {} });
-  const { captureEnv, ...old } = shared;
-  assert.equal(captureEnv, DEFAULT_CAPTURE_ENV);
+  const old = { ...shared, captureEnv: 2 };
   assert.equal(sharedInputsDiffer(JSON.stringify(old, null, 1) + '\n', shared), false);
   assert.equal(sharedInputsDiffer(JSON.stringify(shared, null, 1) + '\n', shared), false);
   assert.equal(sharedInputsDiffer(JSON.stringify({ ...old, haVersion: 'y' }, null, 1) + '\n', shared), true);
@@ -97,7 +95,7 @@ test('capture.mjs notes older references, refuses mixed frames, and compares sha
   assert.match(src, /sharedInputsDiffer\(readFileSync\(sharedFile, 'utf8'\), JSON\.parse\(sharedText\)\)/);
 });
 
-test('a partial refresh leaves refs/shared.json, and the revision it claims, as it was', () => {
+test('a partial refresh leaves an existing refs/shared.json alone', () => {
   assert.equal(writesShared({ ownShared: true, partial: true, committedExists: true }), false);
   assert.equal(writesShared({ ownShared: true, partial: false, committedExists: true }), true);
   assert.equal(writesShared({ ownShared: true, partial: true, committedExists: false }), true);
@@ -133,7 +131,7 @@ test('revision 3 is opt-in for named cases and stamps the selected environment',
   const args = parseArgs(['capture', '--cases', 'new-case', '--capture-env', '3']);
   const captureEnv = Number(args['capture-env']);
   assert.equal(buildCaseRef({ fake: true, png: PNG, fields: {}, captureEnv }).captureEnv, 3);
-  assert.equal(buildSharedRef({ fake: true, captureEnv }).captureEnv, 3);
+  assert.ok(!Object.hasOwn(buildSharedRef({ fake: true, captureEnv }), 'captureEnv'));
   assert.throws(() => parseArgs(['capture', '--capture-env', '3']), /--cases/);
   for (const revision of ['1', '4', '3.0']) {
     assert.throws(() => parseArgs(['capture', '--cases', 'c', '--capture-env', revision]), /--capture-env/);
@@ -155,7 +153,7 @@ test('a full refresh keeps each case in its own browser environment, even when s
   const refresh = (argv) => {
     const args = parseArgs(['capture', ...argv]);
     const result = {};
-    for (const [captureEnv, group] of capture.captureGroups({ cases, allFrames, revisionOf, args })) {
+    for (const [captureEnv, group] of captureGroups({ cases, allFrames, revisionOf, args })) {
       for (const { id } of group) {
         const ref = buildCaseRef({ fake: true, png: PNG, fields: { case: id }, captureEnv });
         result[id] = ref.captureEnv;

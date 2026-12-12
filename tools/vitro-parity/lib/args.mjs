@@ -245,7 +245,7 @@ export function refSource(fake) {
 
 /** Builds the `refs/shared.json` payload with provenance stamped (#1725, #1770). */
 /**
- * The capture environment's revision, stamped on every reference (`captureEnv`) and on refs/shared.json (#1869).
+ * The capture environment's revision, stamped on every reference (`captureEnv`) (#1869).
  * 1 (or none): taken before the capture checked its browser, so a Linux host may have drawn HA's page with classic
  * scrollbar gutters and without a CJK font. 2: lib/browser.mjs's launchForCapture and checkCaptureEnv, overlay
  * scrollbars and a CJK font, as a panel draws. 3: the same checks plus Android Roboto leading on normal lines.
@@ -274,6 +274,29 @@ export function captureEnvNote(revisions, current = DEFAULT_CAPTURE_ENV) {
 }
 
 /**
+ * Cases sharing a browser context must use the same font metrics. Preserve the existing revision even on a
+ * full refresh. A new frame follows its siblings. Pre-check captures (1) can only be refreshed with the checks
+ * introduced in 2. Changing an existing case requires both --cases and --capture-env.
+ */
+export function captureGroups({ cases, allFrames, revisionOf, args }) {
+  const groups = new Map();
+  const requested = Number(args['capture-env'] ?? DEFAULT_CAPTURE_ENV);
+  for (const c of cases) {
+    let revision = requested;
+    if (!(args.cases && args['capture-env'])) {
+      const recorded = new Set((c.frames ?? allFrames).map((frame) => revisionOf(c.id, frame))
+        .filter((rev) => rev !== null).map((rev) => rev === 1 ? 2 : rev));
+      if (recorded.size > 1) throw new Error(`${c.id} has mixed revisions: select --cases ${c.id} and --capture-env`);
+      if (recorded.size) [revision] = recorded;
+      if (![2, 3].includes(revision)) throw new Error(`${c.id}: unsupported capture environment ${revision}`);
+    }
+    if (!groups.has(revision)) groups.set(revision, []);
+    groups.get(revision).push(c);
+  }
+  return groups;
+}
+
+/**
  * Why a refresh by frame must not run, or null: it would leave one of [cases] ({id, frames?}) with a reference of
  * another revision than [current] on a frame outside [selected], beside the ones it writes. [revisionOf](id, frame)
  * is that reference's revision, or null for none. Cases with no frames list are on [allFrames].
@@ -297,8 +320,7 @@ export function frameMixRefusal({ cases, selected, allFrames, revisionOf, curren
 
 /**
  * Whether a capture writes refs/shared.json: the default release's full refresh, or the first capture into a corpus
- * without one. A partial refresh leaves it as it was: its HA inputs match (or the capture stopped), and its revision
- * is the last full refresh's, which this one doesn't lift for the references it leaves alone.
+ * without one. The shared HA inputs are independent of the browser environment used for each case.
  */
 export function writesShared({ ownShared, partial, committedExists }) {
   return ownShared && (!partial || !committedExists);
@@ -313,11 +335,10 @@ export function sharedInputsDiffer(committedText, shared) {
   return JSON.stringify(strip(JSON.parse(committedText))) !== JSON.stringify(strip(shared));
 }
 
-export function buildSharedRef({ fake, haVersion, haConfig, themes, captureEnv = DEFAULT_CAPTURE_ENV }) {
+export function buildSharedRef({ fake, haVersion, haConfig, themes }) {
   return {
     _comment: 'What every reference shares: HA version, the config fields Vitro reads, and the themes (scrubbed). Written by tools/vitro-parity/capture.mjs.',
     source: refSource(fake),
-    captureEnv,
     haVersion,
     haConfig,
     themes,

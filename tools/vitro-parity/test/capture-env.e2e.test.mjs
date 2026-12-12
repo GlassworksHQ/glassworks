@@ -48,9 +48,16 @@ test('revision 3 adds panel leading only to normal Roboto lines', { skip }, asyn
         return page.evaluate(async () => {
           await Promise.all([...document.fonts].map((face) => face.loaded));
           const height = (font) => {
-            document.body.innerHTML = `<div style="font:${font};white-space:nowrap"><span
-              style="display:inline-block;vertical-align:middle">Midday</span></div>`;
-            return document.body.firstChild.getBoundingClientRect().height;
+            const line = document.createElement('div');
+            line.style.font = font;
+            line.style.whiteSpace = 'nowrap';
+            const text = document.createElement('span');
+            text.style.display = 'inline-block';
+            text.style.verticalAlign = 'middle';
+            text.textContent = 'Midday';
+            line.append(text);
+            document.body.replaceChildren(line);
+            return line.getBoundingClientRect().height;
           };
           return {
             title: height('700 20px Roboto'), artist: height('400 16px Roboto'),
