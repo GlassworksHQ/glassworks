@@ -493,3 +493,45 @@ export async function buildUbootFit(spec: UbootFitSpec = {}): Promise<BuiltUboot
 
 /** A tiny re-export so tests can sanity-check a CSW they build by hand if they need to. */
 export { parseCsw };
+
+export interface LoaderImageSpec {
+  /** Header version (bytes 8-11) and the word after it (12-15): a nonzero version is part of the seal. */
+  version?: number;
+  versionExtra?: number;
+  /** Payload bytes (default 120,000). */
+  size?: number;
+  /** How many 32 MiB read guards the payload carries (default 1). */
+  guards?: number;
+  /** A nonzero signTag, for the refusal test. */
+  signTag?: number;
+}
+
+/**
+ * A synthetic Rockchip legacy loader copy (2 MiB, "LOADER  " header): made-up payload bytes with the
+ * read guard's instruction words placed in them, sealed the way the real header is (SHA-256 over the
+ * payload + load address + size + hash length, Rockchip CRC-32). No vendor bytes.
+ */
+export async function buildLoaderImage(spec: LoaderImageSpec = {}): Promise<{ copy: Uint8Array; guardOffset: number }> {
+  const size = spec.size ?? 120_000;
+  const copy = new Uint8Array(0x200000);
+  copy.set(new TextEncoder().encode('LOADER  '), 0);
+  const v = new DataView(copy.buffer);
+  v.setUint32(16, 0x200000, true); // load address
+  v.setUint32(20, size, true);
+  v.setUint32(28, 32, true);
+  v.setUint32(1024, spec.signTag ?? 0, true);
+  v.setUint32(8, spec.version ?? 0, true);
+  v.setUint32(12, spec.versionExtra ?? 0, true);
+  for (let i = 0; i < size; i++) copy[2048 + i] = (i * 197 + 11) & 0xff;
+  const guard0 = 0xe9b4;
+  for (let g = 0; g < (spec.guards ?? 1); g++) {
+    const at = 2048 + guard0 + g * 0x400 - 4;
+    [0xf140409f /* cmp x4, #16, lsl #12 */, 0x54000149 /* b.ls #40 */, 0xaa0203f3 /* mov x19, x2 */, 0x52801981 /* mov w1, #0xcc */]
+      .forEach((w, k) => v.setUint32(at + k * 4, w, true));
+  }
+  const { loaderSeal } = await import('../src/loader.ts');
+  const seal = await loaderSeal(copy);
+  v.setUint32(24, seal.crc32, true);
+  for (let i = 0; i < 32; i++) copy[32 + i] = parseInt(seal.hash.slice(i * 2, i * 2 + 2), 16);
+  return { copy, guardOffset: 2048 + guard0 };
+}

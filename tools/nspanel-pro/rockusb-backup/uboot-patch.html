@@ -1,0 +1,628 @@
+<!doctype html>
+  <html lang="en">
+  <head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>U-Boot Read-Wall Patch</title>
+  <style>
+    :root { color-scheme: light dark; --bg: #fafafa; --fg: #1d1d1f; --muted: #6e6e73; --box: #fff; --line: #d2d2d7; --accent: #0a66c2; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #111; --fg: #f5f5f7; --muted: #a1a1a6; --box: #1c1c1e; --line: #3a3a3c; --accent: #4ea1ff; } }
+    body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, sans-serif; }
+    main { max-width: 760px; margin: 0 auto; padding: 24px 16px; }
+    h1 { font-size: 22px; margin: 0 0 4px; }
+    p { color: var(--muted); margin: 0 0 16px; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+    button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--box); color: var(--fg); cursor: pointer; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button:disabled { opacity: .45; cursor: default; }
+    pre { background: var(--box); border: 1px solid var(--line); border-radius: 8px; padding: 12px; overflow: auto; font: 13px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; }
+    #log { max-height: 260px; }
+    progress { width: 100%; height: 10px; }
+    #status { font-variant-numeric: tabular-nums; color: var(--muted); }
+  </style>
+  </head>
+  <body>
+  <main>
+    <h1>U-Boot Read-Wall Patch</h1>
+  <p>NSPanel Pro 120 only. Patches or restores Copy A of U-Boot so RockUSB reads the whole eMMC. Copy B is never written. Every write is read back. Save the stock U-Boot to this computer first: Patch stays off until you do. Details: docs/research/nspanel-pro-120-recon.md.</p>
+  <div class="row">
+    <button id="connect" class="primary">Connect</button>
+    <button id="save">Save stock U-Boot</button>
+    <button id="patch">Patch Copy A</button>
+    <button id="restore">Restore Copy A to stock</button>
+  </div>
+  <pre id="facts">Put the panel in Loader mode (UBOOT pad), then Connect.</pre>
+  <pre id="log"></pre>
+</main>
+  <script>(() => {
+  // kiln/packages/rockusb/src/transport.ts
+  function rockUsbFilters() {
+    return [{ vendorId: 8711 }];
+  }
+  var DEFAULT_TIMEOUT_MS = 1e4, UsbTimeoutError = class extends Error {
+    name = "UsbTimeoutError";
+  };
+  function withTimeout(p, what, ms) {
+    if (ms <= 0) return Promise.reject(new UsbTimeoutError(`USB ${what} timed out`));
+    let t, timer = new Promise((_, reject) => {
+      t = setTimeout(() => reject(new UsbTimeoutError(`USB ${what} timed out after ${ms / 1e3} s`)), ms);
+    });
+    return Promise.race([p, timer]).finally(() => clearTimeout(t));
+  }
+  var WebUsbRockUsb = class _WebUsbRockUsb {
+    constructor(device, ifaceNumber, epIn, epOut, maxOut) {
+      this.device = device;
+      this.ifaceNumber = ifaceNumber;
+      this.epIn = epIn;
+      this.epOut = epOut;
+      this.maxOut = maxOut;
+    }
+    /**
+     * Once a transfer times out, the underlying WebUSB request may still be pending on the endpoint.
+     * Reject further commands on this session so a caller never sends a new CBW before the previous
+     * BOT exchange has settled; the caller must close and reopen the device.
+     */
+    poisoned = !1;
+    checkUsable() {
+      if (this.poisoned)
+        throw new Error("USB session timed out on an earlier transfer; close and reopen the device before sending another command");
+    }
+    async timed(p, what, ms) {
+      try {
+        return await withTimeout(p, what, ms);
+      } catch (e) {
+        throw e instanceof UsbTimeoutError && (this.poisoned = !0), e;
+      }
+    }
+    static async open(device, maxOut = 64 * 1024) {
+      device.opened || await device.open(), device.configuration === null && await device.selectConfiguration(1);
+      let ifaces = device.configuration?.interfaces ?? [];
+      for (let iface of ifaces)
+        for (let alt of iface.alternates) {
+          if (alt.interfaceClass !== 255) continue;
+          let bulk = alt.endpoints.filter((e) => e.type === "bulk"), epIn = bulk.find((e) => e.direction === "in")?.endpointNumber, epOut = bulk.find((e) => e.direction === "out")?.endpointNumber;
+          if (!(epIn === void 0 || epOut === void 0))
+            return await device.claimInterface(iface.interfaceNumber), alt.alternateSetting !== iface.alternate.alternateSetting && await device.selectAlternateInterface(iface.interfaceNumber, alt.alternateSetting), new _WebUsbRockUsb(device, iface.interfaceNumber, epIn, epOut, maxOut);
+        }
+      throw new Error("this USB device has no vendor-specific bulk IN/OUT interface (not in RockUSB mode?)");
+    }
+    async bulkOut(data, timeoutMs = DEFAULT_TIMEOUT_MS) {
+      this.checkUsable();
+      let off = 0;
+      do {
+        let chunk = data.subarray(off, Math.min(off + this.maxOut, data.length)), r = await this.timed(this.device.transferOut(this.epOut, chunk), "write", timeoutMs);
+        if (r.status !== "ok") throw new Error(`USB write failed (${r.status})`);
+        if (r.bytesWritten === 0 && chunk.length > 0) throw new Error("USB write sent nothing");
+        off += r.bytesWritten;
+      } while (off < data.length);
+    }
+    async bulkIn(length, timeoutMs = DEFAULT_TIMEOUT_MS) {
+      this.checkUsable();
+      let buf = new Uint8Array(length), got = 0, deadline = Date.now() + timeoutMs;
+      for (; got < length; ) {
+        let remaining = deadline - Date.now();
+        if (remaining <= 0)
+          throw this.poisoned = !0, new UsbTimeoutError(`USB read made no progress for ${timeoutMs / 1e3} s`);
+        let r = await this.timed(this.device.transferIn(this.epIn, length - got), "read", remaining);
+        if (r.status !== "ok" || !r.data) throw new Error(`USB read failed (${r.status})`);
+        let part = new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength);
+        part.length !== 0 && (buf.set(part.subarray(0, length - got), got), got += part.length, deadline = Date.now() + timeoutMs);
+      }
+      return buf;
+    }
+    async close() {
+      try {
+        await this.device.releaseInterface(this.ifaceNumber);
+      } catch {
+      }
+      try {
+        await this.device.close();
+      } catch {
+      }
+    }
+  };
+
+  // kiln/packages/rockusb/src/protocol.ts
+  var Opcode = {
+    /** cbLen 6, no data: is the Loader ready. */
+    TestUnitReady: 0,
+    /** cbLen 6, 5 bytes IN: the raw flash id. */
+    ReadFlashId: 1,
+    /** cbLen 10, sectorCount*512 bytes IN: read eMMC by LBA. */
+    ReadLba: 20,
+    /** cbLen 10, sectorCount*512 bytes OUT: write eMMC by LBA. */
+    WriteLba: 21,
+    /** cbLen 6, 11 bytes IN: flash geometry. */
+    ReadFlashInfo: 26,
+    /** cbLen 6, 16 bytes IN: chip id. */
+    ReadChipInfo: 27,
+    /** cbLen 6, no data: reset the device (CDB[1] = subcode). */
+    ResetDevice: 255
+  };
+  function buildCbw(tag, dataTransferLength, flags, lun, cdb) {
+    if (cdb.length === 0 || cdb.length > 16) throw new Error(`CDB must be 1..16 bytes, got ${cdb.length}`);
+    let b = new Uint8Array(31), v = new DataView(b.buffer);
+    return v.setUint32(0, 1128420181, !0), v.setUint32(4, tag >>> 0, !0), v.setUint32(8, dataTransferLength >>> 0, !0), b[12] = flags & 255, b[13] = lun & 15, b[14] = cdb.length & 31, b.set(cdb, 15), b;
+  }
+  function parseCsw(data) {
+    if (data.length !== 13) throw new Error(`CSW must be 13 bytes, got ${data.length}`);
+    let v = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    if (v.getUint32(0, !0) !== 1396855637) throw new Error('CSW has a bad signature (not "USBS")');
+    return { tag: v.getUint32(4, !0), residue: v.getUint32(8, !0), status: data[12] };
+  }
+  function cdb6(opcode, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0) {
+    return Uint8Array.of(opcode, b1, b2, b3, b4, b5);
+  }
+  var cdbTestUnitReady = () => cdb6(Opcode.TestUnitReady), cdbReadFlashId = () => cdb6(Opcode.ReadFlashId), cdbReadFlashInfo = () => cdb6(Opcode.ReadFlashInfo), cdbReadChipInfo = () => cdb6(Opcode.ReadChipInfo), cdbResetDevice = (subcode = 0) => cdb6(Opcode.ResetDevice, subcode & 255);
+  function cdbLba(opcode, startLba, sectorCount) {
+    if (startLba < 0 || startLba > 4294967295) throw new Error(`start LBA out of range: ${startLba}`);
+    if (sectorCount < 0 || sectorCount > 65535) throw new Error(`sector count out of range: ${sectorCount}`);
+    let b = new Uint8Array(10), v = new DataView(b.buffer);
+    return b[0] = opcode, v.setUint32(2, startLba >>> 0, !1), v.setUint16(7, sectorCount & 65535, !1), b;
+  }
+
+  // kiln/packages/rockusb/src/rockusbDevice.ts
+  var CHUNK_SECTORS = 128, RockUsbError = class extends Error {
+    name = "RockUsbError";
+  }, RESET_STATUS_TIMEOUT_MS = 2e3, RockUsbDevice = class {
+    constructor(transport, lun = 0) {
+      this.transport = transport;
+      this.lun = lun;
+    }
+    tag = 1;
+    queue = Promise.resolve();
+    nextTag() {
+      return this.tag = this.tag + 1 >>> 0 || 1, this.tag;
+    }
+    /** Serializes complete BOT exchanges (CBW + data + CSW) on this device instance. */
+    enqueue(fn) {
+      let run2 = this.queue.then(fn, fn);
+      return this.queue = run2.then(() => {
+      }, () => {
+      }), run2;
+    }
+    /** Closes the underlying USB transport. */
+    async close() {
+      await this.transport.close();
+    }
+    /**
+     * One Bulk-Only Transport command. Sends the CBW, runs the data phase (IN returns the bytes, OUT
+     * sends `dataOut`), then reads and checks the CSW. `tolerateNoStatus` lets reset skip a CSW the
+     * device may never send because it re-enumerates mid-command.
+     */
+    command(cdb, flags, dataLength, dataOut, tolerateNoStatus = !1, allowResidue = !1) {
+      return this.enqueue(async () => {
+        let tag = this.nextTag();
+        await this.transport.bulkOut(buildCbw(tag, dataLength, flags, this.lun, cdb));
+        let data;
+        dataLength > 0 && (flags === 128 ? data = await this.transport.bulkIn(dataLength) : await this.transport.bulkOut(dataOut));
+        let csw;
+        try {
+          csw = parseCsw(await this.transport.bulkIn(13, tolerateNoStatus ? RESET_STATUS_TIMEOUT_MS : void 0));
+        } catch (e) {
+          if (tolerateNoStatus) return data;
+          throw e;
+        }
+        if (csw.tag !== tag) throw new RockUsbError(`CSW tag ${csw.tag} does not match CBW tag ${tag}`);
+        if (csw.status !== 0)
+          throw new RockUsbError(`RockUSB command 0x${cdb[0].toString(16).padStart(2, "0")} failed (CSW status ${csw.status})`);
+        if (csw.residue !== 0 && !allowResidue)
+          throw new RockUsbError(`RockUSB command 0x${cdb[0].toString(16).padStart(2, "0")} returned nonzero CSW residue (${csw.residue} bytes)`);
+        return data;
+      });
+    }
+    /**
+     * Is the Loader ready to take commands. It has no data phase, so a residue can't mean a short
+     * transfer: some vendor Loaders (a PX30 U-Boot, 0x06000000) put a progress count there instead.
+     * Only the status decides.
+     */
+    async testUnitReady() {
+      await this.command(cdbTestUnitReady(), 128, 0, void 0, !1, !0);
+    }
+    /** The raw 5-byte flash id. */
+    async readFlashId() {
+      return await this.command(cdbReadFlashId(), 128, 5);
+    }
+    /** Flash geometry: total sectors, block/page sizes, ECC, and the manufacturer code. */
+    async readFlashInfo() {
+      let raw = await this.command(cdbReadFlashInfo(), 128, 11), v = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+      return {
+        totalSectors: v.getUint32(0, !0),
+        blockSizeSectors: v.getUint16(4, !0),
+        pageSize: raw[6],
+        eccBits: raw[7],
+        accessTime: raw[8],
+        manufacturerCode: raw[9],
+        raw
+      };
+    }
+    /** The chip id. The first four of 16 raw bytes are the id in reverse ASCII (38 36 35 33 -> "3568"). */
+    async readChipInfo() {
+      let raw = await this.command(cdbReadChipInfo(), 128, 16), chip = "";
+      for (let i = 3; i >= 0; i--) {
+        let c = raw[i];
+        c >= 32 && c < 127 && (chip += String.fromCharCode(c));
+      }
+      return { chip, raw };
+    }
+    /** Reads `sectorCount` sectors from `startLba`, in 64 KiB chunks, returning the bytes as one array. */
+    async readLba(startLba, sectorCount, onProgress) {
+      if (!Number.isInteger(startLba) || startLba < 0 || !Number.isInteger(sectorCount) || sectorCount < 0 || startLba + sectorCount > 4294967296)
+        throw new RockUsbError(`invalid LBA read range: start=${startLba}, count=${sectorCount}`);
+      let out = new Uint8Array(sectorCount * 512), done = 0;
+      for (; done < sectorCount; ) {
+        let n = Math.min(CHUNK_SECTORS, sectorCount - done), chunk = await this.command(cdbLba(Opcode.ReadLba, startLba + done, n), 128, n * 512);
+        out.set(chunk, done * 512), done += n, onProgress?.(done, sectorCount);
+      }
+      return out;
+    }
+    /** Writes whole sectors to `startLba`, in 64 KiB chunks. Refuses data that is not a multiple of 512. */
+    async writeLba(startLba, data, onProgress) {
+      if (data.length % 512 !== 0)
+        throw new RockUsbError(`write must be a whole number of ${512}-byte sectors, got ${data.length} bytes`);
+      let sectorCount = data.length / 512;
+      if (!Number.isInteger(startLba) || startLba < 0 || startLba + sectorCount > 4294967296)
+        throw new RockUsbError(`invalid LBA write range: start=${startLba}, count=${sectorCount}`);
+      let done = 0;
+      for (; done < sectorCount; ) {
+        let n = Math.min(CHUNK_SECTORS, sectorCount - done), slice = data.subarray(done * 512, (done + n) * 512);
+        await this.command(cdbLba(Opcode.WriteLba, startLba + done, n), 0, n * 512, slice), done += n, onProgress?.(done, sectorCount);
+      }
+    }
+    /**
+     * Writes whole sectors, then reads the same range back and compares byte for byte, throwing on any
+     * mismatch. Progress counts the write and the read-back as one pass of `2 * sectorCount` sectors.
+     */
+    async writeLbaAndVerify(startLba, data, onProgress) {
+      if (data.length % 512 !== 0)
+        throw new RockUsbError(`write must be a whole number of ${512}-byte sectors, got ${data.length} bytes`);
+      let total = data.length / 512 * 2;
+      await this.writeLba(startLba, data, onProgress && ((d, t) => onProgress(d, t * 2)));
+      let base = data.length / 512, readBack = await this.readLba(startLba, base, onProgress && ((d) => onProgress(base + d, total)));
+      for (let i = 0; i < data.length; i++)
+        if (readBack[i] !== data[i]) {
+          let lba = startLba + Math.floor(i / 512);
+          throw new RockUsbError(`read-back mismatch at LBA ${lba} byte ${i % 512}: wrote 0x${data[i].toString(16)}, read 0x${readBack[i].toString(16)}`);
+        }
+    }
+    /** Resets the device. Subcode 0 is a normal reset; the Loader may re-enumerate before any CSW. */
+    async reset(subcode = 0) {
+      await this.command(cdbResetDevice(subcode), 0, 0, void 0, !0);
+    }
+  };
+
+  // tools/nspanel-pro/rockusb-backup/sha256.ts
+  var K = new Uint32Array([
+    1116352408,
+    1899447441,
+    3049323471,
+    3921009573,
+    961987163,
+    1508970993,
+    2453635748,
+    2870763221,
+    3624381080,
+    310598401,
+    607225278,
+    1426881987,
+    1925078388,
+    2162078206,
+    2614888103,
+    3248222580,
+    3835390401,
+    4022224774,
+    264347078,
+    604807628,
+    770255983,
+    1249150122,
+    1555081692,
+    1996064986,
+    2554220882,
+    2821834349,
+    2952996808,
+    3210313671,
+    3336571891,
+    3584528711,
+    113926993,
+    338241895,
+    666307205,
+    773529912,
+    1294757372,
+    1396182291,
+    1695183700,
+    1986661051,
+    2177026350,
+    2456956037,
+    2730485921,
+    2820302411,
+    3259730800,
+    3345764771,
+    3516065817,
+    3600352804,
+    4094571909,
+    275423344,
+    430227734,
+    506948616,
+    659060556,
+    883997877,
+    958139571,
+    1322822218,
+    1537002063,
+    1747873779,
+    1955562222,
+    2024104815,
+    2227730452,
+    2361852424,
+    2428436474,
+    2756734187,
+    3204031479,
+    3329325298
+  ]), Sha256 = class {
+    h = new Uint32Array([1779033703, 3144134277, 1013904242, 2773480762, 1359893119, 2600822924, 528734635, 1541459225]);
+    w = new Uint32Array(64);
+    block = new Uint8Array(64);
+    blockLen = 0;
+    bytes = 0;
+    // total length; exact up to 2^53, far past any eMMC
+    done = !1;
+    update(data) {
+      if (this.done) throw new Error("Sha256: update() after digest()");
+      let off = 0;
+      if (this.bytes += data.length, this.blockLen > 0) {
+        let take = Math.min(64 - this.blockLen, data.length);
+        this.block.set(data.subarray(0, take), this.blockLen), this.blockLen += take, off = take, this.blockLen === 64 && (this.compress(this.block, 0), this.blockLen = 0);
+      }
+      for (; off + 64 <= data.length; off += 64) this.compress(data, off);
+      return off < data.length && (this.block.set(data.subarray(off), 0), this.blockLen = data.length - off), this;
+    }
+    digestHex() {
+      if (this.done) throw new Error("Sha256: digest() called twice");
+      this.done = !0;
+      let bitsHi = Math.floor(this.bytes / 536870912), bitsLo = this.bytes * 8 >>> 0, pad = new Uint8Array((this.blockLen + 9 + 63 & -64) - this.blockLen);
+      pad[0] = 128;
+      let v = new DataView(pad.buffer);
+      return v.setUint32(pad.length - 8, bitsHi, !1), v.setUint32(pad.length - 4, bitsLo, !1), this.bytes -= pad.length, this.done = !1, this.update(pad), this.done = !0, Array.from(this.h, (x) => x.toString(16).padStart(8, "0")).join("");
+    }
+    compress(src, off) {
+      let w = this.w;
+      for (let i = 0; i < 16; i++) {
+        let j = off + i * 4;
+        w[i] = (src[j] << 24 | src[j + 1] << 16 | src[j + 2] << 8 | src[j + 3]) >>> 0;
+      }
+      for (let i = 16; i < 64; i++) {
+        let a2 = w[i - 15], b2 = w[i - 2], s0 = (a2 >>> 7 | a2 << 25) ^ (a2 >>> 18 | a2 << 14) ^ a2 >>> 3, s1 = (b2 >>> 17 | b2 << 15) ^ (b2 >>> 19 | b2 << 13) ^ b2 >>> 10;
+        w[i] = w[i - 16] + s0 + w[i - 7] + s1 >>> 0;
+      }
+      let [a, b, c, d, e, f, g, h] = this.h;
+      for (let i = 0; i < 64; i++) {
+        let S1 = (e >>> 6 | e << 26) ^ (e >>> 11 | e << 21) ^ (e >>> 25 | e << 7), ch = e & f ^ ~e & g, t1 = h + S1 + ch + K[i] + w[i] >>> 0, S0 = (a >>> 2 | a << 30) ^ (a >>> 13 | a << 19) ^ (a >>> 22 | a << 10), maj = a & b ^ a & c ^ b & c, t2 = S0 + maj >>> 0;
+        h = g, g = f, f = e, e = d + t1 >>> 0, d = c, c = b, b = a, a = t1 + t2 >>> 0;
+      }
+      let H = this.h;
+      H[0] = H[0] + a >>> 0, H[1] = H[1] + b >>> 0, H[2] = H[2] + c >>> 0, H[3] = H[3] + d >>> 0, H[4] = H[4] + e >>> 0, H[5] = H[5] + f >>> 0, H[6] = H[6] + g >>> 0, H[7] = H[7] + h >>> 0;
+    }
+  };
+
+  // tools/nspanel-pro/rockusb-backup/uboot.ts
+  var COPY_A_LBA = 16384, COPY_B_LBA = 20480, COPY_SECTORS = 4096, HEADER = 2048, MAGIC = "LOADER  ", STOCK_PAYLOAD_SHA256 = "38b96a1b8173c1e2fe0901b690aaec9305fa69552fe40bb7e98fb1ba9245f539", B_LS_40 = 1409286473, B_40 = 335544330, MOVZ_W1_CC = 1384126849, isCmp16Lsl12 = (w) => (w & 4294966303) >>> 0 === 4047519775, hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  function parseLoader(copy) {
+    if (copy.length < HEADER) throw new Error("copy shorter than a loader header");
+    if (String.fromCharCode(...copy.subarray(0, 8)) !== MAGIC) throw new Error('no "LOADER  " magic');
+    let v = new DataView(copy.buffer, copy.byteOffset, copy.byteLength), size = v.getUint32(20, !0), hashLen = v.getUint32(28, !0);
+    if (size <= 0 || HEADER + size > copy.length) throw new Error(`loader size ${size} doesn't fit its copy`);
+    if (hashLen !== 32) throw new Error(`expected a SHA-256 seal (hash_len 32), got ${hashLen}`);
+    return {
+      loadAddr: v.getUint32(16, !0),
+      size,
+      crc32: v.getUint32(24, !0),
+      hashLen,
+      hash: hex(copy.subarray(32, 64)),
+      signTag: v.getUint32(1024, !0)
+    };
+  }
+  var crcTable;
+  function rkCrc32(data) {
+    if (!crcTable) {
+      crcTable = new Uint32Array(256);
+      for (let i = 0; i < 256; i++) {
+        let c2 = i << 24;
+        for (let k = 0; k < 8; k++) c2 = c2 & 2147483648 ? c2 << 1 ^ 79760823 : c2 << 1;
+        crcTable[i] = c2 >>> 0;
+      }
+    }
+    let c = 0;
+    for (let x of data) c = (c << 8 ^ crcTable[(c >>> 24 ^ x) & 255]) >>> 0;
+    return c;
+  }
+  async function sealOf(copy, img) {
+    let payload = copy.subarray(HEADER, HEADER + img.size), tail = new Uint8Array(12), tv = new DataView(tail.buffer);
+    tv.setUint32(0, img.loadAddr, !0), tv.setUint32(4, img.size, !0), tv.setUint32(8, img.hashLen, !0);
+    let buf = new Uint8Array(payload.length + 12);
+    buf.set(payload), buf.set(tail, payload.length);
+    let digest = new Uint8Array(await crypto.subtle.digest("SHA-256", buf));
+    return { hash: hex(digest), crc32: rkCrc32(payload) };
+  }
+  async function sealValid(copy) {
+    let img = parseLoader(copy), s = await sealOf(copy, img);
+    return s.hash === img.hash && s.crc32 === img.crc32;
+  }
+  async function reseal(copy) {
+    let img = parseLoader(copy), s = await sealOf(copy, img);
+    new DataView(copy.buffer, copy.byteOffset, copy.byteLength).setUint32(24, s.crc32, !0);
+    for (let i = 0; i < 32; i++) copy[32 + i] = parseInt(s.hash.slice(i * 2, i * 2 + 2), 16);
+  }
+  function findGuard(copy, img, branch = B_LS_40) {
+    let v = new DataView(copy.buffer, copy.byteOffset + HEADER, img.size - img.size % 4), n = v.byteLength / 4, hits = [];
+    for (let i = 0; i + 2 < n; i++)
+      if (!(!isCmp16Lsl12(v.getUint32(i * 4, !0)) || v.getUint32((i + 1) * 4, !0) !== branch)) {
+        for (let j = i + 2; j <= Math.min(n - 1, i + 5); j++)
+          if (v.getUint32(j * 4, !0) === MOVZ_W1_CC) {
+            hits.push((i + 1) * 4);
+            break;
+          }
+      }
+    return hits;
+  }
+  async function classify(copy, problems, label, pin) {
+    let img;
+    try {
+      img = parseLoader(copy);
+    } catch (e) {
+      return problems.push(`${label}: ${e.message}`), "other";
+    }
+    if (img.signTag !== 0)
+      return problems.push(`${label}: signed image (signTag 0x${img.signTag.toString(16)}); not touching it`), "other";
+    if (!await sealValid(copy))
+      return problems.push(`${label}: its SHA-256/CRC-32 don't match its payload`), "other";
+    if (img.hash === pin && findGuard(copy, img).length === 1) return "stock";
+    if (findGuard(copy, img, B_40).length === 1 && findGuard(copy, img).length === 0) {
+      let g = findGuard(copy, img, B_40)[0], back = copy.slice();
+      if (new DataView(back.buffer).setUint32(HEADER + g, B_LS_40, !0), await reseal(back), parseLoader(back).hash === pin) return "patched";
+    }
+    return problems.push(`${label}: not the U-Boot this patch was worked out on (header SHA-256 ${img.hash.slice(0, 16)}\u2026)`), "other";
+  }
+  async function readUboot(dev2, pin = STOCK_PAYLOAD_SHA256) {
+    let copyA = await dev2.readLba(COPY_A_LBA, COPY_SECTORS), copyB = await dev2.readLba(COPY_B_LBA, COPY_SECTORS), problems = [], a = await classify(copyA, problems, "Copy A", pin), b = await classify(copyB, problems, "Copy B", pin);
+    a === "other" && b === "stock" && await partlyPatched(copyA, copyB) && (a = "partial", problems.push("Copy A: a patch that stopped partway; Restore rebuilds it from Copy B"));
+    let guard;
+    if (a === "stock") {
+      let g = findGuard(copyA, parseLoader(copyA));
+      g.length === 1 && (guard = g[0]);
+    }
+    return { copyA, copyB, a, b, guard, problems };
+  }
+  async function partlyPatched(copyA, stockB) {
+    let allowed = new Set(changedSectors(stockB, await buildPatched(stockB))), diff = changedSectors(copyA, stockB);
+    return diff.length > 0 && diff.every((s) => allowed.has(s));
+  }
+  async function buildPatched(stockCopy) {
+    let img = parseLoader(stockCopy), g = findGuard(stockCopy, img);
+    if (g.length !== 1) throw new Error(`expected the read guard exactly once, found ${g.length}`);
+    let out = stockCopy.slice();
+    return new DataView(out.buffer).setUint32(HEADER + g[0], B_40, !0), await reseal(out), out;
+  }
+  function changedSectors(from, to) {
+    let out = [];
+    for (let s = 0; s < COPY_SECTORS; s++) {
+      let o = s * 512;
+      for (let i = o; i < o + 512; i++)
+        if (from[i] !== to[i]) {
+          out.push(s);
+          break;
+        }
+    }
+    return out;
+  }
+  async function writeCopyA(dev2, current, target, log2) {
+    let sectors = changedSectors(current, target);
+    if (sectors.length === 0) {
+      log2("Copy A already has the target bytes; nothing to write.");
+      return;
+    }
+    if (sectors.length > 4) throw new Error(`refusing: ${sectors.length} sectors would change, expected 2`);
+    let order = [...sectors.filter((s) => s !== 0), ...sectors.filter((s) => s === 0)];
+    for (let s of order) {
+      let lba = COPY_A_LBA + s;
+      if (lba < COPY_A_LBA || lba >= COPY_B_LBA) throw new Error(`refusing to write LBA ${lba}: outside Copy A`);
+      await dev2.writeLbaAndVerify(lba, target.subarray(s * 512, (s + 1) * 512)), log2(`Wrote and read back LBA ${lba} (Copy A sector ${s}).`);
+    }
+    let again = await dev2.readLba(COPY_A_LBA, COPY_SECTORS);
+    if (changedSectors(again, target).length !== 0) throw new Error("Copy A read back different from what was written");
+    if (!await sealValid(again)) throw new Error("Copy A's seal doesn't verify after the write");
+    log2("Copy A re-read in full: matches, and its SHA-256/CRC-32 verify.");
+  }
+  async function patch(dev2, log2, pin = STOCK_PAYLOAD_SHA256) {
+    let st = await readUboot(dev2, pin);
+    if (st.a !== "stock" || st.b !== "stock") throw new Error(`refusing: Copy A is ${st.a}, Copy B is ${st.b}; both must be stock. ${st.problems.join("; ")}`);
+    if (changedSectors(st.copyA, st.copyB).length !== 0) throw new Error("refusing: Copy A and Copy B differ");
+    let target = await buildPatched(st.copyA);
+    await writeCopyA(dev2, st.copyA, target, log2);
+  }
+  async function restore(dev2, log2, pin = STOCK_PAYLOAD_SHA256) {
+    let st = await readUboot(dev2, pin);
+    if (st.b !== "stock") throw new Error(`refusing: Copy B is ${st.b}, so there's no verified stock copy to restore from. ${st.problems.join("; ")}`);
+    if (st.a === "other") throw new Error(`refusing: Copy A is neither stock nor our patch. ${st.problems.join("; ")}`);
+    await writeCopyA(dev2, st.copyA, st.copyB, log2);
+  }
+
+  // tools/nspanel-pro/rockusb-backup/uboot-main.ts
+  var $ = (id) => document.getElementById(id), log = (msg) => {
+    let el = $("log");
+    el.textContent += `${(/* @__PURE__ */ new Date()).toLocaleTimeString()}  ${msg}
+`, el.scrollTop = el.scrollHeight;
+  }, dev, state, busy = !1, savedHash, isStock = (st) => !!st && st.a === "stock" && st.b === "stock";
+  function partition(st) {
+    let out = new Uint8Array(st.copyA.length + st.copyB.length);
+    return out.set(st.copyA), out.set(st.copyB, st.copyA.length), out;
+  }
+  function render() {
+    $("connect").disabled = busy, $("save").disabled = busy || !isStock(state), $("patch").disabled = busy || !isStock(state) || !savedHash, $("restore").disabled = busy || !state || state.a !== "patched" && state.a !== "partial" || state.b !== "stock", state && ($("facts").textContent = [
+      `Copy A (LBA 16384): ${state.a}`,
+      `Copy B (LBA 20480): ${state.b}  (never written by this page)`,
+      state.guard !== void 0 ? `Read guard: found once, payload offset 0x${state.guard.toString(16)}` : "",
+      ...state.problems.map((p) => `Problem: ${p}`)
+    ].filter(Boolean).join(`
+`));
+  }
+  async function refresh() {
+    dev && (state = await readUboot(dev), render());
+  }
+  async function connect() {
+    busy = !0, render();
+    try {
+      dev && (await dev.close().catch(() => {
+      }), dev = void 0);
+      let usb = await navigator.usb.requestDevice({ filters: rockUsbFilters() });
+      usb.opened && await usb.close().catch(() => {
+      }), dev = new RockUsbDevice(await WebUsbRockUsb.open(usb)), log(`Connected to ${usb.productName ?? "device"}. Reading both U-Boot copies (read-only)...`), await refresh(), log(isStock(state) ? "Both copies are the expected stock U-Boot. Save it to this computer, then patch." : state?.a === "patched" ? "Copy A is already patched. Restore puts it back to stock." : state?.a === "partial" ? "A patch stopped partway: Copy A does not boot, so the panel runs Copy B. Restore rebuilds Copy A." : "Not in a state this page will change. See the problems above.");
+    } catch (e) {
+      log(`Connect failed: ${e.message}`), dev && (await dev.close().catch(() => {
+      }), dev = void 0);
+    } finally {
+      busy = !1, render();
+    }
+  }
+  function save() {
+    if (!state || !isStock(state)) return;
+    let bytes = partition(state), hash = new Sha256().update(bytes).digestHex(), name = `nspanel-pro-120-uboot-stock-${hash.slice(0, 12)}.img`, a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" })), a.download = name, a.click(), setTimeout(() => URL.revokeObjectURL(a.href), 6e4), savedHash = hash, log(`Saved ${name} (4 MiB: Copy A then Copy B) to your Downloads folder.`), log(`SHA-256 ${hash}. Check the file with Get-FileHash or shasum before you patch; keep it with your backups.`), render();
+  }
+  async function run(what) {
+    if (!dev) return;
+    if (what === "patch") {
+      let now = await readUboot(dev).catch(() => {
+      });
+      if (!savedHash || !now || !isStock(now) || new Sha256().update(partition(now)).digestHex() !== savedHash) {
+        log("Patch refused: the panel no longer matches the U-Boot saved to this computer. Connect and save again."), savedHash = void 0, render();
+        return;
+      }
+    }
+    if (confirm(what === "patch" ? `Write the patched U-Boot to Copy A?
+
+Two sectors of Copy A change, each read back. Copy B is not touched. Keep the cable still until it says done.` : `Write the stock U-Boot back to Copy A (from Copy B)?
+
+Keep the cable still until it says done.`)) {
+      busy = !0, render();
+      try {
+        await (what === "patch" ? patch(dev, log) : restore(dev, log)), await refresh(), log(what === "patch" ? 'DONE. Copy A is patched. Next: unplug USB, re-enter Loader with the UBOOT pad, open the backup page and Connect. It should say "real data, no read wall".' : "DONE. Copy A is stock again, byte-identical to Copy B. Unplug USB to leave Loader.");
+      } catch (e) {
+        log(`${what === "patch" ? "Patch" : "Restore"} STOPPED: ${e.message}`), log("Do not unplug yet. Click Connect to re-read both copies, and report what it shows.");
+      } finally {
+        busy = !1, render();
+      }
+    }
+  }
+  window.addEventListener("beforeunload", (e) => {
+    busy && e.preventDefault();
+  });
+  (!("usb" in navigator) || !window.isSecureContext) && ($("facts").textContent = "This browser has no WebUSB here. Use Chrome or Edge.");
+  $("connect").addEventListener("click", () => void connect());
+  $("save").addEventListener("click", () => save());
+  $("patch").addEventListener("click", () => void run("patch"));
+  $("restore").addEventListener("click", () => void run("restore"));
+  render();
+})();
+</script>
+  </body>
+  </html>
+  
