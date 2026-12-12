@@ -9,6 +9,7 @@ import { useEffect, useId, useState, type ReactNode } from 'react';
 import { clean, FLOWS, GITHUB_MAX, githubForm, GRADES, issueOf, OS_KINDS, prefilled, problems, STEPS, type Problems, type ReportFields, type ReportPrefill } from './report';
 import type { ProblemFields, ReportKind } from './problem';
 import { reportDemo } from './demo';
+import { CopyReport, ReportPreview } from './CopyReport';
 import './report.css';
 
 export interface Sent { url: string; number: number }
@@ -106,7 +107,7 @@ export function ReportSheet({ prefill, transport = routeTransport, start = 'form
   const form = githubForm(f);
   const github = form.url;
   /** Said wherever GitHub's form is offered, when it gets less than was written. */
-  const cut = form.cut && <p className="small" role="note">GitHub&apos;s form can&apos;t take all of your answers from Kiln, so it opens with the start of them. Paste the rest there before you submit it.</p>;
+  const cut = form.cut && <p className="small" role="note">GitHub&apos;s form can&apos;t fit all your answers. You can copy the full report from the preview.</p>;
 
   function preview() {
     const wrong = problems(clean(f));
@@ -151,6 +152,7 @@ export function ReportSheet({ prefill, transport = routeTransport, start = 'form
         {cut}
         <div className="report-foot">
           <a className="btn ember" href={github} target="_blank" rel="noreferrer">Open it on GitHub instead</a>
+          <CopyReport {...previewOf(f)} />
           <button type="button" className="link" onClick={() => setStage('preview')}>Back</button>
         </div>
       </>
@@ -162,10 +164,7 @@ export function ReportSheet({ prefill, transport = routeTransport, start = 'form
       <>
         <Dialog.Title asChild><h3>This goes on GitHub, in public</h3></Dialog.Title>
         <Dialog.Description>Anyone can read it there. Kiln sends exactly this and keeps no copy.</Dialog.Description>
-        <div className="report-preview" aria-label="Your report as it will appear">
-          <b className="report-title">{title}</b>
-          <pre>{body}</pre>
-        </div>
+        <ReportPreview title={title} body={body} />
         {off && <p className="small" role="status">Kiln can&apos;t send reports from here right now, so GitHub&apos;s form opens with this filled in. It needs a GitHub account.</p>}
         {cut}
         <div className="report-foot">
@@ -173,6 +172,7 @@ export function ReportSheet({ prefill, transport = routeTransport, start = 'form
             ? <a className="btn ember" href={github} target="_blank" rel="noreferrer">Open it on GitHub</a>
             : <button type="button" className="btn ember" disabled={stage === 'sending' || !access} onClick={() => void go()}>{stage === 'sending' ? 'Sending…' : 'Send report'}</button>}
           <button type="button" className="link" disabled={stage === 'sending'} onClick={() => setStage('form')}>Edit report</button>
+          {stage === 'preview' && <CopyReport title={title} body={body} />}
           {!off && <a className="link" href={github} target="_blank" rel="noreferrer">Open it on GitHub instead</a>}
         </div>
       </>

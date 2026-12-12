@@ -9,6 +9,8 @@ import { useEffect, useState } from 'react';
 import { Field, GITHUB_DOWN, GithubField, routeTransport, SendError, type ReportTransport, type Sent } from './ReportDialog';
 import { cleanProblem, problemGithubForm, problemIssueOf, problemPrefilled, problemProblems, type ProblemFields, type ProblemPrefill, type ProblemProblems } from './problem';
 import { problemDemo } from './demo';
+import { DIAGNOSTICS, type Diagnostic } from './diagnostics';
+import { CopyReport, ReportPreview } from './CopyReport';
 import './report.css';
 
 type Stage = 'form' | 'preview' | 'sending' | 'sent' | 'error';
@@ -16,7 +18,9 @@ type Stage = 'form' | 'preview' | 'sending' | 'sent' | 'error';
 /** The issue as GitHub will show it: its title, then its markdown, exactly as sent. */
 export const problemPreviewOf = (f: ProblemFields) => problemIssueOf(cleanProblem(f));
 
-export function ProblemSheet({ prefill, transport = routeTransport, start = 'form', fill }: { prefill: ProblemPrefill; transport?: ReportTransport; start?: Stage; fill?: Partial<ProblemFields> }) {
+type Snapshot = ProblemPrefill & { available?: Diagnostic };
+
+export function ProblemSheet({ prefill, transport = routeTransport, start = 'form', fill }: { prefill: Snapshot; transport?: ReportTransport; start?: Stage; fill?: Partial<ProblemFields> }) {
   const [f, setF] = useState<ProblemFields>(() => ({ ...problemPrefilled(prefill), ...fill }));
   const [stage, setStage] = useState<Stage>(start);
   const [shown, setShown] = useState<ProblemProblems>({});
@@ -26,11 +30,11 @@ export function ProblemSheet({ prefill, transport = routeTransport, start = 'for
   const [why, setWhy] = useState('');
   useEffect(() => { let live = true; void transport.open().then((a) => { if (live) setAccess(a); }); return () => { live = false; }; }, [transport]);
   useEffect(() => { if (start === 'sent' || start === 'error') void go(start); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const set = (k: keyof ProblemFields) => (e: { target: { value: string } }) => { setF((x) => ({ ...x, [k]: e.target.value })); };
+  const set = (k: Exclude<keyof ProblemFields, 'diagnostic'>) => (e: { target: { value: string } }) => { setF((x) => ({ ...x, [k]: e.target.value })); };
   const off = access === 'off';
   const form = problemGithubForm(f);
   const github = form.url;
-  const cut = form.cut && <p className="small" role="note">GitHub&apos;s form can&apos;t take all of your answers from Kiln, so it opens with the start of them. Paste the rest there before you submit it.</p>;
+  const cut = form.cut && <p className="small" role="note">GitHub&apos;s form can&apos;t fit all your answers. You can copy the full report from the preview.</p>;
 
   function preview() {
     const wrong = problemProblems(cleanProblem(f));
@@ -75,6 +79,7 @@ export function ProblemSheet({ prefill, transport = routeTransport, start = 'for
         {cut}
         <div className="report-foot">
           <a className="btn ember" href={github} target="_blank" rel="noreferrer">Open it on GitHub instead</a>
+          <CopyReport {...problemPreviewOf(f)} />
           <button type="button" className="link" onClick={() => { setStage('preview'); }}>Back</button>
         </div>
       </>
@@ -86,10 +91,7 @@ export function ProblemSheet({ prefill, transport = routeTransport, start = 'for
       <>
         <Dialog.Title asChild><h3>This goes on GitHub, in public</h3></Dialog.Title>
         <Dialog.Description>Anyone can read it there. Kiln sends exactly this and keeps no copy.</Dialog.Description>
-        <div className="report-preview" aria-label="Your report as it will appear">
-          <b className="report-title">{title}</b>
-          <pre>{body}</pre>
-        </div>
+        <ReportPreview title={title} body={body} />
         {off && <p className="small" role="status">Kiln can&apos;t send reports from here right now, so GitHub&apos;s form opens with this filled in. It needs a GitHub account.</p>}
         {cut}
         <div className="report-foot">
@@ -97,6 +99,7 @@ export function ProblemSheet({ prefill, transport = routeTransport, start = 'for
             ? <a className="btn ember" href={github} target="_blank" rel="noreferrer">Open it on GitHub</a>
             : <button type="button" className="btn ember" disabled={stage === 'sending' || !access} onClick={() => void go()}>{stage === 'sending' ? 'Sending…' : 'Send report'}</button>}
           <button type="button" className="link" disabled={stage === 'sending'} onClick={() => { setStage('form'); }}>Edit report</button>
+          {stage === 'preview' && <CopyReport title={title} body={body} />}
           {!off && <a className="link" href={github} target="_blank" rel="noreferrer">Open it on GitHub instead</a>}
         </div>
       </>
@@ -116,6 +119,15 @@ export function ProblemSheet({ prefill, transport = routeTransport, start = 'for
             <Field label="Browser" error={shown.browser}>{(id) => <input id={id} className="input" value={f.browser} onChange={set('browser')} maxLength={80} autoComplete="off" />}</Field>
           </div>
         </fieldset>
+        {prefill.available && (
+          <label className="report-diagnostic">
+            <input type="checkbox" checked={!!f.diagnostic} onChange={(e) => {
+              const diagnostic = e.target.checked ? prefill.available : undefined;
+              setF((current) => ({ ...current, diagnostic }));
+            }} />
+            <span>Include a diagnostic summary<span className="small">{DIAGNOSTICS[prefill.available]}</span></span>
+          </label>
+        )}
         <GithubField value={f.github} onChange={set('github')} error={shown.github} />
         {/* for bots only: hidden from people and screen readers, and never autofilled */}
         <div className="report-trap" aria-hidden="true">
@@ -143,15 +155,23 @@ const Flag = () => (
  * the sheet opens (whereLine). In a demo build, `&problem=form|preview|sent|error|off` opens it at that stage; `demos`
  * false: this one doesn't (the Shell's second place for it, so a demo opens one sheet).
  */
-export function ReportProblem({ where, browser, transport, demos = true }: { where: () => string; browser: () => string; transport?: ReportTransport; demos?: boolean }) {
+export function ReportProblem({ where, browser, transport, demos = true, diagnostic, what, label }: {
+  where: () => string;
+  browser: () => string;
+  transport?: ReportTransport;
+  demos?: boolean;
+  diagnostic?: Diagnostic;
+  what?: string;
+  label?: string;
+}) {
   const [demo] = useState(() => (demos ? problemDemo() : undefined));
   // read as it opens, not at each render: where Kiln is then, and the browser (known only in the browser)
-  const read = (): ProblemPrefill => ({ where: where(), browser: browser() });
-  const [prefill, setPrefill] = useState<ProblemPrefill>(() => (demo ? read() : {}));
+  const read = (): Snapshot => ({ where: where(), browser: browser(), what, available: diagnostic });
+  const [prefill, setPrefill] = useState<Snapshot>(() => (demo ? read() : {}));
   const [open, setOpen] = useState(!!demo);
   return (
     <Dialog.Root open={open} onOpenChange={(o) => { if (o) setPrefill(read()); setOpen(o); }}>
-      <Dialog.Trigger className="link report-problem"><Flag />Report a problem</Dialog.Trigger>
+      <Dialog.Trigger className="link report-problem">{label ?? <><Flag />Report a problem</>}</Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
         <Dialog.Content className="sheet report" onOpenAutoFocus={(e) => {
