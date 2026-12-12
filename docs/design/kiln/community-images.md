@@ -73,8 +73,9 @@ repo.
 5. **A download that fails is Kiln's bug.** There is no "download it yourself" path. If Kiln's route
    can't serve a file, or a file isn't the release's, the screen says what happened, that nothing
    was written, and that it's a bug in Kiln, not something the person did. *Try again* is the one
-   ember button. *Report this* opens a new issue on Glassworks with the image, the file and what
-   Kiln saw filled in.
+   ember button. *Report this* opens Kiln's problem form with the image, file and failure category
+   filled in. People can preview the public report, add a diagnostic summary, send it from Kiln,
+   copy it or open GitHub's form. The technical log stays local.
 6. **"Install Glassworks instead", quietly.** The download and confirm screens of a community install
    have it as a link in the foot, with no claim about which is better. It drops what was downloaded
    for the community image.

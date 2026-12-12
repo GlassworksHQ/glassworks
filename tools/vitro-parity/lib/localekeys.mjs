@@ -15,6 +15,7 @@ const FRONTEND = /^(?:state|state_badge|ui)\.[A-Za-z0-9_\-]/;
  * string files.
  */
 const CLIMATE = 'dev/glassworks/engine/vitro/cards/MoreInfoClimate.kt';
+const LOCK = 'dev/glassworks/engine/vitro/cards/MoreInfoLock.kt';
 const LIGHTS = 'dev/glassworks/engine/vitro/model/LightPanel.kt';
 // LightPanel's badge: `val (state, turn) = if (on) "on" to "off" else "off" to "on"`.
 const ON = '"on" to "off"';
@@ -26,6 +27,8 @@ export const BUILT_KEYS = [
     source: CLIMATE,
     literals: ['"ui.components.climate-control." + when', `"${t}_${d}"`],
   }))),
+  // The code prompt uses the service name. Lock and Unlock are also named by the buttons.
+  { key: 'ui.card.lock.open', source: LOCK, literals: ['"ui.card.lock.$service"', 'call("open")'] },
   // The Lights panel's area badge: `"ui.panel.lovelace.strategy.light.$state"` and `…turn_${turn}_area`.
   { key: 'ui.panel.lovelace.strategy.light.on', source: LIGHTS, literals: ['"ui.panel.lovelace.strategy.light.$state"', ON] },
   { key: 'ui.panel.lovelace.strategy.light.off', source: LIGHTS, literals: ['"ui.panel.lovelace.strategy.light.$state"', OFF] },
