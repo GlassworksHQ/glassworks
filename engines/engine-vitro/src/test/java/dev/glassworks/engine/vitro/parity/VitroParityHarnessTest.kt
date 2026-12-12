@@ -4,19 +4,15 @@
 
 package dev.glassworks.engine.vitro.parity
 
-import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
-import android.view.View
 import dev.glassworks.testing.RepoFiles
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
-import org.junit.Assert.assertEquals
 import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -94,16 +90,11 @@ class VitroParityHarnessTest {
                     val runs = cases.filter { it.runsOn(frame) }
                     if (runs.isEmpty()) continue
                     RuntimeEnvironment.setQualifiers(frame.qualifiers)
-                    val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-                    assertEquals("${frame.id}: density from ${frame.qualifiers}", frame.density, activity.resources.displayMetrics.density, 0.01f)
-                    val renderer = ParityRenderer(activity, frame, root, shared)
-                    for (case in runs) {
-                        val r = runCase(label, root, frame, case, renderer, baseline, open, outDir, wanted)
-                        mine += r
+                    // Each case in an activity of its own, which ends with it (#1943's follow-up): one activity for a
+                    // frame's whole corpus held native drawing memory for every case it drew.
+                    for (case in runs) mine += ParityActivity.use(frame) { activity ->
+                        ParityHarnessCase.run(label, root, frame, case, ParityRenderer(activity, frame, root, shared)::render, baseline, open, outDir, wanted)
                     }
-                    // The last case's view leaves the window: a view still on screen would answer the next frame's
-                    // font notices (WebFonts) with its own dashboard and server.
-                    activity.setContentView(View(activity))
                 }
                 if (ParityFiles.collect) writeWanted(label, wanted)
                 if (ParityFiles.updateBaseline && !ParityFiles.collect) staged += baseline to mine
@@ -128,17 +119,42 @@ class VitroParityHarnessTest {
         }
     }
 
-    private fun runCase(
+    /** Collect mode: the templates Vitro asked for, per case, for capture.mjs to render in HA. */
+    private fun writeWanted(label: String, wanted: Map<String, Set<String>>) {
+        val f = File(RepoFiles.root, "engines/engine-vitro/build/vitro-parity/" + if (label == "local") "templates-wanted-local.json" else "templates-wanted.json")
+        f.parentFile.mkdirs()
+        val o = JSONObject()
+        wanted.forEach { (k, v) -> o.put(k, JSONArray(v.toList())) }
+        f.writeText(o.toString(1) + "\n")
+        println("Vitro parity: templates Vitro asks for -> $f")
+    }
+}
+
+/** One case of the parity harness: drawn, measured against HA's reference and judged (VitroParityHarnessTest). */
+internal object ParityHarnessCase {
+    fun writeStrip(file: File, pixel: PixelDiff, side: Bitmap) {
+        try {
+            file.parentFile.mkdirs()
+            file.outputStream().use { side.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        } finally {
+            // The report only reads the diff's numbers.
+            side.recycle()
+            pixel.image.recycle()
+        }
+    }
+
+    fun run(
         label: String,
         root: File,
         frame: ParityFrame,
         case: ParityCase,
-        renderer: ParityRenderer,
+        renderer: (ParityCase, ParityReference?) -> VitroRender,
         baseline: ParityBaseline,
         open: ParityOpen,
         outDir: File,
         wanted: MutableMap<String, LinkedHashSet<String>>,
     ): ParityResult {
+        var rendered: VitroRender? = null
         return try {
             // The strict compat rule decides first: a case whose view opens in HA's frontend has nothing of Vitro's to
             // compare, and a case that routes elsewhere than it says is a change in what Vitro claims to draw.
@@ -165,7 +181,8 @@ class VitroParityHarnessTest {
             }
             // Inside the try: unreadable reference metadata is this case's error, not the end of the run.
             val ref = ParityReference.find(root, frame, case)
-            val render = renderer.render(case, ref)
+            val render = renderer(case, ref)
+            rendered = render
             wanted.getOrPut(case.id) { LinkedHashSet() }.addAll(render.templatesAsked)
             // An island that found its card drawing with HA's elements the page doesn't have hands the card's view to
             // HA's frontend on a panel (frontend-watch.js): what the panel shows is HA's own render, as for a case routed
@@ -221,7 +238,7 @@ class VitroParityHarnessTest {
                 val (pixel, side) = ParityCompare.measureVisual(case, frame, ref, render)
                 m = structural.copy(pixel = pixel)
                 img = "img/$label/${frame.id}/${case.id}.png"
-                File(outDir, img).apply { parentFile.mkdirs() }.outputStream().use { side.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                writeStrip(File(outDir, img), pixel, side)
             } else {
                 m = structural
                 img = null
@@ -250,16 +267,8 @@ class VitroParityHarnessTest {
             }
         } catch (t: Throwable) {
             ParityResult(label, frame, case, ParityStatus.ERROR, null, listOf("${t.javaClass.simpleName}: ${t.message}"), emptyList(), null)
+        } finally {
+            rendered?.bitmap?.recycle()
         }
-    }
-
-    /** Collect mode: the templates Vitro asked for, per case, for capture.mjs to render in HA. */
-    private fun writeWanted(label: String, wanted: Map<String, Set<String>>) {
-        val f = File(RepoFiles.root, "engines/engine-vitro/build/vitro-parity/" + if (label == "local") "templates-wanted-local.json" else "templates-wanted.json")
-        f.parentFile.mkdirs()
-        val o = JSONObject()
-        wanted.forEach { (k, v) -> o.put(k, JSONArray(v.toList())) }
-        f.writeText(o.toString(1) + "\n")
-        println("Vitro parity: templates Vitro asks for -> $f")
     }
 }

@@ -59,15 +59,22 @@ export function download(r: Release, abi?: Abi): { href: string; name: string; v
   return { href: releaseFileUrl(RELEASE_FILES, r.tag, name), name, version: r.version };
 }
 
-/** A line's latest release from Kiln's route. */
-export async function loadRelease(line: Line, get: typeof fetch = fetch): Promise<Release> {
+export const RELEASE_STALL_MS = 30_000;
+
+/** Keep the deadline active through the JSON body, even if the server already sent headers. */
+export async function loadRelease(line: Line, get: typeof fetch = fetch, stallMs = RELEASE_STALL_MS): Promise<Release> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => { controller.abort(); }, stallMs);
   try {
-    const r = await get(`/api/release/${line}/latest`);
+    const r = await get(`/api/release/${line}/latest`, { signal: controller.signal });
     if (!r.ok) return { state: 'error', why: `the release server answered ${r.status}` };
     const { release } = (await r.json()) as { release: LatestRelease | null };
     return release ? { state: 'out', ...release } : { state: 'none' };
   } catch (e) {
+    if (controller.signal.aborted) return { state: 'error', why: `the release server stopped responding after ${stallMs / 1000} seconds` };
     return { state: 'error', why: e instanceof Error ? e.message : String(e) };
+  } finally {
+    clearTimeout(timer);
   }
 }
 

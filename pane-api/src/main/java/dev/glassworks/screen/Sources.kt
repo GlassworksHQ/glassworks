@@ -6,6 +6,12 @@ package dev.glassworks.screen
 
 import android.content.Context
 
+/** A dedicated hardware screen key. Report one short press on the main thread, even while asleep. */
+interface ScreenButtonSource {
+    fun start(onPress: () -> Unit)
+    fun stop()
+}
+
 /** Tells [ScreenPolicy] whether someone is near the panel. A frame supplies one when it has a sensor for it. */
 interface PresenceSource {
     /** Starts reporting. [onReading] runs on the main thread for every reading, changed or not. [raw] is the sensor's own value. */
