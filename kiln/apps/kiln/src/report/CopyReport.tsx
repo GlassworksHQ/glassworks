@@ -17,10 +17,13 @@ export function CopyReport({ title, body, primary = false }: Preview & { primary
   const text = `${title}\n\n${body}`;
   return (
     <>
-      <button type="button" className={primary ? 'btn ember' : 'link'} onClick={async (e) => {
+      <button type="button" className={primary ? 'btn ember' : 'link'} onClick={(e) => {
         // Keep the fallback selection inside the dialog's focus trap on plain HTTP.
         const dialog = e.currentTarget.closest<HTMLElement>('[role="dialog"]');
-        setStatus(await copy(text, dialog ?? undefined) ? 'copied' : 'manual');
+        void copy(text, dialog ?? undefined).then(
+          (copied) => { setStatus(copied ? 'copied' : 'manual'); },
+          () => { setStatus('manual'); },
+        );
       }}>Copy report</button>
       {status === 'copied' && <span role="status" className="small">Copied</span>}
       {status === 'manual' && (

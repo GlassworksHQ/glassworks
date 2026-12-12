@@ -67,6 +67,18 @@ describe('a problem report', () => {
     expect(problemIssueOf(cleanProblem(PROBLEM)).body).not.toContain('Diagnostic summary');
   });
 
+  it('keeps the summary and step when both answers exceed the encoded URL budget', () => {
+    const where = 'Download · ' + '字'.repeat(109);
+    const form = problemGithubForm({ ...PROBLEM, diagnostic: 'mismatch', where, what: '漢'.repeat(4000), steps: '字'.repeat(4000) });
+    const params = new URL(form.url).searchParams;
+    expect(form.cut).toBe(true);
+    expect(form.url.length).toBeLessThanOrEqual(7500);
+    expect(params.get('what')).toMatch(/^漢+/);
+    expect(params.get('what')).toContain('Diagnostic summary: The file downloaded, failed verification and was discarded.');
+    expect(params.get('what')).toContain(`Where in Kiln: ${where}`);
+    expect(params.get('steps')).toMatch(/^字+/);
+  });
+
   it('needs what happened; the rest can be blank', async () => {
     expect(problemProblems(cleanProblem({ ...EMPTY_PROBLEM }))).toEqual({ what: 'Tell us what happened.' });
     expect(problemProblems(cleanProblem({ ...EMPTY_PROBLEM, what: 'It stopped.' }))).toEqual({});

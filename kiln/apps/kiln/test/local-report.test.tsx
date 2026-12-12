@@ -19,10 +19,12 @@ it.each([true, false])('the panel preview and copy stay local on HTTP (copy allo
   };
   render(<LanPage lan={lan} />);
   fireEvent.click(screen.getByText('Report a problem'));
-  fireEvent.change(screen.getByLabelText('What happened'), { target: { value: 'Lost 192.0.2.10 after 123 456' } });
+  fireEvent.change(screen.getByLabelText('What happened'), { target: { value: 'Lost 192.0.2.10 after 123 456 at homeassistant.local for user@example.com' } });
   fireEvent.click(screen.getByText('Preview'));
   expect(screen.queryByText('Send report')).toBeNull();
-  const expected = 'Glassworks panel setup · Lost connection\n\nLost (removed) after (removed)';
+  const cleaned = 'Lost (removed) after (removed) at (removed) for (removed)';
+  expect(screen.getByText(cleaned)).toBeTruthy();
+  const expected = `Glassworks panel setup · Lost connection\n\n${cleaned}`;
   fireEvent.click(screen.getByText('Copy report'));
   if (allow) await screen.findByText('Copied');
   else expect(await screen.findByDisplayValue(expected, { normalizer: (s) => s })).toBeTruthy();

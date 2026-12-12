@@ -19,6 +19,36 @@ describe('diagnostic summaries', () => {
     expect(imageDiagnostic(image.state)).toBe('verified');
   });
 
+  it.each([
+    ['image-download', 'downloading'],
+    ['image-download-bad', 'mismatch'],
+    ['flash-error', 'imageWrite'],
+    ['flash-error-first-start', 'firstBoot'],
+    ['place-undo-error', 'restore'],
+  ] as const)('summarizes %s without the technical log', async (demo, expected) => {
+    const { image } = await imageDemo(mirrorEntry, demo, true);
+    expect(imageDiagnostic(image.state)).toBe(expected);
+  });
+
+  it('recognizes USB phases and gives connection and release failures priority', () => {
+    const state = { screen: 'working' as const, flow: 'install' as const, log: [], phases: [] };
+    expect(appDiagnostic({ ...state, phases: [{ step: 'apk', stage: 'install' }] })).toBe('apkInstall');
+    expect(appDiagnostic({ ...state, phases: [{ step: 'grant' }] })).toBe('grants');
+    expect(appDiagnostic({ ...state, phases: [{ step: 'start' }] })).toBe('launch');
+    expect(appDiagnostic({ ...state, screen: 'find', findError: 'unavailable' })).toBe('connection');
+    expect(appDiagnostic({ ...state, release: { state: 'error', why: 'unavailable' } })).toBe('release');
+    expect(appDiagnostic({ ...state, screen: 'done' })).toBe('done');
+  });
+
+  it.each(['backup', 'patch', 'flash', 'verify'] as const)('keeps the last %s phase on failure', (phase) => {
+    const s = initial();
+    s.progress.phase = phase;
+    s.screen = 'error';
+    expect(wizardDiagnostic(s)).toBe(phase);
+    s.screen = 'done';
+    expect(wizardDiagnostic(s)).toBe('done');
+  });
+
   it('uses only known app phases and never turns arbitrary text into a summary', () => {
     expect(appDiagnostic({ screen: 'working', phases: [{ step: 'apk', stage: 'copy' }], log: [] })).toBe('apkCopy');
     expect(appDiagnostic({ screen: 'error', phases: [{ step: 'private details' }], log: ['details'] })).toBeUndefined();

@@ -4,8 +4,9 @@
  */
 export async function copy(value: string, container: HTMLElement = document.body): Promise<boolean> {
   try {
-    if (navigator.clipboard) { await navigator.clipboard.writeText(value); return true; }
-  } catch { /* refused: try the selection */ }
+    await navigator.clipboard.writeText(value);
+    return true;
+  } catch { /* unavailable or refused: try the selection */ }
   const t = document.createElement('textarea');
   t.value = value;
   t.setAttribute('readonly', '');

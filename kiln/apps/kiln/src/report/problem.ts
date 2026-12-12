@@ -3,7 +3,7 @@
 // (./report.ts): the privacy pass, the escaping, the time token, the honeypot and the rate limit. As there, the route
 // rebuilds the title and body from these fields alone, so what the preview shows is what GitHub gets.
 import { DIAGNOSTICS, isDiagnostic, type Diagnostic } from './diagnostics';
-import { cleanGithub, encoded, escapeMarkdown, fit, followUp, GITHUB_PROBLEM, isGithubName, LIMITS as DEVICE_LIMITS, oneLine, REPO, textBlock } from './report';
+import { cleanGithub, encoded, escapeMarkdown, fit, followUp, FORM_URL_MAX, GITHUB_PROBLEM, isGithubName, LIMITS as DEVICE_LIMITS, oneLine, REPO, textBlock } from './report';
 
 /** A report's kind: a device report (the default) or a problem report from any step. */
 export type ReportKind = 'device' | 'problem';
@@ -106,9 +106,6 @@ export function problemIssueOf(f: ProblemFields): { title: string; body: string 
   return { title: titleOf(f), body: `${sections.map(([h, v]) => `### ${h}\n\n${v}`).join('\n\n')}\n\n---\n\n_${from}_\n` };
 }
 
-/** The longest address GitHub's form opens from, as the device report's (./report.ts). */
-const FORM_URL_MAX = 7500;
-
 /**
  * The bug template on GitHub with what Kiln can fill in, for someone who'd rather send it themselves or when Kiln can't:
  * the area, what happened, the steps and the browser, cleaned and unescaped. Where Kiln was goes at the end of "What
@@ -120,17 +117,21 @@ export function problemGithubForm(raw: ProblemFields): { url: string; cut: boole
   const q = new URLSearchParams({ template: PROBLEM_TEMPLATE, title: titleOf(f), area: AREA });
   if (f.browser) q.set('browser', f.browser);
   const base = `https://github.com/${REPO}/issues/new?${q.toString()}`;
-  const what = [f.what, f.diagnostic && `Diagnostic summary: ${DIAGNOSTICS[f.diagnostic]}`, f.where && `Where in Kiln: ${f.where}`].filter(Boolean).join('\n\n');
+  const context = [f.diagnostic && `Diagnostic summary: ${DIAGNOSTICS[f.diagnostic]}`, f.where && `Where in Kiln: ${f.where}`].filter(Boolean).join('\n\n');
+  const suffix = context && f.what ? `\n\n${context}` : context;
+  // Only the person's description can be shortened. Count the encoded suffix without a second "what=".
+  const reserved = encoded('what', suffix) - encoded('what', '');
   const left = FORM_URL_MAX - base.length;
   const need = (k: string, v: string) => (v ? encoded(k, v) + 1 : 0);
   const wBudget = Math.max(Math.floor(left / 2), left - need('steps', f.steps));
-  const w = what ? fit('what', what, wBudget - 1) : '';
+  const description = fit('what', f.what, wBudget - 1 - reserved);
+  const w = description + suffix;
   const s = f.steps ? fit('steps', f.steps, left - need('what', w) - 1) : '';
   const p = new URLSearchParams();
   if (w) p.set('what', w);
   if (s) p.set('steps', s);
   const tail = p.toString();
-  return { url: tail ? `${base}&${tail}` : base, cut: w !== what || s !== f.steps };
+  return { url: tail ? `${base}&${tail}` : base, cut: description !== f.what || s !== f.steps };
 }
 
 /** The problem's fields from what Kiln read, with the rest empty. */
