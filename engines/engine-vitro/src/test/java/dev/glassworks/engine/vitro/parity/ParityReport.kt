@@ -7,6 +7,9 @@ package dev.glassworks.engine.vitro.parity
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Rect
+import android.text.InputType
+import android.view.Gravity
+import android.widget.EditText
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -30,6 +33,8 @@ data class TextCheck(
     val elided: Boolean = false,
     /** Vitro draws the text on a canvas and describes it for screen readers: present, with nothing to measure. */
     val described: Boolean = false,
+    /** Raw x offset where Chromium reserves space for a number spinner that GeckoView omits. */
+    val nativeInputDx: Double? = null,
 ) {
     val found get() = sizeVitro != null || described || elided
 }
@@ -59,7 +64,7 @@ data class ParityMeasure(
     val slotsVitro: Int get() = vitroSlots.size
 
     val fontDelta: Double get() = texts.mapNotNull { t -> t.sizeVitro?.let { abs(it - t.sizeHa) } }.maxOrNull() ?: 0.0
-    val positionDelta: Double get() = texts.mapNotNull { t -> if (t.dx == null || t.dy == null) null else max(abs(t.dx), abs(t.dy)) }.maxOrNull() ?: 0.0
+    val positionDelta: Double get() = texts.maxOfOrNull { max(abs(it.dx ?: 0.0), abs(it.dy ?: 0.0)) } ?: 0.0
     val missingTexts: List<String> get() = texts.filter { !it.found }.map { it.text }
 
     /** HA texts Vitro holds but cuts with an ellipsis here: noted, not judged ([TextCheck.elided]). */
@@ -223,7 +228,14 @@ object ParityCompare {
             val start = vt.offsets[idx]
             val (x, center, size) = render.textMetrics(vt, start)
             val slotAt = render.slots[t.slot]
-            texts += TextCheck(t.text, t.size, size, (x - slotAt.x) - t.box.x, (center - slotAt.y) - (t.box.y + t.box.h / 2))
+            // NumberBox right-aligns the value inside a native editor. Chromium's spinner and intrinsic
+            // width move just that value (#2063). Keep the displacement separate and still compare y.
+            val view = vt.view
+            val number = view is EditText && (view.inputType and InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_NUMBER &&
+                (view.gravity and Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK) == Gravity.END
+            val dx = (x - slotAt.x) - t.box.x
+            texts += TextCheck(t.text, t.size, size, if (number) null else dx, (center - slotAt.y) - (t.box.y + t.box.h / 2),
+                nativeInputDx = if (number) dx else null)
         }
         // A reference at the capture's cap may lack texts HA shows: Vitro's beyond it can't be told from those.
         val capped = ref.textsCapped
@@ -454,7 +466,14 @@ object ParityReportWriter {
             put("bounds", if (m.bounds.isInfinite()) JSONObject.NULL else m.bounds); put("slotsHa", JSONArray(m.haSlots.map(::rectJson))); put("slotsVitro", JSONArray(m.vitroSlots.map(::rectJson)))
             put("fontDelta", m.fontDelta); put("positionDelta", m.positionDelta); put("missingTexts", JSONArray(m.missingTexts))
             put("extraTexts", JSONArray(m.extraTexts))
-            put("texts", JSONArray(m.texts.map { t -> JSONObject().put("text", t.text).put("sizeHa", t.sizeHa).put("sizeVitro", t.sizeVitro ?: JSONObject.NULL).put("dx", t.dx ?: JSONObject.NULL).put("dy", t.dy ?: JSONObject.NULL).apply { if (t.described) put("described", true) } }))
+            put("texts", JSONArray(m.texts.map { t ->
+                JSONObject().apply {
+                    put("text", t.text); put("sizeHa", t.sizeHa); put("sizeVitro", t.sizeVitro ?: JSONObject.NULL)
+                    put("dx", t.dx ?: JSONObject.NULL); put("dy", t.dy ?: JSONObject.NULL)
+                    t.nativeInputDx?.let { put("nativeInputDx", it) }
+                    if (t.described) put("described", true)
+                }
+            }))
         }
         put("reasons", JSONArray(r.reasons)); put("notes", JSONArray(r.notes)); r.image?.let { put("image", it) }
     }

@@ -92,6 +92,7 @@ class ParityExtraTextTest {
         for (check in m.texts) {
             if (check.text == "16.5") {
                 assertEquals(null, check.dx)
+                assertEquals(28.0, check.nativeInputDx!!, 0.001)
                 assertEquals(11.0, check.dy!!, 0.001)
             } else assertEquals(offsets.getValue(check.text).toDouble(), check.dx!!, 0.001)
         }
