@@ -1,0 +1,4 @@
+{
+  "name": "Video",
+  "does": "Speelt video of audio af via een link van Home Assistant of een telefoon, op het hele scherm of op de kaart ‘Speelt nu’."
+}

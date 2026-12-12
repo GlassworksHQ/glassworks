@@ -1,0 +1,4 @@
+{
+  "name": "Time zone",
+  "does": "Behåller tidszonen som Aqara återställer vid varje start."
+}
