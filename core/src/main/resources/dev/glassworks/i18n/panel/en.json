@@ -25,11 +25,5 @@
   "panel.http.bad_request": "Bad request",
   "panel.http.error": "Something went wrong on the panel.",
   "panel.http.too_many": "Too many open connections. Try again in a moment.",
-  "panel.http.busy": "The panel is busy. Try again in a moment.",
-  "panel.rotation.default": "Default",
-  "panel.rotation.auto": "Auto",
-  "panel.rotation.landscape": "Landscape",
-  "panel.rotation.landscape_flipped": "Landscape (flipped)",
-  "panel.rotation.portrait": "Portrait",
-  "panel.rotation.portrait_flipped": "Portrait (flipped)"
+  "panel.http.busy": "The panel is busy. Try again in a moment."
 }

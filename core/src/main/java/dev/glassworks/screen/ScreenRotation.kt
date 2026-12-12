@@ -6,11 +6,8 @@ package dev.glassworks.screen
 
 import android.content.Context
 import android.content.pm.ActivityInfo
-import dev.glassworks.i18n.Catalog
 import dev.glassworks.platform.Platform
 import java.io.File
-
-private val T = Catalog("panel")
 
 /**
  * User-chosen screen orientation override, saved in `kiosk.xml` (`screen_rotation`) and exposed as a disabled-by-default
@@ -33,19 +30,6 @@ enum class ScreenRotation(
     PORTRAIT("portrait", "Portrait", ActivityInfo.SCREEN_ORIENTATION_PORTRAIT),
     PORTRAIT_FLIPPED("portrait_flipped", "Portrait (flipped)", ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT);
 
-    /**
-     * The settings picker's name for it, in the panel's language. [label] stays English: it is the Home Assistant
-     * select's option, its value (docs/i18n.md).
-     */
-    val shown: String get() = when (this) {
-        DEFAULT -> T("panel.rotation.default")
-        AUTO -> T("panel.rotation.auto")
-        LANDSCAPE -> T("panel.rotation.landscape")
-        LANDSCAPE_FLIPPED -> T("panel.rotation.landscape_flipped")
-        PORTRAIT -> T("panel.rotation.portrait")
-        PORTRAIT_FLIPPED -> T("panel.rotation.portrait_flipped")
-    }
-
     /** Falls back to [DEFAULT] if [AUTO] was saved on a device that cannot auto-rotate. */
     fun effective(autoRotate: Boolean): ScreenRotation = if (this == AUTO && !autoRotate) DEFAULT else this
 
@@ -57,8 +41,7 @@ enum class ScreenRotation(
             if (autoRotate) entries else entries.filterNot { it == AUTO }
 
         fun labels(autoRotate: Boolean): List<String> = available(autoRotate).map { it.label }
-        /** The settings picker's choices: each one's id and its name in the panel's language ([shown]). */
-        fun options(autoRotate: Boolean): List<Pair<String, String>> = available(autoRotate).map { it.id to it.shown }
+        fun options(autoRotate: Boolean): List<Pair<String, String>> = available(autoRotate).map { it.id to it.label }
 
         /** The rotation saved as [id]; [DEFAULT] for null or an unknown value. */
         fun of(id: String?): ScreenRotation = entries.firstOrNull { it.id == id } ?: DEFAULT

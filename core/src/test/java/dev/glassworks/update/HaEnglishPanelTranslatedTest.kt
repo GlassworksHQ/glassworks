@@ -51,10 +51,12 @@ class HaEnglishPanelTranslatedTest {
     }
 
     @Test
-    fun rotationOptionsEnglishPickerGerman() {
-        assertEquals("Landscape (flipped)", ScreenRotation.LANDSCAPE_FLIPPED.label)
+    fun rotationSelectOptionsStayEnglish() {
+        // Home Assistant's select: its options are its values. The settings picker names them itself (settings catalog).
+        assertEquals(
+            listOf("Default", "Landscape", "Landscape (flipped)", "Portrait", "Portrait (flipped)"),
+            ScreenRotation.labels(autoRotate = false),
+        )
         assertEquals(ScreenRotation.LANDSCAPE_FLIPPED, ScreenRotation.fromLabel("Landscape (flipped)"))
-        assertEquals("landscape_flipped" to "Querformat (gedreht)", ScreenRotation.options(autoRotate = false).single { it.first == "landscape_flipped" })
-        assertEquals("Landscape (flipped)", ScreenRotation.labels(autoRotate = false).single { it.startsWith("Landscape (") })
     }
 }

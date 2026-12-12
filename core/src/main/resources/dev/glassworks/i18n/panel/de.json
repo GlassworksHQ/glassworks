@@ -25,11 +25,5 @@
   "panel.http.bad_request": "Ungültige Anfrage",
   "panel.http.error": "Auf dem Panel ist etwas schiefgelaufen.",
   "panel.http.too_many": "Zu viele offene Verbindungen. Versuche es gleich noch einmal.",
-  "panel.http.busy": "Das Panel ist beschäftigt. Versuche es gleich noch einmal.",
-  "panel.rotation.default": "Standard",
-  "panel.rotation.auto": "Automatisch",
-  "panel.rotation.landscape": "Querformat",
-  "panel.rotation.landscape_flipped": "Querformat (gedreht)",
-  "panel.rotation.portrait": "Hochformat",
-  "panel.rotation.portrait_flipped": "Hochformat (gedreht)"
+  "panel.http.busy": "Das Panel ist beschäftigt. Versuche es gleich noch einmal."
 }
