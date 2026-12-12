@@ -352,3 +352,73 @@ internal class LogbookListPrimary(context: Context, private val subject: Clipped
         value.layout(r - l - value.measuredWidth, vTop, r - l, vTop + value.measuredHeight)
     }
 }
+
+/** `.arrow`: its text in [color], [padPx] either side (`padding: 0 2px`). */
+internal class PaddedSpan(private val padPx: Int, private val color: Int) : android.text.style.ReplacementSpan() {
+    override fun getSize(paint: android.graphics.Paint, text: CharSequence, start: Int, end: Int, fm: android.graphics.Paint.FontMetricsInt?): Int {
+        fm?.let { paint.getFontMetricsInt(it) }
+        return (paint.measureText(text, start, end) + 2 * padPx).toInt()
+    }
+
+    override fun draw(canvas: android.graphics.Canvas, text: CharSequence, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: android.graphics.Paint) {
+        val was = paint.color
+        paint.color = color
+        canvas.drawText(text, start, end, x + padPx, y.toFloat(), paint)
+        paint.color = was
+    }
+}
+
+/**
+ * The timeline's node (`.node` with `.node-glyph`): the 2 px rail above and below, 22 px clear of the middle (trimmed at
+ * the day's first and last rows), and the 36 px glyph in the middle: the card's color, [color] at 18 % over it, round
+ * or a 12 px squircle ([squircle]), with an orange 9 px badge in its corner when the entity was unavailable. Its icon
+ * is a child, centered.
+ */
+internal class LogbookGlyphNode(
+    context: Context,
+    internal val color: Int,
+    private val base: Int,
+    private val rail: Int,
+    private val badge: Int,
+    private val squircle: Boolean,
+    private val unavailable: Boolean,
+    private val trimTop: Boolean,
+    private val trimBottom: Boolean,
+) : android.widget.FrameLayout(context) {
+    private val dp = resources.displayMetrics.density
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+
+    init {
+        setWillNotDraw(false)
+    }
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        val cx = width / 2f
+        val cy = height / 2f
+        paint.style = android.graphics.Paint.Style.FILL
+        paint.color = rail
+        if (!trimTop) canvas.drawRect(cx - dp, 0f, cx + dp, cy - 22f * dp, paint)
+        if (!trimBottom) canvas.drawRect(cx - dp, cy + 22f * dp, cx + dp, height.toFloat(), paint)
+        val r = 18f * dp
+        val box = android.graphics.RectF(cx - r, cy - r, cx + r, cy + r)
+        val radius = if (squircle) 12f * dp else r
+        paint.color = base
+        canvas.drawRoundRect(box, radius, radius, paint)
+        paint.color = (color and 0x00FFFFFF) or (((android.graphics.Color.alpha(color) * 0.18f).toInt() and 0xFF) shl 24)
+        canvas.drawRoundRect(box, radius, radius, paint)
+    }
+
+    override fun dispatchDraw(canvas: android.graphics.Canvas) {
+        super.dispatchDraw(canvas)
+        if (!unavailable) return
+        // `.node-badge`: 9 px, 1 px out of the glyph's top end corner, in a 1.5 px ring of the card's color.
+        val r = 18f * dp
+        val bx = if (layoutDirection == LAYOUT_DIRECTION_RTL) width / 2f - r - dp + 4.5f * dp else width / 2f + r + dp - 4.5f * dp
+        val by = height / 2f - r - dp + 4.5f * dp
+        paint.style = android.graphics.Paint.Style.FILL
+        paint.color = base
+        canvas.drawCircle(bx, by, 4.5f * dp, paint)
+        paint.color = badge
+        canvas.drawCircle(bx, by, 3f * dp, paint)
+    }
+}
