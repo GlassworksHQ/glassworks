@@ -2,8 +2,8 @@
  "case": "more-info-media-assumed-light",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "2a2566d634dce80350c305ade5c6c932c863e1e8babbc369a34490798ac9d05a",
- "captureEnv": 2,
+ "pngSha256": "d0e3d1a3b44b7be8f725a45835c6e7c8cf7f049b31f6b163fe0852b3f2385aa1",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -17,7 +17,7 @@
   "x": 342,
   "y": 32,
   "width": 596,
-  "height": 721
+  "height": 723
  },
  "docSize": {
   "width": 1280,
@@ -28,7 +28,7 @@
    "x": 350,
    "y": 40,
    "w": 580,
-   "h": 704.27,
+   "h": 706.27,
    "type": "ha-more-info-dialog",
    "mode": "dialog"
   }
@@ -65,7 +65,7 @@
    "clipped": false,
    "text": "Receiver",
    "x": 32,
-   "y": 445.27,
+   "y": 446.27,
    "w": 59,
    "h": 19,
    "size": 16,

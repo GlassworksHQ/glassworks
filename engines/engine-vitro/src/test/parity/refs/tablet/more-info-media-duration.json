@@ -2,8 +2,8 @@
  "case": "more-info-media-duration",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "d93108ab26a54b55aeb7cbb150270dbdc0b5b4a75330d9ab8542c34eb582ecd9",
- "captureEnv": 2,
+ "pngSha256": "90e0a1a6b25e7300ece44b3acbb3ba6a268e01d431b5c024695c6baa62b35ffe",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -17,7 +17,7 @@
   "x": 342,
   "y": 32,
   "width": 596,
-  "height": 679
+  "height": 681
  },
  "docSize": {
   "width": 1280,
@@ -28,7 +28,7 @@
    "x": 350,
    "y": 40,
    "w": 580,
-   "h": 662.22,
+   "h": 664.72,
    "type": "ha-more-info-dialog",
    "mode": "dialog"
   }
@@ -65,7 +65,7 @@
    "clipped": false,
    "text": "Overture",
    "x": 32,
-   "y": 445.72,
+   "y": 446.22,
    "w": 78,
    "h": 24,
    "size": 20,
@@ -78,7 +78,7 @@
    "clipped": false,
    "text": "00:00",
    "x": 24,
-   "y": 521.72,
+   "y": 524.22,
    "w": 27,
    "h": 13,
    "size": 10.5,
@@ -91,7 +91,7 @@
    "clipped": false,
    "text": "04:00",
    "x": 529,
-   "y": 521.72,
+   "y": 524.22,
    "w": 27,
    "h": 13,
    "size": 10.5,

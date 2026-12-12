@@ -2,8 +2,8 @@
  "case": "more-info-media-idle-light",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "db8f86ee76d1804253c54048e6d515235b5091f3cd0f7102104f18e53158c5fa",
- "captureEnv": 2,
+ "pngSha256": "7dbbf03c9efcf207593350c81de73ecd4324a17d55dd943b98200afce25c60b9",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -17,7 +17,7 @@
   "x": 342,
   "y": 32,
   "width": 596,
-  "height": 665
+  "height": 667
  },
  "docSize": {
   "width": 1280,
@@ -28,7 +28,7 @@
    "x": 350,
    "y": 40,
    "w": 580,
-   "h": 648.27,
+   "h": 650.27,
    "type": "ha-more-info-dialog",
    "mode": "dialog"
   }
@@ -65,7 +65,7 @@
    "clipped": false,
    "text": "Local news",
    "x": 32,
-   "y": 445.27,
+   "y": 446.27,
    "w": 80,
    "h": 19,
    "size": 16,

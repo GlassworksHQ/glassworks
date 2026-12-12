@@ -2,8 +2,8 @@
  "case": "more-info-media-step",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "ed7ead34eb72c9d361994f121f9d404f0a4e35c0bcdde8e869825194f0676703",
- "captureEnv": 2,
+ "pngSha256": "3067440f7a0439ee2d7e9e60c714288c60acf5f8c1c916117b34b9960f6b30d5",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -17,7 +17,7 @@
   "x": 342,
   "y": 32,
   "width": 596,
-  "height": 674
+  "height": 677
  },
  "docSize": {
   "width": 1280,
@@ -28,7 +28,7 @@
    "x": 350,
    "y": 40,
    "w": 580,
-   "h": 657.72,
+   "h": 660.22,
    "type": "ha-more-info-dialog",
    "mode": "dialog"
   }
@@ -65,7 +65,7 @@
    "clipped": false,
    "text": "Midday",
    "x": 32,
-   "y": 445.72,
+   "y": 446.22,
    "w": 66,
    "h": 24,
    "size": 20,

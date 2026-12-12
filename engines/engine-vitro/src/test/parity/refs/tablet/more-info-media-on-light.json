@@ -2,8 +2,8 @@
  "case": "more-info-media-on-light",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "a204cb5dd9fda6c41ae1693a762b486f8fbabf3a328d1e66bf6a826fcf5918d4",
- "captureEnv": 2,
+ "pngSha256": "6159735e1b49cbed2b3500ee697a9b4f3ed7af377dbfd76c89131e0e623656cf",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -17,7 +17,7 @@
   "x": 342,
   "y": 32,
   "width": 596,
-  "height": 665
+  "height": 667
  },
  "docSize": {
   "width": 1280,
@@ -28,7 +28,7 @@
    "x": 350,
    "y": 40,
    "w": 580,
-   "h": 648.27,
+   "h": 650.27,
    "type": "ha-more-info-dialog",
    "mode": "dialog"
   }
@@ -65,7 +65,7 @@
    "clipped": false,
    "text": "The Quartet",
    "x": 32,
-   "y": 445.27,
+   "y": 446.27,
    "w": 83,
    "h": 19,
    "size": 16,

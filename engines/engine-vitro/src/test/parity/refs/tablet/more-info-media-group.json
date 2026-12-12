@@ -2,8 +2,8 @@
  "case": "more-info-media-group",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "418d2131e0377bde58dab57c86857dad75f8bfc006269c14e194f1d83f812bc2",
- "captureEnv": 2,
+ "pngSha256": "6468697d237a67a182310cb0fd9deea7d30cafd965e8448cf8e5b0e0d055e7b7",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -17,7 +17,7 @@
   "x": 342,
   "y": 32,
   "width": 596,
-  "height": 742
+  "height": 747
  },
  "docSize": {
   "width": 1280,
@@ -28,7 +28,7 @@
    "x": 350,
    "y": 40,
    "w": 580,
-   "h": 725.98,
+   "h": 730.48,
    "type": "ha-more-info-dialog",
    "mode": "dialog"
   }
@@ -65,7 +65,7 @@
    "clipped": false,
    "text": "First Light",
    "x": 32,
-   "y": 445.72,
+   "y": 446.22,
    "w": 90,
    "h": 24,
    "size": 20,
@@ -78,7 +78,7 @@
    "clipped": false,
    "text": "Crossing S2E3",
    "x": 32,
-   "y": 474.98,
+   "y": 478.48,
    "w": 103,
    "h": 19,
    "size": 16,
@@ -91,7 +91,7 @@
    "clipped": true,
    "text": "2",
    "x": 259,
-   "y": 657.98,
+   "y": 662.48,
    "w": 6,
    "h": 11,
    "size": 10,
