@@ -411,9 +411,8 @@ both pass their CRCs. Unit-unique partitions (`keypart`, `STSN`, `stback`, `smat
 
 **For the boot patch.** Patch `boot` only, keep header v0 and a gzip ramdisk (magiskboot keeps the
 kernel and the RSCE second stage), put Glassworks' hooks in Magisk's `overlay.d`/`service.d`, and
-leave Sonoff's `rootservice` running so the reboot counter keeps clearing. A patch that boot-loops
-gets undone by the protect pass after five boots, which also reinstalls stock, so never leave a test
-unit looping. Never write `stback`. Branding touches two files outside the ramdisk: `logo.bmp` in the
+leave Sonoff's `rootservice` running so the reboot counter keeps clearing. Stop a looping test immediately.
+Recovery can replace more than the patched image, and late failures may never trigger recovery. Never write `stback`. Branding touches two files outside the ramdisk: `logo.bmp` in the
 RSCE (in `boot`'s second stage and in `resource`, 8 bpp uncompressed) and `/oem/media/bootanimation.zip`.
 
 ## Open questions
