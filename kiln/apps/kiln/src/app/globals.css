@@ -64,8 +64,16 @@ code { font: 500 0.82em var(--f-mono); background: var(--well); padding: 2px 6px
 .chip { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--muted); border: 1px solid var(--edge); border-radius: 999px; padding: 5px 11px; background: var(--glass); }
 .chip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
 .chip.work .dot { background: var(--amber); }
-.chip.bad .dot { background: var(--rose); }
+.chip.bad .dot, .chip.stopped .dot { background: var(--rose); }
 .body { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 22px; align-items: start; }
+.rail-progress { display: grid; gap: 10px; padding: 6px 10px; color: var(--muted); font-size: 13px; }
+.rail-progress b { color: var(--fg); font-weight: 550; }
+.rail-progress div { display: flex; gap: 4px; }
+.rail-progress i { flex: 1; height: 3px; background: var(--track); border-radius: 8px; }
+.rail-progress .done { background: var(--muted); }
+.rail-progress .now { background: var(--fg); }
+.rail-progress .bad { background: var(--problem-ink); }
+.rail-progress .turn { background: var(--turn-ink); }
 .rail { display: grid; gap: 14px; position: sticky; top: 16px; }
 .stepbar { display: none; }
 .main { min-width: 0; }
@@ -140,12 +148,8 @@ code { font: 500 0.82em var(--f-mono); background: var(--well); padding: 2px 6px
   -webkit-backdrop-filter: blur(18px) saturate(1.2);
 }
 
-/* ---- the picker: the site's frame grid inside Kiln's frame ---- */
+/* ---- device picker ---- */
 .picker { display: grid; gap: 20px; }
-.picker-head { display: grid; gap: 8px; padding-top: 4px; }
-.picker-head .lede { font-size: 16px; }
-.frames { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.frames > * { min-width: 0; }
 .running { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 12px 16px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--turn) 40%, transparent); background: color-mix(in srgb, var(--turn) 7%, transparent); }
 
 /* ---- the card ---- */
@@ -154,16 +158,19 @@ code { font: 500 0.82em var(--f-mono); background: var(--well); padding: 2px 6px
   display: grid;
   align-content: start;
   gap: 18px;
-  padding: 30px 32px;
-  border-radius: var(--r-tile);
-  background: var(--glass);
+  padding: clamp(24px, 3vw, 38px);
+  border-radius: 24px;
+  background:
+    radial-gradient(90% 225px at 0% 0%, color-mix(in srgb,var(--sky) 7%,transparent),transparent),
+    radial-gradient(65% 210px at 100% 100%,var(--heat),transparent),
+    var(--glass);
   border: 1px solid var(--edge);
   backdrop-filter: blur(18px) saturate(1.2);
   -webkit-backdrop-filter: blur(18px) saturate(1.2);
   animation: enter 0.28s ease both;
 }
 @keyframes enter { from { opacity: 0; transform: translateY(4px); } }
-h2 { font-weight: 400; font-size: 30px; letter-spacing: -0.025em; line-height: 1.12; text-wrap: balance; }
+h2 { font-weight: 380; font-size: clamp(28px, 3vw, 36px); letter-spacing: -0.04em; line-height: 1.12; text-wrap: balance; }
 h2:focus { outline: none; }
 /* one heading size: a working screen doesn't shout */
 h2.huge { font-size: 30px; font-weight: 400; }
@@ -228,18 +235,6 @@ h2.huge { font-size: 30px; font-weight: 400; }
 .pill.beta { color: var(--work-ink); background: color-mix(in srgb, var(--amber) 16%, transparent); }
 .pill.soon { color: var(--muted); background: var(--well); }
 
-.recview { border-radius: 14px; overflow: hidden; border: 1px solid var(--edge); background: var(--night); }
-.recview svg { display: block; width: 100%; height: auto; }
-.beats { display: flex; gap: 6px; flex-wrap: wrap; list-style: none; margin: 0; padding: 0; }
-.beats li { font-size: 12.5px; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--edge); color: var(--faint); transition: background 0.3s, color 0.3s; }
-/* where the animation is, drawn like the rail's current step: a progress marker, not a button */
-.beats li { display: inline-flex; align-items: center; gap: 7px; }
-.beats li::before { content: ""; width: 7px; height: 7px; border-radius: 50%; border: 1.5px dashed var(--faint); flex: none; }
-.beats li.past { color: var(--muted); }
-.beats li.past::before { border: 0; background: var(--muted); }
-.beats li.on { color: var(--fg); background: var(--glass); border-color: color-mix(in srgb, var(--fg) 24%, transparent); }
-.beats li.on::before { border: 1.5px solid var(--ink); }
-
 .list { display: grid; border: 1px solid var(--edge); border-radius: 14px; overflow: hidden; }
 .opt { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border: 0; border-top: 1px solid var(--edge); background: none; text-align: left; cursor: pointer; width: 100%; }
 .opt:first-child { border-top: 0; }
@@ -286,7 +281,6 @@ h2.huge { font-size: 30px; font-weight: 400; }
 .status.work { color: var(--turn-ink); }
 .well { display: flex; flex-wrap: wrap; gap: 12px 14px; align-items: center; border: 1px solid var(--edge); border-radius: 14px; padding: 12px 14px; }
 .well .grow { flex: 1 1 14rem; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
-.okmark { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: color-mix(in srgb, var(--green) 15%, transparent); color: var(--ok-ink); font-size: 22px; }
 .join { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 14px; color: var(--faint); }
 .join li::before { content: "·"; display: inline-block; width: 18px; }
 .join li.done { color: var(--muted); }
@@ -385,7 +379,7 @@ details > summary, .disclose { cursor: pointer; }
   .card { padding: 20px 18px; border-radius: 18px; gap: 16px; }
   h2, h2.huge { font-size: 25px; }
   .lede { font-size: 15px; }
-  .grid3, .fields, .frames, .dlg-cols { grid-template-columns: minmax(0, 1fr); }
+  .grid3, .fields, .dlg-cols { grid-template-columns: minmax(0, 1fr); }
   /* the foot stays in reach: stuck to the bottom of the screen, Back beside the main button, the rest above them */
   /* the foot stays in reach, stuck to the bottom of the screen: why there's no way back (if so), the other actions one
      per row, then Back beside the main button */
@@ -445,9 +439,9 @@ details > summary, .disclose { cursor: pointer; }
 
 /* ---- progress: Step n of m, the bar, every step with its mark and its word ---- */
 .progress { display: grid; gap: var(--s-3); }
-.progress-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 13.5px; }
+.progress-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 13.5px; }
 .progress-count { font-weight: 500; font-variant-numeric: tabular-nums; }
-.progress-time { color: var(--muted); }
+.progress-time { color: var(--fg); font-size: 17px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .meter { height: 6px; border-radius: 999px; background: var(--track); overflow: hidden; }
 .meter > i { display: block; height: 100%; border-radius: inherit; background: var(--ink); transition: width 0.4s ease; }
 .meter.bad > i { background: var(--problem); }
@@ -471,7 +465,7 @@ details > summary, .disclose { cursor: pointer; }
 .prow.now .plabel, .prow.turn .plabel { color: var(--fg); font-weight: 500; }
 .prow.bad .plabel { color: var(--problem-ink); font-weight: 500; }
 .pnote { font-size: 13.5px; color: var(--muted); line-height: 1.45; }
-.pmeta { font-size: 12.5px; padding-top: 4px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pmeta { font-size: 12.5px; padding-top: 4px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
 .prow.done .pmeta { color: var(--ok-ink); }
 .prow.now .pmeta { color: var(--fg); font-weight: 500; }
 .prow.turn .pmeta { color: var(--turn-ink); font-weight: 500; }
@@ -530,11 +524,10 @@ details > summary, .disclose { cursor: pointer; }
 @media (max-width: 760px) { .ask { grid-template-columns: minmax(0, 1fr); } }
 
 /* ---- errors ---- */
-.err-mark { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--bad-wash); color: var(--problem-ink); font: 700 19px/1 var(--f-sans); }
 .card.err h2 { color: var(--fg); }
 .card.err { border-color: color-mix(in srgb, var(--problem) 35%, transparent); }
-.fix { display: grid; gap: 6px; font-size: 15px; color: var(--muted); }
-.fix b { color: var(--fg); font-weight: 500; font-size: 13px; letter-spacing: 0.02em; }
+.fix { display: grid; gap: 6px; padding: 2px 0 2px 16px; border-left: 2px solid var(--ink); font-size: 15px; color: var(--muted); }
+.fix b { color: var(--fg); font-weight: 500; font-size: 17px; }
 .details { display: grid; gap: 10px; justify-items: start; }
 .details-c { display: grid; gap: 10px; width: 100%; }
 .details .raw { color: var(--muted); border-color: var(--edge); background: var(--well); }
@@ -583,9 +576,8 @@ details > summary, .disclose { cursor: pointer; }
 .usual svg { width: 14px; height: 14px; flex: none; color: var(--muted); }
 
 /* ---- a physical procedure: the drawing beside its numbered steps ---- */
-.howto { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 20px; align-items: start; }
+.howto { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 .howto-art { display: grid; gap: 10px; position: sticky; top: 16px; }
-.howto-art .beats li { font-size: 11.5px; padding: 4px 9px; }
 .howto .isteps li { font-size: 14px; }
 @media (max-width: 900px) { .howto { grid-template-columns: minmax(0, 1fr); } .howto-art { position: static; } }
 @media (max-width: 760px) {
@@ -593,5 +585,119 @@ details > summary, .disclose { cursor: pointer; }
   .card > .foot { order: 99; }
   .flow-under .btn.flow-action { width: auto; justify-content: center; }
 }
-/* a phone: the numbered steps say what the drawing's chips do, so the chips go */
-@media (max-width: 760px) { .howto-art .beats { display: none; } }
+
+/* The guide stays dark so the hardware, screw heads and port highlights keep their contrast. */
+.recview {
+  overflow: hidden;
+  border-radius: 18px;
+  color: var(--s-fg);
+  background:
+    radial-gradient(ellipse 75% 55% at 50% 80%, color-mix(in srgb,var(--ember-b) 15%,transparent), transparent),
+    linear-gradient(155deg,color-mix(in srgb,var(--sky) 14%,var(--night)),var(--night) 65%);
+  border: 1px solid var(--edge);
+}
+.recview > svg { width: 100%; height: auto; display: block; }
+.guide-controls { display: grid; grid-template-columns: auto 1fr auto; align-items: center; padding: 0 9px 6px; gap: 0 6px; font-size: 13px; }
+.guide-track { grid-column: 1 / -1; display: flex; margin: -10px 7px -5px; }
+.guide-controls button { display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.guide-track button { flex: 1; height: 32px; padding-inline: 2px; border-radius: 6px; }
+.guide-track button::before { content: ""; width: 100%; height: 3px; border-radius: 4px; background: currentColor; opacity: .24; }
+.guide-track button:hover::before { opacity: .65; }
+.guide-track button[aria-current]::before { opacity: 1; }
+.guide-toggle { width: 40px; height: 40px; }
+.guide-toggle:hover { background: color-mix(in srgb,currentColor 12%,transparent); }
+.card:has(> .howto) { gap: 14px; }
+.howto .isteps li { padding-block: 6px; line-height: 1.45; }
+.howto .isteps li.up { background: var(--track); }
+.howto .up .inum { color: var(--bg); background: var(--ink); }
+.howto .itext b { font-weight: 500; }
+.card:has(> .howto) .lede { max-width: none; }
+@media (min-width: 901px) {
+  .card:has(> .howto) { padding: 26px; }
+  .card:has(> .howto) .ask { background: none; padding: 10px 0 0; border-width: 1px 0 0; border-radius: 0; }
+  .howto + .ask .ask-top, .howto + .ask .ask-btns { display: none; }
+  .howto + .ask .ask-mock { padding: 6px; }
+  .card:has(> .howto) .foot { margin: 0; padding: 0; }
+}
+
+/* Separate measured work from the list of operations and the steps in the navigation. */
+.progress { padding-block: 4px; }
+.progress-count { color: var(--muted); }
+.progress .meter { height: 8px; }
+.prow[aria-current]::before {
+  content: "";
+  position: absolute;
+  inset: 1px -12px;
+  border-radius: 12px;
+  background: var(--well);
+  z-index: -1;
+}
+.prow.now .plabel { font-size: 16px; letter-spacing: -.015em; }
+.prow.turn .plabel { color: var(--turn-ink); }
+.hands, .wait:not(.long) {
+  background: linear-gradient(105deg, color-mix(in srgb,var(--sky) 9%,transparent), var(--well));
+}
+.hands { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+.hands .ico { border-radius: 50%; width: 42px; height: 42px; }
+.wait-time { margin-block: 3px; }
+.wait-clock { font-weight: 500; }
+.tech { min-width: 0; }
+.tech > .link { justify-self: start; }
+.parts { overflow-x: auto; }
+.raw, .rawlog { overflow-wrap: anywhere; }
+.confirmation {
+  width: min(464px, calc(100vw - 28px));
+  border-radius: 24px;
+  padding: clamp(20px, 4vw, 32px);
+  background: radial-gradient(100% 75% at 0 0,var(--turn-wash),transparent),var(--bg-2);
+  gap: 16px;
+}
+.confirmation h3 { font-size: 27px; letter-spacing: -.035em; font-weight: 400; line-height: 1.16; }
+.confirmation .btn { justify-self: stretch; }
+.confirm-pick { display: grid; gap: 6px; background: var(--well); border: 1px solid var(--edge); border-radius: 14px; padding: 14px 16px; }
+.confirm-pick span { color: var(--muted); font-size: 13px; }
+.confirm-pick code { padding: 0; background: none; overflow-wrap: anywhere; font-size: 16px; }
+.turn-label { justify-self: start; background: var(--turn-wash); border-radius: 24px; padding: 9px 14px; }
+
+/* Success and recovery share a header. Only the outcome determines the color. */
+.outcome {
+  position: relative;
+  --signal: var(--ok-ink);
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--edge);
+}
+.outcome.stopped { --signal: var(--problem-ink); }
+.outcome svg { flex: none; color: var(--signal); filter: drop-shadow(0 0 13px color-mix(in srgb,var(--signal) 30%,transparent)); }
+.card:has(> .outcome) .well:has(.ember) { background: var(--well); border-color: color-mix(in srgb,var(--fg) 25%,transparent); }
+@media (max-width: 760px) {
+  .app .top { padding: 9px 0 6px; }
+  .stepbar { padding: 4px 0; background: none; border: none; gap: 8px; }
+  .sb-stack { width: 36px; }
+  .body { gap: 8px; }
+  .card { gap: 14px; }
+  .outcome { gap: 12px; padding-bottom: 12px; }
+  .outcome svg { width: 58px; height: auto; }
+  .outcome h2 { font-size: 23px; }
+  .howto { gap: 10px; }
+  .howto .isteps li { padding-inline: 0 6px; gap: 9px; }
+  .howto .inum { width: 34px; height: 34px; }
+  .howto .isteps li { grid-template-columns: 34px minmax(0,1fr); }
+  .howto + .ask .ask-mock { display: none; }
+  .howto + .ask { padding: 12px; }
+  .progress-head { gap: 3px 10px; }
+  .progress-time { font-size: 15px; }
+  .prow { gap: 8px; font-size: 14px; grid-template-columns: 24px minmax(0,1fr) fit-content(32%); }
+  .prow.now .plabel { font-size: 15px; }
+  .hands, .wait, .note { padding: 12px; gap: 10px; }
+  .hands .ico { width: 32px; height: 32px; }
+  .foot { box-shadow: 0 -12px 18px -15px color-mix(in srgb,var(--night) 40%, transparent); }
+  .card:has(> .howto) .foot-main > .links:has(> :only-child) { display: contents; }
+  .card:has(> .howto) .foot-main > .links > :only-child { order: 2; width: auto; padding-inline: 10px; font-size: 13px; }
+  .card:has(> .howto) .foot .btn { padding-inline: 12px; }
+  .card:has(> .outcome) .well .ember { width: 100%; }
+  .card:has(> .outcome) .foot-main > .btn { flex: 1 1 auto; width: auto; padding-inline: 14px; }
+  .card.err .tech > .foot { position: static; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+}
