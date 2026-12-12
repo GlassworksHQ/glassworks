@@ -200,6 +200,7 @@ internal abstract class RecorderPanelView(
     fun stop() {
         sourcesGeneration++
         saving = false
+        applyLoading()
         cancelLoad()
         // A picker still loading is dropped: its answer neither opens it nor hands off ([openPicker]).
         pickerLoad++
@@ -367,7 +368,7 @@ internal abstract class RecorderPanelView(
 
     private fun applyLoading() {
         val disabled = loading || saving
-        (main.getChildAt(0) as? SourcesPaneView)?.setDisabled(disabled)
+        (main.getChildAt(0) as? SourcesPaneView)?.setDisabled(disabled, saving)
         toolbarChip?.let {
             it.isEnabled = !disabled
             it.alpha = if (disabled) SourcesPaneView.DISABLED_ALPHA else 1f

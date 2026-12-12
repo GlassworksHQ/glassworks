@@ -5,7 +5,6 @@
 package dev.glassworks.engine.vitro
 
 import android.app.Activity
-import dev.glassworks.engine.vitro.panels.RecorderPreferences
 import android.app.Application
 import android.os.Looper
 import android.view.View
@@ -14,12 +13,14 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.HaHistory
+import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.panels.HistoryPanelView
 import dev.glassworks.engine.vitro.panels.HistoryQuery
+import dev.glassworks.engine.vitro.panels.RecorderPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -358,7 +359,10 @@ class HistoryPanelViewTest {
         assertEquals(original, view.shown.path())
         assertTrue(navigated.isEmpty() && frontend.isEmpty())
         assertTrue(all(view).filter { it.contentDescription == HaText.ui("ui.common.remove") }.none { it.isEnabled })
+        fun pendingIndicator() = all(pane(view)).any { it is HaSpinner && it.visibility == View.VISIBLE }
+        assertTrue("indicate a pending edit beside the confirmed sources", pendingIndicator())
         pending!!(null)
+        assertTrue(!pendingIndicator())
         assertEquals(listOf(original), frontend)
         assertTrue(navigated.isEmpty())
     }

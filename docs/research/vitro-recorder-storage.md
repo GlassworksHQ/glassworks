@@ -263,7 +263,8 @@ instrumented run, not a timing guarantee.
 HA's `@storage` decorator reads preferences during mount. Replaying a pending
 change when the next page connects can miss that read, overwrite a newer HA
 edit or lose a change that Vitro already showed if Android ends the process.
-Instead, the picker disables edits until HA's storage answers. The helper
+While the edit is pending, the Sources header shows a spinner. The pane
+keeps its last confirmed selection and disables edits until HA answers. The helper
 writes only the affected panel's picked value or source filters. Clearing
 sources sets both to empty objects. The helper reads all four keys back, and
 Vitro checks the changed values against the request before showing them.

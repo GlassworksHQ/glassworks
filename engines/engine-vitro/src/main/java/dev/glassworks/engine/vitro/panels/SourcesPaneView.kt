@@ -13,6 +13,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import dev.glassworks.engine.vitro.cards.HaButton
+import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.cards.cssText
 import dev.glassworks.engine.vitro.cards.lineBox
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -73,9 +74,11 @@ internal class SourcesPaneView(
     private val headerControls = ArrayList<View>()
     private val rowControls = ArrayList<View>()
     private var disabled = disabled
+    private val pending = HaSpinner(ctx, 20f, small = true).apply { visibility = GONE }
 
     /** While the history loads, as HA's pane and picker (`.disabled=${this._isLoading}`). */
-    fun setDisabled(value: Boolean) {
+    fun setDisabled(value: Boolean, saving: Boolean = false) {
+        pending.visibility = if (saving) VISIBLE else GONE
         if (disabled == value) return
         disabled = value
         (headerControls + rowControls).forEach(::applyDisabled)
@@ -159,6 +162,7 @@ internal class SourcesPaneView(
         }
         row.addView(control(sourcesChip(ctx, label, active = true) { if (!disabled) onClose() }, header = true), LayoutParams(WRAP_CONTENT, ctx.px(32f)))
         row.addView(View(ctx.context), LayoutParams(0, 1, 1f))
+        row.addView(pending, LayoutParams(ctx.px(20f), ctx.px(20f)))
         if (query.targetCount > 0 || query.filters.active) {
             row.addView(control(iconButton("mdi:filter-variant-remove", theme.primaryTextColor, HaText.ui("ui.components.subpage-data-table.clear_filter"), 48f) { onClear() }, header = true),
                 LayoutParams(ctx.px(48f), ctx.px(48f)))
