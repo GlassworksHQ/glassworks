@@ -1,146 +1,72 @@
 import Link from "next/link";
 import { StackStory } from "@/components/StackStory";
-import { Chip, ListCard, Row, Sq, Tile, Tiles, manage as m } from "@/components/Manage";
 import { JsonLd } from "@/components/JsonLd";
-import {
-  BookGlyph,
-  ChipGlyph,
-  CreditGlyph,
-  FrameGlyph,
-  PaneGlyph,
-} from "@/components/Glyphs";
+import { FrameGlyph, PaneGlyph, ChipGlyph } from "@/components/Glyphs";
 import { apiReferences } from "@/lib/apiDocs";
 import { getDocs } from "@/lib/docs";
-import { frames, heroPanel } from "@/lib/frames";
 import libraries from "@/lib/libraries.json";
 import { release } from "@/lib/release";
 import { breadcrumbLd, pageMetadata } from "@/lib/seo";
-import { links } from "@/lib/site";
+import { LibraryBrowser } from "./LibraryBrowser";
 import s from "./developers.module.css";
 
 export const metadata = pageMetadata({
   title: "Developers",
-  description:
-    "Build on Glassworks: the 6-layer architecture, Pane API, standalone MIT libraries, and MPL-2.0 licensing for hardware makers.",
+  description: "Explore the Glassworks stack, add Android hardware, write a pane or use standalone MIT libraries in your own Home Assistant project.",
   path: "/developers",
 });
 
+const paths = [
+  { href: "/docs/frames", title: "Add a device", Icon: FrameGlyph, text: "Write a frame for a panel, tablet or mirror." },
+  { href: "/docs/core/pane-api", title: "Build a pane", Icon: PaneGlyph, text: "Add entities, setup steps or overlays." },
+  { href: "#libraries", title: "Use a library", Icon: ChipGlyph, text: "Bring one feature into your own app." },
+];
+
 export default async function DevelopersPage() {
   const [docs, latest] = await Promise.all([getDocs(), release()]);
-  const app = frames.find((f) => f.project)?.project?.name ?? "Glassworks";
-  const docUrls = new Set(docs.map((d) => d.url));
-  const apiRefs = apiReferences();
+  const docFiles = new Map(docs.map((doc) => [doc.url, doc.file]));
+  const refs = apiReferences();
+  const packages = libraries.flatMap((lib) => {
+    const path = `/docs/libraries/${lib.name}`;
+    const file = docFiles.get(path);
+    if (!file) return [];
+    const api = refs.get(lib.name);
+    const coordinate = api?.kind === "site" ? api.coordinate : undefined;
+    return {
+      ...lib,
+      href: path,
+      api: api && api.kind !== "unreleased" ? api.href : undefined,
+      platform: file.startsWith("libs/") ? "Kotlin" : "TypeScript",
+      install: coordinate && (coordinate.startsWith("@") ? `npm install ${coordinate}` : `implementation("${coordinate}")`),
+    };
+  });
 
   return (
     <>
       <JsonLd nodes={[breadcrumbLd([{ name: "Developers", path: "/developers" }])]} />
-
-      <StackStory
-        mode="developers"
-        release={{ name: app, version: latest.version, href: latest.href }}
-        panel={heroPanel()}
-      />
-
-      <ListCard id="libraries" title="Standalone MIT libraries" aside={<Link href="/docs/libraries">All library docs ›</Link>}>
-        {libraries.map((lib) => {
-          const docPath = `/docs/libraries/${lib.name}`;
-          const href = docUrls.has(docPath) ? docPath : links.s1;
-          const api = apiRefs.get(lib.name);
-          const apiLabel = api?.kind === "site" ? `API ${api.version}` : api?.kind === "elsewhere" ? "API" : undefined;
-
-          return (
-            <Row
-              key={lib.name}
-              href={href}
-              title={<code className={s.libCode}>{lib.name}</code>}
-              sub={lib.description}
-              end={
-                <span className={s.endChips}>
-                  {apiLabel && <Chip>{apiLabel}</Chip>}
-                  <Chip>
-                    <b>MIT</b>
-                  </Chip>
-                </span>
-              }
-            />
-          );
-        })}
-      </ListCard>
-
-      <section aria-labelledby="why">
-        <div className={s.whyHead}>
-          <h2 id="why">MPL-2.0 core, MIT libraries</h2>
-          <span>Core improvements stay open; standalone libraries and your own frames stay flexible.</span>
+      <StackStory release={{ version: latest.version, href: latest.href }} />
+      <nav className={s.paths} id="build" aria-label="Build with Glassworks">
+        {paths.map(({ href, title, Icon, text }) => (
+          <Link key={href} href={href}>
+            <Icon width={28} height={28} />
+            <span><b>{title} <span aria-hidden="true">→</span></b>{text}</span>
+          </Link>
+        ))}
+      </nav>
+      <LibraryBrowser packages={packages} />
+      <section className={s.foundation} aria-labelledby="why">
+        <div>
+          <h2 id="why">What stays open?</h2>
+          <p>The core uses MPL-2.0. If you distribute changes to its files, share those changes under the same license. Your own frames and panes can remain private. The standalone libraries use MIT.</p>
+          <Link href="/docs/core/pane-api#licence">Licensing guide →</Link>
         </div>
-        <Tiles className={m.trio}>
-          <Tile value="Port it" sub="Write a frame for any Android wall panel, smart mirror, or tablet." />
-          <Tile value="Ship your own hardware" sub="Bundle Glassworks on hardware you sell. Your custom frames and panes can stay closed." />
-          <Tile value="Share core fixes back" sub="Improvements to Glassworks core files stay open so every supported device gets better." />
-        </Tiles>
+        <nav aria-label="Architecture and research">
+          <Link href="/docs/why-glassworks">Technical overview →</Link>
+          <Link href="/docs/principles">Project principles →</Link>
+          <Link href="/docs/frame-agent">The frame agent →</Link>
+          <Link href="/research">Hardware research →</Link>
+        </nav>
       </section>
-
-      <ListCard id="build" title="Build with Glassworks" aside={<a href={links.s1}>GitHub ›</a>}>
-        <Row
-          href="/docs/why-glassworks"
-          lead={
-            <Sq lit>
-              <ChipGlyph />
-            </Sq>
-          }
-          title="Why Glassworks (technical overview)"
-          sub="How Glassworks compares to other wall-panel stacks, plus Kiln, security, Clarity, and Vitro architecture."
-        />
-        <Row
-          href="/docs/frames"
-          lead={
-            <Sq>
-              <FrameGlyph />
-            </Sq>
-          }
-          title="Adding a device"
-          sub="Define hardware capabilities, install recipes, and frame bindings for a new panel."
-        />
-        <Row
-          href="/docs/core/pane-api"
-          lead={
-            <Sq lit>
-              <PaneGlyph />
-            </Sq>
-          }
-          title="Pane API"
-          sub="The stable contract for ESPHome entities, setup steps, settings, and overlays."
-        />
-        <Row
-          href="/docs/frame-agent"
-          lead={
-            <Sq>
-              <ChipGlyph />
-            </Sq>
-          }
-          title="The frame agent"
-          sub="How privileged hardware actions run cleanly and safely on rooted panels."
-        />
-        <Row
-          href="/research"
-          lead={
-            <Sq>
-              <BookGlyph />
-            </Sq>
-          }
-          title="Open hardware research"
-          sub="Teardowns, boot chains, radio logs, and bring-up notes published from the repo."
-        />
-        <Row
-          href="/docs/principles"
-          lead={
-            <Sq>
-              <CreditGlyph />
-            </Sq>
-          }
-          title="Project principles"
-          sub="Why Home Assistant stays the brain, ESPHome stays the wire, and nothing installs in HA."
-        />
-      </ListCard>
     </>
   );
 }

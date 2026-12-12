@@ -11,12 +11,18 @@ export type Go = { href: string } | { run: () => void };
 
 /** What the shell gives every screen's foot: the way back, or why there is none. */
 export interface NavValue {
+  report?: ReactNode;
   back?: Go;
   /** No way back, and why (something is written to the device). */
   lock?: string;
 }
 
 export const NavContext = createContext<NavValue>({});
+
+export function TroubleReport() {
+  const { report } = useContext(NavContext);
+  return report ? <span className="trouble-report">{report}</span> : null;
+}
 
 type LinkLike = ComponentType<{ href: string; className?: string; onClick?: () => void; 'aria-label'?: string; children: ReactNode }>;
 const Plain: LinkLike = ({ children, ...p }) => <a {...p}>{children}</a>;

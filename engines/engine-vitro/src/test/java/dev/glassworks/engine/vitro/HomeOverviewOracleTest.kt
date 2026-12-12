@@ -5,7 +5,9 @@
 package dev.glassworks.engine.vitro
 
 import dev.glassworks.engine.vitro.data.HassRegistries
+import dev.glassworks.engine.vitro.data.HomeOverviewRead
 import dev.glassworks.engine.vitro.model.HomeEntityFilters
+import dev.glassworks.engine.vitro.model.HomeMediaPlayersStrategy
 import dev.glassworks.engine.vitro.model.HomeOverviewStrategy
 import org.json.JSONArray
 import org.json.JSONObject
@@ -58,6 +60,29 @@ class HomeOverviewOracleTest {
             energyPrefs = fx.optJSONObject("energy_prefs"),
             isAdmin = fx.optBoolean("is_admin", false),
         )
+    }
+
+    /** HA's HomeMMediaPlayersViewStrategy.generate, run by home-overview-oracle.mjs on the same inputs. */
+    @Test fun mediaPlayersMatchThePinnedStrategyAndBothParityThemes() {
+        val pin = JSONObject(File("src/main/resources/dev/glassworks/engine/vitro/compat/ha-reads.json").readText()).getString("frontend")
+        val files = File(dir.parentFile, "home-media-players").listFiles { f -> f.extension == "json" }.orEmpty()
+        assertTrue("Media players fixtures", files.size >= 7)
+        for (file in files) {
+            val fx = JSONObject(file.readText())
+            assertEquals(file.name, pin, fx.getString("frontend"))
+            val expected = canon(fx.getJSONObject("expected"))
+            assertEquals(file.name, expected, canon(HomeMediaPlayersStrategy.generate(inputs(fx))))
+            if (file.name.startsWith("parity-")) {
+                // Parity renders the expanded dashboard, with relative links resolved as in the browser.
+                val view = fx.getJSONObject("expected")
+                HomeOverviewRead.absolutePaths(view, "/home/media-players")
+                val name = file.nameWithoutExtension.removePrefix("parity-")
+                for (suffix in listOf("", "-light")) {
+                    val case = File("src/test/parity/corpus/home-media-players-$name$suffix.json")
+                    assertEquals(case.name, canon(view), canon(JSONObject(case.readText()).getJSONObject("view_config")))
+                }
+            }
+        }
     }
 
     @Test fun eachFixtureGeneratesWhatHAsFrontendDoes() {

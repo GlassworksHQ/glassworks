@@ -1,13 +1,9 @@
 'use client';
-// Screen 1: pick your panel, with the frames drawn in 3D as on glassworks.dev/frames. Full-width split layout
-// (floating 3D catalog on the left, sticky inspector rail on the right; slide-over / bottom sheet on narrow screens),
-// search + plain-English filters, and derived Clarity grades. All frame data comes from @glassworks/frames/catalog —
-// zero frame names live here.
+import { ApkDownload } from './ApkDownload';
 import {
   DeviceModel,
   StatusPill,
   cardCredit,
-  cardTags,
   ships,
   testedText,
   type FrameDesign,
@@ -16,7 +12,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import * as RadioGroup from '@radix-ui/react-radio-group';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react';
 import { INSTALLERS, type Installer } from '@glassworks/frames/catalog';
 import { CLARITY, FRAMES, RENDERS, VITRO_CLARITY, installsAs, kilnRoute, type FrameClarity } from '../frames/catalog';
 import { registry } from '../wizard/registry';
@@ -29,10 +25,12 @@ import { browserLine } from '../report/problem';
 import p from './Picker.module.css';
 import { useBrowserChip } from './Shell';
 
-type Filter = 'all' | 'stock' | 'custom' | 'hardware';
-
 // a tested device installs through its base's route (kilnRoute)
 const INSTALLABLE = FRAMES.filter((f) => ships(f.status) && kilnRoute(f));
+// Keep one choice per installer. Model searches can still surface the tested device's notes and grades.
+const CHOICES = INSTALLABLE.filter((f) => f.kind !== 'tested' || !INSTALLABLE.some(
+  (base) => base.id === f.base && kilnRoute(base) === kilnRoute(f),
+));
 const SOON = FRAMES.filter((f) => !INSTALLABLE.includes(f));
 /** The first installer page's old links (/#/wifi, …) belong to the frame it was for (installer.json `legacy.hashLinks`). */
 const OLD_LINKS_FRAME = Object.values(INSTALLERS).find((i) => i.legacy?.hashLinks)?.route;
@@ -41,32 +39,10 @@ const NONE: readonly never[] = [];
 /** `href` is a route of the frame at `base`, its query string included (`<base>?apk=local`). */
 const isUnder = (href: string, base: string) => href === base || href.startsWith(`${base}/`) || href.startsWith(`${base}?`);
 
-/** Capabilities standard tablets share; anything else in `provides` indicates dedicated hardware panes. */
-const TABLET_CAPABILITIES = new Set(['microphone', 'speaker', 'bluetooth-le', 'camera']);
-
-/** Data-driven filter membership, with zero frame names. */
-function filterBuckets(f: FrameDesign): Set<Filter> {
-  const out = new Set<Filter>(['all']);
-  const inst = INSTALLERS[installsAs(f)];
-  const engines = new Set(Object.values(inst?.flows ?? {}).map((fl) => fl.engine).filter(Boolean));
-  const testedCustom = !!f.tested && f.tested.os !== 'stock';
-  const hasImageFlow = engines.has('image');
-  const hasStockPath = !testedCustom && (
-    f.kind === 'full'
-    || f.ratings.modifiesAndroid.value === 'no'
-    || engines.has('in-place')
-    || engines.has('app')
-    || !hasImageFlow
-  );
-  if (hasStockPath) out.add('stock');
-  if (hasImageFlow || testedCustom) out.add('custom');
-  if (f.kind === 'full' || (f.provides ?? []).some((c) => !TABLET_CAPABILITIES.has(c))) out.add('hardware');
-  return out;
-}
-
-function clarityShortLabel(c: FrameClarity): string {
-  if (c.state === 'graded') return `${c.name} ${c.grade}${c.provisional ? ' (provisional)' : ''}`;
-  return `${c.name} · ${c.state === 'not-comparable' ? 'not comparable' : 're-measure'}`;
+function clarityShortLabel(c: FrameClarity, vitro = false): string {
+  const name = vitro ? `${c.name} with Vitro` : c.name;
+  if (c.state === 'graded') return `${name} ${c.grade}${c.provisional ? ' (provisional)' : ''}`;
+  return `${name} · ${c.state === 'not-comparable' ? 'not comparable' : 're-measure'}`;
 }
 
 function matchesSearch(f: FrameDesign, q: string): boolean {
@@ -116,111 +92,14 @@ function useRunning(): { href: string; name: string } | undefined {
   return undefined;
 }
 
-/** Compact tested-device radio chip that preserves full screen-reader descriptions (`testedText`, summary, tags). */
-function TestedChip({ f, onActivate }: { f: FrameDesign; onActivate?: (e: MouseEvent<HTMLButtonElement>) => void }) {
-  const id = useId();
-  const clarity = CLARITY[f.id];
-  const osLabel = f.tested ? (f.tested.os === 'stock' ? 'Stock Android' : f.tested.os) : undefined;
-  const tags = cardTags(f.ratings);
-  return (
-    <>
-      <RadioGroup.Item
-        value={f.id}
-        onClick={onActivate}
-        className={p.tchip}
-        aria-label={f.name}
-        aria-describedby={`${id}-summary${f.tested ? ` ${id}-tested` : ''}${f.legacy ? ` ${id}-legacy` : ''} ${id}-tags`}
-      >
-        <span>{f.name}</span>
-        {osLabel && <small>· {osLabel}</small>}
-        {clarity?.state === 'graded' && (
-          <span className={`${p.tGrade} ${p[`c_${clarity.band}`]}`}>
-            {clarity.grade}{clarity.provisional ? ' provisional' : ''}
-          </span>
-        )}
-      </RadioGroup.Item>
-      <span id={`${id}-summary`} className="visually-hidden">{f.summary}</span>
-      {f.tested && <span id={`${id}-tested`} className="visually-hidden">{testedText(f.tested)}</span>}
-      {f.legacy && <span id={`${id}-legacy`} className="visually-hidden">{f.legacy}</span>}
-      <span id={`${id}-tags`} className="visually-hidden">{tags.map((t) => t.text).join(', ')}</span>
-    </>
-  );
-}
-
-/** Compact generic-base radio button for the Android strip. */
-function BasePick({ f, onActivate }: { f: FrameDesign; onActivate?: (e: MouseEvent<HTMLButtonElement>) => void }) {
-  const id = useId();
-  const tags = cardTags(f.ratings);
-  return (
-    <>
-      <RadioGroup.Item
-        value={f.id}
-        onClick={onActivate}
-        className={p.genericPick}
-        aria-label={f.name}
-        aria-describedby={`${id}-summary${f.legacy ? ` ${id}-legacy` : ''} ${id}-tags`}
-      >
-        {f.name}
-      </RadioGroup.Item>
-      <span id={`${id}-summary`} className="visually-hidden">{f.summary}</span>
-      {f.legacy && <span id={`${id}-legacy`} className="visually-hidden">{f.legacy}</span>}
-      <span id={`${id}-tags`} className="visually-hidden">{tags.map((t) => t.text).join(', ')}</span>
-    </>
-  );
-}
-
-/** A frame's Clarity in the inspector. `vitro`: its grade on Vitro, shown under the frame's own where frame.json publishes it. */
 function ClarityBlock({ frameId, clarity, vitro = false }: { frameId: string; clarity?: FrameClarity; vitro?: boolean }) {
-  if (!clarity) {
-    return (
-      <div className={p.clarityRow}>
-        <div className={p.claritySealOff} aria-hidden="true">—</div>
-        <div className={p.clarityText}>
-          <div className={p.clarityTop}>
-            <span className={p.clarityLabel}>Clarity · not measured yet</span>
-          </div>
-          <span className={p.clarityDesc}>Performance hasn&apos;t been benchmarked on this device yet.</span>
-        </div>
-      </div>
-    );
-  }
-  const reportHref = `https://www.glassworks.dev/frames/${frameId}#clarity`;
-  if (clarity.state !== 'graded') {
-    const label = clarity.state === 'not-comparable' ? 'not comparable' : 're-measure';
-    return (
-      <div className={p.clarityRow}>
-        <div className={p.claritySealOff} aria-hidden="true">—</div>
-        <div className={p.clarityText}>
-          <div className={p.clarityTop}>
-            <span className={p.clarityLabel}>{clarity.name} · {label}</span>
-            <a className={p.clarityLink} href={reportHref} target="_blank" rel="noreferrer">
-              Full report ↗
-            </a>
-          </div>
-          {clarity.why && <span className={p.clarityDesc}>{clarity.why}</span>}
-        </div>
-      </div>
-    );
-  }
+  if (!clarity) return <span>Clarity · not measured yet</span>;
   return (
-    <div className={p.clarityRow}>
-      <div className={p.claritySeal} aria-label={`${clarityShortLabel(clarity)}${vitro ? ' with Vitro' : ''}`}>{clarity.grade}</div>
-      <div className={p.clarityText}>
-        <div className={p.clarityTop}>
-          <span className={p.clarityLabel}>
-            {clarity.name}{vitro ? ' with Vitro' : ''} {clarity.grade}{clarity.provisional ? ' · provisional' : ''}
-          </span>
-          <a className={p.clarityLink} href={reportHref} target="_blank" rel="noreferrer" aria-label={vitro ? 'Vitro full report' : undefined}>
-            Full report ↗
-          </a>
-        </div>
-        {clarity.meaning && (
-          <span className={p.clarityDesc}>
-            {clarity.meaning.charAt(0).toUpperCase() + clarity.meaning.slice(1)}.
-          </span>
-        )}
-      </div>
-    </div>
+    <span>
+      <b>{clarityShortLabel(clarity, vitro)}</b>
+      {' '}
+      <a className="link" href={`https://www.glassworks.dev/frames/${frameId}#clarity`} target="_blank" rel="noreferrer" aria-label={vitro ? 'Vitro full report' : undefined}>Full report ↗</a>
+    </span>
   );
 }
 
@@ -248,17 +127,19 @@ function Inspector({
   return (
     <div className={p.detail}>
       <div className={`${p.preview} ${isPortrait ? p.previewPortrait : ''}`}>
-        <DeviceModel
-          id={`inspector-${design.id}`}
-          model={design.model}
-          label={`${design.name} running Glassworks`}
-          screen={RENDERS[design.id]}
-          aspect={isPortrait ? 0.95 : 1.85}
-          priority
-        />
+        <div className={p.model} key={design.id}>
+          <DeviceModel
+            id={`inspector-${design.id}`}
+            model={design.model}
+            label={`${design.name} running Glassworks`}
+            screen={RENDERS[design.id]}
+            aspect={isPortrait ? 0.95 : 2}
+            priority
+          />
+        </div>
       </div>
 
-      <div className={p.detailHead}>
+      <div>
         <div className={p.detailTitleRow}>
           {inDialog ? <Dialog.Title asChild>{titleEl}</Dialog.Title> : titleEl}
           {design.status !== 'stable' && <StatusPill stage={design.status} />}
@@ -269,23 +150,26 @@ function Inspector({
         {credit && <p className={p.detailNote}>{credit}</p>}
       </div>
 
-      <ClarityBlock frameId={design.id} clarity={clarity} />
-      {VITRO_CLARITY[design.id]?.state === 'graded' && <ClarityBlock frameId={design.id} clarity={VITRO_CLARITY[design.id]} vitro />}
-
       {data?.picker && (
         <div className={p.needs} role="group" aria-labelledby={needsId}>
-          <h3 id={needsId}>What you&apos;ll need</h3>
-          <ul>
-            <li>Chrome or Edge on this computer</li>
-            {data.picker.needs.map((x) => <li key={x}>{x}</li>)}
-            {/* the install's time, from the frame's words: the same words its first screen says */}
-            {data.words?.time?.total && <li>{data.words.time.total.charAt(0).toUpperCase() + data.words.time.total.slice(1)}</li>}
-          </ul>
-          <p>{data.picker.wayBack}</p>
+          <div>
+            <h3 id={needsId}>What you&apos;ll need</h3>
+            <ul>
+              <li>Chrome or Edge on this computer</li>
+              {data.picker.needs.map((x) => <li key={x}>{x}</li>)}
+              {/* the install's time, from the frame's words: the same words its first screen says */}
+              {data.words?.time?.total && <li>{data.words.time.total.charAt(0).toUpperCase() + data.words.time.total.slice(1)}</li>}
+            </ul>
+          </div>
+          <div>
+            <h3>How to go back</h3>
+            <p>{data.picker.wayBack}</p>
+          </div>
         </div>
       )}
 
       <div className={p.railFoot}>
+        {data?.onDevice && <Link className="link" href={`${frame}/${data.onDevice.route}`}>Install from the tablet instead →</Link>}
         <button type="button" className={`btn ember ${p.cta}`} disabled={!frame} onClick={onContinue}>
           Continue
         </button>
@@ -295,17 +179,22 @@ function Inspector({
           {undo && <><span aria-hidden="true">·</span><Link className="link" href={`${frame}${ROUTES.undo}`}>Undo an install</Link></>}
         </span>
       </div>
+      <div className={p.clarity}>
+        <ClarityBlock frameId={design.id} clarity={clarity} />
+        {VITRO_CLARITY[design.id]?.state === 'graded' && <ClarityBlock frameId={design.id} clarity={VITRO_CLARITY[design.id]} vitro />}
+      </div>
     </div>
   );
 }
+
+const app = Object.values(INSTALLERS).find((i) => i.onDevice);
 
 export function Picker() {
   const chip = useBrowserChip();
   const router = useRouter();
   const running = useRunning();
   const narrow = useNarrow(980);
-  const [picked, setPicked] = useState(INSTALLABLE[0]?.id ?? '');
-  const [filter, setFilter] = useState<Filter>('all');
+  const [picked, setPicked] = useState<string>();
   const [query, setQuery] = useState('');
   const [sheetOpen, setSheetOpen] = useState(false);
   const returnFocusRef = useRef<HTMLElement | null>(null);
@@ -318,15 +207,16 @@ export function Picker() {
     if (old && OLD_LINKS_FRAME) router.replace(OLD_LINKS_FRAME + ROUTES[old]);
   }, [router]);
 
-  const buckets = useMemo(() => new Map(INSTALLABLE.map((f) => [f.id, filterBuckets(f)])), []);
   const q = query.trim().toLowerCase();
-  const visible = useMemo(
-    () => INSTALLABLE.filter((f) => (filter === 'all' || buckets.get(f.id)?.has(filter)) && matchesSearch(f, q)),
-    [buckets, filter, q],
-  );
-
+  const visible = useMemo(() => {
+    if (!q) return CHOICES;
+    return CHOICES.flatMap((base) => {
+      if (matchesSearch(base, q)) return [base];
+      return INSTALLABLE.filter((f) => f.kind === 'tested' && f.base === base.id && kilnRoute(f) === kilnRoute(base) && matchesSearch(f, q));
+    });
+  }, [q]);
   // Reconcile selection against the filtered catalog so Continue never targets a hidden panel.
-  const design = visible.find((f) => f.id === picked) ?? visible[0];
+  const design = visible.find((f) => f.id === picked) ?? (narrow && !picked ? undefined : visible[0]);
   const frame = (design && kilnRoute(design)) ?? '';
   const data = design ? INSTALLERS[installsAs(design)] : undefined;
   // undo has routes of its own where the way back restores a backup, or an in-place flow's restore point (restore-blocks:
@@ -343,8 +233,6 @@ export function Picker() {
   const genericBase = visible.find((f) => f.kind === 'device' && !f.display);
   const testedFrames = visible.filter((f) => f.kind === 'tested');
 
-  const countFor = (k: Filter) => INSTALLABLE.filter((f) => k === 'all' || buckets.get(f.id)?.has(k)).length;
-  const clearFilters = () => { setFilter('all'); setQuery(''); };
   const goContinue = () => {
     if (!frame) return;
     router.push(running && isUnder(running.href, frame) ? running.href : frame);
@@ -385,11 +273,6 @@ export function Picker() {
 
       <main>
         <section className="picker" aria-labelledby="pick">
-          <div className={p.head}>
-            <h2 id="pick">Pick your panel</h2>
-            <p className="lede">Choose the device you want to set up. Kiln shows its Clarity grade, what you&apos;ll need, and the way back before anything starts.</p>
-          </div>
-
           {running && (
             <div className="running" role="status">
               <span>Kiln is still working on your {running.name}.</span>
@@ -398,25 +281,15 @@ export function Picker() {
           )}
           <LastRun />
 
-          <div className={p.toolbar}>
-            <div className={p.filters} role="group" aria-label="Filter devices">
-              {([
-                ['all', 'All'],
-                ['stock', 'Stock OS'],
-                ['custom', 'Custom OS'],
-                ['hardware', 'Hardware panes'],
-              ] as const).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  className={p.fpill}
-                  aria-pressed={filter === key}
-                  onClick={() => setFilter(key)}
-                >
-                  {label} <span className={p.fcount}>{countFor(key)}</span>
-                </button>
-              ))}
-            </div>
+          {app?.onDevice && (
+            <ApkDownload
+              lines={app.onDevice.lines}
+              primary={narrow && !design}
+              detectHref={`${app.route}/${app.onDevice.route}`}
+            />
+          )}
+          <div className={p.head}>
+            <h1 id="pick">Choose your device</h1>
             <div className={p.searchWrap}>
               <span className={p.searchIco} aria-hidden="true">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -426,10 +299,10 @@ export function Picker() {
               <input
                 className={p.search}
                 type="search"
-                aria-label="Search panels"
+                aria-label="Search devices"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search panels…"
+                placeholder="Search devices…"
               />
             </div>
           </div>
@@ -437,52 +310,21 @@ export function Picker() {
           <div className={p.split}>
             <div className={p.catalog} ref={catalogRef}>
               <RadioGroup.Root value={design?.id ?? ''} onValueChange={setPicked} aria-label="Ready to install" className={p.catalog}>
-                {fullFrames.length > 0 && (
-                  <>
-                    <div className={p.groupHead}>
-                      <h3 className={p.group} id="full-frames">Full frames</h3>
-                      <span className={p.groupHint}>Stock OS, dedicated hardware panes &amp; full undo</span>
-                    </div>
-                    <div className="frames" aria-labelledby="full-frames">
-                      {fullFrames.map((f) => <FrameCard key={f.id} f={f} onActivate={activateMobile} />)}
-                    </div>
-                  </>
-                )}
-
-                {deviceFrames.length > 0 && (
-                  <>
-                    <div className={p.groupHead}>
-                      <h3 className={p.group} id="more-frames">More Kiln frames</h3>
-                      <span className={p.groupHint}>Custom OS or in-place installs</span>
-                    </div>
-                    <div className="frames" aria-labelledby="more-frames">
-                      {deviceFrames.map((f) => <FrameCard key={f.id} f={f} onActivate={activateMobile} />)}
-                    </div>
-                  </>
-                )}
-
-                {(genericBase || testedFrames.length > 0) && (
-                  <div className={`glass ${p.testedStrip}`} aria-labelledby="android-group">
-                    <div className={p.testedTop}>
-                      <div className={p.testedMeta}>
-                        <h3 className={p.testedTitle} id="android-group">Any Android tablet or phone</h3>
-                        <p className={p.testedSub}>Standard unrooted app over USB or sideload — no OS changes.</p>
-                      </div>
-                      {genericBase && <BasePick f={genericBase} onActivate={activateMobile} />}
-                    </div>
-                    {testedFrames.length > 0 && (
-                      <div className={p.testedChips}>
-                        <span className={p.testedLbl}>Tested:</span>
-                        {testedFrames.map((f) => <TestedChip key={f.id} f={f} onActivate={activateMobile} />)}
-                      </div>
-                    )}
+                {[
+                  { id: 'full-frames', label: 'Full frames', frames: fullFrames },
+                  { id: 'more-frames', label: 'More Kiln frames', frames: deviceFrames },
+                  { id: 'android-group', label: 'Any Android tablet or phone', frames: genericBase ? [genericBase, ...testedFrames] : testedFrames },
+                ].map(({ id, label, frames }) => frames.length > 0 && (
+                  <div key={id} className={p.group} aria-labelledby={id}>
+                    <h3 id={id}>{label}</h3>
+                    {frames.map((f) => <FrameCard key={f.id} f={f} onActivate={activateMobile} />)}
                   </div>
-                )}
+                ))}
 
                 {visible.length === 0 && (
                   <div className={p.empty}>
-                    <span>No panels match that filter.</span>
-                    <button type="button" className="btn ghost sm" onClick={clearFilters}>Clear filters</button>
+                    <span>No devices match your search.</span>
+                    <button type="button" className="btn ghost sm" onClick={() => { setQuery(''); }}>Clear search</button>
                   </div>
                 )}
               </RadioGroup.Root>
@@ -490,7 +332,7 @@ export function Picker() {
               {SOON.length > 0 && (
                 <>
                   <h3 className={p.group} id="soon">Coming soon</h3>
-                  <RadioGroup.Root className="frames" aria-labelledby="soon" disabled>
+                  <RadioGroup.Root className={p.group} aria-labelledby="soon" disabled>
                     {SOON.map((f) => <FrameCard key={f.id} f={f} />)}
                   </RadioGroup.Root>
                 </>
@@ -510,8 +352,8 @@ export function Picker() {
                   />
                 ) : (
                   <div className={p.emptyRail}>
-                    <h3>No panel selected</h3>
-                    <p>Clear your search or choose another filter to pick a device.</p>
+                    <h3>No device selected</h3>
+                    <p>Try a different device name.</p>
                     <button type="button" className={`btn ember ${p.cta}`} disabled>Continue</button>
                   </div>
                 )}
@@ -562,7 +404,7 @@ export function Picker() {
               </Dialog.Portal>
             </Dialog.Root>
           )}
-          <div className="report-under"><ReportProblem where={() => 'Pick your panel'} browser={() => browserLine()} /></div>
+          <div className="report-under"><ReportProblem where={() => 'Choose your device'} browser={() => browserLine()} /></div>
         </section>
       </main>
     </div>

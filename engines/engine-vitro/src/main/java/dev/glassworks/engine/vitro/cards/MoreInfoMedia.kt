@@ -1,0 +1,424 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.cards.MediaControlCardView as Player
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaFormat
+import dev.glassworks.engine.vitro.data.HaRelease
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.ui.Inter
+import org.json.JSONObject
+import kotlin.math.roundToInt
+
+/** HA's more-info-media_player (frontend 20261125.1). Browse and Join open separate dialogs in HA. */
+internal object MoreInfoMediaPresenter : MoreInfoPresenter {
+    override val domains = setOf("media_player")
+    override val padding = MoreInfoPadding.CONTENT
+
+    override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding =
+        MediaDialog(host, entityId).also { host.body.addView(it, MATCH_PARENT, WRAP_CONTENT) }
+}
+
+private class MediaDialog(private val host: MoreInfoHost, private val id: String) :
+    LinearLayout(host.ctx.context), MoreInfoBinding {
+    private val ctx = host.ctx
+    private val theme = ctx.theme
+    private val gap = ctx.px(24f)
+    private val cover = MediaCover(ctx)
+    private val title = marquee(20f, theme.primaryTextColor, 700)
+    private val artist = marquee(16f, theme.secondaryTextColor, Inter.REGULAR)
+    private val info = LinearLayout(context).apply {
+        orientation = VERTICAL
+        setPadding(ctx.px(8f), ctx.px(8f), 0, ctx.px(8f))
+        addView(title, LayoutParams(MATCH_PARENT, marqueeHeight(title)).apply { bottomMargin = ctx.px(4f) })
+        addView(artist, MATCH_PARENT, marqueeHeight(artist))
+    }
+    private val position = MediaPosition(ctx) { call("media_seek", "seek_position", it) }
+    private val bottom = LinearLayout(context).apply { orientation = VERTICAL }
+    private val main = row()
+    private val volume = row().apply {
+        clipChildren = false
+        clipToPadding = false
+        setPadding(ctx.px(8f), 0, ctx.px(8f), 0)
+    }
+    private val volumeButtons = row()
+    private val secondary = row().apply { layoutDirection = LAYOUT_DIRECTION_INHERIT }
+    private val level = MediaSlider(ctx, volume = true) { call("volume_set", "volume_level", it / 100.0) }
+    private val choices = MediaChoices(host, id)
+    private var released = false
+    private val clipBodyChildren = host.body.clipChildren
+    private val clipBodyPadding = host.body.clipToPadding
+
+    init {
+        orientation = VERTICAL
+        // The endpoint thumb extends 8 CSS px into the sheet's 24 px padding. Let the scroll
+        // viewport clip the dialog, and restore the body's clipping when another tab takes it.
+        clipChildren = false
+        host.body.clipChildren = false
+        host.body.clipToPadding = false
+        addView(cover, MATCH_PARENT, cover.boxHeight)
+        addView(info, spaced())
+        addView(bottom, spaced(ctx.px(320f)))
+        bottom.addView(main, MATCH_PARENT, WRAP_CONTENT)
+        bottom.addView(volume, MATCH_PARENT, WRAP_CONTENT)
+        // Keep the slider attached through playback and mute changes, even in the middle of a drag.
+        volume.addView(volumeButtons, WRAP_CONTENT, WRAP_CONTENT)
+        volume.addView(level, LayoutParams(0, ctx.px(32f), 1f).apply {
+            marginStart = ctx.px(12f) - level.paddingLeft
+            marginEnd = -level.paddingRight
+            topMargin = -ctx.px(4f)
+            bottomMargin = -ctx.px(4f)
+        })
+        bottom.addView(secondary, MATCH_PARENT, WRAP_CONTENT)
+    }
+
+    private fun spaced(w: Int = MATCH_PARENT) = LayoutParams(w, WRAP_CONTENT).apply {
+        topMargin = gap
+        gravity = Gravity.CENTER_HORIZONTAL
+    }
+
+    private fun row() = LinearLayout(context).apply {
+        gravity = Gravity.CENTER
+        layoutDirection = LAYOUT_DIRECTION_LTR
+    }
+
+    // ha-marquee-text puts a normal-height inline block at vertical-align: middle. Its center
+    // is half an x-height above the parent's baseline. The line must contain both boxes.
+    private fun marqueeHeight(text: android.widget.TextView): Int {
+        val fm = text.paint.fontMetrics
+        val (line, above) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, text.textSize)
+        val xHeight = text.textSize * (1082f / 2048f) // Roboto's OS/2 sxHeight.
+        val shift = above - (line + xHeight) / 2f
+        return (line + kotlin.math.abs(shift)).roundToInt()
+    }
+
+    private fun marquee(size: Float, color: Int, weight: Int) = cssText(ctx, size, color, weight).apply {
+        setSingleLine()
+        ellipsize = TextUtils.TruncateAt.MARQUEE
+        marqueeRepeatLimit = -1
+        isSelected = true
+        gravity = Gravity.CENTER_VERTICAL
+    }
+
+    // Keep focus and any active slider gesture through position, volume and metadata updates.
+    private data class Controls(
+        val actions: List<Player.Control>, val primary: List<Player.Control>, val features: Int,
+        val active: Boolean, val muted: Boolean,
+        val members: Int, val modes: Boolean, val since202612: Boolean,
+    )
+    private var drawn: Controls? = null
+
+    override fun bind(state: EntityState?) {
+        visibility = if (state == null) GONE else VISIBLE
+        if (state == null) {
+            clear()
+            return
+        }
+        cover.bind(state)
+        val available = state.state != "unavailable"
+        val name = Player.cleanupMediaTitle(state.attributes["media_title"] as? String)
+        val description = Player.mediaDescription(state)
+        title.text = name
+        artist.text = description
+        title.visibility = if (name.isNullOrEmpty()) GONE else VISIBLE
+        artist.visibility = if (description.isEmpty()) GONE else VISIBLE
+        info.visibility = if (available && (title.visibility == VISIBLE || artist.visibility == VISIBLE)) VISIBLE else GONE
+        val duration = state.mediaNumber("media_duration") ?: 0.0
+        if (available && duration > 0) {
+            if (position.parent == null) addView(position, 2, spaced().apply {
+                // The top half of ha-slider's expanded touch area uses part of the gap above it.
+                topMargin -= ctx.px(MediaPosition.EXTRA_TOUCH_DP)
+            })
+            position.bind(state, duration)
+        } else {
+            position.stop()
+            removeView(position)
+        }
+        bottom.visibility = if (available) VISIBLE else GONE
+        if (!available) {
+            choices.dismiss()
+            level.cancelEdit()
+            return
+        }
+        val attrs = state.attributes
+        val volumeActive = Player.isActive(state) || attrs["assumed_state"] == true
+        // HA reads Number(volume_level). Keep Vitro’s guard for non-finite numeric attributes.
+        val value = when (val raw = attrs["volume_level"]) {
+            is Number -> raw.toDouble().takeIf { it.isFinite() }
+            is String -> HaFormat.jsNumber(raw) ?: 0.0
+            true -> 1.0
+            else -> 0.0
+        }
+        val since202612 = HaRelease.has(HaChange.MEDIA_MORE_INFO_STOP, ctx.haConfig())
+        val actions = Player.mediaControls(state, extended = true, since202612 = since202612).orEmpty()
+        val controls = Controls(
+            actions, Player.removeSecondaryStop(state, actions).orEmpty(), Player.featuresOf(state),
+            volumeActive && (!state.supports(VOLUME_SET) || value != null),
+            attrs["is_volume_muted"] == true, (attrs["group_members"] as? List<*>)?.size ?: 0,
+            !(attrs["sound_mode_list"] as? List<*>).isNullOrEmpty(), since202612,
+        )
+        if (drawn != controls) {
+            drawControls(state, controls)
+            drawn = controls
+        }
+        level.bind(100, ((value ?: 0.0).coerceIn(0.0, 1.0) * 100).roundToInt(), missing = "volume_level" !in attrs)
+    }
+
+    private fun drawControls(s: EntityState, controls: Controls) {
+        drawTransport(controls.actions, controls.primary)
+        if (drawn?.active != controls.active || drawn?.muted != controls.muted || drawn?.features != controls.features) {
+            drawVolume(s, controls)
+        }
+        drawSecondary(s, controls, controls.primary)
+        // The empty controls-row still takes its gap in HA's flex column.
+        val hasMain = main.visibility == VISIBLE
+        (volume.layoutParams as LayoutParams).topMargin = if (hasMain) gap else 0
+        (secondary.layoutParams as LayoutParams).topMargin = if (hasMain || volume.visibility == VISIBLE) gap else 0
+        bottom.requestLayout()
+    }
+
+    private fun drawTransport(actions: List<Player.Control>, primary: List<Player.Control>) {
+        main.removeAllViews()
+        main.visibility = if (actions.isEmpty()) GONE else VISIBLE
+        if (actions.isEmpty()) return
+        // Space-between and HA's 48 px spacers. With all three centre buttons, the empty
+        // outer slots shrink to keep each filled button at 24 px + two 16 px insets and borders.
+        val centers = CENTER.mapNotNull { action -> primary.find { it.action == action } }
+        val spare = (320f - 58f * centers.size - 96f) / 2
+        fun slot(action: String) {
+            val item = actions.find { it.action == action }
+            val outer = action == "repeat_set" || action == "shuffle_set"
+            val width = if (outer) minOf(spare, 48f) else 48f
+            if (item == null) main.addView(View(context), ctx.px(width), 0)
+            else main.addView(button(item.icon, action), ctx.px(width), ctx.px(48f))
+        }
+        slot("repeat_set")
+        main.space()
+        slot("media_previous_track")
+        main.space()
+        // space-between has one gap per adjacent pair. Without a center action there is just
+        // one gap between Previous and Next. Each actual center action contributes one more.
+        for (item in centers) {
+            main.addView(button(item.icon, item.action, center = true), ctx.px(58f), ctx.px(56f))
+            main.space()
+        }
+        slot("media_next_track")
+        main.space()
+        slot("shuffle_set")
+    }
+
+    private fun drawSecondary(s: EntityState, controls: Controls, primary: List<Player.Control>) {
+        val actions = controls.actions
+        secondary.removeAllViews()
+        fun add(icon: String, label: String, click: ((View) -> Unit)? = null): FrameLayout {
+            secondary.space(if (secondary.childCount == 0) 1f else 2f)
+            return button(icon, label, quiet = true, click = click).also {
+                secondary.addView(it, ctx.px(48f), ctx.px(48f))
+            }
+        }
+        if (controls.since202612 && actions.any { it.action == "media_stop" } && primary.none { it.action == "media_stop" }) {
+            add("mdi:stop", "media_stop")
+        }
+        if (s.supports(Player.BROWSE_MEDIA)) add("mdi:play-box-multiple", "browse_media") {
+            host.inFrontend(id, "info", "More Info: browse media in Home Assistant's media browser")
+        }
+        if (s.supports(Player.GROUPING)) {
+            val join = add("mdi:speaker-multiple", "join") {
+                host.inFrontend(id, "info", "More Info: join media players in Home Assistant")
+            }
+            if (controls.members > 1) join.addView(badge(controls.members), FrameLayout.LayoutParams(WRAP_CONTENT, ctx.px(16f), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+                topMargin = ctx.px(2f)
+                leftMargin = ctx.px(12f)
+            })
+        }
+        if (s.supports(SELECT_SOURCE)) add("mdi:login-variant", "source") { choices.open(it, "source", SELECT_SOURCE) }
+        if (s.supports(SELECT_SOUND_MODE) && controls.modes) add("mdi:music-note-eighth", "sound_mode") {
+            choices.open(it, "sound_mode", SELECT_SOUND_MODE)
+        }
+        for (item in actions) if (item.action == "turn_on" || item.action == "turn_off") add(item.icon, item.action)
+        if (secondary.childCount > 0) secondary.space()
+    }
+
+    private fun drawVolume(s: EntityState, controls: Controls) {
+        val sliding = s.supports(VOLUME_SET)
+        val show = controls.active && (sliding || s.supports(VOLUME_STEP))
+        volume.visibility = if (show) VISIBLE else GONE
+        if (!show || !sliding) level.cancelEdit()
+        level.visibility = if (sliding) VISIBLE else GONE
+        volumeButtons.removeAllViews()
+        fun small(icon: String, label: String, action: String) {
+            volumeButtons.addView(button(icon, label, small = true) { act(action) }, LayoutParams(ctx.px(32f), ctx.px(32f)).apply {
+                if (volumeButtons.childCount > 0) marginStart = ctx.px(12f)
+            })
+        }
+        if (s.supports(VOLUME_MUTE)) {
+            if (controls.muted) small("mdi:volume-off", "media_volume_unmute", "volume_mute")
+            else small("mdi:volume-high", "media_volume_mute", "volume_mute")
+        } else if (sliding) {
+            // The 16px icon and 100% slider share 304px inside the row padding. CSS shrinks their
+            // content widths proportionally after reserving the 12px gap and the icon's 8px padding.
+            val iconWidth = 16f * (304 - 12 - 8) / (304 + 16)
+            volumeButtons.addView(MdiIconView(context).apply { setIcon("mdi:volume-high", theme.primaryTextColor) },
+                LayoutParams(ctx.px(iconWidth), ctx.px(16f)).apply { setMargins(ctx.px(4f), ctx.px(4f), ctx.px(4f), ctx.px(4f)) })
+        }
+        if (!sliding && s.supports(VOLUME_STEP)) {
+            small("mdi:volume-minus", "media_volume_down", "volume_down")
+            small("mdi:volume-plus", "media_volume_up", "volume_up")
+        }
+    }
+
+    private fun LinearLayout.space(weight: Float = 1f) = addView(View(context), LayoutParams(0, 0, weight))
+
+    private fun badge(count: Int) = cssLine(ctx, 10f, Color.WHITE).apply {
+        text = count.toString()
+        setPadding(ctx.px(4f), 0, ctx.px(4f), 0)
+        background = pill(theme.primaryColor)
+    }
+
+    private fun pill(fill: Int) = GradientDrawable().apply { cornerRadius = 999f * ctx.dp; setColor(fill) }
+
+    private fun button(
+        icon: String, label: String, center: Boolean = false, quiet: Boolean = false, small: Boolean = false,
+        click: ((View) -> Unit)? = null,
+    ) = FrameLayout(context).apply {
+        contentDescription = HaText.ui("ui.card.media_player.$label")
+        val tint = when {
+            center -> onPrimaryNormal(ctx)
+            quiet -> ThemeResolver.parseColor(theme.vars["ha-color-on-neutral-quiet"]) ?: theme.secondaryTextColor
+            else -> theme.primaryTextColor
+        }
+        if (center) background = pill(filledFill(ctx))
+        if (quiet) background = pill(ThemeResolver.parseColor(theme.vars["ha-color-fill-neutral-quiet-resting"])
+            ?: if (theme.dark) 0xFF141414.toInt() else 0xFFF3F3F3.toInt())
+        val size = ctx.px(if (small) 16f else 24f)
+        addView(MdiIconView(context).apply { setIcon(icon, tint) }, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
+        isFocusable = true
+        applyHaRipple(this, 999f, theme.dark)
+        setOnGuardedClick {
+            if (released || !isShown) return@setOnGuardedClick
+            if (click != null) click(it) else act(label)
+        }
+    }
+
+    private fun act(action: String) {
+        val attrs = ctx.store[id]?.attributes ?: return
+        when (action) {
+            "shuffle_set" -> call(action, "shuffle", attrs["shuffle"] != true)
+            "repeat_set" -> call(action, "repeat", when (attrs["repeat"]) {
+                "all" -> "one"
+                "off" -> "all"
+                else -> "off"
+            })
+            "volume_mute" -> call(action, "is_volume_muted", attrs["is_volume_muted"] != true)
+            else -> call(action)
+        }
+    }
+
+    private fun call(action: String, key: String? = null, value: Any? = null) {
+        if (released || host.isDismissed || ctx.store[id]?.state == "unavailable") return
+        val data = JSONObject().put("entity_id", id)
+        if (key != null) data.put(key, value)
+        ctx.callService("media_player", action, data, null)
+    }
+
+    override fun release() {
+        released = true
+        host.body.clipChildren = clipBodyChildren
+        host.body.clipToPadding = clipBodyPadding
+        clear()
+    }
+
+    private fun clear() {
+        choices.dismiss()
+        position.stop()
+        level.cancelEdit()
+        cover.clear()
+    }
+
+    private companion object {
+        const val VOLUME_SET = 4
+        const val VOLUME_MUTE = 8
+        const val VOLUME_STEP = 1024
+        const val SELECT_SOURCE = 2048
+        const val SELECT_SOUND_MODE = 65536
+        val CENTER = listOf("media_pause", "media_play", "media_stop")
+    }
+}
+
+/** The cover's box stays the same height when the art grows on play. A missing picture always uses the smaller size. */
+internal class MediaCover(
+    private val ctx: VitroCardContext,
+    private val load: (String, ImageView, (Bitmap?) -> Unit) -> Unit = { url, view, done ->
+        ctx.loadImage(url, view, fullColor = true, done = done)
+    },
+) : FrameLayout(ctx.context) {
+    private val small = resources.displayMetrics.heightPixels / ctx.dp <= 750f
+    val boxHeight = ctx.px(if (small) 120f else 320f)
+    private val resting = ctx.px(if (small) 100f else 240f)
+    private val radius = ctx.px(4f).toFloat()
+    private val image = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_XY }
+    private val note = MdiIconView(context).apply { setIcon("mdi:music-note", ctx.theme.secondaryTextColor) }
+    private val label = cssLine(ctx, 21f, ctx.theme.secondaryTextColor)
+    private val tile = FrameLayout(context).apply {
+        clipToOutline = true
+        elevation = ctx.px(3f).toFloat()
+        addView(image, MATCH_PARENT, MATCH_PARENT)
+        addView(note, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
+        addView(label, MATCH_PARENT, MATCH_PARENT)
+    }
+    private var url: String? = null
+    private var generation = 0L
+
+    init {
+        addView(tile, LayoutParams(resting, resting, Gravity.CENTER))
+    }
+
+    fun bind(s: EntityState) {
+        val unavailable = s.state == "unavailable"
+        val next = if (unavailable) null else Player.imageOf(s)?.takeIf { it.isNotEmpty() }
+        val size = if (next != null && s.state == "playing") boxHeight else resting
+        if (tile.layoutParams.height != size) tile.layoutParams = LayoutParams(size, size, Gravity.CENTER)
+        val state = s.formattedState()
+        tile.contentDescription = if (next == null) state else Player.cleanupMediaTitle(s.attributes["media_title"] as? String)
+        note.visibility = if (next == null && !unavailable) VISIBLE else GONE
+        label.visibility = if (unavailable) VISIBLE else GONE
+        label.text = if (unavailable) state else ""
+        tile.background = GradientDrawable().apply {
+            cornerRadius = radius
+            setColor(if (next == null) ctx.theme.secondaryBackgroundColor else Color.TRANSPARENT)
+        }
+        if (url == next) return
+        clear()
+        url = next
+        val request = generation
+        if (next != null) load(next, image) { bitmap ->
+            if (generation == request) {
+                if (bitmap == null) url = null else image.setImageDrawable(RoundedCoverDrawable(bitmap, radius))
+            }
+        }
+    }
+
+    fun clear() {
+        generation++
+        url = null
+        image.setImageDrawable(null)
+    }
+}
