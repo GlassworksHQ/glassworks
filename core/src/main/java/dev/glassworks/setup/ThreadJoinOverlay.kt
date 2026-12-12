@@ -11,7 +11,10 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.auth.ThreadJoin
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.ui.QrCode
+
+private val T = Catalog("auth")
 
 /**
  * "Join Home Assistant's Thread network" on the panel's screen (auth/ThreadJoin): a QR code for
@@ -38,12 +41,11 @@ class ThreadJoinOverlay(context: Context) : FrameLayout(context) {
         setPadding(px(12f), px(12f), px(12f), px(12f))
         addView(qrImage, LayoutParams(-1, -1))
     }
-    private val label = text(11.5f, FA, MEDIUM).apply { letterSpacing = 0.14f; isAllCaps = true; text = "Radio · Thread router" }
+    private val label = text(11.5f, FA, MEDIUM).apply { letterSpacing = 0.14f; isAllCaps = true }
     private val title = text(28f, TX, LIGHT).apply { letterSpacing = -0.02f; setLineSpacing(0f, 1.05f) }
     private val body = text(16f, MU, REGULAR).apply { setLineSpacing(0f, 1.3f) }
     private val status = text(14f, AMBER, REGULAR).apply { setLineSpacing(0f, 1.25f) }
     private val close = TextView(context).apply {
-        text = "Close"
         textSize = 16f
         setTextColor(TX)
         typeface = MEDIUM
@@ -81,6 +83,9 @@ class ThreadJoinOverlay(context: Context) : FrameLayout(context) {
     /** Shows (or updates) the overlay for [s]; [url] is what the QR code opens. */
     fun render(s: ThreadJoin.State, url: String, now: Long = System.currentTimeMillis()) {
         removeCallbacks(autoHide)
+        // Set at each render, not once: the overlay is reused, and the language can change between two joins.
+        label.text = T("auth.thread.overlay.label")
+        close.text = T("auth.thread.overlay.close")
         val armed = s is ThreadJoin.State.NeedsAdmin && now < s.until
         if (armed || s is ThreadJoin.State.Working) {
             if (qrFor != url) {
@@ -93,24 +98,24 @@ class ThreadJoinOverlay(context: Context) : FrameLayout(context) {
         }
         when (s) {
             is ThreadJoin.State.Joined -> {
-                title.text = "Joining ${s.networkName.ifEmpty { "your Thread network" }}"
-                body.text = "It becomes a router in a few minutes."
+                title.text = if (s.networkName.isEmpty()) T("auth.thread.joining.yours") else T("auth.thread.joining", "network" to s.networkName)
+                body.text = T("auth.thread.overlay.router_soon")
                 status.setTextColor(if (s.revoked) GREEN else AMBER)
-                status.text = if (s.revoked) "The administrator sign-in was used once and deleted."
-                    else "Couldn't delete the one-time administrator sign-in. Remove it in your Home Assistant profile → Security."
+                status.text = if (s.revoked) T("auth.thread.overlay.revoked") else T("auth.thread.overlay.not_revoked")
                 postDelayed(autoHide, 8_000)
             }
             is ThreadJoin.State.Failed -> {
-                title.text = "Couldn't join the Thread network"
-                body.text = s.reason.replaceFirstChar { it.uppercase() } + "."
+                title.text = T("auth.thread.overlay.failed")
+                // The panel's words when it has them; a reason the radio or Home Assistant gave, as they said it.
+                body.text = (s.shown?.invoke() ?: s.reason).replaceFirstChar { it.uppercase() } + "."
                 status.setTextColor(ROSE)
-                status.text = "Try again from Settings → Radio."
+                status.text = T("auth.thread.overlay.try_again")
             }
             else -> {
-                title.text = "Scan to join your Thread network"
-                body.text = "Sign in as a Home Assistant administrator on your phone — the panel uses it once, then signs out. Or open $url."
+                title.text = T("auth.thread.overlay.scan")
+                body.text = T("auth.thread.overlay.scan.body", "url" to url)
                 status.setTextColor(if (s is ThreadJoin.State.Working) AMBER else FA)
-                status.text = if (s is ThreadJoin.State.Working) ThreadJoin.describe(s, now) else ""
+                status.text = if (s is ThreadJoin.State.Working) T("auth.thread.overlay.working") else ""
                 if (s is ThreadJoin.State.NeedsAdmin) postDelayed(autoHide, (s.until - now).coerceAtLeast(0))
             }
         }

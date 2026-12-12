@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
 import android.util.Base64
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.screen.ScreenSettings
 import dev.glassworks.esphome.ReadableNoiseKeyStore
 import dev.glassworks.esphome.StoredKey
@@ -15,6 +16,8 @@ import dev.glassworks.web.LocalName
 import dev.glassworks.web.LocalRoute
 import dev.glassworks.auth.OAuth
 import dev.glassworks.auth.StoredAuth
+
+private val T = Catalog("auth")
 
 /**
  * The panel's core settings (SharedPreferences, private to the app). The app decides where each pane's
@@ -355,7 +358,7 @@ class KioskPrefs(
             val e = authSp.edit()
             if (v == null) e.remove("refresh_token").remove("ha_base").remove("client_id")
             else e.putString("refresh_token", v.refreshToken).putString("ha_base", v.haBase).putString("client_id", v.clientId)
-            if (!e.commit()) throw SignInNotStored(if (v == null) "The sign-in can't be removed right now" else "The panel can't store the sign-in right now")
+            if (!e.commit()) throw SignInNotStored(if (v == null) T("auth.store.cant_remove") else T("auth.store.cant_store"))
         }
 
     val hasAuth: Boolean get() = authSp.contains("refresh_token")
@@ -370,7 +373,7 @@ class KioskPrefs(
         set(v) {
             val e = authSp.edit()
             if (v == null) e.remove("pending_signins") else e.putString("pending_signins", v)
-            if (!e.commit()) throw SignInNotStored("The pending sign-ins can't be stored right now")
+            if (!e.commit()) throw SignInNotStored(T("auth.store.cant_store_pending"))
         }
 
     /** The refresh token as it reads now, for the installer's hand-over ([dev.glassworks.device.SecretHandover], #584). */
