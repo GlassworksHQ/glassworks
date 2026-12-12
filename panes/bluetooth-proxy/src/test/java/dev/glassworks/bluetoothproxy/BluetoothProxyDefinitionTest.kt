@@ -2,20 +2,23 @@ package dev.glassworks.bluetoothproxy
 
 import android.app.Application
 import android.content.Context
+import dev.glassworks.esphome.DeviceIdentity
 import dev.glassworks.esphome.bluetoothproxy.BleScanner
 import dev.glassworks.esphome.bluetoothproxy.GattRadio
 import dev.glassworks.esphome.bluetoothproxy.ScanFailure
 import dev.glassworks.esphome.bluetoothproxy.ScanPower
-import dev.glassworks.esphome.DeviceIdentity
+import dev.glassworks.i18n.Language
 import dev.glassworks.pane.IN_HOME_ASSISTANT
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PaneState
+import dev.glassworks.pane.SettingsChange
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.paneSections
 import dev.glassworks.pane.paneState
 import dev.glassworks.platform.AppBuild
 import java.util.concurrent.Executors
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -99,5 +102,39 @@ class BluetoothProxyDefinitionTest {
         def.connect = true
         assertTrue(BluetoothProxyPrefs(file).connect)
         assertTrue(BluetoothProxyDefinition(file, Radio(null)).connect)
+    }
+
+    @Test fun copyModeAcrossLanguages() {
+        try {
+            Language.setProfile("en")
+            val def = BluetoothProxyDefinition(file, Radio(null), page = { _, _ -> error("not drawn") })
+            def.switch.on = true
+            def.connect = true
+            fun section() = def.settings().single()
+
+            val english = SettingsChange.keyed(section())
+            val source = english.single { it.key == "Mode" }
+            val choice = source.item as SettingsItem.Choice
+            val options = choice.options().map { it.first }
+            val value = choice.value()
+            assertEquals(ProxyPage.CONNECT, value)
+            def.connect = false
+
+            Language.setProfile("de")
+            val german = section()
+            val rows = SettingsChange.keyed(german)
+            assertEquals(english.map { it.key }, rows.map { it.key })
+            assertNotEquals(source.path, rows.single { it.key == source.key }.path)
+            val target = requireNotNull(SettingsChange.find(german, source.key))
+            assertEquals(options, (target as SettingsItem.Choice).options().map { it.first })
+            var result: String? = "not applied"
+            SettingsChange.change(target, value) { result = it }
+            assertNull(result)
+            assertTrue(def.connect)
+            assertEquals("Listening", ProxyPhase.LISTENING.entityText)
+            assertEquals("Empfängt", ProxyPhase.LISTENING.displayText)
+        } finally {
+            Language.reset()
+        }
     }
 }

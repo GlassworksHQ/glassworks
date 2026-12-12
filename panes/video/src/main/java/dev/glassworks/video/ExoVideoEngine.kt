@@ -64,10 +64,11 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
                 p.prepare()
                 return
             }
-            listener?.failed(words(error), detail(error))
+            listener?.failed(problem(error), detail(error))
         }
     }
 
+    @androidx.annotation.OptIn(UnstableApi::class)
     private fun player(): ExoPlayer = player ?: run {
         check(Looper.myLooper() == Looper.getMainLooper()) { "the video engine runs on the main thread" }
         val http = DefaultHttpDataSource.Factory().also { this.http = it }
@@ -108,6 +109,7 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
                 .build()
     }
 
+    @androidx.annotation.OptIn(UnstableApi::class)
     override fun load(url: String, startMs: Long, headers: Map<String, String>, mimeType: String?) {
         val p = player()
         this.headers.clear(); this.headers.putAll(headers)
@@ -124,7 +126,7 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
         try {
             if (startMs > 0) p.setMediaItem(item, startMs) else p.setMediaItem(item)
         } catch (e: RuntimeException) {
-            listener?.failed(UNSUPPORTED, e.javaClass.simpleName)
+            listener?.failed(VideoProblem.UNSUPPORTED, e.javaClass.simpleName)
             return
         }
         p.playWhenReady = true
@@ -199,32 +201,34 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
             else -> null
         }
         const val MAX_RECOVERIES = 3
-        const val UNSUPPORTED = "This panel plays video and audio files and HLS streams, not this kind of link yet."
+        val UNSUPPORTED = VideoProblem.UNSUPPORTED.english
         /** The level the picture's sound drops to while voice, an announcement or a sound holds the speaker. */
         const val DUCKED = 0.15f
 
         /** The error screen's sentence for [e]. */
-        fun words(e: PlaybackException): String {
+        fun words(e: PlaybackException): String = problem(e).english
+
+        private fun problem(e: PlaybackException): VideoProblem {
             val status = (e.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
             return when (e.errorCode) {
                 PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
-                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> "The panel couldn't reach the link."
+                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> VideoProblem.UNREACHABLE
                 PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> when (status) {
-                    401, 403 -> "The server refused the link."
-                    404, 410 -> "There's nothing at that link."
-                    else -> "The server couldn't send it."
+                    401, 403 -> VideoProblem.REFUSED
+                    404, 410 -> VideoProblem.MISSING
+                    else -> VideoProblem.SERVER
                 }
-                PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND -> "There's nothing at that link."
-                PlaybackException.ERROR_CODE_IO_CLEARTEXT_NOT_PERMITTED -> "The panel only plays this over https."
+                PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND -> VideoProblem.MISSING
+                PlaybackException.ERROR_CODE_IO_CLEARTEXT_NOT_PERMITTED -> VideoProblem.HTTPS
                 PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
                 PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
                 PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED,
-                PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED -> "That link isn't a video or audio file the panel can play."
+                PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED -> VideoProblem.FORMAT
                 PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
                 PlaybackException.ERROR_CODE_DECODING_FAILED,
                 PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
-                PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED -> "This panel can't decode it. A smaller H.264 video may play."
-                else -> "It stopped with an error."
+                PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED -> VideoProblem.DECODE
+                else -> VideoProblem.STOPPED
             }
         }
 

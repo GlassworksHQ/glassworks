@@ -44,8 +44,9 @@ class BluetoothProxyDefinition(
     override val permissions get() = bluetoothProxyPermissions
 
     override val switch = PaneSwitch(
-        file, BluetoothProxyPrefs.KEY_ENABLED, default = BluetoothProxyPrefs.DEFAULT_ENABLED, title = TITLE, detail = "For BLE sensors",
-        objectId = "bluetooth_proxy", icon = "mdi:bluetooth", inSetup = true,
+        file, BluetoothProxyPrefs.KEY_ENABLED, default = BluetoothProxyPrefs.DEFAULT_ENABLED,
+        title = { TITLE }, detail = { proxyText("bluetooth-proxy.detail") },
+        objectId = "bluetooth_proxy", entityName = "Bluetooth proxy", icon = "mdi:bluetooth", inSetup = true,
     )
 
     override val setupChoice get() = if (radio.unavailable() == ScanFailure.NO_BLE) null else switch.choice()
@@ -94,9 +95,9 @@ class BluetoothProxyDefinition(
         SettingsSection(
             id, TITLE,
             // The frame's own view on the panel; its typed twin everywhere else (#269).
-            items = listOf(page?.let { p -> SettingsItem.Native(id, "Devices and Allow", twin = { ProxyPage.twin(this) }) { host -> p(host, this) } }
-                ?: SettingsItem.Note { phase().entityText ?: "Off" }),
-            unavailable = { if (radio.unavailable() == ScanFailure.NO_BLE) "it has no Bluetooth LE" else null },
+            items = listOf(page?.let { p -> SettingsItem.Native(id, proxyText("bluetooth-proxy.devices"), twin = { ProxyPage.twin(this) }) { host -> p(host, this) } }
+                ?: SettingsItem.Note { phase().displayText ?: proxyText("bluetooth-proxy.off") }),
+            unavailable = { if (radio.unavailable() == ScanFailure.NO_BLE) proxyText("bluetooth-proxy.noBle") else null },
             // On, but Bluetooth, location or the permission stops it: Can't run, with why, and the page keeps
             // its switch and its "Turn on" card. Otherwise the chip says On, from the switch.
             status = { phase().cantRun?.let { PaneState(PaneState.Kind.CANT_RUN, it) } },
@@ -104,6 +105,6 @@ class BluetoothProxyDefinition(
     )
 
     companion object {
-        const val TITLE = "Bluetooth proxy"
+        val TITLE: String get() = proxyText("bluetooth-proxy.title")
     }
 }
