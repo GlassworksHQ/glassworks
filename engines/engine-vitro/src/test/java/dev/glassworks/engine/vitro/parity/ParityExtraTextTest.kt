@@ -63,6 +63,12 @@ class ParityExtraTextTest {
             gravity = Gravity.END
             setText("Office")
         }
+        // Measure within the field. An unattached single-line EditText has no pre-draw to scroll
+        // its end-aligned text back into view from the end of Android's very wide layout.
+        for (field in listOf(value, timer, name)) {
+            field.setHorizontallyScrolling(false)
+            field.setPadding(0, 0, 0, 0)
+        }
         val row = LinearLayout(ctx).apply {
             for (v in listOf(label("Target"), value, label("kg"), timer, name)) addView(v, 100, 60)
         }
