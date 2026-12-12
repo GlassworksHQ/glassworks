@@ -9,6 +9,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Added
+- **Kiln can include an optional diagnostic summary and copy your full report.** Report failed image downloads in Kiln, or copy a report from the panel’s setup page and paste it into the linked GitHub bug form.
 - **Report a problem from any step in Kiln.** A quiet "Report a problem" link sits under the steps (under the card on
   a phone, and on the device picker). Kiln fills in where it was and your browser, shows the report exactly as it will
   appear on GitHub, and files it without a GitHub account. You can leave your GitHub username so we can follow up, on

@@ -288,8 +288,10 @@ export function TabletScreens({ on: read, start, load }: { on: OnDevice; start?:
   const steps = rail(screen);
   const level = { device: 0, elsewhere: 0, 'too-old': 0, get: 1, setup: 2, kiln: 2 }[screen];
   const p = { on, go: setScreen };
+  const fetched = Object.values(releases);
+  const releaseFailed = screen === 'get' && fetched.length > 0 && fetched.every((r) => r?.state === 'error');
   return (
-    <Shell steps={steps} level={level} error={screen === 'too-old'}>
+    <Shell diagnostic={releaseFailed ? 'release' : undefined} steps={steps} level={level} error={screen === 'too-old'}>
       {screen === 'elsewhere' ? <Elsewhere onTablet={() => { setOn({ ...on, android: true, app: 'either', form: 'tablet' }); setScreen('device'); }} />
         : screen === 'too-old' ? <TooOld on={on} />
         : screen === 'device' ? <Device {...p} />

@@ -50,6 +50,35 @@ describe('a problem report', () => {
     expect(sent.body).not.toMatch(/Pwned/);
   });
 
+  it('rebuilds the opted-in summary from a known code and refuses arbitrary text', async () => {
+    const fields = { ...PROBLEM, diagnostic: 'mismatch' } as const;
+    const d = deps();
+    for (const diagnostic of ['unexpected text', 'constructor', { log: 'private' }]) {
+      expect((await handlePost(post({ kind: 'problem', fields: { ...fields, diagnostic }, token: token() }), d)).status).toBe(400);
+    }
+    expect(d.gh.calls).toHaveLength(0);
+    const res = await handlePost(post({ kind: 'problem', fields: { ...fields, log: 'private' }, token: token() }), d);
+    expect(res.status).toBe(201);
+    const issue = JSON.parse(d.gh.calls[0]?.body ?? '{}');
+    expect(issue.body).toBe(problemIssueOf(cleanProblem(fields)).body);
+    expect(issue.body).toContain('The file downloaded, failed verification and was discarded.');
+    expect(issue.body).not.toContain('private');
+    expect(new URL(problemGithubForm(fields).url).searchParams.get('what')).toContain('failed verification');
+    expect(problemIssueOf(cleanProblem(PROBLEM)).body).not.toContain('Diagnostic summary');
+  });
+
+  it('keeps the summary and step when both answers exceed the encoded URL budget', () => {
+    const where = 'Download · ' + '字'.repeat(109);
+    const form = problemGithubForm({ ...PROBLEM, diagnostic: 'mismatch', where, what: '漢'.repeat(4000), steps: '字'.repeat(4000) });
+    const params = new URL(form.url).searchParams;
+    expect(form.cut).toBe(true);
+    expect(form.url.length).toBeLessThanOrEqual(7500);
+    expect(params.get('what')).toMatch(/^漢+/);
+    expect(params.get('what')).toContain('Diagnostic summary: The file downloaded, failed verification and was discarded.');
+    expect(params.get('what')).toContain(`Where in Kiln: ${where}`);
+    expect(params.get('steps')).toMatch(/^字+/);
+  });
+
   it('needs what happened; the rest can be blank', async () => {
     expect(problemProblems(cleanProblem({ ...EMPTY_PROBLEM }))).toEqual({ what: 'Tell us what happened.' });
     expect(problemProblems(cleanProblem({ ...EMPTY_PROBLEM, what: 'It stopped.' }))).toEqual({});
@@ -74,7 +103,7 @@ describe('a problem report', () => {
   });
 
   it('the longest problem the fields allow fits the route\'s request limit', async () => {
-    const wide: ProblemFields = { what: '漢'.repeat(PROBLEM_LIMITS.what), steps: '字'.repeat(PROBLEM_LIMITS.steps), where: 'Ä'.repeat(PROBLEM_LIMITS.where), browser: 'Ö'.repeat(PROBLEM_LIMITS.browser), github: 'a'.repeat(39) };
+    const wide: ProblemFields = { diagnostic: 'downloading', what: '漢'.repeat(PROBLEM_LIMITS.what), steps: '字'.repeat(PROBLEM_LIMITS.steps), where: 'Ä'.repeat(PROBLEM_LIMITS.where), browser: 'Ö'.repeat(PROBLEM_LIMITS.browser), github: 'a'.repeat(39) };
     expect(problemProblems(cleanProblem(wide))).toEqual({});
     const body = JSON.stringify({ kind: 'problem', fields: cleanProblem(wide), token: token(), [HONEYPOT]: '' });
     expect(new TextEncoder().encode(body).length).toBeLessThanOrEqual(MAX_BYTES);

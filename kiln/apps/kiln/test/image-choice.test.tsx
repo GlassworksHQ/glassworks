@@ -283,11 +283,21 @@ describe('Lemon Glass Panes', () => {
     expect(alert).toMatch(/Nothing was written to the Mirror — this is a problem on Kiln's side\./);
     if (d === 'image-download-bad') expect(alert).toMatch(/This download doesn’t match the published release, so Kiln discarded it\./);
     else expect(alert).toMatch(/^Kiln couldn’t download this file\. /);
-    expect(alert).not.toMatch(/proxy|Refract|SHA-256/); // the plumbing stays in the technical log and the report (#672)
-    const report = new URL(screen.getByRole('link', { name: 'Report this' }).getAttribute('href')!);
-    expect(report.origin + report.pathname).toBe('https://github.com/GlassworksHQ/glassworks/issues/new');
-    const file = d === 'image-download-bad' ? 'userdata.sparse (154952764 bytes)' : 'system.img (1087125540 bytes)';
-    expect(report.searchParams.get('body')).toContain(`Image: glass-panes\nFile: ${file}\nWhat Kiln saw: `);
+    expect(alert).not.toMatch(/proxy|Refract|SHA-256/); // the plumbing stays in the technical log (#672)
+    fireEvent.click(screen.getByRole('button', { name: 'Report this' }));
+    const bad = d === 'image-download-bad';
+    const what = bad ? 'Kiln couldn’t verify userdata.sparse for Lemon Glass Panes.' : 'Kiln couldn’t download system.img for Lemon Glass Panes.';
+    expect(await screen.findByDisplayValue(what)).toBeTruthy();
+    const summary = screen.getByRole('checkbox');
+    expect((summary as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(summary);
+    fireEvent.click(screen.getByText('Preview'));
+    const preview = document.querySelector('.report-preview')?.textContent;
+    expect(preview).toContain(bad ? 'failed verification' : 'download failed');
+    expect(preview).not.toMatch(/proxy|Refract|SHA-256/);
+    fireEvent.click(screen.getByText('Edit report'));
+    fireEvent.click(screen.getByText('Not now'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(embers()).toEqual(['Try again']);
     expect(document.querySelector('input[type="file"]')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));

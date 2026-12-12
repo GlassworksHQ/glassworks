@@ -5,6 +5,7 @@ import lockup from '@glassworks/brand/lockup-on-dark.svg?raw';
 import { useState, useSyncExternalStore } from 'react';
 import { HomeAssistant, Panes, Radio, RadioNext, Wifi } from '../setup/steps';
 import { FULL_RAIL, type LanSession, type LanView, type RailStep } from './lanSession';
+import { LocalReport } from './LocalReport';
 import { PanelStack, type PlateLook } from './PanelStack';
 
 const LOCKUP = `data:image/svg+xml,${encodeURIComponent(lockup)}`;
@@ -125,8 +126,11 @@ export function LanPage({ lan }: { lan: LanSession }) {
           </ol>
           <div className="rail-stack"><PanelStack looks={looks} width={120} /></div>
         </nav>
-        <div className="phone-stack"><PanelStack looks={looks} width={88} /></div>
-        <main className="main"><Screen lan={lan} v={v} busy={!!st.busy} /></main>
+        <div className="phone-stack narrow"><PanelStack looks={looks} width={88} /></div>
+        <main className="main">
+          <Screen lan={lan} v={v} busy={!!st.busy} />
+          <LocalReport step={v.at === 'lost' ? 'Lost connection' : v.at === 'connecting' ? 'Connecting' : NAMES[step]} />
+        </main>
       </div>
     </div>
   );

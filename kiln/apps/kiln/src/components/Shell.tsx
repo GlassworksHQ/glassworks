@@ -11,6 +11,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { Mark } from './Mark';
 import { Stack } from './Stack';
 import { FlowAction, GoControl, LinkContext, LockGlyph, NavContext, type Go, type NavValue } from './Nav';
+import type { Diagnostic } from '../report/diagnostics';
 import { ReportProblem } from '../report/ProblemDialog';
 import { browserLine, whereLine } from '../report/problem';
 
@@ -109,7 +110,8 @@ function RailFoot({ steps, lock, actions, run = (a) => a.run() }: { steps: RailS
   );
 }
 
-export function Shell({ steps: given, level, error, chip, href, lock, actions, back, children }: {
+export function Shell({ steps: given, level, error, chip, href, lock, actions, back, diagnostic, children }: {
+  diagnostic?: Diagnostic;
   steps: RailStep[];
   /** where a set-up step on the rail goes back to; undefined while it can't (something runs) */
   href?: (route: SubRoute) => string;
@@ -164,8 +166,8 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
   // shows one (report.css), so an open sheet and what's typed in it live through a resize or a rotation across 760px.
   // Each reads where Kiln is as it opens.
   const whereNow = () => whereLine(document.title, curName, !!error);
-  const report = <ReportProblem where={whereNow} browser={() => browserLine()} />;
-  const reportUnder = <ReportProblem where={whereNow} browser={() => browserLine()} demos={false} />;
+  const report = <ReportProblem diagnostic={diagnostic} where={whereNow} browser={() => browserLine()} />;
+  const reportUnder = <ReportProblem diagnostic={diagnostic} where={whereNow} browser={() => browserLine()} demos={false} />;
   const nav = useMemo<NavValue>(() => {
     if (back === null) return {};
     if (back) return { back };

@@ -171,3 +171,56 @@ describe('the device report', () => {
     expect(sent[0]!.fields).toMatchObject({ github: 'octocat' });
   });
 });
+
+describe('diagnostics and the complete report', () => {
+  it('freezes the available summary on open, then removes it everywhere on opt-out', async () => {
+    const { t, sent } = fake();
+    const props = { where: () => 'Android · Install', browser: () => '', transport: t };
+    const { rerender } = render(<ReportProblem {...props} diagnostic="apkCopy" />);
+    fireEvent.click(screen.getByText('Report a problem'));
+    await screen.findByText('Preview');
+    type('What happened', 'It stopped.');
+    const checkbox = screen.getByRole('checkbox') as HTMLInputElement;
+    expect(checkbox.checked).toBe(false);
+    fireEvent.click(checkbox);
+    rerender(<ReportProblem {...props} diagnostic="done" />);
+    fireEvent.click(screen.getByText('Preview'));
+    expect(document.querySelector('.report-preview')?.textContent).toContain('copying the app');
+    fireEvent.click(screen.getByText('Edit report'));
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByText('Preview'));
+    expect(document.querySelector('.report-preview')?.textContent).not.toContain('Diagnostic summary');
+    expect(screen.getByText('Open it on GitHub instead').getAttribute('href')).not.toContain('Diagnostic');
+    fireEvent.click(screen.getByText('Send report'));
+    await screen.findByText("Thanks, it's on GitHub");
+    expect(sent[0]?.fields).not.toHaveProperty('diagnostic');
+  });
+
+  it('copies the full scrubbed preview after a failed send, including text beyond the GitHub URL', async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const { t } = fake();
+    t.send = vi.fn(async () => { throw new Error('offline'); });
+    render(<ReportProblem where={() => 'Download'} browser={() => ''} transport={t} diagnostic="download" />);
+    fireEvent.click(screen.getByText('Report a problem'));
+    await screen.findByText('Preview');
+    type('What happened', '192.0.2.10 ' + '漢'.repeat(3900) + ' THE END');
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByText('Preview'));
+    const body = document.querySelector('.report-preview pre')?.textContent;
+    expect(body).toContain('(removed)');
+    expect(body).toContain('THE END');
+    expect(body).toContain('Diagnostic summary');
+    expect(screen.getByText('Open it on GitHub instead').getAttribute('href')).not.toContain('THE+END');
+    fireEvent.click(screen.getByText('Copy report'));
+    await screen.findByText('Copied');
+    expect(t.send).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('Send report'));
+    await screen.findByText("Kiln couldn't send it");
+    fireEvent.click(screen.getByText('Copy report'));
+    await screen.findByText('Copied');
+    expect(writeText).toHaveBeenCalledTimes(2);
+    for (const args of writeText.mock.calls) expect(args).toEqual([`Kiln: Download\n\n${body}`]);
+    expect(t.send).toHaveBeenCalledWith(expect.objectContaining({ diagnostic: 'download' }), 't0', '', 'problem');
+  });
+});
