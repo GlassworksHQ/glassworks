@@ -109,14 +109,12 @@ internal object HomeOverviewRead {
         val registries = known.registries ?: return dashboard to null
         val states = results["states"]?.takeIf(::ok)?.optJSONArray("result") ?: return dashboard to null
         val ids = ArrayList<String>(states.length())
-        val classes = HashMap<String, Any?>()
         val attributes = HashMap<String, JSONObject>()
         for (i in 0 until states.length()) {
             val s = states.optJSONObject(i) ?: continue
             val id = s.optString("entity_id").ifEmpty { continue }
             ids += id
             s.optJSONObject("attributes")?.let { attributes[id] = it }
-            classes[id] = attributes[id]?.opt("device_class")?.takeUnless { it == JSONObject.NULL }
         }
         fun list(a: JSONArray?) = (0 until (a?.length() ?: 0)).mapNotNull { a!!.optJSONObject(it) }
         // An older Home Assistant without floors answers an error: no floors, as `hass.floors` is then.
@@ -137,7 +135,7 @@ internal object HomeOverviewRead {
         }
         val inputs = HomeOverviewStrategy.Inputs(
             entityIds = ids,
-            deviceClass = { classes[it] },
+            deviceClass = { attributes[it]?.opt("device_class")?.takeUnless { value -> value == JSONObject.NULL } },
             registries = reg,
             localize = { key, args -> HaText.ui(key, *args.map { (k, v) -> k to v }.toTypedArray()) },
             predictionsLoaded = predictions,
@@ -170,7 +168,7 @@ internal object HomeOverviewRead {
             return out to null
         }
         val alerts = Alerts(strategy, HomeOverviewStrategy.alertEntityIds(strategy),
-            HomeOverviewStrategy.alertSeverities(strategy, { it in classes }, { classes[it] }))
+            HomeOverviewStrategy.alertSeverities(strategy, inputs::hasState, inputs.deviceClass))
         return out to alerts
     }
 }
