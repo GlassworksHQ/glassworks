@@ -1,5 +1,6 @@
 package dev.glassworks.speaker
 
+import dev.glassworks.i18n.Language
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
@@ -113,6 +114,20 @@ class MusicOverlay(context: Context, private val hub: MusicHub) : FrameLayout(co
         if (c in n.commands) hub.command(source, c)
     }
 
+    private val languageChanged: () -> Unit = {
+        post { if (isAttachedToWindow) refresh() }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        Language.addListener(languageChanged)
+    }
+
+    override fun onDetachedFromWindow() {
+        Language.removeListener(languageChanged)
+        super.onDetachedFromWindow()
+    }
+
     fun release() {
         removeCallbacks(ticker)
         halo.release()
@@ -169,6 +184,6 @@ class MusicOverlay(context: Context, private val hub: MusicHub) : FrameLayout(co
         /** Otherwise, while something plays: the next track, or the halo's leaving after a pause. */
         const val IDLE_TICK_MS = 1_000L
         /** Where AirPlay is paused and skipped: the sender's name isn't known here. */
-        const val FROM_SENDER = "the device that's playing"
+        val FROM_SENDER: String get() = musicText("sendspin.sender")
     }
 }

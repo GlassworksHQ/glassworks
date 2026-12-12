@@ -242,3 +242,24 @@ fun exitReasonText(reason: Int?): String = when (reason) {
     E.REASON_PACKAGE_UPDATED -> "app updated"
     else -> "unknown"
 }
+
+/** The restart sensor uses [exitReasonText] in English. */
+internal fun displayExitReason(reason: Int?): String = when (reason) {
+    E.REASON_EXIT_SELF -> diagnosticsText("diagnostics.exited")
+    E.REASON_SIGNALED -> diagnosticsText("diagnostics.signal")
+    E.REASON_LOW_MEMORY -> diagnosticsText("diagnostics.memory")
+    E.REASON_CRASH -> diagnosticsText("diagnostics.crash")
+    E.REASON_CRASH_NATIVE -> diagnosticsText("diagnostics.native")
+    E.REASON_ANR -> diagnosticsText("diagnostics.anr")
+    E.REASON_INITIALIZATION_FAILURE -> diagnosticsText("diagnostics.start")
+    E.REASON_PERMISSION_CHANGE -> diagnosticsText("diagnostics.permission")
+    E.REASON_EXCESSIVE_RESOURCE_USAGE -> diagnosticsText("diagnostics.resources")
+    E.REASON_USER_REQUESTED -> diagnosticsText("diagnostics.user")
+    E.REASON_USER_STOPPED -> diagnosticsText("diagnostics.stopped")
+    E.REASON_DEPENDENCY_DIED -> diagnosticsText("diagnostics.dependency")
+    E.REASON_OTHER -> diagnosticsText("diagnostics.other")
+    E.REASON_FREEZER -> diagnosticsText("diagnostics.frozen")
+    E.REASON_PACKAGE_STATE_CHANGE -> diagnosticsText("diagnostics.state")
+    E.REASON_PACKAGE_UPDATED -> diagnosticsText("diagnostics.updated")
+    else -> diagnosticsText("diagnostics.unknown")
+}

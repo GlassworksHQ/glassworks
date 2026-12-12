@@ -65,7 +65,15 @@ class AirPlaySpeaker(
         val problem: String? = null,
         val cover: Cover.Image? = null,
         val progress: Progress? = null,
-    )
+        val failure: Failure? = null,
+    ) {
+        val displayProblem: String? get() = failure?.text?.invoke() ?: problem
+    }
+
+    enum class Failure(val english: String, val text: () -> String) {
+        PORT("couldn't open a network port", { musicText("sendspin.port") }),
+        OUTPUT("the audio output failed", { musicText("sendspin.output") }),
+    }
 
     /** Where the track was ([positionMs]) at [atNanos] (the speaker's clock), and how long it is. */
     data class Progress(val positionMs: Long, val durationMs: Long, val atNanos: Long, val paused: Boolean = false) {
@@ -127,7 +135,7 @@ class AirPlaySpeaker(
         } catch (e: Exception) { // IOException, or a SecurityException without the network permission
             Log.w(TAG, "AirPlay: the receiver didn't start", e)
             receiver.stop()
-            fail(r, "couldn't open a network port")
+            fail(r, Failure.PORT)
             return
         }
         r.receiver = receiver
@@ -172,8 +180,8 @@ class AirPlaySpeaker(
     }
 
     /** [r] stopped by itself: it goes, and the status says why until the switch or the pane starts it again. */
-    private fun fail(r: Run, problem: String) {
-        if (synchronized(lock) { if (run !== r) false else { run = null; status = Status(false, problem = problem); true } }) {
+    private fun fail(r: Run, failure: Failure) {
+        if (synchronized(lock) { if (run !== r) false else { run = null; status = Status(false, problem = failure.english, failure = failure); true } }) {
             remote.close(r)
             release(r)
             onPlaying()
@@ -272,7 +280,7 @@ class AirPlaySpeaker(
         } catch (t: Throwable) {
             if (r.running) {
                 Log.w(TAG, "AirPlay audio thread failed", t)
-                fail(r, "the audio output failed")
+                fail(r, Failure.OUTPUT)
             }
         } finally {
             r.sink.close()

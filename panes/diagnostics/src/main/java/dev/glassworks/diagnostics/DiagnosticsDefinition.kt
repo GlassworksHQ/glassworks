@@ -17,16 +17,17 @@ class DiagnosticsDefinition(file: SharedPreferences) : PaneDefinition {
     override val id = "diagnostics"
 
     override val switch = PaneSwitch(
-        file, DiagnosticsPrefs.KEY_ENABLED, default = true, title = "Diagnostics", detail = "The panel's health in Home Assistant",
-        objectId = "diagnostics", icon = "mdi:stethoscope",
-        offNote = "Diagnostics is off. The panel stops measuring itself, and its health is unavailable in Home Assistant until you turn it on.",
+        file, DiagnosticsPrefs.KEY_ENABLED, default = true,
+        title = { diagnosticsText("diagnostics.title") }, detail = { diagnosticsText("diagnostics.detail") },
+        objectId = "diagnostics", entityName = "Diagnostics", icon = "mdi:stethoscope",
+        offNote = { diagnosticsText("diagnostics.off") },
     )
 
     /** Six tiles with their last hour, read again while the page is open, and why the app last restarted (#212). */
     override fun settings(running: Pane?): List<SettingsSection> {
         val p = running as? DiagnosticsPane ?: return emptyList()
         // The tiles and the footer cover every entity: nothing to list again.
-        return listOf(SettingsSection(id, "Diagnostics", covers = p.entities().map { it.objectId }.toSet(), items = listOf(
+        return listOf(SettingsSection(id, diagnosticsText("diagnostics.title"), covers = p.entities().map { it.objectId }.toSet(), items = listOf(
             SettingsItem.Tiles(3) { DiagnosticsPage.tiles(p::current, p::lastHour, p.lastSample, SystemClock.elapsedRealtime(), p.hasTemperature) },
             SettingsItem.Note { DiagnosticsPage.footer(p.lastExitReason, p.lastSample?.contentProcesses) },
         )))
