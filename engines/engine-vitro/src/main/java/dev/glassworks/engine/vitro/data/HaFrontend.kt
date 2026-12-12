@@ -248,7 +248,7 @@ object HaFrontend {
         return lang to hash
     }
 
-    /** [language]'s strings, and whether they are whole (the Lovelace fragment came too). */
+    /** [language]'s strings, and whether both the Lovelace and config fragments arrived. */
     private fun stringsFor(origin: String, meta: JSONObject, language: String): Pair<Map<String, String>, Boolean>? {
         val (lang, hash) = fileOf(meta, language) ?: return null
         cached("$STRINGS-$lang-$hash.json")?.let { return flatMap(it) to true }
@@ -269,9 +269,10 @@ object HaFrontend {
             flatten("", JSONObject(b.toString(Charsets.UTF_8)), frag)
             for (k in KEPT_CONFIG_KEYS) if (!out.has(k) && frag.has(k)) out.put(k, frag.get(k))
         }
-        // Kept only whole: without a fragment, the words there are serve now and the next start asks for all again.
-        if (fragment != null && config != null) store("$STRINGS-$lang-$hash.json", out.toString())
-        return flatMap(out) to (fragment != null)
+        // Serve a partial table now, but let the next ensure retry either missing fragment.
+        val complete = fragment != null && config != null
+        if (complete) store("$STRINGS-$lang-$hash.json", out.toString())
+        return flatMap(out) to complete
     }
 
     /** `translationMetadata` out of the frontend's app bundle: `JSON.parse('{"fragments":[…],"translations":{…}}')`. */

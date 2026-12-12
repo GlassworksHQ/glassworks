@@ -203,6 +203,29 @@ class HaFrontendTest {
     }
 
     @Test
+    fun ensureRetriesAMissingConfigFragmentWithoutRestarting() {
+        val client = Any()
+        HaFrontend.claim(client, origin)
+        val config = "$origin/static/translations/config/de-d1.json"
+        val words = served.remove(config)!!
+        HaFrontend.ensure(client, origin, "de") {}
+        assertTrue(HaFrontend.awaitIdle())
+        assertEquals("Abbrechen", HaText.installed()["ui.common.cancel"])
+        assertNull(HaText.installed()["ui.panel.config.devices.type.service"])
+
+        served[config] = words
+        asked.clear()
+        HaFrontend.ensure(client, origin, "de") {}
+        assertTrue(HaFrontend.awaitIdle())
+        assertTrue("the next ensure retries config", config in asked)
+        assertEquals("Dienst", HaText.installed()["ui.panel.config.devices.type.service"])
+        asked.clear()
+        HaFrontend.ensure(client, origin, "de") {}
+        assertTrue(HaFrontend.awaitIdle())
+        assertTrue("a complete table is reused", asked.isEmpty())
+    }
+
+    @Test
     fun ensureAsksAgainForALanguageWhoseLovelaceFragmentDidntCome() {
         val client = Any()
         HaFrontend.claim(client, origin)
