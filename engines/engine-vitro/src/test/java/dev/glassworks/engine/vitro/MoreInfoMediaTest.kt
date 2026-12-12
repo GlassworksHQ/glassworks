@@ -189,6 +189,34 @@ class MoreInfoMediaTest {
         assertTrue(calls.isEmpty())
     }
 
+    @Test fun missingOrEmptySourcesStillOpenAnEmptyDropdown() {
+        show("on", 2048)
+        button("Source").performClick()
+        val first = checkNotNull(ShadowPopupMenu.getLatestPopupMenu())
+        assertEquals(0, first.menu.size())
+        first.dismiss()
+        show("on", 2048, "source_list" to emptyList<String>())
+        button("Source").performClick()
+        val next = checkNotNull(ShadowPopupMenu.getLatestPopupMenu())
+        assertTrue(next !== first)
+        assertEquals(0, next.menu.size())
+        next.dismiss()
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test fun volumeCoercesNumericStringsAndKeepsTheRowOnInvalidInput() {
+        fun level(raw: Any): Int {
+            show("playing", 4, "volume_level" to raw)
+            return visible().filterIsInstance<SeekBar>().single().progress
+        }
+        assertEquals(40, level("0.4"))
+        assertEquals(0, level("  "))
+        assertEquals(100, level(true))
+        assertEquals(0, level("unknown"))
+        assertEquals(0, level(Double.NaN))
+        assertTrue(calls.isEmpty())
+    }
+
     @Test fun transportAndPowerFollowTheLiveFeaturesAndState() {
         val bits = 1 or 16 or 32 or 128 or 256 or 4096 or 16384
         show("playing", bits)
