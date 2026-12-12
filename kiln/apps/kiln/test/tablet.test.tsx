@@ -79,11 +79,32 @@ describe('the build and APK', () => {
     expect(download({ ...rel('generic-android'), assets: [] }, 'arm64-v8a')).toBeUndefined();
   });
 
+  it.each(['headers', 'body'])('times out stalled release %s and clears the deadline', async (phase) => {
+    vi.useFakeTimers();
+    try {
+      const get: typeof fetch = async (_, init) => {
+        const stalled = new Promise<never>((_, reject) => {
+          init?.signal?.addEventListener('abort', () => { reject(new Error('aborted')); });
+        });
+        if (phase === 'headers') return stalled;
+        const response = new Response();
+        response.json = () => stalled;
+        return response;
+      };
+      const lookup = loadRelease('generic-android', get);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(await lookup).toEqual({ state: 'error', why: 'the release server stopped responding after 30 seconds' });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('reads the line\'s latest from Kiln\'s route', async () => {
     const answer = (body: unknown, status = 200) => vi.fn(async () => Response.json(body, { status })) as unknown as typeof fetch;
     const out = answer({ release: { tag: 'generic-android-v1.0.0', version: '1.0.0', assets: [] } });
     expect(await loadRelease('generic-android', out)).toEqual({ state: 'out', tag: 'generic-android-v1.0.0', version: '1.0.0', assets: [] });
-    expect(out).toHaveBeenCalledWith('/api/release/generic-android/latest');
+    expect(out).toHaveBeenCalledWith('/api/release/generic-android/latest', { signal: expect.any(AbortSignal) });
     expect(await loadRelease('generic-android', answer({ release: null }))).toEqual({ state: 'none' });
     expect(await loadRelease('generic-android', answer('no', 502))).toEqual({ state: 'error', why: 'the release server answered 502' });
   });
