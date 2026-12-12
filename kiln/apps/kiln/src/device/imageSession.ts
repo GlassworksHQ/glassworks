@@ -631,14 +631,6 @@ export class ImageSession {
     }
   }
 
-  /** A new issue on Glassworks with what Kiln saw: a download Kiln can't serve is Kiln's bug. */
-  reportUrl(f: FileCheck): string {
-    const r = this.recipe;
-    const title = `Kiln couldn't download ${f.name} for ${r.name}`;
-    const body = `Image: ${r.id}\nFile: ${f.name} (${f.size} bytes)\nWhat Kiln saw: ${f.error ?? (f.state === 'bad' ? 'its SHA-256 differs from the release' : 'unknown')}\n`;
-    return `https://github.com/GlassworksHQ/glassworks/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
-  }
-
   /** Why Continue can't go on to fastboot yet, or undefined when it can. */
   blocked(): string | undefined {
     const s = this.state;

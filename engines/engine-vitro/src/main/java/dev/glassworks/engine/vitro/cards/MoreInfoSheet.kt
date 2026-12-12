@@ -32,7 +32,6 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
-import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.LightColor
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -788,8 +787,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 MoreInfoRoute.haDialog(entityId.substringBefore('.'), state)
         }
 
-        /** more-info-fan's speed; its preset menu, direction and oscillation are HA's ([MoreInfoGaps.fan]). */
-        val FAN: MoreInfoPresenter = Adapter(setOf("fan"), gap = MoreInfoGaps::fan) { id, _, s -> buildFan(id, s) }
 
         /**
          * The cover dialog before HA 2026.12 (2026.12's is [MoreInfoCoverView]): not registered, [MoreInfoCoverPresenter]
@@ -797,8 +794,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
          */
         val COVER: MoreInfoPresenter = Adapter(setOf("cover")) { id, _, s -> buildCover(id, s) }
 
-        /** more-info-lock's lock and unlock; a lock that opens has HA's Open button ([MoreInfoGaps.lock]). */
-        val LOCK: MoreInfoPresenter = Adapter(setOf("lock"), gap = MoreInfoGaps::lock) { id, _, _ -> buildLock(id) }
 
         val MEDIA_PLAYER: MoreInfoPresenter = Adapter(setOf("media_player")) { id, _, _ -> buildMedia(id) }
 
@@ -888,117 +883,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 else -> s.plainState()
             }
             pill.setOn(on)
-            timeLabel.text = relativeTime(s)
-        }
-    }
-
-    private fun buildFan(id: String, initial: EntityState?): (EntityState?) -> Unit {
-        if (!MoreInfoControlShape.fanSupportsSpeed(initial)) return buildToggle(id, "fan")
-        val stateLabel = bigState()
-        val timeLabel = timeLabel()
-        addCentered(stateLabel)
-        addCentered(timeLabel, topDp = 4f)
-        controlsGap()
-        val slider = VerticalSliderPillView(ctx.context, theme.activeColor("fan")).apply {
-            // Named for TalkBack, as HA names the slider (the attribute it sets).
-            contentDescription = "Speed"
-            onChange = { pct -> stateLabel.text = if (pct <= 0) "Off" else "$pct%" }
-            onRelease = { pct ->
-                ctx.callService("fan", "set_percentage", JSONObject().put("entity_id", id).put("percentage", pct), null)
-            }
-        }
-        addPill(slider)
-        val power = circleButton("mdi:power", HaText.ui("ui.card.common.toggle"), 52f, 24f) { optimisticToggle(id, "fan", ctx.store[id]?.state != "on") }
-        addCentered(power, topDp = dockGap, widthDp = 52f, heightDp = 52f)
-        controlsGap()
-        var lastPct: Int? = initial?.takeIf { it.state == "on" }?.let { (it.attributes["percentage"] as? Number)?.toInt() }?.takeIf { it > 0 }
-        return { s ->
-            val on = s?.state == "on"
-            val pct = (s?.attributes?.get("percentage") as? Number)?.toInt()?.takeIf { it > 0 }
-            if (!slider.adjusting) {
-                stateLabel.text = when {
-                    s == null -> HaText.ui("state.default.unknown")
-                    s.isUnavailable -> s.formattedState()
-                    on && pct != null -> "$pct%"
-                    on -> "On"
-                    else -> "Off"
-                }
-            }
-            slider.active = on
-            when {
-                !on -> slider.setPercent(0)
-                pct != null -> {
-                    lastPct = pct
-                    slider.setPercent(pct)
-                }
-                // Optimistic `on` before HA reports `percentage`: no flash to 100%.
-                else -> lastPct?.let { slider.setPercent(it) }
-            }
-            timeLabel.text = relativeTime(s)
-        }
-    }
-
-    private fun buildLock(id: String): (EntityState?) -> Unit {
-        val stateLabel = bigState()
-        val timeLabel = timeLabel()
-        addCentered(stateLabel)
-        addCentered(timeLabel, topDp = 4f)
-        controlsGap()
-        // One lock write at a time: a second tap while one is pending would make the rollbacks restore each other's
-        // optimistic states. Kept per entity outside these controls ([PENDING_LOCK_WRITES]): switching to History and
-        // back rebuilds them, and must not release the guard while the write is out.
-        val pill = VerticalTogglePillView(ctx.context, theme.activeColor("lock"), theme.dark).apply {
-            onToggle = toggle@{ locked ->
-                val reset = { setOn(ctx.store[id]?.state.let { it == "locked" || it == "locking" }) }
-                if (PENDING_LOCK_WRITES.containsKey(id)) {
-                    reset()
-                    return@toggle
-                }
-                val send = { code: String? ->
-                    // This write's own token: a late answer settles it alone, never a newer write for the lock.
-                    val write = Any()
-                    PENDING_LOCK_WRITES[id] = write
-                    val before = ctx.store[id]
-                    val optimistic = before?.copy(state = if (locked) "locked" else "unlocked")
-                    optimistic?.let { ctx.store.putLocal(it) }
-                    val data = JSONObject().put("entity_id", id)
-                    if (!code.isNullOrEmpty()) data.put("code", code)
-                    val msg = JSONObject().put("type", "call_service").put("domain", "lock")
-                        .put("service", if (locked) "lock" else "unlock").put("service_data", data)
-                    // Settled once: by HA's answer or, without one, after LOCK_WRITE_TIMEOUT_MS.
-                    fun settle(rollBack: Boolean) {
-                        if (PENDING_LOCK_WRITES[id] !== write) return
-                        PENDING_LOCK_WRITES.remove(id)
-                        // Put back the state from before the optimistic flip, unless a newer state from HA has
-                        // replaced the flip meanwhile (that one is the truth).
-                        if (rollBack && before != null && ctx.store[id] === optimistic) ctx.store.putLocal(before)
-                    }
-                    ctx.callWs(msg) { ok, _, error ->
-                        // A lost connection says nothing about the lock (HA may have run it): the flip stays until
-                        // the reconnect's snapshot brings the real state. Only a refusal rolls back.
-                        val code = error?.optString("code")
-                        val unknown = code == HaDashboardClient.DISCONNECTED
-                        ctx.main.post { settle(rollBack = !ok && !unknown) }
-                    }
-                    // No answer while connected: HA would have reported a change by now, so the lock is as it was.
-                    ctx.main.postDelayed({ settle(rollBack = true) }, LOCK_WRITE_TIMEOUT_MS)
-                    Unit
-                }
-                // A lock with a `code_format` asks for its code first, as HA's more-info does. Cancelled, the pill
-                // (which already moved) goes back to the lock's state.
-                if (ctx.store[id]?.attributes?.get("code_format") != null) {
-                    val label = if (locked) HaText.ui("ui.card.lock.lock") else HaText.ui("ui.card.lock.unlock")
-                    HaCodeDialog.ask(ctx, "text", label, label, onCancel = reset) { send(it) }
-                } else {
-                    send(null)
-                }
-            }
-        }
-        addPill(pill)
-        controlsGap()
-        return { s ->
-            stateLabel.text = s?.formattedState() ?: HaText.ui("state.default.unknown")
-            pill.setOn(s?.state == "locked" || s?.state == "locking")
             timeLabel.text = relativeTime(s)
         }
     }
@@ -1670,11 +1554,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
 
     private companion object {
-        /** Locks with a write out, by entity id (main thread only): see buildLock. */
-        val PENDING_LOCK_WRITES = HashMap<String, Any>()
 
-        /** How long a lock write may go unanswered before its guard is released and its flip given up. */
-        const val LOCK_WRITE_TIMEOUT_MS = 30_000L
 
         /** `ha-adaptive-dialog`'s bottom sheet: a window at most this wide or this tall (CSS px). */
         const val SHEET_MAX_WIDTH_DP = 870

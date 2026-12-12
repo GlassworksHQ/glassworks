@@ -503,6 +503,7 @@ class VitroView(
         closeMoreInfo()
         dashboard = null
         viewBackStack.clear()
+        viewCache.forgetViewState()
         // Another Home Assistant: no island of this one's carries over, nor what its islands' losses decided.
         dropBuiltViews(keepIslands = false)
         closePooledIslands()

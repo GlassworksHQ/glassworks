@@ -8,6 +8,8 @@ import type { ImageRecipe } from '@glassworks/kiln-core';
 import { cap, fmtSize } from '@glassworks/kiln-core';
 import * as RadioGroup from '@radix-ui/react-radio-group';
 import type { FileCheck, ImageSession, ImageState } from '../imageSession';
+import { ReportProblem } from '../../report/ProblemDialog';
+import { browserLine, whereLine } from '../../report/problem';
 import { TestOnly } from '../ReleaseApk';
 import { Foot } from '../../components/Nav';
 import { Usually } from '../../components/Kit';
@@ -132,14 +134,23 @@ export function FileRow({ f, file }: { f: ImageSession; file: FileCheck }) {
         {file.state === 'ok' && <span className="status ok">✓ Download verified</span>}
         {failed && (
           <span className="status err" role="alert">
-            {/* the error itself goes to the technical log and the report, not on the screen (issue 672) */}
+            {/* the error itself goes to the technical log only, not on the screen (issue 672) */}
             {file.state === 'bad' ? 'This download doesn’t match the published release, so Kiln discarded it.' : 'Kiln couldn’t download this file.'}
             {f.state.changed
               ? ` This download didn't write anything, though an earlier attempt may have changed ${f.frame.the}. This is a problem on Kiln's side.`
               : ` Nothing was written to ${f.frame.the} — this is a problem on Kiln's side.`}
           </span>
         )}
-        {failed && <span className="small"><a className="link" href={f.reportUrl(file)} target="_blank" rel="noopener">Report this</a> on GitHub.</span>}
+        {failed && (
+          <ReportProblem
+            label="Report this" demos={false}
+            where={() => whereLine(document.title, 'Download', true)} browser={() => browserLine()}
+            what={file.state === 'bad'
+              ? `Kiln couldn’t verify ${file.name} for ${f.recipe.name}.`
+              : `Kiln couldn’t download ${file.name} for ${f.recipe.name}.`}
+            diagnostic={file.state === 'bad' ? 'mismatch' : 'download'}
+          />
+        )}
       </div>
     </div>
   );

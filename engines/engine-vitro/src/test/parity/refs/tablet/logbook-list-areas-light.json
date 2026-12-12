@@ -1,0 +1,410 @@
+{
+ "case": "logbook-list-areas-light",
+ "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "536d8f1c91edbd1ff6c4bfc58f43ca37fbb1fc83d42bfd52b4b36c31a8377845",
+ "captureEnv": 2,
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 1280,
+  "height": 800,
+  "density": 2,
+  "touch": true
+ },
+ "clip": {
+  "x": 382,
+  "y": 16,
+  "width": 516,
+  "height": 392
+ },
+ "docSize": {
+  "width": 1280,
+  "height": 800
+ },
+ "slots": [
+  {
+   "x": 390,
+   "y": 24,
+   "w": 500,
+   "h": 376,
+   "type": "hui-logbook-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Today · November 12, 2026",
+   "x": 17,
+   "y": 28,
+   "w": 172,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Today · November 12, 2026",
+   "x": 17,
+   "y": 36,
+   "w": 172,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Front door",
+   "x": 53,
+   "y": 66.39,
+   "w": 66,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Unlocked",
+   "x": 394,
+   "y": 66.39,
+   "w": 57,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Hall",
+   "x": 53,
+   "y": 91.78,
+   "w": 22,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "9:58:00 AM",
+   "x": 389,
+   "y": 92.38,
+   "w": 62,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Bedroom window",
+   "x": 53,
+   "y": 128.97,
+   "w": 109,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Open",
+   "x": 418,
+   "y": 128.97,
+   "w": 33,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Bedroom",
+   "x": 53,
+   "y": 154.36,
+   "w": 49,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "9:28:00 AM",
+   "x": 389,
+   "y": 154.95,
+   "w": 62,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Front door",
+   "x": 53,
+   "y": 191.55,
+   "w": 66,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Locked",
+   "x": 406,
+   "y": 191.55,
+   "w": 45,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Hall",
+   "x": 53,
+   "y": 216.94,
+   "w": 22,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "8:08:00 AM",
+   "x": 389,
+   "y": 217.53,
+   "w": 62,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "binary_sensor.bedroom_window": {
+   "s": "on",
+   "a": {
+    "device_class": "window",
+    "friendly_name": "Bedroom window"
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "lock.front_door": {
+   "s": "unlocked",
+   "a": {
+    "friendly_name": "Front door"
+   },
+   "lc": 1794499080,
+   "lu": 1794499080
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "binary_sensor.bedroom_window",
+    "en": "Bedroom window",
+    "ai": "bedroom"
+   },
+   {
+    "ei": "lock.front_door",
+    "en": "Front door",
+    "ai": "hall"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "hall",
+    "name": "Hall"
+   },
+   {
+    "area_id": "bedroom",
+    "name": "Bedroom"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "binary_sensor",
+    "lock"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "binary_sensor": {
+     "_": {
+      "default": "mdi:radiobox-blank",
+      "state": {
+       "on": "mdi:checkbox-marked-circle"
+      }
+     },
+     "window": {
+      "default": "mdi:window-closed-variant",
+      "state": {
+       "on": "mdi:window-open-variant"
+      }
+     }
+    },
+    "lock": {
+     "_": {
+      "default": "mdi:lock",
+      "state": {
+       "jammed": "mdi:lock-alert",
+       "locking": "mdi:lock-clock",
+       "open": "mdi:lock-open-variant",
+       "opening": "mdi:lock-clock",
+       "unlocked": "mdi:lock-open-variant",
+       "unlocking": "mdi:lock-clock"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.binary_sensor.entity_component._.state.off": "Off",
+    "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.window.name": "Window",
+    "component.binary_sensor.entity_component.window.state.off": "Closed",
+    "component.binary_sensor.entity_component.window.state.on": "Open",
+    "component.lock.entity_component._.state.jammed": "Jammed",
+    "component.lock.entity_component._.state.locked": "Locked",
+    "component.lock.entity_component._.state.locking": "Locking",
+    "component.lock.entity_component._.state.open": "Open",
+    "component.lock.entity_component._.state.opening": "Opening",
+    "component.lock.entity_component._.state.unlocked": "Unlocked",
+    "component.lock.entity_component._.state.unlocking": "Unlocking",
+    "component.lock.entity_component._.state_attributes.changed_by.name": "Changed by",
+    "component.lock.entity_component._.state_attributes.code_format.name": "Code format"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/auth/list"
+   },
+   "events": [],
+   "result": [
+    {
+     "id": "parity-user",
+     "name": "Sam",
+     "is_owner": true,
+     "is_admin": true,
+     "credentials": [
+      {
+       "auth_provider_type": "homeassistant",
+       "auth_provider_id": null
+      }
+     ],
+     "mfa_modules": [],
+     "system_generated": false,
+     "group_ids": [
+      "system-admin"
+     ],
+     "username": "parity",
+     "is_active": true,
+     "local_only": false
+    }
+   ]
+  },
+  {
+   "request": {
+    "type": "logbook/event_stream",
+    "start_time": "2026-11-11T16:08:00.000Z",
+    "end_time": "2027-11-12T16:08:00.000Z",
+    "entity_ids": [
+     "lock.front_door",
+     "binary_sensor.bedroom_window"
+    ]
+   },
+   "events": [
+    {
+     "events": [
+      {
+       "state": "locked",
+       "entity_id": "lock.front_door",
+       "when": 1794492480
+      },
+      {
+       "state": "on",
+       "entity_id": "binary_sensor.bedroom_window",
+       "when": 1794497280
+      },
+      {
+       "state": "unlocked",
+       "entity_id": "lock.front_door",
+       "when": 1794499080
+      }
+     ],
+     "start_time": 1794413280,
+     "end_time": 1794499680,
+     "partial": true
+    },
+    {
+     "events": [],
+     "start_time": 1794413280,
+     "end_time": 1794499680
+    }
+   ],
+   "result": null
+  }
+ ]
+}

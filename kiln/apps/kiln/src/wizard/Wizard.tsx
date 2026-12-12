@@ -3,6 +3,7 @@
 // live announcements. The routes are useRouteSync's; the leave-page warning and the wake lock are
 // LeaveGuard's (root layout), so they hold on every route.
 import { useEffect, useSyncExternalStore } from 'react';
+import { wizardDiagnostic } from '../report/sessionDiagnostic';
 import { Shell, useBrowserChip } from '../components/Shell';
 import type { KilnFrame } from '@glassworks/kiln-core';
 import { Browser, Connect, Done, Failure, Firing, SetUp, Undo, UndoRemove, YourTurn } from './screens';
@@ -50,7 +51,7 @@ export function Wizard({ session, frame, base }: { session: Session; frame: Kiln
   const sp = { s, session, frame: session.standard };
   const unsupported = chip?.kind === 'bad';
   return (
-    <Shell steps={wizardNav(s, session)} lock={`The new software is on ${frame.the}`} level={stackLevel(s)} error={s.screen === 'error'} chip={s.ask ? { kind: 'work', text: 'Your turn' } : chip}
+    <Shell diagnostic={wizardDiagnostic(s)} steps={wizardNav(s, session)} lock={`The new software is on ${frame.the}`} level={stackLevel(s)} error={s.screen === 'error'} chip={s.ask ? { kind: 'work', text: 'Your turn' } : chip}
       href={status(s) === 'idle' ? (r) => base + ROUTES[r] : undefined}>
       {unsupported ? <Browser />
         : s.screen === 'connect' ? <Connect {...p} />

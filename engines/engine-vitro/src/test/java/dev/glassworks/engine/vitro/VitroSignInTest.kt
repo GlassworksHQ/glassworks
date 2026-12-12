@@ -11,6 +11,7 @@ import android.os.Looper
 import android.view.ViewGroup
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
+import dev.glassworks.engine.vitro.cards.HaControlSwitchView
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaToken
@@ -269,6 +270,39 @@ class VitroSignInTest {
         session.callService("light", "turn_on", JSONObject().put("entity_id", "light.lounge_lamp"), null)
         idle()
         assertTrue("the toast: ${vitroView(p).toastMessages}", vitroView(p).toastMessages.any { it.contains("light/turn_on") })
+    }
+
+    @Test fun onlyAnExplicitLockRefusalRestoresTheSwitchBeforeAnotherSnapshot() {
+        val lock = "lock.front_door"
+        server.dashboardConfig = JSONObject(FakeHaServer.DASHBOARD_JSON.replace("light.lounge_lamp", lock))
+        server.initialEntities = JSONObject(FakeHaServer.ENTITIES_JSON)
+            .put(lock, JSONObject("""{"s":"locked","a":{"friendly_name":"Front door"}}"""))
+        val view = vitroView(readyPage())
+        val store = view.session!!.store
+        awaitMain("lock snapshot") { store[lock]?.state == "locked" }
+        view.openMoreInfo(lock)
+        idle()
+        fun findSwitch(group: ViewGroup): HaControlSwitchView? {
+            for (i in 0 until group.childCount) {
+                val child = group.getChildAt(i)
+                if (child is HaControlSwitchView) return child
+                if (child is ViewGroup) findSwitch(child)?.let { return it }
+            }
+            return null
+        }
+        fun toggle() = checkNotNull(findSwitch(view.openSheet!!))
+        server.callServiceError = JSONObject().put("code", "disconnected")
+        toggle().performClick()
+        awaitMain("lost reply reported") { view.toastMessages.any { it.contains("lock/unlock") } }
+        assertEquals("Lock", toggle().contentDescription)
+        store.resetSnapshot()
+        store.applyCompressedEvent(JSONObject().put("a", JSONObject().put(lock, server.initialEntities.get(lock))), snapshotScope = setOf(lock))
+        assertTrue(store.markSnapshot(setOf(lock)))
+        idle()
+        assertEquals("Unlock", toggle().contentDescription)
+        server.callServiceError = JSONObject().put("code", "home_assistant_error")
+        toggle().performClick()
+        awaitMain("explicit refusal rolls back") { toggle().contentDescription == "Unlock" }
     }
 
     // ---- The core's answer ----

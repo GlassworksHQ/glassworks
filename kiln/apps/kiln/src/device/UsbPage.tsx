@@ -22,6 +22,7 @@ import { StandardRoutes } from '../standard/StandardWizard';
 import { status, stepOf, type Step } from '../wizard/routes';
 import { Browser } from '../wizard/screens';
 import type { Entry } from '../wizard/registry';
+import { appDiagnostic } from '../report/sessionDiagnostic';
 import { Shell, useBrowserChip } from '../components/Shell';
 import { Foot } from '../components/Nav';
 import { Hands, Note, Problem, Progress, type ProgressRow } from '../components/Kit';
@@ -546,7 +547,7 @@ export function Screens({ session, base }: { session: UsbSession; base?: string 
   const p = { s, session };
   return (
     <UsbFrameContext.Provider value={dev}>
-      <Shell steps={rail(s)} level={level(s)} error={s.screen === 'error'} chip={chip}>
+      <Shell diagnostic={appDiagnostic(s)} steps={rail(s)} level={level(s)} error={s.screen === 'error'} chip={chip}>
         {chip?.kind === 'bad' ? <Browser>{onDeviceHref(dev, base) && <Link className="btn ghost" href={onDeviceHref(dev, base)!}>Download the APK instead</Link>}</Browser>
           : s.screen === 'off' ? <Off />
           : s.screen === 'find' ? <Find {...p} base={base} />

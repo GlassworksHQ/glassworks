@@ -1082,11 +1082,14 @@ export async function graphSettle(opts) {
     // (the device run's `s-sensor-graph-line` at 324 and 498 px: HA's line and fill ended 149 px in, the width of the
     // 150 px card). So the footer lays its points out again first, by HA's own `_computeCoordinates`, as its next
     // minute's redraw does; they are never recomputed by us.
-    const host = b.getRootNode && b.getRootNode().host;
+    const host = b.getRootNode().host;
+    // Tile trends and temperature forecasts also use hui-graph-base. Their height comes from the feature,
+    // so measuring them as footers resets every graph on every probe, two frames apiece.
+    if (host?.localName !== 'hui-graph-header-footer') continue;
     const xs = b.coordinates.map((c) => c && c[0]).filter((x) => Number.isFinite(x));
     const laidOutFor = xs.length ? Math.max(...xs) : w;
     info.points = Math.round(laidOutFor);
-    const wrongWidth = Math.abs(laidOutFor - w) > 1 && !!host && typeof host._computeCoordinates === 'function';
+    const wrongWidth = Math.abs(laidOutFor - w) > 1 && typeof host._computeCoordinates === 'function';
     if (!wrongWidth && b._size.width === w && b._size.height === Math.round(w / 5)) continue;
     // A capture's probe (`freeze`) leaves a footer whose only fault is its height: that's a px or two, and the settle loop
     // measures it. Points from another width it lays out again too, as HA's next minute's redraw would: HA's sections view

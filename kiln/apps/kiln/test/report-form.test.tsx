@@ -40,7 +40,7 @@ function fake(o: { off?: boolean; fail?: SendError } = {}) {
   const t: ReportTransport = {
     open: async () => (o.off ? 'off' : { token: 't0' }),
     send: async (fields, token, honeypot) => {
-      sent.push({ fields, token, honeypot });
+      sent.push({ fields: fields as ReportFields, token, honeypot });
       if (o.fail) throw o.fail;
       return { url: 'https://github.com/GlassworksHQ/glassworks/issues/88', number: 88 };
     },
@@ -143,21 +143,22 @@ describe('the report sheet', () => {
   it('says when GitHub\'s form gets less than was written, and only then', async () => {
     await openFrom({ model: 'Teclast P20HD', android: '10', flow: 'usb' }, fake().t);
     fillPersonalPart();
-    expect(screen.queryByText(/opens with the start of them/)).toBeNull();
+    expect(screen.queryByText(/copy the full report/)).toBeNull();
     type('What didn\'t work', 'x '.repeat(5000));
-    expect(screen.getByText('GitHub\'s form can\'t take all of your answers from Kiln, so it opens with the start of them. Paste the rest there before you submit it.')).toBeTruthy();
+    expect(screen.getByText('GitHub\'s form can\'t fit all your answers. You can copy the full report from the preview.')).toBeTruthy();
     const href = screen.getByText('Open it on GitHub instead').getAttribute('href')!;
     expect(href.length).toBeLessThanOrEqual(7500);
     expect(new URL(href).searchParams.get('didnt')).toMatch(/^x x x/);
   });
 
-  it('when Kiln can\'t send (no credentials: 503), the preview\'s one button is GitHub\'s form', async () => {
+  it('when Kiln can\'t send (no credentials: 503), the preview offers GitHub and a copy', async () => {
     await openFrom({ model: 'Teclast P20HD', android: '10', flow: 'usb' }, fake({ off: true }).t);
     fillPersonalPart();
     fireEvent.click(screen.getByText('Preview'));
     await screen.findByText(/can't send reports from here right now/);
     expect(screen.queryByText('Send report')).toBeNull();
     const gh = screen.getByText('Open it on GitHub');
+    expect(screen.getByRole('button', { name: 'Copy report' })).toBeTruthy();
     expect(gh.className).toContain('ember');
     expect(gh.getAttribute('href')).toContain('template=device-report.yml');
   });
@@ -170,6 +171,7 @@ describe('the report sheet', () => {
     await screen.findByText('Kiln couldn\'t send it');
     expect(screen.getByText(/GitHub didn't take it just now/)).toBeTruthy();
     const gh = screen.getByText('Open it on GitHub instead');
+    expect(screen.getByRole('button', { name: 'Copy report' })).toBeTruthy();
     expect(gh.className).toContain('ember');
     expect(new URL(gh.getAttribute('href')!).searchParams.get('model')).toBe('Teclast P20HD');
   });

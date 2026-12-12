@@ -259,6 +259,8 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         // ha-state-control-light-brightness: the state's color, or the light's `rgb_color` lifted for contrast.
         slider.setActiveColor(brightnessColor(s))
         slider.active = s.isActive
+        // `.showHandle=${stateActive(stateObj)}`.
+        slider.showHandle = s.isActive
         if (!slider.adjusting) slider.setPercent(if (s.state == "on") s.brightnessPct ?: 0 else 0)
         (s.attributes["rgb_color"] as? List<*>)?.let { rgb ->
             val c = rgb.take(3).map { (it as? Number)?.toInt() ?: 0 }
@@ -456,8 +458,8 @@ internal class FavoriteColorsView(private val ctx: VitroCardContext) : ViewGroup
  */
 internal class HaControlSwitchView(
     private val ctx: VitroCardContext,
-    private val iconOn: String,
-    private val iconOff: String,
+    private var iconOn: String,
+    private var iconOff: String,
 ) : FrameLayout(ctx.context) {
     var onToggle: ((Boolean) -> Unit)? = null
     private var checked = false
@@ -466,7 +468,7 @@ internal class HaControlSwitchView(
     private val background = GradientDrawable().apply { cornerRadius = 36f * ctx.dp }
     private val buttonFill = GradientDrawable().apply { cornerRadius = 30f * ctx.dp }
     private val button = FrameLayout(ctx.context).apply { background = buttonFill }
-    private val icon = MdiIconView(ctx.context)
+    val icon = MdiIconView(ctx.context)
 
     init {
         setBackground(background)
@@ -477,6 +479,12 @@ internal class HaControlSwitchView(
         isClickable = true
         contentDescription = HaText.ui("ui.card.common.toggle")
         setOnGuardedClick { if (isEnabled) onToggle?.invoke(!checked) }
+    }
+
+    /** The `icon-on` and `icon-off` slots' icons, for a control whose icons follow its state (a lock's). */
+    fun setIcons(on: String, off: String) {
+        iconOn = on
+        iconOff = off
     }
 
     fun bind(on: Boolean, onColor: Int, offColor: Int, enabled: Boolean) {

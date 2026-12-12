@@ -1169,6 +1169,16 @@ jobs:
           # The branch extractor's test parses TypeScript (branches.mjs): the tools' pinned packages, without scripts.
           npm ci --prefix tools/vitro-parity --ignore-scripts --no-audit --no-fund
           node --test tools/vitro-parity/test/*.test.mjs
+      # The test locale strings are what tools/vitro-parity/locale-data.mjs makes from the pinned frontend (#1966): its
+      # --check, without a browser. The frontend wheel is fetched once (SHA-256 checked, stdlib only) and cached.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/glassworks-perf
+          key: vitro-locale-frontend-${{ hashFiles('tools/perf/hafrontend.py', 'tools/vitro-parity/frontend_pin.py') }}
+      - name: Vitro locale strings agree with their generator
+        run: |
+          python3 tools/vitro-parity/frontend_pin.py > /dev/null
+          node tools/vitro-parity/locale-data.mjs --check
       # The engine's refactoring scripts (specs.py, split.py, classdiff.py) and the parity showcase's server: stdlib
       # only, no network, seconds.
       - name: Vitro refactoring tools and the parity showcase

@@ -328,8 +328,8 @@ class VitroFallbackReturnTest {
 
     /**
      * HA's History panel (#1736): on a narrow panel (HA's 870 px breakpoint, where its sources pane is closed) with
-     * entity targets, Vitro draws it over the native view, and Back returns to the view it came from. Wider, or for a
-     * device target, it stays HA's frontend's; the native panel's sources chip opens it there too.
+     * entity targets, Vitro draws it over the native view, and Back returns to the view it came from. The narrow
+     * panel's Sources chip opens HA's frontend once the range loads. A device target also opens the frontend.
      */
     @Test fun theHistoryPanelIsNativeWhereVitroDrawsItAndBackReturns() {
         val fb = RecordingEngine()
@@ -346,6 +346,10 @@ class VitroFallbackReturnTest {
 
         // Previous: the range moves back by its length here, the page's location replaced with the panel's new URL.
         fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        // Idling the main looper doesn't wait for the socket. Hold the new range's statistics so the
+        // disabled chip and its eventual handoff are exercised regardless of how quickly HA replies.
+        val statistics = "recorder/statistics_during_period"
+        server.holdTypes += statistics
         all(panel).single { it.contentDescription == "Previous" }.performClick()
         idle()
         val moved = "$base/history?entity_id=sensor.living_room_temperature&start_date=2026-11-10T16%3A00%3A00.000Z&end_date=2026-11-11T16%3A00%3A00.000Z"
@@ -354,6 +358,12 @@ class VitroFallbackReturnTest {
 
         // The Sources chip: HA's sources sheet, in HA's frontend at the panel's URL.
         val chip = all(panel).filterIsInstance<android.widget.TextView>().single { it.text.toString() == "Sources: 1" }.parent as View
+        assertFalse("Sources disabled while the new range loads", chip.isEnabled)
+        chip.performClick()
+        idle()
+        assertTrue("no handoff while loading", fb.opens.none { it.background == Color.BLACK })
+        server.release(statistics)
+        awaitMain("Sources enabled after the history and statistics arrive") { chip.isEnabled }
         chip.performClick()
         idle()
         assertEquals(listOf("$base/history?entity_id=sensor.living_room_temperature&start_date=2026-11-10T16%3A00%3A00.000Z&end_date=2026-11-11T16%3A00%3A00.000Z"),
@@ -439,13 +449,60 @@ class VitroFallbackReturnTest {
     }
 
     @Config(qualifiers = "w1280dp-h800dp")
-    @Test fun theHistoryPanelStaysHasWhereItsSourcesPaneShows() {
+    @Test fun theHistoryPanelIsNativeBesideItsSourcesPaneWhereWide() {
         val fb = RecordingEngine()
         val page = readyPage(fb)
         page.load("$base/history?entity_id=sensor.living_room_temperature")
         idle()
-        assertNull(vitroView(page).nativePanel)
-        assertEquals(listOf("$base/history?entity_id=sensor.living_room_temperature"), fb.fallbackPage().loads.toList())
+        val panel = vitroView(page).nativePanel
+        assertNotNull("drawn natively", panel)
+        assertTrue("its sources pane beside the results", panel!!.paneShown)
+        assertTrue("no fallback page for it", fb.opens.none { it.background == Color.BLACK })
+    }
+
+    @Config(qualifiers = "w870dp-h800dp")
+    @Test fun atHasBreakpointThePanelIsNarrow() {
+        val page = readyPage(RecordingEngine())
+        page.load("$base/history?entity_id=sensor.living_room_temperature")
+        idle()
+        val panel = vitroView(page).nativePanel ?: throw AssertionError("drawn natively")
+        assertFalse("870 px is HA's narrow layout: no pane", panel.paneShown)
+    }
+
+    @Config(qualifiers = "w871dp-h800dp")
+    @Test fun aPixelPastHasBreakpointThePanelIsWide() {
+        val page = readyPage(RecordingEngine())
+        page.load("$base/history?entity_id=sensor.living_room_temperature")
+        idle()
+        val panel = vitroView(page).nativePanel ?: throw AssertionError("drawn natively")
+        assertTrue("871 px: the pane beside the results", panel.paneShown)
+    }
+
+    @Config(qualifiers = "w1280dp-h800dp")
+    @Test fun aTargetRemovedInThePaneIsRoutedAsANavigationIs() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        // HA's frontend showed the living room alone: its stored filters may narrow that set.
+        page.load("$base/todo")
+        awaitMain("fallback") { fb.opens.isNotEmpty() }
+        fb.fallbackOpen().host.onLocationChange("$base/history?entity_id=sensor.living_room_temperature")
+        idle()
+        page.load(living)
+        awaitMain("native") { vitroView(page).dashboard != null }
+        // Two targets it never showed: native, beside the pane.
+        page.load("$base/history?entity_id=sensor.living_room_temperature%2Csensor.outside_temperature")
+        idle()
+        val panel = vitroView(page).nativePanel ?: throw AssertionError("drawn natively")
+        // The second's remove button leaves the living room alone: HA's frontend at that URL.
+        fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        val remove = dev.glassworks.engine.vitro.data.HaText.ui("ui.common.remove")
+        fun removes() = all(panel).filter { it.contentDescription?.toString() == remove }
+        // HA disables the pane while the history loads: once it has.
+        awaitMain("loaded") { removes().size == 2 && removes()[1].isEnabled }
+        removes()[1].performClick()
+        idle()
+        val last = fb.fallbackPage().loads.last()
+        assertTrue(last, last.startsWith("$base/history?entity_id=sensor.living_room_temperature&start_date="))
     }
 
     // ---- Paths the app is asked to open ----
@@ -1054,8 +1111,32 @@ class VitroFallbackReturnTest {
         assertEquals("$base/climate", fb.fallbackPage().loads.last())
     }
 
+    /**
+     * HA's Security panel is drawn natively too (#1893) for a user who isn't an admin: HA's header gives an admin a
+     * pencil to its editor, which Vitro doesn't draw, so an admin's is HA's page.
+     */
+    @Test fun theSecurityPanelIsDrawnNativelyForAUserWhoIsntAnAdmin() {
+        server.currentUser = wallUser
+        server.otherPanels = summaryPanels
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        val readies = host.messages("ready").size
+        page.load("$base/security?historyBack=1")
+        awaitMain("the Security panel") { host.messages("ready").size > readies }
+        assertTrue("no page of HA's opens", fb.opens.isEmpty())
+        assertEquals("$base/security?historyBack=1", host.locations.last())
+        assertTrue(vitroView(page).let { it.dashboard!!.views[it.currentViewIndex] }.subview)
+        val back = host.messages("ready").size
+        all(vitroView(page)).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>()
+            .single { it.isShown && it.contentDescription?.toString() == "Back" }.performClick()
+        awaitMain("the previous dashboard") { host.messages("ready").size > back }
+        assertEquals(living, host.locations.last())
+        assertTrue(fb.opens.isEmpty())
+    }
+
     /** Every summary that opens one of HA's panels Vitro doesn't draw yet hands it to HA's frontend, with its query. */
     @Test fun everySummaryPanelButLightsAndClimateIsHomeAssistantsPage() {
+        // The test's user is an admin: the Security panel's pencil makes theirs HA's page too.
         val fb = RecordingEngine()
         val page = homePanel(fb)
         val paths = listOf("/security?historyBack=1",
