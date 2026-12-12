@@ -161,6 +161,6 @@ class WifiStepTest {
         val askers = code.filter { "onboarding.improv.check_password" in it.readText() }.map { it.name }
         assertEquals(listOf("WifiStep.kt"), askers)
         val overlay = code.single { it.name == "ImprovController.kt" }.readText()
-        assertTrue("the Improv overlay uses it", "WifiStep.failureText(fail)" in overlay)
+        assertTrue("the Improv overlay uses it", "WifiStep.failureText(fail, " in overlay)
     }
 }

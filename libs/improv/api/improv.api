@@ -225,8 +225,8 @@ public final class dev/glassworks/improv/SerialPacketReader$Item$Packet : dev/gl
 }
 
 public final class dev/glassworks/improv/WifiProvisioner {
-	public static final field Companion Ldev/glassworks/improv/WifiProvisioner$Companion;
 	public static final field APPROVE_SUGGESTION Ljava/lang/String;
+	public static final field Companion Ldev/glassworks/improv/WifiProvisioner$Companion;
 	public static final field EAP_UNSUPPORTED Ljava/lang/String;
 	public static final field NOT_RECORDED Ljava/lang/String;
 	public static final field NO_LOCATION Ljava/lang/String;
