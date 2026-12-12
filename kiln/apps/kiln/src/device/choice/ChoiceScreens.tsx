@@ -4,6 +4,7 @@
 // (docs/design/kiln/community-images.md): Glassworks first and picked with no badge, the community
 // images one quiet click away, who makes a community image on every one of its screens, and a failed
 // download shown as Kiln's bug with Try again and Report this, never as a file to fetch by hand.
+import { Outcome } from '../../components/Outcome';
 import type { ImageRecipe } from '@glassworks/kiln-core';
 import { cap, fmtSize } from '@glassworks/kiln-core';
 import * as RadioGroup from '@radix-ui/react-radio-group';
@@ -257,8 +258,7 @@ export function DoneCommunity({ f, log }: { f: ImageSession; log: React.ReactNod
   return (
     <section className="card" aria-labelledby="h">
       <Whose r={r} />
-      <span className="okmark" aria-hidden="true">✓</span>
-      <h2 id="h">{r.name}{` is on ${f.frame.the}`}</h2>
+      <Outcome>{r.name}{` is on ${f.frame.the}`}</Outcome>
       <p className="lede">{f.state.communityWifi === 'on'
         ? `${cap(f.frame.the)} joins your Wi-Fi a few minutes after it starts.`
         : 'Its first start takes a few minutes.'}</p>
