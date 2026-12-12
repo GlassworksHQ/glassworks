@@ -54,8 +54,8 @@ class MoreInfoRouteTest {
         // The backup switch reads the Supervisor's settings.
         native("update.fw", "supported_features" to (1 or 4 or 16))
         web("update.fw", "supported_features" to (1 or 8))
-        // A siren's tones, volume or duration ("More controls").
-        web("siren.hall", "supported_features" to (3 or 4))
+        // Only the More controls action hands off.
+        native("siren.hall", "supported_features" to 31, "available_tones" to listOf("Chime"))
         // A group's members, listed under its control: the sheet's own since #1894 (MoreInfoMembers).
         native("light.kitchen", "entity_id" to listOf("light.a", "light.b"))
         native("light.kitchen", "group_entities" to listOf("light.a", "light.b"))

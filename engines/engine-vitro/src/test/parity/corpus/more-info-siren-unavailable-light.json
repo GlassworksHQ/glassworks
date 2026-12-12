@@ -1,0 +1,48 @@
+{
+ "title": "HA 2026.12, light theme, siren More Info (#1908). The disabled switch keeps More controls.",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "dark": false,
+ "card": {
+  "type": "tile",
+  "entity": "siren.study"
+ },
+ "more_info": "siren.study",
+ "expect": {
+  "siren.study": "unavailable"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "siren.study": {
+    "state": "unavailable",
+    "last_changed": -1500,
+    "attributes": {
+     "friendly_name": "Study Chime",
+     "supported_features": 31,
+     "available_tones": [
+      "Chime"
+     ]
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "siren.study",
+    "pl": "demo",
+    "di": "dev-study",
+    "en": "Chime",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-study",
+    "name": "Study"
+   }
+  ]
+ }
+}

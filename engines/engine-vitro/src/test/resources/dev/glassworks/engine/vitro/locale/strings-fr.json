@@ -217,6 +217,7 @@
  "ui.components.number-buttons.decrement": "Decrement",
  "ui.components.number-buttons.increment": "Increment",
  "ui.components.relative_time.never": "Jamais",
+ "ui.components.siren.more_controls": "Plus de commandes",
  "ui.components.statistics_charts.no_statistics_found": "Aucune statistique trouvée.",
  "ui.components.subpage-data-table.clear_filter": "Effacer le filtre",
  "ui.components.target-picker.add_target": "Ajouter une cible",
