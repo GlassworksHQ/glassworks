@@ -128,6 +128,11 @@ Panes without an explicit override in `frame.json` derive their support from the
 ([how it works](../README.md#the-panes-a-frame-runs)). The radar and the light sensor aren't panes: they feed the
 screen's presence wake and auto brightness.
 
+## Screen button
+
+Briefly press the side button to turn the screen off or back on. It works even with the relay pane disabled.
+A new approach can still wake the screen if presence wake is enabled. Glassworks ignores holds of 0.8 seconds or longer.
+
 ## Relay pane
 
 The relay pane exposes the XL's mains relay, wired wall switch input, four bezel buttons, and button LEDs in Home

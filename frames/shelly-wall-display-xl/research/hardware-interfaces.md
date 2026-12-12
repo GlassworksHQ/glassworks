@@ -275,7 +275,7 @@ What a Glassworks frame for the Wall Display XL can rely on, and how sure each r
 | Backlight | `/sys/class/backlight/backlight/brightness` | `0777 system` (live) | 0 to 255 through a 256-entry PWM table (`20` is the lowest lit step), 25000 ns period, default level 15; `bl_power` is `0644 root` | read, live permissions verified |
 | Screen off | Stargate: full-screen black layout. `fb0/blank` is `0777` | | `fb0/blank` and `bl_power` as a clean blanking path | **untested** |
 | Bezel buttons | `/dev/input/event3`, `adc-keys`, `KEY_F1` to `KEY_F4` | `0664` | top-to-bottom on right bezel: `KEY_F1` (top), `KEY_F2`, `KEY_F3`, `KEY_F4` (bottom) | verified (live `getevent`, 2026-11-30) |
-| Power key | `/dev/input/event0`, `rk805 pwrkey`, `KEY_F10` | `0664` | PMIC key | verified (live) |
+| Power key | `/dev/input/event0`, `rk805 pwrkey`, `KEY_F10` | `0664` | Side screen button, confirmed with a physical short press | verified (live) |
 | Radar presence | `/dev/input/event4`, `gpio_keys`, `KEY_F5`, `KEY_F6`; enable `GPIO4_D1` (gpio **153**) set to `1` by `rootcmd.sh` | `0664`; `value` `0666` after boot | `KEY_F5` (`DOWN`+`UP` pulse) = presence detected / approach; `KEY_F6` (`DOWN`+`UP` pulse ~3 s after leaving) = cleared / away | verified (live `getevent`, 2026-11-30) |
 | Button LEDs | gpio **147** to **150** (`GPIO4_C3` to `GPIO4_C6`), exported as outputs at `0` | `value` `0666` after boot (script) | active-high (`1` = on, `0` = off); top-to-bottom order matches buttons 1–4 (`gpio147` top → `gpio150` bottom) | verified (live visual check, 2026-11-30) |
 | Zigbee reset | gpio **126** (`GPIO3_D6`), output at `0` | `value` `0666` | no Zigbee radio on the board; template leftover, likely unpopulated | read |
@@ -328,3 +328,9 @@ To undo anything: there is nothing to undo, because nothing was written.
   switches.
 - **`st_lsensor/lsensor_disabled`.** Exists or not on this unit, and what it does.
 - **Device Owner.** `dumpsys device_policy` was not part of the capture.
+
+### Side screen button (verified, 2026-12-11)
+
+With Glassworks 1.1.1 and frame 1.1.0, `adb shell getevent -lt /dev/input/event0` showed
+`EV_KEY KEY_F10 DOWN` followed 139 ms later by `EV_KEY KEY_F10 UP` for a short physical
+press. The device name was `rk805 pwrkey`. Long holds were not tested.
