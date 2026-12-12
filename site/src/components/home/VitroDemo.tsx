@@ -9,7 +9,11 @@ function LoadRace({ benchmark, speed }: { benchmark: Timing; speed: number }) {
   const [playing, setPlaying] = useState(false);
   useEffect(() => {
     const el = race.current;
-    if (!el || typeof IntersectionObserver === "undefined") return;
+    if (!el) return;
+    if (typeof IntersectionObserver === "undefined") {
+      const frame = requestAnimationFrame(() => { setPlaying(true); });
+      return () => { cancelAnimationFrame(frame); };
+    }
     const observer = new IntersectionObserver(([entry]) => {
       if (entry.intersectionRatio >= 0.75) {
         setPlaying(true);

@@ -115,7 +115,9 @@ function TouringDevice({ chapters, stops, onChapter, lifted, children, face, con
   }, [chapters, stops.length, onChapter]);
 
   // A tap changes the final stop without moving the story.
-  const { device, width } = stops[stops.length - 1];
+  const finalStop = stops.at(-1);
+  if (!finalStop || stops.length < 2) throw new Error("The device tour needs at least two stops.");
+  const { device, width } = finalStop;
   const [current, setCurrent] = useState({ device, width });
   const previous = useRef(current);
   useEffect(() => {
@@ -144,7 +146,7 @@ function TouringDevice({ chapters, stops, onChapter, lifted, children, face, con
   }, [device, width]);
   const index = Math.floor(position);
   const t = position - index;
-  const stop = (i: number) => i >= stops.length - 1 ? current : stops[i];
+  const stop = (i: number) => i >= stops.length - 1 ? current : stops.at(i) ?? current;
   const from = stop(index);
   const to = stop(index + 1);
   const a = from.device;
@@ -212,7 +214,7 @@ export function MorphStory({
   const timerRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
   const [mounted, setMounted] = useState(false);
-  const [compact, setCompact] = useState(false);
+  const [compact, setCompact] = useState(true);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [assistInView, setAssistInView] = useState(false);
   const [timerInView, setTimerInView] = useState(false);
@@ -258,7 +260,7 @@ export function MorphStory({
     const mqReduce = window.matchMedia("(prefers-reduced-motion: reduce)");
     const syncCompact = () => {
       setVw(window.innerWidth);
-      setCompact(typeof IntersectionObserver === "undefined" || mqNarrow.matches || mqShort.matches || mqReduce.matches);
+      setCompact(mqNarrow.matches || mqShort.matches || mqReduce.matches);
       setReducedMotion(mqReduce.matches);
       setMounted(true);
     };
@@ -886,10 +888,11 @@ export function MorphStory({
     const sm = models[shape];
     const isTablet = shape === "tablet";
     const collapsed = shape === "mirror" && mirrorPresent;
+    const covered = beat === "presence" || beat === "voice" || beat === "vitro" || (beat === "alerts" && !notifDismissed);
     const content = (
       <div className={s.screenInner} data-dimmed={isTablet && tabletLifted || undefined}>
         {(!compact || beat !== "vitro") && renderLiveLovelace(
-          shape, isTablet, collapsed, beat === "presence" || beat === "voice" || beat === "vitro", beat,
+          shape, isTablet, collapsed, covered, beat,
         )}
         {beat === "vitro" && <VitroDemo benchmark={benchmark} />}
         {beat === "voice" && renderRealVoiceOverlay()}
@@ -1098,31 +1101,45 @@ export function MorphStory({
     );
   };
 
+  // Keep one keyed sticky device as the chapter changes. Its DOM position
+  // puts the current demo immediately after its links in the tab order.
+  const tour = beats.map((beat) => (
+    <div
+      key={beat}
+      id={beat === "vitro" ? "vitro" : undefined}
+      className={s.chapter}
+      ref={beat === "voice" ? assistRef : beat === "timers" ? timerRef : undefined}
+      onFocus={(event) => {
+        if (!compact && event.target.matches(":focus-visible")) {
+          event.currentTarget.scrollIntoView({ block: "center", behavior: "instant" });
+        }
+      }}
+    >
+      <div className={s.chapterCopy}>{copy[beat]}</div>
+      {compact && (
+        <div className={s.inlineDemo} inert={!mounted}>
+          <div className={s.compactStage}>
+            <div className={s.arch} aria-hidden="true"><Backdrop scene="neighborhood" /></div>
+            {renderDemo(beat)}
+          </div>
+          {extras(beat)}
+        </div>
+      )}
+    </div>
+  ));
+  if (!compact) {
+    tour.splice(active + 1, 0,
+      <div key="stage" className={s.stage} style={{ gridRow: `1 / span ${beats.length}` }}>
+        {renderDemo(beats.at(active) ?? beats[0])}
+      </div>,
+    );
+  }
+
   return (
     <>
       {hero}
       <section className={s.story} aria-label="Glassworks features">
-        <div ref={chapters} className={s.chapters}>
-          {beats.map((beat) => (
-            <div key={beat} id={beat === "vitro" ? "vitro" : undefined} className={s.chapter} ref={beat === "voice" ? assistRef : beat === "timers" ? timerRef : undefined}>
-              <div className={s.chapterCopy}>{copy[beat]}</div>
-              {compact && (
-                <>
-                  <div className={s.compactStage}>
-                    <div className={s.arch} aria-hidden="true"><Backdrop scene="neighborhood" /></div>
-                    {renderDemo(beat)}
-                  </div>
-                  {extras(beat)}
-                </>
-              )}
-            </div>
-          ))}
-        </div>
-        {!compact && (
-          <div className={s.stage}>
-            {renderDemo(beats[active])}
-          </div>
-        )}
+        <div ref={chapters} className={s.chapters}>{tour}</div>
       </section>
     </>
   );
