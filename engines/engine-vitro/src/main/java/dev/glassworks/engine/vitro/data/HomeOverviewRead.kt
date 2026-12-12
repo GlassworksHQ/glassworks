@@ -154,7 +154,8 @@ internal object HomeOverviewRead {
             base.remove("strategy")
             for (key in generated.keys()) base.put(key, generated.get(key))
         }
-        // Leave admins’ area and Other devices strategies intact so HA can open its registry dialogs in place.
+        // HA's home-area strategy reads hass.user when generated. A role change alone doesn't regenerate it.
+        // Leave both strategies intact for admins so HA can open Edit area and Assign area in place.
         val areas = if (known.isAdmin) null else HomeAreaStrategy(inputs, attributes::get)
         for (i in 0 until views.length()) {
             val config = views.getJSONObject(i).optJSONObject("strategy") ?: continue
