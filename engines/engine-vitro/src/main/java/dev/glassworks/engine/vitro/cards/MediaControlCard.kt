@@ -225,7 +225,8 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         background.apply(
             color = art?.background ?: ctx.theme.primaryColor,
             artwork = if (image != null && !off && !unavailableLook) art?.bitmap else null,
-            showPlaceholder = !unavailable && (image == null || off || unavailableLook),
+            // HA's .unavailable hides .no-img even when the player is off and has no TURN_ON.
+            showPlaceholder = !unavailableLook && (image == null || off),
             gray = off || unavailableLook,
         )
 
