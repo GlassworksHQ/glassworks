@@ -314,7 +314,8 @@ internal abstract class RecorderPanelView(
             maxLines = 1
         }
         lineBox(ctx, title, 20f, 1.2f)
-        row.addView(title, LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = ctx.px(8f) })
+        // ha-top-app-bar-fixed: .title has 24 px of inline-start padding, 8 px on a narrow panel.
+        row.addView(title, LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = ctx.px(if (wide) 24f else 8f) })
         row.addView(iconButton("mdi:dots-vertical", fg, HaText.ui("ui.common.menu")) { toFrontend() },
             LayoutParams(ctx.px(48f), ctx.px(48f)))
         bar.addView(row, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
