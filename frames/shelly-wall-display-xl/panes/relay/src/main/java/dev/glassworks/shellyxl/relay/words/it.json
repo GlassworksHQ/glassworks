@@ -1,0 +1,4 @@
+{
+  "name": "Relay",
+  "does": "Il relè di alimentazione del pannello, l’ingresso dell’interruttore a parete, i pulsanti della cornice e i rispettivi LED in Home Assistant."
+}

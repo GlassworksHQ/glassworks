@@ -1,0 +1,23 @@
+{
+  "device.page": "Dispositivo",
+  "device.checking": "Verifica",
+  "device.silent_updates": "Aggiornamenti silenziosi",
+  "device.home": "Schermata Home",
+  "device.home.yes": "Sì: Glassworks è l’app Home predefinita",
+  "device.home.no": "No: Glassworks non è l’app Home predefinita. Per cambiarla, cerca “Home” nelle impostazioni di Android",
+  "device.screen_off": "Spegni lo schermo",
+  "device.screen_off.yes": "Sì: Glassworks dispone dei permessi di amministratore del dispositivo, quindi può spegnere lo schermo in caso di inattività. Revoca questi permessi nelle impostazioni di Android (“Amministratore dispositivo”) prima di disinstallare l’app.",
+  "device.screen_off.yes_owner": "Sì: Glassworks è impostato come proprietario del dispositivo, quindi può spegnere lo schermo in caso di inattività. Revoca il ruolo di proprietario del dispositivo in Kiln prima di disinstallare l’app.",
+  "device.screen_off.backlight": "Sì: in caso di inattività, Glassworks spegne la retroilluminazione e lascia lo schermo nero. La retroilluminazione si riaccende appena lo schermo si riattiva.",
+  "device.screen_off.no": "No: Glassworks non può spegnere automaticamente lo schermo. Abilita questa funzione nel passaggio “Questo dispositivo” della configurazione oppure cerca “Amministratore dispositivo” nelle impostazioni di Android",
+  "device.owner": "Proprietario del dispositivo",
+  "device.owner.yes": "Sì: Glassworks può riavviare il dispositivo e spegnere lo schermo quando è inattivo",
+  "device.owner.no": "No",
+  "device.model": "Modello",
+  "device.frame_version": "Versione della cornice",
+  "device.frame_update": "Aggiornamento della cornice",
+  "device.frame_update.install": "Installa",
+  "device.frame_update.confirm.title": "Vuoi installare l’aggiornamento della cornice?",
+  "device.frame_update.confirm.body": "Il pannello lo scarica, lo controlla e si riavvia una volta per completare l’operazione. Ci vogliono alcuni minuti.",
+  "device.frame_update.no_service": "Il servizio di aggiornamento non è in esecuzione."
+}

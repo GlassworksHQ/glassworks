@@ -1,0 +1,14 @@
+{
+  "name": "Notifications",
+  "does": "Le notifiche di Home Assistant sulla plancia, con un’immagine, pulsanti e un suono.",
+  "blueprints": [
+    {
+      "file": "blueprints/doorbell-panels.yaml",
+      "summary": "Quando suona il campanello, i pannelli suonano e mostrano la vista della porta e le immagini della telecamera."
+    },
+    {
+      "file": "blueprints/ask-panels.yaml",
+      "summary": "Una domanda con pulsanti sui pannelli. Ogni pulsante esegue uno script che tu scegli."
+    }
+  ]
+}

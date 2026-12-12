@@ -1,0 +1,96 @@
+{
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Installa"
+        },
+        {},
+        {}
+      ]
+    }
+  },
+  "words": {
+    "name": "Aqara S1 Plus",
+    "short": "S1 Plus",
+    "the": "il pannello",
+    "app": "Glassworks",
+    "photoAlt": "Scheda dell’S1 Plus senza coperchio posteriore. Il pulsante di ripristino è cerchiato a destra della tacca della schermatura, sotto la finestrella rotonda del sensore.",
+    "asks": {
+      "fastboot": {
+        "title": "Un clic per continuare",
+        "body": "Il pannello si è riavviato nel programma di installazione temporaneo di Kiln."
+      },
+      "adb": {
+        "title": "Un ultimo clic",
+        "body": "Il pannello sta avviando il nuovo software. Attendi la fine dell’avvio senza toccare lo schermo."
+      },
+      "connect": {
+        "title": "Collegati al pannello",
+        "body": "Collegalo a questo computer con Glassworks in esecuzione."
+      }
+    },
+    "time": {
+      "total": "circa 10 minuti",
+      "steps": {
+        "first-boot": "1–2 minuti"
+      }
+    },
+    "recoverySteps": [
+      "**Scollega il pannello** per spegnerlo.",
+      "**Rimuovi le 9 viti** del coperchio posteriore.",
+      "**Solleva e rimuovi il coperchio posteriore.**",
+      "**Trova il pulsante di ripristino** sulla scheda, a destra della tacca sulla schermatura metallica, sotto la finestrella rotonda del sensore. Non confonderlo con il pulsante di reset sulla scocca.",
+      "**Tieni premuto il pulsante e collega il cavo USB-C** di questo computer.",
+      "**Rilascia il pulsante dopo circa 2 secondi.** È normale che lo schermo resti nero."
+    ],
+    "drivers": {
+      "win": "Prima prova a trovare il pannello. Fai clic su Connetti e cerca USB Device (1f3a:efe8). Se non compare o non si apre, usa Zadig per assegnargli il driver WinUSB (basta una volta), poi scollega e ricollega il pannello.",
+      "linux": "Prima prova a trovare il pannello. Fai clic su Connetti e cerca USB Device (1f3a:efe8). Se non compare o non si apre, aggiungi una regola udev per 1f3a:efe8 e 1f3a:1010 (basta una volta), poi scollega e ricollega il pannello."
+    },
+    "undo": {
+      "factory": {
+        "title": "Ripristina le impostazioni di fabbrica Aqara",
+        "detail": "Ripristina il software originale di Aqara e cancella tutti i dati del pannello per farlo ripartire come nuovo. Verranno rimossi i dati del Wi-Fi, le impostazioni e l’associazione con Aqara.",
+        "restored": "Il pannello si sta riavviando per cancellare tutti i dati. Tra pochi minuti apparirà la configurazione iniziale di Aqara, come su un pannello nuovo. Fino ad allora lascialo collegato."
+      },
+      "keep": {
+        "title": "Mantieni le tue impostazioni",
+        "detail": "Ripristina il software e le app originali di Aqara e conserva le impostazioni Wi-Fi e del pannello.",
+        "restored": "Il pannello si sta riavviando con il software e le app originali di Aqara. Il Wi-Fi e le impostazioni sono stati conservati. Per ripartire da zero in seguito, scegli Ripristino delle impostazioni di fabbrica nelle impostazioni avanzate di Aqara."
+      },
+      "giveBack": {
+        "lede": "Lascia il pannello acceso e collegato. Kiln rimuove Glassworks e riattiva le app Aqara prima di ripristinare il backup.",
+        "giving": "Rimozione di Glassworks",
+        "back": "Glassworks è stato rimosso e le app di Aqara sono di nuovo attive",
+        "stillOn": "Le app di Aqara sono di nuovo attive, ma Glassworks è ancora attivo"
+      }
+    },
+    "silent": {
+      "on": {
+        "word": "Attivi"
+      },
+      "missing": {
+        "word": "Un tocco per aggiornamento"
+      },
+      "unknown": {
+        "word": "Non confermati"
+      }
+    },
+    "theForms": {
+      "di": "del pannello",
+      "a": "al pannello",
+      "da": "dal pannello",
+      "in": "nel pannello",
+      "su": "sul pannello"
+    }
+  },
+  "picker": {
+    "needs": [
+      "Un cavo dati USB-C collegato direttamente a questo computer",
+      "Un piccolo cacciavite per il coperchio posteriore"
+    ],
+    "wayBack": "Kiln esegue il backup del pannello prima di scrivere qualsiasi dato. Con Annulla puoi ripristinare il software originale."
+  }
+}

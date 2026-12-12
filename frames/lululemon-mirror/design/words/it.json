@@ -1,0 +1,169 @@
+{
+  "flows": {
+    "fastboot": {
+      "steps": [
+        {},
+        {
+          "title": "Fastboot"
+        },
+        {
+          "title": "Installa"
+        },
+        {
+          "title": "Primo avvio"
+        }
+      ]
+    },
+    "stock": {
+      "steps": [
+        {
+          "title": "Sul software originale"
+        },
+        {
+          "title": "Fastboot"
+        },
+        {
+          "title": "Agente di configurazione"
+        },
+        {
+          "title": "Copia"
+        },
+        {
+          "title": "Installa"
+        },
+        {
+          "title": "Primo avvio"
+        }
+      ]
+    },
+    "app": {
+      "steps": [
+        {
+          "title": "Solo l’app"
+        },
+        {
+          "title": "Installa"
+        }
+      ]
+    }
+  },
+  "device": {
+    "short": "Mirror",
+    "the": "il Mirror",
+    "connect": {
+      "title": "Collegati al Mirror",
+      "body": "Collegalo al computer tramite micro-USB con Glassworks in esecuzione."
+    },
+    "drivers": {
+      "win": "Prima prova a trovare il Mirror. Fai clic su Connetti e cerca Android. Se non compare o non si apre, usa Zadig per assegnare il driver WinUSB all’ID USB 18d1:d00d (basta una volta), poi scollega e ricollega il Mirror.",
+      "linux": "Prima prova a trovare il Mirror. Fai clic su Connetti e cerca Android. Se non compare o non si apre, aggiungi una regola udev per l’ID USB 18d1:d00d (basta una volta), poi scollega e ricollega il Mirror."
+    },
+    "words": {
+      "firstStart.note": "Lo schermo rimane spento finché non è pronto. È normale.",
+      "time.total.glassworks-in-place": "20–30 minuti",
+      "time.total.glassworks": "circa 10 minuti",
+      "time.total.glass-panes": "circa 10 minuti",
+      "time.flash-userdata": "1–2 minuti",
+      "time.agent": "5–7 minuti",
+      "time.fastboot": "circa 10 minuti",
+      "time.first-start": "4–5 minuti",
+      "fastboot.lede": "La modalità fastboot consente a Kiln di scrivere sul Mirror via USB. Serve un cacciavite e bastano pochi minuti. Devi farlo una sola volta.",
+      "image.vendor": "I file del produttore provengono da Qualcomm e Quectel e sono distribuiti con Lemon Glass Panes.",
+      "image.lede": "Kiln aggiunge Glassworks all’immagine del sistema Lemon Glass Panes e la scrive via USB.",
+      "image.apkLabel": "APK di Glassworks (versione legacy, solo per test)",
+      "fastboot.restarted": "Il Mirror si sta riavviando in modalità fastboot. Fai clic su Connetti e seleziona `Android`.",
+      "fastboot.byHandSteps": "**Spegni il Mirror** con l’interruttore a bilanciere sul bordo inferiore, scollega il cavo di alimentazione e appoggia il Mirror con lo schermo rivolto verso il basso.\n**Rimuovi il supporto:** svita le 4 viti sul bordo inferiore e solleva il supporto.\n**Rimuovi il coperchio posteriore:** svita le 14 viti sul retro, comprese le 2 su ciascun lato dell’incavo vicino ai piedini, e solleva il coperchio. Se il Mirror ha uno sportellino di servizio sul retro, puoi aprire quello.\n**Ricollega il cavo di alimentazione** alla presa nell’incavo lasciando l’interruttore spento.\n**Collega la porta micro-USB** vicino all’angolo superiore a questo computer.\n**Tieni premuto VOL− (SW3)** sulla piccola scheda verde in alto. Dei due pulsanti è quello più vicino al bordo superiore. Premi solo VOL−, perché VOL+ o entrambi i pulsanti attivano altre modalità.\n**Riaccendi il Mirror senza rilasciare il pulsante** e tienilo premuto per altri 5 secondi circa. È normale che lo schermo resti spento.",
+      "fastboot.overUsb": "Usi già Glassworks o Lemon Glass Panes? Riavvia via USB",
+      "confirm.title": "Il software di lululemon verrà sostituito definitivamente",
+      "confirm.lede": "Il bootloader del Mirror non può rileggere il software originale, quindi Kiln non può salvarne una copia prima di sostituirlo. Con Kiln puoi sempre reinstallare l’immagine standard di Lemon Glass Panes.",
+      "confirm.understand": "Capisco che il software originale di lululemon non può essere ripristinato.",
+      "image.wayBack": "Puoi ripristinare solo l’immagine della comunità. Il software di lululemon non sarà ripristinabile",
+      "adb.firstStart": "Il primo avvio richiede alcuni minuti e lo schermo resta nero fino al termine. Fai clic su Connetti ora. Kiln attenderà e proseguirà automaticamente.",
+      "done.noTouch": "Il Mirror non ha un touchscreen. Nascondi di nuovo l’altro launcher oppure collega un mouse USB e scegli Glassworks, poi Sempre.",
+      "done.noHomeFix": "Installa una versione di Glassworks adatta ad Android 6 tramite USB.",
+      "error.noFill": "Se la scrittura di un blocco sparse non è riuscita, prova la scrittura in modalità compatibilità qui sotto — trasferisce circa 200 MB in più per risolvere il problema con i bootloader meno recenti.",
+      "keep.steps": "Inserisci il cavo micro-USB del Mirror in questo computer con Glassworks in esecuzione.",
+      "community.ifVendor": "Se il Mirror usa ancora il software di lululemon, dopo l’installazione non potrai più ripristinarlo.",
+      "app.pick.release": "Kiln installa l’ultima versione di Glassworks via USB e la imposta come unica schermata Home del Mirror.",
+      "app.pick.local": "Scegli la versione legacy di Glassworks per Android. Kiln la imposterà come unica schermata Home del Mirror.",
+      "app.connectHelp": "Collega il Mirror a questo computer, fai clic su Connetti e selezionalo nell’elenco. Poi scegli **Consenti** sul Mirror con un mouse USB.",
+      "app.toImage": "Il Mirror usa ancora il software di lululemon?",
+      "fastboot.notLetIn": "Il Mirror non ha consentito a questo browser di connettersi — potrebbe usare ancora il software di lululemon o una versione di Glassworks installata da un altro browser. Attiva la modalità fastboot seguendo i passaggi qui sopra.",
+      "inPlace.stage.lede": "Kiln mantiene il sistema di lululemon e modifica solo le parti necessarie a Glassworks. Prima di apportare qualsiasi modifica, salva un punto di ripristino per tornare indietro.",
+      "inPlace.receive.lede": "Il Mirror si sta riavviando per eseguire un piccolo assistente di configurazione. Durante questo avvio Android ottimizza le app, quindi la rete Wi-Fi apparirà dopo 5–7 minuti e lo schermo potrebbe restare nero. Lascia il Mirror collegato e il coperchio posteriore smontato.",
+      "inPlace.receive.waiting": "In attesa che il Mirror avvii l’assistente di configurazione",
+      "inPlace.receive.lan": "Copia tramite la tua rete locale",
+      "inPlace.receive.ble": "Copia via Bluetooth. Ci vogliono circa cinque minuti, quindi tieni il computer vicino al Mirror.",
+      "inPlace.receive.file": "Apri la pagina di download del Mirror, salva il file, poi selezionalo qui.",
+      "inPlace.restorePoint.lede": "Prima di modificare il sistema, Kiln copia dal tuo Mirror esattamente le parti che cambierà. Le salva in questo browser e ne conservi una copia anche tu.",
+      "inPlace.confirm.lede": "Kiln aggiunge un piccolo assistente di configurazione nello spazio riservato alle app del Mirror. Il sistema di lululemon è ancora intatto e non verrà modificato finché non avrai salvato un punto di ripristino.",
+      "inPlace.appInstall.lede": "Poi Kiln installa Glassworks, nasconde le app di lululemon e permette a Glassworks di installare i propri aggiornamenti.",
+      "inPlace.wayBack": "Kiln riscrive le parti modificate usando il punto di ripristino e riporta il sistema di lululemon allo stato precedente. In entrambi i casi i dati delle app del Mirror vengono azzerati.",
+      "inPlace.fastboot.again": "**Spegni il Mirror** con l’interruttore a bilanciere.\n**Tieni premuto VOL− (SW3)** sulla piccola scheda verde.\n**Riaccendi il Mirror senza rilasciare il pulsante** e tienilo premuto per altri 5 secondi circa. Lo schermo resta spento.",
+      "inPlace.coverNote": "Dopo che Kiln avrà copiato il necessario, dovrai premere di nuovo VOL−. Non rimontare il coperchio posteriore fino al termine dell’installazione.",
+      "inPlace.changes": "I dati delle app del Mirror vengono azzerati e il sistema di lululemon resta installato. Cambiano solo le parti che Kiln ha salvato nel punto di ripristino, così puoi sempre tornare indietro.",
+      "inPlace.startOver": "Kiln aggiunge di nuovo l’assistente di configurazione e i dati delle app del Mirror vengono nuovamente azzerati. Il sistema di lululemon resta invariato."
+    },
+    "silent": {
+      "on": {
+        "word": "Attivi"
+      },
+      "normal-app": {
+        "word": "Un clic per aggiornamento"
+      },
+      "not-granted": {
+        "word": "Non autorizzati"
+      },
+      "unknown": {
+        "word": "Non confermati"
+      }
+    },
+    "appRows": {
+      "install": [
+        {
+          "text": "Copia Glassworks sul Mirror"
+        },
+        {
+          "text": "Android sta installando e ottimizzando l’app"
+        },
+        {
+          "text": "Concedi i permessi"
+        },
+        {
+          "text": "Imposta lo schermo in posizione verticale"
+        },
+        {
+          "text": "Avvia Glassworks per la prima volta"
+        },
+        {
+          "text": "Imposta come unica schermata Home"
+        }
+      ],
+      "undo": [
+        {
+          "text": "Rimuovi il permesso di blocco schermo di Glassworks"
+        },
+        {
+          "text": "Disinstalla Glassworks"
+        },
+        {
+          "text": "Ripristina la schermata Home precedente"
+        }
+      ]
+    },
+    "theForms": {
+      "di": "del Mirror",
+      "a": "al Mirror",
+      "da": "dal Mirror",
+      "in": "nel Mirror",
+      "su": "sul Mirror"
+    }
+  },
+  "picker": {
+    "needs": [
+      "Un cavo dati micro-USB",
+      "Per la prima installazione dal software di lululemon, un cacciavite per il coperchio posteriore"
+    ],
+    "wayBack": "Il bootloader del Mirror non può rileggere il software installato, quindi se installi l’immagine di Glassworks non avrai un backup. Kiln può sempre installare l’immagine standard di Lemon Glass Panes. L’installazione sul software originale conserva il sistema di lululemon e salva prima un punto di ripristino."
+  }
+}
