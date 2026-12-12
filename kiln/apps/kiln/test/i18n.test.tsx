@@ -35,10 +35,16 @@ const NAMESPACES: Namespace[] = ['setup', 'kiln'];
 const read = (ns: string, lang: string): Record<string, string> => JSON.parse(readFileSync(`${root}${ns}/${lang}.json`, 'utf8'));
 
 describe('catalogs', () => {
-  it('has a file for every language Kiln lists, in every namespace, and nothing else', () => {
-    for (const ns of NAMESPACES) {
-      expect(readdirSync(`${root}${ns}`).sort(), ns).toEqual(AVAILABLE.map((l) => `${l}.json`).sort());
+  it('registers every discovered language in both namespaces', () => {
+    const tags = new Set(NAMESPACES.flatMap((ns) => readdirSync(join(root, ns))
+      .filter((file) => file.endsWith('.json')).map((file) => file.slice(0, -5))));
+    for (const tag of tags) {
+      for (const ns of NAMESPACES) {
+        expect(readdirSync(join(root, ns)), `Missing ${ns}/${tag}.json`).toContain(`${tag}.json`);
+      }
+      expect(AVAILABLE, `Run check.py --update-loaders for ${tag}`).toContain(tag);
     }
+    expect(AVAILABLE[0]).toBe('en');
   });
 
   it('loads every listed language, and English for the rest', async () => {

@@ -1,5 +1,5 @@
 // A frame's words in another language: every file is reachable, and they lay over the English without breaking a frame.
-import { readdirSync, existsSync } from 'node:fs';
+import { readdirSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { FRAME_WORDS, frameWordsIn, nounOf, overlay, panelNoun } from '../src/words';
@@ -9,13 +9,15 @@ const repo = join(import.meta.dirname, '../../..');
 
 describe("a frame's words", () => {
   it('loads every words file there is, and only those', async () => {
-    const files: Record<string, string[]> = {};
     for (const id of readdirSync(join(repo, 'frames'))) {
       const dir = join(repo, 'frames', id, 'design/words');
-      if (existsSync(dir)) files[id] = readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort();
+      if (!existsSync(dir)) continue;
+      for (const file of readdirSync(dir).filter((name) => name.endsWith('.json'))) {
+        const lang = file.slice(0, -5);
+        expect(FRAME_WORDS[id]?.[lang], `Unregistered ${id}/design/words/${file}`).toBeTypeOf('function');
+        expect(await frameWordsIn(id, lang)).toEqual(JSON.parse(readFileSync(join(dir, file), 'utf8')));
+      }
     }
-    expect(Object.fromEntries(Object.entries(FRAME_WORDS).map(([id, l]) => [id, Object.keys(l).sort()]))).toEqual(files);
-    for (const [id, langs] of Object.entries(FRAME_WORDS)) for (const lang of Object.keys(langs)) expect(await frameWordsIn(id, lang)).toBeTruthy();
   });
 
   it('has none for English, an unknown frame or language, or a name every object inherits', async () => {

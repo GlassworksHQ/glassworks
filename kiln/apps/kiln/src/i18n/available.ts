@@ -1,5 +1,5 @@
-// Which languages Kiln has catalogs for (test/i18n.test.tsx checks this against catalogs/), English first.
-export const AVAILABLE: readonly string[] = ['en', 'de'];
+// Catalogs present in both namespaces, in languages.json order.
+export { AVAILABLE } from './loaders.generated';
 
 /** Where a picked language is remembered on this browser. */
 export const LANG_KEY = 'kiln.lang';
