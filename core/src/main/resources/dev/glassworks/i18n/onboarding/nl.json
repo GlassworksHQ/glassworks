@@ -17,7 +17,7 @@
   "onboarding.wifi.online": "Dit paneel is online en klaar voor Home Assistant.",
   "onboarding.wifi.use_another": "Ander netwerk gebruiken",
   "onboarding.wifi.choose": "Kies een netwerk",
-  "onboarding.wifi.other_ways": "Andere manieren om te verbinden ›",
+  "onboarding.wifi.other_ways": "Anders verbinden ›",
   "onboarding.wifi.join_failed": "Kan niet verbinden met {network}: {detail}",
   "onboarding.wifi.unknown_error": "onbekende fout",
   "onboarding.wifi.from_computer": "Wifi-instellingen ontvangen van je computer. Dit kan tot een minuut duren.",
