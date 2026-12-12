@@ -6,7 +6,7 @@ import type { PanelShell } from '@glassworks/adb';
 import { applySettings, apkHome, apkInfo, dropAdmin, kioskVersion, Steps, type StepFn } from '@glassworks/app-adb';
 import { Refused, sha256Hex, type AppPhase, type AppResult, type UsbGrant, type UsbIdentified, type UsbPlan } from '@glassworks/kiln-core';
 import design from '../../design/frame.json';
-import { APK_ABI, checkAndroid, NSPANEL_APP, STOCK_HOME } from './app';
+import { APK_ABI, checkAndroid, NSPANEL_APP, STOCK_HOME, UNREADABLE } from './app';
 
 const app = { ...NSPANEL_APP, name: design.name };
 const pkg = app.package;
@@ -34,13 +34,20 @@ const SETTLE_STEP_MS = 2_000;
 async function inspect(p: PanelShell, sleep: (ms: number) => Promise<void> = wait) {
   // Android 8.1 sets sys.boot_completed before user 0's storage unlocks; until then HOME is Settings' FallbackHome,
   // not eWeLink (seen on the first panel run, 2026-12-12). Wait that out instead of calling it unexpected.
-  const booting = async (s: Awaited<ReturnType<typeof checkAndroid>>) =>
-    s.home === 'starting' || await read(p, 'getprop sys.boot_completed') !== '1';
-  let state = await checkAndroid(p);
+  // Package services can still be starting too: a read that fails is retried within the same wait. A panel that
+  // answers, but isn't this frame, still fails at once.
+  const look = () => checkAndroid(p).catch((e: unknown) => {
+    if (e instanceof Error && e.message === UNREADABLE) return e;
+    throw e;
+  });
+  const booting = async (s: Awaited<ReturnType<typeof look>>) =>
+    s instanceof Error || s.home === 'starting' || await read(p, 'getprop sys.boot_completed') !== '1';
+  let state = await look();
   for (let waited = 0; waited < SETTLE_MS && await booting(state); waited += SETTLE_STEP_MS) {
     await sleep(SETTLE_STEP_MS);
-    state = await checkAndroid(p);
+    state = await look();
   }
+  if (state instanceof Error) throw state;
   if (await booting(state) || await read(p, 'am get-current-user') !== '0')
     throw new Refused('Wait for Android to finish booting as the primary user.');
   if (await read(p, 'getprop ro.adb.secure') !== '1' || await read(p, 'getprop ro.secure') !== '1' ||
@@ -137,7 +144,7 @@ export async function provision(p: PanelShell, o: ProvisionOptions): Promise<App
     steps.step('Install Glassworks');
     phase({ step: 'apk', apk: 'kiosk', stage: 'copy' });
     let shown = -1;
-    await steps.install('glassworks-nspanel120', o.apk, false, () => phase({ step: 'apk', apk: 'kiosk', stage: 'install' }), (done, total) => {
+    await steps.install('glassworks-nspanel120', o.apk, false, () => { phase({ step: 'apk', apk: 'kiosk', stage: 'install' }); }, (done, total) => {
       const pct = Math.floor((done * 100) / total);
       if (pct !== shown) { shown = pct; phase({ step: 'apk', apk: 'kiosk', stage: 'copy', pct }); }
     });

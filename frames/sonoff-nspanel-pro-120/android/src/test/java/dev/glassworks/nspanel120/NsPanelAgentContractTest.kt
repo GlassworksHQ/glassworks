@@ -93,6 +93,28 @@ class NsPanelAgentContractTest : FrameAgentContract("sonoff-nspanel-pro-120") {
         assertEquals(NsPanelAgent.BUNDLE_SERVICE, map["ctl.start"])
     }
 
+    @Test fun onlyAWellFormedBluetoothAddressIsOffered() {
+        val agent = agent(props())
+        for (bad in listOf("garbage\n", "AA:BB:CC:DD:EE\n", "AA:BB:CC:DD:EE:0G\n")) {
+            bluetooth.writeText(bad)
+            assertNull(bad, agent.bluetoothAddress())
+            assertFalse(bad, agent.offers(AgentCapability.BLUETOOTH_ADDRESS))
+        }
+        bluetooth.writeText("aa:bb:cc:dd:ee:01\n")
+        assertEquals("AA:BB:CC:DD:EE:01", agent.bluetoothAddress())
+    }
+
+    @Test fun anInterruptedUpdateWaitIsNotASuccess() {
+        val map = props()
+        val updates = NsPanelRootUpdates({ map[it].orEmpty() }, { k, v -> map[k] = v }, now = { 0L }, sleep = { throw InterruptedException() })
+        try {
+            assertNotNull(updates.install("0.2.0", {}) { false })
+            assertTrue(Thread.currentThread().isInterrupted)
+        } finally {
+            Thread.interrupted() // clear it for the next test
+        }
+    }
+
     @Test fun anAppUpdateFollowsTheServiceUntilItEnds() {
         val map = props()
         // the service picks the request up, runs, then reports how it ended

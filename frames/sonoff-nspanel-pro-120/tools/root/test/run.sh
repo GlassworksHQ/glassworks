@@ -41,6 +41,15 @@ if agent; then echo 'ran without the frame stamp'; exit 1; fi
 if loader run bogus; then echo 'ran a slot the frame config does not declare'; exit 1; fi
 # the update slot is declared (glassworks_frame.sh ONESHOT_SLOTS), so the loader no longer refuses it as unknown
 grep -qx 'ONESHOT_SLOTS="firstboot update"' "$tmp/glassworks_frame.sh"
+# ...and the real loader runs it: a stand-in update script records how the loader started it
+printf '#!/bin/sh\necho "$GW_SOURCE" > "$STATE/update-ran"\n' > "$tmp/glassworks_update.sh"
+loader run update
+test "$(cat "$STATE/update-ran")" = boot
+rm "$tmp/glassworks_update.sh"
+# the config the loader and the shared scripts source: frame 0.2.0 (verifier and keyring), the slots, ADB enforced
+( . "$tmp/glassworks_frame.sh"
+  test "$FRAME_ID $BOOT_FRAME_VERSION" = 'sonoff-nspanel-pro-120 0.2.0'
+  test "$LONG_SLOTS|$ONESHOT_SLOTS|$LOADER_ADB_SECURE" = 'agent|firstboot update|1' )
 setprop ro.glassworks.frame.id sonoff-nspanel-pro-120
 agent
 test "$(getprop sys.glassworks.agent.version)" = 1
