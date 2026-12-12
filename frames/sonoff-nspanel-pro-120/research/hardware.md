@@ -549,11 +549,12 @@ grep -E '^ro.(product.device|build.version.sdk)=' system/build.prop
 # ro.build.version.sdk=27
 ```
 
-**Verified offline.** The app checks the same 120 model pattern as the Android frame. The exact
-revision in the development startup configuration still limits that part of the flow. The 3.7.0
-archive hashes establish the provenance of the early two-image backup. A second firmware revision
-has not been tested. The loader snapshot is verified separately before the first write. Browser
-storage failure and a corrupt saved copy both stopped the simulator before any write or reset.
+**Verified offline.** The app checks the same 120 model pattern as the Android frame. The boot scripts no
+longer pin a firmware revision either: `glassworks.rc` runs on every boot, and the first-boot script accepts
+any `NSPanel120P_x.y.z`, the same rule the app uses. The 3.7.0 archive hashes only establish the provenance
+of the early two-image backup, not a live install gate. A second firmware revision has not been tested. The
+loader snapshot is verified separately before the first write. Browser storage failure and a corrupt saved
+copy both stopped the simulator before any write or reset.
 
 **Verified offline with the stock release files.** Recreating the two-image ZIP in memory from the
 private 3.7.0 boot and U-Boot artifacts passed the wizard's restore checks. The recovered Copy A and

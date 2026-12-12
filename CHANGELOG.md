@@ -19,7 +19,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   this and on the device report.
 
 ### Fixed
-- **Kiln verifies a separate NSPanel loader backup before the first write and checks the original two-image backup for Undo.** Android setup now applies language, time zone and clock preferences and checks the frame agent before switching HOME.
+- **Kiln verifies a separate NSPanel loader backup before the first write and checks the original two-image backup for Undo.** Android setup now applies language, time zone and clock preferences and checks the frame agent before switching HOME. The flow no longer pins firmware 3.7.0: the app and boot scripts accept any `NSPanel120P_x.y.z`, as the other frames do.
 
 ## [1.1.3] - 2026-12-11
 

@@ -94,6 +94,12 @@ refused
 setprop sys.usb.state mtp,adb
 refused
 setprop init.svc.adbd running
+# No firmware revision is pinned: any 120 revision passes, the 86 does not (as the app checks).
+setprop ro.product.version NSPanel120P_4.2.0
+loader run firstboot
+setprop ro.product.version NSPanel86P_3.7.0
+refused
+setprop ro.product.version NSPanel120P_3.7.0
 loader run firstboot
 loader run firstboot
 setprop test.packages package:dev.glassworks.nspanel_pro_120

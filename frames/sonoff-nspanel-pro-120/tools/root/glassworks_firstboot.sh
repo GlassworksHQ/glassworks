@@ -2,7 +2,8 @@
 # Development image only. Verify the loader's handoff before asking Android to use USB.
 set -eu
 [ "$(getprop ro.glassworks.frame.id)" = sonoff-nspanel-pro-120 ] || exit 1
-[ "$(getprop ro.product.version)" = NSPanel120P_3.7.0 ] || exit 1
+# Any 120 firmware, as the app checks: NSPanel120P_x.y.z. A newer firmware is not refused here.
+getprop ro.product.version | grep -Eq '^NSPanel120P_[0-9]+\.[0-9]+\.[0-9]+$' || exit 1
 [ "$(getprop sys.boot_completed)" = 1 ] || exit 1
 pkg=dev.glassworks.nspanel_pro_120
 # Leave the owner's debugging preference alone once setup has finished.
@@ -12,7 +13,7 @@ case "$packages" in
   '') ;;
   *) exit 1 ;;
 esac
-# Stock 3.7.0 can start adbd without authentication. Never opt in on such a build.
+# Stock firmware can start adbd without authentication. Never opt in on such a build.
 [ "$(getprop ro.adb.secure)" = 1 ] || exit 1
 [ "$(getprop ro.secure)" = 1 ] || exit 1
 for port in service.adb.tcp.port persist.adb.tcp.port; do

@@ -1,5 +1,6 @@
-# Development overlay for stock 3.7.0. Leave SONOFF's rootservice and its boot accounting intact.
-on post-fs-data && property:ro.product.device=px30_evb && property:ro.product.version=NSPanel120P_3.7.0
+# Development overlay for the NSPanel Pro 120. Leave SONOFF's rootservice and its boot accounting intact.
+# No firmware revision is pinned, as on the Wall Display XL and the S1: the app checks the 120 model pattern.
+on post-fs-data
     exec u:r:su:s0 root root -- /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh boot
 
 # Stock firmware can enable network debugging. Do not expose it while running the kiosk.
