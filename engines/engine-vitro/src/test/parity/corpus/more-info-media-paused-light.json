@@ -1,5 +1,5 @@
 {
- "title": "HA 2026.12, light theme, media player More Info (#1908). Paused album art, read-only time, Play, repeat one, shuffle off, volume steps, unmute, playlist artist fallback and Source.",
+ "title": "HA 2026.12, light theme, media player More Info (#1908). Paused album art, read-only time, Play, repeat one, shuffle off, volume steps, unmute, playlist artist fallback and two dropdowns.",
  "frames": [
   "s1",
   "tablet",
@@ -31,9 +31,17 @@
      "shuffle": false,
      "repeat": "one",
      "is_volume_muted": true,
-     "source": "Radio",
-     "sound_mode": "Stereo",
-     "media_artist": "Night Drive"
+     "source": "Demo Radio",
+     "sound_mode": "Demo Stereo",
+     "media_artist": "Night Drive",
+     "source_list": [
+      "Demo Radio",
+      "Demo Line in"
+     ],
+     "sound_mode_list": [
+      "Demo Live",
+      "Demo Stereo"
+     ]
     }
    }
   },

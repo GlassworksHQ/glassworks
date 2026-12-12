@@ -1,5 +1,5 @@
 {
- "title": "HA 2026.12, light theme, media player More Info (#1908). Join with a member count, Browse, Source with no choices, repeat off, main Stop, volume without mute.",
+ "title": "HA 2026.12, light theme, media player More Info (#1908). Join with a member count, Browse, two searchable pickers, repeat off, main Stop, volume without mute.",
  "frames": [
   "s1",
   "tablet",
@@ -33,9 +33,23 @@
      "media_series_title": "Crossing",
      "media_season": 2,
      "media_episode": 3,
-     "source": "TV",
-     "sound_mode": "Game",
-     "volume_level": 0.26
+     "source": "Demo TV",
+     "sound_mode": "Demo Game",
+     "volume_level": 0.26,
+     "source_list": [
+      "Demo TV",
+      "Demo Radio",
+      "Demo HDMI",
+      "Demo USB",
+      "Demo Line in"
+     ],
+     "sound_mode_list": [
+      "Demo Stereo",
+      "Demo Sports",
+      "Demo Game",
+      "Demo Cinema",
+      "Demo Music"
+     ]
     }
    }
   },
