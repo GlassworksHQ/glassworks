@@ -31,6 +31,12 @@
       <img alt="Community: Discord" src="site/public/brand/badge-discord-on-light.svg" height="30">
     </picture>
   </a>
+  <a href="https://app.tolgee.io/projects/37243/community">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="site/public/brand/badge-translate-on-dark.svg">
+      <img alt="Translate on Tolgee" src="site/public/brand/badge-translate-on-light.svg" height="30">
+    </picture>
+  </a>
 </p>
 
 <p align="center">
