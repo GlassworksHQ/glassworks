@@ -4,6 +4,7 @@ import dev.glassworks.SignInNotStored
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.manage.ManagePage
 import dev.glassworks.KioskPrefs
 import dev.glassworks.manage.orWithout
@@ -21,6 +22,8 @@ import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
+
+private val T = Catalog("auth")
 
 /**
  * The panel's Home Assistant credentials: the refresh token from the QR sign-in (stored in the
@@ -259,7 +262,7 @@ object HaAuth {
      * names, as the Manage page does (DNS rebinding), and no browser holds a Manage session here.
      */
     internal fun qrOnly(signIn: SignInServer, ownHosts: () -> Set<String>): HttpServer = HttpServer(OAuth.SIGNIN_PORT, { req ->
-        if (!dev.glassworks.manage.ManageServer.hostAllowed(req.headers["host"], ownHosts())) HttpResponse.text(400, "Open this page with the panel's address.")
+        if (!dev.glassworks.manage.ManageServer.hostAllowed(req.headers["host"], ownHosts())) HttpResponse.text(400, T("auth.page.panel_address"))
         else {
             val r = signIn.handle(SignInServer.Request(req.method, req.path, req.query, req.headers))
             HttpResponse(r.status, r.headers, r.body)

@@ -1,6 +1,9 @@
 package dev.glassworks.auth
 
 import android.os.SystemClock
+import dev.glassworks.i18n.Catalog
+
+private val T = Catalog("auth")
 
 /**
  * Who the dashboard is signed in as in Home Assistant, for the "Dashboard sign-in" row. Asks Home
@@ -28,7 +31,7 @@ class DashboardAccount(
         val now = stored() ?: return null
         synchronized(this) {
             if (now != about) { about = now; name = null; askedAt = null }
-            name?.let { return "Signed in as $it" }
+            name?.let { return T("auth.account.signed_in_as", "name" to it) }
             val t = clock()
             val last = askedAt
             if (last != null && t - last <= RETRY_MS) return SIGNED_IN
@@ -39,7 +42,7 @@ class DashboardAccount(
     }
 
     companion object {
-        const val SIGNED_IN = "Signed in"
+        val SIGNED_IN: String get() = T("auth.account.signed_in")
         const val RETRY_MS = 60_000L
     }
 }

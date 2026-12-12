@@ -2,9 +2,12 @@ package dev.glassworks.auth
 
 import dev.glassworks.dashboard.Dashboard
 import dev.glassworks.dashboard.DashboardOptions
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.manage.HaGateway
 import dev.glassworks.manage.HaUser
 import org.json.JSONObject
+
+private val T = Catalog("auth")
 
 /**
  * Home Assistant for the Manage page's sign-in and the dashboard sign-in row: the token endpoint,
@@ -31,7 +34,7 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
                 if (m.optString("type") != "result" || m.optInt("id", -1) != 1) continue
                 if (!m.optBoolean("success", false)) return null
                 val u = m.optJSONObject("result") ?: return null
-                return HaUser(u.optString("name").ifEmpty { "Home Assistant user" }, u.optBoolean("is_admin", false))
+                return HaUser(u.optString("name").ifEmpty { T("auth.user.ha") }, u.optBoolean("is_admin", false))
             }
         } catch (_: Exception) {
             return null
