@@ -258,12 +258,6 @@ internal object HaLogbook {
         return message
     }
 
-    private fun areaId(entry: HaDisplay.Entry?): String? {
-        val device = entry?.deviceId
-        return entry?.areaId ?: device?.let { HaDisplay.deviceAreas[it] }
-            ?: device?.let { HaDisplay.deviceParents[it] }?.let { HaDisplay.deviceAreas[it] }
-    }
-
     /** HA's `LogbookNameDetail`: how much of a row's entity naming shows, least to most. */
     enum class NameDetail { NONE, ENTITY, DEVICE, AREA }
 
@@ -279,7 +273,7 @@ internal object HaLogbook {
         for (id in entityIds) {
             val entry = HaDisplay.registry[id]
             devices += entry?.deviceId?.takeIf { it in HaDisplay.devices }
-            areas += areaId(entry)?.takeIf { it in HaDisplay.areas }
+            areas += HaDisplay.areaOf(entry)?.takeIf { it in HaDisplay.areas }
         }
         if (devices.size == 1 && null !in devices) return NameDetail.ENTITY
         if (areas.size == 1 && null !in areas) return NameDetail.DEVICE
@@ -300,7 +294,7 @@ internal object HaLogbook {
         val deviceName = entry.deviceId?.let { HaDisplay.devices[it] }
         val parentName = entry.deviceId?.takeIf { linked && it in HaDisplay.devicesNamingParent }
             ?.let { HaDisplay.deviceParents[it] }?.let { HaDisplay.devices[it] }
-        val areaName = areaId(entry)?.let { HaDisplay.areas[it]?.name }
+        val areaName = HaDisplay.areaOf(entry)?.let { HaDisplay.areas[it]?.name }
         val qualifier = if (linked && entityName != null) deviceName else null
         val parts = when (detail) {
             NameDetail.NONE, NameDetail.ENTITY -> emptyList()

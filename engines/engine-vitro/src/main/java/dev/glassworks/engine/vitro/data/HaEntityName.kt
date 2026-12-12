@@ -75,10 +75,7 @@ object HaEntityName {
         val entry = entityId?.let { HaDisplay.registry[it] } ?: return Parts(fallback?.takeIf { it.isNotEmpty() }, null, null, null, null)
         val deviceId = entry.deviceId
         val parentId = deviceId?.let { HaDisplay.deviceParents[it] }
-        val areaId = entry.areaId
-            ?: deviceId?.let { HaDisplay.deviceAreas[it] }
-            ?: parentId?.let { HaDisplay.deviceAreas[it] }
-        val area = areaId?.let { HaDisplay.areas[it] }
+        val area = HaDisplay.areaOf(entry)?.let { HaDisplay.areas[it] }
         return Parts(
             entity = entry.name?.takeIf { it.isNotEmpty() },
             device = HaDisplay.deviceNamePart(deviceId),
