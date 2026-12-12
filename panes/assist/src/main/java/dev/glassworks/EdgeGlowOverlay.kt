@@ -1,5 +1,7 @@
 package dev.glassworks
 
+import dev.glassworks.assist.assistText
+import dev.glassworks.i18n.Language
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
 import android.os.SystemClock
@@ -116,7 +118,17 @@ class EdgeGlowOverlay(context: Context) : FrameLayout(context) {
         isClickable = false
     }
 
+    private val languageChanged: () -> Unit = {
+        post { if (isAttachedToWindow) captionFor(phase) }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        Language.addListener(languageChanged)
+    }
+
     override fun onDetachedFromWindow() {
+        Language.removeListener(languageChanged)
         Choreographer.getInstance().removeFrameCallback(frame)
         looping = false
         removeCallbacks(holdEnd); removeCallbacks(entered); removeCallbacks(gone)
@@ -285,13 +297,13 @@ class EdgeGlowOverlay(context: Context) : FrameLayout(context) {
         val muted = Themes.mix(ink, palette.ground, 0.35f)
         val faint = Themes.mix(ink, palette.ground, 0.58f)
         val (l, lc, m, mc) = when (p) {
-            Phase.ENTER, Phase.LISTENING -> Quad("Listening", palette.readable(palette.a), VoiceTexts.PROMPT, muted)
-            Phase.THINKING -> Quad("Thinking", faint, if (ui.heard.isBlank()) VoiceTexts.PROMPT else VoiceTexts.quote(ui.heard), if (ui.heard.isBlank()) muted else ink)
+            Phase.ENTER, Phase.LISTENING -> Quad(assistText("assist.listen"), palette.readable(palette.a), VoiceTexts.PROMPT, muted)
+            Phase.THINKING -> Quad(assistText("assist.thinking"), faint, if (ui.heard.isBlank()) VoiceTexts.PROMPT else VoiceTexts.quote(ui.heard), if (ui.heard.isBlank()) muted else ink)
             Phase.SPEAKING -> Quad(
                 if (ui.announcement) VoiceTexts.ANNOUNCEMENT else VoiceTexts.quote(ui.heard), muted,
                 ui.reply, ink,
             )
-            Phase.ERROR -> Quad("Something went wrong", palette.readable(ROSE), VoiceTexts.friendlyError(errorUi.state, errorUi.errorLocal), muted)
+            Phase.ERROR -> Quad(assistText("assist.error"), palette.readable(ROSE), VoiceTexts.friendlyError(errorUi.state, errorUi.errorLocal), muted)
         }
         label.isAllCaps = p != Phase.SPEAKING
         label.text = l; label.setTextColor(lc)

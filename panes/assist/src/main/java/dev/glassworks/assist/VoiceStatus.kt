@@ -29,6 +29,30 @@ object VoiceStatus {
         VoiceReadiness.MicrophoneUnavailable -> "Microphone unavailable"
     }
 
+    /** Mirrors the satellite state for the panel only. */
+    fun satellite(state: String): String = when (state) {
+        "Listening" -> assistText("assist.listen")
+        "Processing" -> assistText("assist.processing")
+        "Responding" -> assistText("assist.responding")
+        "Idle" -> assistText("assist.idle")
+        else -> state
+    }
+
+    fun display(r: VoiceReadiness?): String? = when (r) {
+        null -> null
+        VoiceReadiness.Starting -> assistText("assist.gettingReady")
+        VoiceReadiness.Ready -> assistText("assist.ready")
+        is VoiceReadiness.ModelFailed -> when (r.failure) {
+            ModelFailure.CheckFailed -> assistText("assist.checkFailed")
+            ModelFailure.Storage -> assistText("assist.notSaved")
+            ModelFailure.Missing -> assistText("assist.missing")
+            else -> assistText("assist.download")
+        }
+        is VoiceReadiness.EngineFailed -> assistText("assist.engine")
+        VoiceReadiness.MicrophoneNotAllowed -> assistText("assist.notAllowed")
+        VoiceReadiness.MicrophoneUnavailable -> assistText("assist.unavailable")
+    }
+
     /** Something keeps voice from working that the page should show in rose. */
     fun problem(r: VoiceReadiness?): Boolean = r != null && r != VoiceReadiness.Starting && r != VoiceReadiness.Ready
 
@@ -40,39 +64,39 @@ object VoiceStatus {
      * listens for ([AssistDefinition.status]). [nowMs] is on the same clock as the retry times.
      */
     fun line(r: VoiceReadiness?, muted: Boolean, wakeWord: String, nowMs: Long): String = when (r) {
-        is VoiceReadiness.ModelFailed -> "${model(r.failure)} The wake word won't work until the panel has it. ${retry(r.retryAtMs, nowMs)}"
-        is VoiceReadiness.EngineFailed -> "The wake word engine didn't start on this panel. Assist from Home Assistant still works. ${retry(r.retryAtMs, nowMs)}"
-        VoiceReadiness.MicrophoneNotAllowed -> "Voice isn't allowed to use the microphone. Allow Microphone for this app in Android's app settings."
-        VoiceReadiness.MicrophoneUnavailable -> "The microphone doesn't work: the panel has none, another app is using it, or its reads fail. Trying again every few seconds."
+        is VoiceReadiness.ModelFailed -> assistText("assist.modelFailure", "message" to model(r.failure), "retry" to retry(r.retryAtMs, nowMs))
+        is VoiceReadiness.EngineFailed -> assistText("assist.engineFailure", "retry" to retry(r.retryAtMs, nowMs))
+        VoiceReadiness.MicrophoneNotAllowed -> assistText("assist.permission")
+        VoiceReadiness.MicrophoneUnavailable -> assistText("assist.micUnavailable")
         VoiceReadiness.Starting -> if (muted || wakeWord.isEmpty()) AssistDefinition.status(muted, wakeWord)
-            else "Getting “${WakeWords.parse(wakeWord)?.phrase ?: wakeWord}” ready"
+            else assistText("assist.preparing", "word" to (WakeWords.parse(wakeWord)?.phrase ?: wakeWord))
         VoiceReadiness.Ready, null -> AssistDefinition.status(muted, wakeWord)
     }
 
     /** The Try again row's line: what failed and when it tries on its own. */
     fun retryLine(r: VoiceReadiness?, nowMs: Long): String = when (r) {
-        is VoiceReadiness.ModelFailed -> "${entity(r)}. ${retry(r.retryAtMs, nowMs)}"
-        is VoiceReadiness.EngineFailed -> "${entity(r)}. ${retry(r.retryAtMs, nowMs)}"
-        else -> "Ready"
+        is VoiceReadiness.ModelFailed -> "${display(r)}. ${retry(r.retryAtMs, nowMs)}"
+        is VoiceReadiness.EngineFailed -> "${display(r)}. ${retry(r.retryAtMs, nowMs)}"
+        else -> assistText("assist.ready")
     }
 
     private fun model(f: ModelFailure): String = when (f) {
-        ModelFailure.Offline -> "The wake word model couldn't be downloaded: the panel couldn't reach GitHub. Check that it can reach the internet."
-        ModelFailure.Certificate -> "The wake word model couldn't be downloaded: the panel couldn't verify GitHub's certificate. Check the panel's date and time."
-        ModelFailure.SecureConnection -> "The wake word model couldn't be downloaded: the secure connection to GitHub failed."
-        is ModelFailure.Http -> "The wake word model couldn't be downloaded: GitHub answered HTTP ${f.status}."
-        ModelFailure.CheckFailed -> "The wake word model failed its check after the download, so the panel didn't use it."
-        ModelFailure.Storage -> "The wake word model couldn't be saved. Free some storage on the panel."
-        ModelFailure.Missing -> "The wake word model isn't on the panel. Pick another wake word."
+        ModelFailure.Offline -> assistText("assist.offline")
+        ModelFailure.Certificate -> assistText("assist.certificate")
+        ModelFailure.SecureConnection -> assistText("assist.secureConnection")
+        is ModelFailure.Http -> assistText("assist.http", "status" to f.status)
+        ModelFailure.CheckFailed -> assistText("assist.invalid")
+        ModelFailure.Storage -> assistText("assist.storage")
+        ModelFailure.Missing -> assistText("assist.missingModel")
     }
 
     /** `Trying again in 4 min.`, `in 20 s.`, or `now.` when its time has come. */
     fun retry(atMs: Long, nowMs: Long): String {
         val s = (atMs - nowMs + 999) / 1000
         return when {
-            s <= 0 -> "Trying again now."
-            s < 60 -> "Trying again in $s s."
-            else -> "Trying again in ${(s + 59) / 60} min."
+            s <= 0 -> assistText("assist.retryNow")
+            s < 60 -> assistText("assist.seconds", "s" to s)
+            else -> assistText("assist.minutes", "minutes" to (s + 59) / 60)
         }
     }
 }
