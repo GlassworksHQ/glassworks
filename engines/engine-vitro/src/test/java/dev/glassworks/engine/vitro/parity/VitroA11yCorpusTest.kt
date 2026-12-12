@@ -85,11 +85,14 @@ internal object A11yWalk {
     }
 
     /**
-     * The cases the walk draws on [frame], in the corpus's order: every selected one, less a panel case (#1736: HA's
-     * page, Vitro draws nothing of it to walk) and an islands case without the islands to draw it.
+     * The cases the walk draws on [frame], in the corpus's order: every one ([selected]: only those the run selects,
+     * `-PvitroParityCases`), less a panel case (#1736: HA's page, Vitro draws nothing of it to walk) and an islands case
+     * without the islands to draw it.
      */
-    fun corpus(root: File, frame: ParityFrame): List<ParityCase> =
-        ParityCase.loadAll(root).filter { it.runsOn(frame) && ParityFiles.selects(it.id) && (!it.islands || ParityIslands.available) && it.panel == null }
+    fun corpus(root: File, frame: ParityFrame, selected: Boolean = true): List<ParityCase> =
+        ParityCase.loadAll(root).filter {
+            it.runsOn(frame) && (!selected || ParityFiles.selects(it.id)) && (!it.islands || ParityIslands.available) && it.panel == null
+        }
 
     /**
      * [case] drawn with TalkBack on, walked, and each entity's More Info sheet over it walked too, in an activity of its

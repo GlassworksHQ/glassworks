@@ -29,9 +29,9 @@ class A11yCorpusRetentionTest {
     @Test
     fun aCasesViewsAreGoneOnceTheNextCaseIsWalked() {
         val (root, shared, frame) = A11yWalk.setUp()
-        // The corpus walk's own cases, the first with a More Info sheet to open (a reference with states), as most of
-        // the corpus has, and no islands to draw.
-        val cases = A11yWalk.corpus(root, frame).filter { !it.islands }
+        // The corpus walk's own cases, whatever a run selects (it checks what the walk keeps, not a case): the first with
+        // a More Info sheet to open (a reference with states), as most of the corpus has, and no islands to draw.
+        val cases = A11yWalk.corpus(root, frame, selected = false).filter { !it.islands }
             .filter { ParityReference.find(root, frame, it)?.states?.length()?.let { n -> n > 0 } == true }
             .take(3)
         require(cases.size >= 3) { "the retention check walks 3 corpus cases with states, got ${cases.size}" }
