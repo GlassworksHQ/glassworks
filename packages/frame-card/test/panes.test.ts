@@ -6,8 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { MODULE_ROOTS, modules, paneFiles } from '../scripts/panes.mjs';
-import { CAPABILITIES, PANES, PANE_ALIASES, PANE_IDS, capabilityText, framePanes, isCapability, isPaneAlias, paneById, paneSupport, type FrameDesign, type PaneInfo } from '../src';
+import { MODULE_ROOTS, modules, paneFiles, paneWords } from '../scripts/panes.mjs';
+import { CAPABILITIES, PANES, PANE_ALIASES, PANE_IDS, capabilityText, framePanes, isCapability, isPaneAlias, paneById, paneIn, panesIn, paneSupport, type FrameDesign, type PaneInfo } from '../src';
 
 const script = fileURLToPath(new URL('../scripts/panes.mjs', import.meta.url));
 const frame = (id: string) =>
@@ -155,6 +155,49 @@ describe('the real frames', () => {
       notifications: ['stable', true], diagnostics: ['stable', true], 'time-zone': ['no', true], 'wall-base': ['no', false],
       'bluetooth-proxy': ['depends', false], camera: ['depends', false],
     });
+  });
+});
+
+describe("a pane's words (docs/i18n.md)", () => {
+  const timers: PaneInfo = {
+    id: 'timers', name: 'Timers', does: 'Kitchen timers on the panel.', requires: [], status: 'beta', icon: '<svg/>', source: 'panes/timers',
+    blueprints: [{ file: 'blueprints/done.yaml', summary: 'Say when a timer is done' }, { file: 'blueprints/start.yaml', summary: 'Start one by voice' }],
+    words: { de: { name: 'Timer', blueprints: [{ summary: 'Sagen, wenn ein Timer fertig ist' }, { summary: '' }] } },
+  };
+
+  it('lays the text over the English, field by field, and leaves the data alone', () => {
+    const de = paneIn(timers, 'de');
+    expect(de.name).toBe('Timer');
+    expect(de.does, 'not in the file').toBe('Kitchen timers on the panel.');
+    expect(de.blueprints).toEqual([
+      { file: 'blueprints/done.yaml', summary: 'Sagen, wenn ein Timer fertig ist' },
+      { file: 'blueprints/start.yaml', summary: 'Start one by voice' },
+    ]);
+    expect({ ...de, name: timers.name, blueprints: timers.blueprints }).toEqual(timers);
+  });
+
+  it('stays English for English, a language without a file, a stale list, or a pane without words', () => {
+    expect(paneIn(timers, 'en')).toBe(timers);
+    expect(paneIn(timers, 'fr')).toBe(timers);
+    expect(paneIn(timers, 'constructor')).toBe(timers);
+    const stale = paneIn({ ...timers, words: { de: { blueprints: [{ summary: 'nur einer' }] } } }, 'de');
+    expect(stale.blueprints?.map((b) => b.summary)).toEqual(['Say when a timer is done', 'Start one by voice']);
+    expect(panesIn('de').map((p) => p.id)).toEqual(PANE_IDS);
+  });
+
+  it('reads words/<lang>.json beside pane.json, not English, and nothing when there is no folder', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pane-words-'));
+    try {
+      expect(paneWords(dir)).toBeUndefined();
+      mkdirSync(join(dir, 'words'));
+      expect(paneWords(dir)).toBeUndefined();
+      writeFileSync(join(dir, 'words/en.json'), '{"name":"Timers"}');
+      writeFileSync(join(dir, 'words/de.json'), '{"name":"Timer"}');
+      writeFileSync(join(dir, 'words/notes.md'), 'not a language');
+      expect(paneWords(dir)).toEqual({ de: { name: 'Timer' } });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

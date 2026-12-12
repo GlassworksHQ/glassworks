@@ -13,7 +13,9 @@ formatter reads (pane-api's Message, kiln/packages/i18n's message.ts), English (
   language's `forms` (languages.json), for a Noun the code passes (kiln/packages/i18n, translator.ts).
 
 And each frame's translated words, `frames/<id>/design/words/<lang>.json`: only installer.json's text, in its shape,
-and a `theForms` beside a `the` giving only that language's forms (docs/i18n.md, "A frame's words").
+and a `theForms` beside a `the` giving only that language's forms (docs/i18n.md, "A frame's words"). Likewise each
+pane's, `words/<lang>.json` beside its pane.json: only its `name`, `does` and blueprints' `summary` (docs/i18n.md,
+"A pane's words").
 
 Where they are:
 
@@ -446,22 +448,23 @@ def check_frame_words(root: Path, languages: dict) -> list[str]:
     return problems
 
 
-def frame_words_problems(where: str, path: str, value, english, forms: set, titles_only: bool) -> list[str]:
-    """[value] against installer.json's [english] at [path]: the same shape, text only, and `theForms` beside `the`."""
+def frame_words_problems(where: str, path: str, value, english, forms: set, titles_only: bool,
+                         source: str = 'installer.json') -> list[str]:
+    """[value] against [source]'s [english] at [path]: the same shape, text only, and `theForms` beside `the`."""
     if isinstance(english, str):
         if (titles_only and not path.endswith('.title')) or not is_frame_text(english):
             return [f'{where}: {path}: not text a person reads']
-        return [] if isinstance(value, str) and value.strip() else [f'{where}: {path}: should be text, as in installer.json']
+        return [] if isinstance(value, str) and value.strip() else [f'{where}: {path}: should be text, as in {source}']
     if isinstance(english, list):
         if not isinstance(value, list) or len(value) != len(english):
-            return [f'{where}: {path}: should be a list of {len(english)}, as in installer.json']
+            return [f'{where}: {path}: should be a list of {len(english)}, as in {source}']
         out = []
         for i, (v, e) in enumerate(zip(value, english)):
-            out += frame_words_problems(where, f'{path}[{i}]', v, e, forms, titles_only)
+            out += frame_words_problems(where, f'{path}[{i}]', v, e, forms, titles_only, source)
         return out
     if isinstance(english, dict):
         if not isinstance(value, dict):
-            return [f'{where}: {path}: should be an object, as in installer.json']
+            return [f'{where}: {path}: should be an object, as in {source}']
         out = []
         for k, v in value.items():
             at = f'{path}.{k}'
@@ -478,11 +481,59 @@ def frame_words_problems(where: str, path: str, value, english, forms: set, titl
             elif k in NOT_FRAME_TEXT:
                 out.append(f'{where}: {at}: not text a person reads, so not translated')
             elif k not in english:
-                out.append(f'{where}: {at}: installer.json has none')
+                out.append(f'{where}: {at}: {source} has none')
             else:
-                out += frame_words_problems(where, at, v, english[k], forms, titles_only)
+                out += frame_words_problems(where, at, v, english[k], forms, titles_only, source)
         return out
     return [f'{where}: {path}: not text a person reads']
+
+
+# ------------------------------------------------------------------------------------------------ a pane's words
+
+# Where pane.json files are (packages/frame-card/scripts/panes.mjs's MODULE_ROOTS), and the parts of one a person
+# reads: its name, its one line, and each blueprint's summary. Its id, stage, hardware, frame, docs path and the
+# blueprints' files are data. A pane's words go in `words/<lang>.json` beside its pane.json and icon.svg.
+PANE_ROOTS = ('libs', 'core', 'pane-api', 'engines', 'panes', 'frames')
+PANE_TEXT = ('name', 'does', 'blueprints')
+NOT_WALKED = {'build', '.gradle', '.kotlin', 'node_modules', '.git'}
+
+
+def pane_files(root: Path) -> list[Path]:
+    """Every pane.json in a module's src/main, under [PANE_ROOTS]."""
+    out = []
+    for top in PANE_ROOTS:
+        if (root / top).is_dir():
+            out += [p for p in (root / top).rglob('pane.json')
+                    if '/src/main/' in p.as_posix() and not NOT_WALKED & set(p.relative_to(root).parts)]
+    return sorted(out)
+
+
+def check_pane_words(root: Path, languages: dict) -> list[str]:
+    problems = []
+    for pane in pane_files(root):
+        for words in sorted((pane.parent / 'words').glob('*')):
+            where = rel(words, root)
+            lang = words.stem
+            if words.suffix != '.json' or lang == 'en' or lang not in languages:
+                problems.append(f'{where}: not <lang>.json for a translation languages.json has (English is pane.json)')
+                continue
+            try:
+                english = json.loads(pane.read_text(encoding='utf-8'))
+                data = json.loads(words.read_text(encoding='utf-8'))
+            except (OSError, ValueError) as e:
+                problems.append(f'{where}: not JSON beside a pane.json ({e})')
+                continue
+            if not isinstance(data, dict):
+                problems.append(f'{where}: not an object')
+                continue
+            for k, v in data.items():
+                if k not in PANE_TEXT:
+                    problems.append(f'{where}: {k}: not text a person reads ({", ".join(PANE_TEXT)} are)')
+                elif k not in english:
+                    problems.append(f'{where}: {k}: pane.json has none')
+                else:
+                    problems += frame_words_problems(where, k, v, english[k], set(), False, 'pane.json')
+    return problems
 
 
 # ------------------------------------------------------------------------------------------------ the ratchet
@@ -711,6 +762,7 @@ def main(argv=None) -> int:
         problems += check_catalogs(web_catalogs(cats_p, src_p, root), languages, root, shared_keys=True)
 
     problems += check_frame_words(root, languages)
+    problems += check_pane_words(root, languages)
 
     if not a.no_ratchet:
         counts = {**ratchet_counts(root), **web_ratchet_count(root)}

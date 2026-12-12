@@ -2,9 +2,9 @@
 /**
  * Writes packages/frame-card/src/panes.generated.ts from every pane's pane.json and icon.svg (#231).
  *
- * Reads:  <module>/src/main/{java,kotlin}/**\/pane.json and the icon.svg beside each (read-only), in every Gradle
- *         module under MODULE_ROOTS (core, pane-api, engines/*, panes/*, libs/*, frames/<id>/android and
- *         frames/<id>/panes/*). Finding no pane is an error, not an empty list.
+ * Reads:  <module>/src/main/{java,kotlin}/**\/pane.json, the icon.svg beside each and its words/<lang>.json if any
+ *         (read-only), in every Gradle module under MODULE_ROOTS (core, pane-api, engines/*, panes/*, libs/*,
+ *         frames/<id>/android and frames/<id>/panes/*). Finding no pane is an error, not an empty list.
  * Writes: packages/frame-card/src/panes.generated.ts, nothing else.
  *
  *   node packages/frame-card/scripts/panes.mjs          (or: npm run panes -w @glassworks/frame-card)
@@ -66,6 +66,18 @@ export function paneFiles(repo = REPO) {
   return files.sort();
 }
 
+/**
+ * A pane's words in other languages, by language, from the words/<lang>.json files beside its pane.json (docs/i18n.md,
+ * "A pane's words"); undefined when it has none. English is pane.json itself.
+ */
+export function paneWords(dir) {
+  const folder = join(dir, 'words');
+  if (!isDir(folder)) return undefined;
+  const files = readdirSync(folder).filter((f) => f.endsWith('.json') && f !== 'en.json').sort();
+  if (files.length === 0) return undefined;
+  return Object.fromEntries(files.map((f) => [f.slice(0, -'.json'.length), JSON.parse(readFileSync(join(folder, f), 'utf8'))]));
+}
+
 /** Every pane: general panes first, then frame panes; within each, by stage and then by name. */
 export function readPanes(repo = REPO) {
   return paneFiles(repo)
@@ -73,7 +85,8 @@ export function readPanes(repo = REPO) {
       const dir = dirname(f);
       const data = JSON.parse(readFileSync(f, 'utf8'));
       const icon = readFileSync(join(dir, 'icon.svg'), 'utf8').trim();
-      return { ...data, icon, source: relative(repo, dir).split('\\').join('/') };
+      const words = paneWords(dir);
+      return { ...data, icon, source: relative(repo, dir).split('\\').join('/'), ...(words ? { words } : {}) };
     })
     .sort((a, b) => (a.frame ? 1 : 0) - (b.frame ? 1 : 0) || ORDER[a.status] - ORDER[b.status] || a.name.localeCompare(b.name, 'en'));
 }
