@@ -19,6 +19,9 @@ os.environ.setdefault("GW_PERF_FRONTEND", os.path.join(ROOT, "tools", "perf", "t
 import fakehome as H  # noqa: E402
 
 CORPUS = os.path.join(ROOT, "engines", "engine-vitro", "src", "test", "parity")
+# What a recorded device registry keeps (lib/picker-device-keys.json, which lib/scrub.mjs reads too).
+with open(os.path.join(HERE, "..", "lib", "picker-device-keys.json"), encoding="utf-8") as _f:
+    PICKER_DEVICE_KEYS = json.load(_f)["keys"]
 
 
 class Conn:
@@ -1029,6 +1032,9 @@ class Corpus(unittest.TestCase):
                             stale.append(f"{frame}/{cid}: {req['type']}")
                         continue
                     out = call(dict(req))
+                    if req["type"] == "config/device_registry/list" and out[0].get("success"):
+                        # the capture keeps only what the picker reads of a device (lib/scrub.mjs pickerDeviceKeys)
+                        out[0]["result"] = [{k: d[k] for k in PICKER_DEVICE_KEYS if k in d} for d in out[0]["result"]]
                     if "error" in c:
                         ok = not out[0]["success"]
                     elif not c.get("events"):        # a one-shot command: its result

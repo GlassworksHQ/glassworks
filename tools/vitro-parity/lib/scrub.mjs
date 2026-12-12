@@ -146,10 +146,10 @@ export function findPrivate(text, creds) {
 
 /**
  * What the add-target picker reads of a device (TargetPickerItems, HA's getDevices): a recorded device registry keeps
- * only these, never a device's serial number, connections or identifiers.
+ * only these, never a device's serial number, connections or identifiers. One list (picker-device-keys.json), which
+ * test_fakehome.py reads too.
  */
-export const PICKER_DEVICE_KEYS = ['id', 'name', 'name_by_user', 'area_id', 'entry_type', 'parent_device_id', 'via_device_id',
-  'primary_config_entry', 'config_entries', 'disabled_by', 'labels', 'next_name_part'];
+export const PICKER_DEVICE_KEYS = JSON.parse(readFileSync(new URL('./picker-device-keys.json', import.meta.url), 'utf8')).keys;
 
 /** [calls] with each recorded device registry cut to [PICKER_DEVICE_KEYS]: the fake HA's too, as its fixtures have the fields. */
 export function pickerDeviceKeys(calls) {
