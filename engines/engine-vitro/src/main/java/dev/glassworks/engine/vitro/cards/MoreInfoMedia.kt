@@ -34,7 +34,14 @@ internal object MoreInfoMediaPresenter : MoreInfoPresenter {
     override val padding = MoreInfoPadding.CONTENT
 
     override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding =
-        MediaDialog(host, entityId).also { host.body.addView(it, MATCH_PARENT, WRAP_CONTENT) }
+        MediaDialog(host, entityId).also { dialog ->
+            // A full transport row can reach into the sheet padding. Android only dispatches
+            // taps inside every ancestor, so let the dialog and its controls span the sheet.
+            host.body.addView(dialog, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                leftMargin = -host.body.paddingLeft
+                rightMargin = -host.body.paddingRight
+            })
+        }
 }
 
 private class MediaDialog(private val host: MoreInfoHost, private val id: String) :
@@ -84,9 +91,9 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
         clipChildren = false
         host.body.clipChildren = false
         host.body.clipToPadding = false
-        addView(cover, MATCH_PARENT, cover.boxHeight)
-        addView(info, spaced())
-        addView(bottom, spaced())
+        addView(cover, inset(cover.boxHeight))
+        addView(info, inset().apply { topMargin = gap })
+        addView(bottom, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = gap })
         bottom.addView(main, controlsRow())
         bottom.addView(volume, controlsRow())
         // Keep the slider attached through playback and mute changes, even in the middle of a drag.
@@ -104,9 +111,9 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
         gravity = Gravity.CENTER_HORIZONTAL
     }
 
-    private fun spaced() = LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-        topMargin = gap
-        gravity = Gravity.CENTER_HORIZONTAL
+    private fun inset(height: Int = WRAP_CONTENT) = LayoutParams(MATCH_PARENT, height).apply {
+        leftMargin = host.body.paddingLeft
+        rightMargin = host.body.paddingRight
     }
 
     private fun row() = LinearLayout(context).apply {
@@ -157,9 +164,9 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
         info.visibility = if (available && (title.visibility == VISIBLE || artist.visibility == VISIBLE)) VISIBLE else GONE
         val duration = state.mediaNumber("media_duration") ?: 0.0
         if (available && duration > 0) {
-            if (position.parent == null) addView(position, 2, spaced().apply {
+            if (position.parent == null) addView(position, 2, inset().apply {
                 // The top half of ha-slider's expanded touch area uses part of the gap above it.
-                topMargin -= ctx.px(MediaPosition.EXTRA_TOUCH_DP)
+                topMargin = gap - ctx.px(MediaPosition.EXTRA_TOUCH_DP)
             })
             position.bind(state, duration)
         } else {
