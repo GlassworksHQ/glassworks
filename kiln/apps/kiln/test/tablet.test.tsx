@@ -2,7 +2,7 @@
 // /android/tablet (#403, part 3): Glassworks from the tablet's own browser. Which screen comes first, which build
 // and APK it offers through Kiln's release route, "not out yet" before a release, and every demo screen with at
 // most one ember button.
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { identifyBrowser } from '@glassworks/generic-android-installer';
 import { BROWSERS } from '@glassworks/generic-android-installer/browsers';
 import type { ReactNode } from 'react';
@@ -130,7 +130,8 @@ describe('the screens', () => {
     expect(screen.getByText('This page installs Glassworks directly from the browser on your Android tablet.')).toBeTruthy();
     expect(await screen.findByText('Diese Seite installiert Glassworks direkt aus dem Browser auf deinem Android-Tablet.')).toBeTruthy();
     expect(heading()).toBe('Öffne diese Seite auf dem Tablet');
-    expect(document.title).toBe('Android-Tablet · Kiln');
+    // The title is set in an effect, which can run after the text is found.
+    await waitFor(() => expect(document.title).toBe('Android-Tablet · Kiln'));
   });
 
   it('a computer: open it on the tablet, or install from this computer', async () => {
