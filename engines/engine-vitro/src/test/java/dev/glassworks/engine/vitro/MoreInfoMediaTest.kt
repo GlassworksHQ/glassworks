@@ -616,6 +616,60 @@ class MoreInfoMediaTest {
         assertTrue(calls.isEmpty())
     }
 
+    @Test fun soundModeSearchRequiresEveryTermAndPreservesThePlayerOrderOnRefresh() {
+        val first = listOf("Music Demo Hall", "Stereo", "Demo Music", "Game", "Music")
+        val next = listOf("Stereo", "Demo Music", "Game", "Music", "Demo Live Music")
+        fun update(modes: List<String>) = show("playing", 65536, "sound_mode_list" to modes)
+        fun matches() = texts().filter { it in first || it in next }
+        update(first)
+        button("Sound mode").performClick()
+        val filter = visible().filterIsInstance<android.widget.EditText>().single()
+        filter.setText("demo mu")
+        assertEquals(listOf("Music Demo Hall", "Demo Music"), matches())
+        filter.setText("demo mu zzzz")
+        assertTrue(matches().isEmpty())
+        filter.setText("demo mu")
+        update(next)
+        assertEquals(listOf("Demo Music", "Demo Live Music"), matches())
+        filter.setText("")
+        assertEquals(next, matches())
+    }
+
+    @Test fun soundModeSearchFoldsAccentsAndAllowsSmallTypos() {
+        val modes = listOf("Été", "Hall", "Movie", "Game", "Stereo")
+        show("playing", 65536, "sound_mode_list" to modes)
+        button("Sound mode").performClick()
+        val filter = visible().filterIsInstance<android.widget.EditText>().single()
+        fun matches(query: String): List<String> {
+            filter.setText(query)
+            return texts().filter { it in modes }
+        }
+        assertEquals(listOf("Été"), matches("ETE"))
+        assertEquals(listOf("Hall"), matches("holl"))
+        assertTrue(matches("hxxl").isEmpty())
+    }
+
+    @Test fun sourceSearchMatchesTheTranslatedLabelAndTheServiceIdTogether() {
+        try {
+            HaDisplay.applyRegistry(JSONObject().put("entities", org.json.JSONArray()
+                .put(JSONObject().put("ei", "media_player.study").put("pl", "demo").put("tk", "speaker"))))
+            HaDisplay.applyTranslations(JSONObject().put("resources", JSONObject()
+                .put("component.demo.entity.media_player.speaker.state_attributes.source.state.aux1", "Turntable")), false, listOf("demo"))
+            show("playing", 2048, "group_entities" to listOf("media_player.study"),
+                "source_list" to listOf("TV", "Radio", "aux1", "Music", "Game"))
+            button("Source").performClick()
+            assertTrue("Turntable" in texts())
+            val filter = visible().filterIsInstance<android.widget.EditText>().single()
+            filter.setText("aux1")
+            assertTrue("Turntable" in texts() && "TV" !in texts())
+            filter.setText("turn aux1")
+            visible().filterIsInstance<TextView>().single { it.text.toString() == "Turntable" }.performClick()
+            assertEquals("aux1", last("select_source").getString("source"))
+        } finally {
+            HaDisplay.reset()
+        }
+    }
+
     @Test fun aLongSoundModeListKeepsItsOrderAndFiltersBeforePicking() {
         val modes = listOf("Stereo", "Movie", "Game", "Hall", "Music")
         show("playing", 65536, "sound_mode_list" to modes, "sound_mode" to "Movie")
