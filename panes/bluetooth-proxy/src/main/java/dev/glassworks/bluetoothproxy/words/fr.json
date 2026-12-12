@@ -1,4 +1,4 @@
 {
   "name": "Bluetooth proxy",
-  "does": "Relais les capteurs BLE proches vers Home Assistant, et se connecte aux appareils qui en ont besoin."
+  "does": "Relaie les données des capteurs BLE à proximité vers Home Assistant et se connecte aux appareils qui en ont besoin."
 }

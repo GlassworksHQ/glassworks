@@ -82,8 +82,8 @@ class OnboardingLanguageTest {
     }
 
     @Test
-    fun aLanguageOnboardingHasNoCatalogForIsEnglish() {
-        Language.setProfile("fr")
+    fun anUnsupportedProfileUsesAndroidEnglish() {
+        Language.setProfile("qaa") // Reserved for private use, so adding a translation cannot change this test.
         assertEquals("Set as home screen", ThisDeviceStep.MAKE_HOME)
         assertEquals("2 minutes", HotspotStep.minutes(60_001))
     }

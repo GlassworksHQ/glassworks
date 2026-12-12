@@ -1,4 +1,4 @@
 {
   "name": "Relay",
-  "does": "Le panneau, l’interrupteur mural, les boutons de la corniche et les LED des boutons dans Home Assistant."
+  "does": "Le relais secteur, l’entrée de l’interrupteur mural, les boutons du cadre et leurs LED dans Home Assistant."
 }

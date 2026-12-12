@@ -14,7 +14,17 @@ export const PANE_FILES: readonly PaneInfo[] = [
     "status": "stable",
     "docs": "docs/esphome.md#voice-assistant",
     "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"9\" y=\"3\" width=\"6\" height=\"11\" rx=\"3\"/><path d=\"M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21\"/></svg>",
-    "source": "panes/assist/src/main/java/dev/glassworks/assist"
+    "source": "panes/assist/src/main/java/dev/glassworks/assist",
+    "words": {
+      "de": {
+        "name": "Assist",
+        "does": "Aktivierungswort und Anzeige für die Sprachsteuerung."
+      },
+      "fr": {
+        "name": "Assist",
+        "does": "Mot d’activation et surimpression vocale."
+      }
+    }
   },
   {
     "id": "bluetooth-proxy",
@@ -26,7 +36,17 @@ export const PANE_FILES: readonly PaneInfo[] = [
     "status": "stable",
     "docs": "docs/esphome.md#bluetooth-proxy",
     "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M7 7.5 16.5 16 12 20V4l4.5 4L7 16.5\"/><circle cx=\"4\" cy=\"12\" r=\"1\"/><circle cx=\"20\" cy=\"12\" r=\"1\"/></svg>",
-    "source": "panes/bluetooth-proxy/src/main/java/dev/glassworks/bluetoothproxy"
+    "source": "panes/bluetooth-proxy/src/main/java/dev/glassworks/bluetoothproxy",
+    "words": {
+      "de": {
+        "name": "Bluetooth proxy",
+        "does": "Leitet Daten von BLE-Sensoren in der Nähe an Home Assistant weiter und verbindet sich bei Bedarf mit Geräten."
+      },
+      "fr": {
+        "name": "Bluetooth proxy",
+        "does": "Relaie les données des capteurs BLE à proximité vers Home Assistant et se connecte aux appareils qui en ont besoin."
+      }
+    }
   },
   {
     "id": "camera",
@@ -48,7 +68,37 @@ export const PANE_FILES: readonly PaneInfo[] = [
       }
     ],
     "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"2.5\" y=\"6.5\" width=\"13.5\" height=\"11\" rx=\"3\"/><circle cx=\"9.25\" cy=\"12\" r=\"2.6\"/><path d=\"M16 10.2 21.5 7.5v9L16 13.8\"/></svg>",
-    "source": "panes/camera/src/main/java/dev/glassworks/camera"
+    "source": "panes/camera/src/main/java/dev/glassworks/camera",
+    "words": {
+      "de": {
+        "name": "Camera",
+        "does": "Weckt den Bildschirm bei Bewegung, aber nicht bei Lichtwechseln. Wenn du es erlaubst, sind auch Schnappschüsse und ein ONVIF-Stream möglich.",
+        "blueprints": [
+          {
+            "file": "blueprints/panel-presence-lights.yaml",
+            "summary": "Bei Bewegung vor dem Panel geht das Licht an und nach einer Weile wieder aus."
+          },
+          {
+            "file": "blueprints/panel-motion-snapshot.yaml",
+            "summary": "Bewegt sich jemand vor dem Panel, wenn niemand zu Hause ist, bekommst du ein Foto aufs Handy."
+          }
+        ]
+      },
+      "fr": {
+        "name": "Camera",
+        "does": "Réveille l’écran en cas de mouvement, en ignorant les variations de lumière. Propose aussi des instantanés et un flux ONVIF si tu les autorises.",
+        "blueprints": [
+          {
+            "file": "blueprints/panel-presence-lights.yaml",
+            "summary": "Quand quelqu’un bouge devant le panneau, les lumières s’allument, puis s’éteignent au bout d’un moment."
+          },
+          {
+            "file": "blueprints/panel-motion-snapshot.yaml",
+            "summary": "Si le panneau détecte un mouvement quand la maison est vide, tu reçois une photo sur ton téléphone."
+          }
+        ]
+      }
+    }
   },
   {
     "id": "diagnostics",
@@ -58,7 +108,17 @@ export const PANE_FILES: readonly PaneInfo[] = [
     "status": "stable",
     "docs": "docs/esphome.md#diagnostics",
     "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"2\" y=\"6\" width=\"20\" height=\"12\" rx=\"3.5\"/><path d=\"M5.5 12h3l1.5-3 3 6 1.5-3h4\"/></svg>",
-    "source": "panes/diagnostics/src/main/java/dev/glassworks/diagnostics"
+    "source": "panes/diagnostics/src/main/java/dev/glassworks/diagnostics",
+    "words": {
+      "de": {
+        "name": "Diagnostics",
+        "does": "CPU, Temperatur, RAM, Speicher, WLAN, Akku und Laufzeit in Home Assistant."
+      },
+      "fr": {
+        "name": "Diagnostics",
+        "does": "CPU, température, RAM, stockage, Wi-Fi, batterie et temps d’activité dans Home Assistant."
+      }
+    }
   },
   {
     "id": "notifications",
@@ -78,7 +138,37 @@ export const PANE_FILES: readonly PaneInfo[] = [
       }
     ],
     "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z\"/><path d=\"M10 20.5a2 2 0 0 0 4 0\"/></svg>",
-    "source": "panes/notifications/src/main/java/dev/glassworks/notifications"
+    "source": "panes/notifications/src/main/java/dev/glassworks/notifications",
+    "words": {
+      "de": {
+        "name": "Notifications",
+        "does": "Zeigt Benachrichtigungen von Home Assistant mit Bild, Schaltflächen und Ton über dem Dashboard an.",
+        "blueprints": [
+          {
+            "file": "blueprints/doorbell-panels.yaml",
+            "summary": "Wenn es klingelt, läuten die Panels und zeigen die Türansicht und das Kamerabild."
+          },
+          {
+            "file": "blueprints/ask-panels.yaml",
+            "summary": "Stellt auf den Panels eine Frage mit Schaltflächen. Jede startet ein Skript deiner Wahl."
+          }
+        ]
+      },
+      "fr": {
+        "name": "Notifications",
+        "does": "Les notifications de Home Assistant sur le tableau de bord, avec une image, des boutons et un son.",
+        "blueprints": [
+          {
+            "file": "blueprints/doorbell-panels.yaml",
+            "summary": "Quand quelqu’un sonne à la porte, les panneaux sonnent et affichent la vue de l’entrée et le flux de la caméra."
+          },
+          {
+            "file": "blueprints/ask-panels.yaml",
+            "summary": "Une question avec des boutons sur les panneaux. Chaque bouton exécute un script que tu choisis."
+          }
+        ]
+      }
+    }
   },
   {
     "id": "sendspin",
@@ -90,7 +180,17 @@ export const PANE_FILES: readonly PaneInfo[] = [
     "status": "stable",
     "docs": "docs/sendspin.md",
     "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 18V6l10-2v12\"/><circle cx=\"6.5\" cy=\"18\" r=\"2.5\"/><circle cx=\"16.5\" cy=\"16\" r=\"2.5\"/></svg>",
-    "source": "panes/sendspin/src/main/java/dev/glassworks/speaker"
+    "source": "panes/sendspin/src/main/java/dev/glassworks/speaker",
+    "words": {
+      "de": {
+        "name": "Sendspin",
+        "does": "Synchroner Player für Music Assistant und AirPlay-Lautsprecher."
+      },
+      "fr": {
+        "name": "Sendspin",
+        "does": "Lecteur Music Assistant synchronisé et enceinte AirPlay."
+      }
+    }
   },
   {
     "id": "timers",
@@ -103,7 +203,17 @@ export const PANE_FILES: readonly PaneInfo[] = [
     "status": "stable",
     "docs": "docs/esphome.md#timers-on-screen",
     "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"13.5\" r=\"7.5\"/><path d=\"M12 13.5V9.5M9.5 2.5h5\"/></svg>",
-    "source": "panes/timers/src/main/java/dev/glassworks/timers"
+    "source": "panes/timers/src/main/java/dev/glassworks/timers",
+    "words": {
+      "de": {
+        "name": "Timers",
+        "does": "Zeigt per Sprache gestellte Timer an."
+      },
+      "fr": {
+        "name": "Timers",
+        "does": "Minuteurs vocaux à l’écran."
+      }
+    }
   },
   {
     "id": "radio",
@@ -115,7 +225,17 @@ export const PANE_FILES: readonly PaneInfo[] = [
     "status": "stable",
     "docs": "frames/aqara-s1-plus/docs/radio.md",
     "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"2\"/><path d=\"M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14\"/></svg>",
-    "source": "panes/zigbee-thread/src/main/java/dev/glassworks/radio"
+    "source": "panes/zigbee-thread/src/main/java/dev/glassworks/radio",
+    "words": {
+      "de": {
+        "name": "Zigbee / Thread radio",
+        "does": "Zigbee-Koordinator oder -Router, Thread-Border-Router."
+      },
+      "fr": {
+        "name": "Zigbee / Thread radio",
+        "does": "Coordinateur ou routeur Zigbee, routeur de bordure Thread."
+      }
+    }
   },
   {
     "id": "video",
@@ -127,7 +247,17 @@ export const PANE_FILES: readonly PaneInfo[] = [
     "status": "alpha",
     "docs": "docs/video.md",
     "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"5.5\" width=\"18\" height=\"13\" rx=\"3\"/><path d=\"M10.5 9.5v5l4-2.5z\"/></svg>",
-    "source": "panes/video/src/main/java/dev/glassworks/video"
+    "source": "panes/video/src/main/java/dev/glassworks/video",
+    "words": {
+      "de": {
+        "name": "Video",
+        "does": "Spielt Video- oder Audiolinks von Home Assistant oder einem Handy ab, im Vollbild oder als Wiedergabekarte."
+      },
+      "fr": {
+        "name": "Video",
+        "does": "Lit les contenus vidéo ou audio envoyés par lien depuis Home Assistant ou un téléphone, en plein écran ou dans une carte « Lecture en cours »."
+      }
+    }
   },
   {
     "id": "time-zone",
@@ -137,7 +267,17 @@ export const PANE_FILES: readonly PaneInfo[] = [
     "status": "stable",
     "frame": "aqara-s1-plus",
     "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M12 3.5a4.5 8.5 0 0 0 0 17\"/><path d=\"M12 7.5V12h3.8\"/></svg>",
-    "source": "frames/aqara-s1-plus/android/src/main/java/dev/glassworks/s1/frame"
+    "source": "frames/aqara-s1-plus/android/src/main/java/dev/glassworks/s1/frame",
+    "words": {
+      "de": {
+        "name": "Time zone",
+        "does": "Behält die Zeitzone bei, die Aqara bei jedem Start zurücksetzt."
+      },
+      "fr": {
+        "name": "Time zone",
+        "does": "Conserve le fuseau horaire qu’Aqara réinitialise à chaque démarrage."
+      }
+    }
   },
   {
     "id": "wall-base",
@@ -150,7 +290,17 @@ export const PANE_FILES: readonly PaneInfo[] = [
     "frame": "aqara-s1-plus",
     "docs": "docs/esphome.md#wall-base-entities",
     "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4\" y=\"6\" width=\"16\" height=\"12\" rx=\"3\"/><path d=\"M8 18v2M16 18v2M9 12h6\"/></svg>",
-    "source": "frames/aqara-s1-plus/panes/wall-base/src/main/java/dev/glassworks/s1/base"
+    "source": "frames/aqara-s1-plus/panes/wall-base/src/main/java/dev/glassworks/s1/base",
+    "words": {
+      "de": {
+        "name": "Wall base",
+        "does": "Der kabelgebundene Wandsockel des S1."
+      },
+      "fr": {
+        "name": "Wall base",
+        "does": "La base murale filaire du S1."
+      }
+    }
   },
   {
     "id": "relay",
@@ -163,6 +313,16 @@ export const PANE_FILES: readonly PaneInfo[] = [
     "frame": "shelly-wall-display-xl",
     "docs": "frames/shelly-wall-display-xl/README.md#relay-pane",
     "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 16h4l7-6M15 16h5\"/><circle cx=\"8\" cy=\"16\" r=\"1.5\"/><circle cx=\"15\" cy=\"16\" r=\"1.5\"/><path d=\"M12 4v3\"/></svg>",
-    "source": "frames/shelly-wall-display-xl/panes/relay/src/main/java/dev/glassworks/shellyxl/relay"
+    "source": "frames/shelly-wall-display-xl/panes/relay/src/main/java/dev/glassworks/shellyxl/relay",
+    "words": {
+      "de": {
+        "name": "Relay",
+        "does": "Relais für Netzspannung, Wandschaltereingang, Rahmentasten und Tasten-LEDs in Home Assistant."
+      },
+      "fr": {
+        "name": "Relay",
+        "does": "Le relais secteur, l’entrée de l’interrupteur mural, les boutons du cadre et leurs LED dans Home Assistant."
+      }
+    }
   }
 ];

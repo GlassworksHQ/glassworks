@@ -19,21 +19,17 @@
     "name": "Appareil Android",
     "short": "tablette",
     "the": "la tablette",
-    "theForms": {
-      "de": "de la tablette",
-      "a": "à la tablette"
-    },
     "app": "Glassworks for Android",
     "needs": {
       "release": "Android 8",
       "local": "Android 6"
     },
     "off": {
-      "title": "Kiln ne s’installe pas sur les appareils Android pour l’instant"
+      "title": "Kiln ne permet pas encore l’installation sur les appareils Android"
     },
     "connect": {
-      "title": "Se connecter à ton tableau de bord",
-      "body": "Branche-le sur cet ordinateur, avec le débogage USB activé."
+      "title": "Connecte-toi à ta tablette",
+      "body": "Branche-la sur cet ordinateur avec le débogage USB activé."
     },
     "grants": {
       "microphone": {
@@ -42,10 +38,10 @@
       },
       "camera": {
         "name": "Caméra",
-        "without": "le panneau caméra n’aura pas d’image"
+        "without": "le volet Caméra ne pourra pas afficher d’image"
       },
       "secure-settings": {
-        "name": "Emplacement automatique",
+        "name": "Activation automatique de la localisation",
         "without": "le proxy Bluetooth ne peut pas activer automatiquement la localisation"
       },
       "overlay": {
@@ -53,16 +49,20 @@
         "without": "les codes d’appairage ne peuvent pas apparaître au-dessus d’autres applications"
       },
       "device-admin": {
-        "name": "Éteins l’écran",
+        "name": "Éteindre l’écran",
         "without": "Glassworks ne peut pas éteindre l’écran automatiquement"
       }
+    },
+    "theForms": {
+      "de": "de la tablette",
+      "a": "à la tablette"
     }
   },
   "picker": {
     "needs": [
       "Le câble USB de la tablette",
-      "Le débogage USB sur le tableau de bord : Kiln t’explique comment"
+      "Le débogage USB sur la tablette : Kiln t’explique comment l’activer"
     ],
-    "wayBack": "Rien sur le tableau de bord n’est remplacé. Annuler supprime l’application."
+    "wayBack": "Rien n’est remplacé sur la tablette. L’option Annuler supprime l’application."
   }
 }

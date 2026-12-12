@@ -43,8 +43,8 @@ class TimersLanguageTest {
     }
 
     @Test
-    fun aLanguageTimersHasNoCatalogForIsEnglish() {
-        Language.setProfile("fr")
+    fun anUnsupportedProfileUsesAndroidEnglish() {
+        Language.setProfile("qaa") // Reserved for private use, so adding a translation cannot change this test.
         assertEquals("Timers · 4", TimerTexts.boardTitle(4))
         assertEquals("Paused", TimerTexts.boardTime(running("Pasta", 30, active = false), now))
     }

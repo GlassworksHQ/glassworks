@@ -1,4 +1,4 @@
 {
   "name": "Time zone",
-  "does": "Conserve le fuseau horaire Aqara réinitialisé à chaque démarrage."
+  "does": "Conserve le fuseau horaire qu’Aqara réinitialise à chaque démarrage."
 }

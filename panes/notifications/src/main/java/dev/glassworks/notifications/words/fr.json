@@ -4,7 +4,7 @@
   "blueprints": [
     {
       "file": "blueprints/doorbell-panels.yaml",
-      "summary": "Quand la sonnette sonne, les panneaux sonnent et affichent la vue de la porte et la caméra."
+      "summary": "Quand quelqu’un sonne à la porte, les panneaux sonnent et affichent la vue de l’entrée et le flux de la caméra."
     },
     {
       "file": "blueprints/ask-panels.yaml",
