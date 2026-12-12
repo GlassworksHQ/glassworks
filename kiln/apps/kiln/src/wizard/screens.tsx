@@ -19,7 +19,7 @@ import type { StandardFrame } from '../standard/frame';
 import type { StandardSession } from '../standard/session';
 import type { Session } from './session';
 import { HomeAssistant, Panes, Radio, RadioNext, Wifi } from '../setup/steps';
-import { eta, firingSteps, undoDepth, undoDepths, undoGivenBack, type Setup, type WizardState } from './state';
+import { eta, firingSteps, shownUpdates, undoDepth, undoDepths, undoGivenBack, type Setup, type WizardState } from './state';
 import x from './screens.module.css';
 import { Foot } from '../components/Nav';
 import { BrowserAsk, DriverNote, Hands, Instructions, Note, Progress, Usually, Wait, type ProgressRow } from '../components/Kit';
@@ -370,7 +370,7 @@ export function Done({ s, session, frame, children }: SP & { children?: ReactNod
           <p className="lede">{tx(d.body)}</p>
         </div>
       </> : <p className="lede">{tx(d.body)}</p>}
-      {d.updates && <SilentUpdates words={d.updates} />}
+      {d.updates && <SilentUpdates words={shownUpdates(d, frame.silent) ?? null} />}
       {children}
       {d.managePage && <ManagePageRow href={d.managePage} the={`the ${frame.short}`} />}
       {s.flow === 'install' && <BuiltOn credits={stepCredits(frame.id, frame.credits)} />}

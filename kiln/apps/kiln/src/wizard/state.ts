@@ -125,7 +125,16 @@ export interface DoneState {
   backup?: { name: string; info: string; hint: string; error?: string };
   /** Whether the app's updates install by themselves, as read back from the device (issue 422). */
   updates?: SilentWords;
+  /** The read-back's state (the key of [updates] in the frame's `silent`), so Done can say it in the page's language. */
+  updatesState?: string;
 }
+
+/**
+ * Done's Silent updates words in the page's language: the read-back's state looked up in [silent], the display frame's
+ * words (useDisplayFrame, the frame's words file over its English), else the words the session kept.
+ */
+export const shownUpdates = (d: DoneState, silent?: Record<string, SilentWords>): SilentWords | undefined =>
+  (d.updatesState !== undefined && silent && Object.hasOwn(silent, d.updatesState) ? silent[d.updatesState] : undefined) ?? d.updates;
 
 /** A backup a run in this tab saved: what Done offers. The serial stays in IndexedDB only. */
 export type SavedBackup = Omit<BackupMeta, 'serial'>;

@@ -407,7 +407,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
     this.ui.note(u.log);
     const d = this.s.done;
     if (!d || !this.current(run)) return;
-    this.dispatch({ type: 'done', done: { ...d, updates: this.standard.silent[u.state] } });
+    this.dispatch({ type: 'done', done: { ...d, updates: this.standard.silent[u.state], updatesState: u.state } });
   }
 
   /**
