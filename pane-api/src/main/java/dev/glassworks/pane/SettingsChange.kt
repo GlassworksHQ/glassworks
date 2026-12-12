@@ -21,23 +21,46 @@ object SettingsChange {
     /**
      * The items of [section] a person can change, in page order, each with its key: [MASTER] for its
      * on/off, else the titles from the section down, `/`-joined ("Who may connect/IP addresses …").
+     * The titles are the panel's language; [keyed] also gives each item a path that isn't.
      */
-    fun changeable(section: SettingsSection): List<Pair<String, SettingsItem>> {
-        fun walk(items: List<SettingsItem>, prefix: String): List<Pair<String, SettingsItem>> = items.flatMap { i ->
+    fun changeable(section: SettingsSection): List<Pair<String, SettingsItem>> = keyed(section).map { it.path to it.item }
+
+    /**
+     * One item a person can change: [key], its name on every panel whatever the language (each step's
+     * [copyKey], else what the caller's fallback makes of its title), and [path], its titles in the panel's
+     * language ([changeable]'s key). They are the same for a page that keys nothing.
+     */
+    class Keyed(val key: String, val path: String, val item: SettingsItem)
+
+    /**
+     * The items of [section] a person can change, in page order, as [changeable] lists them, each also with
+     * a [Keyed.key]: [MASTER] for its on/off, else each step from the section down, `/`-joined, as the item's
+     * [copyKey] when it has one, else [fallback] of its title (the core maps its own sections' titles to the
+     * English they had before catalogs). The Manage page copies settings between panels by this key.
+     */
+    fun keyed(section: SettingsSection, fallback: (String) -> String = { it }): List<Keyed> {
+        fun step(i: SettingsItem, title: String) = i.copyKey ?: fallback(title)
+        fun walk(items: List<SettingsItem>, keyPrefix: String, pathPrefix: String): List<Keyed> = items.flatMap { i ->
             when {
-                i is SettingsItem.Group -> walk(i.items, prefix + i.title + "/")
+                i is SettingsItem.Group -> walk(i.items, keyPrefix + step(i, i.title) + "/", pathPrefix + i.title + "/")
                 // A native view's typed twin: its items as if they sat here (#269).
-                i is SettingsItem.Native -> walk(twinOf(i), prefix)
-                i is SettingsItem.Link -> walk(twinOf(i), prefix + i.title + "/")
-                canChange(i) -> listOf(prefix + titleOf(i) to i)
+                i is SettingsItem.Native -> walk(twinOf(i), keyPrefix, pathPrefix)
+                i is SettingsItem.Link -> walk(twinOf(i), keyPrefix + step(i, i.title) + "/", pathPrefix + i.title + "/")
+                canChange(i) -> titleOf(i).let { t -> listOf(Keyed(keyPrefix + step(i, t), pathPrefix + t, i)) }
                 else -> emptyList()
             }
         }
-        return listOfNotNull(section.master?.let { MASTER to it }) + walk(section.items, "")
+        return listOfNotNull(section.master?.let { Keyed(MASTER, MASTER, it) }) + walk(section.items, "", "")
     }
 
-    /** The item at [key] in [section], or null when the page has no such item now. */
-    fun find(section: SettingsSection, key: String): SettingsItem? = changeable(section).firstOrNull { it.first == key }?.second
+    /**
+     * The item at [key] in [section], or null when the page has no such item now. [key] is its [Keyed.key]
+     * or, as before keys, its title path ([changeable]): a page made in one language and answered after a
+     * change of language still finds a keyed item.
+     */
+    fun find(section: SettingsSection, key: String): SettingsItem? = keyed(section).let { all ->
+        (all.firstOrNull { it.key == key } ?: all.firstOrNull { it.path == key })?.item
+    }
 
     /** [n]'s typed twin as it is now, or none when reading it fails. */
     fun twinOf(n: SettingsItem.Native): List<SettingsItem> = runCatching { n.twin() }.getOrDefault(emptyList())

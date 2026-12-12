@@ -14,20 +14,24 @@ import dev.glassworks.esphome.SwitchEntity
  * restarting the app. From the same switch the core makes the switch at the top of the pane's settings
  * page, its card on setup's Panes step ([inSetup]), a Home Assistant switch ([entity]) and the adb extra
  * `--ez <key> true|false`.
+ *
+ * Its words for a person ([title], [detail], [offNote]) are read each time they're shown, so a pane can hand in
+ * catalog lookups (`title = { T("voice.title") }`) that follow the panel's language. Its Home Assistant names
+ * ([entityName], [objectId]) are fixed: Home Assistant keeps entity names in English (docs/i18n.md).
  */
 class PaneSwitch(
     val file: SharedPreferences,
     /** The flag's key, and the adb extra's name. Panels keep it: never rename it. */
     val key: String,
     val default: Boolean,
-    /** The pane's name in the settings and on its setup card (`Voice`). */
-    val title: String,
-    /** The line under it (`Assist and timers`). */
-    val detail: String,
+    /** The pane's name in the settings and on its setup card (`Voice`), read when shown. */
+    title: () -> String,
+    /** The line under it (`Assist and timers`), read when shown. */
+    detail: () -> String,
     /** The Home Assistant switch's object id. Home Assistant keys entities by it: never change it. */
     val objectId: String,
-    /** The Home Assistant switch's name. */
-    val entityName: String = title,
+    /** The Home Assistant switch's name, in English. */
+    val entityName: String,
     val icon: String = "",
     /** The pane has a card on setup's Panes step. */
     val inSetup: Boolean = false,
@@ -36,9 +40,42 @@ class PaneSwitch(
      * no voice features, so the switch changes what Home Assistant reads at connect.
      */
     val voiceAssistant: Boolean = false,
-    /** What being off means, in a sentence, on the pane's page while it is off (#212). */
-    val offNote: String = "$title is off. Its entities are unavailable in Home Assistant until you turn it on.",
+    /** What being off means, in a sentence, on the pane's page while it is off (#212), read when shown. */
+    offNote: (() -> String)? = null,
 ) {
+    private val titleText = title
+    private val detailText = detail
+    private val offNoteText: () -> String = offNote ?: { offNoteFor(titleText()) }
+
+    /** A switch whose words are fixed text, as before a pane's words came from a catalog. */
+    constructor(
+        file: SharedPreferences,
+        key: String,
+        default: Boolean,
+        title: String,
+        detail: String,
+        objectId: String,
+        entityName: String = title,
+        icon: String = "",
+        inSetup: Boolean = false,
+        voiceAssistant: Boolean = false,
+        offNote: String = offNoteFor(title),
+    ) : this(file, key, default, { title }, { detail }, objectId, entityName, icon, inSetup, voiceAssistant, { offNote })
+
+    /** The pane's name in the settings and on its setup card (`Voice`), in the panel's language now. */
+    val title: String get() = titleText()
+
+    /** The line under [title] (`Assist and timers`), in the panel's language now. */
+    val detail: String get() = detailText()
+
+    /** What being off means, in a sentence, on the pane's page while it is off (#212), in the panel's language now. */
+    val offNote: String get() = offNoteText()
+
+    private companion object {
+        /** The off note a pane that gives none gets. */
+        fun offNoteFor(title: String) = "$title is off. Its entities are unavailable in Home Assistant until you turn it on."
+    }
+
     /** Cheap, any thread. */
     var on: Boolean
         get() = file.getBoolean(key, default)

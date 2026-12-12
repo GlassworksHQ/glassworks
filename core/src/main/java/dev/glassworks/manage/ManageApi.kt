@@ -65,7 +65,8 @@ class ManageApi(
         val f = req.form
         val section = host.status().sections.firstOrNull { it.id == f["section"] }
         val key = f["key"].orEmpty()
-        val item = section?.let { copyItems(it).firstOrNull { row -> row.key == key }?.item }
+        // By its copy key, the same on every panel; else, from a panel whose page predates the key, by its title path.
+        val item = section?.let { s -> copyItems(s).let { rows -> (rows.firstOrNull { it.key == key } ?: rows.firstOrNull { it.path == key })?.item } }
             ?: return json(req, 404, JSONObject().put("problem", manageText("manage.api.missing")).put("missing", true))
         if (item is SettingsItem.SignIn || item is SettingsItem.Action) return json(req, 422, JSONObject().put("problem", manageText("manage.api.local")))
         // The panel's own connection and dashboard choice: never overwritten from another panel's page (#466 panel run).
@@ -127,12 +128,13 @@ class ManageApi(
 
         internal class CopyItem(val key: String, val path: String, val item: SettingsItem)
 
+        /**
+         * [section]'s changeable items with their copy keys: each step's own key ([dev.glassworks.pane.copyKey]) where it
+         * has one, else the core's English title for its own sections ([copyKeys]), else the title as it reads now.
+         */
         internal fun copyItems(section: SettingsSection): List<CopyItem> {
             val keys = copyKeys(section.id)
-            return SettingsChange.changeable(section).map { (path, item) ->
-                val key = if (keys.isEmpty()) path else path.split('/').joinToString("/") { keys[it] ?: it }
-                CopyItem(key, path, item)
-            }
+            return SettingsChange.keyed(section) { title -> keys[title] ?: title }.map { CopyItem(it.key, it.path, it.item) }
         }
 
         /** Every section with something to change, and its items, as [item] lists them. */
