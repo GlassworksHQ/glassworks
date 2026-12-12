@@ -258,7 +258,14 @@ through warm sessions took 1,385 and 1,429 ms. The next four on live HA pages
 took 547, 100, 395 and 60 ms. The mount deadline would have cut four of the six
 short. With two seconds, HA requested only the light on each first mount
 and both entities after each filter clear. These are observations from one
-instrumented run, not a timing guarantee.
+instrumented run. They do not guarantee a response within the deadline.
+
+The project instrumentation APK also passed on the dedicated AVD at 1024,
+672, 498, 324 and 150 px. The first 150 px run missed the second warm
+acknowledgement. A new run on a fresh data image passed, with the first
+warm write taking 1,897 ms. Keep the timeout and handoff even on a warm
+runtime. The probe aborts on a missing acknowledgement without replaying
+the edit.
 
 HA's `@storage` decorator reads preferences during mount. Replaying a pending
 change when the next page connects can miss that read, overwrite a newer HA
