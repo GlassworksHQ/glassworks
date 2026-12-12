@@ -47,7 +47,7 @@ export function TopNav({ hasFreshPost = false }: { hasFreshPost?: boolean }) {
   }, [open]);
 
   useEffect(() => {
-    const mq = window.matchMedia("(min-width: 821px)");
+    const mq = window.matchMedia("(min-width: 1061px)");
     const close = () => {
       if (mq.matches) setOpen(false);
     };
@@ -58,7 +58,7 @@ export function TopNav({ hasFreshPost = false }: { hasFreshPost?: boolean }) {
   const isActive = (href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`));
 
   return (
-    <header className={s.bar}>
+    <header className={path === "/" ? `${s.bar} ${s.home}` : s.bar}>
       <div className={s.inner}>
         <Link href="/" className={s.brand} aria-label="Glassworks home">
           <Mark cut="small" className={s.mark} />
