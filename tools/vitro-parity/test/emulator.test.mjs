@@ -32,8 +32,11 @@ function fakeEmulator({ props = { 'dalvik.vm.heapsize': '512m', 'dalvik.vm.heapg
     waitOrReboot: async () => {
       waits++;
       calls.push('waitOrReboot');
-      if (rebootOnWait.includes(waits)) uid = 2000;
+      const rebooted = rebootOnWait.includes(waits);
+      if (rebooted) uid = 2000;
+      return rebooted;
     },
+    withTimeout: (p) => p,
     waitForDevice: async () => {},
     sleep: async () => {},
     log: (m) => logs.push(m),
@@ -46,7 +49,7 @@ function fakeEmulator({ props = { 'dalvik.vm.heapsize': '512m', 'dalvik.vm.heapg
 
 test("a fallback reboot during the framework restart puts adbd back as root before anything else runs", async () => {
   const emu = fakeEmulator({ rebootOnWait: [2] });
-  const state = { framework: 'as booted' };
+  const state = new ShardHeap();
   await prepareEmulator(emu.env, state);
   assert.equal(state.framework, 'restarted');
   assert.equal(emu.uid(), 0);
@@ -92,7 +95,73 @@ test('an old APK or an invalid runtime heap cannot draw a shard', async () => {
   for (const value of [null, '', '576m', 'NaN', 'Infinity']) {
     const heap = new ShardHeap();
     assert.match(heap.check(value), /Runtime.maxMemory.*APK/);
-    await assert.rejects(heap.recover(assert.fail), /APK/);
+    await assert.rejects(heap.recover(assert.fail), /APK\.$/);
+  }
+});
+
+test('GET /plan rejects a low heap and relaunches before a screen can be split', async () => {
+  const heap = new ShardHeap();
+  const events = [];
+  const plan = { dashboard: 'vitro-harness' };
+  const launch = async () => {
+    const mb = events.length ? 576 : 16;
+    const response = heap.plan(new URL(`http://localhost/plan?other=999&heapMb=${mb}`), plan);
+    events.push(response.status);
+    if (mb === 16) assert.match(response.body, /16 MB/);
+    return response.body;
+  };
+  const result = await heap.run(launch, async () => events.push('restart'));
+  assert.deepEqual(events, [409, 'restart', 200]);
+  assert.equal(result, plan);
+});
+
+test('a usable runtime heap below 512 MB warns without blocking the plan', () => {
+  for (const mb of [256, 511, 512, 576]) {
+    const warns = [];
+    const heap = new ShardHeap();
+    assert.equal(heap.plan(new URL(`http://localhost/plan?heapMb=${mb}`), {}, (m) => warns.push(m)).status, 200);
+    assert.equal(warns.length, mb < 512 ? 1 : 0);
+    if (warns.length) assert.match(warns[0], new RegExp(`${mb} MB.*512 MB`));
+  }
+});
+
+test('a fresh emulator boot gives the shard one more heap retry, including during recovery', async () => {
+  for (const reboot of [1, 2]) {
+    const emu = fakeEmulator({ rebootOnWait: [reboot] });
+    const heap = new ShardHeap();
+    heap.check('16');
+    await heap.recover(() => prepareEmulator(emu.env, heap));
+    heap.check('16');
+    assert.equal(await heap.recover(async () => {}), true);
+    heap.check('16');
+    await assert.rejects(heap.recover(assert.fail), /no further framework restart/);
+  }
+});
+
+test('framework commands have a deadline and retry an adb drop only once', async () => {
+  for (const cmd of ['stop', 'start']) {
+    for (const drops of [1, 2]) {
+      const emu = fakeEmulator();
+      const shell = emu.env.shell;
+      let attempts = 0;
+      const commands = new Map();
+      const bounded = [];
+      emu.env.shell = (c) => {
+        const p = c === cmd && ++attempts <= drops ? Promise.reject(new Error('adb: device offline')) : shell(c);
+        commands.set(p, c);
+        return p;
+      };
+      emu.env.withTimeout = (p, ms) => {
+        if (ms > 0 && ms <= 30000) bounded.push(commands.get(p));
+        return p;
+      };
+      const setup = prepareEmulator(emu.env, new ShardHeap());
+      if (drops === 1) await setup;
+      else await assert.rejects(setup, /device offline/);
+      assert.equal(attempts, 2);
+      assert.equal(bounded.filter((c) => c === cmd).length, 2);
+      assert.ok(emu.calls.includes('adb reconnect offline'));
+    }
   }
 });
 

@@ -4,6 +4,7 @@
 //
 // Touches: only what the `adb` and `shell` it's given touch. device.mjs gives it the one emulator ANDROID_SERIAL names
 // (it refuses a real device before this runs); the tests give it a fake.
+import { isAdbDrop, reconnect } from './adbdrop.mjs';
 
 /** Android's app heap when neither `dalvik.vm.heap*` property is set: what an AVD made without a heap size gets. */
 export const DEFAULT_HEAP_MB = 16;
@@ -18,21 +19,46 @@ export class ShardHeap {
   problem = null;
   #canRetry = true;
 
+  rebooted() {
+    this.#canRetry = true;
+    this.framework = 'as booted';
+  }
+
   check(value) {
     const mb = Number(value);
     if (!Number.isSafeInteger(mb) || mb <= 0) {
       this.problem = 'No valid Runtime.maxMemory() from the test app. Rebuild the androidTest APK.';
       this.#canRetry = false;
     } else {
-      this.problem = mb < MIN_HEAP_MB ? `Runtime.maxMemory() is ${mb} MB, need at least ${MIN_HEAP_MB} MB` : null;
+      const suffix = this.#canRetry ? '' : ' (no further framework restart)';
+      this.problem = mb < MIN_HEAP_MB ? `Runtime.maxMemory() is ${mb} MB, need at least ${MIN_HEAP_MB} MB${suffix}` : null;
     }
     return this.problem;
   }
 
-  /** Called after instrumentation exits. Only one extra framework restart per shard. */
+  /** The control server's GET /plan. A rejected process never gets the dashboard or a batch. */
+  plan(url, dashboard, warn = console.warn) {
+    const mb = url.searchParams.get('heapMb');
+    const problem = this.check(mb);
+    if (problem) return { status: 409, body: problem };
+    console.log(`device parity: Runtime.maxMemory() verified at ${mb} MB`);
+    if (Number(mb) < 512) warn(`device parity: app heap ${mb} MB is below 512 MB. Large screens may run out of memory.`);
+    return { status: 200, body: dashboard };
+  }
+
+  /** Only a launch that passed the heap check can reach the screen crash and split logic. */
+  async run(launch, restart) {
+    let result;
+    do {
+      result = await launch();
+    } while (await this.recover(restart));
+    return result;
+  }
+
+  /** Called after instrumentation exits. Only one extra framework restart per emulator boot. */
   async recover(restart) {
     if (!this.problem) return false;
-    if (!this.#canRetry) throw new Error(`${this.problem} (no further framework restart)`);
+    if (!this.#canRetry) throw new Error(this.problem);
     this.#canRetry = false;
     this.framework = 'retry';
     await restart();
@@ -82,6 +108,19 @@ export async function rootAdbd({ adb, shell, sleep, fail }) {
   if (whoami !== '0') fail('adbd could not restart as root: an image without root (Play Store images) cannot set the clock');
 }
 
+/** A dropped transport can hide the outcome of stop or start. Both are safe to repeat once. */
+async function frameworkCommand({ adb, shell, withTimeout, warn }, command) {
+  const run = () => withTimeout(shell(command), 30000);
+  try {
+    await run();
+  } catch (e) {
+    if (!isAdbDrop([e.stderr, e.message].join('\n'))) throw e;
+    warn(`device parity: adb dropped during ${command}, reconnecting`);
+    if (!await reconnect({ adb, withTimeout, warn })) throw e;
+    await run();
+  }
+}
+
 /**
  * The emulator's setup. [state] carries the shard's framework restart and any retry across calls.
  * [env]: `adb(...args)` and `shell(cmd)` (resolve to stdout), `waitOrReboot()` (until the
@@ -91,7 +130,7 @@ export async function rootAdbd({ adb, shell, sleep, fail }) {
 export async function prepareEmulator(env, state) {
   const { adb, shell, waitOrReboot, sleep, log, warn } = env;
   await env.waitForDevice();
-  await waitOrReboot();
+  if (await waitOrReboot()) state.rebooted();
   // After the boot: a reboot starts adbd as the shell user again.
   await rootAdbd(env);
   // The emulator sets the app heap (`dalvik.vm.heapsize`, from the AVD's vm.heapSize) during boot, and a zygote
@@ -105,14 +144,12 @@ export async function prepareEmulator(env, state) {
     const growth = heapOf(await shell('getprop dalvik.vm.heapgrowthlimit'), '');
     const size = heapOf('', await shell('getprop dalvik.vm.heapsize'));
     if (!growth.assumed && growth.mb < size.mb) {
-      await shell(`setprop dalvik.vm.heapgrowthlimit ${size.heap}`);
+      await frameworkCommand(env, `setprop dalvik.vm.heapgrowthlimit ${size.heap}`);
       log(`device parity: the image's app heap growth limit ${growth.heap} -> ${size.heap}, as CI's image has it`);
     }
-    await shell('setprop sys.boot_completed 0');
-    await shell('stop');
-    await shell('start');
+    for (const cmd of ['setprop sys.boot_completed 0', 'stop', 'start']) await frameworkCommand(env, cmd);
     await sleep(5000);
-    await waitOrReboot();
+    if (await waitOrReboot()) state.rebooted();
     // waitOrReboot's fallback reboots the emulator when the system doesn't come back, and a reboot starts adbd as
     // the shell user: root again, as after the first boot (a no-op when adbd still runs as root).
     await rootAdbd(env);
