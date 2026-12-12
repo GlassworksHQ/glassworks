@@ -9,7 +9,14 @@ const VERSION = 1;
 
 export const PacketType = { State: 0x01, Error: 0x02, Rpc: 0x03, RpcResult: 0x04 } as const;
 export const Rpc = { WifiSettings: 0x01, RequestState: 0x02, RequestInfo: 0x03, ScanWifi: 0x04 } as const;
-export const State = { Ready: 0x02, Provisioning: 0x03, Provisioned: 0x04 } as const;
+export const State = { Stopped: 0x00, Ready: 0x02, Provisioning: 0x03, Provisioned: 0x04 } as const;
+/** User-facing text for an Improv state code; `device` is what to call the device ("panel", "tablet"…). */
+export function stateMessage(state: number, device = 'device'): string {
+  switch (state) {
+    case State.Stopped: return `The ${device} isn't ready to set up Wi-Fi right now.`;
+    default: return `state ${state}`;
+  }
+}
 /** User-facing text for an Improv error code; `device` is what to call the device ("panel", "tablet"…). */
 export function errorMessage(code: number, device = 'device'): string {
   switch (code) {
@@ -180,7 +187,10 @@ export class ImprovSerialClient {
   async requestState(timeoutMs = 5000): Promise<number> {
     const p = this.next((x) => x.type === PacketType.State, timeoutMs, 'state');
     await this.io.write(rpc(Rpc.RequestState));
-    return (await p).data[0] ?? 0;
+    const state = (await p).data[0] ?? 0;
+    // Stopped can't be provisioned: say why, in words, where the app already shows connection errors.
+    if (state === State.Stopped) throw new Error(stateMessage(state, this.device));
+    return state;
   }
 
   async info(timeoutMs = 5000): Promise<DeviceInfo> {

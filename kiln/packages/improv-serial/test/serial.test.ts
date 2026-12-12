@@ -84,6 +84,18 @@ describe('ImprovSerialClient against a simulated panel', () => {
     await expect(c.provision('Home Net', 'wrong')).rejects.toThrow(/^The device could not join/);
   });
 
+  it('a stopped state (0x00) is refused with a sentence, not a number', async () => {
+    // A device with Wi-Fi off answers the state request with state 0x00.
+    let deliver: (chunk: Uint8Array) => void = () => {};
+    const io: ByteStream = {
+      write: async () => { queueMicrotask(() => deliver(frame(PacketType.State, Uint8Array.of(0x00)))); },
+      onData: (cb) => { deliver = cb; },
+      close: async () => {},
+    };
+    const c = new ImprovSerialClient(io, { deviceLabel: 'panel' });
+    await expect(c.requestState()).rejects.toThrow("The panel isn't ready to set up Wi-Fi right now.");
+  });
+
   it('names the device in errors as asked', async () => {
     const panel = new FakePanel();
     const c = new ImprovSerialClient(panel, { deviceLabel: 'panel' });
