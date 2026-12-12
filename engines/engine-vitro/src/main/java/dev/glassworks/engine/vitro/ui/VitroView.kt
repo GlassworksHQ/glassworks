@@ -155,7 +155,7 @@ class VitroView(
         set(v) {
             if (field == v) return
             field = v
-            // Only the tabs follow it: a subview keeps HA's toolbar either way (subviewBackRow, #1001), so no view rebuilds.
+            // Only the main toolbar follows it: a subview keeps HA's toolbar either way (subviewBackRow, #1001), so no view rebuilds.
             refreshHeader()
         }
     /**
@@ -795,6 +795,10 @@ class VitroView(
     internal var panelTitle: () -> String? = { null }
 
     internal fun refreshHeader() {
+        if (hideHeader) {
+            header.visibility = GONE
+            return
+        }
         val cfg = dashboard ?: return
         val view = cfg.views.getOrNull(currentViewIndex)
         highlightTab(currentViewIndex, ThemeResolver.resolve(themeCatalog, darkMode, view?.theme ?: userThemeName, view?.background))

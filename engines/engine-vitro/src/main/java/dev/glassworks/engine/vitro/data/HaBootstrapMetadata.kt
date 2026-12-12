@@ -219,12 +219,13 @@ internal class HaBootstrapMetadata(
             if (isTransportError(res)) return@request
             val result = res.optJSONObject("result")
             val got = result?.takeIf { res.optBoolean("success", false) }?.let { r -> r.keys().asSequence().associateWith { r.optJSONObject(it)?.optString("component_name").orEmpty() } }
+            val titles = got?.keys.orEmpty().mapNotNull { path ->
+                result?.optJSONObject(path)?.takeUnless { it.isNull("title") }?.optString("title")
+                    ?.takeIf { it.isNotEmpty() }?.let { path to it }
+            }.toMap()
             accessLock.locked {
                 if (generation != panelsGeneration.get()) return@request
-                panelTitles = got?.keys.orEmpty().mapNotNull { path ->
-                    result?.optJSONObject(path)?.takeUnless { it.isNull("title") }?.optString("title")
-                        ?.takeIf { it.isNotEmpty() }?.let { path to it }
-                }.toMap()
+                panelTitles = titles
                 panels = got
                 panelsAnswered = true
             }

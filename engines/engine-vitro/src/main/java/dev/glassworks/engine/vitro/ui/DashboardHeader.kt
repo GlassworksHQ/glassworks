@@ -59,21 +59,22 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
             val (size, color) = headerBorder(style.vars["app-header-border-bottom"], style.vars["divider-color"])
             border = if (size > 0f) (dp * size).toInt().coerceAtLeast(1) else 0
             rule.color = color
-            val height = owner.px(ThemeResolver.parseDimensionDp(style.vars["header-height"], 56f))
-            layoutParams = layoutParams.apply { this.height = height }
+            val barHeight = owner.px(ThemeResolver.parseDimensionDp(style.vars["header-height"], 56f))
+            layoutParams = layoutParams.apply { height = barHeight }
             if (dashboard.views.count { !it.subview } > 1) {
                 val scroll = TabScroll(context)
                 strip = scroll
-                addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, height))
+                addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, barHeight))
                 dashboard.views.forEachIndexed { i, view ->
-                    if (!view.subview) scroll.row.addView(tab(i, view, style), LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, height))
+                    if (!view.subview) scroll.row.addView(tab(i, view, style), LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, barHeight))
                 }
             } else {
-                title = text(style, 20, 400).apply {
+                val label = text(style, 20, 400).apply {
                     ellipsize = TextUtils.TruncateAt.END
                     gravity = Gravity.CENTER_VERTICAL or Gravity.START
-                    this@DashboardHeader.addView(this, LayoutParams(LayoutParams.MATCH_PARENT, px(32), Gravity.CENTER_VERTICAL))
                 }
+                title = label
+                addView(label, LayoutParams(LayoutParams.MATCH_PARENT, px(32), Gravity.CENTER_VERTICAL))
             }
         }
         visibility = VISIBLE

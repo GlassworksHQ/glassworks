@@ -9,9 +9,9 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.ColorDrawable
-import android.view.ViewGroup
 import android.view.View
 import android.view.View.MeasureSpec
+import android.view.ViewGroup
 import android.widget.HorizontalScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -73,7 +73,7 @@ class DashboardHeaderTest {
         dashboard("""{"title":"Living room"},{"title":"Garage","subview":true}""") {
             measureAt(498)
             assertEquals(56, contentHost.top)
-            assertEquals(20f, label("Living room").textSize)
+            assertEquals(20f, label("Living room").textSize, 0f)
             val built = viewCache[currentViewIndex]
             hideHeader = true
             measureAt(498)
@@ -123,9 +123,9 @@ class DashboardHeaderTest {
                     }
                     assertEquals(foreground, label("Rooms").currentTextColor)
                     assertEquals(24, ParityViews.all(tab(0)).filterIsInstance<MdiIconView>().single().width)
-                    assertEquals(14f, label("Rooms").textSize)
-                    assertEquals(1f, tab(0).alpha)
-                    assertEquals(.8f, tab(1).alpha)
+                    assertEquals(14f, label("Rooms").textSize, 0f)
+                    assertEquals(1f, tab(0).alpha, 0f)
+                    assertEquals(.8f, tab(1).alpha, 0f)
                     assertTrue(tab(0).isSelected)
                     assertEquals("Home", tab(0).contentDescription)
                 }
