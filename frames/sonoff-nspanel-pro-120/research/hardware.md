@@ -140,6 +140,8 @@ protocol running on this unit.
 **Next stock check.** Record only the serial owner, baud rate, flow control, protocol
 and version from stock startup diagnostics if available. Leave Sonoff's root service
 and reboot-counter handling intact. Keep network identifiers and raw logs private.
+The [radio probe](#radio-probe-read-only-for-the-bench) does this without touching the radio. The
+[Zigbee coordinator design](#zigbee-coordinator-over-tcp-design) depends on its answers.
 
 **First candidate, untested.** If the 120 reports a compatible EZSP network coprocessor,
 start with the Zigbee coordinator role for ZHA. Verify exclusive serial ownership,
@@ -152,6 +154,231 @@ Limit setup, Home Assistant options and stored mode requests to roles verified o
 Thread interface. Require evidence of compatible firmware and host transport before
 offering either Thread role. The Android eMMC capture does not establish a recovery
 path for the radio's own firmware or network state. No radio writes were performed.
+
+## Radio probe (read-only, for the bench)
+
+**Status (2026-12-12): untested.** Nobody has run this on a 120 yet. It answers the questions the
+`zigbee_tcp` design below leaves open, and changes nothing on the panel.
+
+### Question
+
+Before anything stops SONOFF's Zigbee stack, we need five facts from a running stock panel: which process
+owns `/dev/ttyS5`, the baud rate and flow control it uses, the protocol and EZSP or stack version the radio
+speaks, which bundled firmware image (`*.gbl`) the panel carries, and whether a GPIO enables or resets the
+radio. The EZSP v8 report [above](#what-the-sources-say) is for the 86, not this panel.
+
+### How we got here
+
+None of these can come from the serial port itself without risk. Opening a UART can move its RTS and DTR
+lines, and `stty -F` opens it, so the probe reads around the port instead: `/proc` for the owner and its
+command line, SONOFF's scripts and logs for the settings and version, the `zgateway` binary's strings for
+its options, `/proc/tty/driver/serial` and the device tree for the UART's flow-control pins, and
+`/sys/class/gpio` for an exported pin. Everything goes through a redaction filter before it reaches the
+screen.
+
+### What to run
+
+[`tools/radio-probe.sh`](../tools/radio-probe.sh) runs on the panel as root, sent on stdin, so nothing is
+copied to the panel's storage. From the repository root on the computer:
+
+```sh
+adb root && adb wait-for-device            # userdebug firmware; nothing is written
+adb shell sh < frames/sonoff-nspanel-pro-120/tools/radio-probe.sh > radio-probe.txt
+adb unroot                                 # put adbd back the way it was
+```
+
+If `adb root` is refused, SONOFF's own `su` works instead:
+`adb shell "su -c sh" < frames/sonoff-nspanel-pro-120/tools/radio-probe.sh > radio-probe.txt`.
+
+| Step | What it reads | What it answers |
+|---|---|---|
+| 1 | `id`, four `getprop` values, `getenforce`, three lines of `ps -A -o pid= -o stat= -o args=` | Root, firmware version, and the `ps` format the agent parses |
+| 2 | `/proc/*/fd` links to `/dev/ttyS*` | Who holds the radio's UART |
+| 3 | `/proc/<pid>/{cmdline,status,exe,cwd,fd,fdinfo,attr/current}` for `zgateway`, `guard_process.sh`, `rootsudaemon.sh`, `mosquitto`, `daemonsu` and their parents | The owner, its arguments (`-b`/`-f` would be baud and flow control), its parent chain, and its open files (log and data paths) |
+| 4 | `init.svc.*` properties, `service` blocks in the init files | Which init service starts the stack |
+| 5 | `grep` of radio lines in SONOFF's scripts, never the whole file | How `guard_process.sh` restarts `zgateway`, and any GPIO or baud lines |
+| 6 | `zgateway`'s size, hash, folder and printable strings that mention EZSP, versions, baud, flow or devices | Its options and the stack it was built for |
+| 7 | `*.gbl`, `*.ebl`, `*.s37`, `*ncp*`, `*efr32*`, `*mg21*` under `/system`, `/vendor`, `/oem`, `/odm`, `/product`, `/data` | The bundled radio firmware: names, sizes, SHA-256 |
+| 8 | Version lines from `zgateway`'s own log files, and `logcat -d` filtered for Zigbee | The EZSP protocol and stack version the radio reported |
+| 9 | `/proc/tty/driver/serial`, ttyS5's `uevent`, the device tree's `serial@*` nodes and the pin groups their `pinctrl-0` points to | Whether `uart5`'s RTS/CTS pins are muxed (hardware flow control is possible) and the live modem lines |
+| 10 | `/sys/class/gpio`, debugfs `gpio` and `pinmux-pins` if debugfs is already mounted | An enable or reset pin, read only. Nothing is exported and debugfs is never mounted |
+| 11 | `netstat -lntu`, filtered to a few ports | Listeners such as mosquitto on 1883 |
+
+**What it never does:** open `/dev/ttyS5`, write a file, property, setting or GPIO, mount anything, talk to
+mosquitto, or stop a process. It doesn't call `stty`, `setprop`, `settings put`, `echo >`, or `mount`.
+
+### Before you share the output
+
+The filter replaces 16-byte sequences and 32-digit hex with `<key>`/`<hex32>`, 8-byte sequences and
+16-digit hex with `<eui64>`/`<hex16>`, MAC addresses, PAN IDs, `-u`/`-P` arguments, `password=`-style
+values, serial numbers and non-loopback IPv4 addresses. It can't know everything. Read `radio-probe.txt`
+and also remove:
+
+- any remaining long hex string that isn't a `sha256` line of a firmware file (keys, EUI64s, install codes);
+- Wi-Fi names, hostnames, account or device IDs from eWeLink, and anything that looks like a token;
+- IPv6 addresses.
+
+Firmware hashes and names are fine to share: they're the same on every unit. Never share the panel's
+serial number, MAC or the network key.
+
+### Expected answers (to fill in)
+
+| Fact | Value | Confidence |
+|---|---|---|
+| UART owner | `zgateway` (3.7.0 strings name `ttyS5`) | read |
+| Baud, flow control | unknown | untested |
+| Protocol, EZSP version, stack version | EZSP v8 reported on the 86 | read, 86 only |
+| Firmware images on the panel | unknown | untested |
+| Enable or reset GPIO | `rootsudaemon.sh` sets "the Zigbee enable pin" | read |
+| How `guard_process.sh` restarts `zgateway` | unknown | untested |
+| `zgateway`'s own data files | unknown | untested |
+
+## Zigbee coordinator over TCP (design)
+
+**Status (2026-12-12): untested on a panel.** The bridge, the agent's radio code and their tests exist
+([`tools/serial-bridge/`](../tools/serial-bridge), [`tools/root/glassworks_radio.sh`](../tools/root/glassworks_radio.sh)).
+Nothing is wired into the boot image or the app yet. Radio and root-side changes need a real-panel run before
+merge.
+
+The goal is the S1's coordinator mode on this panel: Home Assistant's ZHA uses the panel's EFR32MG21 as a
+network Zigbee coordinator at `socket://<panel>:6638`. Thread is out of scope. It needs other radio
+firmware, and we flash none until a way back to SONOFF's firmware is proven.
+
+### Modes
+
+| Mode | What runs | Default |
+|---|---|---|
+| `off` | SONOFF's stack, untouched: `rootservice`, `rootsudaemon.sh`, `guard_process.sh`, `zgateway`, mosquitto | yes |
+| `zigbee_tcp` | `rootservice`, `rootsudaemon.sh` and mosquitto keep running. `guard_process.sh` is paused, `zgateway` is stopped, and our bridge owns `ttyS5` | no |
+
+`off` touches nothing, not even iptables, unless this agent changed something earlier in the same boot.
+Any other mode id (`thread`, `zigbee_router`) is an error that names the two modes, and changes nothing.
+
+### Stopping SONOFF's stack, and bringing it back
+
+`rootservice` stays running in every mode, because `rootsudaemon.sh` clears the five-boot reinstall counter
+([bench log](#2026-12-11-the-whole-emmc-read-offline)). Only its Zigbee children are touched:
+
+1. **Pause the guard.** `kill -STOP` every `guard_process.sh`, and record its pid in RAM
+   (`/dev/glassworks/radio/guards`). A paused guard can't restart `zgateway`, and it stays alive, so
+   `rootsudaemon.sh` never sees it exit.
+2. **End `zgateway`.** `SIGTERM`, wait up to 5 s, then `SIGKILL`. If `zgateway` is the guard's child, it stays a
+   zombie until the guard resumes. The agent counts that as gone.
+3. **Check the port.** No process other than the bridge may have `/dev/ttyS5` open (`/proc/*/fd`). If one does,
+   the mode gives up.
+4. **Every 3 s,** a running guard that wasn't paused gets paused, and a `zgateway` that something else started
+   is ended. After five such ends in one session the mode gives up.
+
+**Giving up** stops the bridge, removes the firewall, resumes the guard, and reports
+`error zigbee_tcp: <why>; stock Zigbee restored`. It doesn't retry until the mode changes.
+
+**Off** resumes the recorded guards (`kill -CONT`) and waits up to 60 s for `zgateway` to come back
+(`applying off: waiting for SONOFF's Zigbee stack`, then `ok off`). This assumes the guard restarts a missing
+`zgateway`, which the probe has to confirm. If it doesn't, the status says
+`error off: SONOFF's Zigbee stack did not come back; restart the panel`. A restart always brings the stock
+stack back: the RAM record is gone, and `rootservice` starts everything as usual. A mode stored as
+`zigbee_tcp` stops it again after the restart. The agent never re-launches `zgateway` itself. That would mean
+running a command line it read from another process.
+
+**An agent restart** doesn't bounce Home Assistant's radio. The agent records the bridge's pid in RAM, and the
+next agent stops that bridge (only if it still runs `glassworks_serial_bridge`) before it starts its own. If the
+next agent finds `off`, it resumes SONOFF's stack from the record.
+
+### Exclusive ownership of `ttyS5`
+
+The bridge opens the port once, with `O_NOCTTY`, and takes it with `TIOCEXCL`. It sets raw 8N1 at the
+configured baud and flow control, then reads the settings back. If the driver dropped `CRTSCTS` or the speed,
+the bridge refuses to run. `TIOCEXCL` stops other users, not root, so the agent's port check (step 3) is what
+keeps `zgateway` off. The port stays open across clients. Reopening it could toggle the modem lines.
+
+The serial settings aren't built in. Until the probe confirms them, `ZIGBEE_BAUD` and `ZIGBEE_FLOW`
+(`none`, `rtscts` or `xonxoff`) go in the root-only `/data/glassworks/agent/radio/radio.conf`. Until then
+the mode reports `error zigbee_tcp: serial settings unconfirmed: set ZIGBEE_BAUD, ZIGBEE_FLOW in radio.conf`.
+The file is read line by line, never sourced.
+
+### The bridge
+
+[`glassworks_serial_bridge`](../tools/serial-bridge/glassworks_serial_bridge.c) is ours, MIT, about 400
+lines of C, a static aarch64 musl binary ([`build.sh`](../tools/serial-bridge/build.sh)). socat and ser2net
+are GPL, and Aqara's socat on the S1 was never ours to ship.
+
+- One TCP client at a time on port 6638, IPv6 and IPv4 on one socket. A second client is closed at once
+  (`--takeover` lets a new one replace the old). TCP keepalive (30 s idle, 3 × 10 s) frees the slot when a
+  client vanishes, and `TCP_NODELAY` keeps ASH frames prompt.
+- Bytes the radio sends with no client connected are read and dropped. Both serial queues are flushed when a
+  client connects, so ASH always starts clean.
+- `SIGTERM`, `SIGINT` or `SIGHUP` closes the client, puts the port's original settings back and exits 0. A port
+  that fails exits 1, and the agent restarts it. After five exits in a row the mode gives up.
+- No shell, no `exec`, no files, and no client addresses in its log.
+
+### Who may connect
+
+This is the S1's firewall, [as documented](../../aqara-s1-plus/docs/radio.md#firewall-only-home-assistant-by-default),
+for one port. Chain `GWRADIO`, one jump at the top of `INPUT` for tcp 6638 in both families. The chain holds
+`lo`, then one `RETURN` per allowed address, then `DROP`. Its contents are replaced in one
+`iptables-restore --noflush` commit, and the agent checks and repairs the rules every loop. The allowed list
+comes from `persist.glassworks.radio_allow`, which the app sets to Home Assistant's address from its
+authenticated ESPHome connection. It can be `""` (loopback only), `any` (no rules), or addresses and CIDRs.
+`RADIO_ALLOW` in `radio.conf` wins. `sys.glassworks.radio.allowed` says what is enforced, and
+`sys.glassworks.radio.peer` names the connected client from `/proc/net/tcp*`. The peer is never logged.
+
+### Back up SONOFF's network first
+
+On this panel the network (PAN ID, extended PAN ID, network key, frame counters, the trust center's keys) should
+live **on the EFR32**, in the network coprocessor's own tokens, not in a file on Android as zigbeed's NVM does on
+the S1 (read: that's how an EZSP NCP works, and the 86 report says NCP). `zgateway` presumably keeps only its own
+view of the paired devices on `/data` (untested). Forming a network from ZHA overwrites the radio's
+copy. So `zigbee_tcp` has a gate:
+
+1. While no backup of the radio's network exists in `/data/glassworks/agent/radio/zigbee-backup/radio-*.json`,
+   the bridge listens on **127.0.0.1 only**. The status says
+   `applying zigbee_tcp: waiting for a backup of SONOFF's Zigbee network (loopback only)`.
+2. The app reads the network over loopback with its EZSP host (`panes/zigbee-thread/.../ezsp`). It writes a zigpy
+   open coordinator backup (JSON, with the keys) to `files/radio/zigbee-backup.json`. The agent moves it into the
+   root-only folder with `take_app_file` (owner, no symlinks, at most 256 KiB, must start with `{`). On a bench,
+   [zigpy-cli](https://github.com/zigpy/zigpy-cli)'s `backup` through `adb forward tcp:6638 tcp:6638` does the
+   same, with the result placed there as root. That's a computer-side tool we never ship.
+3. With a backup in place, the bridge restarts on every address, behind the firewall: `ok zigbee_tcp: EZSP on tcp:6638`.
+
+The agent also copies `zgateway`'s own files while it's stopped, once per change, keeping the last three
+(`zigbee-backup/host-<date>/`). Their path (`GWR_VENDOR_DATA`) comes from the probe's step 3. Everything in
+`zigbee-backup/` contains network keys: it stays on the panel, root-only, and out of every log and report.
+
+**Setting up ZHA.** *Keep the radio's network settings* adopts SONOFF's network as it is. Nothing is overwritten,
+and SONOFF's devices stay joined, though ZHA has to interview them. *Erase and form a new network* replaces it,
+which is why the backup comes first.
+
+**Undo** brings SONOFF's pairings back in this order:
+
+1. The app sets the allowed list to `""` (loopback only). Home Assistant drops off, and the bridge stays up.
+2. The app restores the backup onto the radio over loopback (`write_network_info`, with the frame counters
+   advanced). The radio's EUI64 is unchanged, so bellows never needs to write a new IEEE address. Writing one
+   can only happen once on older firmware.
+3. Mode `off`: the bridge stops, the guard resumes, and `zgateway` comes back to the network it knew.
+
+### Home Assistant integrations and EZSP v8
+
+| Integration | EZSP v8? | Source |
+|---|---|---|
+| ZHA (bellows) | **Yes.** bellows maps protocol versions 4 to 19, including 8, to protocol classes. `EZSPv8` adds v8's frame format to v7, and backup and restore (`load_network_info`, `write_network_info`) work on it. The XNCP extensions need 13 or later, so they're off | [`bellows/ezsp/__init__.py`](https://github.com/zigpy/bellows/blob/dev/bellows/ezsp/__init__.py) (`_BY_VERSION`, `get_xncp_features`), [`bellows/ezsp/v8/__init__.py`](https://github.com/zigpy/bellows/blob/dev/bellows/ezsp/v8/__init__.py), dev `5293dcb` (2026-11-25) |
+| ZHA path | `socket://<panel>:6638`, radio type EZSP, entered by hand | [ZHA docs](https://www.home-assistant.io/integrations/zha/) |
+| Zigbee2MQTT `ember` | **No.** It needs EZSP 13 or later (`EZSP_MIN_PROTOCOL_VERSION = 0x0d`), i.e. EmberZNet 7.4 and up | [`src/adapter/ember/ezsp/consts.ts`](https://github.com/Koenkk/zigbee-herdsman/blob/master/src/adapter/ember/ezsp/consts.ts), master `be294ab` (2026-12-10) |
+| Zigbee2MQTT `ezsp` | **Works, deprecated.** It handles versions below 8 and 8 and up, and warns it "will only remain to provide support for older firmware (pre 7.4.x)". `serial.port: tcp://<panel>:6638` | [`src/adapter/ezsp/adapter/ezspAdapter.ts`](https://github.com/Koenkk/zigbee-herdsman/blob/master/src/adapter/ezsp/adapter/ezspAdapter.ts), [`driver/ezsp.ts`](https://github.com/Koenkk/zigbee-herdsman/blob/master/src/adapter/ezsp/driver/ezsp.ts), [`adapter.ts`](https://github.com/Koenkk/zigbee-herdsman/blob/master/src/adapter/adapter.ts) (`// @deprecated`) |
+
+Setup should offer ZHA only, until the probe confirms v8 on the 120. Zigbee2MQTT would need newer radio
+firmware, which means flashing, which is out of scope until a way back to stock is proven.
+
+### Integration points (not done here)
+
+| Where | What |
+|---|---|
+| `tools/root/glassworks_agent.sh` | Source `glassworks_radio.sh`, set `CONTRACT=2` and `APP_DATA=/data/data/dev.glassworks.nspanel_pro_120`, call `zr_start` after `tz_start` (`zr_check` under `GWA_ONCE`), and `zr_stop` on exit |
+| `tools/root/glassworks.rc` | No new service, because the radio runs inside `glassworks_agent`. The agent starts at `sys.boot_completed`, after `rootservice` |
+| `design/frame.json` | `agent.capabilities` gains `radio-mode` and `radio-firewall`. Not `radio-firmware` |
+| `installer/` (Kiln) | Stage `glassworks_serial_bridge` (aarch64, from a pinned release blob in `kiln/assets.lock.json`) and `glassworks_radio.sh` into `overlay.d/sbin/`. `check:staged` grows by two |
+| Android app | A `PropsRadio` with S1 contract 5's names (`persist.glassworks.radio_mode`, `_allow`, `sys.glassworks.radio.status`, `.allowed`, `.peer`), `vendorStopOrder = []`. The radio pane offers only `off` and `zigbee_tcp` on this frame, which needs a per-frame mode list. A new `RadioFile` for `files/radio/zigbee-backup.json`, plus the app's loopback backup and restore |
+| `docs/frame-agent.md` | The NSPanel section: contract 2, the names above, and the undo order |
+| `THIRD-PARTY-NOTICES.md` | Already lists the bridge (musl, MIT). Move it into the downloads section when Kiln ships it |
 
 ## Keeping Sonoff's updates
 
@@ -624,6 +851,9 @@ from the installed image. This is a loader patch: it needs a real-panel run befo
 - Is the eWeLink developer flag local (a property or file a restore undoes) or in Sonoff's cloud?
 - Does a panel restored to its byte-exact backup take Sonoff's next update normally?
 - Does the panel deep-sleep with eWeLink disabled while our kiosk holds a wake lock?
+- Zigbee: the [radio probe](#radio-probe-read-only-for-the-bench)'s answers. Which process owns `ttyS5`, at what
+  baud and flow control, with which EZSP and stack version? Does `guard_process.sh` restart a missing `zgateway`
+  after a `SIGCONT`, and does anything else restart it? Where does `zgateway` keep its files?
 - Native portrait: which way should the frame run (portrait 750×1334, or turned landscape), and does
   the boot animation need `boot.rotate`?
 

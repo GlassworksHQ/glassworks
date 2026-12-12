@@ -1,0 +1,257 @@
+# The cases for test/radio.sh, run by the shell Android uses (mksh, or dash/sh on a computer) with the mocks
+# radio.sh puts on PATH. Not run by itself.
+# shellcheck shell=sh disable=SC1090,SC1091
+set -u
+. "$T/glassworks_agent_lib.sh"
+. "$T/glassworks_radio.sh"
+ZR_EVERY=1
+
+n=0
+check() { # description command...
+  T_desc=$1; shift
+  if "$@"; then n=$((n+1)); else echo "FAIL $T_desc"; echo "  status: $(prop sys.glassworks.radio.status)"; [ -n "${RADIO_DEBUG:-}" ] && { ls -R "$GWR_PROC"; cat "$T/state/bridge.starts"; ps -A -o pid= -o stat= -o args= | grep "$T"; tail -20 "$T/state/log"; }; exit 1; fi
+}
+prop() { cat "$T/state/$1" 2>/dev/null; }
+mode() { setprop persist.glassworks.radio_mode "$1"; }
+running() { [ -n "$(zr_find "$1")" ]; }
+paused() { for T_p in $(zr_find guard_process.sh); do case "$(ps -o stat= -p "$T_p")" in *T*) return 0 ;; esac; done; return 1; }
+status_is() { [ "$(prop sys.glassworks.radio.status)" = "$1" ]; }
+# The test's own variables start with T_: the scripts under test use globals ending in _.
+until_true() { # tenths command...: polls, without zr_check
+  T_max=$1; shift; T_i=0; while ! "$@" && [ $T_i -lt "$T_max" ]; do sleep 0.1; T_i=$((T_i+1)); done; "$@"
+}
+check_until() { # description tenths command...: zr_check until the command holds
+  T_d=$1; T_max=$2; shift 2; T_i=0
+  while ! "$@" && [ $T_i -lt "$T_max" ]; do zr_check; sleep 0.1; T_i=$((T_i+1)); done
+  check "$T_d" "$@"
+}
+filter() { cat "$T/ipt/$1-filter" 2>/dev/null; }
+has_rule() { filter "$1" | grep -qxF -- "$2"; }
+jumps() { filter "$1" | grep -c -- '-j GWRADIO$' || true; }
+bridge_alive() { alive "$ZR_BRIDGE_PID"; }
+args_have() { grep -q -- "$1" "$T/state/bridge.args"; }
+args_lack() { ! grep -q -- "$1" "$T/state/bridge.args"; }
+no_ipt() { [ ! -e "$T/ipt/calls" ]; }
+host_copies() { ls "$GWR_DIR/zigbee-backup" 2>/dev/null | grep -c '^host-' || true; }
+eq() { [ "$1" = "$2" ]; }
+
+sh "$T/bin/guard_process.sh" &
+echo $! > "$T/pids/guard"
+until_true 30 running zgateway
+check "SONOFF's stack (mock) runs: guard and zgateway" running guard_process.sh
+
+echo "--- off by default: nothing touched"
+zr_check
+check "no mode set: ok off" status_is "ok off"
+check "...zgateway still runs" running zgateway
+check "...the guard isn't paused" eval '! paused'
+check "...no iptables call at all" no_ipt
+check "...no bridge" eval '[ ! -e "$T/state/bridge.args" ]'
+check "...nothing recorded as stopped" eval '[ ! -e "$GWR_RUN/vendor-stopped" ]'
+
+echo "--- a mode this panel doesn't have"
+mode thread
+zr_check
+check "thread: an error, with what is offered" status_is "error thread: not offered on this panel (off or zigbee_tcp)"
+check "...SONOFF's stack untouched" running zgateway
+check "...no iptables call" no_ipt
+
+echo "--- zigbee_tcp before the bench confirms the serial settings"
+mode zigbee_tcp
+zr_check
+check "no baud or flow control: an error that says where to set them" \
+  status_is "error zigbee_tcp: serial settings unconfirmed: set ZIGBEE_BAUD, ZIGBEE_FLOW in radio.conf"
+check "...SONOFF's stack untouched" running zgateway
+mkdir -p "$GWR_DIR"
+printf 'ZIGBEE_BAUD=12345\nZIGBEE_FLOW=rtscts\n' > "$GWR_DIR/radio.conf"
+zr_check
+check "a baud the bridge doesn't take counts as not set" status_is \
+  "error zigbee_tcp: serial settings unconfirmed: set ZIGBEE_BAUD, ZIGBEE_FLOW in radio.conf"
+printf 'ZIGBEE_BAUD="115200"\nZIGBEE_FLOW=rtscts\nSOMETHING=$(reboot)\n' > "$GWR_DIR/radio.conf"
+
+echo "--- zigbee_tcp: SONOFF's stack stops, loopback only until the radio's network is backed up"
+zr_check
+check "zgateway is gone" eval '! running zgateway'
+check "...the guard is paused, not ended" paused
+check "...it stays gone (the guard can't restart it)" eval 'sleep 0.5; ! running zgateway'
+check "...recorded as stopped (RAM)" eval '[ -e "$GWR_RUN/vendor-stopped" ] && [ -s "$GWR_RUN/guards" ]'
+check "...zgateway's files copied, root-only" eval '[ "$(host_copies)" = 1 ]'
+check "...the copy is complete" zr_same_tree "$GWR_VENDOR_DATA" "$GWR_DIR/zigbee-backup/$(ls "$GWR_DIR/zigbee-backup" | grep '^host-')"
+check "...the bridge runs" bridge_alive
+check "...on loopback only" args_have "--bind 127.0.0.1"
+check "...with the UART and the settings from radio.conf" args_have "--device /dev/ttyS5 --baud 115200 --flow rtscts --port 6638"
+check "...status says what it waits for" \
+  status_is "applying zigbee_tcp: waiting for a backup of SONOFF's Zigbee network (loopback only)"
+check "...firewall: loopback, then DROP" eval 'has_rule 4 "-A GWRADIO -i lo -j RETURN" && has_rule 4 "-A GWRADIO -j DROP"'
+check "...one jump in INPUT, IPv4" eval '[ "$(jumps 4)" = 1 ] && has_rule 4 "-A INPUT -p tcp -m tcp --dport 6638 -j GWRADIO"'
+check "...and IPv6" eval '[ "$(jumps 6)" = 1 ] && has_rule 6 "-A GWRADIO -j DROP"'
+check "...nobody allowed yet" eq "$(prop sys.glassworks.radio.allowed)" "app none"
+check "...radio.conf is read, never run" eval '! grep -q reboot "$T/state/log" 2>/dev/null; [ -z "${SOMETHING:-}" ]'
+b1=$ZR_BRIDGE_PID
+zr_check
+check "a second pass changes nothing" eval '[ "$ZR_BRIDGE_PID" = "$b1" ] && [ "$(host_copies)" = 1 ] && [ "$(jumps 4)" = 1 ]'
+
+echo "--- the app hands over the backup"
+printf 'not a backup\n' > "$T/app/files/radio/zigbee-backup.json"
+zr_check
+check "something that isn't a backup is refused" eval '! ls "$GWR_DIR/zigbee-backup" | grep -q "^radio-"'
+check "...and taken away" eval '[ ! -e "$T/app/files/radio/zigbee-backup.json" ]'
+check "...still loopback only" args_have "--bind 127.0.0.1"
+ln -s /etc/hosts "$T/app/files/radio/zigbee-backup.json"
+zr_check
+check "a symlink is refused" eval '! ls "$GWR_DIR/zigbee-backup" | grep -q "^radio-"'
+rm -f "$T/app/files/radio/zigbee-backup.json"
+printf '{"metadata":{"format":"zigpy/open-coordinator-backup"}}\n' > "$T/app/files/radio/zigbee-backup.json"
+zr_check
+check "a backup is taken, root-only" eval 'f=$(ls "$GWR_DIR/zigbee-backup" | grep "^radio-.*json$"); [ -n "$f" ] && [ "$(ls -l "$GWR_DIR/zigbee-backup/$f" | cut -c1-10)" = "-rw-------" ]'
+check "...moved out of the app's files" eval '[ ! -e "$T/app/files/radio/zigbee-backup.json" ]'
+check "...the bridge restarts on every address" eval 'bridge_alive && [ "$ZR_BRIDGE_PID" != "$b1" ] && args_lack "--bind"'
+check "...ok" status_is "ok zigbee_tcp: EZSP on tcp:6638"
+check "...the old bridge is gone" eval '! alive "$b1"'
+
+echo "--- firewall: only Home Assistant"
+setprop persist.glassworks.radio_allow "192.0.2.10, 2001:db8::5 not-an-address!"
+zr_check
+check "Home Assistant's IPv4 address may connect" has_rule 4 "-A GWRADIO -s 192.0.2.10 -j RETURN"
+check "...its IPv6 address in the IPv6 table" has_rule 6 "-A GWRADIO -s 2001:db8::5 -j RETURN"
+check "...nothing else" eval '[ "$(filter 4 | grep -c "^-A GWRADIO ")" = 3 ] && [ "$(filter 6 | grep -c "^-A GWRADIO ")" = 3 ]'
+check "...said in the allowed status" eq "$(prop sys.glassworks.radio.allowed)" "app 192.0.2.10 2001:db8::5"
+check "...the bad token noted in the log" grep -q "ignoring 'not-an-address!'" "$T/state/log"
+grep -v -- '-j GWRADIO$' "$T/ipt/4-filter" > "$T/ipt/x" && mv "$T/ipt/x" "$T/ipt/4-filter"
+printf '%s\n' '-A INPUT -p tcp -m tcp --dport 6638 -j GWRADIO' '-A INPUT -p tcp -m tcp --dport 6638 -j GWRADIO' >> "$T/ipt/6-filter"
+zr_check
+check "a lost jump and a duplicate are repaired: one jump each" eval '[ "$(jumps 4)" = 1 ] && [ "$(jumps 6)" = 1 ]'
+setprop persist.glassworks.radio_allow any
+zr_check
+check "any: no rules at all" eval '! filter 4 | grep -q GWRADIO && ! filter 6 | grep -q GWRADIO'
+check "...said" eq "$(prop sys.glassworks.radio.allowed)" "app any"
+printf 'ZIGBEE_BAUD=115200\nZIGBEE_FLOW=rtscts\nRADIO_ALLOW=198.51.100.0/24\n' > "$GWR_DIR/radio.conf"
+zr_check
+check "RADIO_ALLOW in radio.conf wins over the app" has_rule 4 "-A GWRADIO -s 198.51.100.0/24 -j RETURN"
+check "...said" eq "$(prop sys.glassworks.radio.allowed)" "conf 198.51.100.0/24"
+printf 'ZIGBEE_BAUD=115200\nZIGBEE_FLOW=rtscts\n' > "$GWR_DIR/radio.conf"
+setprop persist.glassworks.radio_allow 192.0.2.10
+zr_check
+check "back to the app's list" eq "$(prop sys.glassworks.radio.allowed)" "app 192.0.2.10"
+check "...the bridge kept running through every list change" eval '[ "$(wc -l < "$T/state/bridge.starts")" -eq 2 ]'
+
+echo "--- who is connected"
+check "nobody: none" eq "$(prop sys.glassworks.radio.peer)" "none"
+{ echo "  sl  local_address rem_address   st"
+  echo "   0: 00000000:19EE 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 1"
+  echo "   1: 0100007F:19EE 0A0200C0:D431 01 00000000:00000000 00:00000000 00000000     0        0 2"; } > "$T/proc/net/tcp"
+logged=$(wc -l < "$T/state/log")
+zr_check
+check "an established client on :6638 is shown with when it came" eval 'case "$(prop sys.glassworks.radio.peer)" in "192.0.2.10 "[0-9]*) true ;; *) false ;; esac'
+check "...never logged" eval '[ "$(wc -l < "$T/state/log")" = "$logged" ]'
+: > "$T/proc/net/tcp"
+
+echo "--- the bridge exits by itself"
+kill -TERM "$ZR_BRIDGE_PID"; until_true 20 eval '! bridge_alive'
+zr_check
+check "it is started again" bridge_alive
+check "...status stays ok" status_is "ok zigbee_tcp: EZSP on tcp:6638"
+echo "cannot open /dev/ttyS5: Permission denied" > "$T/state/bridge.fail"
+kill -TERM "$ZR_BRIDGE_PID"
+check_until "after five quick exits it gives up, with the bridge's reason" 60 status_is \
+  "error zigbee_tcp: bridge: cannot open /dev/ttyS5: Permission denied; stock Zigbee restored"
+check "...SONOFF's stack runs again" until_true 30 running zgateway
+check "...the guard isn't paused" eval '! paused'
+check "...no firewall left" eval '! filter 4 | grep -q GWRADIO && ! filter 6 | grep -q GWRADIO'
+check "...nothing recorded as stopped" eval '[ ! -e "$GWR_RUN/vendor-stopped" ]'
+s=$(wc -l < "$T/state/bridge.starts")
+zr_check; zr_check
+check "...and it doesn't retry until the mode changes" eval '[ "$(wc -l < "$T/state/bridge.starts")" = "$s" ] && running zgateway'
+rm -f "$T/state/bridge.fail"
+
+echo "--- off after giving up"
+mode off
+zr_check
+check "ok off at once (nothing was stopped)" status_is "ok off"
+
+echo "--- someone else holds the UART"
+mode zigbee_tcp
+mkdir -p "$GWR_PROC/424242/fd"; ln -s /dev/ttyS5 "$GWR_PROC/424242/fd/7"
+zr_check
+check "the mode gives up and names the process" status_is \
+  "error zigbee_tcp: ttyS5 is held by another process (424242); stock Zigbee restored"
+check "...no bridge" eval '! bridge_alive'
+check "...SONOFF's stack runs again" until_true 30 running zgateway
+rm -rf "${GWR_PROC:?}/424242"
+mode off; zr_check
+
+echo "--- zgateway keeps coming back"
+mode zigbee_tcp
+ZR_RESPAWNS=2
+zr_check
+check "ok at once: the backup taken earlier still counts" status_is "ok zigbee_tcp: EZSP on tcp:6638"
+"$T/bin/zgateway" & until_true 30 running zgateway
+zr_check
+check "a zgateway something else started is ended" eval '! running zgateway'
+"$T/bin/zgateway" & until_true 30 running zgateway
+zr_check
+check "the second time: it gives up" status_is "error zigbee_tcp: SONOFF's Zigbee stack keeps restarting; stock Zigbee restored"
+check "...the guard runs again" eval '! paused'
+pkill -f "$T/bin/zgateway" 2>/dev/null || true
+ZR_RESPAWNS=5
+mode off; zr_check
+until_true 30 running zgateway
+
+echo "--- off brings SONOFF's stack back"
+mode zigbee_tcp
+zr_check
+check "zigbee_tcp: ok" status_is "ok zigbee_tcp: EZSP on tcp:6638"
+check "...one host copy, as zgateway's files didn't change" eval '[ "$(host_copies)" = 1 ]'
+b=$ZR_BRIDGE_PID
+mode off
+zr_check
+check "the bridge is stopped" eval '! alive "$b" && [ -z "$ZR_BRIDGE_PID" ]'
+check "...the firewall is gone" eval '! filter 4 | grep -q GWRADIO && ! filter 6 | grep -q GWRADIO'
+check "...allowed and peer cleared" eval '[ -z "$(prop sys.glassworks.radio.allowed)" ] && [ -z "$(prop sys.glassworks.radio.peer)" ]'
+check "...the guard runs again" eval '! paused'
+check_until "...ok off once zgateway is back" 30 status_is "ok off"
+check "...zgateway runs" running zgateway
+
+echo "--- zgateway's files change: a new copy, three kept"
+for i in 1 2 3; do
+  echo "device $i" >> "$T/vendor-data/db/devices"
+  mode zigbee_tcp; zr_check
+  sleep 1 # the copies are named by the second
+  mode off; check_until "back to off ($i)" 30 status_is "ok off"
+done
+check "three copies kept" eval '[ "$(host_copies)" = 3 ]'
+check "...the newest is the files as they are" zr_same_tree "$GWR_VENDOR_DATA" "$GWR_DIR/zigbee-backup/$(ls "$GWR_DIR/zigbee-backup" | grep '^host-' | tail -1)"
+
+echo "--- off when SONOFF's stack doesn't come back"
+mode zigbee_tcp; zr_check
+g=$(cat "$T/pids/guard"); kill -CONT "$g"; kill -KILL "$g"; wait "$g" 2>/dev/null
+mode off
+zr_check
+check "waiting first" status_is "applying off: waiting for SONOFF's Zigbee stack"
+check_until "then an error that says what to do" 40 status_is "error off: SONOFF's Zigbee stack did not come back; restart the panel"
+sh "$T/bin/guard_process.sh" & echo $! > "$T/pids/guard"
+until_true 30 running zgateway
+
+echo "--- an agent restart with a bridge left behind"
+mode zigbee_tcp
+"$GW_SH" -c '. "$T/glassworks_agent_lib.sh"; . "$T/glassworks_radio.sh"; zr_check'
+old=$(cat "$GWR_RUN/bridge.pid")
+check "an agent ran zigbee_tcp and died, its bridge still runs" alive "$old"
+"$GW_SH" -c '. "$T/glassworks_agent_lib.sh"; . "$T/glassworks_radio.sh"; zr_check'
+check "the next agent stops the old bridge instead of giving up" eval '! alive "$old"'
+check "...and runs its own" eval 'alive "$(cat "$GWR_RUN/bridge.pid")"'
+check "...ok" status_is "ok zigbee_tcp: EZSP on tcp:6638"
+mode off
+"$GW_SH" -c '. "$T/glassworks_agent_lib.sh"; . "$T/glassworks_radio.sh"; zr_orphan; zr_check; i=0; while [ $i -lt 30 ]; do zr_check; [ "$(getprop sys.glassworks.radio.status)" = "ok off" ] && break; sleep 0.1; i=$((i+1)); done'
+check "...and a later agent in off brings SONOFF's stack back from the RAM record" status_is "ok off"
+check "...zgateway runs" running zgateway
+
+echo "--- the background loop"
+mode zigbee_tcp
+zr_start
+check_until "zr_start applies the mode and keeps checking" 40 status_is "ok zigbee_tcp: EZSP on tcp:6638"
+mode off
+check "...and follows a change within its interval" until_true 40 status_is "ok off"
+zr_stop
+
+echo "NSPanel Pro 120 radio tests passed ($n checks)"
