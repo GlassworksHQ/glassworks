@@ -31,6 +31,10 @@ export const PANE_FILES: readonly PaneInfo[] = [
       "it": {
         "name": "Assist",
         "does": "Parola di attivazione e interfaccia vocale in sovrimpressione."
+      },
+      "pt-BR": {
+        "name": "Assist",
+        "does": "Palavra de ativação e sobreposição de voz."
       }
     }
   },
@@ -61,6 +65,10 @@ export const PANE_FILES: readonly PaneInfo[] = [
       "it": {
         "name": "Bluetooth proxy",
         "does": "Inoltra a Home Assistant i dati dei sensori BLE vicini e si connette ai dispositivi che lo richiedono."
+      },
+      "pt-BR": {
+        "name": "Bluetooth proxy",
+        "does": "Repassa dados de sensores BLE próximos ao Home Assistant e se conecta aos dispositivos que exigem conexão."
       }
     }
   },
@@ -141,6 +149,20 @@ export const PANE_FILES: readonly PaneInfo[] = [
             "summary": "Se il pannello rileva un movimento quando non c’è nessuno in casa, invia una foto al telefono."
           }
         ]
+      },
+      "pt-BR": {
+        "name": "Camera",
+        "does": "Ativa a tela ao detectar movimento, ignorando mudanças de iluminação. Se você permitir, também oferece capturas e transmissão ONVIF.",
+        "blueprints": [
+          {
+            "file": "blueprints/panel-presence-lights.yaml",
+            "summary": "Quando alguém se move em frente ao painel, as luzes se acendem e se apagam após algum tempo."
+          },
+          {
+            "file": "blueprints/panel-motion-snapshot.yaml",
+            "summary": "Se houver movimento em frente ao painel quando não houver ninguém em casa, o painel enviará uma foto ao seu celular."
+          }
+        ]
       }
     }
   },
@@ -169,6 +191,10 @@ export const PANE_FILES: readonly PaneInfo[] = [
       "it": {
         "name": "Diagnostics",
         "does": "CPU, temperatura, RAM, spazio di archiviazione, Wi-Fi, batteria e tempo di attività in Home Assistant."
+      },
+      "pt-BR": {
+        "name": "Diagnostics",
+        "does": "CPU, temperatura, RAM, armazenamento, Wi-Fi, bateria e tempo de funcionamento no Home Assistant."
       }
     }
   },
@@ -247,6 +273,20 @@ export const PANE_FILES: readonly PaneInfo[] = [
             "summary": "Una domanda con pulsanti sui pannelli. Ogni pulsante esegue uno script che tu scegli."
           }
         ]
+      },
+      "pt-BR": {
+        "name": "Notifications",
+        "does": "Notificações do Home Assistant sobre o dashboard, com imagem, botões e som.",
+        "blueprints": [
+          {
+            "file": "blueprints/doorbell-panels.yaml",
+            "summary": "Quando a campainha toca, os painéis emitem um som e mostram a visualização da porta e a câmera."
+          },
+          {
+            "file": "blueprints/ask-panels.yaml",
+            "summary": "Uma pergunta com botões nos painéis. Cada botão executa um script que você escolhe."
+          }
+        ]
       }
     }
   },
@@ -277,6 +317,10 @@ export const PANE_FILES: readonly PaneInfo[] = [
       "it": {
         "name": "Sendspin",
         "does": "Lettore sincronizzato con Music Assistant e altoparlante AirPlay."
+      },
+      "pt-BR": {
+        "name": "Sendspin",
+        "does": "Reprodutor sincronizado com o Music Assistant e alto-falante AirPlay."
       }
     }
   },
@@ -308,6 +352,10 @@ export const PANE_FILES: readonly PaneInfo[] = [
       "it": {
         "name": "Timers",
         "does": "Timer vocali sullo schermo."
+      },
+      "pt-BR": {
+        "name": "Timers",
+        "does": "Temporizadores de voz na tela."
       }
     }
   },
@@ -338,6 +386,10 @@ export const PANE_FILES: readonly PaneInfo[] = [
       "it": {
         "name": "Zigbee / Thread radio",
         "does": "Coordinatore o router Zigbee, border router Thread."
+      },
+      "pt-BR": {
+        "name": "Zigbee / Thread radio",
+        "does": "Coordenador ou roteador Zigbee, roteador de borda Thread."
       }
     }
   },
@@ -368,6 +420,10 @@ export const PANE_FILES: readonly PaneInfo[] = [
       "it": {
         "name": "Video",
         "does": "Riproduce un link video o audio da Home Assistant o da un telefono, a schermo intero o nella scheda In riproduzione."
+      },
+      "pt-BR": {
+        "name": "Video",
+        "does": "Reproduz um link de vídeo ou áudio do Home Assistant ou de um celular, em tela cheia ou em um cartão Tocando agora."
       }
     }
   },
@@ -396,6 +452,10 @@ export const PANE_FILES: readonly PaneInfo[] = [
       "it": {
         "name": "Time zone",
         "does": "Mantiene il fuso orario che Aqara reimposta a ogni avvio."
+      },
+      "pt-BR": {
+        "name": "Time zone",
+        "does": "Mantém o fuso horário que a Aqara redefine a cada inicialização."
       }
     }
   },
@@ -427,6 +487,10 @@ export const PANE_FILES: readonly PaneInfo[] = [
       "it": {
         "name": "Wall base",
         "does": "La base a parete cablata dell’S1."
+      },
+      "pt-BR": {
+        "name": "Wall base",
+        "does": "A base de parede com fio do S1."
       }
     }
   },
@@ -458,6 +522,10 @@ export const PANE_FILES: readonly PaneInfo[] = [
       "it": {
         "name": "Relay",
         "does": "Il relè di alimentazione del pannello, l’ingresso dell’interruttore a parete, i pulsanti della cornice e i rispettivi LED in Home Assistant."
+      },
+      "pt-BR": {
+        "name": "Relay",
+        "does": "O relé de alimentação do painel, a entrada do interruptor de parede, os botões da moldura e os LEDs dos botões no Home Assistant."
       }
     }
   }

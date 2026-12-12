@@ -1,0 +1,14 @@
+{
+  "name": "Camera",
+  "does": "Ativa a tela ao detectar movimento, ignorando mudanças de iluminação. Se você permitir, também oferece capturas e transmissão ONVIF.",
+  "blueprints": [
+    {
+      "file": "blueprints/panel-presence-lights.yaml",
+      "summary": "Quando alguém se move em frente ao painel, as luzes se acendem e se apagam após algum tempo."
+    },
+    {
+      "file": "blueprints/panel-motion-snapshot.yaml",
+      "summary": "Se houver movimento em frente ao painel quando não houver ninguém em casa, o painel enviará uma foto ao seu celular."
+    }
+  ]
+}
