@@ -1,97 +1,35 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { DeviceModel, geometry, type FrameDesign, type FrameModel, type View } from "@glassworks/frame-card";
-import { KILN } from "@/lib/links";
-import { KilnGlyph, MusicGlyph } from "../Glyphs";
+import { links } from "@/lib/links";
+import { VitroDemo } from "./VitroDemo";
+import { DownloadGlyph, GitHubGlyph, MusicGlyph, RadioGlyph, SensorGlyph } from "../Glyphs";
 import s from "./MorphStory.module.css";
 import { blendModels, blendViews } from "./storyBlend";
 import { BEDSIDE_DISPLAY, ROUND_DIAL, SQUARE_SWITCH, WIDE_DISPLAY } from "./storyModels";
 
-/*
- * Concept D (6-Beat Goldilocks Edition). Every beat is a real 3D device, drawn by @glassworks/frame-card:
- * the frames' own models (S1, Mirror, Pixel Tablet) or made-up shapes (storyModels.ts). Between beats one
- * piece of glass travels; at each beat it lands exactly on that device's front and hands over to its model.
- *
- * One single physical piece of dark precision glass gliding across 6 clean, airy scroll beats
- * (730vh, the pacing at HOLDS: each beat holds still, then the glass travels on an eased morph).
- *
- * Each beat spotlights ONE hardware shape + ONE real Glassworks feature over the live
- * CSS-Grid + @container-reflowing Home Assistant Lovelace dashboard:
- *   Beat 0: Aqara S1 Plus Wall Switch (right) — Clean unobstructed HA dashboard
- *   Beat 1: Wide Kitchen Display (left) — Assist as Spark, the edge glow (EdgeGlow.kt + EdgeGlowOverlay.kt)
- *   Beat 2: Wall Switch Landscape (right) — REAL Top-Right Notification Card (NotificationOverlay.kt)
- *   Beat 3: lululemon Studio Mirror (left) — Presence Detection collapse to side pill + reflective glass
- *   Beat 4: Google Pixel Tablet (right) — REAL TimerDock + Sendspin + 3 light lines to what HA reads, its dock
- *           state among them. As it settles, the glass hands over to the tablet's own 3D model from
- *           @glassworks/frame-card, on its speaker dock; lift it off (hover) and the Docked line reads Off.
- *   Beat 5: Compact Square 4" Switch (center) — Solo HA Thermostat + Round/Bedside ghost silhouettes
- */
-
+// Each scene pairs an interactive Home Assistant dashboard with a device model.
 type ShapeId = "wall" | "tablet" | "mirror" | "kitchen" | "square" | "round" | "bedside";
+const beats = ["vitro", "voice", "alerts", "presence", "timers", "shapes"] as const;
+type Beat = typeof beats[number];
+const tabletIndex = beats.indexOf("timers");
 type AssistPhase = "listening" | "thinking" | "speaking";
 /** Spark's run, as the demo steps through it: it listens, thinks, then speaks the reply, and starts over */
 const nextAssistPhase = (p: AssistPhase): AssistPhase => (p === "listening" ? "thinking" : p === "thinking" ? "speaking" : "listening");
 
-type BeatStage = {
-  w: number;
-  xPct: number; // % of stage width
-  yPx: number;
-  glowX: number;
-  glowY: number;
+const DESKTOP_W: Record<ShapeId, number> = {
+  wall: 500, tablet: 446, mirror: 144, kitchen: 440,
+  square: 244, round: 238, bedside: 356,
 };
-
-type Keyframe = BeatStage & {
-  h: number;
-  bodyR: number;
-  insetTop: number; // %
-  insetBottom: number; // %
-  insetX: number; // %
-  screenR: number;
-  rx: number;
-  ry: number;
-  /* the glass's 3D pose, derived from DeviceModel's geometry() */
-  persp?: number; // px
-  lean?: number; // deg, a second rotateX after rotateY, as DeviceModel's front
-  z?: number; // px, translateZ
-  dx?: number; // px
-  dy?: number; // px
-};
-
-const PERSPECTIVE = 1200;
-
-/** A docked model's body lifted off its dock: a 2D move (px) and a scale less 1, about the body's centre */
-type Lift = { x: number; y: number; s: number };
-
-/*
- * Staging coordinates only (width on screen, stage placement, and ambient light position).
- * All real-device heights, corner radii, bezels, screen insets, and 3D angles come from
- * frames/<id>/design/frame.json (and storyModels.ts for future concept shapes) via modelPose().
- */
-const BEAT_STAGES: BeatStage[] = [
-  // 0: Wall Switch · Aqara S1 Plus (Right)
-  { w: 500, xPct: 22, yPx: -4, glowX: 72, glowY: 48 },
-  // 1: Wide Kitchen Display · Assist voice (Left)
-  { w: 440, xPct: -22, yPx: -4, glowX: 28, glowY: 48 },
-  // 2: Wall Switch Landscape · Notifications (Right)
-  { w: 500, xPct: 22, yPx: -4, glowX: 72, glowY: 48 },
-  // 3: Full-Length Mirror · lululemon Studio Mirror on its stand (Left)
-  { w: 168, xPct: -23, yPx: -8, glowX: 27, glowY: 46 },
-  // 4: Google Pixel Tablet on its dock · timers, Sendspin, Docked (Right, room for right light rays)
-  { w: 468, xPct: 7, yPx: -4, glowX: 60, glowY: 48 },
-  // 5: Compact Square · Square 4" Switch + Future Shapes (Center)
-  { w: 244, xPct: 0, yPx: -82, glowX: 50, glowY: 38 },
-];
-
-/* the finale's shapes: the body's width on screen, px (its height and the rest come from its model) */
-const FUTURE_W: Record<"square" | "round" | "bedside", number> = { square: 244, round: 238, bedside: 356 };
 
 /* the phone layout's bodies: px wide, before they shrink to fit a narrow screen */
 const MOBILE_W: Record<ShapeId, number> = {
   wall: 336,
   tablet: 330,
-  mirror: 140,
+  mirror: 105,
   kitchen: 336,
   square: 220,
   round: 220,
@@ -99,157 +37,157 @@ const MOBILE_W: Record<ShapeId, number> = {
 };
 
 
-/* Beat 4's lines: what Home Assistant reads from the tablet. Docked is the app's binary_sensor (#444). */
-const wireRays = (docked: boolean) =>
-  [
-    { title: "Home Assistant", detail: "ESPHome" },
-    { title: "Music Assistant", detail: "Sendspin" },
-    { title: "Docked", detail: docked ? "On · binary sensor" : "Off · binary sensor" },
-  ] as const;
-
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
-const smooth = (t: number) => t * t * (3 - 2 * t);
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-
-/*
- * The story's pacing. The section is 730vh tall (MorphStory.module.css), so it scrolls 630vh; each beat
- * holds still for a stretch, then the glass travels to the next (an eased morph). Measured in vh of that
- * scroll so a beat's time reads plainly; p, the section's progress, is that over 630.
- *   Beat 0  hold   0 –  49 | travel  49 –  92
- *   Beat 1  hold  92 – 147 | travel 147 – 193
- *   Beat 2  hold 193 – 254 | travel 254 – 300
- *   Beat 3  hold 300 – 375 | travel 375 – 425  (presence detected from the middle of its hold)
- *   Beat 4  hold 425 – 523 | travel 523 – 566  (the tablet lands on its dock early on, then stays docked)
- *   Beat 5  hold 566 – 630
- */
-const SCROLL_VH = 630;
-const HOLDS: [number, number][] = (
-  [
-    [0, 49],
-    [92, 147],
-    [193, 254],
-    [300, 375],
-    [425, 523],
-    [566, 630],
-  ] as const
-).map(([a, b]) => [a / SCROLL_VH, b / SCROLL_VH]);
-
-/** Beat 3's Mirror sees someone from the middle of its hold */
-const MIRROR_PRESENCE_P = (HOLDS[3]![0] + HOLDS[3]![1]) / 2;
-/** The Mirror is on screen (seg, from morphSegment): its presence follows the scroll, or the visitor's tap, here */
-const onMirror = (seg: number) => seg >= 2.45 && seg <= 3.55;
-
-/** Where the glass is: a whole number while a beat holds, between two while it travels */
-function morphSegment(p: number): number {
-  const x = clamp(p);
-  for (let i = 0; i < HOLDS.length; i++) {
-    const [a, b] = HOLDS[i]!;
-    if (x <= b) return x >= a ? i : i - 1 + smooth((x - HOLDS[i - 1]![1]) / (a - HOLDS[i - 1]![1]));
-  }
-  return HOLDS.length - 1;
-}
-
-function windowO(val: number, center: number, inner: number, outer: number) {
-  const d = Math.abs(val - center);
-  if (d <= inner) return 1;
-  if (d >= outer) return 0;
-  return 1 - smooth((d - inner) / (outer - inner));
-}
-
-function samplePose(sVal: number, frames: Keyframe[]): Keyframe {
-  const i = Math.min(frames.length - 2, Math.floor(clamp(sVal, 0, frames.length - 1)));
-  const t = clamp(sVal - i, 0, 1);
-  const a = frames[i]!;
-  const b = frames[i + 1]!;
-  return {
-    persp: lerp(a.persp ?? PERSPECTIVE, b.persp ?? PERSPECTIVE, t),
-    lean: lerp(a.lean ?? 0, b.lean ?? 0, t),
-    z: lerp(a.z ?? 0, b.z ?? 0, t),
-    dx: lerp(a.dx ?? 0, b.dx ?? 0, t),
-    dy: lerp(a.dy ?? 0, b.dy ?? 0, t),
-    w: lerp(a.w, b.w, t),
-    h: lerp(a.h, b.h, t),
-    bodyR: lerp(a.bodyR, b.bodyR, t),
-    insetTop: lerp(a.insetTop, b.insetTop, t),
-    insetBottom: lerp(a.insetBottom, b.insetBottom, t),
-    insetX: lerp(a.insetX, b.insetX, t),
-    screenR: lerp(a.screenR, b.screenR, t),
-    xPct: lerp(a.xPct, b.xPct, t),
-    yPx: lerp(a.yPx, b.yPx, t),
-    rx: lerp(a.rx, b.rx, t),
-    ry: lerp(a.ry, b.ry, t),
-    glowX: lerp(a.glowX, b.glowX, t),
-    glowY: lerp(a.glowY, b.glowY, t),
-  };
-}
-
-/**
- * A beat's device: a frame's model or a made-up shape, its stage's aspect (picked so the stage hugs it), and the
- * angle it is seen from: turned toward the beat's text, gentler than a card's, so each beat has its own.
- */
 type StoryModel = { id: string; label: string; model: FrameModel; aspect: number; view: View };
 
-/**
- * A keyframe posed exactly as its model's front glass: the same numbers geometry() gives DeviceModel (size,
- * corner and screen box, rx/ry/lean, the push to the front face, the model's centring and its perspective,
- * 170 × --u in DeviceModel.module.css). The keyframe's width is the body's; `stage` is the model's stage
- * width that draws the body that wide. The glass lands on the model's front, so handing over to the model
- * only adds its sides, stand or dock.
- */
-function modelPose(base: BeatStage, sm: StoryModel): { pose: Keyframe; stage: number; face?: string; lift?: Lift } {
-  const g = geometry(sm.model, sm.aspect, sm.view);
-  const n = (k: string) => parseFloat(g.vars[k] ?? "0");
-  const stage = base.w / (n("--wp") / 100);
-  const u = stage / 100;
-  const w = base.w;
-  const [arW = 1, arH = 1] = (g.vars["--ar"] ?? "1 / 1").split("/").map((x) => parseFloat(x));
-  const [tx = 0, ty = 0] = [...g.transform.matchAll(/(-?[\d.]+)%/g)].map((m) => parseFloat(m[1]!));
-  const pose: Keyframe = {
-    ...base,
-    w,
-    h: (w * arH) / arW,
-    bodyR: (n("--rad") / 100) * w,
-    insetTop: n("--scr-y"),
-    insetBottom: 100 - n("--scr-y") - n("--scr-h"),
-    insetX: n("--scr-x"),
-    screenR: u * n("--sr"),
-    rx: n("--rx"),
-    ry: n("--ry"),
-    lean: n("--lean"),
-    z: u * n("--du") * 0.5,
-    persp: u * 170,
-    dx: (tx / 100) * stage,
-    dy: (ty / 100) * (stage / sm.aspect),
+function stageWidth(sm: StoryModel, width: number) {
+  return width * 100 / parseFloat(geometry(sm.model, sm.aspect, sm.view).vars["--wp"] ?? "100");
+}
+
+function Backdrop({ scene }: { scene: "sunset" | "moonlight" | "neighborhood" }) {
+  // Next Image calls onLoad after decode, even for a cached preload. Starting
+  // the fade at markup time can spend the entire animation on an empty image.
+  const [ready, setReady] = useState(false);
+  return (
+    <Image
+      src={`/${scene}.webp`}
+      alt=""
+      fill
+      unoptimized
+      loading={scene === "sunset" ? "eager" : "lazy"}
+      fetchPriority={scene === "sunset" ? "high" : "low"}
+      className={s.backdrop}
+      data-scene={scene}
+      data-ready={ready || undefined}
+      onLoad={() => setReady(true)}
+    />
+  );
+}
+
+// Keep animation frames inside the device. The dashboard and the rest of the page
+// only change when the nearest chapter changes or someone uses a control.
+function TouringDevice({ chapters, stops, onChapter, lifted, children, face, controls }: {
+  chapters: RefObject<HTMLDivElement | null>;
+  stops: { device: StoryModel; width: number }[];
+  onChapter: (index: number) => void;
+  lifted: boolean;
+  children: React.ReactNode;
+  face: React.ReactNode;
+  controls: React.ReactNode;
+}) {
+  const [position, setPosition] = useState(0);
+  useEffect(() => {
+    const column = chapters.current;
+    if (!column) return;
+    let frame = 0;
+    let last = -1;
+    const update = () => {
+      frame = 0;
+      const rect = column.getBoundingClientRect();
+      if (!rect.height) return;
+      const step = rect.height / stops.length;
+      const offset = clamp(((window.innerHeight + 72) / 2 - rect.top) / step - 0.5, 0, stops.length - 1);
+      const index = Math.floor(offset);
+      // Leave a still interval around each chapter for the interactive demo.
+      const t = clamp((offset - index - 0.24) / 0.52);
+      const next = index + t * t * (3 - 2 * t);
+      if (next === last) return;
+      if (Math.round(next) !== Math.round(last)) {
+        onChapter(Math.round(next));
+      }
+      last = next;
+      setPosition(next);
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    const resize = new ResizeObserver(schedule);
+    resize.observe(column);
+    window.addEventListener("resize", schedule);
+    window.addEventListener("scroll", schedule, { passive: true });
+    update();
+    return () => {
+      resize.disconnect();
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", schedule);
+      window.removeEventListener("scroll", schedule);
+    };
+  }, [chapters, stops.length, onChapter]);
+
+  // A tap changes the final stop without moving the story.
+  const { device, width } = stops[stops.length - 1]!;
+  const [current, setCurrent] = useState({ device, width });
+  const previous = useRef(current);
+  useEffect(() => {
+    const from = previous.current;
+    if (from.device === device && from.width === width) return;
+    let frame = 0;
+    let start: number | undefined;
+    const tick = (now: number) => {
+      start ??= now;
+      const t = 1 - (1 - clamp((now - start) / 420)) ** 3;
+      const next = t === 1 ? { device, width } : {
+        width: from.width + (width - from.width) * t,
+        device: {
+          ...device,
+          model: blendModels(from.device.model, device.model, t),
+          view: blendViews(from.device.view, device.view, t),
+          aspect: from.device.aspect + (device.aspect - from.device.aspect) * t,
+        },
+      };
+      previous.current = next;
+      setCurrent(next);
+      if (t < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [device, width]);
+  const index = Math.floor(position);
+  const t = position - index;
+  const stop = (i: number) => i >= stops.length - 1 ? current : stops[i]!;
+  const from = stop(index);
+  const to = stop(index + 1);
+  const a = from.device;
+  const b = to.device;
+  const bodyWidth = from.width + (to.width - from.width) * t;
+  // Models use real millimeters. Weight the blend by their on-page scale so
+  // a two-meter mirror doesn't reach its full height halfway through the turn.
+  const scaleA = from.width / a.model.body.width;
+  const scaleB = to.width / b.model.body.width;
+  const mix = t * scaleB / ((1 - t) * scaleA + t * scaleB);
+  const sm = t === 0 ? a : {
+    ...a,
+    model: blendModels(a.model, b.model, mix),
+    aspect: a.aspect + (b.aspect - a.aspect) * t,
+    view: blendViews(a.view, b.view, t),
   };
-  // a docked model's lift off its dock (--ux, --uy, --us: % of the stage, and a scale), in px for the glass
-  const lift = g.vars["--ux"] ? { x: (n("--ux") / 100) * stage, y: (n("--uy") / 100) * (stage / sm.aspect), s: n("--us") } : undefined;
-  return { pose, stage, face: g.vars["--dev-face"], lift };
+  const tablet = Math.round(position) === tabletIndex;
+  const proximity = Math.abs(position - Math.round(position));
+  return (
+    <>
+      <div className={s.arch} aria-hidden="true">
+        <div className={s.skyline} style={{ transform: `translateX(calc(${position / (stops.length - 1)} * (100cqw - 100%)))` }}>
+          <Backdrop scene="neighborhood" />
+        </div>
+      </div>
+      <div className={s.canvas} data-turning={proximity >= 1 / 3 || undefined} style={{ "--detail": clamp(1 - proximity * 3) } as CSSProperties}>
+        <div
+          className={s.beatModel}
+          style={{
+            width: stageWidth(sm, bodyWidth),
+            translate: `0 ${-50 * Math.max(0, 1 - Math.abs(position - tabletIndex))}px`,
+            "--story-undock": tablet && lifted ? 1 : 0,
+          } as CSSProperties}
+        >
+          <DeviceModel id="home-tour" model={sm.model} label={t < 0.5 ? a.label : b.label} aspect={sm.aspect} view={sm.view} face={face}>
+            {children}
+          </DeviceModel>
+        </div>
+        {controls}
+      </div>
+    </>
+  );
 }
-
-/**
- * How far the Pixel Tablet is off its dock (Beat 4), so a reader sees it dock without hovering. One motion
- * from the Mirror: it rises a little as it travels toward the dock, which stands waiting, and comes down
- * onto it a little into the hold, faster at the end, so it lands rather than drifts in; then it stays docked.
- * Scrolling back lifts it again.
- */
-function undockAt(p: number) {
-  const from = HOLDS[3]![1];
-  const land = HOLDS[4]![0] + 20 / SCROLL_VH;
-  const x = clamp((p - from) / (land - from));
-  const fall = clamp((x - 0.4) / 0.6);
-  return smooth(clamp(x / 0.35)) * (1 - fall * fall);
-}
-
-/* the side dots; each jumps to a point in its beat's hold (Beat 3 before its Mirror sees someone) */
-const at = (beat: number, f: number) => lerp(HOLDS[beat]![0], HOLDS[beat]![1], f);
-const BEAT_DOTS = [
-  { idx: 0, label: "Wall switch dashboard", targetP: 0.03 },
-  { idx: 1, label: "Local Assist voice", targetP: at(1, 0.5) },
-  { idx: 2, label: "Rich notifications", targetP: at(2, 0.5) },
-  { idx: 3, label: "Studio mirror presence detection", targetP: at(3, 0.3) },
-  { idx: 4, label: "Kitchen timers, Sendspin, and sensors", targetP: at(4, 0.5) },
-  { idx: 5, label: "Square, round, and future shapes", targetP: at(5, 0.6) },
-] as const;
 
 function formatTimer(totalSec: number) {
   const m = Math.floor(totalSec / 60);
@@ -257,64 +195,30 @@ function formatTimer(totalSec: number) {
   return `${m}:${String(sec).padStart(2, "0")}`;
 }
 
-/**
- * What a beat's example takes besides Glassworks itself: a Home Assistant blueprint to import, or a starter
- * prompt to generate your own Lovelace card against the entities the panel exposes.
- */
-type BeatNeed = { kind: "Blueprint" | "Starter prompt"; name: string; href?: string; /** a blueprint's file, shown only when the build's catalog has it */ blueprint?: string };
-const BEAT_NEEDS: Partial<Record<number, readonly BeatNeed[]>> = {
-  // the doorbell notification, with its camera and Unlock button
-  2: [
-    {
-      kind: "Blueprint",
-      name: "Doorbell on Glassworks panels",
-      href: "/blueprints#bp-notifications",
-      blueprint: "panes/notifications/blueprints/doorbell-panels.yaml",
-    },
-  ],
-  // the fade and side capsule can be built as a single-file Lovelace card reading camera_presence
-  3: [{ kind: "Starter prompt", name: "Presence-aware mirror dashboard", href: "/blueprints#recipe-two-way-mirror-presence" }],
-};
-
-export type MorphRelease = { version: string; href: string };
-export type MorphPost = { title: string; href: string };
-
 export function MorphStory({
-  release,
-  post,
+  androidDownload,
+  benchmark,
   frames,
   blueprints,
 }: {
-  release: MorphRelease;
-  post?: MorphPost;
-  /** the frames whose models the story draws: the S1 (Beats 0 and 2), the Mirror (3), the Pixel Tablet (4) */
+  androidDownload: string;
+  benchmark: { frame: string; web: string; vitro: string; webMs: number; vitroMs: number; speedup: string; memorySaved: number };
+  /** the frames whose models the story draws: the S1, the Mirror and the Pixel Tablet */
   frames: { s1: FrameDesign; mirror: FrameDesign; tablet: FrameDesign };
-  /** the files of the blueprints /blueprints lists (lib/blueprints.ts), so a beat links only one it has */
   blueprints: readonly string[];
 }) {
-  const sectionRef = useRef<HTMLElement>(null);
-  const bezelRef = useRef<HTMLDivElement>(null);
-  const beatModelRef = useRef<HTMLDivElement>(null);
-  const glassRef = useRef<HTMLDivElement>(null);
-  const compactAssistRef = useRef<HTMLDivElement>(null);
-  const compactTimerRef = useRef<HTMLDivElement>(null);
-  const lastScreenCtlRef = useRef<string | null>(null);
-  const prevModelLiveRef = useRef<boolean>(true);
-  const sheenRaf = useRef(0);
-
-  const [p, setP] = useState(0);
+  const chapters = useRef<HTMLDivElement>(null);
+  const assistRef = useRef<HTMLDivElement>(null);
+  const timerRef = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(0);
   const [mounted, setMounted] = useState(false);
   const [compact, setCompact] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
-  const [compactAssistInView, setCompactAssistInView] = useState(false);
-  const [compactTimerInView, setCompactTimerInView] = useState(false);
-  const [compactTabletHover, setCompactTabletHover] = useState(false);
+  const [assistInView, setAssistInView] = useState(false);
+  const [timerInView, setTimerInView] = useState(false);
   const [futureShape, setFutureShape] = useState<"square" | "round" | "bedside">("square");
-  const [clickMorph, setClickMorph] = useState(false);
-  // the window's width, for the phone layout's models (renderCompactFrame)
+  // the window's width, for the phone layout's models
   const [vw, setVw] = useState(390);
-  // a finale shape picked: the glass morphs to it, then its model takes over (selectFuture)
-  const [morphing, setMorphing] = useState(false);
 
   // Interactive Home Assistant entities (persist live across every shape)
   const [kitchenOn, setKitchenOn] = useState(true);
@@ -323,10 +227,10 @@ export function MorphStory({
   const [temp, setTemp] = useState(70);
   const [doorLocked, setDoorLocked] = useState(true);
 
-  // Beat 1: Real Assist Voice Overlay phase cycle (Thinking -> Speaking -> Done)
+  // Real Assist Voice Overlay phase cycle (Thinking -> Speaking -> Done)
   const [assistPhase, setAssistPhase] = useState<AssistPhase>("listening");
 
-  // Beat 2: Real NotificationOverlay card dismissed/collapsed state
+  // Real NotificationOverlay card dismissed/collapsed state
   const [notifDismissed, setNotifDismissed] = useState(false);
   // the control that takes focus when the focused one goes with the card (Close or Dismiss) or the pill (Show)
   const notifFocus = useRef<string | null>(null);
@@ -338,16 +242,13 @@ export function MorphStory({
     const ctl = notifFocus.current;
     if (!ctl) return;
     notifFocus.current = null;
-    // the live copy: the screen is drawn on the model and on the glass, and the hidden one is inert
-    const all = document.querySelectorAll<HTMLElement>(`[data-story-ctl="${ctl}"]`);
-    [...all].find((el) => !el.closest("[inert]"))?.focus();
+    document.querySelector<HTMLElement>(`[data-story-ctl="${ctl}"]`)?.focus();
   }, [notifDismissed]);
 
-  // Beat 3: Studio Mirror presence collapse — scroll-driven on desktop (from MIRROR_PRESENCE_P), click-to-override
-  const [mirrorOverride, setMirrorOverride] = useState<boolean | null>(null);
-  const [compactMirrorPresent, setCompactMirrorPresent] = useState(true);
+  // Studio Mirror presence collapse — tap to toggle
+  const [mirrorPresent, setMirrorPresent] = useState(false);
 
-  // Beat 4: Real TimerDock + RingView live countdown (Pasta 4:12)
+  // Real TimerDock + RingView live countdown (Pasta 4:12)
   const [timerSec, setTimerSec] = useState(252);
   const [timerPaused, setTimerPaused] = useState(false);
 
@@ -357,7 +258,7 @@ export function MorphStory({
     const mqReduce = window.matchMedia("(prefers-reduced-motion: reduce)");
     const syncCompact = () => {
       setVw(window.innerWidth);
-      setCompact(mqNarrow.matches || mqShort.matches || mqReduce.matches);
+      setCompact(typeof IntersectionObserver === "undefined" || mqNarrow.matches || mqShort.matches || mqReduce.matches);
       setReducedMotion(mqReduce.matches);
       setMounted(true);
     };
@@ -375,14 +276,14 @@ export function MorphStory({
   }, []);
 
   useEffect(() => {
-    if (!compact || !mounted || typeof IntersectionObserver === "undefined") return;
-    const assistEl = compactAssistRef.current;
-    const timerEl = compactTimerRef.current;
+    if (!mounted || typeof IntersectionObserver === "undefined") return;
+    const assistEl = assistRef.current;
+    const timerEl = timerRef.current;
     const obs = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          if (entry.target === assistEl) setCompactAssistInView(entry.isIntersecting);
-          if (entry.target === timerEl) setCompactTimerInView(entry.isIntersecting);
+          if (entry.target === assistEl) setAssistInView(entry.isIntersecting);
+          if (entry.target === timerEl) setTimerInView(entry.isIntersecting);
         }
       },
       { threshold: 0.15 },
@@ -392,101 +293,17 @@ export function MorphStory({
     return () => obs.disconnect();
   }, [compact, mounted]);
 
-  useEffect(() => {
-    if (compact) return;
-    let cur = 0;
-    let raf = 0;
+  const models = useMemo<Record<ShapeId, StoryModel>>(() => ({
+    wall: { id: "s1", label: `${frames.s1.name} on a wall, running Glassworks`, model: frames.s1.model, aspect: 2, view: { rx: 6, ry: -16 } },
+    kitchen: { id: "wide", label: "A wide display on a speaker base, running Glassworks (an illustration)", model: WIDE_DISPLAY, aspect: 1.8, view: { rx: 9, ry: 18 } },
+    mirror: { id: "mirror", label: `${frames.mirror.name} on its stand, running Glassworks`, model: frames.mirror.model, aspect: 0.45, view: { rx: 3, ry: 16 } },
+    tablet: { id: "tablet", label: `${frames.tablet.name} on its speaker dock, running Glassworks`, model: frames.tablet.model, aspect: 1.6, view: { rx: 9, ry: -18 } },
+    square: { id: "square", label: "A square 4-inch wall switch, running Glassworks (an illustration)", model: SQUARE_SWITCH, aspect: 1, view: { rx: 5, ry: -12 } },
+    round: { id: "round", label: "A round wall dial, running Glassworks (an illustration)", model: ROUND_DIAL, aspect: 1, view: { rx: 5, ry: -12 } },
+    bedside: { id: "bedside", label: "A bedside display, running Glassworks (an illustration)", model: BEDSIDE_DISPLAY, aspect: 1.8, view: { rx: 9, ry: -14 } },
+  }), [frames]);
 
-    const target = () => {
-      const el = sectionRef.current;
-      if (!el) return 0;
-      const r = el.getBoundingClientRect();
-      return clamp(-r.top / Math.max(1, r.height - window.innerHeight));
-    };
-
-    const tick = () => {
-      const t = target();
-      cur = cur + (t - cur) * 0.18;
-      const settled = Math.abs(t - cur) < 0.0004;
-      if (settled) cur = t;
-      setP(cur);
-      // a visitor's own presence choice holds while the Mirror is on screen, and resets once they leave it
-      if (!onMirror(morphSegment(cur))) {
-        setMirrorOverride(null);
-      }
-      if (cur < 0.84) {
-        setFutureShape("square");
-        setClickMorph(false);
-      }
-      raf = settled ? 0 : requestAnimationFrame(tick);
-    };
-
-    const kick = () => {
-      if (!raf) raf = requestAnimationFrame(tick);
-    };
-    kick();
-    window.addEventListener("scroll", kick, { passive: true });
-    window.addEventListener("resize", kick);
-    return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener("scroll", kick);
-      window.removeEventListener("resize", kick);
-    };
-  }, [compact]);
-
-  // Continuous Goldilocks coordinate seg in [0..5]
-  const seg = morphSegment(p);
-  // every beat's device, and the keyframes posed on them
-  const models = useMemo(() => {
-    // right of the text, a device turns left toward it (ry < 0); left of it, right (ry > 0)
-    const s1 = (ry: number): StoryModel => ({ id: "s1", label: `${frames.s1.name} on a wall, running Glassworks`, model: frames.s1.model, aspect: 2, view: { rx: 6, ry } });
-    return {
-      beats: [
-        s1(-16),
-        { id: "wide", label: "A wide display on a speaker base, running Glassworks (an illustration)", model: WIDE_DISPLAY, aspect: 1.8, view: { rx: 9, ry: 18 } },
-        s1(-14),
-        { id: "mirror", label: `${frames.mirror.name} on its stand, running Glassworks`, model: frames.mirror.model, aspect: 0.45, view: { rx: 3, ry: 16 } },
-        { id: "tablet", label: `${frames.tablet.name} on its speaker dock, running Glassworks`, model: frames.tablet.model, aspect: 1.6, view: { rx: 9, ry: -18 } },
-      ] as StoryModel[],
-      future: {
-        square: { id: "square", label: "A square 4-inch wall switch, running Glassworks (an illustration)", model: SQUARE_SWITCH, aspect: 1, view: { rx: 5, ry: -12 } },
-        round: { id: "round", label: "A round wall dial, running Glassworks (an illustration)", model: ROUND_DIAL, aspect: 1, view: { rx: 5, ry: -12 } },
-        bedside: { id: "bedside", label: "A bedside display, running Glassworks (an illustration)", model: BEDSIDE_DISPLAY, aspect: 1.8, view: { rx: 9, ry: -14 } },
-      } as Record<"square" | "round" | "bedside", StoryModel>,
-    };
-  }, [frames]);
-  const modelOfBeat = (i: number) => (i === 5 ? models.future[futureShape] : models.beats[i]!);
-  const modelOfShape = (shape: ShapeId): StoryModel =>
-    shape === "wall"
-      ? models.beats[0]!
-      : shape === "kitchen"
-        ? models.beats[1]!
-        : shape === "mirror"
-          ? models.beats[3]!
-          : shape === "tablet"
-            ? models.beats[4]!
-            : models.future[shape];
-  const poses = useMemo(
-    () => BEAT_STAGES.map((k, i) => modelPose(i === 5 ? { ...k, w: FUTURE_W[futureShape] } : k, i === 5 ? models.future[futureShape] : models.beats[i]!)),
-    [models, futureShape],
-  );
-  const keyframes = useMemo(() => poses.map((x) => x.pose), [poses]);
-  const basePose = samplePose(seg, keyframes);
-  // the beat the glass is at or nearest, and its device
-  const nearBeat = Math.min(5, Math.max(0, Math.round(seg)));
-  const near = poses[nearBeat]!;
-  const nearModel = modelOfBeat(nearBeat);
-
-  // Individual feature overlay opacities (ONE feature per beat, never stacked!)
-  const assistO = compact ? 1 : windowO(seg, 1, 0.22, 0.56);
-  const notifO = compact ? 1 : windowO(seg, 2, 0.22, 0.56);
-  const mirrorPresenceO = compact ? 1 : windowO(seg, 3, 0.24, 0.58);
-  const timerO = compact ? 1 : windowO(seg, 4, 0.22, 0.56);
-  const raysO = compact ? 1 : windowO(seg, 4, 0.22, 0.54);
-
-  // Spark steps through one run on its own while Beat 1 is on screen, and stops on the reply: a tap starts it over.
-  // Leaving the beat sets it back to listening, so it runs again next time
-  const assistVisible = compact ? compactAssistInView : assistO > 0.15;
+  const assistVisible = assistInView && (compact || beats[active] === "voice");
   const [assistShown, setAssistShown] = useState(assistVisible);
   if (assistShown !== assistVisible) {
     setAssistShown(assistVisible);
@@ -499,25 +316,12 @@ export function MorphStory({
     return () => window.clearTimeout(id);
   }, [assistVisible, assistPhase, reducedMotion]);
 
-  // Beat 3: Presence driven directly by scroll progress inside Beat 3's hold window (from MIRROR_PRESENCE_P)
-  // with manual click-to-toggle override that resets when scrolling out of Beat 3
-  const scrollMirrorPresent = p >= MIRROR_PRESENCE_P && onMirror(seg);
-  const mirrorPresent = compact
-    ? compactMirrorPresent
-    : mirrorOverride !== null
-      ? mirrorOverride
-      : scrollMirrorPresent;
-
   const toggleMirrorPresence = () => {
-    if (compact) {
-      setCompactMirrorPresent((v) => !v);
-    } else {
-      setMirrorOverride(!mirrorPresent);
-    }
+    setMirrorPresent((present) => !present);
   };
 
-  // Beat 4: Tick real TimerDock RingView live while the timer beat is in view
-  const timerVisible = compact ? compactTimerInView : timerO > 0.15;
+  // Tick real TimerDock RingView live while the timer beat is in view
+  const timerVisible = timerInView && (compact || beats[active] === "timers");
   useEffect(() => {
     if (!timerVisible || timerPaused) return;
     const id = window.setInterval(() => {
@@ -526,154 +330,7 @@ export function MorphStory({
     return () => window.clearInterval(id);
   }, [timerVisible, timerPaused]);
 
-  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType !== "mouse" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const el = bezelRef.current;
-    if (!el) return;
-    const x = e.clientX;
-    cancelAnimationFrame(sheenRaf.current);
-    sheenRaf.current = requestAnimationFrame(() => {
-      const r = el.getBoundingClientRect();
-      const pct = 50 + ((x - r.left) / Math.max(1, r.width) - 0.5) * 76;
-      el.style.setProperty("--sheen", `${pct.toFixed(1)}%`);
-    });
-  };
-
-  const onPointerLeave = () => {
-    cancelAnimationFrame(sheenRaf.current);
-    bezelRef.current?.style.removeProperty("--sheen");
-  };
-
-  const jumpToBeat = (targetP: number) => {
-    const el = sectionRef.current;
-    if (!el) return;
-    const span = el.offsetHeight - window.innerHeight;
-    window.scrollTo({ top: el.offsetTop + span * targetP, behavior: "smooth" });
-  };
-
-  const morphTimer = useRef(0);
-  const selectFuture = (next: "square" | "round" | "bedside") => {
-    setClickMorph(true);
-    setMorphing(true);
-    setFutureShape(next);
-    // the glass morphs to the new shape (.morphSmooth, 0.52s), then the shape's model takes over
-    window.clearTimeout(morphTimer.current);
-    morphTimer.current = window.setTimeout(() => setMorphing(false), 600);
-  };
-
-  const geom = {
-    w: basePose.w,
-    h: basePose.h,
-    bodyR: basePose.bodyR,
-    insetTop: basePose.insetTop,
-    insetBottom: basePose.insetBottom,
-    insetX: basePose.insetX,
-    screenR: basePose.screenR,
-  };
-
-  // The device itself travels: one 3D model, a blend of the beat it leaves and the one it heads for
-  // (blendModels), so its body morphs on the way and is exactly each beat's device while it holds. Its body
-  // follows the glass's path (basePose: its width and centre); the glass now shows only for the finale's
-  // tap-to-morph. A dock is drawn apart and stands still at its beat (docks, below).
-  const segFrom = Math.min(4, Math.floor(seg));
-  const segT = seg - segFrom;
-  const fromModel = modelOfBeat(segFrom);
-  const toModel = modelOfBeat(segFrom + 1);
-  const travel: StoryModel = {
-    id: "travel",
-    label: (segT < 0.5 ? fromModel : toModel).label,
-    model: blendModels(fromModel.model, toModel.model, segT),
-    aspect: lerp(fromModel.aspect, toModel.aspect, segT),
-    view: blendViews(fromModel.view, toModel.view, segT),
-  };
-  const tg = geometry(travel.model, travel.aspect, travel.view);
-  const travelStage = basePose.w / (parseFloat(tg.vars["--wp"] ?? "100") / 100);
-  // where its own fit puts the body in its stage, and the move that puts it on the glass's path instead
-  const [ttx = 0, tty = 0] = [...tg.transform.matchAll(/(-?[\d.]+)%/g)].map((m) => parseFloat(m[1]!));
-  const own = { x: (ttx / 100) * travelStage, y: (tty / 100) * (travelStage / travel.aspect) };
-  const comp = { x: (basePose.dx ?? 0) - own.x, y: (basePose.dy ?? 0) - own.y };
-  // the ground under a device (its floor or wall shadow) shows while it holds, not in the air; a docked
-  // device's is its dock's, drawn with the dock
-  const travelDocked = !!travel.model.parts?.some((x) => x.kind === "dock");
-  const groundO = travelDocked ? 0 : 1 - smooth(clamp(Math.min(segT, 1 - segT) / 0.12));
-  const modelO = compact || morphing ? 0 : 1;
-  // the glass, in the finale's tap-to-morph, wears its device's front colour
-  const faceO = compact || !near.face ? 0 : windowO(seg, nearBeat, 0.12, 0.62);
-  const modelLive = modelO > 0.98;
-  // a device on a desk or counter casts a soft shadow
-  const dropO = compact || nearModel.model.mount !== "desk" ? 0 : windowO(seg, nearBeat, 0.12, 0.62);
-  // a dock stands still at its beat, there before its device lands and until it has left
-  const docks = [0, 1, 2, 3, 4, 5]
-    .filter((j) => modelOfBeat(j).model.parts?.some((x) => x.kind === "dock"))
-    .map((j) => ({ beat: j, o: compact || morphing ? 0 : windowO(seg, j, 0.15, 0.5) }))
-    .filter((d) => d.o > 0.01);
-  // the tablet lifted off its dock: one unified state drives both the 3D model's --undock lift and the Docked wire-ray label
-  const [modelHover, setModelHover] = useState(false);
-  // the dock state asked for with the Docked line's button, for a keyboard or a touch: it overrides the mouse's
-  // hover until the visitor leaves the beat
-  const [dockRequest, setDockRequest] = useState<"lifted" | "docked" | null>(null);
-  const [liftBeat, setLiftBeat] = useState(nearBeat);
-  if (liftBeat !== nearBeat) {
-    setLiftBeat(nearBeat);
-    setDockRequest(null);
-  }
-  // the tablet off its dock as the scroll brings it in (undockAt): a move and scale of the whole travelling
-  // model about its body's centre, the same as the hover's lift of the body (geometry's --ux, --uy, --us)
-  const tabletLift = poses[4]!.lift;
-  const undock = compact || reducedMotion || morphing || !tabletLift ? 0 : undockAt(p);
-  const liftK = travelStage / poses[4]!.stage;
-  const lift = tabletLift && undock > 0 ? { x: tabletLift.x * undock * liftK, y: tabletLift.y * undock * liftK, s: 1 + tabletLift.s * undock } : undefined;
-  // settled on its dock: the scroll's own lift is over, so hover and the button may lift it
-  const tabletSettled = nearBeat === 4 && modelLive && segT === 0 && undock <= 0.005;
-  const desktopHoverLift = tabletSettled && (dockRequest ? dockRequest === "lifted" : !reducedMotion && modelHover);
-  const tabletLifted = desktopHoverLift || (nearBeat === 4 && !reducedMotion && undock > 0.005);
-  const compactTabletLifted = dockRequest ? dockRequest === "lifted" : !reducedMotion && compactTabletHover;
-
-  // Preserve keyboard focus across a modelLive handoff if focus was inside the outgoing screen representation
-  useEffect(() => {
-    if (prevModelLiveRef.current === modelLive) return;
-    prevModelLiveRef.current = modelLive;
-    if (compact || !mounted) return;
-    const ctl = lastScreenCtlRef.current;
-    if (!ctl) return;
-    const outgoing = modelLive ? glassRef.current : beatModelRef.current;
-    const incoming = modelLive ? beatModelRef.current : glassRef.current;
-    const active = document.activeElement;
-    const cameFromOutgoing = active === document.body || active === null || Boolean(outgoing?.contains(active));
-    if (!cameFromOutgoing || !incoming) return;
-    const target = incoming.querySelector<HTMLElement>(`[data-story-ctl="${ctl}"]`);
-    target?.focus();
-  }, [modelLive, compact, mounted]);
-
-  const trackScreenFocus = (e: React.FocusEvent<HTMLDivElement>) => {
-    const ctl = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-story-ctl]")?.dataset.storyCtl ?? null;
-    lastScreenCtlRef.current = ctl;
-  };
-  // Mirror body presence factor (Beat 3): the glass looks silvered on its way to the Mirror
-  const mirrorFactor = windowO(seg, 3, 0.24, 0.72);
-
-  // Copy opacities synced smoothly to the 6 beats
-  const copy0O = 1 - smooth(clamp((seg - 0.14) / 0.44));
-  const copy1O = windowO(seg, 1, 0.24, 0.62);
-  const copy2O = windowO(seg, 2, 0.24, 0.62);
-  const copy3O = windowO(seg, 3, 0.24, 0.62);
-  const copy4O = windowO(seg, 4, 0.24, 0.62);
-  const copy5O = smooth(clamp((seg - 4.42) / 0.44));
-  const ghostsO = smooth(clamp((seg - 4.52) / 0.38));
-
-  const activeBeat = Math.min(5, Math.max(0, Math.round(seg)));
-  const currentShape: ShapeId =
-    seg < 0.5
-      ? "wall"
-      : seg < 1.5
-        ? "kitchen"
-        : seg < 2.5
-          ? "wall"
-          : seg < 3.5
-            ? "mirror"
-            : seg < 4.5
-              ? "tablet"
-              : futureShape;
+  const [tabletLifted, setTabletLifted] = useState(false);
 
   const activeLightsCount = (kitchenOn ? 2 : 0) + (livingOn ? 1 : 0);
   const haHeatRatio = clamp((temp - 60) / 20);
@@ -869,7 +526,7 @@ export function MorphStory({
             </div>
           </button>
 
-          {/* Interactive HA Tile Card: Sendspin Audio (highlighted on Beat 4 Kitchen/Bedside) */}
+          {/* Interactive HA Tile Card: Sendspin Audio (highlighted on Kitchen/Bedside) */}
           <button
             type="button"
             className={`${s.haCard} ${s.haTile} ${s.haMediaTile} ${highlightSendspin && sendspinOn ? s.haTileBlue : ""}`}
@@ -938,67 +595,25 @@ export function MorphStory({
     );
   };
 
-  /* The screen's content at this point of the story: the dashboard and the beat's overlay, on the glass or the model */
-  const renderScreenContent = (idScope = "d") => {
-    const collapsed = mirrorPresent && mirrorPresenceO > 0.35;
-    const dashboardInert = collapsed || assistO > 0.45;
-    return (
-      <div className={s.screenInner}>
-        {renderLiveLovelace(currentShape, raysO > 0.35, collapsed, dashboardInert, idScope)}
-        {renderRealVoiceOverlay(assistO)}
-        {renderRealNotificationOverlay(notifO)}
-        {renderMirrorPresenceOverlay(mirrorPresenceO)}
-        {renderRealTimerOverlay(timerO)}
-      </div>
-    );
-  };
-
   /* A beat's device as its 3D model (frame.json's, or storyModels.ts), with the live screen on it */
   const renderModel = (sm: StoryModel, id: string, shape: ShapeId, content: React.ReactNode, face?: React.ReactNode) => (
     <DeviceModel key={sm.id} id={id} model={sm.model} label={sm.label} aspect={sm.aspect} view={sm.view} face={face}>
-      {/* the glass's own screen box (a size container), so the dashboard lays out the same on both */}
       <div className={s.modelScreen} data-round={shape === "round" || undefined} data-mirror={shape === "mirror" || undefined}>
         {content}
       </div>
     </DeviceModel>
   );
 
-  /* Beat 4: lifts the tablet off its dock and puts it back, as hovering it does, for a keyboard or a touch */
-  // `lifted` is what shows; the button asks for the other state. While the scroll lifts the tablet, it waits
-  const renderDockToggle = (lifted: boolean, busy = false) => (
-    <button
-      type="button"
-      className={s.dockToggle}
-      aria-pressed={lifted}
-      disabled={busy}
-      onClick={() => setDockRequest(lifted ? "docked" : "lifted")}
-    >
-      {lifted ? "Put it back" : "Lift it off"}
-    </button>
-  );
-
-  /* a beat's blueprints and dashboard cards that are published (BEAT_NEEDS), as links beside its own */
-  const renderNeeds = (beat: number) =>
-    BEAT_NEEDS[beat]
-      ?.filter((n) => n.href && (!n.blueprint || blueprints.includes(n.blueprint)))
-      .map((n) => (
-        <Link key={n.name} href={n.href!} className={s.need}>
-          <span className={s.needKind}>{n.kind}</span>
-          {n.name} →
-        </Link>
-      ));
-
   /*
-   * Beat 3: the Mirror's presence sensor in its forehead, on the model's front: it lights, and a ring ripples
-   * out, when someone steps up. `opacity` fades it in as the device becomes the Mirror; its place is the middle
+   * the Mirror's presence sensor in its forehead, on the model's front: it lights, and a ring ripples
+   * out, when someone steps up. The lens fades in as the device becomes the Mirror; its place is the middle
    * of the frame above the screen, wherever that is on the body as it morphs
    */
-  const renderMirrorSensor = (m: FrameModel, opacity: number) => {
-    if (opacity <= 0.05) return undefined;
-    const lit = mirrorPresent && mirrorPresenceO > 0.35;
+  const renderMirrorSensor = (m: FrameModel) => {
+    const lit = mirrorPresent;
     const top = ((m.screen.top ?? m.bezel) / 2 / m.body.height) * 100;
     return (
-      <div className={s.mirrorSensor} aria-hidden="true" style={{ opacity, top: `${top.toFixed(2)}%` }}>
+      <div className={s.mirrorSensor} aria-hidden="true" style={{ top: `${top.toFixed(2)}%` }}>
         <span className={`${s.sensorLens} ${lit ? s.sensorLensLit : ""}`} />
         {lit && <span className={s.sensorPulse} />}
       </div>
@@ -1006,17 +621,15 @@ export function MorphStory({
   };
 
   /*
-   * Beat 1: Assist as Spark, the edge glow (EdgeGlow.kt + EdgeGlowOverlay.kt). The dashboard stays in view under a
+   * Assist as Spark, the edge glow (EdgeGlow.kt + EdgeGlowOverlay.kt). The dashboard stays in view under a
    * light dim; the theme's two lights (Glassworks: sky on the left, violet on the right) ignite at the mic in the middle
    * of the top edge and run both ways round the screen's edge to meet at the bottom. Listening, the mic glows with the
    * voice and ripples run along the top; thinking, the lights shuttle along the top and bottom edges; speaking, the edge
    * breathes calmly with the reply. A glass caption at the bottom shows what was heard and the reply. A tap moves on.
    */
-  const renderRealVoiceOverlay = (opacity: number) => {
-    if (opacity <= 0.01) return null;
+  const renderRealVoiceOverlay = () => {
     const nextPhase = () => setAssistPhase(nextAssistPhase);
 
-    const interactive = opacity > 0.45;
     // what the caption says, for a screen reader: a button's own text is not read, so it is announced here
     const said =
       assistPhase === "listening"
@@ -1028,16 +641,15 @@ export function MorphStory({
       <>
         <div
           className={s.spark}
+          data-playing={assistVisible || undefined}
           data-phase={assistPhase}
           style={{
-            opacity,
-            pointerEvents: interactive ? "auto" : "none",
+            pointerEvents: "auto",
           }}
-          inert={!interactive || undefined}
           data-story-ctl="voice-overlay"
           onClick={nextPhase}
           role="button"
-          tabIndex={interactive ? 0 : -1}
+          tabIndex={0}
           aria-label="Glassworks Assist: tap to move to the next step"
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === " ") {
@@ -1090,28 +702,24 @@ export function MorphStory({
           </div>
         </div>
         <span className="visually-hidden" role="status">
-          {interactive ? said : ""}
+          {said}
         </span>
       </>
     );
   };
 
   /*
-   * Beat 2 — REAL Top-Right Notification Card ALONE (NotificationOverlay.kt + Glass.kt)
+   * Doorbell notification (NotificationOverlay.kt + Glass.kt)
    */
-  const renderRealNotificationOverlay = (opacity: number) => {
-    if (opacity <= 0.01) return null;
-    const slideX = (1 - opacity) * 16;
+  const renderRealNotificationOverlay = () => {
 
-    const interactive = opacity > 0.45;
     return (
-      <div className={s.overlaySlot} style={{ opacity, pointerEvents: "none" }} inert={!interactive || undefined}>
+      <div className={s.overlaySlot} style={{ pointerEvents: "none" }}>
         {!notifDismissed ? (
           <div
             className={s.gwNotifCard}
             style={{
-              transform: `translate3d(${slideX}px, 0, 0)`,
-              pointerEvents: interactive ? "auto" : "none",
+              pointerEvents: "auto",
             }}
           >
             <div className={s.gwNotifHead}>
@@ -1166,7 +774,7 @@ export function MorphStory({
             type="button"
             className={s.gwNotifPill}
             data-story-ctl="notif-show"
-            style={{ pointerEvents: interactive ? "auto" : "none" }}
+            style={{ pointerEvents: "auto" }}
             onClick={(e) => showNotif(true, e)}
           >
             <b>1 notification</b>
@@ -1177,65 +785,22 @@ export function MorphStory({
     );
   };
 
-  /*
-   * Beat 3 — Studio Mirror Presence Collapse:
-   *   - Deep reflective mirror glass layer fades in across 90%+ of the 40" screen
-   *   - Subtle top-rim presence micro-chip (`binary_sensor.presence: detected`)
-   *   - Sleek ~36px frosted vertical side pill docked along the right inner edge
-   *   - Clicking anywhere on the mirror toggles Room clear <-> Presence detected
-   */
-  const renderMirrorPresenceOverlay = (opacity: number) => {
-    if (opacity <= 0.01) return null;
+  const renderMirrorPresenceOverlay = () => {
     const active = mirrorPresent;
-    const interactive = opacity > 0.45;
-
     return (
-      <div
+      <button
+        type="button"
         className={s.presenceLayer}
-        style={{
-          opacity,
-          pointerEvents: "none",
-        }}
-        inert={!interactive || undefined}
+        onClick={toggleMirrorPresence}
+        aria-pressed={active}
+        aria-label={active ? "Presence detected. Show the full dashboard" : "Room clear. Simulate someone approaching the mirror"}
       >
-        {/* Pure deep reflective mirror glass + diagonal architectural sheen when presence collapses dashboard */}
-        <div className={`${s.mirrorReflectGlass} ${active ? s.mirrorReflectGlassOn : ""}`} aria-hidden="true" />
-
-        {/* Subtle monospace presence micro-chip at the top rim (dedicated toggle so expanded dashboard stays clickable) */}
-        <button
-          type="button"
-          className={`${s.presenceChip} ${active ? s.presenceChipDetected : ""}`}
-          data-story-ctl="mirror-presence-chip"
-          style={{ pointerEvents: interactive ? "auto" : "none" }}
-          onClick={toggleMirrorPresence}
-          aria-pressed={active}
-          aria-label={
-            active
-              ? "Presence detected — dashboard collapsed to side pill. Tap to show full dashboard."
-              : "Room clear — full mirror dashboard visible. Tap to simulate presence detection."
-          }
-        >
-          <span className={`${s.presenceDot} ${active ? s.presenceDotLit : ""}`} aria-hidden="true" />
-          <span>{active ? "camera_presence: on" : "camera_presence: off"}</span>
-        </button>
-
-        {/* the capsule the dashboard leaves on the right edge while someone is there: the time, the weather,
-            what's playing and how many lights are on, as the Mirror's own dashboard card has it */}
-        <button
-          type="button"
-          className={`${s.mirrorSidePill} ${active ? s.mirrorSidePillOn : ""}`}
-          data-story-ctl="mirror-side-pill"
-          aria-hidden={!active}
-          tabIndex={active && interactive ? 0 : -1}
-          style={{ pointerEvents: active && interactive ? "auto" : "none" }}
-          onClick={(e) => {
-            // the pill fades away: focus goes to the presence chip beside it, if the pill had it
-            const chip = e.currentTarget === document.activeElement && e.currentTarget.parentElement?.querySelector<HTMLElement>('[data-story-ctl="mirror-presence-chip"]');
-            toggleMirrorPresence();
-            if (chip) chip.focus();
-          }}
-          aria-label="Restore full mirror dashboard"
-        >
+        <span className={`${s.mirrorReflectGlass} ${active ? s.mirrorReflectGlassOn : ""}`} aria-hidden="true" />
+        <span className={`${s.presenceChip} ${active ? s.presenceChipDetected : ""}`}>
+          <span className={`${s.presenceDot} ${active ? s.presenceDotLit : ""}`} />
+          {active ? "Nearby" : "Room clear"}
+        </span>
+        <span className={`${s.mirrorSidePill} ${active ? s.mirrorSidePillOn : ""}`} aria-hidden="true">
           <span className={s.sidePillTime}>19:40</span>
           <span className={s.sidePillSep} aria-hidden="true" />
           <span className={s.sidePillItem}>
@@ -1260,28 +825,24 @@ export function MorphStory({
             <span className={s.sidePillLight} aria-hidden="true" />
             {activeLightsCount}
           </span>
-        </button>
-      </div>
+        </span>
+      </button>
     );
   };
 
   /*
-   * Beat 4 — REAL Bottom-Right TimerDock + RingView ALONE (TimerDock.kt + RingView.kt)
+   * Timer dock and ring (TimerDock.kt + RingView.kt)
    */
-  const renderRealTimerOverlay = (opacity: number) => {
-    if (opacity <= 0.01) return null;
-    const liftY = (1 - opacity) * 12;
-    const interactive = opacity > 0.45;
+  const renderRealTimerOverlay = () => {
 
     return (
-      <div className={s.overlaySlot} style={{ opacity, pointerEvents: "none" }} inert={!interactive || undefined}>
+      <div className={s.overlaySlot} style={{ pointerEvents: "none" }}>
         <button
           type="button"
           className={`${s.timerDock} ${timerPaused ? s.timerDockPaused : ""}`}
           data-story-ctl="timer-dock"
           style={{
-            transform: `translate3d(0, ${liftY}px, 0)`,
-            pointerEvents: interactive ? "auto" : "none",
+            pointerEvents: "auto",
           }}
           onClick={() => setTimerPaused((v) => !v)}
           aria-label={`Pasta timer ${formatTimer(timerSec)}, ${timerPaused ? "paused, tap to resume" : "running, tap to pause"}`}
@@ -1317,641 +878,253 @@ export function MorphStory({
     );
   };
 
-  /*
-   * Mobile (< 900px), short viewports (< 620px tall), & prefers-reduced-motion:
-   * Clean vertical stack of all 6 concise beats — zero scroll-jacking, zero bottom dock,
-   * zero horizontal overflow at 375px. Rendered alongside desktop before hydration so CSS
-   * media queries pick the right initial layout with zero layout shift.
-   */
-  const renderCompactFrame = (
-    shape: ShapeId,
-    overlay?: "voice" | "notif" | "mirror-presence" | "kitchen-timer",
-    interactiveSmooth?: boolean,
-  ) => {
-    const isMirrorCollapsed = overlay === "mirror-presence" && mirrorPresent;
-    const dashboardInert = isMirrorCollapsed || overlay === "voice";
-    const sm = modelOfShape(shape);
-    // the stage that draws the body MOBILE_W wide; on a narrower screen it shrinks, and the screen's
-    // content is drawn at the full size and zoomed down, so the dashboard keeps its layout
-    const stage = MOBILE_W[shape] / (parseFloat(geometry(sm.model, sm.aspect, sm.view).vars["--wp"] ?? "100") / 100);
-    const zoom = Math.min(1, (vw - 32) / stage);
+  const shapes: Record<Beat, ShapeId> = {
+    vitro: "wall", voice: "kitchen", alerts: "wall", presence: "mirror", timers: "tablet", shapes: futureShape,
+  };
+  const renderDemo = (index: number) => {
+    const beat = beats[index]!;
+    const shape = shapes[beat];
+    const sm = models[shape];
     const isTablet = shape === "tablet";
-    return (
-      <div className={s.compactStage}>
-        <div
-          className={`${s.modelCompact} ${interactiveSmooth ? s.morphSmooth : ""}`}
-          data-still={!isTablet || undefined}
-          onPointerEnter={isTablet ? (e) => e.pointerType === "mouse" && setCompactTabletHover(true) : undefined}
-          onPointerLeave={isTablet ? () => setCompactTabletHover(false) : undefined}
-          style={{
-            width: `min(calc(100vw - 32px), ${stage.toFixed(1)}px)`,
-            ["--screen-zoom" as string]: zoom.toFixed(3),
-            ["--story-undock" as string]: isTablet && compactTabletLifted ? 1 : 0,
-          }}
+    const collapsed = shape === "mirror" && mirrorPresent;
+    const content = (
+      <div className={s.screenInner} data-dimmed={isTablet && tabletLifted || undefined}>
+        {(!compact || beat !== "vitro") && renderLiveLovelace(
+          shape, isTablet, collapsed, beat === "presence" || beat === "voice" || beat === "vitro", beat,
+        )}
+        {beat === "vitro" && <VitroDemo benchmark={benchmark} />}
+        {beat === "voice" && renderRealVoiceOverlay()}
+        {beat === "alerts" && renderRealNotificationOverlay()}
+        {beat === "presence" && renderMirrorPresenceOverlay()}
+        {isTablet && renderRealTimerOverlay()}
+      </div>
+    );
+    if (!compact) {
+      return (
+        <TouringDevice
+          chapters={chapters}
+          stops={beats.map((key) => ({ device: models[shapes[key]], width: DESKTOP_W[shapes[key]] }))}
+          onChapter={setActive}
+          controls={extras(beat)}
+          lifted={tabletLifted}
+          face={shape === "mirror" ? renderMirrorSensor(sm.model) : undefined}
         >
-          {renderModel(
-            sm,
-            `home-${sm.id}-compact-${overlay ?? "base"}`,
-            shape,
-            <div className={s.screenInner}>
-              {renderLiveLovelace(shape, overlay === "kitchen-timer", isMirrorCollapsed, dashboardInert, `c-${overlay ?? "base"}`)}
-              {overlay === "voice" && renderRealVoiceOverlay(1)}
-              {overlay === "notif" && renderRealNotificationOverlay(1)}
-              {overlay === "mirror-presence" && renderMirrorPresenceOverlay(1)}
-              {overlay === "kitchen-timer" && renderRealTimerOverlay(1)}
-            </div>,
-            overlay === "mirror-presence" ? renderMirrorSensor(sm.model, 1) : undefined,
-          )}
-        </div>
+          <div className={s.modelScreen} data-round={shape === "round" || undefined} data-mirror={shape === "mirror" || undefined}>
+            {content}
+          </div>
+        </TouringDevice>
+      );
+    }
+    const width = stageWidth(sm, MOBILE_W[shape]);
+    return (
+      <div
+        key={sm.id}
+        className={s.modelCompact}
+        data-still={!isTablet || undefined}
+        style={{
+          width: `min(calc(100vw - 32px), ${width}px)`,
+          "--screen-zoom": Math.min(1, (vw - 32) / width),
+          "--story-undock": isTablet && tabletLifted ? 1 : 0,
+        } as CSSProperties}
+      >
+        {renderModel(sm, `home-${beat}`, shape, content, shape === "mirror" ? renderMirrorSensor(sm.model) : undefined)}
       </div>
     );
   };
 
-  const compactView = (
-    <section className={s.compactStack} aria-label="Glassworks across hardware shapes and features">
-      {/* Beat 0: Wall Switch */}
-      <div className={s.compactBeat}>
-        <div className={s.compactCopy}>
-          {post ? (
-            <Link href={post.href} className={s.newPill} title={post.title}>
-              <span className={s.newTag}>New</span>
-              <b>{post.title}</b>
-              <span className={s.newArrow}>→</span>
-            </Link>
-          ) : (
-            <a href={release.href} className={s.eyebrow}>
-              GLASSWORKS {release.version}
+  const installChoices = (
+    <div className={s.ctas}>
+      <a href={androidDownload} className={s.install}><DownloadGlyph /> Get the Android app</a>
+      <Link href="#devices" className={s.quietLink}>Find a panel or mirror ↓</Link>
+    </div>
+  );
+
+  const copy: Record<Beat, React.ReactNode> = {
+    vitro: (
+      <>
+        <span className={`${s.eyebrow} ${s.vitroMark}`}>
+          <Image src="/brand/vitro.svg" width={26} height={26} alt="" />
+          Vitro in Labs · Experimental
+        </span>
+        <h2 className={s.h2}>Your dashboard, drawn natively.</h2>
+        <p className={s.lede}>
+          Keep editing in Home Assistant. Vitro draws supported cards directly on Android and opens other cards in a browser view.
+          Enable it in <strong>Settings → Labs → Vitro renderer</strong>.
+        </p>
+        <div className={s.benchmark}>
+          <span><b>{benchmark.speedup}</b> faster to load</span>
+          {/* Published on-screen comparison from /vitro, distinct from Clarity’s page redraw rate. */}
+          <span><b>2.5×</b> smoother scrolling</span>
+          <span><b>{benchmark.memorySaved}%</b> less idle memory</span>
+          <small>Measured with 120 cards and 4 live camera feeds on the <span className={s.frameName}>{benchmark.frame}</span>.</small>
+        </div>
+        <div className={s.ctas}>
+          <Link href="/vitro#vitro-check" className={s.check}>Check your dashboard →</Link>
+          <Link href="/blog/vitro" className={s.quietLink}>Read the test →</Link>
+        </div>
+      </>
+    ),
+    voice: <>
+      <span className={s.eyebrow}>Local voice control</span>
+      <h2 className={s.h2}>Set a timer with your hands full.</h2>
+      <p className={s.lede}>
+        With a microphone and speaker, your tablet can answer through Home Assistant Assist. Tap through the demo to see how it works.
+      </p>
+      <div className={s.ctas}>
+        <Link href="/panes/assist" className={s.quietLink}>
+          Set up voice control →
+        </Link>
+      </div>
+    </>,
+    alerts: <>
+      <span className={s.eyebrow}>Notifications</span>
+      <h2 className={s.h2}>See who’s at the door.</h2>
+      <p className={s.lede}>
+        When someone rings, a snapshot appears over your dashboard. Add an Unlock button to let them in without leaving the screen.
+      </p>
+      <div className={s.ctas}>
+        <Link href="/docs/notifications" className={s.quietLink}>
+          Notification docs →
+        </Link>
+        {blueprints.includes("panes/notifications/blueprints/doorbell-panels.yaml") && (
+          <Link href="/blueprints#bp-notifications" className={s.quietLink}>Doorbell blueprint →</Link>
+        )}
+      </div>
+    </>,
+    presence: <>
+      <span className={s.eyebrow}>Presence detection</span>
+      <h2 className={s.h2}>Make room for your reflection.</h2>
+      <p className={s.lede}>
+        As you approach, the mirror can tuck your dashboard out of the way. Tap the mirror to try it.
+      </p>
+      <div className={s.ctas}>
+        <Link href="/blueprints#recipe-two-way-mirror-presence" className={s.quietLink}>Mirror dashboard prompt →</Link>
+      </div>
+    </>,
+    timers: <>
+      <span className={s.eyebrow}>Two-way control · ESPHome</span>
+      <h2 className={s.h2}>Pick up your tablet. Watch it dim.</h2>
+      <p className={s.lede}>
+        With a compatible dock, Home Assistant knows when you pick up your tablet. Try “Lift it off” to see an example automation dim the screen.
+      </p>
+      <div className={s.ctas}>
+        <Link href="/docs/esphome#docked" className={s.quietLink}>Explore the sensors →</Link>
+      </div>
+    </>,
+    shapes: <>
+      <span className={s.eyebrow}>Concept displays</span>
+      <h2 className={s.h2}>One dashboard, any shape</h2>
+      <p className={s.lede}>
+        Try a concept display or <Link href="/developers">build support for your own hardware</Link>.
+      </p>
+      {installChoices}
+    </>,
+  };
+
+  const hero = (
+    <>
+      <section className={s.kitchen} data-lit={kitchenOn} aria-labelledby="home-title">
+        <div className={s.room} aria-hidden="true">
+          <Backdrop scene="sunset" />
+          <Backdrop scene="moonlight" />
+        </div>
+        <div className={s.counter}>
+          <div className={s.intro}>
+            <a href={links.s1} className={s.release}>
+              <GitHubGlyph /> Free &amp; open source
             </a>
-          )}
-          <h1 className={s.h1}>Your home, on the wall</h1>
-          <p className={s.lede}>
-            Turns a wall switch, smart mirror, or Android tablet into a Home Assistant panel: your own dashboard, full screen, with voice and music. Open source, and nothing to install in Home Assistant.
-          </p>
-          <div className={s.ctas}>
-            <a href={KILN} className={s.install}>
-              <KilnGlyph />
-              Install with Kiln ↗
-            </a>
-            <a href="#devices" className={s.quietLink}>
-              See supported devices
-            </a>
+            <h1 id="home-title" className={s.h1}>Your home,<br />on your tablet.</h1>
+            <p className={s.lede}>
+              Turn the Android tablet you already own into a full-screen Home Assistant dashboard with voice control, music, and live alerts.
+            </p>
+            {installChoices}
+            <p className={s.compat}>Works on Android 6 and up without root.</p>
+          </div>
+          <div className={s.heroDevice}>
+            <div className={s.tablet} data-still>
+              {renderModel(models.tablet, "home-kitchen", "tablet",
+                <div className={s.screenInner}>{renderLiveLovelace("tablet", false, false, false, "hero")}</div>
+              )}
+            </div>
+            <button type="button" className={s.tryLight} onClick={() => setKitchenOn((on) => !on)} aria-pressed={kitchenOn}>
+              <span aria-hidden="true" />
+              Turn {kitchenOn ? "off" : "on"} the kitchen lights
+            </button>
           </div>
         </div>
-        {renderCompactFrame("wall")}
+      </section>
+      <div className={s.benefits}>
+        <Link href="#vitro">
+          <Image src="/brand/vitro.svg" alt="" width={32} height={32} />
+          <div><b>Meet Vitro</b><span>Your dashboard, native to Android.</span></div>
+        </Link>
+        <Link href="/panes/camera">
+          <SensorGlyph />
+          <div><b>Wake on approach</b><span>Use the tablet’s camera to detect motion.</span></div>
+        </Link>
+        <Link href="/docs/esphome">
+          <RadioGlyph />
+          <div><b>Local by design</b><span>No cloud or custom integration required.</span></div>
+        </Link>
       </div>
+    </>
+  );
 
-      {/* Beat 1: Wide Kitchen Display + Assist's Spark edge glow */}
-      <div ref={compactAssistRef} className={s.compactBeat}>
-        <div className={s.compactCopy}>
-          <span className={s.eyebrow}>LOCAL ASSIST VOICE</span>
-          <h2 className={s.h2}>Wake words on the panel, straight to Assist</h2>
-          <p className={s.lede}>
-            On-device microWakeWord keeps listening even with the screen off and works over plain HTTP dashboards. Stream commands to Home Assistant Assist and play spoken TTS announcements with no cloud in the middle.
-          </p>
-          <div className={s.ctas}>
-            <Link href="/panes/assist" className={s.quietLink}>
-              Assist pane →
-            </Link>
-            {renderNeeds(1)}
-          </div>
+  const extras = (beat: Beat) => {
+    if (beat === "timers") return (
+      <div className={compact ? s.compactRays : s.wireRays}>
+        <div className={s.rayText}>
+          <small>Example Home Assistant automation</small>
+          <b aria-live="polite">Docked {tabletLifted ? "Off" : "On"} → Brightness {tabletLifted ? "40%" : "100%"}</b>
         </div>
-        {renderCompactFrame("kitchen", "voice")}
+        <button type="button" className={s.dockToggle} aria-pressed={tabletLifted} onClick={() => setTabletLifted(!tabletLifted)}>
+          {tabletLifted ? "Put it back" : "Lift it off"}
+        </button>
       </div>
-
-      {/* Beat 2: Wall Switch + Real Top-Right Notification Card */}
-      <div className={s.compactBeat}>
-        <div className={s.compactCopy}>
-          <span className={s.eyebrow}>RICH NOTIFICATIONS</span>
-          <h2 className={s.h2}>Doorbell snaps and alerts right on the glass</h2>
-          <p className={s.lede}>
-            Pop up who&rsquo;s at the front door, unlock it in one tap, or show urgent alerts from your automations. Dismiss them anytime, or let them clear themselves once handled.
-          </p>
-          <div className={s.ctas}>
-            <Link href="/docs/notifications" className={s.quietLink}>
-              Notification docs →
-            </Link>
-            {renderNeeds(2)}
-          </div>
-        </div>
-        {renderCompactFrame("wall", "notif")}
+    );
+    if (beat === "shapes") return (
+      <div className={compact ? s.compactGhosts : s.ghostLayer}>
+        {(["round", "bedside"] as const).map((shape) => (
+          <button
+            key={shape}
+            type="button"
+            className={`${compact ? s.compactGhostBtn : s.ghost} ${futureShape === shape ? s.ghostActive : ""}`}
+            onClick={() => setFutureShape(futureShape === shape ? "square" : shape)}
+            aria-pressed={futureShape === shape}
+          >
+            <span>{futureShape === shape ? 'Square 4"' : shape === "round" ? "Round dial" : "Bedside display"}</span>
+          </button>
+        ))}
       </div>
+    );
+  };
 
-      {/* Beat 3: Studio Mirror + Presence Detection Collapse */}
-      <div className={s.compactBeat}>
-        <div className={s.compactCopy}>
-          <span className={s.eyebrow}>PRESENCE DETECTION</span>
-          <h2 className={s.h2}>Step up, and the mirror gives your reflection back</h2>
-          <p className={s.lede}>
-            Glassworks tells Home Assistant when someone walks up without false triggers from room lights, so a mirror dashboard can tuck aside. You can also turn on snapshots or an RTSP/ONVIF stream for Home Assistant or Frigate.
-          </p>
-          <div className={s.ctas}>
-            <Link href="/frames/lululemon-mirror" className={s.quietLink}>
-              Studio Mirror details →
-            </Link>
-            {renderNeeds(3)}
-          </div>
-        </div>
-        {renderCompactFrame("mirror", "mirror-presence")}
-      </div>
-
-      {/* Beat 4: Pixel Tablet on its dock + Real TimerDock + what HA reads (ESPHome, Sendspin, Docked) */}
-      <div ref={compactTimerRef} className={s.compactBeat}>
-        <div className={s.compactCopy}>
-          <span className={s.eyebrow}>TIMERS, MUSIC &amp; SENSORS</span>
-          <h2 className={s.h2}>Shows up in Home Assistant like it belongs there</h2>
-          <p className={s.lede}>
-            Timers, updates, battery, and dock sensors appear natively over ESPHome. Stream synced multi-room audio over Sendspin, play AirPlay audio, or cast via FCast and Home Assistant video actions (alpha), with an optional now-playing bar over your dashboard.
-          </p>
-          <div className={s.ctas}>
-            <Link href="/frames/google-pixel-tablet" className={s.quietLink}>
-              Pixel Tablet details →
-            </Link>
-            <Link href="/panes/sendspin" className={s.quietLink}>
-              Sendspin audio →
-            </Link>
-            {renderNeeds(4)}
-          </div>
-        </div>
-        {renderCompactFrame("tablet", "kitchen-timer")}
-        <div className={s.compactRays} aria-label="Native Home Assistant protocols">
-          {wireRays(!compactTabletLifted).map((ray) => (
-            <div key={ray.title} className={s.compactRayRow}>
-              <span className={s.rayDot} aria-hidden="true" />
-              <span className={s.compactRayDash} aria-hidden="true" />
-              <span className={s.rayText}>
-                <b>{ray.title}</b>
-                <small>{ray.detail}</small>
-              </span>
-              {ray.title === "Docked" && renderDockToggle(compactTabletLifted)}
+  return (
+    <>
+      {hero}
+      <section className={s.story} aria-label="Glassworks features">
+        <div ref={chapters} className={s.chapters}>
+          {beats.map((beat, index) => (
+            <div key={beat} id={beat === "vitro" ? "vitro" : undefined} className={s.chapter} ref={beat === "voice" ? assistRef : beat === "timers" ? timerRef : undefined}>
+              <div className={s.chapterCopy}>{copy[beat]}</div>
+              {compact && (
+                <>
+                  <div className={s.compactStage}>
+                    <div className={s.arch} aria-hidden="true"><Backdrop scene="neighborhood" /></div>
+                    {renderDemo(index)}
+                  </div>
+                  {extras(beat)}
+                </>
+              )}
             </div>
           ))}
         </div>
-      </div>
-
-      {/* Beat 5: Square 4" + Future Shapes */}
-      <div className={s.compactBeat}>
-        {renderCompactFrame(futureShape, undefined, true)}
-        <div className={s.compactGhosts}>
-          <button
-            type="button"
-            className={`${s.compactGhostBtn} ${futureShape === "round" ? s.ghostActive : ""}`}
-            onClick={() => selectFuture(futureShape === "round" ? "square" : "round")}
-            aria-pressed={futureShape === "round"}
-          >
-            {futureShape === "round" ? 'Square 4"' : "Round Dial"}
-          </button>
-          <button
-            type="button"
-            className={`${s.compactGhostBtn} ${futureShape === "bedside" ? s.ghostActive : ""}`}
-            onClick={() => selectFuture(futureShape === "bedside" ? "square" : "bedside")}
-            aria-pressed={futureShape === "bedside"}
-          >
-            {futureShape === "bedside" ? 'Square 4"' : "Bedside Display"}
-          </button>
-        </div>
-        <div className={s.compactCopy}>
-          <span className={s.eyebrow}>ANY SHAPE</span>
-          <h2 className={s.h2}>Same open core, any piece of glass</h2>
-          <p className={s.lede}>
-            Wall switches, round dials, full-length mirrors, tablets, or hardware you bring up yourself. Home Assistant stays the brain, and Glassworks exposes the hardware to it.
-          </p>
-          <div className={s.ctas}>
-            <a href={KILN} className={s.install}>
-              <KilnGlyph />
-              Install with Kiln ↗
-            </a>
-            <Link href="/developers" className={s.quietLink}>
-              For developers →
-            </Link>
+        {!compact && (
+          <div className={s.stage}>
+            {renderDemo(active)}
           </div>
-        </div>
-      </div>
-    </section>
+        )}
+      </section>
+    </>
   );
-
-  if (mounted && compact) {
-    return compactView;
-  }
-
-  const ghostsActive = seg >= 4.98;
-
-  const desktopView = (
-    <section ref={sectionRef} className={s.story} aria-label="Glassworks across hardware shapes and features">
-      <div className={s.sticky}>
-        {/* Ambient radial light following the morphing glass */}
-        <div
-          className={s.ambient}
-          aria-hidden="true"
-          style={{
-            background: `radial-gradient(38vw 46vh at ${basePose.glowX}% ${basePose.glowY}%, color-mix(in srgb, var(--sky) 13%, transparent), transparent 68%), radial-gradient(32vw 40vh at ${100 - basePose.glowX * 0.65}% ${basePose.glowY + 12}%, color-mix(in srgb, var(--violet) 9%, transparent), transparent 70%)`,
-          }}
-        />
-
-        {/* Whisper-quiet right-edge vertical progress dots (6 tiny 4px dots, active elongates to 18px sky) */}
-        <nav className={s.edgeRail} aria-label="Story progress">
-          {BEAT_DOTS.map((dot) => {
-            const active = activeBeat === dot.idx;
-            return (
-              <button
-                key={dot.idx}
-                type="button"
-                className={`${s.edgeDot} ${active ? s.edgeDotActive : ""}`}
-                onClick={() => jumpToBeat(dot.targetP)}
-                aria-label={`Jump to ${dot.label}`}
-                aria-current={active ? "step" : undefined}
-              />
-            );
-          })}
-        </nav>
-
-        <div className={s.canvas}>
-          {/* Beat 0 Copy (Left — Aqara S1 Plus Wall Switch) */}
-          <div
-            className={`${s.copyBlock} ${s.copyLeft}`}
-            style={{
-              opacity: copy0O,
-              transform: `translateY(${(1 - copy0O) * -18}px)`,
-              pointerEvents: copy0O > 0.35 ? "auto" : "none",
-            }}
-            aria-hidden={copy0O < 0.2}
-            inert={copy0O <= 0.35 || undefined}
-          >
-            {post ? (
-              <Link href={post.href} className={s.newPill} title={post.title}>
-                <span className={s.newTag}>New</span>
-                <b>{post.title}</b>
-                <span className={s.newArrow}>→</span>
-              </Link>
-            ) : (
-              <a href={release.href} className={s.eyebrow}>
-                GLASSWORKS {release.version}
-              </a>
-            )}
-            <h1 className={s.h1}>Your home, on the wall</h1>
-            <p className={s.lede}>
-              Turns a wall switch, smart mirror, or Android tablet into a Home Assistant panel: your own dashboard, full screen, with voice and music. Open source, and nothing to install in Home Assistant.
-            </p>
-            <div className={s.ctas}>
-              <a href={KILN} className={s.install}>
-                <KilnGlyph />
-                Install with Kiln ↗
-              </a>
-              <a href="#devices" className={s.quietLink}>
-                See supported devices
-              </a>
-            </div>
-          </div>
-
-          {/* Beat 1 Copy (Right — Wide Kitchen Display + Assist's Spark edge glow) */}
-          <div
-            className={`${s.copyBlock} ${s.copyRight}`}
-            style={{
-              opacity: copy1O,
-              transform: `translateY(${(1 - copy1O) * 16}px)`,
-              pointerEvents: copy1O > 0.35 ? "auto" : "none",
-            }}
-            aria-hidden={copy1O < 0.2}
-            inert={copy1O <= 0.35 || undefined}
-          >
-            <span className={s.eyebrow}>LOCAL ASSIST VOICE</span>
-            <h2 className={s.h2}>Wake words on the panel, straight to Assist</h2>
-            <p className={s.lede}>
-              On-device microWakeWord keeps listening even with the screen off and works over plain HTTP dashboards. Stream commands to Home Assistant Assist and play spoken TTS announcements with no cloud in the middle.
-            </p>
-            <div className={s.ctas}>
-              <Link href="/panes/assist" className={s.quietLink}>
-                Assist pane →
-              </Link>
-              {renderNeeds(1)}
-            </div>
-          </div>
-
-          {/* Beat 2 Copy (Left — Wall Switch + Real Top-Right Notification Card) */}
-          <div
-            className={`${s.copyBlock} ${s.copyLeft}`}
-            style={{
-              opacity: copy2O,
-              transform: `translateY(${(1 - copy2O) * 16}px)`,
-              pointerEvents: copy2O > 0.35 ? "auto" : "none",
-            }}
-            aria-hidden={copy2O < 0.2}
-            inert={copy2O <= 0.35 || undefined}
-          >
-            <span className={s.eyebrow}>RICH NOTIFICATIONS</span>
-            <h2 className={s.h2}>Doorbell snaps and alerts right on the glass</h2>
-            <p className={s.lede}>
-              Pop up who&rsquo;s at the front door, unlock it in one tap, or show urgent alerts from your automations. Dismiss them anytime, or let them clear themselves once handled.
-            </p>
-            <div className={s.ctas}>
-              <Link href="/docs/notifications" className={s.quietLink}>
-                Notification docs →
-              </Link>
-              {renderNeeds(2)}
-            </div>
-          </div>
-
-          {/* Beat 3 Copy (Right — lululemon Studio Mirror + Presence Collapse) */}
-          <div
-            className={`${s.copyBlock} ${s.copyRight}`}
-            style={{
-              opacity: copy3O,
-              transform: `translateY(${(1 - copy3O) * 16}px)`,
-              pointerEvents: copy3O > 0.35 ? "auto" : "none",
-            }}
-            aria-hidden={copy3O < 0.2}
-            inert={copy3O <= 0.35 || undefined}
-          >
-            <span className={s.eyebrow}>PRESENCE DETECTION</span>
-            <h2 className={s.h2}>Step up, and the mirror gives your reflection back</h2>
-            <p className={s.lede}>
-              Glassworks tells Home Assistant when someone walks up without false triggers from room lights, so a mirror dashboard can tuck aside. You can also turn on snapshots or an RTSP/ONVIF stream for Home Assistant or Frigate.
-            </p>
-            <div className={s.ctas}>
-              <Link href="/frames/lululemon-mirror" className={s.quietLink}>
-                Studio Mirror details →
-              </Link>
-              {renderNeeds(3)}
-            </div>
-          </div>
-
-          {/* Beat 4 Copy (Left — Pixel Tablet on its dock + TimerDock / Sendspin / Docked) */}
-          <div
-            className={`${s.copyBlock} ${s.copyLeft} ${s.copyNarrow}`}
-            style={{
-              opacity: copy4O,
-              transform: `translateY(${(1 - copy4O) * 16}px)`,
-              pointerEvents: copy4O > 0.35 ? "auto" : "none",
-            }}
-            aria-hidden={copy4O < 0.2}
-            inert={copy4O <= 0.35 || undefined}
-          >
-            <span className={s.eyebrow}>TIMERS, MUSIC &amp; SENSORS</span>
-            <h2 className={s.h2}>Shows up in Home Assistant like it belongs there</h2>
-            <p className={s.lede}>
-              Timers, updates, battery, and dock sensors appear natively over ESPHome. Stream synced multi-room audio over Sendspin, play AirPlay audio, or cast via FCast and Home Assistant video actions (alpha), with an optional now-playing bar over your dashboard.
-            </p>
-            <div className={s.ctas}>
-              <Link href="/frames/google-pixel-tablet" className={s.quietLink}>
-                Pixel Tablet details →
-              </Link>
-              <Link href="/panes/sendspin" className={s.quietLink}>
-                Sendspin audio →
-              </Link>
-              {renderNeeds(4)}
-            </div>
-          </div>
-
-          {/* Beat 5 Copy (Centered Below Hardware — Square 4" & Future Shapes) */}
-          <div
-            className={s.copyCenter}
-            style={{
-              opacity: copy5O,
-              transform: `translateY(${(1 - copy5O) * 18}px)`,
-              pointerEvents: copy5O > 0.35 ? "auto" : "none",
-            }}
-            aria-hidden={copy5O < 0.2}
-            inert={copy5O <= 0.35 || undefined}
-          >
-            <span className={s.eyebrow}>ANY SHAPE</span>
-            <h2 className={s.h2}>Same open core, any piece of glass</h2>
-            <p className={s.ledeCenter}>
-              Wall switches, round dials, full-length mirrors, tablets, or hardware you bring up yourself. Home Assistant stays the brain, and Glassworks exposes the hardware to it.
-            </p>
-            <div className={s.ctasCenter}>
-              <a href={KILN} className={s.install}>
-                <KilnGlyph />
-                Install with Kiln ↗
-              </a>
-              <Link href="/developers" className={s.quietLink}>
-                For developers →
-              </Link>
-            </div>
-          </div>
-
-          {/* Interactive Future Ghost Silhouettes flanking Beat 5 hardware */}
-          <div
-            className={s.ghostLayer}
-            style={{
-              opacity: ghostsO,
-              pointerEvents: ghostsActive ? "auto" : "none",
-            }}
-            aria-hidden={!ghostsActive}
-            inert={!ghostsActive || undefined}
-          >
-            <button
-              type="button"
-              className={`${s.ghost} ${s.ghostRound} ${futureShape === "round" ? s.ghostActive : ""}`}
-              onClick={() => selectFuture(futureShape === "round" ? "square" : "round")}
-              aria-pressed={futureShape === "round"}
-            >
-              <span>{futureShape === "round" ? 'SQUARE 4"' : "ROUND DIAL"}</span>
-              <small>{futureShape === "round" ? "Return to square" : "Tap to morph"}</small>
-            </button>
-
-            <button
-              type="button"
-              className={`${s.ghost} ${s.ghostBedside} ${futureShape === "bedside" ? s.ghostActive : ""}`}
-              onClick={() => selectFuture(futureShape === "bedside" ? "square" : "bedside")}
-              aria-pressed={futureShape === "bedside"}
-            >
-              <span>{futureShape === "bedside" ? 'SQUARE 4"' : "BEDSIDE DISPLAY"}</span>
-              <small>{futureShape === "bedside" ? "Return to square" : "Tap to morph"}</small>
-            </button>
-          </div>
-
-          {/* each dock where its beat's device lands, standing still while the device travels to and from it */}
-          {docks.map(({ beat, o }) => {
-            const sm = modelOfBeat(beat);
-            const kf = keyframes[beat]!;
-            return (
-              <div key={`dock-${beat}`} className={`${s.hardwareCarrier} ${s.dockCarrier}`} aria-hidden="true" style={{ transform: `translate3d(${kf.xPct}%, ${kf.yPx}px, 0)` }}>
-                <div
-                  className={`${s.beatModel} ${s.beatDock}`}
-                  inert
-                  style={{
-                    width: `${poses[beat]!.stage.toFixed(1)}px`,
-                    ["--dock-o" as string]: o.toFixed(3),
-                    filter: `drop-shadow(0 22px 26px rgb(0 0 0 / calc(var(--drop-a) * ${o.toFixed(3)})))`,
-                  }}
-                >
-                  <DeviceModel id={`home-dock-${beat}`} model={sm.model} label="" aspect={sm.aspect} view={sm.view} />
-                </div>
-              </div>
-            );
-          })}
-
-          {/* THE TRAVELLING DEVICE (and the glass, for the finale's tap-to-morph) + BEAT 4 LIGHT RAYS */}
-          <div
-            className={s.hardwareCarrier}
-            style={{
-              transform: `translate3d(${basePose.xPct}%, ${basePose.yPx}px, 0)`,
-            }}
-          >
-            {/* the glass and the tablet's model share one shadow, cast by whichever shows, so the swap keeps it */}
-            <div
-              className={s.devices}
-              style={{ filter: dropO > 0.01 ? `drop-shadow(0 22px 26px rgb(0 0 0 / calc(var(--drop-a) * ${dropO.toFixed(3)})))` : undefined }}
-            >
-              {modelO > 0.01 && (
-                <div
-                  ref={beatModelRef}
-                  className={s.beatModel}
-                  // only the Pixel Tablet lifts off its dock; the wide display's speaker base holds it
-                  data-still={nearBeat !== 4 || undefined}
-                  style={{
-                    width: `${travelStage.toFixed(1)}px`,
-                    opacity: modelO,
-                    pointerEvents: modelLive ? "auto" : "none",
-                    ["--story-undock" as string]: desktopHoverLift ? 1 : 0,
-                  }}
-                  inert={!modelLive || undefined}
-                  onFocusCapture={trackScreenFocus}
-                  onPointerEnter={(e) => e.pointerType === "mouse" && setModelHover(true)}
-                  onPointerLeave={() => setModelHover(false)}
-                >
-                  <div
-                    className={s.travel}
-                    style={{
-                      transform: `translate(${comp.x.toFixed(2)}px, ${comp.y.toFixed(2)}px)${lift ? ` translate(${lift.x.toFixed(2)}px, ${lift.y.toFixed(2)}px) scale(${lift.s.toFixed(4)})` : ""}`,
-                      transformOrigin: `calc(50% + ${own.x.toFixed(2)}px) calc(50% + ${own.y.toFixed(2)}px)`,
-                      ["--ground-o" as string]: groundO.toFixed(3),
-                    }}
-                  >
-                    {renderModel(travel, "home-travel", currentShape, renderScreenContent("dm"), renderMirrorSensor(travel.model, mirrorFactor))}
-                  </div>
-                </div>
-              )}
-
-              <div
-                ref={glassRef}
-                className={`${s.hardwareScale} ${clickMorph ? s.morphSmooth : ""}`}
-                inert={modelLive || undefined}
-                onFocusCapture={trackScreenFocus}
-                style={{
-                  opacity: modelLive ? 0 : 1,
-                  transform: `scale(var(--bezel-scale, 1)) translate(${basePose.dx}px, ${basePose.dy}px) perspective(${basePose.persp}px) rotateX(${basePose.rx}deg) rotateY(${basePose.ry}deg) rotateX(${basePose.lean}deg) translateZ(${basePose.z}px)`,
-                }}
-              >
-                <div className={s.bezelRow}>
-                  <div
-                    ref={bezelRef}
-                    className={`${s.bezel} ${clickMorph ? s.morphSmooth : ""}`}
-                    onPointerMove={onPointerMove}
-                    onPointerLeave={onPointerLeave}
-                    style={{
-                      // the Pixel Tablet's front, as its model paints it (Porcelain, or Hazel on a dark page: the
-                      // model's light-dark() --dev-face), on the glass itself, border included (.bezel's --face layer)
-                      ["--face" as string]: near.face ?? "transparent",
-                      ["--face-o" as string]: faceO.toFixed(3),
-                      ["--drop-o" as string]: dropO.toFixed(3),
-                      width: `${geom.w}px`,
-                      height: `${geom.h}px`,
-                      borderRadius: `${geom.bodyR}px`,
-                    }}
-                  >
-                    {/* Mirror silvered body surface fading smoothly across forehead & chin */}
-                    <div className={s.mirrorBodySurface} aria-hidden="true" style={{ opacity: mirrorFactor }} />
-                    {/* Mirror forehead camera/presence lens + sky-blue pulse ripple */}
-                    {mirrorFactor > 0.05 && (
-                      <div className={s.mirrorSensor} aria-hidden="true" style={{ opacity: mirrorFactor }}>
-                        <span
-                          className={`${s.sensorLens} ${mirrorPresent && mirrorPresenceO > 0.35 ? s.sensorLensLit : ""}`}
-                        />
-                        {mirrorPresent && mirrorPresenceO > 0.35 && <span className={s.sensorPulse} />}
-                      </div>
-                    )}
-                    {/* Full-body diagonal reflection sheen */}
-                    <div
-                      className={s.glare}
-                      aria-hidden="true"
-                      style={{
-                        ["--glare-a" as string]: (
-                          0.11 +
-                          mirrorFactor * (mirrorPresent && mirrorPresenceO > 0.35 ? 0.17 : 0.09)
-                        ).toFixed(2),
-                      }}
-                    />
-
-                    {/* Inner screen with smoothly interpolated real frame inset */}
-                    <div
-                      className={`${s.screen} ${clickMorph ? s.morphSmooth : ""}`}
-                      data-round={currentShape === "round" || undefined}
-                      data-mirror={currentShape === "mirror" || undefined}
-                      style={{
-                        top: `${geom.insetTop}%`,
-                        bottom: `${geom.insetBottom}%`,
-                        left: `${geom.insetX}%`,
-                        right: `${geom.insetX}%`,
-                        borderRadius: `${geom.screenR}px`,
-                      }}
-                    >
-                      {renderScreenContent("dg")}
-                    </div>
-                  </div>
-
-                </div>
-
-              </div>
-            </div>
-
-            <div className={s.raysAnchor} style={{ width: `calc(${geom.w.toFixed(1)}px * var(--bezel-scale, 1))` }}>
-              {/* Beat 4: 3 dashed lines from the device to what Home Assistant reads; flat, outside the glass's 3D pose */}
-              {raysO > 0.01 && (
-                <div
-                  className={s.wireRays}
-                  style={{
-                    opacity: raysO,
-                    transform: `translate3d(${(1 - raysO) * -14}px, 0, 0)`,
-                  }}
-                  aria-hidden={raysO < 0.2}
-                >
-                  {wireRays(!tabletLifted).map((ray, idx) => (
-                    <div key={ray.title} className={s.wireRay}>
-                      <svg viewBox="0 0 88 12" className={s.wireRaySvg} aria-hidden="true">
-                        <defs>
-                          {/* user space: a flat line's box has no height, so a bounding-box gradient would paint nothing */}
-                          <linearGradient id={`ray-grad-${idx}`} gradientUnits="userSpaceOnUse" x1="0" y1="6" x2="82" y2="6">
-                            <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.9" />
-                            <stop offset="100%" stopColor="#a78bfa" stopOpacity="0.9" />
-                          </linearGradient>
-                        </defs>
-                        <line
-                          x1="0"
-                          y1="6"
-                          x2="82"
-                          y2="6"
-                          stroke={`url(#ray-grad-${idx})`}
-                          strokeWidth="1.5"
-                          strokeDasharray="5 5"
-                          className={s.wireRayDash}
-                          style={{ animationDelay: `${idx * -0.45}s` }}
-                        />
-                        <circle cx="84" cy="6" r="2.5" fill="#a78bfa" />
-                      </svg>
-                      <div className={s.rayText}>
-                        <b>{ray.title}</b>
-                        <small>{ray.detail}</small>
-                      </div>
-                      {ray.title === "Docked" && raysO > 0.45 && modelLive && renderDockToggle(tabletLifted, !tabletSettled)}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-
-  if (!mounted) {
-    return (
-      <>
-        {desktopView}
-        {compactView}
-      </>
-    );
-  }
-
-  return desktopView;
 }
