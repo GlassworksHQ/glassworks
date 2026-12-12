@@ -1542,6 +1542,14 @@ jobs:
       - name: SONOFF NSPanel Pro 120 root-side tests
         run: frames/sonoff-nspanel-pro-120/tools/root/test/run.sh
 
+      - name: SONOFF NSPanel Pro 120 radio tests
+        run: frames/sonoff-nspanel-pro-120/tools/root/test/radio.sh
+
+      - name: Build and test the NSPanel Pro 120 serial bridge (host + aarch64)
+        run: |
+          frames/sonoff-nspanel-pro-120/tools/serial-bridge/build.sh --host
+          frames/sonoff-nspanel-pro-120/tools/serial-bridge/build.sh --arch aarch64
+
       - name: Build and self-test glassworks_verify (armhf + aarch64)
         run: |
           frames/aqara-s1-plus/tools/root/build-verify.sh
