@@ -13,10 +13,15 @@ import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.PagePort
+import dev.glassworks.engine.vitro.cards.GraphWork
 import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.robolectric.shadows.ShadowLooper
+import org.robolectric.shadows.ShadowPausedLooper
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -867,6 +872,26 @@ class RecordingPage(activity: Activity, private val paintsTo: PageHost? = null) 
     /** What [capture] answers (null: no picture). */
     var picture: android.graphics.Bitmap? = null
     override fun capture(done: (android.graphics.Bitmap?) -> Unit) = done(picture)
+}
+
+/**
+ * GraphWork finishes a job in its main-thread callback. Let that callback run before Robolectric
+ * discards this test's queue. Waiting for a message leaves the virtual minute timer alone.
+ */
+internal fun withGraphWork(test: () -> Unit) {
+    try {
+        test()
+    } finally {
+        val main = ShadowLooper.getShadowMainLooper() as ShadowPausedLooper
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (GraphWork.pending.get() > 0) {
+            val remaining = deadline - System.nanoTime()
+            if (remaining <= 0) break
+            main.poll(TimeUnit.NANOSECONDS.toMillis(remaining).coerceAtLeast(1))
+            main.idle()
+        }
+        assertEquals("Unfinished graph work at test teardown", 0, GraphWork.pending.get())
+    }
 }
 
 /**

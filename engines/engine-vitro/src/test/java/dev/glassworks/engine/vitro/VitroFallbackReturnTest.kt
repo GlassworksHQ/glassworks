@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.panels.nativePanel
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.fallbackReason
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -1156,6 +1157,41 @@ class VitroFallbackReturnTest {
         assertEquals("$base/home/overview", host.locations.last())
         assertEquals("overview", vitroView(page).let { it.dashboard!!.views[it.currentViewIndex].path })
         assertTrue("still no page of HA's", fb.opens.isEmpty())
+    }
+
+    private fun otherDevicesHome(fb: RecordingEngine): Page {
+        server.initialEntities = JSONObject("""{"sensor.temperature":{"s":"23","a":{"friendly_name":"Desk Temperature"}}}""")
+        server.entityRegistryDisplay = JSONObject("""{"entities":[{"ei":"sensor.temperature","di":"desk","en":"Temperature","pl":"demo"}],"entity_categories":{}}""")
+        server.deviceRegistry = org.json.JSONArray("""[{"id":"desk","name":"Desk"}]""")
+        return homePanel(fb, summaryPanels + ("home" to "home"))
+    }
+
+    @Test fun theOtherDevicesSubviewStaysNativeForMembersAndBackReturnsHome() {
+        server.currentUser = wallUser
+        val fb = RecordingEngine()
+        val page = otherDevicesHome(fb)
+        fun current() = vitroView(page).let { it.dashboard!!.views[it.currentViewIndex] }
+        page.load("$base/home/other-devices")
+        awaitMain("Other devices") { current().path == "other-devices" || fb.opens.isNotEmpty() }
+        assertTrue("a member stays native", fb.opens.isEmpty())
+        assertTrue(current().subview)
+        assertEquals("entities", current().sections.single().cards.last().type)
+        all(vitroView(page)).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>()
+            .single { it.isShown && it.contentDescription?.toString() == "Back" }.performClick()
+        awaitMain("back on Home") { current().path == "overview" }
+        assertEquals("$base/home/overview", host.locations.last())
+        assertTrue(fb.opens.isEmpty())
+    }
+
+    @Test fun theOtherDevicesSubviewOpensWholeInHAForAdminsToAssignAreasInPlace() {
+        val fb = RecordingEngine()
+        val page = otherDevicesHome(fb)
+        val devices = vitroView(page).dashboard!!.views.single { it.path == "other-devices" }
+        val reason = vitroView(page).fallbackReason(devices)
+        page.load("$base/home/other-devices")
+        awaitMain("HA's Other devices") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
+        assertEquals(listOf("$base/home/other-devices"), fb.fallbackPage().loads.toList())
+        assertTrue("the reason names Assign area: $reason", reason?.contains("Assign area") == true)
     }
 
     @Test fun theMediaPlayersSummaryOpensANativeSubviewAndItsBackArrowReturnsHome() {

@@ -271,6 +271,9 @@ class VitroView(
      */
     var onWebView: ((ViewConfig, String) -> Unit)? = null
 
+    /** The engine knows when a panel needs HA's editor. Prefer that reason over a generic strategy handoff. */
+    internal var panelFrontendReason: ((ViewConfig) -> String?)? = null
+
     /**
      * The origin of the Home Assistant this dashboard is from, or null while none: an `iframe` card of a page on it goes
      * to HA's frontend ([WebFallback.haIframeReason]). The engine sets it.
@@ -1063,6 +1066,8 @@ class VitroView(
                 FrameLayout(context).apply { addView(wrapped, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
             } else {
                 PanelScrollView(context).apply {
+                    // hui-empty-state-card sets both :host and ha-card to height: 100%. Keep tall content scrollable.
+                    isFillViewport = card.type == "empty-state"
                     isVerticalScrollBarEnabled = false
                     addView(wrapped, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 }

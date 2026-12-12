@@ -908,6 +908,7 @@ class VitroEngine(
                     host.onLocationChange(path)
                 }
             }
+            vitroView.panelFrontendReason = { v -> NativePanels.frontendReason(v, client?.currentUser?.optBoolean("is_admin") == true) }
             vitroView.onWebView = { v, reason ->
                 // Only for the dashboard that owns the route, as onViewSelected: one still on screen while another
                 // loads isn't the page's to leave.

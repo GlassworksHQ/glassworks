@@ -315,14 +315,14 @@ internal class SourcesPaneView(
     }
 
     /**
-     * `computeEntityPickerDisplay`: the entity's own name (else its device's, else its id) and, under it, its area and
-     * its device when the name is the entity's own. Without a state, the id alone (HA's `{ primary: item }`).
+     * `computeEntityPickerDisplay`: the entity's own name (else its device's, else its id) and, under it, the area,
+     * parent device and device, omitting the device if already shown above. Without a state, the id alone.
      */
     private fun pickerDisplay(id: String): Pair<String, String?> {
         val s = ctx.store[id] ?: return id to null
         val parts = HaDisplay.nameParts(id, s.friendlyName ?: id)
         val primary = parts.entity ?: parts.device ?: id
-        val secondary = listOfNotNull(parts.area, if (parts.entity != null) parts.device else null)
+        val secondary = listOfNotNull(parts.area, parts.parentDevice, if (parts.entity != null) parts.device else null)
             .joinToString(HaDisplay.contextSeparator).ifEmpty { null }
         return primary to secondary
     }

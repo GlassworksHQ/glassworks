@@ -159,7 +159,7 @@ class HiddenTimersTest {
     }
 
     @Test
-    fun aTilesTrendGraphsRedrawWaitsWhileTheScreenIsOff() {
+    fun aTilesTrendGraphsRedrawWaitsWhileTheScreenIsOff() = withGraphWork {
         // Codacy on #1933: the tile passes its waiting on to its trend graph, as the entities card to its footer.
         val store = EntityStore()
         store.putLocal(EntityState("sensor.kitchen", "20.0", mapOf("friendly_name" to "Kitchen", "unit_of_measurement" to "°C")))
