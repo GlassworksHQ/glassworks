@@ -5,6 +5,7 @@
 // whose Done carries the frame card or "untested device". Off unless the address has ?apk=release (the newest release
 // of the frame's line) or ?apk=local (a file from this computer), or a demo, until its frame.json makes it installable
 // (usbOpen). The frame's words, brands and grants come from its data and its code (kiln-core UsbFrame).
+import { useDisplayFrame } from '../i18n/frameNames';
 import { loadOrCreateAdbKey } from '@glassworks/adb';
 import { fmtSize, webUsbDevices, type SilentWords, type UsbApp, type UsbFrame, type UsbGrant, type UsbIdentified, type UsbInstalled, type UsbPhase, type UsbPlace, type UsbSilentUpdates, type UsbSim } from '@glassworks/kiln-core';
 import { KIND_TEXT, STAGE_TEXT, type FrameDesign } from '@glassworks/frame-card';
@@ -563,7 +564,7 @@ function Stopped({ s, session }: { s: UsbState; session: UsbSession }) {
 /** `base`: the page's route, whose step routes the address follows (installer.json); none in tests. */
 export function Screens({ session, base }: { session: UsbSession; base?: string }) {
   const s = useSyncExternalStore(session.subscribe, session.get, session.get);
-  const dev = session.frame;
+  const dev = useDisplayFrame(session.frame);
   const route = base === undefined || s.screen === 'off' ? undefined : installRoute(dev.id, s);
   useEffect(() => {
     if (route === undefined || base === undefined) return;
@@ -640,7 +641,7 @@ function installRoute(id: string, s: UsbState): string | undefined {
 function UsbOutcome({ session }: { session: UsbSession }) {
   const t = useKilnT();
   const s = useSyncExternalStore(session.subscribe, session.get, session.get);
-  const dev = session.frame;
+  const dev = useDisplayFrame(session.frame);
   const r = s.result;
   if (r?.flow !== 'install') return null;
   const { installed } = r;

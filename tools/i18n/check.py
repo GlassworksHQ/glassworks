@@ -791,13 +791,21 @@ def check_loaders(root: Path, languages: dict, update: bool) -> list[str]:
     rows = []
     default = 'aqara-s1-plus'
     ids = {p.parents[2].name for p in (root / 'frames').glob('*/design/words/*.json')}
-    for frame in sorted(ids | {default}):
+    # The shared /setup bundle needs the noun alone. Importing this frame's file there would ship
+    # device-specific recovery instructions and product names in every frame's APK.
+    nouns = {}
+    for frame in sorted(ids):
         folder = f'frames/{frame}/design/words'
         tags = [lang for lang in languages if (root / folder / f'{lang}.json').is_file()]
-        name = 'panel' if frame == default else 'words' + str(len(rows))
+        name = 'words' + str(len(rows))
         frames += table(name, f'../../../{folder}', tags)
-        if frame in ids:
-            rows.append(f'  {json.dumps(frame)}: {name},')
+        rows.append(f'  {json.dumps(frame)}: {name},')
+        if frame == default:
+            for lang in tags:
+                words = json.loads((root / folder / f'{lang}.json').read_text(encoding='utf-8')).get('words', {})
+                nouns[lang] = {k: words[k] for k in ('the', 'theForms') if k in words}
+    frames += 'export const panelNouns: Readonly<Record<string, Record<string, unknown>>> = ' + json.dumps(
+        nouns, ensure_ascii=False, indent=2) + ';\n'
     frames += 'export const FRAME_WORDS: Readonly<Record<string, Loaders>> = {\n' + '\n'.join(rows) + '\n};\n'
 
     problems = []

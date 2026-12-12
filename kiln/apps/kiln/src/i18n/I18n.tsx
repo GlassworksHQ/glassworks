@@ -5,6 +5,7 @@
 // Text lives in catalogs by namespace (catalogs/<namespace>/<lang>.json): `setup`, everything the panel's /setup page
 // can show, and `kiln`, the rest. Each namespace has its own hook (setup.ts, kiln.ts), so /setup never bundles Kiln's
 // text. English is always there, imported; another language loads when it's needed.
+import type { FrameWordsIn } from '@glassworks/frames/words';
 import { pickLanguage, translator, type Catalog, type Noun, type TArgs } from '@glassworks/i18n';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AVAILABLE, LANG_KEY, PENDING_ATTR } from './available';
@@ -16,6 +17,7 @@ export type Loader = (lang: string) => Promise<Catalog>;
 export interface FrameNames {
   the: ReadonlyMap<string, Noun>;
   short?: ReadonlyMap<string, Noun>;
+  frames?: ReadonlyMap<string, FrameWordsIn>;
 }
 type Loaders = Partial<Record<Namespace, Loader>> & { names?: (lang: string) => Promise<FrameNames> };
 type Catalogs = Partial<Record<Namespace, Catalog>> & { names?: FrameNames };
@@ -151,6 +153,10 @@ export function useText(): <T extends string | undefined>(s: T) => T {
 export function useLanguage(): { lang: string; picked: string; choose?: (lang: string) => void } {
   const { lang, picked, choose } = useContext(I18nContext);
   return { lang, picked, choose };
+}
+
+export function useFrameWords(id: string): FrameWordsIn | undefined {
+  return useContext(I18nContext).catalogs.names?.frames?.get(id);
 }
 
 export { cap } from './made';

@@ -2,6 +2,7 @@
 // The wizard for one frame: the shell, the screen for the current state, the "your turn" sheet, and
 // live announcements. The routes are useRouteSync's; the leave-page warning and the wake lock are
 // LeaveGuard's (root layout), so they hold on every route.
+import { useDisplayFrame } from '../i18n/frameNames';
 import { useEffect, useSyncExternalStore } from 'react';
 import { Shell, useBrowserChip } from '../components/Shell';
 import type { KilnFrame } from '@glassworks/kiln-core';
@@ -50,7 +51,8 @@ export function wizardNav(s: WizardState, session: Session): RailStep[] {
   });
 }
 
-export function Wizard({ session, frame, base }: { session: Session; frame: KilnFrame; base: string }) {
+export function Wizard({ session, frame: source, base }: { session: Session; frame: KilnFrame; base: string }) {
+  const frame = useDisplayFrame(source);
   const s = useSyncExternalStore(session.store.subscribe, session.store.get, session.store.get);
   const chip = useBrowserChip();
   const t = useKilnT();
@@ -61,7 +63,7 @@ export function Wizard({ session, frame, base }: { session: Session; frame: Kiln
   }, [s.ask, frame, t]);
 
   const p = { s, session, frame };
-  const sp = { s, session, frame: session.standard };
+  const sp = { s, session, frame: useDisplayFrame(session.standard) };
   const unsupported = chip?.kind === 'bad';
   return (
     <Shell steps={wizardNav(s, session)} lock={t('wizard.lock', { the: frame.the ?? `the ${frame.short}` })} level={stackLevel(s)} error={s.screen === 'error'} chip={s.ask ? { kind: 'work', text: t('wizard.yourTurn') } : chip}

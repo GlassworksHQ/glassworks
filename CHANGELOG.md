@@ -14,6 +14,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **The panel's own screens can show German (a draft translation): setup, the sign-in and Thread pages, the Device page, updates and overlays, in the Home Assistant profile's language or Android's. What it sends to Home Assistant stays English.**
 
 ### Changed
+- **Kiln now shows translated recovery steps, USB instructions, timing and undo options for each device.**
 - **Kiln now uses German device names with the right grammatical case throughout setup.**
 - **More of the panel follows your language, with draft German: pane states and messages, the S1's Device page, time zone picker and wall base, and the Manage page's Log sources.** What Home Assistant sees stays English.
 

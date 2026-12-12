@@ -50,6 +50,16 @@ describe("a frame's words", () => {
     }
   });
 
+  it('allows step titles but keeps routes and link targets from the installer', () => {
+    const step = { title: 'Install', route: 'install', transport: 'adb' };
+    const patch = { title: 'Installieren', route: 'other', transport: 'other' };
+    const frame = { flows: { install: { steps: [step] } }, onDevice: step, link: 'https://example.org' };
+    const result = overlay(frame, { flows: { install: { steps: [patch] } }, onDevice: patch, link: 'other' });
+    expect(result.onDevice).toEqual({ ...step, title: 'Installieren' });
+    expect(result.flows.install.steps[0]).toEqual(result.onDevice);
+    expect(result.link).toBe(frame.link);
+  });
+
   it('lays text over text and leaves the rest of a frame alone', () => {
     const run = () => 'ran';
     const english = {

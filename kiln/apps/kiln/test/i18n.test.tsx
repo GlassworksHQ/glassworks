@@ -10,7 +10,7 @@ import { StartOverDialog } from '../src/components/Nav';
 import { Shell } from '../src/components/Shell';
 import { AVAILABLE, LANG_KEY, PENDING_ATTR } from '../src/i18n/available';
 import { earlyScript } from '../src/i18n/early';
-import { loadFrameNames } from '../src/i18n/frameNames';
+import { displayFrame, loadFrameNames } from '../src/i18n/frameNames';
 import { I18nProvider, useLanguage, useText, type Namespace } from '../src/i18n/I18n';
 import { KilnI18n } from '../src/i18n/KilnI18n';
 import { kilnText, loadKiln } from '../src/i18n/kiln';
@@ -72,6 +72,43 @@ describe('catalogs', () => {
         }
       }
     }
+  });
+});
+
+describe('frame text at the flow boundary', () => {
+  it('shows the German recovery steps while keeping missing text and the session in English', async () => {
+    const patch = (await loadFrameNames('de')).frames?.get('aqara-s1-plus');
+    const frame = {
+      the: 'the panel', recoverySteps: ['Unplug', 'Unscrew', 'Lift', 'Find', 'Hold', 'Release'],
+      time: { total: 'about 10 minutes', steps: { install: 'a minute' } },
+      drivers: { win: 'Windows driver' }, undo: { keep: { detail: 'Keep settings' } },
+    };
+    const view = displayFrame(frame, patch);
+    expect(view.recoverySteps[1]).toContain('9 Schrauben');
+    expect(view.time).toEqual({ total: 'etwa 10 Minuten', steps: { install: 'a minute' } });
+    expect(view.drivers.win).toContain('Verbinden');
+    expect(view.undo.keep.detail).toContain('Einstellungen');
+    expect(view.the).toBe('the panel');
+    expect(frame.recoverySteps[1]).toBe('Unscrew');
+    expect(displayFrame(frame)).toBe(frame);
+  });
+
+  it('routes words to the standard, USB and image views and leaves machine data alone', () => {
+    const connect = { title: 'Connect', pick: 'USB device' };
+    const words = { 'inPlace.startOver': 'Start over' };
+    const frame = {
+      board: 'board', apk: { line: 'line', abi: 'abi' }, connect, imageFlow: { inPlace: { words } },
+      help: { undo: 'https://example.org' }, drivers: { guide: 'https://example.org' },
+      grants: { camera: { name: 'Camera' } },
+    };
+    expect(displayFrame(frame, { words: { asks: { connect: { title: 'Verbinden' } } } }).connect.title).toBe('Verbinden');
+    const view = displayFrame(frame, { device: {
+      words: { 'inPlace.startOver': 'Neu starten' }, connect: { title: 'Verbinden', pick: 'x' },
+      board: 'x', apk: { line: 'x', abi: 'x' }, help: { undo: 'x' }, drivers: { guide: 'x' },
+      grants: { camera: { name: 'Kamera' } },
+    } });
+    expect(view).toEqual({ ...frame, connect: { ...connect, title: 'Verbinden' },
+      imageFlow: { inPlace: { words: { 'inPlace.startOver': 'Neu starten' } } }, grants: { camera: { name: 'Kamera' } } });
   });
 });
 

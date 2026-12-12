@@ -13,7 +13,7 @@ import { lines } from './rich';
 import { connectAndPick, picking, thenConnectAndPick } from './say';
 import '../components/SilentUpdates.css';
 
-type P = { f: ImageSession; s: ImageState };
+type P = { d?: DeviceFrame; f: ImageSession; s: ImageState };
 
 /** The key went into this tab and still has to go back (Kiln warns before the tab closes). */
 export const keyHeld = (k?: KeyStep) => k?.state === 'held' || k?.state === 'handed' || k?.state === 'refused';
@@ -43,10 +43,9 @@ function Fingerprint({ fingerprint }: { fingerprint: string }) {
   );
 }
 
-function Connect({ f, s }: P) {
+function Connect({ f, s, d = f.frame }: P) {
   const t = useKilnT();
   const tx = useText();
-  const d = f.frame;
   const READ_ROWS = [t('keep.read.answers'), t('keep.read.key'), t('keep.read.restart', { the: d.the })];
   const at = s.key?.state === 'reading' ? s.key.at : undefined;
   const reading = at !== undefined && !s.connecting;
@@ -78,10 +77,9 @@ function Connect({ f, s }: P) {
  * The key is read (or there was none, or an old app can't give it), and Kiln restarted the device into fastboot: one
  * more pick in the browser's list.
  */
-function Restarted({ f, s }: P) {
+function Restarted({ f, s, d = f.frame }: P) {
   const t = useKilnT();
   const tx = useText();
-  const d = f.frame;
   const k = s.key as Extract<KeyStep, { state: 'held' } | { state: 'none' } | { state: 'unreachable' }>;
   return (
     <section className="card" aria-labelledby="h">
@@ -103,10 +101,9 @@ function Restarted({ f, s }: P) {
 }
 
 /** Kiln can't read the key: the reflash still works, and Home Assistant asks once. */
-function Unreachable({ f, s }: P) {
+function Unreachable({ f, s, d = f.frame }: P) {
   const t = useKilnT();
   const tx = useText();
-  const d = f.frame;
   const k = s.key as Extract<KeyStep, { state: 'unreachable' }>;
   const old = k.why === 'old-app';
   return (

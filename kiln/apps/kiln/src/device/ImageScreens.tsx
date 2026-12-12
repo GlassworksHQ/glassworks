@@ -28,7 +28,7 @@ import { kilnText as t, useKilnT } from '../i18n/kiln';
 import { rich } from '../i18n/rich';
 import { picking } from './say';
 
-type P = { f: ImageSession; s: ImageState; m: AppSession; ms: AppState };
+type P = { d?: DeviceFrame; f: ImageSession; s: ImageState; m: AppSession; ms: AppState };
 
 /**
  * The install's steps on the rail, before the standard flow's Set up and Done. Arriving by an image's link skips the
@@ -135,10 +135,9 @@ function ApkInput({ d, m, ms }: { d: DeviceFrame; m: AppSession; ms: AppState })
 }
 
 /** The person's Wi-Fi, before fastboot: Glassworks joins it on its first start. Optional. */
-function YourWifi({ f, s }: Pick<P, 'f' | 's'>) {
+function YourWifi({ f, s, d = f.frame }: Pick<P, 'f' | 's' | 'd'>) {
   const t = useKilnT();
   const tx = useText();
-  const d = f.frame;
   const [show, setShow] = useState(false);
   const hotspot = !!d.imageFlow.inPlace?.channels.lan?.hotspot;
   const { ssid, password } = s.wifi;
@@ -175,8 +174,7 @@ function YourWifi({ f, s }: Pick<P, 'f' | 's'>) {
  * What an in-place install asks of the person and does by itself, in order, read from the recipe's own steps (kiln-core
  * plan()): the whole road on its first screen, with the parts that are the person's marked. Frame words say how long.
  */
-export function inPlaceRoad(f: ImageSession): { you: boolean; text: string; time?: string }[] {
-  const d = f.frame;
+export function inPlaceRoad(f: ImageSession, d = f.frame): { you: boolean; text: string; time?: string }[] {
   const hotspot = !!d.imageFlow.inPlace?.channels.lan?.hotspot;
   let fastboots = 0;
   let kept = false;
@@ -201,13 +199,12 @@ export function inPlaceRoad(f: ImageSession): { you: boolean; text: string; time
 }
 
 /** Glassworks on the device's own software: what happens, the person's Wi-Fi for its first start, and the app. */
-export function InPlaceStart({ f, s, m, ms }: P) {
+export function InPlaceStart({ f, s, m, ms, d = f.frame }: P) {
   const t = useKilnT();
   const tx = useText();
-  const d = f.frame;
   const w = d.imageFlow.inPlace?.words;
   const blocked = f.blocked();
-  const road = inPlaceRoad(f);
+  const road = inPlaceRoad(f, d);
   return (
     <section className="card" aria-labelledby="h">
       <TestOnly f={f.frame} />
@@ -228,7 +225,7 @@ export function InPlaceStart({ f, s, m, ms }: P) {
         </div>
       )}
       <InPlaceNotice words={inPlaceWordsOf(d)} />
-      <YourWifi f={f} s={s} />
+      <YourWifi d={d} f={f} s={s} />
       <ApkInput d={d} m={m} ms={ms} />
       {blocked && <Note tone="bad">{tx(blocked)}</Note>}
       <Foot>
@@ -239,11 +236,10 @@ export function InPlaceStart({ f, s, m, ms }: P) {
 }
 
 /** Glassworks: its image, downloaded and checked, and what Kiln builds into it. */
-export function ImageImage({ f, s, m, ms }: P) {
+export function ImageImage({ f, s, m, ms, d = f.frame }: P) {
   const t = useKilnT();
   const tx = useText();
-  const d = f.frame;
-  if (f.inPlace) return <InPlaceStart f={f} s={s} m={m} ms={ms} />;
+  if (f.inPlace) return <InPlaceStart d={d} f={f} s={s} m={m} ms={ms} />;
   const blocked = f.blocked();
   const ready = s.files.every((x) => x.state === 'ok');
   return (
@@ -293,10 +289,9 @@ function ByHandFastboot({ d, cover }: { d: DeviceFrame; cover?: string }) {
   );
 }
 
-export function ImageFastboot({ f, s }: P) {
+export function ImageFastboot({ f, s, d = f.frame }: P) {
   const t = useKilnT();
   const tx = useText();
-  const d = f.frame;
   const r = s.fastboot;
   const again = f.inPlace && s.round === 2;
   const intro = word(d, 'fastboot.lede');
@@ -359,10 +354,9 @@ function Checked({ d, checks }: { d: DeviceFrame; checks: readonly { what: strin
 
 export function ImageConfirm(p: P) {
   const t = useKilnT();
-  const { f, s } = p;
-  const d = f.frame;
+  const { f, s, d = f.frame } = p;
   const rev = reversible(d);
-  if (f.recipe.community) return <ConfirmCommunity f={f} s={s} reversible={rev} />;
+  if (f.recipe.community) return <ConfirmCommunity vendor={d.words['community.ifVendor']} f={f} s={s} reversible={rev} />;
   const r = s.fastboot!;
   if (f.inPlace) {
     return (
@@ -432,8 +426,7 @@ const handBack = (): RowDef => ({ id: 'hand-back', label: t('image.row.handBack'
  * working screen and the first start's screen show the same list, so nothing appears to go back. An in-place install
  * shows its first fastboot session's rows, or its second's.
  */
-export function installRows(f: ImageSession, s: ImageState): ProgressRow[] {
-  const d = f.frame;
+export function installRows(f: ImageSession, s: ImageState, d = f.frame): ProgressRow[] {
   const all = f.writes();
   const cut = all.findIndex((x) => x.do === 'receive');
   const stage = f.inPlace && s.round !== 2;
@@ -459,10 +452,9 @@ export function installRows(f: ImageSession, s: ImageState): ProgressRow[] {
   return rowsAt(defs.map((r, i) => (i === at && s.screen === 'working' && s.work?.step === r.id ? { ...r, x: s.work.x } : r)), Math.max(0, at), cur);
 }
 
-export function ImageWorking({ f, s }: P) {
+export function ImageWorking({ f, s, d = f.frame }: P) {
   const t = useKilnT();
-  const d = f.frame;
-  const rows = installRows(f, s);
+  const rows = installRows(f, s, d);
   const at = useForward(rows.findIndex((r) => r.state !== 'done'));
   const shown = rows.map((r, i): ProgressRow => (i < at ? { ...r, state: 'done' } : i === at ? { ...r, state: r.state === 'next' ? 'now' : r.state } : { ...r, state: 'next' }));
   const starting = s.work?.step === 'first-boot';
@@ -483,13 +475,12 @@ export function ImageWorking({ f, s }: P) {
   );
 }
 
-export function ImageAdb({ f, s, m, ms }: P) {
+export function ImageAdb({ f, s, m, ms, d = f.frame }: P) {
   const t = useKilnT();
   const tx = useText();
-  const d = f.frame;
   const r = f.recipe;
   const waiting = s.connecting && s.adbWaiting;
-  const rows = installRows(f, s);
+  const rows = installRows(f, s, d);
   return (
     <section className="card" aria-labelledby="h">
       {r.community && <Whose r={r} />}
@@ -529,9 +520,8 @@ export function ImageDone({ f, s }: P) {
  * fix), Home Assistant's key, the way back to the community image, and how reversible it is. `away`: the way back
  * opens the install's first screen again.
  */
-export function ImageOutcome({ f, s, away }: { f: ImageSession; s: ImageState; away: () => void }) {
+export function ImageOutcome({ f, s, away, d = f.frame }: { d?: DeviceFrame; f: ImageSession; s: ImageState; away: () => void }) {
   const t = useKilnT();
-  const d = f.frame;
   const rev = reversible(d);
   const fb = s.firstBoot;
   const noHome = fb?.home.result === 'none';
@@ -574,10 +564,9 @@ const UndoGlyph = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></svg>
 );
 
-export function ImageError({ f, s }: P) {
+export function ImageError({ f, s, d = f.frame }: P) {
   const t = useKilnT();
   const tx = useText();
-  const d = f.frame;
   const inFastboot = !!s.work && !s.bundleLost && !['first-boot', 'hand-back', 'restart', 'wifi-on', 'app-install'].includes(s.work.step);
   const kept = f.inPlace && s.restorePoint?.status === 'ready';
   // an in-place install that can't go on: its bundle is gone after a write, or the system didn't take the change. The
@@ -629,13 +618,13 @@ function saveFile(blob: Blob, name: string) {
 }
 
 /** The receive step: the bundle from the device's setup agent (InPlaceScreens). */
-export function InPlaceReceive({ f, s }: P) {
+export function InPlaceReceive({ f, s, d = f.frame }: P) {
   const r = s.receive ?? { stage: 'waiting-boot', channel: null, progress: null, pageUrl: null, fallback: null, error: null, bluetooth: true, network: null, joined: false };
   return (
     <>
       <ReceiveScreen log={<Log s={s} />} stage={r.stage} channel={r.channel} bluetoothAvailable={r.bluetooth} progress={r.progress} agentPageUrl={r.pageUrl}
         agentPageGuessed={r.pageGuessed} agentPort={f.frame.imageFlow.inPlace?.channels.lan?.port}
-        fallbackReason={r.fallback} errorMessage={r.error} words={inPlaceWordsOf(f.frame)}
+        fallbackReason={r.fallback} errorMessage={r.error} words={inPlaceWordsOf(d)}
         onConnectBluetooth={() => void f.receive()} onRetryLan={() => void f.receive()} onPickFile={(x) => void f.receiveFile(x)}
         onCancel={r.stage === 'transferring' || r.stage === 'connecting' ? () => void f.cancelReceive() : undefined}
         onRetry={() => f.receiveAgain()} onContinueUnverified={() => void f.receiveUnverified()}
@@ -645,13 +634,13 @@ export function InPlaceReceive({ f, s }: P) {
 }
 
 /** The restore point, saved in this browser and read back before any system write. */
-export function InPlaceRestorePoint({ f, s }: P) {
+export function InPlaceRestorePoint({ f, s, d = f.frame }: P) {
   const r = s.restorePoint ?? { status: 'saving', digest: null, downloaded: false, error: null, filename: 'restore.sparse' };
   const [failed, setFailed] = useState<string | null>(null);
   return (
     <>
       <RestorePointScreen log={<Log s={s} />} status={r.status} verifiedDigest={r.digest} downloaded={r.downloaded} offered={r.offered} restoreFilename={r.filename} errorMessage={r.error}
-        words={inPlaceWordsOf(f.frame)} downloadError={failed}
+        words={inPlaceWordsOf(d)} downloadError={failed}
         onDownload={() => { setFailed(null); void f.restoreZip().then(({ blob, name }) => saveFile(blob, name)).catch((e: Error) => setFailed(e.message)); }}
         onConfirmCopy={() => void f.confirmCopy()}
         onContinue={() => void f.continueInstall()} onRetry={() => f.retryRestorePoint()} />
@@ -660,10 +649,9 @@ export function InPlaceRestorePoint({ f, s }: P) {
 }
 
 /** The way back from an in-place install: the restore point written over the blocks it changed. */
-export function InPlaceUndo({ f, s }: P) {
+export function InPlaceUndo({ f, s, d = f.frame }: P) {
   const t = useKilnT();
   const tx = useText();
-  const d = f.frame;
   const u = s.undo ?? { at: 'start' };
   const words = d.imageFlow.inPlace?.words;
   if (u.at === 'done') {
@@ -781,9 +769,8 @@ export function ImageScreens(p: P) {
 }
 
 /** Start over's dialog, while the session asks it (`startingOver`): what starts again, what stays, then the confirm. */
-export function ImageStartOver({ f, s }: Pick<P, 'f' | 's'>) {
+export function ImageStartOver({ f, s, d = f.frame }: Pick<P, 'f' | 's' | 'd'>) {
   const t = useKilnT();
-  const d = f.frame;
   const what = f.inPlace ? d.imageFlow.inPlace?.words['inPlace.startOver'] : undefined;
   if (!what) return null;
   return (
@@ -794,7 +781,7 @@ export function ImageStartOver({ f, s }: Pick<P, 'f' | 's'>) {
 }
 
 /** The image flow's ways out, under the rail: Start over while it is honest, else the restore point once the system is changed. */
-export function imageActions({ f, s }: Pick<P, 'f' | 's'>): FlowActionSpec[] {
+export function imageActions({ f, s }: Pick<P, 'f' | 's' | 'd'>): FlowActionSpec[] {
   if (s.screen === 'undo' || !f.idle()) return [];
   if (f.canStartOver() && f.frame.imageFlow.inPlace?.words['inPlace.startOver']) return [{ label: t('image.startOver'), run: () => f.askStartOver() }];
   if (f.inPlace && f.written() === 'system') {
@@ -850,8 +837,7 @@ export function imageNav(f: ImageSession, s: ImageState): RailStep[] {
 }
 
 /** What the resume screen says the device has now, by the mark it opened on. */
-function resumeNow(f: ImageSession, s: ImageState): { t: string; d: string } {
-  const d = f.frame;
+function resumeNow(f: ImageSession, s: ImageState, d = f.frame): { t: string; d: string } {
   const the = d.the;
   switch (s.resumed) {
     case 'staged': return { t: t('image.lock.helper', { the }), d: cap(t('image.resume.staged', { the })) };
@@ -867,14 +853,13 @@ function resumeNow(f: ImageSession, s: ImageState): { t: string; d: string } {
  * Where an install stopped, when this page load opens on an earlier one's mark: what's done, what the device has now,
  * and Continue, with the ways out beside it. Continue lands on the same step the mark resumed on before.
  */
-export function ImageResume({ f, s }: P) {
+export function ImageResume({ f, s, d = f.frame }: P) {
   const t = useKilnT();
   const tx = useText();
-  const d = f.frame;
   const rail = imageRail({ ...s, resumed: undefined }, d, f.recipe.community, f.inPlace);
   const done = rail.slice(1).filter((x) => x.mark === 'done').map((x) => x.name);
   const next = rail.find((x) => x.mark !== 'done')?.name;
-  const now = resumeNow(f, s);
+  const now = resumeNow(f, s, d);
   const restore = f.inPlace && (s.resumed === 'flashed' || f.written() === 'system');
   return (
     <section className="card" aria-labelledby="h">

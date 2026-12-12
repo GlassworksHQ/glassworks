@@ -306,10 +306,14 @@ class Loaders(unittest.TestCase):
             self.assertEqual(check.check_loaders(root, languages, False), [])
             index = (root / catalogs).parent / 'loaders.generated.ts'
             self.assertIn('["en", "pt-BR"]', index.read_text(encoding='utf-8'))
-            write(root, 'frames/demo/design/words/pt-BR.json', {})
+            write(root, 'frames/aqara-s1-plus/design/words/pt-BR.json',
+                  {'words': {'the': 'o painel', 'theForms': {'de': 'do painel'}, 'photoAlt': 'board photo'}})
             self.assertIn('words.generated.ts', check.check_loaders(root, languages, False)[0])
             self.assertEqual(check.check_loaders(root, languages, True), [])
             self.assertEqual(check.check_loaders(root, languages, False), [])
+            frames = (root / 'packages/frames/src/words.generated.ts').read_text(encoding='utf-8')
+            self.assertIn('do painel', frames)
+            self.assertNotIn('board photo', frames)
 
 
 class WebRatchet(unittest.TestCase):
