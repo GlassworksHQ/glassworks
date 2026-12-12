@@ -66,7 +66,7 @@ object VitroDump {
     }
 
     /** The top-level card slots, in order, each with the index of its section (-1 outside a Sections view). */
-    fun slots(viewRoot: View): List<Pair<View, Int>> {
+    fun slots(viewRoot: VitroView): List<Pair<View, Int>> {
         otherViewSlots(viewRoot)?.let { return it.map { v -> v to -1 } }
         val sectionsGrid = all(viewRoot).filterIsInstance<HaGridLayout>().firstOrNull()
             ?: return panelViewSlots(viewRoot).map { v -> v to -1 }
@@ -108,8 +108,10 @@ object VitroDump {
     }
 
     /** A panel view's single card (a FrameLayout or PanelScrollView holding the card, or a panel subview's LinearLayout ending in one). */
-    private fun panelViewSlots(viewRoot: View): List<View> {
-        val root = (viewRoot as? VitroView)?.let { it.viewCache[it.currentViewIndex] } ?: viewRoot
+    private fun panelViewSlots(viewRoot: VitroView): List<View> {
+        // Before the first dashboard arrives the outer FrameLayout holds the status and toast layers.
+        // Counting those as cards lets ScreenReadiness capture "Connecting…" before Vitro even routes the view.
+        val root = viewRoot.viewCache[viewRoot.currentViewIndex] ?: return emptyList()
         val nonPanelScroll = root is android.widget.ScrollView && root !is dev.glassworks.engine.vitro.ui.PanelScrollView
         if (nonPanelScroll || root is dev.glassworks.engine.vitro.ui.SubviewFrame) return emptyList()
         val frame = (root as? android.widget.FrameLayout)
