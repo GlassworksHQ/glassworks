@@ -1,0 +1,23 @@
+{
+  "device.page": "Dispositivo",
+  "device.checking": "Verificando",
+  "device.silent_updates": "Atualizações silenciosas",
+  "device.home": "Tela inicial",
+  "device.home.yes": "Sim: o Glassworks é o app de tela inicial padrão",
+  "device.home.no": "Não: o Glassworks não é o app de tela inicial padrão. Para mudar isso, procure “Tela inicial” nas configurações do Android",
+  "device.screen_off": "Desligar a tela",
+  "device.screen_off.yes": "Sim: o Glassworks tem permissão de administrador do dispositivo e pode desligar a tela após um período de inatividade. Antes de desinstalar, desative essa permissão nas configurações do Android (“Administrador do dispositivo”).",
+  "device.screen_off.yes_owner": "Sim: o Glassworks é o proprietário do dispositivo e pode desligar a tela após um período de inatividade. Antes de desinstalar, remova essa função pelo Kiln.",
+  "device.screen_off.backlight": "Sim: após um período de inatividade, o Glassworks desliga a luz de fundo e deixa a tela preta. A luz volta a acender quando a tela é ativada.",
+  "device.screen_off.no": "Não. O Glassworks não pode desligar a tela automaticamente. Ative a opção na etapa “Este dispositivo” da configuração ou procure “Administrador do dispositivo” nas configurações do Android",
+  "device.owner": "Proprietário do dispositivo",
+  "device.owner.yes": "Sim: o Glassworks pode reiniciar o dispositivo e desligar a tela após um período de inatividade",
+  "device.owner.no": "Não",
+  "device.model": "Modelo",
+  "device.frame_version": "Versão da moldura",
+  "device.frame_update": "Atualização da moldura",
+  "device.frame_update.install": "Instalar",
+  "device.frame_update.confirm.title": "Instalar a atualização da moldura?",
+  "device.frame_update.confirm.body": "O painel baixa e verifica a atualização e reinicia uma vez para concluir a instalação. Isso leva alguns minutos.",
+  "device.frame_update.no_service": "O serviço de atualização não está em execução."
+}

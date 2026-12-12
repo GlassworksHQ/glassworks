@@ -5,24 +5,28 @@ export const words0: Loaders = {
   "fr": () => import("../../../frames/aqara-s1-plus/design/words/fr.json"),
   "es": () => import("../../../frames/aqara-s1-plus/design/words/es.json"),
   "it": () => import("../../../frames/aqara-s1-plus/design/words/it.json"),
+  "pt-BR": () => import("../../../frames/aqara-s1-plus/design/words/pt-BR.json"),
 };
 export const words1: Loaders = {
   "de": () => import("../../../frames/generic-android/design/words/de.json"),
   "fr": () => import("../../../frames/generic-android/design/words/fr.json"),
   "es": () => import("../../../frames/generic-android/design/words/es.json"),
   "it": () => import("../../../frames/generic-android/design/words/it.json"),
+  "pt-BR": () => import("../../../frames/generic-android/design/words/pt-BR.json"),
 };
 export const words2: Loaders = {
   "de": () => import("../../../frames/lululemon-mirror/design/words/de.json"),
   "fr": () => import("../../../frames/lululemon-mirror/design/words/fr.json"),
   "es": () => import("../../../frames/lululemon-mirror/design/words/es.json"),
   "it": () => import("../../../frames/lululemon-mirror/design/words/it.json"),
+  "pt-BR": () => import("../../../frames/lululemon-mirror/design/words/pt-BR.json"),
 };
 export const words3: Loaders = {
   "de": () => import("../../../frames/shelly-wall-display-xl/design/words/de.json"),
   "fr": () => import("../../../frames/shelly-wall-display-xl/design/words/fr.json"),
   "es": () => import("../../../frames/shelly-wall-display-xl/design/words/es.json"),
   "it": () => import("../../../frames/shelly-wall-display-xl/design/words/it.json"),
+  "pt-BR": () => import("../../../frames/shelly-wall-display-xl/design/words/pt-BR.json"),
 };
 export const panelNouns: Readonly<Record<string, Record<string, unknown>>> = {
   "de": {
@@ -55,6 +59,15 @@ export const panelNouns: Readonly<Record<string, Record<string, unknown>>> = {
       "da": "dal pannello",
       "in": "nel pannello",
       "su": "sul pannello"
+    }
+  },
+  "pt-BR": {
+    "the": "o painel",
+    "theForms": {
+      "de": "do painel",
+      "em": "no painel",
+      "a": "ao painel",
+      "por": "pelo painel"
     }
   }
 };

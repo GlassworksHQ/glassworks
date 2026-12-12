@@ -43,7 +43,7 @@
   "settings.dashboard.full": "Pantalla completa",
   "settings.dashboard.fullHint": "Ocultar el encabezado y el menú lateral de Home Assistant",
   "settings.dashboard.hosts": "Hosts seguros",
-  "settings.dashboard.hostsHint": "Otras direcciones desde las que el panel de control carga contenido por HTTP, como la de una cámara",
+  "settings.dashboard.hostsHint": "Otras direcciones HTTP del panel de control, como cámaras",
   "settings.dashboard.invalid": "Introduce una dirección de Home Assistant como http://homeassistant.local:8123 o 192.0.2.10:8123, o deja el campo en blanco para que se busque automáticamente.",
   "settings.dashboard.picker": "Panel de control",
   "settings.dashboard.title": "Home Assistant y panel de control",

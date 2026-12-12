@@ -43,7 +43,7 @@
   "settings.dashboard.full": "Schermo intero",
   "settings.dashboard.fullHint": "Nascondi l’intestazione e il menu laterale di Home Assistant",
   "settings.dashboard.hosts": "Host sicuri",
-  "settings.dashboard.hostsHint": "Altri indirizzi da cui la plancia carica contenuti tramite HTTP, come quello di una telecamera",
+  "settings.dashboard.hostsHint": "Altri indirizzi HTTP della plancia, ad esempio una telecamera",
   "settings.dashboard.invalid": "Inserisci un indirizzo di Home Assistant come http://homeassistant.local:8123 o 192.0.2.10:8123, oppure lascia il campo vuoto per trovarlo automaticamente.",
   "settings.dashboard.picker": "Plancia",
   "settings.dashboard.title": "Home Assistant e plancia",

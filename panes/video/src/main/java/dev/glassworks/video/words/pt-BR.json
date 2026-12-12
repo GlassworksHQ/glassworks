@@ -1,0 +1,4 @@
+{
+  "name": "Video",
+  "does": "Reproduz um link de vídeo ou áudio do Home Assistant ou de um celular, em tela cheia ou em um cartão Tocando agora."
+}

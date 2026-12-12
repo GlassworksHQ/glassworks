@@ -1,0 +1,95 @@
+{
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Instalar"
+        },
+        {},
+        {}
+      ]
+    }
+  },
+  "words": {
+    "name": "Aqara S1 Plus",
+    "short": "S1 Plus",
+    "the": "o painel",
+    "app": "Glassworks",
+    "photoAlt": "Placa do S1 Plus sem a tampa traseira. O botão de recuperação está circulado, à direita do recorte da blindagem, abaixo da janela redonda do sensor.",
+    "asks": {
+      "fastboot": {
+        "title": "Um clique para continuar",
+        "body": "O painel reiniciou no instalador temporário do Kiln."
+      },
+      "adb": {
+        "title": "Um último clique",
+        "body": "O painel está iniciando o novo software. Aguarde o fim da inicialização sem tocar na tela."
+      },
+      "connect": {
+        "title": "Conecte-se ao seu painel",
+        "body": "Conecte-o a este computador com o Glassworks em execução."
+      }
+    },
+    "time": {
+      "total": "cerca de 10 minutos",
+      "steps": {
+        "first-boot": "1–2 minutos"
+      }
+    },
+    "recoverySteps": [
+      "**Desconecte o painel da energia** para desligá-lo.",
+      "**Retire os 9 parafusos** da tampa traseira.",
+      "**Levante e retire a tampa traseira.**",
+      "**Localize o botão de recuperação** na placa, à direita do recorte da blindagem metálica, abaixo da janela redonda do sensor. Não confunda com o botão de redefinição na carcaça.",
+      "**Mantenha o botão pressionado e conecte o cabo USB-C** deste computador.",
+      "**Solte o botão após cerca de 2 segundos.** É normal a tela continuar preta."
+    ],
+    "drivers": {
+      "win": "Primeiro, tente localizar o painel. Clique em Conectar e procure USB Device (1f3a:efe8). Se não aparecer ou não abrir, use o Zadig para instalar o driver WinUSB uma única vez. Depois, desconecte e reconecte o painel.",
+      "linux": "Primeiro, tente localizar o painel. Clique em Conectar e procure USB Device (1f3a:efe8). Se não aparecer ou não abrir, adicione uma única vez uma regra udev para 1f3a:efe8 e 1f3a:1010. Depois, desconecte e reconecte o painel."
+    },
+    "undo": {
+      "factory": {
+        "title": "Restaurar as configurações de fábrica da Aqara",
+        "detail": "Restaura o software original da Aqara e apaga os dados do painel para que ele inicie como novo. Os dados do Wi-Fi, as configurações e o pareamento com a Aqara serão removidos.",
+        "restored": "Seu painel está reiniciando para apagar seu conteúdo. Em alguns minutos, a configuração inicial da Aqara aparecerá, assim como em um painel novo. Mantenha-o conectado até lá."
+      },
+      "keep": {
+        "title": "Manter suas configurações",
+        "detail": "Restaura o software e os apps originais da Aqara e mantém as configurações do Wi-Fi e do painel.",
+        "restored": "Seu painel está reiniciando com o software e os apps originais da Aqara. A rede Wi-Fi e as configurações foram mantidas. Para começar do zero mais tarde, escolha Restaurar configurações de fábrica nas configurações avançadas da Aqara."
+      },
+      "giveBack": {
+        "lede": "Deixe o painel ligado e conectado. O Kiln remove o Glassworks e ativa novamente os aplicativos da Aqara antes de restaurar seu backup.",
+        "giving": "Removendo o Glassworks",
+        "back": "O Glassworks foi removido e os apps da Aqara foram reativados",
+        "stillOn": "Os apps da Aqara foram reativados, mas o Glassworks continua ativo"
+      }
+    },
+    "silent": {
+      "on": {
+        "word": "Ativado"
+      },
+      "missing": {
+        "word": "Um toque por atualização"
+      },
+      "unknown": {
+        "word": "Não confirmado"
+      }
+    },
+    "theForms": {
+      "de": "do painel",
+      "em": "no painel",
+      "a": "ao painel",
+      "por": "pelo painel"
+    }
+  },
+  "picker": {
+    "needs": [
+      "Um cabo de dados USB-C, conectado diretamente a este computador",
+      "Uma chave de fenda pequena para remover a tampa traseira"
+    ],
+    "wayBack": "O Kiln faz um backup do painel antes de gravar algo, e Desfazer restaura o software original."
+  }
+}
