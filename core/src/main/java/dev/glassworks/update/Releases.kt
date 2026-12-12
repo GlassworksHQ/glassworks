@@ -1,9 +1,12 @@
 package dev.glassworks.update
 
+import dev.glassworks.i18n.Catalog
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.net.URI
+
+private val T = Catalog("update")
 
 /**
  * One asset of a GitHub release (`assets[]` in the Releases API). [digest]: GitHub's own SHA-256 of
@@ -42,11 +45,14 @@ data class UpdateOffer(
  * `X.Y.0-beta.N` version (then X.Y.0 is released on its own, and is newer than every beta of it) or as an ordinary
  * higher version, which promoting to stable un-marks on the same release, with the same APK.
  */
-enum class UpdateChannel(val id: String, val label: String) {
+enum class UpdateChannel(val id: String) {
     /** Releases only, as every app took before #605. The default. */
-    STABLE("stable", "Stable"),
+    STABLE("stable"),
     /** Releases and pre-releases of this app's line, whichever version is highest. */
-    BETA("beta", "Beta");
+    BETA("beta");
+
+    /** Its name in the panel's language. */
+    val label: String get() = if (this == BETA) T("update.channel.beta") else T("update.channel.stable")
 
     /** Whether this channel takes [r], version [v]: Stable never takes a GitHub pre-release or a SemVer pre-release. */
     fun takes(r: GithubRelease, v: AppVersion): Boolean = this == BETA || (!r.prerelease && !v.isPreRelease)
