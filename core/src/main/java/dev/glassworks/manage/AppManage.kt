@@ -354,9 +354,7 @@ open class AppManage(
     private fun memoryTile(): Tile {
         val mi = ActivityManager.MemoryInfo()
         runCatching { app.getSystemService(ActivityManager::class.java)?.getMemoryInfo(mi) }
-        fun gb(b: Long) = String.format(Locale.forLanguageTag(manageText.language()), "%.1f", b / 1e9).removeSuffix(".0").removeSuffix(",0")
-        if (mi.totalMem <= 0) return Tile(manageText("manage.memory.label"), manageText("manage.unknown"), "", null)
-        return Tile(manageText("manage.memory.label"), manageText("manage.memory.used", "used" to gb(mi.totalMem - mi.availMem), "total" to gb(mi.totalMem)), manageText("manage.memory.free", "free" to gb(mi.availMem)), null)
+        return memoryTile(mi.totalMem, mi.availMem)
     }
 
     private inner class Actions : PanelActions {
@@ -442,6 +440,18 @@ open class AppManage(
 
         /** How long a restart or reboot waits, so the page that started it reaches the browser first. */
         const val ACTION_DELAY_MS = 1_000L
+
+        internal fun memoryTile(total: Long, available: Long): Tile {
+            val label = manageText("manage.memory.label")
+            if (total <= 0) return Tile(label, manageText("manage.unknown"), "", null)
+            val locale = Locale.forLanguageTag(manageText.language())
+            fun gb(bytes: Long) = String.format(locale, "%.1f", bytes / 1e9).removeSuffix(".0").removeSuffix(",0")
+            return Tile(
+                label,
+                manageText("manage.memory.used", "used" to gb(total - available), "total" to gb(total)),
+                manageText("manage.memory.free", "free" to gb(available)), null,
+            )
+        }
 
         /**
          * The Engine tile from the engine's name: "GeckoView 159" over "Version 159.0". The legacy engine's name ends in

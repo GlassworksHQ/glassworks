@@ -5,6 +5,7 @@
 package dev.glassworks.manage
 
 import dev.glassworks.i18n.Language
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
@@ -45,6 +46,43 @@ class ManageLanguageTest {
         assertTrue(pages.log(status, viewer, emptyList(), LogEntry.Level.INFO, "").contains("Noch keine Einträge."))
         assertTrue(pages.security(status, viewer, emptyList(), "", null).contains("Wer dieses Panel verwalten kann"))
         assertTrue(pages.about(status, viewer).contains("Dieses Panel und seine Software."))
+    }
+
+    @Test fun overviewTilesFollowThePanelLanguageAndNumberFormat() {
+        fun memory() = AppManage.memoryTile(4_000_000_000L, 1_500_000_000L)
+        Language.setProfile("en")
+        assertEquals(Tile("Memory", "2.5 of 4 GB", "Free 1.5 GB", null), memory())
+        Language.setProfile("de")
+        assertEquals(Tile("Arbeitsspeicher", "2,5 von 4 GB", "1,5 GB frei", null), memory())
+        assertEquals("Unbekannt", AppManage.engineTile("").value)
+        assertEquals(
+            Tile("Engine", "GeckoView 159", "Vitro wurde nach Abstürzen deaktiviert", Tile.Tone.PROBLEM, "/labs"),
+            AppManage.engineTile("GeckoView 159.0", vitroTurnedOff = true),
+        )
+    }
+
+    @Test fun missingSettingKeepsItsStatusAndJsonFields() {
+        val requests = SettingsRequests { emptyList() }
+        fun check(language: String, expected: String) {
+            Language.setProfile(language)
+            val response = requests.post("screen", "Unknown setting", "on")
+            assertEquals(404, response.status)
+            val body = JSONObject(response.body.decodeToString())
+            assertEquals(setOf("missing", "problem"), body.keys().asSequence().toSet())
+            assertEquals(true, body.get("missing"))
+            assertEquals(expected, body.getString("problem"))
+        }
+        check("en", "This panel doesn't have that setting.")
+        check("de", "Dieses Panel hat diese Einstellung nicht.")
+    }
+
+    @Test fun usbResultReadsTheLanguageWhenTheNoticeIsShown() {
+        Language.setProfile("en")
+        val result = ManageUsbDebugging.Result.REMOVED
+        assertEquals("Removed. That computer can't get in the next time it connects.", result.text)
+        Language.setProfile("de")
+        assertEquals("removed", result.key)
+        assertEquals("Entfernt. Bei der nächsten Verbindung erhält dieser Computer keinen Zugriff mehr.", result.text)
     }
 
     @Test fun nextRequestUsesThePanelLanguageIncludingTheScript() {
