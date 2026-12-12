@@ -15,8 +15,8 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 
 /**
- * The pages of HA's frontend that Vitro draws itself, other than dashboards (#1736): HA's History panel, in its narrow
- * layout and in its wide one with the sources pane. A page shows over the native view, as More Info's sheet does, on
+ * The pages of HA's frontend that Vitro draws itself, other than dashboards (#1736): HA's History and Logbook panels in their narrow
+ * and wide layouts with the sources pane. A page shows over the native view, as More Info's sheet does, on
  * the page's session; any other page stays HA's frontend's.
  */
 internal object NativePanels {
@@ -24,7 +24,7 @@ internal object NativePanels {
     const val NARROW_MAX_CSS = 870f
 
     /**
-     * Why HA's frontend shows [url] rather than a native panel, or null when Vitro draws it. Only HA's History panel, at
+     * Why HA's frontend shows [url] rather than a native panel, or null when Vitro draws it. HA's History and Logbook panels at
      * any [widthCss] (its sources pane beside the results wider than [NARROW_MAX_CSS], once HA's words for the pane are
      * in), and only for entity targets: a device, area, floor or label resolves through registries the native panel
      * doesn't read yet. A date
@@ -34,10 +34,11 @@ internal object NativePanels {
      * shown any (HA opens that on its stored targets).
      */
     fun frontendReason(
-        url: String, widthCss: Float, frontendTargets: FrontendHistoryTargets? = null, words: (String) -> String = { HaText.ui(it) },
+        url: String, widthCss: Float, frontendTargets: FrontendHistoryTargets? = null,
+        nowMs: Long = dev.glassworks.engine.vitro.VitroClock.now(), words: (String) -> String = { HaText.ui(it) },
     ): String? {
         if (!HistoryQuery.isHistory(url) && !HistoryQuery.isLogbook(url)) return "not a panel Vitro draws"
-        val q = HistoryQuery.of(url, 0L)
+        val q = HistoryQuery.of(url, nowMs)
         if (q.targets.keys.any { it != "entity_id" }) return "the ${panelName(q)} panel's device, area, floor or label targets"
         // The Logbook with nothing picked streams the whole home's activity: over a day of it (thousands of rows an hour
         // on a busy home, about 1.5 KB each, LogbookStreamProbe) is HA's frontend's, before anything streams. Picked
@@ -72,12 +73,11 @@ internal object NativePanels {
         view: VitroView, url: String, widthCss: Float, origin: String?, toFrontend: (String) -> Any?, moved: (String) -> Any?, back: () -> Unit,
     ): Boolean {
         if (origin == null || OAuth.origin(url) != origin || view.session?.haBase?.let(OAuth::origin) != origin) return false
-        // The Logbook's routing is in, its view not yet: HA's frontend draws it meanwhile.
-        if (HistoryQuery.isLogbook(url)) return false
         // Not laid out yet (the panel's first page): the screen's width, which the page will have.
         val w = widthCss.takeIf { it > 0f } ?: view.resources.displayMetrics.let { it.widthPixels / it.density }
-        return frontendReason(url, w, FrontendHistoryTargets.of(view.context)) == null &&
-            view.showHistoryPanel(url, dev.glassworks.engine.vitro.VitroClock.now(), { toFrontend(it) }, { moved(it) }, back, wide = w > NARROW_MAX_CSS,
+        val now = dev.glassworks.engine.vitro.VitroClock.now()
+        return frontendReason(url, w, FrontendHistoryTargets.of(view.context), now) == null &&
+            view.showRecorderPanel(url, now, { toFrontend(it) }, { moved(it) }, back, wide = w > NARROW_MAX_CSS,
                 reroute = { path -> frontendReason(origin + path, w, FrontendHistoryTargets.of(view.context)) })
     }
 
@@ -89,21 +89,24 @@ internal object NativePanels {
 }
 
 /** The native panel on screen over this view, or null. */
-internal val VitroView.nativePanel: HistoryPanelView?
-    get() = (0 until childCount).map { getChildAt(it) }.filterIsInstance<HistoryPanelView>().lastOrNull()
+internal val VitroView.nativePanel: RecorderPanelView?
+    get() = (0 until childCount).map { getChildAt(it) }.filterIsInstance<RecorderPanelView>().lastOrNull()
 
 /**
- * Shows HA's History panel for [url] over this view (#1736), in its theme, on its session. False without a session
+ * Shows HA's History or Logbook panel for [url] over this view (#1736), in its theme, on its session. False without a session
  * (nothing to read the history with): the caller hands the page to HA's frontend then.
  */
-internal fun VitroView.showHistoryPanel(
+internal fun VitroView.showRecorderPanel(
     url: String, nowMs: Long, onFrontend: (String) -> Unit, onNavigate: (String) -> Unit, onBack: () -> Unit, wide: Boolean = false,
     reroute: (path: String) -> String? = { null },
+    logbookWorker: java.util.concurrent.Executor = LogbookPanelView.WORKER,
 ): Boolean {
     val ctx: VitroCardContext = cardContext(ThemeResolver.resolve(themeCatalog, darkMode, userThemeName), viewIndex = -1) ?: return false
     closeNativePanel()
     closeMoreInfo()
-    val panel = HistoryPanelView(ctx, HistoryQuery.of(url, nowMs), onFrontend, onNavigate, onBack, wide, reroute)
+    val query = HistoryQuery.of(url, nowMs)
+    val panel = if (query.isLogbook) LogbookPanelView(ctx, query, onFrontend, onNavigate, onBack, wide, reroute, worker = logbookWorker)
+        else HistoryPanelView(ctx, query, onFrontend, onNavigate, onBack, wide, reroute)
     addView(panel, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     return true
 }

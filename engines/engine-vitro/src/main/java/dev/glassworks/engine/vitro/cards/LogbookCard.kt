@@ -6,43 +6,32 @@ package dev.glassworks.engine.vitro.cards
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
-import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.TextView
-import dev.glassworks.engine.vitro.data.HaIntl
-import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.data.HaLocale
-import dev.glassworks.engine.vitro.data.HaFormat
-import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaFormat
+import dev.glassworks.engine.vitro.data.HaIntl
+import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
-import dev.glassworks.engine.vitro.ui.MdiIconView
-import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.theme.ThemeResolver
-import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
-import dev.glassworks.engine.vitro.ui.VitroFonts
-import org.json.JSONArray
-import org.json.JSONObject
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
-import dev.glassworks.engine.vitro.ui.cssTypeface
-import dev.glassworks.engine.vitro.ui.HaGridSize
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * One logbook row (`logbook/event_stream`). [whenSec] is epoch seconds; the `context*` fields are what HA tells its
@@ -315,7 +304,6 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         private const val MAX_ROWS = 200
         private const val REFRESH_MS = 60_000L
 
-
         /** HA's `subscribeLogbook` request: its times as JavaScript's `toISOString()` writes them. */
         fun streamRequest(ids: List<String>, hours: Int, nowMs: Long): JSONObject = JSONObject()
             .put("type", "logbook/event_stream")
@@ -366,7 +354,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             return "${HaFormat.capitalize(word)} · $full"
         }
 
-        private fun sameDay(a: LogbookEntry, b: LogbookEntry, tz: TimeZone): Boolean {
+        internal fun sameDay(a: LogbookEntry, b: LogbookEntry, tz: TimeZone): Boolean {
             fun day(e: LogbookEntry): Long { val ms = (e.whenSec * 1000).toLong(); return (ms + tz.getOffset(ms)).floorDiv(86_400_000L) }
             return day(a) == day(b)
         }

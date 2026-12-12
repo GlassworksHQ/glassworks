@@ -45,7 +45,9 @@ internal class FrontendHistoryTargets(private val memory: Memory) {
         if (!HistoryQuery.isHistory(url) && !HistoryQuery.isLogbook(url)) return
         val query = HistoryQuery.of(url, 0L)
         val scope = scope(query, originOf(url))
-        val entry = key(query)?.let { "$scope|$it" } ?: return
+        // With no targets, Logbook can still apply stored filters to all activity. History has no results then.
+        val targets = key(query) ?: if (query.isLogbook) "" else return
+        val entry = "$scope|$targets"
         synchronized(lock) {
             val all = memory.load().filter { it != entry }
             val (marks, entries) = all.partition { it.startsWith(MARK) }

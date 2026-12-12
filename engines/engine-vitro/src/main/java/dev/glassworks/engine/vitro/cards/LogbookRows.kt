@@ -4,46 +4,28 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import android.content.Context
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import dev.glassworks.engine.vitro.data.HaIntl
-import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.data.HaLocale
-import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.EntityState
-import dev.glassworks.engine.vitro.data.EntityStore
-import dev.glassworks.engine.vitro.model.CardConfig
-import dev.glassworks.engine.vitro.model.EntityRowConfig
-import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.data.HaFormat
+import dev.glassworks.engine.vitro.data.HaFrontend
+import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
-import dev.glassworks.engine.vitro.ui.VitroFonts
-import org.json.JSONArray
-import org.json.JSONObject
-import java.net.URLEncoder
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
-import java.util.TimeZone
-import dev.glassworks.engine.vitro.ui.cssTypeface
-import dev.glassworks.engine.vitro.ui.HaGridSize
-
 
 /**
  * `ha-logbook-entry`'s rows (frontend 20261125.1), as the logbook card ([LogbookCardView]) and the Logbook panel draw
@@ -61,7 +43,7 @@ internal class LogbookRows(
     enum class Layout { INLINE, LIST, TIMELINE }
 
     /** `.date`: a day's header, 14 px / 500 on 22.4 px lines, 16 px in and above. */
-    fun dateView(text: String): View = LogbookDate(ctx.context, DATE_LINE * ctx.dp * ctx.theme.fontScale).apply {
+    fun dateView(text: String): TextView = LogbookDate(ctx.context, DATE_LINE * ctx.dp * ctx.theme.fontScale).apply {
         textSize = 14f
         setTextColor(ctx.theme.primaryTextColor)
         cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, 14f)
@@ -200,7 +182,7 @@ internal class LogbookRows(
             setPadding(0, ctx.px(8f), 0, ctx.px(8f))
             addView(LogbookListPrimary(ctx.context, subjectView, valueView, ctx.px(8f)), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(second, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(4f) })
-            if (thirdLine) addView(causeLine(cause!!), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(4f) })
+            if (showCause && cause != null) addView(causeLine(cause), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(4f) })
         }
         return LinearLayout(ctx.context).apply {
             clipChildren = false
@@ -290,8 +272,8 @@ internal class LogbookRows(
             "state" -> "ui.components.logbook.cause.by_state_change"
             else -> null
         }
-        text = if (c.entityId != null && key != null) {
-            val prefix = HaText.ui(key, "name" to "")
+        text = if (c.entityId != null) {
+            val prefix = key?.let { HaText.ui(it, "name" to "") }.orEmpty()
             android.text.SpannableStringBuilder(prefix).apply {
                 val at = length
                 append(c.name)
@@ -352,7 +334,7 @@ internal class LogbookRows(
                     if (e.entityId != null && e.state != null) {
                         // `.arrow`: the disabled color, 2 px either side; it points the language's way.
                         val at = length
-                        append(if (rtl()) "\u2190" else "\u2192")
+                        append(if (HaFrontend.isRtl(HaLocale.current.language)) "\u2190" else "\u2192")
                         setSpan(PaddedSpan(ctx.px(2f), ThemeResolver.parseColor(ctx.theme.vars["disabled-color"]) ?: ctx.theme.secondaryTextColor), at, length, 0)
                     } else {
                         append(' ')
@@ -415,10 +397,6 @@ internal class LogbookRows(
         node.addView(MdiIconView(ctx.context).apply { setIcon(icon, color) }, FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
         return node
     }
-
-    private fun rtl(): Boolean = android.text.TextUtils.getLayoutDirectionFromLocale(
-        java.util.Locale.forLanguageTag(dev.glassworks.engine.vitro.data.HaLocale.current.language.ifEmpty { "en" }),
-    ) == View.LAYOUT_DIRECTION_RTL
 
     companion object {
         /** `--ha-line-height-normal` at the logbook's 14 px: the line of a day header and of a row's value, in CSS px. */

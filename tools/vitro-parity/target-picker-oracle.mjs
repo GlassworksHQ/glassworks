@@ -88,7 +88,7 @@ function filterGroup(items, searchTerm, weightedKeys, sort = true) {
 }
 
 /** `_getItemsMemoized` (ha-target-picker.ts), copied for the History panel's picker: no filters, no replace target. */
-function getItems(fx, searchTerm, filterType) {
+function getItems(fx, searchTerm, filterType, entityFilter) {
   const { states, registries, labels, configEntryLookup, language } = fx.hass;
   const localize = (key, args) => (fx.strings[key] ?? "").replace(/\{(\w+)\}/g, (_, k) => (args && k in args ? String(args[k]) : ""));
   const i18n = { localize, language, locale: { language }, translationMetadata: { translations: {} } };
@@ -99,7 +99,7 @@ function getItems(fx, searchTerm, filterType) {
     let entityItems = getEntities({
       states, entities: registries.entities, devices: registries.devices, areas: registries.areas, floors: registries.floors,
       localize, language, translationMetadata: i18n.translationMetadata,
-      excludeEntities: targetValue?.entity_id ? ensureArray(targetValue.entity_id) : undefined,
+      entityFilter, excludeEntities: targetValue?.entity_id ? ensureArray(targetValue.entity_id) : undefined,
       idPrefix: `entity${SEPARATOR}`,
     }).sort(sortBySortingLabel);
     if (searchTerm) entityItems = filterGroup(entityItems, searchTerm, entityComboBoxKeys);
@@ -116,7 +116,7 @@ function getItems(fx, searchTerm, filterType) {
     let deviceItems = getDevices({
       states, areas: registries.areas, devices: registries.devices, entities: registries.entities,
       localize, language, translationMetadata: i18n.translationMetadata, configEntryLookup,
-      excludeDevices: excludeDeviceIds, idPrefix: `device${SEPARATOR}`, nested: true,
+      entityFilter, excludeDevices: excludeDeviceIds, idPrefix: `device${SEPARATOR}`, nested: true,
     });
     if (searchTerm) deviceItems = filterGroup(deviceItems, searchTerm, deviceComboBoxKeys, false);
     deviceItems = deviceItems.map((item, index) => {
@@ -129,7 +129,7 @@ function getItems(fx, searchTerm, filterType) {
   }
   if (!filterType || filterType === "area") {
     let areasAndFloors = getAreasAndFloors(states, registries.floors, registries.areas, registries.devices, registries.entities,
-      (value) => [value.type, value.id].join(SEPARATOR), undefined, undefined, undefined, undefined, undefined,
+      (value) => [value.type, value.id].join(SEPARATOR), undefined, undefined, undefined, undefined, entityFilter,
       targetValue?.area_id ? ensureArray(targetValue.area_id) : undefined,
       targetValue?.floor_id ? ensureArray(targetValue.floor_id) : undefined);
     if (searchTerm) areasAndFloors = filterGroup(areasAndFloors, searchTerm, areaFloorComboBoxKeys, false);
@@ -142,7 +142,7 @@ function getItems(fx, searchTerm, filterType) {
   }
   if (!filterType || filterType === "label") {
     let labelItems = getLabels(states, registries.areas, registries.devices, registries.entities, labels,
-      undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, entityFilter,
       targetValue?.label_id ? ensureArray(targetValue.label_id) : undefined, `label${SEPARATOR}`).sort(sortBySortingLabel);
     if (searchTerm) labelItems = filterGroup(labelItems, searchTerm, labelComboBoxKeys);
     if (!filterType && labelItems.length) items.push(localize("ui.components.target-picker.type.labels"));
@@ -158,6 +158,15 @@ function getItems(fx, searchTerm, filterType) {
 const fx = readFixture("target-picker/history.json");
 const out = { ...fx, frontend: PIN, expected: {} };
 for (const q of fx.queries) out.expected[`${q.section ?? "all"}|${q.search}`] = getItems(fx, q.search, q.section);
+
+// ha-panel-logbook passes filterLogbookCompatibleEntities to all four lists (data/logbook.ts).
+// For sensors, isNumericEntity(domain, state, undefined) reduces to the attributes and device class.
+const { isNumericSensorDeviceClass } = await haImport("src/data/sensor.ts");
+out.logbook = getItems(fx, "", undefined, ({ entity_id, attributes }) => {
+  const domain = entity_id.split(".")[0];
+  return !["counter", "proximity"].includes(domain) && !(domain === "sensor" &&
+    ("unit_of_measurement" in attributes || "state_class" in attributes || isNumericSensorDeviceClass(attributes.device_class)));
+});
 
 if (writeFixture("target-picker/history.json", JSON.stringify(out, null, 1) + "\n", "HA's lists")) {
   console.log(`target-picker/history.json: ${fx.queries.length} queries, frontend ${PIN}`);

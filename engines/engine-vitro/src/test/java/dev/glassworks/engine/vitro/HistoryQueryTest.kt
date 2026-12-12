@@ -241,6 +241,9 @@ class HistoryQueryTest {
         val dayAndAMinute = "start_date=2026-12-10T00%3A00%3A00.000Z&end_date=2026-12-11T00%3A01%3A00.000Z"
         assertNull("the whole home for a day", NativePanels.frontendReason("$base?$day", 720f, never()))
         assertNotNull("the whole home for more than a day", NativePanels.frontendReason("$base?$dayAndAMinute", 720f, never()))
+        // A missing end defaults to the current hour plus two, including during admission.
+        assertNotNull(NativePanels.frontendReason("$base?start_date=2026-12-07", 720f, never(), nowMs = ms("2026-12-10T12:00:00Z")))
+        assertNull(NativePanels.frontendReason("$base?end_date=2026-12-10T15:00:00Z", 720f, never(), nowMs = ms("2026-12-10T12:00:00Z")))
         val week = "start_date=2026-12-03T00%3A00%3A00.000Z&end_date=2026-12-10T00%3A00%3A00.000Z"
         assertNull("picked entities at any length", NativePanels.frontendReason("$base?entity_id=light.a&$week", 720f, never()))
         // History has no such guard: its charts read a range, not every row of it.
@@ -258,6 +261,17 @@ class HistoryQueryTest {
         assertNull(NativePanels.frontendReason("http://192.0.2.10:8123/history", 720f, record))
         record.saw("http://192.0.2.10:8123/history?entity_id=sensor.t")
         assertNull("and History's don't count for the Logbook", NativePanels.frontendReason("http://192.0.2.10:8123/logbook?entity_id=sensor.t", 720f, record))
+    }
+
+    @Test
+    fun aFilterAloneCanNarrowWholeHomeActivity() {
+        val base = "http://192.0.2.10:8123"
+        val record = never()
+        record.saw("$base/logbook?back=1")
+        assertNotNull(NativePanels.frontendReason("$base/logbook", 720f, record))
+        assertNull(NativePanels.frontendReason("$base/logbook?entity_id=light.a", 720f, record))
+        assertNull(NativePanels.frontendReason("$base/history", 720f, record))
+        assertNull(NativePanels.frontendReason("http://192.0.2.20:8123/logbook", 720f, record))
     }
 
     @Test

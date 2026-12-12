@@ -66,6 +66,13 @@ class Home(unittest.TestCase):
     def test_now_is_local_time_in_the_homes_zone(self):
         self.assertEqual(H.NOW, datetime.datetime(2026, 11, 12, 16, 8, tzinfo=datetime.timezone.utc).timestamp())
 
+    def test_logbook_panel_streams_the_whole_home_or_only_the_picked_entities(self):
+        self.assertEqual(H.panels()["logbook"]["component_name"], "logbook")
+        self.case({"logbook": [{"entity_id": "light.a", "when": "-30m"}, {"entity_id": "light.b", "when": "-1h"}]})
+        msg = {"type": "logbook/event_stream", "start_time": H.iso(H.NOW - 7200), "end_time": H.iso(H.NOW)}
+        self.assertEqual([e["entity_id"] for e in call(msg)[1]["event"]["events"]], ["light.b", "light.a"])
+        self.assertEqual([e["entity_id"] for e in call(dict(msg, entity_ids=["light.a"]))[1]["event"]["events"]], ["light.a"])
+
     def test_fixture_times(self):
         self.assertEqual(H.at(-60), H.NOW - 60)
         self.assertEqual(H.at("-2h30m"), H.NOW - 9000)
@@ -881,7 +888,7 @@ class Corpus(unittest.TestCase):
                 missing.append(f"{cid}: {e} has no state")
             # A panel's charts span the URL's own dates: each entity it names has a series there, fixed at NOW, so its
             # reference doesn't move with the clock.
-            if doc.get("panel"):
+            if (doc.get("panel") or "").split("?")[0] == "/history":
                 for e in sorted(named - set(fx.get("history") or {})):
                     missing.append(f"{cid}: the panel's {e} has no history series")
             # A glob of a domain the fake serves must match at least one of the case's states.

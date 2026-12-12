@@ -27,19 +27,23 @@ internal class LogbookFeed(private val budgetBytes: Long) {
     var overBudget = false
         private set
 
+    /** Check the wire count before allocating any parsed rows for a large message. */
+    fun accepts(count: Int): Boolean {
+        if ((entries?.size ?: 0).toLong() + count > budgetBytes / BYTES_PER_ROW) {
+            overBudget = true
+            entries = null
+        }
+        return !overBudget
+    }
+
     /**
      * One stream message's [events], in the order HA sent them (oldest first). False once over the budget (this message
      * or an earlier one), true otherwise.
      */
     fun take(events: List<LogbookEntry>): Boolean {
-        if (overBudget) return false
-        val newEntries = events.asReversed().toList()
+        if (!accepts(events.size)) return false
         val old = entries
-        if ((old?.size ?: 0).toLong() + newEntries.size > budgetBytes / BYTES_PER_ROW) {
-            overBudget = true
-            entries = null
-            return false
-        }
+        val newEntries = events.asReversed().toList()
         entries = when {
             old.isNullOrEmpty() -> newEntries
             // Empty messages still come, to say the history is done.

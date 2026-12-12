@@ -1,0 +1,238 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ListView
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.LogbookGlyphNode
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.panels.HistoryQuery
+import dev.glassworks.engine.vitro.panels.LogbookFeed
+import dev.glassworks.engine.vitro.panels.LogbookPanelView
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w720dp-h1280dp")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class LogbookPanelViewTest {
+    private val now = 1_765_382_400_000L
+    private val url = "/logbook?entity_id=light.kitchen&back=1"
+    private val handedOff = mutableListOf<String>()
+    private val moved = mutableListOf<String>()
+    private var backs = 0
+    private class Sub(val msg: JSONObject, val event: (JSONObject, Boolean) -> Unit, val error: (JSONObject?) -> Unit) {
+        var closed = false
+    }
+    private val subs = mutableListOf<Sub>()
+
+    private fun panel(
+        path: String = url, wide: Boolean = false, budget: Long = Long.MAX_VALUE,
+        reroute: (String) -> String? = { null }, worker: java.util.concurrent.Executor = java.util.concurrent.Executor { it.run() },
+    ): LogbookPanelView {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = EntityStore()
+        val session = testSession(store = store, now = { now }, subscribeWsFresh = { message, event, error ->
+            val sub = Sub(message(), event, error)
+            subs += sub
+            ({ sub.closed = true })
+        })
+        val ctx = testContext(activity, store, session = session, viewIndex = -1)
+        val panel = LogbookPanelView(ctx, HistoryQuery.of(path, now), { handedOff += it }, { moved += it }, { backs++ }, wide,
+            reroute, budget = { budget }, worker = worker)
+        activity.setContentView(FrameLayout(activity).apply { addView(panel) })
+        settle(panel)
+        return panel
+    }
+
+    private fun settle(v: View) {
+        shadowOf(Looper.getMainLooper()).idle()
+        v.measure(View.MeasureSpec.makeMeasureSpec(1440, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY))
+        v.layout(0, 0, 1440, 960)
+    }
+
+    private fun all(v: View): Sequence<View> = sequence {
+        yield(v)
+        if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(all(v.getChildAt(i)))
+    }
+
+    private fun texts(v: View) = all(v).filterIsInstance<TextView>().map { it.text.toString() }.toList()
+    private fun list(v: View) = all(v).filterIsInstance<ListView>().single()
+    private fun tap(v: View, key: String) = all(v).first { it.contentDescription == HaText.ui(key) }.performClick()
+    private fun events(count: Int) = JSONObject().put("events", JSONArray().apply {
+        repeat(count) { put(JSONObject().put("when", now / 1000 - count + it).put("entity_id", "light.kitchen").put("state", "on")) }
+    })
+
+    @Test
+    fun homeWideHasNoEntityFilterAndEmptyIsPlain() {
+        val v = panel("/logbook")
+        val sub = subs.single()
+        assertEquals("logbook/event_stream", sub.msg.getString("type"))
+        assertTrue(!sub.msg.has("entity_ids"))
+        sub.event(events(0), true)
+        settle(v)
+        assertTrue(HaText.ui("ui.components.logbook.entries_not_found") in texts(v))
+        assertTrue(HaText.ui("ui.panel.logbook.change_sources") !in texts(v))
+    }
+
+    @Test
+    fun theRangeIsFixedAndAnEmptySelectionOffersChangeSources() {
+        val v = panel()
+        val sub = subs.single()
+        assertEquals("logbook/event_stream", sub.msg.getString("type"))
+        assertEquals("light.kitchen", sub.msg.getJSONArray("entity_ids").getString(0))
+        assertEquals("2025-12-10T15:00:00.000Z", sub.msg.getString("start_time"))
+        assertEquals("2025-12-10T18:00:00.000Z", sub.msg.getString("end_time"))
+        sub.event(events(0), true)
+        settle(v)
+        all(v).filterIsInstance<TextView>().single { it.text.toString() == HaText.ui("ui.panel.logbook.change_sources") }.performClick()
+        assertEquals(listOf(v.shown.path()), handedOff)
+    }
+
+    @Test
+    fun oldRepliesCannotReplaceTheNextRangeOrReopenItAfterStop() {
+        val v = panel()
+        val old = subs.single()
+        old.event(events(2), true)
+        tap(v, "ui.common.next")
+        assertTrue(old.closed)
+        assertEquals(listOf(v.shown.path()), moved)
+        assertTrue(moved.single().startsWith("/logbook?entity_id=light.kitchen&"))
+        subs.last().event(events(1), true)
+        old.event(events(3), false)
+        old.error(null)
+        settle(v)
+        assertEquals(1, list(v).count)
+        tap(v, "ui.common.back")
+        assertEquals(1, backs)
+        v.stop()
+        assertTrue(subs.last().closed)
+        subs.last().event(events(5), false)
+        settle(v)
+        assertTrue(handedOff.isEmpty())
+    }
+
+    @Test
+    fun wideTimelineVirtualizesWithoutTheCardLimitAndReconnectReplacesIt() {
+        val v = panel(wide = true)
+        val sub = subs.single()
+        sub.event(events(250), true)
+        sub.event(events(3), false)
+        settle(v)
+        assertEquals(253, list(v).count)
+        assertTrue(list(v).childCount in 1..30)
+        assertTrue(all(v).any { it is LogbookGlyphNode })
+        sub.event(events(1), true)
+        settle(v)
+        assertEquals(1, list(v).count)
+        list(v).getChildAt(0).performClick()
+        assertEquals(listOf(v.shown.path()), handedOff)
+    }
+
+    @Test
+    fun aCompletedSnapshotCannotRepopulateTheListAfterStop() {
+        val v = panel()
+        subs.single().event(events(1), true)
+        v.stop()
+        settle(v)
+        assertTrue(all(v).none { it is ListView })
+    }
+
+    @Test
+    fun overBudgetDropsTheListAndHandsTheCurrentRangeToHaOnce() {
+        val v = panel(budget = LogbookFeed.BYTES_PER_ROW)
+        val sub = subs.single()
+        sub.event(events(1), true)
+        settle(v)
+        assertEquals(1, list(v).count)
+        sub.event(events(1), false)
+        sub.event(events(1), false)
+        settle(v)
+        assertTrue(sub.closed)
+        assertTrue(all(v).none { it is ListView })
+        assertEquals(listOf(v.shown.path()), handedOff)
+    }
+
+    @Test
+    fun theThreeSourceFiltersStayWithHa() {
+        val v = panel(wide = true)
+        tap(v, "ui.components.filter-entity-types.caption")
+        tap(v, "ui.panel.config.integrations.caption")
+        tap(v, "ui.components.logbook.cause_filter.caption")
+        assertEquals(List(3) { v.shown.path() }, handedOff)
+    }
+
+    @Test
+    fun clearingTheLastEntityRechecksTheWholeHomeRangeBeforeSubscribing() {
+        val v = panel("/logbook?entity_id=light.kitchen&start_date=2025-12-01&end_date=2025-12-10", wide = true,
+            reroute = { path -> if ("entity_id" !in path) "whole home over a day" else null })
+        tap(v, "ui.components.subpage-data-table.clear_filter")
+        assertEquals(1, subs.size)
+        assertTrue(handedOff.single().startsWith("/logbook?start_date="))
+    }
+
+    @Test
+    fun queuedEventsCountAgainstTheBudgetBeforeParsingStarts() {
+        val pending = mutableListOf<Runnable>()
+        val v = panel(budget = LogbookFeed.BYTES_PER_ROW, worker = java.util.concurrent.Executor { pending += it })
+        val sub = subs.single()
+        sub.event(events(1), true)
+        sub.event(events(1), false)
+        sub.event(events(1), false)
+        settle(v)
+        assertEquals(1, pending.size)
+        assertTrue(sub.closed)
+        assertEquals(listOf(v.shown.path()), handedOff)
+        pending.single().run()
+        settle(v)
+        assertTrue(all(v).none { it is ListView })
+    }
+
+    @Test
+    fun aQueuedMessageFromTheOldRangeCannotTriggerAnOverBudgetHandoff() {
+        val pending = mutableListOf<Runnable>()
+        val v = panel(budget = LogbookFeed.BYTES_PER_ROW, worker = java.util.concurrent.Executor { pending += it })
+        subs.single().event(events(10), true)
+        tap(v, "ui.common.next")
+        subs.last().event(events(1), true)
+        pending.forEach { it.run() }
+        settle(v)
+        assertTrue(handedOff.isEmpty())
+        assertEquals(1, list(v).count)
+    }
+
+    @Test
+    fun aRefusedRangeShowsTheRecorderError() {
+        val v = panel()
+        subs.single().error(JSONObject().put("message", "Recorder offline"))
+        settle(v)
+        assertTrue(texts(v).any { it.endsWith("Recorder offline") })
+    }
+
+    @Test
+    fun theSourcesStayEnabledDuringLoadingAndTheOverflowMenuOpensHa() {
+        val v = panel()
+        all(v).filterIsInstance<TextView>().single { it.text.toString().contains("Sources") }.let { (it.parent as View).performClick() }
+        assertEquals(listOf(v.shown.path()), handedOff)
+        tap(v, "ui.common.menu")
+        assertEquals(2, handedOff.size)
+    }
+}
