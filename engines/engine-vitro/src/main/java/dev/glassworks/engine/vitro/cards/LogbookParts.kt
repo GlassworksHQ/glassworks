@@ -54,7 +54,8 @@ internal class LogbookUsersFeed(private val ctx: VitroCardContext, private val o
             ctx.main.post {
                 if (gen != generation) return@post
                 watchPersons(gen)
-                onDisplay?.invoke()
+                // A newly listed person may already be in the store. Subscribing only reports future changes.
+                if (refresh()) onChange() else onDisplay?.invoke()
             }
         }
         if (ctx.haUser().optBoolean("is_admin", false)) {
