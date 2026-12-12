@@ -40,7 +40,7 @@ function fake(o: { off?: boolean; fail?: SendError } = {}) {
   const t: ReportTransport = {
     open: async () => (o.off ? 'off' : { token: 't0' }),
     send: async (fields, token, honeypot) => {
-      sent.push({ fields, token, honeypot });
+      sent.push({ fields: fields as ReportFields, token, honeypot });
       if (o.fail) throw o.fail;
       return { url: 'https://github.com/GlassworksHQ/glassworks/issues/88', number: 88 };
     },
