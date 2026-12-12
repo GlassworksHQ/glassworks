@@ -9,6 +9,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Rect
 import android.text.InputType
 import android.view.Gravity
+import android.view.View
 import android.widget.EditText
 import org.json.JSONArray
 import org.json.JSONObject
@@ -107,6 +108,10 @@ internal fun num2(v: Double) = String.format(Locale.ROOT, "%.2f", v)
 internal fun num(v: Double) = if (v.isInfinite()) "∞" else String.format(Locale.ROOT, "%.1f", v)
 
 object ParityCompare {
+    private fun EditText.isNumberBox() = (inputType and InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_NUMBER &&
+        (gravity and Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK) == Gravity.END &&
+        layoutDirection == View.LAYOUT_DIRECTION_LTR
+
     /**
      * Whether HA cuts [t] too: as the capture recorded it, or (older references) when its full text box runs past
      * HA's card slot.
@@ -308,15 +313,23 @@ object ParityCompare {
             val start = vt.offsets[idx]
             val (x, center, size) = render.rangeMetrics(vt, start, vt.offsets[idx + needle.length - 1])
             val slotAt = render.slots[t.slot]
-            // NumberBox right-aligns the value inside a native editor. Chromium's spinner and intrinsic
-            // width move just that value (#2063). Keep the displacement separate and still compare y.
-            val view = vt.view
-            val number = view is EditText && (view.inputType and InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_NUMBER &&
-                (view.gravity and Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK) == Gravity.END
             // HA records the full range even behind an overflow clip. Its visible left edge is unknown.
-            val dx = if (haCut) null else (x - slotAt.x) - t.box.x
-            texts += TextCheck(t.text, t.size, size, if (number) null else dx, (center - slotAt.y) - (t.box.y + t.box.h / 2),
-                nativeInputDx = if (number) dx else null)
+            val rawDx = if (haCut) null else (x - slotAt.x) - t.box.x
+            val editor = vt.view as? EditText
+            val fieldDx = if (rawDx != null && editor != null && editor.isNumberBox()) {
+                val unit = references.getOrNull(i + 1)?.takeIf { next ->
+                    next.slot == t.slot && next.box.x >= t.box.right &&
+                        next.box.y < t.box.bottom && t.box.y < next.box.bottom &&
+                        candidates.any { it.view.parent === editor.parent && it.normalized == needles[i + 1] }
+                }
+                // NumberBox places the unit at the editor's end. With no unit, recover that edge from
+                // the value and Chromium's 15 CSS px spin button (lib/texts.mjs, textArea).
+                val haEnd = unit?.box?.x ?: (t.box.right + 15.0)
+                val end = ParityViews.offsetIn(render.root, editor).first + editor.width
+                end / render.density.toDouble() - slotAt.x - haEnd
+            } else null
+            texts += TextCheck(t.text, t.size, size, fieldDx ?: rawDx, (center - slotAt.y) - (t.box.y + t.box.h / 2),
+                nativeInputDx = if (fieldDx != null) rawDx else null)
         }
         // A reference at the capture's cap may lack texts HA shows: Vitro's beyond it can't be told from those.
         val capped = ref.textsCapped
