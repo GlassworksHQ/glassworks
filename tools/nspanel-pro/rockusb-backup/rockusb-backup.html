@@ -1,0 +1,577 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RockUSB eMMC Backup</title>
+<style>
+  :root { color-scheme: light dark; --bg: #fafafa; --fg: #1d1d1f; --muted: #6e6e73; --box: #fff; --line: #d2d2d7; --accent: #0a66c2; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #111; --fg: #f5f5f7; --muted: #a1a1a6; --box: #1c1c1e; --line: #3a3a3c; --accent: #4ea1ff; } }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  p { color: var(--muted); margin: 0 0 16px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+  button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--box); color: var(--fg); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .45; cursor: default; }
+  pre { background: var(--box); border: 1px solid var(--line); border-radius: 8px; padding: 12px; overflow: auto; font: 13px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; }
+  #log { max-height: 260px; }
+  progress { width: 100%; height: 10px; }
+  #status { font-variant-numeric: tabular-nums; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>RockUSB eMMC Backup</h1>
+  <p>Reads the whole eMMC of a Rockchip device in Loader mode and saves it as a raw image. Read-only: it never writes to the device. To leave Loader, unplug USB.</p>
+  <div class="row">
+    <button id="connect" class="primary">Connect</button>
+    <button id="backup">Back up to file</button>
+    <button id="verify">Read again and compare</button>
+    <button id="stop">Stop</button>
+  </div>
+  <progress id="bar" value="0" max="1"></progress>
+  <div id="status">&nbsp;</div>
+  <pre id="facts">Put the device in Loader mode, then Connect.</pre>
+  <pre id="log"></pre>
+</main>
+<script>(() => {
+  // kiln/packages/rockusb/src/transport.ts
+  function rockUsbFilters() {
+    return [{ vendorId: 8711 }];
+  }
+  var DEFAULT_TIMEOUT_MS = 1e4, UsbTimeoutError = class extends Error {
+    name = "UsbTimeoutError";
+  };
+  function withTimeout(p, what, ms) {
+    if (ms <= 0) return Promise.reject(new UsbTimeoutError(`USB ${what} timed out`));
+    let t, timer = new Promise((_, reject) => {
+      t = setTimeout(() => reject(new UsbTimeoutError(`USB ${what} timed out after ${ms / 1e3} s`)), ms);
+    });
+    return Promise.race([p, timer]).finally(() => clearTimeout(t));
+  }
+  var WebUsbRockUsb = class _WebUsbRockUsb {
+    constructor(device, ifaceNumber, epIn, epOut, maxOut) {
+      this.device = device;
+      this.ifaceNumber = ifaceNumber;
+      this.epIn = epIn;
+      this.epOut = epOut;
+      this.maxOut = maxOut;
+    }
+    /**
+     * Once a transfer times out, the underlying WebUSB request may still be pending on the endpoint.
+     * Reject further commands on this session so a caller never sends a new CBW before the previous
+     * BOT exchange has settled; the caller must close and reopen the device.
+     */
+    poisoned = !1;
+    checkUsable() {
+      if (this.poisoned)
+        throw new Error("USB session timed out on an earlier transfer; close and reopen the device before sending another command");
+    }
+    async timed(p, what, ms) {
+      try {
+        return await withTimeout(p, what, ms);
+      } catch (e) {
+        throw e instanceof UsbTimeoutError && (this.poisoned = !0), e;
+      }
+    }
+    static async open(device, maxOut = 64 * 1024) {
+      device.opened || await device.open(), device.configuration === null && await device.selectConfiguration(1);
+      let ifaces = device.configuration?.interfaces ?? [];
+      for (let iface of ifaces)
+        for (let alt of iface.alternates) {
+          if (alt.interfaceClass !== 255) continue;
+          let bulk = alt.endpoints.filter((e) => e.type === "bulk"), epIn = bulk.find((e) => e.direction === "in")?.endpointNumber, epOut = bulk.find((e) => e.direction === "out")?.endpointNumber;
+          if (!(epIn === void 0 || epOut === void 0))
+            return await device.claimInterface(iface.interfaceNumber), alt.alternateSetting !== iface.alternate.alternateSetting && await device.selectAlternateInterface(iface.interfaceNumber, alt.alternateSetting), new _WebUsbRockUsb(device, iface.interfaceNumber, epIn, epOut, maxOut);
+        }
+      throw new Error("this USB device has no vendor-specific bulk IN/OUT interface (not in RockUSB mode?)");
+    }
+    async bulkOut(data, timeoutMs = DEFAULT_TIMEOUT_MS) {
+      this.checkUsable();
+      let off = 0;
+      do {
+        let chunk = data.subarray(off, Math.min(off + this.maxOut, data.length)), r = await this.timed(this.device.transferOut(this.epOut, chunk), "write", timeoutMs);
+        if (r.status !== "ok") throw new Error(`USB write failed (${r.status})`);
+        if (r.bytesWritten === 0 && chunk.length > 0) throw new Error("USB write sent nothing");
+        off += r.bytesWritten;
+      } while (off < data.length);
+    }
+    async bulkIn(length, timeoutMs = DEFAULT_TIMEOUT_MS) {
+      this.checkUsable();
+      let buf = new Uint8Array(length), got = 0, deadline = Date.now() + timeoutMs;
+      for (; got < length; ) {
+        let remaining = deadline - Date.now();
+        if (remaining <= 0)
+          throw this.poisoned = !0, new UsbTimeoutError(`USB read made no progress for ${timeoutMs / 1e3} s`);
+        let r = await this.timed(this.device.transferIn(this.epIn, length - got), "read", remaining);
+        if (r.status !== "ok" || !r.data) throw new Error(`USB read failed (${r.status})`);
+        let part = new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength);
+        part.length !== 0 && (buf.set(part.subarray(0, length - got), got), got += part.length, deadline = Date.now() + timeoutMs);
+      }
+      return buf;
+    }
+    async close() {
+      try {
+        await this.device.releaseInterface(this.ifaceNumber);
+      } catch {
+      }
+      try {
+        await this.device.close();
+      } catch {
+      }
+    }
+  };
+
+  // kiln/packages/rockusb/src/protocol.ts
+  var Opcode = {
+    /** cbLen 6, no data: is the Loader ready. */
+    TestUnitReady: 0,
+    /** cbLen 6, 5 bytes IN: the raw flash id. */
+    ReadFlashId: 1,
+    /** cbLen 10, sectorCount*512 bytes IN: read eMMC by LBA. */
+    ReadLba: 20,
+    /** cbLen 10, sectorCount*512 bytes OUT: write eMMC by LBA. */
+    WriteLba: 21,
+    /** cbLen 6, 11 bytes IN: flash geometry. */
+    ReadFlashInfo: 26,
+    /** cbLen 6, 16 bytes IN: chip id. */
+    ReadChipInfo: 27,
+    /** cbLen 6, no data: reset the device (CDB[1] = subcode). */
+    ResetDevice: 255
+  };
+  function buildCbw(tag, dataTransferLength, flags, lun, cdb) {
+    if (cdb.length === 0 || cdb.length > 16) throw new Error(`CDB must be 1..16 bytes, got ${cdb.length}`);
+    let b = new Uint8Array(31), v = new DataView(b.buffer);
+    return v.setUint32(0, 1128420181, !0), v.setUint32(4, tag >>> 0, !0), v.setUint32(8, dataTransferLength >>> 0, !0), b[12] = flags & 255, b[13] = lun & 15, b[14] = cdb.length & 31, b.set(cdb, 15), b;
+  }
+  function parseCsw(data) {
+    if (data.length !== 13) throw new Error(`CSW must be 13 bytes, got ${data.length}`);
+    let v = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    if (v.getUint32(0, !0) !== 1396855637) throw new Error('CSW has a bad signature (not "USBS")');
+    return { tag: v.getUint32(4, !0), residue: v.getUint32(8, !0), status: data[12] };
+  }
+  function cdb6(opcode, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0) {
+    return Uint8Array.of(opcode, b1, b2, b3, b4, b5);
+  }
+  var cdbTestUnitReady = () => cdb6(Opcode.TestUnitReady), cdbReadFlashId = () => cdb6(Opcode.ReadFlashId), cdbReadFlashInfo = () => cdb6(Opcode.ReadFlashInfo), cdbReadChipInfo = () => cdb6(Opcode.ReadChipInfo), cdbResetDevice = (subcode = 0) => cdb6(Opcode.ResetDevice, subcode & 255);
+  function cdbLba(opcode, startLba, sectorCount) {
+    if (startLba < 0 || startLba > 4294967295) throw new Error(`start LBA out of range: ${startLba}`);
+    if (sectorCount < 0 || sectorCount > 65535) throw new Error(`sector count out of range: ${sectorCount}`);
+    let b = new Uint8Array(10), v = new DataView(b.buffer);
+    return b[0] = opcode, v.setUint32(2, startLba >>> 0, !1), v.setUint16(7, sectorCount & 65535, !1), b;
+  }
+
+  // kiln/packages/rockusb/src/rockusbDevice.ts
+  var CHUNK_SECTORS = 128, RockUsbError = class extends Error {
+    name = "RockUsbError";
+  }, RESET_STATUS_TIMEOUT_MS = 2e3, RockUsbDevice = class {
+    constructor(transport, lun = 0) {
+      this.transport = transport;
+      this.lun = lun;
+    }
+    tag = 1;
+    queue = Promise.resolve();
+    nextTag() {
+      return this.tag = this.tag + 1 >>> 0 || 1, this.tag;
+    }
+    /** Serializes complete BOT exchanges (CBW + data + CSW) on this device instance. */
+    enqueue(fn) {
+      let run = this.queue.then(fn, fn);
+      return this.queue = run.then(() => {
+      }, () => {
+      }), run;
+    }
+    /** Closes the underlying USB transport. */
+    async close() {
+      await this.transport.close();
+    }
+    /**
+     * One Bulk-Only Transport command. Sends the CBW, runs the data phase (IN returns the bytes, OUT
+     * sends `dataOut`), then reads and checks the CSW. `tolerateNoStatus` lets reset skip a CSW the
+     * device may never send because it re-enumerates mid-command.
+     */
+    command(cdb, flags, dataLength, dataOut, tolerateNoStatus = !1) {
+      return this.enqueue(async () => {
+        let tag = this.nextTag();
+        await this.transport.bulkOut(buildCbw(tag, dataLength, flags, this.lun, cdb));
+        let data;
+        dataLength > 0 && (flags === 128 ? data = await this.transport.bulkIn(dataLength) : await this.transport.bulkOut(dataOut));
+        let csw;
+        try {
+          csw = parseCsw(await this.transport.bulkIn(13, tolerateNoStatus ? RESET_STATUS_TIMEOUT_MS : void 0));
+        } catch (e) {
+          if (tolerateNoStatus) return data;
+          throw e;
+        }
+        if (csw.tag !== tag) throw new RockUsbError(`CSW tag ${csw.tag} does not match CBW tag ${tag}`);
+        if (csw.status !== 0)
+          throw new RockUsbError(`RockUSB command 0x${cdb[0].toString(16).padStart(2, "0")} failed (CSW status ${csw.status})`);
+        if (csw.residue !== 0)
+          throw new RockUsbError(`RockUSB command 0x${cdb[0].toString(16).padStart(2, "0")} returned nonzero CSW residue (${csw.residue} bytes)`);
+        return data;
+      });
+    }
+    /** Is the Loader ready to take commands. */
+    async testUnitReady() {
+      await this.command(cdbTestUnitReady(), 128, 0);
+    }
+    /** The raw 5-byte flash id. */
+    async readFlashId() {
+      return await this.command(cdbReadFlashId(), 128, 5);
+    }
+    /** Flash geometry: total sectors, block/page sizes, ECC, and the manufacturer code. */
+    async readFlashInfo() {
+      let raw = await this.command(cdbReadFlashInfo(), 128, 11), v = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+      return {
+        totalSectors: v.getUint32(0, !0),
+        blockSizeSectors: v.getUint16(4, !0),
+        pageSize: raw[6],
+        eccBits: raw[7],
+        accessTime: raw[8],
+        manufacturerCode: raw[9],
+        raw
+      };
+    }
+    /** The chip id. The first four of 16 raw bytes are the id in reverse ASCII (38 36 35 33 -> "3568"). */
+    async readChipInfo() {
+      let raw = await this.command(cdbReadChipInfo(), 128, 16), chip = "";
+      for (let i = 3; i >= 0; i--) {
+        let c = raw[i];
+        c >= 32 && c < 127 && (chip += String.fromCharCode(c));
+      }
+      return { chip, raw };
+    }
+    /** Reads `sectorCount` sectors from `startLba`, in 64 KiB chunks, returning the bytes as one array. */
+    async readLba(startLba, sectorCount, onProgress) {
+      if (!Number.isInteger(startLba) || startLba < 0 || !Number.isInteger(sectorCount) || sectorCount < 0 || startLba + sectorCount > 4294967296)
+        throw new RockUsbError(`invalid LBA read range: start=${startLba}, count=${sectorCount}`);
+      let out = new Uint8Array(sectorCount * 512), done = 0;
+      for (; done < sectorCount; ) {
+        let n = Math.min(CHUNK_SECTORS, sectorCount - done), chunk = await this.command(cdbLba(Opcode.ReadLba, startLba + done, n), 128, n * 512);
+        out.set(chunk, done * 512), done += n, onProgress?.(done, sectorCount);
+      }
+      return out;
+    }
+    /** Writes whole sectors to `startLba`, in 64 KiB chunks. Refuses data that is not a multiple of 512. */
+    async writeLba(startLba, data, onProgress) {
+      if (data.length % 512 !== 0)
+        throw new RockUsbError(`write must be a whole number of ${512}-byte sectors, got ${data.length} bytes`);
+      let sectorCount = data.length / 512;
+      if (!Number.isInteger(startLba) || startLba < 0 || startLba + sectorCount > 4294967296)
+        throw new RockUsbError(`invalid LBA write range: start=${startLba}, count=${sectorCount}`);
+      let done = 0;
+      for (; done < sectorCount; ) {
+        let n = Math.min(CHUNK_SECTORS, sectorCount - done), slice = data.subarray(done * 512, (done + n) * 512);
+        await this.command(cdbLba(Opcode.WriteLba, startLba + done, n), 0, n * 512, slice), done += n, onProgress?.(done, sectorCount);
+      }
+    }
+    /**
+     * Writes whole sectors, then reads the same range back and compares byte for byte, throwing on any
+     * mismatch. Progress counts the write and the read-back as one pass of `2 * sectorCount` sectors.
+     */
+    async writeLbaAndVerify(startLba, data, onProgress) {
+      if (data.length % 512 !== 0)
+        throw new RockUsbError(`write must be a whole number of ${512}-byte sectors, got ${data.length} bytes`);
+      let total = data.length / 512 * 2;
+      await this.writeLba(startLba, data, onProgress && ((d, t) => onProgress(d, t * 2)));
+      let base = data.length / 512, readBack = await this.readLba(startLba, base, onProgress && ((d) => onProgress(base + d, total)));
+      for (let i = 0; i < data.length; i++)
+        if (readBack[i] !== data[i]) {
+          let lba = startLba + Math.floor(i / 512);
+          throw new RockUsbError(`read-back mismatch at LBA ${lba} byte ${i % 512}: wrote 0x${data[i].toString(16)}, read 0x${readBack[i].toString(16)}`);
+        }
+    }
+    /** Resets the device. Subcode 0 is a normal reset; the Loader may re-enumerate before any CSW. */
+    async reset(subcode = 0) {
+      await this.command(cdbResetDevice(subcode), 0, 0, void 0, !0);
+    }
+  };
+
+  // kiln/packages/rockusb/src/gpt.ts
+  var GPT_SIGNATURE = "EFI PART";
+  var ZERO_GUID = new Uint8Array(16);
+  function parseGpt(data, sectorSize = 512) {
+    let headerOff = sectorSize;
+    if (data.length < headerOff + 92) throw new Error("buffer too short for a GPT header");
+    let sig = String.fromCharCode(...data.subarray(headerOff, headerOff + 8));
+    if (sig !== GPT_SIGNATURE) throw new Error(`no GPT: signature at LBA 1 is ${JSON.stringify(sig)}, not "EFI PART"`);
+    let v = new DataView(data.buffer, data.byteOffset, data.byteLength), headerSize = v.getUint32(headerOff + 12, !0);
+    if (headerSize < 92 || headerSize > sectorSize || headerOff + headerSize > data.length)
+      throw new Error(`GPT header size ${headerSize} is invalid`);
+    let expectedHeaderCrc = v.getUint32(headerOff + 16, !0), headerCopy = data.slice(headerOff, headerOff + headerSize);
+    headerCopy.fill(0, 16, 20);
+    let actualHeaderCrc = crc32(headerCopy);
+    if (actualHeaderCrc !== expectedHeaderCrc)
+      throw new Error(
+        `GPT header CRC32 mismatch: got 0x${actualHeaderCrc.toString(16).padStart(8, "0")}, expected 0x${expectedHeaderCrc.toString(16).padStart(8, "0")}`
+      );
+    let partitionEntryLba = readU64(v, headerOff + 72), numberOfEntries = v.getUint32(headerOff + 80, !0), entrySize = v.getUint32(headerOff + 84, !0);
+    if (entrySize < 128) throw new Error(`GPT entry size ${entrySize} is too small`);
+    let arrayOff = partitionEntryLba * sectorSize, end = arrayOff + numberOfEntries * entrySize;
+    if (end > data.length) throw new Error(`GPT entry array runs past the buffer (needs ${end} bytes, have ${data.length})`);
+    let expectedArrayCrc = v.getUint32(headerOff + 88, !0), actualArrayCrc = crc32(data.subarray(arrayOff, end));
+    if (actualArrayCrc !== expectedArrayCrc)
+      throw new Error(
+        `GPT partition entry array CRC32 mismatch: got 0x${actualArrayCrc.toString(16).padStart(8, "0")}, expected 0x${expectedArrayCrc.toString(16).padStart(8, "0")}`
+      );
+    let partitions = [];
+    for (let i = 0; i < numberOfEntries; i++) {
+      let off = arrayOff + i * entrySize;
+      if (eq(data.subarray(off, off + 16), ZERO_GUID)) continue;
+      let startLba = readU64(v, off + 32), endLba = readU64(v, off + 40);
+      if (endLba < startLba) throw new Error(`GPT entry ${i} has endLba ${endLba} < startLba ${startLba}`);
+      let nameBytes = data.subarray(off + 56, off + 56 + 72), name = new TextDecoder("utf-16le").decode(nameBytes).split("\0")[0], sectors = endLba - startLba + 1;
+      partitions.push({ name, startLba, endLba, sectors, bytes: sectors * sectorSize });
+    }
+    return { sectorSize, header: { partitionEntryLba, numberOfEntries, entrySize }, partitions };
+  }
+  function readU64(v, off) {
+    let lo = v.getUint32(off, !0);
+    return v.getUint32(off + 4, !0) * 4294967296 + lo;
+  }
+  function eq(a, b) {
+    if (a.length !== b.length) return !1;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return !1;
+    return !0;
+  }
+  var CRC32_TABLE = (() => {
+    let t = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+      let c = i;
+      for (let k = 0; k < 8; k++) c = c & 1 ? 3988292384 ^ c >>> 1 : c >>> 1;
+      t[i] = c >>> 0;
+    }
+    return t;
+  })();
+  function crc32(bytes) {
+    let c = 4294967295;
+    for (let i = 0; i < bytes.length; i++) c = CRC32_TABLE[(c ^ bytes[i]) & 255] ^ c >>> 8;
+    return (c ^ 4294967295) >>> 0;
+  }
+
+  // tools/nspanel-pro/rockusb-backup/sha256.ts
+  var K = new Uint32Array([
+    1116352408,
+    1899447441,
+    3049323471,
+    3921009573,
+    961987163,
+    1508970993,
+    2453635748,
+    2870763221,
+    3624381080,
+    310598401,
+    607225278,
+    1426881987,
+    1925078388,
+    2162078206,
+    2614888103,
+    3248222580,
+    3835390401,
+    4022224774,
+    264347078,
+    604807628,
+    770255983,
+    1249150122,
+    1555081692,
+    1996064986,
+    2554220882,
+    2821834349,
+    2952996808,
+    3210313671,
+    3336571891,
+    3584528711,
+    113926993,
+    338241895,
+    666307205,
+    773529912,
+    1294757372,
+    1396182291,
+    1695183700,
+    1986661051,
+    2177026350,
+    2456956037,
+    2730485921,
+    2820302411,
+    3259730800,
+    3345764771,
+    3516065817,
+    3600352804,
+    4094571909,
+    275423344,
+    430227734,
+    506948616,
+    659060556,
+    883997877,
+    958139571,
+    1322822218,
+    1537002063,
+    1747873779,
+    1955562222,
+    2024104815,
+    2227730452,
+    2361852424,
+    2428436474,
+    2756734187,
+    3204031479,
+    3329325298
+  ]), Sha256 = class {
+    h = new Uint32Array([1779033703, 3144134277, 1013904242, 2773480762, 1359893119, 2600822924, 528734635, 1541459225]);
+    w = new Uint32Array(64);
+    block = new Uint8Array(64);
+    blockLen = 0;
+    bytes = 0;
+    // total length; exact up to 2^53, far past any eMMC
+    done = !1;
+    update(data) {
+      if (this.done) throw new Error("Sha256: update() after digest()");
+      let off = 0;
+      if (this.bytes += data.length, this.blockLen > 0) {
+        let take = Math.min(64 - this.blockLen, data.length);
+        this.block.set(data.subarray(0, take), this.blockLen), this.blockLen += take, off = take, this.blockLen === 64 && (this.compress(this.block, 0), this.blockLen = 0);
+      }
+      for (; off + 64 <= data.length; off += 64) this.compress(data, off);
+      return off < data.length && (this.block.set(data.subarray(off), 0), this.blockLen = data.length - off), this;
+    }
+    digestHex() {
+      if (this.done) throw new Error("Sha256: digest() called twice");
+      this.done = !0;
+      let bitsHi = Math.floor(this.bytes / 536870912), bitsLo = this.bytes * 8 >>> 0, pad = new Uint8Array((this.blockLen + 9 + 63 & -64) - this.blockLen);
+      pad[0] = 128;
+      let v = new DataView(pad.buffer);
+      return v.setUint32(pad.length - 8, bitsHi, !1), v.setUint32(pad.length - 4, bitsLo, !1), this.bytes -= pad.length, this.done = !1, this.update(pad), this.done = !0, Array.from(this.h, (x) => x.toString(16).padStart(8, "0")).join("");
+    }
+    compress(src, off) {
+      let w = this.w;
+      for (let i = 0; i < 16; i++) {
+        let j = off + i * 4;
+        w[i] = (src[j] << 24 | src[j + 1] << 16 | src[j + 2] << 8 | src[j + 3]) >>> 0;
+      }
+      for (let i = 16; i < 64; i++) {
+        let a2 = w[i - 15], b2 = w[i - 2], s0 = (a2 >>> 7 | a2 << 25) ^ (a2 >>> 18 | a2 << 14) ^ a2 >>> 3, s1 = (b2 >>> 17 | b2 << 15) ^ (b2 >>> 19 | b2 << 13) ^ b2 >>> 10;
+        w[i] = w[i - 16] + s0 + w[i - 7] + s1 >>> 0;
+      }
+      let [a, b, c, d, e, f, g, h] = this.h;
+      for (let i = 0; i < 64; i++) {
+        let S1 = (e >>> 6 | e << 26) ^ (e >>> 11 | e << 21) ^ (e >>> 25 | e << 7), ch = e & f ^ ~e & g, t1 = h + S1 + ch + K[i] + w[i] >>> 0, S0 = (a >>> 2 | a << 30) ^ (a >>> 13 | a << 19) ^ (a >>> 22 | a << 10), maj = a & b ^ a & c ^ b & c, t2 = S0 + maj >>> 0;
+        h = g, g = f, f = e, e = d + t1 >>> 0, d = c, c = b, b = a, a = t1 + t2 >>> 0;
+      }
+      let H = this.h;
+      H[0] = H[0] + a >>> 0, H[1] = H[1] + b >>> 0, H[2] = H[2] + c >>> 0, H[3] = H[3] + d >>> 0, H[4] = H[4] + e >>> 0, H[5] = H[5] + f >>> 0, H[6] = H[6] + g >>> 0, H[7] = H[7] + h >>> 0;
+    }
+  };
+
+  // tools/nspanel-pro/rockusb-backup/backup.ts
+  var WALL_LBA = 65536, WINDOW_SECTORS = 8192;
+  async function inspect(dev2) {
+    await dev2.testUnitReady();
+    let chip = (await dev2.readChipInfo()).chip, flash = await dev2.readFlashInfo(), partitions;
+    try {
+      partitions = parseGpt(await dev2.readLba(0, 34)).partitions;
+    } catch (e) {
+      partitions = e.message;
+    }
+    let readWall;
+    return flash.totalSectors > WALL_LBA + 16 && (readWall = (await dev2.readLba(WALL_LBA, 16)).every((b) => b === 204)), { chip, totalSectors: flash.totalSectors, manufacturerCode: flash.manufacturerCode, partitions, readWall };
+  }
+  async function streamAll(dev2, totalSectors, sink, onProgress, shouldStop) {
+    if (!Number.isInteger(totalSectors) || totalSectors <= 0) throw new Error(`bad flash size: ${totalSectors} sectors`);
+    let sha = new Sha256(), done = 0;
+    for (; done < totalSectors; ) {
+      if (shouldStop?.()) throw new Error("stopped");
+      let n = Math.min(WINDOW_SECTORS, totalSectors - done), chunk = await dev2.readLba(done, n);
+      if (chunk.length !== n * 512) throw new Error(`short read at LBA ${done}: ${chunk.length} bytes`);
+      sha.update(chunk), sink && await sink(chunk), done += n, onProgress?.({ doneSectors: done, totalSectors });
+    }
+    return sha.digestHex();
+  }
+
+  // tools/nspanel-pro/rockusb-backup/main.ts
+  var $ = (id) => document.getElementById(id), log = (msg) => {
+    let el = $("log");
+    el.textContent += `${(/* @__PURE__ */ new Date()).toLocaleTimeString()}  ${msg}
+`, el.scrollTop = el.scrollHeight;
+  }, mib = (sectors) => (sectors * 512 / 1048576).toFixed(1), dev, facts, busy = !1, stopRequested = !1, lastBackupHash;
+  function setBusy(b) {
+    busy = b, stopRequested = !1, $("connect").disabled = b, $("backup").disabled = b || !facts || facts.readWall === !0, $("verify").disabled = b || !facts || facts.readWall === !0, $("stop").disabled = !b;
+  }
+  function progress(label) {
+    let started = performance.now();
+    return ({ doneSectors, totalSectors }) => {
+      let secs = (performance.now() - started) / 1e3, rate = doneSectors * 512 / 1048576 / Math.max(secs, 1e-3), left = rate > 0 ? (totalSectors - doneSectors) * 512 / 1048576 / rate : 0;
+      $("bar").value = doneSectors / totalSectors, $("status").textContent = `${label}: ${mib(doneSectors)} / ${mib(totalSectors)} MiB, ${rate.toFixed(1)} MiB/s, about ${Math.ceil(left / 60)} min left`;
+    };
+  }
+  async function connect() {
+    setBusy(!0);
+    try {
+      dev && (await dev.close().catch(() => {
+      }), dev = void 0);
+      let usb = await navigator.usb.requestDevice({ filters: rockUsbFilters() });
+      log(`Picked ${usb.productName ?? "device"} (${usb.vendorId.toString(16).padStart(4, "0")}:${usb.productId.toString(16).padStart(4, "0")})`), dev = new RockUsbDevice(await WebUsbRockUsb.open(usb)), facts = await inspect(dev);
+      let f = facts;
+      $("facts").textContent = [
+        `Chip: ${f.chip || "(blank)"}`,
+        `Flash: ${f.totalSectors} sectors = ${mib(f.totalSectors)} MiB (manufacturer code ${f.manufacturerCode})`,
+        `Reads past 32 MiB: ${f.readWall === void 0 ? "n/a" : f.readWall ? "ALL 0xCC: read wall present, full backup disabled" : "real data, no read wall"}`,
+        "",
+        "Partitions (GPT):",
+        ...typeof f.partitions == "string" ? [`  could not read: ${f.partitions}`] : f.partitions.map((p) => `  ${p.name.padEnd(10)} LBA ${p.startLba.toString().padStart(9)}  ${mib(p.sectors).padStart(8)} MiB`)
+      ].join(`
+`), log(f.readWall ? "Read wall present: stop here and report it." : "Ready. Nothing has been written to the panel.");
+    } catch (e) {
+      log(`Connect failed: ${e.message}`), facts = void 0;
+    } finally {
+      setBusy(!1);
+    }
+  }
+  async function backup() {
+    if (!dev || !facts) return;
+    let handle;
+    try {
+      handle = await window.showSaveFilePicker({ suggestedName: "nspanel120-emmc.img", types: [{ description: "Raw eMMC image", accept: { "application/octet-stream": [".img"] } }] });
+    } catch {
+      return;
+    }
+    let out = await handle.createWritable();
+    setBusy(!0), log(`Backing up ${mib(facts.totalSectors)} MiB to ${handle.name}. Keep this tab open and the cable still.`);
+    try {
+      let hash = await streamAll(dev, facts.totalSectors, (c) => out.write(c), progress("Backup"), () => stopRequested);
+      await out.close(), lastBackupHash = hash, log(`Backup done: ${handle.name}`), log(`SHA-256 ${hash}`), log('Next: "Read again and compare" (hash only), and Get-FileHash on the file. All three must match.');
+    } catch (e) {
+      await out.abort().catch(() => {
+      }), log(`Backup FAILED, file discarded: ${e.message}`);
+    } finally {
+      setBusy(!1);
+    }
+  }
+  async function verify() {
+    if (!(!dev || !facts)) {
+      setBusy(!0), log("Reading the whole eMMC again, hash only (nothing is saved)...");
+      try {
+        let hash = await streamAll(dev, facts.totalSectors, void 0, progress("Verify"), () => stopRequested);
+        log(`Second read SHA-256 ${hash}`), lastBackupHash && log(hash === lastBackupHash ? "MATCH: both reads are identical." : "MISMATCH: the two reads differ. Do not trust either; report this.");
+      } catch (e) {
+        log(`Verify FAILED: ${e.message}`);
+      } finally {
+        setBusy(!1);
+      }
+    }
+  }
+  window.addEventListener("beforeunload", (e) => {
+    busy && e.preventDefault();
+  });
+  !("usb" in navigator) || !window.isSecureContext ? ($("facts").textContent = "This browser has no WebUSB here. Use Chrome or Edge on Windows/macOS/Linux, opened from a local file or http://localhost.", $("connect").disabled = !0) : "showSaveFilePicker" in window || ($("facts").textContent = "This browser can't save large files directly. Use a current Chrome or Edge.");
+  $("connect").addEventListener("click", () => void connect());
+  $("backup").addEventListener("click", () => void backup());
+  $("verify").addEventListener("click", () => void verify());
+  $("stop").addEventListener("click", () => {
+    stopRequested = !0, log("Stopping after the current 4 MiB...");
+  });
+  setBusy(!1);
+})();
+</script>
+</body>
+</html>

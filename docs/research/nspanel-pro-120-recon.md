@@ -277,6 +277,11 @@ likely the same key without a button fitted.
    tweezers while plugging in, held 3–5 s: Windows saw `2207:330d` *USB download gadget* (the vendor
    U-Boot's RockUSB), screen black. Unplugging returns to normal boot. Nothing was written. The pad
    wasn't measured first (no meter to hand).
+5. **Backup over Loader** uses [`tools/nspanel-pro/rockusb-backup`](../../tools/nspanel-pro/rockusb-backup/rockusb-backup.html):
+   one page built on Kiln's `@glassworks/rockusb`, opened from disk in Chrome or Edge, that streams
+   the whole eMMC to a file with read commands only (checked against the simulated Loader:
+   `node --experimental-transform-types tools/nspanel-pro/rockusb-backup/backup.test.ts`). On Windows
+   it needs WinUSB bound to `2207:330d` (Zadig), not Rockchip's driver.
 
 ## Open questions
 
