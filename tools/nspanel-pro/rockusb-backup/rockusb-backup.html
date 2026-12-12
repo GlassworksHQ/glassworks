@@ -509,7 +509,8 @@
       dev && (await dev.close().catch(() => {
       }), dev = void 0);
       let usb = await navigator.usb.requestDevice({ filters: rockUsbFilters() });
-      log(`Picked ${usb.productName ?? "device"} (${usb.vendorId.toString(16).padStart(4, "0")}:${usb.productId.toString(16).padStart(4, "0")})`), dev = new RockUsbDevice(await WebUsbRockUsb.open(usb)), facts = await inspect(dev);
+      log(`Picked ${usb.productName ?? "device"} (${usb.vendorId.toString(16).padStart(4, "0")}:${usb.productId.toString(16).padStart(4, "0")})`), usb.opened && await usb.close().catch(() => {
+      }), dev = new RockUsbDevice(await WebUsbRockUsb.open(usb)), facts = await inspect(dev);
       let f = facts;
       $("facts").textContent = [
         `Chip: ${f.chip || "(blank)"}`,
@@ -521,7 +522,9 @@
       ].join(`
 `), log(f.readWall ? "Read wall present: stop here and report it." : "Ready. Nothing has been written to the panel.");
     } catch (e) {
-      log(`Connect failed: ${e.message}`), facts = void 0;
+      let msg = e.message;
+      log(`Connect failed: ${msg}`), /claim/i.test(msg) && log("Something else holds the device: close RKDevTool and any other tab with this page, unplug, re-enter Loader, reload this page."), facts = void 0, dev && (await dev.close().catch(() => {
+      }), dev = void 0);
     } finally {
       setBusy(!1);
     }

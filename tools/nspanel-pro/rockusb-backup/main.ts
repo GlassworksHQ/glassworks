@@ -47,6 +47,8 @@ async function connect(): Promise<void> {
     if (dev) { await dev.close().catch(() => {}); dev = undefined; }
     const usb = await navigator.usb.requestDevice({ filters: rockUsbFilters() });
     log(`Picked ${usb.productName ?? 'device'} (${usb.vendorId.toString(16).padStart(4, '0')}:${usb.productId.toString(16).padStart(4, '0')})`);
+    // A session this page left open (an earlier failed Connect) keeps the interface claimed: drop it.
+    if (usb.opened) await usb.close().catch(() => {});
     dev = new RockUsbDevice(await WebUsbRockUsb.open(usb));
     facts = await inspect(dev);
     const f = facts;
@@ -62,8 +64,11 @@ async function connect(): Promise<void> {
     ].join('\n');
     log(f.readWall ? 'Read wall present: stop here and report it.' : 'Ready. Nothing has been written to the panel.');
   } catch (e) {
-    log(`Connect failed: ${(e as Error).message}`);
+    const msg = (e as Error).message;
+    log(`Connect failed: ${msg}`);
+    if (/claim/i.test(msg)) log('Something else holds the device: close RKDevTool and any other tab with this page, unplug, re-enter Loader, reload this page.');
     facts = undefined;
+    if (dev) { await dev.close().catch(() => {}); dev = undefined; } // release the interface for the next try
   } finally {
     setBusy(false);
   }
