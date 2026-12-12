@@ -169,7 +169,7 @@
     },
     "backup": {
       "value": "automatic",
-      "detail": "The whole eMMC over RockUSB before any write"
+      "detail": "The loader before any write, then boot, recovery and the partition table before boot is replaced"
     },
     "updates": {
       "value": "ha"

@@ -9,6 +9,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Added
+- **The SONOFF NSPanel Pro 120 is listed as an upcoming frame**, with its hardware, the planned install and the way back to stock.
 - **Installing on the SONOFF NSPanel Pro 120 needs the UBOOT pad only once.** Kiln's temporary loader now restarts straight back into the Loader, as on the Shelly Wall Display XL. This is untested on a panel.
 - **Glassworks on the SONOFF NSPanel Pro 120 can update itself.** Its boot image now carries the update service and the frame-bundle verifier, so after one more Kiln install, app and frame updates arrive from Home Assistant. It also publishes the Bluetooth address for the Bluetooth proxy and keeps network debugging closed. This is untested on a panel.
 - **Kiln can simulate an install and Undo on the SONOFF NSPanel Pro 120.** The staged first-boot script passed offline checks. First boot on hardware remains unverified.
