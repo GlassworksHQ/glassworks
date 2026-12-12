@@ -2944,6 +2944,52 @@ class HaDashboardClientTest {
     }
 
     @Test
+    fun haMaintenanceRefreshesWhenHomeAssistantFinishesStarting() {
+        server.otherPanels = mapOf("maintenance" to "maintenance")
+        server.haConfig = JSONObject(server.haConfig.toString()).put("state", "NOT_RUNNING")
+        server.initialEntities = JSONObject()
+        connected(dashboardPath = "maintenance")
+        fun tiles() = listener.configs.last().second.views.single().sections.flatMap { it.cards }
+            .filter { it.type == "tile" }.map { it.raw.getString("entity") }
+        assertTrue(tiles().isEmpty())
+        // A battery discovered during startup is in HA's next get_states answer.
+        server.initialEntities = JSONObject("""{"sensor.remote":{"s":"75","a":{"device_class":"battery"}}}""")
+        server.haConfig = JSONObject(server.haConfig.toString()).put("state", "RUNNING")
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        awaitCondition("battery found on startup") { tiles() == listOf("sensor.remote") }
+    }
+
+    private fun openMaintenanceWithArea() {
+        server.otherPanels = mapOf("maintenance" to "maintenance")
+        server.initialEntities = JSONObject("""{"sensor.remote":{"s":"75","a":{"device_class":"battery"}}}""")
+        server.entityRegistryDisplay = JSONObject("""{"entities":[{"ei":"sensor.remote","ai":"lounge"}],"entity_categories":{}}""")
+        connected(dashboardPath = "maintenance")
+        assertEquals("Lounge" to null, maintenanceArea())
+    }
+
+    private fun maintenanceArea(): Pair<String, String?> {
+        val heading = listener.configs.last().second.views.single().sections.flatMap { it.cards }
+            .single { it.type == "heading" && it.raw.optString("heading_style") == "subtitle" }.raw
+        return heading.getString("heading") to heading.optJSONObject("tap_action")?.optString("navigation_path")
+    }
+
+    @Test
+    fun haMaintenanceRefreshesAnAreaRenamedInTheRegistry() {
+        openMaintenanceWithArea()
+        server.areaRegistry = JSONArray("""[{"area_id":"lounge","name":"Living room"}]""")
+        server.pushEvent(server.eventSubscriptionId("area_registry_updated")!!, JSONObject().put("event_type", "area_registry_updated"))
+        awaitCondition("renamed area on the open page") { maintenanceArea().first == "Living room" }
+    }
+
+    @Test
+    fun haMaintenanceRefreshesAreaLinksWhenHomeBecomesAvailable() {
+        openMaintenanceWithArea()
+        server.otherPanels = mapOf("maintenance" to "maintenance", "home" to "home")
+        server.pushEvent(server.eventSubscriptionId("panels_updated")!!, JSONObject().put("event_type", "panels_updated"))
+        awaitCondition("area heading now opens Home") { maintenanceArea().second == "/home/areas-lounge" }
+    }
+
+    @Test
     fun haClimatePanelNotListedForTheUserIsHaFrontendsToAnswer() {
         // HA lists the Lights panel here, not the Climate one: HA's frontend answers `/climate`.
         server.otherPanels = mapOf("light" to "light")

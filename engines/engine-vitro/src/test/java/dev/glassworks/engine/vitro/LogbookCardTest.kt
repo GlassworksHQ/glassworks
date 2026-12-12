@@ -51,8 +51,10 @@ class LogbookCardTest {
     private val nowSec = now / 1000.0
     private val calls = ArrayList<JSONObject>()
 
-    private fun card(rows: JSONArray, admin: Boolean = true, title: String? = null, stream: ((JSONObject) -> Unit) -> Unit = {}): LogbookCardView {
-        val store = EntityStore()
+    private fun card(
+        rows: JSONArray, admin: Boolean = true, title: String? = null, store: EntityStore = EntityStore(),
+        stream: ((JSONObject) -> Unit) -> Unit = {},
+    ): LogbookCardView {
         store.putLocal(EntityState("light.accent", "on", mapOf("friendly_name" to "Accent")))
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
@@ -115,6 +117,38 @@ class LogbookCardTest {
         // computeRowCause: the user before the context (a light service call); ha-user-badge's initials.
         assertTrue(calls.isNotEmpty() && calls.all { it.getString("type") == "config/auth/list" })
         assertTrue(texts(c).toString(), "AD" in texts(c))
+    }
+
+    @Test fun latePersonRefreshForAdminPrefersThePersonThenFallsBackToTheAccount() {
+        checkLatePerson(admin = true)
+    }
+
+    @Test fun latePersonRefreshForNonAdminUsesOnlyPersons() {
+        checkLatePerson(admin = false)
+    }
+
+    private fun checkLatePerson(admin: Boolean) {
+        val store = EntityStore()
+        val c = card(JSONArray().put(byAlex("on", 600.0)), admin = admin, store = store)
+        show(c, 324)
+        assertEquals(admin, "AD" in texts(c))
+        fun person(name: String, userId: String) {
+            store.putLocal(EntityState("person.alex", "home", mapOf("friendly_name" to name, "user_id" to userId)))
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+
+        // The state is already cached by another card when the registry first lists this person.
+        person("Sam Lane", "user-alex")
+        HaDisplay.applyRegistry(JSONObject("""{"entities":[{"ei":"person.alex"}],"entity_categories":{}}"""))
+        store.renotifyAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(texts(c).toString(), "SL" in texts(c) && "AD" !in texts(c))
+        person("Robin Lane", "user-alex")
+        assertTrue(texts(c).toString(), "RL" in texts(c) && "SL" !in texts(c))
+        person("Robin Lane", "another-user")
+        assertFalse("RL" in texts(c))
+        assertEquals(admin, "AD" in texts(c))
+        assertEquals(if (admin) listOf("config/auth/list") else emptyList(), calls.map { it.getString("type") })
     }
 
     @Test
