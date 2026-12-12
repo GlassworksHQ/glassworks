@@ -46,6 +46,7 @@ object HomeEntityFilters {
         val temperatureEntityId: String? = null,
         val humidityEntityId: String? = null,
         val name: String = "",
+        val icon: String? = null,
     )
 
     /** One `hass.floors` entry: its name, icon and level (the overview's floor heading reads them). */
@@ -110,7 +111,7 @@ object HomeEntityFilters {
                     },
                     areas = areas.mapNotNull { a ->
                         a.text("area_id")?.let {
-                            Area(it, a.text("floor_id"), a.text("temperature_entity_id"), a.text("humidity_entity_id"), if (a.isNull("name")) "" else a.optString("name", ""))
+                            Area(it, a.text("floor_id"), a.text("temperature_entity_id"), a.text("humidity_entity_id"), a.text("name").orEmpty(), a.text("icon"))
                         }
                     },
                     floors = floors.mapNotNull { f ->

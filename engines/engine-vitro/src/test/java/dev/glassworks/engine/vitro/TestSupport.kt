@@ -95,6 +95,9 @@ class ManualClock {
     /** How many tasks wait for the clock. */
     fun waiting(): Int = synchronized(lock) { tasks.size }
 
+    /** Whether a task is scheduled for exactly [delayMs] from the current time. */
+    fun hasTaskDueIn(delayMs: Long): Boolean = synchronized(lock) { tasks.any { it.at == now + delayMs } }
+
     /** Moves the clock on by [ms], running every task due by then (a task scheduled on the way runs too if due). */
     fun advance(ms: Long) {
         val target = synchronized(lock) { now + ms }
@@ -794,7 +797,32 @@ class RecordingEngine(
     val opens = CopyOnWriteArrayList<Opened>()
     val pages = CopyOnWriteArrayList<RecordingPage>()
 
+    /** Hidden recorder helper reads are separate from visible fallback pages and web islands. */
+    val recorderReads = mutableListOf<String>()
+    var recorderSender: ((String) -> String) = { it }
+    var recorderTopLevel = true
+    var recorderResponse: ((reply: (JSONObject?) -> Unit) -> Unit) = { it(JSONObject()) }
+
+    private fun recorderPage(activity: Activity, host: PageHost): Page = object : Page by RecordingPage(activity) {
+        override fun load(url: String) {
+            host.onConnect(object : PagePort {
+                override val url: String = recorderSender(url)
+                override val topLevel = recorderTopLevel
+                override fun post(message: JSONObject) {
+                    if (message.optString("type") != "readRecorder") return
+                    recorderReads += url
+                    recorderResponse { values ->
+                        val response = JSONObject().put("type", "recorder")
+                        if (values != null) response.put("json", values.toString())
+                        host.onPortMessage(this, response)
+                    }
+                }
+            })
+        }
+    }
+
     override fun open(activity: Activity, host: PageHost, background: Int): Page {
+        if (host is dev.glassworks.engine.vitro.panels.RecorderStorageHost) return recorderPage(activity, host)
         started = EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false)
         opens += Opened(activity, host, background)
         return RecordingPage(activity, host.takeIf { paints }).also { page ->

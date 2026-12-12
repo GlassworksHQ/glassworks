@@ -13,8 +13,12 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.PopupMenu
+import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.panels.search.FuseIndex
+import dev.glassworks.engine.vitro.panels.search.FuseKey
+import dev.glassworks.engine.vitro.panels.search.MultiTermSearch
 import org.json.JSONObject
 
 /** HA's Source and Sound mode buttons. Up to four items use a dropdown, longer lists a searchable, unsorted picker. */
@@ -78,12 +82,32 @@ internal class MediaChoices(private val host: MoreInfoHost, private val id: Stri
         body.addView(filter, MATCH_PARENT, WRAP_CONTENT)
         val choices = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
         body.addView(choices, MATCH_PARENT, WRAP_CONTENT)
-        // Keep the query as HA refreshes the options. Shared fuzzy matching follows in #1986.
+        // ha-picker-combo-box's default keys. Media's computeAttributeItems supplies no secondary text.
+        val keys = listOf(FuseKey("primary", 10.0), FuseKey("secondary", 7.0), FuseKey("id", 3.0))
+        var ids = emptyList<String>()
+        var names = emptyList<String>()
+        var index: FuseIndex? = null
         fun applyFilter() {
             val query = filter.text.toString().trim()
+            // Match each term as HA does, then keep the player's order by filtering rows in place.
+            val matches = if (query.isEmpty()) null else {
+                val current = index ?: FuseIndex(keys, ids.mapIndexed { i, id ->
+                    mapOf("id" to id, "primary" to names[i])
+                }).also { index = it }
+                MultiTermSearch.sorted(current, query) { ids[it] }.toSet()
+            }
             for (i in 0 until choices.childCount) {
-                val row = choices.getChildAt(i) as android.widget.TextView
-                row.visibility = if (row.text.contains(query, ignoreCase = true)) View.VISIBLE else View.GONE
+                choices.getChildAt(i).visibility = if (matches == null || i in matches) View.VISIBLE else View.GONE
+            }
+        }
+        fun newRow(value: String) = cssLine(ctx, 16f, ctx.theme.primaryTextColor).apply {
+            tag = value
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            isFocusable = true
+            applyHaRipple(this, ctx.px(8f).toFloat(), ctx.theme.dark)
+            setOnGuardedClick {
+                pick(value)
+                host.closeChild()
             }
         }
         var previous: EntityState? = null
@@ -100,22 +124,33 @@ internal class MediaChoices(private val host: MoreInfoHost, private val id: Stri
                 host.closeChild()
                 return
             }
-            choices.removeAllViews()
-            labels(state, attribute, items).forEachIndexed { i, label ->
+            val translated = labels(state, attribute, items)
+            if (items != ids || translated != names) {
+                ids = items
+                names = translated
+                index = null
+            }
+            // Keep unchanged rows attached through playback and selection updates. Key by
+            // the raw service value since distinct values can have the same translated label.
+            translated.forEachIndexed { i, label ->
                 val value = items[i]
-                val current = value == state.attributes[attribute]
-                cssLine(ctx, 16f, if (current) ctx.theme.primaryColor else ctx.theme.primaryTextColor).apply {
-                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                    isSelected = current
-                    isFocusable = true
-                    text = label
-                    applyHaRipple(this, ctx.px(8f).toFloat(), ctx.theme.dark)
-                    setOnGuardedClick {
-                        pick(value)
-                        host.closeChild()
-                    }
-                    choices.addView(this, MATCH_PARENT, ctx.px(48f))
+                val old = (i until choices.childCount).firstOrNull { choices.getChildAt(it).tag == value }
+                val row = if (old == null) newRow(value) else choices.getChildAt(old) as TextView
+                if (old != i) {
+                    if (old != null) choices.removeViewAt(old)
+                    choices.addView(row, i, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(48f)))
                 }
+                if (!label.contentEquals(row.text)) row.text = label
+                val selected = value == state.attributes[attribute]
+                if (row.isSelected != selected) {
+                    row.isSelected = selected
+                    row.setTextColor(if (selected) ctx.theme.primaryColor else ctx.theme.primaryTextColor)
+                }
+            }
+            // A removed option won't receive the gesture's final up event.
+            for (i in choices.childCount - 1 downTo items.size) {
+                choices.getChildAt(i).isPressed = false
+                choices.removeViewAt(i)
             }
             applyFilter()
         }

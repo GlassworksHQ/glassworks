@@ -38,12 +38,14 @@ internal class LogbookPanelView(
     ctx: VitroCardContext, query: HistoryQuery, onFrontend: (String) -> Unit, onNavigate: (String) -> Unit,
     onBack: () -> Unit, wide: Boolean, reroute: (String) -> String? = { null },
     private val budget: () -> Long = { LogbookFeed.budget() },
-    private val worker: Executor = WORKER,
-) : RecorderPanelView(ctx, query, onFrontend, onNavigate, onBack, wide, reroute) {
+    worker: Executor = WORKER,
+) : RecorderPanelView(ctx, query, onFrontend, onNavigate, onBack, wide, reroute, worker) {
     private var unsubscribe: (() -> Unit)? = null
     private var snapshot: (() -> Unit)? = null
     @Volatile private var generation = 0
     private var entries = emptyList<LogbookEntry>()
+    private class FilterInput(val entries: List<LogbookEntry>, val active: () -> Boolean)
+    private var filterInput: FilterInput? = null
     private val users = LogbookUsersFeed(ctx) { refreshRows() }
     private val rows = LogbookRows(ctx, { users.users },
         if (wide) LogbookRows.Layout.TIMELINE else LogbookRows.Layout.LIST, showCause = true)
@@ -74,6 +76,7 @@ internal class LogbookPanelView(
         snapshot?.invoke()
         snapshot = null
         users.stop()
+        filterInput = null
         entries = emptyList()
         adapter.notifyDataSetChanged()
         results.removeAllViews()
@@ -87,7 +90,8 @@ internal class LogbookPanelView(
     }
 
     override fun load() {
-        cancelLoad()
+        val ids = sourceIds
+        if (ids.isEmpty() && (query.targetCount > 0 || query.filters.filtersEntities)) return showEmpty(hasTargets = true)
         val gen = generation
         val range = query
         val limit = budget()
@@ -100,7 +104,7 @@ internal class LogbookPanelView(
             JSONObject().put("type", "logbook/event_stream")
                 .put("start_time", HaGraph.isoString(range.startMs))
                 .put("end_time", HaGraph.isoString(range.endMs))
-                .apply { if (range.entityIds.isNotEmpty()) put("entity_ids", JSONArray(range.entityIds)) }
+                .apply { if (ids.isNotEmpty()) put("entity_ids", JSONArray(ids)) }
         }, event@{ message, first ->
             if (generation != gen) return@event
             val stream = if (first) Connection(limit).also(current::set) else current.get()
@@ -124,7 +128,7 @@ internal class LogbookPanelView(
                 stream.feed.take(LogbookCardView.parseInOrder(events))
                 // Coalesce only within this connection. A late snapshot cannot displace a newer stream's rows.
                 if (stream.pending.getAndSet(stream.feed.entries) == null) ctx.main.post {
-                    if (active()) stream.pending.getAndSet(null)?.let(::render)
+                    if (active()) stream.pending.getAndSet(null)?.let { applyCauses(FilterInput(it, ::active)) }
                 }
             }
         }, { error ->
@@ -136,13 +140,31 @@ internal class LogbookPanelView(
         })
     }
 
-    private fun refreshRows() { adapter.notifyDataSetChanged() }
+    private fun refreshRows() {
+        adapter.notifyDataSetChanged()
+        filterInput?.takeIf { it.active() }?.let(::applyCauses)
+    }
+
+    /** ha-logbook filters the accumulated rows, so changes to the person list never resubscribe. */
+    private fun applyCauses(input: FilterInput) {
+        val causes = query.filters.causes
+        if (causes.isEmpty()) return render(input.entries)
+        filterInput = input
+        val people = users.users
+        worker.execute {
+            val visible = input.entries.filter { e -> HaLogbook.causeKey(e, people) { ctx.store[it] } in causes }
+            ctx.main.post {
+                // A reconnect can retire this stream before its replacement has produced any rows.
+                if (input === filterInput && input.active() && people === users.users) render(visible)
+            }
+        }
+    }
 
     private fun render(next: List<LogbookEntry>) {
         if (next === entries && timeline.parent != null) return
         entries = next
         if (next.isEmpty()) {
-            if (query.targetCount > 0) showEmpty(hasTargets = true)
+            if (query.targetCount > 0 || query.filters.active) showEmpty(hasTargets = true)
             else message(HaText.ui("ui.components.logbook.entries_not_found"))
             return
         }

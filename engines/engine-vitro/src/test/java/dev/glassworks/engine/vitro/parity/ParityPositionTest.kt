@@ -1,0 +1,144 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.parity
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.TextView
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** Slot-relative positions of HA text ranges, including the copies a slot shows twice (#1863). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ParityPositionTest {
+    private val slot = FrameLayout(RuntimeEnvironment.getApplication())
+
+    private fun label(value: String, top: Int, width: Int = 240, height: Int = 40, setup: TextView.() -> Unit = {}) {
+        val view = TextView(slot.context).apply {
+            text = value
+            textSize = 14f
+            includeFontPadding = false
+            gravity = Gravity.CENTER_VERTICAL
+            setup()
+        }
+        slot.addView(view, FrameLayout.LayoutParams(width, height).apply { topMargin = top })
+    }
+
+    private fun ha(text: String, center: Int, left: Int = 0, clipped: Boolean = false) = JSONObject()
+        .put("slot", 0).put("text", text).put("size", 14).put("clipped", clipped)
+        .put("x", left).put("y", center - 8).put("w", 100).put("h", 16)
+
+    private fun measure(vararg texts: JSONObject): ParityMeasure {
+        slot.measure(View.MeasureSpec.makeMeasureSpec(240, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1200, View.MeasureSpec.EXACTLY))
+        slot.layout(0, 0, 240, 1200)
+        val rect = CssRect(0.0, 0.0, 240.0, 1200.0)
+        val ref = ParityReference(File("none.png"), JSONObject()
+            .put("slots", JSONArray().put(JSONObject("""{"x":0,"y":0,"w":240,"h":1200}""")))
+            .put("texts", JSONArray(texts.toList())))
+        val case = ParityCase.parse("position", JSONObject("""{"card":{"type":"tile"}}"""))
+        val bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        try {
+            val render = VitroRender(bitmap, 1f, listOf(rect), listOf(slot), slot, emptyList(), emptyList(), emptyList())
+            return ParityCompare.measureStructure(case, ref, render)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    @Test
+    fun aWrappedRangeStartsAtItsLeftmostLineAndCentersAcrossItsLines() {
+        label("Hi\nKitchen Pendant", 0, height = 80) { gravity = Gravity.CENTER }
+        val view = slot.getChildAt(0) as TextView
+        val left = ((240 - view.paint.measureText("Kitchen Pendant")) / 2).toInt()
+        val m = measure(ha("Hi Kitchen Pendant", 40, left).put("y", 22).put("h", 36))
+        assertEquals(0.0, m.texts.single().dx!!, 1.0)
+        assertEquals(0.0, m.texts.single().dy!!, 1.0)
+    }
+
+    @Test
+    fun aWrappedHebrewRangeStartsAtItsPhysicalLeftEdge() {
+        label("שלום\nירושלים", 0, height = 80) {
+            gravity = Gravity.CENTER
+            textDirection = View.TEXT_DIRECTION_RTL
+        }
+        val result = measure(ha("שלום ירושלים", 40))
+        val layout = (slot.getChildAt(0) as TextView).layout
+        assertEquals(layout.getLineLeft(1).toDouble(), result.texts.single().dx!!, 1.0)
+    }
+
+    @Test
+    fun aRangeStartingInsideAnRtlRunExcludesTheLtrPrefix() {
+        label("ID אבגדהוזחטיכלמנסע\nOK", 0, height = 80) { gravity = Gravity.CENTER }
+        // The last Hebrew letter is physically next to the prefix. The match starts two letters into the RTL run.
+        val result = measure(ha("גדהוזחטיכלמנסע OK", 40))
+        val view = slot.getChildAt(0) as TextView
+        val expected = view.layout.getLineLeft(0) + view.paint.measureText("ID ")
+        assertEquals(expected.toDouble(), result.texts.single().dx!!, 1.0)
+    }
+
+    @Test
+    fun repeatedLabelsMinimizeTotalDisplacementAcrossTheSlot() {
+        label("Today", 0)
+        label("Today", 100)
+        // The first reference is closer to the lower copy, but taking it costs 40 + 100 instead of 60 + 0.
+        val m = measure(ha("Today", 80), ha("Today", 120))
+        assertEquals(-60.0, m.texts.first().dy!!, 1.0)
+        assertEquals(0.0, m.texts.last().dy!!, 1.0)
+    }
+
+    @Test
+    fun anElidedCopyDoesNotTakeTheVisibleCopyFartherDown() {
+        label("Kitchen Pendant", 0, width = 55) { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        label("Kitchen Pendant", 80)
+        val m = measure(ha("Kitchen Pendant", 20), ha("Kitchen Pendant", 100))
+        assertTrue(m.texts.first().elided)
+        assertEquals(0.0, m.texts.last().dy!!, 1.0)
+        assertEquals(emptyList<String>(), m.extraTexts)
+    }
+
+    @Test
+    fun anInlineAndAFloatingDateCanBeInReverseViewOrder() {
+        label("Today", 8)
+        label("Today", 0)
+        val m = measure(ha("Today", 20), ha("Today", 28))
+        assertEquals(0.0, m.positionDelta, 1.0)
+    }
+
+    @Test
+    fun aClippedOriginsHorizontalOffsetIsUnknownButItsHeightStillCounts() {
+        label("Thursday November 12", 20)
+        val m = measure(ha("Thursday November 12", 20, left = -19, clipped = true))
+        assertNull(m.texts.single().dx)
+        assertEquals(20.0, m.positionDelta, 1.0)
+    }
+
+    @Test
+    fun uniqueActionsKeepTheirFullDisplacementEvenBesideRepeatedValues() {
+        label("0", 160)
+        label("0", 200)
+        label("Pause", 260)
+        label("Start cleaning", 1160)
+        val m = measure(ha("0", 180), ha("0", 220), ha("Pause", 722), ha("Start cleaning", 438))
+        assertEquals(-442.0, m.texts[2].dy!!, 1.0)
+        assertEquals(742.0, m.texts[3].dy!!, 1.0)
+        assertEquals(742.0, m.positionDelta, 1.0)
+    }
+}

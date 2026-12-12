@@ -9,10 +9,27 @@ Home Assistant shows on the update card.
 
 ## [Unreleased]
 
+## [1.1.4] - 2026-12-12
+
+**A short press of the side button turns the screen off or on, and Vitro draws History, Activity and more of the Home panel natively.**
+
 ### Added
-- **A short press of the side button turns the screen off or back on**, even with the relay pane disabled.
-- **About asks, once and quietly, for a star on GitHub:** "Enjoying Glassworks? Star it on GitHub to help others find
-  it." The display shows GitHub's address under it, and the Manage page's About links to it.
+- **A short press of the side button turns the screen off or back on,** even with the relay pane disabled.
+- **Vitro draws History and Activity natively:** History's charts, date range, sources pane and Add target
+  picker, and Activity as a timeline or a list.
+- **More of the Home panel opens natively in Vitro:** the Climate, Security and Maintenance pages, and the Media
+  players, Other devices and area views. Admins still get Home Assistant's Edit area and Assign area dialogs.
+- **Vitro's More Info matches Home Assistant's for more devices:** locks (code prompt and Open door confirmation),
+  fans, media players (artwork, progress, volume, source and sound mode), switches, input booleans and sirens.
+- **Sections views with sidebar tabs open natively in Vitro.**
+- **About asks, once and quietly, for a star on GitHub.**
+
+### Fixed
+- **Home Assistant remembers skipped frame updates when Glassworks restarts.**
+- **Custom camera cards that reach their add-on through Home Assistant's ingress** (like scrypted-camera-card) load in
+  Vitro and keep a live connection.
+- **Vitro matches Home Assistant in smaller details:** parent device names, right-to-left separators, the vacuum's
+  Clean areas spacing, and empty states in panel views.
 
 ## [1.1.3] - 2026-12-11
 

@@ -45,18 +45,19 @@ class LogbookPanelViewTest {
     private val subs = mutableListOf<Sub>()
 
     private fun panel(
-        path: String = url, wide: Boolean = false, budget: Long = Long.MAX_VALUE,
+        path: String = url, wide: Boolean = false, budget: Long = Long.MAX_VALUE, causes: List<String> = emptyList(),
+        store: EntityStore = EntityStore(),
         reroute: (String) -> String? = { null }, worker: java.util.concurrent.Executor = java.util.concurrent.Executor { it.run() },
     ): LogbookPanelView {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        val store = EntityStore()
         val session = testSession(store = store, now = { now }, subscribeWsFresh = { message, event, error ->
             val sub = Sub(message(), event, error)
             subs += sub
             ({ sub.closed = true })
         })
         val ctx = testContext(activity, store, session = session, viewIndex = -1)
-        val panel = LogbookPanelView(ctx, HistoryQuery.of(path, now), { handedOff += it }, { moved += it }, { backs++ }, wide,
+        val panel = LogbookPanelView(ctx, HistoryQuery.of(path, now).copy(
+            filters = dev.glassworks.engine.vitro.panels.RecorderFilters(causes = causes)), { handedOff += it }, { moved += it }, { backs++ }, wide,
             reroute, budget = { budget }, worker = worker)
         activity.setContentView(FrameLayout(activity).apply { addView(panel) })
         settle(panel)
@@ -80,6 +81,34 @@ class LogbookPanelViewTest {
     private fun events(count: Int) = JSONObject().put("events", JSONArray().apply {
         repeat(count) { put(JSONObject().put("when", now / 1000 - count + it).put("entity_id", "light.kitchen").put("state", "on")) }
     })
+
+    @Test
+    fun unchangedUsersDoNotDiscardTheLastFilteredChunk() {
+        val work = mutableListOf<Runnable>()
+        val store = EntityStore()
+        val v = panel(store = store, causes = listOf("other"), worker = java.util.concurrent.Executor { work += it })
+        subs.single().event(events(1), true)
+        work.removeAt(0).run()
+        settle(v) // The snapshot has queued its cause filter with the current users.
+        store.renotifyAll()
+        settle(v)
+        work.single().run()
+        settle(v)
+        assertTrue("the last filtered row renders after a display refresh", all(v).any { it is ListView && it.count == 1 })
+    }
+
+    @Test
+    fun causesFilterRowsWithoutRestrictingTheStreamToAnEntity() {
+        val v = panel(path = "/logbook", causes = listOf("automation"))
+        val chunk = events(3)
+        chunk.getJSONArray("events").getJSONObject(1)
+            .put("context_event_type", "automation_triggered").put("context_name", "Bedtime")
+        val sub = subs.single()
+        assertTrue(!sub.msg.has("entity_ids"))
+        sub.event(chunk, true)
+        settle(v)
+        assertEquals(1, list(v).count)
+    }
 
     @Test
     fun homeWideHasNoEntityFilterAndEmptyIsPlain() {
@@ -157,6 +186,25 @@ class LogbookPanelViewTest {
         sub.event(events(1), true)
         settle(v)
         assertTrue("the old connection must not draw", all(v).none { it is ListView })
+        work.single().run()
+        settle(v)
+        assertEquals(1, list(v).count)
+    }
+
+    @Test
+    fun reconnectDiscardsAFilteredResultBeforeTheNewWorkerRuns() {
+        val work = mutableListOf<Runnable>()
+        val v = panel(causes = listOf("other"), worker = java.util.concurrent.Executor { work += it })
+        val sub = subs.single()
+        sub.event(events(3), true)
+        work.removeAt(0).run()
+        settle(v)
+        work.removeAt(0).run() // The old connection's cause filter posted its result.
+        sub.event(events(1), true)
+        settle(v)
+        assertTrue("the old filtered rows must not draw", all(v).none { it is ListView })
+        work.removeAt(0).run()
+        settle(v)
         work.single().run()
         settle(v)
         assertEquals(1, list(v).count)

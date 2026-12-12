@@ -145,7 +145,7 @@ object ClimatePanel {
      * `computeAreaTileCardConfig(hass, true)` for [entityId]: a tile with the first feature its entity supports
      * ([feature]), or none. (A camera's picture-entity card is never reached here: no climate filter takes a camera.)
      */
-    private fun tile(entityId: String, attributes: (String) -> JSONObject?): JSONObject {
+    internal fun tile(entityId: String, attributes: (String) -> JSONObject?): JSONObject {
         val tile = JSONObject().put("type", "tile").put("entity", entityId)
         feature(entityId, attributes(entityId))?.let { tile.put("features", JSONArray().put(JSONObject().put("type", it))) }
         return tile

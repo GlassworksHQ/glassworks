@@ -17,6 +17,7 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CardSpecs
+import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.MushroomTitleCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
@@ -30,6 +31,7 @@ import dev.glassworks.engine.vitro.model.SectionConfig
 import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.badgeIconColor
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.badgeLines
@@ -208,6 +210,7 @@ internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext, fixe
         isClickable = true
     }
     val showIcon = badge.raw.optBoolean("show_icon", true)
+    val sensorColor = if (eid.startsWith("sensor.")) HaStateColor.cssColor(ctx, badge.raw.text("color")) else null
     val icon = MdiIconView(context)
     if (showIcon) pill.addView(icon, LinearLayout.LayoutParams(px(18f), px(18f)).apply { marginEnd = px(8f) })
     fun line(sp: Float, weight: Int, color: Int) = TextView(context).apply {
@@ -237,7 +240,15 @@ internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext, fixe
         texts.visibility = if (name == null && state == null) GONE else VISIBLE
         // An icon-only badge is still a button: named after its entity for TalkBack.
         pill.contentDescription = if (name == null && state == null) s?.displayName ?: eid else null
-        if (showIcon) icon.setIcon(MdiIcons.resolveIconName(badge.icon, s), badgeIconColor(theme, s))
+        if (showIcon) {
+            // hui-entity-badge._computeStateColor and stateActive: even a zero sensor reading is active.
+            val tint = when {
+                sensorColor == null || s == null -> badgeIconColor(theme, s)
+                s.isUnavailable || s.state == "off" -> theme.stateInactiveColor
+                else -> sensorColor
+            }
+            icon.setIcon(MdiIcons.resolveIconName(badge.icon, s), tint)
+        }
     }
     // What it last drew: the state, and HA's display data then (a renotify re-sends the same state object).
     var rendered = store[eid]

@@ -98,7 +98,7 @@ class HomeDashboardStrategyTest {
         assertFalse(HomeDashboardStrategy.webOnly("http://192.0.2.10:8123/home/media-players", running))
         assertTrue(HomeDashboardStrategy.drawsView("other-devices", running))
         assertFalse(HomeDashboardStrategy.webOnly("http://192.0.2.10:8123/home/other-devices", running))
-        assertFalse(HomeDashboardStrategy.drawsView("areas-lounge", running))
+        assertTrue(HomeDashboardStrategy.drawsView("areas-lounge", running))
         assertTrue("HA's page going to the overview stays HA's page", HomeDashboardStrategy.webOnly("http://192.0.2.10:8123/home/overview", running, handBack = true))
         assertFalse("a load of it is Vitro's", HomeDashboardStrategy.webOnly("http://192.0.2.10:8123/home/overview", running))
         assertTrue(HomeDashboardStrategy.drawsView(null, JSONObject().put("state", "NOT_RUNNING")))
@@ -115,7 +115,7 @@ class HomeDashboardStrategyTest {
         assertTrue(HomeDashboardStrategy.webOnly("http://192.0.2.10:8123/home", JSONObject().put("state", "NOT_RUNNING"), handBack = true))
         assertFalse("recovery mode", HomeDashboardStrategy.drawsView(null, JSONObject().put("state", "RUNNING").put("recovery_mode", true)))
         val base = "http://192.0.2.10:8123"
-        assertTrue(HomeDashboardStrategy.webOnly("$base/home/areas-lounge", running))
+        assertFalse(HomeDashboardStrategy.webOnly("$base/home/areas-lounge", running))
         assertTrue(HomeDashboardStrategy.webOnly("$base/home?edit=1", running))
         assertFalse("not the Home panel", HomeDashboardStrategy.webOnly("$base/wall-test/living", running))
         assertFalse("starting", HomeDashboardStrategy.webOnly("$base/home", JSONObject().put("state", "NOT_RUNNING")))

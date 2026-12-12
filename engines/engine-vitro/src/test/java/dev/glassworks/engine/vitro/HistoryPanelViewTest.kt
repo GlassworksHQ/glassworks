@@ -92,7 +92,8 @@ class HistoryPanelViewTest {
         )
     }
 
-    private fun panel(url: String = "/history?entity_id=$door&$range", wide: Boolean = false, reroute: (String) -> String? = { null }): HistoryPanelView {
+    private fun panel(url: String = "/history?entity_id=$door&$range", wide: Boolean = false,
+        types: List<String> = emptyList(), reroute: (String) -> String? = { null }): HistoryPanelView {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val session = testSession(
             store = store,
@@ -120,7 +121,9 @@ class HistoryPanelViewTest {
             watchConnection = { onChange -> connection += onChange; { connection -= onChange } },
         )
         val ctx = testContext(activity, store, session = session, viewIndex = -1)
-        val view = HistoryPanelView(ctx, HistoryQuery.of(url, nowMs), { frontend += it }, { navigated += it }, { backs++ }, wide, reroute)
+        val view = HistoryPanelView(ctx, HistoryQuery.of(url, nowMs).copy(
+            filters = dev.glassworks.engine.vitro.panels.RecorderFilters(types = types)),
+            { frontend += it }, { navigated += it }, { backs++ }, wide, reroute, java.util.concurrent.Executor { it.run() })
         activity.setContentView(FrameLayout(activity).apply { addView(view, ViewGroup.LayoutParams(-1, -1)) })
         idle()
         return view
@@ -682,6 +685,23 @@ class HistoryPanelViewTest {
     }
 
     @Test
+    fun changingTheRangeClearsTheOldChartWhileSavedTypesResolve() {
+        putDoor()
+        pickerAsked = ArrayList()
+        val view = panel(wide = true, types = listOf("binary_sensor"))
+        subs.single().onEvent(doorStream("off" to nowMs), true)
+        answerStats()
+        assertEquals(1, charts(view).size)
+        pickerHeld = ArrayList()
+        all(view).first { it.contentDescription == HaText.ui("ui.common.next") }.performClick()
+        idle()
+        assertEquals(1, pickerHeld!!.size)
+        assertTrue("the old chart cannot appear under the new dates", charts(view).isEmpty())
+        answerPicker()
+        assertEquals(2, subs.size)
+    }
+
+    @Test
     fun statisticsTheConnectionLostAreAskedAgainWhenHaIsBack() {
         putDoor()
         val view = panel()
@@ -735,11 +755,7 @@ class HistoryPanelViewTest {
     fun wideATargetChangeIsRoutedAsANavigationIs() {
         putDoor()
         putTemp()
-        // HA's frontend showed the temperature alone (its stored filters may narrow it), and holds stored targets
-        // (so no targets at all is its too).
-        val record = dev.glassworks.engine.vitro.panels.FrontendHistoryTargets.fresh()
-        record.saw("http://192.0.2.10:8123/history?entity_id=$temp")
-        val routes = { path: String -> dev.glassworks.engine.vitro.panels.NativePanels.frontendReason("http://192.0.2.10:8123$path", 1280f, record) }
+        val routes = { _: String -> "let HA handle this navigation" }
         val view = panel("/history?entity_id=$door%2C$temp&$range", wide = true, reroute = routes)
         settle()
         // Removing the door leaves HA's set: HA's frontend at the new URL, nothing moved here.

@@ -3441,6 +3441,32 @@ class HaDashboardClientTest {
         assertEquals("/home/areas-den", cards()[1].raw.getJSONObject("tap_action").getString("navigation_path"))
     }
 
+    @Test
+    fun homeAreaResolvesPanelLinksAndFeaturesAndRegeneratesOnRegistryMoves() {
+        server.currentUser = wallUser
+        server.otherPanels = mapOf("home" to "home", "light" to "light")
+        server.initialEntities = JSONObject("""{"light.lamp":{"s":"on","a":{"supported_color_modes":["brightness"]}},
+            "camera.desk":{"s":"idle","a":{"supported_features":2}},"media_player.radio":{"s":"idle","a":{}}}""")
+        server.entityRegistryDisplay = JSONObject("""{"entities":[{"ei":"light.lamp","di":"desk"},{"ei":"camera.desk","di":"desk"},
+            {"ei":"media_player.radio","di":"desk"}],"entity_categories":{}}""")
+        server.deviceRegistry = org.json.JSONArray("""[{"id":"desk","area_id":"lounge"}]""")
+        connected(dashboardPath = "home")
+        fun lounge() = listener.configs.last().second.views.single { it.path == "areas-lounge" }
+        assertFalse("the area was expanded", lounge().strategy)
+        val (lights, security, media) = lounge().sections.map { it.cards }
+        assertEquals("/light?historyBack=1", lights.first().raw.getJSONObject("tap_action").getString("navigation_path"))
+        assertEquals("light-brightness", lights.last().raw.getJSONArray("features").getJSONObject(0).getString("type"))
+        assertFalse("no Security panel", security.first().raw.has("tap_action"))
+        assertEquals("picture-entity", security.last().type)
+        assertFalse("the camera stays a still", security.last().raw.has("camera_view"))
+        assertEquals("/home/media-players?historyBack=1", media.first().raw.getJSONObject("tap_action").getString("navigation_path"))
+        server.deviceRegistry = org.json.JSONArray("""[{"id":"desk"}]""")
+        server.pushEvent(server.eventSubscriptionId("device_registry_updated")!!, JSONObject().put("event_type", "device_registry_updated"))
+        awaitCondition("empty area") { lounge().type == "panel" }
+        assertEquals("empty-state", lounge().cards.single().type)
+        assertFalse("members have no assignment controls", lounge().cards.single().raw.has("buttons"))
+    }
+
     /** Without `hass.states` there's no overview to make: it keeps its strategy, and goes to HA's frontend whole. */
     @Test
     fun theHomePanelsOverviewWithoutTheStatesKeepsItsStrategy() {
@@ -4219,12 +4245,18 @@ class HaDashboardClientTest {
         assertEquals("dropped once", 1, listener.disconnected.size)
     }
 
+    private fun startPinging(clock: ManualClock, keepAliveMs: Long, pongTimeoutMs: Long): HaDashboardClient {
+        val c = newClient(keepAliveMs = keepAliveMs, pongTimeoutMs = pongTimeoutMs, clock = clock)
+        c.start(null)
+        // Startup can queue the language fallback before keepAlive. Advancing then delays the first ping by a period.
+        awaitCondition("connected, its first ping due") { listener.connected.size == 1 && clock.hasTaskDueIn(keepAliveMs) }
+        return c
+    }
+
     @Test
     fun aConnectionThatAnswersItsPingsIsKept() {
         val clock = ManualClock()
-        val c = newClient(keepAliveMs = 100, pongTimeoutMs = 300, clock = clock)
-        c.start(null)
-        awaitCondition("connected, its first ping due") { listener.connected.size == 1 && clock.waiting() > 0 }
+        val c = startPinging(clock, keepAliveMs = 100, pongTimeoutMs = 300)
         // Six keep-alive periods, each ping answered before the next: on the way, the checks of the first three fall due
         // (each 300 ms after its ping), and each finds its pong.
         for (n in 1..6) {
@@ -4240,9 +4272,7 @@ class HaDashboardClientTest {
     fun aConnectionLivingOnOtherTrafficWithoutPongsLeavesNoPingBehind() {
         // HA streams events but never answers a ping: the connection lives, and no ping's callback piles up.
         val clock = ManualClock()
-        val c = newClient(keepAliveMs = 50, pongTimeoutMs = 50, clock = clock)
-        c.start(null)
-        awaitCondition("connected, its first ping due") { listener.connected.size == 1 && clock.waiting() > 0 }
+        val c = startPinging(clock, keepAliveMs = 50, pongTimeoutMs = 50)
         val heard = AtomicInteger(0)
         c.subscribeWs(JSONObject().put("type", "todo/item/subscribe").put("entity_id", "todo.shopping"), { heard.incrementAndGet() }, {})
         awaitCondition("subscribed, everything answered") { heard.get() == 1 && c.pendingCount() == 0 }

@@ -3010,6 +3010,32 @@
             "cases": {
               "entity": "@entityBadge"
             }
+          },
+          {
+            "note": "Home area temperature and humidity badges. The icon takes the configured color only while the sensor is active.",
+            "keys": {
+              "type": {
+                "values": [
+                  "entity"
+                ]
+              },
+              "entity": {
+                "entity": [
+                  "sensor"
+                ]
+              },
+              "color": {
+                "values": [
+                  "red",
+                  "indigo"
+                ]
+              }
+            },
+            "required": [
+              "type",
+              "entity",
+              "color"
+            ]
           }
         ]
       },

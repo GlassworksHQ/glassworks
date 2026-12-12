@@ -127,6 +127,7 @@ class VitroSignInTest {
     }
 
     @Test fun aSignInHandOffWhileHistoryShowsClosesTheOldUsersHistory() {
+        fallback.started = settings // Start with a native History panel on a warm runtime.
         val p = readyPage()
         p.load("$base/history?entity_id=light.lounge_lamp")
         idle()
@@ -228,6 +229,7 @@ class VitroSignInTest {
     }
 
     @Test fun aNewSignInWhileHistoryShowsDropsTheOldUsersHistory() {
+        fallback.started = settings // Start with a native History panel on a warm runtime.
         val p = readyPage(keepAliveMs = 100)
         val history = "$base/history?entity_id=light.lounge_lamp"
         p.load(history)

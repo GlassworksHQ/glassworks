@@ -1067,7 +1067,7 @@ class VitroView(
             } else {
                 PanelScrollView(context).apply {
                     // hui-empty-state-card sets both :host and ha-card to height: 100%. Keep tall content scrollable.
-                    isFillViewport = card.type == "empty-state"
+                    isFillViewport = card.hasPanelEmptyState()
                     isVerticalScrollBarEnabled = false
                     addView(wrapped, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 }

@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.data
 
+import dev.glassworks.engine.vitro.model.HomeAreaStrategy
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.HomeEntityFilters
 import dev.glassworks.engine.vitro.model.HomeMediaPlayersStrategy
@@ -13,8 +14,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * The Home panel's overview, Media players and Other devices, generated as HA's `hui-root` generates them. They use the
- * same states and registries. Each generated view replaces its strategy and keeps its own path, title and icon.
+ * HA's Home views share a state and registry snapshot. Members get the overview, Media players, area views and Other devices.
+ * Each generated view replaces its strategy and keeps its own path, title and icon.
  *
  * It reads what HA's overview reads from `hass`: `get_states` (`hass.states`, in Home Assistant's order), the entity and
  * device registries (the registry feed's), the area and floor lists (`hass.areas` and `hass.floors` in their registries'
@@ -109,12 +110,12 @@ internal object HomeOverviewRead {
         val registries = known.registries ?: return dashboard to null
         val states = results["states"]?.takeIf(::ok)?.optJSONArray("result") ?: return dashboard to null
         val ids = ArrayList<String>(states.length())
-        val classes = HashMap<String, Any?>()
+        val attributes = HashMap<String, JSONObject>()
         for (i in 0 until states.length()) {
             val s = states.optJSONObject(i) ?: continue
             val id = s.optString("entity_id").ifEmpty { continue }
             ids += id
-            classes[id] = s.optJSONObject("attributes")?.opt("device_class")?.takeUnless { it == JSONObject.NULL }
+            s.optJSONObject("attributes")?.let { attributes[id] = it }
         }
         fun list(a: JSONArray?) = (0 until (a?.length() ?: 0)).mapNotNull { a!!.optJSONObject(it) }
         // An older Home Assistant without floors answers an error: no floors, as `hass.floors` is then.
@@ -135,7 +136,7 @@ internal object HomeOverviewRead {
         }
         val inputs = HomeOverviewStrategy.Inputs(
             entityIds = ids,
-            deviceClass = { classes[it] },
+            deviceClass = { attributes[it]?.opt("device_class")?.takeUnless { value -> value == JSONObject.NULL } },
             registries = reg,
             localize = { key, args -> HaText.ui(key, *args.map { (k, v) -> k to v }.toTypedArray()) },
             predictionsLoaded = predictions,
@@ -153,11 +154,14 @@ internal object HomeOverviewRead {
             base.remove("strategy")
             for (key in generated.keys()) base.put(key, generated.get(key))
         }
-        // An invalid overview leaves the independent subviews intact. Admins need HA's in-place Assign area dialog.
-        // Leaving their Other devices strategy unexpanded hands the whole subview to HA, including on a cold start.
+        // HA's home-area strategy reads hass.user when generated. A role change alone doesn't regenerate it.
+        // Leave both strategies intact for admins so HA can open Edit area and Assign area in place.
+        val areas = if (known.isAdmin) null else HomeAreaStrategy(inputs, attributes::get)
         for (i in 0 until views.length()) {
-            when (views.getJSONObject(i).optJSONObject("strategy")?.optString("type")) {
+            val config = views.getJSONObject(i).optJSONObject("strategy") ?: continue
+            when (config.optString("type")) {
                 "home-media-players" -> expandView(i, HomeMediaPlayersStrategy.generate(inputs))
+                "home-area" -> if (areas != null) reg.areas[config.optString("area")]?.let { expandView(i, areas.generate(it)) }
                 "home-other-devices" -> if (!known.isAdmin) expandView(i, HomeOtherDevicesStrategy.generate(inputs))
             }
         }
@@ -167,7 +171,7 @@ internal object HomeOverviewRead {
             return out to null
         }
         val alerts = Alerts(strategy, HomeOverviewStrategy.alertEntityIds(strategy),
-            HomeOverviewStrategy.alertSeverities(strategy, { it in classes }, { classes[it] }))
+            HomeOverviewStrategy.alertSeverities(strategy, inputs::hasState, inputs.deviceClass))
         return out to alerts
     }
 }

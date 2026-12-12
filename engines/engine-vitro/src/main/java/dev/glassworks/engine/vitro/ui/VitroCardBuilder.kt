@@ -114,6 +114,13 @@ internal fun VitroView.cardSpillChanged(surface: View) {
     }
 }
 
+/** HA stretches these panel hosts around an empty state. A mod-card keeps its own content height. */
+internal fun CardConfig.hasPanelEmptyState(): Boolean = when (type) {
+    "empty-state" -> true
+    "conditional", "grid", "horizontal-stack", "vertical-stack" -> childCards.any { it.hasPanelEmptyState() }
+    else -> false
+}
+
 /** [layout] is HA's `layout` for this card ([VitroCardContext.cardLayout]): `"grid"` straight in a section. */
 /** [islandGrid]: the card's slot when it's a grid section's own card and an island draws it ([IslandGrid]). */
 internal fun VitroView.buildCard(
@@ -320,7 +327,8 @@ internal fun VitroView.buildCardWithVars(
             override fun horizontalStack(b: CardBuild): View = stackHost(card, ctx, ::applyStackPadding, LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gapBetweenShown(horizontalGap, vertical = false)
-                val childH = if (card.childCards.size >= 2) MATCH_PARENT else WRAP_CONTENT
+                val stretch = card.childCards.size >= 2 || (ctx.viewType == "panel" && card.hasPanelEmptyState())
+                val childH = if (stretch) MATCH_PARENT else WRAP_CONTENT
                 card.childCards.forEach { child ->
                     addView(wrapVisibility(child, buildCard(child, ctx, false), ctx), LinearLayout.LayoutParams(0, childH, 1f))
                 }

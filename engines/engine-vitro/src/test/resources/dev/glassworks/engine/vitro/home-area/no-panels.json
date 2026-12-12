@@ -1,0 +1,246 @@
+{
+ "area": "den",
+ "states": [
+  {
+   "entity_id": "light.desk",
+   "state": "on",
+   "attributes": {
+    "friendly_name": "Desk lamp",
+    "brightness": 144,
+    "supported_color_modes": [
+     "brightness"
+    ],
+    "color_mode": "brightness"
+   }
+  },
+  {
+   "entity_id": "camera.porch",
+   "state": "idle",
+   "attributes": {
+    "friendly_name": "Porch camera",
+    "supported_features": 2,
+    "entity_picture": "/local/vitro-harness-fixtures/images/camera.png"
+   }
+  },
+  {
+   "entity_id": "media_player.radio",
+   "state": "idle",
+   "attributes": {
+    "friendly_name": "Radio",
+    "supported_features": 0
+   }
+  },
+  {
+   "entity_id": "fan.tower",
+   "state": "on",
+   "attributes": {
+    "friendly_name": "Tower fan",
+    "percentage": 50,
+    "percentage_step": 25,
+    "supported_features": 1
+   }
+  }
+ ],
+ "entities": {
+  "entities": [
+   {
+    "ei": "light.desk",
+    "pl": "demo",
+    "en": "Desk lamp",
+    "ai": "den"
+   },
+   {
+    "ei": "camera.porch",
+    "pl": "demo",
+    "en": "Porch camera",
+    "ai": "den"
+   },
+   {
+    "ei": "media_player.radio",
+    "pl": "demo",
+    "en": "Radio",
+    "ai": "den"
+   },
+   {
+    "ei": "fan.tower",
+    "pl": "demo",
+    "en": "Tower fan",
+    "ai": "den"
+   }
+  ],
+  "entity_categories": {
+   "0": "diagnostic",
+   "1": "config"
+  }
+ },
+ "areas": [
+  {
+   "area_id": "den",
+   "name": "Den"
+  }
+ ],
+ "devices": [],
+ "floors": [],
+ "panels": [],
+ "ui": {
+  "panel.climate": "Climate",
+  "panel.light": "Lights",
+  "panel.security": "Security",
+  "ui.panel.lovelace.strategy.home.summary_list.media_players": "Media players",
+  "ui.panel.lovelace.strategy.light.off": "Off",
+  "ui.panel.lovelace.strategy.light.on": "On",
+  "ui.panel.lovelace.strategy.light.turn_off_area": "On, turn off all lights in {area}",
+  "ui.panel.lovelace.strategy.light.turn_on_area": "Off, turn on all lights in {area}",
+  "ui.panel.lovelace.strategy.home-area.no_devices_content": "Add your smart lights, switches, or sensors to this area to get started.",
+  "ui.panel.lovelace.strategy.home-area.no_devices_title": "This is a blank canvas",
+  "ui.panel.lovelace.strategy.home.scenes": "Scenes",
+  "ui.panel.lovelace.strategy.home.automations": "Automations",
+  "ui.panel.lovelace.strategy.home.others": "Others",
+  "ui.panel.lovelace.strategy.home.unnamed_device": "Unnamed device"
+ },
+ "expected": {
+  "type": "sections",
+  "header": {
+   "badges_position": "bottom"
+  },
+  "max_columns": 3,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Lights",
+      "icon": "mdi:lamps",
+      "badges": [
+       {
+        "type": "button",
+        "icon": "mdi:power",
+        "text": "Off",
+        "label": "Off, turn on all lights in Den",
+        "tap_action": {
+         "action": "perform-action",
+         "perform_action": "light.turn_on",
+         "target": {
+          "area_id": "den"
+         }
+        },
+        "visibility": [
+         {
+          "condition": "not",
+          "conditions": [
+           {
+            "condition": "or",
+            "conditions": [
+             {
+              "condition": "state",
+              "entity": "light.desk",
+              "state": "on"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "button",
+        "icon": "mdi:power",
+        "color": "orange",
+        "text": "On",
+        "label": "On, turn off all lights in Den",
+        "tap_action": {
+         "action": "perform-action",
+         "perform_action": "light.turn_off",
+         "target": {
+          "area_id": "den"
+         }
+        },
+        "visibility": [
+         {
+          "condition": "or",
+          "conditions": [
+           {
+            "condition": "state",
+            "entity": "light.desk",
+            "state": "on"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "entity": "light.desk",
+      "features": [
+       {
+        "type": "light-brightness"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Climate",
+      "icon": "mdi:home-thermometer"
+     },
+     {
+      "type": "tile",
+      "entity": "fan.tower",
+      "features": [
+       {
+        "type": "fan-speed"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Security",
+      "icon": "mdi:security"
+     },
+     {
+      "type": "picture-entity",
+      "entity": "camera.porch",
+      "show_state": false,
+      "show_name": false,
+      "grid_options": {
+       "columns": 6,
+       "rows": 2
+      }
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Media players",
+      "icon": "mdi:multimedia",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "media-players?historyBack=1"
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "media_player.radio"
+     }
+    ]
+   }
+  ],
+  "badges": []
+ },
+ "frontend": "20261125.1"
+}
