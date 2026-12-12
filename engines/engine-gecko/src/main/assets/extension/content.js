@@ -174,6 +174,25 @@
     });
   } catch (e) { port = null; }
 
+  // Vitro opens HA's own dialog through hui-root's ?conversation=1 in a temporary page.
+  // Only that page receives these options, and only its first Assist invocation may start the mic.
+  portListeners.push((m) => {
+    if (m?.type !== "assist") return;
+    const dialog = "ha-voice-command-dialog";
+    let opened = false;
+    window.addEventListener("show-dialog", (event) => {
+      const detail = event.wrappedJSObject?.detail;
+      if (opened || detail?.dialogTag !== dialog) return;
+      opened = true;
+      detail.dialogParams.pipeline_id = m.pipeline_id;
+      detail.dialogParams.start_listening = m.start_listening === true;
+    }, true);
+    // hui-root removes the query parameter *before* opening the dialog.
+    window.addEventListener("dialog-closed", (event) => {
+      if (event.wrappedJSObject?.detail?.dialog === dialog) port?.postMessage({ type: "assistClosed" });
+    }, true);
+  });
+
   /** Sends {type, ...extra} to the app; resolves with the reply object, or null on failure/timeout. */
   function request(type, extra, timeoutMs) {
     return new Promise((resolve) => {
