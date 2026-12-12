@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.panels.nativePanel
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.fallbackReason
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -1033,9 +1034,12 @@ class VitroFallbackReturnTest {
 
     @Test fun homeAreaAdminsKeepHAsInPlaceAreaEditor() {
         val fb = RecordingEngine()
-        openLounge(fb, admin = true)
+        val page = openLounge(fb, admin = true)
         awaitMain("HA's area editor is available") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
         assertEquals(listOf("$base/home/areas-lounge"), fb.fallbackPage().loads.toList())
+        val area = vitroView(page).dashboard!!.views.single { it.path == "areas-lounge" }
+        val reason = vitroView(page).fallbackReason(area)
+        assertTrue("names the in-place area editor: $reason", reason?.contains("Edit area") == true)
     }
 
     /**
