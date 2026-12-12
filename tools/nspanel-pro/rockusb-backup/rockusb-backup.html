@@ -535,7 +535,10 @@
     let total = sectors ?? facts.totalSectors, handle;
     try {
       handle = await window.showSaveFilePicker({ suggestedName: name, types: [{ description: "Raw eMMC image", accept: { "application/octet-stream": [".img"] } }] });
-    } catch {
+    } catch (e) {
+      if (e.name === "AbortError") return;
+      if (total * 512 <= 512 * 1048576) return backupToDownload(total, name);
+      log(`Can't open a save dialog here (${e.message}). Serve this page from http://localhost for the full backup.`);
       return;
     }
     let out = await handle.createWritable();
@@ -548,6 +551,21 @@
       }), log(`Backup FAILED, file discarded: ${e.message}`);
     } finally {
       setBusy(!1);
+    }
+  }
+  async function backupToDownload(total, name) {
+    if (dev) {
+      setBusy(!0), log(`Reading ${mib(total)} MiB into memory, then saving ${name} as a download.`);
+      try {
+        let parts = [], hash = await streamAll(dev, total, async (c) => {
+          parts.push(c.slice());
+        }, progress("Backup"), () => stopRequested), url = URL.createObjectURL(new Blob(parts, { type: "application/octet-stream" })), a = document.createElement("a");
+        a.href = url, a.download = name, document.body.append(a), a.click(), a.remove(), setTimeout(() => URL.revokeObjectURL(url), 6e4), log(`Saved ${name} to your Downloads folder.`), log(`SHA-256 ${hash}`);
+      } catch (e) {
+        log(`Backup FAILED: ${e.message}`);
+      } finally {
+        setBusy(!1);
+      }
     }
   }
   async function verify() {

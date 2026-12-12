@@ -82,7 +82,14 @@ async function backup(sectors?: number, name = 'nspanel120-emmc.img'): Promise<v
   try {
     handle = await (window as unknown as { showSaveFilePicker: (o: object) => Promise<FileSystemFileHandle> })
       .showSaveFilePicker({ suggestedName: name, types: [{ description: 'Raw eMMC image', accept: { 'application/octet-stream': ['.img'] } }] });
-  } catch { return; } // cancelled
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') return; // cancelled in the dialog
+    // A page opened from disk has an opaque origin, where Chrome refuses the save dialog. Small
+    // reads fit in memory and save as an ordinary download instead.
+    if (total * SECTOR_SIZE <= 512 * 1048576) return backupToDownload(total, name);
+    log(`Can't open a save dialog here (${(e as Error).message}). Serve this page from http://localhost for the full backup.`);
+    return;
+  }
   const out = await handle.createWritable();
   setBusy(true);
   log(`Backing up ${mib(total)} MiB to ${handle.name}. Keep this tab open and the cable still.`);
@@ -96,6 +103,30 @@ async function backup(sectors?: number, name = 'nspanel120-emmc.img'): Promise<v
   } catch (e) {
     await out.abort().catch(() => {});
     log(`Backup FAILED, file discarded: ${(e as Error).message}`);
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function backupToDownload(total: number, name: string): Promise<void> {
+  if (!dev) return;
+  setBusy(true);
+  log(`Reading ${mib(total)} MiB into memory, then saving ${name} as a download.`);
+  try {
+    const parts: Uint8Array[] = [];
+    const hash = await streamAll(dev, total, async (c) => { parts.push(c.slice()); }, progress('Backup'), () => stopRequested);
+    const url = URL.createObjectURL(new Blob(parts as BlobPart[], { type: 'application/octet-stream' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    log(`Saved ${name} to your Downloads folder.`);
+    log(`SHA-256 ${hash}`);
+  } catch (e) {
+    log(`Backup FAILED: ${(e as Error).message}`);
   } finally {
     setBusy(false);
   }
