@@ -714,7 +714,9 @@ class VitroEngineTest {
             assertTrue(loopback, loopback.startsWith("http://127.0.0.1:"))
 
             // All activity opens natively. Area targets still need HA's registry resolution.
+            legacy.started = settings
             page.load("$base/logbook")
+            idle()
             assertTrue(NativePanels.isOpen(vitroView(page)))
             val pages = listOf(
                 "$base/auth/authorize?client_id=abc&redirect_uri=def", "$base/todo", "$base/logbook?area_id=kitchen",
