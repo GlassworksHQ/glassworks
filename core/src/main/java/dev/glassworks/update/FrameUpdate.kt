@@ -8,10 +8,30 @@ import dev.glassworks.esphome.UpdateStateData
 import dev.glassworks.frame.AgentCapability
 import dev.glassworks.frame.FrameAgent
 import dev.glassworks.frame.FrameRelease
+import dev.glassworks.i18n.Catalog
+
+private val T = Catalog("update")
+
+/**
+ * One line said twice (docs/i18n.md): [ha] in English, what Home Assistant gets, and [shown], the same in the panel's
+ * language at the moment it's read, for the panel's own screens.
+ */
+class Said(val ha: String, private val panel: () -> String) {
+    val shown: String get() = panel()
+    override fun toString() = ha
+
+    companion object {
+        val NOTHING = Said("") { "" }
+    }
+}
 
 /** The version of a frame's own parts on this device (#139), as the Device page and Home Assistant show it. */
 sealed interface FrameVersion {
+    /** Home Assistant's version, in English. */
     val shown: String
+
+    /** The Device page's version, in the panel's language. */
+    val label: String
 
     /** Whether [latest] is newer than this. A device from before the stamps is older than every release. */
     fun olderThan(latest: AppVersion): Boolean
@@ -24,12 +44,15 @@ sealed interface FrameVersion {
      */
     data class Stamped(val version: AppVersion, val bundle: Boolean = true) : FrameVersion {
         override val shown get() = if (bundle) version.toString() else "$version ($BOOT_IMAGE)"
+        override val label get() = if (bundle) version.toString() else T("update.frame.version.boot_image", "version" to version.toString())
         override fun olderThan(latest: AppVersion) = latest > version || (!bundle && latest == version)
     }
 
     /** Flashed before the stamps, or the stamp isn't a version. [image]: what it runs, when the frame can tell. */
     data class BeforeStamps(val image: String?) : FrameVersion {
         override val shown get() = "Before $FIRST" + image?.let { " ($it)" }.orEmpty()
+        override val label get() = if (image == null) T("update.frame.version.before", "first" to FIRST)
+            else T("update.frame.version.before_image", "first" to FIRST, "image" to image)
         override fun olderThan(latest: AppVersion) = true
     }
 
@@ -104,10 +127,13 @@ class FrameUpdateModel(
 
     data class Attempt(val id: Int, val offer: FrameOffer, val bundle: FrameBundleAssets)
 
-    /** What [begin] did: started [Started.attempt], or refused, and why ([Refused.reason], a sentence for the card). */
+    /** What [begin] did: started [Started.attempt], or refused, and why ([Refused.why], a sentence for the card). */
     sealed interface Begin {
         class Started(val attempt: Attempt) : Begin
-        class Refused(val reason: String) : Begin
+        class Refused(val why: Said) : Begin {
+            /** Why, in English: the log's. */
+            val reason: String get() = why.ha
+        }
     }
 
     private enum class Kind { NONE, INFO, ERROR }
@@ -128,7 +154,7 @@ class FrameUpdateModel(
     private var phase = Phase.IDLE
     private var phaseSince = 0L
     private var percent = 0
-    private var status = ""
+    private var status = Said.NOTHING
     private var kind = Kind.NONE
 
     @get:Synchronized val currentPhase: Phase get() = phase
@@ -158,7 +184,7 @@ class FrameUpdateModel(
         rejected = if (record.state == "bad") why?.trim().orEmpty() else null
         val staged = record.staged
         if (staged != null && staged != record.loaded && phase == Phase.IDLE && kind == Kind.NONE) {
-            setStatus("Frame $staged is staged. It loads at the next restart.", Kind.INFO)
+            setStatus(Said("Frame $staged is staged. It loads at the next restart.") { T("update.frame.staged", "version" to staged.toString()) }, Kind.INFO)
         }
     }
 
@@ -166,23 +192,24 @@ class FrameUpdateModel(
      * Starts an install of the newer release, or says why not. [busy]: why the device can't now (an app update), or
      * null. A refusal the person should see stays on the card until the next try; "up to date" doesn't.
      */
-    @Synchronized fun begin(now: Long, busy: String?): Begin {
-        if (!installs) return Begin.Refused(release.install ?: NOT_HERE)
+    @Synchronized fun begin(now: Long, busy: Said?): Begin {
+        if (!installs) return Begin.Refused(release.install?.let { Said(it) { it } } ?: NOT_HERE)
         if (phase != Phase.IDLE) return Begin.Refused(ALREADY)
         if (busy != null) return refuse(busy)
         if (!checked) return Begin.Refused(NOT_CHECKED)
         val o = newer() ?: return Begin.Refused(UP_TO_DATE)
-        val b = o.bundle ?: return refuse("Frame ${o.version} has no bundle for this device.")
+        val v = o.version.toString()
+        val b = o.bundle ?: return refuse(Said("Frame $v has no bundle for this device.") { T("update.frame.no_bundle.sentence", "version" to v) })
         val a = Attempt(nextId++, o, b)
         attempt = a
         enter(Phase.DOWNLOADING, now)
-        setStatus("Downloading frame ${o.version}", Kind.INFO)
+        setStatus(Said("Downloading frame $v") { T("update.frame.downloading", "version" to v) }, Kind.INFO)
         return Begin.Started(a)
     }
 
-    private fun refuse(reason: String): Begin.Refused {
-        setStatus("Not installed: $reason", Kind.ERROR)
-        return Begin.Refused(reason)
+    private fun refuse(why: Said): Begin.Refused {
+        setStatus(Said("Not installed: ${why.ha}") { T("update.frame.not_installed", "why" to why.shown) }, Kind.ERROR)
+        return Begin.Refused(why)
     }
 
     /** Whether [a] is still the running install. */
@@ -197,17 +224,28 @@ class FrameUpdateModel(
         return true
     }
 
-    /** [a] moved on to [p], with the card's line [line]. */
+    /** [a] moved on to [p], with Home Assistant's card line [line]; the panel's says the same in its language. */
     @Synchronized fun onPhase(a: Attempt, p: Phase, now: Long, line: String) {
         if (!isActive(a) || p == Phase.IDLE) return
         enter(p, now)
-        setStatus(line, Kind.INFO)
+        val v = a.offer.version.toString()
+        setStatus(Said(line) {
+            when (p) {
+                Phase.CHECKING -> T("update.frame.checking", "version" to v)
+                Phase.STAGING -> T("update.frame.staging", "version" to v)
+                Phase.RESTARTING -> T("update.frame.restarting", "version" to v)
+                Phase.DOWNLOADING, Phase.IDLE -> T("update.frame.downloading", "version" to v)
+            }
+        }, Kind.INFO)
     }
 
+    /** Ends [a] with an error, [reason] (the installer's, in English, also on the panel); false if it had already ended. */
+    @Synchronized fun onFailed(a: Attempt, reason: String): Boolean = onFailed(a, Said(reason) { reason })
+
     /** Ends [a] with an error; false if it had already ended. */
-    @Synchronized fun onFailed(a: Attempt, reason: String): Boolean {
+    @Synchronized fun onFailed(a: Attempt, why: Said): Boolean {
         if (!isActive(a)) return false
-        fail(reason)
+        fail(why)
         return true
     }
 
@@ -220,16 +258,30 @@ class FrameUpdateModel(
             Phase.STAGING -> STAGING_TIMEOUT_MS
         }
         if (now - phaseSince < limit) return null
-        val why = "timed out while ${phase.name.lowercase()}"
+        val stuck = phase
+        val why = Said("timed out while ${stuck.name.lowercase()}") {
+            when (stuck) {
+                Phase.CHECKING -> T("update.frame.timed_out.checking")
+                Phase.STAGING -> T("update.frame.timed_out.staging")
+                Phase.RESTARTING -> T("update.frame.timed_out.restarting")
+                Phase.DOWNLOADING, Phase.IDLE -> T("update.frame.timed_out.downloading")
+            }
+        }
         fail(why)
-        return why
+        return why.ha
     }
 
     /** The Device page's Frame version row: the installed version, and the newer one with how to install it. */
     fun detail(): String {
-        val shown = installed.shown + rejected?.let { ". Bundle rejected" + it.ifEmpty { null }?.let { w -> ": $w" }.orEmpty() }.orEmpty()
+        val why = rejected
+        val shown = when {
+            why == null -> installed.label
+            why.isEmpty() -> T("update.frame.detail.rejected", "version" to installed.label)
+            else -> T("update.frame.detail.rejected_why", "version" to installed.label, "why" to why)
+        }
         val o = newer() ?: return shown
-        return "$shown. ${o.version} is out" + release.install?.let { ". $it" }.orEmpty()
+        // How to install it is the frame's own words (frame.json), in English until frames carry their languages.
+        return T("update.frame.detail.out", "detail" to shown, "version" to o.version.toString()) + release.install?.let { ". $it" }.orEmpty()
     }
 
     /** Home Assistant's card line for a [rejected] bundle. */
@@ -241,18 +293,18 @@ class FrameUpdateModel(
     @Synchronized fun installLine(): String {
         val o = newer()
         return when {
-            phase == Phase.DOWNLOADING -> "$status: $percent%"
-            phase != Phase.IDLE || status.isNotEmpty() -> status
-            !checked -> "Not checked yet"
-            o == null -> "Up to date"
-            o.bundle == null -> "Frame ${o.version} has no bundle for this device"
-            else -> "Frame ${o.version} is out. Installing it restarts the panel once"
+            phase == Phase.DOWNLOADING -> T("update.frame.progress", "status" to status.shown, "percent" to percent)
+            phase != Phase.IDLE || status.ha.isNotEmpty() -> status.shown
+            !checked -> T("update.frame.not_checked")
+            o == null -> T("update.frame.up_to_date")
+            o.bundle == null -> T("update.frame.no_bundle", "version" to o.version.toString())
+            else -> T("update.frame.out", "version" to o.version.toString())
         }
     }
 
     @Synchronized fun view(): UpdateStateData {
         val o = newer()
-        val now = listOfNotNull(rejectedLine(), status.takeIf { it.isNotEmpty() }).joinToString("\n")
+        val now = listOfNotNull(rejectedLine(), status.ha.takeIf { it.isNotEmpty() }).joinToString("\n")
         val top = listOfNotNull(release.install, now.ifEmpty { null }).joinToString("\n")
         return UpdateStateData(
             missingState = !checked,
@@ -272,11 +324,13 @@ class FrameUpdateModel(
         )
     }
 
-    private fun fail(reason: String) {
-        val v = attempt?.offer?.version
+    private fun fail(why: Said) {
+        val v = attempt?.offer?.version?.toString()
         attempt = null
         enter(Phase.IDLE, phaseSince)
-        setStatus("Install of frame ${v ?: "the update"} failed: $reason", Kind.ERROR)
+        setStatus(Said("Install of frame ${v ?: "the update"} failed: ${why.ha}") {
+            if (v == null) T("update.frame.failed_update", "why" to why.shown) else T("update.frame.failed", "version" to v, "why" to why.shown)
+        }, Kind.ERROR)
     }
 
     private fun enter(p: Phase, now: Long) {
@@ -285,7 +339,7 @@ class FrameUpdateModel(
         if (p != Phase.DOWNLOADING) percent = 0
     }
 
-    private fun setStatus(s: String, k: Kind) {
+    private fun setStatus(s: Said, k: Kind) {
         status = s
         kind = k
     }
@@ -301,9 +355,9 @@ class FrameUpdateModel(
 
         /** The loader copies up to 96 MiB and checks each file: more time than an APK install. */
         const val STAGING_TIMEOUT_MS = 15 * 60_000L
-        const val NOT_HERE = "Frame updates don't install from here on this device."
-        const val ALREADY = "A frame update is installing already."
-        const val NOT_CHECKED = "The panel hasn't checked for frame updates yet. Try again in a minute."
-        const val UP_TO_DATE = "The frame is up to date."
+        val NOT_HERE = Said("Frame updates don't install from here on this device.") { T("update.frame.not_here") }
+        val ALREADY = Said("A frame update is installing already.") { T("update.frame.already") }
+        val NOT_CHECKED = Said("The panel hasn't checked for frame updates yet. Try again in a minute.") { T("update.frame.not_checked_yet") }
+        val UP_TO_DATE = Said("The frame is up to date.") { T("update.frame.up_to_date_sentence") }
     }
 }
