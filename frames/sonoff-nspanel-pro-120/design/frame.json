@@ -54,7 +54,7 @@
     "admin": "dev.glassworks.AdminReceiver"
   },
   "agent": {
-    "capabilities": ["time-zone"]
+    "capabilities": ["time-zone", "app-updates", "bluetooth-address", "hotspot-portal", "frame-bundle"]
   },
   "release": {
     "lines": {
@@ -71,7 +71,16 @@
         "assets": { "*": "glassworks-sonoff-nspanel-pro-120-{abi}-{version}.apk" }
       }
     },
-    "app": ["sonoff-nspanel-pro-120"]
+    "app": ["sonoff-nspanel-pro-120"],
+    "frame": {
+      "bundle": "signed",
+      "title": "SONOFF NSPanel Pro 120 frame",
+      "changelog": "frames/sonoff-nspanel-pro-120/FRAME-CHANGELOG.md",
+      "script": "frames/sonoff-nspanel-pro-120/tools/root/frame-bundle.sh",
+      "keyring": "frame-agent/glassworks_bundle.keys",
+      "assets": ["frame-bundle-sonoff-nspanel-pro-120-{version}.zip"],
+      "note": "Panels installed with the hybrid frame loader (frame 0.2.0 or later) install this zip from Home Assistant's Frame update card and restart once. Panels installed before that need a fresh Kiln install first."
+    }
   },
   "abis": ["arm64-v8a"],
   "engines": [

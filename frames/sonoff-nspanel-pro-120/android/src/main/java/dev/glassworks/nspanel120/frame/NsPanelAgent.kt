@@ -1,26 +1,73 @@
 package dev.glassworks.nspanel120.frame
 
+import android.os.SystemClock
 import dev.glassworks.frame.AgentCapability
+import dev.glassworks.frame.AgentCapability.APP_UPDATES
+import dev.glassworks.frame.AgentCapability.BLUETOOTH_ADDRESS
+import dev.glassworks.frame.AgentCapability.FRAME_BUNDLE
+import dev.glassworks.frame.AgentCapability.HOTSPOT_PORTAL
+import dev.glassworks.frame.AgentCapability.TIME_ZONE
+import dev.glassworks.frame.BundleAgent
 import dev.glassworks.frame.DeviceFrame
 import dev.glassworks.frame.FrameAgent
 import dev.glassworks.frame.FrameRelease
+import dev.glassworks.frame.RootUpdates
 import dev.glassworks.frame.TimeZoneAgent
+import dev.glassworks.update.UpdateHelper
+import java.io.File
 import java.util.concurrent.TimeUnit
 
-/** Only the time zone is writable. A stale request on /data cannot announce the agent. */
+/**
+ * The NSPanel Pro 120's frame agent (docs/frame-agent.md), the root side in its patched boot image
+ * (frames/sonoff-nspanel-pro-120/tools/root): `glassworks_agent` (time zone, Bluetooth address, the setup hotspot's
+ * portal, USB ADB hardening), and the loader's `glassworks_update` and `glassworks_bundle` services (frame bundles
+ * from frame 0.2.0 on: the boot image's `glassworks_verify` checks them against the project keyring). The names are
+ * the Wall Display XL's (the shared frame-agent's). SELinux is permissive on stock 3.7.0 (research/hardware.md), so
+ * the app sets the request properties itself; the agent trusts none of them beyond low-stakes desired state.
+ *
+ * No hotspot-name (the XL's is an Android 11 overlay) and no radio: SONOFF's Zigbee service keeps it until the 120's
+ * protocol is verified.
+ */
 class NsPanelAgent(
     private val read: (String) -> String = DeviceFrame::systemProperty,
-    private val writeZone: (String) -> Unit = ::setZone,
+    private val write: (String, String) -> Unit = ::setProp,
+    /** The Bluetooth address file, root 0644 ([BLUETOOTH_FILE]). */
+    private val bluetoothFile: File = File(BLUETOOTH_FILE),
+    /** The installed bundle's state file, root 0644 ([BUNDLE_STATE]). */
+    bundleState: File = File(BUNDLE_STATE),
+    /** Who owns a file, without following symlinks: only a root-owned state file counts. */
+    ownerUid: (File) -> Int? = ::lstatUid,
+    private val writeZone: (String) -> Unit = { write(ZONE, it) },
 ) : FrameAgent, TimeZoneAgent {
-    override val declared = setOf(AgentCapability.TIME_ZONE)
+    override val declared: Set<AgentCapability> = DECLARED
     override val timeZone: TimeZoneAgent get() = this
+    override val appUpdates: RootUpdates = NsPanelRootUpdates(read, write)
+    override val bundle: BundleAgent = NsPanelBundle(read, write, bundleState, ownerUid)
 
+    /** The agent's contract version; null when it doesn't run here (a stock boot, or a stale property on /data). */
     override fun version(): Int? {
-        if (read(FrameRelease.ID_PROP) != NsPanelFrame.ID || read(SERVICE) != "running") return null
+        if (!ours() || read(SERVICE) != "running") return null
         return read(VERSION).toIntOrNull()?.takeIf { it == 1 }
     }
 
-    override fun offers(capability: AgentCapability) = capability in declared && version() != null
+    override fun offers(capability: AgentCapability): Boolean = when (capability) {
+        TIME_ZONE -> version() != null
+        HOTSPOT_PORTAL -> version() != null && read(PORTAL_STATUS).isNotBlank()
+        APP_UPDATES -> ours() && read(UPDATE_VERSION).trim().toIntOrNull()?.let { it >= 1 } == true
+        // This boot's frame stamp as well as the file: an undo keeps /data, and with it the file.
+        FRAME_BUNDLE -> ours() && bundle.state()?.trim()?.substringBefore(' ') in BUNDLE_STATES
+        // The adapter's own address: it stays true without the agent.
+        BLUETOOTH_ADDRESS -> bluetoothAddress() != null
+        else -> false
+    }
+
+    /** The agent's file, only when it holds one well-formed address (upper case, as the agent writes it). Never logged. */
+    override fun bluetoothAddress(): String? = try {
+        bluetoothFile.readText().trim().uppercase().takeIf { MAC.matches(it) }
+    } catch (_: Exception) {
+        null
+    }
+
     override fun wanted() = read(ZONE)
     override fun current() = read("persist.sys.timezone")
     override fun status() = if (version() == null) "" else read(STATUS)
@@ -28,20 +75,121 @@ class NsPanelAgent(
         if (version() != null && zone != wanted()) writeZone(zone)
     }
 
+    private fun ours() = read(FrameRelease.ID_PROP) == NsPanelFrame.ID
+
     companion object {
         const val SERVICE = "init.svc.glassworks_agent"
         const val VERSION = "sys.glassworks.agent.version"
         const val ZONE = "persist.glassworks.timezone"
         const val STATUS = "sys.glassworks.timezone.status"
+        const val PORTAL_STATUS = "sys.glassworks.portal.status"
+        const val PUB_DIR = "/data/glassworks-pub"
+        const val BLUETOOTH_FILE = "$PUB_DIR/bluetooth-address"
+        const val UPDATE_SERVICE = "glassworks_update"
+        const val UPDATE_STATUS = "sys.glassworks.update.status"
+        const val UPDATE_VERSION = "sys.glassworks.update.version"
+        const val BUNDLE_SERVICE = "glassworks_bundle"
+        const val BUNDLE_STATUS = "sys.glassworks.bundle.status"
+        const val BUNDLE_STATE_PROP = "sys.glassworks.bundle.state"
+        const val BUNDLE_STAGE = "frame/bundle-in"
+        const val BUNDLE_STATE = "$PUB_DIR/frame-bundle"
+        const val BUNDLE_FORMAT = "GLASSWORKS-BUNDLE 1"
 
-        private fun setZone(zone: String) {
-            // Run as the application uid. The agent validates the value and reports the applied zone.
+        private val MAC = Regex("[0-9A-F]{2}(?::[0-9A-F]{2}){5}")
+
+        /** frame.json's `agent.capabilities` (the agent contract test checks it). */
+        val DECLARED: Set<AgentCapability> = setOf(TIME_ZONE, APP_UPDATES, BLUETOOTH_ADDRESS, HOTSPOT_PORTAL, FRAME_BUNDLE)
+
+        /** The first word of a bundle state file. */
+        private val BUNDLE_STATES = setOf("ok", "bad", "none")
+
+        fun lstatUid(f: File): Int? = try { android.system.Os.lstat(f.path).st_uid } catch (_: Throwable) { null }
+
+        /** Runs as the application uid. The agent validates every value it reads back. */
+        private fun setProp(name: String, value: String) {
             try {
-                val process = ProcessBuilder("/system/bin/setprop", ZONE, zone).start()
+                val process = ProcessBuilder("/system/bin/setprop", name, value).start()
                 if (!process.waitFor(3, TimeUnit.SECONDS)) process.destroy()
             } catch (_: java.io.IOException) {
-                // A stock device may deny the property write. The caller reads back the desired value.
+                // A stock device may deny the write. The caller reads the state back.
             }
         }
+    }
+}
+
+/**
+ * `frame-bundle`: the loader's install service. The state comes from the root-owned file only, never from a property
+ * any app may set; the property only words why a bundle was rejected. As the Wall Display XL's.
+ */
+class NsPanelBundle(
+    private val read: (String) -> String,
+    private val write: (String, String) -> Unit,
+    private val stateFile: File,
+    private val ownerUid: (File) -> Int?,
+) : BundleAgent {
+    override val stageDir = NsPanelAgent.BUNDLE_STAGE
+    override val format = NsPanelAgent.BUNDLE_FORMAT
+
+    override fun state(): String? {
+        if (ownerUid(stateFile) != 0 || stateFile.parentFile?.let(ownerUid) != 0) return null
+        return runCatching { stateFile.readText() }.getOrNull()
+    }
+
+    override fun rejected(): String? = BundleAgent.rejectedWhy(read(NsPanelAgent.BUNDLE_STATE_PROP))
+
+    override fun request() {
+        write(NsPanelAgent.BUNDLE_STATUS, "requested")
+        write("ctl.start", NsPanelAgent.BUNDLE_SERVICE)
+    }
+
+    override fun running() = read("init.svc.${NsPanelAgent.BUNDLE_SERVICE}") == "running"
+
+    override fun status() = read(NsPanelAgent.BUNDLE_STATUS)
+
+    /** init's reboot, with a reason of its own, as the other frames' frame updates restart. */
+    override fun restart() = write("sys.powerctl", "reboot,glassworks-frame-update")
+}
+
+/**
+ * `app-updates`: the loader's `glassworks_update`, which installs `files/update/pending.apk` as an update of this app
+ * only, without Android's confirmation. As the Wall Display XL's.
+ */
+class NsPanelRootUpdates(
+    private val read: (String) -> String,
+    private val write: (String, String) -> Unit,
+    private val now: () -> Long = SystemClock::elapsedRealtime,
+    private val sleep: (Long) -> Unit = Thread::sleep,
+) : RootUpdates {
+    override fun lastFailure(): String? {
+        val st = UpdateHelper.parseStatus(read(NsPanelAgent.UPDATE_STATUS)) ?: return null
+        return if (st.state == "error") st.detail else null
+    }
+
+    override fun install(version: String, installing: (String) -> Unit, over: () -> Boolean): String? {
+        write(NsPanelAgent.UPDATE_STATUS, "requested")
+        write("ctl.start", NsPanelAgent.UPDATE_SERVICE)
+        installing("Installing $version (root update service)")
+        val started = now()
+        while (!over()) {
+            val st = UpdateHelper.parseStatus(read(NsPanelAgent.UPDATE_STATUS))
+            when (st?.state) {
+                "ok" -> { installing("Installed $version; restarting"); return null }
+                "error" -> return "root update service: ${st.detail}"
+                "running" -> Unit
+                else -> if (now() - started > START_TIMEOUT_MS) return "the root update service did not start (${NsPanelAgent.UPDATE_SERVICE})"
+            }
+            try {
+                sleep(1_000)
+            } catch (_: InterruptedException) {
+                // not an install that succeeded: say so, and keep the interrupt for whoever stopped this thread
+                Thread.currentThread().interrupt()
+                return "interrupted while the root update service was installing $version"
+            }
+        }
+        return null
+    }
+
+    private companion object {
+        const val START_TIMEOUT_MS = 30_000L
     }
 }

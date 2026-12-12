@@ -49,6 +49,8 @@
             "agent-lib-sh",
             "update-sh",
             "ns-firstboot-sh",
+            "xl-verify",
+            "bundle-keys",
             "ns-apk"
           ]
         },
@@ -186,10 +188,20 @@
       }
     },
     "silent": {
+      "on": {
+        "word": "On",
+        "tone": "y",
+        "line": "Updates from Home Assistant install automatically in the background."
+      },
       "missing": {
-        "word": "Manual",
+        "word": "A tap each",
         "tone": "n",
-        "line": "This development image has no update service. Reinstalling from Kiln is how it updates."
+        "line": "Each update asks for a tap on the panel. Run Kiln again anytime to enable automatic updates."
+      },
+      "unknown": {
+        "word": "Not confirmed",
+        "tone": "n",
+        "line": "Kiln couldn't read this back. Check Settings → Device on the panel to see its status."
       }
     }
   },

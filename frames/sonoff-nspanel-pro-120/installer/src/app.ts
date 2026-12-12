@@ -20,6 +20,8 @@ function launcher(component: string) {
   if (component === NSPANEL_APP.home) return 'glassworks';
   if (component === `${stock}/.MainActivity` || component === `${stock}/${stock}.MainActivity`) return 'stock';
   if (component === 'android/com.android.internal.app.ResolverActivity') return 'chooser';
+  // Settings' direct-boot HOME: Android 8.1 shows it from sys.boot_completed until user 0's storage unlocks.
+  if (/^com\.android\.settings\/(?:com\.android\.settings)?\.(?:FallbackHome|CryptKeeper)$/.test(component)) return 'starting';
   return 'other';
 }
 
@@ -34,10 +36,13 @@ function owner(policy: string) {
 }
 
 /** Recognizing a HOME candidate or policy is not permission to change either. */
+/** checkAndroid's error when a read fails (Android still starting, or USB): the one worth trying again. */
+export const UNREADABLE = 'Could not verify the panel over USB.';
+
 export async function checkAndroid(panel: Pick<PanelShell, 'run'>, signal?: AbortSignal) {
   const read = async (command: string) => {
     const { code, out } = await panel.run(command, signal);
-    if (code !== 0) throw new Error('Could not verify the panel over USB.');
+    if (code !== 0) throw new Error(UNREADABLE);
     return out.trim();
   };
   // Match NsPanelFrame's model check. The 86 also reports px30_evb.

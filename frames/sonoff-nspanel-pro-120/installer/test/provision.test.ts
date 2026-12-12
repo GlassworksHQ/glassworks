@@ -50,6 +50,13 @@ it('passes wizard preferences to Android and reports setup steps', async () => {
   expect(p.calls.some(c => c.endsWith("--es set_locale 'en-GB'"))).toBe(true);
   expect(step.mock.calls.map(([s]) => s)).toContain('Home screen');
   expect(phase.mock.calls.map(([p]) => p.step).slice(-2)).toEqual(['prefs', 'start']);
+  // the copy says how far it got, once per percent, before Android's install starts
+  const copy = phase.mock.calls.map(([p]) => p).filter((p) => p.step === 'apk');
+  const pcts = copy.filter((p) => p.stage === 'copy' && p.pct !== undefined).map((p) => p.pct as number);
+  expect(pcts).toHaveLength(4);
+  expect(pcts.every((n, i) => i === 0 || n > pcts[i - 1]!)).toBe(true);
+  expect(pcts.at(-1)).toBe(100);
+  expect(copy.map((p) => p.stage)).toEqual(['copy', 'copy', 'copy', 'copy', 'copy', 'install']);
 });
 
 it('keeps eWeLink as HOME and allows Undo if the agent stops during app setup', async () => {
@@ -62,10 +69,70 @@ it('keeps eWeLink as HOME and allows Undo if the agent stops during app setup', 
   expect(p.installed).toBe(false);
 });
 
+it('waits for Settings\' FallbackHome to hand over to eWeLink after boot, then installs', async () => {
+  const p = new SimPanel();
+  p.home = 'com.android.settings/.FallbackHome';
+  let naps = 0;
+  await provision(p, { apk: p.apk, sleep: async () => { if (++naps === 3) p.home = STOCK_HOME; } });
+  expect(naps).toBeGreaterThanOrEqual(3);
+  expect(p.home).toBe(app.home);
+});
+
+it('retries while Android\'s package service is still starting, then installs; another device fails at once', async () => {
+  const p = new SimPanel();
+  const run = p.run.bind(p);
+  let failures = 2;
+  p.run = async (cmd: string) => (cmd.startsWith('pm list packages') && failures-- > 0 ? { out: '', code: 1 } : run(cmd));
+  let naps = 0;
+  await provision(p, { apk: p.apk, sleep: async () => { naps++; } });
+  expect(naps).toBeGreaterThanOrEqual(2);
+  expect(p.home).toBe(app.home);
+  const other = new SimPanel();
+  other.props['ro.product.version'] = 'NSPanel86P_3.7.0';
+  let otherNaps = 0;
+  await expect(provision(other, { apk: other.apk, sleep: async () => { otherNaps++; } })).rejects.toThrow(/NSPanel Pro 120/);
+  expect(otherNaps).toBe(0);
+});
+
+it('refuses when Android never finishes starting, without changing anything', async () => {
+  const p = new SimPanel();
+  p.home = 'com.android.settings/.FallbackHome';
+  await expect(install(p)).rejects.toThrow(/finish booting/);
+  p.home = STOCK_HOME;
+  p.props['sys.boot_completed'] = '0';
+  await expect(undo(p)).rejects.toThrow(/finish booting/);
+  expect(p.calls.join('\n')).not.toMatch(/pm install|set-home-activity|dpm /);
+});
+
+it('Undo\'s give-back restarts into the Loader once Glassworks is gone, and not while it is still on', async () => {
+  const p = new SimPanel();
+  await install(p);
+  const order: string[] = [];
+  const reboot = vi.fn(async () => { order.push('reboot'); });
+  const panel = Object.assign(p, { rebootToBootloader: reboot });
+  const r = await code.giveBack(panel, (step) => order.push(step));
+  expect(r).toMatchObject({ app: 'removed', inRecovery: true });
+  expect(reboot).toHaveBeenCalledTimes(1);
+  expect(order.at(-2)).toBe('Restart into recovery mode');
+  expect(order.at(-1)).toBe('reboot');
+  expect(p.calls.indexOf(`pm uninstall ${app.package}`)).toBeGreaterThan(-1);
+
+  // a transport that can't restart it: the give-back still works, and the person uses the pad
+  const q = new SimPanel();
+  await install(q);
+  expect(await code.giveBack(q, () => {})).not.toHaveProperty('inRecovery');
+
+  // Android refuses: no restart, nothing past the refusal
+  const other = Object.assign(new SimPanel(), { rebootToBootloader: reboot });
+  other.home = 'other.app/.Home';
+  await expect(code.giveBack(other, () => {})).rejects.toThrow(/unexpected/);
+  expect(reboot).toHaveBeenCalledTimes(1);
+});
+
 it('refuses another HOME on install and undo', async () => {
   const p = new SimPanel();
   p.home = 'other.app/.Home';
-  await expect(install(p)).rejects.toThrow(/unexpected/);
+  await expect(install(p)).rejects.toThrow(/unexpected \(Android chose other.app\/.Home\)/);
   await expect(undo(p)).rejects.toThrow(/unexpected/);
   expect(p.home).toBe('other.app/.Home');
 });

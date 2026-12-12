@@ -7,7 +7,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export GW_SH=${SH:-$(command -v mksh || command -v dash || command -v sh)}
 export GW_ROOT="$tmp/root" GW_RUN="$tmp/run" GW_PUB="$tmp/pub" GW_KMSG="$tmp/kmsg"
-export GWA_ONCE=1 STATE="$tmp/state"
+export GWA_ONCE=1 STATE="$tmp/state" GWA_DIR="$tmp/root/agent" GWA_PUB="$tmp/pub"
 mkdir "$STATE"
 cp "$repo"/frame-agent/glassworks_{loader,agent_lib}.sh "$here"/glassworks_{frame,agent,firstboot}.sh "$tmp/"
 cat > "$tmp/getprop" <<'MOCK'
@@ -38,12 +38,29 @@ export PATH="$tmp:$PATH"
 loader() { "$GW_SH" "$tmp/glassworks_loader.sh" "$@"; }
 agent() { loader run agent; }
 if agent; then echo 'ran without the frame stamp'; exit 1; fi
-if loader run update; then echo 'unexpected update slot'; exit 1; fi
+if loader run bogus; then echo 'ran a slot the frame config does not declare'; exit 1; fi
+# the update slot is declared (glassworks_frame.sh ONESHOT_SLOTS), so the loader no longer refuses it as unknown
+grep -qx 'ONESHOT_SLOTS="firstboot update"' "$tmp/glassworks_frame.sh"
+# ...and the real loader runs it: a stand-in update script records how the loader started it
+printf '#!/bin/sh\necho "$GW_SOURCE" > "$STATE/update-ran"\n' > "$tmp/glassworks_update.sh"
+loader run update
+test "$(cat "$STATE/update-ran")" = boot
+rm "$tmp/glassworks_update.sh"
+# the config the loader and the shared scripts source: frame 0.2.0 (verifier and keyring), the slots, ADB enforced
+( . "$tmp/glassworks_frame.sh"
+  test "$FRAME_ID $BOOT_FRAME_VERSION" = 'sonoff-nspanel-pro-120 0.2.0'
+  test "$LONG_SLOTS|$ONESHOT_SLOTS|$LOADER_ADB_SECURE" = 'agent|firstboot update|1' )
 setprop ro.glassworks.frame.id sonoff-nspanel-pro-120
 agent
 test "$(getprop sys.glassworks.agent.version)" = 1
 test "$(getprop sys.glassworks.agent.source)" = boot
 test "$(getprop sys.glassworks.timezone.status)" = 'none: no time zone chosen'
+test "$(getprop sys.glassworks.adb.auth)" = 'on after a restart'
+setprop service.adb.tcp.port 5555
+agent
+test "$(getprop service.adb.tcp.port)" = -1
+test "$(getprop ctl.restart)" = adbd
+setprop service.adb.tcp.port ''
 test ! -e "$STATE/requests"
 setprop persist.glassworks.timezone 'bad zone'
 agent

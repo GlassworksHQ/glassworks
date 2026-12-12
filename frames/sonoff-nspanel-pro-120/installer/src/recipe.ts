@@ -27,6 +27,7 @@ import { loaderFrom, isTemporaryLoader, STOCK_LOADER_SHA256 } from './uboot';
 /** The blobs the install takes (kiln/assets.lock.json once the frame's root side is staged). `ns-apk`: Glassworks. */
 export type AssetName =
   | 'magisk' | 'ns-rc' | 'ns-frame-sh' | 'ns-agent-sh' | 'loader-sh' | 'agent-lib-sh' | 'update-sh' | 'ns-firstboot-sh'
+  | 'xl-verify' | 'bundle-keys'
   | 'ns-bootanimation' | 'ns-splash'
   | 'ns-apk';
 
@@ -77,7 +78,7 @@ export function nspanelRecipe(o: NspanelRecipeOptions = {}): Recipe<AssetName, S
       },
       // unlock uses only the stock loader read from the device (Copy B), so undo needs no network downloads
       loader: [],
-      installAssets: ['magisk', 'ns-rc', 'ns-frame-sh', 'ns-agent-sh', 'loader-sh', 'agent-lib-sh', 'update-sh', 'ns-firstboot-sh', 'ns-apk'],
+      installAssets: ['magisk', 'ns-rc', 'ns-frame-sh', 'ns-agent-sh', 'loader-sh', 'agent-lib-sh', 'update-sh', 'ns-firstboot-sh', 'xl-verify', 'bundle-keys', 'ns-apk'],
       brandingAssets: ['ns-bootanimation', 'ns-splash'],
       boot: (dev, _loader, onProgress) => dev.unlock(layout, onProgress),
       writes: { title: 'Opening the panel to Kiln', sub: `Writing a temporary loader to ${layout.loader.part} Copy A · Copy B stays as it is` },
@@ -118,12 +119,12 @@ export function nspanelRecipe(o: NspanelRecipeOptions = {}): Recipe<AssetName, S
     async patchBoot(ctx: PatchContext<AssetName>) {
       const { backup, asset, branding, log } = ctx;
       const has = async (n: AssetName) => (await ctx.hasAsset?.(n)) ?? false;
-      const [magiskApk, rc, frameSh, agentSh, loaderSh, agentLibSh, updateSh, firstbootSh] = await Promise.all([
+      const [magiskApk, rc, frameSh, agentSh, loaderSh, agentLibSh, updateSh, firstbootSh, verify, bundleKeys] = await Promise.all([
         asset('magisk'), asset('ns-rc'), asset('ns-frame-sh'), asset('ns-agent-sh'), asset('loader-sh'),
-        asset('agent-lib-sh'), asset('update-sh'), asset('ns-firstboot-sh'),
+        asset('agent-lib-sh'), asset('update-sh'), asset('ns-firstboot-sh'), asset('xl-verify'), asset('bundle-keys'),
       ]);
       const overlay = nspanelOverlay({
-        rc, frameSh, agentSh, loaderSh, agentLibSh, updateSh, firstbootSh,
+        rc, frameSh, agentSh, loaderSh, agentLibSh, updateSh, firstbootSh, verify, bundleKeys,
         magiskBusybox: await (o.busybox ?? ((apk) => magiskBusybox(apk, 'arm64-v8a')))(magiskApk),
         adbKeys: ctx.adbPublicKey ? new TextEncoder().encode(`${ctx.adbPublicKey}\n`) : undefined,
         bootAnimation: branding && (await has('ns-bootanimation')) ? await asset('ns-bootanimation') : undefined,
