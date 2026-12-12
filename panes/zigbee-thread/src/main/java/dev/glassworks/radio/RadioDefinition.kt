@@ -11,6 +11,7 @@ import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PaneDefinition
 import dev.glassworks.pane.SettingsItem
+import dev.glassworks.pane.keyed
 import dev.glassworks.pane.SettingsSection
 import dev.glassworks.pane.PaneState
 import dev.glassworks.pane.PaneChoice
@@ -66,7 +67,7 @@ interface RadioReadout {
     fun allowedNow(): String? = controller()?.allowedNow()
 
     /** "Connected now" read afresh (#217), for the page's live row; null without a controller. */
-    fun connectedNow(): String? = controller()?.connectedNow()
+    fun connectedNow(): String? = controller()?.connectedNow(panel = true)
 }
 
 /**
@@ -142,8 +143,8 @@ class RadioDefinition(
 
     val step: SetupStep = object : SetupStep {
         override val id = "radio"
-        override val title = "Radio"
-        override val reason = "radio mode not chosen"
+        override val title get() = radioText("radio.title")
+        override val reason get() = radioText("radio.reason")
 
         /**
          * Answered in setup (the mode, then its follow-up) or over the setup channel, or a mode was
@@ -171,9 +172,9 @@ class RadioDefinition(
      * The Panes step's radio card: on means a mode other than Off. Off applies Off through [setMode] and
      * answers the step; on leaves the mode to the radio's own sub-step under Panes.
      */
-    override val setupChoice = PaneChoice(
-        title = "Zigbee / Thread radio",
-        detail = "For your devices",
+    override val setupChoice get() = PaneChoice(
+        title = radioText("radio.heading"),
+        detail = radioText("radio.devices"),
         on = { readout.mode() != RadioMode.OFF },
         // Off on Panes also lets go of the radio's own step, half answered or not.
         apply = { on -> if (on) null else { answering = false; followUpOpen = false; applyChoice(RadioMode.OFF.id) } },
@@ -183,20 +184,20 @@ class RadioDefinition(
      * The mode in effect already, and running or on its way: the step is answered without asking the
      * radio again. A mode that failed or was refused (the controller stores it before applying) asks again.
      */
-    private fun applyChoice(id: String): String? = keepOrSet(id, "setup screen")
+    private fun applyChoice(id: String): String? = keepOrSet(id, "setup screen", panel = true)
 
     /**
      * [applyChoice]'s rule for any [source]: a request for the mode in effect would restart the helper for
      * nothing. Not while another request is queued: the mode read here isn't the one that will run, so
      * this one goes after it (as the settings switch's Off does).
      */
-    private fun keepOrSet(id: String, source: String): String? {
+    private fun keepOrSet(id: String, source: String, panel: Boolean): String? {
         val r = readout.controller()
         val mode = readout.mode()
         if (r != null && !r.requestPending && mode.id == id &&
             RadioStep.classify(mode, true, r.statusText()) in setOf(RadioStep.Result.OK, RadioStep.Result.APPLYING)
         ) { stepDone = true; return null }
-        return setModeFrom(id, source)
+        return setModeFrom(id, source, panel)
     }
 
     // ------------------------------------------------------------------ setup channel
@@ -238,18 +239,18 @@ class RadioDefinition(
      * marks the step answered on success. The mode in effect already only answers the step ([keepOrSet]):
      * Kiln sends it for a fresh panel kept on Off.
      */
-    internal fun setMode(id: String): String? = keepOrSet(id, "the installer")
+    internal fun setMode(id: String): String? = keepOrSet(id, "the installer", panel = false)
 
     /** [setMode], saying in the log where the request came from ([source]). */
-    internal fun setModeFrom(id: String, source: String): String? {
+    internal fun setModeFrom(id: String, source: String, panel: Boolean = true): String? {
         val mode = RadioMode.fromId(id)?.takeIf { m -> RadioStep.OPTIONS.any { it.mode == m } }
-            ?: return "Unknown radio mode '$id'."
-        val r = readout.controller() ?: return CHANNEL_NOT_RUNNING
+            ?: return if (panel) radioText("radio.unknownMode", "id" to id) else "Unknown radio mode '$id'."
+        val r = readout.controller() ?: return if (panel) radioText("radio.notRunning") else CHANNEL_NOT_RUNNING
         val accepted = AtomicBoolean(false)
         val handled = CountDownLatch(1)
         Log.i(TAG, "radio mode ${mode.label} from $source")
         r.request(mode.label, "installer") { ok -> accepted.set(ok); handled.countDown() }
-        if (!handled.await(RADIO_ACCEPT_MS, TimeUnit.MILLISECONDS)) return "The radio didn't answer in time."
+        if (!handled.await(RADIO_ACCEPT_MS, TimeUnit.MILLISECONDS)) return if (panel) radioText("radio.late") else "The radio didn't answer in time."
         if (!accepted.get()) return r.statusText()
         val until = SystemClock.elapsedRealtime() + RADIO_FOLLOW_MS
         while (true) {
@@ -341,7 +342,7 @@ class RadioDefinition(
      */
     fun setDataset(hex: String): String? {
         val r = readout.controller() ?: return NOT_RUNNING
-        return r.setThreadDataset(hex)
+        return r.setThreadDataset(hex, panel = true)
     }
 
     // ------------------------------------------------------------------ settings
@@ -354,21 +355,21 @@ class RadioDefinition(
     override fun settings(): List<SettingsSection> {
         val running = readout.running()
         val allow = SettingsItem.Text(
-            "IP addresses or ranges, or any", "empty = Home Assistant only", SettingsItem.TextKind.ADDRESS,
+            radioText("radio.addresses"), radioText("radio.placeholder"), SettingsItem.TextKind.ADDRESS,
             // Same setting as HA's "Radio allowed clients" (frames/aqara-s1-plus/docs/radio.md "Firewall"): empty = Home Assistant only.
             value = readout::allowedClients,
             enabled = { running },
-            shown = { it.ifBlank { "Home Assistant only" } },
+            shown = { it.ifBlank { radioText("radio.only") } },
             save = ::saveAllow,
-        )
+        ).keyed("IP addresses or ranges, or any")
         val allowedNow = SettingsItem.Note { allowedNow(running, readout.allowedNow()) }
         val items = if (running) listOf(
             // The panel draws the roles and card itself; the Manage page draws their twin (#269).
-            SettingsItem.Native(NATIVE_KEY, "Roles, pairing and Thread network", twin = { RadioTwin.items(this) }) { host -> RadioSettingsView(host, this) },
-            SettingsItem.Group("Who may connect", listOf(allow, allowedNow)),
+            SettingsItem.Native(NATIVE_KEY, radioText("radio.roles"), twin = { RadioTwin.items(this) }) { host -> RadioSettingsView(host, this) },
+            SettingsItem.Group(radioText("radio.access"), listOf(allow, allowedNow)).keyed("Who may connect"),
         ) else listOf(allow, allowedNow) // nothing to drive without the controller: no picker or card
         return listOf(SettingsSection(
-            id, "Radio", items, heading = "Zigbee / Thread radio", master = master(),
+            id, radioText("radio.title"), items, heading = radioText("radio.heading"), master = master(),
             status = ::settingsStatus,
             // The radio thread's cached facts: this runs on the main thread whenever the menu draws, and
             // helperInstalled() can spawn getprop. Unknown until the radio's first refresh: not "can't run".
@@ -383,22 +384,22 @@ class RadioDefinition(
     override fun settings(running: Pane?): List<SettingsSection> {
         val own = settings()
         val entities = running?.entities().orEmpty().associateBy { it.objectId }
-        val rows = listOf("radio_connected" to "Connected now", "radio_firmware" to "Firmware", "radio_helper" to "Radio helper").mapNotNull { (objectId, title) ->
+        val rows = listOf("radio_connected" to radioText("radio.connected"), "radio_firmware" to radioText("radio.firmware"), "radio_helper" to radioText("radio.helper")).mapNotNull { (objectId, title) ->
             // Connected now is read afresh while the page is open; Home Assistant's sensor lags up to 15 s.
             val live: () -> String? = if (objectId == "radio_connected") readout::connectedNow else { -> null }
             entities[objectId]?.let { e -> SettingsItem.Info({ title }, { live() ?: e.shownState() ?: dev.glassworks.pane.UNKNOWN }) }
         }
         if (rows.isEmpty()) return own
-        return own.map { s -> SettingsSection(s.id, s.title, s.items + SettingsItem.Group("The radio", rows), s.heading, s.master, s.status, s.unavailable) }
+        return own.map { s -> SettingsSection(s.id, s.title, s.items + SettingsItem.Group(radioText("radio.group"), rows), s.heading, s.master, s.status, s.unavailable) }
     }
 
     /** The section's on/off: on shows the roles; off asks first, then turns the radio off (settings' log source). */
     private fun master() = SettingsItem.Switch(
-        "Zigbee / Thread radio", "", value = { readout.mode() != RadioMode.OFF || choosing },
+        radioText("radio.heading"), "", value = { readout.mode() != RadioMode.OFF || choosing },
         confirm = { on ->
             val now = readout.mode()
             if (on || now == RadioMode.OFF) null
-            else SettingsItem.Confirm("Turn the radio off?", RadioFollowUp.switchConsequence(now, RadioMode.OFF), "Turn off")
+            else SettingsItem.Confirm(radioText("radio.turnOffTitle"), RadioFollowUp.switchConsequence(now, RadioMode.OFF), radioText("radio.turnOff"))
         },
     ) { on, done ->
         choosing = on && readout.mode() == RadioMode.OFF
@@ -430,8 +431,8 @@ class RadioDefinition(
         val r = readout.controller()
         val wanted = text.trim()
         if (r == null || wanted == r.allowedClients()) { done(null); return }
-        val err = r.setAllowedClients(wanted)
-        if (err != null) done("Radio allow-list not changed: $err")
+        val err = r.setAllowedClients(wanted, panel = true)
+        if (err != null) done(radioText("radio.allowError", "err" to err))
         else r.afterPending { done(null) }
     }
 
@@ -476,9 +477,9 @@ class RadioDefinition(
         private const val TAG = "Glassworks.SetupChannel"
         private const val MAIN_TAG = "Glassworks"
         internal const val NATIVE_KEY = "radio"
-        internal const val NOT_RUNNING = "Glassworks is still starting up. Try again in a moment."
+        internal val NOT_RUNNING: String get() = radioText("radio.startingUp")
         /** Why the radio can't run (the settings page; the nav says "Can't run"). Public for tests. */
-        const val NO_HELPER = "it needs the root helper, which the installer puts on the panel"
+        val NO_HELPER: String get() = radioText("radio.needsHelper")
         private const val CHANNEL_NOT_RUNNING = "The radio controller isn't running yet; try again in a moment."
         const val JOIN_NOT_ROUTER = "The radio isn't a Thread router: set the mode to thread_router first."
         const val HANDOFF_NOT_TAKEN = "the radio's root helper didn't take the Thread network's settings within a minute (see the Radio helper sensor)"
@@ -490,10 +491,10 @@ class RadioDefinition(
 
         /** The line under the radio allow-list: who may connect right now. */
         fun allowedNow(radioRunning: Boolean, allowNow: String?): String = when {
-            !radioRunning -> "The radio isn't running. Turn it on to see who may connect."
-            allowNow == null -> "Allowed now: no firewall active (radio off or old root helper)"
-            allowNow.isEmpty() -> "Allowed now: only the panel itself (Home Assistant hasn't connected yet)"
-            else -> "Allowed now: ${allowNow.replace(" ", ", ")}"
+            !radioRunning -> radioText("radio.noRadio")
+            allowNow == null -> radioText("radio.noFirewall")
+            allowNow.isEmpty() -> radioText("radio.localOnly")
+            else -> radioText("radio.allowedNow", "addresses" to allowNow.replace(" ", ", "))
         }
 
         /** The modes onboarding offers, as the setup channel lists them (the panel's radio step, same texts). */

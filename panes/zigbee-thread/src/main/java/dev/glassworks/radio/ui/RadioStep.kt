@@ -1,5 +1,6 @@
 package dev.glassworks.radio.ui
 
+import dev.glassworks.radio.radioText
 import dev.glassworks.radio.RadioReports
 import dev.glassworks.radio.RadioMode
 
@@ -31,12 +32,22 @@ object RadioStep {
 
     /** A mode as the picker names it, technology then role: "Thread repeater", "Zigbee coordinator". */
     fun shortName(m: RadioMode): String = when (m) {
-        RadioMode.ZIGBEE_TCP -> "Zigbee coordinator"
-        RadioMode.ZIGBEE_ROUTER -> "Zigbee repeater"
-        RadioMode.THREAD -> "Thread border router"
-        RadioMode.THREAD_ROUTER -> "Thread repeater"
-        else -> OPTIONS.firstOrNull { it.mode == m }?.title ?: m.label
+        RadioMode.ZIGBEE_TCP -> radioText("radio.coordinator")
+        RadioMode.ZIGBEE_ROUTER -> radioText("radio.zigbeeRepeater")
+        RadioMode.THREAD -> radioText("radio.borderRouter")
+        RadioMode.THREAD_ROUTER -> radioText("radio.threadRepeater")
+        RadioMode.OFF -> radioText("radio.off")
     }
+
+    // OPTIONS also goes over the setup channel. Translate only the labels drawn by the pane.
+    fun title(m: RadioMode): String = when (m) {
+        RadioMode.ZIGBEE_ROUTER -> radioText("radio.routerZigbee")
+        RadioMode.THREAD_ROUTER -> radioText("radio.routerThread")
+        else -> shortName(m)
+    }
+
+    fun modeLabel(m: RadioMode): String =
+        if (m == RadioMode.ZIGBEE_TCP) radioText("radio.tcp") else title(m)
 
     val OPTIONS: List<Option> = listOf(
         Option(RadioMode.OFF, "Off", "The radio stays idle. Choose this if unsure."),
@@ -66,7 +77,7 @@ object RadioStep {
     /** None right now (the web installer's COMING_SOON should match: kiln/src/app/ui.ts). */
     val COMING_SOON: List<Soon> = emptyList()
 
-    const val LATER = "You can change this later in Home Assistant: the panel's “Radio mode” select."
+    val LATER: String get() = radioText("radio.laterMode")
 
     /** The serial path ZHA (bellows, radio type EZSP) uses for the coordinator mode. */
     fun zhaPath(panelIp: String?): String = dev.glassworks.radio.zhaPath(panelIp)
@@ -96,10 +107,10 @@ object RadioStep {
 
     /** What to do in Home Assistant after a mode was applied (shown under the options), or null. */
     fun nextStep(mode: RadioMode, panelIp: String?): String? = when (mode) {
-        RadioMode.ZIGBEE_TCP -> "Then in ZHA: radio type EZSP, serial path ${zhaPath(panelIp)}"
-        RadioMode.THREAD -> "Runs its own Thread network. Then add “OpenThread Border Router” in Home Assistant: ${otbrUrl(panelIp)}"
-        RadioMode.ZIGBEE_ROUTER -> "Then open joining in ZHA and press “Join Zigbee network”."
-        RadioMode.THREAD_ROUTER -> "Joins your Thread network. Then give the panel the network's active dataset."
+        RadioMode.ZIGBEE_TCP -> radioText("radio.thenZha", "path" to zhaPath(panelIp))
+        RadioMode.THREAD -> radioText("radio.thenBorder", "url" to otbrUrl(panelIp))
+        RadioMode.ZIGBEE_ROUTER -> radioText("radio.thenJoin")
+        RadioMode.THREAD_ROUTER -> radioText("radio.thenDataset")
         RadioMode.OFF -> null
     }
 

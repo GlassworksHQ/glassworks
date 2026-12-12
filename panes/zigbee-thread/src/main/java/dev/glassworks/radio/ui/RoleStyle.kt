@@ -1,5 +1,6 @@
 package dev.glassworks.radio.ui
 
+import dev.glassworks.radio.radioText
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -35,20 +36,20 @@ object RoleStyle {
 
     /** The tile's two lines. */
     fun tileLines(m: RadioMode): Pair<String, String> = when (m) {
-        RadioMode.OFF -> "Off" to ""
-        RadioMode.ZIGBEE_TCP -> "Zigbee" to "coordinator"
-        RadioMode.ZIGBEE_ROUTER -> "Zigbee" to "repeater"
-        RadioMode.THREAD -> "Thread" to "border router"
-        RadioMode.THREAD_ROUTER -> "Thread" to "repeater"
+        RadioMode.OFF -> radioText("radio.off") to ""
+        RadioMode.ZIGBEE_TCP -> "Zigbee" to radioText("radio.coordPart")
+        RadioMode.ZIGBEE_ROUTER -> "Zigbee" to radioText("radio.repeatPart")
+        RadioMode.THREAD -> "Thread" to radioText("radio.borderPart")
+        RadioMode.THREAD_ROUTER -> "Thread" to radioText("radio.repeatPart")
     }
 
     /** The panel's header strip, e.g. "ZIGBEE · COORDINATOR". */
     fun header(m: RadioMode): String = when (m) {
-        RadioMode.OFF -> "RADIO · OFF"
-        RadioMode.ZIGBEE_TCP -> "ZIGBEE · COORDINATOR"
-        RadioMode.ZIGBEE_ROUTER -> "ZIGBEE · ROUTER (REPEATER)"
-        RadioMode.THREAD -> "THREAD · BORDER ROUTER"
-        RadioMode.THREAD_ROUTER -> "THREAD · ROUTER (REPEATER)"
+        RadioMode.OFF -> radioText("radio.headerOff")
+        RadioMode.ZIGBEE_TCP -> radioText("radio.headerZha")
+        RadioMode.ZIGBEE_ROUTER -> radioText("radio.headerRouter")
+        RadioMode.THREAD -> radioText("radio.headerBorder")
+        RadioMode.THREAD_ROUTER -> radioText("radio.headerThread")
     }
 
     fun tint(c: Int, a: Float) = Color.argb((a * 255).toInt(), Color.red(c), Color.green(c), Color.blue(c))
