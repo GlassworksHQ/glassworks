@@ -56,6 +56,16 @@ class HistoryPanelViewTest {
 
     /** The picker's reads HA answers ([pickerAnswers]); null: HA refuses them. */
     private var pickerAsked: ArrayList<JSONObject>? = null
+
+    /** When set, the picker's answers wait here until a test runs them (HA still answering). */
+    private var pickerHeld: ArrayList<() -> Unit>? = null
+
+    private fun answerPicker() {
+        val held = pickerHeld!!.toList()
+        pickerHeld!!.clear()
+        held.forEach { it() }
+        idle()
+    }
     private val kitchen = "light.kitchen_ceiling"
     private val pickerAnswers: Map<String, Any> by lazy {
         mapOf(
@@ -72,7 +82,7 @@ class HistoryPanelViewTest {
             "config_entries/get" to org.json.JSONArray().put(JSONObject().put("entry_id", "entry_hue").put("domain", "hue")),
             "frontend/get_translations" to JSONObject().put("resources", JSONObject().put("component.hue.title", "Philips Hue")),
             "get_states" to org.json.JSONArray()
-                .put(JSONObject().put("entity_id", kitchen).put("state", "on").put("attributes", JSONObject().put("friendly_name", "Kitchen Ceiling")))
+                .put(JSONObject().put("entity_id", kitchen).put("state", "on").put("attributes", JSONObject().put("friendly_name", "Kitchen Ceiling").put("icon", "mdi:ceiling-light")))
                 .put(JSONObject().put("entity_id", temp).put("state", "21.3").put("attributes", JSONObject().put("friendly_name", "Office Temperature")))
                 .put(JSONObject().put("entity_id", door).put("state", "off").put("attributes", JSONObject().put("friendly_name", "Front Door"))),
         )
@@ -92,7 +102,12 @@ class HistoryPanelViewTest {
                 val type = msg.optString("type")
                 when {
                     type == "recorder/statistics_during_period" -> statsCalls += done
-                    pickerAsked != null && type in pickerAnswers -> { pickerAsked!! += msg; done(true, pickerAnswers[type], null) }
+                    pickerAsked != null && type in pickerAnswers -> {
+                        pickerAsked!! += msg
+                        val answer = { done(true, pickerAnswers[type], null) }
+                        pickerHeld?.add(answer) ?: answer()
+                    }
+                    pickerHeld != null && type in pickerAnswers -> pickerHeld!!.add { done(false, null, null) }
                     else -> done(false, null, null)
                 }
             },
@@ -374,6 +389,105 @@ class HistoryPanelViewTest {
         assertEquals(null, view.shownPicker)
         assertEquals(null, picker.parent)
         assertTrue(navigated.isEmpty() && frontend.isEmpty())
+    }
+
+    @Test
+    fun anEntityTheDashboardDoesntFollowHasItsIconFromThePickersStates() {
+        pickerAsked = ArrayList()
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        val picker = view.shownPicker!!
+        // The kitchen light is in no card (not in the store): `state-badge` draws it from the picker's own states, its
+        // icon attribute and its active color, as it does the door's from the store.
+        val (icon, color) = picker.rowIcon(kitchen)!!
+        assertEquals("mdi:ceiling-light", icon)
+        val (_, offColor) = picker.rowIcon(temp)!!
+        assertTrue("on: the light's active color, not the secondary text's", color != offColor)
+    }
+
+    @Test
+    fun thePaneClosedWhileThePickerLoadsOpensNothing() {
+        pickerAsked = ArrayList()
+        pickerHeld = ArrayList()
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        val failures = dev.glassworks.engine.vitro.VitroFailures.contained
+        // HA hasn't answered; the pane's chip closes the pane, Add target with it.
+        val label = HaText.ui("ui.panel.history.sources_count", "count" to 1)
+        all(view).filterIsInstance<TextView>().single { it.text.toString() == label }.let { (it.parent as View).performClick() }
+        idle()
+        assertTrue(!view.paneShown)
+        answerPicker()
+        assertEquals(null, view.shownPicker)
+        assertTrue(frontend.isEmpty())
+        // Not anchored to the button the pane took with it (that throws, and the guarded handler reports it).
+        assertEquals(failures, dev.glassworks.engine.vitro.VitroFailures.contained)
+        // Reopened, Add target opens it again.
+        all(view).filterIsInstance<TextView>().single { it.text.toString() == label }.let { (it.parent as View).performClick() }
+        idle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        answerPicker()
+        assertTrue(view.shownPicker != null)
+    }
+
+    @Test
+    fun aPickerLoadThePanelStoppedOpensNothing() {
+        pickerAsked = ArrayList()
+        pickerHeld = ArrayList()
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        // Stopped (the engine's page changed) while HA answers, the panel still on screen: that load is over.
+        view.stop()
+        answerPicker()
+        assertEquals(null, view.shownPicker)
+    }
+
+    @Test
+    fun aPickerLoadThePanelLeftNeitherOpensNorHandsOff() {
+        pickerHeld = ArrayList() // HA refuses, late
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        val host = view.parent as ViewGroup
+        (host.parent as ViewGroup).removeView(host)
+        idle()
+        answerPicker()
+        assertEquals(null, view.shownPicker)
+        assertTrue("no hand-off from a page already left: $frontend", frontend.isEmpty())
+    }
+
+    @Test
+    fun backClosesThePickerAndStaysOnThePanel() {
+        pickerAsked = ArrayList()
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        val picker = view.shownPicker!!
+        assertTrue("the picker has focus", picker.hasFocus())
+        // Through the window, as the Back key comes: the picker takes it, so the activity's Back never runs.
+        val root = picker.rootView
+        assertTrue(root.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_BACK)))
+        assertTrue(root.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_BACK)))
+        idle()
+        assertEquals(null, view.shownPicker)
+        assertEquals(0, backs)
+        assertTrue(navigated.isEmpty() && frontend.isEmpty())
+        // With the search field focused (typing), Back still closes the picker first.
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        val again = view.shownPicker!!
+        all(again).filterIsInstance<android.widget.EditText>().single().requestFocus()
+        again.rootView.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ESCAPE))
+        again.rootView.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_ESCAPE))
+        idle()
+        assertEquals(null, view.shownPicker)
     }
 
     @Test

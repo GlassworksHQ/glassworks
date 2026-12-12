@@ -8,6 +8,7 @@ import android.graphics.drawable.GradientDrawable
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -78,6 +79,9 @@ internal class TargetPickerView(
         // A tap outside closes the picker (the popover's light dismiss, the sheet's backdrop).
         isClickable = true
         setOnClickListener { onClose() }
+        // Focusable, so Back reaches it ([dispatchKeyEvent]) before the panel's own Back.
+        isFocusable = true
+        isFocusableInTouchMode = true
         // The sheet's scrim: `--ha-dialog-scrim-backdrop-filter: brightness(68%)`, which over the opaque page is black at
         // 32 % on top. The popover has none.
         if (sheet) setBackgroundColor(0x52000000)
@@ -150,11 +154,32 @@ internal class TargetPickerView(
         refresh()
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        requestFocus()
+    }
+
+    /**
+     * Back and Escape close the picker, as they close HA's popover and sheet, and never leave the panel under it. The
+     * key reaches the picker while it, or its search field, has focus: MainActivity's Back runs only when no view took it.
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_ESCAPE) {
+            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) onClose()
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     /** The search typed so far (tests). */
     internal fun type(text: String) = search.setText(text)
 
     /** The rows shown now (tests). */
     internal val shownRows: List<TargetPickerItems.Row> get() = rows
+
+    /** The icon and its color of [target]'s row (tests). */
+    internal fun rowIcon(target: String): Pair<String, Int>? =
+        rows.firstNotNullOfOrNull { (it as? TargetPickerItems.Row.Item)?.takeIf { r -> r.target == target } }?.let(::iconFor)
 
     /** Whether it opened as a bottom sheet, not a popover (tests). */
     internal val isSheet: Boolean get() = sheet
@@ -298,7 +323,10 @@ internal class TargetPickerView(
     /** The row's icon and its color: what `_renderRow` puts in its start slot, or null for none (a device's brand). */
     private fun iconFor(r: TargetPickerItems.Row.Item): Pair<String, Int>? = when (r.type) {
         TargetPickerItems.Type.ENTITY -> {
+            // `state-badge .stateObj=${item.stateObj}`: the entity's state from the picker's own list (HA's
+            // `hass.states`), the dashboard's live one when it follows the entity.
             val s: EntityState? = ctx.store[r.target]
+                ?: inputs().states[r.target]?.let { dev.glassworks.engine.vitro.data.EntityStore.stateOf(r.target, it) }
             // `state-badge`: the domain's active color when on; else `.start`'s `--state-icon-color`, the secondary text's.
             MdiIcons.resolveIconName(null, s ?: EntityState(r.target, "", emptyMap())) to
                 (if (s?.isActive == true) theme.activeColor(s.domain) else theme.secondaryTextColor)

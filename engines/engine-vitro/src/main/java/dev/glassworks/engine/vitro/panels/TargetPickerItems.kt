@@ -71,12 +71,21 @@ object TargetPickerItems {
         val labels: JSONArray,
         /** The config entries' domains by entry id (`configEntryLookup[id].domain`). */
         val configEntryDomains: Map<String, String>,
-        /** HA's `localize` for the keys the picker reads (`component.<domain>.title`, the section titles, …). */
-        val localize: (String) -> String,
+        /**
+         * HA's `localize` for the keys the picker reads (`component.<domain>.title`, the section titles, …), with its
+         * placeholders' values.
+         */
+        val localize: (String, Map<String, Any?>) -> String,
         val locale: Locale = Locale.getDefault(),
         /** The picked targets, left out of the list (`targetValue`). */
         val picked: Map<String, List<String>> = emptyMap(),
-    )
+    ) {
+        /**
+         * `caseInsensitiveStringCompare` in the user's language: one collator for every sort while the picker is open
+         * (building one is costly, and a sort compares thousands of times).
+         */
+        internal val compare: Comparator<String> by lazy { HaStringCompare(locale, caseInsensitive = true) }
+    }
 
     /**
      * The picker's rows for [search] and the section chip on ([section], or null for all): `_getItemsMemoized`.
@@ -85,11 +94,11 @@ object TargetPickerItems {
         val out = ArrayList<Row>()
         val term = search.trim()
         fun group(type: Type, titleKey: String, items: List<Row.Item>) {
-            if (section == null && items.isNotEmpty()) out += Row.Title(inputs.localize(titleKey))
+            if (section == null && items.isNotEmpty()) out += Row.Title(inputs.localize(titleKey, emptyMap()))
             out += items
         }
         if (section == null || section == Type.ENTITY) {
-            var items = entities(inputs).sortedWith { a, b -> compare(inputs).compare(a.sortingLabel, b.sortingLabel) }
+            var items = entities(inputs).sortedWith { a, b -> inputs.compare.compare(a.sortingLabel, b.sortingLabel) }
             if (term.isNotEmpty()) items = filter(items, term, ENTITY_KEYS, sorted = true)
             group(Type.ENTITY, "ui.components.target-picker.type.entities", items)
         }
@@ -112,15 +121,12 @@ object TargetPickerItems {
             group(Type.AREA, "ui.components.target-picker.type.areas", items)
         }
         if (section == null || section == Type.LABEL) {
-            var items = labels(inputs).sortedWith { a, b -> compare(inputs).compare(a.sortingLabel, b.sortingLabel) }
+            var items = labels(inputs).sortedWith { a, b -> inputs.compare.compare(a.sortingLabel, b.sortingLabel) }
             if (term.isNotEmpty()) items = filter(items, term, LABEL_KEYS, sorted = true)
             group(Type.LABEL, "ui.components.target-picker.type.labels", items)
         }
         return out
     }
-
-    /** `caseInsensitiveStringCompare` in the user's language. */
-    private fun compare(inputs: Inputs) = HaStringCompare(inputs.locale, caseInsensitive = true)
 
     /** `_filterGroup`: [items] indexed by [keys] and searched for [term], best first ([sorted]) or in their order. */
     private fun filter(items: List<Row.Item>, term: String, keys: List<FuseKey>, sorted: Boolean): List<Row.Item> {
@@ -207,7 +213,7 @@ object TargetPickerItems {
     }
 
     /** `domainToName`: the integration's `component.<domain>.title`, else its domain. */
-    internal fun domainToName(inputs: Inputs, domain: String): String = inputs.localize("component.$domain.title").ifEmpty { domain }
+    internal fun domainToName(inputs: Inputs, domain: String): String = inputs.localize("component.$domain.title", emptyMap()).ifEmpty { domain }
 
     // --- Devices -------------------------------------------------------------------------------------------------
 
@@ -228,7 +234,7 @@ object TargetPickerItems {
             val (areaName, viaName, viaAreaName, parentName) = deviceAreaLabel(inputs, device)
             val domain = str(device, "primary_config_entry")?.let { inputs.configEntryDomains[it] }
             val domainName = domain?.let { domainToName(inputs, it) }
-            val primary = name.ifEmpty { inputs.localize("ui.components.device-picker.unnamed_device") }
+            val primary = name.ifEmpty { inputs.localize("ui.components.device-picker.unnamed_device", emptyMap()) }
             itemById[id] = Row.Item(
                 type = Type.DEVICE, target = id, primary = primary, secondary = areaName, domainName = domainName,
                 sortingLabel = listOfNotNull(primary, areaName, domainName).filter { it.isNotEmpty() }.joinToString("_"),
@@ -245,7 +251,7 @@ object TargetPickerItems {
             val parent = str(device, "parent_device_id")
             if (parent != null && parent in present) children.getOrPut(parent) { ArrayList() } += id else top += id
         }
-        val byName = Comparator<String> { a, b -> compare(inputs).compare(itemById.getValue(a).primary, itemById.getValue(b).primary) }
+        val byName = Comparator<String> { a, b -> inputs.compare.compare(itemById.getValue(a).primary, itemById.getValue(b).primary) }
         val out = ArrayList<Row.Item>()
         for (id in top.sortedWith(byName)) {
             val parentItem = itemById.getValue(id)
@@ -262,8 +268,11 @@ object TargetPickerItems {
 
     /** `computeDeviceNameDisplay`: its name, else "Unnamed <type>". */
     private fun deviceNameDisplay(inputs: Inputs, device: JSONObject): String =
-        deviceName(device)?.ifEmpty { null } ?: inputs.localize("ui.panel.config.devices.unnamed_device")
-            .replace("{type}", inputs.localize("ui.panel.config.devices.type.${str(device, "entry_type") ?: "device"}"))
+        deviceName(device)?.ifEmpty { null } ?: inputs.localize(
+            "ui.panel.config.devices.unnamed_device",
+            // The type goes in as the template's own argument, so a translation places it (compute_device_name.ts).
+            mapOf("type" to inputs.localize("ui.panel.config.devices.type.${str(device, "entry_type") ?: "device"}", emptyMap())),
+        )
 
     /** `getDeviceAreaId`: its own area, else its parent's. */
     private fun deviceAreaId(inputs: Inputs, device: JSONObject): String? =

@@ -74,7 +74,7 @@ internal object TargetPickerData {
             labels = labels,
             configEntryDomains = domains,
             // HA's `localize`: the integrations' titles from their backend translations, the rest from the frontend's.
-            localize = { key -> if (titles.has(key)) titles.optString(key) else HaText.ui(key) },
+            localize = { key, args -> if (titles.has(key)) titles.optString(key) else HaText.ui(key, args) },
             locale = HaLocale.current.let { java.util.Locale.forLanguageTag(it.language.ifEmpty { "en" }) },
             picked = picked,
         )

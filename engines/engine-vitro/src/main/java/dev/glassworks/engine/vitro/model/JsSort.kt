@@ -94,6 +94,10 @@ class HaStringCompare(
     private val primary = Collator.getInstance(locale).apply { strength = Collator.PRIMARY }
     private val full = Collator.getInstance(locale).apply { strength = if (caseInsensitive) Collator.SECONDARY else Collator.TERTIARY }
 
+    init {
+        built++
+    }
+
     override fun compare(a: String, b: String): Int = icu?.compare(a, b) ?: approximate(a, b)
 
     /** Android 6 (no android.icu): digit runs by value, the rest by the locale's collator, then a tertiary tie-break. */
@@ -142,6 +146,10 @@ class HaStringCompare(
     }
 
     companion object {
+        /** How many have been built (tests: a sort builds one, not one per comparison). */
+        @Volatile internal var built = 0
+            private set
+
         /** API 24: called only behind [dev.glassworks.platform.Platform.hasIcuCollator] (tools/legacy/api23-baseline.txt). */
         private fun icuCollator(locale: Locale, caseInsensitive: Boolean): Comparator<Any> =
             (android.icu.text.Collator.getInstance(android.icu.util.ULocale.forLocale(locale)) as android.icu.text.RuleBasedCollator)

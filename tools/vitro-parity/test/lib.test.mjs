@@ -348,6 +348,21 @@ test('scrubGraphCalls keeps of a recorded device registry only what the picker r
   assert.deepEqual(pickerDeviceKeys([{ request: { type: 'config/device_registry/list' }, result: [device] }])[0].result, c.result);
 });
 
+test('parseKeys reads HA’s FuseWeightedKey[] literals as data, and refuses anything else (#1736)', async () => {
+  const { parseKeys } = await import('../lib/fusekeys.mjs');
+  const ts = `export const fooKeys: FuseWeightedKey[] = [
+  {
+    name: "search_labels.name",
+    weight: 10,
+  },
+  { name: "search_labels.id", weight: 4.5 },
+];
+export const barKeys: FuseWeightedKey[] = [{ name: "a", weight: 1 }, ...fooKeys];`;
+  assert.deepEqual(parseKeys(ts, 'fooKeys'), [{ name: 'search_labels.name', weight: 10 }, { name: 'search_labels.id', weight: 4.5 }]);
+  assert.throws(() => parseKeys(ts, 'barKeys'), /more than/);
+  assert.throws(() => parseKeys(ts, 'bazKeys'), /not found/);
+});
+
 test('findPrivate flags a MAC fragment but not a colour or a model id', async () => {
   const { findPrivate } = await import('../lib/scrub.mjs');
   assert.deepEqual(findPrivate('AirDot 4c83f8', null), ['a MAC fragment']);

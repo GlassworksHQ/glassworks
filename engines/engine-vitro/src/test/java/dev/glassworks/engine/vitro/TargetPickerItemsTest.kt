@@ -41,9 +41,22 @@ class TargetPickerItemsTest {
             floors = registries.getJSONObject("floors"),
             labels = hass.getJSONArray("labels"),
             configEntryDomains = entries.keys().asSequence().associateWith { entries.getJSONObject(it).getString("domain") },
-            localize = { key -> strings.optString(key, "") },
+            // HA's `localize`: its placeholders filled from the arguments, as HaText.ui fills them.
+            localize = { key, args -> args.entries.fold(strings.optString(key, "")) { s, (k, v) -> s.replace("{$k}", v.toString()) } },
             locale = Locale.forLanguageTag(hass.getString("language")),
         )
+    }
+
+    /** One collator for the picker, not one per comparison: every query, every section, sorted with the same one. */
+    @Test
+    fun oneCollatorServesEverySort() {
+        val inputs = inputs()
+        val before = dev.glassworks.engine.vitro.model.HaStringCompare.built
+        for (i in 0 until fx.getJSONArray("queries").length()) {
+            val q = fx.getJSONArray("queries").getJSONObject(i)
+            TargetPickerItems.rows(inputs, q.getString("search"), null)
+        }
+        org.junit.Assert.assertEquals(1, dev.glassworks.engine.vitro.model.HaStringCompare.built - before)
     }
 
     private fun row(r: TargetPickerItems.Row): String = when (r) {

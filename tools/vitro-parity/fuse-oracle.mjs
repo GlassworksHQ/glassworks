@@ -16,42 +16,20 @@
 //
 //   node tools/vitro-parity/fuse-oracle.mjs          # write the fixture's `keys` and `expected`
 //   node tools/vitro-parity/fuse-oracle.mjs --check  # exit 1 when they differ from what HA's search returns
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { execFileSync } from "node:child_process";
-import { createRequire, register } from "node:module";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { register } from "node:module";
+import Fuse from "fuse.js";
+import { PIN, haImport, haKeys, haReady, haShow, readFixture, writeFixture } from "./lib/hasource.mjs";
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-const REPO = path.resolve(HERE, "..", "..");
-const FIXTURE = path.join(REPO, "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/fuse/multi-term.json");
-const PIN = execFileSync("python3", [path.join(HERE, "frontend_pin.py"), "--version"], { encoding: "utf8" }).trim();
-const CACHE = path.join(process.env.GW_PERF_CACHE || path.join(os.homedir(), ".cache", "glassworks-perf"), "src");
-const SRC = path.join(CACHE, `home-assistant__frontend-${PIN}`);
+haReady(["src/resources/"]);
 
-if (!fs.existsSync(path.join(SRC, ".glassworks-complete"))) {
-  console.error(`HA's frontend ${PIN} isn't fetched: node tools/vitro-parity/branches.mjs fetch`);
+// Fuse.js: this tool's own dependency, the version HA's build pins.
+const haPin = JSON.parse(haShow("package.json")).dependencies["fuse.js"];
+if (Fuse.version !== haPin) {
+  console.error(`fuse.js ${Fuse.version} is installed, HA's frontend ${PIN} pins ${haPin}: npm ci (or update package.json)`);
   process.exit(2);
 }
-if (!fs.existsSync(path.join(SRC, "src/resources/fuseMultiTerm.ts"))) {
-  execFileSync("git", ["-C", SRC, "sparse-checkout", "add", "src/resources/"], { stdio: "inherit" });
-}
-
-// Fuse.js: the version HA's build pins, from this tool's own dependencies.
-const require = createRequire(import.meta.url);
-// Its package.json isn't exported: the one above its entry point.
-let fuseDir = path.dirname(require.resolve("fuse.js"));
-while (!fs.existsSync(path.join(fuseDir, "package.json"))) fuseDir = path.dirname(fuseDir);
-const fusePkg = JSON.parse(fs.readFileSync(path.join(fuseDir, "package.json"), "utf8"));
-/** A file of the pinned build, read from its git checkout (the sparse checkout needn't hold it). */
-const haFile = (file) => execFileSync("git", ["-C", SRC, "show", `HEAD:${file}`], { encoding: "utf8" });
-const haPin = JSON.parse(haFile("package.json")).dependencies["fuse.js"];
-if (fusePkg.version !== haPin) {
-  console.error(`fuse.js ${fusePkg.version} is installed, HA's frontend ${PIN} pins ${haPin}: npm ci (or update package.json)`);
-  process.exit(2);
-}
-const fuseUrl = pathToFileURL(require.resolve("fuse.js")).href;
+// The module this script imported: HA's search must build on the same Fuse (its index is checked with instanceof).
+const fuseUrl = import.meta.resolve("fuse.js");
 
 // HA's TypeScript as it is, its types stripped by node; `fuse.js` resolves to this tool's copy.
 register(`data:text/javascript,${encodeURIComponent(`
@@ -69,17 +47,9 @@ export async function resolve(spec, ctx, next) {
   return next(spec, ctx);
 }`)}`);
 
-const { multiTermSortedSearch, multiTermSearch } = await import(pathToFileURL(path.join(SRC, "src/resources/fuseMultiTerm.ts")).href);
-const Fuse = (await import(fuseUrl)).default;
+const { multiTermSortedSearch, multiTermSearch } = await haImport("src/resources/fuseMultiTerm.ts");
 
-/** A `FuseWeightedKey[]` constant of HA's source ([file], [name]): its array literal, evaluated. */
-function haKeys(file, name) {
-  const text = haFile(file);
-  const m = text.match(new RegExp(`export const ${name}: FuseWeightedKey\\[\\] = (\\[[\\s\\S]*?\\]);`));
-  if (!m) throw new Error(`${name} not found in ${file}`);
-  return Function(`"use strict"; return ${m[1]};`)();
-}
-
+// Each group's keys, HA's own `*ComboBoxKeys`, read as data (haKeys).
 const KEYS = {
   entity: haKeys("src/data/entity/entity_picker.ts", "entityComboBoxKeys"),
   device: haKeys("src/data/device/device_picker.ts", "deviceComboBoxKeys"),
@@ -87,8 +57,8 @@ const KEYS = {
   label: haKeys("src/data/label/label_picker.ts", "labelComboBoxKeys"),
 };
 
-const fx = JSON.parse(fs.readFileSync(FIXTURE, "utf8"));
-const out = { ...fx, fuse: fusePkg.version, frontend: PIN, keys: {}, expected: {} };
+const fx = readFixture("fuse/multi-term.json");
+const out = { ...fx, fuse: Fuse.version, frontend: PIN, keys: {}, expected: {} };
 for (const [group, { sorted, items }] of Object.entries(fx.groups)) {
   const keys = KEYS[group];
   out.keys[group] = keys;
@@ -103,14 +73,6 @@ for (const [group, { sorted, items }] of Object.entries(fx.groups)) {
   }
 }
 
-const text = JSON.stringify(out, null, 1) + "\n";
-if (process.argv.includes("--check")) {
-  if (fs.readFileSync(FIXTURE, "utf8") !== text) {
-    console.error("fuse/multi-term.json differs from what HA's search returns: node tools/vitro-parity/fuse-oracle.mjs");
-    process.exit(1);
-  }
-  console.log("fuse/multi-term.json matches HA's search");
-} else {
-  fs.writeFileSync(FIXTURE, text);
-  console.log(`fuse/multi-term.json: ${fx.queries.length} queries over ${Object.keys(fx.groups).length} groups, Fuse.js ${fusePkg.version}, frontend ${PIN}`);
+if (writeFixture("fuse/multi-term.json", JSON.stringify(out, null, 1) + "\n", "HA's search")) {
+  console.log(`fuse/multi-term.json: ${fx.queries.length} queries over ${Object.keys(fx.groups).length} groups, Fuse.js ${Fuse.version}, frontend ${PIN}`);
 }

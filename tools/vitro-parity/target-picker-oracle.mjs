@@ -19,33 +19,15 @@
 //
 //   node tools/vitro-parity/target-picker-oracle.mjs          # write the fixture's `expected`
 //   node tools/vitro-parity/target-picker-oracle.mjs --check  # exit 1 when it differs from what HA's lists give
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { execFileSync } from "node:child_process";
-import { createRequire, register } from "node:module";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { register } from "node:module";
+import Fuse from "fuse.js";
+import { PIN, haImport, haReady, readFixture, writeFixture } from "./lib/hasource.mjs";
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-const REPO = path.resolve(HERE, "..", "..");
-const FIXTURE = path.join(REPO, "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/target-picker/history.json");
-const PIN = execFileSync("python3", [path.join(HERE, "frontend_pin.py"), "--version"], { encoding: "utf8" }).trim();
-const CACHE = path.join(process.env.GW_PERF_CACHE || path.join(os.homedir(), ".cache", "glassworks-perf"), "src");
-const SRC = path.join(CACHE, `home-assistant__frontend-${PIN}`);
+haReady(["src/resources/", "src/data/", "src/common/", "src/data/entity/entity_picker.ts", "src/data/area_floor_picker.ts",
+  "src/common/areas/areas-floor-hierarchy.ts"]);
 
-if (!fs.existsSync(path.join(SRC, ".glassworks-complete"))) {
-  console.error(`HA's frontend ${PIN} isn't fetched: node tools/vitro-parity/branches.mjs fetch`);
-  process.exit(2);
-}
-for (const dir of ["src/resources/", "src/data/", "src/common/"]) {
-  if (!fs.existsSync(path.join(SRC, dir))) execFileSync("git", ["-C", SRC, "sparse-checkout", "add", dir], { stdio: "inherit" });
-}
-for (const f of ["src/data/entity/entity_picker.ts", "src/data/area_floor_picker.ts", "src/common/areas/areas-floor-hierarchy.ts"]) {
-  if (!fs.existsSync(path.join(SRC, f))) execFileSync("git", ["-C", SRC, "sparse-checkout", "add", path.dirname(f) + "/"], { stdio: "inherit" });
-}
-
-const require = createRequire(import.meta.url);
-const fuseUrl = pathToFileURL(require.resolve("fuse.js")).href;
+// The module this script imported: HA's search must build on the same Fuse (its index is checked with instanceof).
+const fuseUrl = import.meta.resolve("fuse.js");
 
 const STUBS = {
   // src/data/integration.ts
@@ -88,14 +70,12 @@ export async function resolve(spec, ctx, next) {
   return next(spec, ctx);
 }`)}`);
 
-const src = (f) => pathToFileURL(path.join(SRC, f)).href;
-const { getEntities, entityComboBoxKeys } = await import(src("src/data/entity/entity_picker.ts"));
-const { getDevices, deviceComboBoxKeys } = await import(src("src/data/device/device_picker.ts"));
-const { getAreasAndFloors, areaFloorComboBoxKeys } = await import(src("src/data/area_floor_picker.ts"));
-const { getLabels, labelComboBoxKeys } = await import(src("src/data/label/label_picker.ts"));
-const { caseInsensitiveStringCompare } = await import(src("src/common/string/compare.ts"));
-const { multiTermSortedSearch, multiTermSearch } = await import(src("src/resources/fuseMultiTerm.ts"));
-const Fuse = (await import(fuseUrl)).default;
+const { getEntities, entityComboBoxKeys } = await haImport("src/data/entity/entity_picker.ts");
+const { getDevices, deviceComboBoxKeys } = await haImport("src/data/device/device_picker.ts");
+const { getAreasAndFloors, areaFloorComboBoxKeys } = await haImport("src/data/area_floor_picker.ts");
+const { getLabels, labelComboBoxKeys } = await haImport("src/data/label/label_picker.ts");
+const { caseInsensitiveStringCompare } = await haImport("src/common/string/compare.ts");
+const { multiTermSortedSearch, multiTermSearch } = await haImport("src/resources/fuseMultiTerm.ts");
 
 const SEPARATOR = "________";
 const ensureArray = (v) => (v === undefined || v === null ? v : Array.isArray(v) ? v : [v]);
@@ -175,18 +155,10 @@ function getItems(fx, searchTerm, filterType) {
   });
 }
 
-const fx = JSON.parse(fs.readFileSync(FIXTURE, "utf8"));
+const fx = readFixture("target-picker/history.json");
 const out = { ...fx, frontend: PIN, expected: {} };
 for (const q of fx.queries) out.expected[`${q.section ?? "all"}|${q.search}`] = getItems(fx, q.search, q.section);
 
-const text = JSON.stringify(out, null, 1) + "\n";
-if (process.argv.includes("--check")) {
-  if (fs.readFileSync(FIXTURE, "utf8") !== text) {
-    console.error("target-picker/history.json differs from HA's lists: node tools/vitro-parity/target-picker-oracle.mjs");
-    process.exit(1);
-  }
-  console.log("target-picker/history.json matches HA's lists");
-} else {
-  fs.writeFileSync(FIXTURE, text);
+if (writeFixture("target-picker/history.json", JSON.stringify(out, null, 1) + "\n", "HA's lists")) {
   console.log(`target-picker/history.json: ${fx.queries.length} queries, frontend ${PIN}`);
 }

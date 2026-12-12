@@ -240,12 +240,18 @@ internal class HistoryPanelView(
         cancelLoad()
         awaited.values.forEach { it() }
         awaited.clear()
+        // A picker still loading is dropped: its answer neither opens it nor hands off ([openPicker]).
+        pickerLoad++
+        pickerLoading = false
         closePicker()
     }
 
     /** HA's add-target picker over the panel, while it shows. */
     private var picker: TargetPickerView? = null
     private var pickerLoading = false
+
+    /** Counts picker loads: an answer to an earlier one, or one the panel stopped meanwhile, is dropped. */
+    private var pickerLoad = 0
 
     /** The picker on screen (tests). */
     internal val shownPicker: TargetPickerView? get() = picker
@@ -258,10 +264,15 @@ internal class HistoryPanelView(
     private fun openPicker(button: View) {
         if (picker != null || pickerLoading) return
         pickerLoading = true
+        val load = ++pickerLoad
         TargetPickerData.load(ctx, query.targets) { inputs ->
+            // The panel stopped (left, or another page) while HA answered: nothing opens, not even HA's picker.
+            if (load != pickerLoad || !isAttachedToWindow) return@load
             pickerLoading = false
-            val host = parent as? android.view.ViewGroup
-            if (inputs == null || host == null || !isAttachedToWindow) { if (inputs == null) toFrontend(); return@load }
+            val host = parent as? android.view.ViewGroup ?: return@load
+            // The pane closed meanwhile (its chip): Add target is gone, and with it the picker it asked for.
+            if (!button.isAttachedToWindow || !isAncestorOf(button)) return@load
+            if (inputs == null) { toFrontend(); return@load }
             val sheet = width / ctx.dp <= NativePanels.NARROW_MAX_CSS || height / ctx.dp <= 500f
             val rect = android.graphics.Rect(0, 0, button.width, button.height)
             host.offsetDescendantRectToMyCoords(button, rect)
@@ -282,6 +293,12 @@ internal class HistoryPanelView(
         // the picker goes once it's done.
         if (!detaching) host.removeView(p)
         else android.os.Handler(android.os.Looper.getMainLooper()).post { if (p.parent === host) host.removeView(p) }
+    }
+
+    private fun isAncestorOf(v: View): Boolean {
+        var p = v.parent
+        while (p != null) { if (p === this) return true; p = p.parent }
+        return false
     }
 
     /** `_targetPicked`: the targets with [id] added under its type's key, last. */
