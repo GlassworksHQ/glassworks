@@ -6,9 +6,12 @@ package dev.glassworks.engine.vitro.parity
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.text.InputType
 import android.text.TextUtils
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
@@ -41,6 +44,51 @@ class ParityExtraTextTest {
         root.layout(0, 0, 600, 100)
         val d = ctx.resources.displayMetrics.density
         return VitroRender(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888), d, listOf(CssRect(0.0, 0.0, slotW / d.toDouble(), 80 / d.toDouble())), listOf(slot), root, emptyList(), emptyList(), emptyList())
+    }
+
+    @Test
+    fun onlyTheNumberFieldsNativeHorizontalOffsetIsSeparateFromTextPosition() {
+        val value = EditText(ctx).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            setText("16.5")
+        }
+        val timer = EditText(ctx).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            gravity = Gravity.CENTER
+            setText("05")
+        }
+        val name = EditText(ctx).apply {
+            inputType = InputType.TYPE_CLASS_TEXT
+            gravity = Gravity.END
+            setText("Office")
+        }
+        val row = LinearLayout(ctx).apply {
+            for (v in listOf(label("Target"), value, label("kg"), timer, name)) addView(v, 100, 60)
+        }
+        val render = render(row, slotW = 500)
+        val offsets = mapOf("Target" to 2, "16.5" to 28, "kg" to 3, "05" to 4, "Office" to 5)
+        val ref = ParityReference(java.io.File("none.png"), org.json.JSONObject()
+            .put("slots", org.json.JSONArray().put(org.json.JSONObject().put("x", 0).put("y", 0).put("w", 500).put("h", 80)))
+            .put("texts", org.json.JSONArray().apply {
+                for (run in render.texts(0)) {
+                    val (x, center, size) = render.textMetrics(run, 0)
+                    val dy = if (run.view === value) 11 else 0
+                    put(org.json.JSONObject().put("slot", 0).put("text", run.normalized).put("size", size)
+                        .put("x", x - offsets.getValue(run.normalized)).put("y", center - 8 - dy).put("w", 40).put("h", 16))
+                }
+            }))
+        val case = ParityCase.parse("c", org.json.JSONObject().put("card", org.json.JSONObject().put("type", "entities")))
+        val m = ParityCompare.measureStructure(case, ref, render)
+        assertEquals(emptyList<String>(), m.missingTexts)
+        assertEquals(offsets.keys, m.texts.map { it.text }.toSet())
+        assertEquals(11.0, m.positionDelta, 0.001)
+        for (check in m.texts) {
+            if (check.text == "16.5") {
+                assertEquals(null, check.dx)
+                assertEquals(11.0, check.dy!!, 0.001)
+            } else assertEquals(offsets.getValue(check.text).toDouble(), check.dx!!, 0.001)
+        }
     }
 
     private fun claimAll(vt: VitroText) = BooleanArray(vt.normalized.length) { true }
