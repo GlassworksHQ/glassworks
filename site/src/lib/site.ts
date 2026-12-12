@@ -38,9 +38,10 @@ export const panes: Pane[] = PANES.map((p) => ({
   icon: p.icon,
 }));
 
-export const generalPanes = panes.filter((p) => !p.frame);
-export function panesForDevice(id?: string) {
-  return id ? panes.filter(p => !p.frame || p.frame === id) : generalPanes;
+// The unfiltered guide shows shared panes. A comparison also includes
+// hardware-specific features belonging to either selected device.
+export function panesForDevice(id?: string, otherId?: string) {
+  return panes.filter(p => !p.frame || p.frame === id || p.frame === otherId);
 }
 
 const STAGES: Stage[] = ["stable", "beta", "alpha", "development", "planned"];

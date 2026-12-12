@@ -8,7 +8,7 @@ import { panesForDevice } from "@/lib/site";
 import type { Support } from "@/lib/frameText";
 import s from "./panes.module.css";
 
-type Device = { id: string; name: string; features: Record<string, { support: Support; note?: string }> };
+type Device = { id: string; name: string; features: Partial<Record<string, { support: Support; note?: string }>> };
 
 export function FeatureGuide({ devices }: { devices: Device[] }) {
   const [selected, setSelected] = useState("");
@@ -40,7 +40,7 @@ export function FeatureGuide({ devices }: { devices: Device[] }) {
               <Link href={`/panes/${p.id}`}>
                 <div className={s.meta}>
                   <Icon />
-                  <StageChip support={match?.support ?? p.status} />
+                  <StageChip support={device ? match?.support ?? "unknown" : p.status} />
                 </div>
                 <h3>{p.name} <span aria-hidden="true">↗</span></h3>
                 <p>{p.does}</p>

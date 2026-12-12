@@ -1,7 +1,7 @@
 import { FrameItem, AddCard } from "@/components/FrameGrid";
 import { frames } from "@/lib/frames";
 import { hardwareTier, tierLabel } from "@/lib/frameText";
-import { generalPanes } from "@/lib/site";
+import { panes } from "@/lib/site";
 import { support } from "@/lib/paneSupport";
 import { pageMetadata } from "@/lib/seo";
 import { Comparison, Showroom, Catalog } from "./Devices";
@@ -27,10 +27,10 @@ export default function DevicesPage() {
           Read the porting guide to bring Glassworks to another device.
         </AddCard>
       </Catalog>
-      <Comparison devices={frames.map(f => ({ id: f.id, name: f.name, tier: tierLabel(f), status: f.status, ratings: f.ratings }))}
-        features={generalPanes.map(({ id, name }) => ({
-          id, name, byDevice: Object.fromEntries(frames.map(f => [f.id, support(f, id)])),
-        }))} />
+      <Comparison devices={frames.map(f => ({
+        id: f.id, name: f.name, tier: tierLabel(f), status: f.status, ratings: f.ratings,
+        features: Object.fromEntries(panes.map(p => [p.id, support(f, p.id)])),
+      }))} />
     </>
   );
 }

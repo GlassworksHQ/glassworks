@@ -21,3 +21,14 @@ it("keeps Shelly relay support and respects the Android app’s radio limitation
   expect(support(frameById("aqara-s1-plus")!, "radio").support).toBe("stable");
   expect(support(frameById("google-pixel-tablet")!, "radio").support).toBe("no");
 });
+
+it("compares the dedicated panes of either device without including unrelated hardware", () => {
+  const aqara = "aqara-s1-plus";
+  const shelly = "shelly-wall-display-xl";
+  const pixel = "google-pixel-tablet";
+  const ids = (a: string, b: string) => panesForDevice(a, b).map(p => p.id);
+  expect(ids(aqara, shelly)).toEqual(expect.arrayContaining(["wall-base", "time-zone", "relay", "assist"]));
+  expect(ids(shelly, aqara)).toEqual(ids(aqara, shelly));
+  expect(ids(pixel, shelly)).not.toContain("wall-base");
+  expect(ids(aqara, pixel)).not.toContain("relay");
+});

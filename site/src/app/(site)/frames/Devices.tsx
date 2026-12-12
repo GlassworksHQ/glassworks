@@ -6,6 +6,7 @@ import { FRAME_KINDS, type FrameDesign, type FrameKind, type Support } from "@gl
 import { HeroModel } from "@/components/FrameCard";
 import { RatingLabel, RatingValue, SupportTag, paneIcon } from "@/components/DeviceBits";
 import { deviceTier, tierLabel, difficultyHelp, ratingKeys, ships } from "@/lib/frameText";
+import { panesForDevice } from "@/lib/site";
 import grid from "@/components/FrameGrid.module.css";
 import s from "./frames.module.css";
 
@@ -79,10 +80,12 @@ export function Catalog({ items, children }: {
   );
 }
 
-type Device = Pick<FrameDesign, "id" | "name" | "status" | "ratings"> & { tier: string };
-type Feature = { id: string; name: string; byDevice: Record<string, { support: Support; note?: string }> };
+type Device = Pick<FrameDesign, "id" | "name" | "status" | "ratings"> & {
+  tier: string;
+  features: Partial<Record<string, { support: Support; note?: string }>>;
+};
 
-export function Comparison({ devices, features }: { devices: Device[]; features: Feature[] }) {
+export function Comparison({ devices }: { devices: Device[] }) {
   const [pair, setPair] = useState(() => {
     const first = devices.find(d => d.id === "generic-android") ?? devices[0];
     return [first, devices.find(d => d !== first) ?? first];
@@ -131,14 +134,14 @@ export function Comparison({ devices, features }: { devices: Device[]; features:
       <table className={s.table} aria-labelledby="matrix">
         <thead><tr><th scope="col">Pane</th>{pair.map(d => <th key={d.id} scope="col">{d.name}</th>)}</tr></thead>
         <tbody>
-          {features.map(({ id, name, byDevice }) => {
+          {panesForDevice(pair[0].id, pair[1].id).map(({ id, name }) => {
             const Icon = paneIcon[id];
             return (
               <tr key={id}>
                 <th scope="row"><Link href={`/panes/${id}`}><Icon className={s.paneIcon} />{name}</Link></th>
                 {pair.map(d => {
-                  const value = byDevice[d.id];
-                  return <td key={d.id}><SupportTag support={value.support} />{value.note && <p>{value.note}</p>}</td>;
+                  const value = d.features[id];
+                  return <td key={d.id}><SupportTag support={value?.support ?? "unknown"} />{value?.note && <p>{value.note}</p>}</td>;
                 })}
               </tr>
             );
