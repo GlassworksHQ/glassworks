@@ -282,6 +282,10 @@ likely the same key without a button fitted.
    the whole eMMC to a file with read commands only (checked against the simulated Loader:
    `node --experimental-transform-types tools/nspanel-pro/rockusb-backup/backup.test.ts`). On Windows
    it needs WinUSB bound to `2207:330d` (Zadig), not Rockchip's driver.
+6. **Sonoff's U-Boot answers `TEST_UNIT_READY` (`0x00`) with a nonzero CSW residue** (verified
+   2026-12-11: `0x06000000`), which `@glassworks/rockusb` rejects as an error. Shelly's U-Boot sends 0.
+   The backup page skips that command. A Kiln recipe for this frame will need the library to accept a
+   residue on `TEST_UNIT_READY`, after checking what Rockchip's tools do with it (read as progress?).
 
 ## Open questions
 

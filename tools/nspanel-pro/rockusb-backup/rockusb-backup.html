@@ -466,7 +466,6 @@
   // tools/nspanel-pro/rockusb-backup/backup.ts
   var WALL_LBA = 65536, WINDOW_SECTORS = 8192;
   async function inspect(dev2) {
-    await dev2.testUnitReady();
     let chip = (await dev2.readChipInfo()).chip, flash = await dev2.readFlashInfo(), partitions;
     try {
       partitions = parseGpt(await dev2.readLba(0, 34)).partitions;

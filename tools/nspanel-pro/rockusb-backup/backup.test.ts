@@ -90,10 +90,17 @@ await check('only read commands go to the device', async () => {
   const dev = new RockUsbDevice(t);
   const f = await inspect(dev);
   await streamAll(dev, f.totalSectors, async () => {});
-  const allowed = new Set<number>([Opcode.TestUnitReady, Opcode.ReadChipInfo, Opcode.ReadFlashInfo, Opcode.ReadLba]);
+  const allowed = new Set<number>([Opcode.ReadChipInfo, Opcode.ReadFlashInfo, Opcode.ReadLba]);
   const bad = [...new Set(seen)].filter((op) => !allowed.has(op));
   assert.deepEqual(bad, [], `non-read opcodes sent: ${bad.map((o) => '0x' + o.toString(16)).join(', ')}`);
   assert.ok(seen.includes(Opcode.ReadLba));
+});
+
+await check("a Loader whose TEST_UNIT_READY carries a residue (Sonoff's U-Boot) still connects", async () => {
+  const t = fake();
+  t.faults = { cswResidue: 0x06000000, failOpcode: Opcode.TestUnitReady };
+  const f = await inspect(new RockUsbDevice(t));
+  assert.equal(f.totalSectors, TOTAL);
 });
 
 await check('a failing read stops the stream with an error', async () => {

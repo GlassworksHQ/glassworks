@@ -23,7 +23,8 @@ export interface LoaderFacts {
 }
 
 export async function inspect(dev: RockUsbDevice): Promise<LoaderFacts> {
-  await dev.testUnitReady();
+  // No TEST_UNIT_READY: Sonoff's U-Boot answers it with a nonzero CSW residue (0x06000000 seen on an
+  // NSPanel Pro 120, 2026-12-11), which @glassworks/rockusb rejects. The backup doesn't need it.
   const chip = (await dev.readChipInfo()).chip;
   const flash = await dev.readFlashInfo();
   let partitions: GptPartition[] | string;
