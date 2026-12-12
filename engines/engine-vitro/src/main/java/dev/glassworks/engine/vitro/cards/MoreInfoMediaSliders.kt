@@ -122,6 +122,13 @@ internal class MediaSlider(
 ) : SeekBar(ctx.context) {
     private val step = if (volume) 2 else 1
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var missingLevel = false
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
     private var bound = 0
     private var key = 0
     private var from = 0
@@ -149,7 +156,8 @@ internal class MediaSlider(
         })
     }
 
-    fun bind(limit: Int, value: Int) {
+    fun bind(limit: Int, value: Int, missing: Boolean = false) {
+        missingLevel = missing
         if (max != limit) max = limit
         keyProgressIncrement = step
         bound = value.coerceIn(0, max)
@@ -157,6 +165,7 @@ internal class MediaSlider(
     }
 
     private fun send(value: Int) {
+        missingLevel = false
         bound = value
         progress = value
         sheetGuarded("action") { commit(value) }
@@ -276,6 +285,9 @@ internal class MediaSlider(
         canvas.drawRoundRect(start, cy - r, end, cy + r, r, r, paint)
         paint.color = ctx.theme.primaryColor
         canvas.drawRoundRect(start, cy - r, x, cy + r, r, r, paint)
-        canvas.drawCircle(x, cy, 8 * ctx.dp, paint)
+        // Number(undefined) leaves Web Awesome's thumb at its static position, with the left
+        // edge at the track start. A reported zero centers the thumb on that same start.
+        val center = if (missingLevel && !dragging && key == 0) start + 8 * ctx.dp else x
+        canvas.drawCircle(center, cy, 8 * ctx.dp, paint)
     }
 }

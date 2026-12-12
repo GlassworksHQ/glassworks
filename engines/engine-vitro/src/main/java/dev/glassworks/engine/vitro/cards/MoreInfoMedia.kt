@@ -179,7 +179,7 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
             drawControls(state, controls)
             drawn = controls
         }
-        level.bind(100, ((value ?: 0.0).coerceIn(0.0, 1.0) * 100).roundToInt())
+        level.bind(100, ((value ?: 0.0).coerceIn(0.0, 1.0) * 100).roundToInt(), missing = "volume_level" !in attrs)
     }
 
     private fun drawControls(s: EntityState, controls: Controls) {
@@ -273,8 +273,11 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
             if (controls.muted) small("mdi:volume-off", "media_volume_unmute", "volume_mute")
             else small("mdi:volume-high", "media_volume_mute", "volume_mute")
         } else if (sliding) {
+            // The 16px icon and 100% slider share 304px inside the row padding. CSS shrinks their
+            // content widths proportionally after reserving the 12px gap and the icon's 8px padding.
+            val iconWidth = 16f * (304 - 12 - 8) / (304 + 16)
             volumeButtons.addView(MdiIconView(context).apply { setIcon("mdi:volume-high", theme.primaryTextColor) },
-                LayoutParams(ctx.px(16f), ctx.px(16f)).apply { setMargins(ctx.px(4f), ctx.px(4f), ctx.px(4f), ctx.px(4f)) })
+                LayoutParams(ctx.px(iconWidth), ctx.px(16f)).apply { setMargins(ctx.px(4f), ctx.px(4f), ctx.px(4f), ctx.px(4f)) })
         }
         if (!sliding && s.supports(VOLUME_STEP)) {
             small("mdi:volume-minus", "media_volume_down", "volume_down")
