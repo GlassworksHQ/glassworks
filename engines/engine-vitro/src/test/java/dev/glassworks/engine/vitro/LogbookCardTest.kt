@@ -577,7 +577,7 @@ class LogbookCardTest {
         val previous = HaLocale.current
         try {
             for (language in listOf("en", "he", "ar", "fa", "ur", "fr")) {
-                HaLocale.applyUserData(JSONObject().put("language", language))
+                HaLocale.set(previous.copy(language = language), notify = false)
                 val c = listCard(listOf("lock.side" to "Door", "lock.gate" to "Gate"),
                     """[{"ei":"lock.side","en":"Door","di":"side","np":"device"},{"ei":"lock.gate","en":"Gate","ai":"yard"}]""",
                     """[{"id":"side","name":"Side","area_id":"hall","parent_device_id":"hub","next_name_part":"parent_device"},
@@ -591,7 +591,7 @@ class LogbookCardTest {
                 assertTrue("$language: $labels", "Yard" in labels)
             }
         } finally {
-            HaLocale.set(previous)
+            HaLocale.set(previous, notify = false)
         }
     }
 

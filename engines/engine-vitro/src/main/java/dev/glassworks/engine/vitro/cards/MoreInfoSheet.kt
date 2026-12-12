@@ -804,7 +804,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /**
      * The header's title as HA's dialog names an entity (`computeEntityNameParts`): its area, device and own name, the
-     * last one present on the `.main` line and the rest over it, joined by " ▸ ". Without a registry entry, the
+     * last one present on the `.main` line and the rest over it, joined by [HaDisplay.contextSeparator]. Without a registry entry, the
      * friendly name alone.
      */
     private fun setTitle(id: String, s: EntityState?) {
@@ -813,7 +813,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // A child view's title is its own (`_computeViewTitle`), over the whole name (HA pops none off the breadcrumb).
         val viewTitle = child?.title
         val main = viewTitle ?: crumbs.lastOrNull() ?: id
-        val crumb = (if (viewTitle != null) crumbs else crumbs.dropLast(1)).joinToString(" ▸ ")
+        val crumb = (if (viewTitle != null) crumbs else crumbs.dropLast(1)).joinToString(HaDisplay.contextSeparator)
         if (titleView.text?.toString() != main) titleView.text = main
         if (breadcrumbView.text?.toString() != crumb) breadcrumbView.text = crumb
         breadcrumbView.visibility = if (crumb.isEmpty()) GONE else VISIBLE
