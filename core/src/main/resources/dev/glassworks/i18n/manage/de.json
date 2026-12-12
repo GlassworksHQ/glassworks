@@ -314,5 +314,18 @@
   "manage.usb.unconfirmed": "Das Panel kann die Antwort von Android gerade nicht lesen. Deshalb wurde nichts gespeichert. Versuch es in ein paar Sekunden noch mal.",
   "manage.usb.unsaved": "Nur für diese Verbindung zugelassen. Das Panel konnte die Liste nicht speichern. Beim nächsten Mal fragt der Computer erneut an.",
   "manage.usb.waiting": "Kein Computer fragt an. Schließe bei aktiviertem USB-Debugging einen Computer an und führe „adb devices“ aus. Dort erscheint er als „unauthorized“ und hier als Anfrage.",
-  "manage.wifi.label": "WLAN"
+  "manage.wifi.label": "WLAN",
+  "manage.log.source.screen": "Bildschirm",
+  "manage.log.source.wifi": "WLAN",
+  "manage.log.source.updates": "Updates",
+  "manage.log.source.setup": "Einrichtung",
+  "manage.log.source.voice": "Sprache",
+  "manage.log.source.music": "Musik",
+  "manage.log.source.signIn": "Anmeldung",
+  "manage.log.source.homeAssistant": "Home Assistant",
+  "manage.log.source.app": "App",
+  "manage.log.source.radio": "Funk",
+  "manage.log.source.timeZone": "Zeitzone",
+  "manage.log.source.wallBase": "Wandsockel",
+  "manage.log.source.relay": "Relais"
 }

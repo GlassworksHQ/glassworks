@@ -32,5 +32,6 @@
   "provisioning.hotspot.no_channel": "Gerade ist kein freier WLAN-Kanal für das Einrichtungs-WLAN verfügbar.",
   "provisioning.hotspot.not_tethered": "Das Einrichtungs-WLAN ist gestartet, aber Android hat ihm keine Adresse zugewiesen, deshalb erreicht ein Handy das Panel nicht.",
   "provisioning.hotspot.wifi_off": "Das WLAN ist ausgeschaltet, und Glassworks kann es nicht automatisch einschalten. Schalte zuerst das WLAN ein.",
-  "provisioning.hotspot.failed": "Das Einrichtungs-WLAN konnte nicht starten."
+  "provisioning.hotspot.failed": "Das Einrichtungs-WLAN konnte nicht starten.",
+  "provisioning.improv.didnt_start": "Bluetooth ist nicht gestartet"
 }

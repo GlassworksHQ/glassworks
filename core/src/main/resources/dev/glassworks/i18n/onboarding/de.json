@@ -172,5 +172,6 @@
   "onboarding.wifi.reason.back_on": "{reason}. Wieder verbunden mit {network}",
   "onboarding.wifi.progress.waiting": "Warte auf das WLAN…",
   "onboarding.wifi.progress.turning_on": "WLAN wird eingeschaltet…",
-  "onboarding.wifi.progress.approve": "Bestätige „Vorgeschlagene WLAN-Netzwerke zulassen?“ in der Benachrichtigungsleiste"
+  "onboarding.wifi.progress.approve": "Bestätige „Vorgeschlagene WLAN-Netzwerke zulassen?“ in der Benachrichtigungsleiste",
+  "onboarding.lan.code_label": "Dieses Panel von einem Computer aus einrichten"
 }

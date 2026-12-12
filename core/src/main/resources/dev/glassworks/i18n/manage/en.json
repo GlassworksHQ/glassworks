@@ -314,5 +314,18 @@
   "manage.usb.unconfirmed": "The panel can't see Android's answer right now, so nothing was saved. Try again in a few seconds.",
   "manage.usb.unsaved": "Allowed for this connection only: the panel couldn't save the list. The computer asks again next time.",
   "manage.usb.waiting": "No computer is asking. Plug one in with USB debugging on and run adb devices: it shows as unauthorized there, and here.",
-  "manage.wifi.label": "Wi-Fi"
+  "manage.wifi.label": "Wi-Fi",
+  "manage.log.source.screen": "Screen",
+  "manage.log.source.wifi": "Wi-Fi",
+  "manage.log.source.updates": "Updates",
+  "manage.log.source.setup": "Setup",
+  "manage.log.source.voice": "Voice",
+  "manage.log.source.music": "Music",
+  "manage.log.source.signIn": "Sign-in",
+  "manage.log.source.homeAssistant": "Home Assistant",
+  "manage.log.source.app": "App",
+  "manage.log.source.radio": "Radio",
+  "manage.log.source.timeZone": "Time zone",
+  "manage.log.source.wallBase": "Wall base",
+  "manage.log.source.relay": "Relay"
 }

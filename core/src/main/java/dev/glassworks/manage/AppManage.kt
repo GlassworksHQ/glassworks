@@ -480,17 +480,17 @@ open class AppManage(
 
         /** The core's log tags, in words, for the Manage log. The rest (Gecko, Android) stays out; an app adds its own ([Own.logSource]). */
         fun logSource(tag: String): String? = when {
-            tag.startsWith("Glassworks.Screen") -> "Screen"
-            tag.startsWith("Glassworks.Wifi") -> "Wi-Fi"
-            tag.startsWith("Glassworks.Update") -> "Updates"
-            tag.startsWith("Glassworks.Improv") || tag.startsWith("Glassworks.SetupChannel") || tag == "Glassworks.Hotspot" -> "Setup"
-            tag.startsWith("Glassworks.Voice") -> "Voice"
-            tag == "Glassworks.Sendspin" -> "Music"
-            tag == "Glassworks.Auth" -> "Sign-in"
-            tag == "Glassworks.Discovery" -> "Home Assistant"
-            tag == PanelDevice.ESPHOME_LOG_TAG -> "Home Assistant"
+            tag.startsWith("Glassworks.Screen") -> LogSource.SCREEN
+            tag.startsWith("Glassworks.Wifi") -> LogSource.WIFI
+            tag.startsWith("Glassworks.Update") -> LogSource.UPDATES
+            tag.startsWith("Glassworks.Improv") || tag.startsWith("Glassworks.SetupChannel") || tag == "Glassworks.Hotspot" -> LogSource.SETUP
+            tag.startsWith("Glassworks.Voice") -> LogSource.VOICE
+            tag == "Glassworks.Sendspin" -> LogSource.MUSIC
+            tag == "Glassworks.Auth" -> LogSource.SIGN_IN
+            tag == "Glassworks.Discovery" -> LogSource.HOME_ASSISTANT
+            tag == PanelDevice.ESPHOME_LOG_TAG -> LogSource.HOME_ASSISTANT
             tag == TAG -> null
-            tag == "Glassworks" || tag.startsWith("Glassworks.") -> "App"
+            tag == "Glassworks" || tag.startsWith("Glassworks.") -> LogSource.APP
             else -> null
         }
     }
