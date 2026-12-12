@@ -13,7 +13,6 @@ import org.json.JSONObject
 internal class HomeAreaStrategy(
     private val inputs: HomeOverviewStrategy.Inputs,
     private val attributes: (String) -> JSONObject?,
-    private val deviceName: (String) -> String?,
 ) {
     private val reg = inputs.registries
     private fun filter(f: EntityFilter) = HomeEntityFilters.filter(f, reg, inputs.deviceClass, inputs::hasState)
@@ -78,7 +77,7 @@ internal class HomeAreaStrategy(
                 first = false
             }
             val name = if (device == null) inputs.ui("ui.panel.lovelace.strategy.home.others")
-                else deviceName(device.id)?.trim().orEmpty().ifEmpty { inputs.ui("ui.panel.lovelace.strategy.home.unnamed_device") }
+                else device.name.ifEmpty { inputs.ui("ui.panel.lovelace.strategy.home.unnamed_device") }
             val badges = JSONArray()
             group.firstOrNull(battery)?.let {
                 badges.put(JSONObject().put("entity", it).put("type", "entity").put("tap_action", JSONObject().put("action", "more-info")))

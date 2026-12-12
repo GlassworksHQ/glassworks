@@ -8,12 +8,13 @@ import dev.glassworks.engine.vitro.model.HomeAreaStrategy
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.HomeEntityFilters
 import dev.glassworks.engine.vitro.model.HomeMediaPlayersStrategy
+import dev.glassworks.engine.vitro.model.HomeOtherDevicesStrategy
 import dev.glassworks.engine.vitro.model.HomeOverviewStrategy
 import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * HA's Home views share a state and registry snapshot. Members get the overview, Media players and area views.
+ * HA's Home views share a state and registry snapshot. Members get the overview, Media players area views and Other devices.
  * Each generated view replaces its strategy and keeps its own path, title and icon.
  *
  * It reads what HA's overview reads from `hass`: `get_states` (`hass.states`, in Home Assistant's order), the entity and
@@ -153,13 +154,14 @@ internal object HomeOverviewRead {
             base.remove("strategy")
             for (key in generated.keys()) base.put(key, generated.get(key))
         }
-        // An admin's area toolbar opens HA's registry dialog in place. Keep that whole view in HA.
-        val areas = if (known.isAdmin) null else HomeAreaStrategy(inputs, attributes::get, HaDisplay::deviceName)
+        // Leave admins’ area and Other devices strategies intact so HA can open its registry dialogs in place.
+        val areas = if (known.isAdmin) null else HomeAreaStrategy(inputs, attributes::get)
         for (i in 0 until views.length()) {
             val config = views.getJSONObject(i).optJSONObject("strategy") ?: continue
             when (config.optString("type")) {
                 "home-media-players" -> expandView(i, HomeMediaPlayersStrategy.generate(inputs))
                 "home-area" -> if (areas != null) reg.areas[config.optString("area")]?.let { expandView(i, areas.generate(it)) }
+                "home-other-devices" -> if (!known.isAdmin) expandView(i, HomeOtherDevicesStrategy.generate(inputs))
             }
         }
         try {

@@ -31,6 +31,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * #1907: a vacuum that cleans by area (`CLEAN_AREA`) gets Vitro's own More Info, with HA's "Cleaning · By area" row
@@ -151,6 +152,43 @@ class MoreInfoVacuumCleanAreasTest {
         assertFalse("nothing picked: it can't start", s.named("Start cleaning").isEnabled)
         assertFalse("no History in a child view", all(s).any { shown(it) && it.contentDescription == "History" })
         assertTrue("back, not close", all(s).any { shown(it) && it.contentDescription == "Back to info" })
+    }
+
+    private fun measuredHeight(view: View, width: Int): Int {
+        view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        return view.measuredHeight
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theOrderHintKeepsGeckoViewsNormalLineHeightEvenWhenItWraps() {
+        val hint = all(sheet().openAreas()).filterIsInstance<TextView>().single { it.text.startsWith("The order in which") }
+        // At 2x, GeckoView gives the 12 CSS px hint 16 CSS px per line.
+        assertEquals(32, measuredHeight(hint, 548 * 2))
+        val wrapped = measuredHeight(hint, 200 * 2)
+        assertTrue(hint.lineCount > 1)
+        assertEquals(32 * hint.lineCount, wrapped)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aFloorRowContainsBothItsNormalTextLineAndItsMiddleAlignedIcon() {
+        val floor = all(sheet().openAreas()).filterIsInstance<TextView>().single { it.text.toString() == "Ground floor" }
+        // The two section headings each consume 20.3 CSS px in the tablet's clean-areas dialog.
+        assertEquals(41, measuredHeight(floor.parent as View, 548 * 2))
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun otherAreasTakesOnlyTheNormalTextLineWithoutAFloorIcon() {
+        mapping = listOf("kitchen", "shed")
+        val other = all(sheet().openAreas()).filterIsInstance<TextView>().single { it.text.toString() == "Other areas" }
+        // At 2x a 14 CSS px Roboto line takes 37 device px. No icon extends below it.
+        assertEquals(37, measuredHeight(other.parent as View, 548 * 2))
     }
 
     @Test

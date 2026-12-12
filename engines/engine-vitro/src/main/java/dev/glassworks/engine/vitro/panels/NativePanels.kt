@@ -10,6 +10,7 @@ import android.widget.FrameLayout
 import dev.glassworks.auth.OAuth
 import dev.glassworks.engine.vitro.data.HaFrontend
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
@@ -20,6 +21,18 @@ import dev.glassworks.engine.vitro.ui.VitroView
  * the page's session; any other page stays HA's frontend's.
  */
 internal object NativePanels {
+    /** Home leaves area views and Other devices unexpanded for admins, so HA can open the registry dialog in place. */
+    fun frontendReason(view: ViewConfig, isAdmin: Boolean): String? {
+        if (!isAdmin || !view.strategy) return null
+        val strategy = view.raw.optJSONObject("strategy") ?: return null
+        if (!strategy.optBoolean("home_panel")) return null
+        return when (strategy.opt("type")) {
+            "home-other-devices" -> "Home's Other devices view (HA opens Assign area in place for admins)"
+            "home-area" -> "Home's area view (HA opens Edit area in place for admins)"
+            else -> null
+        }
+    }
+
     /** HA's breakpoint for its narrow layout (`home-assistant-main`: `(max-width: 870px)`), CSS px. */
     const val NARROW_MAX_CSS = 870f
 

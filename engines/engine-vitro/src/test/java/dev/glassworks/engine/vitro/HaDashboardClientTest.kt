@@ -3073,7 +3073,7 @@ class HaDashboardClientTest {
         server.haConfig = JSONObject(server.haConfig.toString()).put("state", "RUNNING")
         server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
         awaitCondition("generated again once started") { paths() == listOf("overview", "areas-lounge", "media-players", "other-devices") }
-        // Only the area and other devices views still need HA's frontend.
+        // For this admin both the area and Other devices still need HA's frontend.
         val views = listener.configs.last().second.views
         assertFalse("the overview generated: ${views.first().raw}", views.first().strategy)
         assertEquals("overview", views.first().path)
@@ -3399,6 +3399,29 @@ class HaDashboardClientTest {
             listener.configs.none { (path, cfg) -> path == "home" && cfg.views.firstOrNull()?.path == "overview" && cfg.views.first().strategy })
     }
 
+
+    @Test
+    fun homeOtherDevicesShowsOnlyUnassignedDevicesAndRefreshesAfterAssignment() {
+        server.otherPanels = mapOf("home" to "home")
+        server.currentUser = wallUser
+        server.initialEntities = JSONObject("""{"sensor.temperature":{"s":"23","a":{"friendly_name":"Desk Temperature"}}}""")
+        server.entityRegistryDisplay = JSONObject("""{"entities":[{"ei":"sensor.temperature","di":"desk","en":"Temperature","pl":"demo"}],"entity_categories":{}}""")
+        server.deviceRegistry = org.json.JSONArray("""[{"id":"desk","name":"Desk"}]""")
+        server.areaRegistry = org.json.JSONArray("""[{"area_id":"den","name":"Den"}]""")
+        connected(dashboardPath = "home")
+        fun devices() = listener.configs.last().second.views.single { it.path == "other-devices" }
+        assertFalse("a member gets HA's device list", devices().strategy)
+        val cards = devices().sections.single().cards
+        assertEquals(listOf("heading", "entities"), cards.map { it.type })
+        assertEquals("Desk", cards.first().raw.getString("heading"))
+        assertEquals("none", cards.first().raw.getJSONObject("tap_action").getString("action"))
+        assertEquals(0, cards.first().raw.getJSONArray("badges").length())
+        assertEquals("sensor.temperature", cards.last().raw.getJSONArray("entities").getJSONObject(0).getString("entity"))
+        server.deviceRegistry = org.json.JSONArray("""[{"id":"desk","area_id":"den"}]""")
+        server.pushEvent(server.eventSubscriptionId("device_registry_updated")!!, JSONObject().put("event_type", "device_registry_updated"))
+        awaitCondition("all devices assigned") { devices().type == "panel" }
+        assertEquals("empty-state", devices().cards.single().type)
+    }
 
     @Test
     fun homeMediaPlayersFollowRegistryMovesAndResolveAreaLinksFromTheSubview() {

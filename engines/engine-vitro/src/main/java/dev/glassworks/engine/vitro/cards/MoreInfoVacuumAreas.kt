@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.roundToInt
 
 /**
  * `more-info-vacuum`'s `.clean-areas-button` (frontend 20261125.5, #1907): the fan speed menu's box (48 px, 6 × 10 px
@@ -235,9 +236,14 @@ internal class VacuumCleanAreasView(
         sections.forEachIndexed { i, section ->
             content.addView(sectionView(section, labels), LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (i > 0) topMargin = ctx.px(16f) })
         }
-        val hint = cssBlockText(ctx, 12f, theme.secondaryTextColor).apply {
+        val hintSize = 12f
+        val hint = cssBlockText(ctx, hintSize, theme.secondaryTextColor).apply {
             gravity = Gravity.CENTER_HORIZONTAL
             text = HaText.ui("ui.dialogs.more_info_control.vacuum.clean_areas_order_hint")
+            // The hint has a normal line box on every line, including a translated hint that wraps.
+            val fm = paint.fontMetrics
+            val line = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, textSize)[0]
+            lineBox(ctx, this, hintSize, line / textSize, gecko = true)
         }
         content.addView(hint, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(16f) })
         addView(content, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -245,6 +251,16 @@ internal class VacuumCleanAreasView(
         picked.retainAll(cards.keys)
         footer.visibility = VISIBLE
         bindPicks()
+    }
+
+    // ha-floor-icon contains a middle-aligned icon. Its center is half an x-height above
+    // the baseline. The line must contain both the normal text and the icon on each side.
+    private fun floorLineHeight(name: TextView, iconSize: Int): Int {
+        val fm = name.paint.fontMetrics
+        val (line, above) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, name.textSize)
+        if (iconSize == 0) return line.roundToInt()
+        val xHeight = GeckoMiddleIcon.xHeight(name.paint)
+        return (maxOf(above, (iconSize + xHeight) / 2) + maxOf(line - above, (iconSize - xHeight) / 2)).roundToInt()
     }
 
     /** `.section`: the floor's icon and name (with more than one section), then its areas' grid. */
@@ -255,15 +271,17 @@ internal class VacuumCleanAreasView(
                 orientation = HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
+            val iconSize = ctx.px(20f)
             section.floor?.let { f ->
                 header.addView(MdiIconView(ctx.context).apply { setIcon(VacuumAreas.floorIcon(f), theme.secondaryTextColor) },
-                    LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginEnd = ctx.px(8f) })
+                    LayoutParams(iconSize, iconSize).apply { marginEnd = ctx.px(8f) })
             }
             val name = cssText(ctx, 14f, theme.secondaryTextColor, Inter.MEDIUM).apply {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 text = section.floor?.name ?: HaText.ui("ui.dialogs.more_info_control.vacuum.other_areas")
             }
+            header.minimumHeight = floorLineHeight(name, if (section.floor == null) 0 else iconSize)
             header.addView(name, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             addView(header, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(8f) })
         }

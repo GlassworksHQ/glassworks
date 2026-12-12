@@ -19,6 +19,9 @@ os.environ.setdefault("GW_PERF_FRONTEND", os.path.join(ROOT, "tools", "perf", "t
 import fakehome as H  # noqa: E402
 
 CORPUS = os.path.join(ROOT, "engines", "engine-vitro", "src", "test", "parity")
+# What a recorded device registry keeps (lib/picker-device-keys.json, which lib/scrub.mjs reads too).
+with open(os.path.join(HERE, "..", "lib", "picker-device-keys.json"), encoding="utf-8") as _f:
+    PICKER_DEVICE_KEYS = json.load(_f)["keys"]
 
 
 class Conn:
@@ -388,6 +391,13 @@ class Home(unittest.TestCase):
         self.assertEqual(H.areas()[0]["picture"], None)
         self.assertEqual([u["name"] for u in H.users()], ["Parity", "Alex"])
         self.assertTrue(H.user()["is_admin"])
+
+    def test_labels_are_the_fixtures(self):
+        # The History panel's add-target picker lists them (#1736); none without the fixture's.
+        self.case({})
+        self.assertEqual(H.labels(), [])
+        self.case({"labels": [{"label_id": "night", "name": "Night", "description": "Lights at night"}]})
+        self.assertEqual([(lb["label_id"], lb["name"], lb["icon"], lb["color"]) for lb in H.labels()], [("night", "Night", None, None)])
 
     def test_an_entrys_options_are_the_full_entrys_alone(self):
         # A cover's favorite positions live in its entry's options: `config/entity_registry/get` has them,
@@ -1022,6 +1032,9 @@ class Corpus(unittest.TestCase):
                             stale.append(f"{frame}/{cid}: {req['type']}")
                         continue
                     out = call(dict(req))
+                    if req["type"] == "config/device_registry/list" and out[0].get("success"):
+                        # the capture keeps only what the picker reads of a device (lib/scrub.mjs pickerDeviceKeys)
+                        out[0]["result"] = [{k: d[k] for k in PICKER_DEVICE_KEYS if k in d} for d in out[0]["result"]]
                     if "error" in c:
                         ok = not out[0]["success"]
                     elif not c.get("events"):        # a one-shot command: its result

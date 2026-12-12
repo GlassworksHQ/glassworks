@@ -41,7 +41,7 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { connect, loadCredentials, redact } from './lib/ha.mjs';
-import { referencedEntities, scrubStates, scrubText, checkDenylist, findPrivate, hasMacFragment, scrubGraphCalls } from './lib/scrub.mjs';
+import { referencedEntities, scrubStates, scrubText, checkDenylist, findPrivate, hasMacFragment, pickerDeviceKeys, scrubGraphCalls } from './lib/scrub.mjs';
 import { buildCaseRef, buildSharedRef, captureEnvNote, captureGroups, checkCorpusTree, checkCorpusWrite, frameMixRefusal, isCommittedCorpus, parseArgs, pick, refCaptureEnv, sharedInputsDiffer, writeCorpusFile, writeCorpusFiles, writesShared } from './lib/args.mjs';
 import { aliasPaths, assetDestination, canonicalPath, capturableImage, staleAssets } from './lib/assets.mjs';
 import { buttonCardTemplates } from './lib/batches.mjs';
@@ -496,6 +496,44 @@ async function openVacuumCleanAreas(page, picks) {
   const card = (id) => `(${rootOf})('view')?.querySelector('.area-card[data-area-id=' + JSON.stringify(${JSON.stringify(id)}) + ']')`;
   for (const id of picks) if (!(await page.evaluate(`Boolean(${card(id)})`))) throw new Error(`HA's clean-areas view has no area ${id}`);
   for (const id of picks) await page.evaluate(tap(card(id)));
+}
+
+/**
+ * A panel case's step after its page settles (`panel_action`, #1736): `add_target` taps the History panel's sources pane
+ * "Add target" (`ha-target-picker`'s `ha-generic-picker`), waits for its picker's list (`ha-picker-combo-box` in its
+ * popover, rows drawn), then types [search] (`panel_search`) into the picker's search field, as a user does, and waits
+ * for its list to show what that finds.
+ */
+async function panelAction(page, action, search) {
+  if (action !== 'add_target') throw new Error(`unknown panel_action ${action}`);
+  const find = `(root, name) => {
+    const walk = (r) => { for (const e of r.querySelectorAll('*')) { if (e.localName === name) return e; if (e.shadowRoot) { const f = walk(e.shadowRoot); if (f) return f; } } return null; };
+    return walk(root);
+  }`;
+  const picker = `(${find})(document, 'ha-target-picker')?.shadowRoot?.querySelector('ha-generic-picker')`;
+  const opened = await page.evaluate(`((p) => { const b = p?.shadowRoot?.querySelector('ha-button'); if (!b) return 'none'; b.click(); return 'ok'; })(${picker})`);
+  if (opened === 'none') throw new Error("HA's sources pane has no Add target button");
+  const rows = `((p) => { const box = p && (${find})(p.shadowRoot, 'ha-picker-combo-box'); if (!box || !box.shadowRoot) return -1;
+    return box.shadowRoot.querySelectorAll('ha-combo-box-item, ha-list-item-option, ha-section-title').length; })(${picker})`;
+  const t0 = Date.now();
+  while ((await page.evaluate(rows)) <= 0) {
+    if (Date.now() - t0 > 10000) throw new Error("HA's add-target picker didn't open");
+    await page.waitForTimeout(100);
+  }
+  if (search) {
+    // The picker focuses its search field as it opens: typed as keys, as a user types.
+    await page.keyboard.type(search, { delay: 20 });
+    const value = `((p) => { const box = p && (${find})(p.shadowRoot, 'ha-picker-combo-box'); const f = box && box.shadowRoot.querySelector('ha-input-search'); return f ? f.value : null; })(${picker})`;
+    const t1 = Date.now();
+    while ((await page.evaluate(value)) !== search) {
+      if (Date.now() - t1 > 5000) throw new Error(`HA's picker search didn't take "${search}"`);
+      await page.waitForTimeout(100);
+    }
+    // Its list follows the field after a debounce.
+    await page.waitForTimeout(400);
+  }
+  // The popover's own opening animation.
+  await page.waitForTimeout(500);
 }
 
 /** The areas a case's vacuum maps its segments to (its fixture entity's `op.vacuum.area_mapping`): its display lists them. */
@@ -1203,8 +1241,9 @@ async function capture() {
           }
           // A panel case's "config" is its URL, decoded: the entity ids in it are the ones its page reads.
           const config = c.panel ? { panel: decodeURIComponent(c.panel) } : c.card ?? c.view_config ?? JSON.parse(readFileSync(join(corpusRoot, 'dashboards', `${c.dashboard}.json`), 'utf8'));
-          // A config with auto-entities keeps every state the page held, in its order (followsAllEntities).
-          const allStates = followsAllEntities(config);
+          // A config with auto-entities, or a panel's picker, keeps every state the page held, in its order
+          // (followsAllEntities).
+          const allStates = followsAllEntities(config, c.panel_action);
           const outDir = join(refs, frame.id);
           mkdirSync(outDir, { recursive: true });
           let info, stable, clip, slots, png, texts, templates, ids, drawnStates, drawn, display, drawnGraphs, loadedAtShot, mode;
@@ -1267,6 +1306,10 @@ async function capture() {
             for (let grows = 1; c.panel && info.slots[0]?.scrollExcess > 0; grows++) {
               if (grows > 3) throw new Error(`the ${panelElement(c)} page still scrolls inside after 3 grows`);
               await growTo(page, page.viewportSize().height + Math.ceil(info.slots[0].scrollExcess));
+              ({ info, stable } = await settle(page, panelElement(c), 15000, false, errorCardOk(c)));
+            }
+            if (c.panel && c.panel_action) {
+              await panelAction(page, c.panel_action, c.panel_search);
               ({ info, stable } = await settle(page, panelElement(c), 15000, false, errorCardOk(c)));
             }
             if (mode === 'pinned') {
@@ -1416,7 +1459,7 @@ async function capture() {
               ...(failedDrawn.length ? { imagesHaMissing: failedDrawn } : {}),
               // The history and statistics calls the card's graphs made and what came back, for Vitro's same calls.
               // Only written when there are some.
-              ...(drawnGraphs.length ? { ws: fakeMode ? drawnGraphs : scrubGraphCalls(drawnGraphs) } : {}),
+              ...(drawnGraphs.length ? { ws: fakeMode ? pickerDeviceKeys(drawnGraphs) : scrubGraphCalls(drawnGraphs) } : {}),
             },
           });
           if (!committed) {
