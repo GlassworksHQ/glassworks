@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.engine.vitro.cards.WebIslandPage
 import dev.glassworks.engine.vitro.data.HaFrontend
 import dev.glassworks.engine.vitro.data.HaText
 import org.junit.After
@@ -102,6 +103,20 @@ class HaFrontendTest {
         // The core file's key wins over the fragment's.
         assertEquals("Abbrechen", HaText.ui("ui.common.cancel"))
         assertEquals(setOf("en", "de", "pt-BR"), HaFrontend.languages.toSet())
+    }
+
+    @Test
+    fun directionUsesTheServersTranslationMetadataEvenOffline() {
+        // A synthetic flag distinguishes the server's metadata from the bundled fallback.
+        val bundle = "$origin/frontend_latest/app.abc123.js"
+        served[bundle] = served.getValue(bundle).replace(""""de":{""", """"de":{"isRTL":true,""")
+        assertTrue(HaFrontend.load(origin, "de"))
+        assertTrue(WebIslandPage.languageMeta("de").getBoolean("isRTL"))
+        assertFalse(WebIslandPage.languageMeta("ar").getBoolean("isRTL"))
+        HaFrontend.reset()
+        assertFalse(WebIslandPage.languageMeta("de").getBoolean("isRTL"))
+        assertTrue(HaFrontend.loadCached(origin, "de"))
+        assertTrue(WebIslandPage.languageMeta("de").getBoolean("isRTL"))
     }
 
     @Test
@@ -377,6 +392,28 @@ class HaFrontendTest {
         } finally {
             HaFrontend.beforeInstall = null
         }
+    }
+
+    @Test
+    fun resetKeepsTheNextClientsMetadataWhenItInstallsAsSoonAsTheLockIsFree() {
+        val next = Any()
+        HaFrontend.afterResetUnlock = {
+            HaFrontend.claim(next, origin)
+            HaFrontend.ensure(next, origin, "de") {}
+            assertTrue(HaFrontend.awaitIdle())
+            assertTrue("de" in HaFrontend.languages)
+        }
+        try {
+            HaFrontend.reset()
+        } finally {
+            HaFrontend.afterResetUnlock = null
+        }
+        // The strings are marked installed, so another ensure won't fetch the metadata again.
+        HaFrontend.ensure(next, origin, "de") {}
+        assertTrue(HaFrontend.awaitIdle())
+        assertEquals("de", HaText.language)
+        assertTrue("de" in HaFrontend.languages)
+        assertFalse("the new metadata supersedes the pinned fallback", HaFrontend.isRtl("ar"))
     }
 
     @Test

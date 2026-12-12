@@ -63,6 +63,7 @@ class ScreenPolicy(
     private val wakeLockTag: String,
     /** How the frame's screen sleeps ([dev.glassworks.frame.Frame.sleepMode]). */
     private val sleepMode: SleepMode = SleepMode.LOCK,
+    private val screenButton: ScreenButtonSource? = null,
 ) {
     internal companion object {
         const val TICK_MS = 1000L
@@ -254,6 +255,9 @@ class ScreenPolicy(
         if (windowBrightness != sentBrightness) sendBrightness()
         presence?.start(ctx, ::onPresence)
         light?.start(ctx, ::onLux)
+        screenButton?.start {
+            if (screenOn) sleep("screen button") else wake("screen button")
+        }
         ctx.registerReceiver(screenReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
@@ -274,6 +278,7 @@ class ScreenPolicy(
         handler.removeCallbacks(tick)
         presence?.stop(ctx)
         light?.stop(ctx)
+        screenButton?.stop()
         // start() may have thrown before it registered the receiver.
         runCatching { ctx.unregisterReceiver(screenReceiver) }
         brightnessObserver?.let { ctx.contentResolver.unregisterContentObserver(it) }

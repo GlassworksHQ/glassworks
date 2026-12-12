@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.compat.IslandScripts
+import dev.glassworks.engine.vitro.data.HaFrontend
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.island.IslandStrings
 import dev.glassworks.engine.vitro.island.VitroIslandServer
@@ -278,9 +279,6 @@ ${bridgeJs}</script>
 """.trimIndent()
     }
 
-    /** HA's right-to-left languages (its translationMetadata's `isRTL`). */
-    private val RTL_LANGUAGES = setOf("ar", "he", "fa", "ur", "ckb", "yi", "dv", "ps")
-
     /**
      * `translationMetadata.translations[language]` for an island: the language's own name for itself and whether
      * it reads right to left, as HA's frontend has them.
@@ -291,7 +289,7 @@ ${bridgeJs}</script>
         val own = runCatching { locale.getDisplayLanguage(locale) }.getOrNull()
             ?.takeIf { it.isNotBlank() && !it.equals(base, ignoreCase = true) }
             ?.let { name -> name.substring(0, 1).uppercase(locale) + name.substring(1) }
-        return JSONObject().put("nativeName", own ?: language).put("isRTL", base in RTL_LANGUAGES)
+        return JSONObject().put("nativeName", own ?: language).put("isRTL", HaFrontend.isRtl(language))
     }
 
     /** HA's `hass.panelUrl` for a dashboard at [pageUrl]: its first path segment (`lovelace`, `dashboard-wall`). */

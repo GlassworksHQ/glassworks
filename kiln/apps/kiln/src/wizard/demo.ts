@@ -432,7 +432,10 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
     case 'error-written':
       install();
       dispatch({ type: 'log', line: '10:15:00 vbmeta flashed and verified' });
-      dispatch({ type: 'fail', failure: explain(new Error('boot: read-back does not match what was written'), 2, 'verified') });
+      dispatch({ type: 'fail', failure: {
+        ...explain(new Error('boot: read-back does not match what was written'), 2, 'verified'),
+        backup: { name: `${plan.idPrefix}-20261112-101500.zip`, info: sim.backupInfo, hint: 'Original software, backed up. Keep it.' },
+      } });
       return;
     default: {
       // every other way explain.ts can put a failure, one demo each (ERRORS)

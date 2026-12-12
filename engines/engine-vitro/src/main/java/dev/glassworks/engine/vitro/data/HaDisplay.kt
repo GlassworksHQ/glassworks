@@ -253,12 +253,16 @@ object HaDisplay {
     fun areaEntityIds(areaId: String): List<String> =
         registry.entries.filter { (id, e) -> !e.hidden && !e.categorized && areaOf(id) == areaId }.map { it.key }
 
+    /** HA keeps context names in order and flips the separator for the current frontend language. */
+    internal val contextSeparator: String
+        get() = if (HaFrontend.isRtl(HaLocale.current.language)) " ◂ " else " ▸ "
+
     /**
      * The name HA's cards give an entity on a device (`hass.formatEntityName`'s default): the device's name, then the
      * entity's own name as it is ("Sunset Lamp Sunset"; "Fridge" + "Fridge temperature" stays "Fridge Fridge
      * temperature", as HA's page draws it), or the device's name alone for its main entity. Null when the entity has
      * no device (or the registries haven't arrived): callers use the friendly name. [separator] joins the two (HA's
-     * history charts use " ▸ ").
+     * history charts use [contextSeparator]).
      */
     fun deviceEntityName(entityId: String, separator: String = " "): String? {
         val entry = registry[entityId] ?: return null

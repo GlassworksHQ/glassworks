@@ -63,6 +63,7 @@ export class Session extends StandardSession {
           await this.d.backups.save(meta, files);
           if (meta.checkpoint) return;
           const { serial: _, ...backup } = meta;
+          this.savedThisRun = backup;
           this.dispatch({ type: 'backup', backup });
         },
         files: (meta) => this.d.backups.files(meta),
@@ -98,6 +99,7 @@ export class Session extends StandardSession {
       return;
     }
     this.began = true;
+    this.savedThisRun = undefined;
     this.dispatch({ type: 'start', flow: flowKind, now: Date.now() });
     try {
       const flow = this.getFlow(await this.keyReady);
@@ -172,15 +174,21 @@ export class Session extends StandardSession {
     return this.getFlow(await this.keyReady).setUpApp(this.panel!, this.d.frame.appOptions(opts, (q) => (this.d.confirm ?? window.confirm)(q), at));
   }
 
-  /** Done's download: the files from this session's run, or from this browser's store for an earlier session's. */
+  /** Done and failed installs download the files from this session's run, or from this browser's store for an earlier session's. */
   override async downloadBackup(): Promise<void> {
     const b = this.s.backup;
-    const shown = this.s.done;
     if (!b) return;
+    const shown = this.s.done;
+    const stopped = this.s.screen === 'error' ? this.s.failure : undefined;
+    if (stopped && stopped.backup?.name !== `${b.id}.zip`) return;
     try {
       const files = this.result?.meta.id === b.id ? this.result.files : await this.d.backups.files(b);
       (this.d.download ?? saveBlob)(`${b.id}.zip`, backupZip(b, files));
     } catch (e) {
+      if (stopped) {
+        if (this.s.screen === 'error' && this.s.failure === stopped && !this.closed) throw e;
+        return;
+      }
       // Only on the Done that asked, by its backup: after Undo or a new run, a late error must not bring it back.
       // Done itself can be redrawn meanwhile (the hand-off adds the setup page's link), so the error goes into it as it is now.
       const cur = this.s.done;

@@ -240,9 +240,8 @@ class MoreInfoPresentersTest {
             domain == "climate" -> MoreInfoPadding.CONTENT
             // Since #1908: more-info-light, ported, sits in HA's `.content` (MoreInfoLightPresenter).
             domain == "light" -> MoreInfoPadding.CONTENT
-            // Since #1908: more-info-lock, ported, sits in HA's `.content` (MoreInfoLockPresenter).
+            domain in setOf("switch", "input_boolean", "siren", "media_player") -> MoreInfoPadding.CONTENT
             domain == "lock" -> MoreInfoPadding.CONTENT
-            // Since #1908: more-info-fan, ported, sits in HA's `.content` (MoreInfoFanPresenter).
             domain == "fan" -> MoreInfoPadding.CONTENT
             // Since #1894: a scene's state-card-scene row sits in HA's `.content` (MoreInfoScenePresenter).
             domain == "scene" -> MoreInfoPadding.CONTENT
@@ -277,7 +276,7 @@ class MoreInfoPresentersTest {
             // Since #1894, a group's members (`entity_id`) are the sheet's own (MoreInfoMembers): no hand-off for them.
             val features = (s?.attributes?.get("supported_features") as? Number)?.toInt() ?: 0
             return when (domain) {
-                "siren" -> if (features and (4 or 8 or 16) != 0) "siren's advanced controls" else null
+                "siren" -> null // Only the advanced settings open HA, from More controls.
                 // Since #1908: more-info-lock is the sheet's, Open button and all (MoreInfoLockPresenter).
                 "lock" -> null
                 // Since #1908: more-info-fan is the sheet's, menus and all (MoreInfoFanPresenter).

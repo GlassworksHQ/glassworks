@@ -167,12 +167,12 @@ internal class HaControlButton(
     private val iconView = MdiIconView(ctx.context)
     private var iconName = icon
 
+    private val fill = GradientDrawable().apply { cornerRadius = radiusDp * ctx.dp }
+    private var activeColor: Int? = null
+
     init {
         contentDescription = label
-        background = GradientDrawable().apply {
-            cornerRadius = radiusDp * ctx.dp
-            setColor(CardSurface.withAlpha(disabledColor(ctx), 0.2f))
-        }
+        background = fill
         addView(iconView, LayoutParams(ctx.px(iconDp), ctx.px(iconDp), Gravity.CENTER))
         isClickable = true
         isFocusable = true
@@ -195,9 +195,21 @@ internal class HaControlButton(
         paint()
     }
 
+    fun setActiveColor(color: Int?) {
+        if (color == activeColor) return
+        activeColor = color
+        isSelected = color != null
+        paint()
+    }
+
     private fun paint() {
+        fill.setColor(activeColor ?: CardSurface.withAlpha(disabledColor(ctx), 0.2f))
         // `.button ::slotted(*)` draws the icon at 95 %.
-        val color = if (isEnabled) ctx.theme.primaryTextColor else ctx.theme.disabledTextColor
+        val color = when {
+            !isEnabled -> ctx.theme.disabledTextColor
+            activeColor != null -> android.graphics.Color.WHITE
+            else -> ctx.theme.primaryTextColor
+        }
         iconView.setIcon(iconName, CardSurface.withAlpha(color, 0.95f * android.graphics.Color.alpha(color) / 255f))
     }
 }

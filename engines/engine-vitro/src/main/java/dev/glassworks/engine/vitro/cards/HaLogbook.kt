@@ -285,7 +285,7 @@ internal object HaLogbook {
 
     /**
      * `entityDisplay`: a row's subject (the entity's own name, else its device's, else its id) and its context, the
-     * [detail]'s parts joined with " ▸ " (`area`: area ▸ parent device ▸ device; `device`: parent device ▸ device; the
+     * [detail]'s parts joined in order (`area`: area ▸ parent device ▸ device; `device`: parent device ▸ device; the
      * device only for an entity with a name of its own, whose subject it isn't). An entity HA's registry doesn't list
      * is named as its state is, with no context (`computeEntityNameParts`).
      */
@@ -304,7 +304,7 @@ internal object HaLogbook {
             NameDetail.DEVICE -> listOf(parentName, qualifier)
             NameDetail.AREA -> listOf(areaName, parentName, qualifier)
         }
-        return (entityName ?: deviceName ?: entityId) to parts.filter { !it.isNullOrEmpty() }.joinToString(" ▸ ").ifEmpty { null }
+        return (entityName ?: deviceName ?: entityId) to parts.filter { !it.isNullOrEmpty() }.joinToString(HaDisplay.contextSeparator).ifEmpty { null }
     }
 
     /** `entityDisplay(...).primary`: the entity's own name, else its device's, else its id. */
