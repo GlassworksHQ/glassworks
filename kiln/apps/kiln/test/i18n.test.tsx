@@ -218,7 +218,7 @@ describe('frame names', () => {
     const note = kilnText('standard.connecting', { the: 'the Mirror' });
     expect(note).toBe('Connecting to the Mirror. It should be running and plugged in.');
     render(<KilnI18n><Show s={note} /></KilnI18n>);
-    expect(await screen.findByText('Verbindung zu dem Mirror wird hergestellt. Es sollte laufen und angeschlossen sein.')).toBeTruthy();
+    expect(await screen.findByText('Verbindung zu dem Mirror wird hergestellt. Achte darauf, dass der Mirror läuft und angeschlossen ist.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'en' }));
     expect(await screen.findByText('Connecting to the Mirror. It should be running and plugged in.')).toBeTruthy();
   });
