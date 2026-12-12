@@ -324,6 +324,11 @@ likely the same key without a button fitted.
    U-Boot) and against the real dump in the simulator: the page's patched Copy A equals the one built
    independently in step 8, and restore returns the first 32 MiB byte-identical to the dump.
    `serve.ps1` serves both pages on `http://localhost:8123` for the full backup's save dialog.
+10. **Patched Copy A on the panel, then Loader again: the read wall is gone** (verified 2026-12-11).
+    The page patched Copy A (two sectors, read back); after unplugging and re-entering Loader with
+    the `UBOOT` pad, the backup page reported real data past 32 MiB. So the miniloader accepted the
+    re-sealed Copy A (SHA-256 + Rockchip CRC-32 as computed here) and booted it. Copy B was not
+    written.
 
 ## Open questions
 
