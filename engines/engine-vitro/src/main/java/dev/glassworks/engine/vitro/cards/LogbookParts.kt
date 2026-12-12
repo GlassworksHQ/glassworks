@@ -81,7 +81,8 @@ internal class LogbookUsersFeed(private val ctx: VitroCardContext, private val o
     fun refresh(): Boolean {
         val next = HaLogbook.Users.of(ctx.store.all().values, authList)
         val changed = next.names != users.names || next.persons != users.persons || next.system != users.system
-        users = next
+        // An in-flight cause filter keeps this snapshot until onChange requests a replacement.
+        if (changed) users = next
         return changed
     }
 

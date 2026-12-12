@@ -387,6 +387,18 @@ class ParityHarnessSelfTest {
         assertTrue(!ParityCompare.haCuts(t(282.0, clipped = false), slot))
     }
 
+    @Test
+    fun savedRecorderTargetsDecideTheInitialPanelRoute() {
+        val root = ParityFiles.committed
+        val mirror = ParityFrame.load().first { it.id == "mirror" }
+        fun route(path: String, key: String, picked: JSONObject) = ParityRoute.of(ParityCase.parse("p",
+            JSONObject().put("panel", path).put("route", "native").put("recorder", JSONObject().put(key, picked))), root, mirror)?.first
+        val week = "/logbook?start_date=2026-12-01&end_date=2026-12-08"
+        assertEquals(ParityRoute.NATIVE, route(week, "logbookPickedValue", JSONObject().put("entity_id", "light.desk")))
+        assertEquals(ParityRoute.FRONTEND, route("/history", "historyPickedValue", JSONObject().put("area_id", "kitchen")))
+        assertEquals(ParityRoute.NATIVE, route("/history?entity_id=light.desk", "historyPickedValue", JSONObject().put("area_id", "kitchen")))
+    }
+
     /** A `panel` case (#1736): a page of HA's frontend by its URL, which Vitro hands to HA's frontend for now. */
     @Test
     fun aPanelCaseIsRoutedWhereVitroDrawsIt() {
