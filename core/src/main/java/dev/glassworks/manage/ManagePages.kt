@@ -484,10 +484,12 @@ ${foot(viewer)}"""
             val q = buildList { if (l != LogEntry.Level.INFO) add("level=" + l.name.lowercase()); if (search.isNotEmpty()) add("q=" + java.net.URLEncoder.encode(search, "UTF-8")) }
             return """<a class="fc${if (l == level) " on" else ""}" href="/log${if (q.isEmpty()) "" else "?" + q.joinToString("&")}">${esc(label)}</a>"""
         }
+        // Only the timestamp is localized. The source and diagnostic text come from the English log.
+        val logLanguage = "lang=\"en\""
         val rows = if (entries.isEmpty()) """<p class="empty">${esc(if (search.isNotEmpty() || level != LogEntry.Level.INFO) manageText("manage.log.noMatch") else manageText("manage.log.empty"))}</p>"""
         else entries.joinToString("") { e ->
             val cls = when (e.level) { LogEntry.Level.WARNING -> "w"; LogEntry.Level.ERROR -> "e"; else -> "" }
-            """<div class="lr"><time>${esc(time(e.timeMs))}</time><b class="$cls">${esc(e.source)}</b><span>${esc(e.text)}</span></div>"""
+            """<div class="lr"><time>${esc(time(e.timeMs))}</time><b class="$cls" $logLanguage>${esc(e.source)}</b><span $logLanguage>${esc(e.text)}</span></div>"""
         }
         val main = """<div class="lt"><div><h1 class="ph">${esc(manageText("manage.nav.log"))}</h1><p class="sub">${esc(manageText("manage.log.retention"))}</p></div>
 <div class="dl"><a class="pill" href="/log/diagnostics.txt" download>${esc(manageText("manage.log.download"))}</a><small>${esc(manageText("manage.log.redacted"))}</small></div></div>

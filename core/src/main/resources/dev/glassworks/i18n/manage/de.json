@@ -14,7 +14,7 @@
   "manage.blueprints.title": "Blaupausen für Home Assistant",
   "manage.cancel": "Abbrechen",
   "manage.code.label": "Der sechsstellige Code",
-  "manage.duration.days": "{days, plural, one {{days} Tag, {hours} Std.} other {{days} Tage, {hours} Std.}}",
+  "manage.duration.days": "{days, plural, one {{days} Tag, {hours} Std.} other {{days} Tagen, {hours} Std.}}",
   "manage.duration.hours": "{h} Std., {minutes} Min.",
   "manage.duration.minutes": "{min} Min.",
   "manage.edit.clear": "Löschen",
