@@ -29,7 +29,6 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **The homepage now compares Vitro and browser performance, demonstrates a Home Assistant dock automation, and links to installation options for tablets and panels.**
 
 ### Fixed
-- **Vitro keeps media controls full size and the source or sound mode picker steady as playback changes.**
 - **Home Assistant remembers skipped frame updates when Glassworks restarts.** You’ll see the update again when a newer frame version is available.
 
 ## [1.1.3] - 2026-12-11
