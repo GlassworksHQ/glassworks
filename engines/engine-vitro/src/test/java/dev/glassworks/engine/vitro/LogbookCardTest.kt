@@ -132,6 +132,9 @@ class LogbookCardTest {
         val c = card(JSONArray().put(byAlex("on", 600.0)), admin = admin, store = store)
         show(c, 324)
         assertEquals(admin, "AD" in texts(c))
+        assertEquals(admin, calls.isNotEmpty())
+        assertTrue(calls.all { it.getString("type") == "config/auth/list" })
+        val requestsAtOpen = calls.size
         fun person(name: String, userId: String) {
             store.putLocal(EntityState("person.alex", "home", mapOf("friendly_name" to name, "user_id" to userId)))
             shadowOf(Looper.getMainLooper()).idle()
@@ -148,7 +151,7 @@ class LogbookCardTest {
         person("Robin Lane", "another-user")
         assertFalse("RL" in texts(c))
         assertEquals(admin, "AD" in texts(c))
-        assertEquals(if (admin) listOf("config/auth/list") else emptyList(), calls.map { it.getString("type") })
+        assertEquals("refresh reuses the account list", requestsAtOpen, calls.size)
     }
 
     @Test
