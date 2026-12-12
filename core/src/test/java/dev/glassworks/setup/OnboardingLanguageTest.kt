@@ -36,9 +36,9 @@ class OnboardingLanguageTest {
     fun germanThenEnglishAgain() {
         Language.setProfile("de")
         val c = HotspotStep.card(SetupHotspot.View.On(net, 60_000L, asked = false), ready, null)
-        assertEquals("Mit dem WLAN des Panels verbinden", c.title)
-        assertEquals("WLAN · schließt sich in spätestens 1 Minute", c.label)
-        assertEquals("Scanne mit deinem Handy und öffne dann\ndie Adresse, die hier erscheint\nWLAN „Example-Setup“\nPasswort abcdefghjkmn", c.body)
+        assertEquals("Ins WLAN des Panels", c.title)
+        assertEquals("WLAN · noch bis zu 1 Minute", c.label)
+        assertEquals("Scanne mit dem Handy und öffne\ndie Adresse, die hier erscheint\nWLAN „Example-Setup“\nPasswort abcdefghjkmn", c.body)
         assertEquals("15 Minuten", HotspotStep.minutes(15 * 60_000L))
         assertEquals("Erlauben", HotspotStep.Action.ALLOW.label)
         assertEquals("Die Bluetooth-Einrichtung ist bereit", WifiStep.improv(on).title)
