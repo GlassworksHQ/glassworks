@@ -43,7 +43,7 @@
   "settings.dashboard.full": "Plein écran",
   "settings.dashboard.fullHint": "Masquer l’en-tête et la barre latérale de Home Assistant",
   "settings.dashboard.hosts": "Hôtes sécurisés",
-  "settings.dashboard.hostsHint": "Autres adresses dont le tableau de bord charge le contenu via HTTP, par exemple celle d’une caméra",
+  "settings.dashboard.hostsHint": "Autres adresses HTTP du tableau de bord (caméra…)",
   "settings.dashboard.invalid": "Indique une adresse Home Assistant comme http://homeassistant.local:8123 ou 192.0.2.10:8123, ou laisse vide pour la trouver automatiquement.",
   "settings.dashboard.picker": "Tableau de bord",
   "settings.dashboard.title": "Home Assistant et tableau de bord",

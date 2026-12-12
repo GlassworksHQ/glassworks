@@ -43,7 +43,7 @@
   "settings.dashboard.full": "Tela cheia",
   "settings.dashboard.fullHint": "Ocultar o cabeçalho e a barra lateral do Home Assistant",
   "settings.dashboard.hosts": "Hosts seguros",
-  "settings.dashboard.hostsHint": "Outros endereços que o dashboard carrega por HTTP, como o de uma câmera",
+  "settings.dashboard.hostsHint": "Outros endereços HTTP do dashboard, como câmeras",
   "settings.dashboard.invalid": "Digite um endereço do Home Assistant como http://homeassistant.local:8123 ou 192.0.2.10:8123, ou deixe em branco para encontrá-lo automaticamente.",
   "settings.dashboard.picker": "Dashboard",
   "settings.dashboard.title": "Home Assistant e dashboard",
