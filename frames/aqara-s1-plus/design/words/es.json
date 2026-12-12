@@ -1,0 +1,93 @@
+{
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Instalar"
+        },
+        {},
+        {}
+      ]
+    }
+  },
+  "words": {
+    "name": "Aqara S1 Plus",
+    "short": "S1 Plus",
+    "the": "el panel",
+    "app": "Glassworks",
+    "photoAlt": "Placa del S1 Plus sin la tapa trasera. El botón de recuperación está marcado con un círculo a la derecha de la muesca del blindaje, bajo la ventana redonda del sensor.",
+    "asks": {
+      "fastboot": {
+        "title": "Un clic para continuar",
+        "body": "El panel se ha reiniciado y ha abierto el instalador temporal de Kiln."
+      },
+      "adb": {
+        "title": "Último clic",
+        "body": "El panel está iniciando el nuevo software. Espera a que termine sin tocar la pantalla."
+      },
+      "connect": {
+        "title": "Conéctate a tu panel",
+        "body": "Conéctalo a este ordenador con Glassworks en ejecución."
+      }
+    },
+    "time": {
+      "total": "unos 10 minutos",
+      "steps": {
+        "first-boot": "1–2 minutos"
+      }
+    },
+    "recoverySteps": [
+      "**Desenchufa el panel** para apagarlo.",
+      "**Retira los 9 tornillos** de la tapa trasera.",
+      "**Retira la tapa trasera.**",
+      "**Busca el botón de recuperación** en la placa, a la derecha de la muesca del blindaje metálico, bajo la ventana redonda del sensor. No lo confundas con el botón de reinicio de la carcasa.",
+      "**Mantén pulsado el botón y conecta el cable USB-C** de este ordenador.",
+      "**Suelta el botón al cabo de unos 2 segundos.** Es normal que la pantalla siga en negro."
+    ],
+    "drivers": {
+      "win": "Pulsa Conectar y busca USB Device (1f3a:efe8). Si no aparece o no se abre, instala el controlador WinUSB con Zadig. Después, desconecta el panel y vuelve a conectarlo.",
+      "linux": "Pulsa Conectar y busca USB Device (1f3a:efe8). Si no aparece o no se abre, añade una regla udev para 1f3a:efe8 y 1f3a:1010. Después, desconecta el panel y vuelve a conectarlo."
+    },
+    "undo": {
+      "factory": {
+        "title": "Restablecer los ajustes de fábrica de Aqara",
+        "detail": "Restaura el software original de Aqara y borra los datos del panel para que arranque como nuevo. Se eliminarán la configuración de Wi-Fi, los ajustes y el emparejamiento con Aqara.",
+        "restored": "Tu panel se está reiniciando para borrar su contenido. En unos minutos aparecerá la configuración inicial de Aqara, igual que en un panel nuevo. No desconectes el panel hasta entonces."
+      },
+      "keep": {
+        "title": "Conservar tus ajustes",
+        "detail": "Restaura el software y las aplicaciones originales de Aqara y conserva la configuración de la red Wi-Fi y del panel.",
+        "restored": "Tu panel se está reiniciando con el software y las aplicaciones originales de Aqara. Se han conservado tu red Wi-Fi y tus ajustes. Si más adelante quieres empezar de cero, usa la opción de restablecimiento de fábrica en los ajustes avanzados de Aqara."
+      },
+      "giveBack": {
+        "lede": "Deja el panel encendido y conectado. Kiln elimina Glassworks y vuelve a activar las aplicaciones de Aqara antes de restaurar tu copia de seguridad.",
+        "giving": "Quitando Glassworks",
+        "back": "Se ha eliminado Glassworks y se han reactivado las aplicaciones de Aqara",
+        "stillOn": "Las aplicaciones de Aqara vuelven a estar activas, pero Glassworks sigue activo"
+      }
+    },
+    "silent": {
+      "on": {
+        "word": "Activado"
+      },
+      "missing": {
+        "word": "Un toque por actualización"
+      },
+      "unknown": {
+        "word": "No confirmado"
+      }
+    },
+    "theForms": {
+      "de": "del panel",
+      "a": "al panel"
+    }
+  },
+  "picker": {
+    "needs": [
+      "Un cable de datos USB-C, conectado directamente a este ordenador",
+      "Un destornillador pequeño para la tapa trasera"
+    ],
+    "wayBack": "Kiln hace una copia de seguridad del panel antes de escribir nada, y Deshacer restaura el software original."
+  }
+}

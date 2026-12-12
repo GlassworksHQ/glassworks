@@ -2,12 +2,14 @@
 import type { Catalog } from '@glassworks/i18n';
 
 type Loaders = Readonly<Record<string, () => Promise<{ default: Catalog }>>>;
-export const AVAILABLE: readonly string[] = ["en", "de", "fr"];
+export const AVAILABLE: readonly string[] = ["en", "de", "fr", "es"];
 export const kiln: Loaders = {
   "de": () => import("./catalogs/kiln/de.json"),
   "fr": () => import("./catalogs/kiln/fr.json"),
+  "es": () => import("./catalogs/kiln/es.json"),
 };
 export const setup: Loaders = {
   "de": () => import("./catalogs/setup/de.json"),
   "fr": () => import("./catalogs/setup/fr.json"),
+  "es": () => import("./catalogs/setup/es.json"),
 };
