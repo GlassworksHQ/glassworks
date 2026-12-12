@@ -53,6 +53,19 @@ describe('the S1: times and recovery steps from its data', () => {
     expect(screen.getByRole('button', { name: 'Show me a photo' })).toBeTruthy();
   });
 
+  it('starts paused with reduced motion and lets the reader inspect and replay the guide', async () => {
+    await show('connect');
+    const guide = within(screen.getByRole('group', { name: 'Animation controls' }));
+    expect(guide.getByRole('button', { name: 'Play animation' })).toBeTruthy();
+    const hold = guide.getByRole('button', { name: 'Show Hold the button' });
+    fireEvent.click(hold);
+    expect(hold.getAttribute('aria-current')).toBe('step');
+    fireEvent.click(guide.getByRole('button', { name: 'Replay animation' }));
+    expect(guide.getByRole('button', { name: 'Show Take out the screws' }).getAttribute('aria-current')).toBe('step');
+    fireEvent.click(guide.getByRole('button', { name: 'Pause animation' }));
+    expect(guide.getByRole('button', { name: 'Play animation' })).toBeTruthy();
+  });
+
   it('the way back\'s Connect keeps the steps, without the install\'s time', async () => {
     await show('undo-connect');
     expect(screen.getByRole('list', { name: 'Recovery mode, by hand' })).toBeTruthy();
@@ -61,6 +74,9 @@ describe('the S1: times and recovery steps from its data', () => {
 
   it('the install\'s rows say how long the restart takes, and only where the frame says', async () => {
     await show('install');
+    const meter = screen.getByRole('progressbar');
+    expect(meter.getAttribute('aria-valuenow')).toBe('68');
+    expect(meter.querySelector('i')?.style.width).toBe('68%');
     const rows = within(screen.getByRole('list', { name: /./ })).getAllByRole('listitem');
     const restart = rows.find((r) => r.textContent?.includes('Restart the panel'))!;
     expect(restart.querySelector('.pmeta')?.textContent).toBe('1–2 minutes');

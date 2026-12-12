@@ -1,6 +1,7 @@
 'use client';
 // The wizard's screens (docs/design/kiln): one idea each, a short heading, at most one line under
 // it, one ember button. They read the state and call the session; none keeps hardware state.
+import { Outcome } from '../components/Outcome';
 import * as Collapsible from '@radix-ui/react-collapsible';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as RadioGroup from '@radix-ui/react-radio-group';
@@ -19,9 +20,9 @@ import type { StandardFrame } from '../standard/frame';
 import type { StandardSession } from '../standard/session';
 import type { Session } from './session';
 import { HomeAssistant, Panes, Radio, RadioNext, Wifi } from '../setup/steps';
-import { eta, firingSteps, undoDepth, undoDepths, undoGivenBack, type Setup, type WizardState } from './state';
+import { eta, firingSteps, undoDepth, undoDepths, undoGivenBack, type Setup, type WizardState, type DoneState } from './state';
 import x from './screens.module.css';
-import { Foot } from '../components/Nav';
+import { Foot, TroubleReport } from '../components/Nav';
 import { BrowserAsk, DriverNote, Hands, Instructions, Note, Progress, Usually, Wait, type ProgressRow } from '../components/Kit';
 import { rich } from '../device/rich';
 
@@ -102,11 +103,12 @@ export function YourTurn({ s, session, asks, the = 'the panel' }: { s: WizardSta
     <Dialog.Root open={!!ask}>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
-        <Dialog.Content className="sheet" onEscapeKeyDown={(e) => e.preventDefault()} onPointerDownOutside={(e) => e.preventDefault()}>
+        <Dialog.Content className="sheet confirmation" onEscapeKeyDown={(e) => e.preventDefault()} onPointerDownOutside={(e) => e.preventDefault()}>
           {copy && <>
             <span className="label"><span className="pulse" />Your turn</span>
             <Dialog.Title asChild><h3>{copy.title}</h3></Dialog.Title>
-            <Dialog.Description>{copy.body} Your browser asks for a fresh confirmation whenever a USB device switches modes, so pick <code>{copy.pick}</code> in the list.</Dialog.Description>
+            <Dialog.Description>{copy.body} When the USB mode changes, your browser asks you to confirm the device again.</Dialog.Description>
+            <div className="confirm-pick"><span>Choose this device</span><code>{copy.pick}</code></div>
             <button type="button" className="btn ember pulsing" disabled={ask.busy} onClick={() => void session.asks.click()}>{`Choose ${the}`}</button>
             {ask.busy && <p className="status work" role="status">{`Select ${the} in the browser list…`}</p>}
             {ask.error && <p className="status err" role="alert">{ask.error}</p>}
@@ -151,12 +153,12 @@ export function Firing({ s, frame }: P) {
   const undo = s.flow === 'undo';
   // how long a step usually takes, where the frame's words say: the restart is the install's first boot
   const time = (m: (typeof steps)[number]) => (!undo && m.step ? frame.time?.steps?.[m.step] : undefined);
-  const rows: ProgressRow[] = steps.map((m, i) => ({ id: m.text, label: m.text, state: m.done ? 'done' : i === at ? 'now' : 'next', ...(time(m) ? { time: time(m) } : {}) }));
+  const rows: ProgressRow[] = steps.map((m, i) => ({ id: m.text, label: m.text, state: m.done ? 'done' : i === at ? (s.ask ? 'turn' : 'now') : 'next', ...(time(m) ? { time: time(m) } : {}) }));
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{undo ? 'Restoring original software' : 'Installing Glassworks'}</h2>
-      <Hands the={frame.the ?? `the ${frame.short}`} />
-      <Progress rows={rows} label={s.progress.title} aside={eta(s, now)} />
+      {!s.ask && <Hands the={frame.the ?? `the ${frame.short}`} />}
+      <Progress rows={rows} label={s.progress.title} overall={s.progress.overall} aside={s.ask ? undefined : eta(s, now)} />
       {/* what keeps the person safe while it writes (issue 672): the backup comes first, and every write is read back */}
       <Note tone={!undo && (s.progress.phase === 'boot' || s.progress.phase === 'backup') ? 'info' : 'ok'}>{undo ? 'Kiln verifies every part after writing it.'
         : s.progress.phase === 'boot' || s.progress.phase === 'backup' ? `Kiln backs up the ${frame.short} before it writes anything.`
@@ -330,6 +332,52 @@ export function ManagePageRow({ href, the }: { href: string; the: string }) {
   );
 }
 
+function BackupDownload({ backup, session, stopped = false }: {
+  backup: NonNullable<DoneState['backup']>;
+  session: StandardSession;
+  stopped?: boolean;
+}) {
+  const [preparing, setPreparing] = useState(false);
+  const [preview, setPreview] = useState(false);
+  const [error, setError] = useState(false);
+  async function saveBackup() {
+    if (session.simulated) {
+      setPreview(true);
+      return;
+    }
+    setError(false);
+    setPreparing(true);
+    try { await session.downloadBackup(); }
+    catch { setError(true); }
+    finally { setPreparing(false); }
+  }
+  return (
+    <>
+      <div className={x.archive}>
+        <svg aria-hidden="true" width="42" height="50" viewBox="0 0 42 50" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
+          <path d="M6 2h19l12 12v29a5 5 0 0 1-5 5H6a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4Z" fill="var(--well)" />
+          <path d="M25 2v12h12M13 3v19m-3-16h3m0 4h3m-6 4h3m0 4h3" />
+          <rect x="10" y="22" width="6" height="9" rx="2" />
+        </svg>
+        <div className={x.file}>
+          <strong>{backup.name}</strong>
+          <span id="backup-info">{backup.info}</span>
+        </div>
+        <button type="button" className={stopped ? 'btn ghost' : 'btn ember'} disabled={preparing} aria-describedby="backup-info" onClick={() => { void saveBackup(); }}>
+          <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
+          </svg>
+          {preparing ? 'Preparing…' : stopped ? 'Download backup' : 'Download ZIP'}
+        </button>
+      </div>
+      <p className="small">{backup.hint}{!stopped && <> To restore this panel, select <b>Undo</b> and then <b>Choose a backup file</b>.</>}</p>
+      {error && <p role="alert" className="status err">Kiln couldn’t download this backup. Try again or use a saved ZIP in Undo.</p>}
+      {preview && <p role="status" className="small">This demo has no device data. After a real install, this button downloads your backup ZIP.</p>}
+      {backup.error && <p className="status err" role="alert">{backup.error}</p>}
+    </>
+  );
+}
+
 /**
  * 7 · Done: in one line. The backup is one row whose download is the ember action; undo is a link. `children`: what a
  * frame's own install left to say (a device frame's page), under the standard flow's lines.
@@ -338,17 +386,12 @@ export function Done({ s, session, frame, children }: SP & { children?: ReactNod
   const d = s.done!;
   return (
     <section className="card" aria-labelledby="h">
-      <span className="okmark" aria-hidden="true">✓</span>
-      <h2 id="h">{d.title}</h2>
+      <Outcome>{d.title}</Outcome>
       {/* with a backup, two steps in order (issue 672): keep the backup first, then Home Assistant */}
       {d.backup ? <>
         <div className={x.step} role="group" aria-labelledby="backup-h">
           <h3 id="backup-h">First, save your backup</h3>
-          <div className="well">
-            <span className="grow"><span>{d.backup.hint}</span><span className="small">{d.backup.name} · {d.backup.info}</span></span>
-            <button type="button" className="btn ember" onClick={() => void session.downloadBackup()}>Download</button>
-          </div>
-          {d.backup.error && <p className="status err" role="alert">{d.backup.error}</p>}
+          <BackupDownload backup={d.backup} session={session} />
         </div>
         <div className={x.step} role="group" aria-labelledby="next-h">
           <h3 id="next-h">Then, in Home Assistant</h3>
@@ -502,34 +545,39 @@ export function Failure({ s, session, help }: { s: WizardState; session: Standar
   };
   return (
     <section className="card err" aria-labelledby="h" role="alert">
-      <span className="err-mark" aria-hidden="true">!</span>
-      <h2 id="h">{f.title}</h2>
+      <Outcome stopped>{f.title}</Outcome>
       {f.happened && f.fix ? <>
         {/* whether the device is safe, always first (docs/design/kiln/system.md, errors) */}
         <Note tone={f.wrote ? 'info' : 'ok'} role="status">{f.happened}</Note>
-        <div className={x.fix} role="group" aria-labelledby="fix-h">
+        <div className="fix" role="group" aria-labelledby="fix-h">
           <b id="fix-h">How to fix it</b>
           <span>{f.fix}</span>
         </div>
       </> : <p className="lede">{f.body}</p>}
+      {f.backup && (
+        <div className={x.step} role="group" aria-label="Saved backup">
+          <BackupDownload backup={f.backup} session={session} stopped />
+        </div>
+      )}
       <Collapsible.Root open={open} onOpenChange={setOpen} className="tech">
         <Foot back={null}>
-          <span className="links">
-            <Collapsible.Trigger className="btn ghost">{open ? 'Hide help' : 'More help'}</Collapsible.Trigger>
-            {f.wrote && <button type="button" className="btn ghost" onClick={retry}>Try again</button>}
+          <span className={x.helpActions}>
+            <Collapsible.Trigger className="link">{open ? 'Hide help' : 'More help'}</Collapsible.Trigger>
+            <TroubleReport />
           </span>
-          {f.wrote
-            ? <button type="button" className="btn ember" onClick={() => void session.undo()}>Undo with your backup</button>
-            : <button type="button" className="btn ember" onClick={retry}>Try again</button>}
+          <span className={x.recoveryActions}>
+            {f.wrote && <button type="button" className="btn ghost" onClick={retry}>Try again</button>}
+            {f.wrote
+              ? <button type="button" className="btn ember" onClick={() => void session.undo()}>Undo with your backup</button>
+              : <button type="button" className="btn ember" onClick={retry}>Try again</button>}
+          </span>
         </Foot>
         <Collapsible.Content className="more">
           <ol className="tips">{f.tips.map(([b, t]) => <li key={b}><b>{b}</b> {t}</li>)}</ol>
           {f.raw && <pre className="raw">{f.raw}</pre>}
-          {help && <p className="links">
-            <a className="link" href={help.recovery} target="_blank" rel="noopener">Recovery and troubleshooting</a>
-            <span aria-hidden="true">·</span>
+          {help && !f.wrote && session.canUndo && (
             <button type="button" className="link" onClick={() => void session.undo()}>Undo with your backup</button>
-          </p>}
+          )}
           {help && <p className="small">Prefer the command line? <code>{help.undoCli}</code> (<a className="link" href={help.undo} target="_blank" rel="noopener">restore guide</a>)</p>}
           <TechLog s={s} />
         </Collapsible.Content>

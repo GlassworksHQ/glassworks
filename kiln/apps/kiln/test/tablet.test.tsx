@@ -93,6 +93,18 @@ describe('the screens', () => {
     await show('pixel');
     expect(heading()).toBe('This looks like a Pixel Tablet');
     expect(document.body.textContent).toContain('Tested device · Android 8 or newer');
+    expect(embers()).toEqual(['Download APK']);
+    expect(screen.getByText('Download APK').getAttribute('download')).toBe('glassworks-generic-android-arm64-v8a-1.0.0.apk');
+    fireEvent.click(screen.getByText('Installation steps'));
+    expect(heading()).toBe('Get Glassworks');
+  });
+
+  it('offers the legacy APK immediately on Android 7 and lets an unknown version choose', async () => {
+    await show('nougat');
+    expect(screen.getByText('Download APK').getAttribute('download')).toContain('generic-android-legacy-');
+    cleanup();
+    await show('old-chrome');
+    expect(screen.queryByText('Download APK')).toBeNull();
     expect(embers()).toEqual(['Continue']);
   });
 
@@ -122,9 +134,18 @@ describe('the screens', () => {
     expect(document.querySelector('.kv')?.textContent).toContain('Galaxy Tab A8 (SM-X200)');
   });
 
-  it('a computer: open it on the tablet, or install from this computer', async () => {
+  it('a computer: download a build directly, open it on the tablet, or install over USB', async () => {
     await show('computer');
-    expect(heading()).toBe('Open this page on the tablet');
+    expect(heading()).toBe('Download the app');
+    const apk = () => screen.getByRole('link', { name: 'Download APK' }).getAttribute('download');
+    expect(apk()).toBe('glassworks-generic-android-arm64-v8a-1.0.0.apk');
+    const builds = screen.getByRole('combobox', { name: 'Android APK build' });
+    fireEvent.change(builds, { target: { value: '1' } });
+    expect(apk()).toBe('glassworks-generic-android-armeabi-v7a-1.0.0.apk');
+    fireEvent.change(builds, { target: { value: '3' } });
+    expect(screen.queryByRole('link', { name: 'Download APK' })).toBeNull();
+    await screen.findByRole('link', { name: 'Download APK' });
+    expect(apk()).toBe('glassworks-generic-android-legacy-armeabi-v7a-1.0.0.apk');
     expect(screen.getByText('Install from this computer').getAttribute('href')).toBe('/android');
     fireEvent.click(screen.getByText('I\'m already on the tablet'));
     expect(heading()).toBe('This is an Android tablet');

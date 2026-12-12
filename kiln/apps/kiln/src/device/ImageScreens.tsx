@@ -3,6 +3,7 @@
 // download, fastboot, the warning, building and flashing, the first start, and Done with the way back. Same design as
 // the rest of Kiln (docs/design/kiln): one idea per screen, one ember button, the log one click away. What the device
 // is called and what only it needs said come from the frame (DeviceFrame `the`, `short`, `words`).
+import { Outcome } from '../components/Outcome';
 import { cap, fmtSize, pickInList, type DeviceFrame } from '@glassworks/kiln-core';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
@@ -639,8 +640,7 @@ export function InPlaceUndo({ f, s }: P) {
   if (u.at === 'done') {
     return (
       <section className="card" aria-labelledby="h">
-        <span className="okmark" aria-hidden="true">✓</span>
-        <h2 id="h">{`${cap(d.the)} is back on its original system`}</h2>
+        <Outcome>{`${cap(d.the)} is back on its original system`}</Outcome>
         <p className="lede">{`Kiln wrote back every part it changed, and ${d.the} is restarting. Its first start takes a few minutes.`}</p>
         {/* the restore's exception to read-back (AGENTS.md hard rule 1): checked before the write, not after it */}
         <p className="small">{`Kiln checked the restore point before writing it. ${cap(d.the)} can’t be read after a restore, so its original start screen is the sign it worked.`}</p>

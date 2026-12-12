@@ -48,8 +48,7 @@ describe('the picker', () => {
     expect(screen.getByRole('radio', { name: 'Aqara S1 Plus' })).toHaveProperty('dataset.state', 'checked');
     expect(screen.getByRole('radio', { name: 'lululemon Studio Mirror' })).toHaveProperty('disabled', false);
     expect(screen.getByRole('radio', { name: 'Generic Android' })).toHaveProperty('disabled', false);
-    // a tested device installs through its base: Ready to install, and Continue goes to generic Android's route
-    expect(screen.getByRole('radio', { name: 'Google Pixel Tablet' })).toHaveProperty('disabled', false);
+    expect(screen.queryByRole('radio', { name: 'Google Pixel Tablet' })).toBeNull();
     const pills = (name: string) => screen.getByRole('radio', { name }).textContent ?? '';
     for (const name of ['Aqara S1 Plus', 'lululemon Studio Mirror', 'Generic Android']) expect(pills(name), name).not.toMatch(/Stable|Beta/);
     expect(screen.queryByText(/still working/)).toBeNull();
@@ -59,11 +58,10 @@ describe('the picker', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'lululemon Studio Mirror' }));
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     expect(router.push).toHaveBeenLastCalledWith('/lululemon-mirror');
-    // a tested device goes to its base's pages, and says what its base needs
-    fireEvent.click(screen.getByRole('radio', { name: 'Google Pixel Tablet' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Generic Android' }));
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     expect(router.push).toHaveBeenLastCalledWith('/android');
-    expect(screen.getByText('Already installed on Google Pixel Tablet?')).toBeTruthy();
+    expect(screen.getByText('Already installed on Generic Android?')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Finish setting up' }).getAttribute('href')).toBe('/android/set-up');
     expect(screen.getAllByText(INSTALLERS['generic-android']!.picker!.needs[0]!).length).toBeGreaterThan(0);
     // the summary and install tags reach screen readers as the card's description
@@ -75,6 +73,7 @@ describe('the picker', () => {
 
   it('a tested device says who tested it and on what, to screen readers too (#700)', () => {
     render(<Picker />);
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Samsung' } });
     const tab = screen.getByRole('radio', { name: 'Samsung Galaxy Tab A 10.1 (2016)' });
     expect(tab).toHaveProperty('disabled', false);
     const described = (tab.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
@@ -117,16 +116,17 @@ describe('the picker, split 3D catalog + sticky inspector rail', () => {
   // the frames Kiln can't install yet, from their data: Coming soon shows only while there is one
   const soon = FRAMES.filter((f) => !(ships(f.status) && kilnRoute(f)));
 
-  it('groups Full frames first, then More Kiln frames, then Any Android + tested devices, and Coming soon disabled', () => {
+  it('lists full frames, other frames, then Android, and disables Coming soon', () => {
     render(<Picker />);
     expect(screen.getByRole('heading', { name: 'Full frames' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'More Kiln frames' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Any Android tablet or phone' })).toBeTruthy();
     expect(names('full-frames')).toEqual(expect.arrayContaining(['Aqara S1 Plus']));
     expect(names('more-frames')).toEqual(expect.arrayContaining(['lululemon Studio Mirror']));
-    expect(names('android-group')).toEqual(expect.arrayContaining(['Generic Android', 'Google Pixel Tablet', 'Samsung Galaxy Tab A 10.1 (2016)']));
+    expect(names('android-group')).toEqual(['Generic Android']);
     const ready = screen.getByRole('radiogroup', { name: 'Ready to install' });
     const allInstallable = [...ready.querySelectorAll('[role=radio]')].map((r) => r.getAttribute('aria-label'));
+    expect(allInstallable).toEqual([...names('full-frames'), ...names('more-frames'), ...names('android-group')]);
     expect(allInstallable.every((n) => !/not installable/.test(n ?? ''))).toBe(true);
     if (soon.length === 0) {
       expect(screen.queryByRole('heading', { name: 'Coming soon' })).toBeNull();
@@ -165,34 +165,22 @@ describe('the picker, split 3D catalog + sticky inspector rail', () => {
     expect(within(rail).getByRole('link', { name: /^Full report/ }).getAttribute('href')).toBe('https://www.glassworks.dev/frames/aqara-s1-plus#clarity');
     expect(within(rail).getByRole('link', { name: 'Vitro full report' }).getAttribute('href')).toBe('https://www.glassworks.dev/frames/aqara-s1-plus#clarity');
 
-    fireEvent.click(screen.getByRole('radio', { name: 'Google Pixel Tablet' }));
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Pixel' } });
     const pixelClarity = CLARITY['google-pixel-tablet']!;
     expect(pixelClarity.state).toBe('graded');
     if (pixelClarity.state === 'graded') {
       expect(within(rail).getByText(`${pixelClarity.name} ${pixelClarity.grade}`)).toBeTruthy();
     }
 
-    fireEvent.click(screen.getByRole('radio', { name: 'Samsung Galaxy Tab A 10.1 (2016)' }));
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Samsung' } });
     expect(within(rail).getByText('Clarity · not measured yet')).toBeTruthy();
   });
 
-  it('filters panels by install characteristics, reconciles selection, and disables Continue on empty results', () => {
+  it('keeps selection in sync with search and restores the catalog when cleared', () => {
     render(<Picker />);
     const rail = screen.getByRole('complementary', { name: 'Selected panel' });
 
-    fireEvent.click(screen.getByRole('button', { name: /^Hardware panes/ }));
-    expect(screen.getByRole('radio', { name: 'Aqara S1 Plus' })).toBeTruthy();
-    expect(screen.queryByRole('radio', { name: 'Google Pixel Tablet' })).toBeNull();
-
-    fireEvent.click(screen.getByRole('button', { name: /^Custom OS/ }));
-    expect(screen.getByRole('radio', { name: 'lululemon Studio Mirror' })).toBeTruthy();
-    expect(screen.getByRole('radio', { name: 'Samsung Galaxy Tab A 10.1 (2016)' })).toBeTruthy();
-    expect(screen.queryByRole('radio', { name: 'Aqara S1 Plus' })).toBeNull();
-    // Selection reconciles to the first visible Custom OS panel instead of targeting the hidden S1
-    expect(within(rail).getByRole('heading', { name: 'lululemon Studio Mirror' })).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('button', { name: /^All/ }));
-    const search = screen.getByRole('searchbox', { name: 'Search panels' });
+    const search = screen.getByRole('searchbox', { name: 'Search devices' });
     fireEvent.change(search, { target: { value: 'Pixel' } });
     expect(screen.getByRole('radio', { name: 'Google Pixel Tablet' })).toBeTruthy();
     expect(screen.queryByRole('radio', { name: 'Aqara S1 Plus' })).toBeNull();
@@ -201,8 +189,11 @@ describe('the picker, split 3D catalog + sticky inspector rail', () => {
     expect(router.push).toHaveBeenLastCalledWith('/android');
 
     fireEvent.change(search, { target: { value: 'nonexistent-xyz' } });
-    expect(screen.getByText(/No panels match that filter/)).toBeTruthy();
+    expect(screen.getByText(/No devices match your search/)).toBeTruthy();
     expect(within(rail).getByRole('button', { name: 'Continue' })).toHaveProperty('disabled', true);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(within(rail).getByRole('heading', { name: 'Aqara S1 Plus' })).toBeTruthy();
+    expect(within(rail).getByRole('button', { name: 'Continue' })).toHaveProperty('disabled', false);
   });
 
   it('on narrow viewports: ignores synthetic arrow-key clicks, opens on pointer click or Details, and restores focus on close or resize', () => {
@@ -218,6 +209,8 @@ describe('the picker, split 3D catalog + sticky inspector rail', () => {
     try {
       render(<Picker />);
       expect(screen.queryByRole('complementary', { name: 'Selected panel' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+      expect(screen.getByRole('link', { name: 'Check this device →' }).getAttribute('href')).toBe('/android/tablet');
       expect(document.querySelectorAll('.btn.ember')).toHaveLength(1);
 
       // Programmatic click (detail: 0, as Radix RadioGroup dispatches on arrow-key navigation) selects without opening the modal
