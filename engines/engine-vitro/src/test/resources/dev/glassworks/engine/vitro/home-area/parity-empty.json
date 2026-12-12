@@ -33,5 +33,18 @@
   "ui.panel.lovelace.strategy.home.automations": "Automations",
   "ui.panel.lovelace.strategy.home.others": "Others",
   "ui.panel.lovelace.strategy.home.unnamed_device": "Unnamed device"
- }
+ },
+ "expected": {
+  "type": "panel",
+  "cards": [
+   {
+    "type": "empty-state",
+    "icon": "mdi:sofa",
+    "content_only": true,
+    "title": "This is a blank canvas",
+    "content": "Add your smart lights, switches, or sensors to this area to get started."
+   }
+  ]
+ },
+ "frontend": "20261125.1"
 }

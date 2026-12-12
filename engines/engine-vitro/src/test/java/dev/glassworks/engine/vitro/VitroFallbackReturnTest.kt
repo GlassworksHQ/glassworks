@@ -1002,7 +1002,7 @@ class VitroFallbackReturnTest {
         server.entityRegistryDisplay = JSONObject("""{"entities":[{"ei":"light.lounge_lamp","ai":"lounge"}],"entity_categories":{}}""")
         val page = homePanel(fb, summaryPanels + ("home" to "home"))
         all(vitroView(page)).filterIsInstance<dev.glassworks.engine.vitro.cards.AreaCardView>().single { it.isShown }.performClick()
-        awaitMain("Lounge") { host.locations.last().endsWith("/areas-lounge") || fb.opens.isNotEmpty() }
+        awaitMain("Lounge") { host.locations.last() == "$base/home/areas-lounge" || fb.opens.isNotEmpty() }
         return page
     }
 

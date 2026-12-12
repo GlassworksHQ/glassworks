@@ -103,5 +103,123 @@
   "ui.panel.lovelace.strategy.home.automations": "Automations",
   "ui.panel.lovelace.strategy.home.others": "Others",
   "ui.panel.lovelace.strategy.home.unnamed_device": "Unnamed device"
- }
+ },
+ "expected": {
+  "type": "sections",
+  "header": {
+   "badges_position": "bottom"
+  },
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Lights",
+      "icon": "mdi:lamps",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/light?historyBack=1"
+      },
+      "badges": [
+       {
+        "type": "button",
+        "icon": "mdi:power",
+        "text": "Off",
+        "label": "Off, turn on all lights in Den",
+        "tap_action": {
+         "action": "perform-action",
+         "perform_action": "light.turn_on",
+         "target": {
+          "area_id": "den"
+         }
+        },
+        "visibility": [
+         {
+          "condition": "not",
+          "conditions": [
+           {
+            "condition": "or",
+            "conditions": [
+             {
+              "condition": "state",
+              "entity": "light.desk",
+              "state": "on"
+             },
+             {
+              "condition": "state",
+              "entity": "light.ceiling",
+              "state": "on"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "button",
+        "icon": "mdi:power",
+        "color": "orange",
+        "text": "On",
+        "label": "On, turn off all lights in Den",
+        "tap_action": {
+         "action": "perform-action",
+         "perform_action": "light.turn_off",
+         "target": {
+          "area_id": "den"
+         }
+        },
+        "visibility": [
+         {
+          "condition": "or",
+          "conditions": [
+           {
+            "condition": "state",
+            "entity": "light.desk",
+            "state": "on"
+           },
+           {
+            "condition": "state",
+            "entity": "light.ceiling",
+            "state": "on"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "entity": "light.desk",
+      "features": [
+       {
+        "type": "light-brightness"
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "entity": "light.ceiling"
+     }
+    ],
+    "column_span": 2
+   }
+  ],
+  "badges": [
+   {
+    "entity": "sensor.temperature",
+    "type": "entity",
+    "color": "red"
+   },
+   {
+    "entity": "sensor.humidity",
+    "type": "entity",
+    "color": "indigo"
+   }
+  ]
+ },
+ "frontend": "20261125.1"
 }

@@ -124,5 +124,69 @@
   "ui.panel.lovelace.strategy.home.automations": "Automations",
   "ui.panel.lovelace.strategy.home.others": "Others",
   "ui.panel.lovelace.strategy.home.unnamed_device": "Unnamed device"
- }
+ },
+ "expected": {
+  "type": "sections",
+  "header": {
+   "badges_position": "bottom"
+  },
+  "max_columns": 3,
+  "sections": [
+   {
+    "type": "grid",
+    "column_span": 3,
+    "cards": [
+     {
+      "type": "heading",
+      "heading_style": "subtitle",
+      "heading": ""
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Unnamed device",
+      "badges": []
+     },
+     {
+      "type": "tile",
+      "entity": "binary_sensor.fault",
+      "name": {
+       "type": "entity"
+      }
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Desk",
+      "badges": [
+       {
+        "entity": "sensor.cell",
+        "type": "entity",
+        "tap_action": {
+         "action": "more-info"
+        }
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "entity": "switch.fan",
+      "name": {
+       "type": "entity"
+      }
+     }
+    ]
+   }
+  ],
+  "badges": []
+ },
+ "frontend": "20261125.1"
 }

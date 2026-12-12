@@ -82,5 +82,81 @@
   "ui.panel.lovelace.strategy.home.automations": "Automations",
   "ui.panel.lovelace.strategy.home.others": "Others",
   "ui.panel.lovelace.strategy.home.unnamed_device": "Unnamed device"
- }
+ },
+ "expected": {
+  "type": "sections",
+  "header": {
+   "badges_position": "bottom"
+  },
+  "max_columns": 3,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Climate",
+      "icon": "mdi:home-thermometer",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/climate?historyBack=1"
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "fan.tower",
+      "features": [
+       {
+        "type": "fan-speed"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Security",
+      "icon": "mdi:security",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/security?historyBack=1"
+      }
+     },
+     {
+      "type": "picture-entity",
+      "entity": "camera.porch",
+      "show_state": false,
+      "show_name": false,
+      "grid_options": {
+       "columns": 6,
+       "rows": 2
+      }
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Media players",
+      "icon": "mdi:multimedia",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "media-players?historyBack=1"
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "media_player.radio"
+     }
+    ]
+   }
+  ],
+  "badges": []
+ },
+ "frontend": "20261125.1"
 }

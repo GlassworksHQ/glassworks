@@ -1,0 +1,30 @@
+{
+ "title": "Home area: an empty room with its own icon (HA's generated view)",
+ "dark": false,
+ "expect": {},
+ "view_config": {
+  "type": "panel",
+  "cards": [
+   {
+    "type": "empty-state",
+    "icon": "mdi:sofa",
+    "content_only": true,
+    "title": "This is a blank canvas",
+    "content": "Add your smart lights, switches, or sensors to this area to get started."
+   }
+  ]
+ },
+ "fixture": {
+  "states": {},
+  "entities": [],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "den",
+    "name": "Den",
+    "icon": "mdi:sofa"
+   }
+  ],
+  "floors": []
+ }
+}

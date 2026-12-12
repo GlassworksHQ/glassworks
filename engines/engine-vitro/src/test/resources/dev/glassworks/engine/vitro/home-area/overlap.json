@@ -105,5 +105,66 @@
   "ui.panel.lovelace.strategy.home.automations": "Automations",
   "ui.panel.lovelace.strategy.home.others": "Others",
   "ui.panel.lovelace.strategy.home.unnamed_device": "Unnamed device"
- }
+ },
+ "expected": {
+  "type": "sections",
+  "header": {
+   "badges_position": "bottom"
+  },
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Climate",
+      "icon": "mdi:home-thermometer"
+     },
+     {
+      "type": "tile",
+      "entity": "cover.window",
+      "features": [
+       {
+        "type": "cover-open-close"
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "entity": "binary_sensor.window"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Security",
+      "icon": "mdi:security"
+     },
+     {
+      "type": "tile",
+      "entity": "cover.window",
+      "features": [
+       {
+        "type": "cover-open-close"
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "entity": "binary_sensor.window"
+     },
+     {
+      "type": "tile",
+      "entity": "binary_sensor.tamper"
+     }
+    ]
+   }
+  ],
+  "badges": []
+ },
+ "frontend": "20261125.1"
 }
