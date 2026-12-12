@@ -326,8 +326,6 @@
  "ui.panel.lovelace.strategy.light.other_lights": "Other lights",
  "ui.panel.lovelace.strategy.light.turn_off_area": "On, turn off all lights in {area}",
  "ui.panel.lovelace.strategy.light.turn_on_area": "Off, turn on all lights in {area}",
- "ui.panel.lovelace.strategy.maintenance.devices": "Devices",
- "ui.panel.lovelace.strategy.maintenance.other_devices": "Other devices",
  "ui.panel.lovelace.strategy.original-states.empty_state_action": "Go to the integrations page",
  "ui.panel.lovelace.strategy.original-states.empty_state_content": "This page allows you to control your devices, however it looks like you have no devices set up yet.",
  "ui.panel.lovelace.strategy.original-states.empty_state_title": "Welcome Home",

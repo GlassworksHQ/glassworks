@@ -7,14 +7,7 @@ import { VitroChip } from "./clarity/Clarity";
 import s from "./FrameGrid.module.css";
 
 /** The frames as 3D cards under a section head. `children` are more grid items, such as "Your panel". */
-export function FrameGrid({ id, title, aside, frames, installNotes, children }: {
-  id: string;
-  title: ReactNode;
-  aside?: ReactNode;
-  frames: FrameDesign[];
-  installNotes?: Record<string, string>;
-  children?: ReactNode;
-}) {
+export function FrameGrid({ id, title, aside, frames, children }: { id: string; title: ReactNode; aside?: ReactNode; frames: FrameDesign[]; children?: ReactNode }) {
   return (
     <section className={s.section} aria-labelledby={id}>
       <div className={s.head}>
@@ -25,7 +18,6 @@ export function FrameGrid({ id, title, aside, frames, installNotes, children }: 
         {frames.map((f) => {
           const c = clarityFor(f.id);
           const v = vitroFor(f);
-          const note = installNotes?.[f.id];
           return (
             <li key={f.id}>
               <FrameCard f={f}>
@@ -41,7 +33,6 @@ export function FrameGrid({ id, title, aside, frames, installNotes, children }: 
                     <VitroChip c={v} />
                   </span>
                 )}
-                {note && <p className={s.installNote}>{note}</p>}
               </FrameCard>
             </li>
           );

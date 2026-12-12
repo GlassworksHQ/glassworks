@@ -336,8 +336,6 @@ describe('Lemon Glass Panes', () => {
     const flash = await show('image-done');
     expect(screen.getByRole('heading').textContent).toBe('Lemon Glass Panes is on the Mirror');
     expect(screen.getByText(/^Follow the setup instructions in its README\.$/)).toBeTruthy();
-    // Kiln's quiet ask, as on Glassworks' own Done
-    expect(screen.getByRole('link', { name: 'Star it on GitHub' }).getAttribute('href')).toBe('https://github.com/GlassworksHQ/glassworks');
     fireEvent.click(screen.getByRole('button', { name: 'Install Glassworks' }));
     expect(flash.state).toMatchObject({ screen: 'choose', picked: 'glassworks', from: 'glass-panes', open: false });
     expect(screen.getByRole('status').textContent).toMatch(/^Glassworks replaces Lemon Glass Panes and everything on the Mirror\./);

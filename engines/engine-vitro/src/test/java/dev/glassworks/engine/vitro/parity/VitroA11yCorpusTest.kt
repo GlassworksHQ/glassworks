@@ -22,11 +22,9 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.shadows.ShadowAccessibilityManager
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
-import java.lang.ref.WeakReference
 import java.time.Duration
 import java.util.Locale
 
@@ -43,14 +41,38 @@ import java.util.Locale
 class VitroA11yCorpusTest {
     @Test
     fun everyControlInTheCorpusHasANameAndTakesFocus() {
-        val (root, shared, frame) = A11yWalk.setUp()
-        val cases = A11yWalk.corpus(root, frame)
+        val fontFile = File(RepoFiles.root, "core/src/main/res/font/inter.ttf")
+        Inter.load = { fontFile.readBytes() }
+        val root = ParityFiles.committed
+        val shared = ParityShared.load(root)
+        val frame = ParityFrame.load().first { it.id == "s1" }
+        // A panel case (#1736) is HA's page: Vitro draws nothing of it to walk.
+        val cases = ParityCase.loadAll(root).filter { it.runsOn(frame) && ParityFiles.selects(it.id) && (!it.islands || ParityIslands.available) && it.panel == null }
         val problems = LinkedHashSet<String>()
         val locale = Locale.getDefault()
         try {
             Locale.setDefault(Locale.US)
             RuntimeEnvironment.setQualifiers(frame.qualifiers)
-            for (case in cases) problems += A11yWalk.case(root, frame, shared, case).problems
+            val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+            // TalkBack on: VitroView gives its controls their focus and roles as it would on a panel.
+            shadowOf(activity.getSystemService(AccessibilityManager::class.java)).setEnabled(true)
+            val renderer = ParityRenderer(activity, frame, root, shared)
+            for (case in cases) {
+                val ref = ParityReference.find(root, frame, case)
+                val render = renderer.render(case, ref, drawBitmap = false, drawIslands = false, probeDisabledTaps = false)
+                val view = render.root as VitroView
+                problems += A11yWalk.problems(view).map { "${case.id}: $it" }
+                // Each entity's More Info sheet, over the same view.
+                val ids = ref?.states?.keys()?.asSequence()?.toList().orEmpty()
+                for (id in ids) {
+                    view.openMoreInfo(id)
+                    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
+                    view.measure(View.MeasureSpec.makeMeasureSpec(view.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(view.height, View.MeasureSpec.EXACTLY))
+                    view.layout(0, 0, view.width, view.height)
+                    problems += A11yWalk.problems(view).map { "${case.id} more-info ${id.substringBefore('.')}: $it" }
+                }
+            }
+            activity.setContentView(View(activity))
         } finally {
             Locale.setDefault(locale)
         }
@@ -73,65 +95,6 @@ class VitroA11yCorpusTest {
 
 /** The walk: what makes a control usable without sight or touch. */
 internal object A11yWalk {
-    /** A case walked: the [problems] found, named by the case, and its view, which nothing should keep ([view]). */
-    class Walked(val problems: List<String>, val view: WeakReference<View>)
-
-    /** The committed corpus, its shared HA data and the S1 frame the walk draws on, with Inter loaded as on a panel. */
-    fun setUp(): Triple<File, ParityShared?, ParityFrame> {
-        val fontFile = File(RepoFiles.root, "core/src/main/res/font/inter.ttf")
-        Inter.load = { fontFile.readBytes() }
-        val root = ParityFiles.committed
-        return Triple(root, ParityShared.load(root), ParityFrame.load().first { it.id == "s1" })
-    }
-
-    /**
-     * The cases the walk draws on [frame], in the corpus's order: every one ([selected]: only those the run selects,
-     * `-PvitroParityCases`), less a panel case (#1736: HA's page, Vitro draws nothing of it to walk) and an islands case
-     * without the islands to draw it.
-     */
-    fun corpus(root: File, frame: ParityFrame, selected: Boolean = true): List<ParityCase> =
-        ParityCase.loadAll(root).filter {
-            it.runsOn(frame) && (!selected || ParityFiles.selects(it.id)) && (!it.islands || ParityIslands.available) && it.panel == null
-        }
-
-    /**
-     * [case] drawn with TalkBack on, walked, and each entity's More Info sheet over it walked too, in an activity of its
-     * own that ends with it (#1943). One activity for the whole corpus held native drawing memory for every case it drew,
-     * which no Java object of it kept: a third of the corpus took 5 GB, the whole of it about 13 GB, against 1.4 GB for a
-     * third with an activity per case. The caller sets the frame's qualifiers.
-     */
-    fun case(root: File, frame: ParityFrame, shared: ParityShared?, case: ParityCase): Walked {
-        val controller = Robolectric.buildActivity(Activity::class.java).setup()
-        val activity = controller.get()
-        try {
-            // TalkBack on: VitroView gives its controls their focus and roles as it would on a panel.
-            shadowOf(activity.getSystemService(AccessibilityManager::class.java)).setEnabled(true)
-            val renderer = ParityRenderer(activity, frame, root, shared)
-            val found = ArrayList<String>()
-            val ref = ParityReference.find(root, frame, case)
-            val render = renderer.render(case, ref, drawBitmap = false, drawIslands = false, probeDisabledTaps = false)
-            val view = render.root as VitroView
-            found += problems(view).map { "${case.id}: $it" }
-            // Each entity's More Info sheet, over the same view.
-            val ids = ref?.states?.keys()?.asSequence()?.toList().orEmpty()
-            for (id in ids) {
-                view.openMoreInfo(id)
-                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
-                view.measure(View.MeasureSpec.makeMeasureSpec(view.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(view.height, View.MeasureSpec.EXACTLY))
-                view.layout(0, 0, view.width, view.height)
-                found += problems(view).map { "${case.id} more-info ${id.substringBefore('.')}: $it" }
-            }
-            return Walked(found, WeakReference(view))
-        } finally {
-            // Whatever the case did, even a throw: Robolectric's AccessibilityManager keeps every event sent while
-            // TalkBack is on (sentAccessibilityEvents, static), and each event its view's whole tree, every case's for
-            // the whole run (#1943). Its reset lets this case's go; the next case's activity turns TalkBack on again.
-            ShadowAccessibilityManager.reset()
-            activity.setContentView(View(activity))
-            controller.pause().stop().destroy()
-        }
-    }
-
     fun problems(root: View): List<String> {
         val out = ArrayList<String>()
         fun visit(v: View, path: String) {

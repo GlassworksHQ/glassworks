@@ -1,133 +1,13 @@
-/* Keep the dusk palette local to the homepage, including its footer. */
-:global(body):has(.landing) {
-  --bg: var(--night);
-  --bg-2: #1d1838;
-  --fg: var(--s-fg);
-  --muted: #babac3;
-  --faint: #ada6c7;
-  --ink-sky: #95ccff;
-  --kiln-ink: var(--ember-a);
-  --glass: rgb(255 255 255 / 4.5%);
-  --edge: rgb(255 255 255 / 8%);
-  --hover: #d7c4ff16;
-  --ok-ink: #62dfbc;
-  --work-ink: #ffd07e;
-  --code-bg: #ece1ff14;
-  background:
-    radial-gradient(ellipse 72% 960px at 90% 1100px, #47308f52, transparent),
-    radial-gradient(ellipse 54% 850px at 0% 2450px, #ae467632, transparent),
-    var(--bg);
-}
-
-:global(html[data-theme="light"] body):has(.landing) {
-  --bg: #eceef2;
-  --bg-2: #ece6f7;
-  --fg: #211b39;
-  --muted: #534d69;
-  --faint: #68617d;
-  --ink-sky: #534398;
-  --kiln-ink: #9f3929;
-  --glass: #ffffffa8;
-  --edge: #32234222;
-  --hover: #4e336e12;
-  --ok-ink: #047857;
-  --work-ink: #9a470a;
-  --code-bg: #2014340d;
-}
-
-@media (prefers-color-scheme: light) {
-  :global(html:not([data-theme="dark"]) body):has(.landing) {
-    --bg: #eceef2;
-    --bg-2: #ece6f7;
-    --fg: #211b39;
-    --muted: #534d69;
-    --faint: #68617d;
-    --ink-sky: #534398;
-    --kiln-ink: #9f3929;
-    --glass: #ffffffa8;
-    --edge: #32234222;
-    --hover: #4e336e12;
-    --ok-ink: #047857;
-    --work-ink: #9a470a;
-    --code-bg: #2014340d;
-  }
-}
-
+/* Spacious 6-section Apple-grade editorial rhythm below MorphStory */
 .below {
   display: grid;
   gap: 112px;
   padding-top: 64px;
 }
 
-.landing {
-  padding-top: 88px;
-  isolation: isolate;
-}
-
 .band {
   display: grid;
   gap: 28px;
-}
-
-.landing .split,
-.landing .band {
-  position: relative;
-}
-
-/* The same window curve frames the installation and performance examples. */
-.landing .split::before,
-.landing .band:first-child::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  pointer-events: none;
-  top: -26%;
-  bottom: -26%;
-  width: 100vw;
-  left: calc(50% - 50vw);
-  background: radial-gradient(ellipse min(48vw, 650px) 50% at calc(50% + min(22vw, 290px)) center, var(--glow, #9f60ff38), transparent);
-}
-
-.landing .split:has(.pipeline) {
-  --glow: #fa805336;
-  --arch: #ff9a72;
-}
-
-.landing .splitFlip::before {
-  transform: scaleX(-1);
-}
-
-.landing .split::after {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  top: -46px;
-  bottom: -36px;
-  right: 2%;
-  width: 45%;
-  border-radius: 50% 50% 0 0 / 220px 220px 0 0;
-  border: 1px solid color-mix(in srgb, var(--arch, #ae95ff) 40%, transparent);
-  box-shadow: 0 0 0 10px var(--bg), 0 0 0 11px var(--edge);
-  background: linear-gradient(145deg, var(--glow, #9f60ff35), transparent 40%);
-  mask-image: linear-gradient(#000, transparent 46%);
-}
-
-.landing .splitFlip::after {
-  right: auto;
-  left: 2%;
-}
-
-.landing .band:first-child::before {
-  background:
-    radial-gradient(ellipse 42% 44% at 22% 38%, #c9568233, transparent),
-    radial-gradient(ellipse 46% 50% at 76% 50%, #6553ee44, transparent);
-}
-
-.landing .pipeline,
-.landing .esphomeCard,
-.landing .clarityCard {
-  background: linear-gradient(150deg, var(--glass), transparent 80%), color-mix(in srgb, var(--bg-2) 82%, transparent);
-  box-shadow: inset 0 1px 0 var(--edge);
 }
 
 .sectionIntro {
@@ -136,42 +16,17 @@
   max-width: 620px;
 }
 
-.landing .sectionIntro {
-  max-width: none;
-  gap: 12px 64px;
-  align-items: end;
-  grid-template-columns: 1fr 1fr;
-}
-
-.landing .sectionIntro .eyebrow {
-  grid-column: 1 / -1;
-}
-
-.below :global(#devices) {
-  scroll-margin-top: 88px;
-}
-
 .eyebrow {
   font-family: var(--f-mono);
   font-size: 11.5px;
+  font-weight: 500;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  font-weight: 500;
   color: var(--faint);
 }
 
-.landing .eyebrow {
-  font-family: var(--f-sans);
-  color: var(--ink-sky);
-}
-
-.landing .eyebrowEmber {
-  color: var(--kiln-ink);
-}
-
-.landing .sectionH2 {
-  font-size: clamp(34px, 3.7vw, 52px);
-  letter-spacing: -0.02em;
+.eyebrowEmber {
+  color: color-mix(in srgb, var(--ember-b) 82%, var(--fg));
 }
 
 .sectionH2 {
@@ -249,7 +104,7 @@
   color: var(--fg);
 }
 
-/* Kiln setup */
+/* Section 2: Kiln 4-Stage Safety Pipeline */
 .pipeline {
   list-style: none;
   padding: 0;
@@ -276,7 +131,7 @@
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.1em;
-  color: var(--kiln-ink, color-mix(in srgb, var(--ember-b) 82%, var(--fg)));
+  color: color-mix(in srgb, var(--ember-b) 82%, var(--fg));
   padding-top: 2px;
 }
 
@@ -424,48 +279,62 @@
   background: var(--lit-gradient);
 }
 
-.results {
-  border-top: 1px solid var(--edge);
-  padding: 16px 20px;
-  font-size: 14px;
-}
-
-.results summary {
-  cursor: pointer;
+/* Section 4: Vitro spotlight */
+.eyebrowLit {
   color: var(--ink-sky);
-  font-weight: 500;
 }
 
-.results table {
-  width: 100%;
-  border-collapse: collapse;
+.vitroBtn {
+  display: inline-flex;
+  align-items: center;
+  padding: 12px 20px;
+  border-radius: 999px;
+  background: var(--lit-gradient);
+  color: var(--night);
+  font-size: 14.5px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: opacity 0.18s ease;
+}
+
+.vitroBtn:hover {
+  opacity: 0.9;
+}
+
+.esphomeRow.vitroRow {
+  grid-template-columns: minmax(0, 1fr) minmax(64px, auto) minmax(64px, auto);
+}
+
+.esphomeRow.vitroRow > :not(:first-child) {
   text-align: right;
-  font-size: clamp(12px, 1.3vw, 14px);
+}
+
+.vitroRowHead {
+  padding-block: 10px;
+  font-family: var(--f-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.esphomeRow.vitroRowHead > span {
+  color: var(--faint);
+}
+
+.vitroWeb {
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 
-.results caption {
-  text-align: left;
-  color: var(--muted);
-  padding: 10px 0;
+.esphomeRow .vitroLit {
+  background: var(--lit-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
-.results th,
-.results td {
-  padding: 8px 2px;
-  border-bottom: 1px solid var(--edge);
-  font-weight: 400;
-}
-
-.results th:first-child {
-  text-align: left;
-}
-
-.results td:last-child {
-  color: var(--ink-sky);
-  font-weight: 500;
-}
-
+/* Section 5: Clarity Grade Card */
 .clarityCard {
   border-radius: var(--r-tile);
   overflow: hidden;
@@ -568,21 +437,14 @@
   background: color-mix(in srgb, var(--sky) 12%, var(--glass));
 }
 
-.catalog {
-  scroll-margin-top: 88px;
-  margin-bottom: 0;
+/* Section 5: Panes header links */
+.cardLinks {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
 }
 
-.catalog summary {
-  cursor: pointer;
-  padding-block: 14px;
-  font-weight: 500;
-}
-
-.catalog[open] summary {
-  border-bottom: 1px solid var(--edge);
-}
-
+/* Section 6: Builders & Open Core Callout Banner */
 .devCallout {
   border-radius: var(--r-tile);
   padding: 34px 36px;
@@ -592,28 +454,10 @@
   gap: 32px;
 }
 
-.landing .devCallout {
-  --fg: #fff;
-  --muted: #e8ecff;
-  --bg: #0b142c;
-  --ink-sky: #dfd2ff;
-  background: linear-gradient(180deg, #100d2cc9, #130d3833 58%, transparent), url("/neighborhood.webp") center bottom / cover;
-  min-height: clamp(450px, 42vw, 590px);
-  text-align: center;
-  padding: clamp(48px, 5vw, 74px) 24px 180px;
-  flex-direction: column;
-  justify-content: flex-start;
-  gap: 24px;
-}
-
 .devCopy {
   display: grid;
   gap: 10px;
   max-width: 580px;
-}
-
-.landing .devCopy h2 {
-  font-size: clamp(30px, 4vw, 48px);
 }
 
 .devCopy h2 {
@@ -628,10 +472,6 @@
   font-size: 15px;
   line-height: 1.58;
   color: var(--muted);
-}
-
-.landing .devActions {
-  justify-content: center;
 }
 
 .devActions {
@@ -661,27 +501,13 @@
 }
 
 @media (max-width: 900px) {
-  .landing .split::after {
-    display: none;
-  }
-
   .below {
     gap: 72px;
     padding-top: 24px;
   }
 
-  .landing {
-    padding-top: 52px;
-  }
-
   .split {
     grid-template-columns: 1fr;
-    gap: 28px;
-  }
-
-  .landing .sectionIntro,
-  .landing .split {
-    grid-template-columns: minmax(0, 1fr);
     gap: 28px;
   }
 
@@ -709,12 +535,6 @@
     flex-direction: column;
     align-items: flex-start;
     padding: 26px 22px;
-    gap: 20px;
-  }
-
-  .landing .devCallout {
-    align-items: center;
-    padding: 38px 20px 160px;
     gap: 20px;
   }
 }

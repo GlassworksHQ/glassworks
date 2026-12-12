@@ -250,10 +250,6 @@ class FrameUpdateModel(
         }
     }
 
-    // HA clears a skip when latest_version changes, even with missing_state set. Don't send
-    // the installed version as a placeholder before the first successful check (#1964).
-    fun entityState(): UpdateStateData? = if (checked) view() else null
-
     @Synchronized fun view(): UpdateStateData {
         val o = newer()
         val now = listOfNotNull(rejectedLine(), status.takeIf { it.isNotEmpty() }).joinToString("\n")

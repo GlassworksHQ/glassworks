@@ -22,7 +22,7 @@ export const SITE_NAME = "Glassworks";
 
 /** The site's description: the home page's, and the fallback for a page without one. */
 export const SITE_DESCRIPTION =
-  "Turn your Android tablet or phone into a full-screen Home Assistant dashboard with local voice control, music, and alerts. Also runs on supported wall panels.";
+  "Turn wall switches, smart mirrors, and Android tablets into local Home Assistant kiosk panels—with Assist voice, Sendspin, AirPlay, and native ESPHome.";
 
 /** The site's card (app/opengraph-image.png, drawn by scripts/brand/raster.mjs) and its alt text. */
 const SITE_CARD = { width: 1200, height: 630, alt: "Glassworks: the open core for Home Assistant wall panels" };

@@ -246,8 +246,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         val now = ctx.now()
         startSec = (now - hours * 3_600_000L) / 1000.0
         rows = emptyList()
-        // The first logbook entries can precede the registry names and context used by list rows.
-        usersFeed.start { if (!inline && rows.isNotEmpty()) render(rows) }
+        usersFeed.start()
         val msg = streamRequest(ids, hours, now)
         unsub = ctx.subscribeWs(msg, { ev ->
             val incoming = parseEntries(ev.optJSONArray("events"))

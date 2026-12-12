@@ -7,7 +7,6 @@ import { HomeAssistant, Panes, Radio, RadioNext, Wifi } from '../setup/steps';
 import { FULL_RAIL, type LanSession, type LanView, type RailStep } from './lanSession';
 import { LocalReport } from './LocalReport';
 import { PanelStack, type PlateLook } from './PanelStack';
-import { StarOnGitHub } from '../components/StarOnGitHub';
 
 const LOCKUP = `data:image/svg+xml,${encodeURIComponent(lockup)}`;
 
@@ -84,7 +83,6 @@ function Screen({ lan, v, busy }: { lan: LanSession; v: LanView; busy: boolean }
         <section className="card" aria-labelledby="h">
           <h2 id="h">You're all set</h2>
           <p className="lede">The panel is set up, and this browser is no longer paired with it. If Home Assistant hasn&apos;t added the panel yet, it finds it by itself as an ESPHome device. You can close this page.</p>
-          <StarOnGitHub />
         </section>
       );
     case 'setup': {

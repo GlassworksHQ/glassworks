@@ -254,12 +254,6 @@ export const CreditGlyph = (props: GlyphProps) => (
   </svg>
 );
 
-export const StarGlyph = (props: GlyphProps) => (
-  <svg {...base} {...props}>
-    <path d="m12 3.5 2.6 5.3 5.9.9-4.25 4.1 1 5.8L12 16.9l-5.25 2.7 1-5.8L3.5 9.7l5.9-.9z" />
-  </svg>
-);
-
 export const DownloadGlyph = (props: GlyphProps) => (
   <svg {...base} {...props}>
     <path d="M12 4v11M7.5 11.5 12 16l4.5-4.5M4.5 19.5h15" />

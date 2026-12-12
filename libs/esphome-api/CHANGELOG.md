@@ -5,11 +5,6 @@ What changed in each release of `dev.glassworks:esphome-api` on Maven Central. V
 cut from `libs/esphome-api/v<version>` tags ([docs/releasing.md](../../docs/releasing.md#libraries)), which
 publish the matching section below as the release notes.
 
-## [Unreleased]
-
-### Changed
-- **Update entities can wait for the first version check.** Return null from the getter to withhold the state. Callers of `UpdateEntity.state()` now need to handle null.
-
 ## [0.2.0] - 2026-11-22
 
 ### Added

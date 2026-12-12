@@ -4,8 +4,6 @@
 
 package dev.glassworks.update
 
-import dev.glassworks.esphome.ProtoMessage
-import dev.glassworks.esphome.UpdateEntity
 import dev.glassworks.frame.FrameRelease
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -64,21 +62,6 @@ class FrameUpdateTest {
             assertNull(line.id, pick.offer)
             assertNull("${line.id}: skipped silently", pick.problem)
         }
-    }
-
-    @Test fun restartingTheMirrorDoesNotPublishAnInterimVersionThatClearsHomeAssistantsSkip() {
-        val m = FrameUpdateModel(release("1.0.0"), "Mirror frame")
-        val entity = UpdateEntity("frame_update", "Frame update", get = m::entityState, onCommand = {})
-        fun latest() = entity.state()?.let { ProtoMessage(it.toByteArray()).string(7) }
-        fun check(version: String) {
-            m.onChecked(FrameOffer.newest(listOf(gh("frames/lululemon-mirror/v$version")), "lululemon-mirror"))
-        }
-
-        assertNull("no version until the first successful check", latest())
-        check("1.0.1")
-        assertEquals("the version skipped before restart", "1.0.1", latest())
-        check("1.0.2")
-        assertEquals("a new release should notify", "1.0.2", latest())
     }
 
     @Test fun beforeTheFirstCheckAndWithNoReleaseTheCardShowsNoUpdate() {

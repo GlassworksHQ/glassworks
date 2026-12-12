@@ -80,13 +80,6 @@ class ManagePaneSwitchesTest {
         assertEquals(listOf("Dashboard sign-in: set"), manage.itemLines(listOf(item)))
     }
 
-    /** About's star line is an ask, not a setting: the diagnostics file leaves it out (its address would break the indent). */
-    @Test fun diagnosticsLeaveOutTheStarLine() {
-        val cs = dev.glassworks.settings.CoreSettings
-        val item = dev.glassworks.pane.SettingsItem.Info({ cs.STAR_TITLE }, { "${cs.STAR_DETAIL}\n${cs.STAR_ADDRESS}" })
-        assertEquals(emptyList<String>(), manage.itemLines(listOf(item)))
-    }
-
     @Test fun thePanesTheManagePageLists() {
         val ids = manage.status().panes.map { it.id }
         assertTrue(ids.toString(), ids.containsAll(listOf("assist", "sendspin", "radio", "wall-base", "time-zone", "diagnostics")))

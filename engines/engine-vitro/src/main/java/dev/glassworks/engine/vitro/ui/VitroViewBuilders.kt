@@ -70,7 +70,7 @@ internal fun VitroView.pinIfFixed(
  * `ha-icon-button` around a 24 px `mdi:arrow-left`; `.main-title` starts `--ha-space-6` (24 px; narrow `--ha-space-2`,
  * 8 px) after it, in the body font at `--ha-font-size-xl` (20 px), weight 400, on one line with an ellipsis.
  *
- * HA's native summary panels ([StrategyPanels]) draw their view as a subview, whose toolbar is the panel's `ha-top-app-bar-fixed`
+ * HA's Lights and Climate panels ([StrategyPanels]) draw their view as a subview, whose toolbar is the panel's `ha-top-app-bar-fixed`
  * header: the same geometry, but its `.section` keeps its 12 px (`--ha-space-3`) padding when narrow. Its `.scrolled`
  * shadow, once the view scrolls, isn't drawn (#1893).
  */

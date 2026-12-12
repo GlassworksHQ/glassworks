@@ -131,8 +131,6 @@ describe('the screens', () => {
     expect(screen.getByText('Open setup').getAttribute('href')).toBe('http://192.0.2.10:8099/setup');
     expect(embers()).toEqual(['Open setup']);
     expect(rail().every((r) => r.endsWith(':done'))).toBe(true);
-    // the same quiet ask as every install's Done (StarOnGitHub)
-    expect(screen.getByRole('link', { name: 'Star it on GitHub' }).getAttribute('href')).toBe('https://github.com/GlassworksHQ/glassworks');
   });
 
   it('5: Done says what Kiln did with silent updates, in its own block (issue 422)', async () => {

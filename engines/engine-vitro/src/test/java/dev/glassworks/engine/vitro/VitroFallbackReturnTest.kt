@@ -984,7 +984,7 @@ class VitroFallbackReturnTest {
     private fun summaryTile(page: Page, key: String): View = all(vitroView(page))
         .filterIsInstance<dev.glassworks.engine.vitro.cards.HomeSummaryCardView>()
         .filter { v -> v.isShown && v.javaClass.getDeclaredField("summary").also { it.isAccessible = true }.get(v) == key }
-        .also { assertTrue("the $key summary is on screen", it.isNotEmpty()) }
+        .also { assertTrue("the Light summary is on screen", it.isNotEmpty()) }
         .first()
 
     /** The Home panel, natively, its Light summary on screen, with HA's [panels] ([summaryPanels]). */
@@ -1134,30 +1134,13 @@ class VitroFallbackReturnTest {
         assertTrue(fb.opens.isEmpty())
     }
 
-    @Test fun theMaintenancePanelsBackArrowReturnsToHome() {
-        server.initialEntities.put("sensor.remote", JSONObject("""{"s":"83","a":{"device_class":"battery","unit_of_measurement":"%"}}"""))
-        val fb = RecordingEngine()
-        val page = homePanel(fb)
-        val before = host.messages("ready").size
-        summaryTile(page, "maintenance").performClick()
-        awaitMain("native Maintenance panel") { host.messages("ready").size > before }
-        assertTrue(fb.opens.isEmpty())
-        assertEquals("$base/maintenance?historyBack=1", host.locations.last())
-        val back = host.messages("ready").size
-        all(vitroView(page)).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>()
-            .single { it.isShown && it.contentDescription?.toString() == "Back" }.performClick()
-        awaitMain("back to Home") { host.messages("ready").size > back }
-        assertEquals("$base/home/overview", host.locations.last())
-        assertTrue(fb.opens.isEmpty())
-    }
-
     /** Every summary that opens one of HA's panels Vitro doesn't draw yet hands it to HA's frontend, with its query. */
-    @Test fun remainingWebSummaryPanelsKeepTheirQueryAndReturnToHome() {
+    @Test fun everySummaryPanelButLightsAndClimateIsHomeAssistantsPage() {
         // The test's user is an admin: the Security panel's pencil makes theirs HA's page too.
         val fb = RecordingEngine()
         val page = homePanel(fb)
         val paths = listOf("/security?historyBack=1",
-            "/energy?historyBack=1&backPath=/home")
+            "/maintenance?historyBack=1&backPath=/home", "/energy?historyBack=1&backPath=/home")
         for (path in paths) {
             val loads = fb.opens.size.let { if (it == 0) 0 else fb.fallbackPage().loads.size }
             page.load(path)

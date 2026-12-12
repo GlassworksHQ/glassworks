@@ -2,7 +2,6 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { VitroDemo } from "./home/VitroDemo";
 import { DocsLandingTabs } from "./docs/DocsLandingTabs";
 import { DocsTree } from "./docs/DocsTree";
 import { RecipeList } from "./Recipes";
@@ -44,27 +43,6 @@ const button = (label: string) => {
   return found!;
 };
 const click = (node: HTMLElement) => act(() => node.click());
-
-describe("Vitro comparison", () => {
-  it("starts and replays without IntersectionObserver", () => {
-    vi.useFakeTimers();
-    vi.stubGlobal("IntersectionObserver", undefined);
-    render(<VitroDemo benchmark={{ web: "5 s", vitro: "1 s", webMs: 5000, vitroMs: 1000 }} />);
-    const advance = () => { act(() => { vi.advanceTimersToNextFrame(); }); };
-    advance();
-    const first = element('[aria-label*="at 1× speed"]');
-    expect(first.hasAttribute("data-playing")).toBe(true);
-
-    click(button("10×"));
-    advance();
-    const fast = element('[aria-label*="at 10× speed"]');
-    expect(fast.hasAttribute("data-playing")).toBe(true);
-    click(button("↻ Replay"));
-    advance();
-    expect(fast.isConnected).toBe(false);
-    expect(element('[aria-label*="at 10× speed"]').hasAttribute("data-playing")).toBe(true);
-  });
-});
 
 describe("documentation navigation", () => {
   it("selects the research track for device notes and resets a manual choice on navigation", () => {

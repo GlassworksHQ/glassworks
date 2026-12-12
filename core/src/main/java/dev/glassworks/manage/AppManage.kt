@@ -301,9 +301,7 @@ open class AppManage(
             is SettingsItem.Duration -> listOf("${i.title}: ${v { i.shown(i.value()) }}")
             is SettingsItem.TimeRange -> listOf("${i.title}: ${v { i.shown(i.value()) }}")
             // Who the dashboard is signed in as stays on the screens: the file says whether it is set.
-            // About's star line is an ask, not a setting: the file leaves it out.
             is SettingsItem.Info -> if (v(i.title) == CoreSettings.ACCOUNT_TITLE) listOf("${CoreSettings.ACCOUNT_TITLE}: set")
-                else if (v(i.title) == CoreSettings.STAR_TITLE) emptyList()
                 else listOf("${v(i.title)}: ${v(i.detail)}")
             is SettingsItem.Note -> listOf(v(i.text))
             is SettingsItem.Group -> listOf("${i.title}:") + itemLines(i.items).map { "  $it" }

@@ -158,9 +158,6 @@ class CoreSettings(
         SettingsPlace.ABOUT to SettingsSection("about", "About", listOf(
             SettingsItem.Info(title = { "$product $version" }, detail = { "" }),
             licences,
-            // A quiet ask for a star, in Kiln's words (Done after an install). The panel can't open a page, so it
-            // shows the address; the Manage page's row links to it ([dev.glassworks.manage.ManagePages]).
-            SettingsItem.Info(title = { STAR_TITLE }, detail = { "$STAR_DETAIL\n$STAR_ADDRESS" }),
         )),
     ) + listOfNotNull(deviceSection()?.let { SettingsPlace.DEVICE to it })
 
@@ -560,10 +557,6 @@ class CoreSettings(
         const val VITRO_OFF_NOTICE = "Vitro was turned off because the app kept stopping. Settings → Labs has the details."
         const val LICENCES_TITLE = "Open source licenses"
         const val LICENCES_DETAIL = "Third-party software included with Glassworks"
-        /** About's ask for a star on GitHub: the same words as Kiln's and glassworks.dev's. */
-        const val STAR_TITLE = "Enjoying Glassworks?"
-        const val STAR_DETAIL = "Star it on GitHub to help others find it."
-        const val STAR_ADDRESS = "github.com/GlassworksHQ/glassworks"
 
         /** The presence sensor's furthest (Home Assistant's `Presence range` number goes as far). */
         const val RANGE_MAX_M = 2.5f
