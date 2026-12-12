@@ -125,11 +125,11 @@ class WebFallbackTest {
     }
 
     /**
-     * The Home panel's overview is Vitro's; its other views (an area's, the media players', the other devices') show in
-     * HA's frontend, once, never blank, never half native. HA's page going around the panel (its subviews, its root, the
+     * The Home panel's overview stays native. An admin opening an area gets HA's editor in place.
+     * HA's page going around the panel (its subviews, its root, the
      * overview, its editor) stays HA's page, and a registry change (which generates the panel again) doesn't load it again.
      */
-    @Test fun theHomePanelsOverviewIsVitrosAndItsOtherViewsHAsFrontendsWithoutReloading() {
+    @Test fun anAdminOpensAnAreaFromNativeHomeWithoutReloadingTheFrontend() {
         server.areaRegistry = org.json.JSONArray("""[{"area_id": "lounge", "name": "Lounge"}]""")
         server.dashboardConfig = views(living)
         val p = page()
@@ -182,7 +182,23 @@ class WebFallbackTest {
         assertEquals(View.VISIBLE, vv.visibility)
     }
 
-    /** A cold start on a Home panel view Vitro doesn't draw: the panel natively, then that view in HA's frontend. */
+    @Test fun aMemberStartingInAnAreaGetsItsDeviceHeadingFromTheRegistry() {
+        server.currentUser = JSONObject("""{"id":"member","name":"Member","is_owner":false,"is_admin":false}""")
+        server.areaRegistry = org.json.JSONArray("""[{"area_id":"lounge","name":"Lounge"}]""")
+        server.initialEntities = JSONObject("""{"switch.desk":{"s":"on","a":{}}}""")
+        server.entityRegistryDisplay = JSONObject("""{"entities":[{"ei":"switch.desk","di":"strip"}],"entity_categories":{}}""")
+        server.deviceRegistry = org.json.JSONArray("""[{"id":"strip","area_id":"lounge","name":"Strip","name_by_user":"Desk"}]""")
+        val url = "$base/home/areas-lounge"
+        val p = page(settings.copy(dashboard = url))
+        p.load(url)
+        awaitMain("area from a cold start") { host.messages("ready").isNotEmpty() || pageFallback() != null }
+        assertNull(pageFallback())
+        val view = vitroView(p).let { it.dashboard!!.views[it.currentViewIndex] }
+        assertEquals("areas-lounge", view.path)
+        assertEquals("Desk", view.sections.last().cards.first().raw.getString("heading"))
+    }
+
+    /** An admin starting on the same area gets HA's in-place editor once the views are known. */
     @Test fun aColdStartOnAHomePanelViewHAsFrontendDrawsGoesThereOnceTheViewsAreKnown() {
         server.areaRegistry = org.json.JSONArray("""[{"area_id": "lounge", "name": "Lounge"}]""")
         val p = page(settings.copy(dashboard = "$base/home/areas-lounge"))
