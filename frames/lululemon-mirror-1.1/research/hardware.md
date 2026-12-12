@@ -1,107 +1,104 @@
 ---
 topic: hardware
-evidence: read
+evidence: verified
 ---
 
-# Can the NXP Mirror run Glassworks on stock Android 10?
+# lululemon Studio Mirror 1.1: hardware, UART access, and boot chain
 
-**Status (2026-12-12): boot and system images inspected, hardware untested.** The Mirror 1.1 advertises
-the Android version and CPU architecture required by the modern Generic Android app.
-We still need to establish whether an owner can install it, choose it as Home and undo the change
-on a screen without touch input.
+**Status (2026-12-12): stock UART U-Boot entry and full eMMC backups verified on a real unit; `boot_a.img` and `super.img` inspected offline; Glassworks not yet booted on hardware.**
 
-We inspected an owner-supplied `boot_a.img.zip` and [`super.img.gz`](stock-android.md) offline.
-The active slot and installed Mirror software version remain unknown. We never connected to a
-Mirror, reset it or wrote device storage.
-The original [Qualcomm frame](../../lululemon-mirror/README.md) uses a different board and Android release.
+On a stock Mirror 1.1 (`mirror_v1_1`, NXP i.MX8M Mini, Android 10), interrupting autoboot over the 1.8 V `A53_UART` header drops directly to the stock `u-boot=>` prompt — no PROG1, SDP, JTAG, or bootloader exploit required. Stock U-Boot exposes `ums 0 mmc 2` (USB mass storage) and `mmc read` / `md`, which let us capture and independently SHA-256-verify the full 15.68 GB eMMC user area plus both 4 MiB hardware boot partitions (`boot0` and `boot1`). Factory Android remains untouched on the unit.
 
-## What the boot image establishes
+The original [Qualcomm frame](../../lululemon-mirror/README.md) uses a different board (MSM8916) and Android 6.0.1; never flash its images on this hardware.
 
-**Verified offline, 2026-12-12.** The ZIP passed the CRC check. It contained one 64 MiB Android
-boot image and a macOS metadata entry. The version 1 header specifies 2,048-byte pages, a
-31,797,760-byte kernel and a 7,134,106-byte compressed ramdisk. The ramdisk contains 431 entries
-and zero APKs. This archive contains only slot A's boot partition. It cannot establish which applications
-ship in the system image or serve as a backup of the whole device.
+## Hardware checklist
 
-**Read from the image, 2026-12-12.** Line numbers refer to the files inside this ramdisk.
+Fills in the [bring-up checklist](../../../docs/research/bringup.md#checklist-for-a-new-device-frame). Items marked *read* come from the unit's own `boot_a.img` and `super.img`; items marked *untested* still need live silicon checks.
 
-| Question | Finding | Evidence |
+| Question | lululemon Studio Mirror 1.1 | Confidence |
 |---|---|---|
-| Which board family? | `mirror_v1_1`, manufacturer `freescale`, platform `imx` | `prop.default` lines 64–65 and `ro.board.platform` |
-| Which Android? | Android 10, API 29, first API 29, tablet build | `prop.default` lines 74, 79, 180 and 228 |
-| Which kernel and patch level? | Linux 5.4.47, Android security patch 2020-08-05 | Kernel version string and `prop.default` line 80 |
-| Which APK? | `arm64-v8a` first, then `armeabi-v7a` and `armeabi` | `prop.default` line 94 |
-| How are updates laid out? | A/B updates and dynamic partitions enabled | `prop.default` lines 90 and 122 |
-| What happens to user data? | Recovery lists ext4 for `/data` and `/metadata`. Both are formattable. `/data` requests file-based encryption. | `system/etc/recovery.fstab`, including line 7 |
+| SoC, RAM, storage | NXP i.MX8M Mini (`imx`, `mirror_v1_1`), 2 GiB RAM, 15.68 GB eMMC + 4 MiB `boot0` / `boot1` | `verified` (eMMC + UART) / `read` (`boot_a.img`, community reports) |
+| Recovery / console entry | Open `A53_UART` (1.8 V TTL, 115200 8N1, case opened) interrupts autoboot to `u-boot=>`; stock `ums 0 mmc 2` exposes full eMMC over USB | `verified` (2026-12-12) |
+| Secure boot / AVB | `boot0` (SPL + U-Boot + ATF + OP-TEE) is HAB-signed (never overwrite `boot0`/`boot1`). `boot_a`, `system_a`, `vendor_a`, `product_a` carry unsigned `AVBf`/`AVB0` descriptors (`alg=0`) chained to `vbmeta_a`; `product_b` has no `AVBf` footer. `vbmeta_a` and `dtbo_a` inspection pending. | `read` (`boot_a.img`, `super.img`, LemonadeMirror) |
+| Bootloader quirk / backup path | Full user area backed up and hash-verified via `ums 0 mmc 2`; `boot0` and `boot1` double-read and SHA-256-verified via U-Boot `mmc read`/`md` over UART. Stock U-Boot reads a 4 KiB saved env at user-area offset `0x400000` (untested on our unit; documented by LemonadeMirror and jmurzy). | `verified` (backup) / `read` (saved env) |
+| Root method & ABI | Candidate: stock kernel + Magisk (`arm64-v8a` — `/init` is 64-bit AArch64 ELF) booted via U-Boot while leaving `boot0`, `boot_a`, `vbmeta_a`, and `super` untouched | `untested` |
+| Android version, `build.type`, SELinux | Android 10 (API 29, patch `2020-08-05`, Linux 5.4.47), `user` / `release-keys`, `vendor.mirror.version=5.1.0`, SELinux Enforcing | `read` (`boot_a.img`, `super.img`) |
+| Display size, orientation, backlight | 1080×1920 portrait (`imx-drm` + TI `sn65dsi84` DSI-to-LVDS bridge, `persist.panel.orientation=270`, `lcd_density=240`), no touchscreen (`scrcpy --otg` mouse works). PWM backlight at `/sys/class/backlight/backlight/brightness` (`0660 system:system`). | `verified` (OTG mouse) / `read` (`super.img`) |
+| Early splash & boot animation | Stock animation at `/product/media/bootanimation.zip` (`1080×1920`, `Stored`, single frame). `libbootanimation.so` checks `/product/media/bootanimation.zip` before `/system/media/`. Early U-Boot splash TBD. | `read` (`super.img`) |
+| Branding RROs | Zero `/vendor/overlay` APKs. Both `"Mirror is starting…"` / `"Mirror is updating…"` and hotspot SSID `"AndroidShare"` live in `/system/framework/framework-res.apk`, so one static `/product/overlay/` RRO targeting `android` can override both. | `read` (`super.img`) |
+| Radios (chip, bus) | Murata 1MW (`BCM43455` / `BCM4345C0`): SDIO Wi-Fi (`brcmfmac.ko`, concurrent `wlan0` + `wlan1` + `p2p0`), Bluetooth over `/dev/ttymxc0` + `rfkill0` | `read` (`super.img`) |
+| Camera, audio, mic | Front 5 MP `ov5640` MIPI-CSI (`mx6s-csi`, `orientation=90`; NXP HAL also declares a dummy `back` entry on the same node). TI `tas5806` smart amp (`AUDIO_CHANNEL_OUT_QUAD`) + `fsl-micfil` PDM mic (`pcmC1D1c` → `pcmC1D0c` symlink). | `read` (`super.img`) |
+| Sensors & thermal | **No `android.hardware.sensors` HAL** (no ALS/proximity). CPU thermal via `thermal@2.0-service.imx` (`cpu-thermal`, 85 °C / 95 °C thresholds). | `read` (`super.img`) |
+| Buttons | Kernel includes `gpio-keys` and `snvs-pwrkey`; no custom vendor `.kl` files. Exact GPIO/keycodes pending `dtbo_a` + `getevent -p`. | `read` (`boot_a.img`, `super.img`) |
+| Vendor daemons that fight a kiosk | `co.mirror.elevator` (`persistent=true`) keeps `com.mirror.services` and `com.mirror.watchdog` alive; `com.mirror.services` (`KioskController`) re-enables and lock-tasks `com.mirror.launcher` when Device Owner. See [stock-android.md](stock-android.md). | `read` (`super.img`) |
+| Stock ADB posture | `persist.sys.usb.config=adb` enabled by default (`ro.adb.secure=1`, `ro.debuggable=0`, no LAN `tcp:5555`). Unmodified AOSP `adbd` + `AdbDebuggingManager` + `IAdbManager$Stub` (transactions `1/2/3`); stock `/adb_keys` carries one pre-baked vendor key. Normal boot shows `unauthorized` with no on-screen approval prompt. | `verified` (normal boot) / `read` (`super.img`) |
+| Undo path | Keep `boot0`, `boot1`, `boot_a`, `vbmeta_a`, and `super` untouched; if persistent boot uses `boot_b` + 4 KiB U-Boot env at `0x400000`, clearing `0x400000` (and restoring `boot_b`) returns to factory Android. Full eMMC restore remains untested. | `untested` |
 
-The [generic APK selector](../../generic-android/installer/src/app.ts) chooses the modern build
-at API 26 and above. The first candidate here is `dev.glassworks.generic_android` for ARM64.
-The boot image alone cannot establish that the app starts or that the display, camera and audio
-work. In particular, the [original Mirror's camera rotation and backlight behavior](../../../core/src/main/java/dev/glassworks/frame/DeviceFrame.kt)
-are specific to its Qualcomm hardware.
+## Real-hardware checks (2026-12-12)
 
-## What other owners established
+**Verified on one untouched stock Mirror 1.1** (device left in factory Android state):
 
-**Read from public reports, 2026-12-12.** [LemonadeMirror](https://github.com/ikiiftekhar2/lemonademirror)
-identifies the i.MX8M Mini, 2 GiB RAM, 16 GiB eMMC and 1920 × 1080 panel mounted in portrait.
-These are community observations. Our boot image names the i.MX family and Mirror model.
+- **Normal Android USB behavior:** Windows enumerates the device as Mirror v1.1 and `adb devices` reports `unauthorized`. No on-screen USB debugging dialog appears. `scrcpy --otg` works for mouse input; keyboard shortcuts produced no visible response.
+- **UART U-Boot access:** Connected a **1.8 V** USB-to-TTL adapter to the `A53_UART` pads at 115200 8N1 (never apply 3.3 V or 5 V to these pads). Interrupting autoboot drops directly into the stock `u-boot=>` prompt without PROG1, SDP, or JTAG.
+- **Verified full backups:**
+  - **User area (15.68 GB):** Exposed over USB via `ums 0 mmc 2` at `u-boot=>`, read and independently verified against the source disk.
+  - **`boot0` and `boot1` (4 MiB each):** Read twice via U-Boot `mmc read` + `md` over UART and confirmed matching SHA-256 hashes on the host.
+  - All three backups are archived outside the repository in two locations.
 
-| Project | Result | What remains open |
+## Offline `boot_a.img` and AVB / `fstab` analysis
+
+**Verified offline, 2026-12-12** on the unit's `boot_a.img` (64 MiB, Android header v1, 2,048-byte pages, 31,797,760-byte ARM64 Linux 5.4.47 `Image`, 7,134,106-byte gzip cpio ramdisk, 431 entries, zero APKs):
+
+- **`/init` ABI:** `/init -> /system/bin/init` is a 64-bit AArch64 ELF (`arm64-v8a`), matching `ro.product.cpu.abilist=arm64-v8a,armeabi-v7a,armeabi` and `ro.zygote=zygote64_32`. Any Magisk boot patch must use `arm64-v8a` binaries.
+- **Kernel command line (`boot_a.img` offset `0x40`):**
+  `init=/init androidboot.console=ttymxc1 androidboot.hardware=freescale firmware_class.path=/vendor/firmware loop.max_part=7 transparent_hugepage=never androidboot.lcd_density=240 androidboot.primary_display=imx-drm androidboot.wificountrycode=US cma=800M@0x400M-0xb80M buildvariant=user`
+- **`fstab.freescale` (identical in ramdisk `system/etc/recovery.fstab` and `vendor:/etc/fstab.freescale`):**
+  - `/data`: `ext4`, `latemount,wait,formattable,quota,fileencryption=software,reservedsize=128M,checkpoint=block`
+  - `/metadata`: `ext4`, `wait,formattable,first_stage_mount`
+  - `/misc`: `emmc`
+  - `system`, `vendor`, and `product` are **not** listed in `fstab.freescale` — Android 10 two-stage `init` mounts them from the device tree (`/proc/device-tree/firmware/android/fstab` supplied by `dtbo_a`/U-Boot).
+- **AVB footers (`AVBf` v1.0):** `boot_a.img`, `system_a`/`system_b`, `vendor_a`/`vendor_b`, and `product_a` all carry unsigned `AVB0` descriptors (`alg=0`, `flags=0`, `avbtool 1.1.0`) chained to `vbmeta_a`. `product_b` has its final 64 bytes zeroed (no `AVBf` footer), which explains the 64-byte slot difference noted in [stock-android.md](stock-android.md) and confirms slot `_a` is the intact verified Android slot.
+
+## Hardware quirks to verify on live silicon
+
+Read from `super.img` (`vendor` init scripts, HAL configs, and decompiled Mirror services):
+
+1. **Backlight sleep (`screen_brightness=1` vs `0`):** `framework-res` sets `config_screenBrightnessSettingMinimum=10`, and `com.mirror.services` (`MirrorV1_1_DeviceInit`) never calls `PowerManager.goToSleep()`. Instead it writes `screen_brightness=1` (`MIN=3`, `MAX=255`) plus a full-screen black overlay, with a `BrightnessObserver` calling `DisplayManager.setTemporaryBrightness`. Test writing `0`, `1`, and `3` to `/sys/class/backlight/backlight/brightness` on hardware to confirm whether `0` turns the LED driver off cleanly without breaking `sn65dsi84` wake.
+2. **Dual-declared camera HAL:** `vendor:/etc/configs/camera_config_imx8mm.json` declares both `front` and a dummy `back` camera pointing to `mx6s-csi` (`ov5640_camera_mipi_v2`, `orientation=90`), noting that the NXP HAL requires a `back` entry. Verify which camera ID Glassworks selects and check portrait rotation.
+3. **Bluetooth MAC placeholder and volume:** `vendor:/etc/init/hw/init.freescale.rc:121` sets a static BSP placeholder for `persist.service.bdroid.bdaddr` (`TODO` comment), and `MirrorV1_1_DeviceInit` sets `persist.bluetooth.disableabsvol=true`. Check live Bluetooth MAC and BLE Improv advertising on hardware.
+4. **CPU governor:** `init.freescale.imx8mm.rc` sets the CPU governor to `performance` by default; check thermals under dashboard load via `cpu-thermal`.
+
+## What other community projects established
+
+**Read from public reports, 2026-12-12.**
+
+| Project | Result | Relevance to Glassworks |
 |---|---|---|
-| [John Aselton's observations](https://github.com/jaselton/mirror-imx8-research/blob/main/evidence/observations.json) | Independent reads verified the eMMC user area and both hardware boot areas. A host rendered the dashboard and the Mirror acknowledged framebuffer writes. | The owner saw stock setup after a temporary RAM experiment. No backup was restored, and the dashboard never cold-booted independently. |
-| [Aselton's Android trials](https://github.com/jaselton/mirror-imx8-research/blob/main/docs/findings.md) | App startup failed with temporary data and altered service startup. A later storage-selection trial never reached the expected bootloader interface despite successful host transfers. | The failure stage was undetermined. Neither experiment tested an ordinary app install on a normally booted Mirror. |
-| [jmurzy's Mirror 1.1](https://github.com/jmurzy/mirror1.1) | PROG1 USB access, a verified user-area backup and a working Debian kiosk without JTAG. | That backup excludes the eMMC hardware boot areas and RPMB. End-to-end restoration remains untested. |
-| [LemonadeMirror's hardware tests](https://github.com/ikiiftekhar2/lemonademirror/blob/main/docs/06-flash-image.md#what-has-been-tested) | A second unit booted Linux and passed 20 hardware checks. The installation replaces `boot_b` and `userdata` while retaining `boot_a` and `super`. | Stock Android loses its user state. The project describes a restore procedure and lists restoration among the untested steps. |
+| [John Aselton (`mirror-imx8-research`)](https://github.com/jaselton/mirror-imx8-research/blob/main/docs/findings.md) | Verified eMMC user-area and `boot0`/`boot1` backups; documented i.MX8MM (`1fc9:0134`), encrypted `userdata`, and stock fastboot behavior in RAM. | Confirmed A/B dynamic partitions and FBE; his altered temporary Android trials never tested a normal stock boot with Magisk. |
+| [jmurzy (`mirror1.1`)](https://github.com/jmurzy/mirror1.1) | Documented stock U-Boot's 4 KiB CRC-checked saved env at user-area offset `0x400000` (`bootcmd`), persistent `boot_b` booting, and OV5645/OV5640 hardware checks. | Shows stock signed `boot0` can remain untouched while U-Boot `bootcmd` boots an alternate payload from `boot_b`. |
+| [LemonadeMirror (`ikiiftekhar2/lemonademirror`)](https://github.com/ikiiftekhar2/lemonademirror/blob/main/docs/06-flash-image.md) | Documented `A53_UART` 1.8 V U-Boot prompt + `ums 0 mmc 2`, HAB-signed `boot0` anatomy, and persistent Debian boot on `boot_b` + `userdata`. | Confirmed `boot0` must never be written and validated the display, audio, mic, camera, Wi-Fi, BT, and bottom button on Linux. |
 
-The later projects demonstrated persistent Linux operation. They leave two separate questions for
-Glassworks. Can Android authorize an ordinary installation? Can the owner return to a working stock
-Mirror if anything goes wrong?
+## Candidate Glassworks architecture
 
-## Would fresh userdata be enough?
+Instead of replacing Android with Linux or patching `super`, the cleanest path aligned with [bringup.md](../../../docs/research/bringup.md) is **stock Android 10 + Magisk (`arm64-v8a`) on `boot`**, leaving `boot0`, `boot1`, `boot_a`, `vbmeta_a`, and `super` byte-exact stock:
 
-**Untested on this firmware.** Keeping stock Android and starting with empty user data would discard
-accounts, pairing and settings. The recovery configuration says Android can format the filesystem.
-It says nothing about which apps first boot will accept.
+1. **RAM-only proof first (zero persistent writes):** From `u-boot=>`, boot the stock Android 10 kernel + Magisk-patched ramdisk (seeding a Glassworks ADB key + `resetprop ro.adb.secure=1`) with `androidboot.slot_suffix=_a` and `androidboot.verifiedbootstate=orange` so untouched `system_a`/`vendor_a`/`product_a` mount cleanly against `vbmeta_a` and `adbd` accepts the seeded key.
+2. **Verify live Android 10 + hardware:** Confirm Trusty/FBE, `dumpsys device_policy` (whether `com.mirror.services` is Device Owner), disabling the Mirror kiosk chain cleanly, backlight sleep, OV5640 camera, audio/mic, Murata 1MW Wi-Fi/BLE Improv, and physical button keycodes.
+3. **Persistent boot + reversible undo (only after RAM-only passes):** Place the patched boot image on `boot_b` (64 MiB) and set a short `bootcmd` in the 4 KiB U-Boot env at `0x400000` (`saveenv`). Clearing `0x400000` and restoring `boot_b` returns the Mirror to factory stock Android.
 
-- [Android's file-based encryption documentation](https://source.android.com/docs/security/features/encryption/file-based#storage-classes)
-  places installed apps and system state in device-encrypted storage. Aselton also observed encryption
-  on the portion of user data he examined.
-- [Android 10's package manager](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-10.0.0_r1/services/core/java/com/android/server/pm/PackageManagerService.java#L2714)
-  checks user apps against its [installation records](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-10.0.0_r1/services/core/java/com/android/server/pm/PackageManagerService.java#L11127-L11154).
-  An APK file alone does not establish a valid installation. The vendor's framework still needs inspection.
-- The [original Mirror's full image](../../lululemon-mirror/research/image-patch.md) installs Glassworks
-  in the Android system image. Its fresh user data alone never provided that installation.
+## Next checks (read-only)
 
-## Extraction checks
+1. **Extract `dtbo_a.img` and `vbmeta_a.img`** from the existing 15.68 GB eMMC user-area backup to read `/firmware/android/fstab` (DT mount/AVB flags, button GPIOs) and `vbmeta_a` flags/keys.
+2. **Capture `printenv` and `mmc part` from `u-boot=>`** over `A53_UART` (read-only, no `saveenv`, serial/MAC redacted) to record exact stock `bootcmd`, `bootargs`, load addresses, and `androidboot.keystore` / slot arguments.
+3. **Run the first RAM-only Magisk boot test** once `dtbo_a`, `vbmeta_a`, and `printenv` confirm how stock U-Boot launches Android.
 
-**Verified with synthetic data, 2026-12-12.** The [reader and test commands](../tools/README.md)
-cover Android's permission checks and local backup parsing. A synthetic 15 GiB disk image produced
-a 256 MiB `super.img` matching an independent hash of that range. A second attempt with the same
-destination refused to overwrite it. Chrome opened the offline page, recognized the test layout
-and rejected a truncated transfer. No owner data went into these tests.
+## Extraction tools
 
-**Untested on hardware.** The browser needs normal ADB authorization and separate read permission
-for the chosen partition. The Mac helper needs an already exposed USB disk. The tools cannot turn
-an unauthorized connection into a disk. Neither route establishes that a backup can be restored.
-
-## Next checks
-
-1. **Check an untouched unit.** The [system image inventory](stock-android.md) establishes which
-   components ship. Record the software version and whether the stock interface offers Settings,
-   an owner-authorized installation or USB debugging prompt that can be accepted without touch.
-   A factory reset risks losing the existing setup and has no demonstrated benefit yet.
-2. **If installation is available**, test the generic ARM64 app, portrait setup, Wi-Fi, Home selection,
-   cold boots, sleep and wake, and removal back to the stock launcher. Check the camera, microphone,
-   speakers and Bluetooth separately before claiming pane support.
-3. **Keep firmware writes out of the app trial.** A firmware installer would need independent
-   backup checks, read-back verification and a tested return to stock under the
-   [bring-up rules](../../../docs/research/bringup.md). The Qualcomm restore exception does not apply.
+The browser and macOS extraction helpers in [tools/README.md](../tools/README.md) remain useful for splitting `boot_a.img` or `super.img` out of a raw eMMC user-area backup (verified with synthetic 15 GiB disk images, SHA-256 checked, and refusing overwrites).
 
 ## Reproduce the boot image check
 
-Read-only, run on 2026-12-12 with Python 3.11.3 and bsdtar 3.5.3. Run from the folder containing
-the private ZIP. The check reads the version 1 image in memory and prints selected fields.
-It never extracts files to disk. The expected sizes and properties are listed above.
+Read-only, run on 2026-12-12 with Python 3.11.3 and bsdtar 3.5.3. Run from the folder containing the private ZIP. The check reads the version 1 image in memory and prints selected fields without extracting files to disk.
 
 ```sh
 python3 - boot_a.img.zip <<'PY'
@@ -127,7 +124,7 @@ for line in read_archive("-xOf", "-", "prop.default"):
         "ro.product.system.device", "ro.product.system.manufacturer", "ro.board.platform",
         "ro.build.version.release", "ro.build.version.sdk", "ro.build.version.security_patch",
         "ro.product.first_api_level", "ro.build.ab_update", "ro.boot.dynamic_partitions",
-        "ro.product.cpu.abilist", "ro.build.characteristics"
+        "ro.product.cpu.abilist", "ro.build.characteristics", "ro.build.type", "ro.adb.secure"
     }:
         print(line)
 for line in read_archive("-xOf", "-", "system/etc/recovery.fstab"):

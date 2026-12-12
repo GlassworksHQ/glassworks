@@ -1,39 +1,46 @@
 # lululemon Studio Mirror 1.1
 
-**Research only. There is no Glassworks installer for the NXP Mirror.** The
+**Research only. There is no Glassworks installer for the NXP Mirror yet.** The
 [original Mirror installer](../lululemon-mirror/README.md) targets Qualcomm MSM8916 hardware.
 Using its images on this board could leave the Mirror unable to boot.
 
-We're investigating whether an owner can keep the original Android 10 software, run
-[Glassworks for generic Android](../generic-android/README.md) as the home screen and return to
-the stock launcher. The supplied boot image identifies the device as `mirror_v1_1` and advertises
-Android API 29 and ARM64. Those match the modern app's requirements. We haven't run it on a Mirror 1.1.
+We're bringing up the NXP i.MX8M Mini Mirror 1.1 (`mirror_v1_1`) on its **stock Android 10** OS
+without touching `boot0` or `super`, aiming for a standard ARM64 Glassworks frame with a clean,
+reversible undo path.
 
-## Read the firmware
+## What we've verified so far
 
-The [experimental extractor](tools/README.md) runs locally in desktop Chrome or Edge. Start
-with the Mirror powered on normally. The browser uses WebUSB and asks Android for permission.
-If Android blocks the read, stop there. An existing raw backup also works. The Mac reader
-requires a Mirror already visible as an unmounted USB disk.
+- **Open stock UART U-Boot & full backups (2026-12-12, verified on hardware):** Interrupting autoboot
+  over the 1.8 V `A53_UART` header drops directly into `u-boot=>` (no PROG1, SDP, or JTAG needed).
+  Stock `ums 0 mmc 2` exposed the full 15.68 GB eMMC user area, and U-Boot `mmc read`/`md` backed up
+  both 4 MiB hardware boot partitions (`boot0` and `boot1`) with independent SHA-256 verification.
+  Factory Android remains intact; normal boot shows ADB `unauthorized` (no on-screen prompt) and
+  `scrcpy --otg` mouse works.
+- **Stock Android 10 offline recon (2026-12-12, read from `boot_a.img` and `super.img`):**
+  ARM64 Android 10 (`arm64-v8a` `/init`, Linux 5.4.47, `user/release-keys`, SELinux Enforcing) with
+  unmodified AOSP `adbd` and `AdbDebuggingManager`, `persist.sys.usb.config=adb`, no LAN ADB backdoor,
+  and clean branding targets (`/product/media/bootanimation.zip` + `framework-res.apk` boot strings
+  and hotspot SSID).
+- **Kiosk chain mapped:** `com.mirror.launcher` has no Settings or debug UI; `co.mirror.elevator`
+  (`persistent=true`) keeps `com.mirror.services` (`KioskController`, Device Owner) and
+  `com.mirror.watchdog` alive, and `com.mirror.services` re-enables and lock-tasks the launcher.
+- **Next read-only step:** Inspect `dtbo_a.img`, `vbmeta_a.img`, and U-Boot `printenv` / `mmc part`
+  before testing a RAM-only (zero-persistent-write) stock Android 10 + Magisk boot.
 
-## What we know
+Screen size and Studio branding alone [can't identify the board](../lululemon-mirror/research/revisions.md).
 
-Community reports describe an NXP i.MX8M Mini, 2 GiB of RAM and a portrait 1080p display without
-touch input. The catalog illustration uses the original Mirror's approximate dimensions and a
-sample dashboard. Screen size and Studio branding alone [can't identify the board](../lululemon-mirror/research/revisions.md).
+## Extraction tools
 
-The [stock system image](research/stock-android.md) includes Settings, Package Installer and
-Android's Home app chooser. Its first-run app marks setup complete and exits. **Keep the Mirror
-as it is.** We found no evidence that a factory reset would offer an enrollment screen. The
-next check is whether an owner can reach Settings from the normal Mirror interface.
+The [experimental extractor](tools/README.md) splits `boot_a.img` and `super.img` from a raw eMMC
+user-area backup (or an already authorized ADB session / unmounted USB disk) with SHA-256 verification.
 
 ## Credits
 
-- [John Aselton](https://github.com/jaselton/mirror-imx8-research) documented the original controller, independent backup checks and the limits of his temporary Android trials.
-- [jmurzy](https://github.com/jmurzy/mirror1.1) documented a USB backup and a working Debian kiosk on a Mirror 1.1.
-- [LemonadeMirror by ikiiftekhar2](https://github.com/ikiiftekhar2/lemonademirror) documented the hardware and tested Linux on the original board.
+- [John Aselton](https://github.com/jaselton/mirror-imx8-research) documented the i.MX8MM hardware identity, encrypted `userdata`, and backup verification.
+- [jmurzy](https://github.com/jmurzy/mirror1.1) documented stock U-Boot's 4 KiB saved env (`0x400000`) and persistent `boot_b` booting.
+- [LemonadeMirror by ikiiftekhar2](https://github.com/ikiiftekhar2/lemonademirror) documented `A53_UART` 1.8 V U-Boot access, `boot0` HAB anatomy, and hardware verification on Linux.
 
 ## Research notes
 
-- [Can Glassworks run on the original Android 10 installation?](research/hardware.md) covers the boot image, fresh user data, recovery evidence and the next checks.
-- [What runs on first boot?](research/stock-android.md) compares both slots and identifies the setup, installation and Home components.
+- [Hardware, UART access, and boot chain](research/hardware.md) covers the verified `A53_UART` U-Boot backup path, hardware checklist, `boot_a.img` / AVB / `fstab` analysis, hardware quirks, and candidate stock-Android + Magisk architecture.
+- [Stock Android 10: kiosk stack, ADB, and branding](research/stock-android.md) covers `super.img` slot parity, decompiled `co.mirror.elevator` / `com.mirror.services` / `com.mirror.watchdog` / `com.mirror.launcher`, `adbd` auth, and boot animation / RRO targets.

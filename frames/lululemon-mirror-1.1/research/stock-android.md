@@ -3,80 +3,107 @@ topic: android
 evidence: read
 ---
 
-# What runs on first boot on the Mirror 1.1?
+# Stock Android 10 on the Mirror 1.1: kiosk stack, ADB, and branding
 
-**Status (2026-12-12): read from one stock system image, untested on hardware.** Android's
-Settings, package installer and Home chooser are present. The first-run app completes setup
-without asking the user anything. A factory reset would risk the owner's setup with no evidence
-that it would offer a way to install Glassworks.
+**Status (2026-12-12): read from the unit's own `super.img.gz` and `boot_a.img`, untested on live hardware.**
 
-## What ships on the Mirror
+The Mirror 1.1 ships a standard ARM64 Android 10 (`user/release-keys`, SELinux Enforcing) build with unmodified AOSP `adbd` and `AdbDebuggingManager`, and **no** user-accessible Settings or maintenance hook in the Mirror UI. Its kiosk lock is enforced by a three-app vendor chain (`co.mirror.elevator` → `com.mirror.services` + `com.mirror.watchdog`), not just `com.mirror.launcher`.
 
-The owner supplied `super.img.gz`. The system's `/system/build.prop` lines 14, 24, 29–30 and 44
-match the [boot image](hardware.md) on model (`mirror_v1_1`), Android 10, API 29, patch level
-2020-08-05 and ARM64 as the first ABI. The image doesn't tell us the active slot, the current
-Home selection or which app updates are installed in user data.
+## `super.img` layout and slot parity
 
-**Verified offline.** The gzip checksum passed and the expanded file is exactly 7 GiB
-(7,516,192,768 bytes). Both geometry copies agree. All three primary and three backup metadata
-records passed their header and table checksum checks and gave the same six ext4 partition ranges.
-The metadata record count is separate from the number of Android slots.
+**Verified offline** from the owner-supplied `super.img.gz` (gzip CRC passed; 7,516,192,768 bytes raw LP v10.0 image; both geometry copies and all primary/backup metadata checksums passed). `/system/build.prop` matches [hardware.md](hardware.md) on `mirror_v1_1`, Android 10 (API 29, `QQ3A.200805.001`, patch `2020-08-05`), `vendor.mirror.version=5.1.0`, and `arm64-v8a` first.
 
-| Partition | Slot A start in bytes | Slot B start in bytes | Bytes per slot | APKs per slot |
-|---|---:|---:|---:|---:|
-| System | 1,048,576 | 845,152,256 | 843,694,080 | 47 |
-| Product | 2,385,510,400 | 2,654,994,432 | 268,910,592 | 14 |
-| Vendor | 1,689,255,936 | 2,037,383,168 | 347,512,832 | 7 |
+| Partition | Slot A start (bytes) | Slot B start (bytes) | Size per slot (bytes) | APKs per slot | AVB footer (`AVBf`) |
+|---|---:|---:|---:|---:|---|
+| `system` | 1,048,576 | 845,152,256 | 843,694,080 | 47 | Present on both (`alg=0`, hashtree + FEC) |
+| `vendor` | 1,689,255,936 | 2,037,383,168 | 347,512,832 | 7 | Present on both (`alg=0`, hashtree + FEC) |
+| `product` | 2,385,510,400 | 2,654,994,432 | 268,910,592 | 14 | Present on `product_a`; **absent** (last 64 B zeroed) on `product_b` |
 
-System and vendor matched byte for byte across slots. Product differed only within the last
-64 bytes. All 14 product APKs matched across slots. The counts cover APKs under `app` and
-`priv-app` on each partition, excluding overlays, APEX contents and user-installed applications.
+`system` and `vendor` matched byte-for-byte across slots; `product` differed only in those trailing 64 bytes (all 14 product APKs matched). APK counts cover `app/` and `priv-app/` excluding overlays and APEX packages.
 
-## Setup, installation and Home
+## First-run provisioning and standard AOSP components
 
-**Read from APKs.** Among those 68 APKs per slot, only `com.android.provision` declares the
-`SETUP_WIZARD` category. In `Provision.apk`, `DefaultActivity.onCreate` sets
-`DEVICE_PROVISIONED` and `USER_SETUP_COMPLETE` to 1, disables its own activity and finishes.
-The method has no interactive step. Android's [device management documentation](https://source.android.com/docs/devices/admin/provision)
-explains why the timing matters for enrollment. The vendor's own account setup is a separate flow.
+**Read from APKs.** Standard Android Settings, Package Installer, Permission Controller (`HomeSettingsActivity`), and Managed Provisioning all ship, but **there is no interactive Setup Wizard**:
 
-| Component | Evidence in the APK manifest | What it tells us |
+| Component | Manifest / DEX evidence | Behavior |
 |---|---|---|
-| Product · Provision | `DefaultActivity`, line 28 | Claims Home and Setup Wizard. The behavior above comes from `classes.dex`, method offset `0x204`. |
-| Product · Settings | `SettingsHomepageActivity`, line 127, and launcher alias, line 142 | The settings UI ships. The Developer Options activity starts disabled in the manifest (line 2309). Its runtime state is unknown. |
-| System · ManagedProvisioning | `PreProvisioningActivity`, line 99 | Handles the managed-device provisioning action. Its presence alone doesn't give the owner an enrollment screen. |
-| System · PackageInstaller | `InstallStart`, line 45 | Handles Android's install request. The image cannot demonstrate that an owner can initiate or approve a request. |
-| System · PermissionController | `HomeSettingsActivity`, line 224 | Handles Android's Home settings action. This is a separate app from Package Installer. |
-| Vendor · com.mirror.launcher | `SplashActivity`, line 68 | Declares Home and Launcher. The other Home handlers we found are for setup, fallback or encryption. |
+| `product` · `com.android.provision` | `DefaultActivity` (`classes.dex` offset `0x204`) | Only `SETUP_WIZARD` app. Immediately sets `DEVICE_PROVISIONED=1` and `USER_SETUP_COMPLETE=1`, disables itself, and exits with no UI. A factory reset will **not** reveal an enrollment screen. |
+| `product` · `com.android.settings` | `SettingsHomepageActivity`, Developer Options disabled in manifest | Ships, but unreachable from the Mirror launcher. |
+| `system` · `ManagedProvisioning` | `PreProvisioningActivity` | Present, no first-run trigger. |
+| `system` · `PackageInstaller` | `InstallStart` | Standard AOSP installer. |
+| `system` · `PermissionController` | `HomeSettingsActivity` | Standard Android 10 Home chooser. |
 
-The vendor image also includes `com.mirror.watchdog`. Its presence alone doesn't establish
-whether a different Home app would stay in front. The device advertises a microphone, audio
-output, front camera, Bluetooth LE, Wi-Fi and device administration in `/etc/permissions` on
-vendor. Glassworks still needs a real test of each capability.
+## Vendor APK suite and the real kiosk enforcer
 
-## Reproduce the check
+**Read via `aapt2` and `jadx` decompilation.** Eight Mirror-specific APKs ship across `vendor` and `product`:
 
-Read-only on the supplied archive, using Python 3.11.3, debugfs 1.47.4 and Android SDK Build
-Tools 36.0.0. We read the [Android logical partition metadata](https://android.googlesource.com/platform/system/core/+/refs/tags/android-10.0.0_r1/fs_mgr/liblp/include/liblp/metadata_format.h)
-and streamed the six extents into private temporary files. Each partition in this image had
-one linear extent. Always derive ranges from the actual image. Other builds may differ.
+| Path | Package | Priv / Persistent | What it actually does |
+|---|---|---|---|
+| `vendor/priv-app/co.mirror.elevator/` | `co.mirror.elevator` | priv-app, **`persistent=true`** | Starts at boot and binds (`BIND_AUTO_CREATE \| BIND_IMPORTANT`, flags `65`) to every Mirror app declaring `co.mirror.elevator.Service` (`watchdog`, `services`, `mirrorAp`, `mirrorupdater`, `datacap`) to prevent OOM kills and rebind on death. |
+| `vendor/priv-app/com.mirror.services/` | `com.mirror.services` | priv-app, elevated + watched | **Real kiosk enforcer** (`KioskController` + `ServiceDeviceAdminReceiver`), plus BLE GATT, local HTTP/WS, brightness/blackout overlay (`Mirror` + `BrightnessObserver`), NTP/timezone, and OTA coordination. |
+| `vendor/priv-app/com.mirror.watchdog/` | `com.mirror.watchdog` | priv-app, elevated | Binds (`flags=65`) to `WatchedService` in `launcher`, `services`, `mirrorupdater`, and `datacap`. On binder death, rebinds (restarting the background process) and triggers `co.mirror.datacap` crash upload. Does **not** enforce LockTask or touch USB/ADB. |
+| `vendor/priv-app/com.mirror.launcher/` | `com.mirror.launcher` | priv-app, watched | Kiosk Home UI (`SplashActivity` → `DashboardActivity`, `OutOfBoxActivity`, workouts, Camera2, BT A2DP). **Zero** references to `com.android.settings`, `ACTION_SETTINGS`, `KeyEvent`/`onKeyDown`, ADB, or USB. |
+| `vendor/priv-app/co.mirror.mirrorAp/` | `co.mirror.mirrorAp` | priv-app, elevated | Brings up open `mirror-<serial>` SoftAP on `ACTION_START_HOST_APD`. |
+| `vendor/priv-app/com.mirror.mirrorupdater/` | `com.mirror.mirrorupdater` | priv-app, elevated + watched | Self-updater for Mirror APKs (`INSTALL_PACKAGES`) and OTA trigger. |
+| `vendor/app/co.mirror.datacap/` | `co.mirror.datacap` | normal app, elevated + watched | Captures `dmesg`/`dumpsys`/`logcat` diagnostics and uploads to AWS S3. |
+| `product/priv-app/co.mirror.otaupdater/` | `co.mirror.otaupdater` | priv-app | System A/B OTA package verifier/installer (`/data/ota_package`). |
 
-For a short repeat of the first-run check, use an empty private directory outside the repository
-with the extracted logical image `product_a.img`. Only the local APK copy is written.
+Also present: `product/app/ethernet` (`com.fsl.ethernet`, NXP Ethernet settings) and `system/app/m11_pkg_remover` (empty build-time override stub).
+
+### Why disabling `com.mirror.launcher` alone is not enough
+
+In `com.mirror.services`, `ServicesApp.onCreate()` calls `kioskController.externalStartLockTask()` on `mirror-v1.1`. When `com.mirror.services` holds Device Owner / Profile Owner:
+
+1. `KioskController` disables the status bar and keyguard and calls **`enableSystemApp(admin, "com.mirror.launcher")`** (plus `com.mirror.services` and `co.mirror.mirrorAp`).
+2. `startKioskMode()` sets `no_safe_boot`, `no_add_user`, and `no_physical_media`, whitelists `com.mirror.launcher` for LockTask, and launches it directly into LockTask mode.
+3. `co.mirror.elevator` (`persistent=true`) and `com.mirror.watchdog` keep these processes alive and rebind them on crash.
+
+On live hardware, check `dumpsys device_policy` first. A clean Glassworks bring-up needs to disable or clear Device Owner on `com.mirror.services` and disable the entire Mirror suite (`co.mirror.elevator`, `com.mirror.services`, `com.mirror.watchdog`, `com.mirror.launcher`, `com.mirror.mirrorupdater`, `co.mirror.datacap`, `co.mirror.mirrorAp`, `co.mirror.otaupdater`) rather than only hiding `com.mirror.launcher`.
+
+## ADB posture and `adb_keys`
+
+**Read via disassembly of `/system/bin/adbd` + `/system/lib64/libadbd.so` and `jadx` of `services.jar` / `framework.jar`:**
+
+- **USB ADB is on by default:** `device/mirror/mirror_v1_1/system.prop` sets `persist.sys.usb.config=adb` and `ro.sys.usb.default.config=adb` (`# Enable adb on USB so we can in-field service the Mirror`). `service.adb.tcp.port` is **not** set anywhere (no stock LAN ADB backdoor).
+- **Standard AOSP auth:** `adbd_main` (`0x2050`) and `is_device_unlocked` (`0x2d10`) match unmodified AOSP Android 10:
+  - `is_device_unlocked()` checks `ro.boot.verifiedbootstate == "orange"`.
+  - Only when `orange` does `adbd` consult `ro.adb.secure`; otherwise `auth_required` stays `1`.
+  - Both `boot_a` ramdisk and `system_a` ship a single pre-baked vendor key in `/adb_keys`.
+- **Standard framework ADB manager:** `AdbService` and `AdbDebuggingManager` read `/data/misc/adb/adb_keys`, honor `Settings.Global.adb_allowed_connection_time`, and expose `IAdbManager$Stub` transactions `1` (`allowDebugging`), `2` (`denyDebugging`), and `3` (`clearDebuggingKeys`) — matching Glassworks' `AgentAdbComputers` contract directly.
+
+## Branding, overlays, and boot animation
+
+**Read from `super.img`:**
+
+- **Boot animation:** `/product/media/bootanimation.zip` (39,839 B, `Stored`, `1080 1920 10`, single frame). `libbootanimation.so` checks `/product/media/bootanimation.zip` before `/system/media/bootanimation.zip`, so a Magisk bind-mount over `/product/media/bootanimation.zip` replaces it cleanly without modifying `super`.
+- **System overlays:** No `/vendor/overlay` directory exists, and `/product/overlay/` holds only stock AOSP accent/icon/nav overlays.
+- **Boot strings and hotspot SSID:** Both are baked into `/system/framework/framework-res.apk`:
+  - `string/android_start_title` = `"Mirror is starting…"`
+  - `string/android_upgrading_title` = `"Mirror is updating…"`
+  - `string/wifi_localhotspot_configure_ssid_default` = `"AndroidShare"` (Android 10 keeps this in `framework-res.apk`, not a Wi-Fi APEX)
+  - A single static RRO targeting `android` mounted via Magisk under `/product/overlay/` can override both boot strings and the setup hotspot SSID.
+
+## Hardware services and permissions in `vendor`
+
+- **Init scripts:** `/vendor/etc/init/hw/init.freescale.rc` loads `compat.ko`, `cfg80211.ko`, `brcmutil.ko`, `brcmfmac.ko` (`early.init.cfg`) and brings up `wlan1`, starts `storageproxyd` (when `ro.boot.keystore=trusty`) and `watchdogd`, and symlinks `/dev/snd/pcmC1D1c` to `/dev/snd/pcmC1D0c`. No Mirror-specific native daemons exist.
+- **Advertised features (`/vendor/etc/permissions/`):** `audio.output`, `microphone`, `camera`, `camera.front`, `bluetooth_le`, `wifi`, `wifi.direct`, `wifi.passpoint`, `ethernet`, `screen.portrait`, `usb.accessory`, `device_admin`, `verified_boot`. No `android.hardware.sensors` HAL is declared in VINTF.
+- **Priv-app enforcement:** `ro.control_privapp_permissions=enforce`, with Mirror permissions whitelisted in `vendor:/etc/permissions/privapp-permissions-mirror_v1_1.xml` and `product:/etc/permissions/privapp-permissions-mirror_v1_1.xml`.
+
+## Reproduce the checks
+
+Read-only on the private local `super.img.gz`, using Python 3.11+, `debugfs`, Android SDK Build Tools (`aapt2`, `dexdump`), and `jadx` in an empty `umask 077` temporary directory outside the repository (deleted after inspection).
 
 ```sh
 umask 077
 debugfs -R 'dump /priv-app/Provision/Provision.apk Provision.apk' product_a.img
 aapt2 dump xmltree --file AndroidManifest.xml Provision.apk
 dexdump -d Provision.apk | sed -n '/DefaultActivity.onCreate:/,/return-void/p'
+
+# Inspect vendor kiosk chain and framework strings
+debugfs -R 'dump /priv-app/com.mirror.services/com.mirror.services.apk services.apk' vendor_a.img
+debugfs -R 'dump /priv-app/co.mirror.elevator/co.mirror.elevator.apk elevator.apk' vendor_a.img
+debugfs -R 'dump /system/framework/framework-res.apk framework-res.apk' system_a.img
+aapt2 dump resources framework-res.apk | rg 'android_start_title|android_upgrading_title|wifi_localhotspot_configure_ssid_default'
 ```
 
-We repeated the manifest check for each app under `/system/app` and `/system/priv-app` in
-system, and `/app` and `/priv-app` in product and vendor. Keep firmware, APKs and raw logs private.
-
-## Next check on a stock unit
-
-Leave the current setup intact. Check whether the stock interface offers Android Settings or a
-normal USB approval prompt that the owner can accept. If an ordinary install is available, test
-the generic ARM64 app, Home selection after a cold boot and return to the original launcher.
-The system image cannot establish any of those outcomes.
+Keep firmware images, extracted APKs, and raw logs outside the repository.
