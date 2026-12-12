@@ -11,6 +11,9 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 ## [Unreleased]
 
+### Added
+- **Panel settings and the Manage page now follow your Home Assistant language, with a draft German translation.**
+
 ## [1.1.2] - 2026-12-10
 
 **Fixes the dashboard stuck on "Unable to connect to Home Assistant", and Vitro's Home summaries open again.**

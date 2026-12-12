@@ -467,11 +467,11 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         if (m == null || s.unavailable() != null) { masterSlot.removeAllViews(); masterToggle = null; return }
         val t = masterToggle?.takeIf { it.tag === m } ?: g.toggle(m.value()) { on -> masterChanged(m, on) }.also {
             it.tag = m
-            it.contentDescription = settingsText("settings.menu.master", "title" to s.title)
             masterSlot.removeAllViews()
             masterSlot.addView(it)
             masterToggle = it
         }
+        t.contentDescription = settingsText("settings.menu.master", "title" to s.title)
         if (!masterBusy) t.checked = m.value()
     }
 

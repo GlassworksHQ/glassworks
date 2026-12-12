@@ -33,9 +33,10 @@ class SettingsLanguageTest {
     @Test fun openMenuKeepsTheSelectedPageAndUpdatesRetainedControls() {
         Language.setProfile("en")
         val menu = KioskSettingsOverlay(RuntimeEnvironment.getApplication())
+        val master = SettingsItem.Switch("", "", { true }) { _, done -> done(null) }
         fun model() = KioskSettingsOverlay.Model(listOf(
             SettingsSection("screen", settingsText("settings.screen.title"), emptyList()),
-            SettingsSection("sound", CoreSettings.SOUND_TITLE, listOf(SettingsItem.Note { CoreSettings.MUTE_DETAIL })),
+            SettingsSection("sound", CoreSettings.SOUND_TITLE, listOf(SettingsItem.Note { CoreSettings.MUTE_DETAIL }), master = master),
         ), "1.2")
         fun has(text: String) = ArrayList<View>().also {
             menu.findViewsWithText(it, text, View.FIND_VIEWS_WITH_TEXT)
@@ -45,6 +46,8 @@ class SettingsLanguageTest {
         menu.show(model())
         menu.previewSection("sound")
         assertTrue(has("Done"))
+        val toggle = requireNotNull(menu.findViewWithTag<View>(master))
+        assertEquals("Sound on", toggle.contentDescription)
         val redraw = menu::languageChanged
         Language.addListener(redraw)
         try {
@@ -52,9 +55,11 @@ class SettingsLanguageTest {
             assertTrue(has("Fertig"))
             assertTrue(has("Einstellungen"))
             assertTrue(has("Kritische Benachrichtigungen"))
+            assertEquals("Ton ein", toggle.contentDescription)
             assertFalse(has("Done"))
             Language.setProfile("en")
             assertTrue(has("Done"))
+            assertEquals("Sound on", toggle.contentDescription)
             assertFalse(has("Fertig"))
         } finally {
             Language.removeListener(redraw)
