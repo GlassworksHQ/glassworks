@@ -85,8 +85,8 @@ open class AppManage(
         val diagnostics: StringBuilder.() -> Unit = {},
         /** The app's own log tags, in words, before [AppManage.logSource]'s. */
         val logSource: (String) -> String? = { null },
-        /** The About section's licence line. */
-        val licence: String? = null,
+        /** The About section's licence line, read when the page is drawn (so in the panel's language then). */
+        val licence: () -> String? = { null },
         /**
          * The computers let in over USB adb, where the app's root side keeps `adb_keys` (the S1's frame agent): made
          * with the app, the Manage files dir and a line for the Log. Null, or null back: none. Used only where
@@ -250,7 +250,7 @@ open class AppManage(
                     manageText("manage.about.frame") to runtime.frame.hardware.let { "${it.manufacturer} ${it.model}" },
                     "Android" to Build.VERSION.RELEASE,
                     manageText("manage.engine.label") to runtime.engine.name.ifEmpty { manageText("manage.unknown") },
-                    manageText("manage.about.license") to (own.licence ?: manageText("manage.about.licenses")),
+                    manageText("manage.about.license") to (own.licence() ?: manageText("manage.about.licenses")),
                     manageText("manage.about.source") to "github.com/GlassworksHQ/glassworks",
                 ),
                 legacy = runtime.engine.lockedDown,

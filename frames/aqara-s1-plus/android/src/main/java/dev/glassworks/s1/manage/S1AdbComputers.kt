@@ -5,6 +5,7 @@ import dev.glassworks.manage.AdbComputers.Allowed
 import dev.glassworks.manage.AdbComputers.Listed
 import dev.glassworks.manage.AdbComputers.Removed
 import dev.glassworks.manage.AdbKey
+import dev.glassworks.manage.AgentAdbComputers
 import dev.glassworks.manage.UsbComputers
 import org.json.JSONObject
 import java.io.File
@@ -188,9 +189,10 @@ class S1AdbComputers(
 
         /** The agent's adbd key check (glassworks_agent.sh, "adbd checks keys"). */
         const val AUTH = "sys.glassworks.adb.auth"
-        const val AUTH_AFTER_RESTART = "The panel checks computers against this list from its next restart. Until then, any computer can connect over USB."
-        const val AGENT_MISSING = "This panel isn't keeping the list yet. If this note stays, update the panel's frame software: until then, any computer can connect over USB."
-        const val AUTH_OFF = "Right now any computer can connect over USB: this panel's key check is off. The list below takes effect once it's on."
+        /** The same notes as a generic panel's ([AgentAdbComputers]), in the panel's language. */
+        val AUTH_AFTER_RESTART: String get() = AgentAdbComputers.AUTH_AFTER_RESTART
+        val AGENT_MISSING: String get() = AgentAdbComputers.AGENT_MISSING
+        val AUTH_OFF: String get() = AgentAdbComputers.AUTH_OFF
 
         private const val ID = "0123456789abcdefghijklmnopqrstuvwxyz"
         private val RANDOM = SecureRandom()

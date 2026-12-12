@@ -15,6 +15,7 @@ import dev.glassworks.frame.FrameRelease
 import dev.glassworks.frame.Hardware
 import dev.glassworks.frame.NamedBy
 import dev.glassworks.frame.ServiceWork
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneDefinition
@@ -25,6 +26,8 @@ import dev.glassworks.s1.base.WallBasePrefs
 import dev.glassworks.update.FrameUpdateModel
 import java.util.concurrent.ScheduledExecutorService
 import dev.glassworks.s1.R
+
+private val T = Catalog("s1")
 
 /**
  * The Aqara Panel Hub S1 Plus, the frame this app is built for. Chosen on its hardware only ([orElse]).
@@ -101,7 +104,7 @@ class AqaraS1Plus(private val aqaraCloud: AqaraCloud = AqaraCloud()) : Frame {
 
     override val shortName = "S1 Plus"
 
-    override val systemSettingsTitle = SETTINGS_TITLE
+    override val systemSettingsTitle: String get() = SETTINGS_TITLE
 
     /**
      * The S1's firmware has no Android Settings app. Its own one (com.lumi.settings: Network, Sounds,
@@ -123,7 +126,7 @@ class AqaraS1Plus(private val aqaraCloud: AqaraCloud = AqaraCloud()) : Frame {
         const val DISPLAY_NAME = "Aqara S1 Plus"
 
         /** What the settings menu calls the S1's own settings app (com.lumi.settings). */
-        const val SETTINGS_TITLE = "Aqara settings"
+        val SETTINGS_TITLE: String get() = T("s1.settings_app")
 
         /** How a panel without the loader gets a frame update (#139): over the air with our root helper, else Kiln. */
         const val NEEDS_LOADER = "The app's radio bundle puts the frame loader into the boot image over the air " +

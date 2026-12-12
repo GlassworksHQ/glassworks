@@ -9,6 +9,10 @@ Home Assistant shows on the update card.
 
 ## [Unreleased]
 
+### Changed
+- **The relay page follows the panel's language (draft German so far).** Home Assistant's entity names and the
+  *Button N mode* options stay English, so automations keep working.
+
 ## [1.1.2] - 2026-12-10
 
 **Fixes the dashboard stuck on "Unable to connect to Home Assistant", and Vitro's Home summaries open again.**

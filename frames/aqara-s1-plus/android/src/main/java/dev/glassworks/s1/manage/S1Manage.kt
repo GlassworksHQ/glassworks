@@ -1,5 +1,6 @@
 package dev.glassworks.s1.manage
 
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.s1.frame.S1Names
 import android.content.Context
 import dev.glassworks.GlassworksRuntime
@@ -10,6 +11,8 @@ import dev.glassworks.auth.ThreadJoin
 import dev.glassworks.manage.AppManage
 import dev.glassworks.manage.LogSource
 import java.io.File
+
+private val T = Catalog("s1")
 
 /**
  * The S1's Manage page (#33): the core's [AppManage], plus what only the S1 has. The radio's row links the
@@ -41,7 +44,7 @@ class S1Manage(
 
 
         internal val S1 = Own(
-            paneLinks = { id -> if (id == "radio") listOf("Share Home Assistant's Thread network (start it on the panel first)" to ThreadJoin.PATH) else emptyList() },
+            paneLinks = { id -> if (id == "radio") listOf(T("s1.manage.thread_link") to ThreadJoin.PATH) else emptyList() },
             qrPaths = setOf(ThreadJoin.PATH, SignInServer.THREAD_CONTINUE, ThreadJoin.CALLBACK),
             diagnostics = {
                 appendLine()
@@ -50,7 +53,7 @@ class S1Manage(
                 for (k in S1Names.of(AppManage::prop).diagnostics) appendLine("  $k = ${AppManage.prop(k)}")
             },
             logSource = ::s1LogSource,
-            licence = "MIT, with the Glassworks core under MPL-2.0",
+            licence = { T("s1.manage.licence") },
             usb = { context, dir, event -> usbComputers(AppManage::prop, context.filesDir, dir, event) },
         )
 

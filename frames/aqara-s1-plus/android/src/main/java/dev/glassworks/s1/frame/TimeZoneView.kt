@@ -9,11 +9,14 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Inter
 import java.time.Instant
 import java.util.TimeZone
+
+private val T = Catalog("s1")
 
 /**
  * The time zone's page (#212): the zone with a chevron that opens the picker, whether the panel keeps
@@ -135,7 +138,7 @@ internal class TimeZoneView(
         }
 
         fun keep(zone: String) {
-            val problem = runCatching { pane.keep(zone) }.getOrElse { it.message ?: "It didn't work." }
+            val problem = runCatching { pane.keep(zone) }.getOrElse { it.message ?: T("s1.zone.failed") }
             if (problem != null) { why.text = problem; why.visibility = View.VISIBLE; return }
             close()
             refresh()
@@ -186,21 +189,21 @@ internal class TimeZoneView(
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                addView(g.heading(26f).apply { text = "Time zone" }, LinearLayout.LayoutParams(0, -2, 1f))
-                addView(g.plain("Cancel").apply { setOnClickListener { close() } }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(14f) })
-                addView(g.primary("Save").apply { setPadding(px(26f), px(10f), px(26f), px(10f)); setOnClickListener { keep(chosen) } })
+                addView(g.heading(26f).apply { text = T("s1.zone.title") }, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(g.plain(T("s1.zone.cancel")).apply { setOnClickListener { close() } }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(14f) })
+                addView(g.primary(T("s1.zone.save")).apply { setPadding(px(26f), px(10f), px(26f), px(10f)); setOnClickListener { keep(chosen) } })
             })
-            // Home Assistant sends a rule, not a name: "Use it" keeps a zone here with the same clock, and says which.
+            // Home Assistant sends a rule, not a name: T("s1.zone.use_it") keeps a zone here with the same clock, and says which.
             val haSlot = FrameLayout(context)
             addView(haSlot, LinearLayout.LayoutParams(-1, -2))
             fillHomeAssistant = { haSlot.removeAllViews(); homeAssistant()?.let { ha ->
                 val (clock, line, use) = when (ha) {
                     is TimeZoneChoices.HomeAssistantZone.Same ->
-                        Triple(TimeZoneChoices.offset(ha.zone, now), "The same as the panel's · ${TimeZoneChoices.clock(ha.zone, now)} now", null)
+                        Triple(TimeZoneChoices.offset(ha.zone, now), T("s1.zone.ha.same_clock", "clock" to TimeZoneChoices.clock(ha.zone, now)), null)
                     is TimeZoneChoices.HomeAssistantZone.Like ->
-                        Triple(TimeZoneChoices.offset(ha.zone, now), "Keeps ${ha.zone} · ${TimeZoneChoices.clock(ha.zone, now)} now", ha.zone)
+                        Triple(TimeZoneChoices.offset(ha.zone, now), T("s1.zone.ha.keeps", "zone" to ha.zone, "clock" to TimeZoneChoices.clock(ha.zone, now)), ha.zone)
                     is TimeZoneChoices.HomeAssistantZone.Elsewhere ->
-                        Triple(ha.offset(now), "The panel keeps its own zone", null)
+                        Triple(ha.offset(now), T("s1.zone.ha.own"), null)
                 }
                 haSlot.addView(LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -210,10 +213,10 @@ internal class TimeZoneView(
                     minimumHeight = px(62f)
                     addView(LinearLayout(context).apply {
                         orientation = LinearLayout.VERTICAL
-                        addView(g.text(15.5f, Glass.TX).apply { text = "Home Assistant's clock: $clock" })
+                        addView(g.text(15.5f, Glass.TX).apply { text = T("s1.zone.ha.clock", "clock" to clock) })
                         addView(g.text(13.5f, Glass.MU).apply { text = line })
                     }, LinearLayout.LayoutParams(0, -2, 1f))
-                    use?.let { z -> addView(g.ghost("Use it").apply { setPadding(px(18f), px(8f), px(18f), px(8f)); setOnClickListener { keep(z) } }) }
+                    use?.let { z -> addView(g.ghost(T("s1.zone.use_it")).apply { setPadding(px(18f), px(8f), px(18f), px(8f)); setOnClickListener { keep(z) } }) }
                 }, FrameLayout.LayoutParams(-1, -2).apply { topMargin = px(14f) })
             } }
             fillHomeAssistant?.invoke()
