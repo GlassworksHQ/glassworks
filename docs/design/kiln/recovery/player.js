@@ -484,7 +484,12 @@ ${callouts}
   window.KilnRecovery = {
     ...typed,
     mount: (svg, labelsEl, f) => {
-      if (labelsEl) labelsEl.innerHTML = f.steps.map((st, i) => `<span>${i + 1} · ${(f.labels && f.labels[st]) || typed.LABELS[st] || st}</span>`).join('');
+      // DOM nodes and textContent, so a label is always text, never markup
+      if (labelsEl) labelsEl.replaceChildren(...f.steps.map((st, i) => {
+        const chip = document.createElement('span');
+        chip.textContent = `${i + 1} · ${(f.labels && f.labels[st]) || typed.LABELS[st] || st}`;
+        return chip;
+      }));
       return typed.mount(svg, f);
     },
   };
