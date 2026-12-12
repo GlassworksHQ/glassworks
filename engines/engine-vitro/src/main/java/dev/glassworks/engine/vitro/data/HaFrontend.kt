@@ -177,6 +177,9 @@ object HaFrontend {
         return done.await(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
     }
 
+    /** Test hook to let the next client install as soon as reset releases the lock. */
+    @Volatile internal var afterResetUnlock: (() -> Unit)? = null
+
     /** Forgets what is installed (a new server, or tests). */
     fun reset() {
         synchronized(lock) {
@@ -186,6 +189,7 @@ object HaFrontend {
             owner = null
             applied = null
         }
+        afterResetUnlock?.invoke()
         knownLanguages = null
     }
 

@@ -395,6 +395,28 @@ class HaFrontendTest {
     }
 
     @Test
+    fun resetKeepsTheNextClientsMetadataWhenItInstallsAsSoonAsTheLockIsFree() {
+        val next = Any()
+        HaFrontend.afterResetUnlock = {
+            HaFrontend.claim(next, origin)
+            HaFrontend.ensure(next, origin, "de") {}
+            assertTrue(HaFrontend.awaitIdle())
+            assertTrue("de" in HaFrontend.languages)
+        }
+        try {
+            HaFrontend.reset()
+        } finally {
+            HaFrontend.afterResetUnlock = null
+        }
+        // The strings are marked installed, so another ensure won't fetch the metadata again.
+        HaFrontend.ensure(next, origin, "de") {}
+        assertTrue(HaFrontend.awaitIdle())
+        assertEquals("de", HaText.language)
+        assertTrue("de" in HaFrontend.languages)
+        assertFalse("the new metadata supersedes the pinned fallback", HaFrontend.isRtl("ar"))
+    }
+
+    @Test
     fun theMetadataIsReadOutOfTheAppBundle() {
         val m = HaFrontend.metadataOf("""x=JSON.parse('{"fragments":[],"translations":{"fr":{"nativeName":"Français","hash":"f1"},"it":{"nativeName":"L\'italiano","hash":"i1"}}}');""")!!
         assertEquals("f1", m.getJSONObject("translations").getJSONObject("fr").getString("hash"))
