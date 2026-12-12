@@ -1,0 +1,34 @@
+{
+ "title": "Add target search, two device rows and an area without a floor in light mode (#2118)",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "route": "native",
+ "device": false,
+ "device_reason": "a whole page (HA's History panel): the device run draws cards at its four widths, not pages, so the host judges it until the device run draws panels (#1736)",
+ "panel": "/history",
+ "panel_action": "add_target",
+ "fixture": {
+  "states": {},
+  "devices": [
+   {
+    "id": "porch",
+    "name": "Porch",
+    "area_id": "hall"
+   },
+   {
+    "id": "relay",
+    "name": "Relay"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "hall",
+    "name": "Hall",
+    "floor_id": null
+   }
+  ]
+ },
+ "dark": false
+}
