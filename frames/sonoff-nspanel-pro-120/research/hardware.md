@@ -252,8 +252,7 @@ redacted before it was shared; nothing below is unit-unique.
 | UART owner | `zgateway` (pid 690), the only process with `/dev/ttyS5` open (two fds, `O_RDWR\|O_NOCTTY\|O_NONBLOCK`). `ttyS5` is `uart5` at `0xff178000`, a 16550A, `dw-apb-uart` | verified |
 | Who starts it | init's `rootservice` (`/init.rk3326.rc`, `disabled oneshot`) runs `rootsudaemon.sh`, which runs `run.sh &`. `run.sh` starts mosquitto, `zgateway` and `guard_process.sh` in the background and exits, so all three are init's children (ppid 1) and `rootservice` shows `stopped` once `rootsudaemon.sh` ends | verified |
 | How the guard restarts `zgateway` | every 5 s: unless exactly one process named `zgateway` shows in `ps -A`, it logs to `zgatewayStatus`, kills any `zgateway`, waits 3 s, starts a new one and sleeps 60 s. With one running, it reads mosquitto's `zigbee/system/availability` and restarts `zgateway` on a keep-alive timeout | read (script); no restart logged on this unit (`zgatewayStatus` absent) |
-| Flow control | `uart5`'s `cts` and `rts` pin groups are muxed (`pinmux-pins`), so hardware RTS/CTS is wired. The kernel showed `RTS\|DTR` at that moment, CTS not asserted. `zgateway`'s usage text offers `0=… 115200 bps, RTS/CTS` | read |
-| Baud | not in `zgateway`'s arguments (none) or its log; a `#baudrate:%d` format exists. 115200 is the EZSP UART default | unknown |
+| Serial settings | **115200 8N1, XON/XOFF, no RTS/CTS**: `busybox stty -F /dev/ttyS5 -a` (BusyBox 1.22.1 in `/system/bin`; toybox has no `stty`) while `zgateway` held the port: `speed 115200`, `cs8 -parenb -cstopb`, `ixon ixoff`, `-crtscts`, raw (`-icanon -isig -echo -opost`), start `^Q`, stop `^S`. `uart5`'s `cts`/`rts` pin groups are muxed but unused; the radio runs software flow control, so its firmware is the UART "sw" NCP build | verified |
 | Protocol, stack version | EZSP, EmberZNet **6.10.1 build 216**, read from the radio by `zgateway` at each start (`"software":"6.10.1-216"`); host `zgateway` 2.7.2, SONOFF lib 2.7.0 (2024-12-02). The `FWGW-AIB01-EFR32MG21-1.0.0-20220831…-FACTORY` label is a constant in `zgateway`, not a reading | verified |
 | Firmware images on the panel | none: no `*.gbl`/`*.ebl`/`*.s37`/`*ncp*` anywhere, `ota-files` empty, `zgateway` logs `ncp not in ota mode` | verified |
 | Enable or reset GPIO | `gpio100` (`gpio3-4`, between `uart5`'s CTS and RTS pins): `rootsudaemon.sh` exports it as "zigbee en" and holds it at 0. `zgateway` also names `gpio58`, not exported during the run (probably only for a radio update) | verified (gpio100), read (gpio58) |
@@ -267,10 +266,10 @@ redacted before it was shared; nothing below is unit-unique.
 - `zgateway` is init's child, not the guard's, so a stopped `zgateway` doesn't linger as a zombie.
 - `rootservice` and `rootsudaemon.sh` have already finished by the time the agent runs. There's nothing to keep
   running; the counter clearing has happened.
-- `ZIGBEE_FLOW=rtscts` fits the wiring, and `ZIGBEE_BAUD=115200` is the likely speed, but the baud is still
-  unconfirmed. `stty -F /dev/ttyS5 -a` while `zgateway` holds the port would read it without moving the modem
-  lines (the port is already open, so a second open doesn't re-raise RTS/DTR), but that is a step past the probe's
-  "never opens `ttyS5`" rule and needs its own go-ahead.
+- The bridge's defaults are now `115200` and `xonxoff`, what `zgateway` sets. With `IXON|IXOFF` the kernel handles
+  the pausing and never hands ^Q/^S to the bridge; ASH escapes those two byte values in its frames, so nothing is
+  lost. The read was one `stty` on the already-open port (a second open doesn't re-raise RTS/DTR), done by hand
+  after the probe, which itself still never opens `ttyS5`.
 
 **Probe fixes from this run:** 8.1's toybox has no `awk` (sizes came out empty; now `stat -c %s` and plain
 `ls -la`); processes that exit mid-scan printed `can't open /proc/<pid>/cmdline` (now silent); and the redaction
@@ -334,10 +333,11 @@ configured baud and flow control, then reads the settings back. If the driver dr
 the bridge refuses to run. `TIOCEXCL` stops other users, not root, so the agent's port check (step 3) is what
 keeps `zgateway` off. The port stays open across clients. Reopening it could toggle the modem lines.
 
-The serial settings aren't built in. Until the probe confirms them, `ZIGBEE_BAUD` and `ZIGBEE_FLOW`
-(`none`, `rtscts` or `xonxoff`) go in the root-only `/data/glassworks/agent/radio/radio.conf`. Until then
-the mode reports `error zigbee_tcp: serial settings unconfirmed: set ZIGBEE_BAUD, ZIGBEE_FLOW in radio.conf`.
-The file is read line by line, never sourced.
+The serial settings default to what `zgateway` sets on the first unit, 115200 with XON/XOFF
+([results](#results-2026-12-12-first-unit)). `ZIGBEE_BAUD` and `ZIGBEE_FLOW` (`none`, `rtscts` or `xonxoff`) in the
+root-only `/data/glassworks/agent/radio/radio.conf` override them. A value the bridge doesn't take is an error
+(`error zigbee_tcp: radio.conf: ZIGBEE_BAUD has a value the bridge doesn't take`), never a silent fallback. The file
+is read line by line, never sourced.
 
 ### The bridge
 

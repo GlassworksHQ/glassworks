@@ -56,17 +56,20 @@ check "thread: an error, with what is offered" status_is "error thread: not offe
 check "...SONOFF's stack untouched" running zgateway
 check "...no iptables call" no_ipt
 
-echo "--- zigbee_tcp before the bench confirms the serial settings"
+echo "--- zigbee_tcp: the serial settings"
+zr_conf
+check "no radio.conf: what zgateway sets on the first unit, 115200 with XON/XOFF" eq "$ZIGBEE_BAUD $ZIGBEE_FLOW" "115200 xonxoff"
 mode zigbee_tcp
-zr_check
-check "no baud or flow control: an error that says where to set them" \
-  status_is "error zigbee_tcp: serial settings unconfirmed: set ZIGBEE_BAUD, ZIGBEE_FLOW in radio.conf"
-check "...SONOFF's stack untouched" running zgateway
 mkdir -p "$GWR_DIR"
 printf 'ZIGBEE_BAUD=12345\nZIGBEE_FLOW=rtscts\n' > "$GWR_DIR/radio.conf"
 zr_check
-check "a baud the bridge doesn't take counts as not set" status_is \
-  "error zigbee_tcp: serial settings unconfirmed: set ZIGBEE_BAUD, ZIGBEE_FLOW in radio.conf"
+check "a baud in radio.conf the bridge doesn't take: an error, not the default" status_is \
+  "error zigbee_tcp: radio.conf: ZIGBEE_BAUD has a value the bridge doesn't take"
+check "...SONOFF's stack untouched" running zgateway
+printf 'ZIGBEE_BAUD=115200\nZIGBEE_FLOW=hardware\n' > "$GWR_DIR/radio.conf"
+zr_check
+check "...and a flow control it doesn't take" status_is \
+  "error zigbee_tcp: radio.conf: ZIGBEE_FLOW has a value the bridge doesn't take"
 printf 'ZIGBEE_BAUD="115200"\nZIGBEE_FLOW=rtscts\nSOMETHING=$(reboot)\n' > "$GWR_DIR/radio.conf"
 
 echo "--- zigbee_tcp: SONOFF's stack stops, loopback only until the radio's network is backed up"

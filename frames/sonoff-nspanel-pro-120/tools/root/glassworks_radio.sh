@@ -14,8 +14,9 @@
 #                  (or a computer through `adb forward`) can take one; then on every address, behind the firewall.
 # Anything else is reported as an error and changes nothing.
 #
-# The serial settings are not built in: until the bench confirms them (research/hardware.md, "Radio probe"),
-# ZIGBEE_BAUD and ZIGBEE_FLOW must be set in $ZR_DIR/radio.conf (root-only), or the mode stays in error.
+# The serial settings are what SONOFF's zgateway sets on ttyS5, read on the first unit (research/hardware.md,
+# "Radio probe"): 115200 8N1 with XON/XOFF, not RTS/CTS. ZIGBEE_BAUD and ZIGBEE_FLOW in $ZR_DIR/radio.conf
+# (root-only) override them; a value there the bridge doesn't take is an error, never a silent default.
 #
 # Status (S1 contract 5 names): sys.glassworks.radio.status "<applying|ok|error> <mode>[: detail]",
 # sys.glassworks.radio.allowed "<app|conf> <any|none|addresses>", sys.glassworks.radio.peer "none" |
@@ -54,15 +55,17 @@ zr_say() { # state mode [detail]: only writes when it changed
 
 # --- configuration ---------------------------------------------------------------------------------
 # radio.conf: KEY=value lines, read (never sourced). Only these keys; anything else is ignored.
+ZR_DEFAULT_BAUD=115200
+ZR_DEFAULT_FLOW=xonxoff
 zr_conf() {
-  ZIGBEE_BAUD=""; ZIGBEE_FLOW=""; RADIO_ALLOW=""
+  ZIGBEE_BAUD=$ZR_DEFAULT_BAUD; ZIGBEE_FLOW=$ZR_DEFAULT_FLOW; RADIO_ALLOW=""; ZR_CONF_BAD=""
   f_=$ZR_DIR/radio.conf
   [ -f "$f_" ] && [ ! -L "$f_" ] || return 0
   while IFS='=' read -r k_ v_; do
     v_=${v_%\"}; v_=${v_#\"}; v_=${v_%\'}; v_=${v_#\'}
     case "$k_" in
-      ZIGBEE_BAUD) case "$v_" in 9600|19200|38400|57600|115200|230400|460800|921600) ZIGBEE_BAUD=$v_ ;; esac ;;
-      ZIGBEE_FLOW) case "$v_" in none|rtscts|xonxoff) ZIGBEE_FLOW=$v_ ;; esac ;;
+      ZIGBEE_BAUD) case "$v_" in 9600|19200|38400|57600|115200|230400|460800|921600) ZIGBEE_BAUD=$v_ ;; *) ZR_CONF_BAD=ZIGBEE_BAUD ;; esac ;;
+      ZIGBEE_FLOW) case "$v_" in none|rtscts|xonxoff) ZIGBEE_FLOW=$v_ ;; *) ZR_CONF_BAD=ZIGBEE_FLOW ;; esac ;;
       RADIO_ALLOW) RADIO_ALLOW=$v_ ;;
     esac
   done < "$f_"
@@ -376,8 +379,8 @@ zr_zigbee_tcp() {
   [ -n "$ZR_GAVE_UP" ] && { zr_say error zigbee_tcp "$ZR_GAVE_UP"; return 0; }
   zr_conf
   ZR_BRIDGE_BIN=$(zr_bridge_bin)
-  [ -n "$ZIGBEE_BAUD" ] && [ -n "$ZIGBEE_FLOW" ] || {
-    zr_say error zigbee_tcp "serial settings unconfirmed: set ZIGBEE_BAUD, ZIGBEE_FLOW in radio.conf"; return 0; }
+  [ -z "$ZR_CONF_BAD" ] || {
+    zr_say error zigbee_tcp "radio.conf: $ZR_CONF_BAD has a value the bridge doesn't take"; return 0; }
   [ -n "$ZR_BRIDGE_BIN" ] || { zr_say error zigbee_tcp "no glassworks_serial_bridge in the boot image"; return 0; }
   ZR_RESTORE_SINCE=""
   if [ ! -e "$ZR_RUN/vendor-stopped" ] || [ -n "$(zr_find "$ZR_HOST_NAME")" ] || [ -n "$(zr_find_unpaused)" ]; then
