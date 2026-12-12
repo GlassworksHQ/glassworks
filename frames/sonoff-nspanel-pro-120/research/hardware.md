@@ -5,7 +5,7 @@ evidence: read
 
 # Hardware: what the SONOFF NSPanel Pro 120 is, and the plan for its first day on the bench
 
-**Status (2026-12-11): untested.** Phase 0 of the [bring-up playbook](bringup.md): public recon only,
+**Status (2026-12-11): untested.** Phase 0 of the [bring-up playbook](../../../docs/research/bringup.md): public recon only,
 before the unit arrives. It looks like a strong candidate for a `full` frame (Rockchip, Android 8.1,
 reportedly a `userdebug` build with `adb root`). Its FCC internal photos show no outside USB port: an
 internal micro-USB, and `UBOOT`/`RST` pads that look like Rockchip's Loader entry. Nothing here has run
@@ -14,12 +14,12 @@ each one into a check.
 
 Device: SONOFF NSPanel Pro 120 (`NSPanel120PW` white, `NSPanel120PB` dark grey; FCC ID
 `2APN5PANELPRO120`, IC `29127-PANELPRO120`). Tools for the bench:
-[`tools/nspanel-pro/recon.sh`](../../tools/nspanel-pro/recon.sh) (macOS, Linux) or
-[`recon.ps1`](../../tools/nspanel-pro/recon.ps1) (Windows PowerShell 5.1+, same modes and output; both send
-the same [`panel/*.sh`](../../tools/nspanel-pro/panel) commands), `adb`, `fastboot`, `rkdeveloptool`.
+[`tools/nspanel-pro/recon.sh`](../../../tools/nspanel-pro/recon.sh) (macOS, Linux) or
+[`recon.ps1`](../../../tools/nspanel-pro/recon.ps1) (Windows PowerShell 5.1+, same modes and output; both send
+the same [`panel/*.sh`](../../../tools/nspanel-pro/panel) commands), `adb`, `fastboot`, `rkdeveloptool`.
 
-This note moves to `frames/sonoff-nspanel-pro-120/research/hardware.md` when the frame's folder exists
-(PR 1 of the stack), and becomes that note's first section.
+Started as Phase 0 recon in `docs/research/` and moved here with the frame's folder; the
+[bench log](#bench-log) records each session on the real unit.
 
 ## Question
 
@@ -92,7 +92,7 @@ the box and on first boot before connecting it to Wi-Fi (an OTA may land during 
 
 ## Viability
 
-Against the playbook's [Phase 0 table](bringup.md#phase-0--pre-hardware-viability-and-public-recon-before-buying-or-plugging-in):
+Against the playbook's [Phase 0 table](../../../docs/research/bringup.md#phase-0--pre-hardware-viability-and-public-recon-before-buying-or-plugging-in):
 
 | Signal | Reading |
 |---|---|
@@ -277,7 +277,7 @@ likely the same key without a button fitted.
    tweezers while plugging in, held 3–5 s: Windows saw `2207:330d` *USB download gadget* (the vendor
    U-Boot's RockUSB), screen black. Unplugging returns to normal boot. Nothing was written. The pad
    wasn't measured first (no meter to hand).
-5. **Backup over Loader** uses [`tools/nspanel-pro/rockusb-backup`](../../tools/nspanel-pro/rockusb-backup/rockusb-backup.html):
+5. **Backup over Loader** uses [`tools/nspanel-pro/rockusb-backup`](../../../tools/nspanel-pro/rockusb-backup/rockusb-backup.html):
    one page built on Kiln's `@glassworks/rockusb`, opened from disk in Chrome or Edge, that streams
    the whole eMMC to a file with read commands only (checked against the simulated Loader:
    `node --experimental-transform-types tools/nspanel-pro/rockusb-backup/backup.test.ts`). On Windows
@@ -316,7 +316,7 @@ likely the same key without a button fitted.
    Rockchip's design (why `uboot.img` carries copies) but untested here; a U-Boot that passes its
    checks and then misbehaves wouldn't fall back, and the one-instruction change is what keeps that
    risk small.
-9. **The patch page** ([`uboot-patch.html`](../../tools/nspanel-pro/rockusb-backup/uboot-patch.html),
+9. **The patch page** ([`uboot-patch.html`](../../../tools/nspanel-pro/rockusb-backup/uboot-patch.html),
    logic in `uboot.ts`): refuses unless both copies parse, their seals verify, the payload's header
    SHA-256 is the pinned stock one above, and the guard occurs once; writes only the changed sectors
    of Copy A (sector 120, then the header, sector 0, last), each read back, then re-reads all of Copy

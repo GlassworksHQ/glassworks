@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Glassworks contributors
 //
 // The NSPanel Pro 120's U-Boot read-wall patch, as a narrow, reversible write. Background and every
-// number here: docs/research/nspanel-pro-120-recon.md (bench log, step 8).
+// number here: frames/sonoff-nspanel-pro-120/research/hardware.md (bench log, step 8).
 //
 // `uboot` holds two Rockchip legacy second-loader images ("LOADER  " header + U-Boot payload), Copy A
 // at LBA 16384 and Copy B at LBA 20480, 2 MiB apart. The miniloader checks each copy's SHA-256 and

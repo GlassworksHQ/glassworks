@@ -222,7 +222,6 @@ This page is the index of every note. Notes about one device live with its frame
 |---|---|
 | [bringup.md](bringup.md) | The end-to-end generic bring-up playbook: recon, backup, boot patch, branding/RROs, app/agent/panes, Kiln recipe, stacked PRs, and Allwinner/Rockchip platform lessons |
 | [TEMPLATE.md](TEMPLATE.md) | Start a new note from this |
-| [nspanel-pro-120-recon.md](nspanel-pro-120-recon.md) | Phase 0 recon on the SONOFF NSPanel Pro 120 before it reaches the bench: RK3326-S, Android 8.1 reportedly `userdebug` with `adb root`, the `adb` unlock routes by firmware, ranked entry points, and the day-1 runbook that ends with a byte-exact backup and a proven way back (read, untested) |
 | [microwakeword.md](microwakeword.md) | Replacing openWakeWord with microWakeWord: the Kotlin port of TFLite Micro's audio frontend, the models, test speech, and what is left for the panel |
 | [vitro-mini-graph.md](vitro-mini-graph.md) | mini-graph-card 0.13.0 drawn natively: its graph is a 500-wide SVG whose "smoothing" is a quadratic through midpoints, its fill a flat 15%, its points and labels hover-only, its header's height set by the icon's line box; which options Vitro claims, from the census sample, and what still falls back |
 | [vitro-mini-media-player.md](vitro-mini-media-player.md) | mini-media-player 1.16.12 drawn natively: its flex rows resolved as CSS resolves them, HA 2026.12's 48 px icon buttons and Web Awesome slider, the media line joined by " - ", each control's service call; which options Vitro claims and what still falls back |
@@ -324,6 +323,12 @@ This page is the index of every note. Notes about one device live with its frame
 | Note | Question |
 |---|---|
 | [window-layers.md](../../frames/google-pixel-tablet/research/window-layers.md) | Which SurfaceFlinger layer holds an app window's frames on Android 17: the ViewRootImpl's `VRI-<package>/<activity>#n`, not the window's own layer, and how Clarity reads Vitro's frames there (verified on the Pixel Tablet, 2026-11-26) |
+
+### SONOFF NSPanel Pro 120 ([`frames/sonoff-nspanel-pro-120/`](../../frames/sonoff-nspanel-pro-120/README.md#research-notes))
+
+| File | What's in it |
+|---|---|
+| [hardware.md](../../frames/sonoff-nspanel-pro-120/research/hardware.md) | What the NSPanel Pro 120 is (RK3326-S, Android 8.1 `userdebug`, internal micro-USB only, `UBOOT`/`RST` pads, no relays fitted), the entry points ranked to keep Sonoff's updates, and the bench log: Loader through the `UBOOT` pad, the 32 MiB read wall, the legacy `LOADER` U-Boot read offline (unsigned, SHA-256 + Rockchip CRC-32), and the Copy-A-only patch that lifts the wall, verified on the unit |
 
 ### Shelly Wall Display XL ([`frames/shelly-wall-display-xl/`](../../frames/shelly-wall-display-xl/))
 

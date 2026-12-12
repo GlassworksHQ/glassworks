@@ -1,0 +1,144 @@
+{
+  "id": "sonoff-nspanel-pro-120",
+  "kind": "full",
+  "name": "SONOFF NSPanel Pro 120",
+  "brand": "SONOFF",
+  "status": "development",
+  "summary": "A 4.7-inch portrait wall panel with a built-in Zigbee radio, on Android 8.1 with an unsigned boot chain.",
+  "tagline": "RK3326-S 4.7-inch Zigbee wall panel.",
+  "model": {
+    "body": {
+      "shape": "rect",
+      "width": 74.5,
+      "height": 122.5,
+      "depth": 10,
+      "radius": 3
+    },
+    "bezel": 8,
+    "screen": {
+      "width": 58.5,
+      "height": 104,
+      "left": 8,
+      "top": 9.25,
+      "radius": 1
+    },
+    "sides": {
+      "dark": "#c4c7cc",
+      "light": "#eceef0"
+    },
+    "face": "#f4f4f2",
+    "finish": "glass",
+    "mount": "wall",
+    "dark": {
+      "face": "#2c2d30",
+      "sides": {
+        "dark": "#151618",
+        "light": "#3a3c40"
+      }
+    }
+  },
+  "render": "render.webp",
+  "display": {
+    "width": 750,
+    "height": 1334
+  },
+  "boot": {
+    "androidApi": 27,
+    "splash": "rockchip-rsce"
+  },
+  "abis": ["arm64-v8a", "armeabi-v7a"],
+  "engines": [
+    { "id": "web", "default": true },
+    { "id": "vitro", "maturity": "labs", "published": false }
+  ],
+  "specs": [
+    {
+      "label": "SoC",
+      "value": "Rockchip RK3326-S (4× Cortex-A35, Mali-G31), 2 GB RAM, 8 GB eMMC"
+    },
+    {
+      "label": "Android",
+      "value": "8.1 (stock software 3.7.0)"
+    },
+    {
+      "label": "Size",
+      "value": "74.5 × 122.5 mm; 39.5 mm deep with the rear power box"
+    },
+    {
+      "label": "Screen",
+      "value": "4.7-inch, 750 × 1334, portrait"
+    },
+    {
+      "label": "Radio",
+      "value": "Zigbee 3.0 (Silicon Labs EFR32MG21 module), Wi-Fi and Bluetooth (RTL8723DS)"
+    },
+    {
+      "label": "Presence",
+      "value": "Light and proximity sensor (STK3A5x)"
+    },
+    {
+      "label": "Audio",
+      "value": "1 W speaker and two microphones"
+    },
+    {
+      "label": "Mount",
+      "value": "120-type wall box"
+    },
+    {
+      "label": "Root",
+      "value": "RockUSB Loader through the board's UBOOT pad (case open); U-Boot's 32 MiB read guard patched in one copy"
+    }
+  ],
+  "provides": ["microphone", "speaker", "bluetooth-le", "silabs-radio"],
+  "panes": {
+    "radio": {
+      "support": "planned",
+      "note": "The EFR32MG21 runs Sonoff's EZSP (NCP) firmware on /dev/ttyS5, not the S1's multi-PAN RCP, so the radio pane needs a path for it."
+    },
+    "relay": {
+      "support": "no",
+      "note": "No relays fitted: the power board's relay footprints are empty."
+    }
+  },
+  "install": {
+    "how": "Not installable yet. Planned: in the browser over USB through RockUSB Loader (case open, UBOOT pad), with a full eMMC backup first."
+  },
+  "ratings": {
+    "difficulty": {
+      "value": "medium",
+      "detail": "Opening the case to reach the internal micro-USB and the UBOOT pad"
+    },
+    "reversible": {
+      "value": "yes",
+      "detail": "Restore stock U-Boot Copy A and every written partition from the backup"
+    },
+    "modifiesAndroid": {
+      "value": "yes",
+      "detail": "Boot image patched; system and vendor untouched"
+    },
+    "root": {
+      "value": "required",
+      "detail": "Magisk and the frame agent"
+    },
+    "opensDevice": {
+      "value": "yes",
+      "detail": "The only USB socket is inside the case"
+    },
+    "vendorApps": {
+      "value": "disabled",
+      "detail": "eWeLink stays installed and can be re-enabled"
+    },
+    "wipes": {
+      "value": "no"
+    },
+    "backup": {
+      "value": "automatic",
+      "detail": "The whole eMMC over RockUSB before any write"
+    },
+    "updates": {
+      "value": "ha"
+    }
+  },
+  "ratingsNote": "Planned values: nothing installs on this frame yet. The research and the bench log are in research/hardware.md.",
+  "unverified": true
+}
