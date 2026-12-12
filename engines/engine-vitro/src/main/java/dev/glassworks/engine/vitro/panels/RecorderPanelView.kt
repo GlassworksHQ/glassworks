@@ -173,8 +173,7 @@ internal abstract class RecorderPanelView(
             val replace = query.targets != next.targets
             query = next
             if (replace) onNavigate(next.path())
-            sources()
-            reload()
+            reload(refreshSources = true)
         }
     }
 
@@ -288,14 +287,14 @@ internal abstract class RecorderPanelView(
         ctx.main.post { (parent as? android.view.ViewGroup)?.removeView(this) }
     }
 
-    private fun reload() {
+    private fun reload(refreshSources: Boolean = false) {
         val gen = ++sourcesGeneration
         cancelLoad()
         val start = query
         RecorderSources.load(ctx, start, wide, worker) { resolved ->
             if (gen != sourcesGeneration || handedOff) return@load
             if (resolved == null) return@load toFrontend()
-            val changed = selection != resolved || start.filters.active
+            val changed = refreshSources || selection != resolved || start.filters.active
             selection = resolved
             if (changed) sources()
             load()

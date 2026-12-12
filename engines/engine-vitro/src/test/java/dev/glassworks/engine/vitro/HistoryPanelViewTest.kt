@@ -391,7 +391,7 @@ class HistoryPanelViewTest {
         val clear = HaText.ui("ui.components.subpage-data-table.clear_filter")
         all(view).filter { it.contentDescription == clear }.last().performClick()
         assertEquals("{}", saved!!.getString("historySourceFilters"))
-        assertEquals(1, saved!!.length())
+        assertEquals(1, saved.length())
         assertEquals(before.targets, view.shown.targets)
         assertTrue(!view.shown.filters.active)
         assertTrue(navigated.isEmpty() && frontend.isEmpty())
@@ -819,8 +819,10 @@ class HistoryPanelViewTest {
         assertEquals(listOf("/history?entity_id=$temp&$range"), frontend)
         assertTrue(navigated.isEmpty())
         assertTrue("the panel as it was", "Front Door" in texts(view))
-        // Clearing leaves none, which HA fills with its stored targets: HA's frontend too.
-        tap(view, HaText.ui("ui.components.subpage-data-table.clear_filter"))
+        // The first panel has handed off. Clear from a new panel and hand off with the empty selection.
+        val second = panel("/history?entity_id=$temp&$range", wide = true, reroute = routes)
+        settle()
+        tap(second, HaText.ui("ui.components.subpage-data-table.clear_filter"))
         assertEquals("/history?$range", frontend.last())
         assertTrue(navigated.isEmpty())
     }
