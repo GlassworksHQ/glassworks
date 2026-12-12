@@ -2,7 +2,7 @@
 // Copyright (c) 2026 aguilaair
 // Written clean-room from docs/research/kiln-cleanroom/bootpatch-spec.md.
 //
-// Android boot images, header v2 only (AOSP bootimg.h), with an optional AVB footer
+// Android boot images, header v2 or explicitly selected v0 (AOSP bootimg.h), with an optional AVB footer
 // (libavb avb_footer.h): read with every refusal the spec lists, and repack with a new ramdisk.
 
 const enc = new TextEncoder();
@@ -95,19 +95,19 @@ function u64be(v: DataView, at: number): number {
   return x > BigInt(Number.MAX_SAFE_INTEGER) ? Number.MAX_SAFE_INTEGER : Number(x);
 }
 
-/** Parse a header v2 boot image. Throws, before anything is written, on anything Kiln can't repack. */
-export function readBootImage(img: Uint8Array): BootImage {
+/** Parse a boot image of the expected version. Throws, before anything is written, on anything Kiln can't repack. */
+export function readBootImage(img: Uint8Array, expectedVersion: 0 | 2 = 2): BootImage {
   if (!startsWith(img, enc.encode('ANDROID!'))) throw new Error('This is not an Android boot image (no ANDROID! magic).');
   if (img.length < 1660) throw new Error('The boot image is truncated.');
   const v = new DataView(img.buffer, img.byteOffset, img.byteLength);
   const version = v.getUint32(40, true);
-  if (version !== 2) throw new Error(`Unsupported boot image header version ${version}: Kiln patches header v2 only.`);
+  if (version !== expectedVersion || (version !== 0 && version !== 2)) throw new Error(`Unsupported boot image header version ${version}: Kiln patches header v2 or explicitly selected v0.`);
   const page = v.getUint32(36, true);
   if (!PAGE_SIZES.includes(page)) throw new Error(`Unsupported boot image page size ${page}.`);
   if (img.length < page) throw new Error('The boot image is truncated.');
   if (img.length % 4096) throw new Error(`The boot image is ${img.length} bytes, not a multiple of 4096 (a partition dump).`);
 
-  const sizes = [8, 16, 24, 1632, 1648].map((at) => v.getUint32(at, true));
+  const sizes = (version === 0 ? [8, 16, 24] : [8, 16, 24, 1632, 1648]).map((at) => v.getUint32(at, true));
   const blocks: Uint8Array[] = [];
   let end = page;
   for (const size of sizes) {
@@ -115,6 +115,7 @@ export function readBootImage(img: Uint8Array): BootImage {
     blocks.push(img.subarray(end, end + size));
     end = alignUp(end + size, page);
   }
+  if (version === 0) blocks.push(new Uint8Array(), new Uint8Array());
   const [kernel, ramdisk, second, recoveryDtbo, dtb] = blocks as [Uint8Array, Uint8Array, Uint8Array, Uint8Array, Uint8Array];
 
   if (isCompressed(kernel)) throw new Error('Unsupported kernel format: Kiln patches images with a raw kernel only.');
@@ -129,6 +130,7 @@ export function readBootImage(img: Uint8Array): BootImage {
   let tail: Uint8Array = new Uint8Array(0);
   const footerAt = img.length - FOOTER;
   if (startsWith(img, enc.encode('AVBf'), footerAt)) {
+    if (version === 0) throw new Error('Unsupported AVB footer on header v0.');
     const off = u64be(v, footerAt + 20), len = u64be(v, footerAt + 28);
     if (off + 4 <= img.length && startsWith(img, enc.encode('AVB0'), off)) {
       if (off + len > img.length) throw new Error('The boot image is truncated: its vbmeta block runs past the end.');
@@ -169,7 +171,9 @@ export async function repackBootImage(b: BootImage, ramdisk: Uint8Array): Promis
   const v = new DataView(out.buffer);
   out.set(b.headerPage);
 
-  const layout = [b.kernel, ramdisk, b.second, b.recoveryDtbo, b.dtb];
+  const layout = [b.kernel, ramdisk, b.second];
+  const v2 = v.getUint32(40, true) === 2;
+  if (v2) layout.push(b.recoveryDtbo, b.dtb);
   const offsets: number[] = [];
   let end = page;
   layout.forEach((blk, i) => {
@@ -186,10 +190,12 @@ export async function repackBootImage(b: BootImage, ramdisk: Uint8Array): Promis
   v.setUint32(8, b.kernel.length, true);
   v.setUint32(16, ramdisk.length, true);
   v.setUint32(24, b.second.length, true);
-  v.setUint32(1632, b.recoveryDtbo.length, true);
-  if (b.recoveryDtbo.length) v.setBigUint64(1636, BigInt(offsets[3]!), true);
-  v.setUint32(1644, 1660, true);
-  v.setUint32(1648, b.dtb.length, true);
+  if (v2) {
+    v.setUint32(1632, b.recoveryDtbo.length, true);
+    if (b.recoveryDtbo.length) v.setBigUint64(1636, BigInt(offsets[3]!), true);
+    v.setUint32(1644, 1660, true);
+    v.setUint32(1648, b.dtb.length, true);
+  }
   out.fill(0, 576, 576 + 32);
   out.set(await bootId(b.idKind, layout), 576);
 

@@ -416,6 +416,23 @@ gets undone by the protect pass after five boots, which also reinstalls stock, s
 unit looping. Never write `stback`. Branding touches two files outside the ramdisk: `logo.bmp` in the
 RSCE (in `boot`'s second stage and in `resource`, 8 bpp uncompressed) and `/oem/media/bootanimation.zip`.
 
+## Offline boot test (2026-12-11)
+
+**Verified offline on 3.7.0.** With the stock 32 MiB boot partition and the SHA-256-pinned
+Magisk 31.1 APK from the Kiln lockfile, call `patchBoot` with `headerVersion: 0`,
+`abi: 'arm64-v8a'` and `overlay: []`. The initial v2-only reader rejected the header.
+The first v0 attempt failed at `gunzip` because the header includes two zero bytes after
+the gzip stream. Decoding the exact stream passed its integrity checks.
+
+The gzip ramdisk grew from 1,478,952 to 1,516,113 bytes. The output reopened as Magisk
+and kept the partition size, kernel and second stage byte-identical. Only the ramdisk size
+and ID changed in the header. The replacement ID follows the standard three-block SHA-1
+layout. The original vendor ID remains unexplained.
+
+**Untested on hardware.** A real bare boot and a verified return to stock are required
+before merge. Preserve the original boot image for undo. Repacking cannot reproduce the
+vendor ID reliably.
+
 ## Open questions
 
 - Does `userdebug` / `adb root` hold on current 120 firmware, or did 4.x move to `user`?
