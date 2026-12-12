@@ -1,6 +1,6 @@
 # Shards
 
-**Status: proposal** (`Decide:` for v1.2, tracking [#940](https://github.com/GlassworksHQ/glassworks/issues/940)). Nothing here is built yet.
+**Status: decided** for v1.2 (tracking [#940](https://github.com/GlassworksHQ/glassworks/issues/940)). Nothing here is built yet.
 
 A **shard** is an add-on a panel owner installs from the Manage page: code from someone else that runs inside Glassworks and adds a feature Core doesn't have. Examples are a SIP intercom, a photo screensaver, a doorbell overlay, and a pane for a sensor only one person owns.
 
@@ -126,7 +126,4 @@ Manage has a **Shards** page, and the panel's settings have the same page ([pari
 
 - **Same process.** Shards run in the panel's process for 1.2 (2026-12-12). We revisit it if crash reports show shards taking panels down.
 - **Shard settings as HA entities.** A shard may mark a setting `CONFIG`, under the same rule as panes: disabled by default unless it's worth automating (2026-12-12).
-
-## Open questions
-
-- **The legacy Android 6–7 build?** Proposed: not in 1.2. The manifest carries a `minSdk` from day one, so adding it later doesn't break any shard.
+- **Android 8 and later only.** No shards on the legacy Android 6–7 build for now (2026-12-12). The manifest carries a `minSdk` from day one, so adding the legacy build later doesn't break any shard.

@@ -129,7 +129,7 @@ Home Assistant's ESPHome device page works best as a clean control surface rathe
 - Hardware calibration and purely local setup options stay on the panel and Manage page instead of cluttering Home Assistant.
 - Panes that are turned off avoid adding noise to the entities a user interacts with.
 
-### Shards (proposed for 1.2)
+### Shards (coming in 1.2)
 
 Shards are add-ons a panel owner installs from the Manage page: code from other people that runs inside Glassworks and does what Core and the panes leave out, such as a SIP intercom or a photo screensaver ([design](design/shards/README.md)).
 
