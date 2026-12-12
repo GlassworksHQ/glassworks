@@ -83,5 +83,6 @@
   "auth.blueprints.not_http": "Die Home-Assistant-Adresse des Panels ist keine http(s)-Adresse.",
   "auth.store.cant_store": "Das Panel kann die Anmeldung gerade nicht speichern",
   "auth.store.cant_remove": "Die Anmeldung lässt sich gerade nicht entfernen",
-  "auth.store.cant_store_pending": "Die laufenden Anmeldungen lassen sich gerade nicht speichern"
+  "auth.store.cant_store_pending": "Die laufenden Anmeldungen lassen sich gerade nicht speichern",
+  "auth.thread.no_address": "Die Adresse von Home Assistant ist noch nicht bekannt"
 }

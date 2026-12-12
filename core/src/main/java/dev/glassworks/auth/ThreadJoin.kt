@@ -47,7 +47,11 @@ class ThreadJoin(
         class Joined(val networkName: String, val revoked: Boolean = true) : State() {
             override fun toString() = "Joined($networkName${if (revoked) "" else ", sign-in not revoked"})"
         }
-        class Failed(val reason: String) : State() { override fun toString() = "Failed($reason)" }
+        /**
+         * [reason] in English: the Thread join sensor's state and the log's (docs/i18n.md). [shown]: the same in the
+         * panel's language, for a reason the panel words itself; null for one the radio or Home Assistant gave.
+         */
+        class Failed(val reason: String, val shown: (() -> String)? = null) : State() { override fun toString() = "Failed($reason)" }
     }
 
     /** Hands the dataset to the radio; returns null when accepted, else why not. Set by the service. */
@@ -99,7 +103,7 @@ class ThreadJoin(
             ++attempt
         }
         val base = haBase()
-        if (base == null) { set(State.Failed("Home Assistant's address isn't known yet")); return }
+        if (base == null) { set(State.Failed("Home Assistant's address isn't known yet") { T("auth.thread.no_address") }); return }
         val signedInTo = tokenBase()
         if (signedInTo != null && OAuth.origin(signedInTo) != OAuth.origin(base)) {
             needsAdmin("the panel's sign-in is for another Home Assistant address")
@@ -115,7 +119,7 @@ class ThreadJoin(
                     when (r) {
                         is ThreadFetch.Ok -> finish(r)
                         ThreadFetch.NotAdmin -> needsAdmin("the panel's Home Assistant user isn't an administrator")
-                        is ThreadFetch.NoPreferred -> set(State.Failed(noPreferred(r)))
+                        is ThreadFetch.NoPreferred -> set(State.Failed(noPreferred(r)) { noPreferredText(r) })
                         is ThreadFetch.Failed -> set(State.Failed(r.reason))
                     }
                 }
@@ -156,7 +160,7 @@ class ThreadJoin(
                 needsAdmin("the user who signed in isn't an administrator")
                 Outcome(false, T("auth.thread.admin_needed"), T("auth.thread.admin_needed.body"))
             }
-            is ThreadFetch.NoPreferred -> { set(State.Failed(noPreferred(r))); Outcome(false, T("auth.thread.none"), noPreferredText(r)) }
+            is ThreadFetch.NoPreferred -> { set(State.Failed(noPreferred(r)) { noPreferredText(r) }); Outcome(false, T("auth.thread.none"), noPreferredText(r)) }
             is ThreadFetch.Failed -> { set(State.Failed(r.reason)); Outcome(false, T("auth.thread.failed"), r.reason.replaceFirstChar { it.uppercase() } + ".") }
         }
     }

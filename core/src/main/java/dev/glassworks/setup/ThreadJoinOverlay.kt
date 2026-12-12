@@ -41,12 +41,11 @@ class ThreadJoinOverlay(context: Context) : FrameLayout(context) {
         setPadding(px(12f), px(12f), px(12f), px(12f))
         addView(qrImage, LayoutParams(-1, -1))
     }
-    private val label = text(11.5f, FA, MEDIUM).apply { letterSpacing = 0.14f; isAllCaps = true; text = T("auth.thread.overlay.label") }
+    private val label = text(11.5f, FA, MEDIUM).apply { letterSpacing = 0.14f; isAllCaps = true }
     private val title = text(28f, TX, LIGHT).apply { letterSpacing = -0.02f; setLineSpacing(0f, 1.05f) }
     private val body = text(16f, MU, REGULAR).apply { setLineSpacing(0f, 1.3f) }
     private val status = text(14f, AMBER, REGULAR).apply { setLineSpacing(0f, 1.25f) }
     private val close = TextView(context).apply {
-        text = T("auth.thread.overlay.close")
         textSize = 16f
         setTextColor(TX)
         typeface = MEDIUM
@@ -84,6 +83,9 @@ class ThreadJoinOverlay(context: Context) : FrameLayout(context) {
     /** Shows (or updates) the overlay for [s]; [url] is what the QR code opens. */
     fun render(s: ThreadJoin.State, url: String, now: Long = System.currentTimeMillis()) {
         removeCallbacks(autoHide)
+        // Set at each render, not once: the overlay is reused, and the language can change between two joins.
+        label.text = T("auth.thread.overlay.label")
+        close.text = T("auth.thread.overlay.close")
         val armed = s is ThreadJoin.State.NeedsAdmin && now < s.until
         if (armed || s is ThreadJoin.State.Working) {
             if (qrFor != url) {
@@ -104,7 +106,8 @@ class ThreadJoinOverlay(context: Context) : FrameLayout(context) {
             }
             is ThreadJoin.State.Failed -> {
                 title.text = T("auth.thread.overlay.failed")
-                body.text = s.reason.replaceFirstChar { it.uppercase() } + "."
+                // The panel's words when it has them; a reason the radio or Home Assistant gave, as they said it.
+                body.text = (s.shown?.invoke() ?: s.reason).replaceFirstChar { it.uppercase() } + "."
                 status.setTextColor(ROSE)
                 status.text = T("auth.thread.overlay.try_again")
             }

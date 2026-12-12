@@ -83,5 +83,6 @@
   "auth.blueprints.not_http": "The panel's Home Assistant address isn't an http(s) address.",
   "auth.store.cant_store": "The panel can't store the sign-in right now",
   "auth.store.cant_remove": "The sign-in can't be removed right now",
-  "auth.store.cant_store_pending": "The pending sign-ins can't be stored right now"
+  "auth.store.cant_store_pending": "The pending sign-ins can't be stored right now",
+  "auth.thread.no_address": "Home Assistant's address isn't known yet"
 }
