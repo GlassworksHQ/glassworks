@@ -240,10 +240,8 @@ class MoreInfoPresentersTest {
             domain == "climate" -> MoreInfoPadding.CONTENT
             // Since #1908: more-info-light, ported, sits in HA's `.content` (MoreInfoLightPresenter).
             domain == "light" -> MoreInfoPadding.CONTENT
-            domain in setOf("switch", "input_boolean", "siren") -> MoreInfoPadding.CONTENT
-            // Since #1908: more-info-lock, ported, sits in HA's `.content` (MoreInfoLockPresenter).
+            domain in setOf("switch", "input_boolean", "siren", "media_player") -> MoreInfoPadding.CONTENT
             domain == "lock" -> MoreInfoPadding.CONTENT
-            // Since #1908: more-info-fan, ported, sits in HA's `.content` (MoreInfoFanPresenter).
             domain == "fan" -> MoreInfoPadding.CONTENT
             // Since #1894: a scene's state-card-scene row sits in HA's `.content` (MoreInfoScenePresenter).
             domain == "scene" -> MoreInfoPadding.CONTENT
