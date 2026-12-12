@@ -233,6 +233,45 @@ kiosk running), or accept the eWeLink developer agreement.
 - ESP32-S3 UART bridge at 1500000 baud and fine probes, only if USB and Loader both fail.
 - Spare storage for the backup (~8 GB eMMC minus `userdata`, likely under 4 GB).
 
+## Bench log
+
+### 2026-12-11: first unit, Windows host, case open, powered from the internal micro-USB
+
+1. **Normal boot, USB: file transfer only** (verified). Windows saw one interface, `2207:0001`
+   `px30_evb`, on the MTP driver (`WUDFWpdMtp`). No `adb` interface, `adb devices` empty.
+2. **Five power cycles during the boot animation** (verified, with a caution). The panel came up in
+   recovery with `adb` (`2207:0011`, `MI_00` ADB on WinUSB, `MI_01` MTP), then showed *Installing
+   system update*, and rebooted by itself. Community reports call this Sonoff's **Update Firmware
+   Protect Mechanism**: it factory-resets the panel and reinstalls the firmware kept in the
+   `recovery`/`backup` partitions ([eWeLink forum](https://forum.ewelink.cc/t/bricked-my-nspanel-pro/16886),
+   users, not Sonoff). So each pass is a factory reset plus a reinstall we can't watch: **not a probe
+   to repeat.** Normal Android afterwards still had no `adb`.
+3. **What recovery's `adb` gives** (verified, read with shell built-ins):
+   - `uid=2000` (shell), not root; `sys.rkadb.root=0`. Reading `/dev/block/mmcblk1p1` and
+     `/tmp/recovery.log`: *Permission denied*. So no backup from recovery as it stands.
+   - Tools: `/system/bin/sh` and `/system/bin/busybox` only (no toybox `ls`, `id`, `mount`).
+   - Props: `ro.product.version=NSPanel120P_3.7.0` (the firmware the protect mechanism installs, built
+     2024-12-09), `ro.build.type=userdebug`, `ro.build.tags=test-keys`, `ro.debuggable=1`,
+     `ro.secure=1`, `ro.adb.secure=0`, `persist.sys.usb.config=adb`, `ro.treble.enabled=true`,
+     `ro.board.platform=rk3326`, device `px30_evb`, `service.adb.tcp.port=5555` (network `adb`
+     wherever `adbd` runs), `persist.sys.timezone=Asia/Shanghai`.
+   - eMMC `mmcblk1` (`ff390000.dwmmc`), 7,634,944 KiB, 20 GPT partitions: `uboot` 4M, `trust` 4M,
+     `misc` 4M, `resource` 16M, `kernel` 32M, `boot` 32M, `recovery` 64M, `backup` 112M, `security`
+     4M, `cache` 384M, `system` 1.5G, `metadata` 16M, `vendor` 384M, `oem` 256M, `frp` 512K,
+     `smatek` 16M, `keypart` 256K, `STSN` 256K, `stback` 1G, `userdata` 3.5G. The same names as a
+     published dump of an NSPanel Pro (86) ([gangsto.org](https://www.gangsto.org/posts/sonoff-nspanel-pro/)),
+     a Smatek board. `keypart`, `STSN`, `stback`, `smatek`, `security` and `frp` are likely unit-unique:
+     local only.
+   - The kernel sits in its own `kernel` partition, outside `boot` (Rockchip's Android 8.1 layout).
+
+**What this changes.** Without root in recovery and without `adb` in Android, Loader is the way to the
+backup. Public reports support it: on the 86, holding the board's **BOOT** key while plugging in USB
+gives `2207:330d` Loader through the vendor U-Boot, and `rkdeveloptool rl` read the whole eMMC at
+12.6 MiB/s with no read cap ([gangsto.org](https://www.gangsto.org/posts/sonoff-nspanel-pro/)). The
+BOOT key is a SARADC input idling near full scale (1018–1020 of 1023) that U-Boot treats as pressed
+at ≤ 100 ([wallview #133](https://github.com/bzumik1/wallview/issues/133)). The 120's `UBOOT` pad is very
+likely the same key without a button fitted (read, untested on a 120).
+
 ## Open questions
 
 - Does `userdebug` / `adb root` hold on current 120 firmware, or did 4.x move to `user`?
