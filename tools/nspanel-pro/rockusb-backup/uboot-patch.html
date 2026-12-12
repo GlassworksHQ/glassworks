@@ -24,9 +24,10 @@
   <body>
   <main>
     <h1>U-Boot Read-Wall Patch</h1>
-  <p>NSPanel Pro 120 only. Patches or restores Copy A of U-Boot so RockUSB reads the whole eMMC. Copy B is never written. Every write is read back. Details: frames/sonoff-nspanel-pro-120/research/hardware.md.</p>
+  <p>NSPanel Pro 120 only. Patches or restores Copy A of U-Boot so RockUSB reads the whole eMMC. Copy B is never written. Every write is read back. Save the stock U-Boot to this computer first: Patch stays off until you do. Details: frames/sonoff-nspanel-pro-120/research/hardware.md.</p>
   <div class="row">
     <button id="connect" class="primary">Connect</button>
+    <button id="save">Save stock U-Boot</button>
     <button id="patch">Patch Copy A</button>
     <button id="restore">Restore Copy A to stock</button>
   </div>
@@ -189,7 +190,7 @@
      * sends `dataOut`), then reads and checks the CSW. `tolerateNoStatus` lets reset skip a CSW the
      * device may never send because it re-enumerates mid-command.
      */
-    command(cdb, flags, dataLength, dataOut, tolerateNoStatus = !1) {
+    command(cdb, flags, dataLength, dataOut, tolerateNoStatus = !1, allowResidue = !1) {
       return this.enqueue(async () => {
         let tag = this.nextTag();
         await this.transport.bulkOut(buildCbw(tag, dataLength, flags, this.lun, cdb));
@@ -205,14 +206,18 @@
         if (csw.tag !== tag) throw new RockUsbError(`CSW tag ${csw.tag} does not match CBW tag ${tag}`);
         if (csw.status !== 0)
           throw new RockUsbError(`RockUSB command 0x${cdb[0].toString(16).padStart(2, "0")} failed (CSW status ${csw.status})`);
-        if (csw.residue !== 0)
+        if (csw.residue !== 0 && !allowResidue)
           throw new RockUsbError(`RockUSB command 0x${cdb[0].toString(16).padStart(2, "0")} returned nonzero CSW residue (${csw.residue} bytes)`);
         return data;
       });
     }
-    /** Is the Loader ready to take commands. */
+    /**
+     * Is the Loader ready to take commands. It has no data phase, so a residue can't mean a short
+     * transfer: some vendor Loaders (a PX30 U-Boot, 0x06000000) put a progress count there instead.
+     * Only the status decides.
+     */
     async testUnitReady() {
-      await this.command(cdbTestUnitReady(), 128, 0);
+      await this.command(cdbTestUnitReady(), 128, 0, void 0, !1, !0);
     }
     /** The raw 5-byte flash id. */
     async readFlashId() {
@@ -283,6 +288,118 @@
     /** Resets the device. Subcode 0 is a normal reset; the Loader may re-enumerate before any CSW. */
     async reset(subcode = 0) {
       await this.command(cdbResetDevice(subcode), 0, 0, void 0, !0);
+    }
+  };
+
+  // tools/nspanel-pro/rockusb-backup/sha256.ts
+  var K = new Uint32Array([
+    1116352408,
+    1899447441,
+    3049323471,
+    3921009573,
+    961987163,
+    1508970993,
+    2453635748,
+    2870763221,
+    3624381080,
+    310598401,
+    607225278,
+    1426881987,
+    1925078388,
+    2162078206,
+    2614888103,
+    3248222580,
+    3835390401,
+    4022224774,
+    264347078,
+    604807628,
+    770255983,
+    1249150122,
+    1555081692,
+    1996064986,
+    2554220882,
+    2821834349,
+    2952996808,
+    3210313671,
+    3336571891,
+    3584528711,
+    113926993,
+    338241895,
+    666307205,
+    773529912,
+    1294757372,
+    1396182291,
+    1695183700,
+    1986661051,
+    2177026350,
+    2456956037,
+    2730485921,
+    2820302411,
+    3259730800,
+    3345764771,
+    3516065817,
+    3600352804,
+    4094571909,
+    275423344,
+    430227734,
+    506948616,
+    659060556,
+    883997877,
+    958139571,
+    1322822218,
+    1537002063,
+    1747873779,
+    1955562222,
+    2024104815,
+    2227730452,
+    2361852424,
+    2428436474,
+    2756734187,
+    3204031479,
+    3329325298
+  ]), Sha256 = class {
+    h = new Uint32Array([1779033703, 3144134277, 1013904242, 2773480762, 1359893119, 2600822924, 528734635, 1541459225]);
+    w = new Uint32Array(64);
+    block = new Uint8Array(64);
+    blockLen = 0;
+    bytes = 0;
+    // total length; exact up to 2^53, far past any eMMC
+    done = !1;
+    update(data) {
+      if (this.done) throw new Error("Sha256: update() after digest()");
+      let off = 0;
+      if (this.bytes += data.length, this.blockLen > 0) {
+        let take = Math.min(64 - this.blockLen, data.length);
+        this.block.set(data.subarray(0, take), this.blockLen), this.blockLen += take, off = take, this.blockLen === 64 && (this.compress(this.block, 0), this.blockLen = 0);
+      }
+      for (; off + 64 <= data.length; off += 64) this.compress(data, off);
+      return off < data.length && (this.block.set(data.subarray(off), 0), this.blockLen = data.length - off), this;
+    }
+    digestHex() {
+      if (this.done) throw new Error("Sha256: digest() called twice");
+      this.done = !0;
+      let bitsHi = Math.floor(this.bytes / 536870912), bitsLo = this.bytes * 8 >>> 0, pad = new Uint8Array((this.blockLen + 9 + 63 & -64) - this.blockLen);
+      pad[0] = 128;
+      let v = new DataView(pad.buffer);
+      return v.setUint32(pad.length - 8, bitsHi, !1), v.setUint32(pad.length - 4, bitsLo, !1), this.bytes -= pad.length, this.done = !1, this.update(pad), this.done = !0, Array.from(this.h, (x) => x.toString(16).padStart(8, "0")).join("");
+    }
+    compress(src, off) {
+      let w = this.w;
+      for (let i = 0; i < 16; i++) {
+        let j = off + i * 4;
+        w[i] = (src[j] << 24 | src[j + 1] << 16 | src[j + 2] << 8 | src[j + 3]) >>> 0;
+      }
+      for (let i = 16; i < 64; i++) {
+        let a2 = w[i - 15], b2 = w[i - 2], s0 = (a2 >>> 7 | a2 << 25) ^ (a2 >>> 18 | a2 << 14) ^ a2 >>> 3, s1 = (b2 >>> 17 | b2 << 15) ^ (b2 >>> 19 | b2 << 13) ^ b2 >>> 10;
+        w[i] = w[i - 16] + s0 + w[i - 7] + s1 >>> 0;
+      }
+      let [a, b, c, d, e, f, g, h] = this.h;
+      for (let i = 0; i < 64; i++) {
+        let S1 = (e >>> 6 | e << 26) ^ (e >>> 11 | e << 21) ^ (e >>> 25 | e << 7), ch = e & f ^ ~e & g, t1 = h + S1 + ch + K[i] + w[i] >>> 0, S0 = (a >>> 2 | a << 30) ^ (a >>> 13 | a << 19) ^ (a >>> 22 | a << 10), maj = a & b ^ a & c ^ b & c, t2 = S0 + maj >>> 0;
+        h = g, g = f, f = e, e = d + t1 >>> 0, d = c, c = b, b = a, a = t1 + t2 >>> 0;
+      }
+      let H = this.h;
+      H[0] = H[0] + a >>> 0, H[1] = H[1] + b >>> 0, H[2] = H[2] + c >>> 0, H[3] = H[3] + d >>> 0, H[4] = H[4] + e >>> 0, H[5] = H[5] + f >>> 0, H[6] = H[6] + g >>> 0, H[7] = H[7] + h >>> 0;
     }
   };
 
@@ -365,12 +482,18 @@
     return problems.push(`${label}: not the U-Boot this patch was worked out on (header SHA-256 ${img.hash.slice(0, 16)}\u2026)`), "other";
   }
   async function readUboot(dev2, pin = STOCK_PAYLOAD_SHA256) {
-    let copyA = await dev2.readLba(COPY_A_LBA, COPY_SECTORS), copyB = await dev2.readLba(COPY_B_LBA, COPY_SECTORS), problems = [], a = await classify(copyA, problems, "Copy A", pin), b = await classify(copyB, problems, "Copy B", pin), guard;
+    let copyA = await dev2.readLba(COPY_A_LBA, COPY_SECTORS), copyB = await dev2.readLba(COPY_B_LBA, COPY_SECTORS), problems = [], a = await classify(copyA, problems, "Copy A", pin), b = await classify(copyB, problems, "Copy B", pin);
+    a === "other" && b === "stock" && await partlyPatched(copyA, copyB) && (a = "partial", problems.push("Copy A: a patch that stopped partway; Restore rebuilds it from Copy B"));
+    let guard;
     if (a === "stock") {
       let g = findGuard(copyA, parseLoader(copyA));
       g.length === 1 && (guard = g[0]);
     }
     return { copyA, copyB, a, b, guard, problems };
+  }
+  async function partlyPatched(copyA, stockB) {
+    let allowed = new Set(changedSectors(stockB, await buildPatched(stockB))), diff = changedSectors(copyA, stockB);
+    return diff.length > 0 && diff.every((s) => allowed.has(s));
   }
   async function buildPatched(stockCopy) {
     let img = parseLoader(stockCopy), g = findGuard(stockCopy, img);
@@ -427,9 +550,13 @@
     let el = $("log");
     el.textContent += `${(/* @__PURE__ */ new Date()).toLocaleTimeString()}  ${msg}
 `, el.scrollTop = el.scrollHeight;
-  }, dev, state, busy = !1;
+  }, dev, state, busy = !1, savedHash, isStock = (st) => !!st && st.a === "stock" && st.b === "stock";
+  function partition(st) {
+    let out = new Uint8Array(st.copyA.length + st.copyB.length);
+    return out.set(st.copyA), out.set(st.copyB, st.copyA.length), out;
+  }
   function render() {
-    $("connect").disabled = busy, $("patch").disabled = busy || !state || state.a !== "stock" || state.b !== "stock", $("restore").disabled = busy || !state || state.a !== "patched" || state.b !== "stock", state && ($("facts").textContent = [
+    $("connect").disabled = busy, $("save").disabled = busy || !isStock(state), $("patch").disabled = busy || !isStock(state) || !savedHash, $("restore").disabled = busy || !state || state.a !== "patched" && state.a !== "partial" || state.b !== "stock", state && ($("facts").textContent = [
       `Copy A (LBA 16384): ${state.a}`,
       `Copy B (LBA 20480): ${state.b}  (never written by this page)`,
       state.guard !== void 0 ? `Read guard: found once, payload offset 0x${state.guard.toString(16)}` : "",
@@ -447,7 +574,7 @@
       }), dev = void 0);
       let usb = await navigator.usb.requestDevice({ filters: rockUsbFilters() });
       usb.opened && await usb.close().catch(() => {
-      }), dev = new RockUsbDevice(await WebUsbRockUsb.open(usb)), log(`Connected to ${usb.productName ?? "device"}. Reading both U-Boot copies (read-only)...`), await refresh(), log(state?.a === "stock" && state.b === "stock" ? "Both copies are the expected stock U-Boot. Ready to patch." : state?.a === "patched" ? "Copy A is already patched. Restore puts it back to stock." : "Not in a state this page will change. See the problems above.");
+      }), dev = new RockUsbDevice(await WebUsbRockUsb.open(usb)), log(`Connected to ${usb.productName ?? "device"}. Reading both U-Boot copies (read-only)...`), await refresh(), log(isStock(state) ? "Both copies are the expected stock U-Boot. Save it to this computer, then patch." : state?.a === "patched" ? "Copy A is already patched. Restore puts it back to stock." : state?.a === "partial" ? "A patch stopped partway: Copy A does not boot, so the panel runs Copy B. Restore rebuilds Copy A." : "Not in a state this page will change. See the problems above.");
     } catch (e) {
       log(`Connect failed: ${e.message}`), dev && (await dev.close().catch(() => {
       }), dev = void 0);
@@ -455,12 +582,26 @@
       busy = !1, render();
     }
   }
+  function save() {
+    if (!state || !isStock(state)) return;
+    let bytes = partition(state), hash = new Sha256().update(bytes).digestHex(), name = `nspanel-pro-120-uboot-stock-${hash.slice(0, 12)}.img`, a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" })), a.download = name, a.click(), setTimeout(() => URL.revokeObjectURL(a.href), 6e4), savedHash = hash, log(`Saved ${name} (4 MiB: Copy A then Copy B) to your Downloads folder.`), log(`SHA-256 ${hash}. Check the file with Get-FileHash or shasum before you patch; keep it with your backups.`), render();
+  }
   async function run(what) {
-    if (!(!dev || !confirm(what === "patch" ? `Write the patched U-Boot to Copy A?
+    if (!dev) return;
+    if (what === "patch") {
+      let now = await readUboot(dev).catch(() => {
+      });
+      if (!savedHash || !now || !isStock(now) || new Sha256().update(partition(now)).digestHex() !== savedHash) {
+        log("Patch refused: the panel no longer matches the U-Boot saved to this computer. Connect and save again."), savedHash = void 0, render();
+        return;
+      }
+    }
+    if (confirm(what === "patch" ? `Write the patched U-Boot to Copy A?
 
 Two sectors of Copy A change, each read back. Copy B is not touched. Keep the cable still until it says done.` : `Write the stock U-Boot back to Copy A (from Copy B)?
 
-Keep the cable still until it says done.`))) {
+Keep the cable still until it says done.`)) {
       busy = !0, render();
       try {
         await (what === "patch" ? patch(dev, log) : restore(dev, log)), await refresh(), log(what === "patch" ? 'DONE. Copy A is patched. Next: unplug USB, re-enter Loader with the UBOOT pad, open the backup page and Connect. It should say "real data, no read wall".' : "DONE. Copy A is stock again, byte-identical to Copy B. Unplug USB to leave Loader.");
@@ -476,6 +617,7 @@ Keep the cable still until it says done.`))) {
   });
   (!("usb" in navigator) || !window.isSecureContext) && ($("facts").textContent = "This browser has no WebUSB here. Use Chrome or Edge.");
   $("connect").addEventListener("click", () => void connect());
+  $("save").addEventListener("click", () => save());
   $("patch").addEventListener("click", () => void run("patch"));
   $("restore").addEventListener("click", () => void run("restore"));
   render();

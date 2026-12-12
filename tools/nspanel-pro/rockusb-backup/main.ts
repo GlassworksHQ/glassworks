@@ -99,6 +99,8 @@ async function backup(sectors?: number, name = 'nspanel120-emmc.img'): Promise<v
     lastBackupHash = hash;
     log(`Backup done: ${handle.name}`);
     log(`SHA-256 ${hash}`);
+    // A whole-eMMC read needs the temporary loader, so this image holds it: it isn't a stock rollback image as is.
+    log('This image has the temporary loader in U-Boot Copy A (LBA 16384); Copy B (LBA 20480) is stock. To roll back, use the stock U-Boot the patch page saved, or its Restore (Copy A from Copy B).');
     log('Next: "Read again and compare" (hash only), and Get-FileHash on the file. All three must match.');
   } catch (e) {
     await out.abort().catch(() => {});
