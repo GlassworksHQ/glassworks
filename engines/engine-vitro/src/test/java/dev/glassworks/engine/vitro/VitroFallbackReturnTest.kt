@@ -134,6 +134,7 @@ class VitroFallbackReturnTest {
     }
 
     @Test fun assistUsesTheRunningPaneWithoutOpeningABrowser() {
+        host.trust = { it == living }
         val fb = RecordingEngine()
         val page = readyPage(fb)
         val requests = mutableListOf<Boolean>()
@@ -145,6 +146,7 @@ class VitroFallbackReturnTest {
     }
 
     @Test fun assistWithoutAPaneClosesOnlyTheDialogOnBack() {
+        host.trust = { true }
         val fb = RecordingEngine()
         val page = readyPage(fb)
         val view = vitroView(page)
@@ -160,6 +162,41 @@ class VitroFallbackReturnTest {
         assertTrue(dialog.closed)
         assertNull(dialog.view.parent)
         assertTrue(vitroView(page) === view)
+    }
+
+    @Test fun assistForANamedPipelineUsesOnlyTheTemporaryPageAndIgnoresLateMessages() {
+        val fb = RecordingEngine()
+        host.trust = { true }
+        host.assist = { error("the pane uses the panel's configured pipeline") }
+        val page = readyPage(fb)
+        ask(page, """{"action":"assist","pipeline_id":"preferred","start_listening":true}""")
+        val overlay = fb.opens.single().host
+        val sent = mutableListOf<JSONObject>()
+        fun portFor(address: String, top: Boolean = true) = object : PagePort {
+            override val url = address
+            override val topLevel = top
+            override fun post(message: JSONObject) { sent += message }
+        }
+        val url = fb.pages.single().loads.single()
+        overlay.onConnect(portFor(url, false))
+        overlay.onConnect(portFor("https://example.org/"))
+        assertTrue(sent.isEmpty())
+        val port = portFor(url)
+        overlay.onConnect(port)
+        val options = sent.single { it.optString("type") == "assist" }
+        assertEquals("preferred", options.getString("pipeline_id"))
+        assertTrue(options.getBoolean("start_listening"))
+        assertTrue(page.canGoBack)
+        val closed = JSONObject().put("type", "assistClosed")
+        overlay.onPortMessage(port, closed)
+        assertTrue(fb.pages.single().closed)
+        host.assist = { false }
+        vitroView(page).openAssist()
+        overlay.onPortMessage(port, closed)
+        assertEquals(2, fb.pages.size)
+        assertFalse(fb.pages.last().closed)
+        page.load(wall)
+        assertTrue(fb.pages.last().closed)
     }
 
     // ---- Back ----

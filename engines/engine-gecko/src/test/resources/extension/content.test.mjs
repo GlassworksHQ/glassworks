@@ -105,6 +105,7 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
     pagehide() { (winListeners.pagehide || []).forEach((f) => f()); },
     /** The app sends [m] over the native port. */
     send(m) { fromApp.forEach((f) => f(m)); },
+    fire(type, detail) { (winListeners[type] || []).forEach((f) => f({ wrappedJSObject: { detail } })); },
     ready: () => posted.filter((m) => m.type === "ready"),
     domContentLoaded() { document.readyState = "interactive"; (domListeners.DOMContentLoaded || []).forEach((f) => f()); },
     /** HA's frontend removes its launch screen. */
@@ -494,4 +495,27 @@ test("HA's live recorder read requires a top-level matching origin and returns f
   assert.deepEqual(replies.map(m => [m.seq, JSON.parse(m.json)]), [
     [1, { historyPickedValue: "before" }], [2, { historyPickedValue: "after" }],
   ]);
+});
+
+test("only the temporary Assist page overrides HA's first voice dialog and reports its dismissal", () => {
+  const p = page();
+  const dialog = "ha-voice-command-dialog";
+  const params = { pipeline_id: "last_used", start_listening: false };
+  const show = (dialogTag) => p.fire("show-dialog", { dialogTag, dialogParams: params });
+  const closes = () => p.posted.filter((m) => m.type === "assistClosed").length;
+  show(dialog);
+  p.fire("dialog-closed", { dialog });
+  assert.equal(closes(), 0);
+  p.send({ type: "assist", pipeline_id: "preferred", start_listening: true });
+  show("ha-more-info-dialog");
+  assert.equal(params.start_listening, false);
+  show(dialog);
+  assert.deepEqual(params, { pipeline_id: "preferred", start_listening: true });
+  params.start_listening = false;
+  show(dialog);
+  assert.equal(params.start_listening, false, "a second dialog can't restart the mic");
+  p.fire("dialog-closed", { dialog: "ha-more-info-dialog" });
+  assert.equal(closes(), 0);
+  p.fire("dialog-closed", { dialog });
+  assert.equal(closes(), 1);
 });
