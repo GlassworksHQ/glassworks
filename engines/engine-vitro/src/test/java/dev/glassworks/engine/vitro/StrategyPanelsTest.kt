@@ -13,7 +13,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The Lights and Climate panels' shell ([StrategyPanels]): `ha-panel-light` and `ha-panel-climate`. */
+/** The shared shell for the native Home summary panels ([StrategyPanels]). */
 class StrategyPanelsTest {
     @Test fun onlyAPanelsOwnConfigAtItsPathIsThePanel() {
         assertEquals("light", StrategyPanels.of(StrategyPanels.config("light"), "light"))
@@ -25,14 +25,15 @@ class StrategyPanelsTest {
         assertNull(StrategyPanels.of(StrategyPanels.config("light"), null))
         assertNull(StrategyPanels.of(JSONObject().put("views", JSONArray()), "climate"))
         assertNull(StrategyPanels.of(StrategyPanels.config("climate").also { it.getJSONArray("views").put(JSONObject()) }, "climate"))
+        assertEquals("security", StrategyPanels.of(StrategyPanels.config("security"), "security"))
         assertEquals("maintenance", StrategyPanels.of(StrategyPanels.config("maintenance"), "maintenance"))
         // Not a summary's panel Vitro draws (yet): no panel.
-        assertNull(StrategyPanels.of(StrategyPanels.config("security"), "security"))
+        assertNull(StrategyPanels.of(StrategyPanels.config("energy"), "energy"))
     }
 
     @Test fun withoutHistoryBackAPanelIsHAsToDraw() {
         // HA's header holds the sidebar's menu button there, which Vitro doesn't draw.
-        for (p in listOf("light", "climate", "maintenance")) {
+        for (p in listOf("light", "climate", "security", "maintenance")) {
             assertTrue(StrategyPanels.webOnly("http://192.0.2.10:8123/$p"))
             assertTrue(StrategyPanels.webOnly("http://192.0.2.10:8123/$p?historyBackish=1"))
             assertFalse(StrategyPanels.webOnly("http://192.0.2.10:8123/$p?historyBack=1"))
@@ -41,7 +42,7 @@ class StrategyPanelsTest {
             assertFalse(StrategyPanels.webOnly("http://192.0.2.10:8123/lovelace/$p"))
             assertFalse(StrategyPanels.webOnly("http://192.0.2.10:8123/${p}s"))
         }
-        assertFalse(StrategyPanels.webOnly("http://192.0.2.10:8123/security"))
+        assertFalse(StrategyPanels.webOnly("http://192.0.2.10:8123/energy"))
     }
 
     @Test fun aPanelHaDoesntListIsHAsToAnswer() {

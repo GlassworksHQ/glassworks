@@ -11,7 +11,7 @@
 //
 // What it touches: reads HA's source from ~/.cache/glassworks-perf/src (branches.mjs fetch; this adds the folders it
 // needs that branches.mjs doesn't to that sparse checkout), reads and writes
-// engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/{home-overview,light-panel,climate-panel,maintenance-panel}/*.json. No network but that git
+// engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/{home-overview,light-panel,climate-panel,security-panel,maintenance-panel}/*.json. No network but that git
 // sparse checkout, no Home Assistant.
 //
 //   node tools/vitro-parity/home-overview-oracle.mjs          # write each fixture's `expected`
@@ -165,6 +165,7 @@ const FRONTEND_MODULES = {
   maintenance: "src/panels/maintenance/strategies/maintenance-view-strategy.ts",
   light: "src/panels/light/strategies/light-view-strategy.ts",
   climate: "src/panels/climate/strategies/climate-view-strategy.ts",
+  security: "src/panels/security/strategies/security-view-strategy.ts",
 };
 const frontendModule = (name) =>
   // eslint-disable-next-line no-unsanitized/method -- an allowlisted module, checked to stay under the pinned frontend (under)
@@ -173,6 +174,7 @@ const { HomeOverviewViewStrategy } = await frontendModule("homeOverview");
 const { MaintenanceViewStrategy } = await frontendModule("maintenance");
 const { LightViewStrategy } = await frontendModule("light");
 const { ClimateViewStrategy } = await frontendModule("climate");
+const { SecurityViewStrategy } = await frontendModule("security");
 
 // The fixture folders below are literal paths from the repo's root: nothing else is listed or read.
 process.chdir(REPO);
@@ -200,6 +202,14 @@ const GENERATORS = [
     dir: "climate-panel",
     files: fs.readdirSync("engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/climate-panel"),
     generate: (fx, hass) => ClimateViewStrategy.generate({ type: "climate" }, hass),
+  },
+  // `ha-panel-security`'s: its `security` system data's alert and favorite entities (`this._config?.…`, undefined
+  // without them) on `SECURITY_LOVELACE_VIEW_CONFIG`'s strategy.
+  {
+    dir: "security-panel",
+    files: fs.readdirSync("engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/security-panel"),
+    generate: (fx, hass) => SecurityViewStrategy.generate(
+      { type: "security", alert_entities: fx.security?.alert_entities, favorite_entities: fx.security?.favorite_entities }, hass),
   },
 ];
 

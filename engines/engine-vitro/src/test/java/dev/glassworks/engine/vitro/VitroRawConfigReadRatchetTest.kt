@@ -326,7 +326,7 @@ class VitroRawConfigReadRatchetTest {
             "cards/MiniGraphConfig.kt" to 9,
             "cards/MoreInfoControls.kt" to 1,
             "cards/MoreInfoHistory.kt" to 6,
-            "cards/MoreInfoSheet.kt" to 2,
+            "cards/MoreInfoSheet.kt" to 1,
             "cards/MoreInfoStateCards.kt" to 1,
             "cards/MoreInfoUpdate.kt" to 4,
             "cards/MoreInfoVacuum.kt" to 1,
