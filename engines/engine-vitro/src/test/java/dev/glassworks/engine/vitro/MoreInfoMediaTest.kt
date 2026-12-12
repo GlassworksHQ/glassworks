@@ -353,17 +353,19 @@ class MoreInfoMediaTest {
         show("playing", 2, "media_duration" to 240)
         val slider = button("Track position") as SeekBar
         val row = slider.parent as ViewGroup
-        row.measure(View.MeasureSpec.makeMeasureSpec(798, View.MeasureSpec.EXACTLY),
+        val dialog = row.parent as ViewGroup
+        val body = dialog.parent as ViewGroup
+        body.measure(View.MeasureSpec.makeMeasureSpec(870, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-        row.layout(0, 0, row.measuredWidth, row.measuredHeight)
-        // GeckoView's 16 CSS px thumb overhangs the time labels' row by half its width at either end.
-        val bitmap = Bitmap.createBitmap(822, row.height, Bitmap.Config.ARGB_8888)
-        val canvas = android.graphics.Canvas(bitmap).apply { translate(12f, 0f) }
-        for ((value, center) in listOf(0 to 12, 240 to 810)) {
+        body.layout(0, 0, body.measuredWidth, body.measuredHeight)
+        // Draw through the sheet body. The 16 CSS px thumb extends halfway into its 24 px padding.
+        val bitmap = Bitmap.createBitmap(body.width, body.height, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        for ((value, center) in listOf(0 to 36, 240 to 834)) {
             slider.progress = value
             bitmap.eraseColor(0)
-            row.draw(canvas)
-            val y = slider.top + slider.height / 2
+            body.draw(canvas)
+            val y = dialog.top + row.top + slider.top + slider.height / 2
             for (x in listOf(center - 10, center + 10)) {
                 assertEquals("thumb at $value, x=$x", context().theme.primaryColor, bitmap.getPixel(x, y))
             }
