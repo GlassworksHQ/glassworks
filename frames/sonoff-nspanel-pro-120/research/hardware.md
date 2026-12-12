@@ -329,6 +329,8 @@ likely the same key without a button fitted.
     the `UBOOT` pad, the backup page reported real data past 32 MiB. So the miniloader accepted the
     re-sealed Copy A (SHA-256 + Rockchip CRC-32 as computed here) and booted it. Copy B was not
     written.
+11. **The whole eMMC read twice (identical), then Copy A restored to stock** (2026-12-11; restore
+    confirmed by the owner). The panel is back to byte-identical stock U-Boot.
 
 ### 2026-12-11: the whole eMMC, read offline
 
