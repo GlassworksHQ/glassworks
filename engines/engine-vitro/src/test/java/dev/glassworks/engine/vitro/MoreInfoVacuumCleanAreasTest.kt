@@ -6,12 +6,14 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Rect
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.MoreInfoRoute
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
+import dev.glassworks.engine.vitro.cards.VacuumCleanAreasView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -134,6 +136,27 @@ class MoreInfoVacuumCleanAreasTest {
         assertTrue(s.texts().containsAll(listOf("Cleaning", "By area")))
         // Without CLEAN_AREA, no row.
         assertFalse("By area" in sheet(START or STATE or FAN_SPEED).texts())
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1280dp-mdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun startCleaningFollowsTheAreasUntilTheListHasToScroll() {
+        val sheet = sheet().openAreas()
+        val areas = all(sheet).filterIsInstance<VacuumCleanAreasView>().single()
+        fun layout(height: Int) {
+            sheet.measure(View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+            sheet.layout(0, 0, 720, height)
+        }
+        fun bounds(view: View) = Rect(0, 0, view.width, view.height).also { sheet.offsetDescendantRectToMyCoords(view, it) }
+
+        layout(1280)
+        assertEquals("the divider follows the list", bounds(areas).bottom, bounds(areas.footer).top)
+        assertTrue("space stays below the action", bounds(areas.footer).bottom < sheet.height)
+        layout(360)
+        assertTrue("the list now scrolls", bounds(areas).bottom > bounds(areas.footer).top)
+        assertEquals("the action stays in reach", sheet.height, bounds(areas.footer).bottom)
     }
 
     @Test
