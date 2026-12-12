@@ -1,0 +1,6 @@
+out/
+*.sparse
+*.raw
+__pycache__/
+firmware/
+*.zip
