@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Read-only Day-1 bring-up recon for the SONOFF NSPanel Pro 120 (NSPanel120PW / NSPanel120PB,
-# Rockchip RK3326-S, Android 8.1). Plan and context: docs/research/nspanel-pro-120-recon.md.
+# Rockchip RK3326-S, Android 8.1). Plan and context: frames/sonoff-nspanel-pro-120/research/hardware.md.
 #
 # What this touches:
 #   - READ-ONLY on the panel. Never flashes, erases, remounts, or reboots it. No setprop.

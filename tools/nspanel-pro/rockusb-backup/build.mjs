@@ -64,7 +64,7 @@ page('main.ts', 'rockusb-backup.html', 'RockUSB eMMC Backup', `  <h1>RockUSB eMM
   <pre id="log"></pre>
 `);
 page('uboot-main.ts', 'uboot-patch.html', 'U-Boot Read-Wall Patch', `  <h1>U-Boot Read-Wall Patch</h1>
-  <p>NSPanel Pro 120 only. Patches or restores Copy A of U-Boot so RockUSB reads the whole eMMC. Copy B is never written. Every write is read back. Save the stock U-Boot to this computer first: Patch stays off until you do. Details: docs/research/nspanel-pro-120-recon.md.</p>
+  <p>NSPanel Pro 120 only. Patches or restores Copy A of U-Boot so RockUSB reads the whole eMMC. Copy B is never written. Every write is read back. Save the stock U-Boot to this computer first: Patch stays off until you do. Details: frames/sonoff-nspanel-pro-120/research/hardware.md.</p>
   <div class="row">
     <button id="connect" class="primary">Connect</button>
     <button id="save">Save stock U-Boot</button>

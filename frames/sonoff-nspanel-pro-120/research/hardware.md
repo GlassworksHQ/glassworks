@@ -3,23 +3,31 @@ topic: hardware
 evidence: read
 ---
 
-# Hardware: what the SONOFF NSPanel Pro 120 is, and the plan for its first day on the bench
+# SONOFF NSPanel Pro 120 hardware and bench log
 
-**Status (2026-12-11): untested.** Phase 0 of the [bring-up playbook](bringup.md): public recon only,
-before the unit arrives. It looks like a strong candidate for a `full` frame (Rockchip, Android 8.1,
-reportedly a `userdebug` build with `adb root`). Its FCC internal photos show no outside USB port: an
-internal micro-USB, and `UBOOT`/`RST` pads that look like Rockchip's Loader entry. Nothing here has run
-on a real panel yet. Every claim is *read*, from the sources listed, and the day-1 runbook below turns
-each one into a check.
+**Bench status (2026-12-11).** One unit entered Loader over internal micro-USB. Two full
+eMMC reads matched, and the owner confirmed that U-Boot Copy A was restored. The full
+capture predates that restore. Keep the original stock capture with it. The earlier
+[bring-up plan](../../../docs/research/bringup.md) and public research below give context
+for the [bench log](#bench-log).
 
 Device: SONOFF NSPanel Pro 120 (`NSPanel120PW` white, `NSPanel120PB` dark grey; FCC ID
 `2APN5PANELPRO120`, IC `29127-PANELPRO120`). Tools for the bench:
-[`tools/nspanel-pro/recon.sh`](../../tools/nspanel-pro/recon.sh) (macOS, Linux) or
-[`recon.ps1`](../../tools/nspanel-pro/recon.ps1) (Windows PowerShell 5.1+, same modes and output; both send
-the same [`panel/*.sh`](../../tools/nspanel-pro/panel) commands), `adb`, `fastboot`, `rkdeveloptool`.
+[`tools/nspanel-pro/recon.sh`](../../../tools/nspanel-pro/recon.sh) (macOS, Linux) or
+[`recon.ps1`](../../../tools/nspanel-pro/recon.ps1) (Windows PowerShell 5.1+, same modes and output; both send
+the same [`panel/*.sh`](../../../tools/nspanel-pro/panel) commands), `adb`, `fastboot`, `rkdeveloptool`.
 
-This note moves to `frames/sonoff-nspanel-pro-120/research/hardware.md` when the frame's folder exists
-(PR 1 of the stack), and becomes that note's first section.
+## Bench photo
+
+[![NSPanel Pro 120 V1.2 board with the internal USB cable at bottom center, six pads at lower left and three pads beside the shield](board-v1-2.webp)](board-v1-2.webp)
+
+*Owner-supplied photo, identifying marks redacted. Directions follow the photo with USB at the bottom.*
+
+The board reads `NSPANEL PRO 120-V1.2`, dated 2024-09-27. The FCC sample below is V1.1.
+On V1.2 the six pads at lower left are visible with the board seated. The row nearest
+the bottom edge reads `UBOOT`, `RST`, `GND` from left to right. The three pads to the
+right of the shield are labeled `TX2`, `RX2` and `GND`. The labels are visible in the
+photo. Signal order, voltage and console output remain untested.
 
 ## Question
 
@@ -92,7 +100,7 @@ the box and on first boot before connecting it to Wi-Fi (an OTA may land during 
 
 ## Viability
 
-Against the playbook's [Phase 0 table](bringup.md#phase-0--pre-hardware-viability-and-public-recon-before-buying-or-plugging-in):
+Against the playbook's [Phase 0 table](../../../docs/research/bringup.md#phase-0--pre-hardware-viability-and-public-recon-before-buying-or-plugging-in):
 
 | Signal | Reading |
 |---|---|
@@ -153,12 +161,10 @@ out and orders the rest:
    write. Probe the 32 MiB `0xCC` read wall Shelly's U-Boot had; this U-Boot may not have it.
 3. **The `UBOOT` pad** (cold; enters Loader, verified 2026-12-11), if USB `adb` doesn't answer. On Rockchip boards a pad like
    this is usually the recovery key: held to `GND` while the board powers up, U-Boot enters Loader,
-   and RockUSB can then read the whole eMMC with nothing running from it. It's on the display side of
-   the main board, so the board comes out of the housing. A full backup over Loader needs a read
+   and RockUSB can then read the whole eMMC with nothing running from it. See the [V1.2 board photo](#bench-photo) for the pad location. A full backup over Loader needs a read
    loop beyond `recon.sh rockusb` (which reads only the first sectors and the 32 MiB probe).
-4. **Debug UART** (watch-only). No TX/RX pads are labelled in the FCC photos; the `D0`/`GND` pads by
-   the Zigbee module and `TE` are leads, not answers. Rockchip's debug UART usually runs at
-   **1500000** 8N1, 3.3 V; an ESP32-S3 bridge needs that baud rate set explicitly.
+4. **Debug UART** (watch-only). The [V1.2 board](#bench-photo) has UART labels absent from the FCC photos.
+   The device tree selects UART2 at **1500000** baud. Confirm the signal voltage independently.
 5. **Network `adb` after the eWeLink unlock** (last resort, owner's call). Reported to end Sonoff's
    updates permanently. If it's ever used: an isolated bench network only, since it's a root shell
    open to the whole LAN on port 5555.
@@ -277,7 +283,7 @@ likely the same key without a button fitted.
    tweezers while plugging in, held 3–5 s: Windows saw `2207:330d` *USB download gadget* (the vendor
    U-Boot's RockUSB), screen black. Unplugging returns to normal boot. Nothing was written. The pad
    wasn't measured first (no meter to hand).
-5. **Backup over Loader** uses [`tools/nspanel-pro/rockusb-backup`](../../tools/nspanel-pro/rockusb-backup/rockusb-backup.html):
+5. **Backup over Loader** uses [`tools/nspanel-pro/rockusb-backup`](../../../tools/nspanel-pro/rockusb-backup/rockusb-backup.html):
    one page built on Kiln's `@glassworks/rockusb`, opened from disk in Chrome or Edge, that streams
    the whole eMMC to a file with read commands only (checked against the simulated Loader:
    `node --experimental-transform-types tools/nspanel-pro/rockusb-backup/backup.test.ts`). On Windows
@@ -316,7 +322,7 @@ likely the same key without a button fitted.
    Rockchip's design (why `uboot.img` carries copies) but untested here; a U-Boot that passes its
    checks and then misbehaves wouldn't fall back, and the one-instruction change is what keeps that
    risk small.
-9. **The patch page** ([`uboot-patch.html`](../../tools/nspanel-pro/rockusb-backup/uboot-patch.html),
+9. **The patch page** ([`uboot-patch.html`](../../../tools/nspanel-pro/rockusb-backup/uboot-patch.html),
    logic in `uboot.ts`): refuses unless both copies parse, their seals verify, the payload's header
    SHA-256 is the pinned stock one above, and the guard occurs once; writes only the changed sectors
    of Copy A (sector 120, then the header, sector 0, last), each read back, then re-reads all of Copy
@@ -329,6 +335,85 @@ likely the same key without a button fitted.
     the `UBOOT` pad, the backup page reported real data past 32 MiB. So the miniloader accepted the
     re-sealed Copy A (SHA-256 + Rockchip CRC-32 as computed here) and booted it. Copy B was not
     written.
+11. **The whole eMMC read twice (identical), then Copy A restored to stock** (2026-12-11; restore
+    confirmed by the owner). The panel is back to byte-identical stock U-Boot.
+
+### 2026-12-11: the whole eMMC, read offline
+
+The full image (7,818,182,656 bytes, read over RockUSB with Copy A patched, twice, identical) was
+read offline, read-only, and kept off-repo. No sector anywhere is all `0xCC`. Primary and backup GPT
+both pass their CRCs. Unit-unique partitions (`keypart`, `STSN`, `stback`, `smatek`, `security`,
+`frp`, vendor storage below LBA 16384) were only checked for being blank. Evidence is per item:
+*verified* (in the bytes) or *read* (from a file or string).
+
+- **U-Boot copies** (verified): Copy A patched, Copy B stock, differing in exactly the 39 bytes
+  expected (CRC, SHA-256, the one instruction).
+- **IDB** (verified): five copies (LBA 64, 1088, 2112, 3136, 4160); header RC4-scrambled with
+  Rockchip's public key, blobs in clear. DDR init `V2.07 20220531` (10,240 B), miniloader `1.35`
+  (163,840 B, 2022-01-17).
+- **`trust`** (verified): `BL3X`, unsigned (RSA fields zero, SHA-256 per component), two 2 MiB copies.
+  BL31 `v2.3-380-g244acd212` (2022-06-08), OP-TEE `3.3.0-146` (2022-01-08).
+- **`boot`** (verified): `ANDROID!` header v0, page 2048, carrying the kernel (identical to the
+  `kernel` partition's payload), a gzip ramdisk, and the whole `RSCE` resource as its second stage.
+  cmdline `buildvariant=userdebug`. Stock `boot` SHA-256 starts `15e40ac06857f911` (the image's first
+  24,616,960 bytes are data, the rest zero). The header `id` isn't a plain SHA-1 of the parts and
+  nothing in U-Boot checks it (read).
+- **Ramdisk** (verified): a classic 8.1 rootfs, not system-as-root, single-stage arm64 `/init`,
+  split SELinux policy on `/system` and `/vendor`. The kernel has `CONFIG_RD_GZIP` and not `RD_LZ4`,
+  so a patched ramdisk stays gzip. `fstab.rk30board` and the device tree's early-mount fstab carry no
+  `verify`, `avb`, `forceencrypt` or `fileencryption`; `/data` is unencrypted ext4.
+- **No verified boot** (verified): no `AVBf` footer, no `AVB0`, no vbmeta partition. The cmdline
+  says `androidboot.veritymode=enforcing` and the kernel has dm-verity, but no partition asks for it.
+- **SELinux permissive** (verified): `androidboot.selinux=permissive` in the device tree's bootargs
+  and added by U-Boot; kernel `SECURITY_SELINUX_DEVELOP=y`.
+- **Kernel** (verified): Linux 4.4.138 (2024-12-09), arm64; modules unsigned; no overlayfs.
+- **`resource`** (verified): `RSCE` with `rk-kernel.dtb`, `logo.bmp` (750×1334, 8 bpp, BI_RGB,
+  uncompressed, bottom-up), `logo1/2/3.bmp`, and seven 220×110 RLE8 battery images. No
+  `logo_kernel.bmp`. U-Boot's splash is `logo.bmp`, `logo,mode = "center"`. Unlike the Shelly XL's
+  (RLE8), this one is uncompressed.
+- **Device tree** (verified): `rockchip,px30-evb-ddr3-v10`; DSI panel 750×1334, no rotation
+  (`ro.sf.hwrotation=0`, density 240). `adc-keys` on SARADC channel 2, 1.8 V idle: `vol-up` at
+  17 mV, i.e. a short to ground, which is what bridging `UBOOT` to `GND` does (read). Debug console:
+  `fiq-debugger` on UART2 (`0xff160000`) at 1,500,000 baud. Zigbee on uart5 (`ttyS5`, `zgateway`
+  opens it, verified string). Bluetooth on uart1, described for an **AIC8800** Wi-Fi/BT combo, where
+  the FCC photos show an RTL8723DS module: the unit's own chip is still to confirm (`dmesg`). RK809
+  PMIC and codec. USB `dwc2`, `dr_mode = "otg"`.
+- **`recovery`** (verified): `ANDROID!` v0, same kernel and second stage, its own ramdisk with
+  `ro.adb.secure=0`, `ro.debuggable=1`, and `adbd` running as root. Its `recovery.fstab` mounts
+  `stback` as ext4 at `/smatekback`.
+- **Sonoff's "Update Firmware Protect"** (read, from strings in U-Boot, `/sbin/recovery` and
+  `/system`): U-Boot counts reboots in Rockchip vendor storage and passes `smatekrepair=<n>` on the
+  cmdline; recovery then installs **`/smatekback/update.zip`** from `stback`, through Rockchip's
+  `rkupdate`, which can also rewrite the IDB, the loader and `uboot`. Android clears the counter on
+  every normal boot (`rootsudaemon.sh` runs `clean_vendor_storage`). So **five boots that never reach
+  Sonoff's `rootservice` reinstall stock**, which matches the bench log. `backup` (112 MiB) is all
+  zeros. A second path (`storage_detection.sh`) writes `--wipe_data` if `/data` has under 100 MB free
+  and boot hasn't completed after 180 s.
+- **`install-recovery.sh`** (verified): rebuilds `recovery` from stock `boot` plus
+  `/system/recovery-from-boot.p` when `recovery` doesn't match. With a patched `boot` the source check
+  fails and recovery is left alone.
+- **Stock is already rooted, and remote-reachable** (verified unless noted):
+  - `rootservice` runs `rootsudaemon.sh` as root: a SuperSU `daemonsu --auto-daemon`
+    (`/system/xbin/su`, 32-bit), the Zigbee enable pin, Sonoff's Zigbee stack (`mosquitto` on
+    `127.0.0.1:1883`, anonymous, as root; `zgateway`; `guard_process.sh` with an MQTT password that
+    is the same on every unit, not reproduced here).
+  - `sshd` starts at boot-completed, host keys in `/data/ssh`, seeding `authorized_keys` from
+    `/system/etc/security/authorized_keys.default` if present.
+  - `/oem/frp/` holds `frpc`, a reverse-proxy client (fatedier/frp) with two configs; nothing on
+    `system` or `vendor` launches it, so what does is unknown.
+  - Network `adb` on 5555 follows `persist.internet.adb.enable`.
+  - `init.rk3326.rc` makes the `keypart` and `STSN` block devices world-writable (`0666`).
+  These matter for the frame agent's egress and hardening work, as Aqara's did for the S1.
+- **Boot animation** (verified): `/oem/media/bootanimation.zip`, 2,823,514 B, every entry STORED,
+  `desc.txt` `750 1334 12`, a 48-frame part played once then a 1-frame loop. `/system/media` has none.
+- **OTA** (read): no `update_engine`; updates go through recovery (`/cache/recovery/command`,
+  `update.zip`, `uncrypt` present). Which app starts them (eWeLink's CoolKit or `kz_app`) is unknown.
+
+**For the boot patch.** Patch `boot` only, keep header v0 and a gzip ramdisk (magiskboot keeps the
+kernel and the RSCE second stage), put Glassworks' hooks in Magisk's `overlay.d`/`service.d`, and
+leave Sonoff's `rootservice` running so the reboot counter keeps clearing. Stop a looping test immediately.
+Recovery can replace more than the patched image, and late failures may never trigger recovery. Never write `stback`. Branding touches two files outside the ramdisk: `logo.bmp` in the
+RSCE (in `boot`'s second stage and in `resource`, 8 bpp uncompressed) and `/oem/media/bootanimation.zip`.
 
 ## Open questions
 
