@@ -193,7 +193,7 @@
      * sends `dataOut`), then reads and checks the CSW. `tolerateNoStatus` lets reset skip a CSW the
      * device may never send because it re-enumerates mid-command.
      */
-    command(cdb, flags, dataLength, dataOut, tolerateNoStatus = !1) {
+    command(cdb, flags, dataLength, dataOut, tolerateNoStatus = !1, allowResidue = !1) {
       return this.enqueue(async () => {
         let tag = this.nextTag();
         await this.transport.bulkOut(buildCbw(tag, dataLength, flags, this.lun, cdb));
@@ -209,14 +209,18 @@
         if (csw.tag !== tag) throw new RockUsbError(`CSW tag ${csw.tag} does not match CBW tag ${tag}`);
         if (csw.status !== 0)
           throw new RockUsbError(`RockUSB command 0x${cdb[0].toString(16).padStart(2, "0")} failed (CSW status ${csw.status})`);
-        if (csw.residue !== 0)
+        if (csw.residue !== 0 && !allowResidue)
           throw new RockUsbError(`RockUSB command 0x${cdb[0].toString(16).padStart(2, "0")} returned nonzero CSW residue (${csw.residue} bytes)`);
         return data;
       });
     }
-    /** Is the Loader ready to take commands. */
+    /**
+     * Is the Loader ready to take commands. It has no data phase, so a residue can't mean a short
+     * transfer: some vendor Loaders (a PX30 U-Boot, 0x06000000) put a progress count there instead.
+     * Only the status decides.
+     */
     async testUnitReady() {
-      await this.command(cdbTestUnitReady(), 128, 0);
+      await this.command(cdbTestUnitReady(), 128, 0, void 0, !1, !0);
     }
     /** The raw 5-byte flash id. */
     async readFlashId() {
@@ -545,7 +549,7 @@
     setBusy(!0), log(`Backing up ${mib(total)} MiB to ${handle.name}. Keep this tab open and the cable still.`);
     try {
       let hash = await streamAll(dev, total, (c) => out.write(c), progress("Backup"), () => stopRequested);
-      await out.close(), lastBackupHash = hash, log(`Backup done: ${handle.name}`), log(`SHA-256 ${hash}`), log('Next: "Read again and compare" (hash only), and Get-FileHash on the file. All three must match.');
+      await out.close(), lastBackupHash = hash, log(`Backup done: ${handle.name}`), log(`SHA-256 ${hash}`), log("This image has the temporary loader in U-Boot Copy A (LBA 16384); Copy B (LBA 20480) is stock. To roll back, use the stock U-Boot the patch page saved, or its Restore (Copy A from Copy B)."), log('Next: "Read again and compare" (hash only), and Get-FileHash on the file. All three must match.');
     } catch (e) {
       await out.abort().catch(() => {
       }), log(`Backup FAILED, file discarded: ${e.message}`);
