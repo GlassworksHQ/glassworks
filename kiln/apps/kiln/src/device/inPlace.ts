@@ -5,6 +5,7 @@
 //
 // The secret signs the bundle the agent sends. It is this browser's (browserStageSecret, in its localStorage), never in
 // IndexedDB and never in the log; the Wi-Fi password never reaches this module.
+import { kilnText as t } from '../i18n/kiln';
 import {
   BackupStore, BundleSignatureError, backupId, namedBackupZip, sha256Hex, verifyGwsbBundle,
   type BackupFile, type BackupMeta, type InPlaceCode, type NamedPart,
@@ -170,14 +171,14 @@ export function hotspotUrls(lan: InPlaceCode['channels']['lan'], serial: string 
   return { ssid: h.ssid.replaceAll('{serial}', serial), bundle: base + path(lan.path), status: `${base}/status`, page: base + path(lan.pagePath ?? '/') };
 }
 
-/** Why a channel couldn't bring the bundle, in the screen's words. */
+/** Why a channel couldn't bring the bundle, in the screen's words (made in English, i18n/made.ts). */
 export function fallbackWords(e: FallbackEvent): string {
   switch (e.reason) {
-    case 'lna-denied': return 'The browser blocked the local network, so Kiln switched to Bluetooth.';
-    case 'no-address': return 'The device isn\'t on your network, so Kiln is using Bluetooth.';
-    case 'timeout': return 'The local network stopped answering, so Kiln switched to Bluetooth.';
-    case 'invalid-bundle': return 'What came over the local network wasn\'t complete, so Kiln switched to Bluetooth.';
-    default: return 'The local network transfer dropped, so Kiln switched to Bluetooth.';
+    case 'lna-denied': return t('inPlace.fallback.lna');
+    case 'no-address': return t('inPlace.fallback.noAddress');
+    case 'timeout': return t('inPlace.fallback.timeout');
+    case 'invalid-bundle': return t('inPlace.fallback.invalid');
+    default: return t('inPlace.fallback.dropped');
   }
 }
 

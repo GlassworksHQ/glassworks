@@ -9,6 +9,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string; children: ReactNode }) => <a href={href} {...p}>{children}</a> }));
 
 import { ImageFlow } from '../src/device/DevicePage';
+import { fallbackWords } from '../src/device/inPlace';
+import { ReceiveScreen } from '../src/device/InPlaceScreens';
 import { imageDemo, type ImageDemo } from '../src/device/imageDemo';
 import { pickedNothing } from '../src/device/say';
 import { I18nProvider } from '../src/i18n/I18n';
@@ -47,5 +49,20 @@ describe('the image install in German', () => {
     expect(said).toBe("Nothing was picked. Click Connect and pick the Mirror, listed as “Android”, in the browser's list.");
     act(() => (image as unknown as { set(p: object): void }).set({ connectError: said, wifiOnFailed: true }));
     expect(screen.getByText('Es wurde nichts ausgewählt. Klicke auf „Verbinden“ und wähle the Mirror, aufgeführt als „Android“, in der Liste des Browsers.')).toBeTruthy();
+  });
+});
+
+describe('the in-place copy in German', () => {
+  it('shows the transfer, its channel, the time left and why it moved to Bluetooth', () => {
+    const why = fallbackWords({ reason: 'timeout' } as Parameters<typeof fallbackWords>[0]);
+    expect(why).toBe('The local network stopped answering, so Kiln switched to Bluetooth.');
+    render(<I18nProvider loaders={{}} initial={german}>
+      <ReceiveScreen stage="transferring" channel="ble" bluetoothAvailable progress={{ receivedBytes: 2 * 1024 * 1024, totalBytes: 8 * 1024 * 1024, bytesPerSecond: 20 * 1024, etaSeconds: 300 }}
+        agentPageUrl={null} fallbackReason={why} errorMessage={null} words={{ the: 'the Mirror' }} onConnectBluetooth={() => {}} onPickFile={() => {}} />
+    </I18nProvider>);
+    expect(screen.getByRole('heading', { name: 'Kopieren von the Mirror' })).toBeTruthy();
+    expect(screen.getByText('Das lokale Netzwerk hat nicht mehr geantwortet, daher hat Kiln zu Bluetooth gewechselt.')).toBeTruthy();
+    expect(screen.getByText('Noch etwa 5 Minuten')).toBeTruthy();
+    expect(screen.getByText('2.0 MB von 8.0 MB · 20 KB/s')).toBeTruthy();
   });
 });
