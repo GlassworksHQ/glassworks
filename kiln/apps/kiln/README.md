@@ -165,8 +165,9 @@ Only a known code goes to the route, which reconstructs the sentence from
 
 Both report types offer **Copy report** from the preview and after a failed send. Copy includes
 the full cleaned title and body, even when the GitHub form URL would cut off an answer.
-The panel's own setup page offers a local preview and copy only. It uses the step name and
-the person's description and never contacts the report route.
+The panel's setup page previews and copies the report locally. When online, people can open
+the GitHub bug form in a new tab and paste the report into **What happened**. The link carries
+only the template name. The page never contacts the report route.
 
 ## Device reports
 

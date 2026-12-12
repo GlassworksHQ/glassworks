@@ -19,9 +19,15 @@ it.each([true, false])('the panel preview and copy stay local on HTTP (copy allo
   };
   render(<LanPage lan={lan} />);
   fireEvent.click(screen.getByText('Report a problem'));
+  expect(screen.queryByRole('link', { name: 'Open GitHub bug form' })).toBeNull();
   fireEvent.change(screen.getByLabelText('What happened'), { target: { value: 'Lost 192.0.2.10 after 123 456 at homeassistant.local for user@example.com' } });
   fireEvent.click(screen.getByText('Preview'));
   expect(screen.queryByText('Send report')).toBeNull();
+  expect(screen.getByText(/paste it into “What happened”.*Submitted issues are public/)).toBeTruthy();
+  const link = screen.getByRole('link', { name: 'Open GitHub bug form' });
+  expect(link.getAttribute('href')).toBe('https://github.com/GlassworksHQ/glassworks/issues/new?template=bug.yml');
+  expect(link.getAttribute('target')).toBe('_blank');
+  expect(link.getAttribute('rel')).toContain('noreferrer');
   const cleaned = 'Lost (removed) after (removed) at (removed) for (removed)';
   expect(screen.getByText(cleaned)).toBeTruthy();
   const expected = `Glassworks panel setup · Lost connection\n\n${cleaned}`;
