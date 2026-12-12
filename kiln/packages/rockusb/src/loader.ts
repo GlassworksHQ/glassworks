@@ -132,8 +132,11 @@ export interface LoaderPatchResult {
  * cycle included) lands back in Loader until stock Copy A is restored, as the FIT patch does.
  */
 export async function patchLoaderReadLimit(copy: Uint8Array, opts?: { autoLoader?: boolean }): Promise<LoaderPatchResult> {
-  const info = await inspectLoaderImage(copy);
-  const patched = new Uint8Array(copy); // a fresh buffer (Buffer.prototype.slice would share)
+  // Snapshot first: inspection awaits the digest, so the caller's buffer could change meanwhile. The snapshot is what's
+  // inspected, patched (in a second fresh buffer, as Buffer.prototype.slice would share) and compared against.
+  const original = new Uint8Array(copy);
+  const info = await inspectLoaderImage(original);
+  const patched = new Uint8Array(original);
   const pv = new DataView(patched.buffer, patched.byteOffset, patched.byteLength);
   const guards = findReadGuards(pv, LOADER_HEADER_SIZE, info.size >>> 2);
   const readGuardOffset = guards.length === 1 ? guards.at(0) : undefined;
@@ -157,7 +160,7 @@ export async function patchLoaderReadLimit(copy: Uint8Array, opts?: { autoLoader
   const allowed = (off: number): boolean =>
     changed.some((c) => off >= c && off < c + 4) || (off >= 24 && off < 28) || (off >= 32 && off < 32 + SHA256_LEN);
   for (let i = 0; i < patched.length; i++) {
-    if (patched[i] !== copy[i] && !allowed(i)) throw new Error(`patch changed an unexpected byte at offset 0x${i.toString(16)}`);
+    if (patched[i] !== original[i] && !allowed(i)) throw new Error(`patch changed an unexpected byte at offset 0x${i.toString(16)}`);
   }
   return { patched, readGuardOffset, autoLoaderOffset, stockSha256: info.hash, patchedSha256: seal.hash };
 }
