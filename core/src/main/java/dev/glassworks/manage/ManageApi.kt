@@ -44,14 +44,14 @@ class ManageApi(
     fun handle(req: HttpRequest): HttpResponse {
         if (req.method == "OPTIONS") return HttpResponse(204, cors(req), ByteArray(0))
         if (req.path == HELLO && req.method == "GET") return json(req, 200, JSONObject().put("api", VERSION).put("glassworks", true).put("model", host.model))
-        if (req.path != SETTINGS) return json(req, 404, JSONObject().put("problem", "Not found."))
-        if (req.method != "GET" && req.method != "POST") return json(req, 405, JSONObject().put("problem", "Not allowed."))
+        if (req.path != SETTINGS) return json(req, 404, JSONObject().put("problem", manageText("manage.error.notFound")))
+        if (req.method != "GET" && req.method != "POST") return json(req, 405, JSONObject().put("problem", manageText("manage.error.notAllowed")))
         val token = HaTokenCheck.bearer(req.headers["authorization"])
         val user = when (val r = check.check(token)) {
             // Bound to the address that confirmed the user, as the handoff is (CodeRabbit on #487): if it changed since, start again.
             is HaTokenCheck.Result.Ok -> if (r.haBase == haBase()?.trim()?.trimEnd('/')) r.user
                 else return json(req, 401, JSONObject().put("problem", ADDRESS_CHANGED), mapOf("WWW-Authenticate" to "Bearer"))
-            is HaTokenCheck.Result.NotAdmin -> return json(req, 403, JSONObject().put("problem", "${r.name} isn't a Home Assistant administrator."))
+            is HaTokenCheck.Result.NotAdmin -> return json(req, 403, JSONObject().put("problem", manageText("manage.api.admin", "name" to r.name)))
             HaTokenCheck.Result.NoHa -> return json(req, 409, JSONObject().put("problem", NO_HA))
             HaTokenCheck.Result.Refused -> return json(req, 401, JSONObject().put("problem", REFUSED), mapOf("WWW-Authenticate" to "Bearer"))
             HaTokenCheck.Result.Busy -> return json(req, 503, JSONObject().put("problem", BUSY), mapOf("Retry-After" to "2"))
@@ -65,8 +65,8 @@ class ManageApi(
         val section = host.status().sections.firstOrNull { it.id == f["section"] }
         val key = f["key"].orEmpty()
         val item = section?.let { SettingsChange.find(it, key) }
-            ?: return json(req, 404, JSONObject().put("problem", "This panel doesn't have that setting.").put("missing", true))
-        if (item is SettingsItem.SignIn || item is SettingsItem.Action) return json(req, 422, JSONObject().put("problem", "Change this on the panel's own Manage page."))
+            ?: return json(req, 404, JSONObject().put("problem", manageText("manage.api.missing")).put("missing", true))
+        if (item is SettingsItem.SignIn || item is SettingsItem.Action) return json(req, 422, JSONObject().put("problem", manageText("manage.api.local")))
         // The panel's own connection and dashboard choice: never overwritten from another panel's page (#466 panel run).
         if ((item is SettingsItem.Text && item.perPanel) || (item is SettingsItem.Choice && item.perPanel)) return json(req, 422, JSONObject().put("problem", PER_PANEL))
         val raw = f["value"].orEmpty().trim()
@@ -105,11 +105,11 @@ class ManageApi(
         /** Bumped when a page on an older panel couldn't read the answer any more. */
         const val VERSION = 1
 
-        const val REFUSED = "Home Assistant didn't confirm this sign-in. Sign in again."
-        const val NO_HA = "This panel has no Home Assistant address on your network, so it can't check who you are."
-        const val PER_PANEL = "This is the panel's own, not copied from another panel. Change it on this panel's own Manage page."
-        const val ADDRESS_CHANGED = "This panel's Home Assistant address changed. Sign in again."
-        const val BUSY = "The panel is still asking Home Assistant about other sign-ins. Try again in a moment."
+        val REFUSED: String get() = manageText("manage.api.refused")
+        val NO_HA: String get() = manageText("manage.api.address")
+        val PER_PANEL: String get() = manageText("manage.api.perPanel")
+        val ADDRESS_CHANGED: String get() = manageText("manage.api.changed")
+        val BUSY: String get() = manageText("manage.api.busy")
 
         /**
          * Whether a page at [origin] is on the local network: its host is a private, link-local or loopback IP
@@ -138,7 +138,7 @@ class ManageApi(
         fun item(key: String, i: SettingsItem): JSONObject? = runCatching {
             val o = JSONObject().put("key", key).put("title", SettingsChange.titleOf(i))
             when (i) {
-                is SettingsItem.Switch -> i.value().let { on -> o.put("kind", "switch").put("value", if (on) "on" else "off").put("shown", if (on) "On" else "Off").put("restarts", i.restartsApp) }
+                is SettingsItem.Switch -> i.value().let { on -> o.put("kind", "switch").put("value", if (on) "on" else "off").put("shown", if (on) manageText("manage.on") else manageText("manage.off")).put("restarts", i.restartsApp) }
                 is SettingsItem.Slider -> i.value().let { v ->
                     o.put("kind", "slider").put("value", SettingsChange.plain(v)).put("shown", i.shown(v))
                         .put("min", SettingsChange.plain(i.min)).put("max", SettingsChange.plain(i.max)).put("step", SettingsChange.plain(i.step))

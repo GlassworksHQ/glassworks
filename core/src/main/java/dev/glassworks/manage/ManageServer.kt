@@ -312,7 +312,7 @@ class ManageServer(
     fun handle(req: HttpRequest): HttpResponse {
         // First, for the QR pages too: a page on another site whose name resolves here (DNS rebinding) mustn't start or
         // finish the panel's sign-in either. Every QR code names the panel by one of its own addresses.
-        if (!hostAllowed(req.headers["host"], ownHosts())) return HttpResponse.text(400, "Open this page with the panel's address.")
+        if (!hostAllowed(req.headers["host"], ownHosts())) return HttpResponse.text(400, manageText("manage.error.address"))
         if (req.path in qrPaths) return qrPage(req)
         // Before setup, / is the QR sign-in, except for a browser already signed in to Manage (with the code).
         if (req.path == "/" && !setUp() && sessions.lookup(req.cookies[SESSION], haBase()) == null) return qrPage(req)
@@ -320,8 +320,8 @@ class ManageServer(
         if (req.path.startsWith(ManageApi.PREFIX)) return api.handle(req)
         if (req.path == HANDOFF) return if (req.method == "POST") handoff(req) else HttpResponse.seeOther("/")
         if (req.path.startsWith(SCRIPTS)) return script(req.path.removePrefix(SCRIPTS))
-        if (req.method != "GET" && req.method != "HEAD" && req.method != "POST") return HttpResponse.text(405, "Not allowed.")
-        if (req.method == "POST" && !sameOrigin(req)) return HttpResponse.text(403, "This form didn't come from the panel's own page.")
+        if (req.method != "GET" && req.method != "HEAD" && req.method != "POST") return HttpResponse.text(405, manageText("manage.error.notAllowed"))
+        if (req.method == "POST" && !sameOrigin(req)) return HttpResponse.text(403, manageText("manage.error.form"))
         val session = sessions.lookup(req.cookies[SESSION], haBase())
         // Back from the reload in signedOut() with the cookie: the same page, without the mark.
         // safeNext: a path on this panel only (`//host/` would leave it).
@@ -345,7 +345,7 @@ class ManageServer(
     private fun qrPage(req: HttpRequest): HttpResponse {
         val r = qr(req)
         val signed = sessions.lookup(req.cookies[SESSION], haBase()) != null
-        val right = if (signed) """<a class="to" href="/">Manage this panel <span aria-hidden="true">›</span></a>""" else ""
+        val right = if (signed) """<a class="to" href="/">${PageShell.esc(manageText("manage.signIn.title"))} <span aria-hidden="true">›</span></a>""" else ""
         return HttpResponse(r.status, r.headers, PageShell.fillHeaderSlot(r.body, right))
     }
 
@@ -376,7 +376,7 @@ class ManageServer(
 
     private fun startHa(req: HttpRequest): HttpResponse {
         val next = safeNext(req.form["next"])
-        val ha = haBase() ?: return signInPage(req, next, "The panel doesn't know Home Assistant's address yet. Use the code on the panel.", 409)
+        val ha = haBase() ?: return signInPage(req, next, manageText("manage.auth.useCode"), 409)
         val hostHeader = req.headers["host"]!!
         val (pre, cookie) = pre(req)
         val (url, why) = signIn.start(ha, hostHeader.lowercase(), pre, req.form["remember"] == "1", next)
@@ -390,7 +390,7 @@ class ManageServer(
             is HaSignIn.Result.Failed -> {
                 event("Sign-in through Home Assistant refused: ${r.title}")
                 html(403, PageShell.qrPage(name(), r.title, PageShell.esc(r.text), PageShell.Look.PROBLEM,
-                    button = """<a class="btn" href="/">Back to sign in</a>"""))
+                    button = """<a class="btn" href="/">${PageShell.esc(manageText("manage.auth.back"))}</a>"""))
             }
             is HaSignIn.Result.Ok -> {
                 // Authenticated against the address the sign-in started with: if the panel's has changed since, start
@@ -399,8 +399,8 @@ class ManageServer(
                 if (r.haBase != ha?.trim()?.trimEnd('/')) {
                     // No session to keep it for: end it in HA. One HA didn't take waits for the sweep under its own id.
                     r.kept?.let { k -> if (!signIn.end(k)) retryLater("grant-" + ByteArray(12).also(random::nextBytes).joinToString("") { "%02x".format(it) }, k) }
-                    return html(409, PageShell.qrPage(name(), "Home Assistant's address changed", "Sign in again.", PageShell.Look.PROBLEM,
-                        button = """<a class="btn" href="/">Back to sign in</a>"""))
+                    return html(409, PageShell.qrPage(name(), manageText("manage.auth.moved"), PageShell.esc(manageText("manage.auth.signInAgain")), PageShell.Look.PROBLEM,
+                        button = """<a class="btn" href="/">${PageShell.esc(manageText("manage.auth.back"))}</a>"""))
                 }
                 val (token, s) = sessions.create(r.user.name, SignedInWith.HOME_ASSISTANT, SessionStore.browserName(req.headers["user-agent"]), r.remember, ha)
                 r.kept?.let { kept[s.id] = it }
@@ -425,23 +425,23 @@ class ManageServer(
         fun refused(title: String, text: String, status: Int = 403, log: Boolean = true, extra: Map<String, String> = emptyMap()): HttpResponse {
             if (log) event("A sign-in from another panel's page was refused: $title")
             return html(status, PageShell.qrPage(name(), title, PageShell.esc(text), PageShell.Look.PROBLEM,
-                button = """<a class="btn" href="/">Sign in here</a>"""), extra = extra)
+                button = """<a class="btn" href="/">${PageShell.esc(manageText("manage.auth.here"))}</a>"""), extra = extra)
         }
         // A fresh check asks Home Assistant every time: a page posting made-up tokens over and over (a cross-site form
         // can) would keep its few questions busy. So a few sign-ins per address at a time, then a pause (verifier on #487).
-        if (!handoffs.allow(req.remote ?: "?", monoMs())) return refused("Too many sign-ins", HANDOFF_PAUSE, 429, log = false,
+        if (!handoffs.allow(req.remote ?: "?", monoMs())) return refused(manageText("manage.auth.tooMany"), HANDOFF_PAUSE, 429, log = false,
             extra = mapOf("Retry-After" to (HANDOFF_WINDOW_MS / 1000).toString()))
         // Asked fresh: an answer kept from before must not start a 12-hour sign-in for a token revoked since.
         val ok = when (val r = tokens.check(req.form["token"], fresh = true)) {
             is HaTokenCheck.Result.Ok -> r
-            is HaTokenCheck.Result.NotAdmin -> return refused("Administrators only", "${r.name} isn't a Home Assistant administrator. Sign in with an administrator's account.")
-            HaTokenCheck.Result.NoHa -> return refused("Can't check who you are", ManageApi.NO_HA)
-            HaTokenCheck.Result.Refused -> return refused("Can't sign in", ManageApi.REFUSED)
-            HaTokenCheck.Result.Busy -> return refused("Try again in a moment", ManageApi.BUSY)
+            is HaTokenCheck.Result.NotAdmin -> return refused(manageText("manage.auth.onlyAdmin"), manageText("manage.auth.notAdmin", "name" to r.name))
+            HaTokenCheck.Result.NoHa -> return refused(manageText("manage.auth.unverified"), ManageApi.NO_HA)
+            HaTokenCheck.Result.Refused -> return refused(manageText("manage.auth.error"), ManageApi.REFUSED)
+            HaTokenCheck.Result.Busy -> return refused(manageText("manage.auth.wait"), ManageApi.BUSY)
         }
         // Bound to the address that confirmed the user, as haCallback binds its own: if it changed since, start again.
         val ha = haBase()
-        if (ok.haBase != ha?.trim()?.trimEnd('/')) return refused("Home Assistant's address changed", "Sign in again.")
+        if (ok.haBase != ha?.trim()?.trimEnd('/')) return refused(manageText("manage.auth.moved"), manageText("manage.auth.signInAgain"))
         val (token, s) = sessions.create(ok.user.name, SignedInWith.HOME_ASSISTANT, SessionStore.browserName(req.headers["user-agent"]), false, ha)
         event("${ok.user.name} signed in with Home Assistant from the Manage page on ${ManageApi.from(req, req.form["from"])} (${s.browser})")
         keepLongLived(req, s, ok.haBase, req.form["token"].orEmpty())
@@ -477,23 +477,23 @@ class ManageServer(
      */
     private fun haKeep(req: HttpRequest, s: Session): HttpResponse {
         val refresh = req.form["refresh"].orEmpty()
-        if (refresh.isEmpty() || refresh.length > 4096) return json(400, JSONObject().put("problem", "No sign-in to keep."))
+        if (refresh.isEmpty() || refresh.length > 4096) return json(400, JSONObject().put("problem", manageText("manage.auth.noLogin")))
         val ha = haBase()?.trim()?.trimEnd('/')?.takeIf { signIn.isLocal(it) } ?: return json(404, JSONObject().put("problem", ManageApi.NO_HA))
         // The same sign-in kept already (a second request with it) is plain success; another one means "revoke yours".
         val same = { k: HaSignIn.Kept? -> k != null && !k.longLived && k.refreshToken == refresh }
         kept[s.id]?.let { return json(200, JSONObject().put("ok", true).also { o -> if (!same(it)) o.put("already", true) }) }
         // An earlier sign-in of this session is still waiting for HA to confirm its revoke: one at a time, so that one
         // stays tracked until HA confirms it (CodeRabbit on #534). The tab keeps its own meanwhile.
-        if (unrevoked.containsKey(s.id)) return json(409, JSONObject().put("problem", "The panel is still ending this browser's earlier sign-in. Try again in a moment."))
-        val host = req.headers["host"] ?: return json(400, JSONObject().put("problem", "No sign-in to keep."))
+        if (unrevoked.containsKey(s.id)) return json(409, JSONObject().put("problem", manageText("manage.auth.ending")))
+        val host = req.headers["host"] ?: return json(400, JSONObject().put("problem", manageText("manage.auth.noLogin")))
         val clientId = "http://$host/"
         if (!haCalls.tryAcquire()) return json(503, JSONObject().put("problem", BUSY))
         try {
             val t = signIn.gateway.refresh(ha, clientId, refresh)
             if (t !is HaGateway.Tokens.Ok) return json(if ((t as HaGateway.Tokens.Failed).refused) 404 else 503,
-                JSONObject().put("problem", if (t.refused) "Home Assistant no longer takes this sign-in." else "Can't reach Home Assistant. Try again in a moment."))
+                JSONObject().put("problem", if (t.refused) manageText("manage.auth.rejected") else manageText("manage.panels.haUnavailable")))
             val user = signIn.gateway.currentUser(ha, t.accessToken)
-            if (user?.isAdmin != true) return json(403, JSONObject().put("problem", "Only Home Assistant administrators manage panels."))
+            if (user?.isAdmin != true) return json(403, JSONObject().put("problem", manageText("manage.auth.adminRequired")))
             if (s.id !in sessions.liveIds()) return json(401, JSONObject().put("problem", MANAGE_ENDED))
             // Another tab of this session kept its own first: this one isn't kept, so that tab revokes it (CodeRabbit on #534).
             kept.putIfAbsent(s.id, HaSignIn.Kept(ha, clientId, refresh))?.let { other ->
@@ -527,7 +527,7 @@ class ManageServer(
 
     /** [ManagePages.PANELS_SCRIPT] and what it imports: GET, no session (they hold nothing but code). */
     private fun script(name: String): HttpResponse {
-        val bytes = name.takeIf { it in SCRIPT_FILES }?.let(scripts) ?: return HttpResponse.text(404, "Not found.")
+        val bytes = name.takeIf { it in SCRIPT_FILES }?.let(scripts) ?: return HttpResponse.text(404, manageText("manage.error.notFound"))
         return HttpResponse(200, mapOf("Content-Type" to "text/javascript; charset=utf-8", "Cache-Control" to "no-cache", "X-Content-Type-Options" to "nosniff"), bytes)
     }
 
@@ -537,7 +537,7 @@ class ManageServer(
      * the panel's code has none: All panels asks for Continue with Home Assistant then. Never logged.
      */
     private fun haAccess(s: Session): HttpResponse {
-        val k = kept[s.id] ?: return json(404, JSONObject().put("problem", "No Home Assistant sign-in is kept for this browser."))
+        val k = kept[s.id] ?: return json(404, JSONObject().put("problem", manageText("manage.auth.notKept")))
         val movedNow = { moved(k) }
         // The page has the old address: it reloads to get the new one, rather than signing in at the old (CodeRabbit on #534).
         val addressChanged = { json(404, JSONObject().put("problem", ADDRESS_RELOAD).put("reload", true)) }
@@ -545,7 +545,7 @@ class ManageServer(
         // A long-lived token from a handoff is used as it is, until a little before HA lets it run out.
         if (k.longLived) {
             val leftMs = k.untilMs - monoMs()
-            if (leftMs <= 60_000) { endKept(s.id); return json(404, JSONObject().put("problem", "This sign-in has ended.")) }
+            if (leftMs <= 60_000) { endKept(s.id); return json(404, JSONObject().put("problem", manageText("manage.auth.ended"))) }
             return json(200, JSONObject().put("access_token", k.refreshToken).put("expires_in", minOf(leftMs / 1000, 1800L)))
         }
         // Home Assistant slow to answer mustn't take every worker: the Manage page's other requests still get one.
@@ -557,19 +557,19 @@ class ManageServer(
         // The address changed while HA answered, whatever it said: reload for the new one (CodeRabbit on #534).
         if (movedNow()) { endKept(s.id); return addressChanged() }
         // All panels' Sign out, or HA's refusal, came meanwhile: no Try again for a sign-in that's over (CodeRabbit on #534).
-        if (kept[s.id] !== k) return json(404, JSONObject().put("problem", "This sign-in has ended."))
+        if (kept[s.id] !== k) return json(404, JSONObject().put("problem", manageText("manage.auth.ended")))
         return when (t) {
             is HaGateway.Tokens.Ok -> if (kept[s.id] !== k) {
                 // All panels' Sign out, or HA's refusal, came meanwhile: no token for a sign-in that's over.
-                json(404, JSONObject().put("problem", "This sign-in has ended."))
+                json(404, JSONObject().put("problem", manageText("manage.auth.ended")))
             } else json(200, JSONObject().put("access_token", t.accessToken).put("expires_in", t.expiresIn))
             // HA refused it (revoked there, or run out): drop it, and All panels asks for a sign-in. Anything else (no
             // answer, a 5xx from HA or a proxy) is an outage: keep it, and All panels says so (CodeRabbit on #534).
             is HaGateway.Tokens.Failed -> if (t.refused) {
                 kept.remove(s.id)
-                json(404, JSONObject().put("problem", "Home Assistant no longer takes this sign-in."))
+                json(404, JSONObject().put("problem", manageText("manage.auth.rejected")))
             } else json(503, JSONObject().put("problem",
-                if (t.unreachable) "Can't reach Home Assistant. Try again in a moment." else "Home Assistant didn't renew the sign-in. Try again in a moment."))
+                if (t.unreachable) manageText("manage.panels.haUnavailable") else manageText("manage.auth.refresh")))
         }
     }
 
@@ -584,13 +584,13 @@ class ManageServer(
         val (pre, cookie) = pre(req)
         val typed = req.form["code"]
         if (typed == null) {
-            return when (val shown = code.show(PURPOSE_SIGN_IN, "Sign in to manage this panel", pre)) {
+            return when (val shown = code.show(PURPOSE_SIGN_IN, manageText("manage.code.purpose"), pre)) {
                 is PanelCode.Show.Ok -> HttpResponse.seeOther("/manage/code?next=" + enc(next) + if (remember) "&remember=1" else "", cookie)
                 is PanelCode.Show.Locked -> codeLocked(req, next, remember)
                 is PanelCode.Show.Busy -> { capped(req, shown); codeDialog(req, busyText(shown), next, remember, 429) }
                 PanelCode.Show.Unavailable -> {
                     event("The panel can't show a code (it may not draw over other apps)")
-                    signInPage(req, next, NO_CODE + if (haBase() != null) " Sign in with Home Assistant instead." else "", 503)
+                    signInPage(req, next, if (haBase() != null) manageText("manage.code.instead") else NO_CODE, 503)
                 }
             }
         }
@@ -602,21 +602,21 @@ class ManageServer(
             }
             is PanelCode.Check.Wrong -> {
                 event("Wrong code typed to sign in")
-                codeDialog(req, if (c.triesLeft > 0) "That's not the code. ${c.triesLeft} ${if (c.triesLeft == 1) "try" else "tries"} left."
-                    else "That's not the code, and that was the last try. Show a new one.", next, remember, 401)
+                codeDialog(req, if (c.triesLeft > 0) manageText("manage.code.wrong", "count" to c.triesLeft)
+                    else manageText("manage.code.last"), next, remember, 401)
             }
-            PanelCode.Check.NoCode -> codeDialog(req, "That code has run out. Go back and show a new one.", next, remember, 401)
+            PanelCode.Check.NoCode -> codeDialog(req, manageText("manage.code.expired"), next, remember, 401)
             is PanelCode.Check.Locked -> codeLocked(req, next, remember)
         }
     }
 
     private fun codeLocked(req: HttpRequest, next: String, remember: Boolean) =
-        codeDialog(req, "Too many wrong codes. Try again after ${hhmm(code.lockedUntil() ?: 0)}.", next, remember, 429)
+        codeDialog(req, manageText("manage.code.locked", "time" to hhmm(code.lockedUntil() ?: 0)), next, remember, 429)
 
     private fun codeDialog(req: HttpRequest, problem: String?, next: String = safeNext(req.query["next"]),
                            remember: Boolean = req.query["remember"] == "1", status: Int = 200): HttpResponse {
         val html = pages.codeDialog(
-            name(), "Enter the code shown on the panel", "The panel is showing a 6-digit code right now.", "/manage/code", "Sign in",
+            name(), manageText("manage.code.enter"), manageText("manage.code.visible"), "/manage/code", manageText("manage.code.signIn"),
             "/", mapOf("next" to next) + if (remember) mapOf("remember" to "1") else emptyMap(), problem, danger = false,
         )
         return html(status, html, extra = preCookie(req))
@@ -624,7 +624,7 @@ class ManageServer(
 
     private fun signOut(req: HttpRequest, session: Session?): HttpResponse {
         if (session == null) return HttpResponse.seeOther("/")
-        if (!csrfOk(req, session)) return HttpResponse.text(403, "This form has expired. Go back and try again.")
+        if (!csrfOk(req, session)) return HttpResponse.text(403, manageText("manage.error.expired"))
         if (sessions.revoke(session.id) == SessionStore.Revoked.NOT_SAVED) return notSaved()
         endSession(session.id)
         event("${who(session)} signed out (${session.browser})")
@@ -636,7 +636,7 @@ class ManageServer(
     private fun signedIn(req: HttpRequest, s: Session): HttpResponse {
         val viewer = ManagePages.Viewer(who(s), s.csrf, homeAssistant = s.with == SignedInWith.HOME_ASSISTANT)
         if (req.method == "POST") {
-            if (!csrfOk(req, s)) return HttpResponse.text(403, "This form has expired. Go back and try again.")
+            if (!csrfOk(req, s)) return HttpResponse.text(403, manageText("manage.error.expired"))
             return posted(req, s, viewer)
         }
         val status = host.status()
@@ -688,8 +688,8 @@ class ManageServer(
     }
 
     private fun sectionNotice(done: String?): String? = when (done) {
-        "gone" -> "That setting isn't on this page now. Here is the page as it is."
-        "pending" -> "The panel is still applying that. Reload in a moment to see it."
+        "gone" -> manageText("manage.change.gone")
+        "pending" -> manageText("manage.change.pending")
         else -> null
     }
 
@@ -762,16 +762,16 @@ class ManageServer(
             is PanelCode.Show.Busy -> { capped(req, shown); dialog(busyText(shown), 429) }
             PanelCode.Show.Unavailable -> {
                 event("${who(s)}: $what refused, the panel can't show a code")
-                settingsPage(host.status(), viewer, page.removePrefix("/"), problem = "$NO_CODE ${item.title} needs it.", code = 503, mine = s.id)!!
+                settingsPage(host.status(), viewer, page.removePrefix("/"), problem = manageText("manage.code.required", "title" to item.title), code = 503, mine = s.id)!!
             }
         }
         return when (val c = code.check(purpose, s.id, typed)) {
             PanelCode.Check.Ok -> null
             is PanelCode.Check.Wrong -> {
                 event("Wrong code typed for $what")
-                dialog(if (c.triesLeft > 0) "That's not the code. ${c.triesLeft} ${if (c.triesLeft == 1) "try" else "tries"} left." else "That was the last try. Cancel and start again.", 401)
+                dialog(if (c.triesLeft > 0) manageText("manage.code.wrong", "count" to c.triesLeft) else manageText("manage.code.retry"), 401)
             }
-            PanelCode.Check.NoCode -> dialog("That code has run out. Cancel and start again.", 401)
+            PanelCode.Check.NoCode -> dialog(manageText("manage.code.timeout"), 401)
             is PanelCode.Check.Locked -> dialog(lockedText(), 429)
         }
     }
@@ -781,7 +781,7 @@ class ManageServer(
                                  item: SettingsItem.Action, problem: String?): String {
         val run = SettingsItem.Action.RUN
         val behind = settingsPage(host.status(), viewer, page.removePrefix("/"), mine = s.id)?.body?.toString(Charsets.UTF_8).orEmpty()
-        return pages.codeDialog(name(), "Enter the code shown on the panel", "${item.title} requires someone at the panel. Enter the 6-digit code shown on its screen.",
+        return pages.codeDialog(name(), manageText("manage.code.enter"), manageText("manage.code.action", "title" to item.title),
             "/settings", item.confirm?.action ?: item.label, page,
             mapOf("csrf" to viewer.csrf, "section" to section, "key" to key, "value" to run, "answer" to ask(s.id, section, key, run)), problem,
             // An action that asks first costs something (the reset): its button is rose, as Reboot's.
@@ -832,7 +832,7 @@ class ManageServer(
             "/action/reboot" -> {
                 if (!a.canReboot) return HttpResponse.seeOther("/")
                 // Rebooting takes the radio's network down for everyone: someone must be at the panel.
-                when (val shown = code.show(PURPOSE_REBOOT, "Reboot the panel", s.id)) {
+                when (val shown = code.show(PURPOSE_REBOOT, manageText("manage.code.reboot"), s.id)) {
                     is PanelCode.Show.Ok -> HttpResponse.seeOther("/confirm/reboot")
                     is PanelCode.Show.Locked -> html(429, rebootDialog(host.status(), viewer, lockedText()))
                     is PanelCode.Show.Busy -> { capped(req, shown); html(429, rebootDialog(host.status(), viewer, busyText(shown))) }
@@ -845,8 +845,8 @@ class ManageServer(
             "/confirm/reboot" -> when (val c = code.check(PURPOSE_REBOOT, s.id, req.form["code"].orEmpty())) {
                 PanelCode.Check.Ok -> run("reboot", "reboot the panel", a::reboot)
                 is PanelCode.Check.Wrong -> html(401, rebootDialog(host.status(), viewer,
-                    if (c.triesLeft > 0) "That's not the code. ${c.triesLeft} ${if (c.triesLeft == 1) "try" else "tries"} left." else "That was the last try. Cancel and start again."))
-                PanelCode.Check.NoCode -> html(401, rebootDialog(host.status(), viewer, "That code has run out. Cancel and start again."))
+                    if (c.triesLeft > 0) manageText("manage.code.wrong", "count" to c.triesLeft) else manageText("manage.code.retry")))
+                PanelCode.Check.NoCode -> html(401, rebootDialog(host.status(), viewer, manageText("manage.code.timeout")))
                 is PanelCode.Check.Locked -> html(429, rebootDialog(host.status(), viewer, lockedText()))
             }
             "/settings" -> changeSetting(req, s, viewer)
@@ -860,10 +860,10 @@ class ManageServer(
                 }
                 // Not revoked: the address moved, so the token didn't go to the old one. The page says how to remove it.
                 Ended.LEFT -> json(200, JSONObject().put("ok", true).put("left", true))
-                Ended.NOT_CONFIRMED -> json(502, JSONObject().put("problem", "Home Assistant didn't confirm it ended the sign-in. Try again."))
+                Ended.NOT_CONFIRMED -> json(502, JSONObject().put("problem", manageText("manage.auth.logout")))
             }
             ManageUsbDebugging.ALLOW, ManageUsbDebugging.REMOVE ->
-                usb?.post(req.path, req.form, who(s), homeAssistant = s.with == SignedInWith.HOME_ASSISTANT) ?: HttpResponse.text(404, "Not found.")
+                usb?.post(req.path, req.form, who(s), homeAssistant = s.with == SignedInWith.HOME_ASSISTANT) ?: HttpResponse.text(404, manageText("manage.error.notFound"))
             "/security/signout" -> {
                 val id = req.form["id"].orEmpty()
                 val target = sessions.list(haBase()).firstOrNull { it.id == id }
@@ -873,28 +873,28 @@ class ManageServer(
                 if (id == s.id) HttpResponse.seeOther("/", mapOf("Set-Cookie" to clearCookie(SESSION)))
                 else HttpResponse.seeOther("/security?done=signedout")
             }
-            else -> HttpResponse.text(404, "Not found.")
+            else -> HttpResponse.text(404, manageText("manage.error.notFound"))
         }
     }
 
     /** The panel couldn't store a sign-out: it holds until the app restarts, and the person should know. */
     private fun notSaved(): HttpResponse {
         event("A sign-out couldn't be saved; it holds until the app restarts")
-        return HttpResponse.text(500, "Signed out until the app restarts: the panel couldn't save it. Try again.")
+        return HttpResponse.text(500, manageText("manage.auth.temporary"))
     }
 
     private fun rebootDialog(status: PanelStatus, viewer: ManagePages.Viewer, problem: String?): String =
-        pages.codeDialog(name(), "Enter the code shown on the panel", "Restarting requires someone at the panel. Enter the 6-digit code shown on its screen.",
-            "/confirm/reboot", "Reboot the panel", "/", mapOf("csrf" to viewer.csrf), problem, danger = true,
+        pages.codeDialog(name(), manageText("manage.code.enter"), manageText("manage.code.restart"),
+            "/confirm/reboot", manageText("manage.code.reboot"), "/", mapOf("csrf" to viewer.csrf), problem, danger = true,
             // The overview the reboot was asked from, dimmed behind the dialog.
             behindHtml = pages.overview(status, viewer, host.actions, null).substringAfter("<body>").substringBeforeLast("</body>"))
 
     private fun busyText(b: PanelCode.Show.Busy): String = when (b.why) {
         PanelCode.Why.SHOWING -> {
             val s = ((b.untilMs - System.currentTimeMillis() + 999) / 1000).coerceIn(1, 30)
-            "The panel is showing another code. Try again in $s ${if (s == 1L) "second" else "seconds"}."
+            manageText("manage.code.showing", "count" to s)
         }
-        PanelCode.Why.TOO_MANY -> "The panel has shown too many codes in the last ${code.showWindowMs / 60_000} minutes. Try again after ${hhmm(b.untilMs)}."
+        PanelCode.Why.TOO_MANY -> manageText("manage.code.limit", "minutes" to code.showWindowMs / 60_000, "time" to hhmm(b.untilMs))
     }
 
     /** The cap on new codes was hit: worth a line in the Log, with who asked. */
@@ -902,7 +902,7 @@ class ManageServer(
         if (b.why == PanelCode.Why.TOO_MANY) event("Too many code requests: refused one from ${req.remote ?: "an unknown address"}")
     }
 
-    private fun lockedText() = "Too many wrong codes. Try again after ${hhmm(code.lockedUntil() ?: 0)}."
+    private fun lockedText() = manageText("manage.code.locked", "time" to hhmm(code.lockedUntil() ?: 0))
 
     private fun diagnostics(): HttpResponse {
         val now = System.currentTimeMillis()
@@ -919,10 +919,10 @@ class ManageServer(
     }
 
     private fun notice(done: String?): String? = OverviewAction.entries.firstOrNull { it.key == done }?.started ?: when (done) {
-        "reboot" -> "The panel is restarting. This page will come back in about a minute."
-        "signedout" -> "That browser is signed out."
-        "failed" -> "That didn't work. The Log says why."
-        "nocode" -> "$NO_CODE Rebooting needs it."
+        "reboot" -> manageText("manage.change.reboot")
+        "signedout" -> manageText("manage.change.logout")
+        "failed" -> manageText("manage.change.failed")
+        "nocode" -> manageText("manage.code.rebootRequired")
         else -> null
     }
 
@@ -958,9 +958,9 @@ class ManageServer(
     private fun clearCookie(name: String) = "$name=; Path=/; HttpOnly; SameSite=${if (name == SESSION) "Strict" else "Lax"}; Max-Age=0"
 
     private fun html(status: Int, html: String, formTargets: List<String> = emptyList(), extra: Map<String, String> = emptyMap()) =
-        HttpResponse.html(status, html, PageShell.securityHeaders("'self'" + formTargets.joinToString("") { " $it" }) + extra)
+        HttpResponse.html(status, html.inPanelLanguage(), PageShell.securityHeaders("'self'" + formTargets.joinToString("") { " $it" }) + extra)
 
-    private fun who(s: Session) = s.user ?: "Code sign-in"
+    private fun who(s: Session) = s.user ?: manageText("manage.code.name")
 
     private fun name() = host.name
 
@@ -984,14 +984,13 @@ class ManageServer(
         /** How many sign-ins from another panel's page one address may start in [HANDOFF_WINDOW_MS]. */
         const val HANDOFFS_PER_WINDOW = 5
         const val HANDOFF_WINDOW_MS = 10_000L
-        const val HANDOFF_PAUSE = "This address started several sign-ins in a short time. Try again in a few seconds."
+        val HANDOFF_PAUSE: String get() = manageText("manage.auth.pause")
 
         /** How long a settings change may take before the answer is "still applying"; All panels' writes wait longer (#466). */
         const val SAVE_WAIT_MS = 20_000L
 
         /** All panels' line when the panel's Home Assistant address is an IPv6 literal, which its CSP can't name. */
-        const val IPV6_HA = "All panels can't use a Home Assistant address written as an IPv6 address: the page's security policy can't name one. " +
-            "Use Home Assistant's name or IPv4 address in this panel's settings (Home Assistant & dashboard)."
+        val IPV6_HA: String get() = manageText("manage.panels.ipv6")
 
         /** Every panel's Manage page is on this port; All panels finds the others by it (#466). */
         const val PORT = 8099
@@ -1007,13 +1006,13 @@ class ManageServer(
         /** A handoff's own long-lived token: HA's lifespan in days, and how long this panel uses it (an hour less). */
         const val LONG_LIVED_DAYS = 1
         const val LONG_LIVED_USE_MS = 23L * 3600 * 1000
-        const val MANAGE_ENDED = "Your sign-in to this Manage page has ended. Sign in again."
-        const val ADDRESS_RELOAD = "This panel's Home Assistant address changed. Reload the page to go on."
+        val MANAGE_ENDED: String get() = manageText("manage.panels.ended")
+        val ADDRESS_RELOAD: String get() = manageText("manage.auth.reload")
         /** Revokes HA didn't take that one sweep tries again; the rest wait for the next. */
         const val RETRIES_PER_SWEEP = 4
         /** All panels' renewals at once; the web server has four workers. */
         const val MAX_HA_CALLS = 2
-        const val BUSY = "The panel is busy. Try again in a moment."
+        val BUSY: String get() = manageText("manage.auth.busy")
 
         /** Where a page on another panel signs this browser in with its Home Assistant token (#466). */
         const val HANDOFF = "/manage/ha/token"
@@ -1028,7 +1027,7 @@ class ManageServer(
         /** How long a question's answer stays good, and how many may wait at once. */
         private const val ASK_MS = 5 * 60_000L
         private const val MAX_ASKED = 64
-        private const val NO_CODE = "The panel can't show a code right now."
+        private val NO_CODE: String get() = manageText("manage.code.unavailable")
 
         /**
          * True when the `Host` header names the panel itself: one of [own], with or without a port. Any other

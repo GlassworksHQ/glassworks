@@ -163,9 +163,9 @@ class AgentAdbComputers(
         const val REQUEST = "adb/request"
         const val STATUS = "sys.glassworks.adb.status"
         const val AUTH = "sys.glassworks.adb.auth"
-        const val AUTH_AFTER_RESTART = "The panel checks computers against this list from its next restart. Until then, any computer can connect over USB."
-        const val AGENT_MISSING = "This panel isn't keeping the list yet. If this note stays, update the panel's frame software: until then, any computer can connect over USB."
-        const val AUTH_OFF = "Right now any computer can connect over USB: this panel's key check is off. The list below takes effect once it's on."
+        val AUTH_AFTER_RESTART: String get() = manageText("manage.usb.restart")
+        val AGENT_MISSING: String get() = manageText("manage.usb.missing")
+        val AUTH_OFF: String get() = manageText("manage.usb.off")
 
         private const val ID = "0123456789abcdefghijklmnopqrstuvwxyz"
         private val RANDOM = SecureRandom()
