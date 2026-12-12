@@ -286,6 +286,11 @@ likely the same key without a button fitted.
    2026-12-11: `0x06000000`), which `@glassworks/rockusb` rejects as an error. Shelly's U-Boot sends 0.
    The backup page skips that command. A Kiln recipe for this frame will need the library to accept a
    residue on `TEST_UNIT_READY`, after checking what Rockchip's tools do with it (read as progress?).
+7. **Loader facts over WebUSB** (verified 2026-12-11): chip `3326`, 15,269,888 sectors (7,456 MiB),
+   GPT read cleanly and matches step 3. **Reads past 32 MiB come back as all `0xCC`**: the same read
+   wall as Shelly's U-Boot. A 2023 dump of an 86 read the whole chip with no wall, so Sonoff's
+   U-Boot most likely added it later (read, inferred). Next: read everything below the wall, then
+   study `uboot` offline for a Copy-A-only patch like the Shelly's, or a RAM-only route.
 
 ## Open questions
 

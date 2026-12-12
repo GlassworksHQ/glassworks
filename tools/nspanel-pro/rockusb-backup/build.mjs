@@ -44,6 +44,7 @@ const html = `<!doctype html>
   <div class="row">
     <button id="connect" class="primary">Connect</button>
     <button id="backup">Back up to file</button>
+    <button id="low">Back up first 32 MiB</button>
     <button id="verify">Read again and compare</button>
     <button id="stop">Stop</button>
   </div>

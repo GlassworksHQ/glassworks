@@ -5,7 +5,7 @@
 // file, or read it again and only hash it, to check a saved copy. Read-only; see backup.ts.
 /// <reference types="w3c-web-usb" />
 import { RockUsbDevice, WebUsbRockUsb, rockUsbFilters, SECTOR_SIZE } from '../../../kiln/packages/rockusb/src/index.ts';
-import { inspect, streamAll, type LoaderFacts, type StreamProgress } from './backup.ts';
+import { inspect, streamAll, WALL_LBA, type LoaderFacts, type StreamProgress } from './backup.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const log = (msg: string) => {
@@ -27,6 +27,7 @@ function setBusy(b: boolean): void {
   $<HTMLButtonElement>('connect').disabled = b;
   $<HTMLButtonElement>('backup').disabled = b || !facts || facts.readWall === true;
   $<HTMLButtonElement>('verify').disabled = b || !facts || facts.readWall === true;
+  $<HTMLButtonElement>('low').disabled = b || !facts;
   $<HTMLButtonElement>('stop').disabled = !b;
 }
 
@@ -74,18 +75,19 @@ async function connect(): Promise<void> {
   }
 }
 
-async function backup(): Promise<void> {
+async function backup(sectors?: number, name = 'nspanel120-emmc.img'): Promise<void> {
   if (!dev || !facts) return;
+  const total = sectors ?? facts.totalSectors;
   let handle: FileSystemFileHandle;
   try {
     handle = await (window as unknown as { showSaveFilePicker: (o: object) => Promise<FileSystemFileHandle> })
-      .showSaveFilePicker({ suggestedName: 'nspanel120-emmc.img', types: [{ description: 'Raw eMMC image', accept: { 'application/octet-stream': ['.img'] } }] });
+      .showSaveFilePicker({ suggestedName: name, types: [{ description: 'Raw eMMC image', accept: { 'application/octet-stream': ['.img'] } }] });
   } catch { return; } // cancelled
   const out = await handle.createWritable();
   setBusy(true);
-  log(`Backing up ${mib(facts.totalSectors)} MiB to ${handle.name}. Keep this tab open and the cable still.`);
+  log(`Backing up ${mib(total)} MiB to ${handle.name}. Keep this tab open and the cable still.`);
   try {
-    const hash = await streamAll(dev, facts.totalSectors, (c) => out.write(c), progress('Backup'), () => stopRequested);
+    const hash = await streamAll(dev, total, (c) => out.write(c), progress('Backup'), () => stopRequested);
     await out.close();
     lastBackupHash = hash;
     log(`Backup done: ${handle.name}`);
@@ -124,6 +126,8 @@ if (!('usb' in navigator) || !window.isSecureContext) {
 }
 $('connect').addEventListener('click', () => void connect());
 $('backup').addEventListener('click', () => void backup());
+// Everything below the 32 MiB read wall: GPT, idbloader area, uboot, trust, misc, most of resource.
+$('low').addEventListener('click', () => void backup(Math.min(WALL_LBA, facts?.totalSectors ?? 0), 'nspanel120-first32m.img'));
 $('verify').addEventListener('click', () => void verify());
 $('stop').addEventListener('click', () => { stopRequested = true; log('Stopping after the current 4 MiB...'); });
 setBusy(false);

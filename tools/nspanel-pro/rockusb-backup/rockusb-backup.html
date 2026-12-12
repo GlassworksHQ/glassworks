@@ -28,6 +28,7 @@
   <div class="row">
     <button id="connect" class="primary">Connect</button>
     <button id="backup">Back up to file</button>
+    <button id="low">Back up first 32 MiB</button>
     <button id="verify">Read again and compare</button>
     <button id="stop">Stop</button>
   </div>
@@ -494,7 +495,7 @@
 `, el.scrollTop = el.scrollHeight;
   }, mib = (sectors) => (sectors * 512 / 1048576).toFixed(1), dev, facts, busy = !1, stopRequested = !1, lastBackupHash;
   function setBusy(b) {
-    busy = b, stopRequested = !1, $("connect").disabled = b, $("backup").disabled = b || !facts || facts.readWall === !0, $("verify").disabled = b || !facts || facts.readWall === !0, $("stop").disabled = !b;
+    busy = b, stopRequested = !1, $("connect").disabled = b, $("backup").disabled = b || !facts || facts.readWall === !0, $("verify").disabled = b || !facts || facts.readWall === !0, $("low").disabled = b || !facts, $("stop").disabled = !b;
   }
   function progress(label) {
     let started = performance.now();
@@ -529,18 +530,18 @@
       setBusy(!1);
     }
   }
-  async function backup() {
+  async function backup(sectors, name = "nspanel120-emmc.img") {
     if (!dev || !facts) return;
-    let handle;
+    let total = sectors ?? facts.totalSectors, handle;
     try {
-      handle = await window.showSaveFilePicker({ suggestedName: "nspanel120-emmc.img", types: [{ description: "Raw eMMC image", accept: { "application/octet-stream": [".img"] } }] });
+      handle = await window.showSaveFilePicker({ suggestedName: name, types: [{ description: "Raw eMMC image", accept: { "application/octet-stream": [".img"] } }] });
     } catch {
       return;
     }
     let out = await handle.createWritable();
-    setBusy(!0), log(`Backing up ${mib(facts.totalSectors)} MiB to ${handle.name}. Keep this tab open and the cable still.`);
+    setBusy(!0), log(`Backing up ${mib(total)} MiB to ${handle.name}. Keep this tab open and the cable still.`);
     try {
-      let hash = await streamAll(dev, facts.totalSectors, (c) => out.write(c), progress("Backup"), () => stopRequested);
+      let hash = await streamAll(dev, total, (c) => out.write(c), progress("Backup"), () => stopRequested);
       await out.close(), lastBackupHash = hash, log(`Backup done: ${handle.name}`), log(`SHA-256 ${hash}`), log('Next: "Read again and compare" (hash only), and Get-FileHash on the file. All three must match.');
     } catch (e) {
       await out.abort().catch(() => {
@@ -568,6 +569,7 @@
   !("usb" in navigator) || !window.isSecureContext ? ($("facts").textContent = "This browser has no WebUSB here. Use Chrome or Edge on Windows/macOS/Linux, opened from a local file or http://localhost.", $("connect").disabled = !0) : "showSaveFilePicker" in window || ($("facts").textContent = "This browser can't save large files directly. Use a current Chrome or Edge.");
   $("connect").addEventListener("click", () => void connect());
   $("backup").addEventListener("click", () => void backup());
+  $("low").addEventListener("click", () => void backup(Math.min(WALL_LBA, facts?.totalSectors ?? 0), "nspanel120-first32m.img"));
   $("verify").addEventListener("click", () => void verify());
   $("stop").addEventListener("click", () => {
     stopRequested = !0, log("Stopping after the current 4 MiB...");
