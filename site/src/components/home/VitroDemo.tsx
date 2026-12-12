@@ -11,13 +11,13 @@ function LoadRace({ benchmark, speed }: { benchmark: Timing; speed: number }) {
     const el = race.current;
     if (!el || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(([entry]) => {
-      if (entry && entry.intersectionRatio >= 0.75) {
+      if (entry.intersectionRatio >= 0.75) {
         setPlaying(true);
         observer.disconnect();
       }
     }, { threshold: 0.75 });
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => { observer.disconnect(); };
   }, []);
 
   return (
@@ -46,11 +46,11 @@ export function VitroDemo({ benchmark }: { benchmark: Timing }) {
       <LoadRace key={`${replay}-${speed}`} benchmark={benchmark} speed={speed} />
       <div className={s.playback} role="group" aria-label="Playback speed and replay">
         {[1, 10].map((rate) => (
-          <button key={rate} type="button" aria-pressed={speed === rate} onClick={() => setSpeed(rate)}>
+          <button key={rate} type="button" aria-pressed={speed === rate} onClick={() => { setSpeed(rate); }}>
             {rate}×
           </button>
         ))}
-        <button type="button" onClick={() => setReplay(replay + 1)}>↻ Replay</button>
+        <button type="button" onClick={() => { setReplay(replay + 1); }}>↻ Replay</button>
       </div>
     </div>
   );

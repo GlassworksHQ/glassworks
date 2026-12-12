@@ -59,7 +59,7 @@ function Backdrop({ scene }: { scene: "sunset" | "moonlight" | "neighborhood" })
       className={s.backdrop}
       data-scene={scene}
       data-ready={ready || undefined}
-      onLoad={() => setReady(true)}
+      onLoad={() => { setReady(true); }}
     />
   );
 }
@@ -115,7 +115,7 @@ function TouringDevice({ chapters, stops, onChapter, lifted, children, face, con
   }, [chapters, stops.length, onChapter]);
 
   // A tap changes the final stop without moving the story.
-  const { device, width } = stops[stops.length - 1]!;
+  const { device, width } = stops[stops.length - 1];
   const [current, setCurrent] = useState({ device, width });
   const previous = useRef(current);
   useEffect(() => {
@@ -140,11 +140,11 @@ function TouringDevice({ chapters, stops, onChapter, lifted, children, face, con
       if (t < 1) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    return () => { cancelAnimationFrame(frame); };
   }, [device, width]);
   const index = Math.floor(position);
   const t = position - index;
-  const stop = (i: number) => i >= stops.length - 1 ? current : stops[i]!;
+  const stop = (i: number) => i >= stops.length - 1 ? current : stops[i];
   const from = stop(index);
   const to = stop(index + 1);
   const a = from.device;
@@ -881,8 +881,7 @@ export function MorphStory({
   const shapes: Record<Beat, ShapeId> = {
     vitro: "wall", voice: "kitchen", alerts: "wall", presence: "mirror", timers: "tablet", shapes: futureShape,
   };
-  const renderDemo = (index: number) => {
-    const beat = beats[index]!;
+  const renderDemo = (beat: Beat) => {
     const shape = shapes[beat];
     const sm = models[shape];
     const isTablet = shape === "tablet";
@@ -1046,7 +1045,7 @@ export function MorphStory({
                 <div className={s.screenInner}>{renderLiveLovelace("tablet", false, false, false, "hero")}</div>
               )}
             </div>
-            <button type="button" className={s.tryLight} onClick={() => setKitchenOn((on) => !on)} aria-pressed={kitchenOn}>
+            <button type="button" className={s.tryLight} onClick={() => { setKitchenOn((on) => !on); }} aria-pressed={kitchenOn}>
               <span aria-hidden="true" />
               Turn {kitchenOn ? "off" : "on"} the kitchen lights
             </button>
@@ -1077,7 +1076,7 @@ export function MorphStory({
           <small>Example Home Assistant automation</small>
           <b aria-live="polite">Docked {tabletLifted ? "Off" : "On"} → Brightness {tabletLifted ? "40%" : "100%"}</b>
         </div>
-        <button type="button" className={s.dockToggle} aria-pressed={tabletLifted} onClick={() => setTabletLifted(!tabletLifted)}>
+        <button type="button" className={s.dockToggle} aria-pressed={tabletLifted} onClick={() => { setTabletLifted(!tabletLifted); }}>
           {tabletLifted ? "Put it back" : "Lift it off"}
         </button>
       </div>
@@ -1089,7 +1088,7 @@ export function MorphStory({
             key={shape}
             type="button"
             className={`${compact ? s.compactGhostBtn : s.ghost} ${futureShape === shape ? s.ghostActive : ""}`}
-            onClick={() => setFutureShape(futureShape === shape ? "square" : shape)}
+            onClick={() => { setFutureShape(futureShape === shape ? "square" : shape); }}
             aria-pressed={futureShape === shape}
           >
             <span>{futureShape === shape ? 'Square 4"' : shape === "round" ? "Round dial" : "Bedside display"}</span>
@@ -1104,14 +1103,14 @@ export function MorphStory({
       {hero}
       <section className={s.story} aria-label="Glassworks features">
         <div ref={chapters} className={s.chapters}>
-          {beats.map((beat, index) => (
+          {beats.map((beat) => (
             <div key={beat} id={beat === "vitro" ? "vitro" : undefined} className={s.chapter} ref={beat === "voice" ? assistRef : beat === "timers" ? timerRef : undefined}>
               <div className={s.chapterCopy}>{copy[beat]}</div>
               {compact && (
                 <>
                   <div className={s.compactStage}>
                     <div className={s.arch} aria-hidden="true"><Backdrop scene="neighborhood" /></div>
-                    {renderDemo(index)}
+                    {renderDemo(beat)}
                   </div>
                   {extras(beat)}
                 </>
@@ -1121,7 +1120,7 @@ export function MorphStory({
         </div>
         {!compact && (
           <div className={s.stage}>
-            {renderDemo(active)}
+            {renderDemo(beats[active])}
           </div>
         )}
       </section>
