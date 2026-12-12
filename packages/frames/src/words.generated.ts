@@ -7,6 +7,7 @@ export const words0: Loaders = {
   "nl": () => import("../../../frames/aqara-s1-plus/design/words/nl.json"),
   "it": () => import("../../../frames/aqara-s1-plus/design/words/it.json"),
   "pt-BR": () => import("../../../frames/aqara-s1-plus/design/words/pt-BR.json"),
+  "pl": () => import("../../../frames/aqara-s1-plus/design/words/pl.json"),
 };
 export const words1: Loaders = {
   "de": () => import("../../../frames/generic-android/design/words/de.json"),
@@ -15,6 +16,7 @@ export const words1: Loaders = {
   "nl": () => import("../../../frames/generic-android/design/words/nl.json"),
   "it": () => import("../../../frames/generic-android/design/words/it.json"),
   "pt-BR": () => import("../../../frames/generic-android/design/words/pt-BR.json"),
+  "pl": () => import("../../../frames/generic-android/design/words/pl.json"),
 };
 export const words2: Loaders = {
   "de": () => import("../../../frames/lululemon-mirror/design/words/de.json"),
@@ -23,6 +25,7 @@ export const words2: Loaders = {
   "nl": () => import("../../../frames/lululemon-mirror/design/words/nl.json"),
   "it": () => import("../../../frames/lululemon-mirror/design/words/it.json"),
   "pt-BR": () => import("../../../frames/lululemon-mirror/design/words/pt-BR.json"),
+  "pl": () => import("../../../frames/lululemon-mirror/design/words/pl.json"),
 };
 export const words3: Loaders = {
   "de": () => import("../../../frames/shelly-wall-display-xl/design/words/de.json"),
@@ -31,6 +34,7 @@ export const words3: Loaders = {
   "nl": () => import("../../../frames/shelly-wall-display-xl/design/words/nl.json"),
   "it": () => import("../../../frames/shelly-wall-display-xl/design/words/it.json"),
   "pt-BR": () => import("../../../frames/shelly-wall-display-xl/design/words/pt-BR.json"),
+  "pl": () => import("../../../frames/shelly-wall-display-xl/design/words/pl.json"),
 };
 export const panelNouns: Readonly<Record<string, Record<string, unknown>>> = {
   "de": {
@@ -75,6 +79,16 @@ export const panelNouns: Readonly<Record<string, Record<string, unknown>>> = {
       "em": "no painel",
       "a": "ao painel",
       "por": "pelo painel"
+    }
+  },
+  "pl": {
+    "the": "panel",
+    "theForms": {
+      "acc": "panel",
+      "dat": "panelowi",
+      "gen": "panelu",
+      "ins": "panelem",
+      "loc": "panelu"
     }
   }
 };

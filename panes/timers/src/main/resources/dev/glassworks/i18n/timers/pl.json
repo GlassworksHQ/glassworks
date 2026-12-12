@@ -1,0 +1,22 @@
+{
+  "timers.length.second": "{n, plural, one {# sekundę} few {# sekundy} many {# sekund} other {# sekundy}}",
+  "timers.length.minute": "{n, plural, one {# minutę} few {# minuty} many {# minut} other {# minuty}}",
+  "timers.length.hour": "{n, plural, one {# godzinę} few {# godziny} many {# godzin} other {# godziny}}",
+  "timers.list.last": "{rest} i {last}",
+  "timers.done.title": "{count, plural, one {Minutnik zakończony} few {# minutniki zakończone} many {# minutników zakończonych} other {# minutnika zakończonego}}",
+  "timers.done.count": "{count, plural, one {# minutnik} few {# minutniki} many {# minutników} other {# minutnika}}",
+  "timers.done.length": "Minutnik na {length}",
+  "timers.done.lengths": "Minutniki na {lengths}",
+  "timers.done.still_running": "Wciąż trwa",
+  "timers.done.tap_to_dismiss": "Dotknij gdziekolwiek, aby zamknąć",
+  "timers.done.closes_by_itself": "Zamknie się samo po minucie",
+  "timers.running.paused": "{name} {time} wstrzymany",
+  "timers.more": "+{count} więcej",
+  "timers.tag.paused": "{name} · wstrzymany",
+  "timers.board.title": "Minutniki · {count}",
+  "timers.board.left": "Zostało {time}",
+  "timers.board.paused": "Wstrzymany",
+  "timers.board.hide": "Ukryj",
+  "timers.chip.hide": "Ukryj minutniki",
+  "timers.chip.drag": "Przeciągnij, aby przesunąć"
+}
