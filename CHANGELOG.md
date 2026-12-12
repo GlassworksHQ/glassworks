@@ -12,6 +12,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **The panel, Kiln and the setup page now have draft translations in French, Spanish, Italian and Brazilian Portuguese.**
 - **Camera, Zigbee and Thread, Notifications, Assist, Video, Bluetooth proxy, Diagnostics and Music now follow the panel's language, with a draft German translation.**
 - **Panel settings and the Manage page now follow your Home Assistant language, with a draft German translation.**
+- **Dutch, Polish and Swedish drafts for the panel, Kiln and the /setup page.** Draft translations, reviewed once; corrections are welcome.
 - **The panel's own screens can show German (a draft translation): setup, the sign-in and Thread pages, the Device page, updates and overlays, in the Home Assistant profile's language or Android's. What it sends to Home Assistant stays English.**
 
 ### Changed

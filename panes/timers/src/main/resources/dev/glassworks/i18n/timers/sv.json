@@ -1,0 +1,22 @@
+{
+  "timers.length.second": "{n, plural, one {# sekund} other {# sekunder}}",
+  "timers.length.minute": "{n, plural, one {# minut} other {# minuter}}",
+  "timers.length.hour": "{n, plural, one {# timme} other {# timmar}}",
+  "timers.list.last": "{rest} och {last}",
+  "timers.done.title": "{count, plural, one {Timern är klar} other {# timrar är klara}}",
+  "timers.done.count": "{count, plural, one {# timer} other {# timrar}}",
+  "timers.done.length": "Timer på {length}",
+  "timers.done.lengths": "Timrar på {lengths}",
+  "timers.done.still_running": "Går fortfarande",
+  "timers.done.tap_to_dismiss": "Tryck var som helst för att stänga",
+  "timers.done.closes_by_itself": "Stängs av sig själv efter en minut",
+  "timers.running.paused": "{name} {time} pausad",
+  "timers.more": "+{count} till",
+  "timers.tag.paused": "{name} · pausad",
+  "timers.board.title": "Timrar · {count}",
+  "timers.board.left": "{time} kvar",
+  "timers.board.paused": "Pausad",
+  "timers.board.hide": "Dölj",
+  "timers.chip.hide": "Dölj timrar",
+  "timers.chip.drag": "Dra för att flytta"
+}
