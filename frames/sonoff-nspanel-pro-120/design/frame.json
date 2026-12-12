@@ -70,7 +70,7 @@
     },
     {
       "label": "Radio",
-      "value": "Zigbee 3.0 (Silicon Labs EFR32MG21 module), Wi-Fi and Bluetooth (RTL8723DS)"
+      "value": "Zigbee 3.0 (Silicon Labs EFR32MG21 module), Wi-Fi and Bluetooth"
     },
     {
       "label": "Presence",

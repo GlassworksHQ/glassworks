@@ -330,6 +330,84 @@ likely the same key without a button fitted.
     re-sealed Copy A (SHA-256 + Rockchip CRC-32 as computed here) and booted it. Copy B was not
     written.
 
+### 2026-12-11: the whole eMMC, read offline
+
+The full image (7,818,182,656 bytes, read over RockUSB with Copy A patched, twice, identical) was
+read offline, read-only, and kept off-repo. No sector anywhere is all `0xCC`. Primary and backup GPT
+both pass their CRCs. Unit-unique partitions (`keypart`, `STSN`, `stback`, `smatek`, `security`,
+`frp`, vendor storage below LBA 16384) were only checked for being blank. Evidence is per item:
+*verified* (in the bytes) or *read* (from a file or string).
+
+- **U-Boot copies** (verified): Copy A patched, Copy B stock, differing in exactly the 39 bytes
+  expected (CRC, SHA-256, the one instruction).
+- **IDB** (verified): five copies (LBA 64, 1088, 2112, 3136, 4160); header RC4-scrambled with
+  Rockchip's public key, blobs in clear. DDR init `V2.07 20220531` (10,240 B), miniloader `1.35`
+  (163,840 B, 2022-01-17).
+- **`trust`** (verified): `BL3X`, unsigned (RSA fields zero, SHA-256 per component), two 2 MiB copies.
+  BL31 `v2.3-380-g244acd212` (2022-06-08), OP-TEE `3.3.0-146` (2022-01-08).
+- **`boot`** (verified): `ANDROID!` header v0, page 2048, carrying the kernel (identical to the
+  `kernel` partition's payload), a gzip ramdisk, and the whole `RSCE` resource as its second stage.
+  cmdline `buildvariant=userdebug`. Stock `boot` SHA-256 starts `15e40ac06857f911` (the image's first
+  24,616,960 bytes are data, the rest zero). The header `id` isn't a plain SHA-1 of the parts and
+  nothing in U-Boot checks it (read).
+- **Ramdisk** (verified): a classic 8.1 rootfs, not system-as-root, single-stage arm64 `/init`,
+  split SELinux policy on `/system` and `/vendor`. The kernel has `CONFIG_RD_GZIP` and not `RD_LZ4`,
+  so a patched ramdisk stays gzip. `fstab.rk30board` and the device tree's early-mount fstab carry no
+  `verify`, `avb`, `forceencrypt` or `fileencryption`; `/data` is unencrypted ext4.
+- **No verified boot** (verified): no `AVBf` footer, no `AVB0`, no vbmeta partition. The cmdline
+  says `androidboot.veritymode=enforcing` and the kernel has dm-verity, but no partition asks for it.
+- **SELinux permissive** (verified): `androidboot.selinux=permissive` in the device tree's bootargs
+  and added by U-Boot; kernel `SECURITY_SELINUX_DEVELOP=y`.
+- **Kernel** (verified): Linux 4.4.138 (2024-12-09), arm64; modules unsigned; no overlayfs.
+- **`resource`** (verified): `RSCE` with `rk-kernel.dtb`, `logo.bmp` (750×1334, 8 bpp, BI_RGB,
+  uncompressed, bottom-up), `logo1/2/3.bmp`, and seven 220×110 RLE8 battery images. No
+  `logo_kernel.bmp`. U-Boot's splash is `logo.bmp`, `logo,mode = "center"`. Unlike the Shelly XL's
+  (RLE8), this one is uncompressed.
+- **Device tree** (verified): `rockchip,px30-evb-ddr3-v10`; DSI panel 750×1334, no rotation
+  (`ro.sf.hwrotation=0`, density 240). `adc-keys` on SARADC channel 2, 1.8 V idle: `vol-up` at
+  17 mV, i.e. a short to ground, which is what bridging `UBOOT` to `GND` does (read). Debug console:
+  `fiq-debugger` on UART2 (`0xff160000`) at 1,500,000 baud. Zigbee on uart5 (`ttyS5`, `zgateway`
+  opens it, verified string). Bluetooth on uart1, described for an **AIC8800** Wi-Fi/BT combo, where
+  the FCC photos show an RTL8723DS module: the unit's own chip is still to confirm (`dmesg`). RK809
+  PMIC and codec. USB `dwc2`, `dr_mode = "otg"`.
+- **`recovery`** (verified): `ANDROID!` v0, same kernel and second stage, its own ramdisk with
+  `ro.adb.secure=0`, `ro.debuggable=1`, and `adbd` running as root. Its `recovery.fstab` mounts
+  `stback` as ext4 at `/smatekback`.
+- **Sonoff's "Update Firmware Protect"** (read, from strings in U-Boot, `/sbin/recovery` and
+  `/system`): U-Boot counts reboots in Rockchip vendor storage and passes `smatekrepair=<n>` on the
+  cmdline; recovery then installs **`/smatekback/update.zip`** from `stback`, through Rockchip's
+  `rkupdate`, which can also rewrite the IDB, the loader and `uboot`. Android clears the counter on
+  every normal boot (`rootsudaemon.sh` runs `clean_vendor_storage`). So **five boots that never reach
+  Sonoff's `rootservice` reinstall stock**, which matches the bench log. `backup` (112 MiB) is all
+  zeros. A second path (`storage_detection.sh`) writes `--wipe_data` if `/data` has under 100 MB free
+  and boot hasn't completed after 180 s.
+- **`install-recovery.sh`** (verified): rebuilds `recovery` from stock `boot` plus
+  `/system/recovery-from-boot.p` when `recovery` doesn't match. With a patched `boot` the source check
+  fails and recovery is left alone.
+- **Stock is already rooted, and remote-reachable** (verified unless noted):
+  - `rootservice` runs `rootsudaemon.sh` as root: a SuperSU `daemonsu --auto-daemon`
+    (`/system/xbin/su`, 32-bit), the Zigbee enable pin, Sonoff's Zigbee stack (`mosquitto` on
+    `127.0.0.1:1883`, anonymous, as root; `zgateway`; `guard_process.sh` with an MQTT password that
+    is the same on every unit, not reproduced here).
+  - `sshd` starts at boot-completed, host keys in `/data/ssh`, seeding `authorized_keys` from
+    `/system/etc/security/authorized_keys.default` if present.
+  - `/oem/frp/` holds `frpc`, a reverse-proxy client (fatedier/frp) with two configs; nothing on
+    `system` or `vendor` launches it, so what does is unknown.
+  - Network `adb` on 5555 follows `persist.internet.adb.enable`.
+  - `init.rk3326.rc` makes the `keypart` and `STSN` block devices world-writable (`0666`).
+  These matter for the frame agent's egress and hardening work, as Aqara's did for the S1.
+- **Boot animation** (verified): `/oem/media/bootanimation.zip`, 2,823,514 B, every entry STORED,
+  `desc.txt` `750 1334 12`, a 48-frame part played once then a 1-frame loop. `/system/media` has none.
+- **OTA** (read): no `update_engine`; updates go through recovery (`/cache/recovery/command`,
+  `update.zip`, `uncrypt` present). Which app starts them (eWeLink's CoolKit or `kz_app`) is unknown.
+
+**For the boot patch.** Patch `boot` only, keep header v0 and a gzip ramdisk (magiskboot keeps the
+kernel and the RSCE second stage), put Glassworks' hooks in Magisk's `overlay.d`/`service.d`, and
+leave Sonoff's `rootservice` running so the reboot counter keeps clearing. A patch that boot-loops
+gets undone by the protect pass after five boots, which also reinstalls stock, so never leave a test
+unit looping. Never write `stback`. Branding touches two files outside the ramdisk: `logo.bmp` in the
+RSCE (in `boot`'s second stage and in `resource`, 8 bpp uncompressed) and `/oem/media/bootanimation.zip`.
+
 ## Open questions
 
 - Does `userdebug` / `adb root` hold on current 120 firmware, or did 4.x move to `user`?
