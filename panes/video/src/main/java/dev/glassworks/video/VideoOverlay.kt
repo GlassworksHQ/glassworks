@@ -4,6 +4,7 @@
 
 package dev.glassworks.video
 
+import dev.glassworks.i18n.Language
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
@@ -149,7 +150,7 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
             // A new item peeks; so does a failure, which says what went wrong.
             key = "${s.generation}|${item.url}" + if (error) "|error" else "",
             title = if (error) ERROR_TITLE else item.title.ifEmpty { item.source.label },
-            subtitle = if (error) s.error.orEmpty() else item.subtitle.ifEmpty { item.source.label.takeIf { item.title.isNotEmpty() }.orEmpty() },
+            subtitle = if (error) s.displayError.orEmpty() else item.subtitle.ifEmpty { item.source.label.takeIf { item.title.isNotEmpty() }.orEmpty() },
             cover = controls.cover,
             source = item.source.label,
             icon = AudioHalo.Icon.HOME,
@@ -192,6 +193,20 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
 
     /** The theme or the screen changed. */
     fun refresh() = update(state, force = true)
+
+    private val languageChanged: () -> Unit = {
+        post { if (isAttachedToWindow) refresh() }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        Language.addListener(languageChanged)
+    }
+
+    override fun onDetachedFromWindow() {
+        Language.removeListener(languageChanged)
+        super.onDetachedFromWindow()
+    }
 
     /** Lays out again only when where the picture goes can change: its size, the shape setting, full screen or not. */
     private fun relayout(force: Boolean = false) {
@@ -721,7 +736,7 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
                         fill.color = if (picked) look.glassInk else look.track
                         c.drawRoundRect(rc, dp(14f), dp(14f), fill)
                         text.set(textPaint(15f, 600, if (picked) (if (look.light) Color.WHITE else Themes.INK_DARK) else look.glassMu))
-                        val label = if (sp == 1f) "Normal" else speedText(sp)
+                        val label = if (sp == 1f) videoText("video.normal") else speedText(sp)
                         c.drawText(label, rc.centerX() - text.measureText(label) / 2, rc.centerY() - (text.ascent() + text.descent()) / 2, text)
                         hits[Hit.speed(i)] = rc
                     }
@@ -767,11 +782,11 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
             val item = s.item ?: return
             val maxW = min(dp(470f), w - dp(64f))
             val title = textPaint(30f, 300, look.ink).apply { letterSpacing = -0.02f }
-            val body = StaticLayout(s.error ?: "", textPaint(16f, 400, look.mu), max(1, maxW.toInt()), Layout.Alignment.ALIGN_CENTER, 1.15f, 0f, false)
+            val body = StaticLayout(s.displayError ?: "", textPaint(16f, 400, look.mu), max(1, maxW.toInt()), Layout.Alignment.ALIGN_CENTER, 1.15f, 0f, false)
             val mono = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = sp(12.5f); typeface = Typeface.MONOSPACE; color = look.fa }
             val detail = s.errorDetail.orEmpty()
             val left = ((ERROR_CLOSE_SECONDS * 1000 - (now() - errorSince(s))) / 1000.0).let { kotlin.math.ceil(it).toInt().coerceAtLeast(1) }
-            val countdown = "Closing in $left s"
+            val countdown = videoText("video.closing", "left" to left)
             val total = dp(32f) + dp(26f) + dp(64f) + dp(22f) + (title.descent() - title.ascent()) + dp(10f) + body.height +
                 (if (detail.isNotEmpty()) dp(10f) + (mono.descent() - mono.ascent()) else 0f) +
                 dp(28f) + (if (touch) dp(52f) + dp(16f) else 0f) + dp(20f)
@@ -1022,13 +1037,13 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
         const val FRAME_MS = 16L
         const val ERROR_CLOSE_SECONDS = 8
 
-        const val LIVE = "Live"
-        const val TOAST = "Playing on this panel"
-        const val STILL_LOADING = "Still loading"
-        const val ERROR_TITLE = "Couldn't play this"
-        const val TRY_AGAIN = "Try again"
-        const val CLOSE = "Close"
-        const val STOP_ELSEWHERE = "To stop it, use Home Assistant."
+        val LIVE: String get() = videoText("video.live")
+        val TOAST: String get() = videoText("video.toast")
+        val STILL_LOADING: String get() = videoText("video.stillLoading")
+        val ERROR_TITLE: String get() = videoText("video.error")
+        val TRY_AGAIN: String get() = videoText("video.retry")
+        val CLOSE: String get() = videoText("video.close")
+        val STOP_ELSEWHERE: String get() = videoText("video.stopElsewhere")
 
         /** "1×", "1.5×", "0.75×". */
         fun speedText(s: Float): String {

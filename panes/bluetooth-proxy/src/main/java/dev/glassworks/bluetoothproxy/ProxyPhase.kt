@@ -28,12 +28,26 @@ enum class ProxyPhase(val entityText: String?) {
     /** Android stopped or refused the scan; the engine tries again. */
     RETRYING("Retrying");
 
+    val displayText: String?
+        get() = when (this) {
+            OFF -> null
+            NO_BLE -> proxyText("bluetooth-proxy.unsupported")
+            NO_PERMISSION -> proxyText("bluetooth-proxy.missingPermission")
+            BLUETOOTH_OFF -> proxyText("bluetooth-proxy.bluetoothOff")
+            LOCATION_OFF -> proxyText("bluetooth-proxy.locationOff")
+            WAITING -> proxyText("bluetooth-proxy.waiting")
+            NEEDS_KEY -> proxyText("bluetooth-proxy.key")
+            LISTENING -> proxyText("bluetooth-proxy.listening")
+            RETRYING -> proxyText("bluetooth-proxy.retrying")
+        }
+
+
     /** The pane's state while it is on but this phase stops it: Can't run, with the reason. Null otherwise. */
     val cantRun: String?
         get() = when (this) {
-            NO_PERMISSION -> "A permission is missing"
-            BLUETOOTH_OFF -> "Bluetooth is off"
-            LOCATION_OFF -> "Location is off"
+            NO_PERMISSION -> proxyText("bluetooth-proxy.permission")
+            BLUETOOTH_OFF -> proxyText("bluetooth-proxy.btOff")
+            LOCATION_OFF -> proxyText("bluetooth-proxy.locOff")
             else -> null
         }
 

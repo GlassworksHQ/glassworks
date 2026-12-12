@@ -76,10 +76,11 @@ class BluetoothProxyPage(private val host: SettingsItem.NativeHost, private val 
     }
 
     /** Listen only, or listen and connect: two rows, the chosen one lifted, as in the time zone picker (#121's mockup). */
+    private val modeHeading = g.label(ProxyPage.MODE)
     private val modeRows = ProxyPage.MODES.map { (id, name, detail) -> ModeRow(id, name, detail) }
     private val mode = LinearLayout(c).apply {
         orientation = LinearLayout.VERTICAL
-        addView(g.label(ProxyPage.MODE), LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(18f); bottomMargin = px(8f) })
+        addView(modeHeading, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(18f); bottomMargin = px(8f) })
         addView(LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
             background = g.surface(20f)
@@ -91,12 +92,13 @@ class BluetoothProxyPage(private val host: SettingsItem.NativeHost, private val 
     private val note = g.text(15f, MU).apply { setLineSpacing(0f, 1.25f) }
     private val adsRow = HaRow(ProxyPage.ADS_ENTITY)
     private val statusRow = HaRow(ProxyPage.STATUS_ENTITY)
+    private val footnote = g.text(13.5f, FA).apply { text = ProxyPage.FOOTNOTE; setLineSpacing(0f, 1.2f) }
     private val inHa = LinearLayout(c).apply {
         orientation = LinearLayout.VERTICAL
         addView(g.label(IN_HOME_ASSISTANT), LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(22f); bottomMargin = px(6f) })
         addView(adsRow.view)
         addView(statusRow.view)
-        addView(g.text(13.5f, FA).apply { text = ProxyPage.FOOTNOTE; setLineSpacing(0f, 1.2f) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12f) })
+        addView(footnote, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12f) })
     }
 
     override val view: View = LinearLayout(c).apply {
@@ -111,7 +113,24 @@ class BluetoothProxyPage(private val host: SettingsItem.NativeHost, private val 
 
     init { refresh() }
 
+    private var language = proxyText.language()
+
     override fun refresh() {
+        if (language != proxyText.language()) {
+            language = proxyText.language()
+            ads.heading.text = ProxyPage.ADS
+            scanner.heading.text = ProxyPage.SCANNER
+            conns.heading.text = ProxyPage.CONNECTIONS
+            modeHeading.text = ProxyPage.MODE
+            val modes = ProxyPage.MODES.associateBy { it.first }
+            modeRows.forEach { row ->
+                val (_, name, detail) = modes.getValue(row.modeId)
+                row.label(name, detail)
+            }
+            adsRow.label.text = ProxyPage.ADS_ENTITY
+            statusRow.label.text = ProxyPage.STATUS_ENTITY
+            footnote.text = ProxyPage.FOOTNOTE
+        }
         val phase = proxy.phase()
         val s = proxy.status()
         line.text = ProxyPage.line(phase, s)
@@ -124,7 +143,7 @@ class BluetoothProxyPage(private val host: SettingsItem.NativeHost, private val 
         note.text = n.orEmpty()
         inHa.visibility = if (ProxyPage.inHomeAssistant(phase)) View.VISIBLE else View.GONE
 
-        ProxyPage.ads(s).let { (v, l) -> ads.set(v, l) }
+        ProxyPage.ads(s).let { (v, l) -> ads.set(v, l, ProxyPage.ADS_UNIT) }
         spark.values = s?.lastHour.orEmpty()
         ProxyPage.scanner(phase, s).let { (v, l) -> scanner.set(v, l) }
         val cs = ProxyPage.connections(proxy.connect, proxy.connections())
@@ -167,6 +186,7 @@ class BluetoothProxyPage(private val host: SettingsItem.NativeHost, private val 
 
     /** A reading: its name, the value large with its unit, a line under it. */
     private inner class Tile(name: String, private val unit: String) {
+        val heading = g.label(name)
         private val value = g.heading(27f).apply { setSingleLine() }
         private val unitView = g.text(14f, MU).apply {
             text = unit
@@ -178,7 +198,7 @@ class BluetoothProxyPage(private val host: SettingsItem.NativeHost, private val 
             orientation = LinearLayout.VERTICAL
             background = g.surface(20f)
             setPadding(px(16f), px(13f), px(16f), px(12f))
-            addView(g.label(name))
+            addView(heading)
             addView(LinearLayout(c).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.BOTTOM
@@ -221,6 +241,12 @@ class BluetoothProxyPage(private val host: SettingsItem.NativeHost, private val 
             }
         }
 
+        fun label(name: String, detail: String) {
+            title.text = name
+            line.text = detail
+            view.contentDescription = name
+        }
+
         fun show(chosen: Boolean) {
             view.background = if (chosen) g.surface(14f, Glass.S2) else null
             title.setTextColor(if (chosen) TX else MU)
@@ -232,6 +258,7 @@ class BluetoothProxyPage(private val host: SettingsItem.NativeHost, private val 
 
     /** An entity as Home Assistant shows it: its name on the left, its state on the right. */
     private inner class HaRow(name: String) {
+        val label = g.text(15.5f, TX).apply { text = name; setSingleLine() }
         private val valueView: TextView = g.text(15f, MU).apply { setSingleLine() }
         val view = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
@@ -240,14 +267,14 @@ class BluetoothProxyPage(private val host: SettingsItem.NativeHost, private val 
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 minimumHeight = px(46f)
-                addView(g.text(15.5f, TX).apply { text = name; setSingleLine() }, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(label, LinearLayout.LayoutParams(0, -2, 1f))
                 addView(valueView)
             })
         }
 
         /** Null: the entity is unavailable (the pane is off). */
         fun value(v: String?) {
-            valueView.text = v ?: "Unavailable"
+            valueView.text = v ?: ProxyPage.UNAVAILABLE
             valueView.setTextColor(if (v == null) FA else MU)
         }
     }

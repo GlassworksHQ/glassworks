@@ -15,13 +15,13 @@
  "kiln/apps/kiln": 176,
  "pane-api": 69,
  "panes/assist": 41,
- "panes/bluetooth-proxy": 65,
+ "panes/bluetooth-proxy": 14,
  "panes/camera": 428,
  "panes/diagnostics": 54,
  "panes/notifications": 26,
  "panes/sendspin": 50,
  "panes/timers": 0,
- "panes/video": 67,
+ "panes/video": 32,
  "panes/zigbee-thread": 237,
  "tools/mirror/probe-app": 0
 }

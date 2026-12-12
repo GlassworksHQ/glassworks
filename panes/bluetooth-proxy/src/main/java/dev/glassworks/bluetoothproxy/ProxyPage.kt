@@ -16,6 +16,7 @@ import dev.glassworks.bluetoothproxy.ProxyPhase.WAITING
 import dev.glassworks.esphome.bluetoothproxy.ProxyStatus
 import dev.glassworks.pane.IN_HOME_ASSISTANT
 import dev.glassworks.pane.SettingsItem
+import dev.glassworks.pane.keyed
 
 /**
  * The Bluetooth proxy page's words (#121's approved page), once, for the frame's own view and for its
@@ -26,72 +27,72 @@ object ProxyPage {
 
     /** The line under the heading, or "" when the page shows none (off, no Bluetooth LE). */
     fun line(phase: ProxyPhase, s: ProxyStatus?): String = when (phase) {
-        LISTENING -> "Listening for Home Assistant" + (s?.devicesPerMinute?.takeIf { it > 0 }?.let { " · $it devices nearby" } ?: "")
-        WAITING -> "Waiting for Home Assistant. The radio stays quiet until it listens."
+        LISTENING -> proxyText("bluetooth-proxy.listeningFor") + (s?.devicesPerMinute?.takeIf { it > 0 }?.let { proxyText("bluetooth-proxy.nearby", "count" to it) } ?: "")
+        WAITING -> proxyText("bluetooth-proxy.waitingDetail")
         NEEDS_KEY -> NEEDS_KEY_LINE
-        BLUETOOTH_OFF -> "Bluetooth is off"
-        LOCATION_OFF -> "Location is off"
-        NO_PERMISSION -> "A permission is missing"
-        RETRYING -> "Android stopped the scan. ${retry(s)}."
+        BLUETOOTH_OFF -> proxyText("bluetooth-proxy.btOff")
+        LOCATION_OFF -> proxyText("bluetooth-proxy.locOff")
+        NO_PERMISSION -> proxyText("bluetooth-proxy.permission")
+        RETRYING -> proxyText("bluetooth-proxy.stopped", "retry" to retry(s))
         OFF, NO_BLE -> ""
     }
 
-    fun retry(s: ProxyStatus?) = s?.retryInMs?.let { "Trying again in ${(it + 999) / 1000} s" } ?: "Trying again shortly"
+    fun retry(s: ProxyStatus?) = s?.retryInMs?.let { proxyText("bluetooth-proxy.retry", "seconds" to (it + 999) / 1000) } ?: proxyText("bluetooth-proxy.soon")
 
     /** The card when something stops the proxy: its title, its words, and its button's, or null for none. */
     class Card(val title: String, val text: String, val action: String?)
 
     fun card(phase: ProxyPhase): Card? = when (phase) {
-        BLUETOOTH_OFF -> Card("Turn Bluetooth on to listen", "The proxy uses the panel's own Bluetooth. Turning it on doesn't pair anything.", "Turn on Bluetooth")
+        BLUETOOTH_OFF -> Card(proxyText("bluetooth-proxy.enable"), proxyText("bluetooth-proxy.enableDetail"), proxyText("bluetooth-proxy.turnOn"))
         LOCATION_OFF -> Card(
-            "Turn location on to listen",
-            "Android hands Bluetooth results to apps only while location is on. The panel doesn't use or share its location.",
-            "Turn on location",
+            proxyText("bluetooth-proxy.location"),
+            proxyText("bluetooth-proxy.locationDetail"),
+            proxyText("bluetooth-proxy.turnOnLocation"),
         )
-        NO_PERMISSION -> Card("The app can't scan", "It needs the location permission to hear Bluetooth devices. The installer grants it.", null)
+        NO_PERMISSION -> Card(proxyText("bluetooth-proxy.cantScan"), proxyText("bluetooth-proxy.cantScanDetail"), null)
         else -> null
     }
 
     /** Whether the page shows its tiles. */
     fun tiles(phase: ProxyPhase) = phase in TILES
 
-    const val ADS = "Advertisements"
-    const val ADS_UNIT = "a minute"
-    const val SCANNER = "Scanner"
+    val ADS: String get() = proxyText("bluetooth-proxy.ads")
+    val ADS_UNIT: String get() = proxyText("bluetooth-proxy.perMinute")
+    val SCANNER: String get() = proxyText("bluetooth-proxy.scanner")
 
     /** The advertisements tile: the count a minute, and the line under it. */
     fun ads(s: ProxyStatus?): Pair<String, String> =
-        (s?.advertisementsPerMinute ?: 0).toString() to if (s != null && s.devicesPerMinute > 0) "From ${s.devicesPerMinute} devices" else "None just now"
+        (s?.advertisementsPerMinute ?: 0).toString() to if (s != null && s.devicesPerMinute > 0) proxyText("bluetooth-proxy.fromDevices", "count" to s.devicesPerMinute) else proxyText("bluetooth-proxy.noDevices")
 
     /** The scanner tile: On or Off, and the line under it. */
-    fun scanner(phase: ProxyPhase, s: ProxyStatus?): Pair<String, String> = (if (s?.scanning == true) "On" else "Off") to when (phase) {
-        LISTENING -> "Listening all the time"
-        WAITING, NEEDS_KEY -> "Not needed yet"
+    fun scanner(phase: ProxyPhase, s: ProxyStatus?): Pair<String, String> = (if (s?.scanning == true) proxyText("bluetooth-proxy.on") else proxyText("bluetooth-proxy.off")) to when (phase) {
+        LISTENING -> proxyText("bluetooth-proxy.always")
+        WAITING, NEEDS_KEY -> proxyText("bluetooth-proxy.notNeeded")
         RETRYING -> retry(s)
-        else -> "Off"
+        else -> proxyText("bluetooth-proxy.off")
     }
 
-    const val CONNECTIONS = "Connections"
+    val CONNECTIONS: String get() = proxyText("bluetooth-proxy.connections")
 
     /** The connections tile: the count, its unit, the line under it, and how full the slots are (null: no meter). */
     class Connections(val value: String, val unit: String, val line: String, val meter: Float?)
 
     fun connections(connect: Boolean, c: ProxyConnections?): Connections = when {
-        !connect -> Connections("—", "", "None in listen only", null)
-        c == null -> Connections("0", "of $SLOTS", "None in use", 0f)
-        else -> Connections(c.inUse.toString(), "of ${c.limit}", if (c.inUse > 0) "In use now" else "None in use", c.inUse.toFloat() / c.limit)
+        !connect -> Connections("—", "", proxyText("bluetooth-proxy.listenOnly"), null)
+        c == null -> Connections("0", proxyText("bluetooth-proxy.limit", "limit" to SLOTS), proxyText("bluetooth-proxy.unused"), 0f)
+        else -> Connections(c.inUse.toString(), proxyText("bluetooth-proxy.limit", "limit" to c.limit), if (c.inUse > 0) proxyText("bluetooth-proxy.inUse") else proxyText("bluetooth-proxy.unused"), c.inUse.toFloat() / c.limit)
     }
 
     /** Whether the page offers the mode: while the proxy is on and can run. */
     fun mode(phase: ProxyPhase) = phase != OFF && phase != NO_BLE
 
-    const val MODE = "Mode"
+    val MODE: String get() = proxyText("bluetooth-proxy.mode")
     const val LISTEN = "listen"
     const val CONNECT = "connect"
     /** The two modes: id, name, and the line under it. */
-    val MODES = listOf(
-        Triple(LISTEN, "Listen only", "Sensors that broadcast: thermometers, plant sensors, tags."),
-        Triple(CONNECT, "Listen and connect", "Also locks and devices Home Assistant has to connect to. Up to $SLOTS at once."),
+    val MODES get() = listOf(
+        Triple(LISTEN, proxyText("bluetooth-proxy.listen"), proxyText("bluetooth-proxy.listenDetail")),
+        Triple(CONNECT, proxyText("bluetooth-proxy.connect"), proxyText("bluetooth-proxy.connectDetail", "slots" to SLOTS)),
     )
 
     /** The note while it's off or can't run, or null. */
@@ -104,13 +105,13 @@ object ProxyPage {
     /** Whether the page lists its entities (not without Bluetooth LE). */
     fun inHomeAssistant(phase: ProxyPhase) = phase != NO_BLE
 
-    const val ADS_ENTITY = "Bluetooth advertisements"
-    const val STATUS_ENTITY = "Bluetooth proxy status"
+    val ADS_ENTITY: String get() = proxyText("bluetooth-proxy.adsEntity")
+    val STATUS_ENTITY: String get() = proxyText("bluetooth-proxy.statusEntity")
 
     /** Its two entities' states as Home Assistant shows them; [UNAVAILABLE] while it's off. */
     fun entities(phase: ProxyPhase, s: ProxyStatus?): List<Pair<String, String>> = listOf(
-        ADS_ENTITY to if (phase == OFF) UNAVAILABLE else "${s?.advertisementsPerMinute ?: 0} a minute",
-        STATUS_ENTITY to (phase.entityText ?: UNAVAILABLE),
+        ADS_ENTITY to if (phase == OFF) UNAVAILABLE else proxyText("bluetooth-proxy.rate", "count" to (s?.advertisementsPerMinute ?: 0)),
+        STATUS_ENTITY to (phase.displayText ?: UNAVAILABLE),
     )
 
     /**
@@ -128,7 +129,7 @@ object ProxyPage {
             else SettingsItem.Action(c.title, { c.text }, c.action) { done ->
                 val ok = if (phase == BLUETOOTH_OFF) model.turnBluetoothOn() else model.turnLocationOn()
                 done(if (ok) null else REFUSED)
-            }
+            }.keyed(if (phase == BLUETOOTH_OFF) "Turn Bluetooth on to listen" else "Turn location on to listen")
         }
         if (tiles(phase)) items += SettingsItem.Tiles(3) {
             val st = model.status()
@@ -148,7 +149,7 @@ object ProxyPage {
         ) { id, done ->
             model.connect = id == CONNECT
             done(null)
-        }
+        }.keyed("Mode")
         // The panel draws both modes with their lines; the Choice's row names the picked one. These rows say
         // what each does, so a browser explains both too.
         if (mode(phase)) for ((_, name, line) in MODES) items += SettingsItem.Info({ name }, { line })
@@ -163,10 +164,10 @@ object ProxyPage {
     private val TILES = setOf(LISTENING, WAITING, NEEDS_KEY, RETRYING)
     /** Connection slots, as the engine's `BluetoothConnectionEngine.DEFAULT_LIMIT`. */
     private const val SLOTS = dev.glassworks.esphome.bluetoothproxy.BluetoothConnectionEngine.DEFAULT_LIMIT
-    const val UNAVAILABLE = "Unavailable"
-    const val NEEDS_KEY_LINE = "Waiting for Home Assistant: it needs this panel's encryption key. Home Assistant 2026.11 and later sets it when it adds the panel."
-    const val OFF_NOTE = "The Bluetooth proxy is off. The panel doesn't scan, and Home Assistant no longer hears devices through it."
-    const val NO_BLE_NOTE = "Home Assistant can still use other Bluetooth proxies, such as an ESP32 near the sensors."
-    const val REFUSED = "This panel doesn't let apps do that. Turn it on in the panel's own settings."
-    const val FOOTNOTE = "Home Assistant finds the proxy by itself, under Bluetooth. Addresses go only to Home Assistant; the panel doesn't keep or log them."
+    val UNAVAILABLE: String get() = proxyText("bluetooth-proxy.unavailable")
+    val NEEDS_KEY_LINE: String get() = proxyText("bluetooth-proxy.keyDetail")
+    val OFF_NOTE: String get() = proxyText("bluetooth-proxy.offNote")
+    val NO_BLE_NOTE: String get() = proxyText("bluetooth-proxy.noBleNote")
+    val REFUSED: String get() = proxyText("bluetooth-proxy.refused")
+    val FOOTNOTE: String get() = proxyText("bluetooth-proxy.footnote")
 }
