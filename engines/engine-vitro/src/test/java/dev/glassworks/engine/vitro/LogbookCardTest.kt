@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.cards.LogbookRow
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -569,6 +570,29 @@ class LogbookCardTest {
         val t = texts(c)
         assertFalse(t.toString(), "Outside" in t)
         assertTrue(t.toString(), "Entry" in t && "Hub ▸ Side" in t)
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    fun listContextUsesTheHaLanguageWithoutReorderingTheParts() {
+        val previous = HaLocale.current
+        try {
+            for (language in listOf("en", "he", "ar", "fa", "ur", "fr")) {
+                HaLocale.applyUserData(JSONObject().put("language", language))
+                val c = listCard(listOf("lock.side" to "Door", "lock.gate" to "Gate"),
+                    """[{"ei":"lock.side","en":"Door","di":"side","np":"device"},{"ei":"lock.gate","en":"Gate","ai":"yard"}]""",
+                    """[{"id":"side","name":"Side","area_id":"hall","parent_device_id":"hub","next_name_part":"parent_device"},
+                        {"id":"hub","name":"Hub"}]""",
+                    """[{"area_id":"hall","name":"Hall"},{"area_id":"yard","name":"Yard"}]""",
+                    JSONArray().put(change("lock.side", "locked", 60.0)).put(change("lock.gate", "unlocked", 120.0)))
+                showAt(c, 400)
+                val labels = texts(c)
+                val expected = if (language == "en" || language == "fr") "Hall ▸ Hub ▸ Side" else "Hall ◂ Hub ◂ Side"
+                assertTrue("$language: $labels", expected in labels)
+                assertTrue("$language: $labels", "Yard" in labels)
+            }
+        } finally {
+            HaLocale.set(previous)
+        }
     }
 
     @Test @Config(qualifiers = "hdpi")
