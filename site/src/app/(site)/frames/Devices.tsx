@@ -26,9 +26,9 @@ export function Showroom({ frames }: { frames: FrameDesign[] }) {
       <div className={s.showroom}>
         <div className={s.stage} key={device.id}><HeroModel f={device} /></div>
         <div className={s.controls}>
-          <button aria-label="Previous device" onClick={() => select((index + frames.length - 1) % frames.length)}>←</button>
+          <button aria-label="Previous device" onClick={() => { select((index + frames.length - 1) % frames.length); }}>←</button>
           <span aria-live="polite"><Link href={`/frames/${device.id}`}>{device.name} ↗</Link><small>{tierLabel(device)}</small></span>
-          <button aria-label="Next device" onClick={() => select((index + 1) % frames.length)}>→</button>
+          <button aria-label="Next device" onClick={() => { select((index + 1) % frames.length); }}>→</button>
         </div>
       </div>
     </header>
@@ -55,7 +55,7 @@ export function Catalog({ items, children }: {
         <h2 id="frames">Browse devices</h2>
         <div className={s.filters} role="group" aria-label="Filter devices">
           {(Object.keys(filters) as Filter[]).map(k => (
-            <button key={k} aria-pressed={filter === k} onClick={() => set(k)}>{filters[k]}</button>
+            <button key={k} aria-pressed={filter === k} onClick={() => { set(k); }}>{filters[k]}</button>
           ))}
         </div>
       </div>
@@ -98,7 +98,7 @@ export function Comparison({ devices, features }: { devices: Device[]; features:
       <div className={s.pickers}>
         <span>Choose two devices</span>
         {pair.map((device, i) => (
-          <select key={i} aria-label={i ? "Second device" : "First device"} value={device.id} onChange={e => choose(i, e.target.value)}>
+          <select key={i} aria-label={i ? "Second device" : "First device"} value={device.id} onChange={e => { choose(i, e.target.value); }}>
             {devices.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
         ))}

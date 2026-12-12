@@ -22,7 +22,7 @@ export function FeatureGuide({ devices }: { devices: Device[] }) {
           <p>Choose a device to see which features it supports. Open a feature for setup instructions.</p>
         </div>
         <div className={s.choice}>
-          <select value={selected} aria-label="Check support on a device" onChange={e => setSelected(e.target.value)}>
+          <select value={selected} aria-label="Check support on a device" onChange={e => { setSelected(e.target.value); }}>
             <option value="">All devices</option>
             {devices.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
