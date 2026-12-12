@@ -24,7 +24,7 @@ function owner(policy: string) {
   const block = /^\s*Device Owner:\s*\n\s*admin=ComponentInfo\{([^}]+)\}/m.exec(policy);
   if (block) return block[1] === NSPANEL_APP.admin ? 'glassworks' : 'other';
   if (/Device Owner/i.test(policy)) return 'unknown';
-  return /^\s*Enabled Device Admins \(User 0\):/m.test(policy) ? 'none' : 'unknown';
+  return /^\s*Enabled Device Admins \(User 0(?:, provisioningState: \d+)?\):/m.test(policy) ? 'none' : 'unknown';
 }
 
 /** Recognizing a HOME candidate or policy is not permission to change either. */

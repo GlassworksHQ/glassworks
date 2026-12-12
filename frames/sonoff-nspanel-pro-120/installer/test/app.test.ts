@@ -52,6 +52,15 @@ it('distinguishes an active admin from device owner and refuses to infer an unkn
   expect((await check('  Device Owner: (unrecognized)')).deviceOwner).toBe('unknown');
 });
 
+// Android 8.1's DevicePolicyManagerService prints the owners before any user's admins, and the user header carries
+// provisioningState: a dump that reached that header has already shown a device owner, if there is one.
+it('reads an Android 8.1 policy dump', async () => {
+  const dump = (owner: string) => checkAndroid(shell(...stock, `package:${NSPANEL_APP.package}`, NSPANEL_APP.home,
+    `Current Device Policy Manager state:\n${owner}  Enabled Device Admins (User 0, provisioningState: 0):\n\n  Encryption Status: unsupported`));
+  expect((await dump('')).deviceOwner).toBe('none');
+  expect((await dump('  Device Owner: \n    admin=ComponentInfo{example.app/.Admin}\n    name=\n    package=example.app\n')).deviceOwner).toBe('other');
+});
+
 it('treats a truncated policy dump as unknown', async () => {
   const panel = shell(...stock, '', '', 'Current Device Policy Manager state:');
   expect((await checkAndroid(panel)).deviceOwner).toBe('unknown');
