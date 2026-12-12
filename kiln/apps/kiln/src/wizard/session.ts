@@ -202,7 +202,7 @@ export class Session extends StandardSession {
     let orig: BackupMeta | undefined;
     try { orig = await this.d.backups.original(); } catch { /* no IndexedDB */ }
     if (!orig || mine !== this.choice) return;
-    this.dispatch({ type: 'undo', patch: { inBrowser: `${orig.id} · ${orig.files.length === 1 ? '1 file' : `${orig.files.length} files`}` } });
+    this.dispatch({ type: 'undo', patch: { inBrowser: t('undo.file.inBrowser', { id: orig.id, count: orig.files.length }) } });
     await this.useBrowserBackup(orig, mine);
   }
 
