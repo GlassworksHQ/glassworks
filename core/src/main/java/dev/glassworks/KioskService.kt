@@ -19,6 +19,7 @@ import android.os.SystemClock
 import dev.glassworks.frame.AgentCapability
 import dev.glassworks.frame.Capability
 import dev.glassworks.frame.ServiceWork
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.platform.Hotspot
 import dev.glassworks.platform.HotspotFailure
 import dev.glassworks.platform.WifiDriverRecovery
@@ -48,6 +49,8 @@ import dev.glassworks.device.SecretHandoverServer
 import dev.glassworks.improv.AdbSocketServer
 import dev.glassworks.manage.CodeOverlay
 import dev.glassworks.setup.SetupChannelServer
+
+private val T = Catalog("panel")
 
 /**
  * Long-lived foreground service that owns the sensor/screen policy and the ESPHome device
@@ -302,14 +305,14 @@ open class KioskService : Service() {
         else Notification.Builder(this)
         b.setSmallIcon(notificationIcon())
             .setContentTitle(glassworks.build.product)
-            .setContentText("Tap for panel settings · screen, sensors & panel service running")
+            .setContentText(T("panel.service.notification"))
             .setContentIntent(menu)
             .setOngoing(true)
         // The shade has no settings gear until Aqara's own onboarding ran: Aqara's settings app from here too.
         glassworks.frame.systemSettings(this)?.let { settings ->
             val pi = PendingIntent.getActivity(this, REQ_PANEL_SETTINGS, settings, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             @Suppress("DEPRECATION")
-            b.addAction(Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, notificationIcon()), "Panel settings", pi).build())
+            b.addAction(Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, notificationIcon()), T("panel.service.panel_settings"), pi).build())
         }
         return b.build()
     }

@@ -1,7 +1,7 @@
 {
  "_comment": "English texts still written straight into code rather than a catalog, per Gradle module, and Kiln's web app (kiln/apps/kiln; tools/i18n/check.py says what counts; docs/i18n.md). A count may only go down: move texts into the module's catalog, then run tools/i18n/check.py --update-ratchet.",
  "build-logic": 0,
- "core": 1251,
+ "core": 1210,
  "engines/engine-gecko": 4,
  "engines/engine-gecko-legacy": 10,
  "engines/engine-vitro": 1306,

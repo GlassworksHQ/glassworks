@@ -41,6 +41,8 @@ import dev.glassworks.edge.EdgeLights
 import dev.glassworks.edge.Rank
 import dev.glassworks.edge.Stretch
 import dev.glassworks.frame.Input
+import dev.glassworks.i18n.Catalog
+import dev.glassworks.i18n.Language
 import dev.glassworks.platform.Platform
 import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Inter
@@ -50,6 +52,8 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+
+private val T = Catalog("ui")
 
 /**
  * The audio halo (the approved design, NOTES.md): while audio with no picture plays, the bottom edge glows softly in the
@@ -317,10 +321,10 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
         tab.visibility = if (showTab) VISIBLE else GONE
         if (showTab) {
             placeTab()
-            tab.contentDescription = "$NOW_PLAYING: ${c!!.title}. $OPEN_CONTROLS"
+            tab.contentDescription = T("ui.halo.tab", "title" to c!!.title)
             tab.invalidate()
         }
-        contentDescription = c?.let { "$CONTROLS_FOR ${it.title}" }
+        contentDescription = c?.let { T("ui.halo.controls_for", "title" to it.title) }
         invalidate()
         tick()
     }
@@ -641,7 +645,7 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
         val transport = transportButtons(n)
         if (transport.isEmpty()) {
             val note = textPaint(14f, 400, alpha(look.glassMu, ca))
-            val text = if (n.error) n.subtitle else "$PAUSE_AND_SKIP ${n.controlledFrom}"
+            val text = if (n.error) n.subtitle else T("ui.halo.pause_and_skip", "source" to n.controlledFrom)
             c.drawText(ellipsize(text, note, volLeft - dp(12f) - (sheetR.left + pad)), sheetR.left + pad, cy - (note.ascent() + note.descent()) / 2, note)
         } else {
             val widths = transport.map { if (it == Part.PLAY) dp(64f) else dp(52f) }
@@ -725,7 +729,7 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
             fill.color = Color.BLACK; fill.shader = LinearGradient(l, 0f, l + dp(8f), 0f, alpha(look.a, a), alpha(look.b, a), Shader.TileMode.CLAMP)
             c.drawCircle(l + dp(4f), railY, dp(4f), fill); fill.shader = null
             val lp = textPaint(12f, 600, alpha(look.glassMu, a)).apply { letterSpacing = 0.14f }
-            c.drawText(LIVE.uppercase(Locale.ROOT), l + dp(14f), railY - (lp.ascent() + lp.descent()) / 2, lp)
+            c.drawText(T("ui.halo.live").uppercase(Language.locale), l + dp(14f), railY - (lp.ascent() + lp.descent()) / 2, lp)
             return
         }
         if (n.durationMs <= 0) return
@@ -786,7 +790,7 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
     private fun drawPeek(c: Canvas, n: Content, w: Float, h: Float, a: Float, rise: Float) {
         val title = textPaint(15f, 600, alpha(look.glassInk, a))
         val line = textPaint(13f, 400, alpha(look.glassMu, a))
-        val second = if (peekHint) PULL_UP else n.subtitle
+        val second = if (peekHint) T("ui.halo.pull_up") else n.subtitle
         val secondW = line.measureText(second) + if (peekHint) dp(18f) else 0f
         val textW = max(title.measureText(n.title), secondW)
         val pw = min(dp(8f) + dp(40f) + dp(12f) + textW + dp(20f), min(dp(460f), w - dp(32f)))
@@ -840,8 +844,8 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
         val foot = textPaint(13f, 400, alpha(look.glassFa, a))
         val text = when {
             n.error -> n.subtitle
-            n.playing -> "$TO_PAUSE ${n.controlledFrom}."
-            else -> "$TO_PLAY ${n.controlledFrom}."
+            n.playing -> T("ui.halo.to_pause", "source" to n.controlledFrom)
+            else -> T("ui.halo.to_play", "source" to n.controlledFrom)
         }
         c.drawText(ellipsize(text, foot, card.width() - pad * 2), card.left + pad, card.bottom - pad - foot.descent(), foot)
     }
@@ -944,20 +948,21 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
     private fun nodeParts(): List<Part> = NODE_ORDER.filter { it in parts }
 
     private fun label(p: Part, c: Content): String = when (p) {
-        Part.GRAB -> CLOSE_CONTROLS
-        Part.CLOSE -> CLOSE
+        Part.GRAB -> T("ui.halo.close_controls")
+        Part.CLOSE -> T("ui.halo.close")
         Part.PLAY -> when {
-            c.error -> TRY_AGAIN
-            c.playing || c.loading -> PAUSE
-            else -> PLAY
+            c.error -> T("ui.halo.try_again")
+            c.playing || c.loading -> T("ui.halo.pause")
+            else -> T("ui.halo.play")
         }
-        Part.BACK -> "$BACK ${SKIP_MS / 1000} $SECONDS"
-        Part.FORWARD -> "$FORWARD ${SKIP_MS / 1000} $SECONDS"
-        Part.PREVIOUS -> PREVIOUS_TRACK
-        Part.NEXT -> NEXT_TRACK
-        Part.RAIL -> controls?.positionMs()?.takeIf { it >= 0 }?.let { "$POSITION, ${time(it)} $OF ${time(c.durationMs)}" } ?: POSITION
-        Part.MUTE -> if (volume?.muted == true) UNMUTE else MUTE
-        Part.VOLUME -> VOLUME
+        Part.BACK -> T("ui.halo.back", "seconds" to SKIP_MS / 1000)
+        Part.FORWARD -> T("ui.halo.forward", "seconds" to SKIP_MS / 1000)
+        Part.PREVIOUS -> T("ui.halo.previous")
+        Part.NEXT -> T("ui.halo.next")
+        Part.RAIL -> controls?.positionMs()?.takeIf { it >= 0 }?.let { T("ui.halo.position.at", "at" to time(it), "length" to time(c.durationMs)) }
+            ?: T("ui.halo.position")
+        Part.MUTE -> if (volume?.muted == true) T("ui.halo.unmute") else T("ui.halo.mute")
+        Part.VOLUME -> T("ui.halo.volume")
         Part.SHEET -> ""
     }
 
@@ -1205,30 +1210,6 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
 
         private val PEEK_EASE = PathInterpolator(0.2f, 0.7f, 0.2f, 1f)
 
-        const val NOW_PLAYING = "Now playing"
-        const val OPEN_CONTROLS = "Open the controls"
-        const val CONTROLS_FOR = "Controls for"
-        const val PULL_UP = "Pull up for controls"
-        const val PAUSE_AND_SKIP = "Pause and skip from"
-        const val TO_PAUSE = "To pause it, use"
-        const val TO_PLAY = "To play it, use"
-        const val LIVE = "Live"
-        // What TalkBack says for the sheet's controls (the video player's words where it has the same control).
-        const val CLOSE_CONTROLS = "Close the controls"
-        const val CLOSE = "Close"
-        const val PLAY = "Play"
-        const val PAUSE = "Pause"
-        const val TRY_AGAIN = "Try again"
-        const val BACK = "Back"
-        const val FORWARD = "Forward"
-        const val SECONDS = "seconds"
-        const val PREVIOUS_TRACK = "Previous track"
-        const val NEXT_TRACK = "Next track"
-        const val POSITION = "Position"
-        const val OF = "of"
-        const val MUTE = "Mute"
-        const val UNMUTE = "Unmute"
-        const val VOLUME = "Volume"
 
         /** "0:42", "12:05", "1:02:09". */
         fun time(ms: Long): String {
