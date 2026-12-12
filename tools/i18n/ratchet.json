@@ -8,7 +8,7 @@
  "engines/engine-vitro-webrtc": 0,
  "engines/engine-vitro/test-app": 0,
  "frames/aqara-s1-plus/android": 88,
- "frames/aqara-s1-plus/panes/wall-base": 102,
+ "frames/aqara-s1-plus/panes/wall-base": 58,
  "frames/generic-android/android": 2,
  "frames/shelly-wall-display-xl/android": 16,
  "frames/shelly-wall-display-xl/panes/relay": 37,
