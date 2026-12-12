@@ -14,7 +14,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * HA's Home views share a state and registry snapshot. Members get the overview, Media players area views and Other devices.
+ * HA's Home views share a state and registry snapshot. Members get the overview, Media players, area views and Other devices.
  * Each generated view replaces its strategy and keeps its own path, title and icon.
  *
  * It reads what HA's overview reads from `hass`: `get_states` (`hass.states`, in Home Assistant's order), the entity and
