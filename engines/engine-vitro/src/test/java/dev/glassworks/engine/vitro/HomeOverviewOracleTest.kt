@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro
 
 import dev.glassworks.engine.vitro.data.HassRegistries
+import dev.glassworks.engine.vitro.data.HomeOverviewRead
 import dev.glassworks.engine.vitro.model.HomeEntityFilters
 import dev.glassworks.engine.vitro.model.HomeMediaPlayersStrategy
 import dev.glassworks.engine.vitro.model.HomeOverviewStrategy
@@ -72,10 +73,13 @@ class HomeOverviewOracleTest {
             val expected = canon(fx.getJSONObject("expected"))
             assertEquals(file.name, expected, canon(HomeMediaPlayersStrategy.generate(inputs(fx))))
             if (file.name.startsWith("parity-")) {
+                // Parity renders the expanded dashboard, with relative links resolved as in the browser.
+                val view = fx.getJSONObject("expected")
+                HomeOverviewRead.absolutePaths(view, "/home/media-players")
                 val name = file.nameWithoutExtension.removePrefix("parity-")
                 for (suffix in listOf("", "-light")) {
                     val case = File("src/test/parity/corpus/home-media-players-$name$suffix.json")
-                    assertEquals(case.name, expected, canon(JSONObject(case.readText()).getJSONObject("view_config")))
+                    assertEquals(case.name, canon(view), canon(JSONObject(case.readText()).getJSONObject("view_config")))
                 }
             }
         }

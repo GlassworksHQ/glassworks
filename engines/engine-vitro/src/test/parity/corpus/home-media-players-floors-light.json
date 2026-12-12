@@ -25,7 +25,7 @@
       "heading": "Den",
       "tap_action": {
        "action": "navigate",
-       "navigation_path": "areas-den"
+       "navigation_path": "/home/areas-den"
       }
      },
      {
@@ -48,7 +48,7 @@
       "heading": "Loft",
       "tap_action": {
        "action": "navigate",
-       "navigation_path": "areas-loft"
+       "navigation_path": "/home/areas-loft"
       }
      },
      {
