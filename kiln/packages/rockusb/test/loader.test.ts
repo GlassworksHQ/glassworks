@@ -72,6 +72,15 @@ describe('legacy loader images', () => {
     expect(copy[guardOffset + 3]).toBe(0x54); // the input is untouched
   });
 
+  it('patches the bytes it inspected, even if the caller changes its buffer meanwhile', async () => {
+    const { copy } = await buildLoaderImage();
+    const want = await patchLoaderReadLimit(copy.slice());
+    const pending = patchLoaderReadLimit(copy);
+    copy.fill(0); // while inspection awaits its digest
+    const r = await pending;
+    expect(Buffer.from(r.patched).equals(Buffer.from(want.patched))).toBe(true);
+  });
+
   it('refuses a payload without the guard, or with it twice', async () => {
     await expect(patchLoaderReadLimit((await buildLoaderImage({ guards: 0 })).copy)).rejects.toThrow(/found 0/);
     await expect(patchLoaderReadLimit((await buildLoaderImage({ guards: 2 })).copy)).rejects.toThrow(/found 2/);
