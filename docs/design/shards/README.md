@@ -36,7 +36,7 @@ Shards still follow the principles that keep a panel a panel. **Nothing gets ins
 A shard is one `.gwp` file: a zip with a fixed layout, signed.
 
 ```
-manifest.json          id, name, version, publisher, apiVersion, minApp, abis, uses (network, microphone, speaker, camera)
+manifest.json          id, name, version, publisher, apiVersion, minApp, minSdk, abis, uses (network, microphone, speaker, camera)
 classes.dex            the shard's code (d8 output)
 lib/<abi>/*.so         native libraries, one folder per ABI it supports
 words/<lang>.json      its words, in the catalog format panes use (docs/i18n.md)
@@ -52,7 +52,7 @@ SIGNATURE              Ed25519 + SLH-DSA over the other files' hashes, the schem
 
 The panel copies the shard into app-private storage. Then it marks the dex file read-only, which Android 14 requires, and loads it with a `DexClassLoader`. The loader's native library path points at the shard's ABI folder. Each shard gets its own class loader, whose parent only sees the SDK.
 
-**Same process as the panel (recommended).** The other option is a separate `:shards` process that talks to the panel over a binder. That would keep a native crash in a shard from taking down the dashboard. But it costs an extra Android process on every panel with a shard on, roughly 25–40 MB on the S1 Plus. It would also turn the microphone, the speaker and overlays into cross-process APIs. In the same process, a crash is handled by the sentinel below instead.
+**Same process as the panel (decided 2026-12-12).** The other option is a separate `:shards` process that talks to the panel over a binder. That would keep a native crash in a shard from taking down the dashboard. But it costs an extra Android process on every panel with a shard on, roughly 25–40 MB on the S1 Plus. It would also turn the microphone, the speaker and overlays into cross-process APIs. In the same process, a crash is handled by the sentinel below instead.
 
 ## Crashes
 
@@ -122,8 +122,11 @@ Manage has a **Shards** page, and the panel's settings have the same page ([pari
 | 6 | Photo screensaver shard | 4, 5 |
 | 7 | baresip spike for both ABIs, then the SIP intercom shard; S1 Plus and Shelly runs | 5 |
 
+## Decided
+
+- **Same process.** Shards run in the panel's process for 1.2 (2026-12-12). We revisit it if crash reports show shards taking panels down.
+- **Shard settings as HA entities.** A shard may mark a setting `CONFIG`, under the same rule as panes: disabled by default unless it's worth automating (2026-12-12).
+
 ## Open questions
 
-- **Same process or a `:shards` process?** Recommended: same process for 1.2. We revisit it if crash reports show shards taking panels down.
-- **Legacy Android 6–7 line (Mirror legacy)?** Recommended: no shards there in 1.2.
-- **Shard settings as HA entities?** Recommended: a shard may mark a setting `CONFIG`, the same rule as panes, disabled by default unless it's worth automating.
+- **The legacy Android 6–7 build?** Proposed: not in 1.2. The manifest carries a `minSdk` from day one, so adding it later doesn't break any shard.
