@@ -184,6 +184,7 @@ class WebFallbackTest {
 
     @Test fun aMemberStartingInAnAreaGetsItsDeviceHeadingFromTheRegistry() {
         server.currentUser = JSONObject("""{"id":"member","name":"Member","is_owner":false,"is_admin":false}""")
+        server.otherPanels = mapOf("home" to "home")
         server.areaRegistry = org.json.JSONArray("""[{"area_id":"lounge","name":"Lounge"}]""")
         server.initialEntities = JSONObject("""{"switch.desk":{"s":"on","a":{}}}""")
         server.entityRegistryDisplay = JSONObject("""{"entities":[{"ei":"switch.desk","di":"strip"}],"entity_categories":{}}""")
