@@ -4,11 +4,11 @@
   "blueprints": [
     {
       "file": "blueprints/doorbell-panels.yaml",
-      "summary": "Cuando sona la campanilla, los paneles suenan y muestran la vista del portal y la cámara."
+      "summary": "Cuando suena el timbre, los paneles también suenan y muestran la vista de la puerta y la imagen de la cámara."
     },
     {
       "file": "blueprints/ask-panels.yaml",
-      "summary": "Una pregunta con botones en los paneles. Cada botón ejecuta un script que tu elijas."
+      "summary": "Una pregunta con botones en los paneles. Cada botón ejecuta un script que tú eliges."
     }
   ]
 }

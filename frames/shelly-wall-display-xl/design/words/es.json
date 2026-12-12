@@ -18,16 +18,12 @@
     "name": "Shelly Wall Display XL",
     "short": "Wall Display XL",
     "the": "el panel",
-    "theForms": {
-      "de": "del panel",
-      "a": "al panel"
-    },
     "app": "Glassworks",
-    "photoAlt": "Cerca del borde superior derecho del Shelly Wall Display XL, con el LED blanco encendido en el punto de presión superior (Botón 1).",
+    "photoAlt": "Primer plano del botón basculante de la esquina superior derecha del marco del Shelly Wall Display XL. El LED blanco está encendido en el punto de pulsación superior (botón 1).",
     "asks": {
       "fastboot": {
         "title": "Un clic para continuar",
-        "body": "El panel reinició en el instalador temporal de Kiln."
+        "body": "El panel se ha reiniciado y ha abierto el instalador temporal de Kiln."
       },
       "adb": {
         "title": "Último clic",
@@ -39,7 +35,7 @@
       }
     },
     "time": {
-      "total": "10 minutos"
+      "total": "unos 10 minutos"
     },
     "recoveryNote": {
       "title": "Usa un cable USB-C a USB-A",
@@ -57,20 +53,20 @@
     },
     "undo": {
       "factory": {
-        "title": "Restablecer software original (solo recuperación)",
-        "detail": "Restaura el software original de Shelly directamente en modo de recuperación —úselo si Android no puede iniciar. Deja tus datos intactos para que la clave de provisión en la nube de Shelly se conserve; utiliza el restablecimiento de fábrica en los ajustes de Shelly después para empezar de cero.",
-        "restored": "Tu panel está reiniciando con el software original de Shelly. Para restablecer la fábrica manteniendo intacta la provisión de Shelly Cloud, usa Restablecer fábrica en los ajustes de Shelly."
+        "title": "Restaurar el software original (solo en modo de recuperación)",
+        "detail": "Restaura el software original de Shelly directamente en modo de recuperación. Usa esta opción si Android no arranca. Tus datos se mantienen intactos para conservar la clave de aprovisionamiento de Shelly Cloud. Si quieres empezar de cero, usa después la opción de restablecimiento de fábrica en los ajustes de Shelly.",
+        "restored": "Tu panel se está reiniciando con el software original de Shelly. Para restablecer el panel de fábrica sin perder el aprovisionamiento de Shelly Cloud, usa la opción de restablecimiento de fábrica en los ajustes de Shelly."
       },
       "keep": {
-        "title": "Mantén tus ajustes",
-        "detail": "Restaura el software original y el lanzador de Shelly manteniendo tus ajustes de Wi-Fi y panel.",
-        "restored": "Tu panel está reiniciando con el software original y el lanzador de Shelly, y tu Wi-Fi y ajustes se han mantenido. Para empezar de nuevo más tarde, usa el restablecimiento de fábrica en los ajustes de Shelly."
+        "title": "Conservar tus ajustes",
+        "detail": "Restaura el software y el lanzador originales de Shelly y conserva la configuración de la red Wi-Fi y del panel.",
+        "restored": "Tu panel se está reiniciando con el software y el lanzador originales de Shelly. Se han conservado tu red Wi-Fi y tus ajustes. Si más adelante quieres empezar de cero, usa la opción de restablecimiento de fábrica en los ajustes de Shelly."
       },
       "giveBack": {
         "lede": "Deja el panel encendido y conectado. Kiln elimina Glassworks y vuelve a activar el lanzador de Shelly antes de restaurar tu copia de seguridad.",
         "giving": "Quitando Glassworks",
-        "back": "Glassworks se ha quitado y el lanzador de Shelly está de vuelta",
-        "stillOn": "El lanzador de Shelly está de vuelta, pero Glassworks sigue activo"
+        "back": "Se ha eliminado Glassworks y se ha reactivado el lanzador de Shelly",
+        "stillOn": "El lanzador de Shelly vuelve a estar activo, pero Glassworks sigue activo"
       }
     },
     "silent": {
@@ -78,16 +74,20 @@
         "word": "Activado"
       },
       "missing": {
-        "word": "Un toque por paso"
+        "word": "Un toque por actualización"
       },
       "unknown": {
         "word": "No confirmado"
       }
+    },
+    "theForms": {
+      "de": "del panel",
+      "a": "al panel"
     }
   },
   "picker": {
     "needs": [
-      "Un cable de datos USB-C a USB-A (los cables USB-C a USB-C pueden provocar un apagado del panel)",
+      "Un cable de datos USB-C a USB-A (los cables USB-C a USB-C pueden provocar una caída de tensión en el panel)",
       "No hace falta abrir nada. El botón superior del marco inicia el instalador."
     ],
     "wayBack": "Kiln hace una copia de seguridad del panel antes de escribir nada, y Deshacer restaura el software original."

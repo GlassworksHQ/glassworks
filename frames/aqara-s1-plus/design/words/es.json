@@ -15,16 +15,12 @@
     "name": "Aqara S1 Plus",
     "short": "S1 Plus",
     "the": "el panel",
-    "theForms": {
-      "de": "del panel",
-      "a": "al panel"
-    },
     "app": "Glassworks",
     "photoAlt": "Placa del S1 Plus sin la tapa trasera. El botón de recuperación está marcado con un círculo a la derecha de la muesca del blindaje, bajo la ventana redonda del sensor.",
     "asks": {
       "fastboot": {
         "title": "Un clic para continuar",
-        "body": "El panel reinició en el instalador temporal de Kiln."
+        "body": "El panel se ha reiniciado y ha abierto el instalador temporal de Kiln."
       },
       "adb": {
         "title": "Último clic",
@@ -36,7 +32,7 @@
       }
     },
     "time": {
-      "total": "10 minutos",
+      "total": "unos 10 minutos",
       "steps": {
         "first-boot": "1–2 minutos"
       }
@@ -55,20 +51,20 @@
     },
     "undo": {
       "factory": {
-        "title": "Restablecer a los ajustes de fábrica de Aqara",
-        "detail": "Restaura el software original de Aqara y borra el panel para que comience como nuevo. Se eliminarán Wi-Fi, ajustes y el emparejamiento de Aqara.",
-        "restored": "Tu panel está reiniciando para borrar su contenido. En unos minutos, aparecerá la configuración inicial de Aqara, igual que en un panel nuevo. Mantén enchufado el panel hasta entonces."
+        "title": "Restablecer los ajustes de fábrica de Aqara",
+        "detail": "Restaura el software original de Aqara y borra los datos del panel para que arranque como nuevo. Se eliminarán la configuración de Wi-Fi, los ajustes y el emparejamiento con Aqara.",
+        "restored": "Tu panel se está reiniciando para borrar su contenido. En unos minutos aparecerá la configuración inicial de Aqara, igual que en un panel nuevo. No desconectes el panel hasta entonces."
       },
       "keep": {
-        "title": "Mantén tus ajustes",
-        "detail": "Restaura el software y las apps originales de Aqara y conserva la configuración de la red Wi-Fi y del panel.",
-        "restored": "Tu panel está reiniciando con el software y aplicaciones originales de Aqara, y tu Wi-Fi y ajustes se han mantenido. Para empezar de nuevo más tarde, usa el restablecimiento de fábrica en los ajustes avanzados de Aqara."
+        "title": "Conservar tus ajustes",
+        "detail": "Restaura el software y las aplicaciones originales de Aqara y conserva la configuración de la red Wi-Fi y del panel.",
+        "restored": "Tu panel se está reiniciando con el software y las aplicaciones originales de Aqara. Se han conservado tu red Wi-Fi y tus ajustes. Si más adelante quieres empezar de cero, usa la opción de restablecimiento de fábrica en los ajustes avanzados de Aqara."
       },
       "giveBack": {
         "lede": "Deja el panel encendido y conectado. Kiln elimina Glassworks y vuelve a activar las aplicaciones de Aqara antes de restaurar tu copia de seguridad.",
         "giving": "Quitando Glassworks",
-        "back": "Se ha eliminado Glassworks y se han reactivado las apps de Aqara",
-        "stillOn": "Las apps de Aqara vuelven a estar activas, pero Glassworks sigue activo"
+        "back": "Se ha eliminado Glassworks y se han reactivado las aplicaciones de Aqara",
+        "stillOn": "Las aplicaciones de Aqara vuelven a estar activas, pero Glassworks sigue activo"
       }
     },
     "silent": {
@@ -76,17 +72,21 @@
         "word": "Activado"
       },
       "missing": {
-        "word": "Un toque por paso"
+        "word": "Un toque por actualización"
       },
       "unknown": {
         "word": "No confirmado"
       }
+    },
+    "theForms": {
+      "de": "del panel",
+      "a": "al panel"
     }
   },
   "picker": {
     "needs": [
       "Un cable de datos USB-C, conectado directamente a este ordenador",
-      "Una pequeña llave inglesa, para la cubierta trasera"
+      "Un destornillador pequeño para la tapa trasera"
     ],
     "wayBack": "Kiln hace una copia de seguridad del panel antes de escribir nada, y Deshacer restaura el software original."
   }

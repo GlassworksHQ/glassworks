@@ -1,4 +1,4 @@
 {
   "name": "Video",
-  "does": "Reproduce un enlace de video o audio de Home Assistant o de un teléfono, en pantalla completa o como una tarjeta Ahora reproduciendo."
+  "does": "Reproduce enlaces de vídeo o audio enviados desde Home Assistant o un teléfono, a pantalla completa o en la tarjeta «En reproducción»."
 }

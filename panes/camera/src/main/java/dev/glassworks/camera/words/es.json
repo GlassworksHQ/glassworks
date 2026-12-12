@@ -1,14 +1,14 @@
 {
   "name": "Camera",
-  "does": "Despierta la pantalla ante movimientos que no sean un cambio de luz; capturas de pantalla y un flujo ONVIF si lo permites.",
+  "does": "Activa la pantalla al detectar movimiento e ignora los cambios de iluminación. Si lo permites, ofrece capturas y una transmisión ONVIF.",
   "blueprints": [
     {
       "file": "blueprints/panel-presence-lights.yaml",
-      "summary": "Alguien se mueve delante del panel: luces encendidas, y apagadas después de un rato."
+      "summary": "Si alguien se mueve delante del panel, las luces se encienden y se apagan al cabo de un rato."
     },
     {
       "file": "blueprints/panel-motion-snapshot.yaml",
-      "summary": "Movimiento en el panel cuando nadie está en casa envía su imagen a tu teléfono."
+      "summary": "Si el panel detecta movimiento cuando no hay nadie en casa, envía una foto a tu teléfono."
     }
   ]
 }

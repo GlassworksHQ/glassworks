@@ -1,4 +1,4 @@
 {
   "name": "Time zone",
-  "does": "Mantén la zona horaria Aqara restablece en cada arranque."
+  "does": "Conserva la zona horaria que Aqara restablece en cada arranque."
 }

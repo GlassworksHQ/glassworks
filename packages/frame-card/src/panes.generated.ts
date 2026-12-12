@@ -20,6 +20,10 @@ export const PANE_FILES: readonly PaneInfo[] = [
         "name": "Assist",
         "does": "Aktivierungswort und Anzeige für die Sprachsteuerung."
       },
+      "es": {
+        "name": "Assist",
+        "does": "Palabra de activación y capa de voz."
+      },
       "fr": {
         "name": "Assist",
         "does": "Mot d’activation et surimpression vocale."
@@ -41,6 +45,10 @@ export const PANE_FILES: readonly PaneInfo[] = [
       "de": {
         "name": "Bluetooth proxy",
         "does": "Leitet Daten von BLE-Sensoren in der Nähe an Home Assistant weiter und verbindet sich bei Bedarf mit Geräten."
+      },
+      "es": {
+        "name": "Bluetooth proxy",
+        "does": "Envía a Home Assistant los datos de los sensores BLE cercanos y se conecta a los dispositivos que lo necesitan."
       },
       "fr": {
         "name": "Bluetooth proxy",
@@ -84,6 +92,20 @@ export const PANE_FILES: readonly PaneInfo[] = [
           }
         ]
       },
+      "es": {
+        "name": "Camera",
+        "does": "Activa la pantalla al detectar movimiento e ignora los cambios de iluminación. Si lo permites, ofrece capturas y una transmisión ONVIF.",
+        "blueprints": [
+          {
+            "file": "blueprints/panel-presence-lights.yaml",
+            "summary": "Si alguien se mueve delante del panel, las luces se encienden y se apagan al cabo de un rato."
+          },
+          {
+            "file": "blueprints/panel-motion-snapshot.yaml",
+            "summary": "Si el panel detecta movimiento cuando no hay nadie en casa, envía una foto a tu teléfono."
+          }
+        ]
+      },
       "fr": {
         "name": "Camera",
         "does": "Réveille l’écran en cas de mouvement, en ignorant les variations de lumière. Propose aussi des instantanés et un flux ONVIF si tu les autorises.",
@@ -113,6 +135,10 @@ export const PANE_FILES: readonly PaneInfo[] = [
       "de": {
         "name": "Diagnostics",
         "does": "CPU, Temperatur, RAM, Speicher, WLAN, Akku und Laufzeit in Home Assistant."
+      },
+      "es": {
+        "name": "Diagnostics",
+        "does": "CPU, temperatura, RAM, almacenamiento, Wi-Fi, batería y tiempo de actividad en Home Assistant."
       },
       "fr": {
         "name": "Diagnostics",
@@ -154,6 +180,20 @@ export const PANE_FILES: readonly PaneInfo[] = [
           }
         ]
       },
+      "es": {
+        "name": "Notifications",
+        "does": "Notificaciones de Home Assistant en el panel de control, con una imagen, botones y un sonido.",
+        "blueprints": [
+          {
+            "file": "blueprints/doorbell-panels.yaml",
+            "summary": "Cuando suena el timbre, los paneles también suenan y muestran la vista de la puerta y la imagen de la cámara."
+          },
+          {
+            "file": "blueprints/ask-panels.yaml",
+            "summary": "Una pregunta con botones en los paneles. Cada botón ejecuta un script que tú eliges."
+          }
+        ]
+      },
       "fr": {
         "name": "Notifications",
         "does": "Les notifications de Home Assistant sur le tableau de bord, avec une image, des boutons et un son.",
@@ -186,6 +226,10 @@ export const PANE_FILES: readonly PaneInfo[] = [
         "name": "Sendspin",
         "does": "Synchroner Player für Music Assistant und AirPlay-Lautsprecher."
       },
+      "es": {
+        "name": "Sendspin",
+        "does": "Reproductor sincronizado de Music Assistant y altavoz AirPlay."
+      },
       "fr": {
         "name": "Sendspin",
         "does": "Lecteur Music Assistant synchronisé et enceinte AirPlay."
@@ -209,6 +253,10 @@ export const PANE_FILES: readonly PaneInfo[] = [
         "name": "Timers",
         "does": "Zeigt per Sprache gestellte Timer an."
       },
+      "es": {
+        "name": "Timers",
+        "does": "Temporizadores de voz en pantalla."
+      },
       "fr": {
         "name": "Timers",
         "does": "Minuteurs vocaux à l’écran."
@@ -230,6 +278,10 @@ export const PANE_FILES: readonly PaneInfo[] = [
       "de": {
         "name": "Zigbee / Thread radio",
         "does": "Zigbee-Koordinator oder -Router, Thread-Border-Router."
+      },
+      "es": {
+        "name": "Zigbee / Thread radio",
+        "does": "Coordinador o router Zigbee y router de borde Thread."
       },
       "fr": {
         "name": "Zigbee / Thread radio",
@@ -253,6 +305,10 @@ export const PANE_FILES: readonly PaneInfo[] = [
         "name": "Video",
         "does": "Spielt Video- oder Audiolinks von Home Assistant oder einem Handy ab, im Vollbild oder als Wiedergabekarte."
       },
+      "es": {
+        "name": "Video",
+        "does": "Reproduce enlaces de vídeo o audio enviados desde Home Assistant o un teléfono, a pantalla completa o en la tarjeta «En reproducción»."
+      },
       "fr": {
         "name": "Video",
         "does": "Lit les contenus vidéo ou audio envoyés par lien depuis Home Assistant ou un téléphone, en plein écran ou dans une carte « Lecture en cours »."
@@ -272,6 +328,10 @@ export const PANE_FILES: readonly PaneInfo[] = [
       "de": {
         "name": "Time zone",
         "does": "Behält die Zeitzone bei, die Aqara bei jedem Start zurücksetzt."
+      },
+      "es": {
+        "name": "Time zone",
+        "does": "Conserva la zona horaria que Aqara restablece en cada arranque."
       },
       "fr": {
         "name": "Time zone",
@@ -296,6 +356,10 @@ export const PANE_FILES: readonly PaneInfo[] = [
         "name": "Wall base",
         "does": "Der kabelgebundene Wandsockel des S1."
       },
+      "es": {
+        "name": "Wall base",
+        "does": "La base de pared con cable del S1."
+      },
       "fr": {
         "name": "Wall base",
         "does": "La base murale filaire du S1."
@@ -318,6 +382,10 @@ export const PANE_FILES: readonly PaneInfo[] = [
       "de": {
         "name": "Relay",
         "does": "Relais für Netzspannung, Wandschaltereingang, Rahmentasten und Tasten-LEDs in Home Assistant."
+      },
+      "es": {
+        "name": "Relay",
+        "does": "En Home Assistant tendrás acceso al relé de alimentación del panel, la entrada del interruptor de pared, los botones del marco y sus LED."
       },
       "fr": {
         "name": "Relay",

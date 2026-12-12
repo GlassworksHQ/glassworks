@@ -1,4 +1,4 @@
 {
   "name": "Relay",
-  "does": "El panel de control principal, el interruptor de la pared, los botones de la carcasa y los LEDs de los botones en Home Assistant."
+  "does": "En Home Assistant tendrás acceso al relé de alimentación del panel, la entrada del interruptor de pared, los botones del marco y sus LED."
 }
