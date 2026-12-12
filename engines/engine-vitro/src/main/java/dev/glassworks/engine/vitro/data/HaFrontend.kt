@@ -188,9 +188,9 @@ object HaFrontend {
             latest = null
             owner = null
             applied = null
+            knownLanguages = null
         }
         afterResetUnlock?.invoke()
-        knownLanguages = null
     }
 
     /** Fetches and installs [language]'s strings from HA; false when HA's files can't be read. Blocking (tests). */
@@ -233,7 +233,7 @@ object HaFrontend {
     private fun sourceOf(app: String, meta: JSONObject, language: String): String? =
         fileOf(meta, language)?.let { (lang, hash) -> "$app/$lang-$hash" }
 
-    private fun apply(meta: JSONObject, language: String, strings: Map<String, String>) {
+    private fun apply(meta: JSONObject, language: String, strings: Map<String, String>) = synchronized(lock) {
         knownLanguages = meta.optJSONObject("translations")?.let(::Languages)
         HaText.install(language, strings)
         HaLocale.languagesKnown()
