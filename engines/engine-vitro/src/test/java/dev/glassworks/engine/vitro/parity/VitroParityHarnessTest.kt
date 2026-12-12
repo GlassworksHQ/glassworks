@@ -143,6 +143,7 @@ internal object ParityHarnessCase {
         outDir: File,
         wanted: MutableMap<String, LinkedHashSet<String>>,
     ): ParityResult {
+        var rendered: VitroRender? = null
         return try {
             // The strict compat rule decides first: a case whose view opens in HA's frontend has nothing of Vitro's to
             // compare, and a case that routes elsewhere than it says is a change in what Vitro claims to draw.
@@ -206,6 +207,8 @@ internal object ParityHarnessCase {
                     listOf("Vitro's graph call differs from every call HA made (or the capture predates it): ${render.wsUnmatched.distinct().joinToString(" | ").take(600)}"), notes, null)
             }
             val structural = ParityCompare.measureStructure(case, ref, render)
+            // Nothing reads Vitro's render after the measures below: freed when they're done (the finally).
+            rendered = render
             if (structural.slotsHa != structural.slotsVitro) notes += "HA shows ${structural.slotsHa} card slot(s), Vitro ${structural.slotsVitro}"
             if (structural.extraUnjudged) notes += "HA's reference holds ${ParityReference.TEXT_CAP} texts, as many as the capture keeps: text only Vitro shows isn't judged"
             if (structural.cutTexts.isNotEmpty()) notes += "cut by Vitro's ellipsis on the host (the device run judges where text is cut): " + structural.cutTexts.take(3).joinToString { "“$it”" }
@@ -226,6 +229,11 @@ internal object ParityHarnessCase {
                 m = structural.copy(pixel = pixel)
                 img = "img/$label/${frame.id}/${case.id}.png"
                 File(outDir, img).apply { parentFile.mkdirs() }.outputStream().use { side.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                // The strip is on disk, and the result keeps the diff's numbers only (the report reads nothing else of
+                // it): their pixels go now, not with the run's results at its end (#1943's follow-up: every case's diff
+                // image stayed, in native memory).
+                side.recycle()
+                pixel.image.recycle()
             } else {
                 m = structural
                 img = null
@@ -254,6 +262,8 @@ internal object ParityHarnessCase {
             }
         } catch (t: Throwable) {
             ParityResult(label, frame, case, ParityStatus.ERROR, null, listOf("${t.javaClass.simpleName}: ${t.message}"), emptyList(), null)
+        } finally {
+            rendered?.bitmap?.recycle()
         }
     }
 }
