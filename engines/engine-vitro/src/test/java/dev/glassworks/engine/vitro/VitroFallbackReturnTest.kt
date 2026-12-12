@@ -997,6 +997,47 @@ class VitroFallbackReturnTest {
         return page
     }
 
+    private fun openLounge(fb: RecordingEngine, admin: Boolean = false): Page {
+        if (!admin) server.currentUser = wallUser
+        server.entityRegistryDisplay = JSONObject("""{"entities":[{"ei":"light.lounge_lamp","ai":"lounge"}],"entity_categories":{}}""")
+        val page = homePanel(fb, summaryPanels + ("home" to "home"))
+        all(vitroView(page)).filterIsInstance<dev.glassworks.engine.vitro.cards.AreaCardView>().single { it.isShown }.performClick()
+        awaitMain("Lounge") { host.locations.last().endsWith("/areas-lounge") || fb.opens.isNotEmpty() }
+        return page
+    }
+
+    @Test fun homeAreaTileOpensNativelyAndBackReturnsToTheOverview() {
+        val fb = RecordingEngine()
+        val page = openLounge(fb)
+        assertTrue("the member's area stays native", fb.opens.isEmpty())
+        val area = vitroView(page).let { it.dashboard!!.views[it.currentViewIndex] }
+        assertTrue(area.subview)
+        assertEquals("Lounge", area.title)
+        assertEquals("light.lounge_lamp", area.sections.single().cards.last().raw.getString("entity"))
+        all(vitroView(page)).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>()
+            .single { it.isShown && it.contentDescription?.toString() == "Back" }.performClick()
+        awaitMain("Home again") { host.locations.last() == "$base/home/overview" }
+        assertTrue(fb.opens.isEmpty())
+    }
+
+    @Test fun homeAreaDisappearingReturnsToHomeEvenWhenAnotherAreaTakesItsIndex() {
+        val fb = RecordingEngine()
+        val page = openLounge(fb)
+        assertTrue("the area opens natively", fb.opens.isEmpty())
+        server.areaRegistry = org.json.JSONArray("""[{"area_id":"den","name":"Den"}]""")
+        server.pushEvent(server.eventSubscriptionId("area_registry_updated")!!, JSONObject().put("event_type", "area_registry_updated"))
+        awaitMain("Home after removal") { host.locations.last() == "$base/home/overview" }
+        assertEquals("overview", vitroView(page).let { it.dashboard!!.views[it.currentViewIndex].path })
+        assertTrue(fb.opens.isEmpty())
+    }
+
+    @Test fun homeAreaAdminsKeepHAsInPlaceAreaEditor() {
+        val fb = RecordingEngine()
+        openLounge(fb, admin = true)
+        awaitMain("HA's area editor is available") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
+        assertEquals(listOf("$base/home/areas-lounge"), fb.fallbackPage().loads.toList())
+    }
+
     /**
      * The Home panel's Light summary (`/light?historyBack=1`) opens HA's Lights panel, which Vitro draws itself (#1893):
      * its one view, generated from HA's `light` strategy, under the panel's header (a subview's toolbar, titled
