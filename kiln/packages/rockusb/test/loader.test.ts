@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Glassworks contributors
+import { describe, expect, it } from 'vitest';
+import { inspectLoaderImage, loaderSeal, parseLoaderImage, patchLoaderReadLimit, rkCrc32 } from '../src/index.ts';
+import { buildLoaderImage } from './fakes.ts';
+
+describe('rkCrc32', () => {
+  // Vectors from an independent implementation that reproduces a stock image's stored CRC.
+  it('matches known vectors', () => {
+    expect(rkCrc32(new Uint8Array())).toBe(0);
+    expect(rkCrc32(new TextEncoder().encode('123456789'))).toBe(0x889a9615);
+    expect(rkCrc32(Uint8Array.from({ length: 256 }, (_, i) => i))).toBe(0x141e59fc);
+  });
+});
+
+describe('legacy loader images', () => {
+  it('parses the header and verifies its seal', async () => {
+    const { copy } = await buildLoaderImage();
+    const info = parseLoaderImage(copy);
+    expect(info).toMatchObject({ loadAddr: 0x200000, size: 120_000, hashLen: 32, signTag: 0 });
+    await expect(inspectLoaderImage(copy)).resolves.toMatchObject({ hash: info.hash });
+    expect((await loaderSeal(copy)).hash).toBe(info.hash);
+  });
+
+  it('rejects a bad magic, a payload too big, and a non-SHA-256 seal', async () => {
+    const { copy } = await buildLoaderImage();
+    const bad = copy.slice(); bad[0] = 0x58;
+    expect(() => parseLoaderImage(bad)).toThrow(/not a legacy loader/);
+    const big = copy.slice(); new DataView(big.buffer).setUint32(20, 0x300000, true);
+    expect(() => parseLoaderImage(big)).toThrow(/doesn't fit/);
+    const sha1 = copy.slice(); new DataView(sha1.buffer).setUint32(28, 20, true);
+    expect(() => parseLoaderImage(sha1)).toThrow(/only SHA-256/);
+  });
+
+  it('refuses a corrupted payload and a signed image', async () => {
+    const { copy } = await buildLoaderImage();
+    const bad = copy.slice(); bad[2048 + 100] = bad[2048 + 100]! ^ 0xff;
+    await expect(inspectLoaderImage(bad)).rejects.toThrow(/hash doesn't match/);
+    const { copy: signed } = await buildLoaderImage({ signTag: 0x4e474953 });
+    await expect(patchLoaderReadLimit(signed)).rejects.toThrow(/signed/);
+  });
+
+  it('patches the guard once and re-seals, changing only the guard word, the CRC and the hash', async () => {
+    const { copy, guardOffset } = await buildLoaderImage();
+    const r = await patchLoaderReadLimit(copy);
+    expect(r.readGuardOffset).toBe(guardOffset);
+    expect(new DataView(r.patched.buffer).getUint32(guardOffset, true)).toBe(0x1400000a);
+    await expect(inspectLoaderImage(r.patched)).resolves.toMatchObject({ hash: r.patchedSha256 });
+    expect(r.stockSha256).toBe(parseLoaderImage(copy).hash);
+    const changed = [...r.patched.keys()].filter((i) => r.patched[i] !== copy[i]);
+    expect(changed.every((i) => (i >= 24 && i < 28) || (i >= 32 && i < 64) || (i >= guardOffset && i < guardOffset + 4))).toBe(true);
+    expect(copy[guardOffset + 3]).toBe(0x54); // the input is untouched
+  });
+
+  it('refuses a payload without the guard, or with it twice', async () => {
+    await expect(patchLoaderReadLimit((await buildLoaderImage({ guards: 0 })).copy)).rejects.toThrow(/found 0/);
+    await expect(patchLoaderReadLimit((await buildLoaderImage({ guards: 2 })).copy)).rejects.toThrow(/found 2/);
+  });
+
+  it('refuses an already-patched copy (no b.ls guard left)', async () => {
+    const r = await patchLoaderReadLimit((await buildLoaderImage()).copy);
+    await expect(patchLoaderReadLimit(r.patched)).rejects.toThrow(/found 0/);
+  });
+});
