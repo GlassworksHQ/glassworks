@@ -123,8 +123,31 @@ files it as a "light dashboards" device.
 
 **Reuse from earlier frames.** Rockchip RockUSB transport (`kiln/packages/rockusb`), arm64 Magisk patch
 (`abi: 'arm64-v8a'`), RSCE splash support in `@glassworks/bootpatch`, the Shelly XL's ADB hardening,
-and the S1's EFR32 work for a Zigbee coordinator pane (though this radio runs EZSP NCP firmware, not
-multi-PAN RCP over CPC).
+and potentially the S1's coordinator interface. See [radio support](#radio-support).
+
+## Radio support
+
+**Read on the 120.** The [V1.2 photo](#bench-photo) shows an SM-044 V1.1 module. The FCC
+sample identifies an EFR32MG21. The 3.7.0 device tree and `zgateway` point to UART5
+(`/dev/ttyS5`). The labeled TX2/RX2 pads refer to a different UART. The EZSP v8 report
+above is for the 86. Neither the module marking nor the serial path identifies the
+protocol running on this unit.
+
+**Next stock check.** Record only the serial owner, baud rate, flow control, protocol
+and version from stock startup diagnostics if available. Leave Sonoff's root service
+and reboot-counter handling intact. Keep network identifiers and raw logs private.
+
+**First candidate, untested.** If the 120 reports a compatible EZSP network coprocessor,
+start with the Zigbee coordinator role for ZHA. Verify exclusive serial ownership,
+recovery after a disconnect and a return to the stock service across a reboot.
+The [S1 radio](../../aqara-s1-plus/docs/radio.md) uses a different transport. Its
+stack selector and router mode assume specific host software and protocol versions.
+Limit setup, Home Assistant options and stored mode requests to roles verified on this frame.
+
+**Thread remains unverified.** A Matter bridge alone says nothing about the radio's
+Thread interface. Require evidence of compatible firmware and host transport before
+offering either Thread role. The Android eMMC capture does not establish a recovery
+path for the radio's own firmware or network state. No radio writes were performed.
 
 ## Keeping Sonoff's updates
 

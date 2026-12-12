@@ -44,7 +44,7 @@ comes in the next layers of the bring-up (below).
 | SoC | Rockchip RK3326-S, 4× Cortex-A35, Mali-G31 |
 | Memory | 2 GB RAM, Samsung 8 GB eMMC 5.1 |
 | Screen | 4.7-inch, 750 × 1334, portrait |
-| Radios | Zigbee 3.0 (EFR32MG21, Sonoff's EZSP firmware on `/dev/ttyS5`), Wi-Fi and Bluetooth LE (RTL8723DS in the FCC photos, AIC8800 in the device tree: to confirm on the unit) |
+| Radios | Zigbee 3.0 ([SM-044 module, protocol under investigation](research/hardware.md#radio-support)), Wi-Fi and Bluetooth LE (RTL8723DS in the FCC photos, AIC8800 in the device tree: to confirm on the unit) |
 | Sensors | Light and proximity (STK3A5x) |
 | Audio | 1 W speaker, two microphones |
 | USB | Internal micro-USB only, on the main board's edge |

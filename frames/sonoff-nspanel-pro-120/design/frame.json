@@ -93,7 +93,7 @@
   "panes": {
     "radio": {
       "support": "planned",
-      "note": "The EFR32MG21 runs Sonoff's EZSP (NCP) firmware on /dev/ttyS5, not the S1's multi-PAN RCP, so the radio pane needs a path for it."
+      "note": "Stock firmware points zgateway at /dev/ttyS5. The radio protocol and version still need confirmation on a 120. Thread support is unverified."
     },
     "relay": {
       "support": "no",
