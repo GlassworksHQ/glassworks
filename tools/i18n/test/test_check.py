@@ -235,6 +235,24 @@ class Catalogs(unittest.TestCase):
         self.assertEqual(0, code, buf.getvalue())
 
 
+class WebRatchet(unittest.TestCase):
+    def test_what_counts_as_english_text_on_the_web(self):
+        count = check.web_ui_literals
+        self.assertEqual(1, count("<b>Nothing to do but wait</b>"))
+        self.assertEqual(1, count("label={`Install ${app}`}"))
+        self.assertEqual(1, count('aria-label="Steps"'))
+        self.assertEqual(1, count("const s = cond ? 'Try again' : x;"))
+        self.assertEqual(0, count("<h2>{t('wizard.title')}</h2>"))
+        self.assertEqual(0, count("const c = 'btn ghost sm';"))
+        self.assertEqual(0, count('className="btn ember"'))
+        self.assertEqual(0, count("the = steps.the ?? 'the panel';"))
+        self.assertEqual(0, count("throw new Error('No device here');"))
+        self.assertEqual(0, count("console.log('Starting up')"))
+        self.assertEqual(0, count("// 'A comment'"))
+        self.assertEqual(0, count("const id = 'SETUP_SOCKET';"))
+        self.assertEqual(0, count("async function timed<T>(url: string, read: (r: Response) => Promise<T>): Promise<T> {"))
+
+
 class Ratchet(unittest.TestCase):
     def test_what_counts_as_english_text(self):
         count = check.ui_literals

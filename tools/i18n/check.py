@@ -573,6 +573,84 @@ def ratchet_counts(root: Path) -> dict:
     return out
 
 
+# The web's own count, for Kiln (WEB_RATCHET: module key, sources, what isn't counted under them).
+WEB_RATCHET = ('kiln/apps/kiln', 'kiln/apps/kiln/src', ('i18n',))
+WEB_LOG_LINE = re.compile(LOG_LINE.pattern + r'|\bconsole\.|\bnote\(')
+# A literal that is markup, not text: an attribute that never reads as words.
+WEB_NOT_TEXT_BEFORE = re.compile(NOT_TEXT_BEFORE.pattern[:-2] + r'|\b(?:className|class|id|href|rel|target|type|role|accept|'
+                                 r'autoComplete|inputMode|viewBox|d|fill|stroke\w*|transform|key|htmlFor|name|lang|value|'
+                                 r'data-[\w-]+|aria-(?:hidden|current|controls|describedby|labelledby|live|pressed|expanded))'
+                                 r'=\{?`?\s*)$')
+# JSX text between two tags; never code, so a TypeScript generic (`<T>(x) => Promise<T>`) isn't counted.
+JSX_TEXT = re.compile(r'(?<![=-])>([^<>{}`()=;|]*[A-Za-z][^<>{}`()=;|]*)<')
+
+
+def web_english(s: str) -> bool:
+    """Reads as a person's text: its first letter a capital, a lower-case letter after it, not an identifier."""
+    words = TEMPLATE.sub(' ', s).strip()
+    first = re.search(r'[A-Za-z]', words)
+    return bool(first and first.group().isupper() and re.search(r'[a-z]', words) and not IDENTIFIER.match(words))
+
+
+def web_literals_on(code: str):
+    """The string literals on one line of TypeScript: '…', "…" and `…` (each `${…}` made a space)."""
+    i, n = 0, len(code)
+    while i < n:
+        q = code[i]
+        if q not in '\'"`':
+            i += 1
+            continue
+        start, i, out = i, i + 1, []
+        while i < n and code[i] != q:
+            if code[i] == '\\':
+                out.append(code[i:i + 2]); i += 2
+            elif q == '`' and code.startswith('${', i):
+                depth, i = 1, i + 2
+                while i < n and depth:
+                    depth += {'{': 1, '}': -1}.get(code[i], 0)
+                    i += 1
+                out.append(' ')
+            else:
+                out.append(code[i]); i += 1
+        yield start, ''.join(out)
+        i += 1
+
+
+def web_ui_literals(text: str) -> int:
+    """English texts in a TypeScript or TSX file: its string literals and JSX text, apart from logs, errors and markup."""
+    n = 0
+    in_comment = False
+    for line in text.splitlines():
+        s = line.strip()
+        if in_comment:
+            if '*/' in s:
+                in_comment = False
+            continue
+        if s.startswith('/*') and '*/' not in s:
+            in_comment = True
+            continue
+        if s.startswith(('//', '*', '/*', 'import ', 'export {', '{/*')) or WEB_LOG_LINE.search(s):
+            continue
+        code = line.split(' // ')[0]
+        for start, content in web_literals_on(code):
+            if web_english(content) and not WEB_NOT_TEXT_BEFORE.search(code[:start]):
+                n += 1
+        n += sum(1 for m in JSX_TEXT.finditer(code) if web_english(m.group(1)))
+    return n
+
+
+def web_ratchet_count(root: Path) -> dict:
+    key, src, skip = WEB_RATCHET
+    base = root / src
+    if not base.is_dir():
+        return {}
+    n = 0
+    for p in walk(base, '*'):
+        if p.suffix in ('.ts', '.tsx') and not set(p.relative_to(base).parts[:-1]) & set(skip):
+            n += web_ui_literals(p.read_text(encoding='utf-8'))
+    return {key: n}
+
+
 def check_ratchet(counts: dict, baseline: dict) -> list[str]:
     out = []
     for m, n in sorted(counts.items()):
@@ -623,7 +701,7 @@ def main(argv=None) -> int:
     problems += check_frame_words(root, languages)
 
     if not a.no_ratchet:
-        counts = ratchet_counts(root)
+        counts = {**ratchet_counts(root), **web_ratchet_count(root)}
         if a.update_ratchet:
             old = json.loads(ratchet.read_text(encoding='utf-8')) if ratchet.is_file() else {}
             # Once there is a baseline, a new module starts at 0 like any other.

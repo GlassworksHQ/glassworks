@@ -5,6 +5,9 @@ import { fmtSize } from '@glassworks/kiln-core';
 import { useEffect } from 'react';
 import { releasePage, type ReleaseApk } from './apk';
 import c from './release.module.css';
+import { useText } from '../i18n/I18n';
+import { useKilnT } from '../i18n/kiln';
+import { rich } from '../i18n/rich';
 
 export interface ReleaseRowProps {
   r: ReleaseApk;
@@ -21,34 +24,36 @@ export interface ReleaseRowProps {
 }
 
 export function ReleaseRow({ r, line, what, device, apkError, load }: ReleaseRowProps) {
+  const t = useKilnT();
+  const tx = useText();
   const waiting = r.state === 'waiting';
   useEffect(() => { if (waiting) load(); }, [load, waiting]);
-  const again = <button type="button" className="link" onClick={load}>Try again</button>;
+  const again = <button type="button" className="link" onClick={load}>{t('common.tryAgain')}</button>;
   return (
     <div className="well">
       <div className="grow">
         {r.state === 'waiting' || r.state === 'looking' ? <>
-          <b>{what}</b>
-          <span className="small" role="status">Checking for the latest release…</span>
+          <b>{tx(what)}</b>
+          <span className="small" role="status">{t('onDevice.get.checking')}</span>
         </> : r.state === 'downloading' ? <>
           <span className={c.fileHead}><code>{r.name}</code><span className="small">{r.size ? fmtSize(r.size) : ''}</span></span>
           <div className={c.progress} role="status">
-            <span className="small">Downloading Glassworks {r.version} · {fmtSize(r.got)}{r.size ? ` of ${fmtSize(r.size)}` : ''}</span>
-            <div className="bar" role="progressbar" aria-label={`Downloading ${r.name}`} aria-valuemin={0} aria-valuemax={100}
+            <span className="small">{r.size ? t('release.downloadingOf', { version: r.version, got: fmtSize(r.got), size: fmtSize(r.size) }) : t('release.downloading', { version: r.version, got: fmtSize(r.got) })}</span>
+            <div className="bar" role="progressbar" aria-label={t('file.downloadingName', { name: r.name })} aria-valuemin={0} aria-valuemax={100}
               aria-valuenow={r.size ? Math.floor((r.got / r.size) * 100) : undefined}><i style={{ width: `${r.size ? Math.max(2, Math.floor((r.got / r.size) * 100)) : 2}%` }} /></div>
           </div>
         </> : r.state === 'ready' ? <>
-          <span className={c.fileHead}><b>Glassworks {r.version}</b><span className="small">{fmtSize(r.size)}</span></span>
+          <span className={c.fileHead}><b>{t('onDevice.get.version', { version: r.version })}</b><span className="small">{fmtSize(r.size)}</span></span>
           <span className="small"><a className="link" href={releasePage(r.tag)} target="_blank" rel="noopener"><code>{r.name}</code></a></span>
-          {!apkError && <span className="status ok">✓ Download verified</span>}
+          {!apkError && <span className="status ok">{t('file.verified')}</span>}
         </> : r.state === 'none' ? <>
-          <b>No compatible {what} release yet</b>
-          <span className="status err" role="alert">No compatible release package for this device is available on GitHub yet. Nothing was written to {device}.</span>
-          <span className="small">{again}, or <a className="link" href="https://github.com/GlassworksHQ/glassworks/releases" target="_blank" rel="noopener">see the releases</a>.</span>
+          <b>{t('release.none.title', { what: tx(what) })}</b>
+          <span className="status err" role="alert">{t('release.none.body', { device })}</span>
+          <span className="small">{rich(t, 'release.none.again', { again, releases: <a className="link" href="https://github.com/GlassworksHQ/glassworks/releases" target="_blank" rel="noopener">{t('release.none.releases')}</a> })}</span>
         </> : <>
-          <b>Couldn&apos;t download Glassworks</b>
-          <span className="status err" role="alert">{r.why}. Nothing was written to {device}.</span>
-          <span className="small">{again}.</span>
+          <b>{t('release.error.title')}</b>
+          <span className="status err" role="alert">{t('release.error.body', { why: tx(r.why), device })}</span>
+          <span className="small">{rich(t, 'release.error.again', { again })}</span>
         </>}
       </div>
     </div>

@@ -10,7 +10,7 @@ import { MATERIAL as M } from './materials';
 
 export type { RecoveryData, Screw } from '@glassworks/kiln-core';
 
-export const LABELS: Record<string, string> = { screws: 'Take out the screws', cover: 'Remove the back cover', hold: 'Hold the button', plug: 'Plug in the USB cable', cord: 'Plug in the power cord', power: 'Switch the power on' };
+export { LABELS } from './labels';
 
 const C = Math.cos(Math.PI / 6);
 const SN = 0.5;
