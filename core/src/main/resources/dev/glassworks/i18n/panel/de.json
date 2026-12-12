@@ -20,5 +20,10 @@
   "panel.sensors.light": "Raumhelligkeit: {lux} lx",
   "panel.sensors.light.none": "Raumhelligkeit: noch kein Messwert",
   "panel.sensors.brightness": "Bildschirmhelligkeit: {percent} %",
-  "panel.sensors.brightness.android": "Bildschirmhelligkeit: von Android gesteuert"
+  "panel.sensors.brightness.android": "Bildschirmhelligkeit: von Android gesteuert",
+  "panel.http.too_large": "Zu groß",
+  "panel.http.bad_request": "Ungültige Anfrage",
+  "panel.http.error": "Auf dem Panel ist etwas schiefgelaufen.",
+  "panel.http.too_many": "Zu viele offene Verbindungen. Versuche es gleich noch einmal.",
+  "panel.http.busy": "Das Panel ist beschäftigt. Versuche es gleich noch einmal."
 }

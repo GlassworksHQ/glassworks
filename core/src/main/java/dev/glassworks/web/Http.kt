@@ -4,6 +4,7 @@
 
 package dev.glassworks.web
 
+import dev.glassworks.i18n.Catalog
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -22,6 +23,8 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+
+private val T = Catalog("panel")
 
 /** One HTTP request. Header names are lowercase. */
 class HttpRequest(
@@ -207,28 +210,28 @@ class HttpServer(
             val deadline = DeadlineInput(sock, System.nanoTime() + requestDeadlineMs * 1_000_000)
             val input = BufferedInputStream(deadline)
             val req = try { read(input, maxBody, sock.inetAddress?.hostAddress) } catch (e: TooLarge) {
-                write(sock.getOutputStream(), HttpResponse.text(413, "Too large"), head = false); return false
+                write(sock.getOutputStream(), HttpResponse.text(413, T("panel.http.too_large")), head = false); return false
             } catch (e: BadRequest) {
                 log("[$id] refused: ${e.message}")
-                write(sock.getOutputStream(), HttpResponse.text(400, "Bad request"), head = false); return false
+                write(sock.getOutputStream(), HttpResponse.text(400, T("panel.http.bad_request")), head = false); return false
             } ?: return false
             var res = try { front?.invoke(req) ?: handler(req) } catch (t: Throwable) {
                 log("[$id] ${req.method} ${req.path} failed: $t")
-                HttpResponse.text(500, "Something went wrong on the panel.")
+                HttpResponse.text(500, T("panel.http.error"))
             }
             // A header value with a line break would split the answer (response splitting): checked before it is
             // written. A refused answer is released (onDone) once, as a written one would be, before the 500 replaces it.
             try { checkHeaders(res) } catch (t: Throwable) {
                 log("[$id] ${req.method} ${req.path} failed: $t")
                 res.onDone?.invoke()
-                res = HttpResponse.text(500, "Something went wrong on the panel.")
+                res = HttpResponse.text(500, T("panel.http.error"))
             }
             val slots = upgradeSlots
             if (res.upgrade != null && slots != null) {
                 slot = slots.tryAcquire()
                 if (!slot) {
                     res.onDone?.invoke()
-                    res = HttpResponse.text(503, "Too many open connections. Try again in a moment.")
+                    res = HttpResponse.text(503, T("panel.http.too_many"))
                 }
             }
             log("[$id] ${req.method} ${req.path} -> ${res.status}")
@@ -301,7 +304,7 @@ class HttpServer(
      */
     private fun busy(s: Socket) {
         try {
-            write(s.getOutputStream(), HttpResponse.text(503, "The panel is busy. Try again in a moment."))
+            write(s.getOutputStream(), HttpResponse.text(503, T("panel.http.busy")))
         } catch (_: IOException) {}
         try {
             refusals.execute { drainAndClose(s) }

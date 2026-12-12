@@ -1,0 +1,23 @@
+{
+  "device.page": "Device",
+  "device.checking": "Checking",
+  "device.silent_updates": "Silent updates",
+  "device.home": "Home screen",
+  "device.home.yes": "Yes: Glassworks is the default Home app",
+  "device.home.no": "No: Glassworks isn't the default Home app. To change this, search Android's settings for “Home”",
+  "device.screen_off": "Turn the screen off",
+  "device.screen_off.yes": "Yes: Glassworks has device administrator permission, so it can turn the screen off when idle. Turn this off in Android's settings (“Device admin”) before uninstalling.",
+  "device.screen_off.yes_owner": "Yes: Glassworks is set as device owner, so it can turn the screen off when idle. Undo device owner in Kiln before uninstalling.",
+  "device.screen_off.backlight": "Yes: when idle, Glassworks turns the backlight off and leaves the screen black. Anything that wakes the screen turns it back on.",
+  "device.screen_off.no": "No: Glassworks can't turn the screen off automatically. Enable it in setup's This device step, or search Android's settings for “Device admin”",
+  "device.owner": "Device owner",
+  "device.owner.yes": "Yes: Glassworks can restart the device and turn the screen off when idle",
+  "device.owner.no": "No",
+  "device.model": "Model",
+  "device.frame_version": "Frame version",
+  "device.frame_update": "Frame update",
+  "device.frame_update.install": "Install",
+  "device.frame_update.confirm.title": "Install the frame update?",
+  "device.frame_update.confirm.body": "The panel downloads it, checks it, and restarts once to finish. That takes a few minutes.",
+  "device.frame_update.no_service": "The update service isn't running."
+}
