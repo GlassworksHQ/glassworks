@@ -32,3 +32,19 @@ export function islandFontFaces(robotoDir, read = readFileSync) {
   }
   return faces;
 }
+
+/** Runs in the capture page before HA loads. Playwright serializes this function without its module scope. */
+export function installCaptureFonts({ faces, captureEnv }) {
+  for (const f of faces) {
+    const bytes = Uint8Array.from(atob(f.data), (ch) => ch.charCodeAt(0));
+    const descriptors = { weight: f.weight, style: 'normal' };
+    if (captureEnv === 3 && f.family === 'Roboto') {
+      // Gecko uses the taller of Android 10 Roboto's OS/2 typo box and its hhea box for normal
+      // lines. Chromium uses HA Roboto's hhea. Both hhea boxes match. Add only the difference
+      // in leading (both line gaps are zero), leaving the baseline metrics and glyphs alone.
+      const extra = (2146 + 555) - (1900 + 500);
+      descriptors.lineGapOverride = `${100 * extra / 2048}%`;
+    }
+    document.fonts.add(new FontFace(f.family, bytes, descriptors));
+  }
+}
