@@ -48,9 +48,12 @@ internal class MediaPosition(private val ctx: VitroCardContext, seek: (Int) -> U
     init {
         orientation = VERTICAL
         layoutDirection = LAYOUT_DIRECTION_LTR
+        clipChildren = false
         // ha-slider expands the 4 px track's touch target by 14 px on each side without
         // moving the reference times underneath it.
         addView(slider, LayoutParams(MATCH_PARENT, ctx.px(32f)).apply {
+            leftMargin = -slider.paddingLeft
+            rightMargin = -slider.paddingRight
             bottomMargin = -ctx.px(EXTRA_TOUCH_DP)
         })
         val times = LinearLayout(context)
@@ -133,7 +136,10 @@ internal class MediaSlider(
         contentDescription = HaText.ui(if (volume) "ui.card.media_player.volume" else "ui.card.media_player.track_position")
         thumb = null
         background = null
-        setPadding(0, 0, 0, 0)
+        // Web Awesome centers the thumb on the track endpoint. Reserve its overhang inside
+        // this view so that even the disabled slider's alpha layer includes the whole circle.
+        val radius = ctx.px(8f)
+        setPadding(radius, 0, radius, 0)
         setOnSeekBarChangeListener(object : OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar, value: Int, fromUser: Boolean) {
                 if (fromUser && isEnabled && key == 0 && !touching) send(snapped(value.toFloat()))
@@ -214,8 +220,9 @@ internal class MediaSlider(
 
     @SuppressLint("ClickableViewAccessibility") // Adjustable range. TalkBack steps it through performAccessibilityAction.
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (!isEnabled || width == 0) return false
-        val value = snapped((event.x / width).coerceIn(0f, 1f) * max)
+        val track = width - paddingLeft - paddingRight
+        if (!isEnabled || track <= 0) return false
+        val value = snapped(((event.x - paddingLeft) / track).coerceIn(0f, 1f) * max)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = event.x
@@ -260,13 +267,15 @@ internal class MediaSlider(
 
     override fun onDraw(canvas: Canvas) {
         val cy = height * .5f
-        val x = width * (progress.toFloat() / max.coerceAtLeast(1))
+        val start = paddingLeft.toFloat()
+        val end = (width - paddingRight).toFloat()
+        if (end <= start) return
+        val x = start + (end - start) * (progress.toFloat() / max.coerceAtLeast(1))
         val r = 2 * ctx.dp
         paint.color = disabledColor(ctx)
-        canvas.drawRoundRect(0f, cy - r, width.toFloat(), cy + r, r, r, paint)
+        canvas.drawRoundRect(start, cy - r, end, cy + r, r, r, paint)
         paint.color = ctx.theme.primaryColor
-        canvas.drawRoundRect(0f, cy - r, x, cy + r, r, r, paint)
-        val thumbRadius = minOf(8 * ctx.dp, width / 2f)
-        canvas.drawCircle(x.coerceIn(thumbRadius, width - thumbRadius), cy, thumbRadius, paint)
+        canvas.drawRoundRect(start, cy - r, x, cy + r, r, r, paint)
+        canvas.drawCircle(x, cy, 8 * ctx.dp, paint)
     }
 }

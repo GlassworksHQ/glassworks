@@ -58,6 +58,7 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
     private val main = row()
     private val volume = row().apply {
         clipChildren = false
+        clipToPadding = false
         setPadding(ctx.px(8f), 0, ctx.px(8f), 0)
     }
     private val volumeButtons = row()
@@ -76,7 +77,8 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
         // Keep the slider attached through playback and mute changes, even in the middle of a drag.
         volume.addView(volumeButtons, WRAP_CONTENT, WRAP_CONTENT)
         volume.addView(level, LayoutParams(0, ctx.px(32f), 1f).apply {
-            marginStart = ctx.px(12f)
+            marginStart = ctx.px(12f) - level.paddingLeft
+            marginEnd = -level.paddingRight
             topMargin = -ctx.px(4f)
             bottomMargin = -ctx.px(4f)
         })
@@ -197,10 +199,12 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
         main.space()
         slot("media_previous_track")
         main.space()
+        // space-between has one gap per adjacent pair. Without a center action there is just
+        // one gap between Previous and Next. Each actual center action contributes one more.
         for (item in centers) {
             main.addView(button(item.icon, item.action, center = true), ctx.px(58f), ctx.px(56f))
+            main.space()
         }
-        main.space()
         slot("media_next_track")
         main.space()
         slot("shuffle_set")
