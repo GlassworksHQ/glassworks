@@ -20,6 +20,7 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.Toast
 import dev.glassworks.engine.Page
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.i18n.Language
 import dev.glassworks.i18n.PanelLanguage
 import dev.glassworks.engine.PageHost
@@ -74,6 +75,8 @@ import dev.glassworks.web.LocalName
 import dev.glassworks.web.LocalRoute
 import org.json.JSONObject
 import kotlin.system.exitProcess
+
+private val T = Catalog("panel")
 
 open class MainActivity : Activity() {
 
@@ -935,7 +938,7 @@ open class MainActivity : Activity() {
                 Log.w(TAG, "Cannot open ${i.action}: $e")
             }
         }
-        Toast.makeText(this, "No Wi-Fi settings on this device", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, T("panel.no_wifi_settings"), Toast.LENGTH_LONG).show()
     }
 
     // ---- setup: Improv inline (Wi-Fi step)
@@ -1006,21 +1009,21 @@ open class MainActivity : Activity() {
 
     private fun onManualHaUrl(raw: String) {
         if (setupPreview) {
-            setupOverlay.manualResult(false, "Preview: nothing was saved.")
+            setupOverlay.manualResult(false, T("panel.find.preview"))
             return
         }
         val d = glassworks.discovery
         if (d == null) {
-            setupOverlay.manualResult(false, "Glassworks is still starting up. Try again in a moment.")
+            setupOverlay.manualResult(false, T("panel.find.starting"))
             return
         }
         d.setManual(raw) { ok, url ->
             handler.post {
                 if (ok && url != null) {
-                    setupOverlay.manualResult(true, "Found Home Assistant at $url")
+                    setupOverlay.manualResult(true, T("panel.find.found", "url" to url))
                     onHaFound(url)
                 } else {
-                    setupOverlay.manualResult(false, "No Home Assistant answered at ${url ?: raw}.")
+                    setupOverlay.manualResult(false, T("panel.find.none", "url" to (url ?: raw)))
                 }
             }
         }

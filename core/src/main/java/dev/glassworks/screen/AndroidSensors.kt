@@ -10,6 +10,9 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.util.Log
+import dev.glassworks.i18n.Catalog
+
+private val T = Catalog("panel")
 
 /**
  * Presence from Android's standard proximity sensor (`TYPE_PROXIMITY`), for a device with no frame of its
@@ -45,7 +48,7 @@ class ProximityPresence(private val logTag: String) : PresenceSource {
     companion object {
         /** Android's threshold for "near" (PowerManager's proximity wake lock), in cm. */
         const val NEAR_CM = 5f
-        const val FIXED_RANGE = "This device's proximity sensor has a fixed range: it only sees something right in front of it."
+        val FIXED_RANGE: String get() = T("panel.sensors.fixed_range")
 
         /** Whether a reading of [cm] is near, for a sensor whose range is [maxRange] cm. */
         fun near(cm: Float, maxRange: Float): Boolean = cm >= 0f && cm < minOf(maxRange, NEAR_CM)
