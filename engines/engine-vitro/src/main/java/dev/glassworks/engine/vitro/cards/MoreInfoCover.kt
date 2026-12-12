@@ -101,6 +101,7 @@ internal class MoreInfoCoverView(
     private var state: EntityState? = null
     private var mode: CoverMode? = null
     private var drag: CoverDrag? = null
+    private var commandSequence = 0L
     private val requests = CoverRequests { if (mode != null) refresh() }
 
     /** The registry entry (`config/entity_registry/get`): unknown until it answers, then the entry or none. */
@@ -178,7 +179,11 @@ internal class MoreInfoCoverView(
         val s = ctx.store[entityId] ?: return
         val data = JSONObject().put("entity_id", entityId)
         command.value?.let { data.put(if (command.mode == CoverMode.TILT) "tilt_position" else "position", jsNumber(it)) }
-        ctx.callServiceThen("cover", CoverLogic.service(command), data, null) { ok -> if (!ok) ctx.main.post { requests.clear() } }
+        val sequence = ++commandSequence
+        ctx.callServiceThen("cover", CoverLogic.service(command), data, null) { ok ->
+            // A newer command can arrive before the failure or while it waits on the main thread.
+            if (!ok) ctx.main.post { if (sequence == commandSequence) requests.clear() }
+        }
         requests.commandSent(command, s)
     }
 
