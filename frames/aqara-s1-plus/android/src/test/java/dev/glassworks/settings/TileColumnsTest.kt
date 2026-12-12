@@ -6,6 +6,7 @@ import android.view.ViewGroup
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
 import dev.glassworks.ui.Mockup
+import dev.glassworks.ui.TileGrid
 import dev.glassworks.ui.TileView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -37,7 +38,7 @@ class TileColumnsTest {
         Mockup.layout(o, w, h)
         val tiles = views(o).filterIsInstance<TileView>().toList()
         assertEquals(5, tiles.size)
-        val min = KioskSettingsOverlay.TILE_MIN_DP * o.resources.displayMetrics.density
+        val min = TileGrid.TILE_MIN_DP * o.resources.displayMetrics.density
         tiles.forEach { assertTrue("a tile ${it.width} px wide, under $min", it.width >= min) }
         val top = tiles.map { at(it) }
         return top.count { it == top.first() }
