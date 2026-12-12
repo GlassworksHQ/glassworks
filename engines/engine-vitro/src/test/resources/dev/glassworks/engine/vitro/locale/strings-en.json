@@ -321,6 +321,8 @@
  "ui.panel.lovelace.strategy.home.welcome_edit_areas": "Edit areas",
  "ui.panel.lovelace.strategy.home.welcome_title": "No devices here yet",
  "ui.panel.lovelace.strategy.home.welcome_user": "Welcome {user}",
+ "ui.panel.lovelace.strategy.home_media_players.media_players": "Media players",
+ "ui.panel.lovelace.strategy.home_media_players.other_media_players": "Other media players",
  "ui.panel.lovelace.strategy.light.lights": "Lights",
  "ui.panel.lovelace.strategy.light.off": "Off",
  "ui.panel.lovelace.strategy.light.on": "On",

@@ -18,6 +18,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   this and on the device report.
 
 ### Changed
+- **GitHub issue forms now cover Android tablets, phones, dedicated panels, smart mirrors, and accessories.**
 - **Device pages now highlight hardware features, compare measured dashboard times where available and explain installation and recovery before setup.**
 - **The Devices page groups models by integration level and compares them side by side. The Features page shows which panes work on your hardware.**
 - **The Developers page now has an interactive stack diagram, searchable libraries and copyable install commands for published packages.**
