@@ -3000,11 +3000,11 @@ class HaDashboardClientTest {
         server.haConfig = JSONObject(server.haConfig.toString()).put("state", "RUNNING")
         server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
         awaitCondition("generated again once started") { paths() == listOf("overview", "areas-lounge", "media-players", "other-devices") }
-        // The overview generated in place of its strategy; the area, media players' and other devices' views keep theirs.
+        // Only the area and other devices views still need HA's frontend.
         val views = listener.configs.last().second.views
         assertFalse("the overview generated: ${views.first().raw}", views.first().strategy)
         assertEquals("overview", views.first().path)
-        assertTrue(views.drop(1).all { it.strategy })
+        assertEquals(listOf("areas-lounge", "other-devices"), views.filter { it.strategy }.map { it.path })
         assertTrue("the home system data's favorite, pinned: ${overview()}", "\"entity\":\"light.lounge_lamp\"" in overview())
 
         // A registry change that leaves the views as they are: generated, and nothing delivered.
@@ -3326,6 +3326,24 @@ class HaDashboardClientTest {
             listener.configs.none { (path, cfg) -> path == "home" && cfg.views.firstOrNull()?.path == "overview" && cfg.views.first().strategy })
     }
 
+
+    @Test
+    fun homeMediaPlayersFollowRegistryMovesAndResolveAreaLinksFromTheSubview() {
+        server.initialEntities = JSONObject("""{"media_player.radio":{"s":"idle","a":{"friendly_name":"Radio"}}}""")
+        server.entityRegistryDisplay = JSONObject("""{"entities":[{"ei":"media_player.radio","di":"radio"}],"entity_categories":{}}""")
+        server.areaRegistry = org.json.JSONArray("""[{"area_id":"den","name":"Den"}]""")
+        connected(dashboardPath = "home")
+        fun players() = listener.configs.last().second.views.single { it.path == "media-players" }
+        fun cards() = players().sections.flatMap { it.cards }
+        assertFalse("the media players strategy was expanded", players().strategy)
+        assertTrue(players().subview)
+        assertEquals(listOf("heading", "media-control"), cards().map { it.type })
+        assertEquals("media_player.radio", cards().last().raw.getString("entity"))
+        server.deviceRegistry = org.json.JSONArray("""[{"id":"radio","area_id":"den"}]""")
+        server.pushEvent(server.eventSubscriptionId("device_registry_updated")!!, JSONObject().put("event_type", "device_registry_updated"))
+        awaitCondition("the device's new area") { cards().any { it.raw.optString("heading") == "Den" } }
+        assertEquals("/home/areas-den", cards()[1].raw.getJSONObject("tap_action").getString("navigation_path"))
+    }
 
     /** Without `hass.states` there's no overview to make: it keeps its strategy, and goes to HA's frontend whole. */
     @Test

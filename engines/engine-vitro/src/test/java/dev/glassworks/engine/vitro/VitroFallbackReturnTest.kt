@@ -984,7 +984,7 @@ class VitroFallbackReturnTest {
     private fun summaryTile(page: Page, key: String): View = all(vitroView(page))
         .filterIsInstance<dev.glassworks.engine.vitro.cards.HomeSummaryCardView>()
         .filter { v -> v.isShown && v.javaClass.getDeclaredField("summary").also { it.isAccessible = true }.get(v) == key }
-        .also { assertTrue("the Light summary is on screen", it.isNotEmpty()) }
+        .also { assertTrue("the $key summary is on screen", it.isNotEmpty()) }
         .first()
 
     /** The Home panel, natively, its Light summary on screen, with HA's [panels] ([summaryPanels]). */
@@ -1022,6 +1022,25 @@ class VitroFallbackReturnTest {
         assertEquals("$base/home/overview", host.locations.last())
         assertEquals("overview", vitroView(page).let { it.dashboard!!.views[it.currentViewIndex].path })
         assertTrue("still no page of HA's", fb.opens.isEmpty())
+    }
+
+    @Test fun theMediaPlayersSummaryOpensANativeSubviewAndItsBackArrowReturnsHome() {
+        server.initialEntities = JSONObject("""{"media_player.radio":{"s":"idle","a":{"friendly_name":"Radio"}}}""")
+        val fb = RecordingEngine()
+        val page = homePanel(fb)
+        summaryTile(page, "media_players").performClick()
+        fun current() = vitroView(page).let { it.dashboard!!.views[it.currentViewIndex] }
+        awaitMain("the Media players view") { current().path == "media-players" || fb.opens.isNotEmpty() }
+        assertTrue("the subview stays native", fb.opens.isEmpty())
+        assertEquals("$base/home/media-players", host.locations.last())
+        assertTrue(current().subview)
+        assertEquals("media-control", current().sections.single().cards.last().type)
+        val arrow = all(vitroView(page)).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>()
+            .single { it.isShown && it.contentDescription?.toString() == "Back" }
+        arrow.performClick()
+        awaitMain("back on Home") { current().path == "overview" }
+        assertEquals("$base/home/overview", host.locations.last())
+        assertTrue(fb.opens.isEmpty())
     }
 
     /** The Lights panel's own back arrow (HA's `goBack()`) goes Back the same way: to the Home panel, natively. */
