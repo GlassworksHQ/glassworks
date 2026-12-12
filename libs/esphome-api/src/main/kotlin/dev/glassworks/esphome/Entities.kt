@@ -304,6 +304,52 @@ public class TextEntity(
 }
 
 /**
+ * A date (`date`): a calendar date Home Assistant reads and sets, such as a vacation start.
+ *
+ * The common parameters are [ApiEntity]'s. Dates are `Triple`s of (year, month, day), like
+ * `Triple(2026, 12, 12)`. Set values that are not a real calendar date (month 1–12, day within
+ * that month, leap years counted) are dropped.
+ * @param get The date now as (year, month, day), or null for unknown.
+ * @param set Called with a (year, month, day) that is a real date; others are dropped.
+ */
+public class DateEntity(
+    objectId: String, name: String, icon: String = "", category: EntityCategory = EntityCategory.CONFIG,
+    disabledByDefault: Boolean = false,
+    private val get: () -> Triple<Int, Int, Int>?,
+    private val set: (Int, Int, Int) -> Unit,
+) : ApiEntity(objectId, name, icon, category, disabledByDefault) {
+    override val listType: Int = Msg.LIST_ENTITIES_DATE
+    override val stateType: Int = Msg.DATE_STATE
+    override val commandType: Int = Msg.DATE_COMMAND
+    override fun info(): ProtoWriter = base().string(5, icon).bool(6, disabledByDefault).uint32(7, category.value)
+    override fun state(): ProtoWriter {
+        val d = get()
+        return ProtoWriter().fixed32(1, key, true).bool(2, d == null)
+            .uint32(3, d?.first ?: 0).uint32(4, d?.second ?: 0).uint32(5, d?.third ?: 0)
+    }
+    override fun command(msg: ProtoMessage) {
+        val year = msg.uint32(2)
+        val month = msg.uint32(3)
+        val day = msg.uint32(4)
+        if (isRealDate(year, month, day)) set(year, month, day)
+    }
+    override fun shownState(): String? = get()?.let { (y, m, d) ->
+        String.format(java.util.Locale.ROOT, "%04d-%02d-%02d", y, m, d)
+    }
+
+    private fun isRealDate(year: Int, month: Int, day: Int): Boolean {
+        if (month !in 1..12 || day < 1) return false
+        val leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+        val daysInMonth = when (month) {
+            2 -> if (leap) 29 else 28
+            4, 6, 9, 11 -> 30
+            else -> 31
+        }
+        return day <= daysInMonth
+    }
+}
+
+/**
  * A button (`button`): Home Assistant presses it; it has no state.
  *
  * The common parameters are [ApiEntity]'s.

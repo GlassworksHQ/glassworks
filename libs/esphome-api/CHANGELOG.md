@@ -7,6 +7,9 @@ publish the matching section below as the release notes.
 
 ## [Unreleased]
 
+### Added
+- **Date entities.** `DateEntity` is a calendar date Home Assistant reads and sets, such as a vacation start. Return a `Triple` of (year, month, day), or null for unknown.
+
 ### Changed
 - **Update entities can wait for the first version check.** Return null from the getter to withhold the state. Callers of `UpdateEntity.state()` now need to handle null.
 

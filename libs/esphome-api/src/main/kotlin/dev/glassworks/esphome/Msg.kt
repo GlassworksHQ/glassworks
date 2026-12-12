@@ -111,6 +111,12 @@ public object Msg {
     public const val TEXT_STATE: Int = 98
     /** `TextCommandRequest`. */
     public const val TEXT_COMMAND: Int = 99
+    /** `ListEntitiesDateResponse`. */
+    public const val LIST_ENTITIES_DATE: Int = 100
+    /** `DateStateResponse`. */
+    public const val DATE_STATE: Int = 101
+    /** `DateCommandRequest`. */
+    public const val DATE_COMMAND: Int = 102
     /** `VoiceAssistantAudio`. */
     public const val VOICE_ASSISTANT_AUDIO: Int = 106
     /** `ListEntitiesEventResponse`. */
