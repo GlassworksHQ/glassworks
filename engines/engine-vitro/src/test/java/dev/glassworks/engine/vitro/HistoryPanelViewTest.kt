@@ -58,6 +58,40 @@ class HistoryPanelViewTest {
     private val range = "start_date=2025-12-10T13%3A00%3A00.000Z&end_date=2025-12-10T16%3A00%3A00.000Z"
     private val connection = ArrayList<(Boolean) -> Unit>()
 
+    /** The picker's reads HA answers ([pickerAnswers]); null: HA refuses them. */
+    private var pickerAsked: ArrayList<JSONObject>? = null
+
+    /** When set, the picker's answers wait here until a test runs them (HA still answering). */
+    private var pickerHeld: ArrayList<() -> Unit>? = null
+
+    private fun answerPicker() {
+        val held = pickerHeld!!.toList()
+        pickerHeld!!.clear()
+        held.forEach { it() }
+        idle()
+    }
+    private val kitchen = "light.kitchen_ceiling"
+    private val pickerAnswers: Map<String, Any> by lazy {
+        mapOf(
+            "config/entity_registry/list_for_display" to JSONObject().put("entity_categories", JSONObject()).put("entities", org.json.JSONArray()
+                .put(JSONObject().put("ei", kitchen).put("en", "Kitchen Ceiling").put("di", "dev_lamp").put("lb", org.json.JSONArray()))
+                .put(JSONObject().put("ei", temp).put("en", "Office Temperature").put("ai", "office").put("lb", org.json.JSONArray()))),
+            "config/device_registry/list" to org.json.JSONArray().put(JSONObject().put("id", "dev_lamp").put("name", "Ceiling Lamp")
+                .put("area_id", "kitchen").put("config_entries", org.json.JSONArray().put("entry_hue")).put("labels", org.json.JSONArray())),
+            "config/area_registry/list" to org.json.JSONArray()
+                .put(JSONObject().put("area_id", "kitchen").put("name", "Kitchen").put("floor_id", "ground").put("labels", org.json.JSONArray()).put("aliases", org.json.JSONArray()))
+                .put(JSONObject().put("area_id", "office").put("name", "Office").put("labels", org.json.JSONArray()).put("aliases", org.json.JSONArray())),
+            "config/floor_registry/list" to org.json.JSONArray().put(JSONObject().put("floor_id", "ground").put("name", "Ground Floor").put("level", 0).put("aliases", org.json.JSONArray())),
+            "config/label_registry/list" to org.json.JSONArray().put(JSONObject().put("label_id", "night").put("name", "Night").put("icon", "mdi:weather-night")),
+            "config_entries/get" to org.json.JSONArray().put(JSONObject().put("entry_id", "entry_hue").put("domain", "hue")),
+            "frontend/get_translations" to JSONObject().put("resources", JSONObject().put("component.hue.title", "Philips Hue")),
+            "get_states" to org.json.JSONArray()
+                .put(JSONObject().put("entity_id", kitchen).put("state", "on").put("attributes", JSONObject().put("friendly_name", "Kitchen Ceiling").put("icon", "mdi:ceiling-light")))
+                .put(JSONObject().put("entity_id", temp).put("state", "21.3").put("attributes", JSONObject().put("friendly_name", "Office Temperature")))
+                .put(JSONObject().put("entity_id", door).put("state", "off").put("attributes", JSONObject().put("friendly_name", "Front Door"))),
+        )
+    }
+
     private fun panel(url: String = "/history?entity_id=$door&$range", wide: Boolean = false, reroute: (String) -> String? = { null }): HistoryPanelView {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val session = testSession(
@@ -68,7 +102,19 @@ class HistoryPanelViewTest {
                 subs += sub
                 ({ sub.closed = true })
             },
-            callWs = { msg, done -> if (msg.optString("type") == "recorder/statistics_during_period") statsCalls += done else done(false, null, null) },
+            callWs = { msg, done ->
+                val type = msg.optString("type")
+                when {
+                    type == "recorder/statistics_during_period" -> statsCalls += done
+                    pickerAsked != null && type in pickerAnswers -> {
+                        pickerAsked!! += msg
+                        val answer = { done(true, pickerAnswers[type], null) }
+                        pickerHeld?.add(answer) ?: answer()
+                    }
+                    pickerHeld != null && type in pickerAnswers -> pickerHeld!!.add { done(false, null, null) }
+                    else -> done(false, null, null)
+                }
+            },
             watchEntity = { watched += it },
             // HA's connection: the panel's watches on it, until their handles drop them.
             watchConnection = { onChange -> connection += onChange; { connection -= onChange } },
@@ -339,14 +385,276 @@ class HistoryPanelViewTest {
     }
 
     @Test
-    fun wideAddTargetAndTheFiltersOpenHasPicker() {
+    fun wideAddTargetWithoutHasListsAndTheFiltersOpenHasPicker() {
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        // HA refuses the picker's reads: HA's own picker.
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        assertEquals(null, view.shownPicker)
+        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+        tap(view, HaText.ui("ui.panel.config.integrations.caption"))
+        assertEquals(List(3) { "/history?entity_id=$door&$range" }, frontend)
+    }
+
+    private fun item(r: dev.glassworks.engine.vitro.panels.TargetPickerItems.Row) =
+        r as? dev.glassworks.engine.vitro.panels.TargetPickerItems.Row.Item
+
+    private fun shownItems(view: HistoryPanelView) = view.shownPicker!!.shownRows.mapNotNull { item(it)?.primary }
+
+    @Test
+    fun wideAddTargetOpensThePickerAndAnEntityPickedIsAddedNatively() {
+        putDoor()
+        pickerAsked = ArrayList()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        val picker = view.shownPicker!!
+        // HA's lists asked once each; the door already picked isn't offered again.
+        assertEquals(pickerAnswers.keys.toSet(), pickerAsked!!.map { it.getString("type") }.toSet())
+        assertEquals(pickerAnswers.size, pickerAsked!!.size)
+        assertTrue(shownItems(view).toString(), shownItems(view).containsAll(listOf("Kitchen Ceiling", "Office Temperature", "Ceiling Lamp", "Kitchen", "Office", "Ground Floor", "Night")))
+        assertTrue("Front Door" !in shownItems(view))
+        // A search narrows it as HA's does.
+        picker.type("office temp")
+        idle()
+        assertEquals("Office Temperature", shownItems(view).first())
+        // Picked: added last, natively, and the picker closes.
+        picker.pick(picker.shownRows.indexOfFirst { item(it)?.primary == "Office Temperature" })
+        idle()
+        assertEquals(null, view.shownPicker)
+        assertEquals("/history?entity_id=$door%2C$temp&$range", navigated.last())
+        assertTrue(frontend.isEmpty())
+    }
+
+    @Test
+    fun wideTheSectionChipsNarrowThePickerToOneSection() {
+        pickerAsked = ArrayList()
         putDoor()
         val view = panel(wide = true)
         settle()
         tap(view, HaText.ui("ui.components.target-picker.add_target"))
-        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
-        tap(view, HaText.ui("ui.panel.config.integrations.caption"))
-        assertEquals(List(3) { "/history?entity_id=$door&$range" }, frontend)
+        val picker = view.shownPicker!!
+        tap(picker, HaText.ui("ui.components.target-picker.type.devices"))
+        assertEquals(listOf("Ceiling Lamp"), shownItems(view))
+        // The chip on again: every section.
+        tap(picker, HaText.ui("ui.components.target-picker.type.devices"))
+        assertTrue(shownItems(view).containsAll(listOf("Kitchen Ceiling", "Ceiling Lamp", "Night")))
+        tap(picker, HaText.ui("ui.components.target-picker.type.labels"))
+        assertEquals(listOf("Night"), shownItems(view))
+    }
+
+    @Test
+    fun wideADevicePickedIsRoutedAsANavigationTo() {
+        pickerAsked = ArrayList()
+        putDoor()
+        val routed = ArrayList<String>()
+        val view = panel(wide = true, reroute = { url -> routed += url; if ("device_id" in url) "a device" else null })
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        val picker = view.shownPicker!!
+        picker.pick(picker.shownRows.indexOfFirst { item(it)?.primary == "Ceiling Lamp" })
+        idle()
+        assertEquals(listOf("/history?entity_id=$door&device_id=dev_lamp&$range"), frontend)
+        assertEquals(null, view.shownPicker)
+    }
+
+    @Test
+    fun aTapOutsideThePickerClosesIt() {
+        pickerAsked = ArrayList()
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        val picker = view.shownPicker!!
+        picker.performClick()
+        idle()
+        assertEquals(null, view.shownPicker)
+        assertEquals(null, picker.parent)
+        assertTrue(navigated.isEmpty() && frontend.isEmpty())
+    }
+
+    @Test
+    fun anEntityTheDashboardDoesntFollowHasItsIconFromThePickersStates() {
+        pickerAsked = ArrayList()
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        val picker = view.shownPicker!!
+        // The kitchen light is in no card (not in the store): `state-badge` draws it from the picker's own states, its
+        // icon attribute and its active color, as it does the door's from the store.
+        val (icon, color) = picker.rowIcon(kitchen)!!
+        assertEquals("mdi:ceiling-light", icon)
+        val (_, offColor) = picker.rowIcon(temp)!!
+        assertTrue("on: the light's active color, not the secondary text's", color != offColor)
+    }
+
+    @Test
+    fun thePaneClosedWhileThePickerLoadsOpensNothing() {
+        pickerAsked = ArrayList()
+        pickerHeld = ArrayList()
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        val failures = dev.glassworks.engine.vitro.VitroFailures.contained
+        // HA hasn't answered; the pane's chip closes the pane, Add target with it.
+        val label = HaText.ui("ui.panel.history.sources_count", "count" to 1)
+        all(view).filterIsInstance<TextView>().single { it.text.toString() == label }.let { (it.parent as View).performClick() }
+        idle()
+        assertTrue(!view.paneShown)
+        answerPicker()
+        assertEquals(null, view.shownPicker)
+        assertTrue(frontend.isEmpty())
+        // Not anchored to the button the pane took with it (that throws, and the guarded handler reports it).
+        assertEquals(failures, dev.glassworks.engine.vitro.VitroFailures.contained)
+        // Reopened, Add target opens it again.
+        all(view).filterIsInstance<TextView>().single { it.text.toString() == label }.let { (it.parent as View).performClick() }
+        idle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        answerPicker()
+        assertTrue(view.shownPicker != null)
+    }
+
+    @Test
+    fun aPickerLoadThePanelStoppedOpensNothing() {
+        pickerAsked = ArrayList()
+        pickerHeld = ArrayList()
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        // Stopped (the engine's page changed) while HA answers, the panel still on screen: that load is over.
+        view.stop()
+        answerPicker()
+        assertEquals(null, view.shownPicker)
+    }
+
+    @Test
+    fun aPickerLoadThePanelLeftNeitherOpensNorHandsOff() {
+        pickerHeld = ArrayList() // HA refuses, late
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        val host = view.parent as ViewGroup
+        (host.parent as ViewGroup).removeView(host)
+        idle()
+        answerPicker()
+        assertEquals(null, view.shownPicker)
+        assertTrue("no hand-off from a page already left: $frontend", frontend.isEmpty())
+    }
+
+    private fun enter(picker: View) {
+        all(picker).filterIsInstance<android.widget.EditText>().single().onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH)
+        idle()
+    }
+
+    @Test
+    fun enterPicksTheTopMatchTheOnlyOptionOrNothing() {
+        pickerAsked = ArrayList()
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        // No search, several options: nothing is highlighted, and Enter picks nothing (`_initializeSelectedIndex`).
+        enter(view.shownPicker!!)
+        assertTrue("still open", view.shownPicker != null)
+        assertTrue(navigated.isEmpty())
+        // A search highlights its top match, and Enter (or the keyboard's Search) picks it.
+        view.shownPicker!!.type("office temp")
+        idle()
+        enter(view.shownPicker!!)
+        assertEquals(null, view.shownPicker)
+        assertEquals("/history?entity_id=$door%2C$temp&$range", navigated.last())
+        // One option (the Labels chip): Enter picks it, searched or not. (Add target waits for the new history.)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        tap(view.shownPicker!!, HaText.ui("ui.components.target-picker.type.labels"))
+        enter(view.shownPicker!!)
+        assertEquals(null, view.shownPicker)
+        assertTrue(navigated.last(), navigated.last().contains("label_id=night"))
+    }
+
+    @Test
+    fun thePopoverFlipsOverAddTargetWhenItsResultsDontFitUnder() {
+        val place = dev.glassworks.engine.vitro.panels.TargetPickerView.Companion::popoverPlacement
+        // 600 px tall at 1x: the cap is min(70vh, 400) = 400.
+        assertEquals("room under it", 100 to 400, place(600, 60, 100, 16, 1f))
+        // Add target near the bottom (a 1024 x 600 panel with five targets): over it, its whole cap.
+        assertEquals("flipped over it", 80 to 400, place(600, 480, 520, 16, 1f))
+        // Room for the cap on neither side: the side with more, as tall as it less 16 px (`auto-size-padding`).
+        assertEquals("under, the roomier", 300 to 284, place(600, 260, 300, 16, 1f))
+        assertEquals("over, the roomier", 16 to 314, place(600, 330, 370, 16, 1f))
+    }
+
+    @Test
+    fun backClosesThePickerAndStaysOnThePanel() {
+        pickerAsked = ArrayList()
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        val picker = view.shownPicker!!
+        assertTrue("the picker has focus", picker.hasFocus())
+        // Through the window, as the Back key comes: the picker takes it, so the activity's Back never runs.
+        val root = picker.rootView
+        assertTrue(root.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_BACK)))
+        assertTrue(root.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_BACK)))
+        idle()
+        assertEquals(null, view.shownPicker)
+        assertEquals(0, backs)
+        assertTrue(navigated.isEmpty() && frontend.isEmpty())
+        // With the search field focused (typing), Back still closes the picker first.
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        val again = view.shownPicker!!
+        all(again).filterIsInstance<android.widget.EditText>().single().requestFocus()
+        again.rootView.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ESCAPE))
+        again.rootView.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_ESCAPE))
+        idle()
+        assertEquals(null, view.shownPicker)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun thePickerIsAPopoverWhereHaOpensOneAndASheetWhereNarrow() {
+        pickerAsked = ArrayList()
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        assertTrue("1280 x 800: a popover", !view.shownPicker!!.isSheet)
+        assertEquals("no scrim under a popover", null, view.shownPicker!!.background)
+    }
+
+    @Test
+    fun thePickerIsASheetUpTo870Wide() {
+        pickerAsked = ArrayList()
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        assertTrue("720 wide: a sheet", view.shownPicker!!.isSheet)
+        // HA's scrim, `brightness(68%)`: black at 32 % over the page.
+        assertEquals(0x52000000, (view.shownPicker!!.background as android.graphics.drawable.ColorDrawable).color)
+    }
+
+    @Test
+    fun thePanelDetachedWithThePickerOpenLeavesNoPicker() {
+        pickerAsked = ArrayList()
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        val picker = view.shownPicker!!
+        val host = view.parent as ViewGroup
+        // As a page change drops the page (setContentView): the host detaches, walking its children in order, the panel
+        // before the picker. The walk survives, and the picker goes after it.
+        (host.parent as ViewGroup).removeView(host)
+        idle()
+        assertEquals(null, view.shownPicker)
+        assertEquals(null, picker.parent)
     }
 
     @Test

@@ -14,7 +14,7 @@ import org.json.JSONObject
  * strategy config [config] makes, from the panel's `home` and `security` system data (`frontend/get_system_data`).
  *
  * Home lists the overview, a subview per area, Media players and Other devices. Vitro draws the starting view,
- * then the overview and Media players ([NATIVE_VIEWS]). Recovery mode, areas, Other devices and any view Vitro
+ * then the overview, Media players and Other devices for non-admins ([NATIVE_VIEWS]). Recovery mode, areas and any view Vitro
  * cannot render in full go to HA's frontend ([drawsView], [dev.glassworks.engine.vitro.compat.WebFallback.viewReason]).
  */
 object HomeDashboardStrategy {
@@ -104,7 +104,7 @@ object HomeDashboardStrategy {
     }
 
     /** [dev.glassworks.engine.vitro.data.HomeOverviewRead] expands these views from the same Home data. */
-    private val NATIVE_VIEWS = setOf("home-overview", "home-media-players")
+    private val NATIVE_VIEWS = setOf("home-overview", "home-media-players", "home-other-devices")
 
     /**
      * The view strategy of the Home panel's view at [viewPath] (null: the first, the overview), as [generate] names its
@@ -159,7 +159,7 @@ object HomeDashboardStrategy {
      * `showAddIntegrationDialog`. No URL opens that dialog without a brand or a domain (the integrations page's `/add`
      * just returns), so the tap opens the integrations page, whose "Add integration" opens it. Only on the Home panel
      * ([pageUrl] on [PANEL]): nothing else in HA's frontend listens for these events, so the tap does nothing there.
-     * `assign_area` isn't handled: its view goes to HA's frontend whole.
+     * `assign_area` isn't handled: an admin's whole view opens in HA's frontend.
      */
     fun eventPath(type: String?, pageUrl: String?): String? =
         ADD_INTEGRATION_PATH.takeIf { type == "add_integration" && pageUrl != null && LovelaceParser.parseRoute(pageUrl).first == PANEL }

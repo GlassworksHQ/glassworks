@@ -7,12 +7,13 @@ package dev.glassworks.engine.vitro.data
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.HomeEntityFilters
 import dev.glassworks.engine.vitro.model.HomeMediaPlayersStrategy
+import dev.glassworks.engine.vitro.model.HomeOtherDevicesStrategy
 import dev.glassworks.engine.vitro.model.HomeOverviewStrategy
 import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * The Home panel's overview and Media players views, generated as HA's `hui-root` generates them. Both use the
+ * The Home panel's overview, Media players and Other devices, generated as HA's `hui-root` generates them. They use the
  * same states and registries. Each generated view replaces its strategy and keeps its own path, title and icon.
  *
  * It reads what HA's overview reads from `hass`: `get_states` (`hass.states`, in Home Assistant's order), the entity and
@@ -152,10 +153,12 @@ internal object HomeOverviewRead {
             base.remove("strategy")
             for (key in generated.keys()) base.put(key, generated.get(key))
         }
-        // An invalid overview config leaves that view to HA, without losing the independent Media players view.
+        // An invalid overview leaves the independent subviews intact. Admins need HA's in-place Assign area dialog.
+        // Leaving their Other devices strategy unexpanded hands the whole subview to HA, including on a cold start.
         for (i in 0 until views.length()) {
-            if (views.getJSONObject(i).optJSONObject("strategy")?.optString("type") == "home-media-players") {
-                expandView(i, HomeMediaPlayersStrategy.generate(inputs))
+            when (views.getJSONObject(i).optJSONObject("strategy")?.optString("type")) {
+                "home-media-players" -> expandView(i, HomeMediaPlayersStrategy.generate(inputs))
+                "home-other-devices" -> if (!known.isAdmin) expandView(i, HomeOtherDevicesStrategy.generate(inputs))
             }
         }
         try {

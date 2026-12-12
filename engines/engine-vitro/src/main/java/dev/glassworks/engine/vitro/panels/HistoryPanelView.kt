@@ -170,7 +170,8 @@ internal class HistoryPanelView(
         while (main.childCount > 1) main.removeViewAt(0)
         if (wide && sourcesShown) {
             val pane = SourcesPaneView(ctx, query, sourcesLabel(), onClose = { showSources(false) }, onClear = { setTargets(emptyMap()) },
-                onRemove = { id -> setTargets(removed(id)) }, onFrontend = { toFrontend() }, restored = kept, disabled = loading)
+                onRemove = { id -> setTargets(removed(id)) }, onFrontend = { toFrontend() }, onAddTarget = ::openPicker,
+                restored = kept, disabled = loading)
             main.addView(pane, 0, LayoutParams(ctx.px(SourcesPaneView.WIDTH) - ctx.px(1f).coerceAtLeast(1), MATCH_PARENT))
             main.addView(divider(), 1, LayoutParams(ctx.px(1f).coerceAtLeast(1), MATCH_PARENT))
         }
@@ -225,15 +226,87 @@ internal class HistoryPanelView(
     }
 
     override fun onDetachedFromWindow() {
+        detaching = true
         stop()
+        detaching = false
         super.onDetachedFromWindow()
     }
+
+    /** In [onDetachedFromWindow]: the parent may be walking its children to detach them all. */
+    private var detaching = false
 
     /** Stops the history subscription, drops answers still on their way, and stops following the targets. */
     fun stop() {
         cancelLoad()
         awaited.values.forEach { it() }
         awaited.clear()
+        // A picker still loading is dropped: its answer neither opens it nor hands off ([openPicker]).
+        pickerLoad++
+        pickerLoading = false
+        closePicker()
+    }
+
+    /** HA's add-target picker over the panel, while it shows. */
+    private var picker: TargetPickerView? = null
+    private var pickerLoading = false
+
+    /** Counts picker loads: an answer to an earlier one, or one the panel stopped meanwhile, is dropped. */
+    private var pickerLoad = 0
+
+    /** The picker on screen (tests). */
+    internal val shownPicker: TargetPickerView? get() = picker
+
+    /**
+     * Add target (`ha-target-picker`'s `ha-generic-picker`): HA's lists read ([TargetPickerData]), then the picker over
+     * the panel, a bottom sheet where `ha-generic-picker` opens one (`(max-width: 870px)` or `(max-height: 500px)`),
+     * else a popover under [button]. Without HA's lists, HA's frontend's picker.
+     */
+    private fun openPicker(button: View) {
+        if (picker != null || pickerLoading) return
+        pickerLoading = true
+        val load = ++pickerLoad
+        TargetPickerData.load(ctx, query.targets) { inputs ->
+            // The panel stopped (left, or another page) while HA answered: nothing opens, not even HA's picker.
+            if (load != pickerLoad || !isAttachedToWindow) return@load
+            pickerLoading = false
+            val host = parent as? android.view.ViewGroup ?: return@load
+            // The pane closed meanwhile (its chip): Add target is gone, and with it the picker it asked for.
+            if (!button.isAttachedToWindow || !isAncestorOf(button)) return@load
+            if (inputs == null) { toFrontend(); return@load }
+            val sheet = width / ctx.dp <= NativePanels.NARROW_MAX_CSS || height / ctx.dp <= 500f
+            val rect = android.graphics.Rect(0, 0, button.width, button.height)
+            host.offsetDescendantRectToMyCoords(button, rect)
+            val view = TargetPickerView(ctx, sheet, rect, { inputs }, onPick = { type, id ->
+                closePicker()
+                setTargets(added(type, id))
+            }, onClose = ::closePicker)
+            picker = view
+            host.addView(view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        }
+    }
+
+    private fun closePicker() {
+        val p = picker ?: return
+        picker = null
+        val host = p.parent as? android.view.ViewGroup ?: return
+        // While the panel detaches its parent may be detaching every child: removing one then breaks that walk, so
+        // the picker goes once it's done.
+        if (!detaching) host.removeView(p)
+        else android.os.Handler(android.os.Looper.getMainLooper()).post { if (p.parent === host) host.removeView(p) }
+    }
+
+    private fun isAncestorOf(v: View): Boolean {
+        var p = v.parent
+        while (p != null) { if (p === this) return true; p = p.parent }
+        return false
+    }
+
+    /** `_targetPicked`: the targets with [id] added under its type's key, last. */
+    private fun added(type: TargetPickerItems.Type, id: String): Map<String, List<String>> {
+        val key = "${type.key}_id"
+        val out = LinkedHashMap(query.targets)
+        out[key] = (out[key].orEmpty() - id) + id
+        return out
     }
 
     /** HA's frontend at the panel's URL, for a control the panel leaves to it. */

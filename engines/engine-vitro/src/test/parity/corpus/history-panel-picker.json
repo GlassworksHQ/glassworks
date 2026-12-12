@@ -1,0 +1,157 @@
+{
+ "title": "HA's History panel's add-target picker (ha-target-picker's ha-generic-picker), open over the sources pane with nothing picked: its search field, its section chips, and its list of entities, devices, areas and floors, and labels (#1736)",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "route": "native",
+ "device": false,
+ "device_reason": "a whole page (HA's History panel): the device run draws cards at its four widths, not pages, so the host judges it until the device run draws panels (#1736)",
+ "panel": "/history",
+ "panel_action": "add_target",
+ "fixture": {
+  "states": {
+   "light.kitchen_ceiling": {
+    "state": "on",
+    "attributes": {
+     "friendly_name": "Kitchen Lights Ceiling",
+     "brightness": 200
+    }
+   },
+   "light.kitchen_island": {
+    "state": "off",
+    "attributes": {
+     "friendly_name": "Kitchen Lights Island"
+    }
+   },
+   "sensor.living_room_temperature": {
+    "state": "21.3",
+    "attributes": {
+     "friendly_name": "Climate Sensor Temperature",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "state_class": "measurement"
+    }
+   },
+   "binary_sensor.front_door": {
+    "state": "off",
+    "attributes": {
+     "friendly_name": "Front Door",
+     "device_class": "door"
+    }
+   },
+   "switch.coffee_maker": {
+    "state": "off",
+    "attributes": {
+     "friendly_name": "Coffee Maker"
+    }
+   },
+   "sensor.phone_battery": {
+    "state": "88",
+    "attributes": {
+     "friendly_name": "Phone Battery",
+     "unit_of_measurement": "%",
+     "device_class": "battery",
+     "state_class": "measurement"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.kitchen_ceiling",
+    "pl": "hue",
+    "di": "dev-kitchen-lights",
+    "en": "Ceiling",
+    "hn": true
+   },
+   {
+    "ei": "light.kitchen_island",
+    "pl": "hue",
+    "di": "dev-kitchen-lights",
+    "en": "Island",
+    "hn": true
+   },
+   {
+    "ei": "sensor.living_room_temperature",
+    "pl": "zha",
+    "di": "dev-climate",
+    "en": "Temperature",
+    "hn": true
+   },
+   {
+    "ei": "binary_sensor.front_door",
+    "pl": "zha",
+    "ai": "hallway",
+    "en": "Front Door"
+   },
+   {
+    "ei": "switch.coffee_maker",
+    "pl": "shelly",
+    "di": "dev-coffee",
+    "hn": true
+   },
+   {
+    "ei": "sensor.phone_battery",
+    "pl": "mobile_app",
+    "en": "Phone Battery"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-kitchen-lights",
+    "name": "Kitchen Lights",
+    "area_id": "kitchen"
+   },
+   {
+    "id": "dev-climate",
+    "name": "Climate Sensor",
+    "area_id": "living_room"
+   },
+   {
+    "id": "dev-coffee",
+    "name": "Coffee Maker",
+    "area_id": "kitchen"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen",
+    "floor_id": "ground"
+   },
+   {
+    "area_id": "living_room",
+    "name": "Living Room",
+    "floor_id": "ground"
+   },
+   {
+    "area_id": "hallway",
+    "name": "Hallway",
+    "floor_id": "ground"
+   }
+  ],
+  "floors": [
+   {
+    "floor_id": "ground",
+    "name": "Ground floor",
+    "level": 0,
+    "aliases": [],
+    "icon": null,
+    "created_at": 0,
+    "modified_at": 0
+   }
+  ],
+  "labels": [
+   {
+    "label_id": "night",
+    "name": "Night",
+    "description": "Lights at night"
+   },
+   {
+    "label_id": "security",
+    "name": "Security",
+    "description": null
+   }
+  ]
+ }
+}
