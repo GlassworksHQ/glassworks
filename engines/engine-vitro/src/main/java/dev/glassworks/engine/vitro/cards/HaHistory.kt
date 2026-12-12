@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.cards
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaEntityName
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONArray
@@ -181,9 +182,9 @@ object HaHistory {
         return TimelineRow(id, chartName(id, current), data)
     }
 
-    /** The default name of a chart's entity: `formatEntityName` with HA's chart separator. */
+    /** history.ts explicitly requests DEFAULT_ENTITY_NAME, including the parent even when the name links stop. */
     private fun chartName(id: String, current: EntityState?): String =
-        if (current == null) id else HaDisplay.deviceEntityName(id, HaDisplay.contextSeparator) ?: current.friendlyName
+        if (current == null) id else HaEntityName.formatDefault(id, current.friendlyName, HaDisplay.contextSeparator).ifEmpty { id }
 
     /** `convertStatisticsToHistory`: hourly means (or states) as the statistics part of line charts. */
     fun statisticsToHistory(store: (String) -> EntityState?, statistics: JSONObject, statisticIds: List<String>, splitDeviceClasses: Boolean = false): HistoryResult {

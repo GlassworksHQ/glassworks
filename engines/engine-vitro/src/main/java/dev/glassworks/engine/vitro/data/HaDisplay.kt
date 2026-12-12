@@ -240,6 +240,9 @@ object HaDisplay {
     /** [deviceId]'s name (`name_by_user`, else `name`), or null. */
     fun deviceName(deviceId: String): String? = devices[deviceId]
 
+    /** HA's computeDeviceName trims each name before the formatter joins the nonempty parts. */
+    internal fun deviceNamePart(deviceId: String?): String? = deviceId?.let { devices[it] }?.trim()?.takeIf { it.isNotEmpty() }
+
     /** The area [entityId] is in: its own, else its device's (HA's `getEntityContext`). */
     fun areaOf(entityId: String): String? {
         val e = registry[entityId] ?: return null
@@ -261,31 +264,33 @@ object HaDisplay {
      * The name HA's cards give an entity on a device (`hass.formatEntityName`'s default): the device's name, then the
      * entity's own name as it is ("Sunset Lamp Sunset"; "Fridge" + "Fridge temperature" stays "Fridge Fridge
      * temperature", as HA's page draws it), or the device's name alone for its main entity. Null when the entity has
-     * no device (or the registries haven't arrived): callers use the friendly name. [separator] joins the two (HA's
-     * history charts use [contextSeparator]).
+     * no device (or the registries haven't arrived): callers use the friendly name.
      */
-    fun deviceEntityName(entityId: String, separator: String = " "): String? {
+    fun deviceEntityName(entityId: String): String? {
         val entry = registry[entityId] ?: return null
         val device = entry.deviceId?.let { devices[it] } ?: return null
         val own = entry.name?.trim()
-        return if (own.isNullOrEmpty() || own.equals(device, ignoreCase = true)) device else "$device$separator$own"
+        return if (own.isNullOrEmpty() || own.equals(device, ignoreCase = true)) device else "$device $own"
     }
 
     /** An entity's name in parts, as HA's `computeEntityNameParts` gives them: null where it has none. */
-    data class NameParts(val area: String?, val device: String?, val entity: String?)
+    data class NameParts(val area: String?, val device: String?, val entity: String?, val parentDevice: String? = null)
 
     /**
-     * HA's `computeEntityEntryNameParts` (#885): the entity's area (its own, else its device's), its device's name and
-     * its own name (null for a device's main entity). The device takes part when the entity has no name of its own or
-     * its `next_name_part` is "device", as in HA; otherwise the name stops at the entity. Without a registry entry,
-     * [friendlyName] alone.
+     * HA's `computeEntityEntryNameParts` follows `next_name_part` from entity to device to parent. A device
+     * still names its unnamed main entity. The area can come from the parent even when its name is omitted.
      */
     fun nameParts(entityId: String, friendlyName: String): NameParts {
         val entry = registry[entityId] ?: return NameParts(null, null, friendlyName)
         val ownName = entry.name?.trim()?.takeIf { it.isNotEmpty() }
-        val device = entry.deviceId?.let { devices[it] }?.takeIf { ownName == null || entry.nextNamePart == "device" }
+        val linked = entry.nextNamePart == "device"
+        val deviceId = entry.deviceId
+        val device = if (ownName == null || linked) deviceNamePart(deviceId) else null
         val own = ownName ?: if (device == null) friendlyName else null
-        return NameParts(areaOf(entityId)?.let { areas[it]?.name }, device, own)
+        val parentId = deviceId?.let { deviceParents[it] }
+        val parent = if (linked && deviceId != null && deviceId in devicesNamingParent) deviceNamePart(parentId) else null
+        val areaId = entry.areaId ?: deviceId?.let { deviceAreas[it] } ?: parentId?.let { deviceAreas[it] }
+        return NameParts(areaId?.let { areas[it]?.name }, device, own, parent)
     }
 
     /** The domains and platforms among [entityIds] whose icons and translations aren't loaded yet. */
