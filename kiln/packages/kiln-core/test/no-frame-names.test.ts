@@ -34,7 +34,7 @@ describe('kiln-core names no frame', () => {
   const sources = files(ROOT).filter((f) => relative(ROOT, f) !== SELF);
 
   it('has sources to check', () => {
-    expect(sources.map((f) => relative(ROOT, f))).toEqual(expect.arrayContaining(['package.json', 'src/flow.ts', 'src/recipe.ts']));
+    expect(sources.map((f) => relative(ROOT, f).replaceAll('\\', '/'))).toEqual(expect.arrayContaining(['package.json', 'src/flow.ts', 'src/recipe.ts']));
   });
 
   it.each(FRAME_NAMES.flatMap(([what, pattern, catches]) => catches.map((name) => [name, what, pattern] as const)))(
