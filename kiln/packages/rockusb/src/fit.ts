@@ -228,9 +228,11 @@ export const READ_GUARD_PATCHED = B_40;
  * Each pattern must match exactly once; zero or more than one is an error.
  */
 export async function patchUbootReadLimit(copyA: Uint8Array, opts?: { autoLoader?: boolean }): Promise<PatchResult> {
-  const info = await inspectUbootFit(copyA);
-  // Always allocate a fresh Uint8Array (Node Buffer.prototype.slice() returns a shared view!).
-  const patched = new Uint8Array(copyA);
+  // Snapshot first: inspection awaits the digest, so the caller's buffer could change meanwhile. The snapshot is what's
+  // inspected, patched and compared against. Fresh Uint8Arrays: Node's Buffer.prototype.slice() returns a shared view.
+  const original = new Uint8Array(copyA);
+  const info = await inspectUbootFit(original);
+  const patched = new Uint8Array(original);
   const pv = new DataView(patched.buffer, patched.byteOffset, patched.byteLength);
   const changed: number[] = []; // byte offsets of every word we deliberately rewrite
 
@@ -276,7 +278,7 @@ export async function patchUbootReadLimit(copyA: Uint8Array, opts?: { autoLoader
     changed.some((c) => off >= c && off < c + 4) ||
     (off >= info.hashValueOffset && off < info.hashValueOffset + 32);
   for (let i = 0; i < patched.length; i++) {
-    if (patched[i] !== copyA[i] && !allowed(i)) {
+    if (patched[i] !== original[i] && !allowed(i)) {
       throw new Error(`patch changed an unexpected byte at offset 0x${i.toString(16)}`);
     }
   }
