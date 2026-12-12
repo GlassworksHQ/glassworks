@@ -1,0 +1,4 @@
+{
+  "name": "Video",
+  "does": "Spielt Video- oder Audiolinks von Home Assistant oder einem Handy ab, im Vollbild oder als Wiedergabekarte."
+}

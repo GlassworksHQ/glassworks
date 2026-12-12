@@ -1,0 +1,93 @@
+{
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Installer"
+        },
+        {},
+        {}
+      ]
+    }
+  },
+  "words": {
+    "name": "Aqara S1 Plus",
+    "short": "S1 Plus",
+    "the": "le panneau",
+    "app": "Glassworks",
+    "photoAlt": "Carte du S1 Plus sans le cache arrière. Le bouton de récupération est entouré, à droite de l’encoche du blindage, sous la fenêtre ronde du capteur.",
+    "asks": {
+      "fastboot": {
+        "title": "Un clic pour continuer",
+        "body": "Le panneau a redémarré dans l’installateur temporaire de Kiln."
+      },
+      "adb": {
+        "title": "Dernier clic",
+        "body": "Le panneau démarre son nouveau logiciel. Ne touche pas l’écran avant la fin du démarrage."
+      },
+      "connect": {
+        "title": "Connecte-toi à ton panneau",
+        "body": "Branche-le sur cet ordinateur avec Glassworks en cours d’exécution."
+      }
+    },
+    "time": {
+      "total": "environ 10 minutes",
+      "steps": {
+        "first-boot": "1 à 2 minutes"
+      }
+    },
+    "recoverySteps": [
+      "**Débranche le panneau** pour l’éteindre.",
+      "**Retire les 9 vis** du cache arrière.",
+      "**Retire le cache arrière.**",
+      "**Repère le bouton de récupération** sur la carte, à droite de l’encoche du blindage métallique, sous la fenêtre ronde du capteur. Ne le confonds pas avec le bouton de réinitialisation du boîtier.",
+      "**Maintiens le bouton enfoncé et branche le câble USB-C** relié à cet ordinateur.",
+      "**Relâche le bouton après environ 2 secondes.** L’écran reste noir, c’est normal."
+    ],
+    "drivers": {
+      "win": "Clique d’abord sur Se connecter et cherche USB Device (1f3a:efe8). S’il est absent ou ne s’ouvre pas, installe le pilote WinUSB avec Zadig, puis débranche et rebranche le panneau.",
+      "linux": "Clique d’abord sur Se connecter et cherche USB Device (1f3a:efe8). S’il est absent ou ne s’ouvre pas, ajoute une règle udev pour 1f3a:efe8 et 1f3a:1010, puis débranche et rebranche le panneau."
+    },
+    "undo": {
+      "factory": {
+        "title": "Rétablir les paramètres d’usine d’Aqara",
+        "detail": "Restaure le logiciel d’origine d’Aqara et efface les données du panneau pour qu’il redémarre comme neuf. Les réseaux Wi-Fi, les paramètres et l’appairage Aqara seront supprimés.",
+        "restored": "Ton panneau redémarre pour se réinitialiser. L’assistant de configuration initiale d’Aqara apparaîtra dans quelques minutes, comme sur un panneau neuf. Laisse le panneau branché jusque-là."
+      },
+      "keep": {
+        "title": "Conserver tes paramètres",
+        "detail": "Restaure le logiciel et les applis d’origine d’Aqara en conservant ton Wi-Fi et les réglages du panneau.",
+        "restored": "Ton panneau redémarre avec le logiciel et les applications d’origine d’Aqara. Ton Wi-Fi et tes paramètres ont été conservés. Pour repartir de zéro plus tard, choisis « Rétablir les paramètres d’usine » dans les paramètres avancés d’Aqara."
+      },
+      "giveBack": {
+        "lede": "Laisse le panneau allumé et branché. Kiln retire Glassworks et réactive les applications Aqara avant de restaurer ta sauvegarde.",
+        "giving": "Suppression de Glassworks",
+        "back": "Glassworks a été supprimé et les applis Aqara ont été réactivées",
+        "stillOn": "Les applis Aqara sont réactivées, mais Glassworks reste actif"
+      }
+    },
+    "silent": {
+      "on": {
+        "word": "Activées"
+      },
+      "missing": {
+        "word": "Un appui par mise à jour"
+      },
+      "unknown": {
+        "word": "Non confirmées"
+      }
+    },
+    "theForms": {
+      "de": "du panneau",
+      "a": "au panneau"
+    }
+  },
+  "picker": {
+    "needs": [
+      "Un câble USB-C de données, branché directement à cet ordinateur",
+      "Un petit tournevis pour le cache arrière"
+    ],
+    "wayBack": "Kiln effectue une sauvegarde du panneau avant d’écrire quoi que ce soit, et Annuler restaure son logiciel d’origine."
+  }
+}

@@ -122,7 +122,7 @@ class ManageLanguageTest {
         val same = panelWords().getJSONObject("same")
         assertEquals("{count} Einstellung ist bereits gleich.", same.getString("one"))
         assertEquals("{count} Einstellungen sind bereits gleich.", same.getString("other"))
-        Language.setProfile("fr")
+        Language.setProfile("qaa") // Reserved for private use, so adding a translation cannot change this test.
         assertTrue(page().contains("Copy settings"))
         assertEquals("Restart app", OverviewAction.RESTART.label)
     }
