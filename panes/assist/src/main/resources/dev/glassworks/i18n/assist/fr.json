@@ -7,7 +7,7 @@
   "assist.done": "Fait",
   "assist.download": "Téléchargement échoué",
   "assist.engine": "Moteur échoué",
-  "assist.engineFailure": "Le moteur du mot d’activation n’a pas démarré sur ce panneau. L’assistance depuis Home Assistant fonctionne toujours. {retry}",
+  "assist.engineFailure": "Le moteur du mot d’activation n’a pas démarré sur ce panneau. Tu peux toujours utiliser Assist depuis Home Assistant. {retry}",
   "assist.error": "Quelque chose s’est mal passé",
   "assist.gain": "Gain micro",
   "assist.gettingReady": "Préparation",

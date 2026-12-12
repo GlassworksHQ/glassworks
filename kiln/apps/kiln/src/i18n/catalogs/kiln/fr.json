@@ -317,7 +317,7 @@
   "image.checked.title": "Trouvé {the} en mode fastboot",
   "image.checked.body": "Kiln l’a vérifié et c’est ce que l’installation attend. Rien n’est écrit jusqu’à ce que tu continues.",
   "image.checked.details": "Ce que Kiln a vérifié",
-  "image.checked.hide": "Cacher ce que le four a vérifié",
+  "image.checked.hide": "Masquer les vérifications de Kiln",
   "image.confirm.helper": "Ajouter l’assistant d’installation",
   "image.confirm.understand": "Je comprends que les données de l’application {the} commencent neuves.",
   "image.confirm.before": "Avant de continuer",
