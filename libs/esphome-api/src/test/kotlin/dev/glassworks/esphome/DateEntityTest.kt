@@ -7,10 +7,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DateEntityTest {
-    private var value: Triple<Int, Int, Int>? = Triple(2026, 12, 12)
-    private val sets = mutableListOf<Triple<Int, Int, Int>>()
+    private var value: DateData? = DateData(2026, 12, 12)
+    private val sets = mutableListOf<DateData>()
     private val date = DateEntity("vacation_start", "Vacation start", icon = "mdi:calendar", get = { value },
-        set = { y, m, d -> sets += Triple(y, m, d) })
+        set = { sets += it })
 
     @Test fun infoAnnouncesTheDateEntity() {
         val info = ProtoMessage(date.info().toByteArray())
@@ -39,9 +39,19 @@ class DateEntityTest {
         assertNull(date.shownState())
     }
 
+    @Test fun invalidStateIsReportedAsMissing() {
+        value = DateData(2027, 2, 29)
+        val state = ProtoMessage(date.state()!!.toByteArray())
+        assertTrue(state.bool(2))
+        assertEquals(0, state.uint32(3))
+        assertEquals(0, state.uint32(4))
+        assertEquals(0, state.uint32(5))
+        assertNull(date.shownState())
+    }
+
     @Test fun commandSetsTheDate() {
         date.command(ProtoMessage(ProtoWriter().fixed32(1, date.key, true).uint32(2, 2027).uint32(3, 1).uint32(4, 5).toByteArray()))
-        assertEquals(listOf(Triple(2027, 1, 5)), sets)
+        assertEquals(listOf(DateData(2027, 1, 5)), sets)
     }
 
     private fun command(year: Int, month: Int, day: Int) =
@@ -51,6 +61,19 @@ class DateEntityTest {
         command(2027, 13, 5)
         command(2027, 2, 0)
         assertTrue(sets.isEmpty())
+    }
+
+    @Test fun commandWithAnUnsupportedYearIsDropped() {
+        command(0, 1, 1)
+        command(-4, 1, 1)
+        command(10000, 1, 1)
+        assertTrue(sets.isEmpty())
+    }
+
+    @Test fun commandAcceptsDatesAtTheYearBoundaries() {
+        command(1, 1, 1)
+        command(9999, 12, 31)
+        assertEquals(listOf(DateData(1, 1, 1), DateData(9999, 12, 31)), sets)
     }
 
     @Test fun commandWithADayPastTheEndOfTheMonthIsDropped() {

@@ -205,6 +205,33 @@ public final class dev/glassworks/esphome/CameraEntity : dev/glassworks/esphome/
 public final class dev/glassworks/esphome/CameraEntity$Companion {
 }
 
+public final class dev/glassworks/esphome/DateData {
+	public fun <init> (III)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun copy (III)Ldev/glassworks/esphome/DateData;
+	public static synthetic fun copy$default (Ldev/glassworks/esphome/DateData;IIIILjava/lang/Object;)Ldev/glassworks/esphome/DateData;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDay ()I
+	public final fun getMonth ()I
+	public final fun getYear ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/esphome/DateEntity : dev/glassworks/esphome/ApiEntity {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/glassworks/esphome/EntityCategory;ZLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/glassworks/esphome/EntityCategory;ZLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun command (Ldev/glassworks/esphome/ProtoMessage;)V
+	public fun getCommandType ()I
+	public fun getListType ()I
+	public fun getStateType ()I
+	public fun info ()Ldev/glassworks/esphome/ProtoWriter;
+	public fun shownState ()Ljava/lang/String;
+	public fun state ()Ldev/glassworks/esphome/ProtoWriter;
+}
+
 public final class dev/glassworks/esphome/DeviceIdentity {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;II)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IIILkotlin/jvm/internal/DefaultConstructorMarker;)V
