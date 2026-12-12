@@ -180,23 +180,28 @@ class VitroRender(
     }
 
     /**
-     * HA's Range.getBoundingClientRect spans every line of the match. Take the leftmost start among those lines
-     * and the midpoint between the first and last line centers. The first line may start partway through a view.
+     * HA measures the physical rectangle of a range. At a bidi boundary the primary caret can be on the other
+     * side of the run. Read only the matched characters' boxes, excluding both adjacent text and line breaks.
      */
     fun rangeMetrics(vt: VitroText, start: Int, last: Int): Triple<Double, Double, Double> {
         val first = textMetrics(vt, start)
         val layout = vt.layout ?: return first
-        val from = layout.getLineForOffset(start)
-        val to = layout.getLineForOffset(last)
-        if (from == to) return first
-        var left = first.first
-        var lastCenter = first.second
-        for (line in from + 1..to) {
-            val (x, center) = textMetrics(vt, layout.getLineStart(line))
-            left = minOf(left, x)
-            lastCenter = center
+        // A line clamp can leave the original text in the view but a shorter string in its layout.
+        val end = minOf(last + 1, layout.text.length, layout.getLineEnd(layout.lineCount - 1))
+        if (end <= start) return first
+        val bounds = FloatArray(4 * (end - start))
+        layout.fillCharacterBounds(start, end, bounds, 0)
+        var left = Float.POSITIVE_INFINITY
+        for (i in start until end) {
+            val at = (i - start) * 4
+            if (bounds[at + 2] > bounds[at]) left = minOf(left, bounds[at])
         }
-        return Triple(left, (first.second + lastCenter) / 2, first.third)
+        val (vx, _) = ParityViews.contentOrigin(root, vt.view)
+        val x = if (left.isFinite()) (vx + vt.originX + left) / density.toDouble() else first.first
+        val lastLine = layout.getLineForOffset(end - 1)
+        val center = if (layout.getLineForOffset(start) == lastLine) first.second
+            else (first.second + textMetrics(vt, layout.getLineStart(lastLine)).second) / 2
+        return Triple(x, center, first.third)
     }
 
     /** Where offset [o] of [vt]'s text sits (left, vertical center, CSS px, in the page) and its font size (CSS px). */

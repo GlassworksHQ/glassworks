@@ -74,6 +74,37 @@ class ParityPositionTest {
     }
 
     @Test
+    fun aWrappedHebrewRangeStartsAtItsPhysicalLeftEdge() {
+        label("שלום\nירושלים", 0, height = 80) {
+            gravity = Gravity.CENTER
+            textDirection = View.TEXT_DIRECTION_RTL
+        }
+        val result = measure(ha("שלום ירושלים", 40))
+        val layout = (slot.getChildAt(0) as TextView).layout
+        assertEquals(layout.getLineLeft(1).toDouble(), result.texts.single().dx!!, 1.0)
+    }
+
+    @Test
+    fun aRangeStartingInsideAnRtlRunExcludesTheLtrPrefix() {
+        label("ID אבגדהוזחטיכלמנסע\nOK", 0, height = 80) { gravity = Gravity.CENTER }
+        // The last Hebrew letter is physically next to the prefix. The match starts two letters into the RTL run.
+        val result = measure(ha("גדהוזחטיכלמנסע OK", 40))
+        val view = slot.getChildAt(0) as TextView
+        val expected = view.layout.getLineLeft(0) + view.paint.measureText("ID ")
+        assertEquals(expected.toDouble(), result.texts.single().dx!!, 1.0)
+    }
+
+    @Test
+    fun repeatedLabelsMinimizeTotalDisplacementAcrossTheSlot() {
+        label("Today", 0)
+        label("Today", 100)
+        // The first reference is closer to the lower copy, but taking it costs 40 + 100 instead of 60 + 0.
+        val m = measure(ha("Today", 80), ha("Today", 120))
+        assertEquals(-60.0, m.texts.first().dy!!, 1.0)
+        assertEquals(0.0, m.texts.last().dy!!, 1.0)
+    }
+
+    @Test
     fun anElidedCopyDoesNotTakeTheVisibleCopyFartherDown() {
         label("Kitchen Pendant", 0, width = 55) { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         label("Kitchen Pendant", 80)
