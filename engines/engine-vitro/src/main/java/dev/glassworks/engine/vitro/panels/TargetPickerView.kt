@@ -4,6 +4,10 @@
 
 package dev.glassworks.engine.vitro.panels
 
+import android.graphics.Canvas
+import android.graphics.DashPathEffect
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.drawable.GradientDrawable
 import android.text.Editable
 import android.text.TextWatcher
@@ -44,8 +48,8 @@ import kotlin.math.roundToInt
  * its title (`ha-section-title`), each row an `ha-combo-box-item` as `_renderRow` draws it. Picking a row hands its
  * target to [onPick]; a tap outside, or Back, closes it ([onClose]).
  *
- * Not drawn: a device's brand image (`brandsUrl`; Vitro has no loader for HA's brand images yet, so the row has no
- * image, as when HA's own fails to load).
+ * The 32 px start slot holds state badges, colored app icons and brand images (even a broken image).
+ * Plain SVG icons use 24 px. A device without a brand URL has no start slot.
  */
 internal class TargetPickerView(
     private val ctx: VitroCardContext,
@@ -334,20 +338,21 @@ internal class TargetPickerView(
      * integration at the end. A child device's row, and an area's under its floor, are indented 48 px.
      */
     private fun itemView(r: TargetPickerItems.Row.Item, highlighted: Boolean): View {
-        val row = LinearLayout(ctx.context).apply {
+        // An unassigned area has JSON null here. optString would turn that into the word "null".
+        val indent = r.isChild || (r.type == TargetPickerItems.Type.AREA &&
+            !(inputs().areas.optJSONObject(r.target)?.opt("floor_id") as? String).isNullOrEmpty())
+        val row = if (indent) TreeRow(r.last) else LinearLayout(ctx.context)
+        row.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            // An unassigned area has JSON null here. optString would turn that into the word "null".
-            val indent = r.isChild || (r.type == TargetPickerItems.Type.AREA &&
-                !(inputs().areas.optJSONObject(r.target)?.opt("floor_id") as? String).isNullOrEmpty())
-            setPadding(ctx.px(if (indent) 48f else 16f), ctx.px(12f), ctx.px(16f), ctx.px(12f))
+            setPaddingRelative(ctx.px(if (indent) 48f else 16f), ctx.px(12f), ctx.px(16f), ctx.px(12f))
             minimumHeight = ctx.px(if (r.secondary.isNullOrEmpty()) 48f else 64f)
             if (highlighted) setBackgroundColor(color("ha-color-fill-neutral-normal-hover", 0x1FFFFFFF))
             contentDescription = r.primary
             layoutParams = android.widget.AbsListView.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
         }
         iconFor(r)?.let { (icon, tint) ->
-            // Only a state-badge occupies 32 px. HA gives the other leading SVGs their natural 24 px.
+            // Of the icons drawn here, state-badge wraps its 24 px SVG in a 32 px slot.
             val size = ctx.px(if (r.type == TargetPickerItems.Type.ENTITY) 32f else 24f)
             row.addView(FrameLayout(ctx.context).apply {
                 addView(MdiIconView(ctx.context).apply { setIcon(icon, tint) }, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
@@ -380,6 +385,35 @@ internal class TargetPickerView(
             }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.BOTTOM; marginStart = ctx.px(16f) })
         }
         return row
+    }
+
+    /** HA's ha-tree-indicator sits 4 px from inline start. Its 48 px SVG stretches vertically only. */
+    private inner class TreeRow(private val last: Boolean) : LinearLayout(ctx.context) {
+        private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = theme.dividerColor
+            style = Paint.Style.STROKE
+            strokeWidth = 2f * ctx.dp
+            pathEffect = DashPathEffect(floatArrayOf(strokeWidth, strokeWidth), 0f)
+        }
+        private val path = Path()
+
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            super.onSizeChanged(w, h, oldw, oldh)
+            val x = 28f * ctx.dp
+            path.rewind()
+            path.moveTo(x, 0f)
+            path.lineTo(x, if (last) h / 2f else h.toFloat())
+            path.moveTo(x, h / 2f)
+            path.lineTo(40f * ctx.dp, h / 2f)
+        }
+
+        override fun dispatchDraw(canvas: Canvas) {
+            canvas.save()
+            if (layoutDirection == LAYOUT_DIRECTION_RTL) canvas.scale(-1f, 1f, width / 2f, 0f)
+            canvas.drawPath(path, line)
+            canvas.restore()
+            super.dispatchDraw(canvas)
+        }
     }
 
     /** The row's icon and its color: what `_renderRow` puts in its start slot, or null for none (a device's brand). */

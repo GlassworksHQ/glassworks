@@ -1,0 +1,39 @@
+{
+ "title": "Add target with two areas on the same floor in dark mode (#2131)",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "route": "native",
+ "device": false,
+ "device_reason": "a whole page (HA's History panel): the device run draws cards at its four widths, not pages, so the host judges it until the device run draws panels (#1736)",
+ "panel": "/history",
+ "panel_action": "add_target",
+ "fixture": {
+  "states": {},
+  "areas": [
+   {
+    "area_id": "hall",
+    "name": "Hall",
+    "floor_id": "ground"
+   },
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen",
+    "floor_id": "ground"
+   }
+  ],
+  "floors": [
+   {
+    "floor_id": "ground",
+    "name": "Ground floor",
+    "level": 0,
+    "aliases": [],
+    "icon": null,
+    "created_at": 0,
+    "modified_at": 0
+   }
+  ]
+ },
+ "dark": true
+}
