@@ -1,25 +1,27 @@
+import { preload } from "react-dom";
 import Link from "next/link";
 import { MorphStory } from "@/components/home/MorphStory";
-import { ListCard, Tile, Tiles, manage as m } from "@/components/Manage";
+import { Tile, Tiles, manage as m } from "@/components/Manage";
 import { FrameGrid } from "@/components/FrameGrid";
 import { PaneRows } from "@/components/PaneRows";
 import { KilnGlyph } from "@/components/Glyphs";
+import { StarOnGitHub } from "@/components/StarOnGitHub";
 import { CLARITY, clarityFor, rubric, vitroFor } from "@/lib/clarity";
 import { ClarityChart } from "@/components/clarity/ClarityChart";
 import { blueprints } from "@/lib/blueprints";
-import { frames, KILN } from "@/lib/frames";
+import { downloadLink, frames, installLink, KILN } from "@/lib/frames";
 import { release } from "@/lib/release";
 import { panes } from "@/lib/site";
 import { JsonLd } from "@/components/JsonLd";
 import { SITE_DESCRIPTION, organizationLd, pageMetadata, softwareLd, websiteLd } from "@/lib/seo";
-import { DraftFlag, PostCover, longDate } from "@/components/blog/PostBits";
+import { PostCover, longDate } from "@/components/blog/PostBits";
 import { getPosts } from "@/lib/docs";
-import { storyFacts, timeText } from "@/lib/vitroPage";
+import { storyFacts, timeText, timesText } from "@/lib/vitroPage";
 import b from "@/components/blog/Blog.module.css";
 import s from "./page.module.css";
 
 export const metadata = pageMetadata({
-  title: "Glassworks: open-source Home Assistant wall panels",
+  title: "Glassworks: Home Assistant for Android tablets and wall panels",
   absoluteTitle: true,
   description: SITE_DESCRIPTION,
   path: "/",
@@ -28,32 +30,27 @@ export const metadata = pageMetadata({
 const KILN_STAGES = [
   {
     num: "01",
-    title: "Backup",
-    detail: "Saves stock firmware to your computer before changing anything on panels that support it. On the Studio Mirror, the stock-software install saves a restore point first; the full image replaces lululemon's software with no stock backup.",
+    title: "Choose your device",
+    detail: "Kiln shows the installation and recovery options for your model. Check what you can restore before you start.",
   },
   {
     num: "02",
-    title: "Verify",
-    detail: "Checks every download before flashing. On supported wall panels, Kiln also reads back every written partition to confirm it matches byte for byte.",
+    title: "Save your backup",
+    detail: "If your device supports a backup or restore point, Kiln creates one before making changes. Keep a copy somewhere safe.",
   },
   {
     num: "03",
-    title: "Flash",
-    detail: "Installs Glassworks and walks you through Wi-Fi and Home Assistant setup right in the browser.",
-  },
-  {
-    num: "04",
-    title: "Restore",
-    detail: "Return supported wall panels to your saved stock backup with a guided restore. On the Studio Mirror, switch back to Lemon Glass Panes anytime, or use your restore point to return a stock-software install to lululemon's system.",
+    title: "Connect to Home Assistant",
+    detail: "Kiln checks the download and installs Glassworks. Follow the prompts to connect to Wi-Fi and open your dashboard.",
   },
 ] as const;
 
 export default async function Home() {
+  preload("/sunset.webp", { as: "image", fetchPriority: "high" });
   const [posts, latest, catalog] = await Promise.all([getPosts(), release(), blueprints()]);
-  const clarityPost = posts.find((p) => p.slug === "clarity");
-  // When Clarity launches alongside another post on the same day, feature the other post in the hero
-  // because the Clarity section below already links straight to Introducing Clarity.
-  const post = posts.find((p) => p.date === posts[0]?.date && p.slug !== "clarity") ?? posts[0];
+  const published = posts.filter((post) => !post.draft);
+  const clarityPost = published.find((p) => p.slug === "clarity");
+  const post = published.find((p) => p.date === published[0]?.date && p.slug !== "clarity") ?? published[0];
   // the story draws these frames' own models
   const frame = (id: string) => {
     const f = frames.find((x) => x.id === id);
@@ -62,17 +59,18 @@ export default async function Home() {
   };
   const storyFrames = { s1: frame("aqara-s1-plus"), mirror: frame("lululemon-mirror"), tablet: frame("google-pixel-tablet") };
 
+  const android = frame("generic-android");
+  const androidDownload = downloadLink(android)?.href ?? "/frames/generic-android";
+  const androidInstall = installLink(android)?.href ?? "/frames/generic-android";
+
   // every letter Clarity gives, the fallback (E) last
   const clarityLetters = [...rubric.grade.letters.map((l) => l.letter), rubric.grade.fallback.letter];
   const clarityScale = `${clarityLetters[0]} to ${clarityLetters[clarityLetters.length - 1]}`;
-  const clarityRows = frames.map((f) => ({
-    frame: f,
-    clarity: clarityFor(f.id),
-  }));
+  const clarityRows = frames.map((frame) => ({ frame, clarity: clarityFor(frame.id) }));
   // Once any frame publishes its Vitro grade (frame.json's engines), every graded frame on one chart, both engines;
   // until then the list, as before Vitro
-  const engineRows = frames
-    .map((f) => ({ id: f.id, name: f.name, web: clarityFor(f.id), vitro: vitroFor(f) }))
+  const engineRows = clarityRows
+    .map(({ frame, clarity }) => ({ id: frame.id, name: frame.name, web: clarity, vitro: vitroFor(frame) }))
     .filter((r) => r.web.state === "graded" || r.vitro?.state === "graded");
   const showEngines = engineRows.some((r) => r.vitro);
   // the Vitro spotlight's numbers: the story frame's two committed Clarity runs (src/lib/vitroPage.ts)
@@ -80,10 +78,10 @@ export default async function Home() {
   const mb = (v: number) => `${v.toLocaleString("en-US")} MB`;
   const vitroRows = [
     { label: `${CLARITY} grade`, web: vitroFacts.web.grade, vitro: vitroFacts.vitro.grade },
-    { label: "Heavy dashboard ready", web: timeText(vitroFacts.web.usableMs), vitro: timeText(vitroFacts.vitro.usableMs) },
+    { label: "Dashboard ready", web: timeText(vitroFacts.web.usableMs), vitro: timeText(vitroFacts.vitro.usableMs) },
     { label: "Live updates", web: timeText(vitroFacts.web.updatesMs), vitro: timeText(vitroFacts.vitro.updatesMs) },
     { label: "App restart", web: timeText(vitroFacts.web.restartMs), vitro: timeText(vitroFacts.vitro.restartMs) },
-    { label: "Memory used", web: mb(vitroFacts.web.ramMb), vitro: mb(vitroFacts.vitro.ramMb) },
+    { label: "Idle memory", web: mb(vitroFacts.web.ramMb), vitro: mb(vitroFacts.vitro.ramMb) },
   ];
 
   return (
@@ -91,55 +89,75 @@ export default async function Home() {
       <JsonLd nodes={[organizationLd(), websiteLd(), softwareLd(SITE_DESCRIPTION)]} />
 
       <MorphStory
-        release={{ version: latest.version, href: latest.href }}
-        post={post?.fresh ? { title: post.title, href: post.url } : undefined}
+        androidDownload={androidDownload}
+        benchmark={{
+          frame: vitroFacts.frame,
+          web: timeText(vitroFacts.web.usableMs),
+          vitro: timeText(vitroFacts.vitro.usableMs),
+          webMs: vitroFacts.web.usableMs,
+          vitroMs: vitroFacts.vitro.usableMs,
+          memorySaved: Math.round(100 * (1 - vitroFacts.vitro.ramMb / vitroFacts.web.ramMb)),
+          speedup: timesText(vitroFacts.web.usableMs, vitroFacts.vitro.usableMs),
+        }}
         frames={storyFrames}
         blueprints={catalog.list.map((b) => b.path)}
       />
 
-      <div className={s.below}>
+      <div className={`${s.below} ${s.landing}`}>
         {/* 1. Supported Hardware */}
         <section className={s.band} aria-labelledby="devices-heading">
           <div className={s.sectionIntro}>
-            <span className={s.eyebrow}>SUPPORTED HARDWARE</span>
+            <span className={s.eyebrow}>Supported hardware</span>
             <h2 id="devices-heading" className={s.sectionH2}>
-              Unlocked wall panels, plus the tablet already in your drawer
+              Start with what you have.
             </h2>
             <p className={s.sectionLede}>
-              Repurpose locked-down wall switches and smart mirrors, or drop the zero-root APK onto any Android 6+ tablet you already own. Glassworks boots straight into a full-screen dashboard with its own built-in browser (even on older tablets), or draws your dashboard directly with Vitro, now in Labs.
+              Your Android tablet or phone doesn’t have to be on this list. The app adapts to its hardware. You can also install Glassworks on supported wall switches and smart mirrors.
             </p>
           </div>
           <FrameGrid
             id="devices"
             title="Supported devices"
             aside={<Link href="/frames">All devices ›</Link>}
-            frames={frames}
+            frames={[android, ...frames.filter((f) => f !== android)]}
+            installNotes={{
+              [storyFrames.s1.id]: "Kiln backs up your panel before installation. Keep the backup to restore the original firmware.",
+              [storyFrames.mirror.id]: "Installing on stock software gives you a restore point. The full image permanently replaces lululemon’s system.",
+              [storyFrames.tablet.id]: "Install the Android app without root. Kiln’s Undo removes it. The Docked sensor needs a compatible dock.",
+            }}
           />
         </section>
 
         {/* 2. Install Safely with Kiln (Dedicated 2-Column Section) */}
         <section className={s.split} aria-labelledby="kiln-heading">
           <div className={s.splitCopy}>
-            <span className={`${s.eyebrow} ${s.eyebrowEmber}`}>KILN WEB INSTALLER</span>
+            <span className={`${s.eyebrow} ${s.eyebrowEmber}`}>Kiln web installer</span>
             <h2 id="kiln-heading" className={s.sectionH2}>
-              Flash from Chrome, with a real way back
+              Install from your tablet or computer.
             </h2>
             <p className={s.sectionLede}>
-              Plug in over USB and open Kiln in Chrome or Edge. No command-line tools and no vendor cloud (Windows just needs a{" "}
-              <Link href="/docs/frames/aqara-s1-plus/install#one-time-setup-for-your-computer">one-time USB driver</Link> for the Aqara S1 Plus). Every supported install has a tested path back.
+              <a href={androidDownload}>Download the app on your Android device</a> and sign in to Home Assistant. Or use{" "}
+              <a href={androidInstall}>Kiln on your computer</a> to install over USB and set Glassworks as your home screen.
+            </p>
+            <p className={s.sectionLede}>
+              For a dedicated wall panel, open Kiln in Chrome or Edge and follow the steps for your model. On Windows, you may need to install USB drivers.
             </p>
             <div className={s.actions}>
               <a href={KILN} className={s.kilnBtn}>
                 <KilnGlyph />
                 Open Kiln ↗
               </a>
+              <Link href="/docs/frames/generic-android#install" className={s.textLink}>
+                Android setup guide →
+              </Link>
               <Link href="/docs/kiln" className={s.textLink}>
                 How Kiln works →
               </Link>
             </div>
+            <StarOnGitHub />
           </div>
 
-          <ol className={`glass ${s.pipeline}`} aria-label="Kiln four-step safety process">
+          <ol className={`glass ${s.pipeline}`} aria-label="Kiln installation on dedicated panels">
             {KILN_STAGES.map((stage) => (
               <li key={stage.num} className={s.pipelineStep}>
                 <span className={s.stepNum}>{stage.num}</span>
@@ -180,7 +198,7 @@ export default async function Home() {
               <div className={s.esphomeRow}>
                 <span>Camera presence</span>
                 <b>Clear</b>
-                <span className={s.mutedVal}>Motion in view</span>
+                <span className={s.mutedVal}>Motion detection</span>
               </div>
               <div className={s.esphomeRow}>
                 <span>Ambient light</span>
@@ -205,12 +223,12 @@ export default async function Home() {
           </div>
 
           <div className={s.splitCopy}>
-            <span className={s.eyebrow}>NATIVE ESPHOME</span>
+            <span className={s.eyebrow}>Native ESPHome</span>
             <h2 id="esphome-heading" className={s.sectionH2}>
-              Home Assistant is the brain
+              Your tablet shows up in Home Assistant.
             </h2>
             <p className={s.sectionLede}>
-              Home Assistant discovers each panel automatically over the encrypted native ESPHome API, with no HACS, no custom integration, and no cloud in the middle. Automate brightness, volume, dashboards, spoken TTS announcements, video playback (alpha), and sensors like presence and battery. Even updates show up under <em>Settings → Updates</em>.
+              Add the discovered ESPHome device to control brightness, play announcements, and see sensor readings. Updates appear in <em>Settings → Updates</em>. There’s no custom integration to install.
             </p>
             <div className={s.actions}>
               <Link href="/docs/esphome" className={s.textLink}>
@@ -223,69 +241,19 @@ export default async function Home() {
           </div>
         </section>
 
-        {/* 4. Vitro (Labs): the native renderer, with the story frame's two runs */}
-        <section className={`${s.split} ${s.splitFlip}`} aria-labelledby="vitro-heading">
-          <div className={`glass ${s.esphomeCard}`} aria-label="Browser vs. Vitro speed comparison">
-            <div className={s.esphomeHead}>
-              <div>
-                <b>Same panel, same dashboard</b>
-                <span>Measured on an {vitroFacts.frame}, one of the panels we test on</span>
-              </div>
-              <span className={s.statusChip}>
-                {/* eslint-disable-next-line @next/next/no-img-element -- the brand's own SVG, drawn as is */}
-                <img src="/brand/vitro.svg" alt="" width={14} height={14} />
-                Labs
-              </span>
-            </div>
-            <div className={s.esphomeRows}>
-              <div className={`${s.esphomeRow} ${s.vitroRow} ${s.vitroRowHead}`}>
-                <span />
-                <span>Browser</span>
-                <span>Vitro</span>
-              </div>
-              {vitroRows.map((r) => (
-                <div key={r.label} className={`${s.esphomeRow} ${s.vitroRow}`}>
-                  <span>{r.label}</span>
-                  <span className={s.vitroWeb}>{r.web}</span>
-                  <b className={s.vitroLit}>{r.vitro}</b>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className={s.splitCopy}>
-            <span className={`${s.eyebrow} ${s.eyebrowLit}`}>VITRO · LABS</span>
-            <h2 id="vitro-heading" className={s.sectionH2}>
-              Your dashboard, without the browser
-            </h2>
-            <p className={s.sectionLede}>
-              On an Android tablet or wall panel, Vitro draws your existing Home Assistant dashboard natively instead of in a browser, so it loads and
-              scrolls much faster. Anything it can&apos;t draw yet runs in a small web view. Turn it on under <em>Settings → Labs → Vitro renderer</em>.
-            </p>
-            <div className={s.actions}>
-              <Link href="/vitro" className={s.vitroBtn}>
-                Meet Vitro →
-              </Link>
-              <Link href="/vitro#vitro-check" className={s.textLink}>
-                Check your dashboard →
-              </Link>
-            </div>
-          </div>
-        </section>
-
-        {/* 5. Honest Speed with Clarity (Dedicated Section) */}
+        {/* Clarity and the measured results behind the Vitro demo */}
         <section className={s.split} aria-labelledby="clarity-heading">
           <div className={s.splitCopy}>
-            <span className={s.eyebrow}>CLARITY BENCHMARK</span>
+            <span className={s.eyebrow}>Clarity benchmark</span>
             <h2 id="clarity-heading" className={s.sectionH2}>
-              Real grades, even when they hurt
+              See how each panel performs.
             </h2>
             <p className={s.sectionLede}>
-              We benchmark every panel against real Home Assistant dashboards, measuring tap latency, scroll fps, live state updates, and camera streams so you see how hardware actually behaves before you buy it. Untested devices stay pending until we run the numbers.
+              Clarity tests how quickly taps register, how smoothly dashboards scroll, and how well live updates and camera feeds keep up. Select a device for its results.
             </p>
             {showEngines && (
               <p className={s.sectionLede}>
-                Each panel is graded twice: the hollow dot is the default browser, and the glowing dot is <Link href="/vitro">Vitro</Link>, our browser-free mode in Labs.
+                The hollow dot shows the browser grade. The filled dot shows the grade with Vitro, where tested.
               </p>
             )}
             <div className={s.actions}>
@@ -349,60 +317,68 @@ export default async function Home() {
                 </div>
               </>
             )}
+            <details className={s.results}>
+              <summary>{vitroFacts.frame} benchmark details</summary>
+              <table>
+                <caption>Dashboard ready and live updates were measured with 120 cards and 4 live camera feeds.</caption>
+                <thead>
+                  <tr><th scope="col">Metric</th><th scope="col">Browser</th><th scope="col">Vitro</th></tr>
+                </thead>
+                <tbody>
+                  {vitroRows.map((row) => (
+                    <tr key={row.label}><th scope="row">{row.label}</th><td>{row.web}</td><td>{row.vitro}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </details>
           </div>
         </section>
 
-        {/* 6. Everything Your Panel Can Do */}
+        {/* Panes and blueprints */}
         <section className={s.band} aria-labelledby="panes-heading">
           <div className={s.sectionIntro}>
-            <span className={s.eyebrow}>CORE, PANES &amp; BLUEPRINTS</span>
+            <span className={s.eyebrow}>Panes &amp; blueprints</span>
             <h2 id="panes-heading" className={s.sectionH2}>
-              One core, hardware features layered on top
+              Put the hardware to work.
             </h2>
             <p className={s.sectionLede}>
-              Every panel starts with kiosk mode, display controls, and browser-based management. Hardware and media features plug in as panes matched to what the device actually has. Optional panes like active Bluetooth proxy (for sensors, beacons, locks, and buttons), AirPlay audio, and alpha Video/FCast playback stay off until you turn them on, and blueprints cover common automations.
+              Panes are optional features. Turn on the ones you need, like Bluetooth proxy for nearby sensors or Sendspin for music in sync across rooms.
             </p>
           </div>
           <Tiles className={m.trio}>
             <Tile
               href="/docs/getting-started"
-              value="Kiosk & home launcher"
-              sub="Boots straight into your dashboard as the Android home launcher, hides system bars (and optionally the HA header), pauses hidden dashboards, and keeps settings behind a 5-tap corner."
+              value="Start on your dashboard"
+              sub="Set Glassworks as your Android home screen. Hide the system bars and tap the top-left corner five times to open settings."
             />
             <Tile
               href="/docs/manage"
-              value="Browser Manage & multi-panel"
-              sub="Change settings, read 7-day logs, and export redacted diagnostics from any browser via Home Assistant sign-in. View all panels in one tab and copy settings between them with no central server."
+              value="Manage multiple panels"
+              sub="Sign in with Home Assistant to manage all your panels in one browser tab. Copy settings between devices and check recent logs."
             />
             <Tile
               href="/docs/esphome"
-              value="Bundled engine & display"
-              sub="Bundles its own GeckoView engine so you never fight an outdated stock WebView, or draws your dashboard natively with Vitro (Labs). No root needed on Android 6+ (legacy build on 6–7). Includes auto brightness, presence wake, rotation, and dashboard switching."
+              value="Display controls"
+              sub="Adjust brightness, rotate the screen, or switch dashboards from Home Assistant. On supported devices, wake the display when someone approaches."
             />
           </Tiles>
-          <ListCard
-            id="panes"
-            title="Built-in panes"
-            aside={
-              <span className={s.cardLinks}>
-                <Link href="/blueprints">Blueprints</Link>
-                <span aria-hidden="true">·</span>
-                <Link href="/panes">All features ›</Link>
-              </span>
-            }
-          >
+          <details id="panes" className={`${m.card} ${m.list} ${s.catalog}`}>
+            <summary>Explore all {panes.length} built-in panes</summary>
             <PaneRows panes={panes} />
-          </ListCard>
+          </details>
+          <div className={s.actions}>
+            <Link href="/blueprints" className={s.textLink}>Browse automation blueprints →</Link>
+            <Link href="/panes" className={s.textLink}>Feature guides →</Link>
+          </div>
         </section>
 
         {/* 7. Latest from the Blog + Builders & Open Core (MPL-2.0) Callout */}
-        <section className={s.band} aria-label="Blog and developer open core">
+        <section className={s.band} aria-label="News and developer resources">
           {post && (
             <Link href={post.url} className={`${m.card} ${b.homeCard}`}>
               <PostCover post={post} />
               <div>
                 <div className={b.meta}>
-                  {post.draft && <DraftFlag />}
                   <span>Blog</span>
                   <time dateTime={post.date}>{longDate(post.date)}</time>
                 </div>
@@ -415,10 +391,10 @@ export default async function Home() {
 
           <div className={`glass ${s.devCallout}`}>
             <div className={s.devCopy}>
-              <span className={s.eyebrow}>MPL-2.0 CORE · MIT LIBRARIES</span>
-              <h2>Bring up new hardware, or reuse our MIT libraries</h2>
+              <span className={s.eyebrow}>Open source</span>
+              <h2>Build for another screen.</h2>
               <p>
-                The panel core is MPL-2.0, and the protocol and WebUSB pieces are standalone MIT libraries you can drop into any project: ESPHome native API, Sendspin, Improv Wi-Fi, Bluetooth proxy, Allwinner FEL, RockUSB, Fastboot, and ext4 in the browser.
+                Add support for a new device or use our ESPHome, Sendspin, and WebUSB libraries in your own project. The libraries are MIT licensed and the panel core uses MPL 2.0.
               </p>
             </div>
             <div className={s.devActions}>

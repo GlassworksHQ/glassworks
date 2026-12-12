@@ -8,6 +8,9 @@ import { backupFile, backupId, type BackupFile, type BackupMeta, type BackupStor
 import type { BackupPlan, FlashStep, InstallerLink, LoaderDevice, PatchContext, Recipe } from './recipe';
 import { WipeFailed, checkWipe, queueWipe } from './wipe';
 
+/** How long one adb check may take before the connection counts as gone (adbd restarted under it). */
+const ADB_CHECK_MS = 10_000;
+
 export type Phase = 'boot' | 'backup' | 'patch' | 'flash' | 'verify';
 export type Bar = 'backup' | 'patch' | 'flash' | 'verify';
 /**
@@ -39,7 +42,8 @@ export interface Devices {
   knownFastboot(): Promise<InstallerLink | undefined>;
   requestFastboot(): Promise<InstallerLink>;
   knownAdb(key: AdbKey): Promise<PanelShell | undefined>;
-  requestAdb(key: AdbKey): Promise<PanelShell>;
+  /** The browser's list, then this browser's key. With `authMs`, it gives up when the device hasn't let the key in by then. */
+  requestAdb(key: AdbKey, o?: { authMs?: number }): Promise<PanelShell>;
 }
 
 export interface FlowDeps<A extends string> {
@@ -300,11 +304,20 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
   async connectAdb(timeoutMs = 6 * 60_000): Promise<PanelShell> {
     const until = Date.now() + timeoutMs;
     await this.sleep(15_000);
-    // Allowed before (a re-run, or the same browser): found without a click.
-    const p = await this.findOrAsk('adb', () => this.d.devices.knownAdb(this.d.key), () => this.d.devices.requestAdb(this.d.key), 10_000);
-    this.log('adb connected; waiting for Android to finish starting');
     while (Date.now() < until) {
-      if ((await p.run('getprop sys.boot_completed')).out.trim() === '1') return p;
+      // Allowed before (a re-run, or the same browser): found without a click.
+      const p = await this.findOrAsk('adb', () => this.d.devices.knownAdb(this.d.key), () => this.d.devices.requestAdb(this.d.key), 10_000);
+      this.log('adb connected; waiting for Android to finish starting');
+      while (Date.now() < until) {
+        // adbd can restart while Android starts (a frame's rc closing network adb restarts it): the
+        // connection then answers nothing, so each check has its own deadline and a dead one means connecting again.
+        const r = await p.run('getprop sys.boot_completed', AbortSignal.timeout(ADB_CHECK_MS)).catch(() => undefined);
+        if (!r) break;
+        if (r.out.trim() === '1') return p;
+        await this.sleep(2000);
+      }
+      this.log('adb stopped answering (adbd restarted?); connecting again');
+      await Promise.race([p.close?.().catch(() => {}), this.sleep(1000)]);
       await this.sleep(2000);
     }
     throw new Error('the panel did not finish starting up');

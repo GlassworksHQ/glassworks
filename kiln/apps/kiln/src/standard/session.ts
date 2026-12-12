@@ -11,8 +11,19 @@ import { AdbSetUp } from '../setup/adbSetUp';
 import type { SetupSteps, WifiSteps } from '../setup/channelSetup';
 import { explain } from '../wizard/explain';
 import { AskBridge, flowUi } from '../wizard/flowUi';
-import { initial, reduce, type Action, type Setup, type WizardState } from '../wizard/state';
+import { initial, reduce, type Action, type Setup, type WizardState, type SavedBackup } from '../wizard/state';
 import type { StandardFrame } from './frame';
+
+function describeBackup(b: SavedBackup) {
+  const total = b.files.reduce((n, f) => n + f.size, 0);
+  return {
+    name: `${b.id}.zip`,
+    info: `${b.files.length} partitions · ${fmtSize(total)}`,
+    hint: b.bootWasPatched
+      ? 'This panel already had modified software, so this backup isn\'t the factory original. Keep the backup from your first install.'
+      : 'Your original software is backed up. Save a copy somewhere safe in case you ever want to restore it.',
+  };
+}
 
 /** A tiny store: the session writes, React reads with useSyncExternalStore. */
 export class Store {
@@ -105,6 +116,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
   }
 
   /** The frame, as the standard flow reads it. */
+  get simulated(): boolean { return !!this.sd.simulated; }
   get standard(): StandardFrame { return this.sd.standard; }
 
   /**
@@ -130,12 +142,19 @@ export class StandardSession implements SetupSteps, WifiSteps {
   protected dispatch(a: Action) { this.store.dispatch(a); }
   protected setupPhase(setup: Setup) { this.dispatch({ type: 'setup', setup }); }
 
+  // Unlike the tab record used by Done, this is set only after this install saves its files.
+  protected savedThisRun?: SavedBackup;
+
   protected fail(at: number, e: unknown, installed = false) {
     console.error(e);
     // the set-up step that stopped: Try again goes back to it, never to an earlier one (Kiln's rule)
     this.stopped = this.s.screen === 'setup' ? this.s.setup.phase : undefined;
     const written = this.s.wrote ? 'verified' : this.s.touched ? 'maybe' : 'none';
-    this.dispatch({ type: 'fail', failure: explain(e, at, written, installed, this.s.changed, this.pickAt()) });
+    const failure = explain(e, at, written, installed, this.s.changed, this.pickAt());
+    if (this.s.flow === 'install' && this.savedThisRun && this.savedThisRun === this.s.backup) {
+      failure.backup = describeBackup(this.savedThisRun);
+    }
+    this.dispatch({ type: 'fail', failure });
   }
 
   /** The rail step whose device list is the recovery-mode one (explain's `pickAt`). */
@@ -294,7 +313,10 @@ export class StandardSession implements SetupSteps, WifiSteps {
     const apply = this.applyMark();
     let update = this.s.setup.phase === 'settings' && this.s.setup.update;
     const at = (p?: AppPhase) => {
-      if (p) seen.push(p);
+      // a copy's percentage replaces the copy's last line instead of adding one per step
+      const last = seen.at(-1);
+      if (p && last && p.step === 'apk' && last.step === 'apk' && p.apk === last.apk && p.stage === last.stage) seen[seen.length - 1] = p;
+      else if (p) seen.push(p);
       this.setupPhase({ phase: 'settings', update, ...apply, chosen: opts, installing: [...seen] });
     };
     at(); // an APK downloads before the first phase
@@ -345,8 +367,12 @@ export class StandardSession implements SetupSteps, WifiSteps {
     return this.panel!.run('true', this.lid(5000)).then(() => true, () => false);
   }
 
-  /** Lets go of a device that went away: set-up's channels and the adb connection, so the next connect opens it fresh. */
-  private dropPanel(): void {
+  /**
+   * Lets go of the device: set-up's channels and the adb connection, so the next connect opens it fresh. Also before a
+   * new connect from this page: WebUSB lets a page connect again to an interface it still holds, and the held connection
+   * then reads the new one's replies off the same endpoint, so the new handshake never ends.
+   */
+  protected dropPanel(): void {
     this.setUp.close();
     void (this.panel as { close?: () => Promise<void> } | undefined)?.close?.().catch(() => {});
     this.panel = undefined;
@@ -370,11 +396,9 @@ export class StandardSession implements SetupSteps, WifiSteps {
   finish(): void {
     const run = ++this.doneRuns;
     const ip = this.steps.ip ?? this.setUp.ip;
-    const b = this.s.backup;
     const wifi = this.setUp.wifiSsid;
     const the = this.standard.the;
     const The = the.charAt(0).toUpperCase() + the.slice(1);
-    const total = b ? b.files.reduce((n, f) => n + f.size, 0) : 0;
     this.dispatch({
       type: 'done', done: {
         title: 'You\'re all set',
@@ -383,13 +407,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
           // without touch nothing is done on the device itself: set-up's Wi-Fi step has no skip there
           : !this.standard.touch && ip ? `${The} is on Wi-Fi at ${ip}. Home Assistant finds it by itself.`
           : `On ${the}, join Wi-Fi and sign in to Home Assistant. Home Assistant then finds it${ip ? ` (${ip}, port 6053)` : ''}.`,
-        backup: b && {
-          name: `${b.id}.zip`,
-          info: `${b.files.length} partitions · ${fmtSize(total)}`,
-          hint: b.bootWasPatched
-            ? 'This panel already had modified software, so this backup isn\'t the factory original. Keep the backup from your first install.'
-            : 'Your original software is backed up. Save a copy somewhere safe in case you ever want to restore it.',
-        },
+        backup: this.s.backup && describeBackup(this.s.backup),
       },
     });
     void this.readUpdates(run);

@@ -20,6 +20,8 @@ function launcher(component: string) {
   if (component === NSPANEL_APP.home) return 'glassworks';
   if (component === `${stock}/.MainActivity` || component === `${stock}/${stock}.MainActivity`) return 'stock';
   if (component === 'android/com.android.internal.app.ResolverActivity') return 'chooser';
+  // Settings' direct-boot HOME: Android 8.1 shows it from sys.boot_completed until user 0's storage unlocks.
+  if (/^com\.android\.settings\/(?:com\.android\.settings)?\.(?:FallbackHome|CryptKeeper)$/.test(component)) return 'starting';
   return 'other';
 }
 

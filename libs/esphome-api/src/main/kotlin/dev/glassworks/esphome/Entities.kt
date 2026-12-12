@@ -348,7 +348,7 @@ public class EventEntity(
 /**
  * The state of an [UpdateEntity]: the `UpdateStateResponse` fields (api.proto 117).
  *
- * @property missingState The state is unknown; Home Assistant ignores the other fields.
+ * @property missingState The protocol’s missing_state flag. Home Assistant still reads the version fields.
  * @property inProgress An install is running.
  * @property hasProgress [progress] means something.
  * @property progress How far the install is, in percent (0 to 100).
@@ -377,14 +377,14 @@ public data class UpdateStateData(
  *
  * The common parameters are [ApiEntity]'s.
  * @param deviceClass Home Assistant's update device class, `firmware` by default.
- * @param get The state now.
+ * @param get The state now, or null to defer the first report until versions are known.
  * @param onCommand Called with the `UpdateCommand`: 1 install, 2 check for updates.
  */
 public class UpdateEntity(
     objectId: String, name: String, icon: String = "", category: EntityCategory = EntityCategory.CONFIG,
     disabledByDefault: Boolean = false,
     private val deviceClass: String = "firmware",
-    private val get: () -> UpdateStateData,
+    private val get: () -> UpdateStateData?,
     private val onCommand: (Int) -> Unit,
 ) : ApiEntity(objectId, name, icon, category, disabledByDefault) {
     override val listType: Int = Msg.LIST_ENTITIES_UPDATE
@@ -392,8 +392,8 @@ public class UpdateEntity(
     override val commandType: Int = Msg.UPDATE_COMMAND
     override fun info(): ProtoWriter = base().string(5, icon).bool(6, disabledByDefault).uint32(7, category.value)
         .string(8, deviceClass)
-    override fun state(): ProtoWriter {
-        val s = get()
+    override fun state(): ProtoWriter? {
+        val s = get() ?: return null
         return ProtoWriter().fixed32(1, key, true).bool(2, s.missingState).bool(3, s.inProgress)
             .bool(4, s.hasProgress).float(5, s.progress).string(6, s.currentVersion).string(7, s.latestVersion)
             .string(8, s.title).string(9, s.releaseSummary).string(10, s.releaseUrl)

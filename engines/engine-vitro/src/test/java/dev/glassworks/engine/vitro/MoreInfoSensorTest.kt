@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.cards.dialogSurface
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
@@ -155,11 +156,19 @@ class MoreInfoSensorTest {
         HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray().put(JSONObject().put("ei", SENSOR).put("di", "d1").put("en", "Illuminance").put("np", "device"))))
         HaDisplay.applyDevices(JSONArray().put(JSONObject().put("id", "d1").put("name", "Study Desk Sensor").put("area_id", "study")))
         HaDisplay.applyAreas(JSONArray().put(JSONObject().put("area_id", "study").put("name", "Study")))
-        val shown = texts(open(sensor(emptyMap())))
-        assertTrue(shown.toString(), "Study ▸ Study Desk Sensor" in shown)
-        // The header's main line and the state row both name the entity by its own name.
-        assertEquals(shown.toString(), 2, shown.count { it == "Illuminance" })
-        assertFalse(shown.toString(), shown.any { it.contains("Study Desk Sensor Illuminance") })
+        val previous = HaLocale.current
+        try {
+            for ((language, separator) in listOf("en" to "▸", "he" to "◂")) {
+                HaLocale.set(previous.copy(language = language), notify = false)
+                val shown = texts(open(sensor(emptyMap())))
+                assertTrue(shown.toString(), "Study $separator Study Desk Sensor" in shown)
+                // The header's main line and the state row both name the entity by its own name.
+                assertEquals(shown.toString(), 2, shown.count { it == "Illuminance" })
+                assertFalse(shown.toString(), shown.any { it.contains("Study Desk Sensor Illuminance") })
+            }
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
     }
 
     @Test

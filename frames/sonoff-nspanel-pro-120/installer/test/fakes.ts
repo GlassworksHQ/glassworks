@@ -73,6 +73,9 @@ export const ROOT_FILES = {
   agentLibSh: encText('# shared agent lib\n'),
   updateSh: encText('#!/system/bin/sh\necho update\n'),
   firstbootSh: encText('#!/system/bin/sh\necho firstboot\n'),
+  /** A made-up arm64 ELF standing in for glassworks_verify-pq-aarch64 (the overlay checks the machine only). */
+  verify: elf(EM_AARCH64, encText('verify --hybrid')),
+  bundleKeys: encText(`${'ab'.repeat(32)} ${'cd'.repeat(32)}\n`),
 };
 
 /** The adb shell the tests and the contract keep their app state in. */
@@ -90,7 +93,11 @@ export class SimPanel implements PanelShell {
     'sys.glassworks.agent.version': '1',
     'ro.adb.secure': '1', 'ro.secure': '1', 'service.adb.tcp.port': '-1',
   };
-  async push(_path: string, data: Uint8Array, _mode?: number) { this.apk = data; }
+  async push(_path: string, data: Uint8Array, _mode?: number, onProgress?: (done: number, total: number) => void) {
+    // in quarters, as adb's copy reports it
+    for (let q = 1; q <= 4; q++) onProgress?.(Math.floor((data.length * q) / 4), data.length);
+    this.apk = data;
+  }
   async run(cmd: string) {
     this.calls.push(cmd);
     const ok = (out = '') => ({ out, code: 0 });

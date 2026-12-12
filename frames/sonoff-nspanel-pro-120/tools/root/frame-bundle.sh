@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Builds and hybrid-signs the SONOFF NSPanel Pro 120's frame bundle (frame-agent/README.md), the way the frame release
+# does it (.github/workflows/release.yml, sign-bundle) and off-device tests too:
+#
+#   PQ_KEY=<pq.pem> [KEYRING=<keys>] \
+#     frames/sonoff-nspanel-pro-120/tools/root/frame-bundle.sh <frame version> <ed25519.pem> <out dir>
+#
+#   PQ_KEY        (required) SLH-DSA-SHA2-128s private key PEM (needs OpenSSL 3.5+); the boot image's loader ships
+#                 with glassworks_bundle.keys and refuses Ed25519-only bundles.
+#   KEYRING       keyring checked after signing (default: frame-agent/glassworks_bundle.keys)
+#   SOURCE_DATE_EPOCH  (environment) the time written as the manifest's "created"; else "unknown".
+#
+# As the Wall Display XL's, without its Android 11 overlays, and with this frame's own first boot
+# (tools/root/glassworks_firstboot.sh, the boot image's too), not the shared one.
+# Extra positional arguments passed by release.yml's uniform frame-bundle call are ignored.
+# Writes <out dir>/frame-bundle/ (the signed dir) and <out dir>/frame-bundle-sonoff-nspanel-pro-120-<version>.zip
+# (deterministic for the same inputs). Touches no device.
+set -euo pipefail
+V=${1:?frame version}; KEY=${2:?ed25519 key.pem}; OUT=${3:?out dir}
+[ -n "${PQ_KEY:-}" ] || { echo "frame-bundle: PQ_KEY is required (NSPanel bundles are hybrid Ed25519 + SLH-DSA)" >&2; exit 1; }
+HERE="$(cd "$(dirname "$0")" && pwd)"
+REPO="$(cd "$HERE/../../../.." && pwd)"
+FRAME_AGENT="$REPO/frame-agent"
+KEYRING="${KEYRING:-$FRAME_AGENT/glassworks_bundle.keys}"
+[ -s "$KEYRING" ] || { echo "frame-bundle: keyring $KEYRING is missing or empty" >&2; exit 1; }
+ANIM="$REPO/branding/sonoff-nspanel-pro-120/bootanimation.zip"
+[ -f "$ANIM" ] && [ ! -L "$ANIM" ] && [ -s "$ANIM" ] || { echo "frame-bundle: $ANIM is missing" >&2; exit 1; }
+mkdir -p "$OUT"
+W=$(mktemp -d "$OUT/.frame-bundle.XXXXXX"); trap 'rm -rf "$W"' EXIT
+CREATED=$(python3 -c 'import datetime, os; e = os.environ.get("SOURCE_DATE_EPOCH"); print(datetime.datetime.fromtimestamp(int(e), datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if e else "unknown")')
+python3 "$FRAME_AGENT/make-bundle.py" --frame sonoff-nspanel-pro-120 --frame-version "$V" \
+  --key "$KEY" --pq-key "$PQ_KEY" --keyring "$KEYRING" --out "$W" --created "$CREATED" \
+  --file "services/frame.sh=$HERE/glassworks_frame.sh:0644" \
+  --file "services/agent_lib.sh=$FRAME_AGENT/glassworks_agent_lib.sh:0644" \
+  --file "services/agent.sh=$HERE/glassworks_agent.sh:0700" \
+  --file "services/firstboot.sh=$HERE/glassworks_firstboot.sh:0700" \
+  --file "services/update.sh=$FRAME_AGENT/glassworks_update.sh:0700" \
+  --file "bootanimation.zip=$ANIM"
+ZIP=frame-bundle-sonoff-nspanel-pro-120-$V.zip
+python3 - "$W/frame-bundle" "$W/$ZIP" <<'PY2'
+import hashlib, os, sys, zipfile
+src, dst = sys.argv[1], sys.argv[2]
+def fail(e): raise e
+names = sorted(os.path.relpath(os.path.join(r, f), src) for r, _, fs in os.walk(src, onerror=fail) for f in fs)
+signed = {}
+for l in open(os.path.join(src, "manifest")).read().splitlines():
+    if l.startswith("file "):
+        _, _, size, digest, path = l.split(" ")
+        signed[path] = (int(size), digest)
+want = set(signed) | {"manifest", "manifest.sig", "manifest.pqsig"}
+if set(names) != want:
+    sys.exit(f"frame-bundle: the files on disk are not the signed list: {sorted(set(names) ^ want)}")
+with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+    for n in names:
+        info = zipfile.ZipInfo(n, date_time=(1980, 1, 1, 0, 0, 0))
+        info.compress_type = zipfile.ZIP_STORED if n.endswith(".zip") else zipfile.ZIP_DEFLATED
+        info.external_attr = 0o644 << 16
+        with open(os.path.join(src, n), "rb") as f:
+            data = f.read()
+        if n in signed and (len(data), hashlib.sha256(data).hexdigest()) != signed[n]:
+            sys.exit(f"frame-bundle: {n} changed after it was signed")
+        z.writestr(info, data)
+if sorted(zipfile.ZipFile(dst).namelist()) != names:
+    sys.exit("frame-bundle: the zip doesn't hold the signed files")
+print(f"{dst}: {len(names)} files, {os.path.getsize(dst)} bytes")
+PY2
+rm -rf "${OUT:?}/frame-bundle"; mv "$W/frame-bundle" "$OUT/frame-bundle"; mv -f "$W/$ZIP" "$OUT/$ZIP"
+echo "$OUT/$ZIP"

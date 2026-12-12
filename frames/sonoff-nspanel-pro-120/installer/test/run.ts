@@ -50,6 +50,8 @@ export const ASSETS: Partial<Record<AssetName, Uint8Array>> = {
   'agent-lib-sh': ROOT_FILES.agentLibSh,
   'update-sh': ROOT_FILES.updateSh,
   'ns-firstboot-sh': ROOT_FILES.firstbootSh,
+  'xl-verify': ROOT_FILES.verify,
+  'bundle-keys': ROOT_FILES.bundleKeys,
   'ns-apk': testApk(),
 };
 

@@ -13,6 +13,10 @@ import { LAYOUT } from './stock';
 import { nspanel, type SetUpOptions } from './recipe';
 import { temporaryLoader } from './uboot';
 import { unprovision } from './provision';
+import { readRootUpdates, type RootUpdates } from './updates';
+
+/** Every state readRootUpdates gives; a new one fails the typecheck here until it is added. */
+const UPDATE_STATES: Record<RootUpdates['state'], true> = { on: true, missing: true, unknown: true };
 
 export const code = {
   recipe: nspanel,
@@ -22,12 +26,22 @@ export const code = {
     locale: s.locale, timezone: s.timezone, clock24: s.clock24, now: Date.now(), onPhase,
   }),
   wifiName: (p: PanelShell, signal?: AbortSignal) => wifiSsid(p, signal),
-  // This development image has no silent update service: every update is a fresh Kiln install.
-  async updates() {
-    return { state: 'missing', log: 'silent updates: none (development build)' };
+  // The boot image's glassworks_update service installs app updates without Android's confirmation (glassworks.rc).
+  async updates(p: PanelShell, signal?: AbortSignal) {
+    const u = await readRootUpdates(p, signal);
+    return { state: u.state, log: u.state === 'unknown' ? `silent updates: not read back (${u.detail})` : `silent updates: update service ${u.state === 'on' ? 'in place' : 'missing'}` };
   },
-  updateStates: ['missing'],
-  giveBack: (p: PanelShell, on: (step: string, detail?: string) => void) => unprovision(p, on),
+  updateStates: Object.keys(UPDATE_STATES),
+  // eWeLink back and Glassworks gone, then straight into the Loader: this kernel's reboot-mode maps `bootloader` to
+  // BOOT_LOADER (0x5242c301), which U-Boot turns into RockUSB (research/hardware.md, "Loader again after a reset").
+  // The Connect screen keeps the UBOOT pad steps for when it doesn't come up.
+  giveBack: async (p: PanelShell, on: (step: string, detail?: string) => void) => {
+    const r = await unprovision(p, on);
+    if (r.app !== 'removed' || !p.rebootToBootloader) return r;
+    on('Restart into recovery mode');
+    await p.rebootToBootloader();
+    return { ...r, inRecovery: true };
+  },
 };
 
 export const kilnFrame: KilnFrame = {

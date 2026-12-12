@@ -38,6 +38,9 @@ export interface SessionDeps {
 
 const notPicked = (e: unknown) => e instanceof DOMException && e.name === 'NotFoundError';
 
+/** How long Undo's connect waits for the panel to let this browser's key in, once a device is picked. */
+export const UNDO_AUTH_MS = 20_000;
+
 export class Session extends StandardSession {
   private flow?: InstallFlow<string, unknown, AppResult, LoaderDevice>;
   private result?: { meta: BackupMeta; files: BackupFile[] };
@@ -60,6 +63,7 @@ export class Session extends StandardSession {
           await this.d.backups.save(meta, files);
           if (meta.checkpoint) return;
           const { serial: _, ...backup } = meta;
+          this.savedThisRun = backup;
           this.dispatch({ type: 'backup', backup });
         },
         files: (meta) => this.d.backups.files(meta),
@@ -95,6 +99,7 @@ export class Session extends StandardSession {
       return;
     }
     this.began = true;
+    this.savedThisRun = undefined;
     this.dispatch({ type: 'start', flow: flowKind, now: Date.now() });
     try {
       const flow = this.getFlow(await this.keyReady);
@@ -169,15 +174,21 @@ export class Session extends StandardSession {
     return this.getFlow(await this.keyReady).setUpApp(this.panel!, this.d.frame.appOptions(opts, (q) => (this.d.confirm ?? window.confirm)(q), at));
   }
 
-  /** Done's download: the files from this session's run, or from this browser's store for an earlier session's. */
+  /** Done and failed installs download the files from this session's run, or from this browser's store for an earlier session's. */
   override async downloadBackup(): Promise<void> {
     const b = this.s.backup;
-    const shown = this.s.done;
     if (!b) return;
+    const shown = this.s.done;
+    const stopped = this.s.screen === 'error' ? this.s.failure : undefined;
+    if (stopped && stopped.backup?.name !== `${b.id}.zip`) return;
     try {
       const files = this.result?.meta.id === b.id ? this.result.files : await this.d.backups.files(b);
       (this.d.download ?? saveBlob)(`${b.id}.zip`, backupZip(b, files));
     } catch (e) {
+      if (stopped) {
+        if (this.s.screen === 'error' && this.s.failure === stopped && !this.closed) throw e;
+        return;
+      }
       // Only on the Done that asked, by its backup: after Undo or a new run, a late error must not bring it back.
       // Done itself can be redrawn meanwhile (the hand-off adds the setup page's link), so the error goes into it as it is now.
       const cur = this.s.done;
@@ -199,7 +210,7 @@ export class Session extends StandardSession {
     this.undoFiles = undefined;
     this.undoBackup = undefined;
     this.dispatch({ type: 'go', screen: 'undo', flow: 'undo' });
-    this.dispatch({ type: 'undo', patch: { source: undefined, inBrowser: undefined, file: undefined, ready: false, checking: false, appsBack: false, tried: false, skipped: false, note: undefined } });
+    this.dispatch({ type: 'undo', patch: { source: undefined, inBrowser: undefined, file: undefined, ready: false, checking: false, appsBack: false, inRecovery: false, tried: false, skipped: false, note: undefined } });
     let orig: BackupMeta | undefined;
     try { orig = await this.d.backups.original(); } catch { /* no IndexedDB */ }
     if (!orig || mine !== this.choice) return;
@@ -228,7 +239,7 @@ export class Session extends StandardSession {
     this.undoBackup = { meta, files };
     this.undoFiles = new Map(files.map((f) => [f.part, f.data]));
     // another backup: a give-back tried against the one before doesn't count for this one (unlocked, nothing changed)
-    this.dispatch({ type: 'undo', patch: { source: 'browser', ready: true, appsBack: false, tried: false, skipped: false, note: undefined } });
+    this.dispatch({ type: 'undo', patch: { source: 'browser', ready: true, appsBack: false, inRecovery: false, tried: false, skipped: false, note: undefined } });
   }
 
   /** "Download backup" on Undo: the browser's backup as the same zip Done offers. */
@@ -247,7 +258,7 @@ export class Session extends StandardSession {
     if (this.s.undo.locked || this.givingBack) return;
     const mine = ++this.choice;
     this.undoFiles = undefined;
-    this.dispatch({ type: 'undo', patch: { source: 'file', ready: false, checking: true, appsBack: false, tried: false, skipped: false, note: undefined, file: `Checking ${f.name}…` } });
+    this.dispatch({ type: 'undo', patch: { source: 'file', ready: false, checking: true, appsBack: false, inRecovery: false, tried: false, skipped: false, note: undefined, file: `Checking ${f.name}…` } });
     try {
       const plan = this.d.recipe.backup;
       const b = await (plan.readUndoBackup ?? readBackupZip)(f);
@@ -325,7 +336,12 @@ export class Session extends StandardSession {
       this.dispatch({ type: 'undo', patch: { note: { kind: 'err', title: 'Almost ready', sub: 'Kiln is still getting ready. Please click again in a moment.' } } });
       return Promise.resolve();
     }
-    const picked = this.d.devices.requestAdb(key);
+    // Let go of the set-up's adb connection first (a give-back right after the install, in the same tab): the browser
+    // would hand the new connect the interface this page still holds, and the old connection would read the new one's
+    // handshake. Its release is quick; the person is still choosing in the list meanwhile.
+    this.dropPanel();
+    // the list waits on the person; after it, a handshake that doesn't end is a connect error, not a spinner forever
+    const picked = this.d.devices.requestAdb(key, { authMs: UNDO_AUTH_MS });
     // the give-back takes the choice: a backup read still pending can no longer land
     ++this.choice;
     this.givingBack = true;
@@ -382,7 +398,7 @@ export class Session extends StandardSession {
         this.dispatch({ type: 'undo', patch: { tried: true, skipped: false, locked: true, note: { kind: 'err', title: words.stillOn, sub: `${r.note} Try again${or}.` } } });
         return;
       }
-      this.dispatch({ type: 'undo', patch: { appsBack: true, tried: true, skipped: false, locked: true, note: { kind: 'ok', title: words.back, sub: r.note } } });
+      this.dispatch({ type: 'undo', patch: { appsBack: true, inRecovery: !!r.inRecovery, tried: true, skipped: false, locked: true, note: { kind: 'ok', title: words.back, sub: r.note } } });
       this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
     } catch (e) {
       const msg = notPicked(e) ? 'No panel was selected.' : (e as Error).message;

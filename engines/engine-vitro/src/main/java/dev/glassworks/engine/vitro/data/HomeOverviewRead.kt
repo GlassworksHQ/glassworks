@@ -4,15 +4,16 @@
 
 package dev.glassworks.engine.vitro.data
 
+import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.HomeEntityFilters
+import dev.glassworks.engine.vitro.model.HomeMediaPlayersStrategy
 import dev.glassworks.engine.vitro.model.HomeOverviewStrategy
 import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * The Home panel's overview, generated where HA's `hui-root` generates its view (`generateLovelaceViewStrategy`): the
- * `home-overview` view strategy the panel's dashboard lists ([dev.glassworks.engine.vitro.model.HomeDashboardStrategy])
- * replaced by the view [HomeOverviewStrategy] makes, over the view's own keys (`{...base, ...generated}`).
+ * The Home panel's overview and Media players views, generated as HA's `hui-root` generates them. Both use the
+ * same states and registries. Each generated view replaces its strategy and keeps its own path, title and icon.
  *
  * It reads what HA's overview reads from `hass`: `get_states` (`hass.states`, in Home Assistant's order), the entity and
  * device registries (the registry feed's), the area and floor lists (`hass.areas` and `hass.floors` in their registries'
@@ -143,18 +144,25 @@ internal object HomeOverviewRead {
             energyPrefs = results["energy"]?.takeIf(::ok)?.optJSONObject("result"),
             isAdmin = known.isAdmin,
         )
-        val view = try {
-            HomeOverviewStrategy.generate(strategy, inputs)
-        } catch (_: HomeOverviewStrategy.ConfigError) {
-            return dashboard to null
-        }
-        // The overview's taps go where HA's browser takes them from the view's address ([absolutePaths]).
-        absolutePaths(view, "/${dev.glassworks.engine.vitro.model.HomeDashboardStrategy.PANEL}/${dashboard.getJSONArray("views").getJSONObject(index).optString("path")}")
-        // `{...base, ...generated}`: the view's own keys (its icon and path) under the generated view's.
-        val base = JSONObject(dashboard.getJSONArray("views").getJSONObject(index).toString()).apply { remove("strategy") }
-        for (k in view.keys()) base.put(k, view.get(k))
         val out = JSONObject(dashboard.toString())
-        out.getJSONArray("views").put(index, base)
+        val views = out.getJSONArray("views")
+        fun expandView(i: Int, generated: JSONObject) {
+            val base = views.getJSONObject(i)
+            absolutePaths(generated, "/${HomeDashboardStrategy.PANEL}/${base.getString("path")}")
+            base.remove("strategy")
+            for (key in generated.keys()) base.put(key, generated.get(key))
+        }
+        // An invalid overview config leaves that view to HA, without losing the independent Media players view.
+        for (i in 0 until views.length()) {
+            if (views.getJSONObject(i).optJSONObject("strategy")?.optString("type") == "home-media-players") {
+                expandView(i, HomeMediaPlayersStrategy.generate(inputs))
+            }
+        }
+        try {
+            expandView(index, HomeOverviewStrategy.generate(strategy, inputs))
+        } catch (_: HomeOverviewStrategy.ConfigError) {
+            return out to null
+        }
         val alerts = Alerts(strategy, HomeOverviewStrategy.alertEntityIds(strategy),
             HomeOverviewStrategy.alertSeverities(strategy, { it in classes }, { classes[it] }))
         return out to alerts

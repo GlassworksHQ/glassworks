@@ -33,6 +33,8 @@ const BLOBS: Record<string, Uint8Array> = {
   'agent-lib-sh': enc.encode('# shared agent lib\n'),
   'update-sh': enc.encode('#!/system/bin/sh\n'),
   'ns-firstboot-sh': enc.encode('#!/system/bin/sh\n'),
+  'xl-verify': enc.encode('verify --hybrid'),
+  'bundle-keys': enc.encode('keys\n'),
 };
 /** The app is not staged: it comes from the line's newest release, through Refract, as on kiln.glassworks.dev. */
 const RELEASE = { tag: 'sonoff-nspanel-pro-120-v0.1.0', version: '0.1.0', assets: ['glassworks-sonoff-nspanel-pro-120-arm64-v8a-0.1.0.apk'] };
