@@ -12,10 +12,14 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ChartView
+import dev.glassworks.engine.vitro.cards.HaHistory
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.panels.HistoryPanelView
 import dev.glassworks.engine.vitro.panels.HistoryQuery
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -207,6 +211,47 @@ class HistoryPanelViewTest {
     private fun tap(view: View, description: String) {
         all(view).first { it.contentDescription?.toString() == description }.performClick()
         idle()
+    }
+
+    private fun withRegisteredSources(check: () -> Unit) {
+        val previous = HaLocale.current
+        try {
+            putDoor()
+            putTemp()
+            HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray()
+                .put(JSONObject().put("ei", door).put("di", "entry").put("en", "Contact").put("np", "device"))
+                .put(JSONObject().put("ei", temp).put("di", "desk").put("en", "Temperature").put("np", "device"))))
+            HaDisplay.applyDevices(JSONArray()
+                .put(JSONObject().put("id", "entry").put("name", "Door").put("area_id", "hall"))
+                .put(JSONObject().put("id", "desk").put("name", "Desk")))
+            HaDisplay.applyAreas(JSONArray().put(JSONObject().put("area_id", "hall").put("name", "Hall")))
+            check()
+        } finally {
+            HaLocale.set(previous, notify = false)
+            HaDisplay.reset()
+        }
+    }
+
+    @Test
+    fun chartAndTimelineUseTheHaLanguageForTheDeviceSeparator() = withRegisteredSources {
+        for ((language, separator) in listOf("en" to "▸", "he" to "◂")) {
+            HaLocale.set(HaLocale.current.copy(language = language), notify = false)
+            val result = HaHistory.compute(store::get, emptyMap(), listOf(door, temp), null)
+            assertEquals("Desk $separator Temperature", result.line.single().data.single().name)
+            assertEquals("Door $separator Contact", result.timeline.single().name)
+        }
+    }
+
+    @Test
+    fun sourcesUseTheHaLanguageForTheAreaSeparator() = withRegisteredSources {
+        for ((language, separator) in listOf("en" to "▸", "ar" to "◂")) {
+            HaLocale.set(HaLocale.current.copy(language = language), notify = false)
+            val view = panel("/history?entity_id=$door%2C$temp&$range", wide = true)
+            settle()
+            val labels = texts(pane(view))
+            assertTrue(labels.toString(), "Hall $separator Door" in labels)
+            assertTrue(labels.toString(), "Desk" in labels)
+        }
     }
 
     @Test
