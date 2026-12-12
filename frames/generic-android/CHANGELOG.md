@@ -11,6 +11,9 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 ## [Unreleased]
 
+### Added
+- **An experimental Mirror tool builds and checks a reversible Venus firmware patch from a full ADB system backup.**
+
 ## [1.1.4] - 2026-12-12
 
 **Auto brightness stays on with Android's Adaptive brightness, and the Camera pane wakes phones whose proximity sensor reads "near".**

@@ -208,3 +208,9 @@ npx --prefer-offline tsx@4.23.15 tools/mirror/stock-surgical-adb.ts --backup-onl
 npx --prefer-offline tsx@4.23.15 tools/mirror/stock-surgical-adb.ts --undo --backup-dir <out>/backup  # Restore untouched stock system (add --erase-userdata for factory reset)
 npx --prefer-offline tsx@4.23.15 tools/mirror/stock-surgical-adb.ts --apply-adb --backup-dir <out>/backup  # Re-apply saved USB ADB hook without Wi-Fi AP
 ```
+
+## [Venus firmware transplant](venus/README.md)
+
+This experimental tool tests whether stock 1.24.0 Venus firmware restores hardware H.264 decoding
+on a Glass Panes Mirror. It builds a sparse patch and restore from the Mirror's own read-only ADB
+backup, then checks both files in a local WebUSB flasher. Only off-device tests have passed so far.

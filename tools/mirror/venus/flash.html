@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mirror venus transplant — flash a sparse patch</title>
+<style>
+  :root { color-scheme: dark; --bg:#0e1014; --panel:#171a21; --line:#2a2f3a; --text:#e8eaf0; --dim:#9aa3b2;
+          --ok:#4dd4a0; --warn:#f0b95a; --bad:#ff6b6b; --accent:#7aa2ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+         font:15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  main { max-width: 780px; margin: 0 auto; padding: 40px 20px 80px; }
+  h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.2px; }
+  .sub { color: var(--dim); margin: 0 0 28px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+            padding: 18px 20px; margin: 0 0 14px; }
+  section[data-state="done"] { border-color: #2f5c4a; }
+  section[data-state="active"] { border-color: #3b4a72; }
+  section[data-state="blocked"] { opacity: .55; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim);
+       margin: 0 0 12px; font-weight: 600; }
+  button { font: inherit; font-weight: 600; color: #0b0d11; background: var(--accent);
+           border: 0; border-radius: 8px; padding: 10px 16px; cursor: pointer; }
+  button:disabled { background: #2a2f3a; color: #6c7480; cursor: not-allowed; }
+  button.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
+  button.danger { background: var(--bad); }
+  input[type=file] { display:block; margin: 6px 0 14px; color: var(--dim); }
+  input[type=text] { font: inherit; background:#0e1014; color:var(--text); border:1px solid var(--line);
+                     border-radius:8px; padding:9px 12px; width: 200px; letter-spacing:.1em; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  td { padding: 4px 0; border-bottom: 1px solid #20242d; vertical-align: top; }
+  td:first-child { color: var(--dim); width: 190px; }
+  td:last-child { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; word-break: break-all; }
+  .warnbox { border-left: 3px solid var(--warn); background: #1c1a15; padding: 12px 14px; border-radius: 6px;
+             color: #d9cfb6; font-size: 14px; margin: 0 0 20px; }
+  .note { color: var(--dim); font-size: 13px; margin: 12px 0 0; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); } .dim { color: var(--dim); }
+  progress { width: 100%; height: 8px; appearance: none; margin: 12px 0 6px; }
+  progress::-webkit-progress-bar { background: #0e1014; border-radius: 4px; }
+  progress::-webkit-progress-value { background: var(--accent); border-radius: 4px; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  .ranges { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+            color: var(--dim); max-height: 84px; overflow: auto; margin: 0; padding-left: 18px; }
+  .log { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--dim);
+         max-height: 190px; overflow: auto; white-space: pre-wrap; margin: 12px 0 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Venus firmware transplant</h1>
+  <p class="sub">Writes <code>venus-patch.sparse</code> to the Mirror's <code>system</code> partition over
+     WebUSB fastboot. Only the blocks the patch names are written; the bootloader skips the rest.</p>
+
+  <div class="warnbox">
+    <strong>Experimental. A failed write can prevent Android from starting.</strong>
+    Keep the full ADB backup and its restore file. Fastboot cannot read back this partition.
+    Use only files you just built on this Mirror.
+    Keep the cable on the micro-USB port, and don't touch the power button while it writes.
+  </div>
+
+  <section id="s-connect" data-state="active">
+    <h2>1 · Connect</h2>
+    <p class="note" style="margin-top:0">After a successful <code>--from-device</code> backup, boot the Mirror into fastboot with <code>adb reboot bootloader</code>.
+       It shows up as <code>18d1:d00d</code>.</p>
+    <button id="btn-connect">Connect to fastboot</button>
+    <table id="device" style="margin-top:16px; display:none"></table>
+  </section>
+
+  <section id="s-file" data-state="blocked">
+    <h2>2 · Check the backup and images</h2>
+    <p>Choose <code>venus-manifest.json</code>, <code>venus-patch.sparse</code> and
+       <code>venus-restore.sparse</code> together from the same <code>--from-device</code> build.</p>
+    <input type="file" id="file" multiple accept=".sparse,.json" disabled>
+    <label>Action <select id="action" disabled>
+      <option value="patch">Install stock Venus firmware</option>
+      <option value="restore">Restore the original blocks</option>
+    </select></label>
+    <table id="image" style="display:none"></table>
+    <div id="ranges-box" style="display:none">
+      <p class="note" style="margin:0 0 6px">Blocks it writes (block ranges, 4 KiB each):</p>
+      <ol class="ranges" id="ranges"></ol>
+    </div>
+  </section>
+
+  <section id="s-flash" data-state="blocked">
+    <h2>3 · Write</h2>
+    <p class="note" style="margin-top:0">
+      Type <code id="phrase">FLASH</code> to enable the write. Check the selected action before writing.
+    </p>
+    <input type="text" id="confirm" autocomplete="off" spellcheck="false" placeholder="type here">
+    <button id="btn-flash" style="margin-left:10px" disabled>Flash system</button>
+    <progress id="progress" max="1" value="0" style="display:none"></progress>
+    <p class="note" id="progress-text"></p>
+    <div class="log" id="log"></div>
+  </section>
+
+  <section id="s-done" data-state="blocked">
+    <h2>4 · Reboot and check</h2>
+    <button id="btn-reboot" disabled>Reboot the Mirror</button>
+    <p class="note">After Android starts, use <code>make-patch.py --verify</code> or
+      <code>--verify-restore</code> with the same output directory to read the partition back.
+      Hardware decoding requires a separate playback test.</p>
+  </section>
+</main>
+
+<script>
+'use strict';
+
+// --- the Mirror's fastboot: LK on the Qualcomm SoC -------------------------------
+const FILTERS = [
+  { vendorId: 0x18d1, productId: 0xd00d },
+];
+const FASTBOOT_INTERFACE = { classCode: 0xff, subclassCode: 0x42, protocolCode: 0x03 };
+const CHUNK = 0x4000;              // bytes per bulk transfer; 16 KiB is what LK expects
+const SPARSE_MAGIC = 0xed26ff3a;
+const CHUNK_RAW = 0xcac1, CHUNK_DONT_CARE = 0xcac3;
+const SYSTEM_BYTES = 0x4cccd000;
+
+const $ = (id) => document.getElementById(id);
+const logLines = [];
+function log(line) {
+  logLines.push(line);
+  const el = $('log');
+  el.textContent = logLines.join('\n');
+  el.scrollTop = el.scrollHeight;
+}
+function state(section, value) { $(section).dataset.state = value; }
+
+// --- fastboot over WebUSB ------------------------------------------------------
+class Fastboot {
+  constructor(device, epIn, epOut, iface) {
+    this.device = device; this.epIn = epIn; this.epOut = epOut; this.iface = iface;
+  }
+
+  static async connect() {
+    const device = await navigator.usb.requestDevice({ filters: FILTERS });
+    try {
+      await device.open();
+      if (!device.configuration) await device.selectConfiguration(1);
+      let iface = null, alt = null;
+      for (const i of device.configuration.interfaces) {
+        for (const a of i.alternates) {
+          if (a.interfaceClass === FASTBOOT_INTERFACE.classCode &&
+              a.interfaceSubclass === FASTBOOT_INTERFACE.subclassCode &&
+              a.interfaceProtocol === FASTBOOT_INTERFACE.protocolCode) {
+            iface = i; alt = a;
+          }
+        }
+      }
+      if (!iface) {
+        const found = device.configuration.interfaces.map((i) => i.alternates[0].interfaceClass)
+          .map((c) => '0x' + c.toString(16)).join(', ');
+        throw new Error(`no fastboot interface on this device (interfaces: ${found || 'none'})`);
+      }
+      await device.claimInterface(iface.interfaceNumber);
+      if (iface.alternate.alternateSetting !== alt.alternateSetting) await device.selectAlternateInterface(iface.interfaceNumber, alt.alternateSetting);
+      const epIn = alt.endpoints.find((e) => e.type === 'bulk' && e.direction === 'in');
+      const epOut = alt.endpoints.find((e) => e.type === 'bulk' && e.direction === 'out');
+      if (!epIn || !epOut) throw new Error('the fastboot interface has no bulk endpoints');
+      return new Fastboot(device, epIn.endpointNumber, epOut.endpointNumber, iface.interfaceNumber);
+    } catch (err) {
+      await device.close().catch(() => {});
+      throw err;
+    }
+  }
+
+  async write(bytes, timeoutMs = 30000) {
+    for (let off = 0; off < bytes.length; off += CHUNK) {
+      const slice = bytes.subarray(off, Math.min(off + CHUNK, bytes.length));
+      const r = await withTimeout(this.device.transferOut(this.epOut, slice), timeoutMs, 'bulk out');
+      if (r.status !== 'ok' || r.bytesWritten !== slice.length) throw new Error('Incomplete USB command');
+    }
+  }
+
+  async readPacket(timeoutMs) {
+    // A status word is 4 bytes and the value follows in the same packet.
+    const r = await withTimeout(this.device.transferIn(this.epIn, 256), timeoutMs, 'bulk in');
+    if (r.status !== 'ok' || !r.data) throw new Error(`bulk in: ${r.status}`);
+    return new TextDecoder().decode(r.data);
+  }
+
+  async response(command, timeoutMs) {
+    for (;;) {
+      const raw = await this.readPacket(timeoutMs);
+      const kind = raw.slice(0, 4), value = raw.slice(4);
+      if (kind === 'INFO' || kind === 'TEXT') continue;
+      if (kind === 'OKAY' || kind === 'DATA') return { kind, value };
+      if (kind === 'FAIL') throw new Error(`${command}: ${value.trim() || 'failed'}`);
+      throw new Error(`${command}: unexpected reply ${JSON.stringify(raw)}`);
+    }
+  }
+
+  async command(command, timeoutMs = 30000) {
+    await this.write(new TextEncoder().encode(command), timeoutMs);
+    return this.response(command, timeoutMs);
+  }
+
+  async getvar(name) {
+    const { kind, value } = await this.command(`getvar:${name}`, 10000);
+    if (kind !== 'OKAY') throw new Error('Unexpected getvar response');
+    return value.trim();
+  }
+
+  async download(bytes, onProgress) {
+    const want = bytes.length;
+    const { kind, value } = await this.command(`download:${want.toString(16).padStart(8, '0')}`);
+    if (kind !== 'DATA' || !/^[0-9a-f]{8}$/i.test(value.trim()) || Number.parseInt(value, 16) !== want) {
+      throw new Error(`the bootloader refused a ${want}-byte download (${kind} ${value.trim()})`);
+    }
+    for (let off = 0; off < want; off += CHUNK) {
+      const slice = bytes.subarray(off, Math.min(off + CHUNK, want));
+      const r = await withTimeout(this.device.transferOut(this.epOut, slice), 30000, 'download');
+      if (r.status !== 'ok' || r.bytesWritten !== slice.length) throw new Error('Incomplete USB download');
+      onProgress(Math.min(off + CHUNK, want), want);
+    }
+    if ((await this.response('download', 120000)).kind !== 'OKAY') throw new Error('Download not acknowledged');
+  }
+
+  async flash(partition, bytes, onProgress) {
+    await this.download(bytes, onProgress);
+    if ((await this.command(`flash:${partition}`, 300000)).kind !== 'OKAY') throw new Error('Flash not acknowledged');
+  }
+
+  async reboot() {
+    await this.write(new TextEncoder().encode('reboot'), 5000);
+  }
+
+  async close() { try { await this.device.close(); } catch {} }
+}
+
+function withTimeout(promise, ms, what) {
+  let timer;
+  return Promise.race([
+    promise.finally(() => clearTimeout(timer)),
+    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`${what}: timed out after ${ms / 1000}s`)), ms); }),
+  ]);
+}
+
+// --- Android sparse image -----------------------------------------------------
+function parseSparse(bytes) {
+  if (bytes.byteLength < 28) throw new Error('shorter than a sparse header');
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (v.getUint32(0, true) !== SPARSE_MAGIC) throw new Error('not an Android sparse image (raw images have no DONT_CARE safety)');
+  if (v.getUint16(4, true) !== 1) throw new Error(`sparse major version ${v.getUint16(4, true)}`);
+  const fileHeader = v.getUint16(8, true), chunkHeader = v.getUint16(10, true);
+  const blockSize = v.getUint32(12, true), blocks = v.getUint32(16, true), chunks = v.getUint32(20, true);
+  if (fileHeader !== 28 || chunkHeader !== 12 || v.getUint16(6, true) !== 0 ||
+      blockSize !== 4096 || blocks * blockSize !== SYSTEM_BYTES) throw new Error('Wrong Mirror sparse layout');
+  const ranges = [];
+  let off = fileHeader, block = 0, wrote = 0;
+  for (let c = 0; c < chunks; c++) {
+    if (off + chunkHeader > bytes.byteLength) throw new Error(`chunk ${c + 1} runs past the end`);
+    const type = v.getUint16(off, true), count = v.getUint32(off + 4, true), total = v.getUint32(off + 8, true);
+    if (total < chunkHeader || off + total > bytes.byteLength) throw new Error(`chunk ${c + 1} runs past the end`);
+    if (type === CHUNK_RAW && total - chunkHeader !== count * blockSize) throw new Error(`raw chunk ${c + 1} is short`);
+    if (!count || (type !== CHUNK_RAW && type !== CHUNK_DONT_CARE) ||
+        (type === CHUNK_DONT_CARE && total !== chunkHeader)) throw new Error('Invalid patch chunk');
+    if (type === CHUNK_RAW) {
+      ranges.push({ block, blocks: count });
+      wrote += count;
+    }
+    block += count;
+    off += total;
+  }
+  if (block !== blocks) throw new Error(`chunks cover ${block} blocks, the header says ${blocks}`);
+  if (off !== bytes.byteLength) throw new Error(`${bytes.byteLength - off} bytes after the last chunk`);
+  return { blockSize, blocks, bytes: blocks * blockSize, ranges, wrote, chunks };
+}
+
+async function sha256(bytes) {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return Array.from(digest, b => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function checkBundle(files, device) {
+  const get = name => {
+    const file = Array.from(files).find(f => f.name === name);
+    if (!file || !file.size || file.size > Math.min(device.maxDl, 4 * 1024 * 1024)) {
+      throw new Error(`Missing or oversized ${name}`);
+    }
+    return file;
+  };
+  const m = JSON.parse(await get('venus-manifest.json').text());
+  if (m.partition !== 'system' || m.systemBytes !== SYSTEM_BYTES || m.blockSize !== 4096 ||
+      m.totalBlocks * 4096 !== SYSTEM_BYTES || !m.deviceTag || !m.salt ||
+      !/^[0-9a-f]{64}$/.test(m.baseSha256) || !/^[0-9a-f]{64}$/.test(m.patchedSha256)) {
+    throw new Error('Use a complete --from-device build. Offline images cannot be flashed.');
+  }
+  const tag = await sha256(new TextEncoder().encode(m.salt + device.serial.toLowerCase()));
+  if (tag !== m.deviceTag) throw new Error('Backup belongs to a different device');
+  const bundle = {};
+  for (const action of ['patch', 'restore']) {
+    const bytes = new Uint8Array(await get(`venus-${action}.sparse`).arrayBuffer());
+    const digest = await sha256(bytes);
+    if (bytes.length !== m[action].bytes || digest !== m[action].sha256) throw new Error(action + ' hash mismatch');
+    const sparse = parseSparse(bytes);
+    if (sparse.wrote !== m.changedBlocks || !sparse.wrote || sparse.wrote > 550 ||
+        sparse.ranges.length !== m.ranges.length || sparse.ranges.some((r, i) =>
+          r.block !== m.ranges[i].block || r.blocks !== m.ranges[i].blocks)) {
+      throw new Error(action + ' block ranges differ from the manifest');
+    }
+    bundle[action] = { bytes, digest, sparse };
+  }
+  if (bundle.patch.digest === bundle.restore.digest) throw new Error('Patch and restore are identical');
+  return bundle;
+}
+
+// --- page ---------------------------------------------------------------------
+let fb = null, bundle = null, deviceInfo = null;
+
+function fmtBytes(n) {
+  if (n >= 1 << 30) return `${(n / (1 << 30)).toFixed(2)} GiB`;
+  if (n >= 1 << 20) return `${(n / (1 << 20)).toFixed(2)} MiB`;
+  if (n >= 1024) return `${(n / 1024).toFixed(1)} KiB`;
+  return `${n} B`;
+}
+
+function row(table, key, value, cls) {
+  const tr = document.createElement('tr');
+  const a = document.createElement('td'); a.textContent = key;
+  const b = document.createElement('td'); b.textContent = value; if (cls) b.className = cls;
+  tr.append(a, b); table.append(tr);
+  return b;
+}
+
+function setPhrase(word) {
+  $('phrase').textContent = word;
+  $('confirm').value = '';
+  $('btn-flash').disabled = true;
+  $('btn-flash').textContent = word === 'RESTORE' ? 'Flash the restore image' : 'Flash system';
+  $('btn-flash').className = word === 'RESTORE' ? 'danger' : '';
+}
+
+async function identify(link) {
+  const product = await link.getvar('product');
+  const serial = await link.getvar('serialno');
+  const max = await link.getvar('max-download-size');
+  const size = await link.getvar('partition-size:system');
+  if (product.toUpperCase() !== 'MSM8916' || !serial || !/^0x[0-9a-f]+$/i.test(size) ||
+      Number(size) !== SYSTEM_BYTES || !/^0x[0-9a-f]+$/i.test(max) || Number(max) < 4096) {
+    throw new Error('Cannot verify Mirror product, identity, system size or download limit');
+  }
+  return { serial, maxDl: Number(max) };
+}
+
+$('btn-connect').addEventListener('click', async () => {
+  $('btn-connect').disabled = true;
+  try {
+    fb = await Fastboot.connect();
+    deviceInfo = await identify(fb);
+    const t = $('device');
+    t.textContent = '';
+    t.style.display = 'table';
+    row(t, 'Product', 'MSM8916');
+    row(t, 'System partition', SYSTEM_BYTES.toLocaleString() + ' bytes');
+    row(t, 'Download limit', fmtBytes(deviceInfo.maxDl));
+    state('s-connect', 'done');
+    state('s-file', 'active');
+    $('file').disabled = false;
+  } catch (e) {
+    await fb?.close();
+    fb = deviceInfo = null;
+    log('Connection failed. ' + e.message);
+    $('btn-connect').disabled = false;
+  }
+});
+
+function showAction() {
+  const action = $('action').value;
+  setPhrase(action === 'restore' ? 'RESTORE' : 'FLASH');
+  const { bytes, digest, sparse } = bundle[action];
+  const t = $('image');
+  t.textContent = '';
+  t.style.display = 'table';
+  row(t, 'Device and file checks', 'Matched both images to this backup', 'ok');
+  row(t, 'Selected file', 'venus-' + action + '.sparse');
+  row(t, 'SHA-256', digest);
+  row(t, 'Download', fmtBytes(bytes.length));
+  row(t, 'Blocks written', sparse.wrote.toLocaleString() + ' of ' + sparse.blocks.toLocaleString());
+  const ol = $('ranges');
+  ol.textContent = '';
+  $('ranges-box').style.display = 'block';
+  for (const r of sparse.ranges) {
+    const li = document.createElement('li');
+    li.textContent = r.block + '–' + (r.block + r.blocks - 1);
+    ol.append(li);
+  }
+}
+
+$('action').addEventListener('change', showAction);
+$('file').addEventListener('change', async () => {
+  bundle = null;
+  setPhrase('FLASH');
+  $('file').disabled = $('action').disabled = $('confirm').disabled = true;
+  $('image').style.display = $('ranges-box').style.display = 'none';
+  state('s-flash', 'blocked');
+  try {
+    bundle = await checkBundle($('file').files, deviceInfo);
+    showAction();
+    $('action').disabled = $('confirm').disabled = false;
+    state('s-file', 'done');
+    state('s-flash', 'active');
+  } catch (e) {
+    bundle = null;
+    log('Image check failed. ' + e.message);
+    state('s-file', 'active');
+  } finally {
+    $('file').disabled = false;
+  }
+});
+
+function confirmed() {
+  return bundle && fb?.device.opened && !$('confirm').disabled &&
+    $('confirm').value.trim() === ($('action').value === 'restore' ? 'RESTORE' : 'FLASH');
+}
+$('confirm').disabled = true;
+$('confirm').addEventListener('input', () => { $('btn-flash').disabled = !confirmed(); });
+
+$('btn-flash').addEventListener('click', async () => {
+  if (!confirmed()) return;
+  const { bytes } = bundle[$('action').value];
+  $('btn-flash').disabled = $('confirm').disabled = $('file').disabled = $('action').disabled = true;
+  $('progress').style.display = 'block';
+  try {
+    const info = await identify(fb);
+    if (info.serial !== deviceInfo.serial || bytes.length > info.maxDl) throw new Error('Fastboot device changed');
+    await fb.flash('system', bytes, (done, total) => {
+      $('progress').value = done / total;
+      $('progress-text').textContent = done === total ? 'Waiting for fastboot…' : Math.round(done / total * 100) + '% sent';
+    });
+    $('progress-text').textContent = 'Fastboot acknowledged the write. Read-back is still required.';
+    state('s-flash', 'done');
+    state('s-done', 'active');
+    $('btn-reboot').disabled = false;
+  } catch (e) {
+    $('progress-text').textContent = 'Stopped. ' + e.message;
+    log('The write may be incomplete. Keep the Mirror in fastboot and reload this page to restore from the same backup.');
+    await fb.close();
+  }
+});
+
+$('btn-reboot').addEventListener('click', async () => {
+  $('btn-reboot').disabled = true;
+  try {
+    await fb.reboot();
+    log('Reboot requested. Check the Mirror and verify over ADB.');
+  } catch {
+    log('USB connection lost. Check whether the Mirror restarted.');
+  } finally {
+    await fb.close();
+  }
+});
+
+if (!navigator.usb || !crypto.subtle) {
+  $('btn-connect').disabled = true;
+  log('Open the local page in Chrome or Edge with WebUSB and Web Crypto available.');
+} else {
+  navigator.usb.addEventListener('disconnect', e => {
+    if (e.device !== fb?.device) return;
+    $('btn-flash').disabled = $('btn-reboot').disabled = true;
+    log('Disconnected. Reload the page before reconnecting.');
+  });
+}
+</script>
+</body>
+</html>
