@@ -14,7 +14,6 @@ import dev.glassworks.manage.PanelStatus
 import dev.glassworks.manage.Tile
 import dev.glassworks.manage.panesSummary
 import dev.glassworks.pane.PaneState
-import dev.glassworks.pane.chipWord
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.StackView
@@ -58,7 +57,7 @@ class OverviewPage(context: Context, columns: Int) : LinearLayout(context) {
         last = s
         // Drawn anew only when what it's made of changes: a rebuild would cancel a tap in progress. The
         // uptime and the tiles' readings change in place.
-        val shape = listOf(s.tiles.map { it.label to (it.tone != null) }, s.panes.map { listOf(it.id, it.title, it.state) }, answer)
+        val shape = listOf(settingsText.language(), s.tiles.map { it.label to (it.tone != null) }, s.panes.map { listOf(it.id, it.title, it.state) }, answer)
         if (shape == drawn) { meta?.text = meta(s); s.tiles.forEachIndexed { n, t -> tileViews.getOrNull(n)?.invoke(t) }; return }
         drawn = shape
         tileViews.clear()
@@ -97,7 +96,7 @@ class OverviewPage(context: Context, columns: Int) : LinearLayout(context) {
                 orientation = HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 addView(g.dot(Glass.GREEN), LayoutParams(g.px(10f), g.px(10f)).apply { marginEnd = g.px(12f) })
-                addView(g.heading(26f).apply { text = "Running" })
+                addView(g.heading(26f).apply { text = settingsText("settings.overview.running") })
             })
             addView(g.text(15f, Glass.MU).apply { text = meta(s) }.also { meta = it }, LayoutParams(-1, -2).apply { topMargin = g.px(6f) })
             addView(Wrap(context, g.px(10f), g.px(10f)).apply {
@@ -119,7 +118,7 @@ class OverviewPage(context: Context, columns: Int) : LinearLayout(context) {
     /** Runs [act] and says what came of it, in the Manage page's words. */
     private fun run(act: OverviewAction) {
         val a = actions ?: return
-        val why = runCatching { act.run(a) }.getOrElse { it.message ?: "That didn't work." }
+        val why = runCatching { act.run(a) }.getOrElse { it.message ?: settingsText("settings.overview.failed") }
         answer = if (why == null) act.started to true else why to false
         last?.let { bind(it, a) }
     }
@@ -167,13 +166,13 @@ class OverviewPage(context: Context, columns: Int) : LinearLayout(context) {
         tileViews += bind
     }
 
-    private fun meta(s: PanelStatus) = "Glassworks ${s.version} · up ${ManagePages.duration(s.uptimeMs)}"
+    private fun meta(s: PanelStatus) = settingsText("settings.overview.uptime", "version" to s.version, "duration" to ManagePages.duration(s.uptimeMs))
 
     private fun panes(s: PanelStatus) = card().apply {
         addView(LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(g.text(16.5f, Glass.TX, Inter.MEDIUM).apply { text = "Panes" }, LayoutParams(0, -2, 1f))
+            addView(g.text(16.5f, Glass.TX, Inter.MEDIUM).apply { text = settingsText("settings.nav.panes") }, LayoutParams(0, -2, 1f))
             addView(g.text(14f, Glass.MU).apply { text = panesSummary(s.panes) })
         }, LayoutParams(-1, -2).apply { bottomMargin = g.px(6f) })
         s.panes.forEach { p ->
@@ -187,10 +186,10 @@ class OverviewPage(context: Context, columns: Int) : LinearLayout(context) {
                 addView(LinearLayout(context).apply {
                     orientation = VERTICAL
                     addView(g.text(16.5f, if (off) Glass.MU else Glass.TX).apply { text = p.title; setSingleLine(); ellipsize = TextUtils.TruncateAt.END })
-                    if (p.state.detail.isNotEmpty()) addView(g.text(14f, Glass.MU).apply { text = p.state.detail; setSingleLine(); ellipsize = TextUtils.TruncateAt.END },
+                    if (p.state.statusDetail.isNotEmpty()) addView(g.text(14f, Glass.MU).apply { text = p.state.statusDetail; setSingleLine(); ellipsize = TextUtils.TruncateAt.END },
                         LayoutParams(-1, -2).apply { topMargin = g.px(4f) })
                 }, LayoutParams(0, -2, 1f).apply { marginEnd = g.px(14f) })
-                p.state.chipWord?.let { addView(g.statusChip(it, SettingsSidebar.dotColor(p.state))) }
+                p.state.statusWord?.let { addView(g.statusChip(it, SettingsSidebar.dotColor(p.state))) }
                 addView(g.text(24f, Glass.FA, Inter.LIGHT).apply { text = "›" }, LayoutParams(-2, -2).apply { marginStart = g.px(14f) })
                 contentDescription = p.title
                 val id = p.sectionId

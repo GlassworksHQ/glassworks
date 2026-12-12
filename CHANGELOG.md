@@ -8,6 +8,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ## [Unreleased]
 
+### Added
+- **Panel settings and the Manage page now follow your Home Assistant language, with a draft German translation.**
+
 ### Changed
 - **Kiln now uses German device names with the right grammatical case throughout setup.**
 

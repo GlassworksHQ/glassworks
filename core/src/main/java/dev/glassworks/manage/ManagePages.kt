@@ -12,7 +12,9 @@ import dev.glassworks.pane.ChipTone
 import dev.glassworks.pane.PaneState
 import dev.glassworks.pane.SettingsChange
 import dev.glassworks.pane.chipTone
-import dev.glassworks.pane.chipWord
+import dev.glassworks.settings.settingsText
+import dev.glassworks.settings.statusWord
+import dev.glassworks.settings.statusDetail
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
 import dev.glassworks.pane.StatesShown
@@ -126,15 +128,15 @@ ${foot(viewer)}"""
 
     /** A pane's dot in the nav, in its status colour, as the panel's sidebar draws it; its word is for screen readers. */
     private fun navDot(state: PaneState): String {
-        val label = state.chipWord ?: return ""
+        val label = state.statusWord ?: return ""
         return """<i class="dot ${tone(state)}" role="img" aria-label="${esc(manageText("manage.nav.status", "label" to label))}"></i>"""
     }
 
     private fun tone(state: PaneState) = when (state.chipTone) { ChipTone.OK -> "ok"; ChipTone.PROBLEM -> "bad"; ChipTone.QUIET -> "off" }
 
-    /** The pane's chip: its word ([chipWord]) and dot ([chipTone]), the same as the panel's rail (#243). */
+    /** The pane's chip: its word ([statusWord]) and dot ([chipTone]), the same as the panel's rail (#243). */
     private fun chip(state: PaneState): String {
-        val label = state.chipWord ?: return ""
+        val label = state.statusWord ?: return ""
         val tone = tone(state)
         return """<span class="chip" aria-label="${esc(manageText("manage.nav.status", "label" to label))}"><i class="dot $tone"></i>${esc(label)}</span>"""
     }
@@ -148,7 +150,7 @@ ${foot(viewer)}"""
             if (t.href != null) """<a class="tile" href="${esc(t.href)}">$inner</a>""" else """<div class="tile">$inner</div>"""
         }
         val panes = s.panes.joinToString("") { p ->
-            """<a class="row" href="/${esc(p.id)}"><div><b>${esc(p.title)}</b><span>${esc(p.state.detail)}</span></div>${chip(p.state)}<i class="chev" aria-hidden="true">›</i></a>"""
+            """<a class="row" href="/${esc(p.id)}"><div><b>${esc(p.title)}</b><span>${esc(p.state.statusDetail)}</span></div>${chip(p.state)}<i class="chev" aria-hidden="true">›</i></a>"""
         }
         val buttons = OverviewAction.entries.joinToString("") { a ->
             action(v, "/action/${a.key}", a.label) + if (a == OverviewAction.RESTART && actions.canReboot) action(v, "/action/reboot", manageText("manage.overview.reboot")) else ""
@@ -422,7 +424,7 @@ ${foot(viewer)}"""
                 is SettingsItem.Duration -> {
                     val now = runCatching { item.value() }.getOrDefault(0)
                     val all = (item.choices + now).distinct().sortedWith(compareBy<Int> { it == 0 }.thenBy { it })
-                    sheet(item.title, "", chips(now.toString(), all.map { it.toString() to safe { item.shown(it) }.removePrefix("After ") }), null, d.problem)
+                    sheet(item.title, "", chips(now.toString(), all.map { it.toString() to safe { item.shown(it) }.removePrefix(settingsText("settings.edit.after")) }), null, d.problem)
                 }
                 // The stored password never comes back: the field starts empty and takes a new one.
                 is SettingsItem.SignIn -> {

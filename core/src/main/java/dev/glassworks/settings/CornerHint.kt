@@ -35,7 +35,6 @@ class CornerHint(context: Context) : FrameLayout(context) {
     private val ring = Ring(context)
 
     private val gotIt = g.text(15f, Glass.BG, Inter.MEDIUM).apply {
-        text = "Got it"
         gravity = Gravity.CENTER
         background = GradientDrawable().apply { cornerRadius = 999f; setColor(Glass.PRIMARY) }
         setPadding(px(18f), px(10f), px(18f), px(10f))
@@ -44,6 +43,8 @@ class CornerHint(context: Context) : FrameLayout(context) {
         setOnClickListener { onDismiss?.invoke() }
     }
 
+    private val heading = g.text(17f, TX, Inter.MEDIUM)
+    private val detail = g.text(14.5f, MU).apply { setLineSpacing(0f, 1.2f) }
     private val card = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         // Opaque night glass, as the notifications' cards: it reads the same on a light dashboard and a dark one.
@@ -54,8 +55,8 @@ class CornerHint(context: Context) : FrameLayout(context) {
         }
         elevation = 8 * g.dp
         setPadding(px(20f), px(18f), px(20f), px(18f))
-        addView(g.text(17f, TX, Inter.MEDIUM).apply { text = TITLE })
-        addView(g.text(14.5f, MU).apply { text = DETAIL; setLineSpacing(0f, 1.2f) }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(6f) })
+        addView(heading)
+        addView(detail, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(6f) })
         addView(gotIt, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(14f) })
     }
 
@@ -84,6 +85,11 @@ class CornerHint(context: Context) : FrameLayout(context) {
 
     /** Shows it (the ring pulses a few times, then rests), or hides it. */
     fun show(on: Boolean) {
+        if (on) {
+            heading.text = TITLE
+            detail.text = DETAIL
+            gotIt.text = settingsText("settings.hint.dismiss")
+        }
         if (on == isShowing) return
         visibility = if (on) View.VISIBLE else View.GONE
         if (on) ring.pulse() else ring.stop()
@@ -139,8 +145,8 @@ class CornerHint(context: Context) : FrameLayout(context) {
     }
 
     companion object {
-        const val TITLE = "Settings are in this corner"
-        const val DETAIL = "Tap this corner five times quickly to open Settings anytime."
+        val TITLE: String get() = settingsText("settings.hint.title")
+        val DETAIL: String get() = settingsText("settings.hint.detail")
         private const val CARD_MAX_DP = 320f
         private const val RING_DP = 22f
         private const val PULSES = 4
