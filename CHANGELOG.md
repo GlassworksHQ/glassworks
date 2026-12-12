@@ -9,6 +9,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Added
+- **Camera, Zigbee and Thread, Notifications, Assist, Video, Bluetooth proxy, Diagnostics and Music now follow the panel's language, with a draft German translation.**
 - **Panel settings and the Manage page now follow your Home Assistant language, with a draft German translation.**
 - **The panel's own screens can show German (a draft translation): setup, the sign-in and Thread pages, the Device page, updates and overlays, in the Home Assistant profile's language or Android's. What it sends to Home Assistant stays English.**
 
