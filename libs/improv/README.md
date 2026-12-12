@@ -168,7 +168,7 @@ What the [Improv Wi-Fi](https://www.improv-wifi.com/) spec defines, and what eac
 this library on the device, and [`improv-serial`](../../kiln/packages/improv-serial/README.md) in
 the browser. Checked on 2026-11-15 against the [BLE spec](https://www.improv-wifi.com/ble/) at
 revision 2.4 and the [serial spec](https://www.improv-wifi.com/serial/) as published that day.
-"Since" is this library's version. Everything in the improv-serial column is in `@glassworks/improv-serial` 0.1.0, its first release on npm. The adb transport is ours, not
+"Since" is this library's version. Everything in the improv-serial column is in `@glassworks/improv-serial` 0.1.0, its first release on npm, unless the row says it is unreleased. The adb transport is ours, not
 the spec's: it carries Improv Serial unchanged.
 
 Status words:
@@ -201,7 +201,7 @@ Status words:
 | Serial: request current state | 0x02 | Supported | Supported | 0.1.0 | Sends the redirect URL too when provisioned |
 | Serial: device info | 0x03 | Supported | Supported | 0.1.0 | |
 | Serial: scan networks | 0x04, one result per network, then an empty one | Supported | Supported | 0.1.0 | The browser drops duplicates and sorts by signal |
-| Serial: "stopped" state | 0x00: provisioning unavailable, for example Wi-Fi off | Not planned: the device turns Wi-Fi on itself | Supported | | The browser names it and says the device isn't ready to set up Wi-Fi |
+| Serial: "stopped" state | 0x00: provisioning unavailable, for example Wi-Fi off | Not planned: the device turns Wi-Fi on itself | Supported | | The browser names it and says the device isn't ready to set up Wi-Fi (improv-serial: unreleased) |
 | Serial: network state | 0x07 (online, Wi-Fi, Ethernet, Thread, cellular, URLs) | Not yet | Not yet | | The device answers "unknown command", which the spec allows |
 | Hostname | BLE 0x05 (rev 2.3), serial 0x05; error 0x05 | Not planned: an Android app can't set the system's hostname | Not yet | | |
 | Device name | BLE 0x06 (rev 2.4), serial 0x06 | Not yet | Not yet | | An app could rename itself; no decision |

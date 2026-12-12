@@ -6,6 +6,8 @@ class FakePanel implements ByteStream {
   private reader = new PacketReader();
   private cb: (c: Uint8Array) => void = () => {};
   password = 'right';
+  /** When set, Wi-Fi settings are answered with only the Stopped state: no result, no error. */
+  stopOnProvision = false;
   state: number = State.Ready;
   got: Packet[] = [];
   onData(cb: (c: Uint8Array) => void) { this.cb = cb; }
@@ -34,13 +36,17 @@ class FakePanel implements ByteStream {
         this.result(Rpc.ScanWifi);
       }
       if (command === Rpc.WifiSettings) {
-        const r = parseResult(Uint8Array.of(0, body.length, ...body));
-        this.send(PacketType.State, Uint8Array.of(State.Provisioning));
-        if (r.strings[1] === this.password) {
-          this.send(PacketType.State, Uint8Array.of(State.Provisioned));
-          this.result(Rpc.WifiSettings, 'http://192.168.1.50:6053');
+        if (this.stopOnProvision) {
+          this.send(PacketType.State, Uint8Array.of(State.Stopped));
         } else {
-          this.send(PacketType.Error, Uint8Array.of(0x03));
+          const r = parseResult(Uint8Array.of(0, body.length, ...body));
+          this.send(PacketType.State, Uint8Array.of(State.Provisioning));
+          if (r.strings[1] === this.password) {
+            this.send(PacketType.State, Uint8Array.of(State.Provisioned));
+            this.result(Rpc.WifiSettings, 'http://192.168.1.50:6053');
+          } else {
+            this.send(PacketType.Error, Uint8Array.of(0x03));
+          }
         }
       }
     }
@@ -93,6 +99,37 @@ describe('ImprovSerialClient against a simulated panel', () => {
     expect(await c.requestState()).toBe(State.Stopped);
     expect(c.state).toBe(State.Stopped);
     expect(stateMessage(State.Stopped, 'panel')).toBe("The panel isn't ready to set up Wi-Fi right now.");
+  });
+
+  it('names the awaiting-authorization state (0x01), not a bare number', async () => {
+    const panel = new FakePanel();
+    panel.state = State.AuthorizationRequired;
+    const c = new ImprovSerialClient(panel);
+    expect(State.AuthorizationRequired).toBe(0x01);
+    expect(await c.requestState()).toBe(State.AuthorizationRequired);
+    expect(c.state).toBe(State.AuthorizationRequired);
+    expect(stateMessage(State.AuthorizationRequired, 'panel')).toBe('The panel is waiting for authorization.');
+  });
+
+  it('stateMessage covers Ready, Provisioning, Provisioned, and unknown states', () => {
+    expect(stateMessage(State.Ready, 'panel')).toBe('The panel is ready to set up Wi-Fi.');
+    expect(stateMessage(State.Provisioning, 'panel')).toBe('The panel is connecting to Wi-Fi…');
+    expect(stateMessage(State.Provisioned, 'panel')).toBe('The panel is on Wi-Fi.');
+    expect(stateMessage(0x7f, 'panel')).toBe('state 127');
+  });
+
+  it('provisioning fails promptly when the device reports only Stopped: no result or error follows', async () => {
+    const panel = new FakePanel();
+    panel.stopOnProvision = true;
+    const c = new ImprovSerialClient(panel, { deviceLabel: 'panel' });
+    const progress: string[] = [];
+    // A short timeout keeps a regression (waiting it out) from hanging the test.
+    await expect(c.provision('Home Net', 'right', (s) => progress.push(s), 1000))
+      .rejects.toThrow("The panel isn't ready to set up Wi-Fi right now.");
+    expect(progress).toEqual(["The panel isn't ready to set up Wi-Fi right now."]);
+    // The pending waiter was cleaned up, so a later provision still works.
+    panel.stopOnProvision = false;
+    expect(await c.provision('Home Net', 'right')).toBe('http://192.168.1.50:6053');
   });
 
   it('names the device in errors as asked', async () => {
