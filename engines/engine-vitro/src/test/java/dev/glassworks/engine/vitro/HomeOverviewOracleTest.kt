@@ -89,7 +89,7 @@ class HomeOverviewOracleTest {
     @Test fun homeAreasMatchThePinnedStrategyAndBothParityThemes() {
         val pin = JSONObject(File("src/main/resources/dev/glassworks/engine/vitro/compat/ha-reads.json").readText()).getString("frontend")
         val files = File(dir.parentFile, "home-area").listFiles { f -> f.extension == "json" }.orEmpty()
-        assertTrue("area fixtures", files.size >= 9)
+        assertTrue("area fixtures", files.size >= 10)
         for (file in files) {
             val fx = JSONObject(file.readText())
             assertEquals(file.name, pin, fx.getString("frontend"))

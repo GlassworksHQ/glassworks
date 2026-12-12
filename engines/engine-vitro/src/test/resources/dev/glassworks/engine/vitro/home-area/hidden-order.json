@@ -1,0 +1,143 @@
+{
+ "area": "den",
+ "states": [
+  {
+   "entity_id": "sensor.hidden",
+   "state": "10",
+   "attributes": {
+    "friendly_name": "Hidden"
+   }
+  },
+  {
+   "entity_id": "sensor.first",
+   "state": "10",
+   "attributes": {
+    "friendly_name": "First"
+   }
+  },
+  {
+   "entity_id": "sensor.second",
+   "state": "10",
+   "attributes": {
+    "friendly_name": "Second"
+   }
+  }
+ ],
+ "entities": {
+  "entities": [
+   {
+    "ei": "sensor.hidden",
+    "di": "right",
+    "hb": true
+   },
+   {
+    "ei": "sensor.first",
+    "di": "left"
+   },
+   {
+    "ei": "sensor.second",
+    "di": "right"
+   }
+  ],
+  "entity_categories": {
+   "0": "diagnostic",
+   "1": "config"
+  }
+ },
+ "areas": [
+  {
+   "area_id": "den",
+   "name": "Den"
+  },
+  {
+   "area_id": "hall",
+   "name": "Hall"
+  }
+ ],
+ "devices": [
+  {
+   "id": "left",
+   "name": "Left",
+   "area_id": "den"
+  },
+  {
+   "id": "right",
+   "name": "Right",
+   "area_id": "den"
+  }
+ ],
+ "floors": [],
+ "panels": [],
+ "ui": {
+  "panel.climate": "Climate",
+  "panel.light": "Lights",
+  "panel.security": "Security",
+  "ui.panel.lovelace.strategy.home.summary_list.media_players": "Media players",
+  "ui.panel.lovelace.strategy.light.off": "Off",
+  "ui.panel.lovelace.strategy.light.on": "On",
+  "ui.panel.lovelace.strategy.light.turn_off_area": "On, turn off all lights in {area}",
+  "ui.panel.lovelace.strategy.light.turn_on_area": "Off, turn on all lights in {area}",
+  "ui.panel.lovelace.strategy.home-area.no_devices_content": "Add your smart lights, switches, or sensors to this area to get started.",
+  "ui.panel.lovelace.strategy.home-area.no_devices_title": "This is a blank canvas",
+  "ui.panel.lovelace.strategy.home.scenes": "Scenes",
+  "ui.panel.lovelace.strategy.home.automations": "Automations",
+  "ui.panel.lovelace.strategy.home.others": "Others",
+  "ui.panel.lovelace.strategy.home.unnamed_device": "Unnamed device"
+ },
+ "expected": {
+  "type": "sections",
+  "header": {
+   "badges_position": "bottom"
+  },
+  "max_columns": 3,
+  "sections": [
+   {
+    "type": "grid",
+    "column_span": 3,
+    "cards": [
+     {
+      "type": "heading",
+      "heading_style": "subtitle",
+      "heading": ""
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Left",
+      "badges": []
+     },
+     {
+      "type": "tile",
+      "entity": "sensor.first",
+      "name": {
+       "type": "entity"
+      }
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Right",
+      "badges": []
+     },
+     {
+      "type": "tile",
+      "entity": "sensor.second",
+      "name": {
+       "type": "entity"
+      }
+     }
+    ]
+   }
+  ],
+  "badges": []
+ },
+ "frontend": "20261125.1"
+}
