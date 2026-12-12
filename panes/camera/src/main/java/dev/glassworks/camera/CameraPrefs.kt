@@ -73,7 +73,7 @@ class CameraPrefs(private val sp: SharedPreferences) {
         const val KEY_STREAM_PASSWORD = "camera_stream_password"
 
         /** Why a sign-in wasn't saved, for the person who set it. */
-        const val NOT_SAVED = "The panel can't store the sign-in right now. Try again in a minute."
+        val NOT_SAVED: String get() = cameraText("camera.storage.failed")
 
         /** The user name the sign-in sheet starts with while none is set: easy to type into Home Assistant or Protect. */
         const val DEFAULT_USER = "glassworks"
@@ -88,12 +88,15 @@ class CameraPrefs(private val sp: SharedPreferences) {
         const val STORED_PRESENCE = "Presence only"
         const val STORED_CAMERA = "Presence + snapshots"
 
-        /** The use's names, as the cards, setup and Home Assistant's `camera_use` select show them. */
+        /** Stable English options for Home Assistant's `camera_use` select and adb. */
         const val USE_PRESENCE = "Presence only"
         const val USE_CAMERA = "Presence + camera"
 
+        val presenceLabel get() = cameraText("camera.use.presence")
+        val cameraLabel get() = cameraText("camera.use.camera")
+
         /** The cards' lines, on the panel and the Manage page. */
-        const val USE_PRESENCE_LINE = "Wakes the screen when someone walks up. No image leaves the panel."
-        const val USE_CAMERA_LINE = "Snapshots for Home Assistant, and the stream for Protect or Frigate if you turn it on."
+        val USE_PRESENCE_LINE: String get() = cameraText("camera.use.presenceDetail")
+        val USE_CAMERA_LINE: String get() = cameraText("camera.use.cameraDetail")
     }
 }

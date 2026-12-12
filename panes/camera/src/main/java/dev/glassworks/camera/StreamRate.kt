@@ -61,8 +61,12 @@ sealed interface StreamFit {
         override fun toString() = "${width}x$height"
     }
 
-    /** [why] is shown on the camera's page as is. */
-    data class Refused(val why: String) : StreamFit
+    /** Keep [why] in the log language. The panel asks for the detail when it renders the page. */
+    data class Refused(val why: String) : StreamFit {
+        private var display: (() -> String)? = null
+        internal constructor(why: String, display: () -> String) : this(why) { this.display = display }
+        fun detail(): String = display?.invoke() ?: why
+    }
 }
 
 /**
@@ -73,8 +77,12 @@ sealed interface StreamFit {
 fun streamFitFor(reader: Pair<Int, Int>, surfaces: List<Pair<Int, Int>>?, encodes: (Int, Int) -> Boolean): StreamFit {
     val (w, h) = reader
     return when {
-        surfaces != null && reader !in surfaces -> StreamFit.Refused("The camera can't send its $w × $h picture to a video encoder")
-        !encodes(w, h) -> StreamFit.Refused("The video encoder can't take the camera's $w × $h picture")
+        surfaces != null && reader !in surfaces -> StreamFit.Refused("The camera can't send its $w × $h picture to a video encoder") {
+            cameraText("camera.stream.surface", "w" to w, "h" to h)
+        }
+        !encodes(w, h) -> StreamFit.Refused("The video encoder can't take the camera's $w × $h picture") {
+            cameraText("camera.stream.encoder", "w" to w, "h" to h)
+        }
         else -> StreamFit.Size(w, h)
     }
 }

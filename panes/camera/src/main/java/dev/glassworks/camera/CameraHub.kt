@@ -98,7 +98,7 @@ class CameraHub(
     /** The reader's size: [width] x [height] when the camera lists it ([yuvSizeFor]). */
     private var size = width to height
     /** The stream on the open camera, read with [size]: the session never looks the camera up again. */
-    private var openFit: StreamFit = StreamFit.Refused(SIZES_UNREADABLE)
+    private var openFit: StreamFit = StreamFit.Refused(SIZES_UNREADABLE) { cameraText("camera.stream.sizes") }
     /** The camera the hub opens or holds open, for [availability]. */
     private var openId: String? = null
     /** When the session's next image is late: the silence watchdog's clock, started with its requests. */
@@ -210,8 +210,14 @@ class CameraHub(
 
     @SuppressLint("MissingPermission") // the pane opens the hub only with the permission; a refusal is caught
     private fun openCamera() {
-        val id = try { pickCamera() } catch (e: Exception) { fail("no camera: ${e.javaClass.simpleName}"); return }
-            ?: run { fail("this device has no camera", waitFor = ANY_CAMERA); return }
+        val id = try { pickCamera() } catch (e: Exception) {
+            val reason = e.javaClass.simpleName
+            fail("no camera: $reason") { cameraText("camera.problem.none", "reason" to reason) }
+            return
+        } ?: run {
+            fail("this device has no camera", waitFor = ANY_CAMERA) { cameraText("camera.problem.noCamera") }
+            return
+        }
         opening = true
         openId = id
         try {
@@ -227,24 +233,30 @@ class CameraHub(
                     opening = false
                     camera.close(); forget(camera)
                     if (released) { thread.quitSafely(); return }
-                    fail("another app took the camera", waitFor = id)
+                    fail("another app took the camera", waitFor = id) { cameraText("camera.problem.taken") }
                 }
                 override fun onError(camera: CameraDevice, error: Int) {
                     opening = false
                     camera.close(); forget(camera)
                     if (released) { thread.quitSafely(); return }
                     val inUse = error == ERROR_CAMERA_IN_USE || error == ERROR_MAX_CAMERAS_IN_USE
-                    fail(if (inUse) "another app has the camera (error $error)" else "camera error $error", waitFor = id.takeIf { inUse })
+                    fail(if (inUse) "another app has the camera (error $error)" else "camera error $error", waitFor = id.takeIf { inUse }) {
+                        if (inUse) cameraText("camera.problem.busy", "error" to error)
+                        else cameraText("camera.problem.error", "error" to error)
+                    }
                 }
             }, handler)
         } catch (e: SecurityException) {
             opening = false
-            fail("Android hasn't allowed the camera")
+            fail("Android hasn't allowed the camera") { cameraText("camera.problem.denied") }
         } catch (e: CameraAccessException) {
             opening = false
             val inUse = e.reason == CameraAccessException.CAMERA_IN_USE || e.reason == CameraAccessException.MAX_CAMERAS_IN_USE ||
                 e.reason == CameraAccessException.CAMERA_DISCONNECTED
-            fail("camera unavailable (${e.reason})", waitFor = id.takeIf { inUse })
+            val reason = e.reason
+            fail("camera unavailable ($reason)", waitFor = id.takeIf { inUse }) {
+                cameraText("camera.problem.unavailable", "reason" to reason)
+            }
         }
     }
 
@@ -327,7 +339,7 @@ class CameraHub(
      * the camera. Neither no camera nor a read that throws is kept, so the next ask reads again.
      */
     private fun read(id: String?): Sizes {
-        if (id == null) return Sizes(width to height, StreamFit.Refused(NO_CAMERA))
+        if (id == null) return Sizes(width to height, StreamFit.Refused(NO_CAMERA) { cameraText("camera.stream.absent") })
         return sizes.read(id) {
             val c = manager.getCameraCharacteristics(id)
             val map = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
@@ -360,7 +372,7 @@ class CameraHub(
         (sizes.kept() ?: read(cameraId())).fit
     } catch (e: Exception) {
         log("camera: sizes unreadable (${e.javaClass.simpleName})")
-        StreamFit.Refused(SIZES_UNREADABLE)
+        StreamFit.Refused(SIZES_UNREADABLE) { cameraText("camera.stream.sizes") }
     }
 
     /** Which camera the hub opens, for the page (#117's Camera tile): read once, like [streamRange]. */
@@ -443,18 +455,23 @@ class CameraHub(
                         sinks.forEach { it.sink.started() }
                         watchSilence(gen, deadline.nextCheck(SystemClock.elapsedRealtime()))
                     } catch (e: Exception) {
-                        fail("camera session failed: ${e.javaClass.simpleName}")
+                        val reason = e.javaClass.simpleName
+                        fail("camera session failed: $reason") { cameraText("camera.problem.session", "reason" to reason) }
                     }
                 }
                 override fun onConfigureFailed(s: CameraCaptureSession) {
                     if (gen != generation) return
                     configuring = false
-                    fail("the camera refused the session (${targets.size} outputs)")
+                    val count = targets.size
+                    fail("the camera refused the session ($count outputs)") {
+                        cameraText("camera.problem.refused", "count" to count)
+                    }
                 }
             }, handler)
         } catch (e: Exception) {
             configuring = false
-            fail("camera session failed: ${e.javaClass.simpleName}")
+            val reason = e.javaClass.simpleName
+            fail("camera session failed: $reason") { cameraText("camera.problem.session", "reason" to reason) }
         }
     }
 
@@ -538,11 +555,17 @@ class CameraHub(
             val now = SystemClock.elapsedRealtime()
             val left = deadline.left(now)
             if (left > 0) { watchSilence(gen, deadline.nextCheck(now)); return@postDelayed }
-            val why = deadline.why(now) + if (blanks > 0) ", $blanks blank" else ""
+            val count = blanks
+            val why = deadline.why(now) + if (count > 0) ", $count blank" else ""
+            val silence = deadline.detail(now)
+            val display = {
+                if (count > 0) cameraText("camera.problem.blank", "silence" to silence(), "count" to count)
+                else silence()
+            }
             val wait = reopen.silence()
             log("camera: reopen ${reopen.attempt} ${if (wait == 0L) "now" else "in ${wait / 1000} s"} ($why)")
             // Before the reopen's started() gives presence a new grace, so the silence is reported, not skipped.
-            sinks.forEach { it.sink.lost(why) }
+            sinks.forEach { it.sink.lost(why, display) }
             closeCamera()
             reopenAt = SystemClock.elapsedRealtime() + wait
             handler.postDelayed(::settle, wait)
@@ -553,11 +576,11 @@ class CameraHub(
      * Tells presence the camera is gone, answers waiting stills, and tries again after [ConnectBackoff]'s wait while it
      * is still wanted. [waitFor]: the camera another app holds ([ANY_CAMERA]: none was there), whose freeing ends the wait.
      */
-    private fun fail(why: String, waitFor: String? = null) {
+    private fun fail(why: String, waitFor: String? = null, display: () -> String) {
         log("camera: $why")
         sizes.drop()
         closeCamera()
-        sinks.forEach { it.sink.lost(why) }
+        sinks.forEach { it.sink.lost(why, display) }
         waiters.forEach { it.latch.countDown() }
         waiters.clear()
         val wait = connect.failed(SystemClock.elapsedRealtime())

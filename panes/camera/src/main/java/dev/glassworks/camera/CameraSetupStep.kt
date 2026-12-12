@@ -30,8 +30,8 @@ class CameraSetupStep(
     private val touch: () -> Boolean = { true },
 ) : SetupStep {
     override val id = CameraPane.ID // the pane's own id: setup's rail and `--es setup_step camera`
-    override val title = "Camera"
-    override val reason = "the camera's use isn't picked, or Android hasn't allowed the camera"
+    override val title get() = cameraText("camera.title")
+    override val reason get() = cameraText("camera.setup.reason")
 
     override fun done(): Boolean = !on() || !touch() || (prefs.useChosen && granted())
 
@@ -47,12 +47,14 @@ class CameraSetupStep(
         /** Android was asked from this screen: a refusal now says what to do. */
         private var asked = false
         private var wasGranted = granted()
+        private var language = cameraText.language()
         private val picker = pickers?.create(context)?.apply { onPick = { u -> chosen = u; host.redraw() } }
 
         override fun bind(card: SetupCard, entered: Boolean) {
             if (entered) { chosen = prefs.use; asked = false }
             val allowed = granted()
             wasGranted = allowed
+            language = cameraText.language()
             card.title(TITLE)
             card.body(null)
             picker?.bind(chosen, enabled = true)
@@ -63,7 +65,7 @@ class CameraSetupStep(
                 else -> card.status(ASKS_ONCE, SetupCard.Tone.MUTED)
             }
             if (allowed) {
-                card.primary("Continue") { keep(); host.next() }
+                card.primary(cameraText("camera.setup.continue")) { keep(); host.next() }
             } else {
                 card.primary(ALLOW) {
                     keep()
@@ -75,7 +77,7 @@ class CameraSetupStep(
             }
             if (!allowed && asked) {
                 card.tightButtons()
-                card.secondary("Turn off camera") { if (!host.preview) turnOff(); host.next() }
+                card.secondary(cameraText("camera.setup.off")) { if (!host.preview) turnOff(); host.next() }
             }
         }
 
@@ -86,16 +88,16 @@ class CameraSetupStep(
 
         /** Android's answer comes back to the activity: draw the card again when it changes. */
         override fun tick(current: Boolean) {
-            if (current && granted() != wasGranted) host.redraw()
+            if (current && (granted() != wasGranted || language != cameraText.language())) host.redraw()
         }
     }
 
     companion object {
-        const val TITLE = "How should the camera work?"
-        const val ALLOW = "Allow camera access"
-        const val ASKS_ONCE = "Android will ask once for camera permission."
-        const val ALLOWED = "Camera permission is allowed."
-        const val REFUSED = "Camera permission was denied. You can allow it anytime in Android Settings."
+        val TITLE: String get() = cameraText("camera.setup.question")
+        val ALLOW: String get() = cameraText("camera.setup.allow")
+        val ASKS_ONCE: String get() = cameraText("camera.setup.once")
+        val ALLOWED: String get() = cameraText("camera.setup.allowed")
+        val REFUSED: String get() = cameraText("camera.setup.refused")
         /** Any code: MainActivity starts the service again on a grant, which adds the camera's foreground type. */
         const val REQUEST_CODE = 117
     }
