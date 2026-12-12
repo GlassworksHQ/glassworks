@@ -614,6 +614,40 @@ the restore and its final reset into Android are unchanged.
 browser reconnects without a click. The first install run must check all three, plus `adb reboot loader`
 from the installed image. This is a loader patch: it needs a real-panel run before merge.
 
+## Setup hotspot name (2026-12-12)
+
+**Question.** The setup hotspot shows up as `AndroidShare_NNNN`. Can it be `Glassworks_NNNN`, as on the S1
+and the Wall Display XL, on Android 8.1?
+
+**Read** (stock 3.7.0 `system` and `vendor` from the whole-eMMC dump, `debugfs` and `aapt2 dump`; AOSP
+`oreo-mr1-release` source):
+
+- The app's setup hotspot is `startLocalOnlyHotspot`. 8.1 names it from
+  `string/wifi_localhotspot_configure_ssid_default` in `framework-res.apk` plus `_<1000..9999>`. Stock value
+  `"AndroidShare"`. That is the same string the S1's overlay changes on Android 10.
+- Zygote applies framework overlays from `idmap --scan /vendor/overlay android ...`
+  (`core/jni/android_util_AssetManager.cpp`, `verifySystemIdmaps`). `cmds/idmap/scan.cpp` reads **only
+  regular files at the top level** of that dir (no recursion; the S1's and XL's `<Name>/<Name>.apk` layout
+  wouldn't be seen), takes those with `isStatic="true"` targeting `android`, and writes the ones it applied
+  to `/data/resource-cache/overlays.list` (`<apk> <idmap>` per line) on every zygote start.
+- Stock `vendor` already has `/overlay/framework-res__auto_generated_rro.apk` (Rockchip's: static, target
+  `android`, priority 0, Wi-Fi and tethering config only, not the hotspot name) beside a `SysuiDarkTheme/`
+  dir. So a static framework overlay as a plain file in `/vendor/overlay` is how this build already works.
+  `/system/vendor` is a symlink to the separate `vendor` partition.
+
+**Changed.** `tools/root/overlays/hotspot-name` (one string, `"Glassworks"`, priority 1, minSdk 27,
+package `dev.glassworks.overlay.nspanel_pro_120.hotspotname` so `pm list packages` for the app still matches
+one line). The boot image carries it (`overlay.d/sbin/hotspot-name.apk`, copied to `/dev/glassworks_boot` at
+post-fs-data); frame bundles carry it too. The agent puts it in a Magisk module at
+`system/vendor/overlay/GlassworksHotspotName.apk`, flat (the shared library's new `OV_FLAT=1`), and reports
+`sys.glassworks.hotspot_name.status` from `overlays.list` (`HN_LIVE_LIST`) rather than `cmd overlay`.
+`persist.glassworks.hotspot_name=android` removes the module, as on the other frames. The name changes from
+the restart after the module first lands: on a fresh install, the first restart after it.
+
+**Untested.** That Magisk 31 mounts a module's `system/vendor` onto the separate `/vendor` here, that
+`overlays.list` then lists the APK, and that the hotspot is called `Glassworks_NNNN`. A panel run must check
+`cat /data/resource-cache/overlays.list`, `getprop sys.glassworks.hotspot_name.status` and the network name.
+
 ## Open questions
 
 - Does `userdebug` / `adb root` hold on current 120 firmware, or did 4.x move to `user`?

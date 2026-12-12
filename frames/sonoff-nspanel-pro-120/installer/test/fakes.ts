@@ -55,6 +55,9 @@ export function testApk() {
   });
 }
 
+/** A made-up hotspot-name overlay: a zip with a manifest, all the boot patch checks. */
+export const HOTSPOT_NAME_APK = fakeApk('dev.glassworks.overlay.nspanel_pro_120.hotspotname', { minSdk: 27 });
+
 /** Magisk's arm64 binaries and busybox, made up: what a test patch takes in place of the APK's. */
 export const ARM64_MAGISK = {
   magiskinit: elf(EM_AARCH64, pattern(1500, 90)),

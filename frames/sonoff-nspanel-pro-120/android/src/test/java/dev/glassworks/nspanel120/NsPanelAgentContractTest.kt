@@ -21,6 +21,7 @@ class NsPanelAgentContractTest : FrameAgentContract("sonoff-nspanel-pro-120") {
         NsPanelAgent.SERVICE to "running",
         NsPanelAgent.VERSION to "1",
         NsPanelAgent.PORTAL_STATUS to "off",
+        NsPanelAgent.HOTSPOT_NAME_STATUS to "glassworks",
         NsPanelAgent.UPDATE_VERSION to "1",
     )
 
@@ -43,6 +44,7 @@ class NsPanelAgentContractTest : FrameAgentContract("sonoff-nspanel-pro-120") {
             when (capability) {
                 AgentCapability.TIME_ZONE -> remove(NsPanelAgent.VERSION)
                 AgentCapability.HOTSPOT_PORTAL -> remove(NsPanelAgent.PORTAL_STATUS)
+                AgentCapability.HOTSPOT_NAME -> remove(NsPanelAgent.HOTSPOT_NAME_STATUS)
                 AgentCapability.APP_UPDATES -> remove(NsPanelAgent.UPDATE_VERSION)
                 else -> Unit
             }
@@ -58,6 +60,7 @@ class NsPanelAgentContractTest : FrameAgentContract("sonoff-nspanel-pro-120") {
             assertNull(agent.version())
             assertFalse(agent.offers(AgentCapability.TIME_ZONE))
             assertFalse(agent.offers(AgentCapability.HOTSPOT_PORTAL))
+            assertFalse(agent.offers(AgentCapability.HOTSPOT_NAME))
             assertEquals("", agent.status())
             agent.want("Etc/UTC")
             assertFalse(map.containsKey(NsPanelAgent.ZONE))

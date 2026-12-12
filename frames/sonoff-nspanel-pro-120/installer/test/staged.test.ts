@@ -18,6 +18,8 @@ const inputs = [
   ['bundle-keys', shared, 'glassworks_bundle.keys'],
   // the released aarch64 build (kiln/assets.lock.json pins its URL and SHA-256), the Wall Display XL's too
   ['xl-verify', join(shared, 'verify/out'), 'glassworks_verify-pq-aarch64'],
+  // built by tools/root/overlays/build.sh (gitignored out/, a throwaway signing key per build)
+  ['ns-rro-hotspot-name', join(own, 'overlays/out'), 'hotspot-name.apk'],
 ] as const;
 
 // Runs without a staged build: each name stages the same source file the offline tests exercise (the shared

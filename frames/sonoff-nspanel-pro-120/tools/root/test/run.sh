@@ -8,7 +8,8 @@ trap 'rm -rf "$tmp"' EXIT
 export GW_SH=${SH:-$(command -v mksh || command -v dash || command -v sh)}
 export GW_ROOT="$tmp/root" GW_RUN="$tmp/run" GW_PUB="$tmp/pub" GW_KMSG="$tmp/kmsg"
 export GWA_ONCE=1 STATE="$tmp/state" GWA_DIR="$tmp/root/agent" GWA_PUB="$tmp/pub"
-mkdir "$STATE"
+export GWA_MODULES="$tmp/mods" GWA_MAGISK_BB="$tmp/busybox" GWA_OV_LIVE="$tmp/live" GWA_HN_LIVE_LIST="$tmp/overlays.list"
+mkdir "$STATE" "$GWA_MODULES" "$GWA_OV_LIVE"
 cp "$repo"/frame-agent/glassworks_{loader,agent_lib}.sh "$here"/glassworks_{frame,agent,firstboot}.sh "$tmp/"
 cat > "$tmp/getprop" <<'MOCK'
 #!/bin/sh
@@ -125,4 +126,33 @@ loader run firstboot
 test "$(getprop test.enabled)" = 0
 test "$(cat "$STATE/actions")" = enabled
 test "$(wc -l < "$GWF_ADB_KEYS")" -eq 2
+# hotspot-name: the boot image's overlay goes flat into the module's system/vendor/overlay (Android 8.1's idmap scan
+# reads only that level), and zygote's overlays.list says whether it's on
+printf '#!/bin/sh\nexit 0\n' > "$tmp/chown"; cp "$tmp/chown" "$tmp/chcon"; chmod +x "$tmp/chown" "$tmp/chcon"
+: > "$GWA_MAGISK_BB"
+test "$(getprop sys.glassworks.hotspot_name.status)" = android
+printf 'HN' > "$tmp/hotspot-name.apk"
+agent
+mod="$GWA_MODULES/glassworks_nspanel_overlays"
+test "$(ls -A "$mod/system/vendor/overlay")" = GlassworksHotspotName.apk
+test "$(cat "$mod/system/vendor/overlay/GlassworksHotspotName.apk")" = HN
+grep -qx 'id=glassworks_nspanel_overlays' "$mod/module.prop"
+test "$(getprop sys.glassworks.hotspot_name.status)" = 'glassworks after a restart'
+# mounted but not applied (no overlays.list line): still off
+cp "$tmp/hotspot-name.apk" "$GWA_OV_LIVE/GlassworksHotspotName.apk"
+agent
+test "$(getprop sys.glassworks.hotspot_name.status)" = 'glassworks after a restart'
+printf '%s\n' "$GWA_OV_LIVE/framework-res__auto_generated_rro.apk /data/resource-cache/vendor@overlay@framework-res__auto_generated_rro.apk@idmap" \
+  "$GWA_OV_LIVE/GlassworksHotspotName.apk /data/resource-cache/vendor@overlay@GlassworksHotspotName.apk@idmap" > "$GWA_HN_LIVE_LIST"
+agent
+test "$(getprop sys.glassworks.hotspot_name.status)" = glassworks
+# a changed overlay is swapped in place
+printf 'HN2' > "$tmp/hotspot-name.apk"
+agent
+test "$(cat "$mod/system/vendor/overlay/GlassworksHotspotName.apk")" = HN2
+# the undo: the module goes, Android's own name from the next restart
+setprop persist.glassworks.hotspot_name android
+agent
+test ! -e "$mod"
+test "$(getprop sys.glassworks.hotspot_name.status)" = 'android after a restart'
 echo 'NSPanel Pro 120 agent and first boot tests passed'

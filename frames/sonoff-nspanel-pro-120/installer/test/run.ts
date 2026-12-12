@@ -10,7 +10,7 @@ import {
 import { Opcode, type RockUsbTransport } from '@glassworks/rockusb';
 import { loaderFrom } from '../src/uboot';
 import { nspanelRecipe, type AssetName, type NspanelRecipeOptions } from '../src/recipe';
-import { SimPanel, ARM64_BUSYBOX, ARM64_MAGISK, ROOT_FILES, testApk, type FakeNspanel } from './fakes';
+import { SimPanel, ARM64_BUSYBOX, ARM64_MAGISK, HOTSPOT_NAME_APK, ROOT_FILES, testApk, type FakeNspanel } from './fakes';
 
 export interface UsbEvent { kind: 'write' | 'read' | 'reset'; lba: number; sectors: number }
 
@@ -52,6 +52,7 @@ export const ASSETS: Partial<Record<AssetName, Uint8Array>> = {
   'ns-firstboot-sh': ROOT_FILES.firstbootSh,
   'xl-verify': ROOT_FILES.verify,
   'bundle-keys': ROOT_FILES.bundleKeys,
+  'ns-rro-hotspot-name': HOTSPOT_NAME_APK,
   'ns-apk': testApk(),
 };
 

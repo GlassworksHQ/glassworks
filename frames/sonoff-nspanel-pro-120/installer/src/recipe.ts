@@ -28,6 +28,7 @@ import { loaderFrom, isTemporaryLoader, STOCK_LOADER_SHA256 } from './uboot';
 export type AssetName =
   | 'magisk' | 'ns-rc' | 'ns-frame-sh' | 'ns-agent-sh' | 'loader-sh' | 'agent-lib-sh' | 'update-sh' | 'ns-firstboot-sh'
   | 'xl-verify' | 'bundle-keys'
+  | 'ns-rro-hotspot-name'
   | 'ns-bootanimation' | 'ns-splash'
   | 'ns-apk';
 
@@ -79,6 +80,8 @@ export function nspanelRecipe(o: NspanelRecipeOptions = {}): Recipe<AssetName, S
       // unlock uses only the stock loader read from the device (Copy B), so undo needs no network downloads
       loader: [],
       installAssets: ['magisk', 'ns-rc', 'ns-frame-sh', 'ns-agent-sh', 'loader-sh', 'agent-lib-sh', 'update-sh', 'ns-firstboot-sh', 'xl-verify', 'bundle-keys', 'ns-apk'],
+      // without it the setup hotspot keeps Android's AndroidShare_NNNN, as on stock
+      optionalInstallAssets: ['ns-rro-hotspot-name'],
       brandingAssets: ['ns-bootanimation', 'ns-splash'],
       boot: (dev, _loader, onProgress) => dev.unlock(layout, onProgress),
       writes: { title: 'Opening the panel to Kiln', sub: `Writing a temporary loader to ${layout.loader.part} Copy A · Copy B stays as it is` },
@@ -128,6 +131,7 @@ export function nspanelRecipe(o: NspanelRecipeOptions = {}): Recipe<AssetName, S
         magiskBusybox: await (o.busybox ?? ((apk) => magiskBusybox(apk, 'arm64-v8a')))(magiskApk),
         adbKeys: ctx.adbPublicKey ? new TextEncoder().encode(`${ctx.adbPublicKey}\n`) : undefined,
         bootAnimation: branding && (await has('ns-bootanimation')) ? await asset('ns-bootanimation') : undefined,
+        hotspotName: (await has('ns-rro-hotspot-name')) ? await asset('ns-rro-hotspot-name') : undefined,
       });
       let boot = backup.get('boot')!;
       if (branding && (await has('ns-splash'))) {

@@ -54,7 +54,7 @@
     "admin": "dev.glassworks.AdminReceiver"
   },
   "agent": {
-    "capabilities": ["time-zone", "app-updates", "bluetooth-address", "hotspot-portal", "frame-bundle"]
+    "capabilities": ["time-zone", "app-updates", "bluetooth-address", "hotspot-portal", "hotspot-name", "frame-bundle"]
   },
   "release": {
     "lines": {

@@ -1,7 +1,7 @@
 // The files the NSPanel Pro 120's boot patch adds to the ramdisk after Magisk's own patch. Core frame-agent/ entries
 // come from frameAgentOverlay(); this module adds the frame's own pre-flight checks (arm64 busybox ELF, script
-// headers) before anything is written.
-import { FRAME_AGENT_OVERLAY, frameAgentOverlay, type OverlayFile } from '@glassworks/bootpatch';
+// headers) before anything is written, and the hotspot-name overlay the agent puts in its Magisk module.
+import { FRAME_AGENT_OVERLAY, frameAgentOverlay, zipEntries, type OverlayFile } from '@glassworks/bootpatch';
 
 /** Where each file lands in the patched ramdisk. Magisk copies overlay.d/sbin/ to its tmpfs at boot. */
 export const NSPANEL_OVERLAY = {
@@ -17,6 +17,8 @@ export const NSPANEL_OVERLAY = {
   bundleKeys: FRAME_AGENT_OVERLAY.bundleKeys,
   adbKeys: FRAME_AGENT_OVERLAY.adbKeys,
   bootAnimation: FRAME_AGENT_OVERLAY.bootAnimation,
+  /** The hotspot-name overlay (tools/root/overlays), copied to /dev/glassworks_boot by glassworks.rc for the agent. */
+  hotspotName: `${FRAME_AGENT_OVERLAY.sbin}/hotspot-name.apk`,
 } as const;
 
 export interface NspanelOverlayInputs {
@@ -44,6 +46,8 @@ export interface NspanelOverlayInputs {
   adbKeys?: Uint8Array;
   /** The boot animation (every entry STORED); omit for stock. */
   bootAnimation?: Uint8Array;
+  /** The hotspot-name overlay APK (`ns-rro-hotspot-name`); omit for Android's own AndroidShare_NNNN. */
+  hotspotName?: Uint8Array;
 }
 
 const EM_AARCH64 = 0xb7;
@@ -70,6 +74,11 @@ export function nspanelOverlay(i: NspanelOverlayInputs): OverlayFile[] {
     throw new Error('glassworks_verify is not an arm64 ELF (build with frame-agent/verify/build.sh --pq --arch aarch64)');
   }
   if (!i.bundleKeys.length) throw new Error('glassworks_bundle.keys is empty');
+  const extra: OverlayFile[] = [];
+  if (i.hotspotName) {
+    if (![...zipEntries(i.hotspotName).keys()].includes('AndroidManifest.xml')) throw new Error('hotspot-name.apk has no AndroidManifest.xml');
+    extra.push({ path: NSPANEL_OVERLAY.hotspotName, mode: 0o644, data: i.hotspotName });
+  }
   return frameAgentOverlay({
     rc: i.rc,
     frameSh: i.frameSh,
@@ -84,5 +93,6 @@ export function nspanelOverlay(i: NspanelOverlayInputs): OverlayFile[] {
     adbKeys: i.adbKeys,
     bootAnimation: i.bootAnimation,
     execMode: 0o755,
+    extra,
   });
 }

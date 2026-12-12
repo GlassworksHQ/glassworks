@@ -5,6 +5,7 @@ import dev.glassworks.frame.AgentCapability
 import dev.glassworks.frame.AgentCapability.APP_UPDATES
 import dev.glassworks.frame.AgentCapability.BLUETOOTH_ADDRESS
 import dev.glassworks.frame.AgentCapability.FRAME_BUNDLE
+import dev.glassworks.frame.AgentCapability.HOTSPOT_NAME
 import dev.glassworks.frame.AgentCapability.HOTSPOT_PORTAL
 import dev.glassworks.frame.AgentCapability.TIME_ZONE
 import dev.glassworks.frame.BundleAgent
@@ -20,13 +21,13 @@ import java.util.concurrent.TimeUnit
 /**
  * The NSPanel Pro 120's frame agent (docs/frame-agent.md), the root side in its patched boot image
  * (frames/sonoff-nspanel-pro-120/tools/root): `glassworks_agent` (time zone, Bluetooth address, the setup hotspot's
- * portal, USB ADB hardening), and the loader's `glassworks_update` and `glassworks_bundle` services (frame bundles
+ * portal and name, USB ADB hardening), and the loader's `glassworks_update` and `glassworks_bundle` services (frame bundles
  * from frame 0.2.0 on: the boot image's `glassworks_verify` checks them against the project keyring). The names are
  * the Wall Display XL's (the shared frame-agent's). SELinux is permissive on stock 3.7.0 (research/hardware.md), so
  * the app sets the request properties itself; the agent trusts none of them beyond low-stakes desired state.
  *
- * No hotspot-name (the XL's is an Android 11 overlay) and no radio: SONOFF's Zigbee service keeps it until the 120's
- * protocol is verified.
+ * The hotspot name is a framework overlay on /vendor/overlay (Android 8.1's; tools/root/overlays). No radio: SONOFF's
+ * Zigbee service keeps it until the 120's protocol is verified.
  */
 class NsPanelAgent(
     private val read: (String) -> String = DeviceFrame::systemProperty,
@@ -53,6 +54,7 @@ class NsPanelAgent(
     override fun offers(capability: AgentCapability): Boolean = when (capability) {
         TIME_ZONE -> version() != null
         HOTSPOT_PORTAL -> version() != null && read(PORTAL_STATUS).isNotBlank()
+        HOTSPOT_NAME -> version() != null && read(HOTSPOT_NAME_STATUS).isNotBlank()
         APP_UPDATES -> ours() && read(UPDATE_VERSION).trim().toIntOrNull()?.let { it >= 1 } == true
         // This boot's frame stamp as well as the file: an undo keeps /data, and with it the file.
         FRAME_BUNDLE -> ours() && bundle.state()?.trim()?.substringBefore(' ') in BUNDLE_STATES
@@ -83,6 +85,7 @@ class NsPanelAgent(
         const val ZONE = "persist.glassworks.timezone"
         const val STATUS = "sys.glassworks.timezone.status"
         const val PORTAL_STATUS = "sys.glassworks.portal.status"
+        const val HOTSPOT_NAME_STATUS = "sys.glassworks.hotspot_name.status"
         const val PUB_DIR = "/data/glassworks-pub"
         const val BLUETOOTH_FILE = "$PUB_DIR/bluetooth-address"
         const val UPDATE_SERVICE = "glassworks_update"
@@ -98,7 +101,7 @@ class NsPanelAgent(
         private val MAC = Regex("[0-9A-F]{2}(?::[0-9A-F]{2}){5}")
 
         /** frame.json's `agent.capabilities` (the agent contract test checks it). */
-        val DECLARED: Set<AgentCapability> = setOf(TIME_ZONE, APP_UPDATES, BLUETOOTH_ADDRESS, HOTSPOT_PORTAL, FRAME_BUNDLE)
+        val DECLARED: Set<AgentCapability> = setOf(TIME_ZONE, APP_UPDATES, BLUETOOTH_ADDRESS, HOTSPOT_PORTAL, HOTSPOT_NAME, FRAME_BUNDLE)
 
         /** The first word of a bundle state file. */
         private val BUNDLE_STATES = setOf("ok", "bad", "none")

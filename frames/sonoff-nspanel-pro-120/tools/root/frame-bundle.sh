@@ -2,16 +2,18 @@
 # Builds and hybrid-signs the SONOFF NSPanel Pro 120's frame bundle (frame-agent/README.md), the way the frame release
 # does it (.github/workflows/release.yml, sign-bundle) and off-device tests too:
 #
-#   PQ_KEY=<pq.pem> [KEYRING=<keys>] \
+#   PQ_KEY=<pq.pem> [KEYRING=<keys>] [OVERLAYS_DIR=<dir>] \
 #     frames/sonoff-nspanel-pro-120/tools/root/frame-bundle.sh <frame version> <ed25519.pem> <out dir>
 #
 #   PQ_KEY        (required) SLH-DSA-SHA2-128s private key PEM (needs OpenSSL 3.5+); the boot image's loader ships
 #                 with glassworks_bundle.keys and refuses Ed25519-only bundles.
 #   KEYRING       keyring checked after signing (default: frame-agent/glassworks_bundle.keys)
+#   OVERLAYS_DIR  optional dir already holding hotspot-name.apk (for tests without the Android SDK); otherwise
+#                 overlays/build.sh builds it from source.
 #   SOURCE_DATE_EPOCH  (environment) the time written as the manifest's "created"; else "unknown".
 #
-# As the Wall Display XL's, without its Android 11 overlays, and with this frame's own first boot
-# (tools/root/glassworks_firstboot.sh, the boot image's too), not the shared one.
+# As the Wall Display XL's, with only the hotspot-name overlay (Android 8.1's, tools/root/overlays), and with this
+# frame's own first boot (tools/root/glassworks_firstboot.sh, the boot image's too), not the shared one.
 # Extra positional arguments passed by release.yml's uniform frame-bundle call are ignored.
 # Writes <out dir>/frame-bundle/ (the signed dir) and <out dir>/frame-bundle-sonoff-nspanel-pro-120-<version>.zip
 # (deterministic for the same inputs). Touches no device.
@@ -27,6 +29,14 @@ ANIM="$REPO/branding/sonoff-nspanel-pro-120/bootanimation.zip"
 [ -f "$ANIM" ] && [ ! -L "$ANIM" ] && [ -s "$ANIM" ] || { echo "frame-bundle: $ANIM is missing" >&2; exit 1; }
 mkdir -p "$OUT"
 W=$(mktemp -d "$OUT/.frame-bundle.XXXXXX"); trap 'rm -rf "$W"' EXIT
+if [ -n "${OVERLAYS_DIR:-}" ]; then
+  OV="$OVERLAYS_DIR"
+else
+  OV="$W/overlays"
+  "$HERE/overlays/build.sh" "$OV"
+fi
+{ [ -f "$OV/hotspot-name.apk" ] && [ ! -L "$OV/hotspot-name.apk" ] && [ -s "$OV/hotspot-name.apk" ]; } ||
+  { echo "frame-bundle: $OV/hotspot-name.apk is missing (or not a regular file)" >&2; exit 1; }
 CREATED=$(python3 -c 'import datetime, os; e = os.environ.get("SOURCE_DATE_EPOCH"); print(datetime.datetime.fromtimestamp(int(e), datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if e else "unknown")')
 python3 "$FRAME_AGENT/make-bundle.py" --frame sonoff-nspanel-pro-120 --frame-version "$V" \
   --key "$KEY" --pq-key "$PQ_KEY" --keyring "$KEYRING" --out "$W" --created "$CREATED" \
@@ -35,6 +45,7 @@ python3 "$FRAME_AGENT/make-bundle.py" --frame sonoff-nspanel-pro-120 --frame-ver
   --file "services/agent.sh=$HERE/glassworks_agent.sh:0700" \
   --file "services/firstboot.sh=$HERE/glassworks_firstboot.sh:0700" \
   --file "services/update.sh=$FRAME_AGENT/glassworks_update.sh:0700" \
+  --file "hotspot-name.apk=$OV/hotspot-name.apk:0644" \
   --file "bootanimation.zip=$ANIM"
 ZIP=frame-bundle-sonoff-nspanel-pro-120-$V.zip
 python3 - "$W/frame-bundle" "$W/$ZIP" <<'PY2'

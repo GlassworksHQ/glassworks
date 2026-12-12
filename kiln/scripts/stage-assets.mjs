@@ -79,6 +79,8 @@ const assets = [
   { name: 'ns-rc', file: repo('frames/sonoff-nspanel-pro-120/tools/root/glassworks.rc'), license: 'MIT', source: SRC },
   { name: 'ns-frame-sh', file: repo('frames/sonoff-nspanel-pro-120/tools/root/glassworks_frame.sh'), license: 'MIT', source: SRC },
   { name: 'ns-agent-sh', file: repo('frames/sonoff-nspanel-pro-120/tools/root/glassworks_agent.sh'), license: 'MIT', source: SRC },
+  // optional to the install (Android's AndroidShare_NNNN without it), and not yet a pinned blob: --remote skips it unbuilt
+  { name: 'ns-rro-hotspot-name', file: repo('frames/sonoff-nspanel-pro-120/tools/root/overlays/out/hotspot-name.apk'), license: 'MIT', source: `${SRC}/tree/main/frames/sonoff-nspanel-pro-120/tools/root/overlays/hotspot-name`, remoteOptional: true },
   // the frame's own first boot (tools/root/test/run.sh), not the shared one: it only enables USB debugging for the key the loader already authorized
   { name: 'ns-firstboot-sh', file: repo('frames/sonoff-nspanel-pro-120/tools/root/glassworks_firstboot.sh'), license: 'MIT', source: SRC },
   { name: 'ns-bootanimation', file: repo('branding/sonoff-nspanel-pro-120/bootanimation.zip'), license: 'MIT', source: `${SRC}/tree/main/branding/sonoff-nspanel-pro-120` },
@@ -125,7 +127,7 @@ for (const a of assets) {
     a.license = pinned.license; a.source = pinned.source; a.file = pinned.url;
   } else {
     if (!existsSync(a.file)) {
-      if (REMOTE && a.name === 'keyboard-apk') continue;
+      if (REMOTE && (a.name === 'keyboard-apk' || a.remoteOptional)) continue;
       console.error(`MISSING ${a.name}: ${a.file}`); missing++; continue;
     }
     data = readFileSync(a.file);
