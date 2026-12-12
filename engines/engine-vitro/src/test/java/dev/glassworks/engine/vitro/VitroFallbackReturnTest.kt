@@ -14,9 +14,10 @@ import android.view.ViewGroup
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.PagePort
+import dev.glassworks.engine.vitro.cards.ShortcutCardView
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaToken
-import dev.glassworks.engine.vitro.model.ActionConfig
+import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.panels.nativePanel
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroView
@@ -129,7 +130,8 @@ class VitroFallbackReturnTest {
     private fun ask(page: Page, config: String = """{"action":"assist"}""") {
         val view = vitroView(page)
         val ctx = view.cardContext(ThemeResolver.resolve(view.themeCatalog, true), view.currentViewIndex)!!
-        ctx.performAction(ActionConfig.parse(JSONObject(config)), null)
+        val card = LovelaceParser.parseCard(JSONObject().put("type", "shortcut").put("tap_action", JSONObject(config)))
+        assertTrue(ShortcutCardView(ctx, card).performClick())
         idle()
     }
 
@@ -142,6 +144,17 @@ class VitroFallbackReturnTest {
         ask(page)
         ask(page, """{"action":"assist","start_listening":true}""")
         assertEquals(listOf(false, true), requests)
+        assertTrue(fb.pages.isEmpty())
+    }
+
+    @Test fun assistNeverStartsFromAnUntrustedPage() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        host.trust = { false }
+        var called = false
+        host.assist = { called = true; true }
+        ask(page, """{"action":"assist","start_listening":true}""")
+        assertFalse(called)
         assertTrue(fb.pages.isEmpty())
     }
 

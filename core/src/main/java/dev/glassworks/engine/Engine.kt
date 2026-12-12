@@ -163,6 +163,9 @@ interface PagePort {
 
 /** What a [Page] reports. Every call comes on the main thread. */
 interface PageHost {
+    /** True when the panel handled an Assist action. Otherwise the engine opens HA's own dialog. */
+    fun openAssist(startListening: Boolean): Boolean = false
+
     fun onPageStart(url: String)
     fun onPageStop(success: Boolean)
     fun onFirstPaint()
