@@ -1,0 +1,80 @@
+{
+ "title": "Logbook: two locks in one area, HA's list rows naming each row's device, not the area",
+ "expect": {
+  "lock.front_lock": "unlocked",
+  "lock.back_lock": "locked"
+ },
+ "card": {
+  "type": "logbook",
+  "target": {
+   "entity_id": [
+    "lock.front_lock",
+    "lock.back_lock"
+   ]
+  },
+  "hours_to_show": 24
+ },
+ "fixture": {
+  "states": {
+   "lock.front_lock": {
+    "state": "unlocked",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Front door Lock"
+    }
+   },
+   "lock.back_lock": {
+    "state": "locked",
+    "last_changed": "-1h",
+    "attributes": {
+     "friendly_name": "Back door Lock"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "lock.front_lock",
+    "en": "Lock",
+    "di": "dev-front",
+    "np": "device"
+   },
+   {
+    "ei": "lock.back_lock",
+    "en": "Lock",
+    "di": "dev-back",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-front",
+    "name": "Front door",
+    "area_id": "hall"
+   },
+   {
+    "id": "dev-back",
+    "name": "Back door",
+    "area_id": "hall"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "hall",
+    "name": "Hall",
+    "floor_id": null
+   }
+  ],
+  "logbook": [
+   {
+    "state": "locked",
+    "entity_id": "lock.back_lock",
+    "when": "-1h"
+   },
+   {
+    "state": "unlocked",
+    "entity_id": "lock.front_lock",
+    "when": "-10m"
+   }
+  ]
+ }
+}

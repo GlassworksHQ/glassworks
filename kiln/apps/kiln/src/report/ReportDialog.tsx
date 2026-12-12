@@ -6,8 +6,10 @@
 // Nothing is sent or kept unless the person presses Send.
 import * as Dialog from '@radix-ui/react-dialog';
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { clean, FLOWS, githubForm, GRADES, issueOf, OS_KINDS, prefilled, problems, STEPS, type Problems, type ReportFields, type ReportPrefill } from './report';
+import { clean, FLOWS, GITHUB_MAX, githubForm, GRADES, issueOf, OS_KINDS, prefilled, problems, STEPS, type Problems, type ReportFields, type ReportPrefill } from './report';
+import type { ProblemFields, ReportKind } from './problem';
 import { reportDemo } from './demo';
+import { CopyReport, ReportPreview } from './CopyReport';
 import './report.css';
 
 export interface Sent { url: string; number: number }
@@ -21,14 +23,21 @@ export class SendError extends Error {
 export interface ReportTransport {
   /** Whether Kiln can send from here, and the time token for this form. */
   open(): Promise<{ token: string } | 'off'>;
-  send(fields: ReportFields, token: string, honeypot: string): Promise<Sent>;
+  /** `kind`: a problem report's fields; without it, a device report's. */
+  send(fields: ReportFields | ProblemFields, token: string, honeypot: string, kind?: ReportKind): Promise<Sent>;
 }
 
-const WHY: Record<string, string> = {
+/** The longest the username box takes: GitHub's longest name, pasted as its profile address (cleanGithub trims it). */
+const GITHUB_TYPED_MAX = 'https://www.github.com/'.length + GITHUB_MAX + 1;
+
+/** Why Send didn't work when GitHub turned the report down. */
+export const GITHUB_DOWN = 'GitHub couldn\'t accept the report just now.';
+
+export const WHY: Record<string, string> = {
   'rate-limited': 'Kiln has had a few reports from your network this hour. Try again later, or send it on GitHub.',
   'too-fast': 'That was quick. Wait a few seconds, then send it again.',
   expired: 'This form was open a long time. Send it again in a few seconds.',
-  github: 'GitHub couldn\'t accept the report just now.',
+  github: GITHUB_DOWN,
   'not-configured': 'Kiln can\'t send reports from here.',
 };
 
@@ -51,10 +60,10 @@ export function routeTransportFor(ms = REQUEST_MS): ReportTransport {
         return typeof j.token === 'string' ? { token: j.token } : 'off';
       } catch { return 'off'; }
     },
-    async send(fields, token, honeypot) {
+    async send(fields, token, honeypot, kind) {
       let got: { status: number; ok: boolean; j: { url?: unknown; number?: unknown; error?: unknown; problems?: Problems } };
       try {
-        got = await timed('/api/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fields, token, kiln_leave_empty: honeypot }) },
+        got = await timed('/api/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...(kind && kind !== 'device' ? { kind } : {}), fields, token, kiln_leave_empty: honeypot }) },
           async (res) => ({ status: res.status, ok: res.ok, j: await res.json().catch(() => ({})) }), ms);
       } catch { throw new SendError('Kiln couldn\'t reach its server.'); }
       const { j, status, ok } = got;
@@ -72,7 +81,7 @@ type Stage = 'form' | 'preview' | 'sending' | 'sent' | 'error';
 /** The issue as GitHub will show it: its title, then its markdown, exactly as sent. */
 export const previewOf = (f: ReportFields) => issueOf(clean(f));
 
-function Field({ label, error, children }: { label: string; error?: string; children: (id: string) => ReactNode }) {
+export function Field({ label, error, children }: { label: string; error?: string; children: (id: string) => ReactNode }) {
   const id = useId();
   return (
     <label className="field" htmlFor={id}>
@@ -98,7 +107,7 @@ export function ReportSheet({ prefill, transport = routeTransport, start = 'form
   const form = githubForm(f);
   const github = form.url;
   /** Said wherever GitHub's form is offered, when it gets less than was written. */
-  const cut = form.cut && <p className="small" role="note">GitHub&apos;s form can&apos;t take all of your answers from Kiln, so it opens with the start of them. Paste the rest there before you submit it.</p>;
+  const cut = form.cut && <p className="small" role="note">GitHub&apos;s form can&apos;t fit all your answers. You can copy the full report from the preview.</p>;
 
   function preview() {
     const wrong = problems(clean(f));
@@ -143,6 +152,7 @@ export function ReportSheet({ prefill, transport = routeTransport, start = 'form
         {cut}
         <div className="report-foot">
           <a className="btn ember" href={github} target="_blank" rel="noreferrer">Open it on GitHub instead</a>
+          <CopyReport {...previewOf(f)} />
           <button type="button" className="link" onClick={() => setStage('preview')}>Back</button>
         </div>
       </>
@@ -154,10 +164,7 @@ export function ReportSheet({ prefill, transport = routeTransport, start = 'form
       <>
         <Dialog.Title asChild><h3>This goes on GitHub, in public</h3></Dialog.Title>
         <Dialog.Description>Anyone can read it there. Kiln sends exactly this and keeps no copy.</Dialog.Description>
-        <div className="report-preview" aria-label="Your report as it will appear">
-          <b className="report-title">{title}</b>
-          <pre>{body}</pre>
-        </div>
+        <ReportPreview title={title} body={body} />
         {off && <p className="small" role="status">Kiln can&apos;t send reports from here right now, so GitHub&apos;s form opens with this filled in. It needs a GitHub account.</p>}
         {cut}
         <div className="report-foot">
@@ -165,6 +172,7 @@ export function ReportSheet({ prefill, transport = routeTransport, start = 'form
             ? <a className="btn ember" href={github} target="_blank" rel="noreferrer">Open it on GitHub</a>
             : <button type="button" className="btn ember" disabled={stage === 'sending' || !access} onClick={() => void go()}>{stage === 'sending' ? 'Sending…' : 'Send report'}</button>}
           <button type="button" className="link" disabled={stage === 'sending'} onClick={() => setStage('form')}>Edit report</button>
+          {stage === 'preview' && <CopyReport title={title} body={body} />}
           {!off && <a className="link" href={github} target="_blank" rel="noreferrer">Open it on GitHub instead</a>}
         </div>
       </>
@@ -215,6 +223,7 @@ export function ReportSheet({ prefill, transport = routeTransport, start = 'form
             {GRADES.map((g) => <option key={g} value={g}>{g}</option>)}
           </select>
         )}</Field>
+        <GithubField value={f.github} onChange={set('github')} error={shown.github} />
         {/* for bots only: hidden from people and screen readers, and never autofilled */}
         <div className="report-trap" aria-hidden="true">
           <label>Leave this empty<input name="kiln_leave_empty" tabIndex={-1} autoComplete="off" value={honeypot} onChange={(e) => setHoneypot(e.target.value)} /></label>
@@ -227,6 +236,23 @@ export function ReportSheet({ prefill, transport = routeTransport, start = 'form
         </div>
       </form>
     </>
+  );
+}
+
+/**
+ * The optional GitHub username, on both reports: so we can follow up under the issue. It shows on GitHub as typed, in a
+ * code span (no @: GitHub doesn't notify anyone), and Kiln doesn't check it.
+ */
+export function GithubField({ value, onChange, error }: { value: string; onChange: (e: { target: { value: string } }) => void; error?: string }) {
+  const id = useId();
+  return (
+    <div className="field">
+      {/* in a span, as Field's label words are (.field > span); the line under it stays outside the label */}
+      <span><label htmlFor={id}>Your GitHub username (optional)</label></span>
+      <input id={id} className="input" value={value} onChange={onChange} maxLength={GITHUB_TYPED_MAX} placeholder="octocat" autoComplete="username" autoCapitalize="none" spellCheck={false} aria-describedby={`${id}-why`} />
+      <span id={`${id}-why`} className="small">So we can follow up with you on GitHub. It appears with the report. No account? Leave it blank.</span>
+      {error && <span className="status err" role="alert">{error}</span>}
+    </div>
   );
 }
 

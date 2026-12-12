@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.data.locked
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.DashboardSummary
 import dev.glassworks.engine.vitro.model.LovelaceResource
+import dev.glassworks.engine.vitro.model.SecurityPanel
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import org.json.JSONArray
 import org.json.JSONObject
@@ -2615,10 +2616,11 @@ class HaDashboardClientTest {
 
     @Test
     fun anotherPanelOfHaIsNeverTheDefaultViewButHaFrontendsPage() {
-        // The Home panel's summaries go to HA's own strategy panels (`/security?historyBack=1`, …): they are among the
-        // user's panels, but no Lovelace dashboard, so `lovelace/config` has no config for them. HA's frontend draws
-        // them; the "New section" view stranded the panel there. (The Lights and Climate panels Vitro draws itself, below.)
-        val others = listOf("security", "maintenance", "energy")
+        // The Home panel's summaries go to HA's own strategy panels (`/maintenance?historyBack=1`, …): they are among
+        // the user's panels, but no Lovelace dashboard, so `lovelace/config` has no config for them. HA's frontend draws
+        // them; the "New section" view stranded the panel there. (The Lights, Climate and Security panels Vitro draws
+        // itself, below.)
+        val others = listOf("maintenance", "energy")
         server.otherPanels = others.associateWith { it }
         val c = connected()
         for (path in others) {
@@ -2857,6 +2859,61 @@ class HaDashboardClientTest {
         awaitCondition("the Climate panel, its sensor named before the words") { name() == "Temperature" }
         server.releaseComponentTranslations()
         awaitCondition("the sensor's name in the words") { name() == "Température" }
+    }
+
+    private fun securityHome() {
+        server.otherPanels = mapOf("security" to "security")
+        server.initialEntities = JSONObject(
+            """{"lock.front": {"s": "unlocked", "a": {}}, "binary_sensor.door": {"s": "off", "a": {"device_class": "door"}}, "light.hall": {"s": "on", "a": {}}}""",
+        )
+        server.entityRegistryDisplay = JSONObject("""{"entities": [{"ei": "lock.front", "ai": "lounge"}, {"ei": "binary_sensor.door", "ai": "lounge"}], "entity_categories": {}}""")
+        server.systemData["security"] = JSONObject("""{"alert_entities": [{"entity": "lock.front"}], "favorite_entities": ["lock.front", "light.hall"]}""")
+    }
+
+    private fun securityView() = listener.configs.last { it.first == "security" }.second.views.single()
+
+    @Test
+    fun haSecurityPanelIsGeneratedWithItsSystemDataNeverAskedOfLovelace() {
+        // `/security`: HA's Security panel, drawn natively (#1893) for a user who isn't an admin: its view from HA's
+        // `security` strategy with the panel's `security` system data (its favorites and alerts).
+        securityHome()
+        server.currentUser = JSONObject("""{"id": "wall-user", "name": "Wall Panel", "is_owner": false, "is_admin": false}""")
+        val c = connected()
+        c.fetchDashboard("security")
+        awaitCondition("the Security panel") { listener.configs.any { it.first == "security" } }
+        val view = securityView()
+        assertTrue(view.subview)
+        val first = view.sections.first().cards
+        assertEquals("the favorites first, a light left out", listOf("heading", "tile"), first.map { it.type })
+        assertEquals("lock.front", first[1].raw.optString("entity"))
+        val alerts = view.sidebar!!.sections.first().cards.filter { it.type == "alert" }
+        assertEquals(listOf("lock.front"), alerts.map { it.raw.optString("entity") })
+        assertTrue("never asked of Lovelace", server.commands("lovelace/config").none { it.optString("url_path") == "security" })
+        assertTrue(listener.failedConfigs.none { it.first == "security" })
+    }
+
+    @Test
+    fun haSecurityPanelOfAnAdminIsHaFrontendsToAnswer() {
+        // HA's header gives an admin a pencil that opens its editor of the alerts and favorites, which Vitro doesn't draw.
+        securityHome()
+        val c = connected()
+        c.fetchDashboard("security")
+        awaitCondition("handed to HA's frontend") { listener.failedConfigs.any { it.first == "security" } }
+        assertEquals(listOf("security" to SecurityPanel.ADMIN_EDITS), listener.failedConfigs.toList())
+    }
+
+    @Test
+    fun haSecurityPanelWhoseSystemDataHaRefusesHasNoAlertsOrFavoritesAndNoPencil() {
+        // `_loadConfig` failing leaves `this._config` undefined: no alerts, no favorites, and no pencil even for an
+        // admin, so Vitro draws it.
+        securityHome()
+        server.failSystemDataKeys = setOf("security")
+        val c = connected()
+        c.fetchDashboard("security")
+        awaitCondition("the Security panel") { listener.configs.any { it.first == "security" } }
+        val view = securityView()
+        assertTrue("no favorites", view.sections.flatMap { it.cards }.none { it.raw.optJSONArray("state_content") != null })
+        assertTrue("no alerts", view.sidebar?.sections.orEmpty().flatMap { it.cards }.none { it.type == "alert" })
     }
 
     @Test
