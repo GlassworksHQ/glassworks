@@ -10,14 +10,17 @@ import { StartOverDialog } from '../src/components/Nav';
 import { Shell } from '../src/components/Shell';
 import { AVAILABLE, LANG_KEY, PENDING_ATTR } from '../src/i18n/available';
 import { earlyScript } from '../src/i18n/early';
+import { loadFrameNames } from '../src/i18n/frameNames';
 import { I18nProvider, useLanguage, useText, type Namespace } from '../src/i18n/I18n';
-import { loadKiln } from '../src/i18n/kiln';
+import { KilnI18n } from '../src/i18n/KilnI18n';
+import { kilnText, loadKiln } from '../src/i18n/kiln';
 import { rich } from '../src/i18n/rich';
 import { loadSetup, setupText, useSetupT } from '../src/i18n/setup';
 import { LanPage } from '../src/lan/LanPage';
 import { FULL_RAIL, RAN_OUT, type LanSession, type LanView } from '../src/lan/lanSession';
 import { joinNote } from '../src/setup/channelSetup';
 import { radioPlan } from '../src/setup/radioPlan';
+import { Wifi } from '../src/setup/steps';
 
 afterEach(() => {
   cleanup();
@@ -181,6 +184,45 @@ function Show({ s }: { s?: string }) {
   const { choose } = useLanguage();
   return <><p data-testid="shown">{tx(s)}</p><button type="button" onClick={() => choose?.('en')}>en</button></>;
 }
+
+describe('frame names', () => {
+  it.each([
+    ['the panel', 'Überspringen, auf dem Panel erledigen'],
+    ['the Mirror', 'Überspringen, auf dem Mirror erledigen'],
+    ['the tablet', 'Überspringen, auf dem Tablet erledigen'],
+    [undefined, 'Überspringen, auf dem Panel erledigen'],
+    ['my device', 'Überspringen, auf my device erledigen'],
+  ])('names %s in the dative on the Wi-Fi step', async (the, skip) => {
+    localStorage.setItem(LANG_KEY, 'de');
+    const wifi = { the, click: vi.fn(), wifi: vi.fn(), scanWifi: vi.fn(), joinWifi: vi.fn(), homeAssistant: vi.fn() };
+    render(<KilnI18n><Wifi busy={false} steps={wifi} setup={{ phase: 'wifi', status: '' }} /></KilnI18n>);
+    expect(screen.getByRole('button', { name: `Skip, do it on ${the ?? 'the panel'}` })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: skip })).toBeTruthy();
+  });
+
+  it('keeps both names English when the message falls back to English', async () => {
+    const names = await loadFrameNames('de');
+    const initial = { lang: 'de', catalogs: { kiln: {}, names } };
+    render(
+      <I18nProvider loaders={{}} initial={initial}>
+        <Show s={kilnText('image.row.connect', { the: 'the tablet' })} />
+        <Show s={kilnText('app.checks.ready', { short: 'tablet' })} />
+      </I18nProvider>,
+    );
+    expect(screen.getByText('Connect to the tablet')).toBeTruthy();
+    expect(screen.getByText('Your tablet is ready')).toBeTruthy();
+  });
+
+  it('shows English arguments from a session in the current language', async () => {
+    localStorage.setItem(LANG_KEY, 'de');
+    const note = kilnText('standard.connecting', { the: 'the Mirror' });
+    expect(note).toBe('Connecting to the Mirror. It should be running and plugged in.');
+    render(<KilnI18n><Show s={note} /></KilnI18n>);
+    expect(await screen.findByText('Verbindung zu dem Mirror wird hergestellt. Es sollte laufen und angeschlossen sein.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'en' }));
+    expect(await screen.findByText('Connecting to the Mirror. It should be running and plugged in.')).toBeTruthy();
+  });
+});
 
 describe('text made outside React', () => {
   it('stays English in the state, and shows in the language picked, following a new pick', async () => {

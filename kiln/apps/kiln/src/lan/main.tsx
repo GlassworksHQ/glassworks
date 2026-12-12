@@ -1,5 +1,6 @@
 // The entry of the setup page the panel serves at /setup (#34). Built by lan/vite.config.ts into
 // core's assets; see kiln/apps/kiln/README.md (The panel's setup page).
+import { panelNoun } from '@glassworks/frames/words';
 import { pickLanguage } from '@glassworks/i18n';
 import { LAN_CHANNEL_PATH, openWebSocketStream } from '@glassworks/setup-channel';
 import { createRoot } from 'react-dom/client';
@@ -26,7 +27,13 @@ const lan = new LanSession({
 });
 
 // The phone's language (docs/i18n.md), loaded before the first draw: the page is the panel's, so nothing to remember.
-const loaders = { setup: loadSetup };
+const loaders = {
+  setup: loadSetup,
+  names: async (lang: string) => {
+    const panel = await panelNoun(lang);
+    return { the: new Map([[panel.en, panel]]) };
+  },
+};
 const lang = pickLanguage(navigator.languages?.length ? navigator.languages : [navigator.language], AVAILABLE);
 const catalogs = await loadCatalogs(lang, loaders);
 
