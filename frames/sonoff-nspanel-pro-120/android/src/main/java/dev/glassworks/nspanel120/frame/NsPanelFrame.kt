@@ -34,7 +34,9 @@ class NsPanelFrame(
     override val orientation = Orientation.PORTRAIT_FIXED
     override val mayHaveBattery = false
     override val mayAutoRotate = false
-    override val presence = ProximityPresence("Glassworks.Screen")
+    // STK3A5x reports binary 0.0 (near) / 1.0 (far) while Rockchip's sensor HAL declares maximumRange > 1.0 cm,
+    // so Android's 5 cm threshold treated far (1.0) as near forever and blocked idle screen-off (2026-12-12 panel log).
+    override val presence = ProximityPresence("Glassworks.Screen", nearBelowCm = 0.5f)
     override val light = AmbientLight("Glassworks.Screen")
     override val cpuThermalZone = "soc-thermal"
 
