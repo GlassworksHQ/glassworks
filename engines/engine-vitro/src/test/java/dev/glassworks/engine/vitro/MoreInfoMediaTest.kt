@@ -286,6 +286,27 @@ class MoreInfoMediaTest {
         assertTrue(visible().none { it is SeekBar })
     }
 
+    @Test fun missingVolumeStartsWithTheThumbInsideTheTrackButZeroCentersItOnTheStart() {
+        show("on", 4)
+        val slider = button("Volume") as SeekBar
+        val row = slider.parent as ViewGroup
+        row.measure(View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        row.layout(0, 0, row.measuredWidth, row.measuredHeight)
+        val bitmap = Bitmap.createBitmap(row.width, row.height, Bitmap.Config.ARGB_8888)
+        fun checkThumb(center: Int) {
+            bitmap.eraseColor(0)
+            row.draw(android.graphics.Canvas(bitmap))
+            for (x in listOf(center - 10, center + 10)) {
+                assertEquals("volume thumb at x=$x", context().theme.primaryColor, bitmap.getPixel(x, row.height / 2))
+            }
+        }
+        // HA's 320 px row at 1.5x. Its non-interactive icon shrinks to 14.2 px plus 4 px padding per side.
+        checkThumb(75)
+        show("on", 4, "volume_level" to 0.0)
+        checkThumb(63)
+    }
+
     @Test fun tappingVolumeStepsTwoPercentInsteadOfJumpingToTheTouch() {
         show("playing", 4, "volume_level" to .4)
         val bar = visible().filterIsInstance<SeekBar>().single()
@@ -370,6 +391,9 @@ class MoreInfoMediaTest {
                 assertEquals("thumb at $value, x=$x", context().theme.primaryColor, bitmap.getPixel(x, y))
             }
         }
+        sheet.dismiss()
+        assertTrue(body.clipChildren)
+        assertTrue(body.clipToPadding)
     }
 
     @Test fun theWholePositionThumbAndItsTouchTargetFitInsideTheRow() {

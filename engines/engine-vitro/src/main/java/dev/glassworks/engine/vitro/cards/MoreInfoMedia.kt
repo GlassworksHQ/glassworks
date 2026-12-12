@@ -64,9 +64,16 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
     private val level = MediaSlider(ctx, volume = true) { call("volume_set", "volume_level", it / 100.0) }
     private val choices = MediaChoices(host, id)
     private var released = false
+    private val clipBodyChildren = host.body.clipChildren
+    private val clipBodyPadding = host.body.clipToPadding
 
     init {
         orientation = VERTICAL
+        // The endpoint thumb extends 8 CSS px into the sheet's 24 px padding. Let the scroll
+        // viewport clip the dialog, and restore the body's clipping when another tab takes it.
+        clipChildren = false
+        host.body.clipChildren = false
+        host.body.clipToPadding = false
         addView(cover, MATCH_PARENT, cover.boxHeight)
         addView(info, spaced())
         addView(bottom, spaced(ctx.px(320f)))
@@ -331,6 +338,8 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
 
     override fun release() {
         released = true
+        host.body.clipChildren = clipBodyChildren
+        host.body.clipToPadding = clipBodyPadding
         clear()
     }
 
