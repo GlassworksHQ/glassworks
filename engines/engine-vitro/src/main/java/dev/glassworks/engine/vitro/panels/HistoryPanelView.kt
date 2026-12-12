@@ -33,7 +33,8 @@ import kotlin.math.max
 internal class HistoryPanelView(
     ctx: VitroCardContext, query: HistoryQuery, onFrontend: (String) -> Unit, onNavigate: (String) -> Unit,
     onBack: () -> Unit, wide: Boolean = false, reroute: (String) -> String? = { null },
-) : RecorderPanelView(ctx, query, onFrontend, onNavigate, onBack, wide, reroute) {
+    worker: java.util.concurrent.Executor = LogbookPanelView.WORKER,
+) : RecorderPanelView(ctx, query, onFrontend, onNavigate, onBack, wide, reroute, worker) {
     private var unsubscribe: (() -> Unit)? = null
     private var stream: HaGraph.Stream? = null
     private var stateHistory: HistoryResult? = null
@@ -94,7 +95,7 @@ internal class HistoryPanelView(
 
     /** The charts again from what HA answered, with the states the store has now. */
     private fun recompute() {
-        val ids = query.entityIds
+        val ids = sourceIds
         streamed?.let { stateHistory = HaHistory.compute({ ctx.store[it] }, it, ids, temperatureUnit(), splitDeviceClasses = true) }
         statsAnswer?.let { statistics = HaHistory.statisticsToHistory({ ctx.store[it] }, it, ids, splitDeviceClasses = true) }
         render()
@@ -104,15 +105,14 @@ internal class HistoryPanelView(
 
     /** `_getHistory` and `_getStats`: the stream for the range, and the hourly statistics from an hour before it. */
     override fun load() {
-        cancelLoad()
         val gen = generation
         stateHistory = null
         statistics = null
         streamed = null
         statsAnswer = null
         statsDone = false
-        val ids = query.entityIds
-        if (query.targetCount == 0) return showEmpty(hasTargets = false)
+        val ids = sourceIds
+        if (ids.isEmpty()) return showEmpty(hasTargets = query.targetCount > 0)
         followTargets(ids)
         showSpinner()
         val s = HaGraph.Stream(null)

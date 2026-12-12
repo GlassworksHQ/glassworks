@@ -697,11 +697,7 @@ class HistoryPanelViewTest {
     fun wideATargetChangeIsRoutedAsANavigationIs() {
         putDoor()
         putTemp()
-        // HA's frontend showed the temperature alone (its stored filters may narrow it), and holds stored targets
-        // (so no targets at all is its too).
-        val record = dev.glassworks.engine.vitro.panels.FrontendHistoryTargets.fresh()
-        record.saw("http://192.0.2.10:8123/history?entity_id=$temp")
-        val routes = { path: String -> dev.glassworks.engine.vitro.panels.NativePanels.frontendReason("http://192.0.2.10:8123$path", 1280f, record) }
+        val routes = { _: String -> "let HA handle this navigation" }
         val view = panel("/history?entity_id=$door%2C$temp&$range", wide = true, reroute = routes)
         settle()
         // Removing the door leaves HA's set: HA's frontend at the new URL, nothing moved here.

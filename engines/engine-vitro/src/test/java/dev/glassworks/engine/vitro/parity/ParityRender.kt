@@ -6,6 +6,8 @@ package dev.glassworks.engine.vitro.parity
 
 import dev.glassworks.engine.vitro.panels.nativePanel
 import dev.glassworks.engine.vitro.panels.showRecorderPanel
+import dev.glassworks.engine.vitro.panels.HistoryQuery
+import dev.glassworks.engine.vitro.panels.RecorderPreferences
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -744,9 +746,13 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             // grew to show all of it (capture.mjs). The panel is the one slot.
             case.panel?.let { url ->
                 // In HA's wide layout beside its sources pane on a frame wider than HA's narrow breakpoint.
-                val ok = view.showRecorderPanel(url, ref?.now ?: System.currentTimeMillis(), {}, {}, {},
+                val now = ref?.now ?: System.currentTimeMillis()
+                val items = JSONObject()
+                case.recorder?.let { saved -> saved.keys().forEach { items.put(it, saved.get(it).toString()) } }
+                val ok = view.showRecorderPanel(url, now, {}, {}, {},
+                    query = RecorderPreferences.parse(items).applyTo(HistoryQuery.of(url, now)),
                     wide = frame.width > dev.glassworks.engine.vitro.panels.NativePanels.NARROW_MAX_CSS,
-                    logbookWorker = java.util.concurrent.Executor { it.run() })
+                    worker = java.util.concurrent.Executor { it.run() })
                 check(ok) { "${case.id}: the panel needs the view's session" }
                 h = max(h, ref?.json?.optJSONObject("docSize")?.optDouble("height")?.let { Math.round(it * frame.density).toInt() } ?: 0)
                 layout(view, w, h)

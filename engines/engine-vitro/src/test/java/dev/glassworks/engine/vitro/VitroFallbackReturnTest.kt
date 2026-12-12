@@ -390,6 +390,124 @@ class VitroFallbackReturnTest {
         assertEquals("$base/history?device_id=d1", fb.fallbackPage().loads.last())
     }
 
+    @Test fun recorderPrefetchWaitsForOneFilteredQueryAndReusesTheSameOrigin() {
+        var answer: ((JSONObject?) -> Unit)? = null
+        val fb = RecordingEngine().apply { recorderResponse = { answer = it } }
+        val page = readyPage(fb)
+        assertEquals(1, fb.recorderReads.size)
+        page.load("$base/logbook")
+        idle()
+        assertNull(vitroView(page).nativePanel)
+        assertTrue(server.commands("logbook/event_stream").isEmpty())
+        answer!!(JSONObject()
+            .put("logbookPickedValue", """{"entity_id":["light.kitchen","sensor.hall"]}""")
+            .put("logbookSourceFilters", """{"types":["light"]}""")
+            .put("historyPickedValue", """{"entity_id":"sensor.hall"}""")
+            .put("historySourceFilters", """{"types":["sensor"]}"""))
+        awaitMain("filtered Activity") { server.commands("logbook/event_stream").isNotEmpty() }
+        assertEquals("""["light.kitchen"]""", server.commands("logbook/event_stream").single().getJSONArray("entity_ids").toString())
+        page.load("$base/history")
+        awaitMain("saved history") { server.commands("history/stream").isNotEmpty() }
+        assertEquals("""["sensor.hall"]""", server.commands("history/stream").single().getJSONArray("entity_ids").toString())
+        assertEquals(1, fb.recorderReads.size)
+    }
+
+    @Test fun recorderNoMatchNeverBroadensToTheWholeHome() {
+        val fb = RecordingEngine().apply {
+            recorderResponse = { it(JSONObject()
+                .put("logbookPickedValue", """{"entity_id":["light.kitchen"]}""")
+                .put("logbookSourceFilters", """{"types":["sensor"]}""")) }
+        }
+        val page = readyPage(fb)
+        page.load("$base/logbook")
+        idle()
+        assertEquals(listOf("light.kitchen"), vitroView(page).nativePanel!!.shown.entityIds)
+        assertTrue(server.commands("logbook/event_stream").isEmpty())
+        assertTrue(fb.opens.isEmpty())
+    }
+
+    @Test fun recorderRejectsAChildFrameAtTheExactUrl() {
+        val fb = RecordingEngine().apply { recorderTopLevel = false }
+        val page = readyPage(fb)
+        page.load("$base/history")
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300))
+        assertTrue(fb.recorderReads.isEmpty())
+        assertEquals("$base/history", fb.fallbackPage().loads.single())
+    }
+
+    @Test fun recorderStoredAreaUsesTheOriginalUrlInHa() {
+        val fb = RecordingEngine().apply {
+            recorderResponse = { it(JSONObject().put("historyPickedValue", """{"area_id":"kitchen"}""")) }
+        }
+        val page = readyPage(fb)
+        page.load("$base/history?back=1")
+        idle()
+        assertEquals("$base/history?back=1", fb.fallbackPage().loads.single())
+        assertTrue(server.commands("history/stream").isEmpty())
+    }
+
+    @Test fun recorderReadAfterBackCannotMountOverAnotherView() {
+        var answer: ((JSONObject?) -> Unit)? = null
+        val fb = RecordingEngine().apply { recorderResponse = { answer = it } }
+        val page = readyPage(fb)
+        page.load("$base/logbook")
+        page.goBack()
+        answer!!(JSONObject())
+        idle()
+        assertNull(vitroView(page).nativePanel)
+        assertTrue(server.commands("logbook/event_stream").isEmpty())
+        assertTrue(fb.opens.isEmpty())
+    }
+
+    @Test fun recorderRejectsAnotherOriginBeforeReadingAndLetsHaLoadItsDefaults() {
+        val fb = RecordingEngine().apply { recorderSender = { it.replace("192.0.2.10", "192.0.2.20") } }
+        val page = readyPage(fb)
+        page.load("$base/logbook")
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        assertTrue(fb.recorderReads.isEmpty())
+        assertNull(vitroView(page).nativePanel)
+        assertEquals("$base/logbook", fb.fallbackPage().loads.single())
+    }
+
+    @Test fun aStorageFailureHandsOffTheOriginalUrlWithoutAQuery() {
+        val fb = RecordingEngine().apply { recorderResponse = { it(null) } }
+        val page = readyPage(fb)
+        val url = "$base/history?entity_id=light.kitchen&back=1"
+        page.load(url)
+        idle()
+        assertNull(vitroView(page).nativePanel)
+        assertEquals(url, fb.fallbackPage().loads.single())
+        assertTrue(server.commands("history/stream").isEmpty())
+    }
+
+    @Test fun recorderTimeoutNeverStartsAnUnfilteredQueryOrReplacesHaLater() {
+        var answer: ((JSONObject?) -> Unit)? = null
+        val fb = RecordingEngine().apply { recorderResponse = { answer = it } }
+        val page = readyPage(fb)
+        val url = "$base/logbook"
+        page.load(url)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
+        assertEquals("one visible handoff by the deadline", 1, fb.opens.count { it.background == Color.BLACK })
+        assertEquals(url, fb.fallbackPage().loads.single())
+        answer!!(JSONObject())
+        idle()
+        assertNull(vitroView(page).nativePanel)
+        assertTrue(server.commands("logbook/event_stream").isEmpty())
+    }
+
+    @Test fun invalidStoredJsonAndUnrelatedKeysLeaveThePanelAtItsDefaults() {
+        val fb = RecordingEngine().apply {
+            recorderResponse = { it(JSONObject().put("historyPickedValue", "[").put("historySourceFilters", "}")
+                .put("unrelated", """{"entity_id":"light.kitchen"}""")) }
+        }
+        val page = readyPage(fb)
+        page.load("$base/history")
+        idle()
+        assertTrue(vitroView(page).nativePanel!!.shown.targets.isEmpty())
+        assertTrue(server.commands("history/stream").isEmpty())
+        assertEquals(1, fb.recorderReads.size)
+    }
+
     @Test fun backFromAllActivityReturnsToTheDashboardThatOpenedIt() {
         val fb = RecordingEngine()
         val page = readyPage(fb)
@@ -441,13 +559,12 @@ class VitroFallbackReturnTest {
         assertEquals(url, fb.fallbackPage().loads.last())
     }
 
-    @Test fun targetsHasFrontendShowedOpenThereAsItsStoredFiltersMayNarrowThem() {
+    @Test fun returningFromTheFrontendReadsAnyChangedFiltersBeforeReopening() {
         val fb = RecordingEngine()
         val page = readyPage(fb)
         val picked = "$base/history?entity_id=sensor.living_room_temperature"
         val other = "$base/history?entity_id=sensor.outside_temperature"
-        // HA's frontend shows the panel on these targets (the user picked them there): its storage may hold filters
-        // for them now, which Vitro can't read.
+        fb.recorderResponse = { it(JSONObject().put("historyPickedValue", """{"entity_id":"sensor.living_room_temperature"}""")) }
         page.load("$base/todo")
         awaitMain("fallback") { fb.opens.isNotEmpty() }
         fb.fallbackOpen().host.onLocationChange("$picked&start_date=2026-11-11T16%3A00%3A00.000Z&end_date=2026-11-12T16%3A00%3A00.000Z")
@@ -457,9 +574,8 @@ class VitroFallbackReturnTest {
 
         page.load(picked)
         idle()
-        assertNull("HA's frontend's: its filters may narrow them", vitroView(page).nativePanel)
-        assertEquals(picked, fb.fallbackPage().loads.last())
-        // Targets it never showed can't be its stored ones: native.
+        assertNotNull(vitroView(page).nativePanel)
+        assertEquals(2, fb.recorderReads.size)
         page.load(other)
         idle()
         assertNotNull(vitroView(page).nativePanel)
@@ -496,10 +612,10 @@ class VitroFallbackReturnTest {
     }
 
     @Config(qualifiers = "w1280dp-h800dp")
-    @Test fun aTargetRemovedInThePaneIsRoutedAsANavigationIs() {
+    @Test fun removingATargetStaysNativeOnceTheStoredFiltersAreKnown() {
         val fb = RecordingEngine()
         val page = readyPage(fb)
-        // HA's frontend showed the living room alone: its stored filters may narrow that set.
+        // Visiting this selection in HA used to force the rest of the flow to its frontend.
         page.load("$base/todo")
         awaitMain("fallback") { fb.opens.isNotEmpty() }
         fb.fallbackOpen().host.onLocationChange("$base/history?entity_id=sensor.living_room_temperature")
@@ -510,7 +626,7 @@ class VitroFallbackReturnTest {
         page.load("$base/history?entity_id=sensor.living_room_temperature%2Csensor.outside_temperature")
         idle()
         val panel = vitroView(page).nativePanel ?: throw AssertionError("drawn natively")
-        // The second's remove button leaves the living room alone: HA's frontend at that URL.
+        // The second's remove button leaves the living room alone.
         fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
         val remove = dev.glassworks.engine.vitro.data.HaText.ui("ui.common.remove")
         fun removes() = all(panel).filter { it.contentDescription?.toString() == remove }
@@ -518,8 +634,9 @@ class VitroFallbackReturnTest {
         awaitMain("loaded") { removes().size == 2 && removes()[1].isEnabled }
         removes()[1].performClick()
         idle()
-        val last = fb.fallbackPage().loads.last()
-        assertTrue(last, last.startsWith("$base/history?entity_id=sensor.living_room_temperature&start_date="))
+        assertEquals(listOf("sensor.living_room_temperature"), vitroView(page).nativePanel!!.shown.entityIds)
+        assertTrue(host.locations.last().orEmpty().startsWith("$base/history?entity_id=sensor.living_room_temperature&start_date="))
+        assertEquals(2, fb.recorderReads.size)
     }
 
     // ---- Paths the app is asked to open ----

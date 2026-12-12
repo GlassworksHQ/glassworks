@@ -45,7 +45,7 @@ class LogbookPanelViewTest {
     private val subs = mutableListOf<Sub>()
 
     private fun panel(
-        path: String = url, wide: Boolean = false, budget: Long = Long.MAX_VALUE,
+        path: String = url, wide: Boolean = false, budget: Long = Long.MAX_VALUE, causes: List<String> = emptyList(),
         reroute: (String) -> String? = { null }, worker: java.util.concurrent.Executor = java.util.concurrent.Executor { it.run() },
     ): LogbookPanelView {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
@@ -56,7 +56,8 @@ class LogbookPanelViewTest {
             ({ sub.closed = true })
         })
         val ctx = testContext(activity, store, session = session, viewIndex = -1)
-        val panel = LogbookPanelView(ctx, HistoryQuery.of(path, now), { handedOff += it }, { moved += it }, { backs++ }, wide,
+        val panel = LogbookPanelView(ctx, HistoryQuery.of(path, now).copy(
+            filters = dev.glassworks.engine.vitro.panels.RecorderFilters(causes = causes)), { handedOff += it }, { moved += it }, { backs++ }, wide,
             reroute, budget = { budget }, worker = worker)
         activity.setContentView(FrameLayout(activity).apply { addView(panel) })
         settle(panel)
@@ -80,6 +81,19 @@ class LogbookPanelViewTest {
     private fun events(count: Int) = JSONObject().put("events", JSONArray().apply {
         repeat(count) { put(JSONObject().put("when", now / 1000 - count + it).put("entity_id", "light.kitchen").put("state", "on")) }
     })
+
+    @Test
+    fun causesFilterRowsWithoutRestrictingTheStreamToAnEntity() {
+        val v = panel(path = "/logbook", causes = listOf("automation"))
+        val chunk = events(3)
+        chunk.getJSONArray("events").getJSONObject(1)
+            .put("context_event_type", "automation_triggered").put("context_name", "Bedtime")
+        val sub = subs.single()
+        assertTrue(!sub.msg.has("entity_ids"))
+        sub.event(chunk, true)
+        settle(v)
+        assertEquals(1, list(v).count)
+    }
 
     @Test
     fun homeWideHasNoEntityFilterAndEmptyIsPlain() {

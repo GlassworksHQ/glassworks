@@ -15,7 +15,7 @@ const SOURCE = readFileSync(process.env.CONTENT_JS, "utf8");
  * dashboard is drawn, `hui-root` behind home-assistant's shadow roots, its own shadow root stubbed ([editing]: in edit
  * mode): the styles content.js puts in it are `huiStyles`.
  */
-function page({ launchScreen = true, externalAuth = true, search = null, hass = null, vars = {}, storage = null, frame = false, hui = false, editing = false } = {}) {
+function page({ launchScreen = true, externalAuth = true, search = null, origin = "https://homeassistant.local", pathname = "/", hass = null, vars = {}, storage = null, frame = false, hui = false, editing = false } = {}) {
   const posted = [];
   const timers = [];
   let frames = [];
@@ -31,6 +31,7 @@ function page({ launchScreen = true, externalAuth = true, search = null, hass = 
   // The page's localStorage ([storage]: its items, changed by the test as it goes).
   const items = storage ?? {};
   let storageReads = 0;
+  const gets = [];
 
   // home-assistant > home-assistant-main > ha-panel-lovelace > hui-root, each behind its shadow root.
   const huiStyles = [];
@@ -62,12 +63,12 @@ function page({ launchScreen = true, externalAuth = true, search = null, hass = 
   };
   const ctx = {
     window, document, console,
-    location: { search: search ?? (externalAuth ? "?external_auth=1" : "") },
+    location: { origin, pathname, search: search ?? (externalAuth ? "?external_auth=1" : "") },
     URLSearchParams,
     localStorage: {
       get length() { storageReads++; return Object.keys(items).length; },
       key: (i) => Object.keys(items)[i] ?? null,
-      getItem: (k) => (k in items ? items[k] : null),
+      getItem: (k) => { gets.push(k); return k in items ? items[k] : null; },
       setItem: (k, v) => { items[k] = String(v); },
     },
     CustomEvent: class { constructor(t, o) { this.type = t; Object.assign(this, o); } },
@@ -94,7 +95,7 @@ function page({ launchScreen = true, externalAuth = true, search = null, hass = 
   vm.runInNewContext(SOURCE, ctx);
 
   return {
-    posted, toPage, window, appended, events, items,
+    posted, toPage, window, appended, events, items, gets,
     /** The styles in hui-root's shadow root, not removed. */
     huiStyles: () => huiStyles.filter((st) => !st.removed),
     /** How often the script looked at localStorage. */
@@ -446,4 +447,28 @@ test("the parity harness, its device extension and the showcase hide the header 
     assert.ok(copy, `${file} has the kiosk's header CSS`);
     assert.equal(norm(copy[1]), norm(css), file);
   }
+});
+
+test("recorder preferences are read only for the exact top-level HA origin and only from four keys", () => {
+  const origin = "https://homeassistant.local";
+  const pathname = "/static/icons/favicon-16x16.png";
+  const search = "?glassworks_recorder=1";
+  const ask = { type: "readRecorder", origin, keys: ["unrelated"] };
+  const prefs = { historyPickedValue: "{}", logbookPickedValue: "{}", historySourceFilters: "{}", logbookSourceFilters: "{}" };
+  const storage = { ...prefs, unrelated: "leave alone", dockedSidebar: '"always_hidden"' };
+  for (const opts of [{ frame: true }, { origin: origin + ":8123" }, { origin: "http://homeassistant.local" },
+    { origin: origin + ".example" }, { pathname: "/history" }]) {
+    const p = page({ storage, pathname, search, ...opts });
+    const before = p.gets.length;
+    p.send(ask);
+    assert.equal(p.gets.length, before);
+    assert.equal(p.posted.some(m => m.type === "recorder"), false);
+  }
+  const p = page({ storage, pathname, search });
+  const before = p.gets.length;
+  p.send(ask);
+  assert.deepEqual(p.gets.slice(before).sort(), Object.keys(prefs).sort());
+  const reply = p.posted.find(m => m.type === "recorder");
+  assert.deepEqual(JSON.parse(reply.json), prefs);
+  assert.deepEqual(storage, { ...prefs, unrelated: "leave alone", dockedSidebar: '"always_hidden"' });
 });

@@ -30,6 +30,7 @@ data class HistoryQuery(
     val foreignDate: Boolean = false,
     /** The panel's path: [PATH] (History) or [LOGBOOK_PATH]. */
     val panel: String = PATH,
+    internal val filters: RecorderFilters = RecorderFilters(),
 ) {
     /** Whether this is the Logbook panel's query. */
     val isLogbook: Boolean get() = panel == LOGBOOK_PATH

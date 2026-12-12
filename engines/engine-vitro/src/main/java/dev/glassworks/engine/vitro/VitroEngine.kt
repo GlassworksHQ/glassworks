@@ -47,6 +47,7 @@ import dev.glassworks.engine.vitro.model.DashboardSummary
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.panels.NativePanels
+import dev.glassworks.engine.vitro.panels.RecorderStorage
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.camera.pageCameraPlayers
 import dev.glassworks.engine.vitro.model.StrategyPanels
@@ -227,6 +228,7 @@ class VitroEngine(
         private val backgroundColor: Int,
     ) : Page {
         private val main = Handler(Looper.getMainLooper())
+        private val recorder = RecorderStorage(main, host::trusts) { fallback.open(activity, it, android.graphics.Color.TRANSPARENT) }
         private val container = FrameLayout(activity).apply { setBackgroundColor(backgroundColor) }
         private val touchScreen = activity.touchScreen()
         private val store = EntityStore()
@@ -404,7 +406,7 @@ class VitroEngine(
                 // HA's page moved on from the view the dialog opened over: closing the dialog is no way back now.
                 if (url != null && moreInfoReturn?.let { samePage(it, url) } != true) moreInfoReturn = null
                 pendingHandBack = null
-                url?.let { NativePanels.sawFrontend(vitroView, it); followFrontend(it) }
+                url?.let { recorder.frontend(it); followFrontend(it) }
                 host.onLocationChange(url)
             }
             override fun redirect(url: String): String? = host.redirect(url)
@@ -679,6 +681,7 @@ class VitroEngine(
         fun dispose() {
             if (disposed) return
             disposed = true
+            recorder.close()
             readyOnBuild = null
             stopClarity()
             // The islands' pages and the fallback's go with the activity: nothing of this page keeps running.
@@ -973,6 +976,7 @@ class VitroEngine(
                 load(redirected)
                 return
             }
+            recorder.cancelMount()
             currentUrl?.let { if (it != url) remember(it) }
             currentUrl = url
 
@@ -993,6 +997,7 @@ class VitroEngine(
                 openInFallback(url, VitroDrawing.NOT_A_DASHBOARD_PAGE)
                 return
             }
+            recorder.warm(origin)
             nativeActive = true
             val (dashPath, viewPath) = LovelaceParser.parseRoute(url)
             followClarity(origin, dashPath, viewPath)
@@ -1146,6 +1151,7 @@ class VitroEngine(
         }
 
         override fun goBack() {
+            recorder.cancelMount()
             val activeFallback = fallbackPage
             if (activeFallback != null && fallbackInFront()) {
                 // Home Assistant's page first, within its own history (the fallback starts over for each page Vitro
@@ -1295,6 +1301,7 @@ class VitroEngine(
          * panel, which read that sign-in's recorder); [load] starts another.
          */
         private fun dropClient(base: String) {
+            recorder.close()
             NativePanels.close(vitroView)
             VitroCardContext.clearImageCache()
             dev.glassworks.engine.vitro.cards.HaConfirmDialog.ServiceNames.forget(base)
@@ -1387,6 +1394,7 @@ class VitroEngine(
          * Home Assistant's own, and its frontend extras (an integration's panel or script) load where HA serves them.
          */
         private fun openInFallback(url: String, why: ViewDrawing, viewIndex: Int = -1) {
+            recorder.frontend(url)
             Log.i(logTag, "Routing non-dashboard URL to fallback engine: ${forLog(url)}")
             fallbackLocation = url
             frontendDrawn = why
@@ -1493,17 +1501,12 @@ class VitroEngine(
             }
         }
 
-        /**
-         * [url] as HA's History panel over the native view; false where HA's frontend draws it ([NativePanels.open]):
-         * only on the Home Assistant the page's client is connected to, whose session the panel reads with. The panel
-         * owns the page then: the dashboard under it gives up its route ([leaveNativeDashboard]: a config arriving
-         * meanwhile reports no location of its own), and the client stays for the panel's history.
-         */
         private fun openNativePanel(url: String): Boolean = NativePanels.open(vitroView, url, container.width / vitroView.dp,
-            origin = currentOrigin.takeIf { client != null },
-            toFrontend = { p -> FrontendUrls.pathOn(currentOrigin, p)?.let { leaveNativeDashboard(); openInFallback(it, VitroDrawing.NOT_A_DASHBOARD_PAGE) } },
+            origin = currentOrigin.takeIf { client != null }, storage = recorder,
+            shown = { leaveNativeDashboard(); showVitroLayer(); host.onPageStart(url); host.onLocationChange(url); signalReady("panel") },
+            toFrontend = { leaveNativeDashboard(); openInFallback(it, VitroDrawing.NOT_A_DASHBOARD_PAGE) },
             moved = { p -> FrontendUrls.pathOn(currentOrigin, p)?.let { currentUrl = it; host.onLocationChange(it) } }, back = { goBack() },
-        ).also { if (it) { leaveNativeDashboard(); showVitroLayer(); host.onPageStart(url); host.onLocationChange(url); signalReady("panel") } }
+        )
 
         private fun signalReady(why: String) {
             if (!firstPaintReported) {

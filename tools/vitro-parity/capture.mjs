@@ -1213,6 +1213,17 @@ async function capture() {
             await loadRegistries();
             loaded = false;
           }
+          // Each fake panel mounts with its own four recorder preferences, including an empty set.
+          // Use an inert same-origin document before HA's decorators read storage.
+          if (fakeMode && c.panel) {
+            await page.goto(creds.origin + '/static/icons/favicon-16x16.png');
+            await page.evaluate((values) => {
+              for (const key of ['historySourceFilters', 'logbookSourceFilters', 'historyPickedValue', 'logbookPickedValue']) {
+                if (values?.[key]) localStorage.setItem(key, JSON.stringify(values[key]));
+                else localStorage.removeItem(key);
+              }
+            }, c.recorder);
+          }
           const userLocale = profileLocale(c);
           language = userLocale?.language || 'en';
           // A case with its own stylesheets gets a page of its own, and the next case a fresh one: what a sheet
@@ -1243,7 +1254,7 @@ async function capture() {
           const config = c.panel ? { panel: decodeURIComponent(c.panel) } : c.card ?? c.view_config ?? JSON.parse(readFileSync(join(corpusRoot, 'dashboards', `${c.dashboard}.json`), 'utf8'));
           // A config with auto-entities, or a panel's picker, keeps every state the page held, in its order
           // (followsAllEntities).
-          const allStates = followsAllEntities(config, c.panel_action);
+          const allStates = Boolean(fakeMode && c.recorder) || followsAllEntities(config, c.panel_action);
           const outDir = join(refs, frame.id);
           mkdirSync(outDir, { recursive: true });
           let info, stable, clip, slots, png, texts, templates, ids, drawnStates, drawn, display, drawnGraphs, loadedAtShot, mode;

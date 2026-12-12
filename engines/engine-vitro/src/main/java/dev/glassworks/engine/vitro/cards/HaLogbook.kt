@@ -417,6 +417,17 @@ internal object HaLogbook {
         return userCause(e, users) ?: context
     }
 
+    /** HA's computeLogbookCauseKey. A service's domain alone does not identify the actor. */
+    fun causeKey(e: LogbookEntry, users: Users, store: (String) -> EntityState?): String {
+        val cause = rowCause(e, users, store) ?: return "other"
+        return when (cause.type) {
+            "user" -> if (cause.userId in users.persons) "user/${cause.userId}" else "integration"
+            "automation", "script" -> cause.type
+            "integration" -> if (e.contextEventType == "call_service") "other" else "integration"
+            else -> "other"
+        }
+    }
+
     /** `computeCausePhrase`: what the cause badge's tooltip says ("Triggered by …", "By Alex"). */
     fun causePhrase(c: Cause): String = when (c.type) {
         "user" -> HaText.ui("ui.components.logbook.cause.by", "name" to c.name)
