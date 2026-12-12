@@ -1,4 +1,4 @@
-/* The device report sheet (ReportDialog.tsx). Its own file, so the app's setup page (lan/, built from globals.css) doesn't carry it. */
+/* The report sheets in Kiln and the panel's local setup page. */
 .sheet.report { width: min(640px, calc(100vw - 32px)); border-color: var(--edge); } /* not the amber of a "your turn" sheet */
 .report-form { display: grid; gap: 12px; }
 .report-form fieldset { border: 1px solid var(--edge); border-radius: 14px; padding: 10px 14px 14px; margin: 0; display: grid; gap: 10px; }
@@ -16,3 +16,21 @@
   .report-form .fields { grid-template-columns: minmax(0, 1fr); }
 }
 .sheet.report:focus-visible { outline: none; } /* the sheet itself, when its content changes; its controls keep theirs */
+
+/* "Report a problem" (ProblemDialog.tsx): a quiet link under the rail, or under the card on a phone and on the picker. */
+.link.report-problem { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--muted); }
+.link.report-problem:hover { color: var(--fg); }
+.rail-report { padding: 12px 10px 0; }
+.report-under { display: flex; justify-content: center; padding-top: 14px; }
+/* the Shell's two places for it: the rail's above 760px, under the card at or below (both mounted, one shown) */
+.report-under.phone-only { display: none; }
+@media (max-width: 760px) {
+  .rail-report { display: none; }
+  .report-under.phone-only { display: flex; }
+}
+
+.report-diagnostic { display: flex; align-items: flex-start; gap: 9px; font-size: 15px; cursor: pointer; }
+.report-diagnostic input { flex: none; margin: 3px 0 0; width: 16px; height: 16px; accent-color: var(--ember-b); }
+.report-diagnostic .small { display: block; margin-top: 3px; }
+.manual-report { flex-basis: 100%; }
+.manual-report textarea { font: 13px/1.45 var(--f-mono); resize: vertical; }

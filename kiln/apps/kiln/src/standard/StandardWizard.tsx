@@ -4,6 +4,7 @@
 // StandardSession. The routes are useRouteSync's, as the wizard's are: /<frame>/set-up, /set-up/wifi, …, /done.
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react';
+import { wizardDiagnostic } from '../report/sessionDiagnostic';
 import { Shell, useBrowserChip } from '../components/Shell';
 import type { Entry } from '../wizard/registry';
 import { ROUTES, status } from '../wizard/routes';
@@ -33,7 +34,7 @@ export function StandardWizard({ session, base, before, outcome }: { session: St
   }, [s.ask, f]);
   const sp = { s, session, frame: f };
   return (
-    <Shell steps={standardRail(s, before, f.steps)} level={stackLevel(s)} error={s.screen === 'error'} chip={s.ask ? { kind: 'work', text: 'Your turn' } : chip}
+    <Shell diagnostic={wizardDiagnostic(s)} steps={standardRail(s, before, f.steps)} level={stackLevel(s)} error={s.screen === 'error'} chip={s.ask ? { kind: 'work', text: 'Your turn' } : chip}
       href={status(s) === 'idle' ? (r) => base + ROUTES[r] : undefined}>
       {chip?.kind === 'bad' ? <Browser />
         : s.screen === 'setup' ? <SetUp {...sp} />

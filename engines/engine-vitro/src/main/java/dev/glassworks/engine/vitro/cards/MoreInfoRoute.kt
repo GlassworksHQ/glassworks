@@ -67,15 +67,10 @@ internal fun EntityState?.supports(bit: Int): Boolean =
     ((this?.attributes?.get("supported_features") as? Number)?.toInt() ?: 0) and bit != 0
 
 /**
- * What HA's lock dialog draws that the sheet's doesn't, by HA's `LockEntityFeature` bits (`src/data/lock.ts`): it sends
- * the dialog to HA's frontend, with its reason. (The climate's menu bits are here too, for [MoreInfoClimateView].)
+ * HA's feature bits the ported dialogs read: the climate's menus ([MoreInfoClimateView]) and the light's effect menu
+ * ([MoreInfoLightView]).
  */
 internal object MoreInfoGaps {
-    const val LOCK_OPEN = 1
-
-    /** more-info-lock's Open button, for a lock that supports `OPEN`. */
-    fun lock(s: EntityState?): String? = if (s.supports(LOCK_OPEN)) "lock's Open button" else null
-
     /** HA's `ClimateEntityFeature` bits behind more-info-climate's menus ([MoreInfoClimateView]). */
     const val CLIMATE_FAN_MODE = 8
     const val CLIMATE_SWING_MODE = 32

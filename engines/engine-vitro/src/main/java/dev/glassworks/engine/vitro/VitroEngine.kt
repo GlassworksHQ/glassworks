@@ -37,6 +37,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.data.ServiceCallFailure
+import dev.glassworks.engine.vitro.data.ServiceCallOutcome
 import dev.glassworks.engine.vitro.data.WarmDashboardCache
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.island.VitroIslandServer
@@ -760,7 +761,10 @@ class VitroEngine(
                 tokenWatchers += onChange
                 ({ tokenWatchers -= onChange })
             },
-            callServiceThen = { domain, service, data, target, done -> callService(domain, service, data, target, done) },
+            callServiceThen = { domain, service, data, target, done ->
+                callService(domain, service, data, target) { done(it == ServiceCallOutcome.ACCEPTED) }
+            },
+            callServiceWithOutcome = ::callService,
             callWs = { msg, done ->
                 val c = client
                 if (c != null) c.callWs(msg, done) else done(false, null, null)
@@ -1323,10 +1327,11 @@ class VitroEngine(
             if (nativeActive || history) currentUrl?.let(::load)
         }
 
-        /** A card's service call; with no client, refused at once ([done] false, an optimistic write rolls back) with HA's toast. */
-        private fun callService(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (Boolean) -> Unit) {
-            client?.let { return it.callService(domain, service, data, target, done) }
-            done(false); if (!disposed) vitroView.showToast(dev.glassworks.engine.vitro.ui.HaToast(ServiceCallFailure.message(domain, service, null, null), durationMs = ServiceCallFailure.TOAST_MS))
+        /** With no client the request could never be sent. Report it immediately with HA's toast. */
+        private fun callService(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome) -> Unit) {
+            client?.let { return it.callServiceWithOutcome(domain, service, data, target, done) }
+            done(ServiceCallOutcome.REFUSED)
+            if (!disposed) vitroView.showToast(dev.glassworks.engine.vitro.ui.HaToast(ServiceCallFailure.message(domain, service, null, null), durationMs = ServiceCallFailure.TOAST_MS))
         }
 
         /**

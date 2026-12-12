@@ -12,6 +12,7 @@ import dev.glassworks.engine.vitro.model.HomeOverviewStrategy
 import dev.glassworks.engine.vitro.model.LightPanel
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.OriginalStatesStrategy
+import dev.glassworks.engine.vitro.model.SecurityPanel
 import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.theme.HaRootVars
 import org.json.JSONArray
@@ -476,6 +477,8 @@ internal class GeneratedDashboards(
             "areas" to JSONObject().put("type", HassRegistries.Kind.AREAS.command),
             "floors" to JSONObject().put("type", HassRegistries.Kind.FLOORS.command),
         )
+        // The Security panel's `_loadConfig`: its `security` system data, the alerts and favorites its strategy shows.
+        if (panel == SecurityPanel.PANEL) commands["security"] = JSONObject().put("type", "frontend/get_system_data").put("key", "security")
         val results = HashMap<String, JSONObject?>()
         val left = java.util.concurrent.atomic.AtomicInteger(commands.size)
         val settle = settle@{ key: String, res: JSONObject? ->
@@ -513,11 +516,26 @@ internal class GeneratedDashboards(
                         )
                         val homePanel = panelsNow?.containsKey(HomeDashboardStrategy.PANEL) == true
                         val localize = { key: String, args: Map<String, String> -> panelText(key, args) }
-                        done(
-                            if (panel == ClimatePanel.PANEL) ClimatePanel.dashboard(ids, { attributes[it] }, registries, localize, homePanel)
-                            else LightPanel.dashboard(ids, registries, localize, homePanel),
-                            null,
-                        )
+                        // HA's header gives an admin a pencil once the panel's config is read (`is_admin && this._config`), which
+                        // opens HA's own editor: Vitro has neither, so that page is HA's to draw.
+                        if (panel == SecurityPanel.PANEL && ok(all["security"]) && currentUser().optBoolean("is_admin", false)) {
+                            return@settle done(null, SecurityPanel.ADMIN_EDITS)
+                        }
+                        val made = when (panel) {
+                            ClimatePanel.PANEL -> ClimatePanel.dashboard(ids, { attributes[it] }, registries, localize, homePanel)
+                            SecurityPanel.PANEL -> try {
+                                // A refused read leaves HA without a config, so there are no alerts or favorites.
+                                val data = all["security"]?.takeIf { ok(it) }?.optJSONObject("result")?.optJSONObject("value")
+                                val components = haConfig().optJSONArray("components")
+                                val logbook = components != null && (0 until components.length()).any { components.optString(it) == "logbook" }
+                                SecurityPanel.dashboard(ids, { attributes[it] }, registries, localize, homePanel, SecurityPanel.Config.of(data), logbook)
+                            } catch (_: IllegalArgumentException) {
+                                // HA's strategy shows its error card for malformed system data.
+                                return@settle done(null, "unknown_error")
+                            }
+                            else -> LightPanel.dashboard(ids, registries, localize, homePanel)
+                        }
+                        done(made, null)
                     }
                 }
             }

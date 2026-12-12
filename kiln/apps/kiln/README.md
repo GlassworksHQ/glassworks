@@ -67,7 +67,7 @@ address, redirects to its S1 page, and the S1 page maps the old `/#/…` links.
 | `/android/tablet` | Glassworks from the tablet's own browser, no computer (#403): the USB-debugging flow's on-device page (`src/device/onDevice`), at generic Android's `installer.json` `onDevice` route. Kiln reads what the browser lets it (`identifyBrowser` in `frames/generic-android/installer/src/browser.ts`): Android or not, tablet or phone, the Android version and the build that fits, the model from client hints or a GPU and screen fingerprint (Chrome's desktop site hides it). Then: Device, Get the app (the newest release's APK for its ABI through Refract, or "not out yet" before the first; Kiln picks the ABI, never the person: whatever the browser runs as, from its `navigator.platform` where it isn't frozen, else the bitness hint; where none says, the 64-bit build, with the other one under "App not installed"), Set up (what the app's own setup asks), and Finish with Kiln (USB debugging, with a link to About tablet; Android won't open Developer options from a link). On a computer it says to open it on the tablet. Demos: `?demo=pixel`, `galaxy`, `phone`, `unknown`, `nougat`, `old-chrome`, `lollipop`, `computer`, `get`, `get-unsure`, `get-32bit`, `get-legacy`, `get-either`, `get-none`, `get-error`, `get-loading`, `setup`, `kiln`, `kiln-galaxy`, `kiln-unknown` (`src/device/onDevice/demo.ts`) | shows Device, or "open it on the tablet" |
 | `refract.glassworks.dev/glassworks/<tag>/<name>` | Not a Kiln route: every release APK and its `.sha256` come from Refract ([`kiln/workers/refract`](../../workers/refract/README.md#glassworks-own-releases)), never through a Vercel function. Refract admits this repo's release lines from its `releases.json`, which `refractReleases()` in `src/app/api/release/lines.ts` writes from the frames' `installer.json` `releases` (`test/refract-releases.test.ts` keeps them in step): `aqara-s1-plus` (`vX.Y.Z` or `aqara-s1-plus-vX.Y.Z` with `s1-kiosk-X.Y.Z.apk`), `generic-android` and `generic-android-legacy` (`<line>-vX.Y.Z` with `glassworks-<line>-<abi>-X.Y.Z.apk`, one per ABI in `frames/generic-android/design/frame.json`). A download resumes with Range where a connection dropped and waits out Refract's rate limit (kiln-core `downloadWhole`); `NEXT_PUBLIC_KILN_PROXY` at build time points it at another Refract, such as a local `wrangler dev` | — |
 | `/api/release/<line>/latest` | The line's newest published release and the files of it Kiln downloads (through Refract), as JSON. Small: the only release route left on Vercel, or `{ "release": null }` before its first. Asks GitHub's REST API every page up to a short one (10 at most, else 502), with `RELEASE_GITHUB_TOKEN` when the Vercel project sets one (a fine-grained token with read-only access to public repositories, no other permission: 5,000 calls an hour of its own instead of 60 per shared address). Without it, or when GitHub refuses it, it asks unauthenticated. The CDN keeps each answer 10 minutes. Every page reads its APK from here when someone installs, the S1's included (`installer.json` `apk`, `src/wizard/assets.ts`), so a release needs no Kiln deploy | — |
-| `/api/report` | A device report as a GitHub issue, opened by Kiln's bot, so people without a GitHub account can send one ([Device reports](#device-reports)). GET: a time token for the form just opened, or 503 when the deployment has no credentials. POST: the report's fields, checked and rebuilt into the issue | — |
+| `/api/report` | A device or problem report as a GitHub issue, opened by Kiln's bot, so people without a GitHub account can send one ([Device reports](#device-reports)). GET: a time token for the form just opened, or 503 when the deployment has no credentials. POST: the report's fields, checked and rebuilt into the issue | — |
 
 The session is the truth and the address bar follows it (`src/wizard/routes.ts`, `useRouteSync.ts`).
 Moving forward through set-up adds a history entry, so Back (and the rail's set-up steps) go back to
@@ -154,6 +154,20 @@ clicks through a simulated Mirror (`src/device/demo.ts` on the Mirror's `kilnSim
 Android's list), `undo-done`, `undo-pending` (undo again to finish) and `error` jump to one screen. None waits on a tap
 on the Mirror: it has no touchscreen. They work in `next dev`,
 or in a build made with `NEXT_PUBLIC_KILN_DEMO=1`.
+
+## Problem reports
+
+**Report a problem** opens on the picker and every hosted step. **Report this** on a failed
+image download opens the same form with the public recipe name, file and failure category.
+A diagnostic summary is optional. Where available, the checkbox shows the exact sentence.
+Only a known code goes to the route, which reconstructs the sentence from
+[`diagnostics.ts`](src/report/diagnostics.ts). The technical log stays local.
+
+Both report types offer **Copy report** from the preview and after a failed send. Copy includes
+the full cleaned title and body, even when the GitHub form URL would cut off an answer.
+The panel's setup page previews and copies the report locally. When online, people can open
+the GitHub bug form in a new tab and paste the report into **What happened**. The link carries
+only the template name. The page never contacts the report route.
 
 ## Device reports
 

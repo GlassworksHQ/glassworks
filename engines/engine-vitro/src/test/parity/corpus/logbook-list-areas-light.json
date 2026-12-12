@@ -1,0 +1,79 @@
+{
+ "title": "Logbook: two entities in two areas, HA's list rows naming each row's area under it, light theme",
+ "dark": false,
+ "expect": {
+  "lock.front_door": "unlocked",
+  "binary_sensor.bedroom_window": "on"
+ },
+ "card": {
+  "type": "logbook",
+  "target": {
+   "entity_id": [
+    "lock.front_door",
+    "binary_sensor.bedroom_window"
+   ]
+  },
+  "hours_to_show": 24
+ },
+ "fixture": {
+  "states": {
+   "lock.front_door": {
+    "state": "unlocked",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Front door"
+    }
+   },
+   "binary_sensor.bedroom_window": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "device_class": "window",
+     "friendly_name": "Bedroom window"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "lock.front_door",
+    "en": "Front door",
+    "ai": "hall"
+   },
+   {
+    "ei": "binary_sensor.bedroom_window",
+    "en": "Bedroom window",
+    "ai": "bedroom"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "hall",
+    "name": "Hall",
+    "floor_id": null
+   },
+   {
+    "area_id": "bedroom",
+    "name": "Bedroom",
+    "floor_id": null
+   }
+  ],
+  "logbook": [
+   {
+    "state": "on",
+    "entity_id": "binary_sensor.bedroom_window",
+    "when": "-40m"
+   },
+   {
+    "state": "locked",
+    "entity_id": "lock.front_door",
+    "when": "-2h"
+   },
+   {
+    "state": "unlocked",
+    "entity_id": "lock.front_door",
+    "when": "-10m"
+   }
+  ]
+ }
+}
