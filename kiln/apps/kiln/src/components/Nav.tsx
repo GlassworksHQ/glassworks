@@ -5,6 +5,7 @@
 // dialog that says what starts again and what stays.
 import * as Dialog from '@radix-ui/react-dialog';
 import { createContext, useContext, type ComponentType, type ReactNode } from 'react';
+import { useText } from '../i18n/I18n';
 import { useSetupT } from '../i18n/setup';
 
 /** Where a step or Back goes: a route (the picker, a set-up step) or something the session does. */
@@ -54,11 +55,13 @@ export function BackButton({ go, label, disabled }: { go: Go; label?: string; di
  */
 export function Foot({ back, backLabel, children, busy }: { back?: Go | null; backLabel?: string; children?: ReactNode; busy?: boolean }) {
   const nav = useContext(NavContext);
+  // the lock may be a session's made text (i18n/made.ts), as on the rail
+  const tx = useText();
   const to = back === null ? undefined : back ?? nav.back;
   return (
     <div className="foot">
       {to ? <BackButton go={to} label={backLabel} disabled={busy} />
-        : back === undefined && nav.lock ? <span className="foot-lock"><LockGlyph />{nav.lock}</span>
+        : back === undefined && nav.lock ? <span className="foot-lock"><LockGlyph />{tx(nav.lock)}</span>
         : null}
       <div className="foot-main">{children}</div>
     </div>
