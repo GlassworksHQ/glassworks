@@ -317,6 +317,43 @@ class MoreInfoMediaTest {
         assertEquals(24 + 42 + 6 + 34, height(title, artist))
     }
 
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun previousWithoutACenterButtonSharesTheThreeRemainingGaps() {
+        show("playing", 263184, "repeat" to "off")
+        val prev = button("Previous track")
+        val row = prev.parent as ViewGroup
+        row.measure(View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        row.layout(0, 0, row.measuredWidth, row.measuredHeight)
+        // Four 72 px slots, three 64 px spaces. The second slot starts after the first space.
+        assertEquals(136, prev.left)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun seekThumbCentersOnBothTrackEndpoints() {
+        show("playing", 2, "media_duration" to 240)
+        val slider = button("Track position") as SeekBar
+        val row = slider.parent as ViewGroup
+        row.measure(View.MeasureSpec.makeMeasureSpec(798, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        row.layout(0, 0, row.measuredWidth, row.measuredHeight)
+        // GeckoView's 16 CSS px thumb overhangs the time labels' row by half its width at either end.
+        val bitmap = Bitmap.createBitmap(822, row.height, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap).apply { translate(12f, 0f) }
+        for ((value, center) in listOf(0 to 12, 240 to 810)) {
+            slider.progress = value
+            bitmap.eraseColor(0)
+            row.draw(canvas)
+            val y = slider.top + slider.height / 2
+            for (x in listOf(center - 10, center + 10)) {
+                assertEquals("thumb at $value, x=$x", context().theme.primaryColor, bitmap.getPixel(x, y))
+            }
+        }
+    }
+
     @Test fun theWholePositionThumbAndItsTouchTargetFitInsideTheRow() {
         show("paused", 2, "media_duration" to 200, "media_position" to 100)
         val slider = button("Track position")
