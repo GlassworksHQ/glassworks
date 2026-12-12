@@ -151,13 +151,15 @@ class WifiStepTest {
 
     /**
      * The Improv overlay (ImprovController) and the setup step say a failed join through [WifiStep.failureText], so the
-     * doubled "send it again" (#418 verifier) can't come back in one of them: no other source writes the advice itself.
+     * doubled "send it again" (#418 verifier) can't come back in one of them: no other source writes the advice itself,
+     * nor asks the catalog for it (onboarding/en.json holds the words).
      */
     @Test
     fun onlyTheFailureTextWritesThePasswordAdvice() {
         val code = dev.glassworks.testing.RepoFiles.code(atLeast = 200)
-        val writers = code.filter { "Check the password and send it again" in it.readText() }.map { it.name }
-        assertEquals(listOf("WifiStep.kt"), writers)
+        assertEquals(emptyList<String>(), code.filter { "Check the password and send it again" in it.readText() }.map { it.name })
+        val askers = code.filter { "onboarding.improv.check_password" in it.readText() }.map { it.name }
+        assertEquals(listOf("WifiStep.kt"), askers)
         val overlay = code.single { it.name == "ImprovController.kt" }.readText()
         assertTrue("the Improv overlay uses it", "WifiStep.failureText(fail)" in overlay)
     }
