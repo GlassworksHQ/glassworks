@@ -457,10 +457,10 @@ test("recorder preferences are read only for the exact top-level HA origin and o
   const prefs = { historyPickedValue: "{}", logbookPickedValue: "{}", historySourceFilters: "{}", logbookSourceFilters: "{}" };
   const storage = { ...prefs, unrelated: "leave alone", dockedSidebar: '"always_hidden"' };
   for (const opts of [{ frame: true }, { origin: origin + ":8123" }, { origin: "http://homeassistant.local" },
-    { origin: origin + ".example" }, { pathname: "/history" }]) {
+    { origin: origin + ".example" }, { pathname: "/history", origin: origin + ":8123" }]) {
     const p = page({ storage, pathname, search, ...opts });
     const before = p.gets.length;
-    p.send(ask);
+    p.send({ ...ask, seq: 1 });
     assert.equal(p.gets.length, before);
     assert.equal(p.posted.some(m => m.type === "recorder"), false);
   }
@@ -486,6 +486,8 @@ test("HA's live recorder read requires a top-level matching origin and returns f
   const storage = { historyPickedValue: "before", unrelated: "ignored" };
   const p = page({ origin, pathname: "/history", storage });
   const n = p.gets.length;
+  p.send({ ...request, seq: undefined });
+  assert.equal(p.gets.length, n);
   p.send(request);
   assert.deepEqual(p.gets.slice(n).sort(), ["historyPickedValue", "historySourceFilters", "logbookPickedValue", "logbookSourceFilters"]);
   storage.historyPickedValue = "after";
