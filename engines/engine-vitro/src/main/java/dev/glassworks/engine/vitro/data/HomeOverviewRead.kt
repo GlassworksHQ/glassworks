@@ -13,8 +13,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * The Home panel's overview and Media players views, generated as HA's `hui-root` generates them. Both use the
- * same states and registries. Each generated view replaces its strategy and keeps its own path, title and icon.
+ * HA's Home views share a state and registry snapshot. Members get the overview, Media players and area views.
+ * Each generated view replaces its strategy and keeps its own path, title and icon.
  *
  * It reads what HA's overview reads from `hass`: `get_states` (`hass.states`, in Home Assistant's order), the entity and
  * device registries (the registry feed's), the area and floor lists (`hass.areas` and `hass.floors` in their registries'
