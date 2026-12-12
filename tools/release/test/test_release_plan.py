@@ -212,8 +212,7 @@ class TheRepoFrames(unittest.TestCase):
         self.assertEqual(['glassworks-shelly-wall-display-xl-arm64-v8a-1.2.3.apk',
                           'glassworks-shelly-wall-display-xl-arm64-v8a-1.2.3.apk.sha256'],
                          by(p, 'line', 'shelly-wall-display-xl')['assets'])
-        self.assertEqual(['glassworks-sonoff-nspanel-pro-120-arm64-v8a-1.2.3.apk', 'glassworks-sonoff-nspanel-pro-120-arm64-v8a-1.2.3.apk.sha256',
-                          'glassworks-sonoff-nspanel-pro-120-armeabi-v7a-1.2.3.apk', 'glassworks-sonoff-nspanel-pro-120-armeabi-v7a-1.2.3.apk.sha256'],
+        self.assertEqual(['glassworks-sonoff-nspanel-pro-120-arm64-v8a-1.2.3.apk', 'glassworks-sonoff-nspanel-pro-120-arm64-v8a-1.2.3.apk.sha256'],
                          by(p, 'line', 'sonoff-nspanel-pro-120')['assets'])
         self.assertEqual(['frame-bundle-aqara-s1-plus-1.2.3.zip', 'frame-bundle-aqara-s1-plus-1.2.3.zip.sha256'],
                          by(p, 'frame', 'aqara-s1-plus')['assets'])
