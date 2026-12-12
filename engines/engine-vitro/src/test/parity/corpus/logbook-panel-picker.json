@@ -62,38 +62,50 @@
     "pl": "hue",
     "di": "dev-kitchen-lights",
     "en": "Ceiling",
-    "hn": true
+    "hn": true,
+    "lb": [
+     "night"
+    ]
    },
    {
     "ei": "light.kitchen_island",
     "pl": "hue",
     "di": "dev-kitchen-lights",
     "en": "Island",
-    "hn": true
+    "hn": true,
+    "lb": [
+     "night"
+    ]
    },
    {
     "ei": "sensor.living_room_temperature",
     "pl": "zha",
     "di": "dev-climate",
     "en": "Temperature",
-    "hn": true
+    "hn": true,
+    "lb": []
    },
    {
     "ei": "binary_sensor.front_door",
     "pl": "zha",
     "ai": "hallway",
-    "en": "Front Door"
+    "en": "Front Door",
+    "lb": [
+     "security"
+    ]
    },
    {
     "ei": "switch.coffee_maker",
     "pl": "shelly",
     "di": "dev-coffee",
-    "hn": true
+    "hn": true,
+    "lb": []
    },
    {
     "ei": "sensor.phone_battery",
     "pl": "mobile_app",
-    "en": "Phone Battery"
+    "en": "Phone Battery",
+    "lb": []
    }
   ],
   "devices": [
