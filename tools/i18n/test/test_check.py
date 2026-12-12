@@ -119,6 +119,15 @@ class Catalogs(unittest.TestCase):
         self.assertEqual(1, len(problems), problems)
         self.assertIn('Catalog("other") reads', problems[0])
 
+    def test_a_name_asks_the_catalog_its_own_file_binds(self):
+        # Two files of one module each call their own catalog T, as `private val T` is the file's in Kotlin.
+        r = Repo({'demo.title': 'A'}, code='private val T = Catalog("demo")\nfun f() = T("demo.title")\n')
+        self.addCleanup(r.close)
+        write(r.root, 'panes/demo/src/main/resources/dev/glassworks/i18n/other/en.json', {'other.key': 'B'})
+        write(r.root, 'panes/demo/src/main/java/dev/glassworks/demo/Other.kt',
+              'private val T = Catalog("other")\nfun g() = T("other.key")\n')
+        self.assertEqual((0, []), r.problems())
+
     def test_a_catalog_the_code_names_must_exist(self):
         code = ('private val T = Catalog("demo")\nprivate val G = Catalog("ghost")\n'
                 '/** e.g. `private val X = Catalog("example")`: a comment names no catalog. */\n'

@@ -18,7 +18,8 @@ and a `theForms` beside a `the` giving only that language's forms (docs/i18n.md,
 Where they are:
 
 - Kotlin: every `<module>/src/main/resources/dev/glassworks/i18n/<name>/`, asked for through a `Catalog("<name>")`
-  bound to a name in that module's code (`private val T = Catalog("timers")`, then `T("timers.board.title", ...)`).
+  bound to a name in that module's code (`private val T = Catalog("timers")`, then `T("timers.board.title", ...)`); a
+  file that binds the name asks its own catalog, so two files of a module can each call theirs T.
 - Web: each `--web CATALOGS=SOURCES` pair (default: Kiln's, once it exists), a folder of `<namespace>/<lang>.json`
   asked for as `t('key')` or `t("key", {...})` anywhere under SOURCES.
 
@@ -241,7 +242,12 @@ def kotlin_catalogs(root: Path) -> list[Catalog]:
             names = {m.group(1) for t in texts.values() for m in CATALOG_BINDING.finditer(t) if m.group(2) == name}
             used, where, prefixes = set(), {}, set()
             for p, t in texts.items():
+                # A file that binds a name itself asks its own catalog through it (`private val T` is the file's), so
+                # two files of a module can each call theirs T; a file that doesn't asks every catalog bound to it.
+                own = {m.group(1): m.group(2) for m in CATALOG_BINDING.finditer(t)}
                 for n in names:
+                    if own.get(n, name) != name:
+                        continue
                     for m in re.finditer(r'(?<![\w.])' + re.escape(n) + r'(?:\.text)?\(\s*"([^"\\$]+)("|\$\{)', t):
                         if m.group(2) != '"':
                             prefixes.add(m.group(1))  # T("timers.${kind}"): a key built from a literal start
