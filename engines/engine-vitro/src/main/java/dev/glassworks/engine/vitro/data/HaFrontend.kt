@@ -30,9 +30,18 @@ object HaFrontend {
     /** Where fetched files are kept (the engine sets it to the app's cache); null keeps nothing. */
     @Volatile var cacheDir: File? = null
 
-    /** The languages HA's frontend has translations for (`translationMetadata`), empty until known. */
-    @Volatile var languages: List<String> = emptyList()
-        private set
+    /** HA's `translationMetadata.translations` names the languages and marks the ones that read right to left. */
+    private class Languages(translations: JSONObject) {
+        val tags = translations.keys().asSequence().toList()
+        val rtl = tags.filterTo(mutableSetOf()) { translations.optJSONObject(it)?.optBoolean("isRTL") == true }
+    }
+
+    @Volatile private var knownLanguages: Languages? = null
+    val languages: List<String> get() = knownLanguages?.tags.orEmpty()
+
+    /** `computeRTL` uses the exact HA language. Until HA answers, use frontend 20261125.1's flags. */
+    private val pinnedRtl = setOf("ar", "fa", "he", "ur")
+    internal fun isRtl(language: String): Boolean = language in (knownLanguages?.rtl ?: pinnedRtl)
 
     /** Fetches one URL; replaced by tests. Null when it fails. */
     @Volatile var fetch: (String) -> ByteArray? = ::httpGet
@@ -177,7 +186,7 @@ object HaFrontend {
             owner = null
             applied = null
         }
-        languages = emptyList()
+        knownLanguages = null
     }
 
     /** Fetches and installs [language]'s strings from HA; false when HA's files can't be read. Blocking (tests). */
@@ -221,8 +230,7 @@ object HaFrontend {
         fileOf(meta, language)?.let { (lang, hash) -> "$app/$lang-$hash" }
 
     private fun apply(meta: JSONObject, language: String, strings: Map<String, String>) {
-        val t = meta.optJSONObject("translations")
-        languages = t?.keys()?.asSequence()?.toList().orEmpty()
+        knownLanguages = meta.optJSONObject("translations")?.let(::Languages)
         HaText.install(language, strings)
         HaLocale.languagesKnown()
     }
