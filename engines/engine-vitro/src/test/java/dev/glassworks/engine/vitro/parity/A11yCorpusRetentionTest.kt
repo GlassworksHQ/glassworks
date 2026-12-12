@@ -5,16 +5,14 @@
 package dev.glassworks.engine.vitro.parity
 
 import android.app.Application
-import dev.glassworks.testing.RepoFiles
-import dev.glassworks.ui.Inter
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
+import java.lang.ref.WeakReference
 import java.util.Locale
 
 /**
@@ -30,25 +28,41 @@ import java.util.Locale
 class A11yCorpusRetentionTest {
     @Test
     fun aCasesViewsAreGoneOnceTheNextCaseIsWalked() {
-        val fontFile = File(RepoFiles.root, "core/src/main/res/font/inter.ttf")
-        Inter.load = { fontFile.readBytes() }
-        val root = ParityFiles.committed
-        val shared = ParityShared.load(root)
-        val frame = ParityFrame.load().first { it.id == "s1" }
-        // Cases with a More Info sheet to open (a reference with states), as most of the corpus has.
-        val cases = ParityCase.loadAll(root).filter { it.runsOn(frame) && !it.islands && it.panel == null }
+        val (root, shared, frame) = A11yWalk.setUp()
+        // The corpus walk's own cases, the first with a More Info sheet to open (a reference with states), as most of
+        // the corpus has, and no islands to draw.
+        val cases = A11yWalk.corpus(root, frame).filter { !it.islands }
             .filter { ParityReference.find(root, frame, it)?.states?.length()?.let { n -> n > 0 } == true }
             .take(3)
+        require(cases.size >= 3) { "the retention check walks 3 corpus cases with states, got ${cases.size}" }
         val locale = Locale.getDefault()
         try {
             Locale.setDefault(Locale.US)
             RuntimeEnvironment.setQualifiers(frame.qualifiers)
             val first = A11yWalk.case(root, frame, shared, cases[0]).view
             for (case in cases.drop(1)) A11yWalk.case(root, frame, shared, case)
-            repeat(5) { System.gc(); System.runFinalization(); Thread.sleep(50) }
-            assertNull("the first case's view is still held after ${cases.size - 1} more cases", first.get())
+            assertTrue("the first case's view is still held after ${cases.size - 1} more cases, ${GC_DEADLINE_MS / 1000} s of collections later",
+                collected(first))
         } finally {
             Locale.setDefault(locale)
         }
+    }
+
+    /**
+     * Whether [ref]'s object is collected within [GC_DEADLINE_MS], asking for collections meanwhile: a JVM may collect
+     * later than asked, so a view nothing holds still clears in time, and one something holds never does.
+     */
+    private fun collected(ref: WeakReference<*>): Boolean {
+        val deadline = System.nanoTime() + GC_DEADLINE_MS * 1_000_000
+        while (ref.get() != null && System.nanoTime() < deadline) {
+            System.gc()
+            System.runFinalization()
+            Thread.sleep(100)
+        }
+        return ref.get() == null
+    }
+
+    private companion object {
+        const val GC_DEADLINE_MS = 10_000L
     }
 }

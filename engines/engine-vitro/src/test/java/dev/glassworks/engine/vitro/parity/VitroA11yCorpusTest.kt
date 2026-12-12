@@ -43,13 +43,8 @@ import java.util.Locale
 class VitroA11yCorpusTest {
     @Test
     fun everyControlInTheCorpusHasANameAndTakesFocus() {
-        val fontFile = File(RepoFiles.root, "core/src/main/res/font/inter.ttf")
-        Inter.load = { fontFile.readBytes() }
-        val root = ParityFiles.committed
-        val shared = ParityShared.load(root)
-        val frame = ParityFrame.load().first { it.id == "s1" }
-        // A panel case (#1736) is HA's page: Vitro draws nothing of it to walk.
-        val cases = ParityCase.loadAll(root).filter { it.runsOn(frame) && ParityFiles.selects(it.id) && (!it.islands || ParityIslands.available) && it.panel == null }
+        val (root, shared, frame) = A11yWalk.setUp()
+        val cases = A11yWalk.corpus(root, frame)
         val problems = LinkedHashSet<String>()
         val locale = Locale.getDefault()
         try {
@@ -81,6 +76,21 @@ internal object A11yWalk {
     /** A case walked: the [problems] found, named by the case, and its view, which nothing should keep ([view]). */
     class Walked(val problems: List<String>, val view: WeakReference<View>)
 
+    /** The committed corpus, its shared HA data and the S1 frame the walk draws on, with Inter loaded as on a panel. */
+    fun setUp(): Triple<File, ParityShared?, ParityFrame> {
+        val fontFile = File(RepoFiles.root, "core/src/main/res/font/inter.ttf")
+        Inter.load = { fontFile.readBytes() }
+        val root = ParityFiles.committed
+        return Triple(root, ParityShared.load(root), ParityFrame.load().first { it.id == "s1" })
+    }
+
+    /**
+     * The cases the walk draws on [frame], in the corpus's order: every selected one, less a panel case (#1736: HA's
+     * page, Vitro draws nothing of it to walk) and an islands case without the islands to draw it.
+     */
+    fun corpus(root: File, frame: ParityFrame): List<ParityCase> =
+        ParityCase.loadAll(root).filter { it.runsOn(frame) && ParityFiles.selects(it.id) && (!it.islands || ParityIslands.available) && it.panel == null }
+
     /**
      * [case] drawn with TalkBack on, walked, and each entity's More Info sheet over it walked too, in an activity of its
      * own that ends with it (#1943). One activity for the whole corpus held native drawing memory for every case it drew,
@@ -90,30 +100,33 @@ internal object A11yWalk {
     fun case(root: File, frame: ParityFrame, shared: ParityShared?, case: ParityCase): Walked {
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         val activity = controller.get()
-        // TalkBack on: VitroView gives its controls their focus and roles as it would on a panel.
-        shadowOf(activity.getSystemService(AccessibilityManager::class.java)).setEnabled(true)
-        val renderer = ParityRenderer(activity, frame, root, shared)
-        val found = ArrayList<String>()
-        val ref = ParityReference.find(root, frame, case)
-        val render = renderer.render(case, ref, drawBitmap = false, drawIslands = false, probeDisabledTaps = false)
-        val view = render.root as VitroView
-        found += problems(view).map { "${case.id}: $it" }
-        // Each entity's More Info sheet, over the same view.
-        val ids = ref?.states?.keys()?.asSequence()?.toList().orEmpty()
-        for (id in ids) {
-            view.openMoreInfo(id)
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
-            view.measure(View.MeasureSpec.makeMeasureSpec(view.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(view.height, View.MeasureSpec.EXACTLY))
-            view.layout(0, 0, view.width, view.height)
-            found += problems(view).map { "${case.id} more-info ${id.substringBefore('.')}: $it" }
+        try {
+            // TalkBack on: VitroView gives its controls their focus and roles as it would on a panel.
+            shadowOf(activity.getSystemService(AccessibilityManager::class.java)).setEnabled(true)
+            val renderer = ParityRenderer(activity, frame, root, shared)
+            val found = ArrayList<String>()
+            val ref = ParityReference.find(root, frame, case)
+            val render = renderer.render(case, ref, drawBitmap = false, drawIslands = false, probeDisabledTaps = false)
+            val view = render.root as VitroView
+            found += problems(view).map { "${case.id}: $it" }
+            // Each entity's More Info sheet, over the same view.
+            val ids = ref?.states?.keys()?.asSequence()?.toList().orEmpty()
+            for (id in ids) {
+                view.openMoreInfo(id)
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
+                view.measure(View.MeasureSpec.makeMeasureSpec(view.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(view.height, View.MeasureSpec.EXACTLY))
+                view.layout(0, 0, view.width, view.height)
+                found += problems(view).map { "${case.id} more-info ${id.substringBefore('.')}: $it" }
+            }
+            return Walked(found, WeakReference(view))
+        } finally {
+            // Whatever the case did, even a throw: Robolectric's AccessibilityManager keeps every event sent while
+            // TalkBack is on (sentAccessibilityEvents, static), and each event its view's whole tree, every case's for
+            // the whole run (#1943). Its reset lets this case's go; the next case's activity turns TalkBack on again.
+            ShadowAccessibilityManager.reset()
+            activity.setContentView(View(activity))
+            controller.pause().stop().destroy()
         }
-        // Robolectric's AccessibilityManager keeps every event sent while TalkBack is on (sentAccessibilityEvents,
-        // static), and each event its view's whole tree: every case's views, for the whole run (#1943). Its reset lets
-        // this case's go; the next case's activity turns TalkBack on again.
-        ShadowAccessibilityManager.reset()
-        activity.setContentView(View(activity))
-        controller.pause().stop().destroy()
-        return Walked(found, WeakReference(view))
     }
 
     fun problems(root: View): List<String> {
