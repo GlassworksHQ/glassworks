@@ -136,8 +136,8 @@ export async function patchLoaderReadLimit(copy: Uint8Array, opts?: { autoLoader
   const patched = new Uint8Array(copy); // a fresh buffer (Buffer.prototype.slice would share)
   const pv = new DataView(patched.buffer, patched.byteOffset, patched.byteLength);
   const guards = findReadGuards(pv, LOADER_HEADER_SIZE, info.size >>> 2);
-  const [readGuardOffset, another] = guards;
-  if (readGuardOffset === undefined || another !== undefined) throw new Error(`expected exactly one 32 MiB read-guard pattern, found ${guards.length}`);
+  const readGuardOffset = guards.length === 1 ? guards.at(0) : undefined;
+  if (readGuardOffset === undefined) throw new Error(`expected exactly one 32 MiB read-guard pattern, found ${guards.length}`);
   pv.setUint32(readGuardOffset, READ_GUARD_PATCHED, true);
   const changed = [readGuardOffset];
 
