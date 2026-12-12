@@ -1,0 +1,37 @@
+{
+ "area": "den",
+ "states": [],
+ "entities": {
+  "entities": [],
+  "entity_categories": {
+   "0": "diagnostic",
+   "1": "config"
+  }
+ },
+ "areas": [
+  {
+   "area_id": "den",
+   "name": "Den",
+   "icon": "mdi:sofa"
+  }
+ ],
+ "devices": [],
+ "floors": [],
+ "panels": [],
+ "ui": {
+  "panel.climate": "Climate",
+  "panel.light": "Lights",
+  "panel.security": "Security",
+  "ui.panel.lovelace.strategy.home.summary_list.media_players": "Media players",
+  "ui.panel.lovelace.strategy.light.off": "Off",
+  "ui.panel.lovelace.strategy.light.on": "On",
+  "ui.panel.lovelace.strategy.light.turn_off_area": "On, turn off all lights in {area}",
+  "ui.panel.lovelace.strategy.light.turn_on_area": "Off, turn on all lights in {area}",
+  "ui.panel.lovelace.strategy.home-area.no_devices_content": "Add your smart lights, switches, or sensors to this area to get started.",
+  "ui.panel.lovelace.strategy.home-area.no_devices_title": "This is a blank canvas",
+  "ui.panel.lovelace.strategy.home.scenes": "Scenes",
+  "ui.panel.lovelace.strategy.home.automations": "Automations",
+  "ui.panel.lovelace.strategy.home.others": "Others",
+  "ui.panel.lovelace.strategy.home.unnamed_device": "Unnamed device"
+ }
+}

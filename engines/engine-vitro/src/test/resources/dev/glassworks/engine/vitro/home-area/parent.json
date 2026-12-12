@@ -1,0 +1,128 @@
+{
+ "area": "den",
+ "states": [
+  {
+   "entity_id": "sensor.cell",
+   "state": "73",
+   "attributes": {
+    "friendly_name": "Battery",
+    "device_class": "battery",
+    "unit_of_measurement": "%"
+   }
+  },
+  {
+   "entity_id": "switch.fan",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Outlet"
+   }
+  },
+  {
+   "entity_id": "sensor.cell2",
+   "state": "8",
+   "attributes": {
+    "friendly_name": "Spare",
+    "device_class": "battery"
+   }
+  },
+  {
+   "entity_id": "sensor.power",
+   "state": "5",
+   "attributes": {
+    "friendly_name": "Power"
+   }
+  },
+  {
+   "entity_id": "binary_sensor.fault",
+   "state": "on",
+   "attributes": {
+    "friendly_name": "Problem",
+    "device_class": "problem"
+   }
+  }
+ ],
+ "entities": {
+  "entities": [
+   {
+    "ei": "sensor.cell",
+    "pl": "demo",
+    "en": "Battery",
+    "di": "desk",
+    "ec": 0
+   },
+   {
+    "ei": "switch.fan",
+    "pl": "demo",
+    "en": "Outlet",
+    "di": "desk"
+   },
+   {
+    "ei": "sensor.cell2",
+    "pl": "demo",
+    "en": "Spare",
+    "di": "desk"
+   },
+   {
+    "ei": "sensor.power",
+    "pl": "demo",
+    "en": "Power",
+    "di": "desk",
+    "ai": "hall"
+   },
+   {
+    "ei": "binary_sensor.fault",
+    "pl": "demo",
+    "en": "Problem",
+    "di": "2"
+   }
+  ],
+  "entity_categories": {
+   "0": "diagnostic",
+   "1": "config"
+  }
+ },
+ "areas": [
+  {
+   "area_id": "den",
+   "name": "Den"
+  },
+  {
+   "area_id": "hall",
+   "name": "Hall"
+  }
+ ],
+ "devices": [
+  {
+   "id": "desk",
+   "name": "Meter",
+   "name_by_user": "Desk",
+   "parent_device_id": "hub"
+  },
+  {
+   "id": "hub",
+   "area_id": "den"
+  },
+  {
+   "id": "2",
+   "area_id": "den"
+  }
+ ],
+ "floors": [],
+ "panels": [],
+ "ui": {
+  "panel.climate": "Climate",
+  "panel.light": "Lights",
+  "panel.security": "Security",
+  "ui.panel.lovelace.strategy.home.summary_list.media_players": "Media players",
+  "ui.panel.lovelace.strategy.light.off": "Off",
+  "ui.panel.lovelace.strategy.light.on": "On",
+  "ui.panel.lovelace.strategy.light.turn_off_area": "On, turn off all lights in {area}",
+  "ui.panel.lovelace.strategy.light.turn_on_area": "Off, turn on all lights in {area}",
+  "ui.panel.lovelace.strategy.home-area.no_devices_content": "Add your smart lights, switches, or sensors to this area to get started.",
+  "ui.panel.lovelace.strategy.home-area.no_devices_title": "This is a blank canvas",
+  "ui.panel.lovelace.strategy.home.scenes": "Scenes",
+  "ui.panel.lovelace.strategy.home.automations": "Automations",
+  "ui.panel.lovelace.strategy.home.others": "Others",
+  "ui.panel.lovelace.strategy.home.unnamed_device": "Unnamed device"
+ }
+}

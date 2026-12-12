@@ -1,0 +1,101 @@
+{
+ "area": "den",
+ "states": [
+  {
+   "entity_id": "light.desk",
+   "state": "on",
+   "attributes": {
+    "friendly_name": "Desk lamp",
+    "brightness": 144,
+    "supported_color_modes": [
+     "brightness"
+    ],
+    "color_mode": "brightness"
+   }
+  },
+  {
+   "entity_id": "camera.porch",
+   "state": "idle",
+   "attributes": {
+    "friendly_name": "Porch camera",
+    "supported_features": 2,
+    "entity_picture": "/local/vitro-harness-fixtures/images/camera.png"
+   }
+  },
+  {
+   "entity_id": "media_player.radio",
+   "state": "idle",
+   "attributes": {
+    "friendly_name": "Radio",
+    "supported_features": 0
+   }
+  },
+  {
+   "entity_id": "fan.tower",
+   "state": "on",
+   "attributes": {
+    "friendly_name": "Tower fan",
+    "percentage": 50,
+    "percentage_step": 25,
+    "supported_features": 1
+   }
+  }
+ ],
+ "entities": {
+  "entities": [
+   {
+    "ei": "light.desk",
+    "pl": "demo",
+    "en": "Desk lamp",
+    "ai": "den"
+   },
+   {
+    "ei": "camera.porch",
+    "pl": "demo",
+    "en": "Porch camera",
+    "ai": "den"
+   },
+   {
+    "ei": "media_player.radio",
+    "pl": "demo",
+    "en": "Radio",
+    "ai": "den"
+   },
+   {
+    "ei": "fan.tower",
+    "pl": "demo",
+    "en": "Tower fan",
+    "ai": "den"
+   }
+  ],
+  "entity_categories": {
+   "0": "diagnostic",
+   "1": "config"
+  }
+ },
+ "areas": [
+  {
+   "area_id": "den",
+   "name": "Den"
+  }
+ ],
+ "devices": [],
+ "floors": [],
+ "panels": [],
+ "ui": {
+  "panel.climate": "Climate",
+  "panel.light": "Lights",
+  "panel.security": "Security",
+  "ui.panel.lovelace.strategy.home.summary_list.media_players": "Media players",
+  "ui.panel.lovelace.strategy.light.off": "Off",
+  "ui.panel.lovelace.strategy.light.on": "On",
+  "ui.panel.lovelace.strategy.light.turn_off_area": "On, turn off all lights in {area}",
+  "ui.panel.lovelace.strategy.light.turn_on_area": "Off, turn on all lights in {area}",
+  "ui.panel.lovelace.strategy.home-area.no_devices_content": "Add your smart lights, switches, or sensors to this area to get started.",
+  "ui.panel.lovelace.strategy.home-area.no_devices_title": "This is a blank canvas",
+  "ui.panel.lovelace.strategy.home.scenes": "Scenes",
+  "ui.panel.lovelace.strategy.home.automations": "Automations",
+  "ui.panel.lovelace.strategy.home.others": "Others",
+  "ui.panel.lovelace.strategy.home.unnamed_device": "Unnamed device"
+ }
+}

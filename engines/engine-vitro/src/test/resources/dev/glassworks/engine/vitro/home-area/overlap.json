@@ -1,0 +1,109 @@
+{
+ "area": "den",
+ "states": [
+  {
+   "entity_id": "cover.window",
+   "state": "closed",
+   "attributes": {
+    "friendly_name": "Window",
+    "device_class": "window",
+    "supported_features": 3
+   }
+  },
+  {
+   "entity_id": "binary_sensor.window",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Window sensor",
+    "device_class": "window"
+   }
+  },
+  {
+   "entity_id": "binary_sensor.tamper",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Tamper",
+    "device_class": "tamper"
+   }
+  },
+  {
+   "entity_id": "person.alex",
+   "state": "home",
+   "attributes": {
+    "friendly_name": "Alex"
+   }
+  },
+  {
+   "entity_id": "light.hidden",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Hidden"
+   }
+  }
+ ],
+ "entities": {
+  "entities": [
+   {
+    "ei": "cover.window",
+    "pl": "demo",
+    "en": "Window",
+    "ai": "den"
+   },
+   {
+    "ei": "binary_sensor.window",
+    "pl": "demo",
+    "en": "Window sensor",
+    "ai": "den"
+   },
+   {
+    "ei": "binary_sensor.tamper",
+    "pl": "demo",
+    "en": "Tamper",
+    "ai": "den",
+    "ec": 0
+   },
+   {
+    "ei": "person.alex",
+    "pl": "demo",
+    "en": "Alex",
+    "ai": "den"
+   },
+   {
+    "ei": "light.hidden",
+    "pl": "demo",
+    "en": "Hidden",
+    "ai": "den",
+    "hb": true
+   }
+  ],
+  "entity_categories": {
+   "0": "diagnostic",
+   "1": "config"
+  }
+ },
+ "areas": [
+  {
+   "area_id": "den",
+   "name": "Den"
+  }
+ ],
+ "devices": [],
+ "floors": [],
+ "panels": [],
+ "ui": {
+  "panel.climate": "Climate",
+  "panel.light": "Lights",
+  "panel.security": "Security",
+  "ui.panel.lovelace.strategy.home.summary_list.media_players": "Media players",
+  "ui.panel.lovelace.strategy.light.off": "Off",
+  "ui.panel.lovelace.strategy.light.on": "On",
+  "ui.panel.lovelace.strategy.light.turn_off_area": "On, turn off all lights in {area}",
+  "ui.panel.lovelace.strategy.light.turn_on_area": "Off, turn on all lights in {area}",
+  "ui.panel.lovelace.strategy.home-area.no_devices_content": "Add your smart lights, switches, or sensors to this area to get started.",
+  "ui.panel.lovelace.strategy.home-area.no_devices_title": "This is a blank canvas",
+  "ui.panel.lovelace.strategy.home.scenes": "Scenes",
+  "ui.panel.lovelace.strategy.home.automations": "Automations",
+  "ui.panel.lovelace.strategy.home.others": "Others",
+  "ui.panel.lovelace.strategy.home.unnamed_device": "Unnamed device"
+ }
+}

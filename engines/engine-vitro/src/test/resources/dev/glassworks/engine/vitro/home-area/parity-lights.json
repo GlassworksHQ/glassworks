@@ -1,0 +1,107 @@
+{
+ "area": "den",
+ "states": [
+  {
+   "entity_id": "light.desk",
+   "state": "on",
+   "attributes": {
+    "friendly_name": "Desk lamp",
+    "brightness": 144,
+    "supported_color_modes": [
+     "brightness"
+    ],
+    "color_mode": "brightness"
+   }
+  },
+  {
+   "entity_id": "light.ceiling",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Ceiling"
+   }
+  },
+  {
+   "entity_id": "sensor.temperature",
+   "state": "22",
+   "attributes": {
+    "friendly_name": "Temperature",
+    "device_class": "temperature",
+    "unit_of_measurement": "°C"
+   }
+  },
+  {
+   "entity_id": "sensor.humidity",
+   "state": "53",
+   "attributes": {
+    "friendly_name": "Humidity",
+    "device_class": "humidity",
+    "unit_of_measurement": "%"
+   }
+  }
+ ],
+ "entities": {
+  "entities": [
+   {
+    "ei": "light.desk",
+    "pl": "demo",
+    "en": "Desk lamp",
+    "ai": "den"
+   },
+   {
+    "ei": "light.ceiling",
+    "pl": "demo",
+    "en": "Ceiling",
+    "ai": "den"
+   },
+   {
+    "ei": "sensor.temperature",
+    "pl": "demo",
+    "en": "Temperature",
+    "ai": "hall"
+   },
+   {
+    "ei": "sensor.humidity",
+    "pl": "demo",
+    "en": "Humidity",
+    "ai": "hall"
+   }
+  ],
+  "entity_categories": {
+   "0": "diagnostic",
+   "1": "config"
+  }
+ },
+ "areas": [
+  {
+   "area_id": "den",
+   "name": "Den",
+   "temperature_entity_id": "sensor.temperature",
+   "humidity_entity_id": "sensor.humidity"
+  },
+  {
+   "area_id": "hall",
+   "name": "Hall"
+  }
+ ],
+ "devices": [],
+ "floors": [],
+ "panels": [
+  "light"
+ ],
+ "ui": {
+  "panel.climate": "Climate",
+  "panel.light": "Lights",
+  "panel.security": "Security",
+  "ui.panel.lovelace.strategy.home.summary_list.media_players": "Media players",
+  "ui.panel.lovelace.strategy.light.off": "Off",
+  "ui.panel.lovelace.strategy.light.on": "On",
+  "ui.panel.lovelace.strategy.light.turn_off_area": "On, turn off all lights in {area}",
+  "ui.panel.lovelace.strategy.light.turn_on_area": "Off, turn on all lights in {area}",
+  "ui.panel.lovelace.strategy.home-area.no_devices_content": "Add your smart lights, switches, or sensors to this area to get started.",
+  "ui.panel.lovelace.strategy.home-area.no_devices_title": "This is a blank canvas",
+  "ui.panel.lovelace.strategy.home.scenes": "Scenes",
+  "ui.panel.lovelace.strategy.home.automations": "Automations",
+  "ui.panel.lovelace.strategy.home.others": "Others",
+  "ui.panel.lovelace.strategy.home.unnamed_device": "Unnamed device"
+ }
+}
