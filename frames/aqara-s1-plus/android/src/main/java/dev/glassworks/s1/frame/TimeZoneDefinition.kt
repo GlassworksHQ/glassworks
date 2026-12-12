@@ -1,13 +1,17 @@
 package dev.glassworks.s1.frame
 
 import android.content.SharedPreferences
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneDefinition
 import dev.glassworks.pane.PaneSwitch
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
+import dev.glassworks.pane.keyed
 import java.time.Instant
 import java.util.TimeZone
+
+private val T = Catalog("s1")
 
 /** The time zone ([TimeZonePane]) for the whole process: its on/off and its page. */
 class TimeZoneDefinition(file: SharedPreferences) : PaneDefinition {
@@ -15,9 +19,9 @@ class TimeZoneDefinition(file: SharedPreferences) : PaneDefinition {
 
     // `time_zone` is the zone's own text entity, so the switch says what it does.
     override val switch = PaneSwitch(
-        file, TimeZonePrefs.KEY_ENABLED, default = true, title = "Time zone", detail = "Keeps the zone Aqara resets at boot",
+        file, TimeZonePrefs.KEY_ENABLED, default = true, title = { T("s1.zone.title") }, detail = { T("s1.zone.detail") },
         objectId = "keep_time_zone", entityName = "Keep time zone", icon = "mdi:map-clock-outline",
-        offNote = "The panel no longer keeps the time zone. Aqara's settings set their own at the next start.",
+        offNote = { T("s1.zone.off_note") },
     )
 
     /** The zones the panel knows, and their words: read once. */
@@ -36,16 +40,16 @@ class TimeZoneDefinition(file: SharedPreferences) : PaneDefinition {
     override fun settings(running: Pane?): List<SettingsSection> {
         val p = running as? TimeZonePane ?: return emptyList()
         val m = matchOf(p)
-        return listOf(SettingsSection(id, "Time zone", covers = setOf("time_zone", "time_zone_status"), items = listOf(
-            SettingsItem.Native("time-zone-${System.identityHashCode(p)}", "The zone, from a list", twin = { twin(p, choices, m) }) { host ->
+        return listOf(SettingsSection(id, T("s1.zone.title"), covers = setOf("time_zone", "time_zone_status"), items = listOf(
+            SettingsItem.Native("time-zone-${System.identityHashCode(p)}", T("s1.zone.native"), twin = { twin(p, choices, m) }) { host ->
                 TimeZoneView(host, p, choices, m)
             },
         )))
     }
 
     internal companion object {
-        const val ZONE = "Time zone"
-        const val HOME_ASSISTANT = "Home Assistant's time zone"
+        val ZONE: String get() = T("s1.zone.zone")
+        val HOME_ASSISTANT: String get() = T("s1.zone.home_assistant")
 
         /**
          * The time zone page as typed items (#269), in the page's order and words: the zone, picked from the
@@ -72,13 +76,13 @@ class TimeZoneDefinition(file: SharedPreferences) : PaneDefinition {
                 group = choices::regionOf,
                 // As the panel's page says it: the zone's current name.
                 line = { TimeZoneChoices.line(choices.name(it), Instant.now()) },
-            ) { id, done -> done(p.keep(id)) }
+            ) { id, done -> done(p.keep(id)) }.keyed("Time zone") // copied by its English title (Manage)
             val kept = SettingsItem.Info({ TimeZoneChoices.kept(p.status).first }, { TimeZoneChoices.kept(p.status).second })
             val ha = p.homeAssistantRule?.let { match.get(it, current()) }
             val home = when (ha) {
                 null -> null
                 is TimeZoneChoices.HomeAssistantZone.Like ->
-                    SettingsItem.Action(HOME_ASSISTANT, { ha.line(Instant.now()) }, "Use it") { done -> done(p.keep(ha.zone)) }
+                    SettingsItem.Action(HOME_ASSISTANT, { ha.line(Instant.now()) }, T("s1.zone.use_it")) { done -> done(p.keep(ha.zone)) }.keyed("Home Assistant's time zone")
                 else -> SettingsItem.Info({ HOME_ASSISTANT }, { ha.line(Instant.now()) })
             }
             return listOfNotNull(zone, kept, home)

@@ -1,9 +1,12 @@
 package dev.glassworks.s1.frame
 
+import dev.glassworks.i18n.Catalog
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+private val T = Catalog("s1")
 
 /**
  * The time zone picker's lists and words (#212): regions, then their cities, and plain UTC offsets.
@@ -73,17 +76,17 @@ class TimeZoneChoices(
         fun line(now: Instant): String
 
         data class Same(val zone: String) : HomeAssistantZone {
-            override fun line(now: Instant) = "${offset(zone, now)} · the same as the panel's"
+            override fun line(now: Instant) = T("s1.zone.ha.same", "offset" to offset(zone, now))
         }
 
         data class Like(val zone: String) : HomeAssistantZone {
-            override fun line(now: Instant) = "${offset(zone, now)} · like $zone, not the panel's"
+            override fun line(now: Instant) = T("s1.zone.ha.like", "offset" to offset(zone, now), "zone" to zone)
         }
 
         /** [rule] is kept, not one offset: a rule with summer time no zone here matches still changes its offset. */
         data class Elsewhere(val rule: String) : HomeAssistantZone {
             fun offset(now: Instant): String = offsetText(PosixTimeZone.parse(rule)?.offsetAt(now)?.totalSeconds ?: 0)
-            override fun line(now: Instant) = "${offset(now)} · Home Assistant's clock; the panel keeps its zone"
+            override fun line(now: Instant) = T("s1.zone.ha.elsewhere", "offset" to offset(now))
         }
     }
 
@@ -107,19 +110,20 @@ class TimeZoneChoices(
         }.getOrDefault("")
 
         /** The page's line for a zone: `Europe/Madrid · UTC+01:00 · 14:32 now`. */
-        fun line(zone: String, now: Instant) = "$zone · ${offset(zone, now)} · ${clock(zone, now)} now"
+        fun line(zone: String, now: Instant) = T("s1.zone.line", "zone" to zone, "offset" to offset(zone, now), "clock" to clock(zone, now))
 
         /**
          * "Kept by the panel" and the line under it, from the keeper's status ([TimeZoneKeeper.statusText]),
          * said for a person.
          */
         fun kept(status: String): Pair<String, String> = when {
-            status.endsWith("kept by the panel's root helper") -> "Kept by the panel" to "Aqara's settings set it back at every start. The panel puts it back."
-            "no zone chosen" in status -> "Not kept yet" to "Pick a zone, and the panel puts it back each time Aqara's settings reset it."
-            "needs the root helper" in status -> "Not kept" to "Keeping a zone needs the root helper. Update the panel's boot image once."
-            status.startsWith("now ") && "waiting" in status -> "Waiting for the root helper" to "The panel keeps the zone once its root helper answers."
-            status.isBlank() -> "Starting" to "The panel reads the zone it keeps."
-            else -> "Not kept" to status.substringAfter(": ")
+            status.endsWith("kept by the panel's root helper") -> T("s1.zone.kept") to T("s1.zone.kept.line")
+            "no zone chosen" in status -> T("s1.zone.not_kept_yet") to T("s1.zone.not_kept_yet.line")
+            "needs the root helper" in status -> T("s1.zone.not_kept") to T("s1.zone.needs_helper.line")
+            status.startsWith("now ") && "waiting" in status -> T("s1.zone.waiting") to T("s1.zone.waiting.line")
+            status.isBlank() -> T("s1.zone.starting") to T("s1.zone.starting.line")
+            // The keeper's own words after the colon: what went wrong, as the root helper said it.
+            else -> T("s1.zone.not_kept") to status.substringAfter(": ")
         }
 
         private fun sign(h: Int) = if (h < 0) "−" else "+"
