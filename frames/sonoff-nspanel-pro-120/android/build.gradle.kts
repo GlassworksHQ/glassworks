@@ -1,8 +1,25 @@
-// Development APK for the SONOFF NSPanel Pro 120. No published release line yet.
+// Glassworks for the SONOFF NSPanel Pro 120 (frames/sonoff-nspanel-pro-120): its own applicationId, signed with
+// Glassworks' shared generic release key (GENERIC_KEYSTORE_* / generic-release-cert.sha256), as the Wall Display XL's.
 plugins {
     id("com.android.application")
     id("glassworks.android")
 }
+
+// Release version: -PgenericVersion=1.2.3 / GENERIC_VERSION (release.yml build-apps) or -PnspanelVersion / NSPANEL_VERSION.
+// versionCode = major*10000 + minor*100 + patch, a beta X.Y.0-beta.N just below X.Y.0 (build-logic AppVersionCode.kt).
+val nspanelVersion: String? = (
+    (findProperty("genericVersion") as String?)
+        ?: (findProperty("nspanelVersion") as String?)
+        ?: System.getenv("GENERIC_VERSION")
+        ?: System.getenv("NSPANEL_VERSION")
+)?.trim()?.removePrefix("v")?.takeIf { it.isNotEmpty() }
+val nspanelVersionCode: Int? = nspanelVersion?.let { appVersionCode(it, "Release version") }
+
+// Release signing, from the environment only, with Glassworks' generic release key (release.yml build-apps: GENERIC_*).
+// Nothing set: an unsigned release APK. Partly set, or GENERIC_REQUIRE_RELEASE_SIGNING=true without a key: fails.
+val signingEnv = listOf("GENERIC_KEYSTORE_FILE", "GENERIC_KEYSTORE_PASSWORD", "GENERIC_KEY_ALIAS", "GENERIC_KEY_PASSWORD")
+    .associateWith { System.getenv(it)?.takeIf(String::isNotEmpty) }
+val haveReleaseKey = signingEnv.values.all { it != null }
 
 // A test build's commit (-Ps1TestBuild or S1_TEST_BUILD, as the other apps'), shown next to the version.
 val testBuild: String = ((findProperty("s1TestBuild") as String?) ?: System.getenv("S1_TEST_BUILD")).orEmpty().trim()
@@ -15,13 +32,31 @@ android {
     defaultConfig {
         applicationId = "dev.glassworks.nspanel_pro_120"
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = nspanelVersionCode ?: 1
+        versionName = nspanelVersion ?: "0.1.0"
         buildConfigField("String", "TEST_BUILD", "\"$testBuild\"")
         ndk { abiFilters += listOf(s1Abi) }
     }
 
     buildFeatures { buildConfig = true }
+
+    signingConfigs {
+        if (haveReleaseKey) {
+            create("release") {
+                storeFile = file(signingEnv.getValue("GENERIC_KEYSTORE_FILE")!!)
+                storePassword = signingEnv.getValue("GENERIC_KEYSTORE_PASSWORD")
+                keyAlias = signingEnv.getValue("GENERIC_KEY_ALIAS")
+                keyPassword = signingEnv.getValue("GENERIC_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            signingConfig = if (haveReleaseKey) signingConfigs.getByName("release") else null
+        }
+    }
 
     packaging {
         jniLibs { useLegacyPackaging = true }
@@ -84,3 +119,17 @@ val checkThirdPartyNotices by tasks.registering {
     }
 }
 tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(checkThirdPartyNotices) }
+
+val checkReleaseSigning by tasks.registering {
+    val partial = signingEnv.filterValues { it == null }.keys.takeIf { it.size in 1..3 }
+    val required = System.getenv("GENERIC_REQUIRE_RELEASE_SIGNING") == "true"
+    val keyFile = signingEnv["GENERIC_KEYSTORE_FILE"]
+    val keyFileMissing = keyFile != null && !file(keyFile).isFile
+    doLast {
+        if (partial != null) throw GradleException("release signing: missing ${partial.joinToString()} (see docs/releasing.md)")
+        if (keyFileMissing) throw GradleException("release signing: GENERIC_KEYSTORE_FILE does not exist")
+        if (required && keyFile == null) throw GradleException("release signing required (GENERIC_REQUIRE_RELEASE_SIGNING) but no GENERIC_KEYSTORE_* set")
+        if (keyFile == null) logger.warn("release APK is UNSIGNED: set GENERIC_KEYSTORE_FILE, GENERIC_KEYSTORE_PASSWORD, GENERIC_KEY_ALIAS, GENERIC_KEY_PASSWORD to sign it")
+    }
+}
+tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(checkReleaseSigning) }

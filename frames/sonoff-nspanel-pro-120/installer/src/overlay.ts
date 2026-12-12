@@ -13,6 +13,8 @@ export const NSPANEL_OVERLAY = {
   updateSh: FRAME_AGENT_OVERLAY.updateSh,
   firstbootSh: FRAME_AGENT_OVERLAY.firstbootSh,
   magiskBusybox: FRAME_AGENT_OVERLAY.magiskBusybox,
+  verify: FRAME_AGENT_OVERLAY.verify,
+  bundleKeys: FRAME_AGENT_OVERLAY.bundleKeys,
   adbKeys: FRAME_AGENT_OVERLAY.adbKeys,
   bootAnimation: FRAME_AGENT_OVERLAY.bootAnimation,
 } as const;
@@ -34,6 +36,10 @@ export interface NspanelOverlayInputs {
   firstbootSh: Uint8Array;
   /** lib/arm64-v8a/libbusybox.so from the Magisk APK (`magiskBusybox(apk, 'arm64-v8a')`): Magisk loads no module without it. */
   magiskBusybox: Uint8Array;
+  /** Static arm64 Ed25519 + SLH-DSA bundle verifier and safe copier (`glassworks_verify-pq-aarch64`, the Wall Display XL's). */
+  verify: Uint8Array;
+  /** Hybrid bundle signing keyring (`frame-agent/glassworks_bundle.keys`). */
+  bundleKeys: Uint8Array;
   /** The installer's adb public key line (`QAAAA... name`), authorized before `adbd` starts with `ro.adb.secure=1`. */
   adbKeys?: Uint8Array;
   /** The boot animation (every entry STORED); omit for stock. */
@@ -60,6 +66,10 @@ export function nspanelOverlay(i: NspanelOverlayInputs): OverlayFile[] {
   if (!isArm64Elf(i.magiskBusybox)) {
     throw new Error('the Magisk busybox is not an arm64 ELF (take it from lib/arm64-v8a/)');
   }
+  if (!isArm64Elf(i.verify)) {
+    throw new Error('glassworks_verify is not an arm64 ELF (build with frame-agent/verify/build.sh --pq --arch aarch64)');
+  }
+  if (!i.bundleKeys.length) throw new Error('glassworks_bundle.keys is empty');
   return frameAgentOverlay({
     rc: i.rc,
     frameSh: i.frameSh,
@@ -69,6 +79,8 @@ export function nspanelOverlay(i: NspanelOverlayInputs): OverlayFile[] {
     updateSh: i.updateSh,
     firstbootSh: i.firstbootSh,
     magiskBusybox: i.magiskBusybox,
+    verify: i.verify,
+    bundleKeys: i.bundleKeys,
     adbKeys: i.adbKeys,
     bootAnimation: i.bootAnimation,
     execMode: 0o755,

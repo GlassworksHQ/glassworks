@@ -27,17 +27,33 @@ async function read(p: PanelShell, command: string) {
   return r.out.trim();
 }
 
-async function inspect(p: PanelShell) {
-  const state = await checkAndroid(p);
-  if (await read(p, 'getprop sys.boot_completed') !== '1' || await read(p, 'am get-current-user') !== '0')
+/** How long the checks wait for Android to settle after boot: the animation can still be up when adb answers. */
+const SETTLE_MS = 90_000;
+const SETTLE_STEP_MS = 2_000;
+
+async function inspect(p: PanelShell, sleep: (ms: number) => Promise<void> = wait) {
+  // Android 8.1 sets sys.boot_completed before user 0's storage unlocks; until then HOME is Settings' FallbackHome,
+  // not eWeLink (seen on the first panel run, 2026-12-12). Wait that out instead of calling it unexpected.
+  const booting = async (s: Awaited<ReturnType<typeof checkAndroid>>) =>
+    s.home === 'starting' || await read(p, 'getprop sys.boot_completed') !== '1';
+  let state = await checkAndroid(p);
+  for (let waited = 0; waited < SETTLE_MS && await booting(state); waited += SETTLE_STEP_MS) {
+    await sleep(SETTLE_STEP_MS);
+    state = await checkAndroid(p);
+  }
+  if (await booting(state) || await read(p, 'am get-current-user') !== '0')
     throw new Refused('Wait for Android to finish booting as the primary user.');
   if (await read(p, 'getprop ro.adb.secure') !== '1' || await read(p, 'getprop ro.secure') !== '1' ||
       !/^(?:0|-1)?$/.test(await read(p, 'getprop service.adb.tcp.port')) ||
       !/^(?:0|-1)?$/.test(await read(p, 'getprop persist.adb.tcp.port')))
     throw new Refused('This install requires authenticated USB debugging with network debugging off.');
   if (state.deviceOwner !== 'none') throw new Refused('Android did not confirm that the panel has no device owner.');
-  if (state.home === 'other' || (!state.installed && state.home !== 'stock'))
-    throw new Refused('The current home screen is unexpected. Keep the existing launcher.');
+  if (state.home === 'other' || (!state.installed && state.home !== 'stock')) {
+    // Name what Android resolved (a package/activity, nothing unit-unique), so a refusal on a real panel says why.
+    const found = (await read(p, 'cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME'))
+      .split(/\r?\n/).at(-1)?.trim() || 'nothing';
+    throw new Refused(`The current home screen is unexpected (Android chose ${found}). Keep the existing launcher.`);
+  }
   if (!(await read(p, `pm list packages -e ${stock}`)).split(/\r?\n/).includes(`package:${stock}`))
     throw new Refused('eWeLink must be enabled for Undo.');
   return state;
@@ -51,15 +67,19 @@ async function installedHash(p: PanelShell) {
 
 // Same read-only health contract as NsPanelAgent.version(). Undo must also work when the agent is down.
 async function checkAgent(p: PanelShell) {
-  if (await read(p, 'getprop ro.glassworks.frame.id') !== design.id ||
-      await read(p, 'getprop init.svc.glassworks_agent') !== 'running' ||
-      await read(p, 'getprop sys.glassworks.agent.version') !== '1')
-    throw new Refused('Could not confirm the NSPanel frame agent is running. Setup stopped. Undo is available.');
+  const frame = await read(p, 'getprop ro.glassworks.frame.id');
+  const state = await read(p, 'getprop init.svc.glassworks_agent');
+  const version = await read(p, 'getprop sys.glassworks.agent.version');
+  if (frame !== design.id || state !== 'running' || version !== '1') {
+    // What Android reported (none of it unit-unique), so a refusal on a real panel says which link broke.
+    const seen = `frame ${frame || 'unset'}, agent ${state || 'not started'}, version ${version || 'none'}`;
+    throw new Refused(`Could not confirm the NSPanel frame agent is running (${seen}). Setup stopped. Undo is available.`);
+  }
 }
 
 /** What the install will do, worked out read-only. Throws (and writes nothing) on an APK or panel that doesn't match. */
-export async function plan(p: PanelShell, apk: Uint8Array): Promise<UsbPlan> {
-  const state = await inspect(p);
+export async function plan(p: PanelShell, apk: Uint8Array, sleep: (ms: number) => Promise<void> = wait): Promise<UsbPlan> {
+  const state = await inspect(p, sleep);
   await checkAgent(p);
   const abis = (await read(p, 'getprop ro.product.cpu.abilist')).split(',');
   const info = await apkInfo(apk);
@@ -111,12 +131,16 @@ export interface ProvisionOptions {
 export async function provision(p: PanelShell, o: ProvisionOptions): Promise<AppResult> {
   const phase = o.onPhase ?? (() => {});
   const sleep = o.sleep ?? wait;
-  const checked = await plan(p, o.apk);
+  const checked = await plan(p, o.apk, sleep);
   const steps = new Steps(p, o.onStep);
   if (!checked.installed) {
     steps.step('Install Glassworks');
     phase({ step: 'apk', apk: 'kiosk', stage: 'copy' });
-    await steps.install('glassworks-nspanel120', o.apk, false, () => phase({ step: 'apk', apk: 'kiosk', stage: 'install' }));
+    let shown = -1;
+    await steps.install('glassworks-nspanel120', o.apk, false, () => phase({ step: 'apk', apk: 'kiosk', stage: 'install' }), (done, total) => {
+      const pct = Math.floor((done * 100) / total);
+      if (pct !== shown) { shown = pct; phase({ step: 'apk', apk: 'kiosk', stage: 'copy', pct }); }
+    });
     if (await installedHash(p) !== await sha256Hex(o.apk)) throw new Error('APK read-back failed. Use Undo before continuing.');
   }
   steps.step('Permissions');
@@ -154,7 +178,7 @@ export async function provision(p: PanelShell, o: ProvisionOptions): Promise<App
  */
 export async function unprovision(p: PanelShell, onStep: StepFn = () => {}, sleep: (ms: number) => Promise<void> = wait):
   Promise<{ app: 'removed' | 'disabled' | 'running'; note: string }> {
-  if (!(await inspect(p)).installed) return { app: 'removed', note: 'Glassworks was not installed, so eWeLink stays as the home screen.' };
+  if (!(await inspect(p, sleep)).installed) return { app: 'removed', note: 'Glassworks was not installed, so eWeLink stays as the home screen.' };
   onStep('Restore eWeLink');
   await home(p, 'stock', sleep);
   if ((await read(p, 'dumpsys device_policy')).includes(app.admin) && !await dropAdmin(p, sleep, app))

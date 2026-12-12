@@ -15,6 +15,9 @@ const inputs = [
   ['agent-lib-sh', shared, 'glassworks_agent_lib.sh'],
   ['update-sh', shared, 'glassworks_update.sh'],
   ['ns-firstboot-sh', own, 'glassworks_firstboot.sh'],
+  ['bundle-keys', shared, 'glassworks_bundle.keys'],
+  // the released aarch64 build (kiln/assets.lock.json pins its URL and SHA-256), the Wall Display XL's too
+  ['xl-verify', join(shared, 'verify/out'), 'glassworks_verify-pq-aarch64'],
 ] as const;
 
 // Runs without a staged build: each name stages the same source file the offline tests exercise (the shared

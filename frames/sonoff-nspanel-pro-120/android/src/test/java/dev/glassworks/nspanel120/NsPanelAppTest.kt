@@ -48,7 +48,10 @@ class NsPanelAppTest {
         assertEquals("soc-thermal", frame.cpuThermalZone)
         assertNull(frame.agent.version())
         assertNull(frame.agent.radio)
-        assertNull(frame.frameRelease)
+        // no loader stamp off a panel: the frame release asks for a Kiln install before any bundle
+        assertEquals(NsPanelFrame.ID, frame.frameRelease?.id)
+        assertNull(frame.frameRelease?.stamp)
+        assertEquals(NsPanelFrame.NEEDS_KILN, frame.frameRelease?.install)
         val build = AppBuild("0.1.0", 1, debug = true)
         val runtime = GlassworksRuntime(frame, build, panelEngine(build), PanelParts(), releases = NsPanelApp.RELEASES)
         assertEquals(listOf("assist", "sendspin", "notifications", "video", "bluetooth-proxy", "diagnostics"),

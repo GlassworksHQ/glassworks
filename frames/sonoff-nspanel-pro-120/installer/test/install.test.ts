@@ -119,7 +119,8 @@ describe('the install', async () => {
       overlay: [
         'overlay.d/glassworks.rc', 'overlay.d/sbin/glassworks_frame.sh', 'overlay.d/sbin/glassworks_loader.sh',
         'overlay.d/sbin/glassworks_agent_lib.sh', 'overlay.d/sbin/glassworks_agent.sh', 'overlay.d/sbin/glassworks_update.sh',
-        'overlay.d/sbin/glassworks_firstboot.sh', 'overlay.d/sbin/magisk-busybox', 'overlay.d/sbin/glassworks_adb_keys',
+        'overlay.d/sbin/glassworks_firstboot.sh', 'overlay.d/sbin/magisk-busybox', 'overlay.d/sbin/glassworks_verify',
+        'overlay.d/sbin/glassworks_bundle.keys', 'overlay.d/sbin/glassworks_adb_keys',
       ],
     }]);
     expect(await isMagiskPatched(x.part('boot'), 0)).toBe(true);

@@ -1,6 +1,29 @@
 # Development overlay for the NSPanel Pro 120. Leave SONOFF's rootservice and its boot accounting intact.
 # No firmware revision is pinned, as on the Wall Display XL and the S1: the app checks the 120 model pattern.
+# Magisk 31 on this Android 8.1 rootfs layout mounts a fresh tmpfs over /sbin after post-fs-data, and our overlay.d/sbin
+# files are not in it: on the first panel run (2026-12-12) the boot step ran from /sbin, then every later
+# `sh /sbin/glassworks_loader.sh` found nothing and init restarted the agent every 5 s. So while they are still there,
+# init copies the scripts the services need into /dev/glassworks_boot (tmpfs, root only, gone on the stock boot), and the
+# services run from there. Not /dev/glassworks: that is the loader's runtime dir ($RUN), which its boot step empties
+# (seen on the panel: only its `state` was left). resetprop and magisk stay in Magisk's /sbin, on PATH.
+#
+# Magisk's busybox, which the Magisk app would set up and our installer doesn't: without it Magisk loads no module
+# (as on the Wall Display XL and the S1). On the very first boot /data/adb doesn't exist yet; the copy fails harmlessly.
 on post-fs-data
+    mkdir /data/adb/magisk 0755 root root
+    copy ${MAGISKTMP}/magisk-busybox /data/adb/magisk/busybox
+    chmod 0755 /data/adb/magisk/busybox
+    mkdir /dev/glassworks_boot 0700 root root
+    copy ${MAGISKTMP}/glassworks_loader.sh /dev/glassworks_boot/glassworks_loader.sh
+    copy ${MAGISKTMP}/glassworks_frame.sh /dev/glassworks_boot/glassworks_frame.sh
+    copy ${MAGISKTMP}/glassworks_agent_lib.sh /dev/glassworks_boot/glassworks_agent_lib.sh
+    copy ${MAGISKTMP}/glassworks_agent.sh /dev/glassworks_boot/glassworks_agent.sh
+    copy ${MAGISKTMP}/glassworks_firstboot.sh /dev/glassworks_boot/glassworks_firstboot.sh
+    copy ${MAGISKTMP}/glassworks_update.sh /dev/glassworks_boot/glassworks_update.sh
+    copy ${MAGISKTMP}/glassworks_adb_keys /dev/glassworks_boot/glassworks_adb_keys
+    copy ${MAGISKTMP}/glassworks_verify /dev/glassworks_boot/glassworks_verify
+    chmod 0700 /dev/glassworks_boot/glassworks_verify
+    copy ${MAGISKTMP}/glassworks_bundle.keys /dev/glassworks_boot/glassworks_bundle.keys
     exec u:r:su:s0 root root -- /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh boot
 
 # Stock firmware can enable network debugging. Do not expose it while running the kiosk.
@@ -8,19 +31,40 @@ on property:service.adb.tcp.port=5555 && property:ro.glassworks.frame.id=sonoff-
     setprop service.adb.tcp.port -1
     restart adbd
 
-service glassworks_firstboot /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh run firstboot
+service glassworks_firstboot /system/bin/sh /dev/glassworks_boot/glassworks_loader.sh run firstboot
     user root
     group root system
     seclabel u:r:su:s0
     disabled
     oneshot
 
-service glassworks_agent /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh run agent
+service glassworks_agent /system/bin/sh /dev/glassworks_boot/glassworks_loader.sh run agent
     user root
     group root system
     seclabel u:r:su:s0
     disabled
 
+# App updates: the app stages files/update/pending.apk, sets sys.glassworks.update.status requested, then
+# ctl.start glassworks_update. It installs that one file, only as an update of dev.glassworks.nspanel_pro_120.
+service glassworks_update /system/bin/sh /dev/glassworks_boot/glassworks_loader.sh run update
+    user root
+    group root system
+    seclabel u:r:su:s0
+    disabled
+    oneshot
+
+# Frame bundles: the app stages files/frame/bundle-in, sets sys.glassworks.bundle.status requested, then
+# ctl.start glassworks_bundle. Always the boot image's installer (glassworks_verify + glassworks_bundle.keys, hybrid
+# Ed25519 + SLH-DSA): a bundle can't replace it.
+service glassworks_bundle /system/bin/sh /dev/glassworks_boot/glassworks_loader.sh install
+    user root
+    group root system
+    seclabel u:r:su:s0
+    disabled
+    oneshot
+
+# A disabled service has no init.svc.* until it first runs, so init announces the update service here.
 on property:sys.boot_completed=1 && property:ro.glassworks.frame.id=sonoff-nspanel-pro-120
+    setprop sys.glassworks.update.version 1
     start glassworks_agent
     start glassworks_firstboot
