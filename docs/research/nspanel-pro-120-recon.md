@@ -316,6 +316,14 @@ likely the same key without a button fitted.
    Rockchip's design (why `uboot.img` carries copies) but untested here; a U-Boot that passes its
    checks and then misbehaves wouldn't fall back, and the one-instruction change is what keeps that
    risk small.
+9. **The patch page** ([`uboot-patch.html`](../../tools/nspanel-pro/rockusb-backup/uboot-patch.html),
+   logic in `uboot.ts`): refuses unless both copies parse, their seals verify, the payload's header
+   SHA-256 is the pinned stock one above, and the guard occurs once; writes only the changed sectors
+   of Copy A (sector 120, then the header, sector 0, last), each read back, then re-reads all of Copy
+   A; restore rebuilds Copy A from Copy B. Checked off-device (`uboot.test.ts`, 11 checks, synthetic
+   U-Boot) and against the real dump in the simulator: the page's patched Copy A equals the one built
+   independently in step 8, and restore returns the first 32 MiB byte-identical to the dump.
+   `serve.ps1` serves both pages on `http://localhost:8123` for the full backup's save dialog.
 
 ## Open questions
 
