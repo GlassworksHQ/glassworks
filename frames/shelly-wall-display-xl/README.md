@@ -95,7 +95,7 @@ leave it installed so it can be turned back on.
 |---|---|
 | SoC | Rockchip RK3566 (quad-core Cortex-A55), about 2 GB RAM |
 | OS | Android 11 (64-bit and 32-bit apps) |
-| Shelly software | Tested with versions 2.5.6 through 2.8.6. We expect all current versions to work. |
+| Shelly software | Tested with versions 2.5.0 through 2.8.6. We expect all current versions to work. |
 | Dimensions | 272.5 × 155.8 mm; 38.3 mm deep with the rear relay box |
 | Display | 10.1-inch capacitive touchscreen, 1280 × 800 |
 | Radio | Wi-Fi and Bluetooth LE (AIC8800). No Zigbee or Thread radio |
