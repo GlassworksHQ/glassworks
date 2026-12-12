@@ -640,10 +640,6 @@ class VitroPerfLeversTest {
         assertEquals("nor the tile's own, from its setup", 0, store.listenerCount("light.desk"))
     }
 
-    /**
-     * HA's names and icons landing ([EntityStore.renotifyAll]) re-send the same state objects: a badge detached then
-     * heard nothing, and draws them once it's attached again.
-     */
     @Test
     fun homeAreaSensorBadgesFollowTheReadingAndItsAvailability() {
         val store = EntityStore()
@@ -666,6 +662,10 @@ class VitroPerfLeversTest {
         }
     }
 
+    /**
+     * HA's names and icons landing ([EntityStore.renotifyAll]) re-send the same state objects: a badge detached then
+     * heard nothing, and draws them once it's attached again.
+     */
     @Test
     fun aBadgeDetachedWhenHasNamesLandDrawsThemOnAttach() {
         val store = EntityStore()
