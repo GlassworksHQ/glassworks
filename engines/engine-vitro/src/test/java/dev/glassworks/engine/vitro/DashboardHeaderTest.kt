@@ -8,6 +8,8 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.drawable.ColorDrawable
+import android.view.ViewGroup
 import android.view.View
 import android.view.View.MeasureSpec
 import android.widget.HorizontalScrollView
@@ -15,10 +17,14 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.parity.ParityViews
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -33,12 +39,9 @@ import java.io.File
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DashboardHeaderTest {
-    private val tabs = """
-        {"title":"Home","icon":"mdi:home"},
-        {"title":"Rooms","icon":"mdi:sofa","show_icon_and_title":true},
-        {"title":"Energy"},{"title":"Cameras"},{"title":"Lights"},
-        {"title":"Garage","path":"garage","subview":true}
-    """
+    private val reference = JSONObject(File("src/test/resources/dev/glassworks/engine/vitro/dashboard-header.json").readText())
+    private fun views(key: String) = reference.getJSONObject("dashboards").getJSONArray(key).toString().removeSurrounding("[", "]")
+    private val tabs = views("tabs")
 
     private fun dashboard(views: String, dark: Boolean = true, admin: Boolean = true, test: VitroView.() -> Unit) {
         Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
@@ -87,18 +90,52 @@ class DashboardHeaderTest {
 
     @Test
     fun tabGeometryAndSelectionFollowHuiRoot() {
-        for (dark in listOf(false, true)) for (admin in listOf(false, true)) dashboard(tabs, dark, admin) {
-            for (w in listOf(150, 324, 498, 672, 960)) {
+        val expected = reference.getJSONArray("expected")
+        for (i in 0 until expected.length()) {
+            val row = expected.getJSONObject(i)
+            val w = row.getInt("width")
+            dashboard(views(row.getString("name")), row.getBoolean("dark"), row.getBoolean("admin")) {
                 measureAt(w)
-                assertEquals(56, contentHost.top)
-                assertEquals(56, tab(0).width)
-                assertEquals(24, ParityViews.all(tab(0)).filterIsInstance<MdiIconView>().single().width)
-                assertEquals(14f, label("Rooms").textSize)
-                assertEquals(1f, tab(0).alpha)
-                assertEquals(.8f, tab(1).alpha)
-                assertTrue(tab(0).isSelected)
-                assertEquals("Home", tab(0).contentDescription)
+                assertEquals(row.getInt("height"), contentHost.top)
+                val bar = (contentHost.parent as ViewGroup).getChildAt(0)
+                assertEquals(ThemeResolver.parseColor(row.getString("background")), (bar.background as ColorDrawable).color)
+                val foreground = ThemeResolver.parseColor(row.getString("color"))
+                fun left(v: View): Int {
+                    fun x(view: View) = IntArray(2).also { view.getLocationInWindow(it) }[0]
+                    return x(v) - x(this)
+                }
+                if (row.has("title")) {
+                    val title = label(row.getString("title"))
+                    val box = row.getJSONArray("box")
+                    assertEquals(foreground, title.currentTextColor)
+                    assertEquals(box.getInt(0), left(title))
+                    assertEquals(box.getInt(1), title.width)
+                    assertEquals(box.getInt(2), title.height)
+                } else {
+                    val boxes = row.getJSONArray("tabs")
+                    for (k in 0 until boxes.length()) {
+                        val box = boxes.getJSONArray(k)
+                        val item = tab(k)
+                        assertEquals("tab $k at $w", box.getInt(0).toDouble(), left(item).toDouble(), 1.0)
+                        assertEquals("width of tab $k at $w", box.getInt(1).toDouble(), item.width.toDouble(), 1.0)
+                        assertEquals(box.getInt(2), item.height)
+                    }
+                    assertEquals(foreground, label("Rooms").currentTextColor)
+                    assertEquals(24, ParityViews.all(tab(0)).filterIsInstance<MdiIconView>().single().width)
+                    assertEquals(14f, label("Rooms").textSize)
+                    assertEquals(1f, tab(0).alpha)
+                    assertEquals(.8f, tab(1).alpha)
+                    assertTrue(tab(0).isSelected)
+                    assertEquals("Home", tab(0).contentDescription)
+                }
             }
+        }
+    }
+
+    @Test
+    fun selectingATabSwitchesTheActiveView() {
+        dashboard(tabs) {
+            measureAt(324)
             assertTrue(tab(1).performClick())
             measureAt(324)
             assertEquals(1, currentViewIndex)
