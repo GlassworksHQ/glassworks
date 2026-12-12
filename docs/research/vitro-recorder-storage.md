@@ -249,11 +249,16 @@ durable save.
 A native panel already has a confirmed snapshot from Gecko in this process.
 Send one change at a time to the connected top-level HA page for that exact
 origin. Without a live page, borrow a session on the same favicon URL only
-when Gecko is running. Panel mounts and live requests keep the 250 ms limit.
-Opening a warm session for an explicit edit, writing and reading back have
-a combined two-second limit. In the loaded AVD, two successive pairs of warm
-writes took 878/738 ms and 807/1,418 ms. The mount deadline cut these writes
-short. A cold runtime stays cold until the user needs HA's frontend.
+when Gecko is running. Panel mounts keep the 250 ms limit. An explicit
+edit has two seconds for the entire operation, including any session startup
+and the readback. A cold runtime stays cold until the user needs HA's frontend.
+
+On the loaded 1024 × 600 AVD (verified 2026-12-12), the first two writes
+through warm sessions took 1,385 and 1,429 ms. The next four on live HA pages
+took 547, 100, 395 and 60 ms. The mount deadline would have cut four of the six
+short. With two seconds, HA requested only the light on each first mount
+and both entities after each filter clear. These are observations from one
+instrumented run, not a timing guarantee.
 
 HA's `@storage` decorator reads preferences during mount. Replaying a pending
 change when the next page connects can miss that read, overwrite a newer HA

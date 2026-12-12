@@ -123,7 +123,7 @@ internal class RecorderStorage(
             edit = change
             snapshots.remove(origin)
             main.removeCallbacks(timeout)
-            main.postDelayed(timeout, MOUNT_MS)
+            main.postDelayed(timeout, if (change == null) MOUNT_MS else WRITE_MS)
             request = ++sequence
             try {
                 port.post(requestMessage(origin, change).put("seq", request))
@@ -185,7 +185,7 @@ internal class RecorderStorage(
     companion object {
         // A warm second origin took 72 ms median. Never wait for a cold Gecko startup.
         const val MOUNT_MS = 250L
-        // A warm session took up to 1.42 s under load. Only an explicit edit waits for it.
+        // The AVD took up to 1.43 s for a warm write and 547 ms on a live page.
         private const val WRITE_MS = 2000L
     }
 }

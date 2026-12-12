@@ -63,12 +63,16 @@ class RecorderWriteProbe {
         }
         var page: Page? = null
         fun save(edit: RecorderEdit) {
+            val started = SystemClock.elapsedRealtime()
             val done = CountDownLatch(1)
             var success = false
             ins.runOnMainSync {
                 storage.write(origin, edit) { success = it != null; done.countDown() }
             }
             check(done.await(3, TimeUnit.SECONDS) && success) { "Missing write acknowledgement" }
+            ins.sendStatus(0, android.os.Bundle().apply {
+                putLong("recorder_write_ms", SystemClock.elapsedRealtime() - started)
+            })
         }
         fun mount(name: String, expected: String) {
             ins.runOnMainSync {
