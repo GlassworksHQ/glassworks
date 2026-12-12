@@ -67,16 +67,17 @@ class Home(unittest.TestCase):
         entries = [{"entry_id": "porch", "domain": "daylight"}]
         self.case({"config_entries": entries})
         self.assertEqual(call({"type": "config_entries/get"})[0]["result"], entries)
-        self.assertEqual(call({"type": "brands/access_token"})[0]["result"], {"token": "fixture"})
+        self.assertEqual(call({"type": "brands/access_token"})[0]["result"], {"token": H.FAKE_BRANDS_TOKEN})
         H.HOME["fixtures_dir"] = os.path.join(CORPUS, "fixtures")
         images = []
         for name in ["icon.png", "dark_icon.png"]:
             path = "/api/brands/integration/daylight/" + name
             self.assertEqual(H.http_get(path, {})[0], 404)
-            status, body, mime = H.http_get(path, {"token": ["fixture"]})
+            status, body, mime = H.http_get(path, {"token": [H.FAKE_BRANDS_TOKEN]})
             self.assertEqual((status, mime), (200, "image/png"))
             images.append(body)
-        self.assertNotEqual(*images)
+        light, dark = images
+        self.assertNotEqual(light, dark)
 
     def test_now_is_local_time_in_the_homes_zone(self):
         self.assertEqual(H.NOW, datetime.datetime(2026, 11, 12, 16, 8, tzinfo=datetime.timezone.utc).timestamp())

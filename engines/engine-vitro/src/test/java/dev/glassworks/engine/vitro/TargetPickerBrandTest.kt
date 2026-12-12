@@ -38,6 +38,7 @@ class TargetPickerBrandTest {
     private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
     private val main = shadowOf(Looper.getMainLooper())
     private val replies = mutableListOf<(Boolean, Any?, JSONObject?) -> Unit>()
+    private val connections = mutableListOf<(Boolean) -> Unit>()
     private val requests = CopyOnWriteArrayList<String>()
     private val pending = VitroCardContext.pendingImageLoads.get()
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
@@ -63,11 +64,16 @@ class TargetPickerBrandTest {
         server.stop(0)
     }
 
-    private fun open(dark: Boolean = false, domain: String = "daylight"): TargetPickerView {
+    private fun open(
+        dark: Boolean = false,
+        domains: Map<String, String> = mapOf("sky" to "daylight", "other" to "unused"),
+        extraDevice: Boolean = false,
+    ): TargetPickerView {
         val ctx = VitroCardContext(
             activity, "http://127.0.0.1:${server.address.port}", EntityStore(), ThemeResolver.resolve(ThemeCatalog(), dark),
             emptyList(), { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            watchConnection = { listener -> connections += listener; { connections -= listener } },
             callWs = { msg, done ->
                 assertEquals("brands/access_token", msg.getString("type"))
                 replies += done
@@ -78,9 +84,10 @@ class TargetPickerBrandTest {
             "b":{"id":"b","name":"Kitchen","primary_config_entry":"sky"},
             "c":{"id":"c","name":"Relay","config_entries":["other"]}
         }""")
+        if (extraDevice) devices.getJSONObject("c").put("primary_config_entry", "other")
         val inputs = TargetPickerItems.Inputs(
             emptyMap(), JSONObject(), devices, JSONObject(), JSONObject(), JSONArray(),
-            mapOf("sky" to domain, "other" to "unused"), { _, _ -> "Translated" },
+            domains, { _, _ -> "Translated" },
         )
         val view = TargetPickerView(ctx, true, null, { inputs }, { _, _ -> }, {})
         activity.setContentView(view)
@@ -131,7 +138,7 @@ class TargetPickerBrandTest {
             assertEquals(i + 2, replies.size)
         }
         replies.last()(false, null, null)
-        main.idleFor(Duration.ofMinutes(1))
+        main.idleFor(Duration.ofMinutes(31))
         assertEquals(7, replies.size)
         assertTrue(requests.isEmpty())
     }
@@ -151,7 +158,7 @@ class TargetPickerBrandTest {
 
     @Test
     fun missingIconsLeaveTheDeviceNamesInTheList() {
-        val picker = open(domain = "absent")
+        val picker = open(domains = mapOf("sky" to "absent"))
         answer(picker, expected = 0)
         assertTrue(requests.isNotEmpty())
         assertEquals(setOf("Porch", "Kitchen", "Relay"),
@@ -160,7 +167,57 @@ class TargetPickerBrandTest {
 
     @Test
     fun anInvalidDomainIsNeverUsedAsAPath() {
-        open(domain = "../other")
+        val picker = open(domains = mapOf("sky" to "../other", "other" to "daylight"), extraDevice = true)
+        answer(picker, expected = 1)
+        assertEquals(listOf("/api/brands/integration/daylight/icon.png?token=sun%20%26%20sky"), requests.toList())
+    }
+
+    @Test
+    fun aRefreshCanIntroduceTheFirstBrandWithoutStartingTwoLoaders() {
+        val domains = mutableMapOf<String, String>()
+        val picker = open(domains = domains)
         assertTrue(replies.isEmpty())
+        domains["sky"] = "daylight"
+        picker.type("Porch")
+        picker.type("")
+        assertEquals(1, replies.size)
+        answer(picker)
+    }
+
+    @Test
+    fun anEmptySuccessfulResultStartsTheHalfHourRefresh() {
+        val picker = open()
+        replies.single()(true, JSONObject().put("token", ""), null)
+        main.idleFor(Duration.ofMinutes(29))
+        assertEquals(1, replies.size)
+        assertTrue(requests.isEmpty())
+        main.idleFor(Duration.ofMinutes(1))
+        assertEquals(2, replies.size)
+        answer(picker)
+    }
+
+    @Test
+    fun reconnectRestartsTheFetchAndDropsStaleAnswersAndTimers() {
+        val picker = open()
+        val old = replies.single()
+        val connection = connections.single()
+        connection(false)
+        connection(true)
+        main.idle()
+        assertEquals(2, replies.size)
+        old(true, JSONObject().put("token", "late"), null)
+        replies.last()(false, null, null)
+        main.idleFor(Duration.ofMillis(500))
+        assertTrue(requests.isEmpty())
+        assertEquals(3, replies.size)
+        answer(picker)
+        connection(false)
+        main.idleFor(Duration.ofMinutes(31))
+        assertEquals(3, replies.size)
+        activity.setContentView(View(activity))
+        assertTrue(connections.isEmpty())
+        connection(true)
+        main.idle()
+        assertEquals(3, replies.size)
     }
 }

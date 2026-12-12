@@ -23,27 +23,52 @@ internal class TargetPickerBrands(private val ctx: VitroCardContext, private val
     private var token: String? = null
     private var closed = false
     private var attempts = 0
+    private var refreshing = false
+    private var generation = 0
+    private var unwatch: (() -> Unit)? = null
     private val fetch = Runnable {
+        val current = generation
         ctx.callWs(JSONObject().put("type", "brands/access_token")) { ok, result, _ ->
             val next = if (ok) (result as? JSONObject)?.opt("token") as? String else null
-            ctx.main.post { received(next?.takeIf { it.isNotBlank() }) }
+            ctx.main.post {
+                if (current == generation) received(ok, next?.takeIf { it.isNotBlank() })
+            }
         }
     }
 
-    fun start() = fetch.run()
+    fun start() {
+        // connection-mixin.ts stops refresh on disconnect and fetches again on ready.
+        unwatch = ctx.watchConnection { connected ->
+            ctx.main.post {
+                if (closed) return@post
+                stopFetching()
+                if (connected) fetch.run()
+            }
+        }
+        fetch.run()
+    }
 
-    fun close() {
-        closed = true
-        token = null
+    private fun stopFetching() {
+        generation++
+        attempts = 0
+        refreshing = false
         ctx.main.removeCallbacks(fetch)
     }
 
-    private fun received(next: String?) {
-        if (closed) return
-        if (next != null || token != null) {
-            // Once connected, HA refreshes twice an hour, keeping the last answer on a failed refresh.
+    fun close() {
+        closed = true
+        unwatch?.invoke()
+        unwatch = null
+        token = null
+        stopFetching()
+    }
+
+    private fun received(ok: Boolean, next: String?) {
+        if (ok || refreshing) {
+            // A successful call starts the interval even with an empty token. Refresh failures keep it running.
+            refreshing = true
             ctx.main.postDelayed(fetch, REFRESH_MS)
-            if (next != null && next != token) {
+            if (ok && next != token) {
                 icons.clear()
                 token = next
                 changed()

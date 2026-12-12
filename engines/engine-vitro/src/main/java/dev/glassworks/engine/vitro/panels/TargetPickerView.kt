@@ -161,10 +161,14 @@ internal class TargetPickerView(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (rows.any { it is TargetPickerItems.Row.Item && it.brandDomain != null }) {
+        ensureBrands()
+        requestFocus()
+    }
+
+    private fun ensureBrands() {
+        if (brands == null && rows.any { it is TargetPickerItems.Row.Item && it.brandDomain != null }) {
             brands = TargetPickerBrands(ctx) { adapter.notifyDataSetChanged() }.also { it.start() }
         }
-        requestFocus()
     }
 
     override fun onDetachedFromWindow() {
@@ -312,6 +316,7 @@ internal class TargetPickerView(
 
     private fun refresh() {
         rows = TargetPickerItems.rows(inputs(), search.text?.toString().orEmpty(), section)
+        if (isAttachedToWindow) ensureBrands()
         adapter.notifyDataSetChanged()
         list.setSelection(0)
     }
