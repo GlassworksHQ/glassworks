@@ -11,6 +11,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import android.view.KeyEvent
 import android.view.MotionEvent
+import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.HaControlButton
 import dev.glassworks.engine.vitro.cards.HaControlSwitchView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
@@ -133,7 +134,7 @@ class MoreInfoToggleTest {
             assertTrue("feature $feature", more() != null)
         }
         assertTrue(web.isEmpty())
-        more()!!.performClick()
+        (more()!!.parent as HaButton).performClick()
         assertTrue(web.single().startsWith("$id/info/") && web.single().contains("siren", ignoreCase = true))
         assertTrue(services.isEmpty())
     }
