@@ -89,16 +89,16 @@ class HomeDashboardStrategyTest {
         assertJson("""{"type":"home","home_panel":true}""", strategy())
     }
 
-    @Test fun vitroDrawsHomeAtStartupAndItsOverviewAndMediaPlayersWhenRunning() {
+    @Test fun vitroDrawsHomeAtStartupAndSupportsThreeViewsWhenRunning() {
         val running = JSONObject().put("state", "RUNNING")
         for (path in listOf(null, "overview", "nowhere")) {
             assertTrue("the overview (a path it doesn't make opens it): $path", HomeDashboardStrategy.drawsView(path, running))
         }
         assertTrue(HomeDashboardStrategy.drawsView("media-players", running))
         assertFalse(HomeDashboardStrategy.webOnly("http://192.0.2.10:8123/home/media-players", running))
-        for (path in listOf("areas-lounge", "other-devices")) {
-            assertFalse("HA's frontend's while running: $path", HomeDashboardStrategy.drawsView(path, running))
-        }
+        assertTrue(HomeDashboardStrategy.drawsView("other-devices", running))
+        assertFalse(HomeDashboardStrategy.webOnly("http://192.0.2.10:8123/home/other-devices", running))
+        assertFalse(HomeDashboardStrategy.drawsView("areas-lounge", running))
         assertTrue("HA's page going to the overview stays HA's page", HomeDashboardStrategy.webOnly("http://192.0.2.10:8123/home/overview", running, handBack = true))
         assertFalse("a load of it is Vitro's", HomeDashboardStrategy.webOnly("http://192.0.2.10:8123/home/overview", running))
         assertTrue(HomeDashboardStrategy.drawsView(null, JSONObject().put("state", "NOT_RUNNING")))
