@@ -1,0 +1,70 @@
+{
+  "id": "mirror-nxp",
+  "kind": "device",
+  "name": "lululemon Studio Mirror 1.1",
+  "brand": "lululemon",
+  "aka": "Mirror v1.1, Gen 2, NXP",
+  "status": "planned",
+  "unverified": true,
+  "summary": "We're investigating whether Glassworks can run on the NXP Mirror while keeping its original Android 10 software.",
+  "tagline": "Research on the NXP board and stock Android 10.",
+  "notice": "Research only. The original Qualcomm Mirror installer is incompatible with this board.",
+  "model": {
+    "body": { "shape": "rect", "width": 536, "height": 1336, "depth": 43, "radius": 3 },
+    "bezel": 0,
+    "screen": { "width": 498, "height": 885, "top": 170, "radius": 2 },
+    "sides": { "dark": "#0c0d10", "light": "#3b3f49" },
+    "finish": "mirror",
+    "mount": "wall"
+  },
+  "render": "render.webp",
+  "display": { "width": 1080, "height": 1920 },
+  "abis": ["arm64-v8a", "armeabi-v7a"],
+  "engines": [
+    { "id": "web", "default": true },
+    { "id": "vitro", "maturity": "labs", "published": false }
+  ],
+  "specs": [
+    { "label": "SoC", "value": "NXP i.MX8M Mini, 2 GiB RAM (community reports)" },
+    { "label": "Android", "value": "10 (API 29), mirror_v1_1" },
+    { "label": "Screen", "value": "1080p portrait, no touchscreen (community reports)" }
+  ],
+  "panes": {},
+  "provides": ["microphone", "speaker", "camera", "bluetooth-le"],
+  "install": { "how": "No Glassworks installer is available for the NXP Mirror." },
+  "ratings": {
+    "difficulty": { "value": "unknown" },
+    "reversible": { "value": "unknown" },
+    "modifiesAndroid": { "value": "unknown" },
+    "root": { "value": "unknown" },
+    "opensDevice": { "value": "unknown" },
+    "vendorApps": { "value": "unknown" },
+    "wipes": { "value": "unknown" },
+    "backup": { "value": "unknown" },
+    "updates": { "value": "unknown" }
+  },
+  "ratingsNote": "We inspected a boot image. Installation and recovery on a physical Mirror remain untested.",
+  "credits": [
+    {
+      "id": "mirror-imx8-research",
+      "who": { "name": "John Aselton", "href": "https://github.com/jaselton" },
+      "what": "Stock Android research",
+      "project": { "name": "mirror-imx8-research", "href": "https://github.com/jaselton/mirror-imx8-research" },
+      "uses": "Our hardware note draws on his backup verification and Android startup experiments."
+    },
+    {
+      "id": "mirror1-1",
+      "who": { "name": "jmurzy", "href": "https://github.com/jmurzy" },
+      "what": "USB backup research",
+      "project": { "name": "mirror1.1", "href": "https://github.com/jmurzy/mirror1.1" },
+      "uses": "Our hardware note records what the USB backup covers and which restore checks remain open."
+    },
+    {
+      "id": "lemonademirror",
+      "who": { "name": "ikiiftekhar2", "href": "https://github.com/ikiiftekhar2" },
+      "what": "Linux hardware support",
+      "project": { "name": "LemonadeMirror", "href": "https://github.com/ikiiftekhar2/lemonademirror" },
+      "uses": "Our hardware note uses the project's board specifications and Linux test results."
+    }
+  ]
+}

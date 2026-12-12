@@ -291,7 +291,7 @@ This page is the index of every note. Notes about one device live with its frame
 | File | What's in it |
 |---|---|
 | [mirror-android.md](../../frames/lululemon-mirror/research/mirror-android.md) | Can the lululemon Mirror run Android 8+ for the current GeckoView? The signed boot image blocks it; the kexec idea, the paths, blobs and read-only probes (desk research, #39) |
-| [revisions.md](../../frames/lululemon-mirror/research/revisions.md) | Which Mirror revisions are a target: the later NXP i.MX8 revisions (only JTAG access reported), and why screen size doesn't identify it (read, no hardware) |
+| [revisions.md](../../frames/lululemon-mirror/research/revisions.md) | Why the original installer requires Qualcomm MSM8916 and screen size alone can't identify the board |
 | [mirror-abis.md](../../frames/lululemon-mirror/research/mirror-abis.md) | Which ABIs the Mirror's userspace runs: 64-bit in the community image, stock untested (#98) |
 | [home-app.md](../../frames/lululemon-mirror/research/home-app.md) | How adb without root makes S1 Kiosk the Mirror's home screen on Android 6: no `cmd`, so Android's chooser and an Always tap (read-only probes, 2026-11-15) |
 | [image-patch.md](../../frames/lululemon-mirror/research/image-patch.md) | What Kiln changes in the community system image (the app as a priv-app with its libraries: the S1 Kiosk probe in the 2026-11-16 flash, now the legacy build of Glassworks, which runs on the Mirror since 2026-11-17; the boot animation; `ro.sf.hwrotation` until 2026-11-17, which nothing on the image reads, so the first boot sets `user_rotation=3` instead) and what a fresh userdata needs for Kiln's own adb key; first flashed on a real Mirror on 2026-11-16: boots, takes the adb key; the boot animation rendered sideways (hwrotation doesn't turn it) and the test APK has no home screen (#40) |
@@ -311,6 +311,12 @@ This page is the index of every note. Notes about one device live with its frame
 | [stock-wifi-boot.md](../../frames/lululemon-mirror/research/stock-wifi-boot.md) | Why the stock Mirror's Wi-Fi switches itself off for good after a fast boot (Android loads the WCNSS driver before stock's scripts start the Pronto firmware, then writes `wifi_on=0`), why `svc wifi enable` is killed on stock (shell lacks `CHANGE_WIFI_STATE`), and the fix: the app switches Wi-Fi back on after the driver failure, Kiln sets `wifi_on` for the next start (cause and the app's recovery verified 2026-11-25, three reboots; Kiln's `keepWifiOn`, the 0.1 brightness floor and the hotspot wait untested on a Mirror) |
 | [improv-ble-disconnect.md](../../frames/lululemon-mirror/research/improv-ble-disconnect.md) | Why Improv over Bluetooth on the Mirror (Android 6) never finished in Home Assistant: the legacy advertisement's restart on each state change dropped the connected client ~270 ms after PROVISIONING, so the Wi-Fi result never arrived. Reproduced from a Mac with HA's own `py-improv-ble-client`; holding the restart while a client is connected delivers the result in 5.7 s (`libs/improv` 0.2.1, verified 2026-11-25) |
 | [gatt-handles-android6.md](../../frames/lululemon-mirror/research/gatt-handles-android6.md) | Why Home Assistant saw one service with one characteristic through the Mirror's *Listen and connect*: on Android 6 a GATT instance id is 0 for nearly every attribute, not its handle, so they all collided. The library numbers them itself below Android 7 (#987); the fix is unit-tested only |
+
+### lululemon Studio Mirror 1.1 ([`frames/mirror-nxp/`](../../frames/mirror-nxp/README.md#research-notes))
+
+| File | What's in it |
+|---|---|
+| [hardware.md](../../frames/mirror-nxp/research/hardware.md) | Stock Android 10 on the NXP Mirror, what the boot image tells us about a fresh `userdata`, and why installation and restore remain open (read, 2026-12-12) |
 
 ### Generic Android ([`frames/generic-android/`](../../frames/generic-android/README.md))
 

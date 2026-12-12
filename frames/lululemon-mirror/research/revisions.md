@@ -5,12 +5,11 @@ evidence: read
 
 # Mirror revisions: which ones are a target, and how not to tell them apart
 
-**Status (2026-11-13): read only, no hardware.** Later revisions of the Mirror are reported to use
-an NXP i.MX8 board, where only hardware-assisted (JTAG) access has been reported. They are not a target.
-Screen size, year bought and branding don't tell you which board a unit has.
+**Status (2026-12-12): read only, no hardware.** The original installer still requires Qualcomm
+MSM8916. The [NXP Mirror 1.1 research](../../mirror-nxp/research/hardware.md) covers the Android 10
+boot image and community USB backups. Screen size, year bought and branding don't identify the board.
 
-Device: none. This note is read from three public sources at the commits below. Nothing was run, and
-no unit was opened.
+The original comparison below used three public sources read on 2026-11-13.
 
 ## Question
 
@@ -46,7 +45,7 @@ sources actually say about later revisions, and can a buyer tell them apart by s
 | Claim | Evidence | Grade |
 |---|---|---|
 | Later revisions use an NXP i.MX8 (i.MX8M Mini) board | repairman29 `supported-devices.md`; Onemoremichael `nxp.md` | read, 2026-11-13; no hardware |
-| On them, only hardware-assisted (JTAG) access has been reported | Onemoremichael `nxp.md` | read, 2026-11-13; no hardware |
+| Early reports covered JTAG. [jmurzy](https://github.com/jmurzy/mirror1.1) subsequently documented USB backup without JTAG | Onemoremichael `nxp.md` and jmurzy's report | read, 2026-12-12 |
 | They are not a target for this frame | Different SoC, bootloader, Android and trust chain (repairman29); the frame is built for MSM8916 | Our decision |
 | 40 vs 43 inches is a panel change; the source doesn't say whether the board changed with it | olm3ca `README.md` | read, 2026-11-13 |
 | Size, year and branding don't identify the board | Onemoremichael `panels.md`; olm3ca | read, 2026-11-13 |
@@ -70,7 +69,7 @@ is read in fastboot.
 ## Open questions
 
 - Which units, by date or serial range, carry the NXP board. Nothing public establishes it.
-- Whether any software-only way in exists on the NXP board. None is reported.
+- Whether stock Android on the NXP board offers a repeatable, owner-authorized way to install Glassworks.
 - Whether the kernel varies within one software version. One stock `1.21.0` unit (board label
   `MIR63A0-00-P1 / PCA#500240 RevP18`, proto `0.0.29`) ran `3.10.49-perf-ga517f00fb8b`, a build no
   other unit we know of reports ([community-1-21-0-wifi-module.md](community-1-21-0-wifi-module.md)).

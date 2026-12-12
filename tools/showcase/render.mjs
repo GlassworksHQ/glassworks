@@ -26,6 +26,7 @@ const MAX_DENSITY = 1.1;
 // columns changes with the density it tries (three at 0.94, two at 0.71), so it never settles.
 const PINNED = {
   'lululemon-mirror': { density: 0.94, columns: 3, rows: 3 },
+  'mirror-nxp': { density: 0.94, columns: 3, rows: 3 },
 };
 // The view's own padding under the last row, kept on screen.
 const BOTTOM_PAD = 12;
