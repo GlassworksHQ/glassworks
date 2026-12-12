@@ -22,9 +22,10 @@ Community reports describe an NXP i.MX8M Mini, 2 GiB of RAM and a portrait 1080p
 touch input. The catalog illustration uses the original Mirror's approximate dimensions and a
 sample dashboard. Screen size and Studio branding alone [can't identify the board](../lululemon-mirror/research/revisions.md).
 
-The next useful file is the stock **`super.img`** from the same backup. It should let us check
-which Android setup, installer and home apps ship on this build. Keep firmware and personal data
-private. There is no reason to reset a Mirror to answer that question.
+The [stock system image](research/stock-android.md) includes Settings, Package Installer and
+Android's Home app chooser. Its first-run app marks setup complete and exits. **Keep the Mirror
+as it is.** We found no evidence that a factory reset would offer an enrollment screen. The
+next check is whether an owner can reach Settings from the normal Mirror interface.
 
 ## Credits
 
@@ -35,3 +36,4 @@ private. There is no reason to reset a Mirror to answer that question.
 ## Research notes
 
 - [Can Glassworks run on the original Android 10 installation?](research/hardware.md) covers the boot image, fresh user data, recovery evidence and the next checks.
+- [What runs on first boot?](research/stock-android.md) compares both slots and identifies the setup, installation and Home components.

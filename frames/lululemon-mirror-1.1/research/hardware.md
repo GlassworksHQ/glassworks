@@ -5,13 +5,14 @@ evidence: read
 
 # Can the NXP Mirror run Glassworks on stock Android 10?
 
-**Status (2026-12-12): boot image inspected, hardware untested.** The Mirror 1.1 advertises
+**Status (2026-12-12): boot and system images inspected, hardware untested.** The Mirror 1.1 advertises
 the Android version and CPU architecture required by the modern Generic Android app.
 We still need to establish whether an owner can install it, choose it as Home and undo the change
 on a screen without touch input.
 
-We inspected one owner-supplied `boot_a.img.zip` offline. The vendor software version and the
-state of the other slot are unknown. We never connected to a Mirror, reset it or wrote storage.
+We inspected an owner-supplied `boot_a.img.zip` and [`super.img.gz`](stock-android.md) offline.
+The active slot and installed Mirror software version remain unknown. We never connected to a
+Mirror, reset it or wrote device storage.
 The original [Qualcomm frame](../../lululemon-mirror/README.md) uses a different board and Android release.
 
 ## What the boot image establishes
@@ -85,17 +86,14 @@ an unauthorized connection into a disk. Neither route establishes that a backup 
 
 ## Next checks
 
-1. **Read the matching stock `super.img` offline.** [Android dynamic partitions](https://source.android.com/docs/core/ota/dynamic_partitions/implement)
-   can bundle system, product and vendor files there. Inventory Settings, Package Installer,
-   Setup Wizard, Managed Provisioning and the stock Home apps. Record which components exist and
-   which the owner can actually reach. Keep the images and any personal data outside the repository.
-2. **Check an untouched unit.** Record the software version and whether normal Android setup offers
+1. **Check an untouched unit.** The [system image inventory](stock-android.md) establishes which
+   components ship. Record the software version and whether the stock interface offers Settings,
    an owner-authorized installation or USB debugging prompt that can be accepted without touch.
    A factory reset risks losing the existing setup and has no demonstrated benefit yet.
-3. **If installation is available**, test the generic ARM64 app, portrait setup, Wi-Fi, Home selection,
+2. **If installation is available**, test the generic ARM64 app, portrait setup, Wi-Fi, Home selection,
    cold boots, sleep and wake, and removal back to the stock launcher. Check the camera, microphone,
    speakers and Bluetooth separately before claiming pane support.
-4. **Keep firmware writes out of the app trial.** A firmware installer would need independent
+3. **Keep firmware writes out of the app trial.** A firmware installer would need independent
    backup checks, read-back verification and a tested return to stock under the
    [bring-up rules](../../../docs/research/bringup.md). The Qualcomm restore exception does not apply.
 

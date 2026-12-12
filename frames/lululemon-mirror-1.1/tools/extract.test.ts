@@ -76,13 +76,21 @@ describe('read-only sources', () => {
     const run = vi.fn(async (command: string) => {
       if (command === 'getprop ro.product.device') return { code: 0, out: 'mirror_v1_1' };
       if (command === 'getprop ro.build.version.sdk') return { code: 0, out: '29' };
-      if (command === 'pm list packages -s') return { code: 0, out: 'package:com.android.settings\npackage:example.private' };
+      if (command === 'pm list packages -s') return { code: 0, out: [
+        'package:com.android.settings', 'package:com.android.provision', 'package:com.android.permissioncontroller',
+        'package:com.mirror.launcher', 'package:example.private',
+      ].join('\n') };
       return { code: 1, out: 'Permission denied' };
     });
     const pullChunks = vi.fn();
     const result = await inspectAndroid({ run, pullChunks }, new AbortController().signal);
     expect(result.sources).toEqual([]);
     expect(result.report).toContain('Settings · name found');
+    expect(result.report).toContain('Android Provision · name found');
+    expect(result.report).toContain('Setup wizard · no standard name found');
+    expect(result.report).toContain('Permission controller · name found');
+    expect(result.report).toContain('Package installer · no standard name found');
+    expect(result.report).toContain('Mirror launcher · name found');
     expect(result.report).not.toContain('example.private');
     expect(pullChunks).not.toHaveBeenCalled();
     expect(run.mock.calls.map(([cmd]) => cmd).join(' ')).not.toMatch(/userdata|reboot|\bsu\b|setprop/);

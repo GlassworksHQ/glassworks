@@ -43,7 +43,7 @@
     "backup": { "value": "unknown" },
     "updates": { "value": "unknown" }
   },
-  "ratingsNote": "We inspected a boot image. Installation and recovery on a physical Mirror remain untested.",
+  "ratingsNote": "We inspected stock boot and system images. Installation and recovery on a physical Mirror remain untested.",
   "credits": [
     {
       "id": "mirror-imx8-research",

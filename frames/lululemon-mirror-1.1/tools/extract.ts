@@ -28,9 +28,12 @@ export async function inspectBackup(file: Blob): Promise<Inspection> {
 
 const apps = {
   Settings: ['com.android.settings'],
-  'Package installer': ['com.android.packageinstaller', 'com.google.android.packageinstaller', 'com.android.permissioncontroller', 'com.google.android.permissioncontroller'],
+  'Package installer': ['com.android.packageinstaller', 'com.google.android.packageinstaller'],
+  'Permission controller': ['com.android.permissioncontroller', 'com.google.android.permissioncontroller'],
   'Managed provisioning': ['com.android.managedprovisioning'],
-  'Setup wizard': ['com.android.provision', 'com.google.android.setupwizard', 'com.android.setupwizard'],
+  'Android Provision': ['com.android.provision'],
+  'Setup wizard': ['com.google.android.setupwizard', 'com.android.setupwizard'],
+  'Mirror launcher': ['com.mirror.launcher'],
 };
 
 type Reader = Pick<Panel, 'run' | 'pullChunks'>;

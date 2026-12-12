@@ -28,7 +28,9 @@ python3 -m http.server 8765 --bind 127.0.0.1 --directory frames/lululemon-mirror
    The browser creates a temporary ADB key in memory. An earlier approval of another program
    doesn't authorize this page.
 3. The reader checks for `mirror_v1_1` and API 29. It reports only matches for known system
-   app names. A match doesn't prove that the owner can launch the app. Android separately
+   app names. A match doesn't prove that the owner can launch the app. On the
+   [inspected build](../research/stock-android.md), Android Provision completes setup without
+   a wizard, and Permission Controller handles Home selection. Android separately
    controls access to each partition. If the device stays unauthorized or neither partition
    is readable, stop. Don't reset the Mirror.
 4. Choose **super.img** for the Android system and vendor software or **boot_a.img** for

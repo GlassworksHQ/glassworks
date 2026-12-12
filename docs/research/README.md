@@ -317,6 +317,7 @@ This page is the index of every note. Notes about one device live with its frame
 | File | What's in it |
 |---|---|
 | [hardware.md](../../frames/lululemon-mirror-1.1/research/hardware.md) | Stock Android 10 on the NXP Mirror, what the boot image tells us about a fresh `userdata`, and why installation and restore remain open (read, 2026-12-12) |
+| [stock-android.md](../../frames/lululemon-mirror-1.1/research/stock-android.md) | Both slots contain Settings, Package Installer and the Home chooser. The first-run app completes setup immediately (read, 2026-12-12) |
 
 ### Generic Android ([`frames/generic-android/`](../../frames/generic-android/README.md))
 
