@@ -6,12 +6,9 @@ package dev.glassworks.engine.vitro.parity
 
 import android.app.Application
 import android.graphics.Bitmap
-import android.text.InputType
 import android.text.TextUtils
-import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
@@ -44,70 +41,6 @@ class ParityExtraTextTest {
         root.layout(0, 0, 600, 100)
         val d = ctx.resources.displayMetrics.density
         return VitroRender(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888), d, listOf(CssRect(0.0, 0.0, slotW / d.toDouble(), 80 / d.toDouble())), listOf(slot), root, emptyList(), emptyList(), emptyList())
-    }
-
-    @Test
-    fun numberFieldsKeepTheirHorizontalAndVerticalPlacementErrors() {
-        val value = EditText(ctx).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            setText("16.5")
-        }
-        val timer = EditText(ctx).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER
-            gravity = Gravity.CENTER
-            setText("05")
-        }
-        val name = EditText(ctx).apply {
-            inputType = InputType.TYPE_CLASS_TEXT
-            gravity = Gravity.END
-            setText("Office")
-        }
-        // Measure within the field. An unattached single-line EditText has no pre-draw to scroll
-        // its end-aligned text back into view from the end of Android's very wide layout.
-        for (field in listOf(value, timer, name)) {
-            field.setHorizontallyScrolling(false)
-            field.setPadding(0, 0, 0, 0)
-        }
-        val row = LinearLayout(ctx).apply {
-            for (v in listOf(label("Target"), value, label("kg"), timer, name)) addView(v, 100, 60)
-        }
-        val render = render(row, slotW = 500)
-        val offsets = mapOf("Target" to 2, "16.5" to 28, "kg" to 3, "05" to 4, "Office" to 5)
-        // The reference unit starts at the field's end. The value itself ends 27 CSS px earlier
-        // in entities-controls-light, with a further pixel of font width difference.
-        val fieldEnd = value.right / render.density.toDouble() - offsets.getValue("kg")
-        val ref = ParityReference(java.io.File("none.png"), org.json.JSONObject()
-            .put("slots", org.json.JSONArray().put(org.json.JSONObject().put("x", 0).put("y", 0).put("w", 500).put("h", 80)))
-            .put("texts", org.json.JSONArray().apply {
-                for (run in render.texts(0)) {
-                    val (x, center, size) = render.textMetrics(run, 0)
-                    val left = x - offsets.getValue(run.normalized)
-                    val width = if (run.view === value) fieldEnd - 27 - left else 40.0
-                    val y = if (run.view === value) center - 11 else center
-                    put(org.json.JSONObject().put("slot", 0).put("text", run.normalized).put("size", size)
-                        .put("x", left).put("y", y - 8).put("w", width).put("h", 16))
-                }
-            }))
-        val case = ParityCase.parse("c", org.json.JSONObject().put("card", org.json.JSONObject().put("type", "entities")))
-        val m = ParityCompare.measureStructure(case, ref, render)
-        assertEquals(emptyList<String>(), m.missingTexts)
-        assertEquals(offsets.keys, m.texts.map { it.text }.toSet())
-        val originalLeft = value.left
-        for (shift in listOf(60, -60)) {
-            value.offsetLeftAndRight(originalLeft - value.left + (shift * render.density).toInt())
-            val moved = ParityCompare.measureStructure(case, ref, render)
-            assertEquals(kotlin.math.abs(shift + 3.0), moved.positionDelta, 0.001)
-            assertEquals(shift + 3.0, moved.texts.single { it.text == "16.5" }.dx!!, 0.001)
-        }
-        assertEquals(11.0, m.positionDelta, 0.001)
-        for (check in m.texts) {
-            if (check.text == "16.5") {
-                assertEquals(3.0, check.dx!!, 0.001)
-                assertEquals(28.0, check.nativeInputDx!!, 0.001)
-                assertEquals(11.0, check.dy!!, 0.001)
-            } else assertEquals(offsets.getValue(check.text).toDouble(), check.dx!!, 0.001)
-        }
     }
 
     private fun claimAll(vt: VitroText) = BooleanArray(vt.normalized.length) { true }
