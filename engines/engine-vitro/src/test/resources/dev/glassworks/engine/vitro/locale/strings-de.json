@@ -320,6 +320,8 @@
  "ui.panel.lovelace.strategy.home.welcome_edit_areas": "Bereiche bearbeiten",
  "ui.panel.lovelace.strategy.home.welcome_title": "Hier sind noch keine Geräte",
  "ui.panel.lovelace.strategy.home.welcome_user": "Willkommen {user}",
+ "ui.panel.lovelace.strategy.home_media_players.media_players": "Mediaplayer",
+ "ui.panel.lovelace.strategy.home_media_players.other_media_players": "Andere Mediaplayer",
  "ui.panel.lovelace.strategy.light.lights": "Leuchten",
  "ui.panel.lovelace.strategy.light.off": "Aus",
  "ui.panel.lovelace.strategy.light.on": "Ein",

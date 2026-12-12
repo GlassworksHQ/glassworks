@@ -13,11 +13,9 @@ import org.json.JSONObject
  * the parity harness pins (20261125.1). The panel has no Lovelace config: it generates its dashboard from the
  * strategy config [config] makes, from the panel's `home` and `security` system data (`frontend/get_system_data`).
  *
- * The dashboard strategy lists the views: the overview, a subview per area, the media players' and the other
- * devices'. Each keeps its own view strategy (`home-overview`, `home-area`, ...). Vitro generates and draws the
- * `starting` view while Home Assistant is starting and the overview and Media players once running ([NATIVE_VIEWS]); the overview goes to HA's frontend whole if any part of it isn't drawn natively, and
- * `recovery-mode` (while Home Assistant is in recovery mode), the area and other devices views
- * go to HA's frontend ([drawsView], [dev.glassworks.engine.vitro.compat.WebFallback.viewReason]).
+ * Home lists the overview, a subview per area, Media players and Other devices. Vitro draws the starting view,
+ * then the overview and Media players ([NATIVE_VIEWS]). Recovery mode, areas, Other devices and any view Vitro
+ * cannot render in full go to HA's frontend ([drawsView], [dev.glassworks.engine.vitro.compat.WebFallback.viewReason]).
  */
 object HomeDashboardStrategy {
     /** The Home panel's url path (`src/data/panel.ts` HOME_PANEL). */

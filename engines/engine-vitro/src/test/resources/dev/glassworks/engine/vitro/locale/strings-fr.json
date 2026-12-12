@@ -320,6 +320,8 @@
  "ui.panel.lovelace.strategy.home.welcome_edit_areas": "Modifier les pièces",
  "ui.panel.lovelace.strategy.home.welcome_title": "Aucun appareil ici pour le moment",
  "ui.panel.lovelace.strategy.home.welcome_user": "Bienvenue {user}",
+ "ui.panel.lovelace.strategy.home_media_players.media_players": "Lecteurs multimédias",
+ "ui.panel.lovelace.strategy.home_media_players.other_media_players": "Autres lecteurs multimédias",
  "ui.panel.lovelace.strategy.light.lights": "Lumières",
  "ui.panel.lovelace.strategy.light.off": "Éteint",
  "ui.panel.lovelace.strategy.light.on": "Allumé",
