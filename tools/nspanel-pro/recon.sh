@@ -132,7 +132,7 @@ cmd_backup() {
   # shellcheck disable=SC2016  # $p and $(readlink) expand on the panel, not here
   printf 'exec 2>&1\ncd %s || exit 1\nfor p in %s; do sha256sum "$(readlink -f "$p")" | sed "s|  .*|  $p.img|"; done\n' \
     "$byname" "$(echo $parts)" | "${adb_cmd[@]}" shell sh > "$dir/sha256.panel.txt" || true
-  (cd "$dir" && sha256 *.img > sha256.txt)
+  (cd "$dir" && sha256 -- *.img > sha256.txt)
   echo
   if [ -s "$dir/sha256.panel.txt" ] && diff <(sort -k2 "$dir/sha256.txt") <(sort -k2 "$dir/sha256.panel.txt") >/dev/null; then
     echo "Host and panel SHA-256 agree for every partition."
