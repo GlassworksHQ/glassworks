@@ -82,7 +82,7 @@
       "note": "Panels installed with the hybrid frame loader (frame 0.2.0 or later) install this zip from Home Assistant's Frame update card and restart once. Panels installed before that need a fresh Kiln install first."
     }
   },
-  "abis": ["arm64-v8a", "armeabi-v7a"],
+  "abis": ["arm64-v8a"],
   "engines": [
     { "id": "web", "default": true },
     { "id": "vitro", "maturity": "labs", "published": false }
