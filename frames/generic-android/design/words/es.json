@@ -1,0 +1,68 @@
+{
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Conectar"
+        },
+        {
+          "title": "Instalar"
+        }
+      ]
+    }
+  },
+  "onDevice": {
+    "title": "Desde la tableta"
+  },
+  "device": {
+    "name": "Dispositivo Android",
+    "short": "tableta",
+    "the": "la tableta",
+    "theForms": {
+      "de": "de la tableta",
+      "a": "a la tableta"
+    },
+    "app": "Glassworks for Android",
+    "needs": {
+      "release": "Android 8",
+      "local": "Android 6"
+    },
+    "off": {
+      "title": "Kiln no se instala en dispositivos Android aún"
+    },
+    "connect": {
+      "title": "Conéctate a tu tableta",
+      "body": "Conéctalo a este ordenador, con el depuración por USB activada."
+    },
+    "grants": {
+      "microphone": {
+        "name": "Micrófono",
+        "without": "Assist no podrá escucharte"
+      },
+      "camera": {
+        "name": "Cámara",
+        "without": "el panel de la cámara no tendrá una imagen"
+      },
+      "secure-settings": {
+        "name": "Ubicación automática",
+        "without": "el proxy de Bluetooth no puede activar la ubicación automáticamente"
+      },
+      "overlay": {
+        "name": "Mostrar sobre otras aplicaciones",
+        "without": "los códigos de emparejamiento no pueden aparecer sobre otras aplicaciones"
+      },
+      "device-admin": {
+        "name": "Apaga la pantalla",
+        "without": "Glassworks no puede apagar la pantalla automáticamente"
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "El cable USB de la tableta",
+      "La depuración por USB en la tableta: Kiln te lo muestra"
+    ],
+    "wayBack": "Nada en la tableta se reemplaza. Deshacer elimina la aplicación."
+  }
+}

@@ -1,0 +1,95 @@
+{
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Instalar"
+        },
+        {
+          "title": "Instalar"
+        },
+        {},
+        {}
+      ]
+    }
+  },
+  "words": {
+    "name": "Shelly Wall Display XL",
+    "short": "Wall Display XL",
+    "the": "el panel",
+    "theForms": {
+      "de": "del panel",
+      "a": "al panel"
+    },
+    "app": "Glassworks",
+    "photoAlt": "Cerca del borde superior derecho del Shelly Wall Display XL, con el LED blanco encendido en el punto de presión superior (Botón 1).",
+    "asks": {
+      "fastboot": {
+        "title": "Un clic para continuar",
+        "body": "El panel reinició en el instalador temporal de Kiln."
+      },
+      "adb": {
+        "title": "Último clic",
+        "body": "El panel está iniciando el nuevo software. Espera a que termine sin tocar la pantalla."
+      },
+      "connect": {
+        "title": "Conéctate a tu panel",
+        "body": "Conéctalo a este ordenador con Glassworks en ejecución."
+      }
+    },
+    "time": {
+      "total": "10 minutos"
+    },
+    "recoveryNote": {
+      "title": "Usa un cable USB-C a USB-A",
+      "body": "Evita los cables USB-C a USB-C. Pueden provocar una caída de tensión en el panel durante la instalación."
+    },
+    "recoverySteps": [
+      "**Apaga el panel**. Sepáralo de la base de pared y desconecta el cable USB-C.",
+      "**Mantén pulsado el extremo superior del botón de arriba del marco**, junto al LED superior, a la derecha de la pantalla.",
+      "Sin soltar el botón, **conecta el cable USB-C a USB-A** de este ordenador.",
+      "**Suelta el botón al cabo de unos 2 segundos.** Es normal que la pantalla siga apagada."
+    ],
+    "drivers": {
+      "win": "Pulsa Conectar y busca Rockchip Loader (2207:350a). Si no aparece o no se abre, instala el controlador WinUSB con Zadig. Después, desconecta el panel y vuelve a conectarlo.",
+      "linux": "Pulsa Conectar y busca Rockchip Loader (2207:350a). Si no aparece o no se abre, añade una regla udev para 2207:350a. Después, desconecta el panel y vuelve a conectarlo."
+    },
+    "undo": {
+      "factory": {
+        "title": "Restablecer software original (solo recuperación)",
+        "detail": "Restaura el software original de Shelly directamente en modo de recuperación —úselo si Android no puede iniciar. Deja tus datos intactos para que la clave de provisión en la nube de Shelly se conserve; utiliza el restablecimiento de fábrica en los ajustes de Shelly después para empezar de cero.",
+        "restored": "Tu panel está reiniciando con el software original de Shelly. Para restablecer la fábrica manteniendo intacta la provisión de Shelly Cloud, usa Restablecer fábrica en los ajustes de Shelly."
+      },
+      "keep": {
+        "title": "Mantén tus ajustes",
+        "detail": "Restaura el software original y el lanzador de Shelly manteniendo tus ajustes de Wi-Fi y panel.",
+        "restored": "Tu panel está reiniciando con el software original y el lanzador de Shelly, y tu Wi-Fi y ajustes se han mantenido. Para empezar de nuevo más tarde, usa el restablecimiento de fábrica en los ajustes de Shelly."
+      },
+      "giveBack": {
+        "lede": "Deja el panel encendido y conectado. Kiln elimina Glassworks y vuelve a activar el lanzador de Shelly antes de restaurar tu copia de seguridad.",
+        "giving": "Quitando Glassworks",
+        "back": "Glassworks se ha quitado y el lanzador de Shelly está de vuelta",
+        "stillOn": "El lanzador de Shelly está de vuelta, pero Glassworks sigue activo"
+      }
+    },
+    "silent": {
+      "on": {
+        "word": "Activado"
+      },
+      "missing": {
+        "word": "Un toque por paso"
+      },
+      "unknown": {
+        "word": "No confirmado"
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "Un cable de datos USB-C a USB-A (los cables USB-C a USB-C pueden provocar un apagado del panel)",
+      "No hace falta abrir nada. El botón superior del marco inicia el instalador."
+    ],
+    "wayBack": "Kiln hace una copia de seguridad del panel antes de escribir nada, y Deshacer restaura el software original."
+  }
+}

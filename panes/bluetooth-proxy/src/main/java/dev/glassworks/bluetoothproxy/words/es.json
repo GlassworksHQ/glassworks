@@ -1,0 +1,4 @@
+{
+  "name": "Bluetooth proxy",
+  "does": "Reléa los sensores BLE cercanos a Home Assistant y se conecta a dispositivos que lo necesiten."
+}

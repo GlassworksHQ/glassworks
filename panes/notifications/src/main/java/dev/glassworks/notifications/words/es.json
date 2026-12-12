@@ -1,0 +1,14 @@
+{
+  "name": "Notifications",
+  "does": "Notificaciones de Home Assistant en el panel de control, con una imagen, botones y un sonido.",
+  "blueprints": [
+    {
+      "file": "blueprints/doorbell-panels.yaml",
+      "summary": "Cuando sona la campanilla, los paneles suenan y muestran la vista del portal y la cámara."
+    },
+    {
+      "file": "blueprints/ask-panels.yaml",
+      "summary": "Una pregunta con botones en los paneles. Cada botón ejecuta un script que tu elijas."
+    }
+  ]
+}
