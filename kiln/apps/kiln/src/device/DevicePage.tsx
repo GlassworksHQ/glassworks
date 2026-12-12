@@ -4,6 +4,7 @@
 // wizard's own screens and routes). Locked to the public (Off) until its frame.json makes it installable (deviceOpen);
 // until then ?apk=release (its newest release) and ?apk=local (a file from this computer) are test links, or a demo.
 // The screens follow Kiln's (docs/design/kiln): one idea each, one ember button, the log one click away.
+import { Outcome } from '../components/Outcome';
 import { Panel, adbKeyFromPkcs8, loadOrCreateAdbKey, type AdbKey, type PanelShell } from '@glassworks/adb';
 import { Assets, cap, fmtSize, pickInList, webUsbDevices, type DeviceEntry, type DeviceFrame, type DevicePhase, type StepCredits } from '@glassworks/kiln-core';
 import * as Collapsible from '@radix-ui/react-collapsible';
@@ -27,7 +28,7 @@ import { browserStageSecret, idbInPlaceStore } from './inPlace';
 import { IMAGE_DEMOS, imageDemo, type ImageDemo } from './imageDemo';
 import { KEEP_DEMOS, keepDemo, type KeepDemo } from './keepDemo';
 import { ImageOutcome, imageActions, ImageScreens, ImageStartOver, imageLevel, imageLock, imageNav, imageSteps } from './ImageScreens';
-import { Foot } from '../components/Nav';
+import { Foot, TroubleReport } from '../components/Nav';
 import { registry, type Entry } from '../wizard/registry';
 import { keptDevice } from './activity';
 import { ReleaseApk, TestOnly } from './ReleaseApk';
@@ -487,8 +488,7 @@ function Done({ s, session }: { s: AppState; session: AppSession }) {
     : `Android opened ${opened(r.removed.focused)} for the home screen instead of ${r.removed.previousHome?.split('/')[0] ?? 'your previous launcher'}. Run Undo once more to finish restoring it.`;
   return (
     <section className="card" aria-labelledby="h">
-      <span className="okmark" aria-hidden="true">✓</span>
-      <h2 id="h">{title}</h2>
+      <Outcome>{title}</Outcome>
       <p className="lede">{body}</p>
       <BuiltOn credits={stepCredits(f.id, f.credits)} />
       <Foot back={null}>
@@ -517,7 +517,7 @@ function Failed({ s, session }: { s: AppState; session: AppSession }) {
       <h2 id="h">{s.flow === 'undo' ? 'Undo didn\'t finish' : 'The install didn\'t finish'}</h2>
       <p className="lede">You can check your device and try again, or review the technical details below.</p>
       <pre className="raw">{s.error}</pre>
-      <Foot back={{ run: () => void session.again() }} backLabel="Back to device checks" />
+      <Foot back={{ run: () => void session.again() }} backLabel="Back to device checks"><TroubleReport /></Foot>
       <Log s={s} />
     </section>
   );

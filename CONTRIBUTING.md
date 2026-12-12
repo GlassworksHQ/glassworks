@@ -18,10 +18,13 @@ we build, what we don't, and the questions a new feature has to pass. New panes 
 
 ## Issues
 
-Pick a template: **Bug**, **Hardware report** (an Aqara S1 model, firmware or base we haven't tested),
-**Device report** (an Android tablet or phone you ran Glassworks on, whether it worked or not), or
-**Feature request**. Include the Glassworks version (and the Aqara firmware on an S1), and strip
-tokens, Wi-Fi passwords and Thread datasets from logs.
+Choose **Bug** for a problem or **Feature request** for an improvement. To share compatibility results,
+use **Device report** for Android tablets and phones or **Hardware report** for dedicated panels,
+smart mirrors, and accessories. Successful installs help too.
+
+Include your Glassworks version and the device's Android or firmware version when available.
+Remove tokens, passwords, Wi-Fi names, Thread datasets, serial numbers, MAC addresses, and other
+private details from logs, screenshots, and photos.
 
 A device report can make a device a tested device: its own page on glassworks.dev, known by Kiln,
 marked as tested by the community ([frames/README.md](frames/README.md#who-tested-it)).

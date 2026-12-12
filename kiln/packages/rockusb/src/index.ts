@@ -46,6 +46,18 @@ export {
   type GptPartition,
 } from './gpt.ts';
 export {
+  LOADER_HEADER_SIZE,
+  LOADER_MAGIC,
+  inspectLoaderImage,
+  loaderSeal,
+  parseLoaderImage,
+  patchLoaderReadLimit,
+  rkCrc32,
+  type LoaderImageInfo,
+  type LoaderPatchResult,
+} from './loader.ts';
+export {
+  findReadGuards,
   inspectUbootFit,
   parseFdt,
   patchUbootReadLimit,

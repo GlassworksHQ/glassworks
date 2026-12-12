@@ -9,6 +9,25 @@ import { RATING_KEYS, STAGE_TEXT, type FrameDesign, type RatingKey, type Support
 
 export type { RatingKey, Support };
 
+// Kiln groups devices by installation recipe. On the site, distinguish a
+// verified installation from a community report even when both use the same APK.
+export function hardwareTier(f: Pick<FrameDesign, "id" | "kind" | "tested">) {
+  if (f.id === "generic-android") return null;
+  if (f.kind === "tested" && f.tested?.by === "glassworks") return "device";
+  return f.kind;
+}
+
+export const deviceTier = {
+  full: "Full device frame",
+  device: "Frame",
+  tested: "Tested",
+} satisfies Record<FrameDesign["kind"], string>;
+
+export function tierLabel(f: Pick<FrameDesign, "id" | "kind" | "tested">) {
+  const tier = hardwareTier(f);
+  return tier ? deviceTier[tier] : "Android app";
+}
+
 /** Installable, or runs, now: a frame's stage or a pane's support that is alpha, beta or stable (frame-card's, one copy). */
 export { ships } from "@glassworks/frame-card";
 

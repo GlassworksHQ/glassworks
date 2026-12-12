@@ -1,0 +1,63 @@
+{
+ "title": "HA 2026.12, dark theme, media player More Info (#1908). Paused album art, read-only time, Play, repeat one, shuffle off, volume steps, unmute, playlist artist fallback and two dropdowns.",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "media_player.lounge"
+ },
+ "more_info": "media_player.lounge",
+ "expect": {
+  "media_player.lounge": "paused"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "media_player.lounge": {
+    "state": "paused",
+    "last_changed": -1500,
+    "attributes": {
+     "friendly_name": "Lounge speaker",
+     "supported_features": 379912,
+     "media_title": "Blue City",
+     "media_content_type": "playlist",
+     "entity_picture": "/local/vitro-harness-fixtures/images/album.png",
+     "media_duration": 3750,
+     "media_position": 80,
+     "shuffle": false,
+     "repeat": "one",
+     "is_volume_muted": true,
+     "source": "Demo Radio",
+     "sound_mode": "Demo Stereo",
+     "media_artist": "Night Drive",
+     "source_list": [
+      "Demo Radio",
+      "Demo Line in"
+     ],
+     "sound_mode_list": [
+      "Demo Live",
+      "Demo Stereo"
+     ]
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "media_player.lounge",
+    "pl": "demo",
+    "di": "dev-lounge",
+    "en": "Speaker",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-lounge",
+    "name": "Lounge"
+   }
+  ]
+ }
+}
