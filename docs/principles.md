@@ -129,6 +129,16 @@ Home Assistant's ESPHome device page works best as a clean control surface rathe
 - Hardware calibration and purely local setup options stay on the panel and Manage page instead of cluttering Home Assistant.
 - Panes that are turned off avoid adding noise to the entities a user interacts with.
 
+### Shards (proposed for 1.2)
+
+Shards are add-ons a panel owner installs from the Manage page: code from other people that runs inside Glassworks and does what Core and the panes leave out, such as a SIP intercom or a photo screensaver ([design](design/shards/README.md)).
+
+- **Trusted, not sandboxed:** A shard runs with the same access as Glassworks itself, native code included. You install one because you trust its publisher, and the install screen says so plainly. Updates must be signed by the same key.
+- **Narrow on purpose:** The shard SDK gives a shard no Home Assistant token, no frame agent, and no other pane's settings. That keeps shards simple and stable; it's not a security boundary, and we never call it one.
+- **Still a panel:** Shards reach Home Assistant only through the panel's ESPHome device, install turned off, and cost nothing while off. Nothing gets installed in Home Assistant.
+- **Can't take the panel down for good:** Crashes after a start turn shards off on the next one, the way Vitro is guarded.
+- **Panes stay reviewed:** A feature everyone needs belongs in a pane, held to the pane rules. A shard that proves itself can become one.
+
 ### Libraries (`libs/*`)
 
 <a href="https://www.glassworks.dev/brand#parts"><picture><source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-library-on-dark.svg"><img alt="Glassworks Library" src="https://www.glassworks.dev/brand/badge-library-on-light.svg" height="30"></picture></a>
