@@ -297,6 +297,26 @@ class MoreInfoMediaTest {
         assertEquals(.42, last("volume_set").getDouble("volume_level"), .0001)
     }
 
+    @Test
+    @Config(qualifiers = "w1080dp-h5400dp-hdpi")
+    fun marqueeLineBoxesPlaceTheControlsAtGeckoViewsHeight() {
+        // Device parity at 1.5x: HA's title contributes 28.05 CSS px and its artist 22.78.
+        // Check each line alone and together so their rounding cannot cancel out.
+        fun height(vararg attrs: Pair<String, Any>): Int {
+            show("playing", 1024, *attrs)
+            val row = visible().filterIsInstance<TextView>().first { it.text == "Midday" || it.text == "Quartet" }.parent as View
+            row.measure(View.MeasureSpec.makeMeasureSpec(798, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            return row.measuredHeight
+        }
+        val title = "media_title" to "Midday"
+        val artist = "media_artist" to "Quartet"
+        // 8 CSS px top and bottom, plus 4 below a title even if the artist is absent.
+        assertEquals(24 + 42 + 6, height(title))
+        assertEquals(24 + 34, height(artist))
+        assertEquals(24 + 42 + 6 + 34, height(title, artist))
+    }
+
     @Test fun theWholePositionThumbAndItsTouchTargetFitInsideTheRow() {
         show("paused", 2, "media_duration" to 200, "media_position" to 100)
         val slider = button("Track position")
