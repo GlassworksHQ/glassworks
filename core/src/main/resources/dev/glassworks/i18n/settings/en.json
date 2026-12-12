@@ -100,7 +100,7 @@
   "settings.nav.backLabel": "Back to Settings",
   "settings.nav.done": "Done",
   "settings.nav.off": "Off · {n}",
-  "settings.nav.offLabel": "{n, plural, one {Off: {n} pane} other {Off: {n} panes}}",
+  "settings.nav.offLabel": "Off: {n} panes",
   "settings.nav.overview": "Overview",
   "settings.nav.panel": "Panel",
   "settings.nav.panes": "Panes",
