@@ -15,6 +15,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   appear on GitHub, and files it without a GitHub account. You can leave your GitHub username so we can follow up, on
   this and on the device report.
 
+### Changed
+- **The homepage now compares Vitro and browser performance, demonstrates a Home Assistant dock automation, and links to installation options for tablets and panels.**
+
 ### Fixed
 - **Home Assistant remembers skipped frame updates when Glassworks restarts.** You’ll see the update again when a newer frame version is available.
 
