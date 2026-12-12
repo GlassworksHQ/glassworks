@@ -125,6 +125,10 @@
   --undock: 0;
 }
 
+@media (scripting: none) {
+  .heroDevice .tryLight { display: none; }
+}
+
 .tryLight {
   position: absolute;
   left: 50%;
@@ -218,6 +222,7 @@
 }
 
 .chapter {
+  grid-column: 1;
   display: grid;
   align-items: center;
   height: clamp(474px, 57svh, 590px);

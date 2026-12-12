@@ -102,7 +102,7 @@ export default async function Home() {
         blueprints={catalog.list.map((b) => b.path)}
       />
 
-      <div className={s.below}>
+      <div className={`${s.below} ${s.landing}`}>
         {/* 1. Supported Hardware */}
         <section className={s.band} aria-labelledby="devices-heading">
           <div className={s.sectionIntro}>
@@ -318,7 +318,7 @@ export default async function Home() {
             <details className={s.results}>
               <summary>{vitroFacts.frame} benchmark details</summary>
               <table>
-                <caption>120 cards and 4 live camera feeds</caption>
+                <caption>Dashboard ready and live updates were measured with 120 cards and 4 live camera feeds.</caption>
                 <thead>
                   <tr><th scope="col">Metric</th><th scope="col">Browser</th><th scope="col">Vitro</th></tr>
                 </thead>

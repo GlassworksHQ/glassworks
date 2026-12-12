@@ -1042,7 +1042,7 @@ export function MorphStory({
             {installChoices}
             <p className={s.compat}>Works on Android 6 and up without root.</p>
           </div>
-          <div className={s.heroDevice}>
+          <div className={s.heroDevice} inert={!mounted}>
             <div className={s.tablet} data-still>
               {renderModel(models.tablet, "home-kitchen", "tablet",
                 <div className={s.screenInner}>{renderLiveLovelace("tablet", false, false, false, "hero")}</div>
