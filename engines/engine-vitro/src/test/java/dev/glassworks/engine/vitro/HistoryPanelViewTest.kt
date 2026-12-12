@@ -235,14 +235,22 @@ class HistoryPanelViewTest {
     private fun withChildDevices(check: (String) -> Unit) = withRegisteredSources {
         // Desk has the same parent as Door but stops at its own name.
         HaDisplay.applyDevices(JSONArray("""[
-            {"id":"hub","name":"Hub","name_by_user":"Bridge","area_id":"hall"},
-            {"id":"entry","name":"Door","parent_device_id":"hub","next_name_part":"parent_device"},
+            {"id":"hub","name":"Hub","name_by_user":" Bridge ","area_id":"hall"},
+            {"id":"entry","name":" Door ","parent_device_id":"hub","next_name_part":"parent_device"},
             {"id":"desk","name":"Desk","parent_device_id":"hub"}
         ]"""))
         for ((language, separator) in listOf("en" to "▸", "he" to "◂")) {
             HaLocale.set(HaLocale.current.copy(language = language), notify = false)
             check(separator)
         }
+    }
+
+    @Test
+    fun historyUsesTheIdForAnEmptyRegistryEntryAndTheFriendlyNameForAMissingEntry() = withRegisteredSources {
+        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray().put(JSONObject().put("ei", door))))
+        val result = HaHistory.compute(store::get, emptyMap(), listOf(door, temp), null)
+        assertEquals(door, result.timeline.single().name)
+        assertEquals("Office Temperature", result.line.single().data.single().name)
     }
 
     @Test

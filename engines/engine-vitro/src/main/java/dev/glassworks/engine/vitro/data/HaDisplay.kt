@@ -240,6 +240,9 @@ object HaDisplay {
     /** [deviceId]'s name (`name_by_user`, else `name`), or null. */
     fun deviceName(deviceId: String): String? = devices[deviceId]
 
+    /** HA's computeDeviceName trims each name before the formatter joins the nonempty parts. */
+    internal fun deviceNamePart(deviceId: String?): String? = deviceId?.let { devices[it] }?.trim()?.takeIf { it.isNotEmpty() }
+
     /** The area [entityId] is in: its own, else its device's (HA's `getEntityContext`). */
     fun areaOf(entityId: String): String? {
         val e = registry[entityId] ?: return null
@@ -282,10 +285,10 @@ object HaDisplay {
         val ownName = entry.name?.trim()?.takeIf { it.isNotEmpty() }
         val linked = entry.nextNamePart == "device"
         val deviceId = entry.deviceId
-        val device = deviceId?.let { devices[it] }?.takeIf { ownName == null || linked }
+        val device = if (ownName == null || linked) deviceNamePart(deviceId) else null
         val own = ownName ?: if (device == null) friendlyName else null
         val parentId = deviceId?.let { deviceParents[it] }
-        val parent = if (linked && deviceId != null && deviceId in devicesNamingParent) parentId?.let { devices[it] } else null
+        val parent = if (linked && deviceId != null && deviceId in devicesNamingParent) deviceNamePart(parentId) else null
         val areaId = entry.areaId ?: deviceId?.let { deviceAreas[it] } ?: parentId?.let { deviceAreas[it] }
         return NameParts(areaId?.let { areas[it]?.name }, device, own, parent)
     }

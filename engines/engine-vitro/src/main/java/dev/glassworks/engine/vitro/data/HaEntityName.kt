@@ -81,8 +81,8 @@ object HaEntityName {
         val area = areaId?.let { HaDisplay.areas[it] }
         return Parts(
             entity = entry.name?.takeIf { it.isNotEmpty() },
-            device = deviceId?.let { HaDisplay.devices[it] }?.trim()?.takeIf { it.isNotEmpty() },
-            parentDevice = parentId?.let { HaDisplay.devices[it] }?.trim()?.takeIf { it.isNotEmpty() },
+            device = HaDisplay.deviceNamePart(deviceId),
+            parentDevice = HaDisplay.deviceNamePart(parentId),
             area = area?.name?.trim()?.takeIf { it.isNotEmpty() },
             floor = area?.floorId?.let { HaDisplay.floors[it] }?.trim()?.takeIf { it.isNotEmpty() },
         )

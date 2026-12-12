@@ -176,8 +176,8 @@ class MoreInfoSensorTest {
         HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray().put(JSONObject()
             .put("ei", SENSOR).put("di", "desk").put("en", "Illuminance").put("np", "device"))))
         HaDisplay.applyDevices(JSONArray("""[
-            {"id":"desk","name":"Desk","parent_device_id":"hub","next_name_part":"parent_device"},
-            {"id":"hub","name":"Bridge","area_id":"study"}
+            {"id":"desk","name":" Desk ","parent_device_id":"hub","next_name_part":"parent_device"},
+            {"id":"hub","name":" Bridge ","area_id":"study"}
         ]"""))
         HaDisplay.applyAreas(JSONArray().put(JSONObject().put("area_id", "study").put("name", "Study")))
         val previous = HaLocale.current
