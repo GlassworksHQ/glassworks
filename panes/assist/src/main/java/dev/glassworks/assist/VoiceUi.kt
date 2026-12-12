@@ -71,29 +71,29 @@ class LevelSmoother(private val attackMs: Float = 60f, private val releaseMs: Fl
 
 /** Text rules of the voice overlay (SPEC §6, §2). Pure. */
 object VoiceTexts {
-    const val PROMPT = "How can I help?"
-    const val ANNOUNCEMENT = "Announcement"
+    val PROMPT: String get() = assistText("assist.prompt")
+    val ANNOUNCEMENT: String get() = assistText("assist.announcement")
 
     /** “Heard text”, first letter capitalised, no full stop added; "" stays "". */
     fun quote(heard: String): String {
         val t = heard.trim()
         if (t.isEmpty()) return ""
-        return "“" + t.replaceFirstChar { it.uppercaseChar() } + "”"
+        return assistText("assist.quote", "words" to t.replaceFirstChar { it.uppercaseChar() })
     }
 
     /** Maps a raw error (VoiceEvent.Error message, or `voiceState` without "error: ") to plain English. */
     fun friendlyError(raw: String, local: Boolean): String {
-        if (local) return "The microphone isn't working"
+        if (local) return assistText("assist.micFailure")
         val msg = raw.removePrefix("error:").trim()
         val code = msg.substringBefore(':').trim()
         return when {
             msg.startsWith("Home Assistant is not connected") ||
                 msg.startsWith("Home Assistant did not start the pipeline") ||
                 msg.startsWith("Home Assistant could not start the pipeline") ||
-                msg.startsWith("Could not request a pipeline run") -> "Can't reach Home Assistant"
-            code == "stt-no-text-recognized" || code == "stt-stream-failed" -> "I didn't catch that"
-            code == "intent-failed" || code == "tts-failed" -> "Home Assistant didn't answer"
-            else -> "Something went wrong"
+                msg.startsWith("Could not request a pipeline run") -> assistText("assist.unreachable")
+            code == "stt-no-text-recognized" || code == "stt-stream-failed" -> assistText("assist.missed")
+            code == "intent-failed" || code == "tts-failed" -> assistText("assist.noAnswer")
+            else -> assistText("assist.error")
         }
     }
 }

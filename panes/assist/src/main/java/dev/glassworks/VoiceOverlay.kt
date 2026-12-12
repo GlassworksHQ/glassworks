@@ -1,5 +1,7 @@
 package dev.glassworks
 
+import dev.glassworks.assist.assistText
+import dev.glassworks.i18n.Language
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -105,7 +107,7 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
     private val main = Slot(dy = 8f, durMs = 500f, maxDp = 820f)
     private val hint = TextView(context).apply {
         styleLabel(this, fa)
-        text = "Tap anywhere to cancel"
+        text = assistText("assist.tap")
         gravity = Gravity.CENTER
         visibility = View.GONE
     }
@@ -114,7 +116,7 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
 
     private var ui = VoiceUi()
     private var phase = Phase.LISTENING
-    private var errorText = ""
+    private var errorUi = VoiceUi()
     /** Shown (or appearing); false while hidden or fading out. */
     private var active = false
     private var snapTexts = false
@@ -177,8 +179,14 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
+    private val languageChanged: () -> Unit = {
+        post { if (isAttachedToWindow) refreshLanguage() }
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        Language.addListener(languageChanged)
+        refreshLanguage()
         applyTheme()
         // A theme picked while the overlay is hidden bakes then, so the next run shows it at once.
         kiosk = runCatching { KioskPrefs(context) }.getOrNull()?.also { it.registerListener(themeChanged) }
@@ -223,6 +231,7 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
     }
 
     override fun onDetachedFromWindow() {
+        Language.removeListener(languageChanged)
         runCatching { kiosk?.unregisterListener(themeChanged) }; kiosk = null
         Choreographer.getInstance().removeFrameCallback(frame)
         looping = false
@@ -251,7 +260,7 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
             st.startsWith("error") -> if (fresh) {
                 // A panel-side problem (mic, models) outside a run doesn't pop the overlay up.
                 if (next.errorLocal && !active) return
-                errorText = VoiceTexts.friendlyError(st, next.errorLocal)
+                errorUi = next
                 enter(Phase.ERROR, now)
                 hold(ERROR_HOLD_MS)
             }
@@ -331,6 +340,11 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
 
     // ---------------------------------------------------------------- texts
 
+    private fun refreshLanguage() {
+        hint.text = assistText("assist.tap")
+        if (active) refreshTexts(SystemClock.uptimeMillis())
+    }
+
     private fun refreshTexts(now: Long) {
         val animate = !snapTexts
         snapTexts = false
@@ -340,11 +354,11 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
     }
 
     private fun labelSpec(): Spec = when (phase) {
-        Phase.WAKE, Phase.LISTENING -> Spec("Listening", Style.LABEL_LISTEN)
-        Phase.THINKING -> Spec("Thinking", Style.LABEL_FAINT)
+        Phase.WAKE, Phase.LISTENING -> Spec(assistText("assist.listen"), Style.LABEL_LISTEN)
+        Phase.THINKING -> Spec(assistText("assist.thinking"), Style.LABEL_FAINT)
         Phase.SPEAKING -> Spec(if (ui.announcement) "" else VoiceTexts.quote(ui.heard), Style.QUOTE)
-        Phase.DONE -> Spec("Done", Style.LABEL_GREEN)
-        Phase.ERROR -> Spec("Something went wrong", Style.LABEL_ROSE)
+        Phase.DONE -> Spec(assistText("assist.done"), Style.LABEL_GREEN)
+        Phase.ERROR -> Spec(assistText("assist.error"), Style.LABEL_ROSE)
     }
 
     private fun mainSpec(): Spec = when (phase) {
@@ -354,7 +368,7 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
         // A streamed response can start playing before its text arrives (TTS_START): blank until then.
         Phase.SPEAKING, Phase.DONE ->
             if (ui.announcement && ui.reply.isBlank()) Spec(VoiceTexts.ANNOUNCEMENT, Style.MAIN_MUTED) else Spec(ui.reply, Style.MAIN_TEXT)
-        Phase.ERROR -> Spec(errorText, Style.MAIN_MUTED)
+        Phase.ERROR -> Spec(VoiceTexts.friendlyError(errorUi.state, errorUi.errorLocal), Style.MAIN_MUTED)
     }
 
     // ---------------------------------------------------------------- frame loop
