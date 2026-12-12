@@ -172,5 +172,6 @@
   "onboarding.wifi.reason.back_on": "{reason}. Back on {network}",
   "onboarding.wifi.progress.waiting": "Waiting for Wi-Fi…",
   "onboarding.wifi.progress.turning_on": "Turning Wi-Fi on…",
-  "onboarding.wifi.progress.approve": "Approve “Allow suggested Wi-Fi networks?” in the notification shade"
+  "onboarding.wifi.progress.approve": "Approve “Allow suggested Wi-Fi networks?” in the notification shade",
+  "onboarding.lan.code_label": "Set up this panel from a computer"
 }

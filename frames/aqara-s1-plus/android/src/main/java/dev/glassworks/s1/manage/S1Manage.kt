@@ -8,6 +8,7 @@ import dev.glassworks.auth.HaTokenClient
 import dev.glassworks.auth.SignInServer
 import dev.glassworks.auth.ThreadJoin
 import dev.glassworks.manage.AppManage
+import dev.glassworks.manage.LogSource
 import java.io.File
 
 /**
@@ -32,9 +33,9 @@ class S1Manage(
         fun logSource(tag: String): String? = s1LogSource(tag) ?: AppManage.logSource(tag)
 
         private fun s1LogSource(tag: String): String? = when {
-            tag.startsWith("Glassworks.Radio") -> "Radio"
-            tag.startsWith("Glassworks.TimeZone") -> "Time zone"
-            tag == "Glassworks.Base" -> "Wall base"
+            tag.startsWith("Glassworks.Radio") -> LogSource.RADIO
+            tag.startsWith("Glassworks.TimeZone") -> LogSource.TIME_ZONE
+            tag == "Glassworks.Base" -> LogSource.WALL_BASE
             else -> null
         }
 

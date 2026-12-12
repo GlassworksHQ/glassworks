@@ -237,7 +237,8 @@ object ImprovController {
             session = null
             overlay.hide()
             status = "failed to start"
-            if (startError == null) startError = "Bluetooth didn't start"
+            // Said on the setup screen's Bluetooth line: the panel's words (its other reasons are the adapter's, as Android gave them).
+            if (startError == null) startError = T("provisioning.improv.didnt_start")
             Log.w(TAG, "Improv didn't start: $startError ($why)")
             notifyHost()
             return

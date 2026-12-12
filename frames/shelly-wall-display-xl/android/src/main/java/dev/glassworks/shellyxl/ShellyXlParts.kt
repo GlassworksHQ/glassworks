@@ -11,6 +11,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.widget.FrameLayout
+import dev.glassworks.manage.LogSource
 import dev.glassworks.manage.ManagePage
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneDefinition
@@ -342,7 +343,7 @@ class ShellyXlParts : AppParts {
                     "sys.glassworks.timezone.status", "sys.glassworks.update.version",
                 )) appendLine("  $k = ${AppManage.prop(k)}")
             },
-            logSource = { tag -> if (tag == "Glassworks.Relay") "Relay" else null },
+            logSource = { tag -> if (tag == "Glassworks.Relay") LogSource.RELAY else null },
             usb = { context, dir, event ->
                 AgentAdbComputers(File(AgentAdbComputers.PUB), File(context.filesDir, AgentAdbComputers.REQUEST), File(dir, "adb-notes.json"), event)
             },

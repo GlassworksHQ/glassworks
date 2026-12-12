@@ -32,5 +32,6 @@
   "provisioning.hotspot.no_channel": "No free Wi-Fi channel is available for setup Wi-Fi right now.",
   "provisioning.hotspot.not_tethered": "The setup Wi-Fi started, but Android didn't assign it an address, so a phone can't reach the panel.",
   "provisioning.hotspot.wifi_off": "Wi-Fi is turned off, and Glassworks can't turn it on automatically. Turn on Wi-Fi first.",
-  "provisioning.hotspot.failed": "Couldn't start the setup Wi-Fi network."
+  "provisioning.hotspot.failed": "Couldn't start the setup Wi-Fi network.",
+  "provisioning.improv.didnt_start": "Bluetooth didn't start"
 }
