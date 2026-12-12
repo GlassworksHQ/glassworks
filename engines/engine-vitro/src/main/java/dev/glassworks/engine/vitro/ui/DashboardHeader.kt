@@ -1,0 +1,175 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.ui
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.applyHaRipple
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.model.DashboardConfig
+import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import kotlin.math.roundToInt
+
+/** The title or tab group in hui-root's toolbar (frontend 20261125.1). Subviews own their back row. */
+internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner.context) {
+    private val dp = owner.dp
+    private fun px(value: Int) = (value * dp).roundToInt()
+    private val rule = Paint()
+    private var border = 0
+    private var title: TextView? = null
+    private var strip: TabScroll? = null
+    private var config: DashboardConfig? = null
+    private var theme: ResolvedTheme? = null
+    private var words = -1L
+
+    init { visibility = GONE }
+
+    fun clear() {
+        removeAllViews()
+        config = null
+        title = null
+        strip = null
+        theme = null
+        visibility = GONE
+    }
+
+    fun show(dashboard: DashboardConfig, selected: Int, style: ResolvedTheme) {
+        if (owner.hideHeader || dashboard.views.getOrNull(selected)?.subview == true) {
+            visibility = GONE
+            return
+        }
+        if (config !== dashboard || theme != style || words != HaText.version) {
+            clear()
+            config = dashboard
+            theme = style
+            words = HaText.version
+            setBackgroundColor(owner.headerBackground(style))
+            val (size, color) = headerBorder(style.vars["app-header-border-bottom"], style.vars["divider-color"])
+            border = if (size > 0f) (dp * size).toInt().coerceAtLeast(1) else 0
+            rule.color = color
+            val height = owner.px(ThemeResolver.parseDimensionDp(style.vars["header-height"], 56f))
+            layoutParams = layoutParams.apply { this.height = height }
+            if (dashboard.views.count { !it.subview } > 1) {
+                val scroll = TabScroll(context)
+                strip = scroll
+                addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, height))
+                dashboard.views.forEachIndexed { i, view ->
+                    if (!view.subview) scroll.row.addView(tab(i, view, style), LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, height))
+                }
+            } else {
+                title = text(style, 20, 400).apply {
+                    ellipsize = TextUtils.TruncateAt.END
+                    gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                    this@DashboardHeader.addView(this, LayoutParams(LayoutParams.MATCH_PARENT, px(32), Gravity.CENTER_VERTICAL))
+                }
+            }
+        }
+        visibility = VISIBLE
+        val first = dashboard.views.firstOrNull()?.raw
+        title?.text = if (first != null && !first.isNull("title")) first.optString("title")
+            else owner.panelTitle()?.let { HaText.ui("panel.$it").ifEmpty { it } } ?: dashboard.title.orEmpty()
+        val user = owner.currentUserId()
+        strip?.select(selected) { i -> dashboard.views[i].tabHiddenFor(user) }
+    }
+
+    // HA's --app-header-border-bottom sits inside --header-height. The tab group stretches the full width.
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val narrow = MeasureSpec.getSize(widthMeasureSpec) / dp <= 870f
+        val side = px(if (narrow) 4 else 12)
+        val margin = if (title == null) 0 else px(if (narrow) 8 else 24)
+        setPaddingRelative(side + margin, 0, side, if (title == null) 0 else border)
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        if (border > 0) canvas.drawRect(0f, (height - border).toFloat(), width.toFloat(), height.toFloat(), rule)
+    }
+
+    private fun text(style: ResolvedTheme, size: Int, weight: Int) = TextView(context).apply {
+        isSingleLine = true
+        includeFontPadding = false
+        textSize = size.toFloat()
+        cssTypeface = VitroFonts.typeface(context, weight, size.toFloat(), fontFamily = VitroFonts.familyFor(style))
+        setTextColor(style.headerText())
+    }
+
+    private fun tab(index: Int, view: ViewConfig, style: ResolvedTheme): View {
+        val content = view.tab { HaText.ui("ui.panel.lovelace.views.unnamed_view") }
+        val row = LinearLayout(context).apply {
+            gravity = Gravity.CENTER
+            setPadding(px(16), 0, px(16), 0)
+        }
+        content.icon?.let { name ->
+            row.addView(MdiIconView(context).apply { setIcon(name, style.headerText()) },
+                LinearLayout.LayoutParams(px(24), px(24)).apply { if (content.text != null) marginEnd = px(8) })
+        }
+        content.text?.let { row.addView(text(style, 14, 500).apply { text = it }) }
+        val indicator = ThemeResolver.parseColor(style.vars["app-header-selection-bar-color"]) ?: style.headerText()
+        return FrameLayout(context).apply {
+            tag = index
+            contentDescription = content.label
+            addView(row, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
+            addView(View(context).apply { setBackgroundColor(indicator) },
+                LayoutParams(LayoutParams.MATCH_PARENT, px(2), Gravity.BOTTOM).apply { bottomMargin = border })
+            applyHaRipple(this, 0f, style.dark)
+            isFocusable = true
+            setOnClickListener {
+                if (index != owner.currentViewIndex) owner.onTabNavigation?.invoke()
+                owner.renderView(index, forceRebuild = false)
+            }
+        }
+    }
+}
+
+/** HA's header follows --sidebar-text-color by default (theme.ts, frontend 20261125.1). */
+internal fun ResolvedTheme.headerText(): Int = ThemeResolver.parseColor(vars["app-header-text-color"])
+    ?: ThemeResolver.parseColor(vars["sidebar-text-color"]) ?: if (dark) 0xFFE1E1E1.toInt() else 0xFF141414.toInt()
+
+private class TabScroll(context: Context) : HorizontalScrollView(context) {
+    val row = LinearLayout(context)
+    private var active: View? = null
+    private var reveal = false
+
+    init {
+        isHorizontalScrollBarEnabled = false
+        addView(row, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
+    }
+
+    fun select(index: Int, hidden: (Int) -> Boolean) {
+        for (i in 0 until row.childCount) {
+            val tab = row.getChildAt(i) as FrameLayout
+            val id = tab.tag as Int
+            val current = id == index
+            tab.visibility = if (!current && hidden(id)) GONE else VISIBLE
+            tab.isSelected = current
+            tab.alpha = if (current) 1f else .8f
+            tab.getChildAt(1).visibility = if (current) VISIBLE else INVISIBLE
+            if (current) active = tab
+        }
+        reveal = true
+        requestLayout()
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        val tab = active ?: return
+        if (reveal || changed) {
+            reveal = false
+            if (tab.left < scrollX) scrollTo(tab.left, 0)
+            else if (tab.right > scrollX + width) scrollTo(tab.right - width, 0)
+        }
+    }
+}

@@ -943,6 +943,7 @@ class VitroEngine(
             vitroView.pageBack = { backInHistory() }
             vitroView.dashboardRoot = { "/" + (currentDashboardPath?.takeUnless { it == NO_DASHBOARD } ?: "lovelace") }
             vitroView.drawnDashboard = { displayedDashboard?.second }
+            vitroView.panelTitle = { client?.panelTitle(displayedDashboard?.second) }
             vitroView.onThemeResolved = { theme -> reportThemeToHost(theme) }
             vitroView.currentUserId = { currentUserId() }
             vitroView.haOrigin = { currentOrigin }
@@ -1567,7 +1568,10 @@ class VitroEngine(
                 show = { path, config -> showConfig(path, config, kept = true) },
             )
 
-            override fun onAccessKnown() = warm.onAccessKnown()
+            override fun onAccessKnown() {
+                warm.onAccessKnown()
+                post { vitroView.refreshHeader() }
+            }
 
             /** Runs [block] on the main thread if this listener's client is still the page's. */
             private fun post(block: () -> Unit) {

@@ -127,6 +127,9 @@ internal class HaBootstrapMetadata(
      * `require_admin` override applied, which `lovelace/dashboards/list` doesn't see. Null until answered, or refused.
      */
     @Volatile private var panels: Map<String, String>? = null
+    @Volatile private var panelTitles: Map<String, String> = emptyMap()
+
+    fun panelTitle(path: String?): String? = panelTitles[path.orEmpty().ifEmpty { DEFAULT_DASHBOARD_PANEL }]
 
     /**
      * True once the latest `get_panels` has answered, with the panels or with an error. False again while HA's panels
@@ -218,6 +221,10 @@ internal class HaBootstrapMetadata(
             val got = result?.takeIf { res.optBoolean("success", false) }?.let { r -> r.keys().asSequence().associateWith { r.optJSONObject(it)?.optString("component_name").orEmpty() } }
             accessLock.locked {
                 if (generation != panelsGeneration.get()) return@request
+                panelTitles = got?.keys.orEmpty().mapNotNull { path ->
+                    result?.optJSONObject(path)?.takeUnless { it.isNull("title") }?.optString("title")
+                        ?.takeIf { it.isNotEmpty() }?.let { path to it }
+                }.toMap()
                 panels = got
                 panelsAnswered = true
             }
@@ -729,6 +736,7 @@ internal class HaBootstrapMetadata(
         accessLock.locked {
             heldForAccess.clear()
             userKnown = false
+            panelTitles = emptyMap()
             panels = null
             panelsAnswered = false
         }
