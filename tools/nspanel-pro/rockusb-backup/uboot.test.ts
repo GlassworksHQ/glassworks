@@ -160,6 +160,28 @@ await check('a corrupted write is caught by read-back and the header is never wr
   assert.ok(Buffer.from(b).equals(Buffer.from(copy)));
 });
 
+await check('a patch that stopped partway reads as partial, and restore rebuilds Copy A from Copy B', async () => {
+  const { copy, pin } = buildStock();
+  const p = await panel(copy, copy, { corruptWrite: true });
+  await assert.rejects(patch(p.dev, quiet, pin), /read-back mismatch/);
+  p.t.faults = {};
+  const st = await readUboot(p.dev, pin);
+  assert.equal(st.a, 'partial'); assert.equal(st.b, 'stock');
+  await assert.rejects(patch(p.dev, quiet, pin), /both must be stock/);
+  await restore(p.dev, quiet, pin);
+  const a = await p.dev.readLba(COPY_A_LBA, COPY_SECTORS);
+  assert.ok(Buffer.from(a).equals(Buffer.from(copy)));
+});
+
+await check('a Copy A changed outside the patch sectors stays refused', async () => {
+  const { copy, pin } = buildStock();
+  const other = copy.slice(); other[2048 + 100] ^= 0xff; // payload sector 4, not one the patch writes
+  const { dev, writes } = await panel(other, copy);
+  assert.equal((await readUboot(dev, pin)).a, 'other');
+  await assert.rejects(restore(dev, quiet, pin), /neither stock nor our patch/);
+  assert.equal(writes.length, 0);
+});
+
 await check('parseLoader reads the header fields', () => {
   const { copy, pin } = buildStock();
   const h = parseLoader(copy);
