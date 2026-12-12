@@ -286,16 +286,18 @@ class MoreInfoMediaTest {
         assertTrue(visible().none { it is SeekBar })
     }
 
-    @Test fun missingVolumeStartsWithTheThumbInsideTheTrackButZeroCentersItOnTheStart() {
+    @Test
+    @Config(qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun missingVolumeStartsWithTheThumbInsideTheTrackButZeroCentersItOnTheStart() {
         show("on", 4)
         val slider = button("Volume") as SeekBar
         val row = slider.parent as ViewGroup
-        row.measure(View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-        row.layout(0, 0, row.measuredWidth, row.measuredHeight)
-        val bitmap = Bitmap.createBitmap(row.width, row.height, Bitmap.Config.ARGB_8888)
         fun checkThumb(center: Int) {
-            bitmap.eraseColor(0)
+            row.measure(View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            row.layout(0, 0, row.measuredWidth, row.measuredHeight)
+            val bitmap = Bitmap.createBitmap(row.width, row.height, Bitmap.Config.ARGB_8888)
             row.draw(android.graphics.Canvas(bitmap))
             for (x in listOf(center - 10, center + 10)) {
                 assertEquals("volume thumb at x=$x", context().theme.primaryColor, bitmap.getPixel(x, row.height / 2))
