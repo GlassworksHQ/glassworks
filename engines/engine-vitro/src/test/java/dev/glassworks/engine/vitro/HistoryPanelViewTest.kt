@@ -409,8 +409,9 @@ class HistoryPanelViewTest {
         tap(view, HaText.ui("ui.components.target-picker.add_target"))
         val picker = view.shownPicker!!
         val host = view.parent as ViewGroup
-        // As a page change drops everything: the walk over the children survives, and the picker goes after.
-        host.removeAllViews()
+        // As a page change drops the page (setContentView): the host detaches, walking its children in order, the panel
+        // before the picker. The walk survives, and the picker goes after it.
+        (host.parent as ViewGroup).removeView(host)
         idle()
         assertEquals(null, view.shownPicker)
         assertEquals(null, picker.parent)
