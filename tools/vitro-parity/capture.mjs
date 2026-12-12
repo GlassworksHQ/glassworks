@@ -53,6 +53,7 @@ import { HARNESS, HARNESS_META, MARKER_KEY, MARKER_VALUE, notOurs } from './lib/
 import { FIXTURE_PREFIX, fixtureBody, fixtureFile, fixtureResources } from './lib/fixtures.mjs';
 import { masonrySettle } from './lib/devicepage.mjs';
 import { afterGrow, captureMode, capturedWithTouch } from './lib/pointer.mjs';
+import { installCaptureFonts, ROBOTO_FACES } from './lib/panel-fonts.mjs';
 import { interBytes } from './lib/inter.mjs';
 import { checkCaptureEnv, launchForCapture } from './lib/browser.mjs';
 import { topLevelViewCards } from './lib/slots.mjs';
@@ -625,7 +626,6 @@ async function saveDrawnImages(loaded, drawn) {
  * (measureTextWidth, on a canvas) in the fallback font, then draw them in Roboto: the axis came out ~2 px wider
  * than on a panel. HA's own files, from its `/static`, added to each page before HA's code runs; kept in memory.
  */
-const ROBOTO_FACES = [['Light', '300'], ['Regular', '400'], ['Medium', '500'], ['Bold', '700']];
 async function robotoFaces() {
   const faces = [];
   for (const [name, weight] of ROBOTO_FACES) {
@@ -664,13 +664,7 @@ async function newPage(browser, frame, dark, now, cardModUrl, tz, fonts) {
   await ctx.addInitScript(() => { try { indexedDB.deleteDatabase('apexchart-card'); } catch {} });
   // Before anything else in the page (see robotoFaces and interFace). A face added from bytes is ready without a
   // request, and wins over a system font of the same name.
-  await ctx.addInitScript((faces) => {
-    for (const f of faces) {
-      const bytes = Uint8Array.from(atob(f.data), (ch) => ch.charCodeAt(0));
-      const face = new FontFace(f.family, bytes, { weight: f.weight, style: 'normal' });
-      document.fonts.add(face);
-    }
-  }, fonts);
+  await ctx.addInitScript(installCaptureFonts, { faces: fonts, captureEnv: args['capture-env'] });
   await ctx.addInitScript(([origin, token, dark, now, cardModUrl, css]) => {
     // Vitro's clock gets the same instant (refs/*.json "now"): the page's clock stands still.
     const RealDate = Date;

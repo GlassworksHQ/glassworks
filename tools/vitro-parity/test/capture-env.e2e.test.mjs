@@ -2,6 +2,12 @@
 // HA's More Info `.content` scrollbar style gives its scrollbar no room, and "国" is a full 12 px at 12 px, so the
 // check capture.mjs runs first passes. Needs Chromium and a CJK font (Ubuntu: fonts-noto-cjk), so it runs only with
 // GW_VITRO_CAPTURE_ENV_E2E=1 (CI's Node step has no browser and skips it).
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { interBytes } from '../lib/inter.mjs';
+import { installCaptureFonts, ROBOTO_FACES } from '../lib/panel-fonts.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { captureEnvProblems, checkCaptureEnv, launchForCapture, measureCaptureEnv } from '../lib/browser.mjs';
@@ -17,6 +23,47 @@ test('the capture\'s browser draws as a panel: no scrollbar gutter, a CJK font',
     await page.close();
     assert.deepEqual(captureEnvProblems(env), [], JSON.stringify(env));
     await checkCaptureEnv(browser);
+  } finally {
+    await browser.close();
+  }
+});
+
+// HA's ha-marquee-text puts an inline block at vertical-align: middle in a normal line.
+test('revision 3 adds panel leading only to normal Roboto lines', { skip }, async () => {
+  const pin = fileURLToPath(new URL('../frontend_pin.py', import.meta.url));
+  const root = execFileSync('python3', [pin], { encoding: 'utf8' }).trim();
+  const faces = ROBOTO_FACES.map(([name, weight]) => ({
+    family: 'Roboto', weight,
+    data: readFileSync(join(root, 'static/fonts/roboto', `Roboto-${name}.woff2`)).toString('base64'),
+  }));
+  faces.push({ family: 'Inter', weight: '100 900', data: interBytes().toString('base64') });
+  const browser = await launchForCapture();
+  try {
+    for (const deviceScaleFactor of [1.5, 2]) {
+      const page = await browser.newPage({ deviceScaleFactor });
+      await page.setContent('<!doctype html><body></body>');
+      async function measure(captureEnv) {
+        await page.evaluate(() => document.fonts.clear());
+        await page.evaluate(installCaptureFonts, { faces, captureEnv });
+        return page.evaluate(async () => {
+          await Promise.all([...document.fonts].map((face) => face.loaded));
+          const height = (font) => {
+            document.body.innerHTML = `<div style="font:${font};white-space:nowrap"><span
+              style="display:inline-block;vertical-align:middle">Midday</span></div>`;
+            return document.body.firstChild.getBoundingClientRect().height;
+          };
+          return {
+            title: height('700 20px Roboto'), artist: height('400 16px Roboto'),
+            explicit: height('500 16px/24px Roboto'), inter: height('400 16px Inter'),
+          };
+        });
+      }
+      const original = await measure(2);
+      assert.equal(original.title, 25.71875);
+      assert.equal(original.artist, 20.265625);
+      assert.deepEqual(await measure(3), { ...original, title: 28.21875, artist: 22.265625 });
+      await page.close();
+    }
   } finally {
     await browser.close();
   }

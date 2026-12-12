@@ -32,3 +32,12 @@ export function islandFontFaces(robotoDir, read = readFileSync) {
   }
   return faces;
 }
+
+/** Runs in the capture page before HA loads. Playwright serializes this function without its module scope. */
+export function installCaptureFonts({ faces, captureEnv }) {
+  for (const f of faces) {
+    const bytes = Uint8Array.from(atob(f.data), (ch) => ch.charCodeAt(0));
+    const face = new FontFace(f.family, bytes, { weight: f.weight, style: 'normal' });
+    document.fonts.add(face);
+  }
+}

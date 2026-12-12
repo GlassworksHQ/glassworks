@@ -11,7 +11,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   CAPTURE_ENV, buildCaseRef, buildSharedRef, captureEnvNote, frameMixRefusal, refCaptureEnv, sharedInputsDiffer,
-  writesShared,
+  parseArgs, writesShared,
 } from '../lib/args.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -125,4 +125,20 @@ test('the committed corpus is honest about its revisions: shared.json claims non
 test('more-info-input-number-box\'s references are re-captured with the check (#1869)', () => {
   const current = new Set(committedRefs().filter(([, rev]) => rev === CAPTURE_ENV).map(([name]) => name));
   for (const f of ['tablet', 's1', 'mirror']) assert.ok(current.has(`${f}/more-info-input-number-box.json`), f);
+});
+
+test('revision 3 is opt-in for named cases and stamps the selected environment', () => {
+  const args = parseArgs(['capture', '--cases', 'new-case', '--capture-env', '3']);
+  const captureEnv = Number(args['capture-env']);
+  assert.equal(buildCaseRef({ fake: true, png: PNG, fields: {}, captureEnv }).captureEnv, 3);
+  assert.equal(buildSharedRef({ fake: true, captureEnv }).captureEnv, 3);
+  assert.throws(() => parseArgs(['capture', '--capture-env', '3']), /--cases/);
+  for (const revision of ['1', '4', '3.0']) {
+    assert.throws(() => parseArgs(['capture', '--cases', 'c', '--capture-env', revision]), /--capture-env/);
+  }
+  const cases = [{ id: 'c' }];
+  const selected = new Set(['s1']);
+  const allFrames = ['s1', 'tablet'];
+  assert.match(frameMixRefusal({ cases, selected, allFrames, current: captureEnv, revisionOf: () => 2 }), /c on tablet/);
+  assert.equal(frameMixRefusal({ cases, selected, allFrames, current: captureEnv, revisionOf: () => 3 }), null);
 });
