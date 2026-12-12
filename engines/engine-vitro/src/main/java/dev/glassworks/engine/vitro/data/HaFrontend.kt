@@ -30,9 +30,18 @@ object HaFrontend {
     /** Where fetched files are kept (the engine sets it to the app's cache); null keeps nothing. */
     @Volatile var cacheDir: File? = null
 
-    /** The languages HA's frontend has translations for (`translationMetadata`), empty until known. */
-    @Volatile var languages: List<String> = emptyList()
-        private set
+    /** HA's `translationMetadata.translations` names the languages and marks the ones that read right to left. */
+    private class Languages(translations: JSONObject) {
+        val tags = translations.keys().asSequence().toList()
+        val rtl = tags.filterTo(mutableSetOf()) { translations.optJSONObject(it)?.optBoolean("isRTL") == true }
+    }
+
+    @Volatile private var knownLanguages: Languages? = null
+    val languages: List<String> get() = knownLanguages?.tags.orEmpty()
+
+    /** `computeRTL` uses the exact HA language. Until HA answers, use frontend 20261125.1's flags. */
+    private val pinnedRtl = setOf("ar", "fa", "he", "ur")
+    internal fun isRtl(language: String): Boolean = language in (knownLanguages?.rtl ?: pinnedRtl)
 
     /** Fetches one URL; replaced by tests. Null when it fails. */
     @Volatile var fetch: (String) -> ByteArray? = ::httpGet
@@ -168,6 +177,9 @@ object HaFrontend {
         return done.await(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
     }
 
+    /** Test hook to let the next client install as soon as reset releases the lock. */
+    @Volatile internal var afterResetUnlock: (() -> Unit)? = null
+
     /** Forgets what is installed (a new server, or tests). */
     fun reset() {
         synchronized(lock) {
@@ -176,8 +188,9 @@ object HaFrontend {
             latest = null
             owner = null
             applied = null
+            knownLanguages = null
         }
-        languages = emptyList()
+        afterResetUnlock?.invoke()
     }
 
     /** Fetches and installs [language]'s strings from HA; false when HA's files can't be read. Blocking (tests). */
@@ -220,9 +233,8 @@ object HaFrontend {
     private fun sourceOf(app: String, meta: JSONObject, language: String): String? =
         fileOf(meta, language)?.let { (lang, hash) -> "$app/$lang-$hash" }
 
-    private fun apply(meta: JSONObject, language: String, strings: Map<String, String>) {
-        val t = meta.optJSONObject("translations")
-        languages = t?.keys()?.asSequence()?.toList().orEmpty()
+    private fun apply(meta: JSONObject, language: String, strings: Map<String, String>) = synchronized(lock) {
+        knownLanguages = meta.optJSONObject("translations")?.let(::Languages)
         HaText.install(language, strings)
         HaLocale.languagesKnown()
     }
