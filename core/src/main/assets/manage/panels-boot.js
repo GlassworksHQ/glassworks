@@ -13,6 +13,6 @@
     // panels.js marks the page as soon as it runs, imports loaded.
     if (!root || root.getAttribute('data-started')) return;
     var note = document.querySelector('#gw-list .note span');
-    if (note) note.textContent = "This page couldn't start. Reload it to try again.";
+    if (note) note.textContent = root.getAttribute('data-start-error');
   }, 8000);
 })();

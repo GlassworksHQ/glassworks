@@ -1,0 +1,70 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.manage
+
+import dev.glassworks.i18n.Language
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Test
+import java.util.Locale
+
+class ManageLanguageTest {
+    private val android = Language.android
+    private val pages = ManagePages()
+    private val viewer = ManagePages.Viewer("Alex", "")
+    private val status = PanelStatus("Glassworks Panel", "Android", "1.2", 0L, null, emptyList(), emptyList(), emptyList(), emptyList())
+
+    @After fun restore() {
+        Language.android = android
+        Language.reset()
+    }
+
+    @Test fun germanOverviewUsesSingularAndPluralDays() {
+        Language.setProfile("de-CH")
+        val actions = object : PanelActions {
+            override val canReboot = false
+            override fun reloadDashboard() = null
+            override fun restartApp() = null
+            override fun reboot() = null
+            override fun checkForUpdates() = null
+        }
+        fun overview(hours: Int) = pages.overview(status.copy(uptimeMs = hours * 3_600_000L), viewer, actions, null)
+        assertTrue(overview(26).contains("seit 1 Tag, 2 Std. in Betrieb"))
+        assertTrue(overview(48).contains("seit 2 Tagen, 0 Std. in Betrieb"))
+    }
+
+    @Test fun germanPagesKeepOnlyRawLogFieldsInEnglish() {
+        Language.setProfile("de")
+        val entry = LogEntry(0L, LogEntry.Level.INFO, "Screen", "Display turned off")
+        val log = pages.log(status, viewer, listOf(entry), LogEntry.Level.INFO, "")
+        assertTrue(log.contains("""<html lang="de">"""))
+        assertTrue(log.contains("""<h1 class="ph">Protokoll</h1>"""))
+        assertTrue(log.contains("""<time>${pages.time(0L)}</time><b class="" lang="en">Screen</b><span lang="en">Display turned off</span>"""))
+        assertTrue(pages.log(status, viewer, emptyList(), LogEntry.Level.INFO, "").contains("Noch keine Einträge."))
+        assertTrue(pages.security(status, viewer, emptyList(), "", null).contains("Wer dieses Panel verwalten kann"))
+        assertTrue(pages.about(status, viewer).contains("Dieses Panel und seine Software."))
+    }
+
+    @Test fun nextRequestUsesThePanelLanguageIncludingTheScript() {
+        Language.android = { Locale.US }
+        Language.reset()
+        fun page() = pages.panels(status, viewer, "http://homeassistant.local", "")
+
+        assertTrue(page().contains("All panels"))
+        assertEquals("Restart app", OverviewAction.RESTART.label)
+        Language.setProfile("de-CH")
+        val html = page()
+        assertTrue(html.contains("""<html lang="de">"""))
+        assertTrue(html.contains("Alle Panels"))
+        assertTrue(html.contains("Einstellungen kopieren"))
+        assertEquals("App neu starten", OverviewAction.RESTART.label)
+        val same = panelWords().getJSONObject("same")
+        assertEquals("{count} Einstellung ist bereits gleich.", same.getString("one"))
+        assertEquals("{count} Einstellungen sind bereits gleich.", same.getString("other"))
+        Language.setProfile("fr")
+        assertTrue(page().contains("Copy settings"))
+        assertEquals("Restart app", OverviewAction.RESTART.label)
+    }
+}

@@ -6,6 +6,12 @@
 // them may have the token, and what copying one panel's settings to another would change. panels.js draws it;
 // node --test checks it.
 
+// ManagePages supplies these in the panel's language. Insert each value once, as text.
+export const words = {};
+export function fill(template, args) {
+  return template.replace(/\{(\w+)\}/g, (_, key) => args[key]);
+}
+
 /** The Manage page's port: Home Assistant's "Visit" link on a panel's device page points there. */
 export const PORT = '8099';
 
@@ -135,7 +141,7 @@ export function panelsFrom(devices, areas, selfHost, entries) {
 
 /** "Screen › Turn off when idle": a setting's place, from its section's title and its key. */
 export function label(section, key) {
-  return section.title + ' › ' + (key === 'on' ? 'On/off' : key.split('/').join(' › '));
+  return section.title + ' › ' + (key === 'on' ? words.onOff : key.split('/').join(' › '));
 }
 
 /** Whether [item], as the other panel has it, can take [value]: an option it lists, a choice, a number in range. */
@@ -193,8 +199,8 @@ export function outcome(status, body) {
   if (status === 200) return { state: 'done', restart: !!(body && body.restart) };
   if (status === 202) return { state: 'pending' };
   if (status === 409 && body && body.ask) return { state: 'ask', ask: body.ask };
-  if (status === 404 && body && body.missing) return { state: 'failed', why: "That panel doesn't have this setting now." };
-  return { state: 'failed', why: (body && body.problem) || "That panel didn't take it (" + status + ').' };
+  if (status === 404 && body && body.missing) return { state: 'failed', why: words.missing };
+  return { state: 'failed', why: (body && body.problem) || fill(words.notTaken, { status }) };
 }
 
 /**
@@ -205,10 +211,6 @@ export function hello(p, body) {
   return !!(body && body.glassworks === true && typeof body.model === 'string' && body.model === p.model);
 }
 
-const DOWN = "Can't reach it. It may be off, or on a version from before this page: update it.";
-const STRANGER = "It doesn't answer as the panel Home Assistant lists at this address, so it gets no sign-in.";
-const REMOTE = "Its address isn't on your network, so the page doesn't contact it or send it a sign-in.";
-const UNCHECKED = "It answered, but didn't finish checking your sign-in with its Home Assistant in time. Try again in a moment.";
 
 /**
  * How long the settings read may take. Longer than hello's: the panel asks its own Home Assistant first, which can
@@ -262,7 +264,7 @@ export function usable(p) {
  * passes it, and [p] comes back `trusted` then. A busy panel's 503 is tried again ([retrying]).
  */
 export async function readPanel(p, access, fetchFn = fetch, ms = 6_000, sleep = undefined, settingsMs = SETTINGS_MS, stop = () => false) {
-  if (p.local !== true) return { ...p, trusted: false, reach: { state: 'remote', why: REMOTE }, settings: null };
+  if (p.local !== true) return { ...p, trusted: false, reach: { state: 'remote', why: words.remote }, settings: null };
   const get = (path, headers, timeout) => retrying(() => timed(fetchFn, p.origin + path, { headers }, timeout), sleep, stop);
   let hi;
   try {
@@ -270,18 +272,18 @@ export async function readPanel(p, access, fetchFn = fetch, ms = 6_000, sleep = 
     // within its timeouts plus [MAX_WAIT_S] s.
     hi = await get('/manage/api/hello', {}, ms);
   } catch {
-    return { ...p, trusted: false, reach: { state: 'down', why: DOWN }, settings: null };
+    return { ...p, trusted: false, reach: { state: 'down', why: words.down }, settings: null };
   }
-  if (!hello(p, hi.body)) return { ...p, trusted: false, reach: { state: 'stranger', why: STRANGER }, settings: null };
+  if (!hello(p, hi.body)) return { ...p, trusted: false, reach: { state: 'stranger', why: words.stranger }, settings: null };
   // Signed out while hello was on its way: the token goes nowhere after a sign-out (CodeRabbit on #534).
-  if (stop()) return { ...p, trusted: true, reach: { state: 'unchecked', why: UNCHECKED }, settings: null };
+  if (stop()) return { ...p, trusted: true, reach: { state: 'unchecked', why: words.unchecked }, settings: null };
   // It answered hello, so from here on it is reachable: whatever goes wrong is said as what it is, never Down.
   try {
     const r = await get('/manage/api/settings', { Authorization: 'Bearer ' + access }, settingsMs);
     const reach = reachability(r.status, r.body);
     return { ...p, trusted: true, reach, settings: reach.state === 'up' ? r.body : null };
   } catch {
-    return { ...p, trusted: true, reach: { state: 'unchecked', why: UNCHECKED }, settings: null };
+    return { ...p, trusted: true, reach: { state: 'unchecked', why: words.unchecked }, settings: null };
   }
 }
 
@@ -293,9 +295,9 @@ export function reachability(status, body) {
   if (status === 200 && body && body.api >= 1) return { state: 'up', version: body.version };
   const problem = body && typeof body.problem === 'string' ? body.problem : '';
   // 401 means the panel's Home Assistant didn't confirm the token: unknown, expired, or Home Assistant didn't answer it.
-  if (status === 401) return { state: 'refused', why: "This panel couldn't confirm your sign-in with its Home Assistant." + (problem ? ' It said: ' + problem : '') };
-  if (status === 503) return { state: 'busy', why: problem || 'It is busy asking Home Assistant about other sign-ins. Try again in a moment.' };
-  return { state: 'refused', why: problem || 'It refused (' + status + ').' };
+  if (status === 401) return { state: 'refused', why: problem ? fill(words.refusalReason, { problem }) : words.refusal };
+  if (status === 503) return { state: 'busy', why: problem || words.checking };
+  return { state: 'refused', why: problem || fill(words.refusedStatus, { status }) };
 }
 
 /**
@@ -304,15 +306,15 @@ export function reachability(status, body) {
  */
 export async function writeSetting(p, access, fields, fetchFn = fetch, ms = WRITE_MS, sleep = undefined, stop = () => false) {
   // Checked here too, not only by the caller: nothing else stands between a later caller and the token (CodeRabbit on #488).
-  if (!usable(p)) return { state: 'failed', why: 'Not sent: ' + p.name + " isn't a trusted panel on your network now." };
+  if (!usable(p)) return { state: 'failed', why: fill(words.untrusted, { name: p.name }) };
   try {
     const res = await retrying(() => timed(fetchFn, p.origin + '/manage/api/settings', {
       method: 'POST', headers: { Authorization: 'Bearer ' + access }, body: new URLSearchParams(fields),
     }, ms), sleep, stop);
     return outcome(res.status, res.body);
   } catch (e) {
-    if (e && e.name === 'AbortError') return { state: 'failed', unreachable: true, why: p.name + " didn't answer in time. The setting may have changed: check its page." };
-    return { state: 'failed', unreachable: true, why: "Can't reach " + p.name + '.' };
+    if (e && e.name === 'AbortError') return { state: 'failed', unreachable: true, why: fill(words.writeTimeout, { name: p.name }) };
+    return { state: 'failed', unreachable: true, why: fill(words.cantReach, { name: p.name }) };
   }
 }
 
@@ -332,7 +334,7 @@ export async function copyRows(p, access, rows, answers = null, fetchFn = fetch,
     const o = await writeSetting(p, access, { section: r.section, key: r.key, value: r.value, ...(id ? { answer: id } : {}) }, fetchFn, ms, sleep, stop);
     result.set(k, o);
     if (o.unreachable) {
-      for (const rest of rows.slice(i + 1)) result.set(rest.section + '\n' + rest.key, { state: 'failed', why: 'Not sent: ' + p.name + ' stopped answering.' });
+      for (const rest of rows.slice(i + 1)) result.set(rest.section + '\n' + rest.key, { state: 'failed', why: fill(words.stopped, { name: p.name }) });
       break;
     }
   }
@@ -368,10 +370,10 @@ export async function tokenRequest(ha, form, fetchFn = fetch, ms = TOKEN_MS) {
     r = await timed(fetchFn, ha + '/auth/token', { method: 'POST', body: new URLSearchParams(form) }, ms);
   } catch (e) {
     // No answer: the sign-in may be fine, so the tab keeps it and tries again (CodeRabbit on #534).
-    throw Object.assign(new Error(e && e.name === 'AbortError' ? "Home Assistant didn't answer in time. Try again." : "Can't reach Home Assistant. Try again."), { transient: true });
+    throw Object.assign(new Error(e && e.name === 'AbortError' ? words.timeout : words.unavailable), { transient: true });
   }
-  if (r.status >= 500) throw Object.assign(new Error("Home Assistant couldn't answer. Try again."), { transient: true });
-  if (r.status < 200 || r.status >= 300 || !r.body) throw new Error('Home Assistant refused the sign-in. Sign in again.');
+  if (r.status >= 500) throw Object.assign(new Error(words.noResponse), { transient: true });
+  if (r.status < 200 || r.status >= 300 || !r.body) throw new Error(words.denied);
   return r.body;
 }
 
@@ -434,18 +436,18 @@ export async function panelAccess(csrf, fetchFn = fetch, ms = ACCESS_MS) {
   try {
     r = await timed(fetchFn, '/manage/ha/access', { method: 'POST', body: new URLSearchParams({ csrf }) }, ms);
   } catch {
-    return { outage: true, problem: "Can't reach this panel. Try again in a moment." };
+    return { outage: true, problem: words.panelUnavailable };
   }
   if (r.status === 200 && r.body && typeof r.body.access_token === 'string') return r.body;
   // This Manage page's own sign-in ended: trying again won't help, signing in to Manage again will (CodeRabbit on #534).
-  if (r.status === 401) return { manageEnded: true, problem: (r.body && r.body.problem) || 'Your sign-in to this Manage page has ended. Sign in again.' };
+  if (r.status === 401) return { manageEnded: true, problem: (r.body && r.body.problem) || words.ended };
   // The form token is another session's (signed in again in another tab): this page is out of date, not signed out of HA.
-  if (r.status === 403) return { stale: true, problem: 'This page is out of date. Reload it to go on.' };
+  if (r.status === 403) return { stale: true, problem: words.stale };
   // HA's address changed: this page has the old one, so it reloads rather than offer a sign-in there.
-  if (r.status === 404 && r.body && r.body.reload) return { stale: true, problem: r.body.problem || 'Reload the page to go on.' };
-  if (r.status === 503) return { outage: true, problem: (r.body && r.body.problem) || "Can't reach Home Assistant. Try again in a moment." };
+  if (r.status === 404 && r.body && r.body.reload) return { stale: true, problem: r.body.problem || words.reloadPage };
+  if (r.status === 503) return { outage: true, problem: (r.body && r.body.problem) || words.haUnavailable };
   // Any other server error: the panel's sign-in may be fine, so try again rather than sign in again (CodeRabbit on #534).
-  if (r.status >= 500) return { outage: true, problem: 'The panel ran into a problem. Try again in a moment.' };
+  if (r.status >= 500) return { outage: true, problem: words.failure };
   return null;
 }
 

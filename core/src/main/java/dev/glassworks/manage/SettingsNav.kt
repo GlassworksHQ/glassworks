@@ -44,12 +44,16 @@ fun settingsNav(sections: List<SettingsSection>, panes: List<PaneRow>, systemPag
 /** "5 on · 1 off", over the Overview's panes. */
 fun panesSummary(panes: List<PaneRow>): String {
     val off = panes.count { it.state.kind == PaneState.Kind.OFF }
-    return if (off == 0) "${panes.size} on" else "${panes.size - off} on · $off off"
+    return if (off == 0) manageText("manage.overview.on", "count" to panes.size)
+    else manageText("manage.overview.summary", "on" to panes.size - off, "off" to off)
 }
 
 /** The Overview's buttons, in their order, with what each says once started. Both surfaces offer these; Reboot is the Manage page's, behind the panel's code. */
-enum class OverviewAction(val key: String, val label: String, val started: String, val run: (PanelActions) -> String?) {
-    RELOAD("reload", "Reload dashboard", "Reloading the dashboard.", PanelActions::reloadDashboard),
-    RESTART("restart", "Restart app", "The app is restarting. The panel shows the dashboard again in a few seconds.", PanelActions::restartApp),
-    UPDATE("update", "Check for updates", "Checking for updates. Home Assistant's update card shows what it finds.", PanelActions::checkForUpdates),
+enum class OverviewAction(val key: String, private val button: () -> String, private val notice: () -> String, val run: (PanelActions) -> String?) {
+    RELOAD("reload", { manageText("manage.overview.reload") }, { manageText("manage.overview.reloadStarted") }, PanelActions::reloadDashboard),
+    RESTART("restart", { manageText("manage.overview.restart") }, { manageText("manage.overview.restartStarted") }, PanelActions::restartApp),
+    UPDATE("update", { manageText("manage.overview.update") }, { manageText("manage.overview.updateStarted") }, PanelActions::checkForUpdates);
+
+    val label: String get() = button()
+    val started: String get() = notice()
 }
