@@ -11,6 +11,8 @@ import android.hardware.input.InputManager
 import android.os.Build
 import android.provider.Settings
 import android.view.InputDevice
+import dev.glassworks.i18n.Catalog
+import dev.glassworks.i18n.Language
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.SettingsItem
@@ -22,7 +24,10 @@ import dev.glassworks.GlassworksApp
 import dev.glassworks.update.FrameUpdateModel
 import dev.glassworks.update.SilentUpdates
 import dev.glassworks.update.UpdateChannelRow
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ScheduledExecutorService
+
+private val T = Catalog("device")
 
 /**
  * Any Android device that has no frame of its own (frames/generic-android): a tablet, an old phone.
@@ -98,7 +103,7 @@ class GenericAndroid(
      * The Device page, named after the device: the standard rows ([deviceItems]), with no root update service.
      */
     override fun deviceSection(context: Context, running: (String) -> Pane?): SettingsSection =
-        SettingsSection(DEVICE, friendlyName().ifBlank { "Device" }, deviceItems(context, this) { SilentUpdates.Root.NONE })
+        SettingsSection(DEVICE, friendlyName().ifBlank { T("device.page") }, deviceItems(context, this) { SilentUpdates.Root.NONE })
 
     companion object {
         /**
@@ -126,39 +131,35 @@ class GenericAndroid(
 
         /** The Device page's id on every frame. */
         const val DEVICE = "device"
-        const val SILENT_UPDATES_TITLE = "Silent updates"
-        const val HOME_TITLE = "Home screen"
-        const val HOME_YES = "Yes: Glassworks is the default Home app"
+        val SILENT_UPDATES_TITLE: String get() = T("device.silent_updates")
+        val HOME_TITLE: String get() = T("device.home")
+        val HOME_YES: String get() = T("device.home.yes")
         /** Settings paths differ by Android version and maker, so the rows say what to search Android's Settings for. */
-        const val HOME_NO = "No: Glassworks isn't the default Home app. To change this, search Android's settings for “Home”"
-        const val SCREEN_OFF_TITLE = "Turn the screen off"
-        const val SCREEN_OFF_YES = "Yes: Glassworks has device administrator permission, so it can turn the screen off when idle. " +
-            "Turn this off in Android's settings (“Device admin”) before uninstalling."
+        val HOME_NO: String get() = T("device.home.no")
+        val SCREEN_OFF_TITLE: String get() = T("device.screen_off")
+        val SCREEN_OFF_YES: String get() = T("device.screen_off.yes")
         /** A device owner is also a device admin, and Android won't let Settings turn that off: undo device owner first. */
-        const val SCREEN_OFF_YES_OWNER = "Yes: Glassworks is set as device owner, so it can turn the screen off when idle. " +
-            "Undo device owner in Kiln before uninstalling."
+        val SCREEN_OFF_YES_OWNER: String get() = T("device.screen_off.yes_owner")
         /** A [SleepMode.BACKLIGHT_OFF] frame sleeps without Android's screen off, so without device admin too. */
-        const val SCREEN_OFF_BACKLIGHT = "Yes: when idle, Glassworks turns the backlight off and leaves the screen black. " +
-            "Anything that wakes the screen turns it back on."
-        const val SCREEN_OFF_NO = "No: Glassworks can't turn the screen off automatically. Enable it in setup's This device " +
-            "step, or search Android's settings for “Device admin”"
+        val SCREEN_OFF_BACKLIGHT: String get() = T("device.screen_off.backlight")
+        val SCREEN_OFF_NO: String get() = T("device.screen_off.no")
 
         /** One of this app's components is an active device admin (the receiver Kiln or setup's This device step activates). */
         fun adminActive(context: Context): Boolean = runCatching {
             context.getSystemService(android.app.admin.DevicePolicyManager::class.java)?.activeAdmins.orEmpty()
                 .any { it.packageName == context.packageName }
         }.getOrDefault(false)
-        const val OWNER_TITLE = "Device owner"
-        const val MODEL_TITLE = "Model"
+        val OWNER_TITLE: String get() = T("device.owner")
+        val MODEL_TITLE: String get() = T("device.model")
         const val ANDROID_TITLE = "Android"
-        const val FRAME_VERSION_TITLE = "Frame version"
-        const val FRAME_UPDATE_TITLE = "Frame update"
-        const val FRAME_INSTALL = "Install"
-        val FRAME_INSTALL_CONFIRM = SettingsItem.Confirm(
-            "Install the frame update?",
-            "The panel downloads it, checks it, and restarts once to finish. That takes a few minutes.",
-            FRAME_INSTALL,
-        )
+        val FRAME_VERSION_TITLE: String get() = T("device.frame_version")
+        val FRAME_UPDATE_TITLE: String get() = T("device.frame_update")
+        val FRAME_INSTALL: String get() = T("device.frame_update.install")
+        /** One question per language, so the row asks the same one each time it's read. */
+        val FRAME_INSTALL_CONFIRM: SettingsItem.Confirm get() = installConfirms.getOrPut(Language.current) {
+            SettingsItem.Confirm(T("device.frame_update.confirm.title"), T("device.frame_update.confirm.body"), FRAME_INSTALL)
+        }
+        private val installConfirms = ConcurrentHashMap<String, SettingsItem.Confirm>()
 
         /**
          * The Device page's frame rows on a frame with releases of its own (#139). Frame version: the version, and when a
@@ -177,9 +178,9 @@ class GenericAndroid(
             return listOf(
                 version,
                 SettingsItem.Action(
-                    FRAME_UPDATE_TITLE, { if (updates() == null) "Checking" else model().installLine() }, FRAME_INSTALL,
+                    FRAME_UPDATE_TITLE, { if (updates() == null) T("device.checking") else model().installLine() }, FRAME_INSTALL,
                     confirm = FRAME_INSTALL_CONFIRM, needsCode = true,
-                ) { done -> updates()?.installFrame(done) ?: done("The update service isn't running.") },
+                ) { done -> updates()?.installFrame(done) ?: done(T("device.frame_update.no_service")) },
             )
         }
 
@@ -205,7 +206,7 @@ class GenericAndroid(
                     else -> SCREEN_OFF_YES
                 }
             }, fixable = { frame.sleepMode == SleepMode.LOCK && !adminActive(context) }))
-            add(SettingsItem.Info({ OWNER_TITLE }, { if (SilentUpdates.deviceOwner(context)) "Yes: Glassworks can restart the device and turn the screen off when idle" else "No" }))
+            add(SettingsItem.Info({ OWNER_TITLE }, { if (SilentUpdates.deviceOwner(context)) T("device.owner.yes") else T("device.owner.no") }))
             add(SettingsItem.Info({ MODEL_TITLE }, { "${frame.hardware.manufacturer} ${frame.hardware.model}".trim() }))
             frame.frameRelease?.let { addAll(frameVersionItems(context, it, FrameUpdateModel.installs(it, frame.agent))) }
             add(SettingsItem.Info({ ANDROID_TITLE }, { Build.VERSION.RELEASE.orEmpty() }))
@@ -222,7 +223,7 @@ class GenericAndroid(
             }
             return SettingsItem.Info(
                 { SILENT_UPDATES_TITLE },
-                { answer()?.detail ?: "Checking" },
+                { answer()?.detail ?: T("device.checking") },
                 fixable = { answer()?.let { !it.silent && it.fix != null } == true },
             )
         }

@@ -1,5 +1,9 @@
 package dev.glassworks.provisioning
 
+import dev.glassworks.i18n.Catalog
+
+private val T = Catalog("provisioning")
+
 /**
  * The card the panel shows once Improv's session ends with the panel online (#460). Improv also ends that way when
  * the Wi-Fi came another way (its "provisioned externally"), so the card's mark and words follow the way it came:
@@ -58,12 +62,13 @@ object ImprovDone {
 
     /** [ssid]: the network joined, when the app knows it. [url]: where setup goes on (Improv over BLE gives one). */
     fun card(via: Via, ssid: String?, url: String?): Card {
-        val title = ssid?.takeIf { it.isNotEmpty() }?.let { "Connected to $it" } ?: "Panel is online"
+        val title = ssid?.takeIf { it.isNotEmpty() }?.let { T("provisioning.done.connected", "network" to it) } ?: T("provisioning.done.online")
+        val done = T("provisioning.done.label")
         return when (via) {
-            Via.BLUETOOTH -> Card("Wi-Fi setup · done", title, url?.let { "Continue setup at $it" } ?: "Wi-Fi is set up.", Mark.BLUETOOTH)
-            Via.SETUP_PAGE -> Card("Wi-Fi setup · done", title, "Sent from the setup page on your phone. Setup carries on here.", Mark.WIFI)
-            Via.COMPUTER -> Card("Wi-Fi setup · done", title, "Sent from Kiln on your computer.", Mark.WIFI)
-            Via.OTHER -> Card("Wi-Fi · connected", title, "Wi-Fi is set up.", Mark.WIFI)
+            Via.BLUETOOTH -> Card(done, title, url?.let { T("provisioning.done.continue_at", "url" to it) } ?: T("provisioning.done.set_up"), Mark.BLUETOOTH)
+            Via.SETUP_PAGE -> Card(done, title, T("provisioning.done.from_phone"), Mark.WIFI)
+            Via.COMPUTER -> Card(done, title, T("provisioning.done.from_kiln"), Mark.WIFI)
+            Via.OTHER -> Card(T("provisioning.done.label.other"), title, T("provisioning.done.set_up"), Mark.WIFI)
         }
     }
 }

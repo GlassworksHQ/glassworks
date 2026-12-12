@@ -20,5 +20,10 @@
   "panel.sensors.light": "Room light: {lux} lux",
   "panel.sensors.light.none": "Room light: no reading yet",
   "panel.sensors.brightness": "Brightness: {percent} %",
-  "panel.sensors.brightness.android": "Brightness: set by Android"
+  "panel.sensors.brightness.android": "Brightness: set by Android",
+  "panel.http.too_large": "Too large",
+  "panel.http.bad_request": "Bad request",
+  "panel.http.error": "Something went wrong on the panel.",
+  "panel.http.too_many": "Too many open connections. Try again in a moment.",
+  "panel.http.busy": "The panel is busy. Try again in a moment."
 }
