@@ -312,11 +312,11 @@ This page is the index of every note. Notes about one device live with its frame
 | [improv-ble-disconnect.md](../../frames/lululemon-mirror/research/improv-ble-disconnect.md) | Why Improv over Bluetooth on the Mirror (Android 6) never finished in Home Assistant: the legacy advertisement's restart on each state change dropped the connected client ~270 ms after PROVISIONING, so the Wi-Fi result never arrived. Reproduced from a Mac with HA's own `py-improv-ble-client`; holding the restart while a client is connected delivers the result in 5.7 s (`libs/improv` 0.2.1, verified 2026-11-25) |
 | [gatt-handles-android6.md](../../frames/lululemon-mirror/research/gatt-handles-android6.md) | Why Home Assistant saw one service with one characteristic through the Mirror's *Listen and connect*: on Android 6 a GATT instance id is 0 for nearly every attribute, not its handle, so they all collided. The library numbers them itself below Android 7 (#987); the fix is unit-tested only |
 
-### lululemon Studio Mirror 1.1 ([`frames/mirror-nxp/`](../../frames/mirror-nxp/README.md#research-notes))
+### lululemon Studio Mirror 1.1 ([`frames/lululemon-mirror-1.1/`](../../frames/lululemon-mirror-1.1/README.md#research-notes))
 
 | File | What's in it |
 |---|---|
-| [hardware.md](../../frames/mirror-nxp/research/hardware.md) | Stock Android 10 on the NXP Mirror, what the boot image tells us about a fresh `userdata`, and why installation and restore remain open (read, 2026-12-12) |
+| [hardware.md](../../frames/lululemon-mirror-1.1/research/hardware.md) | Stock Android 10 on the NXP Mirror, what the boot image tells us about a fresh `userdata`, and why installation and restore remain open (read, 2026-12-12) |
 
 ### Generic Android ([`frames/generic-android/`](../../frames/generic-android/README.md))
 

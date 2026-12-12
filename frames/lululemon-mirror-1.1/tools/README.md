@@ -10,16 +10,16 @@ From the repository root, use Node 24 and install the workspace dependencies wit
 needed. Build the standalone page with the following command.
 
 ```sh
-node frames/mirror-nxp/tools/build.mjs
+node frames/lululemon-mirror-1.1/tools/build.mjs
 ```
 
-Open `frames/mirror-nxp/tools/build/mirror-nxp.html` in desktop Chrome or Edge. The page runs
+Open `frames/lululemon-mirror-1.1/tools/build/lululemon-mirror-1.1.html` in desktop Chrome or Edge. The page runs
 locally and has no network dependencies. If your browser disallows USB from a local file,
 serve **only the generated build directory** on loopback and open
-[the local page](http://127.0.0.1:8765/mirror-nxp.html). Keep backups outside that directory.
+[the local page](http://127.0.0.1:8765/lululemon-mirror-1.1.html). Keep backups outside that directory.
 
 ```sh
-python3 -m http.server 8765 --bind 127.0.0.1 --directory frames/mirror-nxp/tools/build
+python3 -m http.server 8765 --bind 127.0.0.1 --directory frames/lululemon-mirror-1.1/tools/build
 ```
 
 1. Start the Mirror normally. Use a USB data cable and choose **Connect via USB**.
@@ -57,14 +57,14 @@ The default copies only `super.img`, enough for the [stock Android investigation
 
 ```sh
 mkdir -p "$HOME/MirrorBackup"
-node frames/mirror-nxp/tools/backup.ts /dev/diskN "$HOME/MirrorBackup/super.img"
+node frames/lululemon-mirror-1.1/tools/backup.ts /dev/diskN "$HOME/MirrorBackup/super.img"
 ```
 
 For a raw user-area backup instead, allow at least 17 GiB free. **This option includes personal
 data.** Keep the file on encrypted local storage. Never attach it to a bug report.
 
 ```sh
-node frames/mirror-nxp/tools/backup.ts /dev/diskN "$HOME/MirrorBackup/mirror-user-area.img" --whole
+node frames/lululemon-mirror-1.1/tools/backup.ts /dev/diskN "$HOME/MirrorBackup/mirror-user-area.img" --whole
 ```
 
 The helper opens the source read-only, refuses an existing destination, checks the size and
@@ -75,7 +75,7 @@ The user area excludes eMMC hardware boot areas and RPMB. Restoration remains un
 ## Checks
 
 ```sh
-node_modules/.bin/tsc -p frames/mirror-nxp/tools
-node_modules/.bin/vitest run frames/mirror-nxp/tools/extract.test.ts
+node_modules/.bin/tsc -p frames/lululemon-mirror-1.1/tools
+node_modules/.bin/vitest run frames/lululemon-mirror-1.1/tools/extract.test.ts
 npm test -w @glassworks/adb
 ```

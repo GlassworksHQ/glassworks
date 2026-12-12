@@ -25,6 +25,6 @@ const html = (await read('index.html'))
   .replace('/* BUNDLE */', () => js)
   .replace('</html>', '<!--\n' + licence + '\n-->\n</html>');
 await mkdir(join(root, 'build'), { recursive: true });
-const out = join(root, 'build', 'mirror-nxp.html');
+const out = join(root, 'build', 'lululemon-mirror-1.1.html');
 await writeFile(out, html);
 console.log(out);

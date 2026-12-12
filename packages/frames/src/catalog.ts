@@ -21,8 +21,8 @@ import mirrorVitroClarity from '../../../frames/lululemon-mirror/clarity/vitro/c
 import mirror from '../../../frames/lululemon-mirror/design/frame.json';
 import mirrorInstaller from '../../../frames/lululemon-mirror/design/installer.json';
 import mirrorRender from '../../../frames/lululemon-mirror/design/render.webp';
-import mirrorNxp from '../../../frames/mirror-nxp/design/frame.json';
-import mirrorNxpRender from '../../../frames/mirror-nxp/design/render.webp';
+import mirrorV11 from '../../../frames/lululemon-mirror-1.1/design/frame.json';
+import mirrorV11Render from '../../../frames/lululemon-mirror-1.1/design/render.webp';
 import galaxyTabA2016 from '../../../frames/samsung-galaxy-tab-a-10-1-2016/design/frame.json';
 import galaxyTabA2016Render from '../../../frames/samsung-galaxy-tab-a-10-1-2016/design/render.webp';
 import shellyXlClarity from '../../../frames/shelly-wall-display-xl/clarity/clarity.json';
@@ -34,7 +34,7 @@ import nspanelPro120 from '../../../frames/sonoff-nspanel-pro-120/design/frame.j
 import nspanelPro120Installer from '../../../frames/sonoff-nspanel-pro-120/design/installer.json';
 import nspanelPro120Render from '../../../frames/sonoff-nspanel-pro-120/design/render.webp';
 
-export const FRAMES = [s1Plus, mirror, genericAndroid, pixelTablet, galaxyTabA2016, shellyXl, nspanelPro120, mirrorNxp] as FrameDesign[];
+export const FRAMES = [s1Plus, mirror, genericAndroid, pixelTablet, galaxyTabA2016, shellyXl, nspanelPro120, mirrorV11] as FrameDesign[];
 
 /**
  * The frame whose install a frame uses: its own, or for a tested device (`kind` tested), its `base`'s. A tested device
@@ -53,7 +53,7 @@ const url = (m: string | { src: string }) => (typeof m === 'string' ? m : m.src)
 export const RENDERS: Record<string, string> = {
   [s1Plus.id]: url(s1PlusRender),
   [mirror.id]: url(mirrorRender),
-  [mirrorNxp.id]: url(mirrorNxpRender),
+  [mirrorV11.id]: url(mirrorV11Render),
   [genericAndroid.id]: url(genericAndroidRender),
   [pixelTablet.id]: url(pixelTabletRender),
   [galaxyTabA2016.id]: url(galaxyTabA2016Render),

@@ -6,7 +6,7 @@ evidence: read
 # Mirror revisions: which ones are a target, and how not to tell them apart
 
 **Status (2026-12-12): read only, no hardware.** The original installer still requires Qualcomm
-MSM8916. The [NXP Mirror 1.1 research](../../mirror-nxp/research/hardware.md) covers the Android 10
+MSM8916. The [NXP Mirror 1.1 research](../../lululemon-mirror-1.1/research/hardware.md) covers the Android 10
 boot image and community USB backups. Screen size, year bought and branding don't identify the board.
 
 The original comparison below used three public sources read on 2026-11-13.
