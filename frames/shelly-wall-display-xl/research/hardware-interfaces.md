@@ -339,3 +339,18 @@ press. The device name was `rk805 pwrkey`. Long holds were not tested.
 
 The panel owner confirmed that the relay's On and Off states matched the physical output in both
 directions. This checks the output independently of the external SW input.
+
+### Side button screen toggle (verified, 2026-12-11)
+
+On the signed 1.1.3 test build (`1a66565ec`), the owner briefly pressed the side button twice.
+`adb shell logcat -d -v time -s Glassworks.Screen PowerManagerService` showed the first press
+put Android to sleep and the second woke it 2.61 seconds later. No approach woke it in between.
+
+```text
+20:48:17.710 Glassworks.Screen    sleep (screen button) admin=true
+20:48:17.712 PowerManagerService  Going to sleep due to device_admin
+20:48:20.320 Glassworks.Screen    wake (screen button)
+20:48:20.322 PowerManagerService  Waking up from Asleep … details=glassworks:wake
+```
+
+`adb shell dumpsys power` confirmed `Display Power: state=ON` afterward.
