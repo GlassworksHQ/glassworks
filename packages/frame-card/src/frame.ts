@@ -113,7 +113,7 @@ export interface FrameDesign {
   /** the screen's render, a `.webp` next to frame.json (tools/showcase/render.mjs); DeviceModel's `screen` */
   render?: string;
   /** the screen in px, upright, as people see it (the Mirror: 1080x1920; branding/boot reads it). A panel that stands turned says so with `boot.rotate` */
-  display?: { width: number; height: number };
+  display?: { width: number; height: number; screenButton?: boolean };
   /** the boot branding's format limits (branding/boot/target.py); `rotate`: degrees counter-clockwise from `display` into the panel's framebuffer */
   boot?: { androidApi?: number; splash?: 'allwinner-boot-resource' | 'rockchip-rsce' | 'rockchip-rsce-rgb8'; zipBudget?: number; rotate?: 90 | 270; compactBudget?: number };
   /** what the device's userspace runs, preferred first; the app's release builds every frame's (#98). Optional so code that builds a FrameDesign without it still compiles */
