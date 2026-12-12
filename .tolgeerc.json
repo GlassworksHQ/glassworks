@@ -1,0 +1,21 @@
+{
+  "$schema": "https://docs.tolgee.io/cli-schema.json",
+  "projectId": 37243,
+  "format": "JSON_ICU",
+  "push": {
+    "filesTemplate": [
+      "**/src/main/resources/dev/glassworks/i18n/{namespace}/{languageTag}.json",
+      "kiln/apps/kiln/src/i18n/catalogs/{namespace}/{languageTag}.json"
+    ],
+    "languages": ["en"],
+    "forceMode": "OVERRIDE",
+    "overrideMode": "ALL",
+    "removeOtherKeys": false
+  },
+  "pull": {
+    "languages": ["de", "fr", "es", "nl", "it", "pt-BR", "pl", "sv"],
+    "states": ["TRANSLATED", "REVIEWED"],
+    "delimiter": null,
+    "fileStructureTemplate": "{namespace}/{languageTag}.json"
+  }
+}
