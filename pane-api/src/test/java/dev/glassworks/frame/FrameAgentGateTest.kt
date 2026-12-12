@@ -79,7 +79,8 @@ class FrameAgentGateTest {
             val json = JSONObject(RepoFiles.file("frames/$id/design/frame.json").readText())
             if (json.optString("kind") != "full") continue
             val hasRelease = json.optJSONObject("release")?.optJSONObject("frame") != null
-            val javaDir = RepoFiles.file("frames/$id/android/src/main/java")
+            // not RepoFiles.file, which fails on a missing path: a full frame may not have its app yet
+            val javaDir = File(RepoFiles.root, "frames/$id/android/src/main/java")
             val ktFiles = if (javaDir.isDirectory) {
                 javaDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
             } else {
