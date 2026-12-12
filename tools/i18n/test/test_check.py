@@ -289,6 +289,29 @@ class Catalogs(unittest.TestCase):
         self.assertEqual(0, code, buf.getvalue())
 
 
+class Loaders(unittest.TestCase):
+    def test_partial_languages_and_stale_imports(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            catalogs = check.WEB_DEFAULT[0]
+            languages = check.load_languages()
+            for ns in ('kiln', 'setup'):
+                write(root, f'{catalogs}/{ns}/en.json', {})
+            write(root, f'{catalogs}/kiln/pt-BR.json', {})
+            self.assertEqual(check.check_loaders(root, languages, True), ['setup/pt-BR.json: missing catalog for pt-BR'])
+
+            write(root, f'{catalogs}/setup/pt-BR.json', {})
+            (root / 'packages/frames/src').mkdir(parents=True)
+            self.assertEqual(check.check_loaders(root, languages, True), [])
+            self.assertEqual(check.check_loaders(root, languages, False), [])
+            index = (root / catalogs).parent / 'loaders.generated.ts'
+            self.assertIn('["en", "pt-BR"]', index.read_text(encoding='utf-8'))
+            write(root, 'frames/demo/design/words/pt-BR.json', {})
+            self.assertIn('words.generated.ts', check.check_loaders(root, languages, False)[0])
+            self.assertEqual(check.check_loaders(root, languages, True), [])
+            self.assertEqual(check.check_loaders(root, languages, False), [])
+
+
 class WebRatchet(unittest.TestCase):
     def test_what_counts_as_english_text_on_the_web(self):
         count = check.web_ui_literals

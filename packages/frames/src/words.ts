@@ -2,6 +2,9 @@
 // the English in its installer.json, text only and in the same shape (tools/i18n/check.py checks both). A language's
 // file is loaded when a page in that language needs it, like Kiln's catalogs; a frame without one stays English.
 import type { Noun } from '@glassworks/i18n';
+import { FRAME_WORDS, panel } from './words.generated';
+
+export { FRAME_WORDS };
 
 /** A frame's words file: installer.json's sections with text, each in installer.json's shape, any part of it. */
 export interface FrameWordsIn {
@@ -12,18 +15,7 @@ export interface FrameWordsIn {
   onDevice?: Readonly<Record<string, unknown>>;
 }
 
-type Load = () => Promise<{ default: unknown }>;
-type Languages = Readonly<Record<string, Load>>;
-
-const panel: Languages = { de: () => import('../../../frames/aqara-s1-plus/design/words/de.json') };
-
-/** By frame id, then language: every words file there is. A test checks this against the folders. */
-export const FRAME_WORDS: Readonly<Record<string, Languages>> = {
-  'aqara-s1-plus': panel,
-  'generic-android': { de: () => import('../../../frames/generic-android/design/words/de.json') },
-  'lululemon-mirror': { de: () => import('../../../frames/lululemon-mirror/design/words/de.json') },
-  'shelly-wall-display-xl': { de: () => import('../../../frames/shelly-wall-display-xl/design/words/de.json') },
-};
+type Languages = typeof FRAME_WORDS[string];
 
 /** Frame [id]'s words in [lang], or none: English, a frame or language without a file, or a file that won't load. */
 export function frameWordsIn(id: string, lang: string): Promise<FrameWordsIn | undefined> {
