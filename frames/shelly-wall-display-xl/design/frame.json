@@ -81,7 +81,7 @@
     },
     {
       "label": "Android",
-      "value": "11 (stock software 2.5.0)"
+      "value": "11 (tested with Shelly software 2.5.6–2.8.6, expected to work with all current versions)"
     },
     {
       "label": "Size",

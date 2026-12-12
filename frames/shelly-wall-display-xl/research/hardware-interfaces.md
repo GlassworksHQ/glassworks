@@ -334,3 +334,8 @@ To undo anything: there is nothing to undo, because nothing was written.
 With Glassworks 1.1.1 and frame 1.1.0, `adb shell getevent -lt /dev/input/event0` showed
 `EV_KEY KEY_F10 DOWN` followed 139 ms later by `EV_KEY KEY_F10 UP` for a short physical
 press. The device name was `rk805 pwrkey`. Long holds were not tested.
+
+### Relay output (verified, 2026-12-11)
+
+The panel owner confirmed that the relay's On and Off states matched the physical output in both
+directions. This checks the output independently of the external SW input.
