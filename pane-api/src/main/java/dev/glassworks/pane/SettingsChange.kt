@@ -54,13 +54,18 @@ object SettingsChange {
     }
 
     /**
-     * The item at [key] in [section], or null when the page has no such item now. [key] is its [Keyed.key]
-     * or, as before keys, its title path ([changeable]): a page made in one language and answered after a
-     * change of language still finds a keyed item.
+     * The item at [key] in [section], or null when the page has no such item now. [key] is its [Keyed.key], with
+     * [fallback] as [keyed] takes it: the same on every panel and in every language, so a page made before a change of
+     * language still finds the item it showed. An item without a copy key is at its title path, as before keys.
      */
-    fun find(section: SettingsSection, key: String): SettingsItem? = keyed(section).let { all ->
-        (all.firstOrNull { it.key == key } ?: all.firstOrNull { it.path == key })?.item
-    }
+    fun find(section: SettingsSection, key: String, fallback: (String) -> String = { it }): SettingsItem? =
+        keyed(section, fallback).firstOrNull { it.key == key }?.item
+
+    /**
+     * The item at title path [path] in [section] ([Keyed.path], the titles in the panel's language), or null. A
+     * different space from [find]'s keys: a title path never finds the item another item's key names.
+     */
+    fun findByPath(section: SettingsSection, path: String): SettingsItem? = keyed(section).firstOrNull { it.path == path }?.item
 
     /** [n]'s typed twin as it is now, or none when reading it fails. */
     fun twinOf(n: SettingsItem.Native): List<SettingsItem> = runCatching { n.twin() }.getOrDefault(emptyList())

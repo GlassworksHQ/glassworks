@@ -223,6 +223,10 @@ CATALOG_BINDING = re.compile(
     r'^(?![ \t]*(?:\*|//|/\*))[^\n]*?\b(?:val|var)\s+(\w+)\s*(?::\s*Catalog\s*)?=\s*Catalog\(\s*"([^"]+)"\s*\)', re.M)
 
 
+# A line that is a comment, a KDoc's or a `//` one: a key named there is an example, not a lookup.
+COMMENT_LINE = re.compile(r'[ \t]*(?:\*|//|/\*)')
+
+
 def kotlin_catalogs(root: Path) -> list[Catalog]:
     """Every Kotlin catalog under [root], with the keys its module's code asks for."""
     out = []
@@ -249,6 +253,8 @@ def kotlin_catalogs(root: Path) -> list[Catalog]:
                     if own.get(n, name) != name:
                         continue
                     for m in re.finditer(r'(?<![\w.])' + re.escape(n) + r'(?:\.text)?\(\s*"([^"\\$]+)("|\$\{)', t):
+                        if COMMENT_LINE.match(t, t.rfind('\n', 0, m.start()) + 1):
+                            continue  # a KDoc's example (`T("timers.board.title")`) asks for nothing
                         if m.group(2) != '"':
                             prefixes.add(m.group(1))  # T("timers.${kind}"): a key built from a literal start
                             continue

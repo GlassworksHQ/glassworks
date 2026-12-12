@@ -55,6 +55,22 @@ class PaneSwitchWordsTest {
     }
 
     @Test
+    fun theDefaultOffNoteIsOneMessageInThePanelsLanguage() {
+        dev.glassworks.i18n.Language.android = { java.util.Locale.US }
+        dev.glassworks.i18n.Language.reset()
+        try {
+            val s = PaneSwitch(file, "lamp_enabled", default = true, title = { "Lampe" }, detail = { "" }, objectId = "lamp", entityName = "Lamp")
+            dev.glassworks.i18n.Language.setProfile("de")
+            assertEquals("Lampe ist aus. Die Entitäten sind in Home Assistant nicht verfügbar, bis du Lampe wieder einschaltest.", s.offNote)
+            dev.glassworks.i18n.Language.setProfile(null)
+            assertEquals("Lampe is off. Its entities are unavailable in Home Assistant until you turn it on.", s.offNote)
+        } finally {
+            dev.glassworks.i18n.Language.android = { java.util.Locale.getDefault() }
+            dev.glassworks.i18n.Language.reset()
+        }
+    }
+
+    @Test
     fun aKeyBelongsToItsItemAndNothingElse() {
         val keyed = SettingsItem.Note { "" }.keyed("note")
         assertEquals("note", keyed.copyKey)

@@ -322,7 +322,7 @@ is the source; the other languages are translations of it. The plan and the rule
    `SettingsItem.Switch(T("lamp.wake"), …).keyed("wake")`. The Manage page names a setting by its titles when it copies
    it to other panels, and titles are in each panel's language; the key is the same on every panel, so a setting
    copied from a German panel finds its twin on an English one (`SettingsChange.keyed`). A setting without a key goes
-   by its titles. Never rename a key a release has shipped.
+   by its titles. A key has no `/` and isn't `on` (a section's own on/off). Never rename a key a release has shipped.
 
 `tools/i18n/check.py` runs in CI ([`docs/ci.md`](../../../../../../docs/ci.md)). It fails when the code asks for a key
 `en.json` lacks, when `en.json` has a key no code asks for, when a translation has a key English lacks, other

@@ -9,7 +9,9 @@ import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
 import dev.glassworks.pane.keyed
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -59,10 +61,42 @@ class PaneCopyKeysTest {
     }
 
     @Test
-    fun aPageMadeInOneLanguageFindsAKeyedSettingByItsOldTitlePathToo() {
-        // A form made before a change of language posts the title path; the keyed item is still there.
-        val german = lamp("Verhalten", "Aufwachen")
-        assertSame(ManageApi.copyItems(german)[0].item, SettingsChange.find(german, "Verhalten/Aufwachen"))
-        assertSame(ManageApi.copyItems(german)[0].item, SettingsChange.find(german, "behaviour/wake"))
+    fun aTitlePathNeverStandsForAnotherItemsKey() {
+        // "Wecken" is the first switch's title and, by chance, the second one's key: each space finds its own item.
+        val first = SettingsItem.Switch("Wecken", "", { true }) { _, done -> done(null) }.keyed("wake")
+        val second = SettingsItem.Switch("Lautstärke", "", { true }) { _, done -> done(null) }.keyed("Wecken")
+        val s = SettingsSection("lamp", "Lamp", listOf(first, second))
+        assertSame(second, SettingsChange.find(s, "Wecken"))
+        assertSame(first, SettingsChange.findByPath(s, "Wecken"))
+        assertSame(first, ManageApi.find(s, "wake"))
+        assertNull(SettingsChange.find(s, "Lautstärke"))
+    }
+
+    @Test
+    fun aSectionsOnOffIsNoItemsKey() {
+        val master = SettingsItem.Switch("Lamp", "", { true }) { _, done -> done(null) }
+        val power = SettingsItem.Switch("Strom", "", { true }) { _, done -> done(null) }.keyed("power")
+        val s = SettingsSection("lamp", "Lamp", listOf(power), master = master)
+        assertEquals(listOf(SettingsChange.MASTER, "power"), ManageApi.copyItems(s).map { it.key })
+        assertSame(master, ManageApi.find(s, SettingsChange.MASTER))
+        assertSame(power, ManageApi.find(s, "power"))
+        val refused = runCatching { SettingsItem.Switch("Ein", "", { true }) { _, done -> done(null) }.keyed(SettingsChange.MASTER) }
+        assertTrue(refused.exceptionOrNull() is IllegalArgumentException)
+    }
+
+    @Test
+    fun aFormMadeInGermanLandsAfterTheLanguageChangesToEnglish() {
+        // The Manage page renders the German page; the person posts after the panel went English.
+        val pages = ManagePages()
+        val viewer = ManagePages.Viewer("Alex", "")
+        val status = PanelStatus("Glassworks Panel", "Android", "1.2", 0L, null, emptyList(), emptyList(), emptyList(), emptyList())
+        val html = pages.section(status, viewer, "/lamp", "Lampe", null, lamp("Verhalten", "Aufwachen"))
+        val posted = Regex("""name="key" value="([^"]+)"""").findAll(html).map { it.groupValues[1] }.toList()
+        assertTrue(html, "behaviour/wake" in posted)
+        val english = lamp("Behaviour", "Wake")
+        val item = ManageApi.find(english, "behaviour/wake")
+        assertSame(ManageApi.copyItems(english)[0].item, item)
+        (item as SettingsItem.Switch).save(false) { }
+        assertEquals("Wake=false", saved)
     }
 }

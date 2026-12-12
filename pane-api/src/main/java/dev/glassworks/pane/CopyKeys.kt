@@ -21,13 +21,15 @@ import java.util.WeakHashMap
  * and [SettingsItem.Link] above one, with the same key on every panel: then a setting copied from a German panel finds
  * its twin on an English one. An item without a key goes by its title, as before keys.
  *
- * [key] is a short word or two (`wake`, `ip-addresses`): not empty, no `/`. Keys need only be unique among the items
- * beside it. Never rename one a release has shipped: panels still running it name the setting by the old key.
+ * [key] is a short word or two (`wake`, `ip-addresses`): not empty, no `/`, and not [SettingsChange.MASTER] (`on`),
+ * a section's own on/off. Keys need only be unique among the items beside it. Never rename one a release has shipped:
+ * panels still running it name the setting by the old key.
  *
  * The key belongs to this object, made fresh with the page each time ([copyKey] reads it back); nothing else changes.
  */
 fun <T : SettingsItem> T.keyed(key: String): T {
     if (key.isEmpty() || '/' in key) throw IllegalArgumentException("a copy key is a short name with no '/': \"$key\"")
+    if (key == SettingsChange.MASTER) throw IllegalArgumentException("\"${SettingsChange.MASTER}\" is a section's own on/off, not a copy key")
     synchronized(CopyKeys.byItem) { CopyKeys.byItem[this] = key }
     return this
 }

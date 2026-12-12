@@ -7,6 +7,9 @@ package dev.glassworks.pane
 import android.content.SharedPreferences
 import dev.glassworks.esphome.EntityCategory
 import dev.glassworks.esphome.SwitchEntity
+import dev.glassworks.i18n.Catalog
+
+private val T = Catalog("pane")
 
 /**
  * A pane's on/off (#67), kept by the core: a flag under [key] in the pane's own settings [file]. The
@@ -16,7 +19,7 @@ import dev.glassworks.esphome.SwitchEntity
  * `--ez <key> true|false`.
  *
  * Its words for a person ([title], [detail], [offNote]) are read each time they're shown, so a pane can hand in
- * catalog lookups (`title = { T("voice.title") }`) that follow the panel's language. Its Home Assistant names
+ * catalog lookups (`title = { voice("voice.title") }`, its own catalog) that follow the panel's language. Its Home Assistant names
  * ([entityName], [objectId]) are fixed: Home Assistant keeps entity names in English (docs/i18n.md).
  */
 class PaneSwitch(
@@ -59,8 +62,8 @@ class PaneSwitch(
         icon: String = "",
         inSetup: Boolean = false,
         voiceAssistant: Boolean = false,
-        offNote: String = offNoteFor(title),
-    ) : this(file, key, default, { title }, { detail }, objectId, entityName, icon, inSetup, voiceAssistant, { offNote })
+        offNote: String? = null,
+    ) : this(file, key, default, { title }, { detail }, objectId, entityName, icon, inSetup, voiceAssistant, offNote?.let { note -> { note } })
 
     /** The pane's name in the settings and on its setup card (`Voice`), in the panel's language now. */
     val title: String get() = titleText()
@@ -72,8 +75,8 @@ class PaneSwitch(
     val offNote: String get() = offNoteText()
 
     private companion object {
-        /** The off note a pane that gives none gets. */
-        fun offNoteFor(title: String) = "$title is off. Its entities are unavailable in Home Assistant until you turn it on."
+        /** The off note a pane that gives none gets: one message naming the pane, in the panel's language. */
+        fun offNoteFor(title: String) = T("pane.switch.off_note", "title" to title)
     }
 
     /** Cheap, any thread. */
