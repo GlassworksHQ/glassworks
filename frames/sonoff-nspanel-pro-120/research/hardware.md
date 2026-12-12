@@ -573,10 +573,49 @@ passed. These checks cover local assets. First boot on hardware remains unverifi
 npm run check:staged -w @glassworks/sonoff-nspanel-pro-120-installer
 ```
 
+## Loader again after a reset (2026-12-12)
+
+**Question.** The Wall Display XL's temporary loader comes back to Loader after every reset, so its install
+needs the button once. Can the NSPanel's do the same, so the person bridges `UBOOT` once instead of twice?
+
+**Read** (in the stock 3.7.0 U-Boot bytes, from the release artifact and both copies of the whole-eMMC dump;
+AArch64, load address `0x200000`, disassembled with `llvm-objdump` after wrapping the payload in an ELF):
+
+- **RockUSB's reset command** (`0xff`, CDB[1] = subcode) writes one of two flags to the reboot-mode register
+  (`PMU_GRF` `0xff010200`) and resets: subcode 3 writes `0xef08a53c` (BootROM download, Maskrom); anything else
+  writes `0x5242c300` (normal). There is no subcode for Loader, so Kiln's reset can't ask for it.
+- **The boot-mode read** (`0x20296c`) loads that register and compares it against `0x5242c301` (BOOT_LOADER)
+  first: `movz w0, #0xc301; movk w0, #0x5242, lsl #16; cmp w20, w0; b.ne` at `0x202988`. On a match it logs
+  `boot mode: loader`, sets mode 3, writes `0x5242c300` back, and the dispatcher runs
+  `rockusb 0 ${devtype} ${devnum}; rbrom` (`enter Rockusb!`). The pattern occurs once in the payload, the same
+  four words as the Wall Display XL's FIT U-Boot. rockusb's `findAutoLoaderBranches` finds it in both formats.
+- **The kernel's `syscon-reboot-mode`** (the `resource` partition's DTB) maps both `loader` and `bootloader` to
+  `0x5242c301` at offset `0x200`, the same register. So `adb reboot loader` from our Android should land in
+  RockUSB with no pad. This is the warm route for starting an Undo.
+- **A reboot counter** (Sonoff's, vendor storage item 15, `user_reboot_count`): U-Boot adds one and sets bit 31
+  only when bit 31 is clear, and at a count of 5 takes the update-protect path (bench log step 2). Resets that
+  stay in U-Boot don't clear bit 31, so a chain of Loader resets counts once at most; presumably Android
+  clears it, but that part is **untested**.
+- **No USB cable:** `rockusb` exits with `USB cable not detected` and the `rbrom` after it restarts into
+  Maskrom. A panel left with the temporary loader and no USB host waits in Maskrom (screen black). Plugging
+  the cable in and power-cycling brings it back to Loader.
+
+**Changed.** The temporary loader now nops that `b.ne` as well as lifting the read wall
+(`patchLoaderReadLimit(stock, { autoLoader: true })`), so after the unlock write every reset, a power cycle
+included, comes back to RockUSB until Kiln puts stock Copy A back. The install bridges `UBOOT` once; Kiln
+waits 15 s for the Loader to return before asking, and the ask keeps the pad steps as the fallback. Copy B
+stays stock and untouched, the patch changes two instruction words plus the seal (checked byte by byte), and
+the restore and its final reset into Android are unchanged.
+
+**Untested.** The temporary loader coming back to Loader on a panel, how long it takes, and whether the
+browser reconnects without a click. The first install run must check all three, plus `adb reboot loader`
+from the installed image. This is a loader patch: it needs a real-panel run before merge.
+
 ## Open questions
 
 - Does `userdebug` / `adb root` hold on current 120 firmware, or did 4.x move to `user`?
-- Does `adb reboot loader` reach RockUSB?
+- Does `adb reboot loader` reach RockUSB? U-Boot and the kernel DTB both say yes (read, see "Loader again
+  after a reset"); a panel run is still owed.
 - Do the V1.2 UART pads carry the boot console, and at what voltage?
 - Relays: the FCC sample had none fitted, but the main board routes `RL1`–`RL4`. Does a relay model
   exist, and does the firmware expose `switch_1`/`switch_2` (as on the 86) on a unit without them?

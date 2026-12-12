@@ -5,8 +5,10 @@
 // `uboot` holds two Rockchip legacy second-loader images ("LOADER  " header + U-Boot payload), Copy A at LBA 16384
 // and Copy B at 20480, 2 MiB apart, byte-identical on a stock panel. The miniloader checks each copy's SHA-256 and
 // Rockchip CRC-32; nothing is signed. One instruction in U-Boot's RockUSB read path fills any read past 32 MiB with
-// 0xCC. The patch changes that `b.ls #40` to `b #40` in Copy A only, re-seals Copy A, and leaves Copy B as the
-// stock fallback. Restore rebuilds Copy A from Copy B.
+// 0xCC. The patch changes that `b.ls #40` to `b #40` in Copy A only, and, as on the Wall Display XL, nops the
+// `b.ne` after the boot-mode read's BOOT_LOADER (0x5242c301) compare, so every reset comes back to Loader with no
+// pad (research/hardware.md, "Loader again after a reset"). It re-seals Copy A and leaves Copy B as the stock
+// fallback. Restore rebuilds Copy A from Copy B, and the reset after it starts Android.
 import { inspectLoaderImage, patchLoaderReadLimit } from '@glassworks/rockusb';
 import type { MakeLoader } from '@glassworks/kiln-core';
 
@@ -22,13 +24,14 @@ export async function checkStockLoader(stock: Uint8Array, pin: string | null): P
 }
 
 /**
- * The temporary loader, made from the stock Copy A (Copy B's bytes) with the read wall lifted. `pin`: the stock
+ * The temporary loader, made from the stock Copy A (Copy B's bytes) with the read wall lifted and Loader on every
+ * reset. `pin`: the stock
  * header hash the image must be, or null in the tests' synthetic panel. No device access.
  */
 export function loaderFrom(pin: string | null): MakeLoader {
   return async (stock) => {
     await checkStockLoader(stock, pin);
-    return (await patchLoaderReadLimit(stock)).patched;
+    return (await patchLoaderReadLimit(stock, { autoLoader: true })).patched;
   };
 }
 

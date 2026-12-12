@@ -21,9 +21,9 @@ const eq = (x: Uint8Array, y: Uint8Array) => x.length === y.length && x.every((b
 /** The chip info a Loader sends: the id's four ASCII digits, reversed, then zeros. */
 export const chipInfo = (id: string) => Uint8Array.from([...enc.encode(id)].reverse().concat(new Array(12).fill(0)));
 
-/** A stock legacy loader copy and Kiln's temporary loader made of it (the read guard lifted, re-sealed). */
+/** A stock legacy loader copy and Kiln's temporary loader made of it (the read guard lifted, Loader on reset, re-sealed). */
 export async function loaders(copyBytes: number): Promise<{ stock: Uint8Array; temporary: Uint8Array }> {
-  const { copy } = await buildLoaderImage();
+  const { copy } = await buildLoaderImage({ autoLoader: true });
   const stock = new Uint8Array(copyBytes);
   stock.set(copy);
   return { stock, temporary: await loaderFrom(null)(stock) };

@@ -514,6 +514,8 @@ export interface LoaderImageSpec {
   guards?: number;
   /** A nonzero signTag, for the refusal test. */
   signTag?: number;
+  /** Include the auto-Loader (BOOT_LOADER 0x5242c301) compare + b.ne the patcher can nop out. */
+  autoLoader?: boolean;
 }
 
 /**
@@ -521,7 +523,7 @@ export interface LoaderImageSpec {
  * read guard's instruction words placed in them, sealed the way the real header is (SHA-256 over the
  * payload + load address + size + hash length, Rockchip CRC-32). No vendor bytes.
  */
-export async function buildLoaderImage(spec: LoaderImageSpec = {}): Promise<{ copy: Uint8Array; guardOffset: number }> {
+export async function buildLoaderImage(spec: LoaderImageSpec = {}): Promise<{ copy: Uint8Array; guardOffset: number; autoLoaderOffset?: number }> {
   const size = spec.size ?? 120_000;
   const copy = new Uint8Array(0x200000);
   copy.set(new TextEncoder().encode('LOADER  '), 0);
@@ -537,9 +539,15 @@ export async function buildLoaderImage(spec: LoaderImageSpec = {}): Promise<{ co
     [0xf140409f /* cmp x4, #16, lsl #12 */, 0x54000149 /* b.ls #40 */, 0xaa0203f3 /* mov x19, x2 */, 0x52801981 /* mov w1, #0xcc */]
       .forEach((w, k) => v.setUint32(at + k * 4, w, true));
   }
+  // the boot-mode read's BOOT_LOADER compare, as the NSPanel's U-Boot has it: `cmp w20, w0` then `b.ne`
+  const al = 0x2988;
+  if (spec.autoLoader) {
+    [0x52986020 /* movz w0, #0xc301 */, 0x72aa4840 /* movk w0, #0x5242, lsl #16 */, 0x6b00029f /* cmp w20, w0 */, 0x540001a1 /* b.ne #52 */]
+      .forEach((w, k) => v.setUint32(2048 + al - 12 + k * 4, w, true));
+  }
   const { loaderSeal } = await import('../src/loader.ts');
   const seal = await loaderSeal(copy);
   v.setUint32(24, seal.crc32, true);
   for (let i = 0; i < 32; i++) copy[32 + i] = parseInt(seal.hash.slice(i * 2, i * 2 + 2), 16);
-  return { copy, guardOffset: 2048 + guard0 };
+  return { copy, guardOffset: 2048 + guard0, autoLoaderOffset: spec.autoLoader ? 2048 + al : undefined };
 }

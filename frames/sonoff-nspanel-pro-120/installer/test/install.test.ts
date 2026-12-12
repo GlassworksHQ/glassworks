@@ -49,8 +49,8 @@ describe('the install', async () => {
     const after = unlock.slice(wroteA);
     expect(after.filter((e) => e.kind === 'read' && inCopyA(e)).reduce((n, e) => n + e.sectors, 0)).toBeGreaterThanOrEqual(copySectors);
     expect(after.filter((e) => e.kind === 'read' && inCopyB(e)).reduce((n, e) => n + e.sectors, 0)).toBe(copySectors);
-    // only the sectors the patch changes: the guard's sector and the header
-    expect(unlock.filter((e) => e.kind === 'write').reduce((n, e) => n + e.sectors, 0)).toBeLessThanOrEqual(2);
+    // only the sectors the patch changes: the header, the read guard's sector and the BOOT_LOADER compare's
+    expect(unlock.filter((e) => e.kind === 'write').reduce((n, e) => n + e.sectors, 0)).toBeLessThanOrEqual(3);
     expect(run.r.logs.some((l) => l.includes('uboot_a flashed and verified (the temporary loader)'))).toBe(true);
   });
 

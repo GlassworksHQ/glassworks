@@ -70,7 +70,7 @@ Run `npm run dev -w @glassworks/kiln-app` and use a desktop Chromium browser.
 | [Simulate Undo](http://localhost:5174/sonoff-nspanel-pro-120?demo=undo-done) | The result after restoring the stock boot and U-Boot. |
 
 **Verified offline.** Kiln's staged first-boot script matches the one covered by the frame's safety tests.
-USB reconnection, first boot and a full Undo still need verification on a real panel.
+USB reconnection (including the temporary loader's return to Loader after a reset), first boot and a full Undo still need verification on a real panel.
 
 **Android setup** checks the model, board, Android API, primary user, USB authentication, device ownership,
 launcher and running frame agent. It verifies that Glassworks opens before switching HOME. Undo can return
@@ -107,7 +107,7 @@ Kiln's install now does the plan from the [research](research/hardware.md), keep
 
 1. Open the case, bridge `UBOOT` to `GND`, and plug in the internal micro-USB to enter Loader.
 2. Read the chip, the partition table and both U-Boot copies; back up U-Boot, boot, recovery and misc first.
-3. Write a temporary loader to U-Boot Copy A only so RockUSB can read past 32 MiB; Copy B stays stock.
+3. Write a temporary loader to U-Boot Copy A only so RockUSB can read past 32 MiB and the panel restarts straight back into Loader (no second pad bridge); Copy B stays stock.
 4. Read boot twice, patch it with Magisk and the frame agent (boot header v0, arm64), write it whole and read it back.
 5. Put stock U-Boot Copy A back from the backup, verify both copies, and restart into Android.
 6. Install the app over authenticated ADB, keep eWeLink, and make Glassworks HOME.

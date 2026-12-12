@@ -57,6 +57,29 @@ describe('legacy loader images', () => {
     await expect(patchLoaderReadLimit((await buildLoaderImage({ guards: 2 })).copy)).rejects.toThrow(/found 2/);
   });
 
+  it('with autoLoader, also nops the BOOT_LOADER b.ne, changing nothing else', async () => {
+    const { copy, guardOffset, autoLoaderOffset } = await buildLoaderImage({ autoLoader: true });
+    const r = await patchLoaderReadLimit(copy, { autoLoader: true });
+    expect(r.readGuardOffset).toBe(guardOffset);
+    expect(r.autoLoaderOffset).toBe(autoLoaderOffset);
+    const pv = new DataView(r.patched.buffer);
+    expect(pv.getUint32(guardOffset, true)).toBe(0x1400000a);
+    expect(pv.getUint32(autoLoaderOffset!, true)).toBe(0xd503201f);
+    await expect(inspectLoaderImage(r.patched)).resolves.toMatchObject({ hash: r.patchedSha256 });
+    const inWord = (i: number, at: number) => i >= at && i < at + 4;
+    const changed = [...r.patched.keys()].filter((i) => r.patched[i] !== copy[i]);
+    expect(changed.every((i) => (i >= 24 && i < 28) || (i >= 32 && i < 64) || inWord(i, guardOffset) || inWord(i, autoLoaderOffset!))).toBe(true);
+    expect(changed.some((i) => inWord(i, autoLoaderOffset!))).toBe(true);
+    // without the option the compare is left alone
+    const plain = await patchLoaderReadLimit(copy);
+    expect(plain.autoLoaderOffset).toBeUndefined();
+    expect(new DataView(plain.patched.buffer).getUint32(autoLoaderOffset!, true)).toBe(0x540001a1);
+  });
+
+  it('refuses autoLoader when the BOOT_LOADER compare is missing', async () => {
+    await expect(patchLoaderReadLimit((await buildLoaderImage()).copy, { autoLoader: true })).rejects.toThrow(/BOOT_LOADER.*found 0/);
+  });
+
   it('refuses an already-patched copy (no b.ls guard left)', async () => {
     const r = await patchLoaderReadLimit((await buildLoaderImage()).copy);
     await expect(patchLoaderReadLimit(r.patched)).rejects.toThrow(/found 0/);

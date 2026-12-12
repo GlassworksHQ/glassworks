@@ -9,6 +9,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Added
+- **Installing on the SONOFF NSPanel Pro 120 needs the UBOOT pad only once.** Kiln's temporary loader now restarts straight back into the Loader, as on the Shelly Wall Display XL. This is untested on a panel.
 - **Kiln can simulate an install and Undo on the SONOFF NSPanel Pro 120.** The staged first-boot script passed offline checks. First boot on hardware remains unverified.
 - **Kiln's recovery drawing can show two pads bridged together.** A frame names the second pad and both labels, so a board that needs a jumper (the NSPanel's UBOOT to GND) draws the connection instead of one button.
 - **Kiln can include an optional diagnostic summary and copy your full report.** Report failed image downloads in Kiln, or copy a report from the panel’s setup page and paste it into the linked GitHub bug form.

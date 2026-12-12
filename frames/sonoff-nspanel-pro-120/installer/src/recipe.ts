@@ -3,10 +3,10 @@
 // 1. Connect (the UBOOT pad bridged to GND while plugging the internal micro-USB in, case open): the chip, the GPT and
 //    both U-Boot copies are read and checked before anything is written. Copy A must be stock (equal to Copy B) or
 //    Kiln's own temporary loader. The stock U-Boot's header SHA-256 is pinned (bench log step 8).
-// 2. Unlock: the temporary loader (the 32 MiB read wall lifted) goes into Copy A only, the changed sectors written;
-//    Copy A is read back whole and Copy B, never written, is read back stock. Then a reset, which starts Android: this
-//    temporary loader only lifts the read wall (no auto-Loader patch like the Wall Display XL's), so the person
-//    re-enters Loader with the UBOOT pad, the bench-verified way back in (research/hardware.md, bench log step 10).
+// 2. Unlock: the temporary loader (the 32 MiB read wall lifted, Loader again on every reset, as on the Wall Display
+//    XL) goes into Copy A only, the changed sectors written; Copy A is read back whole and Copy B, never written, is
+//    read back stock. Then a reset, which comes back to Loader by itself; the UBOOT pad stays the fallback
+//    (research/hardware.md, "Loader again after a reset").
 // 3. Install, in the temporary loader: the backup (GPT, the stock loader, Copy A, boot whole, recovery whole, misc;
 //    boot read twice), the boot patch (Magisk for arm64 on the v0 header, the RSCE `logo.bmp` splash, the frame-agent
 //    overlay, the boot animation), boot written whole and read back whole, then Copy A put back to stock and read back
@@ -81,8 +81,8 @@ export function nspanelRecipe(o: NspanelRecipeOptions = {}): Recipe<AssetName, S
       brandingAssets: ['ns-bootanimation', 'ns-splash'],
       boot: (dev, _loader, onProgress) => dev.unlock(layout, onProgress),
       writes: { title: 'Opening the panel to Kiln', sub: `Writing a temporary loader to ${layout.loader.part} Copy A · Copy B stays as it is` },
-      // Nothing comes back on its own: the reset starts Android, and the panel returns only when the person bridges the
-      // UBOOT pad again. Give a quick re-plug 15 s to reappear, then show those steps (installer.json `asks.fastboot`).
+      // Copy A restarts back into the same RockUSB Loader (2207:330d); give WebUSB auto-reconnect 15 s to pick it up
+      // silently before asking (installer.json `asks.fastboot`, which keeps the UBOOT pad as the fallback).
       reconnectAskAfterMs: 15_000,
     },
 

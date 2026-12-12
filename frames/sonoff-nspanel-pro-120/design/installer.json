@@ -123,8 +123,8 @@
     "photoAlt": "NSPanel Pro 120 V1.2 board with UBOOT and GND circled on either side of RST, and the internal micro-USB socket outlined.",
     "asks": {
       "fastboot": {
-        "title": "Put the panel back in Loader",
-        "body": "The panel restarts into Android, which is expected. Unplug the micro-USB cable, bridge UBOOT and GND again, plug the cable back in, then remove the bridge after 3–5 seconds. The screen stays black.",
+        "title": "One click to continue",
+        "body": "The panel restarted into Kiln's temporary installer, with its screen black. If Rockchip Loader isn't listed, unplug the micro-USB cable, bridge UBOOT and GND, plug the cable back in, then remove the bridge after 3–5 seconds.",
         "pick": "Rockchip Loader (2207:330d)"
       },
       "adb": {
