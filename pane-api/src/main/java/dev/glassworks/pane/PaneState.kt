@@ -4,6 +4,10 @@
 
 package dev.glassworks.pane
 
+import dev.glassworks.i18n.Catalog
+
+private val T = Catalog("pane")
+
 /**
  * Whether a pane runs now, for the Manage page: its [kind], the line under its name ([detail], "Wake word
  * “Okay Nabu” · Assist", or the reason it can't run), and the chip's word when not the kind's own
@@ -28,20 +32,20 @@ fun paneState(section: SettingsSection?, running: () -> PaneState? = { section?.
     val on = section?.master?.let { m -> runCatching { m.value() }.getOrNull() }
     val unavailable = section?.let { runCatching { it.unavailable() }.getOrNull() }
     return when {
-        on == false -> PaneState(PaneState.Kind.OFF, "Turned off")
+        on == false -> PaneState(PaneState.Kind.OFF, T("pane.state.turned_off"))
         unavailable != null -> PaneState(PaneState.Kind.CANT_RUN, unavailable)
         else -> runCatching(running).getOrNull()
-            ?: if (on == true) PaneState(PaneState.Kind.RUNNING, section.master.detail, chip = "On") else PaneState.UNKNOWN
+            ?: if (on == true) PaneState(PaneState.Kind.RUNNING, section.master.detail, chip = T("pane.state.on")) else PaneState.UNKNOWN
     }
 }
 
 /** The chip's word: the pane's own ([PaneState.chip]) else its kind's (Running, Off, Can't run, Problem); null for none. */
 val PaneState.chipWord: String?
     get() = chip ?: when (kind) {
-        PaneState.Kind.RUNNING -> "Running"
-        PaneState.Kind.OFF -> "Off"
-        PaneState.Kind.CANT_RUN -> "Can't run"
-        PaneState.Kind.PROBLEM -> "Problem"
+        PaneState.Kind.RUNNING -> T("pane.state.running")
+        PaneState.Kind.OFF -> T("pane.state.off")
+        PaneState.Kind.CANT_RUN -> T("pane.state.cant_run")
+        PaneState.Kind.PROBLEM -> T("pane.state.problem")
         PaneState.Kind.UNKNOWN -> null
     }
 

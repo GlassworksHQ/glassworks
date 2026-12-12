@@ -4,8 +4,11 @@
 
 package dev.glassworks.pane
 
+import dev.glassworks.i18n.Catalog
 import java.util.Locale
 import kotlin.math.roundToInt
+
+private val T = Catalog("pane")
 
 /**
  * Changing a setting, the same on every settings surface (#242). The panel's menu and the Manage page
@@ -106,8 +109,8 @@ object SettingsChange {
      */
     fun change(item: SettingsItem, raw: String, done: (String?) -> Unit) {
         val v = raw.trim()
-        if (v.length > MAX_LENGTH) return done("That's too long.")
-        if (v.any { it.code < 0x20 }) return done("That has characters a setting can't take.")
+        if (v.length > MAX_LENGTH) return done(T("pane.change.too_long"))
+        if (v.any { it.code < 0x20 }) return done(T("pane.change.bad_characters"))
         try {
             when (item) {
                 is SettingsItem.Text -> {
@@ -119,9 +122,9 @@ object SettingsChange {
                         else -> true
                     }
                     if (!ok) return done(when (item.kind) {
-                        SettingsItem.TextKind.NUMBER -> "Use digits only."
-                        SettingsItem.TextKind.COLOR -> "Use a color like #38bdf8."
-                        else -> "Use a number, like 1.5."
+                        SettingsItem.TextKind.NUMBER -> T("pane.change.digits")
+                        SettingsItem.TextKind.COLOR -> T("pane.change.color")
+                        else -> T("pane.change.decimal")
                     })
                     // A color is saved one way, `#rrggbb` in lower case, however it was typed.
                     item.save(if (item.kind == SettingsItem.TextKind.COLOR) "#" + v.removePrefix("#").lowercase() else v, done)
@@ -129,11 +132,11 @@ object SettingsChange {
                 is SettingsItem.Switch -> when (v) {
                     "on" -> item.save(true, done)
                     "off" -> item.save(false, done)
-                    else -> done("That isn't on or off.")
+                    else -> done(T("pane.change.not_on_off"))
                 }
                 is SettingsItem.Slider -> {
-                    val f = v.toFloatOrNull()?.takeIf { it.isFinite() } ?: return done("That isn't a number.")
-                    if (f < item.min - EPS || f > item.max + EPS) return done("Pick from ${plain(item.min)} to ${plain(item.max)}.")
+                    val f = v.toFloatOrNull()?.takeIf { it.isFinite() } ?: return done(T("pane.change.not_number"))
+                    if (f < item.min - EPS || f > item.max + EPS) return done(T("pane.change.range", "min" to plain(item.min), "max" to plain(item.max)))
                     item.save(snap(f, item.min, item.max, item.step), done)
                 }
                 is SettingsItem.Duration -> {
@@ -142,7 +145,7 @@ object SettingsChange {
                     item.save(s, done)
                 }
                 is SettingsItem.TimeRange -> {
-                    if (v.isNotEmpty() && parseRange(v) == null) return done("Use times like 22:00, from 00:00 to 23:59.")
+                    if (v.isNotEmpty() && parseRange(v) == null) return done(T("pane.change.time_range"))
                     // On the item's steps, as the panel's pickers give them (a form can send any minute).
                     fun step(m: Int) = if (item.stepMin <= 0) m else Math.floorMod(((m + item.stepMin / 2) / item.stepMin) * item.stepMin, 24 * 60)
                     item.save(parseRange(v)?.let { (a, b) -> "${hhmm(step(a))}-${hhmm(step(b))}" }.orEmpty(), done)
@@ -171,12 +174,12 @@ object SettingsChange {
     fun signIn(item: SettingsItem.SignIn, user: String, password: String, done: (String?) -> Unit) {
         val u = user.trim()
         val problem = when {
-            u.isEmpty() -> "Enter a username."
-            u.length > USER_MAX -> "Use at most $USER_MAX characters for the username."
-            u.any { it == ':' || it.isWhitespace() || it.code < 0x20 } -> "A username can't contain spaces or a colon."
+            u.isEmpty() -> T("pane.change.username_empty")
+            u.length > USER_MAX -> T("pane.change.username_long", "max" to USER_MAX)
+            u.any { it == ':' || it.isWhitespace() || it.code < 0x20 } -> T("pane.change.username_characters")
             password.isEmpty() && !runCatching { item.isSet() }.getOrDefault(false) -> TYPE_PASSWORD
-            password.length > PASSWORD_MAX -> "Use at most $PASSWORD_MAX characters for the password."
-            password.any { it.code < 0x20 || it.code == 0x7f } -> "That password has characters a sign-in can't take."
+            password.length > PASSWORD_MAX -> T("pane.change.password_long", "max" to PASSWORD_MAX)
+            password.any { it.code < 0x20 || it.code == 0x7f } -> T("pane.change.password_characters")
             else -> null
         }
         if (problem != null) return done(problem)
@@ -212,7 +215,7 @@ object SettingsChange {
     fun plain(f: Float): String = java.math.BigDecimal(f.toString()).stripTrailingZeros().toPlainString()
 
     /** What a save that threw says. */
-    fun couldNot(e: Throwable): String = "That didn't save: ${e.message ?: e.javaClass.simpleName}."
+    fun couldNot(e: Throwable): String = T("pane.change.not_saved", "why" to (e.message ?: e.javaClass.simpleName))
 
     fun hhmm(min: Int): String = String.format(Locale.ROOT, "%02d:%02d", min / 60, min % 60)
 
@@ -226,10 +229,10 @@ object SettingsChange {
     }
 
     /** A change that takes effect when the app starts again ([SettingsItem.Text.restartsApp]): the banner's words on both surfaces. */
-    const val RESTART_TEXT = "This takes effect after the app restarts. It takes about 5 seconds."
+    val RESTART_TEXT: String get() = T("pane.change.restart")
 
     /** Under "In Home Assistant", when a row is dimmed. */
-    const val OFF_BY_DEFAULT = "Dimmed: off by default in Home Assistant. Turn them on there to keep their history."
+    val OFF_BY_DEFAULT: String get() = T("pane.change.off_by_default")
 
     /** Whether a saved change waits for the app to start again. */
     fun restarts(i: SettingsItem): Boolean = (i as? SettingsItem.Text)?.restartsApp == true || (i as? SettingsItem.Switch)?.restartsApp == true
@@ -238,14 +241,14 @@ object SettingsChange {
     const val PASSWORD_MAX = 128
 
     /** A sign-in's save that threw: no exception text, which could hold what was typed. */
-    const val COULD_NOT_SIGN_IN = "That sign-in didn't save."
-    const val TYPE_PASSWORD = "Enter a password."
+    val COULD_NOT_SIGN_IN: String get() = T("pane.change.sign_in_not_saved")
+    val TYPE_PASSWORD: String get() = T("pane.change.password_empty")
     /** A set sign-in's password field: the stored one never shows, so it takes a new one. */
-    const val NEW_PASSWORD = "Set a new password · leave empty to keep it"
+    val NEW_PASSWORD: String get() = T("pane.change.password_new")
 
-    const val CANT_NOW = "This can't change now."
-    const val CANT_HERE = "This can't be changed here."
-    const val PICK = "Pick one of the choices."
+    val CANT_NOW: String get() = T("pane.change.cant_now")
+    val CANT_HERE: String get() = T("pane.change.cant_here")
+    val PICK: String get() = T("pane.change.pick")
 
     private const val MAX_LENGTH = 2000
     private const val EPS = 1e-4f

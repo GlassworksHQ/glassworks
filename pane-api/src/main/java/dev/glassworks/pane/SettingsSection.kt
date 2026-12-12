@@ -9,6 +9,9 @@ import android.view.View
 import dev.glassworks.esphome.ApiEntity
 import dev.glassworks.esphome.ButtonEntity
 import dev.glassworks.esphome.EventEntity
+import dev.glassworks.i18n.Catalog
+
+private val T = Catalog("pane")
 
 /**
  * One section of the panel's settings. The panel's settings menu draws it, and the Manage page (#33)
@@ -70,7 +73,7 @@ fun paneSections(
     val master = choice?.let { c ->
         // The card's apply can wait on the device (the radio): off the main thread.
         SettingsItem.Switch(c.title, c.detail, c.on) { on, done ->
-            Thread({ done(runCatching { c.apply(on) }.getOrElse { it.message ?: "It didn't work." }) }, "gw-pane-switch").apply { isDaemon = true; start() }
+            Thread({ done(runCatching { c.apply(on) }.getOrElse { it.message ?: T("pane.switch.failed") }) }, "gw-pane-switch").apply { isDaemon = true; start() }
         }
     }
     val pane = running(d.id)
@@ -126,7 +129,7 @@ fun inHomeAssistant(pane: Pane?, on: Boolean = true, only: (ApiEntity) -> Boolea
     })
 }
 
-const val IN_HOME_ASSISTANT = "In Home Assistant"
+val IN_HOME_ASSISTANT: String get() = T("pane.ha.title")
 
 /**
  * Whether Home Assistant has the panel (#261). Every "In Home Assistant" list says so, where it would
@@ -153,8 +156,8 @@ enum class HaLink {
     }
 }
 
-const val HA_NOT_ADDED = "Not in Home Assistant yet. Add it from Settings → Devices & services."
-const val HA_NOT_CONNECTED = "Home Assistant isn't connected. These are the last known states."
+val HA_NOT_ADDED: String get() = T("pane.ha.not_added")
+val HA_NOT_CONNECTED: String get() = T("pane.ha.not_connected")
 
 /** What a [SettingsItem.States] list shows now: a line above its rows ([note]), and whether the rows are [dimmed]. */
 class StatesShown(val note: String?, val rows: List<SettingsItem.StateRow>, val dimmed: Boolean)
@@ -183,10 +186,10 @@ private fun linked(items: List<SettingsItem>, link: () -> HaLink): List<Settings
 private fun hasHa(items: List<SettingsItem>): Boolean =
     items.any { (it is SettingsItem.States && it.title == IN_HOME_ASSISTANT) || (it is SettingsItem.Group && hasHa(it.items)) }
 /** A pane's page while the panel's Home Assistant device isn't running, so its entities can't be read. */
-const val NOT_RUNNING = "The panel's Home Assistant device isn't running yet. Its state shows here once it is."
+val NOT_RUNNING: String get() = T("pane.ha.not_running")
 /** Home Assistant's words for an entity with no state now, and for one whose device can't give it. */
-const val UNKNOWN = "Unknown"
-const val UNAVAILABLE = "Unavailable"
+val UNKNOWN: String get() = T("pane.ha.unknown")
+val UNAVAILABLE: String get() = T("pane.ha.unavailable")
 
 /** Where a settings section sits. The core's own come first and last; panes go in between. */
 enum class SettingsPlace { DASHBOARD, SCREEN, SOUND, APPEARANCE, DEVICE, NETWORK, PANES, LOG, SECURITY, LABS, ABOUT }
@@ -322,7 +325,7 @@ sealed interface SettingsItem {
         val title: String,
         val isSet: () -> Boolean,
         val user: () -> String? = { null },
-        val shown: (Boolean) -> String = { if (it) "Set" else "Not set" },
+        val shown: (Boolean) -> String = { if (it) T("pane.sign_in.set") else T("pane.sign_in.not_set") },
         val save: (Pair<String, String?>?, done: (String?) -> Unit) -> Unit,
     ) : SettingsItem
 
