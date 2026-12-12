@@ -265,7 +265,7 @@ internal class SourcesPaneView(
 
     /**
      * `ha-target-picker-item-row` for an entity: `ha-state-icon` (24 px, `--ha-color-on-neutral-normal`) 16 px in, the
-     * name (`computeEntityPickerDisplay`'s primary) and its context under it (area and device, " ▸ "), and the remove
+     * name (`computeEntityPickerDisplay`'s primary) and its context under it (area and device), and the remove
      * button (`mdi:close`, 32 px) 16 px from the end. An entity HA has none of ([EntityStore.isMissing]: HA answered
      * for it without one) is the `.error` row: its id over "Entity not found", on the warning's quiet fill.
      */
@@ -317,7 +317,7 @@ internal class SourcesPaneView(
         val parts = HaDisplay.nameParts(id, s.friendlyName ?: id)
         val primary = parts.entity ?: parts.device ?: id
         val secondary = listOfNotNull(parts.area, if (parts.entity != null) parts.device else null)
-            .joinToString(" ▸ ").ifEmpty { null }
+            .joinToString(HaDisplay.contextSeparator).ifEmpty { null }
         return primary to secondary
     }
 

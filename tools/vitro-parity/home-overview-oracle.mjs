@@ -11,7 +11,7 @@
 //
 // What it touches: reads HA's source from ~/.cache/glassworks-perf/src (branches.mjs fetch; this adds the folders it
 // needs that branches.mjs doesn't to that sparse checkout), reads and writes
-// engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/{home-overview,light-panel,climate-panel,security-panel,maintenance-panel}/*.json. No network but that git
+// engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/{home-overview,home-media-players,light-panel,climate-panel,security-panel,maintenance-panel}/*.json. No network but that git
 // sparse checkout, no Home Assistant.
 //
 //   node tools/vitro-parity/home-overview-oracle.mjs          # write each fixture's `expected`
@@ -161,6 +161,7 @@ function under(root, rel) {
 
 /** The generators' modules in HA's pinned frontend checkout, by name: nothing else is imported from it. */
 const FRONTEND_MODULES = {
+  mediaPlayers: "src/panels/lovelace/strategies/home/home-media-players-view-strategy.ts",
   homeOverview: "src/panels/lovelace/strategies/home/home-overview-view-strategy.ts",
   maintenance: "src/panels/maintenance/strategies/maintenance-view-strategy.ts",
   light: "src/panels/light/strategies/light-view-strategy.ts",
@@ -170,6 +171,7 @@ const FRONTEND_MODULES = {
 const frontendModule = (name) =>
   // eslint-disable-next-line no-unsanitized/method -- an allowlisted module, checked to stay under the pinned frontend (under)
   import(pathToFileURL(under(SRC, FRONTEND_MODULES[name])).href);
+const { HomeMMediaPlayersViewStrategy } = await frontendModule("mediaPlayers");
 const { HomeOverviewViewStrategy } = await frontendModule("homeOverview");
 const { MaintenanceViewStrategy } = await frontendModule("maintenance");
 const { LightViewStrategy } = await frontendModule("light");
@@ -190,6 +192,11 @@ const GENERATORS = [
     dir: "maintenance-panel",
     files: fs.readdirSync("engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/maintenance-panel"),
     generate: (fx, hass) => MaintenanceViewStrategy.generate({ type: "maintenance" }, hass),
+  },
+  {
+    dir: "home-media-players",
+    files: fs.readdirSync("engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/home-media-players"),
+    generate: (fx, hass) => HomeMMediaPlayersViewStrategy.generate({ type: "home-media-players" }, hass),
   },
   // `LIGHT_LOVELACE_VIEW_CONFIG`'s strategy: the Lights panel takes no options.
   {

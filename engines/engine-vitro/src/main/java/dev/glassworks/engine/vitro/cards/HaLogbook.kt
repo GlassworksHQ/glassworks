@@ -6,8 +6,6 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
-import dev.glassworks.engine.vitro.data.HaFrontend
-import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.SENSOR_NUMERIC_DEVICE_CLASSES
 import org.json.JSONArray
@@ -306,8 +304,7 @@ internal object HaLogbook {
             NameDetail.DEVICE -> listOf(parentName, qualifier)
             NameDetail.AREA -> listOf(areaName, parentName, qualifier)
         }
-        val separator = if (HaFrontend.isRtl(HaLocale.current.language)) " ◂ " else " ▸ "
-        return (entityName ?: deviceName ?: entityId) to parts.filter { !it.isNullOrEmpty() }.joinToString(separator).ifEmpty { null }
+        return (entityName ?: deviceName ?: entityId) to parts.filter { !it.isNullOrEmpty() }.joinToString(HaDisplay.contextSeparator).ifEmpty { null }
     }
 
     /** `entityDisplay(...).primary`: the entity's own name, else its device's, else its id. */

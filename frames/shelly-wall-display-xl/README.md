@@ -94,7 +94,8 @@ leave it installed so it can be turned back on.
 | Specification | Details |
 |---|---|
 | SoC | Rockchip RK3566 (quad-core Cortex-A55), about 2 GB RAM |
-| OS | Android 11, stock software 2.5.0 (64-bit and 32-bit apps) |
+| OS | Android 11 (64-bit and 32-bit apps) |
+| Shelly software | Tested with versions 2.5.0 through 2.8.6. We expect all current versions to work. |
 | Dimensions | 272.5 × 155.8 mm; 38.3 mm deep with the rear relay box |
 | Display | 10.1-inch capacitive touchscreen, 1280 × 800 |
 | Radio | Wi-Fi and Bluetooth LE (AIC8800). No Zigbee or Thread radio |
@@ -127,6 +128,11 @@ The nodes, addresses and read-from-firmware details behind every row are in
 Panes without an explicit override in `frame.json` derive their support from the frame's declared hardware
 ([how it works](../README.md#the-panes-a-frame-runs)). The radar and the light sensor aren't panes: they feed the
 screen's presence wake and auto brightness.
+
+## Screen button
+
+Briefly press the side button to turn the screen off or back on. It works even with the relay pane disabled.
+A new approach can still wake the screen if presence wake is enabled. Glassworks ignores holds of 0.8 seconds or longer.
 
 ## Relay pane
 
