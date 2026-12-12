@@ -273,7 +273,7 @@ class MoreInfoSensorTest {
     }
 
     @Test
-    fun aSlowAnswerToAnEarlierRefreshDoesntReplaceANewerChart() {
+    fun aSlowAnswerToAnEarlierRefreshDoesntReplaceANewerChart() = withGraphWork {
         // D40: statistics are fetched again every minute, all in one generation. The newest refresh's answer is drawn; a
         // late answer to an earlier one is dropped instead of putting older data over it.
         val sheet = open(sensor(mapOf("state_class" to "measurement")))

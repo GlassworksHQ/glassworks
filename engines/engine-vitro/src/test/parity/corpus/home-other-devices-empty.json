@@ -1,0 +1,54 @@
+{
+ "title": "Home Other devices: all devices organized (HA's generated view)",
+ "expect": {
+  "sensor.temp": "23"
+ },
+ "view_config": {
+  "type": "panel",
+  "cards": [
+   {
+    "type": "empty-state",
+    "icon": "mdi:check-all",
+    "content_only": true,
+    "title": "All devices are organized",
+    "content": "There are no unassigned devices left. All devices are organized into areas."
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.temp": {
+    "state": "23",
+    "last_changed": "-12m",
+    "attributes": {
+     "friendly_name": "Temperature",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.temp",
+    "di": "desk",
+    "pl": "demo",
+    "en": "Temperature"
+   }
+  ],
+  "devices": [
+   {
+    "id": "desk",
+    "name": "Meter",
+    "name_by_user": "  Desk  ",
+    "area_id": "den"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "den",
+    "name": "Den"
+   }
+  ],
+  "floors": []
+ }
+}

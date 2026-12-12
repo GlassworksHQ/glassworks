@@ -1,0 +1,137 @@
+{
+ "states": [
+  {
+   "entity_id": "sensor.temp",
+   "state": "23",
+   "attributes": {
+    "friendly_name": "Temperature",
+    "unit_of_measurement": "°C",
+    "device_class": "temperature"
+   }
+  },
+  {
+   "entity_id": "binary_sensor.door",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Door"
+   }
+  },
+  {
+   "entity_id": "sensor.humidity",
+   "state": "41",
+   "attributes": {
+    "friendly_name": "Humidity",
+    "unit_of_measurement": "%",
+    "device_class": "humidity"
+   }
+  }
+ ],
+ "entities": {
+  "entities": [
+   {
+    "ei": "sensor.temp",
+    "di": "desk",
+    "pl": "demo",
+    "en": "Temperature"
+   },
+   {
+    "ei": "binary_sensor.door",
+    "di": "porch",
+    "pl": "demo",
+    "en": "Door"
+   },
+   {
+    "ei": "sensor.humidity",
+    "di": "desk",
+    "pl": "demo",
+    "en": "Humidity"
+   }
+  ],
+  "entity_categories": {
+   "0": "diagnostic",
+   "1": "config"
+  }
+ },
+ "areas": [],
+ "devices": [
+  {
+   "id": "porch",
+   "name": "Porch"
+  },
+  {
+   "id": "desk",
+   "name": "Meter",
+   "name_by_user": "  Desk  "
+  }
+ ],
+ "floors": [],
+ "ui": {
+  "ui.panel.lovelace.strategy.home.unnamed_device": "Unnamed device",
+  "ui.panel.lovelace.strategy.home-other-devices.all_organized_title": "All devices are organized",
+  "ui.panel.lovelace.strategy.home-other-devices.all_organized_content": "There are no unassigned devices left. All devices are organized into areas."
+ },
+ "expected": {
+  "type": "sections",
+  "header": {
+   "badges_position": "bottom"
+  },
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Desk",
+      "tap_action": {
+       "action": "none"
+      },
+      "badges": []
+     },
+     {
+      "type": "entities",
+      "entities": [
+       {
+        "entity": "sensor.temp",
+        "name": {
+         "type": "entity"
+        }
+       },
+       {
+        "entity": "sensor.humidity",
+        "name": {
+         "type": "entity"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Porch",
+      "tap_action": {
+       "action": "none"
+      },
+      "badges": []
+     },
+     {
+      "type": "entities",
+      "entities": [
+       {
+        "entity": "binary_sensor.door",
+        "name": {
+         "type": "entity"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "frontend": "20261125.1"
+}
