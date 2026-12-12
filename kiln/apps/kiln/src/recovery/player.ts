@@ -138,7 +138,7 @@ export function timeline(f: RecoveryData): Timeline {
   return tl;
 }
 
-export interface Player { draw(t: number): void; play(): void; stop(): void; duration: number; beat(t: number): number }
+export interface Player { draw(t: number): void; play(): void; seek(index: number): void; stop(): void; duration: number; beat(t: number): number }
 
 /** Where the camera looks: `f` (pre-zoom) shows at `a` on screen, zoomed `z`; a spotlight of radius `r`, dimming `dim`. */
 interface Cam { f: Mm; a: Mm; z: number; r: number; dim: number }
@@ -474,13 +474,32 @@ ${callouts}
   }
 
   let raf = 0;
-  /** Loops; with reduced motion it shows one still frame (the ready moment). */
+  let position = 0.5;
+  function stop() {
+    cancelAnimationFrame(raf);
+    raf = 0;
+  }
   function play() {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { draw(tl.ready ? tl.ready.start - 0.4 : tl.T / 2); return; }
-    const start = performance.now();
-    const loop = (now: number) => { draw(((now - start) / 1000) % tl.T); raf = requestAnimationFrame(loop); };
+    if (raf) return;
+    const start = performance.now() - position * 1000;
+    const loop = (now: number) => {
+      position = Math.max(0, (now - start) / 1000) % tl.T;
+      draw(position);
+      raf = requestAnimationFrame(loop);
+    };
     raf = requestAnimationFrame(loop);
   }
-  draw(0.5);
-  return { draw, play, stop: () => cancelAnimationFrame(raf), duration: tl.T, beat };
+  function seek(index: number) {
+    if (!Number.isInteger(index) || index < 0 || index >= tl.beats.length) return;
+    const span = tl.beats.at(index);
+    if (!span) return;
+    const playing = !!raf;
+    stop();
+    // When paused, show the action after the camera arrives, before the next move.
+    position = playing ? span[0] : Math.min(span[1] - 0.15, tl.ready?.start ? tl.ready.start - 0.4 : tl.out);
+    draw(position);
+    if (playing) play();
+  }
+  draw(position);
+  return { draw, play, stop, seek, duration: tl.T, beat };
 }

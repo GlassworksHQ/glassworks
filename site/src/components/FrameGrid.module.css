@@ -49,6 +49,14 @@
   gap: 6px;
 }
 
+.installNote {
+  border-top: 1px solid var(--edge);
+  padding-top: 12px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
 .wide {
   grid-column: 1 / -1;
 }

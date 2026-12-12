@@ -181,9 +181,9 @@ object HaHistory {
         return TimelineRow(id, chartName(id, current), data)
     }
 
-    /** The default name of a chart's entity: `formatEntityName` with HA's chart separator, "Device ▸ Entity". */
+    /** The default name of a chart's entity: `formatEntityName` with HA's chart separator. */
     private fun chartName(id: String, current: EntityState?): String =
-        if (current == null) id else HaDisplay.deviceEntityName(id, " ▸ ") ?: current.friendlyName
+        if (current == null) id else HaDisplay.deviceEntityName(id, HaDisplay.contextSeparator) ?: current.friendlyName
 
     /** `convertStatisticsToHistory`: hourly means (or states) as the statistics part of line charts. */
     fun statisticsToHistory(store: (String) -> EntityState?, statistics: JSONObject, statisticIds: List<String>, splitDeviceClasses: Boolean = false): HistoryResult {

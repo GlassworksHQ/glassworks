@@ -9,6 +9,11 @@ Home Assistant shows on the update card.
 
 ## [Unreleased]
 
+### Added
+- **A short press of the side button turns the screen off or back on**, even with the relay pane disabled.
+- **About asks, once and quietly, for a star on GitHub:** "Enjoying Glassworks? Star it on GitHub to help others find
+  it." The display shows GitHub's address under it, and the Manage page's About links to it.
+
 ## [1.1.3] - 2026-12-11
 
 **Vitro draws climate and light More Info as Home Assistant's own dialogs, and opening a page in Home Assistant no longer looks like a restart.**
