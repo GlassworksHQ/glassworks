@@ -47,6 +47,7 @@ import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import java.util.concurrent.Executors
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.cssTypeface
@@ -116,7 +117,8 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
             // The row is at least 24.3 px: one 22.4 px name line in a 24 px icon's line box. The name's div has no
             // `white-space` rule, so a name too long for the row wraps onto more 22.4 px lines (a 150 px card's
             // "Reading" over "Lamp"), the icon centered beside them (`.icon-name { align-items: center }`).
-            minimumHeight = (24.3f * ctx.dp).roundToInt()
+            // Round the minimum up. At 1.5x, 36 px is below the line box and the loss stacks across players.
+            minimumHeight = ceil(24.3f * ctx.dp).toInt()
         }
         nameView.apply {
             maxLines = Int.MAX_VALUE
