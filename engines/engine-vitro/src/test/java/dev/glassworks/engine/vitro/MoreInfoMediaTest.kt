@@ -411,6 +411,35 @@ class MoreInfoMediaTest {
         assertEquals(50, button("Previous track").left)
     }
 
+    @Test
+    @Config(qualifiers = "w384dp-h800dp-port-mdpi")
+    fun aNarrowSheetDispatchesTapsToBothEndsOfTheFullTransportRow() {
+        show("unknown", 316849, "assumed_state" to true, "repeat" to "all", "shuffle" to true)
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(600))
+        assertEquals(384, sheet.width)
+        fun tap(label: String, x: Int) {
+            val target = button(label)
+            val bounds = android.graphics.Rect()
+            target.getDrawingRect(bounds)
+            sheet.offsetDescendantRectToMyCoords(target, bounds)
+            assertEquals(label, x, bounds.centerX())
+            assertTrue(label, bounds.centerY() in 0 until sheet.height)
+            val time = android.os.SystemClock.uptimeMillis()
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val event = MotionEvent.obtain(time, time, action, x.toFloat(), bounds.exactCenterY(), 0)
+                sheet.dispatchTouchEvent(event)
+                event.recycle()
+            }
+            ShadowLooper.idleMainLooper()
+        }
+        // HA starts at x=32. Shuffle's center is visible in the sheet's right padding (x=360..383).
+        tap("Repeat mode", 56)
+        assertEquals("one", last("repeat_set").getString("repeat"))
+        tap("Shuffle", 374)
+        assertFalse(last("shuffle_set").getBoolean("shuffle"))
+        assertEquals(2, calls.size)
+    }
+
     private fun checkMarquees(padding: Int, titleHeight: Int, margin: Int, artistHeight: Int) {
         // Device parity at 1.5x: HA's title contributes 28.05 CSS px and its artist 22.78.
         // Check each line alone and together so their rounding cannot cancel out.
