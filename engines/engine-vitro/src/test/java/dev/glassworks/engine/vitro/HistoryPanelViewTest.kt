@@ -634,9 +634,11 @@ class HistoryPanelViewTest {
                 View.MeasureSpec.makeMeasureSpec((scale * height).toInt(), View.MeasureSpec.EXACTLY))
             view.layout(0, 0, view.measuredWidth, view.measuredHeight)
             val header = all(pane(view)).first { it.contentDescription == HaText.ui("ui.components.filter-entity-types.caption") }
+            val viewport = all(pane(view)).filterIsInstance<android.widget.ScrollView>().single()
             assertEquals((scale * min).toInt(), (header.parent as View).height)
+            assertEquals((scale * (height - 112)).toInt(), viewport.height)
         }
-        checkHeight(350, 350 - 56)
+        checkHeight(350, 350 - 112)
         checkHeight(520, 360)
     }
 

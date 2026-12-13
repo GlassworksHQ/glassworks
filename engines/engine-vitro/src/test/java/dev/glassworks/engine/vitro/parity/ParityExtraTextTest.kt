@@ -162,6 +162,8 @@ class ParityExtraTextTest {
         val end = column.height - 40
         scroller.scrollTo(0, end)
         assertEquals("the setup: scrolled", end, scroller.scrollY)
+        assertEquals("the line is measured where it appears in the viewport",
+            (below.top - end).toFloat(), ParityViews.offsetIn(content, below).second)
         assertEquals("the setup: the top line is above the viewport", true, top.bottom <= end)
         assertEquals(listOf("Below the fold"), ParityCompare.extraTexts(render, 0, runs, emptyMap()))
     }
