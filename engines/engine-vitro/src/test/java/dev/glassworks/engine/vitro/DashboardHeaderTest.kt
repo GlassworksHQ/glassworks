@@ -357,7 +357,9 @@ class DashboardHeaderTest {
         val info = context.applicationInfo
         info.flags = info.flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
         header.layoutDirection = View.LAYOUT_DIRECTION_RTL
-        measureAt(324)
+        // Arabic HA at 150px has a 46px viewport. Web Awesome keeps the 270deg fade
+        // on the end button even when that button moves to the physical left.
+        measureAt(150)
         val scroll = ParityViews.all(header).filterIsInstance<HorizontalScrollView>().single()
         fun arrow(label: String, edge: Int, icon: String, fade: android.graphics.drawable.GradientDrawable.Orientation) {
             val button = ParityViews.all(header).single { it.isShown && it.contentDescription == label }
@@ -368,9 +370,9 @@ class DashboardHeaderTest {
         }
         val end = scroll.scrollX
         assertTrue(end > 0)
-        arrow("Next", scroll.left, "mdi:chevron-left", android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT)
-        assertTrue(scroll.scrollX < end)
-        arrow("Previous", scroll.right - 21, "mdi:chevron-right", android.graphics.drawable.GradientDrawable.Orientation.RIGHT_LEFT)
+        arrow("Next", scroll.left, "mdi:chevron-left", android.graphics.drawable.GradientDrawable.Orientation.RIGHT_LEFT)
+        assertEquals(end - 46, scroll.scrollX)
+        arrow("Previous", scroll.right - 21, "mdi:chevron-right", android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT)
         assertEquals(end, scroll.scrollX)
     }
 

@@ -142,7 +142,11 @@ class WebFallbackTest {
         awaitMain("the special HA view") { pageFallback()?.loads?.contains(url) == true }
     }
 
-    @Test fun headerReturningFromReloadResourcesReadsTheChangedUrls() {
+    @Test fun headerReturningFromReloadResourcesReadsTheChangedUrls() = reloadResources(confirm = false)
+
+    @Test fun headerConfirmingReloadReturnsOnTheNextDocumentWithoutRepeatingTheAction() = reloadResources(confirm = true)
+
+    private fun reloadResources(confirm: Boolean) {
         server.dashboardConfig = views(living)
         server.yamlResources = true
         val page = page()
@@ -153,15 +157,19 @@ class WebFallbackTest {
         val reads = server.commands("lovelace/resources").size
         vv.header.invokeAction(HeaderAction.RELOAD)
         val ha = pageFallbackHost()
-        val document = object : PagePort {
+        var taps = 0
+        fun connect() = object : PagePort {
             override val url = "$base/wall-test/living"
             override val topLevel = true
-            override fun post(message: JSONObject) {}
+            override fun post(message: JSONObject) { if (message.optString("type") == "headerAction") taps++ }
+        }.also {
+            ha.onConnect(it)
+            ha.onPortMessage(it, JSONObject().put("type", "ready"))
         }
-        ha.onConnect(document)
-        ha.onPortMessage(document, JSONObject().put("type", "ready"))
+        val document = connect()
         server.resources = org.json.JSONArray("""[{"url":"/local/new.js","type":"module"}]""")
-        ha.onPortMessage(document, JSONObject().put("type", "headerClosed"))
+        if (confirm) connect() else ha.onPortMessage(document, JSONObject().put("type", "headerClosed"))
+        assertEquals(1, taps)
         awaitMain("back on the native dashboard") { !page.canGoBack }
         awaitMain("refetched resources on the existing client") { vv.resourcesList.map { it.url } == listOf("/local/new.js") }
         assertEquals(reads + 1, server.commands("lovelace/resources").size)
