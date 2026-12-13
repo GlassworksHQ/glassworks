@@ -12,18 +12,68 @@ ONESHOT_SLOTS="firstboot update"
 # orange boot, 2026-12-12, research/stock-android.md).
 LOADER_ADB_SECURE=1
 FIRSTBOOT_REAUTH_ADB=1
+FIRSTBOOT_USB_BOUNCE=1
 
-# All 8 stock Mirror packages: co.mirror.elevator (persistent=true) keeps com.mirror.services and
-# com.mirror.watchdog alive, and com.mirror.services lock-tasks com.mirror.launcher when Device Owner.
-# Disabling all 8 with pm disable-user (never uninstall) frees RAM and stops Mirror's SoftAP/setup ports
-# while keeping factory Undo reversible (verified live in RAM, 2026-12-12).
-MIRROR_PACKAGES="com.mirror.launcher co.mirror.elevator com.mirror.services com.mirror.watchdog co.mirror.mirrorAp com.mirror.mirrorupdater co.mirror.datacap co.mirror.otaupdater"
+# Runs inside glassworks_loader.sh boot under u:r:magisk:s0:
+# 1. Stage Magisk's own busybox into /data/adb/magisk/busybox (init itself gets avc: denied on adb_data_file
+#    under SELinux Enforcing Android 10, verified live 2026-12-12).
+# 2. Ensure /data/misc/adb and /data/misc/adb/adb_keys carry exact adb_keys_file labels and 2750/0640
+#    system:shell modes so Enforcing adbd loads the baked-in installer key on boot 1.
+frame_boot() {
+  if [ -f "$HERE/magisk-busybox" ] && [ -d /data/adb ]; then
+    mkdir -p /data/adb/magisk 2>/dev/null
+    cp -f "$HERE/magisk-busybox" /data/adb/magisk/busybox 2>/dev/null
+    chmod 0755 /data/adb/magisk/busybox 2>/dev/null
+  fi
+  _ak=${GW_ADB_KEYS:-/data/misc/adb/adb_keys}
+  _ad=${_ak%/*}
+  if [ -d "$_ad" ]; then
+    chown 1000:2000 "$_ad" 2>/dev/null
+    chmod 2750 "$_ad" 2>/dev/null
+    chcon u:object_r:adb_keys_file:s0 "$_ad" 2>/dev/null || restorecon "$_ad" 2>/dev/null
+  fi
+  if [ -f "$_ak" ]; then
+    chown 1000:2000 "$_ak" 2>/dev/null
+    chmod 0640 "$_ak" 2>/dev/null
+    chcon u:object_r:adb_keys_file:s0 "$_ak" 2>/dev/null || restorecon "$_ak" 2>/dev/null
+  fi
+  # Android 10 stock adbd reads /adb_keys directly at startup before AdbDebuggingManager loads
+  # /data/misc/adb/adb_keys. Bind-mount the installer key onto /adb_keys unless revoked or disabled
+  # so first-boot WebUSB ADB authenticates cleanly without waiting for an on-screen prompt.
+  if [ -f /adb_keys ] && [ -s "$HERE/glassworks_adb_keys" ] \
+      && [ ! -f "${ROOT:-/data/glassworks}/agent/adb-revoked" ] \
+      && [ "$(getprop persist.glassworks.adb_auth 2>/dev/null)" != off ]; then
+    cp -f "$HERE/glassworks_adb_keys" "$HERE/gw_adb_keys" 2>/dev/null
+    chmod 0644 "$HERE/gw_adb_keys" 2>/dev/null
+    chcon u:object_r:adb_keys_file:s0 "$HERE/gw_adb_keys" 2>/dev/null || true
+    mount -o bind "$HERE/gw_adb_keys" /adb_keys 2>/dev/null || true
+  fi
+}
+
+# Pre-app background/updater Mirror packages safe to disable before dev.glassworks.generic_android is installed.
+# Leave com.mirror.launcher and persistent co.mirror.elevator/com.mirror.services enabled until Kiln's
+# provision step installs Glassworks and sets it as HOME (disabling the sole HOME / persistent app before
+# Glassworks is installed triggers Android 10 RescueParty on first boot, verified live 2026-12-12).
+MIRROR_PRE_ADB_PACKAGES="com.mirror.watchdog co.mirror.mirrorAp co.mirror.mirrorupdater co.mirror.datacap co.mirror.otaupdater"
 
 frame_firstboot_pre_adb() {
-  for _pkg in $MIRROR_PACKAGES; do
+  for _pkg in $MIRROR_PRE_ADB_PACKAGES; do
     if ! _out=$(pm disable-user --user 0 "$_pkg" 2>&1); then
       log "disable $_pkg failed: $_out"
     fi
     am force-stop "$_pkg" >/dev/null 2>&1
   done
+  # Ensure adbd reloads /data/misc/adb/adb_keys with adb_keys_file SELinux label on first boot.
+  _ak=${GWF_ADB_KEYS:-/data/misc/adb/adb_keys}
+  _ad=${_ak%/*}
+  if [ -d "$_ad" ]; then
+    chown 1000:2000 "$_ad" 2>/dev/null
+    chmod 2750 "$_ad" 2>/dev/null
+    chcon u:object_r:adb_keys_file:s0 "$_ad" 2>/dev/null || restorecon "$_ad" 2>/dev/null
+  fi
+  if [ -f "$_ak" ]; then
+    chown 1000:2000 "$_ak" 2>/dev/null
+    chmod 0640 "$_ak" 2>/dev/null
+    chcon u:object_r:adb_keys_file:s0 "$_ak" 2>/dev/null || restorecon "$_ak" 2>/dev/null
+  fi
 }

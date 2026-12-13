@@ -135,19 +135,20 @@ eq "adb: closes tcp:5555" "$(prop service.adb.tcp.port)" -1
 eq "adb: disables 7-day key expiry" "$(cat "$T/adb-timeout" 2>/dev/null || true)" 0
 rm -rf "$T"
 
-# 6. Mirror 1.1 init.rc uses u:r:magisk:s0 (not u:r:su:s0) and frame_firstboot_pre_adb disables all 8 Mirror apps
+# 6. Mirror 1.1 init.rc uses u:r:magisk:s0 (not u:r:su:s0), disables RescueParty, and frame_firstboot_pre_adb
+# disables background Mirror packages without killing com.mirror.launcher / co.mirror.elevator before Glassworks installs.
 fresh
 if grep -Ev '^[[:space:]]*#' "$ROOT_DIR/glassworks.rc" | grep -q 'u:r:su:s0'; then
   no "glassworks.rc: must use u:r:magisk:s0 (buildvariant=user refuses u:r:su:s0)"
 else
   ok "glassworks.rc: uses u:r:magisk:s0 (no u:r:su:s0)"
 fi
+has "glassworks.rc: disables RescueParty" "$(cat "$ROOT_DIR/glassworks.rc")" "persist.sys.disable_rescue true"
 "$SH" -c ". \"$ROOT_DIR/glassworks_frame.sh\"; log() { :; }; frame_firstboot_pre_adb"
-eq "firstboot: disables all 8 Mirror packages" "$(wc -l < "$T/pm-disabled" | tr -d ' ')" 8
-has "firstboot: disables co.mirror.elevator" "$(cat "$T/pm-disabled")" "co.mirror.elevator"
-has "firstboot: disables com.mirror.services" "$(cat "$T/pm-disabled")" "com.mirror.services"
-has "firstboot: disables com.mirror.launcher" "$(cat "$T/pm-disabled")" "com.mirror.launcher"
-eq "firstboot: force-stops all 8 Mirror packages" "$(wc -l < "$T/am-calls" | tr -d ' ')" 8
+eq "firstboot: disables 5 background Mirror packages" "$(wc -l < "$T/pm-disabled" | tr -d ' ')" 5
+has "firstboot: disables com.mirror.watchdog" "$(cat "$T/pm-disabled")" "com.mirror.watchdog"
+has "firstboot: disables co.mirror.otaupdater" "$(cat "$T/pm-disabled")" "co.mirror.otaupdater"
+eq "firstboot: force-stops 5 background Mirror packages" "$(wc -l < "$T/am-calls" | tr -d ' ')" 5
 rm -rf "$T"
 
 echo ""

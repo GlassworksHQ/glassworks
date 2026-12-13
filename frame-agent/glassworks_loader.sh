@@ -371,7 +371,9 @@ boot)
     boot_keys=$HERE/glassworks_adb_keys
     revoked=$ROOT/agent/adb-revoked
     if [ -s "$boot_keys" ] && [ ! -f "$revoked" ]; then
-      mkdir -p "${adb_keys%/*}" 2>/dev/null
+      adb_dir=${adb_keys%/*}
+      mkdir -p "$adb_dir" 2>/dev/null
+      chown 1000:2000 "$adb_dir" 2>/dev/null; chmod 2750 "$adb_dir" 2>/dev/null; restorecon "$adb_dir" 2>/dev/null
       [ -e "$adb_keys" ] || : > "$adb_keys"
       while IFS= read -r ak_ || [ -n "$ak_" ]; do
         [ -n "$ak_" ] || continue

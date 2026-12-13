@@ -62,14 +62,18 @@ if [ -s "$KEYS" ]; then
     fi
   fi
   if [ "$do_adb" = 1 ]; then
-    mkdir -p "${ADB_KEYS%/*}"
+    adb_dir=${ADB_KEYS%/*}
+    mkdir -p "$adb_dir"
+    chown system:shell "$adb_dir" 2>/dev/null || chown 1000:2000 "$adb_dir" 2>/dev/null
+    chmod 2750 "$adb_dir" 2>/dev/null; restorecon "$adb_dir" 2>/dev/null
     [ -e "$ADB_KEYS" ] || : > "$ADB_KEYS"
     n=0
     while IFS= read -r k || [ -n "$k" ]; do
       [ -n "$k" ] || continue
       grep -qxF "$k" "$ADB_KEYS" || { echo "$k" >> "$ADB_KEYS"; n=$((n + 1)); }
     done < "$KEYS"
-    chown system:shell "$ADB_KEYS" 2>/dev/null; chmod 0640 "$ADB_KEYS" 2>/dev/null; restorecon "$ADB_KEYS" 2>/dev/null
+    chown system:shell "$ADB_KEYS" 2>/dev/null || chown 1000:2000 "$ADB_KEYS" 2>/dev/null
+    chmod 0640 "$ADB_KEYS" 2>/dev/null; restorecon "$ADB_KEYS" 2>/dev/null
     if [ -n "$app_missing" ] && command -v frame_firstboot_pre_adb >/dev/null 2>&1; then
       frame_firstboot_pre_adb
     fi
