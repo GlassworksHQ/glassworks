@@ -165,6 +165,7 @@ class ShardPane(
      * class that doesn't link against this SDK) are the shard's; the VM's own errors (out of memory, a stack overflow)
      * aren't caught, so the crash sentinel deals with them.
      */
+    @Suppress("TooGenericExceptionCaught") // the boundary around a shard's code, as forEachPane is a pane's: any Exception is the shard's
     private fun <T> guard(op: String, block: () -> T): T? = try {
         block()
     } catch (e: InterruptedException) {

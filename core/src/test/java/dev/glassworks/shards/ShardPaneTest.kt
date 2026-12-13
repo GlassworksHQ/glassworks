@@ -143,8 +143,8 @@ class ShardPaneTest {
 
     @Test fun `a throwing callback is logged and skipped`() {
         val p = pane(object : TestShard() {
-            override fun onEvent(event: ShardEvent) = throw RuntimeException("boom")
-            override fun stop() = throw RuntimeException("boom")
+            override fun onEvent(event: ShardEvent) = throw IllegalStateException("boom")
+            override fun stop() = throw IllegalStateException("boom")
         })
         p.start()
         p.onEvent(PanelEvent.VolumeGain(0.5f))
