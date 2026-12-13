@@ -129,6 +129,50 @@ class WebFallbackTest {
         return page
     }
 
+    @Test fun sidebarTracksAPanelRenameWithoutReopening() {
+        server.panelTitles = mapOf("wall-test" to "Family")
+        val vv = vitroView(openSidebarDashboard())
+        vv.header.invokeAction(HeaderAction.SIDEBAR)
+        fun row(name: String) = treeOf(vv.sidebar).any { it.isShown && it.contentDescription == name }
+        awaitMain("original panel") { row("Family") && server.eventSubscriptionId("panels_updated") != null }
+        server.panelTitles = mapOf("wall-test" to "Upstairs")
+        server.pushPanelsUpdated()
+        awaitMain("panel renamed while open") { row("Upstairs") }
+        assertFalse(row("Family"))
+    }
+
+    @Test fun sidebarSendsACustomPanelStraightToHa() {
+        server.otherPanels = mapOf("office-tools" to "iframe")
+        server.panelTitles = mapOf("office-tools" to "Office tools")
+        val vv = vitroView(openSidebarDashboard())
+        vv.header.invokeAction(HeaderAction.SIDEBAR)
+        awaitMain("iframe panel") { treeOf(vv.sidebar).any { it.contentDescription == "Office tools" } }
+        val requests = server.commands("lovelace/config").size
+        treeOf(vv.sidebar).single { it.contentDescription == "Office tools" }.performClick()
+        awaitMain("HA draws the panel") { pageFallback()?.loads?.lastOrNull() == "$base/office-tools" }
+        assertEquals(requests, server.commands("lovelace/config").size)
+    }
+
+    @Test fun sidebarAcceptsTheFinalDockReportAfterBack() {
+        val page = openSidebarDashboard()
+        val vv = vitroView(page)
+        page.load("$base/config")
+        awaitMain("web settings") { pageFallback()?.loads?.lastOrNull() == "$base/config" }
+        val frontend = pageFallbackHost()
+        val port = object : PagePort {
+            override val url = "$base/config"
+            override val topLevel = true
+            override fun post(message: JSONObject) = Unit
+        }
+        frontend.onConnect(port)
+        page.goBack()
+        awaitMain("native dashboard again") { vv.isShown && vv.currentViewBuilt }
+        val storage = JSONObject().put("dockedSidebar", JSONObject.quote("auto"))
+        frontend.onPortMessage(port, JSONObject().put("type", "pageStorage").put("json", storage.toString()))
+        vv.sidebar.prepare(vv.px(960f))
+        assertEquals(vv.px(56f), vv.sidebar.inset)
+    }
+
     @Test fun sidebarOpensHistoryNativelyThenOpensNotificationsInHaOnThatPanel() {
         fallback.started = settings // a warm frontend can supply History's recorder preferences
         val vv = vitroView(openSidebarDashboard())

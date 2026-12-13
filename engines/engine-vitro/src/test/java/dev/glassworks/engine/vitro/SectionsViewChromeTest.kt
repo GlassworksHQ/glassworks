@@ -153,6 +153,24 @@ class SectionsViewChromeTest {
         assertEquals("the viewport's height", vv.height, card.height)
     }
 
+    @Test @Config(qualifiers = "w1200dp-h720dp-land-mdpi")
+    fun sectionsUseTheWidthLeftByTheDockAndReflowOnCollapse() {
+        val vv = render(JSONObject().put("max_columns", 3)
+            .put("sections", JSONArray().put(section(tile("light.a"), span = 3))), w = 1200) {
+            it.applyKiosk(JSONObject("""{"hideHeader":false,"hideSidebar":false}"""))
+        }
+        fun columns(): Int {
+            draw(vv, 1200, 720)
+            ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+            draw(vv, 1200, 720)
+            return vv.grid().columns
+        }
+        // Three 320px columns plus four 32px gaps require 1088px.
+        assertEquals("944px after the expanded dock", 2, columns())
+        vv.sidebar.toggle()
+        assertEquals("1144px beside the rail", 3, columns())
+    }
+
     @Test fun aWidenedSectionsViewTakesHaColumnsSidebarAndViewColumnsAgain() {
         // #1646: HA's `_maxColumns` follows the view's width (a rotation, a split screen, a dock), and its grid, its
         // sidebar's place and its `view_columns` conditions with it. The frames handle those configuration changes

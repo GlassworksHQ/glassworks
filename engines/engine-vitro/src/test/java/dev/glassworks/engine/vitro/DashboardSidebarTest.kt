@@ -74,6 +74,97 @@ class DashboardSidebarTest {
         }
     }
 
+    @Test fun firstFrameOnReopenKeepsTheLiveOrderAndHiddenPanels() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val owner = VitroView(activity.get(), EntityStore(), 0)
+            val events = mutableListOf<(JSONObject) -> Unit>()
+            owner.useTestSession(testSession(store = owner.store, haUser = { JSONObject().put("id", "sam") },
+                subscribeWs = { msg, callback, _ ->
+                    if (msg.optString("key") == "sidebar") events += callback
+                    val stop: () -> Unit = {}
+                    stop
+                }))
+            owner.sidebar.panels = { listOf("One", "Two", "Three").map { panels.first().copy(path = it, title = it, admin = false, show = true, defaultVisible = true) } }
+            owner.applyKiosk(JSONObject("""{"hideHeader":false,"hideSidebar":false}"""))
+            activity.get().setContentView(owner)
+            fun rows(): List<String> {
+                owner.sidebar.prepare(324)
+                return all(owner.sidebar).map { it.contentDescription.toString() }.filter { it in listOf("One", "Two", "Three") }.toList()
+            }
+            owner.sidebar.toggle()
+            rows()
+            events.single()(JSONObject("""{"value":{"panelOrder":["Three","One"],"hiddenPanels":["Two"]}}"""))
+            ShadowLooper.idleMainLooper()
+            assertEquals(listOf("Three", "One"), rows())
+            owner.sidebar.close()
+            owner.sidebar.prepare(324)
+            owner.sidebar.toggle()
+            assertEquals(listOf("Three", "One"), rows())
+            assertEquals(1, events.size)
+        }
+    }
+
+    @Test fun drawerTakesFocusAndHidesThePageFromAccessibility() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val owner = VitroView(activity.get(), EntityStore(), 0)
+            activity.get().setContentView(owner)
+            owner.sidebar.panels = { panels }
+            owner.applyKiosk(JSONObject("""{"hideHeader":false,"hideSidebar":false}"""))
+            owner.showStatus("Connecting")
+            owner.sidebar.toggle()
+            owner.measure(MeasureSpec.makeMeasureSpec(324, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(640, MeasureSpec.EXACTLY))
+            owner.layout(0, 0, 324, 640)
+            ShadowLooper.idleMainLooper()
+            val focused = requireNotNull(owner.sidebar.findFocus()) { "focus moves into the drawer" }
+            assertTrue(focused.contentDescription != null)
+            val last = all(owner.sidebar).last { it.isFocusable && it.contentDescription != null }
+            assertEquals(focused, last.focusSearch(View.FOCUS_FORWARD))
+            val status = all(owner).filterIsInstance<TextView>().first { it.text == "Connecting" }
+            for (v in listOf(status, owner.backdrop)) assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, v.importantForAccessibility)
+            owner.sidebar.close()
+            assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO, status.importantForAccessibility)
+        }
+    }
+
+    @Test @Config(qualifiers = "ldrtl-mdpi")
+    fun rtlDockMirrorsItsButtonAndDrawerClosesToTheRight() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val owner = VitroView(activity.get(), EntityStore(), 0)
+            owner.layoutDirection = View.LAYOUT_DIRECTION_RTL
+            owner.applyKiosk(JSONObject("""{"hideHeader":false,"hideSidebar":false}"""))
+            activity.get().setContentView(owner)
+            val drawer = owner.sidebar
+            fun draw(width: Int) {
+                owner.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(640, MeasureSpec.EXACTLY))
+                owner.layout(0, 0, width, 640)
+            }
+            draw(960)
+            assertEquals(960, drawer.right)
+            assertEquals(-1f, all(drawer).first { it.contentDescription == "Sidebar toggle" }.scaleX)
+            draw(324)
+            drawer.toggle()
+            draw(324)
+            assertEquals(324, drawer.getChildAt(0).right)
+            fun send(action: Int, t: Long, x: Float) {
+                val event = MotionEvent.obtain(0L, t, action, x, 300f, 0)
+                drawer.dispatchTouchEvent(event)
+                event.recycle()
+            }
+            send(MotionEvent.ACTION_DOWN, 0, 100f)
+            send(MotionEvent.ACTION_MOVE, 80, 170f)
+            send(MotionEvent.ACTION_UP, 90, 170f)
+            assertFalse(drawer.open)
+        }
+    }
+
+    @Test fun stockIconsAndMarketplaceFollowHaPanelData() {
+        val paths = listOf("calendar", "energy", "history", "logbook", "map", "media-browser", "todo")
+        assertEquals(listOf("calendar", "lightning-bolt", "chart-box", "format-list-bulleted-type", "map", "play-box-multiple", "clipboard-list")
+            .map { "mdi:$it" }, paths.map { SidebarPanel.of(it, JSONObject())?.icon })
+        assertEquals("mdi:star", SidebarPanel.of("map", JSONObject().put("icon", "mdi:star"))?.icon)
+        assertEquals("Marketplace", SidebarPanel.of("marketplace", JSONObject().put("title", "store"))?.label())
+    }
+
     @Test fun emptyNativeSnapshotLeavesTheBrowserPreferenceAlone() {
         val origin = "https://homeassistant.local"
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
