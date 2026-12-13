@@ -795,7 +795,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         /** Drawn from HA's own parts (the state header, the modes select) inside its 24 px `.content`. */
         val ALARM: MoreInfoPresenter = Adapter(setOf("alarm_control_panel"), MoreInfoPadding.CONTENT) { id, _, s -> buildAlarm(id, s) }
 
-
         /**
          * HA's default dialog with the domain's state row: a select's menu, a button's Press ([MoreInfoStateCard]). Its
          * own presenter, as these are dialogs the sheet draws.
@@ -1126,7 +1125,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             }
         }
     }
-
 
     /**
      * HA's More Info for a sensor (and any domain without controls of its own): `state-card-content`'s row (the state

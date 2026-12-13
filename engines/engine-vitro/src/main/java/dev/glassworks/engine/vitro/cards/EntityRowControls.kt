@@ -391,15 +391,18 @@ internal object EntityRowControls {
         return s.state == "on" && (mode == "queued" || mode == "parallel") && current < maxRuns
     }
 
-    /** hui-script-entity-row uses turn_on. Fields or an unknown action need the dialog. */
+    /** hui-script-entity-row uses turn_on by entity id. It doesn't need the script's own action. */
     private fun runScript(ctx: VitroCardContext, entityId: String) {
-        scriptService(ctx, entityId) { service ->
-            if (service == null || hasFields(service)) ctx.openMoreInfo(entityId)
+        scriptServices(ctx, entityId) { services ->
+            if (services == null || hasFields(action(services, entityId))) ctx.openMoreInfo(entityId)
             else ctx.callService("script", "turn_on", JSONObject().put("entity_id", entityId), null)
         }
     }
 
-    internal fun hasFields(service: JSONObject): Boolean = (service.optJSONObject("fields")?.length() ?: 0) > 0
+    internal fun hasFields(service: JSONObject?): Boolean = (service?.optJSONObject("fields")?.length() ?: 0) > 0
+
+    private fun action(services: JSONObject?, entityId: String) =
+        services?.optJSONObject("script")?.optJSONObject(entityId.substringAfter('.'))
 
     /**
      * `get_services` answers by entity store (one per page), kept a minute. Only a "has fields" answer is taken from
@@ -410,16 +413,19 @@ internal object EntityRowControls {
 
     /** The script action from get_services, or null if HA didn't answer or we couldn't identify it. */
     internal fun scriptService(ctx: VitroCardContext, entityId: String, answer: (JSONObject?) -> Unit) {
-        val objectId = entityId.substringAfter('.')
-        fun read(services: JSONObject) = services.optJSONObject("script")?.optJSONObject(objectId)
+        scriptServices(ctx, entityId) { answer(action(it, entityId)) }
+    }
+
+    private fun scriptServices(ctx: VitroCardContext, entityId: String, answer: (JSONObject?) -> Unit) {
         val cached = synchronized(servicesCache) { servicesCache[ctx.store] }
-        if (cached != null && System.currentTimeMillis() - cached.first < SERVICES_TTL_MS) {
-            read(cached.second)?.takeIf(::hasFields)?.let { answer(it); return }
+        if (cached != null && System.currentTimeMillis() - cached.first < SERVICES_TTL_MS && hasFields(action(cached.second, entityId))) {
+            answer(cached.second)
+            return
         }
         ctx.callWs(JSONObject().put("type", "get_services")) { ok, result, _ ->
             val services = (result as? JSONObject)?.takeIf { ok }
             if (services != null) synchronized(servicesCache) { servicesCache[ctx.store] = System.currentTimeMillis() to services }
-            ctx.main.post { answer(services?.let(::read)) }
+            ctx.main.post { answer(services) }
         }
     }
 

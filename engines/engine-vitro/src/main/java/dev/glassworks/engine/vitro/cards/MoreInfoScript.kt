@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -29,7 +30,7 @@ internal object MoreInfoScriptPresenter : MoreInfoPresenter {
     fun handOffReason(service: JSONObject?): String? = when {
         service == null -> "Script action unavailable"
         EntityRowControls.hasFields(service) -> "More Info of a script with fields"
-        service.optString("description").isNotEmpty() -> "Script with a Markdown description"
+        service.text("description") != null -> "Script with a Markdown description"
         else -> null
     }
 

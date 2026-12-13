@@ -486,7 +486,7 @@ class EntityRowControlsTest {
         assertEquals(listOf("script.turn_off"), calls())
     }
 
-    @Test fun aScriptWithMarkdownOrUnknownServiceMetadataUsesHasOwnDialog() {
+    @Test fun aScriptWithMarkdownOrUnknownServiceMetadataOpensTheFrontendDialog() {
         put("script.goodnight", "off", "current" to 0)
         val handed = mutableListOf<String>()
         val vv = dashboardView { handed += it }
@@ -502,6 +502,26 @@ class EntityRowControlsTest {
         idle()
         assertEquals(List(3) { "script.goodnight" }, handed)
         assertTrue(calls.isEmpty())
+    }
+
+    @Test fun aPendingScriptRunCannotOutliveItsSheetOrAnAvailableState() {
+        val id = "script.goodnight"
+        services = JSONObject("""{"script":{"goodnight":{}}}""")
+        put(id, "off", "current" to 0)
+        val vv = dashboardView { error("unexpected handoff") }
+        vv.openMoreInfo(id)
+        idle()
+        fun run() = all(vv.openSheet!!).first { it.contentDescription == "Run" && it.isClickable }.performClick()
+        run()
+        vv.closeMoreInfo()
+        idle()
+        assertTrue("closed during get_services", calls.isEmpty())
+        vv.openMoreInfo(id)
+        idle()
+        run()
+        put(id, "unavailable", "current" to 0)
+        idle()
+        assertTrue("unavailable during get_services", calls.isEmpty())
     }
 
     @Test fun aRunningScriptCancelsAndAQueuedOneCanRunAgain() {
