@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { changedKeys, compare, mapChanges, report, resolveBuild } from '../frontend-diff.mjs';
+import { dirname, join } from 'node:path';
+import { changedKeys, checkedPath, compare, mapChanges, report, resolveBuild } from '../frontend-diff.mjs';
 
 test('branch files, KDoc and native declarations link a shared component to nested cases', () => {
   const file = 'src/panels/lovelace/cards/hui-media-control-card.ts';
@@ -49,8 +49,15 @@ test('translation changes include each direction and only keys read by Vitro', (
     ['ui.a', 'ui.b', 'ui.c', 'ui.d']), { added: ['ui.c'], removed: ['ui.b'], changed: ['ui.a'] });
 });
 
-test('build arguments only accept a release tag or a commit', () => {
-  for (const ref of ['--help', 'main~3', '1..2']) assert.throws(() => resolveBuild('.', ref), /build/);
+test('build arguments only accept a release tag or a commit', t => {
+  const { repo, commit } = fixture(t);
+  writeFileSync(join(repo, 'sample'), 'test');
+  const sha = commit('sample');
+  assert.equal(resolveBuild(repo, sha.slice(0, 8)), sha);
+  const subdir = join(repo, 'child');
+  mkdirSync(subdir);
+  assert.throws(() => resolveBuild(subdir, sha), /checkout root/);
+  for (const ref of ['--help', 'main~3', '1..2']) assert.throws(() => resolveBuild(repo, ref), /build/);
 });
 
 test('a shared source can reach a panel through its Kotlin caller without matching unrelated text', () => {
@@ -65,15 +72,7 @@ test('a shared source can reach a panel through its Kotlin caller without matchi
 });
 
 test('compare resolves tags, associates commits with changed paths and reports deletions', t => {
-  const repo = mkdtempSync(join(tmpdir(), 'frontend-test-'));
-  t.after(() => rmSync(repo, { recursive: true, force: true }));
-  const git = (...args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' }).trim();
-  git('init', '-q');
-  const commit = title => {
-    git('add', '-A');
-    git('-c', 'user.name=Fixture', '-c', 'user.email=test@example.org', '-c', 'commit.gpgsign=false', 'commit', '-qm', title);
-    return git('rev-parse', 'HEAD');
-  };
+  const { repo, git, commit } = fixture(t);
   const file = 'src/components/ha-gone.ts';
   mkdirSync(join(repo, 'src/components'), { recursive: true });
   writeFileSync(join(repo, file), 'before');
@@ -104,4 +103,107 @@ test('maps headers, strategies, badges, default views and shared More Info witho
       view: { view_config: { badges: ['light.one'], strategy: { type: 'home' } } }, info: { more_info: 'light.one' } },
   });
   assert.deepEqual(rows.map(x => x.cases), [['h'], ['view'], ['view'], ['view'], ['view'], ['info']]);
+});
+
+function fixture(t) {
+  const repo = mkdtempSync(join(tmpdir(), 'frontend-test-'));
+  t.after(() => rmSync(repo, { recursive: true, force: true }));
+  const git = (...args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' }).trim();
+  git('init', '-q');
+  const commit = title => {
+    git('add', '-A');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=test@example.org', '-c', 'commit.gpgsign=false', 'commit', '-qm', title);
+    return git('rev-parse', 'HEAD');
+  };
+  return { repo, git, commit };
+}
+
+function helperDiff(t, file, index) {
+  const { repo, commit } = fixture(t);
+  writeFileSync(join(repo, 'README'), 'before');
+  const base = commit('base');
+  mkdirSync(join(repo, dirname(file)), { recursive: true });
+  writeFileSync(join(repo, file), 'after');
+  const head = commit('change');
+  const result = compare(repo, base, head, {
+    branches: { targets: {} }, reads: { cards: {} }, native: { cards: {} }, sources: {}, cases: {}, ...index,
+  });
+  assert.deepEqual(result.changes.map(row => row.file), [file]);
+  assert.deepEqual(result.changes[0].commits, [head]);
+  return result.changes[0];
+}
+
+test('the shared condition evaluator feeds conditional cards and rows', t => {
+  const change = helperDiff(t, 'src/common/controllers/condition-evaluator-controller.ts', {
+    sources: { 'Stack.kt': '// hui-conditional-base' },
+    cases: { card: { card: { type: 'conditional' } }, row: { card: { type: 'entities', entities: [{ type: 'conditional' }] } } },
+  });
+  assert.deepEqual(change.kotlin, ['Stack.kt']);
+  assert.deepEqual(change.cases, ['card', 'row']);
+});
+
+test('nested cover shapes use the KDoc directory and the matching More Info domain', t => {
+  const change = helperDiff(t, 'src/state-control/cover/shapes/roller.ts', {
+    sources: { 'Drawing.kt': '/** `src/state-control/cover/` */', 'Other.kt': '// src/state-control/cover-other/' },
+    cases: { cover: { more_info: 'cover.blind' }, light: { more_info: 'light.desk' } },
+  });
+  assert.deepEqual(change.kotlin, ['Drawing.kt']);
+  assert.deepEqual(change.cases, ['cover']);
+});
+
+test('unmapped mixins remain visible', t => {
+  const change = helperDiff(t, 'src/mixins/new-helper.ts');
+  assert.deepEqual(change.kotlin, []);
+});
+
+test('shared helpers outside common/entity remain visible', t => {
+  const change = helperDiff(t, 'src/common/condition/check.ts', { sources: { 'Check.kt': '// common/condition/check.ts' } });
+  assert.deepEqual(change.kotlin, ['Check.kt']);
+});
+
+test('the branch table can name a frontend file outside watched directories', t => {
+  const file = 'src/extra/a.ts';
+  const change = helperDiff(t, file, {
+    branches: { targets: { 'card:sample': { source: 'frontend', files: [file] } } },
+    cases: { one: { card: { type: 'sample' } } },
+  });
+  assert.deepEqual(change.cases, ['one']);
+});
+
+test('the filename scanner handles a long near match and keeps nested TSX paths distinct', () => {
+  const [change] = mapChanges(['src/widgets/shared.tsx'], {
+    branches: { targets: {} }, reads: { cards: {} }, native: { cards: {} }, cases: {},
+    sources: { 'Other.kt': 'src/widgets/shared-extra.tsx ' + 'a/'.repeat(100000) + '.tx',
+      'Match.kt': '/** src/widgets/shared.tsx */' },
+  });
+  assert.deepEqual(change.kotlin, ['Match.kt']);
+});
+
+test('commit titles are plain text apart from deliberate upstream PR links', () => {
+  const sha = 'a'.repeat(40);
+  const md = report({ from: sha, to: sha, base: sha, head: sha, changes: [], keys: {},
+    commits: [{ sha, title: '*a* _b_ ~~c~~ \\ <tag> @user [link](dest) &amp; | `code` #42' }] });
+  assert.ok(md.includes('&#42;a&#42; &#95;b&#95; &#126;&#126;c&#126;&#126; &#92;'));
+  assert.ok(md.includes('&#91;link&#93;&#40;dest&#41; &#38;amp; &#124; &#96;code&#96;'));
+  assert.ok(md.includes('[#42](https://github.com/home-assistant/frontend/pull/42)'));
+});
+
+test('source and JSON reads reject escapes and symlinks, including intermediate directories', t => {
+  const { repo } = fixture(t);
+  const root = join(repo, 'engine');
+  mkdirSync(root);
+  for (const name of ['../outside.json', join(repo, 'outside.json')]) {
+    assert.throws(() => checkedPath(root, name), /outside|inside/);
+  }
+  const outside = join(repo, 'outside');
+  mkdirSync(outside);
+  writeFileSync(join(outside, 'outside.json'), '{}');
+  symlinkSync(outside, join(root, 'linked'), 'junction');
+  assert.throws(() => checkedPath(root, 'linked/outside.json'), /symlink/);
+  assert.throws(() => checkedPath(root, 'linked'), /symlink/);
+  assert.throws(() => resolveBuild(join(root, 'linked'), 'abcdef0'), /symlink/);
+  const nested = join(root, 'nested');
+  mkdirSync(nested);
+  symlinkSync(nested, join(root, 'alias'), 'junction');
+  assert.throws(() => checkedPath(root, 'alias'), /symlink/);
 });

@@ -4,7 +4,7 @@ Use one planned PR for a release. Record the current and candidate frontend buil
 
 ## 1. Find the card sources that changed
 
-Run from the Glassworks root. Use a checkout of [home-assistant/frontend](https://github.com/home-assistant/frontend) with both tags and the history between them. A partial clone can fetch translation blobs on demand. The single-tag clones cached by the branch generator usually lack that history.
+Run from the Glassworks root with Node.js 24 or newer. Use a checkout of [home-assistant/frontend](https://github.com/home-assistant/frontend) with both tags and the history between them. A partial clone can fetch translation blobs on demand. The single-tag clones cached by the branch generator usually lack that history.
 
 ```sh
 p=tools/vitro-parity
@@ -19,9 +19,9 @@ node "$p/frontend-diff.mjs" "$src" "$old" "$new" --json > frontend-report.json
 
 The tool also accepts commit IDs. It requires an ancestor relationship. If a shallow clone is missing history, fetch it before comparing. A patch release cut from a different branch needs its own base. Verify the base against `branches.json` and the candidate against the wheel release before acting.
 
-Read **Card sources** first. The file list is the net diff, including deletions. The commit list includes intervening changes outside Vitro’s scope and changes later reverted. Each file links to commits touching that path. The tool includes shared components so that a newly extracted helper is visible even before Vitro names it.
+Read **Card sources** first. The file list is the net diff, including deletions. The commit list includes intervening changes outside Vitro’s scope and changes later reverted. Each file links to commits touching that path. The tool watches shared components, `src/common/`, `src/state-control/` and `src/mixins/`, plus every frontend file in the branch table. A newly extracted helper can appear as unmapped before Vitro names it.
 
-The mapping uses branch source paths, HA element and file names in Kotlin, and the card, row, feature, view, panel and More Info configs in the corpus. For a helper without a direct target it looks one Kotlin caller up. The JSON gives all candidate cases and the intersection of HA’s recorded config reads with the native options. The Markdown shows up to six case IDs per file. A target match says nothing about which state or width exercises a changed branch. Check the diff and fixtures. A generated name, new helper or different spelling can hide a port. For **unmapped**, follow the HA imports and search the Kotlin code for the parent component or function. Record either the owning surface or why the change is web-only. Check English changes against the keys Vitro reads, including the dynamic keys in `lib/localekeys.mjs`.
+The mapping uses branch source paths, HA element names, file names and source directories in Kotlin, and the card, row, feature, view, panel and More Info configs in the corpus. For a helper without a direct target it looks one Kotlin caller up. The JSON gives all candidate cases and the intersection of HA’s recorded config reads with the native options. The Markdown shows up to six case IDs per file. A target match says nothing about which state or width exercises a changed branch. Check the diff and fixtures. A generated name, new helper or different spelling can hide a port. For **unmapped**, follow the HA imports and search the Kotlin code for the parent component or function. Record either the owning surface or why the change is web-only. Check English changes against the keys Vitro reads, including the dynamic keys in `lib/localekeys.mjs`.
 
 ## 2. Prepare the candidate
 
@@ -40,6 +40,8 @@ python3 "$p/sweep.py" --routes /tmp/routes.json
 ```
 
 Review core’s retained attributes, languages and strings, branch changes, `ha-reads.json`, the site manifest and sweep cases. Account for new fields in the native options and keep the site’s native declaration in sync. Add missing fixture coverage for changed branches.
+
+Check each [copied upstream quirk](research/vitro-upstream-bugs.md) against the candidate tag. A fix merged on HA's development branch may still be absent from that release. For each fix the candidate includes, write a failing regression test for the corrected behavior, remove Vitro's copy of the quirk and add the affected parity case to the recapture list in step 3. Update the table with the release and case ID.
 
 ## 3. Capture the affected cases
 

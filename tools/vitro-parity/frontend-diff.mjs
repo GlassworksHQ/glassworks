@@ -1,26 +1,44 @@
 // Compare two home-assistant/frontend builds against this checkout's Vitro ports. Read-only.
 import { execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { openAsBlob, realpathSync } from 'node:fs';
+import { opendir } from 'node:fs/promises';
+import { basename, dirname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { flatten, kotlinFiles, usedKeys, within } from './lib/localestrings.mjs';
+import { flatten, usedKeys, within } from './lib/localestrings.mjs';
 
 const moduleFile = fileURLToPath(import.meta.url);
-const engine = fileURLToPath(new URL('../../engines/engine-vitro/src/', import.meta.url));
+const checkout = fileURLToPath(new URL('../../', import.meta.url));
 const ha = 'https://github.com/home-assistant/frontend';
+const evaluator = 'src/common/controllers/condition-evaluator-controller.ts';
 const translations = 'src/translations/en.json';
 const paths = ['src/panels/lovelace/', 'src/dialogs/more-info/', 'src/panels/history/', 'src/panels/logbook/',
-  'src/components/', 'src/common/entity/', 'src/data/', translations];
+  'src/components/', 'src/common/', 'src/state-control/', 'src/mixins/', 'src/data/'];
+
+// Check the physical path as well as the lexical boundary. A link back into the tree is still a link.
+export function checkedPath(root, name) {
+  if (isAbsolute(name) || name.split(/[\\/]/).includes('..')) throw new Error('Path outside root: ' + name);
+  const path = within(realpathSync.native(root), name);
+  if (relative(path, realpathSync.native(path))) throw new Error('Unexpected symlink: ' + name);
+  return path;
+}
+
+function commitId(value) {
+  if (!/^[0-9a-f]{40}$/.test(value)) throw new Error('Expected a full frontend commit ID');
+  return value;
+}
 
 function git(repo, ...args) {
-  return execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const path = resolve(repo);
+  const cwd = checkedPath(dirname(path), basename(path));
+  return execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 }
 
 export function resolveBuild(repo, build) {
   const tag = /^\d{8}\.\d+$/.test(build);
   if (!tag && !/^[0-9a-f]{7,40}$/i.test(build)) throw new Error(`Invalid frontend build: ${build}`);
+  if (git(repo, 'rev-parse', '--show-prefix').trim()) throw new Error('Expected the frontend checkout root');
   const ref = tag ? `refs/tags/${build}` : build;
-  return git(repo, 'rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`).trim();
+  return commitId(git(repo, 'rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`).trim());
 }
 
 export function changedKeys(before, after, keys) {
@@ -41,6 +59,9 @@ const stem = file => file.split('/').at(-1).replace(/\.[^.]+$/, '');
 function targetsFor(file, table) {
   const found = Object.entries(table).filter(([, t]) => t.source === 'frontend' && t.files.includes(file)).map(([key]) => key);
   if (found.length) return found;
+  if (file === evaluator) return ['card:conditional', 'row:conditional'];
+  const control = file.match(/^src\/state-control\/(\w+)\//);
+  if (control) return ['more-info:' + control[1]];
   const name = stem(file);
   if (name === 'hui-root') return ['view:*'];
   if (file === 'src/dialogs/more-info/const.ts') return ['more-info:*'];
@@ -97,7 +118,23 @@ function caseTargets(c) {
 // Match complete source names, not e.g. ha-player-control-more for ha-player-control.
 // A short basename like const.ts needs the directory too.
 function namesIn(text) {
-  return new Set(text.match(/[\w-]+(?:\/[\w-]+)*(?:\.tsx?)?/g) ?? []);
+  const names = new Set();
+  for (const [token] of text.matchAll(/[\w/-]+(?:\.tsx|\.ts)?/g)) {
+    for (const name of token.split(/\/{2,}/)) {
+      if (name) names.add(name.startsWith('/') ? name.slice(1) : name);
+    }
+  }
+  return names;
+}
+
+function references(names, file, name) {
+  if (names.has(file) || names.has(file.slice(4))) return true;
+  if (file === evaluator && (names.has('hui-conditional-base') || names.has('hui-conditional-base.ts'))) return true;
+  // Some ports cite a directory, including the whole cover drawing and its shapes.
+  for (let i = file.lastIndexOf('/'); i > 3; i = file.lastIndexOf('/', i - 1)) {
+    if (names.has(file.slice(0, i + 1))) return true;
+  }
+  return name.includes('-') && (names.has(name) || names.has(name + '.ts') || names.has(name + '.tsx'));
 }
 
 export function mapChanges(files, { branches, reads, native, sources, cases }) {
@@ -136,8 +173,7 @@ export function mapChanges(files, { branches, reads, native, sources, cases }) {
     const kotlin = [];
     const helpers = new Set();
     for (const { path, names, declarations } of bySource) {
-      if (!names.has(file) && !names.has(file.slice(4)) &&
-          !(name.includes('-') && (names.has(name) || names.has(name + '.ts')))) continue;
+      if (!references(names, file, name)) continue;
       kotlin.push(path);
       if (direct.length) continue;
       if (declarations.includes('MoreInfoSheet')) targets.add('more-info:*');
@@ -165,19 +201,40 @@ export function mapChanges(files, { branches, reads, native, sources, cases }) {
   });
 }
 
-function loadIndex() {
-  const p = join(engine, 'main/java/dev/glassworks/engine/vitro');
-  const resources = join(engine, 'main/resources/dev/glassworks/engine/vitro/compat');
-  const corpus = join(engine, 'test/parity/corpus');
-  const json = path => JSON.parse(readFileSync(path, 'utf8'));
-  const sources = Object.fromEntries(kotlinFiles(p).map(f => [relative(p, f).replaceAll('\\', '/'), readFileSync(f, 'utf8')]));
-  const cases = Object.fromEntries(readdirSync(corpus).filter(f => f.endsWith('.json')).sort()
-    .map(f => [f.slice(0, -5), json(within(corpus, f))]));
-  return { sources, cases, branches: json(join(engine, 'test/parity/branches.json')),
-    reads: json(join(resources, 'ha-reads.json')), native: json(join(resources, 'native-options.json')) };
+// Keep directory entries and fixed JSON inputs behind the same guard. Only regular files
+// are read. The async directory iterator closes its handle even on a rejected entry.
+async function readText(root, name) {
+  return (await openAsBlob(checkedPath(root, name))).text();
 }
 
-export function compare(repo, from, to, index = loadIndex()) {
+async function loadIndex() {
+  const engine = checkedPath(checkout, 'engines/engine-vitro/src');
+  const kotlin = checkedPath(engine, 'main/java/dev/glassworks/engine/vitro');
+  const corpus = checkedPath(engine, 'test/parity/corpus');
+  const sources = {};
+  async function walk(dir) {
+    for await (const entry of await opendir(dir)) {
+      if (entry.isSymbolicLink()) throw new Error('Unexpected symlink: ' + entry.name);
+      if (entry.isDirectory()) await walk(checkedPath(dir, entry.name));
+      else if (entry.isFile() && entry.name.endsWith('.kt')) {
+        const path = relative(kotlin, within(dir, entry.name)).replaceAll('\\', '/');
+        sources[path] = await readText(kotlin, path);
+      }
+    }
+  }
+  await walk(kotlin);
+  const json = async (root, name) => JSON.parse(await readText(root, name));
+  const cases = Object.create(null);
+  for await (const entry of await opendir(corpus)) {
+    if (entry.isSymbolicLink()) throw new Error('Unexpected symlink: ' + entry.name);
+    if (entry.isFile() && entry.name.endsWith('.json')) cases[entry.name.slice(0, -5)] = await json(corpus, entry.name);
+  }
+  const resources = checkedPath(engine, 'main/resources/dev/glassworks/engine/vitro/compat');
+  return { sources, cases, branches: await json(engine, 'test/parity/branches.json'),
+    reads: await json(resources, 'ha-reads.json'), native: await json(resources, 'native-options.json') };
+}
+
+export function compare(repo, from, to, index) {
   const base = resolveBuild(repo, from);
   const head = resolveBuild(repo, to);
   git(repo, 'merge-base', '--is-ancestor', base, head);
@@ -185,9 +242,12 @@ export function compare(repo, from, to, index = loadIndex()) {
     '--format=%x1e%H%x00%s', base + '..' + head, '--');
   const commits = history.split('\x1e').slice(1).map(record => {
     const [sha, title, ...names] = record.split('\0');
-    return { sha, title, files: names.filter(Boolean).map(f => f.replace(/^\n/, '')) };
+    return { sha: commitId(sha), title, files: names.filter(Boolean).map(f => f.replace(/^\n/, '')) };
   });
-  const files = git(repo, 'diff', '--no-renames', '--name-only', '-z', base, head, '--', ...paths).split('\0').filter(Boolean);
+  const listed = new Set(Object.values(index.branches.targets).filter(t => t.source === 'frontend').flatMap(t => t.files));
+  // Filter Git's output. A branch-table entry is a literal filename, never a Git pathspec.
+  const files = git(repo, 'diff', '--no-renames', '--name-only', '-z', base, head, '--').split('\0')
+    .filter(f => f === translations || listed.has(f) || paths.some(prefix => f.startsWith(prefix)));
   const changes = mapChanges(files, index).map(row => ({ ...row,
     commits: commits.filter(c => c.files.includes(row.file)).map(c => c.sha) }));
   const words = sha => JSON.parse(git(repo, 'show', sha + ':' + translations));
@@ -219,8 +279,8 @@ export function report({ from, to, base, head, changes, keys, commits }) {
   }
   lines.push('', '### Commits', '');
   for (const { sha, title } of commits) {
-    const safe = title.replace(/[<>\[\]@`]/g, c => '&#' + c.charCodeAt(0) + ';')
-      .replace(/#(\d+)/g, '[#$1](' + ha + '/pull/$1)');
+    const safe = title.replace(/#\d+|[!#$&()*+<=>?@\[\\\]^`_{|}~]/g, token => token.length > 1
+      ? `[${token}](${ha}/pull/${token.slice(1)})` : '&#' + token.charCodeAt(0) + ';');
     lines.push(`- ${commitLink(sha)} ${safe}`);
   }
   return lines.join('\n');
@@ -231,6 +291,6 @@ if (process.argv[1] && resolve(process.argv[1]) === moduleFile) {
   if (!to || (format && format !== '--json') || extra.length) {
     throw new Error('Usage: node tools/vitro-parity/frontend-diff.mjs FRONTEND_CHECKOUT FROM TO [--json]');
   }
-  const result = compare(repo, from, to);
+  const result = compare(repo, from, to, await loadIndex());
   console.log(format ? JSON.stringify(result, null, 2) : report(result));
 }
