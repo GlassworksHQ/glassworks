@@ -33,9 +33,10 @@ internal class SidebarRows(
     private val context = owner.context
     private fun px(n: Int) = (owner.dp * n).roundToInt()
     private fun color(name: String, fallback: Int) = ThemeResolver.parseColor(theme.vars[name]) ?: fallback
-    private val iconColor = color("sidebar-icon-color", theme.secondaryTextColor)
+    private val iconColor = color("sidebar-icon-color", if (theme.dark) 0x99e1e1e1.toInt() else 0x99212121.toInt())
+    private val textColor = color("sidebar-text-color", if (theme.dark) 0xffe1e1e1.toInt() else 0xff141414.toInt())
     private val selectedColor = color("sidebar-selected-icon-color", theme.primaryColor)
-    private val radius = ThemeResolver.parseDimensionDp(theme.vars["ha-border-radius-sm"], 8f) * owner.dp
+    private val radius = ThemeResolver.parseDimensionDp(theme.vars["ha-border-radius-sm"], 4f) * owner.dp
 
     fun build(panels: List<SidebarPanel>, user: JSONObject?, notices: Int, problems: Int?): View {
         val list = column()
@@ -43,10 +44,10 @@ internal class SidebarRows(
         val fixed = column()
         if (problems != null) fixed.row("config", HaText.ui("panel.config"), "mdi:cog", problems)
         fixed.row("notifications", HaText.ui("ui.notification_drawer.title"), "mdi:bell", notices)
-        fixed.row("profile", user?.optString("name").orEmpty(), null, user = user)
+        fixed.row("profile", (user?.opt("name") as? String).orEmpty(), null, user = user)
         return column().apply {
             isClickable = true
-            setBackgroundColor(color("sidebar-background-color", theme.cardBackgroundColor))
+            setBackgroundColor(color("sidebar-background-color", color("card-background-color", if (theme.dark) 0xff1c1c1c.toInt() else -1)))
             addView(menu(), LinearLayout.LayoutParams(MATCH_PARENT, owner.px(ThemeResolver.parseDimensionDp(theme.vars["header-height"], 56f))))
             val scroll = ScrollView(context).apply {
                 isVerticalScrollBarEnabled = false
@@ -71,9 +72,9 @@ internal class SidebarRows(
             bar.addView(button, frame(px(48), px(48), 4))
         }
         if (expanded) bar.addView(label("Home Assistant", theme.headerSize(true), 400,
-            color("sidebar-menu-button-text-color", theme.primaryTextColor)), frame(MATCH_PARENT, MATCH_PARENT, if (drawer) 20 else 55))
-        val rule = px(1).coerceAtLeast(1)
-        addView(bar, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { bottomMargin = rule })
+            color("sidebar-menu-button-text-color", textColor)), frame(MATCH_PARENT, MATCH_PARENT, if (drawer) 20 else 55))
+        val rule = owner.px(1f).coerceAtLeast(1)
+        addView(bar, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(View(context).apply { setBackgroundColor(theme.dividerColor) }, FrameLayout.LayoutParams(MATCH_PARENT, rule, Gravity.BOTTOM))
     }
 
@@ -94,9 +95,9 @@ internal class SidebarRows(
                 setIcon(icon, if (active) selectedColor else iconColor)
             }, frame(px(24), px(24), 12))
             if (expanded) {
-                val ink = if (active) selectedColor else color("sidebar-text-color", theme.primaryTextColor)
-                addView(label(name, theme.headerSize(false), 500, ink), frame(MATCH_PARENT, MATCH_PARENT, if (user == null) 48 else 52).apply {
-                    marginEnd = px(if (count > 0) 40 else 12)
+                val ink = if (active) selectedColor else textColor
+                addView(label(name, theme.headerSize(false), 500, ink), frame(MATCH_PARENT, MATCH_PARENT, if (user == null) 52 else 56).apply {
+                    marginEnd = px(if (user != null) 0 else if (count > 0) 48 else 12)
                 })
             }
             if (count > 0) badge(this, count)
@@ -125,19 +126,19 @@ internal class SidebarRows(
     private fun badge(item: FrameLayout, count: Int) {
         val size = theme.headerSize(false) * (if (expanded) 1f else 0.65f)
         val badge = label(count.toString(), size, 400, color("text-accent-color", color("text-primary-color", -1))).apply {
-            background = GradientDrawable().apply { cornerRadius = px(12).toFloat(); setColor(theme.accentColor) }
+            background = GradientDrawable().apply { cornerRadius = px(if (expanded) 16 else 8).toFloat(); setColor(theme.accentColor) }
             gravity = Gravity.CENTER
             val pad = px(if (expanded) 6 else 4)
             setPadding(pad, 0, pad, 0)
             minWidth = px(if (expanded) 20 else 16)
         }
-        item.addView(badge, if (expanded) frame(WRAP_CONTENT, px(20), 0, Gravity.END).apply { marginEnd = px(12) }
-            else FrameLayout.LayoutParams(WRAP_CONTENT, px(16), Gravity.TOP or Gravity.LEFT).apply { leftMargin = px(26); topMargin = px(4) })
+        item.addView(badge, if (expanded) frame(WRAP_CONTENT, ((size * 4f / 3f + 4f) * owner.dp).roundToInt(), 0, Gravity.END).apply { marginEnd = px(12) }
+            else FrameLayout.LayoutParams(WRAP_CONTENT, (size * 2f * owner.dp).roundToInt(), Gravity.TOP or Gravity.LEFT).apply { leftMargin = px(26); topMargin = px(4) })
     }
 
     private fun avatar(user: JSONObject): View {
-        val id = user.optString("id")
-        val pic = owner.store.all().values.firstOrNull { it.entityId.startsWith("person.") && it.attributes["user_id"] == id }?.entityPicture
+        val id = user.opt("id") as? String
+        val pic = if (id == null) null else owner.store.all().values.firstOrNull { it.entityId.startsWith("person.") && it.attributes["user_id"] == id }?.entityPicture
         val shape = GradientDrawable().apply {
             cornerRadius = ThemeResolver.parseDimensionDp(theme.vars["ha-picture-border-radius"], 12f) * owner.dp
             setColor(color("light-primary-color", 0xffb3e5fc.toInt()))
@@ -148,8 +149,8 @@ internal class SidebarRows(
             scaleType = ImageView.ScaleType.CENTER_CROP
             owner.cardContext(theme, -1)?.loadImage(pic, this) { it?.let(::setImageBitmap) }
         }
-        val letters = HaLogbook.initials(user.optString("name"))
+        val letters = HaLogbook.initials((user.opt("name") as? String).orEmpty())
         return label(letters, if (letters.length > 2) 12f else 14f, 400,
-            color("text-light-primary-color", theme.primaryTextColor)).apply { gravity = Gravity.CENTER; background = shape }
+            color("text-light-primary-color", 0xff212121.toInt())).apply { gravity = Gravity.CENTER; background = shape }
     }
 }

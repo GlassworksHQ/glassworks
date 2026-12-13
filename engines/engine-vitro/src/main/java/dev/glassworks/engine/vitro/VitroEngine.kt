@@ -949,9 +949,9 @@ class VitroEngine(
             vitroView.pageBack = { backInHistory() }
             vitroView.dashboardRoot = { "/" + (currentDashboardPath?.takeUnless { it == NO_DASHBOARD } ?: "lovelace") }
             vitroView.drawnDashboard = { displayedDashboard?.second }
-            vitroView.sidebar.panels = { client?.sidebarPanels().orEmpty() }
-            vitroView.panelTitle = { client?.panelTitle(displayedDashboard?.second) }
-            vitroView.header.yamlDashboard = { client?.yamlDashboard(displayedDashboard?.second) == true }
+            vitroView.sidebar.panels = { client?.panels()?.sidebar.orEmpty() }
+            vitroView.panelTitle = { client?.panels()?.panelTitle(displayedDashboard?.second) }
+            vitroView.header.yamlDashboard = { client?.panels()?.yamlDashboard(displayedDashboard?.second) == true }
             vitroView.onThemeResolved = { theme -> reportThemeToHost(theme) }
             vitroView.currentUserId = { currentUserId() }
             vitroView.haOrigin = { currentOrigin }

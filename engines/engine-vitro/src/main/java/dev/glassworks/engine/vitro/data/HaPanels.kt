@@ -18,6 +18,10 @@ internal class HaPanels private constructor(
     val yaml: Set<String>,
     val sidebar: List<SidebarPanel>,
 ) {
+    private fun key(path: String?) = path.orEmpty().ifEmpty { HaDashboardClient.DEFAULT_DASHBOARD_PANEL }
+    fun yamlDashboard(path: String?) = key(path) in yaml
+    fun panelTitle(path: String?) = titles[key(path)]
+
     companion object {
         fun parse(response: JSONObject): HaPanels? {
             if (!response.optBoolean("success", false)) return null

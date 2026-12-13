@@ -28,7 +28,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         private set
     var inset = 0
         private set
-    private val dock get() = pending ?: storage?.optString("dockedSidebar")?.trim('"') ?: "docked"
+    private val dock get() = pending ?: (storage?.opt("dockedSidebar") as? String)?.trim('"') ?: "docked"
 
     init {
         visibility = GONE
@@ -86,7 +86,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         val base = owner.session?.haBase ?: return
         if (!port.topLevel || OAuth.origin(port.url.orEmpty()) != base) return
         val items = runCatching { JSONObject(message.getString("json")) }.getOrNull() ?: return
-        if (pending != null && items.optString("dockedSidebar") != JSONObject.quote(pending)) return
+        if (pending != null && items.opt("dockedSidebar") != JSONObject.quote(pending)) return
         pending = null
         storage = items
         refresh()
@@ -116,7 +116,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         (layoutParams as LayoutParams).width = if (drawer) LayoutParams.MATCH_PARENT else size
         val user = session?.haUser?.invoke()
         val admin = user?.optBoolean("is_admin") == true
-        val who = user?.optString("id").orEmpty()
+        val who = (user?.opt("id") as? String).orEmpty()
         val key = if (session != null && isAttachedToWindow && who.isNotEmpty()) session to "$who/$admin" else null
         if (identity != key) {
             stop()

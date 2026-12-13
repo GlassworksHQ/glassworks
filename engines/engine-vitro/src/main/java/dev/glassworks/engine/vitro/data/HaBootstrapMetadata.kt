@@ -121,13 +121,8 @@ internal class HaBootstrapMetadata(
         private set
 
     /** This connection's `get_panels`, null until answered or if refused. */
-    @Volatile private var panels: HaPanels? = null
-
-    fun yamlDashboard(path: String?) = panels?.yaml?.contains(path.orEmpty().ifEmpty { DEFAULT_DASHBOARD_PANEL }) == true
-
-    fun sidebarPanels() = panels?.sidebar.orEmpty()
-
-    fun panelTitle(path: String?): String? = panels?.titles?.get(path.orEmpty().ifEmpty { DEFAULT_DASHBOARD_PANEL })
+    @Volatile var panels: HaPanels? = null
+        private set
 
     /**
      * True once the latest `get_panels` has answered, with the panels or with an error. False again while HA's panels
