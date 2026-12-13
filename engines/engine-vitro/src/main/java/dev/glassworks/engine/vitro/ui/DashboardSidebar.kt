@@ -5,7 +5,7 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.view.Gravity
-import android.view.View
+import android.view.MotionEvent
 import android.widget.FrameLayout
 import dev.glassworks.auth.OAuth
 import dev.glassworks.engine.PagePort
@@ -65,6 +65,42 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
             owner.blockDashboardFocus(open)
         }
         refresh()
+    }
+
+    private var startX = 0f
+    private var startY = 0f
+    private var lastMove = 0L
+    private var across = 0f
+    private var vertical = 0f
+
+    /** ha-drawer.ts and SwipeGestureRecognizer. Let vertical scrolling and ordinary taps go to the rows. */
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (open && childCount > 0) when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                startX = event.x
+                startY = event.y
+                across = 0f
+            }
+            MotionEvent.ACTION_MOVE -> {
+                lastMove = event.eventTime
+                vertical = kotlin.math.abs(event.y - startY)
+                across = if (layoutDirection == LAYOUT_DIRECTION_RTL) event.x - startX else startX - event.x
+            }
+            MotionEvent.ACTION_UP -> {
+                // The pin's slow-drag check reverses the delta twice. Both gestures
+                // here close towards the leading edge, as its fast swipe does.
+                val duration = lastMove - event.downTime
+                val quick = duration > 0 && event.eventTime - lastMove < 100 && across / duration > 0.35f * owner.dp
+                if (across > vertical + 32f * owner.dp && (quick || across > getChildAt(0).width * 0.5f)) {
+                    val cancel = MotionEvent.obtain(event)
+                    cancel.action = MotionEvent.ACTION_CANCEL
+                    super.dispatchTouchEvent(cancel)
+                    cancel.recycle()
+                    return close()
+                }
+            }
+        }
+        return super.dispatchTouchEvent(event)
     }
 
     fun close(): Boolean {

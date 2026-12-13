@@ -33,8 +33,9 @@ internal class SidebarRows(
     private val context = owner.context
     private fun px(n: Int) = (owner.dp * n).roundToInt()
     private fun color(name: String, fallback: Int) = ThemeResolver.parseColor(theme.vars[name]) ?: fallback
-    private val iconColor = color("sidebar-icon-color", if (theme.dark) 0x99e1e1e1.toInt() else 0x99212121.toInt())
-    private val textColor = color("sidebar-text-color", if (theme.dark) 0xffe1e1e1.toInt() else 0xff141414.toInt())
+    private val iconColor = color("sidebar-icon-color",
+        ThemeResolver.parseColor("rgba(${theme.vars["rgb-primary-text-color"]}, 0.6)") ?: theme.secondaryTextColor)
+    private val textColor = color("sidebar-text-color", theme.primaryTextColor)
     private val selectedColor = color("sidebar-selected-icon-color", theme.primaryColor)
     private val radius = ThemeResolver.parseDimensionDp(theme.vars["ha-border-radius-sm"], 4f) * owner.dp
 
@@ -71,8 +72,13 @@ internal class SidebarRows(
             if (owner.layoutDirection == View.LAYOUT_DIRECTION_RTL) button.scaleX = -1f
             bar.addView(button, frame(px(48), px(48), 4))
         }
-        if (expanded) bar.addView(label("Home Assistant", theme.headerSize(true), 400,
-            color("sidebar-menu-button-text-color", textColor)), frame(MATCH_PARENT, MATCH_PARENT, if (drawer) 20 else 55))
+        if (expanded) {
+            // ha-sidebar's menu clips a single line at the drawer edge, without an ellipsis.
+            val title = label("Home Assistant", theme.headerSize(true), 400,
+                color("sidebar-menu-button-text-color", theme.primaryTextColor))
+            title.ellipsize = null
+            bar.addView(title, frame(MATCH_PARENT, MATCH_PARENT, if (drawer) 20 else 55))
+        }
         val rule = owner.px(1f).coerceAtLeast(1)
         addView(bar, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(View(context).apply { setBackgroundColor(theme.dividerColor) }, FrameLayout.LayoutParams(MATCH_PARENT, rule, Gravity.BOTTOM))
@@ -132,8 +138,15 @@ internal class SidebarRows(
             setPadding(pad, 0, pad, 0)
             minWidth = px(if (expanded) 20 else 16)
         }
-        item.addView(badge, if (expanded) frame(WRAP_CONTENT, ((size * 4f / 3f + 4f) * owner.dp).roundToInt(), 0, Gravity.END).apply { marginEnd = px(12) }
-            else FrameLayout.LayoutParams(WRAP_CONTENT, (size * 2f * owner.dp).roundToInt(), Gravity.TOP or Gravity.LEFT).apply { leftMargin = px(26); topMargin = px(4) })
+        // Roboto normal in Gecko is 4/3 em, with 2px above and below. The compact
+        // badge switches to --ha-line-height-expanded and has no block padding.
+        val height = ((if (expanded) size * 4f / 3f + 4f else size * 2f) * owner.dp).roundToInt()
+        val params = if (expanded) frame(WRAP_CONTENT, height, 0, Gravity.END).apply { marginEnd = px(12) }
+            else FrameLayout.LayoutParams(WRAP_CONTENT, height, Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = px(26)
+                topMargin = px(4)
+            }
+        item.addView(badge, params)
     }
 
     private fun avatar(user: JSONObject): View {
