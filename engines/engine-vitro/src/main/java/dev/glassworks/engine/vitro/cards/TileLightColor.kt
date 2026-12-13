@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.cards
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Shader
@@ -75,8 +76,8 @@ internal class TileLightColor(
         val supported = state?.domain == "light" &&
             (state.attributes["supported_color_modes"] as? List<*>)?.any { it in LIGHT_COLOR_MODES } == true
         visibility = if (supported) VISIBLE else GONE
-        val enabled = supported && state?.state != "unavailable"
-        inactive = enabled && state != null && !HaStateActive.of(state)
+        val enabled = supported && state.state != "unavailable"
+        inactive = enabled && !HaStateActive.of(state)
         val hs = state?.attributes?.get("hs_color") as? List<*>
         reportedHue = (hs?.getOrNull(0) as? Number)?.toFloat()
         hue?.bind(reportedHue, enabled)
@@ -105,6 +106,10 @@ internal class TileLightColor(
         private var start = 0f
         private var panning = false
         private val gradient = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val translation = Matrix()
+        private var shaderSpan = 0f
+        private var shaderInactive = false
+        private var shaderHue: Float? = null
         private val cursor = if (isHue) null else ColorSliderCursor(ctx)
         private val window = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
@@ -242,14 +247,25 @@ internal class TileLightColor(
             if (w <= 0 || h <= 0) return
             val preview = this !== expanded
             val radius = 12f * ctx.dp
-            val colors = if (isHue) SPECTRUM else {
-                val hue = liveHue ?: reportedHue
-                intArrayOf(Color.WHITE, if (hue == null) Color.GRAY else Color.HSVToColor(floatArrayOf(hue % 360f, 1f, 1f)))
-            }
-            val stops = if (inactive) IntArray(colors.size) { HaColorTempBarView.saturate(colors[it], 0.5f) } else colors
+            // Pan the repeating spectrum under the marker without rebuilding it on every move.
             val span = if (isHue) trackWidth else w
-            val x = if (isHue) w / 2f - (if (preview) reportedHue ?: 0f else value) * span / 360f else 0f
-            gradient.shader = LinearGradient(x, 0f, x + span, 0f, stops, null, Shader.TileMode.REPEAT)
+            val hue = if (isHue) null else liveHue ?: reportedHue
+            if (span != shaderSpan || hue != shaderHue || inactive != shaderInactive) {
+                shaderSpan = span
+                shaderHue = hue
+                shaderInactive = inactive
+                val colors = if (isHue) SPECTRUM else {
+                    val end = if (hue == null) Color.GRAY else Color.HSVToColor(floatArrayOf(hue % 360f, 1f, 1f))
+                    intArrayOf(Color.WHITE, end)
+                }
+                val stops = if (inactive) IntArray(colors.size) { HaColorTempBarView.saturate(colors[it], 0.5f) } else colors
+                gradient.shader = LinearGradient(0f, 0f, span, 0f, stops, null, Shader.TileMode.REPEAT)
+            }
+            if (isHue) {
+                val position = if (preview) reportedHue ?: 0f else value
+                translation.setTranslate(w / 2f - position * span / 360f, 0f)
+                gradient.shader.setLocalMatrix(translation)
+            }
             gradient.alpha = when {
                 preview && !isEnabled -> 51
                 inactive -> 102
