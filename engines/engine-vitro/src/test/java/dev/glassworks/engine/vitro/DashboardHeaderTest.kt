@@ -223,6 +223,11 @@ class DashboardHeaderTest {
         val bar = ParityViews.all(tab(0)).single { it.height == 2 }
         assertEquals(0xffffaa11.toInt(), (bar.background as ColorDrawable).color)
         assertEquals(tab(0).width, bar.width)
+
+        val actions = colors + ("wa-font-weight-action" to "400")
+        setThemes(ThemeCatalog(themes = mapOf("Sea" to ThemeCatalog.ThemeDefinition(actions))))
+        measureAt(498)
+        assertEquals(400, label("Rooms").typeface.weight)
     }
 
     @Test

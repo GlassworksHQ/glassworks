@@ -118,7 +118,12 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
             row.addView(MdiIconView(context).apply { setIcon(name, style.headerText()) },
                 LinearLayout.LayoutParams(px(24), px(24)).apply { if (content.text != null) marginEnd = px(8) })
         }
-        content.text?.let { row.addView(text(style, 14, 500).apply { text = it }) }
+        content.text?.let {
+            // ha-tab-group-tab inherits Web Awesome's action weight (wa.globals.ts).
+            val weight = (style.vars["wa-font-weight-action"] ?: style.vars["ha-font-weight-medium"])
+                ?.let(ThemeResolver::parseFontWeight) ?: 500
+            row.addView(text(style, 14, weight).apply { text = it })
+        }
         val indicator = ThemeResolver.parseColor(style.vars["app-header-selection-bar-color"]) ?: style.headerText()
         return FrameLayout(context).apply {
             tag = index
