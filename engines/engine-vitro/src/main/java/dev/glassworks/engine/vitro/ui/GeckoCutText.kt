@@ -35,6 +35,9 @@ import kotlin.math.min
  * as Gecko's boxes often are; the text is cut at it.
  */
 open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
+    /** Opt in at construction for short lists such as More Info menus. Only overflowing labels pay for app-unit advances. */
+    internal var exactEllipsis = false
+
     /** The content box's exact width in device px, when the layout knows it better than whole px; else null. */
     var exactBox: Float? = null
         set(v) {
@@ -257,6 +260,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
      * keeps one visible character before the "…" or none (the "…" or a bare clip).
      */
     private fun keepFor(shown: CharSequence, box: Float, android: Int, layoutWidth: Int, lineWidth: Float): Int {
+        if (exactEllipsis && android != GeckoTextCut.WHOLE) return GeckoTextCut.keep(shown, paint, box, resources.displayMetrics.density)
         val exact = exactBox
         if (exact != null && exact < layoutWidth) return NativeCut.keep(shown, paint, box)
         if (android == GeckoTextCut.WHOLE) {
@@ -456,7 +460,11 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         val current = transformationMethod
         val inner = if (current is Cut) current.inner else current
         val shown = inner?.getTransformation(text, this) ?: text
-        var keep = if (box == null) GeckoTextCut.WHOLE else NativeCut.keep(shown, paint, box)
+        var keep = when {
+            box == null -> GeckoTextCut.WHOLE
+            exactEllipsis -> GeckoTextCut.keep(shown, paint, box, resources.displayMetrics.density)
+            else -> NativeCut.keep(shown, paint, box)
+        }
         if (afterInline && box != null && keep == GeckoTextCut.CLIP && paint.measureText(GeckoTextCut.ELLIPSIS) <= box + NativeCut.FIT_EDGE_PX) {
             keep = 0
             while (keep < shown.length && Character.isWhitespace(shown[keep]) &&
