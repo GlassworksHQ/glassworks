@@ -1,0 +1,136 @@
+package dev.glassworks.hawebrtc
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** ha-web-rtc-player.ts (20261125.1), toggleMicrophone and _failStart. */
+class ReturnAudioTest {
+    private class TalkPeer(config: WebRtcClientConfig, events: WebRtcPeer.Events) :
+        FakePeer(config, true, events), MicrophonePeer {
+        var recording = true
+        var rejectSwap = false
+        override fun replaceMicrophone(enabled: Boolean): Boolean {
+            if (rejectSwap) return false
+            recording = enabled
+            return true
+        }
+
+        override fun close() {
+            recording = false
+            super.close()
+        }
+    }
+
+    private val channel = FakeChannel()
+    private val clock = ManualScheduler()
+    private val receive = FakePeers()
+    private val talks = mutableListOf<TalkPeer>()
+    private val states = mutableListOf<MicrophoneState>()
+    private val stream = HaWebRtcStream(channel, "camera.door", receive, clock, HaWebRtcStream.Options(audio = true)).apply {
+        microphonePeers = WebRtcPeer.Factory { config, _, events -> TalkPeer(config, events).also(talks::add) }
+        onMicrophone = { states += it }
+    }
+
+    private fun play() {
+        stream.start()
+        channel.answerConfig()
+        clock.runAll()
+        val peer = receive.last
+        assertTrue(peer.audio)
+        assertTrue(talks.isEmpty())
+        answer(peer)
+    }
+
+    private fun answer(peer: FakePeer) {
+        peer.offer()
+        clock.runAll()
+        channel.subs.last().answer("v=0 answer")
+        clock.runAll()
+        peer.answerSet()
+        peer.events.onConnectionState(PeerState.CONNECTED)
+        peer.events.onFrame(640, 480)
+        clock.runAll()
+    }
+
+    private fun talk(): TalkPeer {
+        stream.setMicrophoneEnabled(true)
+        assertEquals(listOf(MicrophoneState.CONNECTING), states)
+        channel.answerConfig()
+        clock.runAll()
+        return talks.single()
+    }
+
+    @Test fun firstTalkStartsANewSessionThenOffAndOnReuseTheSender() {
+        play()
+        val peer = talk()
+        assertTrue(receive.last.closed)
+        assertTrue(channel.subs.single().cancelled)
+        answer(peer)
+        assertEquals(MicrophoneState.ON, states.last())
+        stream.setMicrophoneEnabled(false)
+        assertFalse(peer.recording)
+        assertFalse(peer.closed)
+        assertEquals(MicrophoneState.OFF, states.last())
+        stream.setMicrophoneEnabled(true)
+        assertTrue(peer.recording)
+        assertEquals(MicrophoneState.ON, states.last())
+        assertEquals(2, channel.callsOf(HaWebRtcSignaling.TYPE_CLIENT_CONFIG).size)
+        stream.close()
+        assertFalse(peer.recording)
+    }
+
+    @Test fun cancellingWhileGettingTheConfigCannotOpenTheMicrophoneLater() {
+        play()
+        stream.setMicrophoneEnabled(true)
+        val request = channel.callsOf(HaWebRtcSignaling.TYPE_CLIENT_CONFIG).last()
+        stream.setMicrophoneEnabled(false)
+        request.onResult(FakeChannel.CONFIG)
+        clock.runAll()
+        assertTrue(talks.isEmpty())
+        assertEquals(MicrophoneState.OFF, states.last())
+        channel.answerConfig()
+        clock.runAll()
+        assertEquals(2, receive.made.size)
+    }
+
+    @Test fun rejectedTalkImmediatelyRestoresPlaybackWithoutAMicrophone() {
+        play()
+        val peer = talk()
+        peer.offer()
+        clock.runAll()
+        channel.subs.last().error("offer_failed", "no return audio")
+        clock.runAll()
+        assertFalse(peer.recording)
+        assertEquals(MicrophoneState.FAILED, states.last())
+        channel.answerConfig()
+        clock.runAll()
+        assertEquals(2, receive.made.size)
+        answer(receive.last)
+        assertEquals(1, talks.size)
+    }
+
+    @Test fun hidingReleasesTheTrackBeforeIdleTeardownAndResumingCannotStartIt() {
+        play()
+        val peer = talk()
+        answer(peer)
+        stream.setActive(false)
+        assertFalse(peer.recording)
+        stream.setActive(true)
+        clock.advance(100)
+        assertFalse(peer.recording)
+        assertEquals(MicrophoneState.OFF, states.last())
+    }
+
+    @Test fun aFailedDetachClosesThePeerToGuaranteeSilence() {
+        play()
+        val peer = talk()
+        answer(peer)
+        peer.rejectSwap = true
+        stream.setMicrophoneEnabled(false)
+        assertTrue(peer.closed)
+        assertFalse(peer.recording)
+        assertEquals(MicrophoneState.OFF, states.last())
+    }
+}

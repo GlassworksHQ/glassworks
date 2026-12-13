@@ -104,6 +104,10 @@ public class HaWebRtcStream(
     @Volatile private var steadyAttempt: Attempt? = null
     @Volatile private var steadyRun = -1
 
+    internal var microphonePeers: WebRtcPeer.Factory? = null
+    internal var onMicrophone: ((MicrophoneState) -> Unit)? = null
+    internal fun setMicrophoneEnabled(enabled: Boolean) {}
+
     private inner class Attempt {
         var signaling: HaWebRtcSignaling? = null
         var peer: WebRtcPeer? = null
