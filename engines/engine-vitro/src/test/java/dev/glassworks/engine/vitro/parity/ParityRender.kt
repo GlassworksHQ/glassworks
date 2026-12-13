@@ -792,7 +792,8 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     val picker = panel.shownPicker ?: error("${case.id}: the add-target picker didn't open")
                     case.panelSearch?.let { picker.type(it); settle(view, ref, w, h) }
                 }
-                if (case.panelAction == "filter_types") {
+                // Template collection has no HA snapshot yet. Type has no templates and needs HA's states.
+                if (case.panelAction == "filter_types" && ref != null) {
                     val label = dev.glassworks.engine.vitro.data.HaText.ui("ui.components.filter-entity-types.caption")
                     ParityViews.all(panel).first { it.contentDescription == label }.performClick()
                     settle(view, ref, w, h)
