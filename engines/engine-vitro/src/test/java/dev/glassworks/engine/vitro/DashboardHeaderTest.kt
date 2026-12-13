@@ -285,6 +285,18 @@ class DashboardHeaderTest {
     }
 
     @Test
+    fun wideDashboardWithDefaultPreferencesKeepsTheOnlyWayToOpenTheSidebar() = dashboard(tabs) {
+        header.hideSidebar = false
+        val actions = mutableListOf<String>()
+        header.invokeAction = { actions += it.key }
+        measureAt(960)
+        val toggle = ParityViews.all(header).single { it.contentDescription == "Sidebar toggle" }
+        assertTrue("no native docked sidebar, so the toggle is needed", toggle.isShown)
+        toggle.performClick()
+        assertEquals(listOf("ui.sidebar.sidebar_toggle"), actions)
+    }
+
+    @Test
     fun theSidebarDotFollowsPersistentNotificationsOnlyWhileTheButtonShows() = dashboard("""{"title":"Hall"}""") {
         var updates: ((JSONObject, Boolean) -> Unit)? = null
         var stops = 0
