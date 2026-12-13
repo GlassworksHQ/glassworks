@@ -497,7 +497,10 @@ class VitroEngine(
         private fun finishToolbarVisit() {
             // HA calls reload_resources before offering Refresh. Either choice (or Back)
             // needs the fresh list, including the normal island and warm-cache updates.
-            if (toolbarVisit?.reloadResources == true) client?.fetchResources()
+            if (toolbarVisit?.reloadResources == true) {
+                vitroView.awaitFreshResources()
+                client?.fetchResources()
+            }
             toolbarVisit = null
         }
 

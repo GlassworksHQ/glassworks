@@ -158,23 +158,26 @@ class VitroView(
             // A subview keeps its Back button (#1001). Rebind its actions without rebuilding its cards.
             refreshHeader()
         }
+    @Volatile private var loadedResources: List<LovelaceResource> = emptyList()
+
     /**
      * The dashboard's Lovelace resources. Islands load them into their page, and a card-mod-only fallback routes on
      * whether card-mod is among them, so a change rebuilds the cached views and the current one. The island server
      * reads it on its own threads (the folders its proxy forwards).
      */
-    @Volatile var resourcesList: List<LovelaceResource> = emptyList()
+    var resourcesList: List<LovelaceResource>
+        get() = loadedResources
         set(v) {
             val firstAnswer = !resourcesKnown
             resourcesKnown = true
             val held = scheduler.takeResourceHold()
             // A list equals another with the same resources; whether Bubble's modules apply changes the routes too.
-            if (field == v && (field as? LovelaceResourceList)?.bubbleModules == (v as? LovelaceResourceList)?.bubbleModules) {
+            if (loadedResources == v && (loadedResources as? LovelaceResourceList)?.bubbleModules == (v as? LovelaceResourceList)?.bubbleModules) {
                 // The first answer is what a held first build waited for, even when it's the empty list it assumed.
                 if (firstAnswer && held != null && dashboard === held.config) renderView(held.index, forceRebuild = false, pushHistory = false)
                 return
             }
-            field = v
+            loadedResources = v
             // The islands load the resources into their page: new resources need new pages, pooled ones too.
             dropBuiltViews(keepIslands = false)
             closePooledIslands()
@@ -183,6 +186,15 @@ class VitroView(
             val index = held?.takeIf { dashboard === it.config }?.index ?: webViewIndex ?: currentViewIndex
             dashboard?.let { renderView(index, forceRebuild = true, pushHistory = held == null) }
         }
+
+    /** Re-enter the bounded first-build wait. Even a timeout must not reuse the previous scripts. */
+    internal fun awaitFreshResources() {
+        scheduler.dropResourceHold()
+        dropBuiltViews(keepIslands = false)
+        closePooledIslands()
+        loadedResources = emptyList()
+        resourcesKnown = false
+    }
 
     /**
      * Whether Home Assistant has answered for this server's Lovelace resources ([resourcesList] set since
@@ -495,15 +507,10 @@ class VitroView(
         viewBackStack.clear()
         viewCache.forgetViewState()
         // Another Home Assistant: no island of this one's carries over, nor what its islands' losses decided.
-        dropBuiltViews(keepIslands = false)
-        closePooledIslands()
+        awaitFreshResources()
         islands.forgetServer()
         IslandCardSizes.clear()
-        scheduler.dropResourceHold()
         webViewIndex = null
-        resourcesList = emptyList()
-        // Another server's resources are its own answer's: none is known until it comes.
-        resourcesKnown = false
         // Nothing of the old server stays on screen while the new one connects: not its tabs, not its backdrop, and
         // a backdrop image still loading from it doesn't land afterwards.
         header.clear()
