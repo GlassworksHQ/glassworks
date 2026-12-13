@@ -34,6 +34,7 @@ internal class RgbColorWheelView(context: Context) : View(context) {
         private set
     var onRelease: ((Int) -> Unit)? = null
 
+    val hueSat: Pair<Float, Float> get() = hue to sat
     val color: Int get() = LightColor.hsvToArgb(hue, sat, 1f)
 
     /** The color bound last, kept during a drag so a cancelled one goes back to it. */
@@ -78,6 +79,7 @@ internal class RgbColorWheelView(context: Context) : View(context) {
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!isEnabled) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)

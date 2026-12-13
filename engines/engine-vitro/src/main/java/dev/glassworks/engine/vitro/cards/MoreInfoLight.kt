@@ -69,7 +69,19 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
             ctx.callOptimistic(next, "light", "turn_on", JSONObject().put("entity_id", entityId).put("brightness_pct", p))
         }
     }
-    private val wheel = RgbColorWheelView(ctx.context).apply { onRelease = { c -> setColor(c, null) } }
+    private val wheel = RgbColorWheelView(ctx.context).apply { onRelease = { c -> setColor(c, null, hueSat) } }
+    private var colorInput: android.app.AlertDialog? = null
+    private val eyedropper = iconButton("mdi:eyedropper", HaText.ui("ui.dialogs.more_info_control.light.color") + " (#RRGGBB)") {
+        if (!released && mode == LightMode.COLOR && colorInput?.isShowing != true) {
+            colorInput = showLightColorInput(ctx, wheel.color) { c ->
+                if (!released && mode == LightMode.COLOR) setColor(c, null)
+            }.apply { setOnDismissListener { if (colorInput === it) colorInput = null } }
+        }
+    }
+    private val picker = FrameLayout(ctx.context).apply {
+        addView(wheel, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        addView(eyedropper, FrameLayout.LayoutParams(ctx.px(48f), ctx.px(48f), Gravity.TOP or Gravity.END))
+    }
     private var temp: ColorTempSliderView? = null
     private var tempRange: Pair<Int, Int>? = null
     private val bar = LinearLayout(ctx.context).apply {
@@ -155,6 +167,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
 
     fun release() {
         released = true
+        colorInput?.dismiss()
     }
 
     private fun iconButton(icon: String, label: String, onClick: () -> Unit) = FrameLayout(ctx.context).apply {
@@ -189,7 +202,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         if (!caps.brightness) add(toggle, LayoutParams(ctx.px(130f), h))
         if (caps.brightness || caps.color || caps.colorTemp) {
             main.addView(slider, FrameLayout.LayoutParams(ctx.px(130f), h, Gravity.CENTER))
-            if (caps.color) main.addView(wheel, FrameLayout.LayoutParams(h, h, Gravity.CENTER))
+            if (caps.color) main.addView(picker, FrameLayout.LayoutParams(h, h, Gravity.CENTER))
             if (caps.colorTemp) {
                 val minK = (s.attributes["min_color_temp_kelvin"] as? Number)?.toInt() ?: ColorTempSliderView.DEFAULT_MIN_K
                 val maxK = (s.attributes["max_color_temp_kelvin"] as? Number)?.toInt() ?: ColorTempSliderView.DEFAULT_MAX_K
@@ -222,7 +235,10 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
     }
 
     fun bind(s: EntityState?) {
-        s ?: return
+        if (s == null) {
+            colorInput?.dismiss()
+            return
+        }
         val caps = Caps.of(s)
         build(caps, s)
         // `.wheel.color`: HA's own color wheel picture, from its `/static`, the button's CSS background, so only a
@@ -242,7 +258,10 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         // The main control: brightness unless the toggles picked another the light has.
         if (mode == LightMode.COLOR && !caps.color || mode == LightMode.TEMP && !caps.colorTemp) mode = LightMode.BRIGHTNESS
         slider.visibility = if (mode == LightMode.BRIGHTNESS && caps.brightness) VISIBLE else GONE
-        wheel.visibility = if (mode == LightMode.COLOR) VISIBLE else GONE
+        picker.visibility = if (mode == LightMode.COLOR) VISIBLE else GONE
+        wheel.isEnabled = !unavailable
+        eyedropper.isEnabled = !unavailable
+        if (unavailable || mode != LightMode.COLOR) colorInput?.dismiss()
         temp?.visibility = if (mode == LightMode.TEMP) VISIBLE else GONE
         modeButtons.forEach { (k, b) ->
             b.chosen = k == mode
@@ -301,24 +320,47 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
     }
 
     /** Sets a light's color (and color temperature, when [kelvin] is given) optimistically, then calls HA. */
-    private fun setColor(color: Int, kelvin: Int?) {
-        val rgb = listOf(LightColor.red(color), LightColor.green(color), LightColor.blue(color))
-        val next = ctx.store[entityId]?.let { cur ->
-            val attrs = cur.attributes.toMutableMap()
-            attrs["rgb_color"] = rgb
-            if (kelvin != null) {
-                attrs["color_temp_kelvin"] = kelvin
-                attrs["color_mode"] = "color_temp"
-            } else {
-                attrs.remove("color_temp_kelvin")
-                attrs["color_mode"] = "rgb"
-            }
-            cur.copy(state = "on", attributes = attrs)
-        }
+    private fun setColor(color: Int, kelvin: Int?, hs: Pair<Float, Float>? = null) {
+        val cur = ctx.store[entityId] ?: return
+        if (cur.state == "unavailable" || released) return
+        val attrs = cur.attributes.toMutableMap()
         val data = JSONObject().put("entity_id", entityId)
-        if (kelvin != null) data.put("color_temp_kelvin", kelvin) else data.put("rgb_color", JSONArray().put(rgb[0]).put(rgb[1]).put(rgb[2]))
-        ctx.callOptimistic(next, "light", "turn_on", data)
+        if (kelvin != null) {
+            attrs["color_temp_kelvin"] = kelvin
+            attrs["color_mode"] = "color_temp"
+            attrs["rgb_color"] = channels(color)
+            data.put("color_temp_kelvin", kelvin)
+        } else {
+            // light-color-rgb-picker._updateColor. Keep wheel coordinates before RGB quantization.
+            val modes = MoreInfoSheetLists.list(cur, "supported_color_modes")
+            val mode = listOf("rgbww", "rgbw", "rgb", "hs", "xy").firstOrNull { it in modes } ?: return
+            val (hue, sat) = hs ?: LightColor.argbToHueSat(color)
+            val rgb = channels(LightColor.hsvToArgb(hue, sat, 1f))
+            val pair = listOf(hue, sat * 100)
+            attrs.remove("color_temp_kelvin")
+            attrs["color_mode"] = mode
+            attrs["hs_color"] = pair
+            attrs["rgb_color"] = rgb
+            when (mode) {
+                "rgbww", "rgbw" -> {
+                    val key = "${mode}_color"
+                    val current = cur.attributes[key] as? List<*>
+                    val value = if (hs == null) channels(color) else {
+                        val peak = current?.take(3)?.mapNotNull { (it as? Number)?.toInt() }?.maxOrNull() ?: 255
+                        channels(LightColor.hsvToArgb(hue, sat, peak / 255f))
+                    }
+                    val full = value + (3 until mode.length).map { (current?.getOrNull(it) as? Number)?.toInt() ?: 0 }
+                    attrs[key] = full
+                    data.put(key, JSONArray(full))
+                }
+                "rgb" -> data.put("rgb_color", JSONArray(rgb))
+                else -> data.put("hs_color", JSONArray(pair))
+            }
+        }
+        ctx.callOptimistic(cur.copy(state = "on", attributes = attrs), "light", "turn_on", data)
     }
+
+    private fun channels(color: Int) = listOf(LightColor.red(color), LightColor.green(color), LightColor.blue(color))
 
     /** HA's `lightSupports*` (`data/light.ts`), from `supported_color_modes` alone. */
     internal data class Caps(val brightness: Boolean, val color: Boolean, val colorTemp: Boolean, val white: Boolean) {
