@@ -9,7 +9,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Added
-- **Shards (beta): install add-ons from people you trust on the Manage page.** The Photos shard can show a clock over pictures from the panel or Home Assistant while the screen is idle. Upload a `.gwp` or paste a link, check who published it, their key and what it uses, then type the code the panel shows. Shards install turned off; the panel's settings and Manage both have a Shards page to turn each on or off or remove it, and a shard installed from a link offers its updates there. Installing needs a Home Assistant administrator signed in on Manage.
+- **Shards (beta): install add-ons from people you trust on the Manage page.** The Photos shard can show a clock over pictures from the panel or Home Assistant while the screen is idle. Upload a `.gwp` or paste a link, check who published it, their key and what it uses, then type the code the panel shows. Shards install turned off; the panel's settings and Manage both have a Shards page to turn each on or off or remove it, and a shard installed from a link offers its updates there. Installing needs a Home Assistant administrator signed in on Manage. Shards Glassworks publishes itself show **From Glassworks**, checked against its signing key; one that only claims to be from Glassworks is marked as not signed by it.
 - **Shard SDK (developer preview): developers can build and sign shards.** See [Writing a shard](docs/shards-authoring.md).
 - **Kiln warns that it may not be able to flash S1 Plus panels from batch 2023-W16 (marked 1623 on the board).**
 - **The panel, Kiln and the setup page now have draft translations in French, Spanish, Italian and Brazilian Portuguese.**
