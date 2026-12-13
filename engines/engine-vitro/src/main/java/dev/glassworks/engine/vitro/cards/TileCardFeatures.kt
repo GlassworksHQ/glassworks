@@ -357,7 +357,7 @@ private fun TileCardView.buildFeatureView(
         }
         "light-color" -> {
             val columns = if (ctx.cardLayout == "grid") HaGridSize.of(config, ctx.store[entityId]).columns ?: 12 else 12
-            TileLightColor(ctx, entityId, cfg.optString("controls"), columns).also { featureBinders += it::bind }
+            TileLightColor(ctx, entityId, cfg.nullishText("controls") ?: "hue", columns).also { featureBinders += it::bind }
         }
         "light-color-temp" -> {
             val bar = HaColorTempBarView(ctx) { kelvin ->

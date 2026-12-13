@@ -38,7 +38,7 @@ internal class TileLightColor(
 ) : LinearLayout(ctx.context) {
     var featureColumns = 1
     private val hue = if (controls != "saturation") Axis(true) else null
-    private val saturation = if (controls == "saturation" || controls == "hue_saturation") Axis(false) else null
+    private val saturation = if (controls != "hue") Axis(false) else null
     private var expanded = hue ?: requireNotNull(saturation)
     private var inactive = false
     private var reportedHue: Float? = null
