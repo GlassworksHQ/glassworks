@@ -63,6 +63,13 @@ class Home(unittest.TestCase):
     def case(self, fx):
         H.CASE.update(id="t", fixture=fx)
 
+    def test_a_plain_script_exposes_its_action_only_in_its_own_fixture(self):
+        self.case({"states": {"script.goodnight": {"state": "on"}}})
+        self.assertEqual(H.services()["script"]["goodnight"]["fields"], {})
+        self.assertIn("turn_off", H.services()["script"])
+        self.case({})
+        self.assertNotIn("goodnight", H.services()["script"])
+
     def test_picker_brands_use_the_fake_home_and_distinct_theme_images(self):
         entries = [{"entry_id": "porch", "domain": "daylight"}]
         self.case({"config_entries": entries})
