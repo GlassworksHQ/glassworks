@@ -9,6 +9,7 @@ import android.app.Application
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
+import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaPanels
 import dev.glassworks.engine.vitro.data.SidebarPanel
@@ -22,6 +23,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 
@@ -97,6 +99,15 @@ class DashboardSidebarTest {
                     val path = row.getString(0)
                     assertEquals(row.getString(1) + if (path == "notifications") ", 2" else "", item.contentDescription)
                     assertEquals(path == "home", item.isSelected)
+                    // ha-row-item: padding-inline + icon/avatar + the 16px start-slot gap.
+                    val texts = all(item).filterIsInstance<TextView>()
+                    if (spec.getBoolean("expanded") || spec.getBoolean("drawer")) {
+                        val label = texts.first { it.text.toString() == row.getString(1) }
+                        assertEquals("label start $path", if (path == "profile") 60 else 56, item.left + label.left)
+                    } else if (path == "notifications") {
+                        // ha-sidebar's 0.65em badge uses --ha-line-height-expanded (2).
+                        assertEquals(18, texts.single().height)
+                    }
                     val pos = IntArray(2)
                     item.getLocationInWindow(pos)
                     val origin = IntArray(2)

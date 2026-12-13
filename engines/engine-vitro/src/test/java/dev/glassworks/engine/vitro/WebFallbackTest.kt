@@ -119,6 +119,39 @@ class WebFallbackTest {
 
     private val living = """{"title": "Living", "path": "living", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}"""
 
+    @Test fun sidebarOpensHistoryNativelyThenOpensNotificationsInHaOnThatPanel() {
+        server.dashboardConfig = views(living)
+        val page = page()
+        val vv = vitroView(page)
+        vv.applyKiosk(JSONObject("""{"hideHeader":false,"hideSidebar":false}"""))
+        page.load("$base/wall-test/living")
+        awaitMain("native dashboard") { host.messages("ready").isNotEmpty() }
+        vv.sidebar.panels = { listOf(requireNotNull(dev.glassworks.engine.vitro.data.SidebarPanel.of(
+            "history", JSONObject("""{"title":"history"}""")))) }
+        fun click(label: String) {
+            awaitMain(label) { treeOf(vv).any { it.isShown && it.contentDescription == label } }
+            treeOf(vv).first { it.isShown && it.contentDescription == label }.performClick()
+            idle()
+        }
+        click("Sidebar toggle")
+        click("History")
+        awaitMain("native History") { dev.glassworks.engine.vitro.panels.NativePanels.isOpen(vv) }
+        assertNull(pageFallback())
+        click("Sidebar toggle")
+        click("Notifications")
+        val history = "$base/history"
+        awaitMain("notifications over History") { pageFallback()?.loads?.lastOrNull() == history }
+        val commands = mutableListOf<String>()
+        val port = object : PagePort {
+            override val url = history
+            override val topLevel = true
+            override fun post(message: JSONObject) { if (message.optString("type") == "headerAction") commands += message.getString("key") }
+        }
+        pageFallbackHost().onConnect(port)
+        pageFallbackHost().onPortMessage(port, JSONObject().put("type", "ready"))
+        assertEquals(listOf(HeaderAction.NOTIFICATIONS.key), commands)
+    }
+
     @Test fun sidebarOpensNativelyClosesOnBackAndRoutesSettingsToHa() {
         server.dashboardConfig = views(living)
         server.panelTitles = mapOf("wall-test" to "Wall")
