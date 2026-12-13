@@ -8,6 +8,13 @@ import android.app.Activity
 import android.app.Application
 import android.os.Looper
 import dev.glassworks.engine.vitro.camera.CameraKnowledge
+import dev.glassworks.engine.vitro.camera.CameraPlayers
+import dev.glassworks.engine.vitro.camera.CameraStream
+import dev.glassworks.engine.vitro.camera.CameraStreamFactory
+import dev.glassworks.engine.vitro.camera.CameraStreamKind
+import dev.glassworks.engine.vitro.camera.CameraTalkPage
+import dev.glassworks.engine.vitro.camera.CameraMicrophone
+import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.camera.CameraStreamChoice
 import dev.glassworks.engine.vitro.cards.MoreInfoRoute
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
@@ -55,7 +62,8 @@ class CameraTwoWayHandOffTest {
     private fun answer(result: JSONObject, ok: Boolean = true, entityId: String = id) =
         CameraKnowledge.of(store).ask(entityId, { reply -> reply(ok, result) }) { _, _ -> }
 
-    private fun ctx() = VitroCardContext(
+    private fun ctx(players: CameraPlayers? = null) = VitroCardContext(
+        cameraPlayers = players,
         context = activity, haBase = FakeHaServer.BASE, store = store,
         theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
@@ -63,6 +71,71 @@ class CameraTwoWayHandOffTest {
     )
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    @Test fun anAudioCapableSheetUsesTheDialogPlayerAndStopsBeforeReturningVoice() {
+        store.putLocal(camera())
+        answer(capabilities(true))
+        assertNull(MoreInfoRoute.handOff(id, camera(), store, cameraTalk = true))
+        val actions = mutableListOf<String>()
+        val page = CameraTalkPage(object : dev.glassworks.engine.PageHost by RecordingHost() {
+            override fun trusts(url: String) = true
+            override fun onAndroidPermissions(permissions: List<String>, answer: (Boolean) -> Unit) {
+                assertEquals(listOf(android.Manifest.permission.RECORD_AUDIO), permissions)
+                answer(true)
+            }
+            override fun acquireCameraMicrophone(ready: (Boolean) -> Unit): () -> Unit {
+                actions += "pause"
+                ready(true)
+                return { actions += "resume" }
+            }
+        })
+        val stream = object : CameraStream {
+            override val view = android.view.View(activity)
+            override var listener: CameraStream.Listener? = null
+            override fun start() { listener?.onFirstFrame(1) }
+            override fun close() { actions += "close" }
+            override fun setActive(active: Boolean) {}
+            override val microphone = object : CameraMicrophone {
+                override fun start(state: (CameraMicrophone.State) -> Unit, level: (Float) -> Unit) {
+                    actions += "talk"
+                    state(CameraMicrophone.State.ON)
+                    level(0.5f)
+                }
+                override fun stop(stopped: () -> Unit) { actions += "stop"; stopped() }
+            }
+        }
+        val factory = object : CameraStreamFactory {
+            override val supportsTalk = true
+            override fun createForTalk(entityId: String) = stream
+            override fun create(entityId: String, kind: CameraStreamKind): CameraStream? = null
+        }
+        val context = ctx(CameraPlayers(mapOf(CameraStreamKind.WEB_RTC to factory)))
+        context.session.cameraTalk = page
+        val sheet = MoreInfoSheet(context) {}.apply { inFrontend = { _, _, _ -> actions += "handoff" } }
+        activity.setContentView(sheet)
+        sheet.show(id)
+        idle()
+        fun button(): HaButton {
+            fun find(v: android.view.View): HaButton? {
+                if (v is HaButton && v.visibility == android.view.View.VISIBLE) return v
+                if (v is android.view.ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))?.let { return it }
+                return null
+            }
+            return requireNotNull(find(sheet))
+        }
+        assertEquals(emptyList<String>(), actions)
+        assertTrue(button().isEnabled)
+        button().performClick()
+        assertEquals(listOf("pause", "talk"), actions)
+        page.setActive(false)
+        assertEquals(listOf("pause", "talk", "stop", "resume"), actions)
+        page.setActive(true)
+        assertEquals(4, actions.size)
+        button().performClick()
+        page.setResumed(false)
+        assertEquals(listOf("pause", "talk", "stop", "resume"), actions.takeLast(4))
+        sheet.dismiss()
+    }
 
     @Test
     fun twoWayAudioIsReadAsHaReadsIt() {

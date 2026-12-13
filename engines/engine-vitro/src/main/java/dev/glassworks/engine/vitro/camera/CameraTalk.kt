@@ -4,6 +4,13 @@
 
 package dev.glassworks.engine.vitro.camera
 
+import dev.glassworks.engine.PageHost
+
+internal class CameraTalkPage(private val host: PageHost) {
+    fun setActive(active: Boolean) {}
+    fun setResumed(resumed: Boolean) {}
+}
+
 /** Optional audio return on a More Info player. Main thread. Stop completes after recorder teardown. */
 interface CameraMicrophone {
     enum class State { OFF, CONNECTING, ON, DENIED, FAILED }

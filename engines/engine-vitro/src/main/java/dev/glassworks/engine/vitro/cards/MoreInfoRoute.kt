@@ -25,7 +25,7 @@ internal object MoreInfoRoute {
      * default dialog unless HA has a dialog of its own for them. [store]'s connection tells what HA has answered about
      * the entity so far (a camera's capabilities).
      */
-    fun handOff(entityId: String, s: EntityState?, store: EntityStore? = null): String? {
+    fun handOff(entityId: String, s: EntityState?, store: EntityStore? = null, cameraTalk: Boolean = false): String? {
         val domain = entityId.substringBefore('.')
         MoreInfoPresenters[domain]?.let { return it.handOff(entityId, s, store) }
         customUi(s)?.let { return it }
