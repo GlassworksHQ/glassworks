@@ -451,21 +451,22 @@ class SetupOverlay(
     /**
      * The card's text and the step's view scroll above its buttons, so a long step never loses its end and never
      * squeezes what it holds (#2130): a longer translation or a bigger font scrolls instead of shrinking a button. It
-     * fills the room it has, so a short step's buttons still sit at the card's foot. A step whose view fills that room
-     * itself (the Panes grid on a panel, [fillsRoom]) gets exactly the room, and scrolls inside its own view as before;
-     * unless that leaves it less than [PANES_FLOOR_DP] (a big font, a short window): then the card scrolls as any other
-     * step's does, the heading and the whole grid together, rather than a grid of no height.
+     * fills the room it has, so a short step's buttons still sit at the card's foot. A step that scrolls its own view
+     * ([ownScroll]: the Panes grid, This device's rows) gets exactly the room on a panel, and scrolls inside it as before.
+     * The Panes grid fills that room ([fillsRoom]); if that leaves it less than [PANES_FLOOR_DP] (a big font, a short
+     * window), the card scrolls as any other step's does, the heading and the whole grid together, rather than a grid of
+     * no height.
      */
     private val cardScroll = object : ScrollView(context) {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            if (!fillsRoom || childCount == 0 || MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) {
+            if (!ownScroll || childCount == 0 || MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) {
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec)
                 return
             }
             val w = MeasureSpec.getSize(widthMeasureSpec)
             val h = MeasureSpec.getSize(heightMeasureSpec)
             getChildAt(0).measure(exactly(w - paddingLeft - paddingRight), exactly(h - paddingTop - paddingBottom))
-            if (slot.measuredHeight < px(PANES_FLOOR_DP)) { super.onMeasure(widthMeasureSpec, heightMeasureSpec); return }
+            if (fillsRoom && slot.measuredHeight < px(PANES_FLOOR_DP)) { super.onMeasure(widthMeasureSpec, heightMeasureSpec); return }
             setMeasuredDimension(w, h)
         }
     }.apply {
@@ -483,7 +484,10 @@ class SetupOverlay(
         addView(card, cardBeside)
     }
 
-    /** The step's view fills the card's room itself ([setContent]): [cardScroll] gives it exactly that room. */
+    /** The step's view scrolls itself, on a panel ([setContent]): [cardScroll] gives it exactly the room. */
+    private var ownScroll = false
+
+    /** The step's view is the Panes grid, which fills that room ([setContent], [fill]). */
     private var fillsRoom = false
 
     /** The screen stands taller than wide (the Mirror's 1080×1920): one column. */
@@ -898,7 +902,8 @@ class SetupOverlay(
         // On a phone the whole card scrolls ([cardScroll]): the list takes its own height in it.
         val fills = v != null && v === panes.view && !compact
         fill(fills)
-        if (fillsRoom != fills) { fillsRoom = fills; cardScroll.requestLayout() }
+        val own = v != null && !compact && (v === panes.view || v is ScrollView)
+        if (fillsRoom != fills || ownScroll != own) { fillsRoom = fills; ownScroll = own; cardScroll.requestLayout() }
         if (v != null && v === panes.view) (v.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
             val h = if (fills) -1 else -2
             if (lp.height != h) { lp.height = h; v.layoutParams = lp }
