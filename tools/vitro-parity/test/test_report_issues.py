@@ -1349,5 +1349,57 @@ class ChromeAndPanelTest(unittest.TestCase):
             self.assertEqual(R.subject(corpus, "logbook-panel"), "panel:logbook")
 
 
+class BorderlineGateTest(unittest.TestCase):
+    """Borderline differences need an issue in device-known.json, mirrored in report_issues.py."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_unlisted_borderline_is_loaded_as_regression_and_filed(self):
+        fx = Fixture(self.tmp.name, device_known={"w320/tile-a": {"shape": ""}})
+        # SSIM 0.45 is below 0.50 (borderline: above 0.35 clear fail); ink 0.17 is above 0.15 (borderline: below 0.195).
+        rd = fx.device_report([
+            device_card("tile-a", ssim=0.45, status="borderline"),
+            device_card("glance-a", ink=0.17, status="borderline"),
+        ])
+        fs, _ = R.load([rd], fx.corpus)
+        self.assertEqual({f.key: f.status for f in fs}, {"w320/tile-a": "regression", "w320/glance-a": "regression"})
+        fx.run(rd, "--apply", "--write-device-known")
+        self.assertEqual(len(fx.calls("create")), 2)
+        known = json.loads(read(fx.device_known))
+        self.assertRegex(known["w320/tile-a"]["shape"], r"^#\d+$")
+
+    def test_listed_borderline_is_tracked_and_not_filed(self):
+        fx = Fixture(self.tmp.name, issues=[{"number": 2201, "title": "Vitro parity (device): Tile card differs from HA's",
+                                             "body": "hand-filed", "comments": []}],
+                     device_known={"w320/tile-a": {"shape": "#2201"}})
+        rd = fx.device_report([device_card("tile-a", ssim=0.45, status="borderline")])
+        _, md = fx.run(rd, "--apply")
+        self.assertEqual(fx.calls("create"), [])
+        self.assertEqual(fx.calls("comment"), [])
+        self.assertIn("#2201 (open.json)", md)
+
+    def test_viewport_and_dialog_units_close_when_listed_borderline_matches(self):
+        for unit in ("dialog", "narrow", "compact", "wide"):
+            with self.subTest(unit=unit), tempfile.TemporaryDirectory() as d:
+                key = f"{unit}/tile-a"
+                issue = reporter_issue(2210, "device · native · tile", [key])
+                fx = Fixture(d, None, [issue], device_known={key: {"shape": "#2210"}})
+                sd = os.path.join(d, "shards", "shard0")
+                os.makedirs(sd, exist_ok=True)
+                write(os.path.join(sd, "run-0-of-1.json"), json.dumps({"widths": [150, 324, 498, 672], "failures": {}}))
+                write(os.path.join(sd, "report.json"), json.dumps({
+                    "source": "device",
+                    "results": [{"width": unit, "case": "tile-a", "status": "match", "stale": ["shape"], "staleEntry": True, "reasons": []}],
+                    "cards": [{"case": "tile-a", "width": unit, "verdict": "match", "device": {"ssim": 0.85, "ink": 0.0, "region": 0.0, "textProblems": [], "size": 0.0}}],
+                    "skipped": {},
+                }))
+                fx.run(os.path.join(d, "shards"), "--apply", "--run-id", "200")
+                self.assertEqual([c["args"][2] for c in fx.calls("close")], ["2210"])
+
+
 if __name__ == "__main__":
     unittest.main()

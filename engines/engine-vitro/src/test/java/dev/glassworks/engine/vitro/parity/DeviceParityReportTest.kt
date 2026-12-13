@@ -582,7 +582,8 @@ class DeviceParityReportTest {
         errors += DeviceKnown.unjudgedFailing(unsettled + covered, affected)
         val regressions = verdicts.filter { it.value.status == "regression" }
         regressions.forEach { (c, v) ->
-            errors += "${c.key}: ${v.unlisted.joinToString()} fail${if (v.unlisted.size == 1) "s" else ""} by a clear margin, and ${knownFile.name} doesn't hold the card (${c.fails.joinToString("; ")})" +
+            val margin = if (c.clearChecks.isEmpty()) " (borderline; needs an issue in ${knownFile.name})" else " by a clear margin, and ${knownFile.name} doesn't hold the card"
+            errors += "${c.key}: ${v.unlisted.joinToString()} fail${if (v.unlisted.size == 1) "s" else ""}$margin (${c.fails.joinToString("; ")})" +
                 c.islandFrames?.let { " [islands: $it]" }.orEmpty()
         }
         // Printed as well: Gradle shows a failed test's message only in its report, not in CI's log.
@@ -718,7 +719,7 @@ h1{font-size:20px;margin:0 0 4px}p{color:var(--mu);margin:0 0 16px;max-width:900
 img{max-width:100%;height:auto;margin-top:8px;border-radius:6px}
 ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
 </style></head><body>""")
-            append("<h1>Vitro device parity</h1><p>${esc(counts)}. ${esc(gatesLine)} Each card drawn on one emulator by HA's frontend in GeckoView and by Vitro, at each width. Regression: a card device-known.json doesn't hold, past a gate by a clear margin. Borderline: such a card nearer its gates. Open: a card the list holds, with its issue. Unsettled: it moved, or its island drew nothing where HA's card shows more, so its capture isn't judged. Error: the run couldn't draw or compare it (a side never ready, a blank capture, an island the emulator never put on the screen, even after a second draw). Diff: red differs even with a 1 px shift, orange only by a shift.</p>")
+            append("<h1>Vitro device parity</h1><p>${esc(counts)}. ${esc(gatesLine)} Each card drawn on one emulator by HA's frontend in GeckoView and by Vitro, at each width. Regression: a card device-known.json doesn't hold that fails a gate (including borderline differences, which need an issue in device-known.json). Open: a card the list holds, with its issue. Unsettled: it moved, or its island drew nothing where HA's card shows more, so its capture isn't judged. Error: the run couldn't draw or compare it (a side never ready, a blank capture, an island the emulator never put on the screen, even after a second draw). Diff: red differs even with a 1 px shift, orange only by a shift.</p>")
             for (c in sorted) {
                 val v = verdicts.getValue(c)
                 append("<div class=\"r\"><div class=\"h\"><span class=\"s v-${v.status}\">${esc(v.status)}</span><b>${esc(c.key)}</b><span class=\"m\">${esc(c.batch)}</span>")
@@ -777,8 +778,8 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         /**
          * A card the list holds is known whatever it fails today (its issue is its card type's, one for all its checks,
          * and which checks a differing card trips moves from run to run near the gates): open, or match once it passes. A
-         * card it doesn't hold fails the run only past a gate by a clear margin ([Card.clearChecks]); nearer, it's
-         * borderline, reported and not failed. An unsettled card is reported and not judged.
+         * card it doesn't hold fails the run whenever any gate fails (including borderline differences, which need an
+         * issue in device-known.json). An unsettled card is reported and not judged.
          */
         fun judge(card: Card): Verdict {
             val listed = entry(card.key)
@@ -794,9 +795,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
             // list doesn't name, nothing is stale (dropping them all would turn the card into a regression).
             if (issue != null) return Verdict("open", checks.associateWith { listed[it]?.takeIf { v -> v.isNotBlank() } ?: issue }, emptyList(),
                 stale.takeIf { it.size < listed.size }.orEmpty())
-            val clear = card.clearChecks
-            return if (clear.isEmpty()) Verdict("borderline", emptyMap(), emptyList(), emptyList())
-                else Verdict("regression", emptyMap(), clear.sorted(), emptyList())
+            return Verdict("regression", emptyMap(), checks.sorted(), emptyList())
         }
 
         /**

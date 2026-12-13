@@ -29,16 +29,18 @@ class DeviceKnownTest {
     }
 
     @Test
-    fun aCardTheListHoldsIsOpenAndANewOneFailsOnlyClearlyPastAGate() {
+    fun aCardTheListHoldsIsOpenAndAnUnlistedOneFailsAtAnyGate() {
         val known = DeviceKnown(file("w150/tile-a" to mapOf("ink" to "#1071")))
         // Listed: open whatever it fails today (its card type's issue covers every check).
         assertEquals("open", known.judge(card("tile-a", 150, gates(ink = 0.2))).status)
         val both = known.judge(card("tile-a", 150, gates(ink = 0.2, problems = listOf("not in Vitro: “On”"))))
         assertEquals("open", both.status)
         assertEquals("#1071", both.issues["text-missing"])
-        // Not listed: past a gate by the clear margin fails the run; nearer it is borderline, never a failure.
+        // Not listed: any failing gate — past the clear margin or borderline — fails as a regression until tracked.
         assertEquals("regression", known.judge(card("tile-a", 324, gates(ink = 0.25))).status)
-        assertEquals("borderline", known.judge(card("tile-a", 324, gates(ink = 0.17))).status)
+        val borderline = known.judge(card("tile-a", 324, gates(ink = 0.17)))
+        assertEquals("regression", borderline.status)
+        assertEquals(listOf("ink"), borderline.unlisted)
         assertEquals("regression", known.judge(card("tile-a", 324, gates(problems = listOf("not in Vitro: “On”")))).status)  // text is exact
         // Fixed: a match, with the stale entry noted (not failed).
         val fixed = known.judge(card("tile-a", 150, gates()))
@@ -284,18 +286,53 @@ class DeviceKnownTest {
             "wide/history-panel-picker-layout-dark" to mapOf("ink" to "#2122"),
         ))
         assertEquals(emptyList<String>(), known.problems(setOf("history-panel-narrow", "history-panel-picker-layout-dark")))
-        // Unlisted regressions caught past 1.3x clear margin; nearer is borderline; missing is exact.
+        // Unlisted regressions caught at any gate (clear or borderline); missing chrome is exact.
         assertEquals("regression", known.judge(compact).status)
         assertEquals(listOf("chrome-pos"), known.judge(compact).unlisted)
         assertEquals("regression", known.judge(recolored).status)
         assertEquals(listOf("chrome-color"), known.judge(recolored).unlisted)
-        assertEquals("borderline", DeviceKnown(file()).judge(borderlinePos).status)
+        val unlistedBorderline = DeviceKnown(file()).judge(borderlinePos)
+        assertEquals("regression", unlistedBorderline.status)
+        assertEquals(listOf("chrome-pos"), unlistedBorderline.unlisted)
         assertEquals("regression", known.judge(missingChrome).status)
         assertEquals(listOf("chrome-pos"), known.judge(missingChrome).unlisted)
         // Passing clearly marks listed chrome checks stale.
         val pass = known.judge(narrow)
         assertEquals("match", pass.status)
         assertEquals(listOf("chrome-color", "chrome-pos"), pass.stale)
+    }
+
+    @Test
+    fun aBorderlineDifferenceNeedsAnIssueAndAClearPassMarksItStale() {
+        fun shapeCard(ssim: Double) = card("tile-b", 324, Gates(0.0, 0.0, 0.0, ssim, null, null, null, null, emptyList(), 0.0))
+        // Unlisted borderline (SSIM 0.45: below 0.50 gate, above 0.35 clear fail): fails as regression.
+        val borderline = shapeCard(0.45)
+        val unlisted = DeviceKnown(file()).judge(borderline)
+        assertEquals("regression", unlisted.status)
+        assertEquals(listOf("shape"), unlisted.unlisted)
+        // An entry with no issue number ("") does not excuse a borderline difference.
+        val blank = DeviceKnown(file("w324/tile-b" to mapOf("shape" to ""))).judge(borderline)
+        assertEquals("regression", blank.status)
+        assertEquals(listOf("shape"), blank.unlisted)
+        // Listed with an issue: passes as open.
+        val known = DeviceKnown(file("w324/tile-b" to mapOf("shape" to "#2201")))
+        val tracked = known.judge(borderline)
+        assertEquals("open", tracked.status)
+        assertEquals(mapOf("shape" to "#2201"), tracked.issues)
+        assertEquals(emptyList<String>(), tracked.stale)
+        // Inside the gate but not by the clear margin (SSIM 0.55 < 0.65): match, not stale.
+        val nearPass = known.judge(shapeCard(0.55))
+        assertEquals("match", nearPass.status)
+        assertEquals(emptyList<String>(), nearPass.stale)
+        assertTrue(!nearPass.staleEntry)
+        // Clear pass (SSIM 0.80 >= 0.65): match, marked stale (and fails affected PRs).
+        val clearCard = shapeCard(0.80)
+        val clearPass = known.judge(clearCard)
+        assertEquals("match", clearPass.status)
+        assertEquals(listOf("shape"), clearPass.stale)
+        assertTrue(clearPass.staleEntry)
+        assertEquals(setOf(clearCard), DeviceKnown.staleFailing(mapOf(clearCard to clearPass), setOf("tile-b")))
+        assertEquals(emptySet<Card>(), DeviceKnown.staleFailing(mapOf(clearCard to clearPass), setOf("other")))
     }
 
     @Test

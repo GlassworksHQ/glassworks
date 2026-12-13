@@ -27,7 +27,8 @@ device-known.json (a device case) with an `issue`, when an open issue carries th
 hand names one of its cases; it then gets a comment only when the run shows a case that issue doesn't know yet, or a
 case worse than what was recorded for it. A device case device-known.json links to a hand-filed issue labeled
 parity-keep-open (one that holds cases on purpose, such as the cases where the reference draws wrong) goes to that
-issue ahead of its family's marker, and no longer holds its old family's issue open. Otherwise it's left alone. Only regressions and open bugs are looked at:
+issue ahead of its family's marker, and no longer holds its old family's issue open. Otherwise it's left alone. Only
+regressions (including unlisted borderline differences) and open bugs are looked at:
 known drift (baseline.json), errors and cases without a reference aren't filed. Cases from a local corpus are never
 filed. A device case an issue recorded before the device run dropped its panel frames (`s1/<case>`) counts as known
 at every width.
@@ -283,7 +284,10 @@ def load(paths, corpus_dir=PARITY):
         cards = {(c.get("width") or rep.get("frame"), c["case"]): c for c in rep.get("cards", [])}
         for r in rep.get("results", []):
             seen[source] += 1
-            if r.get("status") not in ("regression", "open"):
+            status = r.get("status")
+            if status == "borderline":
+                status = "regression"
+            if status not in ("regression", "open"):
                 continue
             if r.get("corpus", "committed") != "committed":
                 continue  # a local corpus is a real home: never filed
@@ -296,7 +300,7 @@ def load(paths, corpus_dir=PARITY):
             if not checks:
                 continue
             img = os.path.join(d, r["image"]) if r.get("image") else None
-            f = Finding(source, r.get("width") or r["frame"], r["case"], r["status"], checks, shown,
+            f = Finding(source, r.get("width") or r["frame"], r["case"], status, checks, shown,
                         img if img and os.path.isfile(img) else None, reasons, d)
             f.slot_delta = slots
             findings.append(f)
@@ -812,11 +816,12 @@ NO_DEVICE_RUN = "no device report for this frame in the run"
 # The device run draws no panel's frame since it draws every card at a spread of widths: its reports (`source:
 # device`) and manifests (with `widths`) are one run, this, and its cases are keyed by width (`w324/<case>`, `view/…`).
 DEVICE_RUN = "device"
-WIDTH_KEY_RE = re.compile(r"^(w\d+|view)$")
+WIDTH_KEY_RE = re.compile(r"^(w\d+|view|dialog|narrow|compact|wide)$")
 
 
 def run_of(prefix):
-    """The run a case key's first part belongs to: the device run for a width (`w324`, `view`), else that frame."""
+    """The run a case key's first part belongs to: the device run for a width or viewport (`w324`, `view`, `dialog`,
+    `narrow`, `compact`, `wide`), else that frame."""
     return DEVICE_RUN if WIDTH_KEY_RE.match(prefix) else prefix
 
 
@@ -1153,7 +1158,10 @@ def spread(fam, fs=None):
             widths[f.frame] = widths.get(f.frame, 0) + 1
             for c in f.checks:
                 checks[c] = checks.get(c, 0) + 1
-        w = ", ".join(f"{k} in {n}" for k, n in sorted(widths.items(), key=lambda x: (x[0] == "view", int(x[0][1:]) if x[0][1:].isdigit() else 0)))
+        w = ", ".join(f"{k} in {n}" for k, n in sorted(
+            widths.items(),
+            key=lambda x: (not (x[0].startswith("w") and x[0][1:].isdigit()), int(x[0][1:]) if x[0].startswith("w") and x[0][1:].isdigit() else 0, x[0]),
+        ))
         return ("Failing in " + ", ".join(f"{CHECK_WORDS.get(c, c)} {n}" for c, n in sorted(checks.items(), key=lambda x: (-x[1], x[0])))
                 + f" of {len(fs)} card(s); by width: {w}.")
     vals = [f.badness for f in fs]
