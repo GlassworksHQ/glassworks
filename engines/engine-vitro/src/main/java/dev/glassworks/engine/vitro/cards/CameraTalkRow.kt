@@ -13,7 +13,6 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.camera.CameraMicrophone.State
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.ui.HaToast
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 
 /** more-info-camera.ts:175–226, 335–394. The player stays audible while the user talks. */
@@ -29,6 +28,7 @@ internal class CameraTalkRow(private val ctx: VitroCardContext, private val togg
         setStartIcon("mdi:microphone")
     }
     val button get() = if (stop.visibility == VISIBLE) stop else start
+    var onError: (String) -> Unit = {}
     private var state: State? = null
     private var enabled = false
     val waves: View = object : View(ctx.context) {
@@ -92,8 +92,8 @@ internal class CameraTalkRow(private val ctx: VitroCardContext, private val togg
             !webRtc -> HaText.ui("ui.dialogs.more_info_control.camera.microphone_webrtc_only")
             else -> null
         }
-        if (reason != null && (state == State.DENIED || state == State.FAILED)) ctx.showToast(HaToast(reason))
         contentDescription = if (talking) null else reason
+        if (reason != null && (state == State.DENIED || state == State.FAILED)) onError(reason)
         if (focused) button.requestFocus()
     }
 }

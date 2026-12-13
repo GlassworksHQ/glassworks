@@ -138,7 +138,10 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
             refresh()
         }
         if (talk != null) {
-            row = CameraTalkRow(ctx, talk::toggle).apply { visibility = View.GONE }
+            row = CameraTalkRow(ctx, talk::toggle).apply {
+                visibility = View.GONE
+                onError = { ctx.showToast(dev.glassworks.engine.vitro.ui.HaToast(it)) }
+            }
             host.body.addView(row, host.body.indexOfChild(status), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             feed.onMicrophone = { mic ->
                 rtc = mic != null
