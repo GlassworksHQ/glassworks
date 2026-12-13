@@ -439,6 +439,64 @@ class EntityRowControlsTest {
         assertEquals(listOf("script.turn_on"), calls())
     }
 
+    @Test fun theScriptSheetTracksTheQueueAndCancelsEveryRun() {
+        val id = "script.goodnight"
+        services = JSONObject("""{"script":{"goodnight":{"fields":{}}}}""")
+        fun update(mode: String, current: Int, unavailable: Boolean = false) {
+            put(id, if (unavailable) "unavailable" else if (current > 0) "on" else "off",
+                "mode" to mode, "current" to current, "max" to 2, "friendly_name" to "Goodnight")
+            idle()
+        }
+        update("single", 0)
+        val vv = dashboardView { error("plain script went to HA") }
+        vv.openMoreInfo(id)
+        idle()
+        val sheet = requireNotNull(vv.openSheet)
+        fun action(label: String) = all(sheet).first { it.contentDescription == label && it.isClickable && shown(it, sheet) }
+        assertTrue("Idle" in texts(sheet))
+        assertFalse(action("Cancel").isEnabled)
+        update("single", 1)
+        assertTrue("Running…" in texts(sheet))
+        assertTrue(action("Cancel").isEnabled)
+        // more-info-script.ts:215: the first branch allows Run without required fields.
+        assertTrue(action("Run").isEnabled)
+        update("restart", 1)
+        assertTrue(action("Run").isEnabled)
+        update("queued", 2)
+        assertTrue("1 queued" in texts(sheet))
+        action("Cancel all").performClick()
+        assertEquals(listOf("script.turn_off"), calls())
+        assertEquals(id, calls.single().third!!.getString("entity_id"))
+        update("parallel", 2)
+        assertFalse("1 queued" in texts(sheet))
+        assertTrue("2 running…" in texts(sheet))
+        assertTrue(action("Cancel all").isEnabled)
+        update("single", 0, unavailable = true)
+        assertFalse(action("Run").isEnabled)
+        action("Run").performClick()
+        action("Cancel").performClick()
+        idle()
+        assertEquals(listOf("script.turn_off"), calls())
+    }
+
+    @Test fun aScriptWithMarkdownOrUnknownServiceMetadataUsesHasOwnDialog() {
+        put("script.goodnight", "off", "current" to 0)
+        val handed = mutableListOf<String>()
+        val vv = dashboardView { handed += it }
+        services = JSONObject("""{"script":{"goodnight":{"description":"**Check** the windows."}}}""")
+        vv.openMoreInfo("script.goodnight")
+        idle()
+        assertNull(vv.openSheet)
+        services = JSONObject("""{"script":{}}""")
+        vv.openMoreInfo("script.goodnight")
+        idle()
+        wsAnswers = false
+        vv.openMoreInfo("script.goodnight")
+        idle()
+        assertEquals(List(3) { "script.goodnight" }, handed)
+        assertTrue(calls.isEmpty())
+    }
+
     @Test fun aRunningScriptCancelsAndAQueuedOneCanRunAgain() {
         put("script.water", "on", "mode" to "single", "current" to 1, "friendly_name" to "Water")
         put("script.chime", "on", "mode" to "queued", "current" to 2, "max" to 10, "friendly_name" to "Chime")
