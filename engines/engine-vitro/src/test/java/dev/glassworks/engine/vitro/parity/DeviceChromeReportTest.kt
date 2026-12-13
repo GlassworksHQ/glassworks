@@ -6,14 +6,21 @@ package dev.glassworks.engine.vitro.parity
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.view.View
+import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.device.VitroDump
+import dev.glassworks.engine.vitro.ui.HaGridLayout
+import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -22,7 +29,8 @@ import java.io.File
 /**
  * End-to-end verification of dashboard header, overflow menu, and sidebar ChromeRegion checks through
  * [DeviceParityReportTest.report] (#2211): matching chrome passes, while a shifted header, a recoloured header,
- * or a missing sidebar must each fail the report.
+ * a missing sidebar, a closed requested overlay in one or both renderers, or a wrong docked sidebar state must
+ * each fail the report. Isolated from the repo's live `device-known.json`.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -47,43 +55,61 @@ class DeviceChromeReportTest {
     }
 
     private fun runReport(
+        caseId: String = "chrome-sidebar-docked-dark",
+        viewport: String = "compact",
+        chromeObj: JSONObject? = JSONObject().put("sidebar", "docked"),
         headerShiftPx: Int = 0,
         headerRecolor: Boolean = false,
-        dropSidebar: Boolean = false,
-        chromeFlag: Boolean = true,
+        dropVitroSidebar: Boolean = false,
+        dropWebSidebar: Boolean = false,
+        sidebarCssW: Int = 256,
+        emitWebOverflow: Boolean = false,
+        emitVitroOverflow: Boolean = false,
+        knownEntries: Map<String, JSONObject> = emptyMap(),
     ) {
         val dir = tmp.newFolder()
         val outDir = tmp.newFolder()
+        val knownFile = File(tmp.newFolder(), "device-known.json").apply {
+            val root = JSONObject().put("_comment", "synthetic test known list")
+            knownEntries.forEach { (k, v) -> root.put(k, v) }
+            writeText(root.toString(1))
+        }
         val bDir = File(dir, "b000").apply { mkdirs() }
-        // Use compact viewport (960x480 CSS @ 1.5 = 1440x720 px) with docked 256 dp (384 px) sidebar + 56 dp (84 px) header.
         val d = 1.5
-        val cssW = 960
-        val cssH = 480
+        val cssW = if (viewport == "narrow") 360 else 960
+        val cssH = if (viewport == "narrow") 640 else 480
         val w = (cssW * d).toInt()
         val h = (cssH * d).toInt()
+        val sbPx = (sidebarCssW * d).toInt()
         val bg = 0xff111111.toInt()
         val headerColor = 0xff101e24.toInt()
         val wrongHeaderColor = 0xff6e1e1e.toInt()
         val sidebarColor = 0xff1c1c1c.toInt()
+        val menuColor = 0xff222222.toInt()
+        val hasSidebar = !dropWebSidebar && (viewport != "narrow" && chromeObj?.optString("sidebar") in listOf("docked", "auto") || chromeObj?.optString("action") == "drawer")
+        val headerX = if (viewport != "narrow" && hasSidebar) sbPx else 0
+        val headerCssX = if (viewport != "narrow" && hasSidebar) sidebarCssW.toDouble() else 0.0
 
         val webPx = IntArray(w * h) { bg }
-        paintRect(webPx, w, h, 0, 0, 384, h, sidebarColor)
-        paintRect(webPx, w, h, 384, 0, w - 384, 84, headerColor)
+        if (hasSidebar) paintRect(webPx, w, h, 0, 0, sbPx, h, sidebarColor)
+        paintRect(webPx, w, h, headerX, 0, w - headerX, 84, headerColor)
+        if (emitWebOverflow) paintRect(webPx, w, h, w - 240, 84, 220, 180, menuColor)
 
         val vitPx = IntArray(w * h) { bg }
-        if (!dropSidebar) paintRect(vitPx, w, h, 0, 0, 384, h, sidebarColor)
-        paintRect(vitPx, w, h, 384, headerShiftPx, w - 384, 84, if (headerRecolor) wrongHeaderColor else headerColor)
+        if (!dropVitroSidebar && hasSidebar) paintRect(vitPx, w, h, 0, 0, sbPx, h, sidebarColor)
+        paintRect(vitPx, w, h, headerX, headerShiftPx, w - headerX, 84, if (headerRecolor) wrongHeaderColor else headerColor)
+        if (emitVitroOverflow) paintRect(vitPx, w, h, w - 240, 84, 220, 180, menuColor)
 
         savePng(File(bDir, "web.png"), w, h, webPx)
         savePng(File(bDir, "vitro.png"), w, h, vitPx)
 
         val batch = JSONObject()
             .put("id", "b000")
-            .put("cases", JSONArray().put("chrome-sidebar-docked-dark"))
-            .put("viewport", "compact")
+            .put("cases", JSONArray().put(caseId))
+            .put("viewport", viewport)
             .put("canvas", JSONObject().put("width", cssW).put("height", cssH).put("density", d))
             .put("sections", JSONArray())
-        if (chromeFlag) batch.put("chrome", JSONObject().put("sidebar", "docked"))
+        if (chromeObj != null) batch.put("chrome", chromeObj)
         File(bDir, "batch.json").writeText(batch.toString())
 
         fun reg(name: String, x: Double, y: Double, rw: Double, rh: Double, color: Boolean) = JSONObject()
@@ -92,11 +118,14 @@ class DeviceChromeReportTest {
             .put("color", color)
 
         val webRegions = JSONArray()
-            .put(reg("header", 256.0, 0.0, 704.0, 56.0, true))
-            .put(reg("sidebar", 0.0, 0.0, 256.0, 480.0, true))
+            .put(reg("header", headerCssX, 0.0, cssW - headerCssX, 56.0, true))
+        if (hasSidebar) webRegions.put(reg("sidebar", 0.0, 0.0, sidebarCssW.toDouble(), cssH.toDouble(), true))
+        if (emitWebOverflow) webRegions.put(reg("overflow-menu", cssW - 160.0, 56.0, 146.7, 120.0, true))
+
         val vitRegions = JSONArray()
-            .put(reg("header", 384.0, headerShiftPx.toDouble(), (w - 384).toDouble(), 84.0, true))
-        if (!dropSidebar) vitRegions.put(reg("sidebar", 0.0, 0.0, 384.0, h.toDouble(), true))
+            .put(reg("header", headerX.toDouble(), headerShiftPx.toDouble(), (w - headerX).toDouble(), 84.0, true))
+        if (!dropVitroSidebar && hasSidebar) vitRegions.put(reg("sidebar", 0.0, 0.0, sbPx.toDouble(), h.toDouble(), true))
+        if (emitVitroOverflow) vitRegions.put(reg("overflow-menu", (w - 240).toDouble(), 84.0, 220.0, 180.0, true))
 
         val webJson = JSONObject()
             .put("batch", "b000").put("engine", "web").put("ready", true).put("stable", true).put("ms", 100)
@@ -118,22 +147,25 @@ class DeviceChromeReportTest {
         File(bDir, "vitro.json").writeText(vitJson.toString())
         File(dir, "run-0.json").writeText(JSONObject().put("screenMs", JSONObject().put("b000", 100)).toString())
 
-        val prevDir = System.getProperty("vitro.device.dir")
-        val prevOut = System.getProperty("vitro.device.report")
+        val props = listOf("vitro.device.dir", "vitro.device.report", "vitro.device.known", "vitro.device.updateKnown", "vitro.device.pruneKnown", "vitro.device.affected")
+        val saved = props.associateWith { System.getProperty(it) }
         try {
             System.setProperty("vitro.device.dir", dir.absolutePath)
             System.setProperty("vitro.device.report", outDir.absolutePath)
+            System.setProperty("vitro.device.known", knownFile.absolutePath)
+            System.clearProperty("vitro.device.updateKnown")
+            System.clearProperty("vitro.device.pruneKnown")
+            System.clearProperty("vitro.device.affected")
             DeviceParityReportTest().report()
             val reportJson = JSONObject(File(outDir, "report.json").readText())
             val cards = reportJson.getJSONArray("cards")
             assertTrue("expected chrome card in report.json, got ${cards.length()}", cards.length() == 1)
             val card = cards.getJSONObject(0)
             val key = "${card.getString("width")}/${card.getString("case")}"
-            assertTrue("expected compact/chrome-sidebar-docked-dark key, got $key", key == "compact/chrome-sidebar-docked-dark")
-            assertTrue("expected match verdict, got ${card.getString("verdict")}", card.getString("verdict") == "match")
+            assertEquals("$viewport/$caseId", key)
+            assertEquals("match", card.getString("verdict"))
         } finally {
-            if (prevDir == null) System.clearProperty("vitro.device.dir") else System.setProperty("vitro.device.dir", prevDir)
-            if (prevOut == null) System.clearProperty("vitro.device.report") else System.setProperty("vitro.device.report", prevOut)
+            saved.forEach { (k, v) -> if (v == null) System.clearProperty(k) else System.setProperty(k, v) }
         }
     }
 
@@ -149,7 +181,7 @@ class DeviceChromeReportTest {
             fail("shifted header region (+4 CSS px) must fail DeviceParityReportTest.report()")
         } catch (e: AssertionError) {
             val msg = e.message.orEmpty()
-            assertTrue("expected chrome-pos / header failure, got: $msg", msg.contains("chrome pos") && msg.contains("header"))
+            assertTrue("expected chrome pos / header failure, got: $msg", msg.contains("chrome pos") && msg.contains("header"))
         }
     }
 
@@ -160,18 +192,129 @@ class DeviceChromeReportTest {
             fail("recoloured header region must fail DeviceParityReportTest.report()")
         } catch (e: AssertionError) {
             val msg = e.message.orEmpty()
-            assertTrue("expected chrome-color / header failure, got: $msg", msg.contains("chrome color") && msg.contains("header"))
+            assertTrue("expected chrome color / header failure, got: $msg", msg.contains("chrome color") && msg.contains("header"))
         }
     }
 
     @Test
     fun missingSidebarRegionFailsReport() {
         try {
-            runReport(dropSidebar = true)
+            runReport(dropVitroSidebar = true)
             fail("missing sidebar region must fail DeviceParityReportTest.report()")
         } catch (e: AssertionError) {
             val msg = e.message.orEmpty()
             assertTrue("expected missing sidebar failure, got: $msg", msg.contains("sidebar missing in Vitro"))
         }
+    }
+
+    @Test
+    fun closedOverflowMenuInBothRenderersFailsReport() {
+        try {
+            runReport(
+                caseId = "chrome-header-overflow-dark",
+                viewport = "narrow",
+                chromeObj = JSONObject().put("sidebar", "always_hidden").put("action", "overflow"),
+                emitWebOverflow = false,
+                emitVitroOverflow = false,
+            )
+            fail("two identical closed dashboards must fail an overflow chrome case")
+        } catch (e: AssertionError) {
+            val msg = e.message.orEmpty()
+            assertTrue(
+                "expected couldn't be compared naming overflow-menu missing in web and Vitro, got: $msg",
+                msg.contains("couldn't be compared") && msg.contains("overflow-menu missing in web and Vitro"),
+            )
+        }
+    }
+
+    @Test
+    fun closedDrawerInVitroFailsEvenWhenKnownListsCard() {
+        try {
+            runReport(
+                caseId = "chrome-sidebar-drawer-dark",
+                viewport = "narrow",
+                chromeObj = JSONObject().put("sidebar", "always_hidden").put("action", "drawer"),
+                dropVitroSidebar = true,
+                knownEntries = mapOf("narrow/chrome-sidebar-drawer-dark" to JSONObject().put("ink", "#2211")),
+            )
+            fail("unopened narrow drawer in Vitro must fail as couldn't be compared even when known entry exists")
+        } catch (e: AssertionError) {
+            val msg = e.message.orEmpty()
+            assertTrue(
+                "expected couldn't be compared naming sidebar missing in Vitro, got: $msg",
+                msg.contains("couldn't be compared") && msg.contains("sidebar missing in Vitro"),
+            )
+        }
+    }
+
+    @Test
+    fun wrongDockedSidebarStateInBothRenderersFailsReport() {
+        try {
+            runReport(
+                caseId = "chrome-sidebar-docked-dark",
+                viewport = "compact",
+                chromeObj = JSONObject().put("sidebar", "docked"),
+                sidebarCssW = 56,
+            )
+            fail("collapsed 56 px sidebar on a docked expanded case must fail even if both renderers match")
+        } catch (e: AssertionError) {
+            val msg = e.message.orEmpty()
+            assertTrue(
+                "expected couldn't be compared naming sidebar not docked expanded, got: $msg",
+                msg.contains("couldn't be compared") && msg.contains("sidebar not docked expanded"),
+            )
+        }
+    }
+
+    @Test
+    fun delayedCardKeepsVitroChromePendingUntilCardLaysOut() {
+        Robolectric.buildActivity(android.app.Activity::class.java).setup().use { controller ->
+            val activity = controller.get()
+            val vv = VitroView(activity, dev.glassworks.engine.vitro.data.EntityStore(), android.graphics.Color.BLACK).apply {
+                hideHeader = false
+            }
+            activity.setContentView(vv)
+            vv.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY),
+            )
+            vv.layout(0, 0, 1080, 720)
+            vv.header.visibility = View.VISIBLE
+            vv.header.layout(0, 0, 1080, 84)
+
+            val beforeCard = VitroDump.dump(vv, density = 1.5f, chrome = true, wantOverflow = false, wantSidebar = false)
+            assertTrue("chromePending must be > 0 before dashboard cards lay out", beforeCard.getInt("chromePending") > 0)
+
+            // Attach a laid-out section grid with one visible card view under VitroView.
+            val outer = HaGridLayout(activity, columns = 1, colGap = 0, rowGap = 0, stretch = false)
+            val section = FrameLayout(activity)
+            val inner = HaGridLayout(activity, columns = 1, colGap = 0, rowGap = 0, stretch = false)
+            val card = FrameLayout(activity)
+            inner.addView(card)
+            section.addView(inner)
+            outer.addView(section)
+            vv.addView(outer)
+            outer.layout(0, 84, 1080, 720)
+            section.layout(0, 0, 1080, 636)
+            inner.layout(0, 0, 1080, 636)
+            card.layout(0, 0, 320, 120)
+
+            val afterCard = VitroDump.dump(vv, density = 1.5f, chrome = true, wantOverflow = false, wantSidebar = false)
+            assertEquals("chromePending must clear once header and underlying card are laid out", 0, afterCard.getInt("chromePending"))
+        }
+    }
+
+    @Test
+    fun isolatedKnownDoesNotTouchRepoBaselineUnderUpdateKnown() {
+        val repoKnown = File(dev.glassworks.testing.RepoFiles.root, "engines/engine-vitro/src/test/parity/device-known.json")
+        val before = repoKnown.readText()
+        val prev = System.getProperty("vitro.device.updateKnown")
+        try {
+            System.setProperty("vitro.device.updateKnown", "true")
+            runReport()
+        } finally {
+            if (prev == null) System.clearProperty("vitro.device.updateKnown") else System.setProperty("vitro.device.updateKnown", prev)
+        }
+        assertEquals("synthetic report must never rewrite repo device-known.json", before, repoKnown.readText())
     }
 }

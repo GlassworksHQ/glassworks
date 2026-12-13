@@ -34,7 +34,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { startFakeServer } from './lib/fake.mjs';
-import { aliasTransitions, buttonCardTemplates, planBatches, skipReason, halves, shard as shardOf, sortByViewport, batchView, batchSections, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
+import { aliasTransitions, batchManifest, buttonCardTemplates, planBatches, skipReason, halves, shard as shardOf, sortByViewport, batchView, batchSections, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
 import { probeMatchesBatch, probeSource } from './lib/devicepage.mjs';
 import { mountChanges, mountChangesNote, redrawNote, vitroStep, widthLoopFailures } from './lib/redraw.mjs';
@@ -700,21 +700,9 @@ async function main() {
             return send(res, 200, {});
           }
           if (step === 'islands' || step === 'unsettled') return redraw(step);
-          writeFileSync(join(dir, 'batch.json'), JSON.stringify({
-            id: batch.id, cases: batch.cases, sections: batchSections(batch.cases.map((id) => byId.get(id))), view: batch.view, canvas: batch.canvas || CANVAS,
-            ...(batch.viewport ? { viewport: batch.viewport } : {}),
-            // A More Info screen: its slots are the dialog's surface, compared as the case's one `dialog` (DeviceParityReportTest).
-            ...(batch.more_info ? { more_info: batch.more_info } : {}),
-            ...(batch.panel ? { panel: batch.panel } : {}),
-            ...(batch.panel_action ? { panel_action: batch.panel_action } : {}),
-            ...(batch.resources ? { resources: batch.resources } : {}),
-            // Why the screen was drawn a second time (lib/redraw.mjs): the report says a card still missed then was.
-            ...(batch.redrawn ? { redrawn: batch.redrawn } : {}),
-            // How loaded the emulator was while Vitro drew it, each draw (lib/load.mjs): a diagnosis, judged by nothing.
-            load: batch.loads,
-            // The draws before this one that adb's connection dropped during (lib/adbdrop.mjs): the report notes them.
-            ...(adbRecord(batch) ? { adb: adbRecord(batch) } : {}),
-          }, null, 1));
+          writeFileSync(join(dir, 'batch.json'), JSON.stringify(
+            batchManifest(batch, batch.cases.map((id) => byId.get(id)), { adb: adbRecord(batch) }),
+            null, 1));
           if (adbRecord(batch)) adbScreens[batch.id] = adbRecord(batch);
           // What each island's page last said of itself (its card, its icons: lib/../parity-extension's islandReport), and
           // how old that report was at the capture (`age`, ms, as /island/states says it): a page that stopped reporting

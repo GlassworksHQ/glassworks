@@ -482,6 +482,7 @@ export function planBatches(cases, {
     const vp = b.viewport || null;
     const chromeDashboard = first.chrome ? {
       title: first.chrome.title || 'Home Assistant',
+      ...(first.button_card_templates ? { button_card_templates: first.button_card_templates } : {}),
       views: (Array.isArray(first.chrome.views) && first.chrome.views.length ? first.chrome.views : [first.view_config])
         .map((v, idx) => ({ ...v, path: idx === 0 ? id : (v.path || `${id}-${idx}`) })),
     } : null;
@@ -508,6 +509,30 @@ export function screenExtras(c) {
     ...(c.panel && c.recorder ? { recorder: c.recorder } : {}),
     ...(c.chrome ? { chrome: c.chrome } : {}),
     ...(Array.isArray(c.regions) && c.regions.length ? { regions: c.regions } : {}),
+  };
+}
+
+/**
+ * The per-screen `batch.json` manifest written by `device.mjs` and read by `DeviceParityReportTest` (#2122, #2211).
+ * Persists the same screen markers (`viewport`, `more_info`, `panel`, `chrome`, `resources`, `redrawn`, `load`, `adb`)
+ * the driver sent to the renderers so the report never loses them.
+ */
+export function batchManifest(batch, cases, { adb = null } = {}) {
+  return {
+    id: batch.id,
+    cases: batch.cases,
+    sections: batchSections(cases),
+    view: batch.view,
+    canvas: batch.canvas || CANVAS,
+    ...(batch.viewport ? { viewport: batch.viewport } : {}),
+    ...(batch.more_info ? { more_info: batch.more_info } : {}),
+    ...(batch.panel ? { panel: batch.panel } : {}),
+    ...(batch.panel_action ? { panel_action: batch.panel_action } : {}),
+    ...(batch.chrome ? { chrome: batch.chrome } : {}),
+    ...(batch.resources ? { resources: batch.resources } : {}),
+    ...(batch.redrawn ? { redrawn: batch.redrawn } : {}),
+    ...(batch.loads !== undefined ? { load: batch.loads } : {}),
+    ...(adb ? { adb } : {}),
   };
 }
 

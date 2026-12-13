@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { aliasTransitions, buttonCardTemplates, caseViewports, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, flowRows, gridTheme, holdsClock, GRID, GRID_THEME, halves, islandArea, islandCards, MAX_ISLAND_AREA, MAX_ISLANDS, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, DIALOG_KEY, screenExtras, sectionOrder, shard, sizedCard, skipReason, sortByViewport, spillsRight, VIEWPORTS, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
+import { aliasTransitions, batchManifest, buttonCardTemplates, caseViewports, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, flowRows, gridTheme, holdsClock, GRID, GRID_THEME, halves, islandArea, islandCards, MAX_ISLAND_AREA, MAX_ISLANDS, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, DIALOG_KEY, screenExtras, sectionOrder, shard, sizedCard, skipReason, sortByViewport, spillsRight, VIEWPORTS, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
 import { heightOf as planHeightOf, loadCases, refOf } from '../lib/corpus.mjs';
 
 const light = (id, state, extra = {}) => ({
@@ -551,4 +551,21 @@ test('chrome cases expand by device_viewports without a default canvas screen an
   assert.equal(tabsBatch.chrome_dashboard.views.length, 2);
   assert.equal(tabsBatch.chrome_dashboard.views[0].path, tabsBatch.id);
   assert.equal(tabsBatch.chrome_dashboard.views[1].title, 'Climate');
+});
+
+test('chrome_dashboard preserves button_card_templates and batchManifest preserves chrome (#2211)', () => {
+  const templated = {
+    id: 'chrome-header-templated',
+    frames: [],
+    device_viewports: ['wide'],
+    chrome: { sidebar: 'always_hidden', action: 'overflow' },
+    button_card_templates: { row: { show_icon: false } },
+    view_config: { title: 'Living room', type: 'sections', sections: [] },
+    fixture: { states: {} },
+  };
+  const [batch] = planBatches([templated], { heightOf: () => 200, budget: 5400 });
+  assert.deepEqual(batch.chrome_dashboard.button_card_templates, { row: { show_icon: false } });
+  const manifest = batchManifest(batch, [templated]);
+  assert.deepEqual(manifest.chrome, { sidebar: 'always_hidden', action: 'overflow' });
+  assert.equal(manifest.viewport, 'wide');
 });

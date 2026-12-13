@@ -473,6 +473,8 @@ object VitroDump {
                 else -> null
             }
             if (headerView == null) chromePending++
+            // Wait for the underlying dashboard view and cards to lay out so chrome captures never race them (#2211).
+            if (slots(vv).isEmpty()) chromePending++
             if (wantOverflow && menuView == null) chromePending++
             if (wantSidebar && (sidebarView == null || !vv.sidebar.isReady)) chromePending++
             val at = screen(vv)
@@ -492,22 +494,7 @@ object VitroDump {
                 val oa = screen(ov)
                 Rect(oa[0], oa[1], oa[0] + ov.width, oa[1] + ov.height)
             }
-            val runs = drawnTexts(vv).mapNotNull { d ->
-                val r = run(d, vv, 0, density) ?: return@mapNotNull null
-                if (overlayHost != null && overlayRect != null && !isDescendantOf(d.view, overlayHost)) {
-                    val b = r.optJSONObject("box")
-                    if (b != null) {
-                        val cx = b.getInt("x") + b.getInt("w") / 2
-                        val cy = b.getInt("y") + b.getInt("h") / 2
-                        if (overlayRect.contains(cx, cy)) return@mapNotNull null
-                    }
-                }
-                d.view to r
-            }
-            val under = covered(runs)
-            runs.forEachIndexed { k, r -> if (k !in under) texts.put(r.second) }
-            all(vv).filter { it !is TextView && it !is ViewGroup && !it.contentDescription.isNullOrBlank() && it.width > 0 && it.height > 0 && shown(it, vv) }
-                .forEach { d -> described.put(JSONObject().put("slot", 0).put("text", d.contentDescription.toString().replace(Regex("[\\s\\u00A0]+"), " ").trim())) }
+            appendTextsAndDescribed(vv, 0, density, texts, described, overlayHost, overlayRect)
         }
         if (vv != null && !dialog && !panel && !chrome) {
             val columns = masonryColumns(vv)
@@ -545,18 +532,12 @@ object VitroDump {
                         }
                     })
                     .apply { columns[v]?.let { put("column", it) } })
-                val runs = drawnTexts(v).mapNotNull { d -> run(d, v, i, density)?.let { d.view to it } }
-                val under = covered(runs)
-                runs.forEachIndexed { k, r -> if (k !in under) texts.put(r.second) }
+                appendTextsAndDescribed(v, i, density, texts, described)
                 // Each chart's box, next to the web dump's ECharts canvases (#1306).
                 all(v).filter { it is ChartView && it.width > 0 && it.height > 0 && shown(it, v) }.forEach { c ->
                     val ca = screen(c)
                     charts.put(JSONObject().put("section", section).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height))
                 }
-                // Text a view draws on its canvas (a thermostat's dial, a gauge) is described for screen readers: present,
-                // with nothing to measure, as the host harness reads it (ParityViews.describedViews).
-                all(v).filter { it !is TextView && it !is ViewGroup && !it.contentDescription.isNullOrBlank() && it.width > 0 && it.height > 0 && shown(it, v) }
-                    .forEach { d -> described.put(JSONObject().put("slot", i).put("text", d.contentDescription.toString().replace(Regex("[\\s\\u00A0]+"), " ").trim())) }
                 // Each calendar's month grid: the scroll it draws, which of FullCalendar's outcomes that is, the others,
                 // and whether the run held it at HA's (#1453, CalendarScrollPick), for the report and whoever reads it.
                 all(v).filterIsInstance<CalendarCardView>().forEach { c ->
@@ -569,6 +550,39 @@ object VitroDump {
         return JSONObject().put("engine", "vitro").put("native", vv != null).put("density", density.toDouble())
             .put("slots", slots).put("texts", texts).put("described", described).put("regions", regions)
             .put("charts", charts).put("calendars", calendars).put("dialogPending", dialogPending).put("panelPending", panelPending).put("chromePending", chromePending)
+    }
+
+    /**
+     * Emits visible text runs (dropping texts covered by a sibling/ancestor or hidden beneath an open overlay) and
+     * canvas-described accessibility labels under [root] into [texts] and [described] for [slotIndex].
+     */
+    private fun appendTextsAndDescribed(
+        root: View,
+        slotIndex: Int,
+        density: Float,
+        texts: JSONArray,
+        described: JSONArray,
+        overlayHost: View? = null,
+        overlayRect: Rect? = null,
+    ) {
+        val runs = drawnTexts(root).mapNotNull { d ->
+            val r = run(d, root, slotIndex, density) ?: return@mapNotNull null
+            if (overlayHost != null && overlayRect != null && !isDescendantOf(d.view, overlayHost)) {
+                val b = r.optJSONObject("box")
+                if (b != null) {
+                    val cx = b.getInt("x") + b.getInt("w") / 2
+                    val cy = b.getInt("y") + b.getInt("h") / 2
+                    if (overlayRect.contains(cx, cy)) return@mapNotNull null
+                }
+            }
+            d.view to r
+        }
+        val under = covered(runs)
+        runs.forEachIndexed { k, r -> if (k !in under) texts.put(r.second) }
+        // Text a view draws on its canvas (a thermostat's dial, a gauge) is described for screen readers: present,
+        // with nothing to measure, as the host harness reads it (ParityViews.describedViews).
+        all(root).filter { it !is TextView && it !is ViewGroup && !it.contentDescription.isNullOrBlank() && it.width > 0 && it.height > 0 && shown(it, root) }
+            .forEach { d -> described.put(JSONObject().put("slot", slotIndex).put("text", d.contentDescription.toString().replace(Regex("[\\s\\u00A0]+"), " ").trim())) }
     }
 
     /**

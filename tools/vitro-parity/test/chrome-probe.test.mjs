@@ -62,6 +62,7 @@ function setupChrome({
   sidebarOpen = false,
   dropdownOpen = false,
   menuRect = { x: 520, y: 56, width: 190, height: 170 },
+  hasCard = true,
 } = {}) {
   const headerX = !narrow && dockedSidebar !== 'always_hidden' ? sidebarRect.width : 0;
   const toggleBtn = new El('ha-icon-button', {
@@ -89,7 +90,8 @@ function setupChrome({
     children: [menuButton, actionItems],
     rect: { x: headerX, y: 0, width: width - headerX, height: 56 },
   });
-  const huiView = new El('hui-sections-view', { rect: { x: headerX, y: 56, width: width - headerX, height: height - 56 } });
+  const defaultCard = hasCard ? [new El('hui-card', { rect: { x: headerX + 16, y: 72, width: 320, height: 80 } })] : [];
+  const huiView = new El('hui-sections-view', { children: defaultCard, rect: { x: headerX, y: 56, width: width - headerX, height: height - 56 } });
   const huiRoot = new El('hui-root', { shadow: [header, huiView], rect: { x: headerX, y: 0, width: width - headerX, height } });
   const lovelace = new El('ha-panel-lovelace', { shadow: [huiRoot] });
   const sidebar = new El('ha-sidebar', {
@@ -198,4 +200,43 @@ test('chromeState opens narrow overlay sidebar drawer once and emits sidebar reg
   assert.ok(byName.sidebar, 'overlay sidebar region emitted');
   assert.equal(byName.sidebar.color, true);
   assert.equal(byName.sidebar.box.w, 256);
+});
+
+test('chromeState emits observed sidebar geometry even when width differs by >8 px or in always_hidden mode (#2211)', async () => {
+  // Expanded docked sidebar drawn at 272 px (>8 px off 256 px): must NOT discard geometry.
+  setupChrome({ width: 1080, height: 720, dockedSidebar: 'docked', sidebarRect: { x: 0, y: 0, width: 272, height: 720 } });
+  const optsDocked = { chrome: { sidebar: 'docked' } };
+  const sDocked = chromeState(optsDocked);
+  assert.equal(sDocked.pending, 0, '272 px expanded docked sidebar is ready');
+  assert.equal(sDocked.sidebarVisible, true, 'observed sidebar geometry is preserved');
+  const rDocked = await pageProbe({ ...optsDocked, chromeInfo: sDocked });
+  const sbDocked = rDocked.regions.find((r) => r.name === 'sidebar');
+  assert.ok(sbDocked, 'sidebar region emitted at 272 px');
+  assert.equal(sbDocked.box.w, 272);
+
+  // Unexpectedly visible onscreen sidebar in always_hidden mode: must STILL emit geometry so ChromeRegion catches it.
+  setupChrome({ width: 1080, height: 720, dockedSidebar: 'always_hidden', sidebarRect: { x: 0, y: 0, width: 256, height: 720 } });
+  const optsHidden = { chrome: { sidebar: 'always_hidden' } };
+  const sHidden = chromeState(optsHidden);
+  assert.equal(sHidden.sidebarVisible, true, 'unexpected onscreen sidebar in always_hidden mode is reported');
+  const rHidden = await pageProbe({ ...optsHidden, chromeInfo: sHidden });
+  const sbHidden = rHidden.regions.find((r) => r.name === 'sidebar');
+  assert.ok(sbHidden, 'unexpected onscreen sidebar region emitted');
+  assert.equal(sbHidden.box.w, 256);
+});
+
+test('chromeState waits for underlying dashboard cards to lay out before reporting ready (#2211)', () => {
+  const { huiRoot } = setupChrome({ width: 1080, height: 720, dockedSidebar: 'always_hidden', hasCard: false });
+  const opts = { chrome: { sidebar: 'always_hidden' } };
+  // Empty view (no hui-card rendered yet): still pending until dashboard cards draw.
+  const sEmpty = chromeState(opts);
+  assert.ok(sEmpty.pending > 0, 'waits while underlying dashboard cards have not laid out yet');
+
+  // Attach a laid-out card inside the view.
+  const card = new El('hui-card', { rect: { x: 16, y: 72, width: 320, height: 80 } });
+  const huiView = huiRoot.shadowRoot.children[1];
+  huiView.children.push(card);
+  card.parentNode = huiView;
+  const sReady = chromeState(opts);
+  assert.equal(sReady.pending, 0, 'ready once underlying dashboard card is laid out');
 });

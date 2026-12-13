@@ -372,7 +372,9 @@ class DeviceParityRun {
                     // budget (lib/devicepage.mjs and VitroDump: `dialogPending`, #1691).
                     if (dialogOpen && d.optInt("dialogPending") > 0 && waited < timeoutMs / 2) continue
                     if (panelOpen && d.optInt("panelPending") > 0 && waited < timeoutMs / 2) continue
-                    if (chromeOpen && d.optInt("chromePending") > 0 && waited < timeoutMs / 2) continue
+                    // Requested chrome surfaces (header, overflow menu, docked/overlay sidebar, underlying cards) are
+                    // required for a valid comparison: never accept a capture while chromePending > 0 (#2211).
+                    if (chromeOpen && d.optInt("chromePending") > 0) continue
                     if (ScreenReadiness.ready(n, expect, waited, loaded, otherSlots)) return true
                     // Vitro's compat rule sent the view to HA's frontend (its fallback): no Vitro view will come. Said at once,
                     // for the driver to find the card that does it, rather than after the whole budget.
@@ -637,6 +639,8 @@ class DeviceParityRun {
                 if (unframed) Log.w(TAG, "$id: no frame came after Vitro's layout; ${if (framed) "a forced layout pass drew one" else "not even after a forced layout pass"}")
             }
             val finalDump = (if (ready) pairDump ?: dump(freeze = true) else last) ?: JSONObject().put("slots", org.json.JSONArray()).put("texts", org.json.JSONArray())
+            // If a requested chrome surface closed or disappeared before the final settled capture, fail readiness (#2211).
+            if (chromeOpen && finalDump.optInt("chromePending") > 0) ready = false
             if (engine == "web" && !dialogOpen) webCalendarScrolls = CalendarScrollPick.webScrolls(finalDump)
             var cap: Bitmap = repinned ?: shot ?: prev ?: screenshot()
             val slotRects = screenSlots(finalDump, engine, dpr = finalDump.optDouble("dpr", density.toDouble()))

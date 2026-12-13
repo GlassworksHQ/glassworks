@@ -1339,6 +1339,9 @@ export function chromeState(opts) {
   if (ha && ha.__coreProgress) pending++;
   if (ha && ha.__inflightFragmentTranslations && ha.__inflightFragmentTranslations.size > 0) pending++;
   if (!hasKey('ui.sidebar.sidebar_toggle')) pending++;
+  // Wait for the underlying dashboard cards to lay out so chrome captures never race the view underneath (#2211).
+  const firstCard = find(hui.shadowRoot, 'hui-card');
+  if (!shown(firstCard)) pending++;
 
   const wantDock = opts.chrome.sidebar || 'always_hidden';
   if (hass && hass.dockedSidebar && hass.dockedSidebar !== wantDock) {
@@ -1360,11 +1363,11 @@ export function chromeState(opts) {
   const sbOnscreen = Boolean(sbRect && sbRect.width > 0 && sbRect.height > 0 && sbRect.right > 0 && sbRect.left < innerWidth && shown(sidebarEl));
   const isNarrow = innerWidth <= 870;
 
-  let sidebarVisible = false;
+  // Report observed onscreen sidebar geometry unconditionally so ChromeRegion judges width/position mismatches
+  // instead of discarding them; keep readiness (pending) separate for the requested dock/drawer state (#2211).
+  const sidebarVisible = sbOnscreen;
   if (opts.chrome.action === 'drawer') {
-    if (sbOnscreen && (!drawerEl || drawerEl.open !== false) && sbRect.left >= -1) {
-      sidebarVisible = true;
-    } else {
+    if (!(sbOnscreen && (!drawerEl || drawerEl.open !== false) && sbRect.left >= -1)) {
       pending++;
       if (!window.__gwChromeDrawerOpened && pending === 1) {
         main.dispatchEvent(new CustomEvent('hass-toggle-menu', { detail: { open: true }, bubbles: true, composed: true }));
@@ -1372,10 +1375,8 @@ export function chromeState(opts) {
       }
     }
   } else if (!isNarrow && (wantDock === 'docked' || wantDock === 'auto')) {
-    const wantW = wantDock === 'docked' ? 256 : 56;
-    if (sbOnscreen && Math.abs(sbRect.width - wantW) <= 8) {
-      sidebarVisible = true;
-    } else {
+    const dockedReady = wantDock === 'docked' ? sbRect && sbRect.width >= 160 : sbRect && sbRect.width >= 20 && sbRect.width <= 120;
+    if (!sbOnscreen || !dockedReady) {
       pending++;
     }
   }
