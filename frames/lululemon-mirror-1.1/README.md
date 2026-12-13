@@ -24,8 +24,15 @@ reversible undo path.
 - **Kiosk chain mapped:** `com.mirror.launcher` has no Settings or debug UI; `co.mirror.elevator`
   (`persistent=true`) keeps `com.mirror.services` (`KioskController`, Device Owner) and
   `com.mirror.watchdog` alive, and `com.mirror.services` re-enables and lock-tasks the launcher.
-- **Next read-only step:** Inspect `dtbo_a.img`, `vbmeta_a.img`, and U-Boot `printenv` / `mmc part`
-  before testing a RAM-only (zero-persistent-write) stock Android 10 + Magisk boot.
+- **RAM-only U-Boot `booti` verified on silicon (2026-12-12):** Booting untouched `boot_a` + `dtbo_a`
+  via Chrome WebSerial (`orange`/`unlocked` + `androidboot.force_normal_boot=1`) mounts `system_a`,
+  `vendor_a`, and `product_a` over `dm-verity` (`sha1-ce`) with zero errors and brings up display,
+  camera, audio, Wi-Fi, and Trusty IPC. Existing stock `/data` FBE fails `trusty_keymaster` OCB tag
+  validation without `boota`, while stock `vendor_a` already ships `vendor.keymaster-3-0-software`
+  (`androidboot.keystore=software`) for fresh `/data`.
+- **Next step:** Test bare Magisk v31.1 (`arm64-v8a`, `PREINITDEVICE=metadata`) +
+  `androidboot.keystore=software` + seeded ADB key on fresh (or RAM-backed) `/data`, and add Android
+  boot header v1 support to `@glassworks/bootpatch`.
 
 Screen size and Studio branding alone [can't identify the board](../lululemon-mirror/research/revisions.md).
 
