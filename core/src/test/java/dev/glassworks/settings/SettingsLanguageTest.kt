@@ -91,8 +91,29 @@ class SettingsLanguageTest {
         assertEquals("After 2 minutes", idle.shown(120))
     }
 
-    private fun settings(prefs: KioskPrefs) = CoreSettings(
+    @Test fun screensaverIsOptInAndManageUsesTheSameIdAndDurationAsThePanel() {
+        val prefs = KioskPrefs(RuntimeEnvironment.getApplication())
+        val core = settings(prefs) { listOf("photos" to "Photos") }
+        fun screen() = core.sections().getValue(SettingsPlace.SCREEN)
+        val requests = SettingsRequests { listOf(screen()) }
+        fun selected() = (screen().items.filterIsInstance<SettingsItem.Choice>().first { it.options().any { pair -> pair.first == "photos" } }).value()
+        assertEquals("", selected())
+        Language.setProfile("de")
+        assertEquals("Bildschirmschoner", requests.items("screen").getValue("screensaver").getString("path"))
+        assertEquals(200, requests.post("screen", "screensaver", "photos").status)
+        assertEquals("photos", selected())
+        assertEquals(422, requests.post("screen", "screensaver", "missing").status)
+        assertEquals("photos", selected())
+        assertEquals(200, requests.post("screen", "screensaver_after", "30").status)
+        assertEquals(30, prefs.screensaverSec)
+        assertEquals("always", prefs.screenMode)
+        assertEquals(200, requests.post("screen", "screensaver", "").status)
+        assertEquals("", selected())
+    }
+
+    private fun settings(prefs: KioskPrefs, providers: () -> List<Pair<String, String>> = { emptyList() }) = CoreSettings(
         prefs, "1.2", status = { "" }, deviceSettings = null,
+        screensavers = providers,
         licences = SettingsItem.Link("", "") {},
         hardware = ScreenHardware(ScreenHardware.Presence.Sensor(ranged = true), light = true, touch = true),
         dashboards = { listOf(Dashboard("house-panel", "House")) },

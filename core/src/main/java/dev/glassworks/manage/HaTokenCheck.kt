@@ -107,9 +107,10 @@ class HaTokenCheck(
     companion object {
         /** HA's access tokens are JWTs of a few hundred characters; anything far longer isn't one. */
         const val MAX_TOKEN = 4096
+        internal const val BEARER = "Bearer "
 
         /** The token in an `Authorization: Bearer …` header, or null. */
         fun bearer(header: String?): String? =
-            header?.trim()?.takeIf { it.length > 7 && it.regionMatches(0, "Bearer ", 0, 7, ignoreCase = true) }?.substring(7)?.trim()
+            header?.trim()?.takeIf { it.length > BEARER.length && it.startsWith(BEARER, ignoreCase = true) }?.substring(BEARER.length)?.trim()
     }
 }

@@ -85,6 +85,19 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
             DashboardOptions.fromJson(list, includeAdmin = isAdmin)
         }
 
+    /** Direct children only. Never take a download URL or another media source from the listing. */
+    internal fun photos(base: String, token: String, folder: String): List<String>? =
+        signedIn(base, token) { ws, _ ->
+            val request = JSONObject().put("type", "media_source/browse_media").put("media_content_id", folder)
+            val children = ask(ws, 1, request)?.optJSONObject("result")?.optJSONArray("children") ?: return@signedIn null
+            buildList {
+                for (i in 0 until children.length()) {
+                    val item = children.optJSONObject(i) ?: continue
+                    if (item.optString("media_class") == "image") add(item.optString("media_content_id"))
+                }
+            }
+        }
+
     /** The profile's answer to [profileLanguage]: [tag] is null when the profile has no language saved. */
     data class ProfileLanguage(val tag: String?)
 

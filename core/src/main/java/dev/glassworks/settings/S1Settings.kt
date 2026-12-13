@@ -91,6 +91,7 @@ object S1Settings {
                 factoryReset = { done -> factoryReset(runtime, prefs, context).run(done) },
             ),
             hardware = hardware,
+            screensavers = { runtime.shards.mapNotNull { it.screensaver?.let { host -> host.id to host.name } } },
             screenBlueprints = blueprints(CoreSettings.SCREEN),
             account = runtime.dashboardAccount::shown,
             product = runtime.build.product,

@@ -115,6 +115,14 @@ Implement `Shard`. The panel calls `start` with a `ShardContext` when the owner 
   one answer only the Home Assistant that holds its API key.
 - **Overlays** sit above the dashboard, below voice, timers and setup. The shard draws its own content. Core
   owns placement, the shard name, dismissal and timing.
+- **Screensavers** are optional. During `start`, call `context.screensaver.register(create, onHidden)` once.
+  The owner picks one under Screen on the panel or Manage. None is the default. Core calls `create` on the
+  main thread with an activity context and a read-only `MediaPhotos` reader. Return a new full-screen view.
+  Core takes the first touch, and presence, voice, a timer, a notification or a shard overlay ends the idle view.
+  Cancel work and release the view in `onHidden`. A screensaver never extends the screen’s power deadline.
+  Always on still allows the screensaver. For a screen that turns off, set the screensaver delay shorter than
+  the idle timeout. With `network` declared, a worker can copy one image at a time from Home Assistant’s
+  My media while visible. The SDK exposes no address, token or write operation.
 - **The speaker and microphone** are shared. Take the claim before you play or record, and release it when you're done.
   Declare `microphone` in `uses` and call `context.microphone.take()` off the UI thread. A conversation refuses
   the claim immediately. Otherwise Core waits up to two seconds for voice to release its recorder. Open yours

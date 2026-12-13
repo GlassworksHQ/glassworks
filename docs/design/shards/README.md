@@ -91,6 +91,7 @@ interface ShardContext {
     fun sendEvent(entity: EventEntity, type: String)
     fun emit(event: PanelEvent)
     val speaker: Claim                 // the same claim voice and video use
+    val screensaver: ScreensaverHost   // offer an idle view; the panel chooses when and whether to show it
     val microphone: Claim              // new: voice's wake word lets go while a shard holds it
     val overlays: OverlayHost          // below voice, timers and setup
     val settings: SettingsHost         // a SettingsSection on the panel and on Manage
@@ -143,7 +144,7 @@ Manage has a **Shards** page, and the panel's settings have the same page ([pari
 ## The first shards
 
 1. **SIP intercom**, on [baresip](https://github.com/baresip/baresip) (BSD-3-Clause). It answers and places calls with a door station or another panel, and shows a call overlay with the caller's video. It claims the microphone and the speaker from voice while a call is on. HA starts and ends calls with ESPHome actions. This is the shard that proves the native path: baresip, re and a TLS library are built for both ABIs. We pick codecs with licenses we can ship (no GPL builds of FFmpeg).
-2. **Photo screensaver**, showing a clock over photos from a folder, an Immich album or an HA media source. It proves overlays, settings and words, with no native code.
+2. **Photo screensaver**, showing a clock over a folder on the panel or Home Assistant’s My media. A shard registers a view factory. Core chooses one, places its view below overlays, and calls the shard when it goes away. The screen policy still owns sleep. Core alone handles the panel’s sign-in for read-only photo access. An Immich album is a follow-up.
 3. **Hello shard**, the template for authors: one entity, one setting, one overlay, words in two languages.
 
 ## How it gets built

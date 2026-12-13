@@ -52,7 +52,12 @@ class ShardHost(
             File(context.filesDir, ROOT),
             context.getSharedPreferences(STATE, Context.MODE_PRIVATE),
             ShardPanel(ShardSdk.API_VERSION, build.versionName, Platform.apiLevel, Platform.processAbi),
-            deletePrefs = { id -> deletePrefs(prefsName(id)); deletePrefs(secretsName(id)) },
+            deletePrefs = { id ->
+                deletePrefs(prefsName(id))
+                deletePrefs(secretsName(id))
+                val prefs = dev.glassworks.KioskPrefs(context)
+                if (prefs.screensaver == id) prefs.screensaver = ""
+            },
         )
     }
 

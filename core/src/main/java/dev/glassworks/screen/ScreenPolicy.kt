@@ -142,6 +142,8 @@ class ScreenPolicy(
      * activity draws black over the page ([onBlackout]). [screenOn] is false meanwhile. Main thread.
      */
     var blackout = false; private set
+    /** Only installed for a selected screensaver. Zero ends the current idle period. */
+    internal var onIdle: ((Long) -> Unit)? = null
     private var lastActivity = SystemClock.elapsedRealtime()
     /** Why the screen is held ([hold]). Main thread. */
     private val holds = HashSet<String>()
@@ -275,6 +277,7 @@ class ScreenPolicy(
     fun stop() {
         if (!started) return
         started = false
+        onIdle?.invoke(0)
         handler.removeCallbacks(tick)
         presence?.stop(ctx)
         light?.stop(ctx)
@@ -303,6 +306,7 @@ class ScreenPolicy(
 
     /** Touch / page interaction / voice activity. */
     fun userActivity() {
+        onIdle?.invoke(0)
         lastActivity = SystemClock.elapsedRealtime()
         if (!keepOn) setKeepOn(true)
     }
@@ -319,6 +323,7 @@ class ScreenPolicy(
      * someone asks for (Home Assistant, a person approaching) drops it.
      */
     private fun wake(reason: String, dropsWaitingSleep: Boolean) {
+        onIdle?.invoke(0)
         Log.i(logTag, "wake ($reason)")
         if (dropsWaitingSleep) sleepAfterTestHold = null
         lastActivity = SystemClock.elapsedRealtime()
@@ -489,7 +494,10 @@ class ScreenPolicy(
      */
     fun stayOn(reason: String, on: Boolean) {
         if (on) {
-            if (stays.add(reason)) Log.i(logTag, "stay on ($reason)")
+            if (stays.add(reason)) {
+                onIdle?.invoke(0)
+                Log.i(logTag, "stay on ($reason)")
+            }
         } else if (stays.remove(reason)) {
             Log.i(logTag, "stay on ended ($reason)")
             lastActivity = SystemClock.elapsedRealtime()
@@ -548,6 +556,7 @@ class ScreenPolicy(
      * waits for the system timeout; after an idle sleep it keeps the screen on again if the mode changed to "always".
      */
     private fun sleep(reason: String, asked: Boolean) {
+        onIdle?.invoke(0)
         if (sleepMode == SleepMode.BACKLIGHT_OFF) {
             Log.i(logTag, "sleep ($reason) backlight off")
             startBlackout()
@@ -595,15 +604,18 @@ class ScreenPolicy(
             // device isn't interactive: the power key may have just turned it off, its broadcast not yet
             // here, and the lock's ACQUIRE_CAUSES_WAKEUP would turn the screen back on.
             if (awake?.isHeld == true && pm.isInteractive && SystemClock.elapsedRealtime() - awakeSince >= AWAKE_REFRESH_MS) keepAwake()
-            if (prefs.screenMode == "always") {
+            val always = prefs.screenMode == "always"
+            if (always) {
                 if (!sleepAsked) setKeepOn(true)
-                return
+                if (onIdle == null) return
             }
             val now = SystemClock.elapsedRealtime()
             if (near || holds.isNotEmpty() || stays.isNotEmpty() || testHeld) lastActivity = now
-            val timeoutSec = prefs.idleOffSec
+            val timeoutSec = if (always) 0 else prefs.idleOffSec
             if (timeoutSec > 0 && keepOn && now - lastActivity >= timeoutSec * 1000L) {
                 sleep("idle ${timeoutSec}s", asked = false)
+            } else {
+                onIdle?.invoke(if (keepOn && pm.isInteractive) now - lastActivity else 0L)
             }
         }
     }
@@ -616,6 +628,7 @@ class ScreenPolicy(
             Log.i(logTag, "screen ${if (on) "ON" else "OFF"}")
             if (!on) {
                 systemScreenOff = true
+                onIdle?.invoke(0)
                 screenOn = false
                 // Turned off by the power key or anything else: don't hold it against that. Not when a wake
                 // already turned it on again (a late broadcast from the sleep before it).
@@ -646,6 +659,7 @@ class ScreenPolicy(
     fun arrived() {
         if (!started) return
         Log.i(logTag, "presence arrived (near already)")
+        onIdle?.invoke(0)
         lastActivity = SystemClock.elapsedRealtime()
         if (!screenOn && prefs.approachWakes) wake("approach")
     }
@@ -656,6 +670,7 @@ class ScreenPolicy(
         near = nowNear
         Log.i(logTag, "presence ${if (near) "NEAR" else "far"} (raw=$raw)")
         if (near) {
+            onIdle?.invoke(0)
             lastActivity = SystemClock.elapsedRealtime()
             // Presence is still reported in "always" (the binary_sensor); only the wake waits for the mode (#601).
             if (!screenOn && prefs.approachWakes) wake("approach")

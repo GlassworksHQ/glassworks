@@ -1223,14 +1223,36 @@ open class MainActivity : Activity() {
         outState.putBoolean(STATE_RESTARTED_IN_SETUP, restartedInSetup)
     }
 
+    private var idleDisplay: dev.glassworks.shards.IdleDisplay? = null
+    private val idlePrefs = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (resumed && (key == null || key == KioskPrefs.SCREENSAVER || key == KioskPrefs.SCREENSAVER_SEC)) bindIdle()
+    }
+
+    private fun bindIdle() {
+        idleDisplay?.dismiss()
+        val id = prefs.screensaver
+        idleDisplay = if (id.isEmpty()) null else dev.glassworks.shards.IdleDisplay(
+            root, { runtime.shards.firstOrNull { it.shardId == id }?.screensaver },
+            prefs.screensaverSec.coerceAtLeast(1) * 1000L,
+            covered = {
+                !hasWindowFocus() || setupOverlay.isShowing || settingsOverlay.isShowing || threadJoinOverlay.isShowing ||
+                    loadingOverlay.isShowing || shardLayer.childCount > 0 ||
+                    overlays.any { (it.view as? dev.glassworks.shards.IdleInterruption)?.interruptsIdle == true }
+            },
+        )
+        runtime.screen.onIdle = idleDisplay?.let { it::idle }
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) hideSystemUi()
+        if (hasFocus) hideSystemUi() else idleDisplay?.dismiss()
     }
 
     override fun onResume() {
         super.onResume()
         resumed = true
+        prefs.registerListener(idlePrefs)
+        bindIdle()
         VitroSentinel.checkStable() // a start that slept past Vitro's crash window is a stable one
         hideSystemUi()
         requestRuntimePermissions() // at start, and what was turned on while another screen was in front
@@ -1239,6 +1261,10 @@ open class MainActivity : Activity() {
 
     override fun onPause() {
         resumed = false
+        prefs.unregisterListener(idlePrefs)
+        runtime.screen.onIdle = null
+        idleDisplay?.dismiss()
+        idleDisplay = null
         super.onPause()
     }
 
@@ -1287,7 +1313,9 @@ open class MainActivity : Activity() {
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            val consumed = idleDisplay?.dismiss() == true
             glassworks.screen.userActivity()
+            if (consumed) return true
             val corner = SettingsMenu.CORNER_DP * resources.displayMetrics.density
             if (ev.x < corner && ev.y < corner) {
                 val now = SystemClock.uptimeMillis()

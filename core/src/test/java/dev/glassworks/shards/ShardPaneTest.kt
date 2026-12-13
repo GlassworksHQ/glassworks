@@ -90,6 +90,59 @@ class ShardPaneTest {
         )
     }
 
+    @Test fun `only the chosen idle view runs and interruptions and stop dispose it once`() {
+        var created = 0
+        var hidden = 0
+        val p = pane(object : TestShard() {
+            override fun start(context: ShardContext) {
+                super.start(context)
+                context.screensaver.register({ ctx, _ -> created++; View(ctx) }, { hidden++ })
+            }
+        })
+        p.start()
+        val root = android.widget.FrameLayout(app)
+        var enabled = false
+        var covered = false
+        var clock = 60_000L
+        val display = IdleDisplay(root, { p.screensaver.takeIf { enabled } }, 60_000, { covered }, { clock })
+        display.idle(clock)
+        assertEquals(0, created)
+        enabled = true
+        display.idle(clock - 1)
+        assertEquals(0, created)
+        display.idle(clock)
+        display.idle(clock)
+        assertEquals(1, created)
+        assertEquals(1, root.childCount)
+        covered = true
+        display.onPreDraw()
+        assertEquals(0, root.childCount)
+        assertEquals(1, hidden)
+        covered = false
+        display.idle(clock)
+        assertEquals(1, created)
+        clock += 60_000
+        display.idle(clock)
+        assertTrue(display.dismiss())
+        assertFalse(display.dismiss())
+        clock += 60_000
+        display.idle(clock)
+        p.stop()
+        assertEquals(0, root.childCount)
+        assertEquals(3, hidden)
+        display.idle(clock)
+        assertEquals(3, created)
+    }
+
+    @Test fun `media is limited to images directly in the configured My media folder`() {
+        val folder = requireNotNull(HaPhotos.folderId("Trips/By rail"))
+        assertEquals("/media/local/Trips/By%20rail/Sun%20set.jpg", HaPhotos.imagePath(folder, "$folder/Sun set.jpg"))
+        for (bad in listOf("../other", "foo//bar", "/other", "%2e%2e")) assertEquals(null, HaPhotos.folderId(bad))
+        for (bad in listOf("https://example.invalid/image.jpg", "$folder/sub/a.jpg", "$folder/other.txt", "$folder/%2f.jpg")) {
+            assertEquals(null, HaPhotos.imagePath(folder, bad))
+        }
+    }
+
     @Test fun `it starts, its entities join, and the store hears it started`() {
         val s = TestShard()
         val p = pane(s)

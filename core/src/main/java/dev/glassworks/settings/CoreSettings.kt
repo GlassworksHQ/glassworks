@@ -1,5 +1,7 @@
 package dev.glassworks.settings
 
+import dev.glassworks.pane.SettingsChange
+import dev.glassworks.pane.keyed
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsItem.TextKind
 import dev.glassworks.pane.SettingsPlace
@@ -62,6 +64,7 @@ class CoreSettings(
     private val deviceTitle: String? = null,
     /** Current screen brightness (0.01..1) for the manual Brightness slider. */
     private val brightnessLevel: () -> Float = { prefs.manualBrightness.takeIf { it > 0f } ?: 1f },
+    private val screensavers: () -> List<Pair<String, String>> = { emptyList() },
 ) {
     class Live(
         /** Full screen: the page hides or shows HA's header and sidebar. */
@@ -127,7 +130,7 @@ class CoreSettings(
         SettingsPlace.SCREEN to SettingsSection(SCREEN, settingsText("settings.screen.title"), listOfNotNull(wakeBlockedNote()) + presence() + listOfNotNull(
             idle(),
             lock(),
-        ) + brightness() + listOfNotNull(
+        ) + idleScreens() + brightness() + listOfNotNull(
             rotation(),
             // Night is Home Assistant's to decide (#473): the blueprint turns the screen off sooner and dims it.
             screenBlueprints,
@@ -208,6 +211,30 @@ class CoreSettings(
     private fun wake(detail: String) = switch(WAKE_TITLE, detail, { prefs.approachWakes }) {
         prefs.screenMode = if (it) "presence" else "always"
         if (it) prefs.wakeOnApproach = true else live.screenAwake()
+    }
+
+    private fun idleScreens(): List<SettingsItem> {
+        if (screensavers().isEmpty() && prefs.screensaver.isEmpty()) return emptyList()
+        fun choices() = listOf("" to settingsText("settings.screen.none")) + screensavers()
+        return listOf(
+            SettingsItem.Choice(
+                settingsText("settings.screen.saver"),
+                value = { prefs.screensaver.takeIf { id -> choices().any { it.first == id } }.orEmpty() },
+                options = ::choices,
+            ) { id, done ->
+                if (choices().none { it.first == id }) return@Choice done(SettingsChange.PICK)
+                prefs.screensaver = id
+                done(null)
+            }.keyed("screensaver"),
+            SettingsItem.Duration(
+                settingsText("settings.screen.saverAfter"), value = { prefs.screensaverSec },
+                choices = IDLE_CHOICES.filter { it > 0 }, shown = ::afterIdle,
+            ) { v, done ->
+                if (v <= 0 || v !in IDLE_CHOICES) return@Duration done(SettingsChange.PICK)
+                prefs.screensaverSec = v
+                done(null)
+            }.keyed("screensaver_after"),
+        )
     }
 
     private fun rangeSlider() = SettingsItem.Slider(
