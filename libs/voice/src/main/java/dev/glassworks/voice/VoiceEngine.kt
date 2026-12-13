@@ -148,6 +148,11 @@ public class VoiceEngine internal constructor(
         exec.execute { if (m) stopMic() else startMic() }
     }
 
+    public fun muteAndAwaitRelease(onReleased: (Boolean) -> Unit) {
+        setMuted(true)
+        onReleased(true)
+    }
+
     override fun setGain(g: Float) {
         gain = g
         mic?.gain = g

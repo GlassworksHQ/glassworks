@@ -61,6 +61,16 @@ class VoiceEngineSwitchTest {
 
     @After fun stop() = engine.stop()
 
+    @Test fun theMicrophoneIsNotHandedOverUntilPendingVoiceWorkHasFinished() {
+        val e = engine("okay_nabu")
+        assertTrue(nabuLoading.await(5, TimeUnit.SECONDS))
+        val released = CountDownLatch(1)
+        e.muteAndAwaitRelease { if (it) released.countDown() }
+        assertEquals(1L, released.count)
+        nabuGate.countDown()
+        assertTrue(released.await(5, TimeUnit.SECONDS))
+    }
+
     /** The wake word phrase HA would get for one frame, or null when nothing was sent. */
     private fun phraseHeard(): String? {
         val sent = ArrayList<Pair<Int, ProtoMessage>>()
