@@ -545,6 +545,8 @@ public final class dev/glassworks/esphome/Msg {
 	public static final field BUTTON_COMMAND I
 	public static final field CAMERA_IMAGE_REQUEST I
 	public static final field CAMERA_IMAGE_RESPONSE I
+	public static final field DATE_COMMAND I
+	public static final field DATE_STATE I
 	public static final field DEVICE_CAPABILITIES_REQUEST I
 	public static final field DEVICE_CAPABILITIES_RESPONSE I
 	public static final field DEVICE_INFO_REQUEST I
@@ -565,6 +567,7 @@ public final class dev/glassworks/esphome/Msg {
 	public static final field LIST_ENTITIES_BINARY_SENSOR I
 	public static final field LIST_ENTITIES_BUTTON I
 	public static final field LIST_ENTITIES_CAMERA I
+	public static final field LIST_ENTITIES_DATE I
 	public static final field LIST_ENTITIES_DONE I
 	public static final field LIST_ENTITIES_EVENT I
 	public static final field LIST_ENTITIES_LIGHT I

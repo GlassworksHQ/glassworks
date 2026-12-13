@@ -34,6 +34,7 @@ class DisabledByDefaultTest {
                 UpdateStateData(true, false, false, 0f, "", "", "", "", "")
             }, onCommand = {})
         },
+        Case("date", 6, 7) { DateEntity("a", "A", category = EntityCategory.DIAGNOSTIC, disabledByDefault = it, get = { DateData(2026, 1, 1) }, set = {}) },
     )
 
     private fun info(e: ApiEntity) = ProtoMessage(e.info().toByteArray())
