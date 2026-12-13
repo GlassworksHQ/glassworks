@@ -100,28 +100,50 @@ internal object A11yWalk {
      * which no Java object of it kept: a third of the corpus took 5 GB, the whole of it about 13 GB, against 1.4 GB for a
      * third with an activity per case. The caller sets the frame's qualifiers.
      */
-    fun case(root: File, frame: ParityFrame, shared: ParityShared?, case: ParityCase): Walked {
+    fun case(
+        root: File,
+        frame: ParityFrame,
+        shared: ParityShared?,
+        case: ParityCase,
+        drainTimeoutMs: Long = ParityRenderer.IMAGE_TIMEOUT_MS,
+        onBeforeClose: () -> Unit = {},
+        onSheetOpened: () -> Unit = {},
+    ): Walked {
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         val activity = controller.get()
-        try {
+        val renderer = ParityRenderer(activity, frame, root, shared)
+        var view: VitroView? = null
+        val result = runCatching {
             // TalkBack on: VitroView gives its controls their focus and roles as it would on a panel.
             shadowOf(activity.getSystemService(AccessibilityManager::class.java)).setEnabled(true)
-            val renderer = ParityRenderer(activity, frame, root, shared)
             val found = ArrayList<String>()
             val ref = ParityReference.find(root, frame, case)
             val render = renderer.render(case, ref, drawBitmap = false, drawIslands = false, probeDisabledTaps = false)
-            val view = render.root as VitroView
-            found += problems(view).map { "${case.id}: $it" }
+            val v = render.root as VitroView
+            view = v
+            found += problems(v).map { "${case.id}: $it" }
             // Each entity's More Info sheet, over the same view.
             val ids = ref?.states?.keys()?.asSequence()?.toList().orEmpty()
             for (id in ids) {
-                view.openMoreInfo(id)
+                v.openMoreInfo(id)
+                onSheetOpened()
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
-                view.measure(View.MeasureSpec.makeMeasureSpec(view.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(view.height, View.MeasureSpec.EXACTLY))
-                view.layout(0, 0, view.width, view.height)
-                found += problems(view).map { "${case.id} more-info ${id.substringBefore('.')}: $it" }
+                // Drain image/font/graph jobs started by the sheet before walking or destroying the activity (#2199).
+                renderer.drainPending(v, drainTimeoutMs)
+                v.measure(View.MeasureSpec.makeMeasureSpec(v.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(v.height, View.MeasureSpec.EXACTLY))
+                v.layout(0, 0, v.width, v.height)
+                found += problems(v).map { "${case.id} more-info ${id.substringBefore('.')}: $it" }
             }
-            return Walked(found, WeakReference(view))
+            Walked(found, WeakReference(v))
+        }
+        val drainError = try {
+            // Close any open sheet and drain pending async work before tearing down the activity so no job leaks into
+            // the next case's settle (#2199).
+            onBeforeClose()
+            view?.let { v ->
+                v.closeMoreInfo()
+                runCatching { renderer.drainPending(v, drainTimeoutMs) }.exceptionOrNull()
+            }
         } finally {
             // Whatever the case did, even a throw: Robolectric's AccessibilityManager keeps every event sent while
             // TalkBack is on (sentAccessibilityEvents, static), and each event its view's whole tree, every case's for
@@ -130,6 +152,12 @@ internal object A11yWalk {
             activity.setContentView(View(activity))
             controller.pause().stop().destroy()
         }
+        result.exceptionOrNull()?.let { primary ->
+            drainError?.let(primary::addSuppressed)
+            throw primary
+        }
+        drainError?.let { throw it }
+        return result.getOrThrow()
     }
 
     fun problems(root: View): List<String> {
