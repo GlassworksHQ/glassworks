@@ -530,6 +530,47 @@ class HistoryPanelViewTest {
     }
 
     @Test
+    fun stoppedTypeReadCannotHandOffThePreviousPage() {
+        val view = panel(wide = true)
+        settle()
+        pickerHeld = arrayListOf() // HA will refuse get_states after navigation.
+        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+        assertTrue(pickerHeld!!.isNotEmpty())
+        view.stop()
+        answerPicker()
+        assertTrue("late refusal must not leave the new page", frontend.isEmpty())
+    }
+
+    @Test
+    fun typeChildClickUsesItsKeyAndKeepsTheDomainOpenAfterTheWrite() {
+        pickerAsked = arrayListOf()
+        val states = pickerAnswers.getValue("get_states") as JSONArray
+        states.put(JSONObject().put("entity_id", "binary_sensor.side").put("attributes", JSONObject().put("device_class", "door")))
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+        layout(view)
+        fun options() = all(pane(view)).filter { it.tag is String && it.tag.toString().startsWith("binary_sensor/") }
+        assertTrue(options().none())
+        tap(view, HaText.ui("ui.components.filter-entity-types.expand"))
+        layout(view)
+        assertEquals(listOf("binary_sensor/door", "binary_sensor/none"), options().map { it.tag }.toList())
+        options().last().performClick()
+        idle()
+        settle()
+        layout(view)
+        assertEquals(listOf("binary_sensor/none"), view.shown.filters.types)
+        assertEquals("binary_sensor/none", options().single { it.isSelected }.tag)
+        options().first().performClick()
+        idle()
+        settle()
+        layout(view)
+        assertEquals(listOf("binary_sensor"), view.shown.filters.types)
+        assertEquals(2, options().count { it.isSelected })
+        assertTrue(frontend.isEmpty())
+    }
+
+    @Test
     fun closingTypeDropsALateStateSnapshot() {
         pickerAsked = arrayListOf()
         val view = panel(wide = true)
