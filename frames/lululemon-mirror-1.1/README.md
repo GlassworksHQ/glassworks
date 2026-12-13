@@ -1,0 +1,67 @@
+# lululemon Studio Mirror 1.1
+
+**Research only. There is no Glassworks installer for the NXP Mirror yet.** The
+[original Mirror installer](../lululemon-mirror/README.md) targets Qualcomm MSM8916 hardware.
+Using its images on this board could leave the Mirror unable to boot.
+
+We're bringing up the NXP i.MX8M Mini Mirror 1.1 (`mirror_v1_1`) on its **stock Android 10** OS
+without touching `boot0` or `super`, aiming for a standard ARM64 Glassworks frame with a clean,
+reversible undo path.
+
+## What we've verified so far
+
+- **Open stock UART U-Boot & full backups (2026-12-12, verified on hardware):** Interrupting autoboot
+  over the 1.8 V `A53_UART` header drops directly into `u-boot=>` (no PROG1, SDP, or JTAG needed).
+  Stock `ums 0 mmc 2` exposed the full 15.68 GB eMMC user area, and U-Boot `mmc read`/`md` backed up
+  both 4 MiB hardware boot partitions (`boot0` and `boot1`) with independent SHA-256 verification.
+  Factory Android remains intact; normal boot shows ADB `unauthorized` (no on-screen prompt) and
+  `scrcpy --otg` mouse works.
+- **Stock Android 10 offline recon (2026-12-12, read from `boot_a.img` and `super.img`):**
+  ARM64 Android 10 (`arm64-v8a` `/init`, Linux 5.4.47, `user/release-keys`, SELinux Enforcing) with
+  unmodified AOSP `adbd` and `AdbDebuggingManager`, `persist.sys.usb.config=adb`, no LAN ADB backdoor,
+  and clean branding targets (`/product/media/bootanimation.zip` + `framework-res.apk` boot strings
+  and hotspot SSID).
+- **Kiosk chain mapped:** `com.mirror.launcher` has no Settings or debug UI; `co.mirror.elevator`
+  (`persistent=true`) keeps `com.mirror.services` (`KioskController`, Device Owner) and
+  `com.mirror.watchdog` alive, and `com.mirror.services` re-enables and lock-tasks the launcher.
+- **Live RAM-only stock Android 10 + Magisk v31.1 + WebUSB ADB verified on silicon (2026-12-12):**
+  Staging a Magisk v31.1 (`arm64-v8a`) ramdisk to U-Boot DRAM (`0x44800000`) via `fastboot usb 0`
+  (works even while `unlocked: no`, ~8 MiB in ~1 s) and booting untouched stock `boot_a` + `dtbo_a`
+  via `booti` (`orange`/`unlocked`, `androidboot.force_normal_boot=1`, `androidboot.keystore=software`)
+  with a `/dev/block/ram0` `/data` RAM disk reached **`sys.boot_completed=1`** (SELinux Enforcing)
+  with **zero eMMC writes** (`mmcblk2p9` `userdata` never mounted or touched):
+  - `system_a`, `vendor_a`, and `product_a` mounted verified over `dm-verity` (`sha1-ce`).
+  - Stock `vendor.keymaster-3-0-software` unlocked fresh FBE `/data` cleanly (`vdc enablefilecrypto` exit 0).
+  - `magiskd` + authorized WebUSB `adbd` came up cleanly (note: on this `user` build, `init` must
+    transition `overlay.d/*.rc` scripts to `u:r:magisk:s0`, not `u:r:su:s0`).
+  - Live ADB & root probes verified `1080×1920` portrait at `60 Hz`, `1,944 MiB` RAM + `600 MiB` zram,
+    stock `com.android.webview` 74, zero sensors, single `/dev/input/event0` `KEY_POWER` button,
+    1 live camera (`/dev/video0`), 4-channel `48 kHz` `tas5806-audio`, `cpu-thermal` (`47 °C`),
+    PWM backlight `80/100`, concurrent `wlan0`/`wlan1` + `eth0` + Bluetooth `ON`, `ip_tables` `nat`
+    (with `ip6_tables` omitting `nat`), zero Device Admins on fresh `/data`, and no open TCP `:5555`.
+- **Live ARM64 Glassworks (`:generic-android`) verified on silicon in RAM (2026-12-12):**
+  Booting with `cma=256M` (`1,676 MiB` regular RAM) and `768 MiB` lazy `/dev/block/ram0`, all 8
+  Mirror packages disabled cleanly (`pm disable-user --user 0`), ARM64 `dev.glassworks.generic_android`
+  installed and became `HOME`, `KioskService` + ESPHome diagnostics + BLE Improv advertising
+  (`AdvertisingSet` legacy PDU, `0 dBm`, `legacyApi=true`) ran with zero crashes, and live `screencap`
+  verified the 1080×1920 portrait setup UI on the Mirror display.
+- **Next step:** Build PR 2 (`DeviceFrame.LULULEMON_MIRROR_1_1` + `tools/root/` with `u:r:magisk:s0`
+  + `1080×1920` boot animation + `/product/overlay/` RRO) and PR 3 (Kiln browser installer + undo).
+
+Screen size and Studio branding alone [can't identify the board](../lululemon-mirror/research/revisions.md).
+
+## Extraction tools
+
+The [experimental extractor](tools/README.md) splits `boot_a.img` and `super.img` from a raw eMMC
+user-area backup (or an already authorized ADB session / unmounted USB disk) with SHA-256 verification.
+
+## Credits
+
+- [John Aselton](https://github.com/jaselton/mirror-imx8-research) documented the i.MX8MM hardware identity, encrypted `userdata`, and backup verification.
+- [jmurzy](https://github.com/jmurzy/mirror1.1) documented stock U-Boot's 4 KiB saved env (`0x400000`) and persistent `boot_b` booting.
+- [LemonadeMirror by ikiiftekhar2](https://github.com/ikiiftekhar2/lemonademirror) documented `A53_UART` 1.8 V U-Boot access, `boot0` HAB anatomy, and hardware verification on Linux.
+
+## Research notes
+
+- [Hardware, UART access, and boot chain](research/hardware.md) covers the verified `A53_UART` U-Boot backup path, hardware checklist, `boot_a.img` / AVB / `fstab` analysis, hardware quirks, and candidate stock-Android + Magisk architecture.
+- [Stock Android 10: kiosk stack, ADB, and branding](research/stock-android.md) covers `super.img` slot parity, decompiled `co.mirror.elevator` / `com.mirror.services` / `com.mirror.watchdog` / `com.mirror.launcher`, `adbd` auth, and boot animation / RRO targets.

@@ -18,8 +18,8 @@ export interface OverlayFile {
 
 export interface PatchImageInput {
   boot: Uint8Array;
-  /** Expected boot header. Defaults to v2. */
-  headerVersion?: 0 | 2;
+  /** Expected boot header. Defaults to v1 or v2; pass 0 for legacy v0. */
+  headerVersion?: 0 | 1 | 2;
   magisk: MagiskBinaries;
   overlay: OverlayFile[];
   /** PREINITDEVICE for a stock image. Default 'cache'. */
@@ -59,7 +59,7 @@ interface OpenedBoot {
   ramdisk: Ramdisk;
 }
 
-export function openBoot(img: Uint8Array, comp: Compressor, headerVersion: 0 | 2 = 2): OpenedBoot {
+export function openBoot(img: Uint8Array, comp: Compressor, headerVersion?: 0 | 1 | 2): OpenedBoot {
   const boot = readBootImage(img, headerVersion);
   const compression = ramdiskCompression(boot.ramdisk);
   let cpio: Uint8Array;

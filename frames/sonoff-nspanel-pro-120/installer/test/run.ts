@@ -56,7 +56,7 @@ export const ASSETS: Partial<Record<AssetName, Uint8Array>> = {
   'ns-apk': testApk(),
 };
 
-export interface Patched { abi?: string; preinitDevice?: string; headerVersion?: 0 | 2; overlay: string[] }
+export interface Patched { abi?: string; preinitDevice?: string; headerVersion?: 0 | 1 | 2; overlay: string[] }
 
 /** The recipe a test runs: the real one, with the simulated layout and bootpatch's patch over made-up Magisk binaries. */
 export function testRecipe(x: FakeNspanel, patched: Patched[] = [], o: NspanelRecipeOptions = {}) {
