@@ -105,12 +105,15 @@ internal object A11yWalk {
         frame: ParityFrame,
         shared: ParityShared?,
         case: ParityCase,
+        drainTimeoutMs: Long = ParityRenderer.IMAGE_TIMEOUT_MS,
+        onBeforeClose: () -> Unit = {},
         onSheetOpened: () -> Unit = {},
     ): Walked {
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         val activity = controller.get()
         val renderer = ParityRenderer(activity, frame, root, shared)
         var view: VitroView? = null
+        var primaryError: Throwable? = null
         try {
             // TalkBack on: VitroView gives its controls their focus and roles as it would on a panel.
             shadowOf(activity.getSystemService(AccessibilityManager::class.java)).setEnabled(true)
@@ -127,18 +130,23 @@ internal object A11yWalk {
                 onSheetOpened()
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
                 // Drain image/font/graph jobs started by the sheet before walking or destroying the activity (#2199).
-                renderer.drainPending(v)
+                renderer.drainPending(v, drainTimeoutMs)
                 v.measure(View.MeasureSpec.makeMeasureSpec(v.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(v.height, View.MeasureSpec.EXACTLY))
                 v.layout(0, 0, v.width, v.height)
                 found += problems(v).map { "${case.id} more-info ${id.substringBefore('.')}: $it" }
             }
             return Walked(found, WeakReference(v))
+        } catch (t: Throwable) {
+            primaryError = t
+            throw t
         } finally {
             // Close any open sheet and drain pending async work before tearing down the activity so no job leaks into
-            // the next case's settle (#2199).
-            view?.let { v ->
+            // the next case's settle (#2199). Always finish activity cleanup, then propagate any drain failure without
+            // masking a primary case failure.
+            onBeforeClose()
+            val drainError = view?.let { v ->
                 v.closeMoreInfo()
-                runCatching { renderer.drainPending(v) }
+                runCatching { renderer.drainPending(v, drainTimeoutMs) }.exceptionOrNull()
             }
             // Whatever the case did, even a throw: Robolectric's AccessibilityManager keeps every event sent while
             // TalkBack is on (sentAccessibilityEvents, static), and each event its view's whole tree, every case's for
@@ -146,6 +154,9 @@ internal object A11yWalk {
             ShadowAccessibilityManager.reset()
             activity.setContentView(View(activity))
             controller.pause().stop().destroy()
+            if (drainError != null) {
+                if (primaryError != null) primaryError.addSuppressed(drainError) else throw drainError
+            }
         }
     }
 

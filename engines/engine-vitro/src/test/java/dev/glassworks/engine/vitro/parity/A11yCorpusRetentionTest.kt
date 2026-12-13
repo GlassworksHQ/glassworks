@@ -9,6 +9,9 @@ import android.os.Handler
 import android.os.Looper
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -86,6 +89,68 @@ class A11yCorpusRetentionTest {
             // Ensure the background thread's callback drains even when the assertion fails.
             posted.await(2, TimeUnit.SECONDS)
             org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idle()
+            Locale.setDefault(locale)
+        }
+    }
+
+    @Test
+    fun aFinalDrainFailurePropagatesInsteadOfBeingSwallowed() {
+        val (root, shared, frame) = A11yWalk.setUp()
+        val case = A11yWalk.corpus(root, frame, selected = false).first {
+            !it.islands && (ParityReference.find(root, frame, it)?.states?.length() ?: 0) > 0
+        }
+        val locale = Locale.getDefault()
+        var leaked = false
+        try {
+            Locale.setDefault(Locale.US)
+            RuntimeEnvironment.setQualifiers(frame.qualifiers)
+            try {
+                A11yWalk.case(root, frame, shared, case, drainTimeoutMs = 100L, onBeforeClose = {
+                    VitroCardContext.pendingImageLoads.incrementAndGet()
+                    leaked = true
+                })
+                fail("expected final drainPending failure to propagate instead of being swallowed")
+            } catch (e: IllegalStateException) {
+                assertTrue("unexpected message: ${e.message}", "1 image" in (e.message ?: ""))
+            }
+        } finally {
+            if (leaked) VitroCardContext.pendingImageLoads.decrementAndGet()
+            Locale.setDefault(locale)
+        }
+    }
+
+    @Test
+    fun aFinalDrainFailureAttachesAsSuppressedWithoutMaskingCaseFailure() {
+        val (root, shared, frame) = A11yWalk.setUp()
+        val case = A11yWalk.corpus(root, frame, selected = false).first {
+            !it.islands && (ParityReference.find(root, frame, it)?.states?.length() ?: 0) > 0
+        }
+        val locale = Locale.getDefault()
+        val boom = RuntimeException("case boom")
+        var leaked = false
+        try {
+            Locale.setDefault(Locale.US)
+            RuntimeEnvironment.setQualifiers(frame.qualifiers)
+            try {
+                A11yWalk.case(
+                    root, frame, shared, case,
+                    drainTimeoutMs = 100L,
+                    onBeforeClose = {
+                        VitroCardContext.pendingImageLoads.incrementAndGet()
+                        leaked = true
+                    },
+                    onSheetOpened = { throw boom },
+                )
+                fail("expected primary case failure to propagate")
+            } catch (e: RuntimeException) {
+                assertSame("primary failure must not be masked by drain error", boom, e)
+                assertTrue(
+                    "drain error must be attached as suppressed: ${e.suppressed.toList()}",
+                    e.suppressed.any { it is IllegalStateException && "1 image" in (it.message ?: "") },
+                )
+            }
+        } finally {
+            if (leaked) VitroCardContext.pendingImageLoads.decrementAndGet()
             Locale.setDefault(locale)
         }
     }
