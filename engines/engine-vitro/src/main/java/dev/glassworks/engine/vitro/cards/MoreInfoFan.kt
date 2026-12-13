@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
+import kotlin.math.roundToInt
 
 /** A fan's dialog ([MoreInfoFanView]), inside HA's 24 px `.content`, filling the sheet's height. */
 internal object MoreInfoFanPresenter : MoreInfoPresenter {
@@ -142,8 +143,8 @@ internal class MoreInfoFanView(private val host: MoreInfoHost, private val entit
     private var presetMode: String? = null
     private var boundState: EntityState? = null
 
-    /** The control's height: `45vh`, within 200–320 px. */
-    private fun controlHeightDp(): Float = (ctx.context.resources.configuration.screenHeightDp * 0.45f).coerceIn(200f, 320f)
+    /** `45vh` uses the fullscreen viewport. Android can exclude the status bar from screenHeightDp. */
+    private fun controlHeightDp(): Float = (resources.displayMetrics.heightPixels / ctx.dp * 0.45f).coerceIn(200f, 320f)
 
     /** Builds `.controls` for the fan's features, again only when they change. */
     private fun build(s: EntityState) {
@@ -273,6 +274,27 @@ internal class FanSpeedSelect(private val ctx: VitroCardContext, private val onP
         setPadding(pad, pad, pad, pad)
     }
 
+    // ha-control-select's vertical options have flex: 1 and an automatic minimum height. In a short
+    // column Off needs its icon and label even when an equal share would only fit a number.
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
+        val height = MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom
+        val items = List(childCount) { i ->
+            val option = getChildAt(i)
+            option.measure(MeasureSpec.makeMeasureSpec(width.coerceAtLeast(0), MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            CssFlexRow.Item(basis = 0f, grow = 1f, min = option.measuredHeight.toFloat(),
+                marginEnd = (option.layoutParams as LayoutParams).bottomMargin.toFloat())
+        }
+        var edge = 0f
+        CssFlexRow.sizes(height.toFloat(), items).forEachIndexed { i, size ->
+            val top = edge.roundToInt()
+            edge += size
+            getChildAt(i).layoutParams.height = edge.roundToInt() - top
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
     private var stateColor = 0
 
     fun bind(s: EntityState, list: List<String>, value: String, color: Int, unavailable: Boolean) {
@@ -339,7 +361,7 @@ internal class FanSpeedSelect(private val ctx: VitroCardContext, private val onP
                 dev.glassworks.engine.vitro.ui.VitroAccess.role(this, dev.glassworks.engine.vitro.ui.A11yRole.RADIO, name) { selected == speed }
                 setOnGuardedClick { pick(speed) }
             }
-            addView(option, LayoutParams(MATCH_PARENT, 0, 1f).apply { if (i < shown.size - 1) bottomMargin = ctx.px(4f) })
+            addView(option, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (i < shown.size - 1) bottomMargin = ctx.px(4f) })
             options[speed] = option
         }
     }
