@@ -7,3 +7,12 @@ public enum class MicrophoneState { OFF, CONNECTING, ON, FAILED }
 internal interface MicrophonePeer : WebRtcPeer {
     fun replaceMicrophone(enabled: Boolean): Boolean
 }
+
+internal interface MicrophoneEvents {
+    fun onRecordingError()
+    fun onLevel(level: Float)
+}
+
+internal class MicrophoneMeter(private val report: (Float) -> Unit) {
+    fun samples(data: ByteArray, sampleRate: Int, channels: Int) {}
+}

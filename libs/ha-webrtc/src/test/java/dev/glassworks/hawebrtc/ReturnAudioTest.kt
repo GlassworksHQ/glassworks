@@ -133,4 +133,54 @@ class ReturnAudioTest {
         assertFalse(peer.recording)
         assertEquals(MicrophoneState.OFF, states.last())
     }
+
+    @Test fun aRecordingFailureReleasesTheTrackAndLateSamplesAreIgnored() {
+        play()
+        val levels = mutableListOf<Float>()
+        stream.onLevel = { levels += it }
+        val peer = talk()
+        answer(peer)
+        val mic = peer.events as MicrophoneEvents
+        mic.onLevel(0.7f)
+        mic.onRecordingError()
+        mic.onLevel(0.9f)
+        clock.runAll()
+        assertFalse(peer.recording)
+        assertEquals(MicrophoneState.FAILED, states.last())
+        assertEquals(listOf(0.7f), levels)
+    }
+
+    @Test fun meterUsesHasDecibelRangeAndReportsOnlyChangesInStepsOfFivePercent() {
+        val levels = mutableListOf<Float>()
+        val meter = MicrophoneMeter { levels += it }
+        // Signed PCM16, 10 ms blocks. Silence, -40 dB, -20 dB, full scale and the first 50 ms of decay.
+        fun sample(value: Int) {
+            val bytes = ByteArray(960) { (if (it % 2 == 0) value else value shr 8).toByte() }
+            meter.samples(bytes, 48000, 1)
+        }
+        sample(0)
+        sample(0)
+        sample(-328)
+        sample(3277)
+        sample(-32768)
+        repeat(5) { sample(0) }
+        assertEquals(listOf(0f, 0.4f, 0.8f, 1f, 0.95f, 0.9f, 0.85f), levels)
+    }
+
+    @Test fun cancellingDuringRetryStopsTheNextSessionFromSending() {
+        play()
+        val peer = talk()
+        answer(peer)
+        peer.events.onConnectionState(PeerState.FAILED)
+        clock.runAll()
+        assertFalse(peer.recording)
+        assertEquals(MicrophoneState.CONNECTING, states.last())
+        stream.setMicrophoneEnabled(false)
+        clock.advance(1000)
+        channel.answerConfig()
+        clock.runAll()
+        assertEquals(1, talks.size)
+        assertEquals(2, receive.made.size)
+        assertEquals(MicrophoneState.OFF, states.last())
+    }
 }

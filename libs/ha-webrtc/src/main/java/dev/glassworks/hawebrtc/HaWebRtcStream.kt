@@ -106,6 +106,7 @@ public class HaWebRtcStream(
 
     internal var microphonePeers: WebRtcPeer.Factory? = null
     internal var onMicrophone: ((MicrophoneState) -> Unit)? = null
+    internal var onLevel: ((Float) -> Unit)? = null
     private var microphone = MicrophoneState.OFF
 
     private fun reportMicrophone(state: MicrophoneState) {
@@ -438,7 +439,10 @@ public class HaWebRtcStream(
         }
     }
 
-    private inner class PeerEvents(private val a: Attempt) : WebRtcPeer.Events {
+    private inner class PeerEvents(private val a: Attempt) : WebRtcPeer.Events, MicrophoneEvents {
+        override fun onRecordingError() {}
+        override fun onLevel(level: Float) {}
+
         override fun onLocalCandidate(candidate: IceCandidateInit) {
             scheduler.post { if (attempt === a) a.signaling?.addLocalCandidate(candidate) }
         }
