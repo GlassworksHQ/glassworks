@@ -48,6 +48,7 @@ class TileLightColorTest {
     private fun tile(
         controls: String? = null, state: String = "on", mode: String = "hs",
         hs: List<Number>? = listOf(330, 63.5), supported: String = "rgbw", gridColumns: Int? = null,
+        inline: Boolean = false,
     ): ViewGroup {
         store.putLocal(EntityState(id, state, mapOf(
             "supported_color_modes" to listOf(supported), "color_mode" to mode, "hs_color" to hs,
@@ -61,6 +62,7 @@ class TileLightColorTest {
         )
         val config = JSONObject("""{"type":"tile","entity":"$id","features":[{"type":"light-color"}]}""")
         config.getJSONArray("features").getJSONObject(0).put("controls", controls)
+        if (inline) config.put("features_position", "inline")
         if (gridColumns != null) {
             ctx.cardLayout = "grid"
             config.put("grid_options", JSONObject().put("columns", gridColumns))
@@ -169,6 +171,13 @@ class TileLightColorTest {
         tile(gridColumns = 3).getChildAt(0).tap(270)
         tile(gridColumns = 12).getChildAt(0).tap(270)
         assertEquals(listOf("light.turn_on light.desk [15,63.5]", "light.turn_on light.desk [60,63.5]"), calls)
+    }
+
+    @Test fun inlineMemberUsesTwoFeatureColumnsOnAFullWidthTile() {
+        val hue = tile(gridColumns = 12, inline = true).getChildAt(0)
+        hue.tap(270)
+        // ha-tile-container.ts sets --feature-columns: 2 on the inline slot, so 90 px is 45 degrees.
+        assertEquals("light.turn_on light.desk [15,63.5]", calls.single())
     }
 
     private fun View.trackColor(x: Int): Int {
