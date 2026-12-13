@@ -94,20 +94,20 @@ class ShardsPage(
         )).keyed(id)
     }
 
-    /** What a shard says it uses ([dev.glassworks.shard.format.ShardManifest.uses]), in words. */
-    private fun uses(list: List<String>): String =
-        if (list.isEmpty()) settingsText("settings.shards.usesNothing")
-        else list.joinToString(", ") { u ->
-            when (u) {
-                "network" -> settingsText("settings.shards.usesNetwork")
-                "microphone" -> settingsText("settings.shards.usesMicrophone")
-                "speaker" -> settingsText("settings.shards.usesSpeaker")
-                "camera" -> settingsText("settings.shards.usesCamera")
-                else -> u
-            }
-        }
-
     companion object {
+        /** What a shard says it uses ([dev.glassworks.shard.format.ShardManifest.uses]), in words. */
+        fun uses(list: List<String>): String =
+            if (list.isEmpty()) settingsText("settings.shards.usesNothing")
+            else list.joinToString(", ") { u ->
+                when (u) {
+                    "network" -> settingsText("settings.shards.usesNetwork")
+                    "microphone" -> settingsText("settings.shards.usesMicrophone")
+                    "speaker" -> settingsText("settings.shards.usesSpeaker")
+                    "camera" -> settingsText("settings.shards.usesCamera")
+                    else -> u
+                }
+            }
+
         /** The page's id: `/shards` on the Manage page. */
         const val ID = "shards"
 

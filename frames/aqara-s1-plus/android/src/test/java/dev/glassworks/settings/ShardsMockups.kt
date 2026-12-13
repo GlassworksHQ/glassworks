@@ -1,0 +1,126 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.settings
+
+import android.app.Application
+import android.content.Context
+import dev.glassworks.KioskPrefs
+import dev.glassworks.manage.ManageFixture
+import dev.glassworks.manage.ManageShards
+import dev.glassworks.pane.SettingsItem
+import dev.glassworks.pane.SettingsPlace
+import dev.glassworks.pane.settingsOrder
+import dev.glassworks.platform.AppBuild
+import dev.glassworks.s1.frame.AqaraS1Plus
+import dev.glassworks.screen.ScreenHardware
+import dev.glassworks.shard.format.ShardManifest
+import dev.glassworks.shard.format.ShardPackageWriter
+import dev.glassworks.shard.format.ShardSigningKey
+import dev.glassworks.shards.ShardHost
+import dev.glassworks.shards.ShardLinks
+import dev.glassworks.shards.ShardSentinel
+import dev.glassworks.shards.ShardsPage
+import dev.glassworks.shards.ShardUpdates
+import dev.glassworks.ui.Mockup
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.nio.file.Files
+
+/**
+ * The Shards page (#940): the panel's menu at the S1's 1440x720, and the Manage page's list and install screen as HTML
+ * to render at phone to desktop widths. One installed shard the sentinel paused, one update waiting on the install
+ * screen. Illustrative values only; the key is made for the run. Skipped unless asked:
+ *   ./gradlew :kiosk:testDebugUnitTest --tests '*ShardsMockups*' -Ps1MockupDir=<dir> [-Ps1MockupLang=de]
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ShardsMockups {
+    private val app = RuntimeEnvironment.getApplication()
+    private val work = Files.createTempDirectory("shards-mockups").toFile()
+    private val key = ShardSigningKey.generate()
+    private val host by lazy { ShardHost(app, AppBuild("1.2.0", 10200, debug = false)) }
+    private val suffix get() = Mockup.lang ?: "en"
+
+    @Before fun font() = Mockup.interFromSources()
+
+    private fun gwp(id: String, name: String, version: String, publisher: String, uses: List<String>): ByteArray {
+        val dex = File(work, "$id-$version.dex").apply { writeText("dex\n035\u0000 $id") }
+        val m = ShardManifest(id, name, version, publisher, "com.example.$id.Main", 1, "1.2.0", 26, emptyList(), uses)
+        return File(work, "$id-$version.gwp").also { ShardPackageWriter.write(it, m, linkedMapOf("classes.dex" to dex, "icon.svg" to File(work, "icon.svg").apply { writeText("<svg/>") }, "words/en.json" to File(work, "words/en.json").apply { parentFile.mkdirs(); writeText("{}") }), key) }.readBytes()
+    }
+
+    /** A doorbell shard on, a photo frame paused by the sentinel. */
+    private fun installed() {
+        val doorbell = host.store.stage(gwp("doorbell", "Doorbell", "1.0.0", "Example Labs", listOf("network", "speaker")).inputStream())
+        host.store.install(doorbell, link = "https://example.com/doorbell.gwp")
+        host.store.install(gwp("photos", "Photo frame", "0.3.1", "Example Labs", listOf("network")).inputStream())
+        host.turnOn("doorbell")
+        app.getSharedPreferences(ShardHost.SENTINEL, Context.MODE_PRIVATE).edit()
+            .putString("paused", ShardSentinel.PAUSE_CRASH).putString("off.photos", ShardSentinel.PAUSE_CRASH).commit()
+    }
+
+    /** The doorbell's own settings, as step 5 adds a running shard's (ShardPane.section): under Shards, after All shards. */
+    private fun doorbellSettings() = dev.glassworks.pane.SettingsSection("shard_doorbell", "Doorbell", listOf(
+        SettingsItem.Switch("Chime", "Plays the doorbell's sound on the panel", { true }) { _, d -> d(null) },
+    ))
+
+    @Test fun panel() {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
+        installed()
+        val o = Mockup.show(KioskSettingsOverlay(Mockup.activity()))
+        val frame = AqaraS1Plus()
+        val hardware = ScreenHardware.of(frame, emptyList(), app)
+        val core = CoreSettings(
+            KioskPrefs(app), "1.2.0", status = { "" },
+            deviceSettings = null,
+            licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, CoreSettings.LICENCES_DETAIL) {},
+            hardware = hardware,
+        )
+        val shards = ShardsPage(host) {}.section()
+        o.show(KioskSettingsOverlay.Model(settingsOrder(core.sections() + (SettingsPlace.SHARDS to shards), emptyList()) + doorbellSettings(), "1.2.0", emptySet()))
+        o.previewSection(ShardsPage.ID)
+        Mockup.idle()
+        Mockup.save("shards-panel-$suffix", o)
+        Mockup.save("shards-panel-tall-$suffix", o, h = 1500)
+    }
+
+    @Test fun manage() {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
+        installed()
+        val out = File(Mockup.dir!!, "manage").apply { mkdirs() }
+        lateinit var f: ManageFixture
+        val links = ShardLinks { _, _, _ -> ShardLinks.Fetched(gwp("doorbell", "Doorbell", "1.1.0", "Example Labs", listOf("network", "speaker", "camera")).inputStream(), null, null) }
+        val updates = ShardUpdates(host.store, links, { app.getSharedPreferences("mockup-updates", Context.MODE_PRIVATE) }, background = { it() }, now = { f.now })
+        val shards = ManageShards(host, links, updates, freeSpace = { 8L shl 30 }, restart = {}, now = { f.now })
+        f = ManageFixture(shards = shards)
+        f.statusFn = { f.status.copy(sections = f.status.sections + ShardsPage(host) {}.section() + doorbellSettings()) }
+        val b = f.Browser().also { it.signInWithHa() }
+        File(out, "shards-list-$suffix.html").writeBytes(b.get("/shards").body)
+        // The update the doorbell's link has, on the install screen.
+        b.post(ManageShards.UPDATE, mapOf("csrf" to b.csrf(), "id" to "doorbell"))
+        File(out, "shards-update-$suffix.html").writeBytes(b.get("/shards").body)
+        val t = Regex("""name="t" value="([0-9a-f]+)"""").find(b.get("/shards").text())!!.groupValues[1]
+        b.post(ManageShards.CANCEL, mapOf("csrf" to b.csrf(), "t" to t))
+        // A new shard's install screen.
+        f.now += 31_000
+        val m = ShardManifest("intercom", "Intercom", "0.9.0", "Example Labs", "com.example.intercom.Main", 1, "1.2.0", 26, emptyList(), listOf("network", "microphone", "speaker", "camera"))
+        val dex = File(work, "intercom.dex").apply { writeText("dex\n035\u0000 intercom") }
+        val gwp = File(work, "intercom.gwp").also { ShardPackageWriter.write(it, m, linkedMapOf("classes.dex" to dex, "icon.svg" to File(work, "icon.svg").apply { writeText("<svg/>") }, "words/en.json" to File(work, "words/en.json").apply { parentFile.mkdirs(); writeText("{}") }), key) }.readBytes()
+        val boundary = "----gwmockup"
+        val body = "--$boundary\r\nContent-Disposition: form-data; name=\"package\"; filename=\"intercom.gwp\"\r\n\r\n".toByteArray() + gwp + "\r\n--$boundary--\r\n".toByteArray()
+        b.upload(body, "multipart/form-data; boundary=$boundary", b.csrf())
+        File(out, "shards-install-$suffix.html").writeBytes(b.get("/shards").body)
+    }
+
+    private fun dev.glassworks.web.HttpResponse.text() = String(body, Charsets.UTF_8)
+}

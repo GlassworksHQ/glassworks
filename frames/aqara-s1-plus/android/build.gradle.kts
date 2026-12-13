@@ -115,6 +115,8 @@ dependencies {
     // PaneCatalogTest finds every Pane class on this classpath: another frame's own pane (the Shelly XL's relay) is
     // here so its pane.json counts as registered. Tests only: the S1 APK never carries it.
     testImplementation(project(":pane-xl-relay"))
+    // ManageShardsTest builds and signs the shard packages it uploads (#940). Tests only: the APK has it through core.
+    testImplementation(project(":shard-format"))
     // The panes' blueprints parsed as YAML (BlueprintCatalogTest): the version GeckoView already puts in the APK.
     testImplementation("org.yaml:snakeyaml:2.2")
     // StartPathVerifyTest reads the app's compiled classes: the ASM Robolectric already brings (BSD-3-Clause), tests only.
