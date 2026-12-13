@@ -756,6 +756,15 @@ class FakeHaServer {
 class RecordingHost : PageHost {
     var assist: (Boolean) -> Boolean = { false }
     override var assistMicMuted = false
+        set(value) {
+            field = value
+            if (value) muteWatchers.toList().forEach { it() }
+        }
+    val muteWatchers = mutableSetOf<() -> Unit>()
+    override fun watchAssistMute(onMute: () -> Unit): () -> Unit {
+        muteWatchers += onMute
+        return { muteWatchers -= onMute }
+    }
     override var hasAssistPane = false
     override fun isAssistDevice(device: JSONObject) = device.optString("id") == "panel"
     var typeInstead: (() -> Unit)? = null

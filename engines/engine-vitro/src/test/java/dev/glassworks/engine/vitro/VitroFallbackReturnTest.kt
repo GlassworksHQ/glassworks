@@ -172,6 +172,30 @@ class VitroFallbackReturnTest {
         assertTrue(fb.pages.single().closed)
     }
 
+    @Test fun assistMuteClosesAnAlreadyTrustedSessionAndReleasesItsListener() {
+        val fb = RecordingEngine()
+        host.trust = { true }
+        val page = readyPage(fb)
+        ask(page, """{"action":"assist","start_listening":true}""")
+        val overlay = fb.opens.single().host
+        val address = fb.pages.single().loads.single()
+        overlay.onConnect(object : PagePort {
+            override val url = address
+            override val topLevel = true
+            override fun post(message: JSONObject) {}
+        })
+        assertTrue(overlay.trusts(address))
+        host.assistMicMuted = true
+        assertTrue("Stop an already granted microphone", fb.pages.single().closed)
+        assertFalse(overlay.trusts(address))
+        assertTrue(host.muteWatchers.isEmpty())
+        host.assistMicMuted = false
+        ask(page)
+        assertEquals(1, host.muteWatchers.size)
+        page.goBack()
+        assertTrue(host.muteWatchers.isEmpty())
+    }
+
     private fun satellite(selected: String) {
         host.hasAssistPane = true
         server.deviceRegistry = org.json.JSONArray("""[{"id":"another"},{"id":"panel"}]""")
@@ -192,29 +216,41 @@ class VitroFallbackReturnTest {
         val page = readyPage(fb)
         var calls = 0
         host.assist = { calls++; true }
-        ask(page, """{"action":"assist","pipeline_id":"office"}""")
+        ask(page, """{"action":"assist","pipeline_id":"office","start_listening":true}""")
         awaitMain("resolved the satellite") { calls > 0 || fb.pages.isNotEmpty() }
         assertEquals(1, calls)
-        ask(page, """{"action":"assist","pipeline_id":"preferred"}""")
+        ask(page, """{"action":"assist","pipeline_id":"preferred","start_listening":true}""")
         awaitMain("other pipeline goes to HA") { calls > 1 || fb.pages.isNotEmpty() }
         assertEquals(1, calls)
         assertEquals(1, fb.pages.size)
     }
 
-    @Test fun assistUsesTheMatchingSatellitePipelineAndOffersTypingWithoutListening() {
+    @Test fun assistStartsTheMatchingSatelliteImmediately() {
         val fb = RecordingEngine()
         host.trust = { true }
         satellite("preferred")
         val page = readyPage(fb)
         val requests = mutableListOf<Boolean>()
         host.assist = { requests.add(it) }
-        ask(page, """{"action":"assist","pipeline_id":"preferred"}""")
+        ask(page, """{"action":"assist","pipeline_id":"preferred","start_listening":true}""")
         awaitMain("preferred") { requests.isNotEmpty() || fb.pages.isNotEmpty() }
-        ask(page, """{"action":"assist","pipeline_id":"home"}""")
+        ask(page, """{"action":"assist","pipeline_id":"home","start_listening":true}""")
         awaitMain("named preferred") { requests.size == 2 || fb.pages.isNotEmpty() }
-        assertEquals(listOf(false, false), requests)
+        assertEquals(listOf(true, true), requests)
         assertTrue(fb.pages.isEmpty())
-        host.typeInstead!!()
+    }
+
+    @Test fun assistPinsTheRequestedPipelineUntilTheDeferredStart() {
+        val fb = RecordingEngine()
+        host.trust = { true }
+        satellite("preferred")
+        val page = readyPage(fb)
+        val requests = mutableListOf<Boolean>()
+        host.assist = { requests.add(it) }
+        ask(page, """{"action":"assist","pipeline_id":"home"}""")
+        awaitMain("deferred explicit pipeline") { requests.isNotEmpty() || fb.pages.isNotEmpty() }
+        assertTrue("A prompt cannot pin the satellite selection", requests.isEmpty())
+        server.initialEntities.put("select.pipeline", JSONObject().put("s", "Office").put("a", JSONObject()))
         val address = fb.pages.single().loads.single()
         val sent = mutableListOf<JSONObject>()
         fb.opens.single().host.onConnect(object : PagePort {
