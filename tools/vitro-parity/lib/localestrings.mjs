@@ -69,12 +69,13 @@ export function usedKeys(sources, built = BUILT_KEYS) {
 /**
  * The test string files for [keys] from the frontend at [frontend]: `{ files: { 'strings-en.json': text, … },
  * missing }`, [missing] the keys HA's English doesn't have. Each language's core translations first, then its
- * fragments' (sorted), a key from the first that has it.
+ * fragments in HaFrontend's order. Unrelated panel files must not fill gaps in the runtime table.
  */
 export function testStrings(frontend, keys) {
   const dir = join(frontend, 'static/translations');
   const core = translationFiles(dir);
-  const fragments = readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
+  const available = new Set(readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name));
+  const fragments = ['lovelace', 'config', 'history', 'logbook'].filter((name) => available.has(name));
   const missing = new Set(keys);
   const files = {};
   for (const lang of TEST_LANGUAGES) {

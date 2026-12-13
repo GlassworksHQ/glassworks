@@ -19,7 +19,7 @@ import java.nio.file.Files
 
 /**
  * HA's frontend strings come from the signed-in HA, the way HA's page loads them: the app bundle's
- * `translationMetadata`, then `/static/translations/<lang>-<hash>.json` and the Lovelace fragment; cached per frontend
+ * `translationMetadata`, then `/static/translations/<lang>-<hash>.json` and the fragments Vitro uses, cached per frontend
  * version and language, and read from that cache when HA can't be reached.
  */
 class HaFrontendTest {
@@ -49,7 +49,7 @@ class HaFrontendTest {
             """{"ui":{"panel":{"history":{"sources_count":"Quellen: {count}"}},"common":{"cancel":"fragment"}}}"""
         served["$origin/static/translations/logbook/de-d1.json"] =
             """{"ui":{"panel":{"logbook":{"sources":"Quellen"}}}}"""
-
+        served["$origin/static/translations/map/de-d1.json"] = "{}"
     }
 
     @Test

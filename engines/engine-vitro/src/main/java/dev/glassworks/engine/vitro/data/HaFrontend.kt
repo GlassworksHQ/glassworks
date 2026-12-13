@@ -22,7 +22,9 @@ import java.util.concurrent.Executors
  * 3. Of the `config` fragment (`/static/translations/config/<lang>-<hash>.json`), which HA's page loads for its config
  *    panels and the History panel's filters, keep only the words Vitro draws ([KEPT_CONFIG_KEYS]).
  *
- * Both are public (HA serves them before sign-in) and cached in [cacheDir] by those hashes, so a cache is per HA
+ * 4. The History and Activity panels use the advertised `history` and `logbook` fragments with the same language hash.
+ *
+ * These files are public (HA serves them before sign-in) and cached in [cacheDir] by those hashes, so a cache is per HA
  * frontend version and language, and a panel that can't reach HA starts from the last ones it read. [HaText] serves
  * the strings; [languages] is the frontend's list, for [HaLocale.findAvailableLanguage].
  */
@@ -154,13 +156,13 @@ object HaFrontend {
      */
     private fun install(requester: Any, key: Pair<String, String>, r: Loaded): Boolean = synchronized(lock) {
         if (owner !== requester || latest != key) return false
-        // Only a whole table counts as installed: without its Lovelace fragment, the next ensure asks again.
+        // Two partial reads with the same hash can have different missing fragments.
         val id = r.source?.let { "${key.first}|${key.second}|$it|${r.complete}" }
         val same = id != null && applied?.first == id && applied?.second == HaText.version
         installed = if (r.complete) key else null
         // What HaText already holds, from the same files: a start's cached strings and HA's own a moment later, or a
         // reconnect to an unchanged HA. Installing them again would only draw every card again.
-        if (same) return false
+        if (same && (r.complete || r.strings == HaText.installed())) return false
         beforeInstall?.invoke()
         apply(r.meta, key.second, r.strings)
         applied = id?.let { it to HaText.version }
@@ -223,7 +225,7 @@ object HaFrontend {
         val (lang, hash) = fileOf(meta, language) ?: return null
         cached("$STRINGS-$lang-$hash.json")?.let(::flatMap)?.let { return Loaded(meta, it, source = sourceOf(app, meta, language)) }
         // Older tables still serve offline. Leave them incomplete so the next online read gets the new words.
-        for (prefix in listOf("strings-v2", "strings")) {
+        for (prefix in listOf("strings-v3", "strings-v2", "strings")) {
             val old = cached("$prefix-$lang-$hash.json")?.let(::flatMap) ?: continue
             return Loaded(meta, old, complete = false, source = sourceOf(app, meta, language)?.let { "$it|$prefix" })
         }
@@ -248,29 +250,34 @@ object HaFrontend {
         return lang to hash
     }
 
-    /** [language]'s strings, and whether both the Lovelace and config fragments arrived. */
+    /** [language]'s strings, and whether all the requested fragments arrived. */
     private fun stringsFor(origin: String, meta: JSONObject, language: String): Pair<Map<String, String>, Boolean>? {
         val (lang, hash) = fileOf(meta, language) ?: return null
         cached("$STRINGS-$lang-$hash.json")?.let { return flatMap(it) to true }
         val core = fetch("$origin/static/translations/$lang-$hash.json")?.let { JSONObject(it.toString(Charsets.UTF_8)) } ?: return null
         val out = JSONObject()
         flatten("", core, out)
-        // The Lovelace fragment (a dashboard's own words: to-do, cards); core keys win, as the page merges them.
-        val fragment = fetch("$origin/static/translations/lovelace/$lang-$hash.json")
-        fragment?.let { b ->
+        // getTranslation in common-translation.ts. A panel absent from this build must not
+        // prevent caching. Keep core precedence and only the four config words we display.
+        val advertised = meta.optJSONArray("fragments")
+        var complete = true
+        for (name in FRAGMENTS) {
+            if (name == "history" || name == "logbook") {
+                if (advertised == null || (0 until advertised.length()).none { advertised.optString(it) == name }) continue
+            }
+            val bytes = fetch("$origin/static/translations/$name/$lang-$hash.json")
+            val tree = bytes?.let { runCatching { JSONObject(it.toString(Charsets.UTF_8)) }.getOrNull() }
+            if (tree == null) {
+                complete = false
+                continue
+            }
             val frag = JSONObject()
-            flatten("", JSONObject(b.toString(Charsets.UTF_8)), frag)
-            for (k in frag.keys()) if (!out.has(k)) out.put(k, frag.get(k))
+            flatten("", tree, frag)
+            for (k in frag.keys()) {
+                if (name == "config" && k !in KEPT_CONFIG_KEYS) continue
+                if (!out.has(k)) out.put(k, frag.get(k))
+            }
         }
-        // The config fragment's few words Vitro draws (KEPT_CONFIG_KEYS); core keys win here too.
-        val config = fetch("$origin/static/translations/config/$lang-$hash.json")
-        config?.let { b ->
-            val frag = JSONObject()
-            flatten("", JSONObject(b.toString(Charsets.UTF_8)), frag)
-            for (k in KEPT_CONFIG_KEYS) if (!out.has(k) && frag.has(k)) out.put(k, frag.get(k))
-        }
-        // Serve a partial table now, but let the next ensure retry either missing fragment.
-        val complete = fragment != null && config != null
         if (complete) store("$STRINGS-$lang-$hash.json", out.toString())
         return flatMap(out) to complete
     }
@@ -317,8 +324,9 @@ object HaFrontend {
 
     private const val MAX_BYTES = 4 * 1024 * 1024
 
-    /** v3 adds the add-target picker's device names to the config words kept in v2. */
-    private const val STRINGS = "strings-v3"
+    /** v4 adds the recorder panels. Keep the host generator's fragment list in sync. */
+    private const val STRINGS = "strings-v4"
+    private val FRAGMENTS = listOf("lovelace", "config", "history", "logbook")
 
     /** Only the Sources pane's words gate wide History and Activity. */
     val CONFIG_KEYS = listOf("ui.panel.config.integrations.caption")
