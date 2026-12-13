@@ -415,6 +415,86 @@ class VitroEngineTest {
     }
 
     @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w498dp-h400dp-land-mdpi")
+    fun dashboardSwitchKeepsTheCurrentViewUntilTheNextIsReady() {
+        val page = readyPage()
+        val view = vitroView(page)
+        val current = view.viewCache[view.currentViewIndex]!!
+        val next = "$base/next-test/next"
+        server.dashboardConfigs = mapOf("next-test" to JSONObject(
+            """{"views":[{"path":"next","title":"Upstairs","cards":[{"type":"tile","entity":"sensor.kitchen_temp"}]}]}""",
+        ))
+        server.holdTypes += "lovelace/config"
+        val ready = host.messages("ready").size
+        val stops = host.pageStops.size
+        activity.setContentView(page.view)
+        page.load(next)
+        awaitMain("the new dashboard request") { server.commands("lovelace/config").size == 2 }
+        assertEquals(next, host.pageStarts.last())
+        assertEquals(stops, host.pageStops.size)
+        assertEquals(ready, host.messages("ready").size)
+        assertSame(current, view.viewCache[view.currentViewIndex])
+        assertTrue(current.isShown)
+        switchMockup(page.view)
+        assertFalse("the core's loading bar is the only progress indicator", view.statusShowing)
+        server.release("lovelace/config")
+        awaitMain("the new dashboard ready") { host.messages("ready").size > ready }
+        assertEquals("Upstairs", view.dashboard!!.views[view.currentViewIndex].title)
+        assertTrue(host.pageStops.last())
+        assertFalse(view.statusShowing)
+    }
+
+    @Test
+    fun dashboardSwitchHandsAnErrorToHomeAssistantAfterRetries() {
+        val page = readyPage(vitro().also { it.configRetryMs = longArrayOf(20) })
+        server.configError = "error"
+        val target = "$base/next-test/next"
+        page.load(target)
+        awaitMain("HA's dashboard error") { fallback.pages.any { target in it.loads } }
+        assertEquals(2, server.commands("lovelace/config").count { it.optString("url_path") == "next-test" })
+        assertEquals(View.VISIBLE, fallback.pages.single { target in it.loads }.view.visibility)
+    }
+
+    @Test
+    fun dashboardSwitchToAnotherServerShowsConnectingAndDropsTheOldView() {
+        val page = readyPage()
+        val view = vitroView(page)
+        val target = "http://192.0.2.20:8123/wall-test/living"
+        settings = settings.copy(dashboard = target)
+        server.holdTypes += "lovelace/config"
+        page.load(target)
+        awaitMain("the new origin's request") { server.commands("lovelace/config").size == 2 }
+        assertTrue(view.statusShowing)
+        assertNull(view.dashboard)
+        assertTrue(view.allViews().filterIsInstance<TextView>().any {
+            it.visibility == View.VISIBLE && it.text.toString() == "Connecting to Home Assistant…"
+        })
+    }
+
+    /** The page during the held request, with the core's loading bar held midway through its sweep. */
+    private fun switchMockup(root: View) {
+        val dir = System.getProperty("vitro.mockupDir") ?: return
+        val width = 498
+        val height = 400
+        fun exact(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+        root.measure(exact(width), exact(height))
+        root.layout(0, 0, width, height)
+        val image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(image)
+        root.draw(canvas)
+        val bar = dev.glassworks.setup.LoadingBar(activity)
+        val h = dev.glassworks.setup.LoadingBar.HEIGHT_DP.toInt()
+        bar.measure(exact(width), exact(h))
+        bar.layout(0, 0, width, h)
+        bar.previewAt(.5f)
+        bar.measure(exact(width), exact(h))
+        bar.layout(0, 0, width, h)
+        bar.draw(canvas)
+        java.io.File(dir, "dashboard-switch.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test
     fun anotherDashboardOnTheSameOriginRefetchesOverTheSameSocket() {
         val page = readyPage()
         page.load("$base/clarity-ref/typical")
