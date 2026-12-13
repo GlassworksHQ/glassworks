@@ -58,6 +58,7 @@ class ShardHost(
      * The shards that are turned on, loaded and ready to start, after the device's panes. One that doesn't load is
      * logged and left out; the others and the panel carry on.
      */
+    @Suppress("TooGenericExceptionCaught") // the boundary around loading a shard: whatever its package does, the panel carries on
     fun panes(services: ShardServices): List<ShardPane> {
         val enabled = store.enabledIds()
         if (enabled.isEmpty()) return emptyList()
@@ -82,6 +83,11 @@ class ShardHost(
             } catch (e: java.io.IOException) {
                 // ShardLoader.LoadError among them: a dex, a main class or a constructor that failed.
                 EspHomeLog.w("Shard $id didn't load: ${e.message}", e)
+                null
+            } catch (e: RuntimeException) {
+                // What Android's class loading throws for a package it can't take (an NPE in DexClassLoader on 8.0,
+                // a SecurityException for a writable dex): one shard that doesn't load never stops the panel.
+                EspHomeLog.w("Shard $id didn't load: $e", e)
                 null
             }
         }

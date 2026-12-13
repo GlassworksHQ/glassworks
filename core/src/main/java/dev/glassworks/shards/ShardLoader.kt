@@ -61,8 +61,12 @@ class ShardLoader(private val parent: ClassLoader, private val abi: String) {
         if (dexes.isEmpty()) throw LoadError("${m.id} has no classes.dex")
         for (d in dexes) if (d.canWrite()) throw LoadError("${m.id}'s ${d.name} is writable: Android 14 won't load it")
         val nativeDir = File(installed.dir, "lib/$abi").takeIf { it.isDirectory }
+        // Where ART keeps the optimised dex: Android 8.0 still makes a File of this argument, so null throws there; 8.1
+        // and later ignore it. Beside the shard's version folders, in its app-private storage.
+        val optimized = File(installed.dir.parentFile, OAT)
+        if (!optimized.isDirectory && !optimized.mkdirs()) throw LoadError("${m.id}: cannot create ${optimized.name}")
         // Opening the dex runs none of the shard's code; its classes load, and its code runs, below.
-        val loader = DexClassLoader(dexes.joinToString(File.pathSeparator) { it.path }, null, nativeDir?.path, parent)
+        val loader = DexClassLoader(dexes.joinToString(File.pathSeparator) { it.path }, optimized.path, nativeDir?.path, parent)
         beforeMain(loader)
         val shard = try {
             val cls = loader.loadClass(m.main)
@@ -81,5 +85,8 @@ class ShardLoader(private val parent: ClassLoader, private val abi: String) {
 
     private companion object {
         val DEX = Regex("^classes([2-9]|[1-9][0-9])?\\.dex$")
+
+        /** The optimised-dex folder beside each shard's version folders (which start with a digit, so never clash). */
+        const val OAT = "oat"
     }
 }
