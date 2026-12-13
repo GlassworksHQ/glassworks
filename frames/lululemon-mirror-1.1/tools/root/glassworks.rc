@@ -55,6 +55,15 @@ service glassworks_update /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh run u
     oneshot
     disabled
 
+# Frame bundles: the app stages files/frame/bundle-in, sets sys.glassworks.bundle.status requested, then
+# ctl.start glassworks_bundle. Always the boot image's installer: a bundle can't replace it.
+service glassworks_bundle /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh install
+    user root
+    group root system
+    seclabel u:r:magisk:s0
+    oneshot
+    disabled
+
 # settings(1), pm, and `cmd overlay` need system_server, hence boot_completed.
 on property:sys.boot_completed=1
     setprop sys.glassworks.update.version 1

@@ -112,6 +112,13 @@ android {
 
     // The GeckoView shadows and harness that run the real MainActivity (testing/gecko, shared with the S1 app's tests).
     sourceSets.getByName("test").kotlin.srcDir(rootProject.file("testing/gecko"))
+    // Direct (GitHub / Kiln) builds talk to the shared root frame agent on rooted DeviceFrames (e.g. Mirror 1.1).
+    // The Play build (`src/play/`) supplies a no-op FrameAgentFactory so zero root-agent or self-update bytecode
+    // ever compiles into the Google Play AAB.
+    for (bt in listOf("debug", "release", "legacy")) {
+        sourceSets.getByName(bt).kotlin.srcDir("src/direct/java")
+    }
+    sourceSets.getByName("test").kotlin.srcDir("src/direct/java")
     sourceSets.getByName("test").java.srcDir(rootProject.file("testing/gecko"))
 }
 

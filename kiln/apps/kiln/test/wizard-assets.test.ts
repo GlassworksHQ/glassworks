@@ -67,10 +67,11 @@ describe('the app from its release', () => {
   });
 
   it('every frame with an `apk`: a line it releases, and an asset one of its flows downloads', () => {
+    const allLines = Object.values(INSTALLERS).flatMap((x) => x.releases?.map((r) => r.line) ?? []);
     for (const [id, i] of Object.entries(INSTALLERS)) {
-      const apk = (i as { apk?: { line: string; asset: string } }).apk;
+      const apk = (i as { apk?: { line: string; asset: string; abi?: string } }).apk;
       if (!apk) continue;
-      expect(i.releases?.map((r) => r.line), id).toContain(apk.line);
+      expect(allLines, id).toContain(apk.line);
       const downloads = Object.values((i as unknown as { flows: Record<string, { steps: { downloads?: string[] }[] }> }).flows)
         .flatMap((f) => f.steps.flatMap((s) => s.downloads ?? []));
       expect(downloads, id).toContain(apk.asset);
@@ -81,8 +82,8 @@ describe('the app from its release', () => {
     for (const [id, load] of Object.entries(KILN)) {
       const entry = await load();
       if (entry.kind !== 'wizard') continue;
-      const declared = (INSTALLERS[id] as { apk?: { line: string; asset: string } } | undefined)?.apk;
-      expect(entry.frame.apk, id).toEqual(declared ? { line: declared.line, asset: declared.asset } : undefined);
+      const declared = (INSTALLERS[id] as { apk?: { line: string; asset: string; abi?: string } } | undefined)?.apk;
+      expect(entry.frame.apk, id).toEqual(declared ? { line: declared.line, asset: declared.asset, ...(declared.abi ? { abi: declared.abi } : {}) } : undefined);
     }
   });
 

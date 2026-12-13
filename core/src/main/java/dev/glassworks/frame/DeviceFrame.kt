@@ -30,6 +30,8 @@ class DeviceFrame(
     val mayHaveBattery: Boolean = true,
     /** Whether the device may auto-rotate with an orientation sensor ([Frame.mayAutoRotate]). */
     val mayAutoRotate: Boolean = true,
+    /** Whether this device frame ships a root frame agent (`frame-agent/`, docs/frame-agent.md) in its Kiln boot image. */
+    val hasAgent: Boolean = false,
 ) {
     /**
      * frame.json's `name`: [brand], a space, then [modelName], the product's model as Home Assistant's device info gives
@@ -97,11 +99,18 @@ class DeviceFrame(
                     prop("ro.product.device") == "mirror_v1_1" &&
                     prop("ro.bootimage.build.fingerprint").startsWith("Mirror/mirror_v1_1/")
             },
+            // Signed frame bundles install over OTA from Home Assistant once stamped by Kiln.
+            release = { prop ->
+                val stamp = FrameRelease.stamp("lululemon-mirror-1.1", prop)
+                FrameRelease("lululemon-mirror-1.1", stamp, install = if (stamp != null) null else MIRROR_INSTALL)
+            },
             // Native 1080x1920 portrait wall mirror; fixed portrait with no orientation sensor.
             orientation = Orientation.PORTRAIT_FIXED,
             // Mains-powered wall mirror (healthd reports a static fake battery stub).
             mayHaveBattery = false,
             mayAutoRotate = false,
+            // Ships the shared root frame agent (frames/lululemon-mirror-1.1/tools/root).
+            hasAgent = true,
         )
 
         val ALL: List<DeviceFrame> = listOf(LULULEMON_MIRROR, LULULEMON_MIRROR_1_1)

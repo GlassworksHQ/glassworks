@@ -93,6 +93,10 @@
   }
   // The screen's profile language (DeviceParityRun's gw_lang), or none for a user with no profile.
   const lang = keep("gw_lang");
+  // The current parity batch id (`gw_batch`), sent back on /probe/next so two /history panel variants cannot cross-talk (#2122).
+  const batch = keep("gw_batch");
+  // A panel case's recorder localStorage preferences (`gw_recorder`, JSON object or `{}` to clear all four keys, #2122).
+  const recorder = keep("gw_recorder");
   const origin = location.origin;
   // How many 50 ms looks for HA's Roboto faces before the page stops looking: 30 s.
   const ROBOTO_TICKS = 600;
@@ -115,6 +119,24 @@
       localStorage.setItem('hassTokens', JSON.stringify({ access_token: 'device-parity', token_type: 'Bearer', expires_in: 1e9, hassUrl: origin, clientId: origin + '/', expires: Date.now() + 1e12, refresh_token: 'x' }));
       localStorage.setItem('dockedSidebar', '"always_hidden"');
       localStorage.setItem('selectedTheme', JSON.stringify({ theme: 'default', dark: ${dark} }));
+      const recorderRaw = ${JSON.stringify(recorder)};
+      if (recorderRaw !== null) {
+        let values = {};
+        try { const parsed = JSON.parse(recorderRaw); if (parsed && typeof parsed === 'object') values = parsed; } catch (e) {}
+        for (const key of ['historySourceFilters', 'logbookSourceFilters', 'historyPickedValue', 'logbookPickedValue']) {
+          if (Object.prototype.hasOwnProperty.call(values, key) && values[key] !== undefined && values[key] !== null) {
+            localStorage.setItem(key, JSON.stringify(values[key]));
+          } else {
+            localStorage.removeItem(key);
+          }
+        }
+      }
+      // HA's History and Activity panels show the back arrow for ?back=1 only when history.length > 1, as after
+      // navigating from a dashboard (capture.mjs navigates from /). A fresh tab opened straight to /logbook?...&back=1
+      // starts with length 1, so push one same-URL entry before HA boots.
+      if (new URLSearchParams(location.search).get('back') === '1' && history.length <= 1) {
+        history.pushState(null, '', location.href);
+      }
     } catch (e) {}
     // card-mod is a Lovelace resource on the fake, which HA loads after the dashboard's config: a card made before
     // card-mod patched hui-card never gets its card_mod styles on that load (CI drew a \`position: fixed\` tile in the
@@ -251,6 +273,7 @@
       }, 50);
     } catch (e) {}
     const control = ${JSON.stringify(control)};
+    const batch = ${JSON.stringify(batch)};
     if (!control) return;
     // Inter, as Vitro bundles it, for a theme that names it (device.mjs serves the pinned file): Android has no
     // Inter, and the host capture gives Chromium's pages the same file (tools/vitro-parity/lib/inter.mjs).
@@ -265,7 +288,7 @@
       if (busy) return;
       busy = true;
       try {
-        const r = await fetch(control + '/probe/next?url=' + encodeURIComponent(location.href), { cache: 'no-store' });
+        const r = await fetch(control + '/probe/next?url=' + encodeURIComponent(location.href) + (batch ? '&batch=' + encodeURIComponent(batch) : ''), { cache: 'no-store' });
         const want = r.ok ? await r.json() : null;
         if (want && want.id && want.src) {
           let out;

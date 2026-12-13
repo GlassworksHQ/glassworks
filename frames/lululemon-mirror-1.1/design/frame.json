@@ -4,10 +4,11 @@
   "name": "lululemon Studio Mirror 1.1",
   "brand": "lululemon",
   "aka": "Mirror v1.1, Gen 2, NXP",
-  "status": "planned",
-  "summary": "NXP i.MX8M Mini Mirror running Glassworks on its stock Android 10 software. Verified live in RAM; persistent Kiln installer is in progress.",
+  "status": "alpha",
+  "summary": "NXP i.MX8M Mini Mirror running Glassworks on its stock Android 10 software. Experimental browser installer via 1.8 V A53_UART + USB.",
   "tagline": "NXP i.MX8M Mini Mirror on stock Android 10.",
-  "notice": "In development — no Kiln installer yet. The original Qualcomm Mirror installer is incompatible with this board.",
+  "notice": "Experimental (alpha) — requires 1.8 V A53_UART access. The original Qualcomm Mirror installer is incompatible with this board.",
+  "kiln": "/lululemon-mirror-1.1",
   "model": {
     "body": { "shape": "rect", "width": 536, "height": 1336, "depth": 43, "radius": 3 },
     "bezel": 0,
@@ -17,6 +18,7 @@
     "mount": "wall"
   },
   "render": "render.webp",
+  "recovery": "recovery.json",
   "display": { "width": 1080, "height": 1920 },
   "boot": { "androidApi": 29, "zipBudget": 12000000 },
   "abis": ["arm64-v8a", "armeabi-v7a"],
@@ -31,20 +33,44 @@
   ],
   "panes": {},
   "provides": ["microphone", "speaker", "camera", "bluetooth-le"],
-  "install": { "how": "No Kiln installer is published yet. Live RAM-only bring-up is verified; persistent boot and undo are in progress." },
-  "ratings": {
-    "difficulty": { "value": "hard", "detail": "Requires opening the rear cover and connecting a 1.8 V USB-TTL adapter to A53_UART alongside USB" },
-    "reversible": { "value": "unknown", "detail": "Planned: keeps boot0, boot_a, vbmeta_a, and super untouched; persistent undo not yet tested end-to-end" },
-    "modifiesAndroid": { "value": "no", "detail": "Keeps stock Android 10 system, vendor, and product partitions untouched under dm-verity" },
-    "root": { "value": "yes", "detail": "Magisk (arm64-v8a) verified live on stock Android 10" },
-    "opensDevice": { "value": "yes", "detail": "Rear cover must be opened for 1.8 V A53_UART access" },
-    "vendorApps": { "value": "disabled", "detail": "All 8 Mirror packages disable cleanly with pm disable-user (not uninstalled)" },
-    "wipes": { "value": "yes", "detail": "Switching from Trusty Keymaster to stock software Keymaster requires fresh /data" },
-    "backup": { "value": "yes", "detail": "Full eMMC user area (ums) plus boot0 and boot1 backups verified" },
-    "updates": { "value": "unknown", "detail": "App and frame-bundle updates pending persistent installer bring-up" }
+  "agent": {
+    "capabilities": ["app-updates", "time-zone", "bluetooth-address", "hotspot-portal", "hotspot-name", "frame-bundle"]
   },
-  "ratingsNote": "Hardware specs, stock Android 10 + Magisk boot, disabling the Mirror kiosk suite, and live Glassworks + BLE Improv execution were verified on real silicon in RAM (2026-12-12). Persistent install and full undo remain in progress.",
+  "install": { "how": "Experimental browser installer in Kiln (/lululemon-mirror-1.1) using 1.8 V A53_UART + USB. Verified end-to-end across cold persistent boots on real silicon (2026-12-12)." },
+  "ratings": {
+    "difficulty": { "value": "hard", "detail": "Requires opening the rear cover once and connecting a 1.8 V USB-TTL adapter to A53_UART alongside USB" },
+    "reversible": { "value": "yes", "detail": "Keeps boot0, boot1, boot_a, dtbo_a, vbmeta_a, and super untouched; clearing 0x400000 and restoring boot_b returns stock boota mmc2" },
+    "modifiesAndroid": { "value": "no", "detail": "Keeps stock Android 10 system, vendor, and product partitions untouched under dm-verity" },
+    "root": { "value": "yes", "detail": "Magisk (arm64-v8a) running under u:r:magisk:s0 on stock Android 10 SELinux Enforcing" },
+    "opensDevice": { "value": "yes", "detail": "Rear cover must be opened for initial 1.8 V A53_UART access" },
+    "vendorApps": { "value": "disabled", "detail": "All 8 Mirror packages disable cleanly with pm disable-user (not uninstalled)" },
+    "wipes": { "value": "yes", "detail": "Switching from Trusty Keymaster to stock software Keymaster requires fresh /data once" },
+    "backup": { "value": "yes", "detail": "Automatic 6-partition browser backup with boot_a double-read before writing" },
+    "updates": { "value": "ha", "detail": "Root frame agent supports silent app updates and hybrid-signed frame bundles from Home Assistant" }
+  },
+  "ratingsNote": "Verified end-to-end on real silicon across cold persistent reboots (2026-12-12): browser Kiln install via 1.8 V A53_UART + WebUSB, 1080×1920 Glassworks boot animation, stock Android 10 + Magisk under SELinux Enforcing, disabling all 8 Mirror apps, Wi-Fi, Home Assistant sign-in, and dashboard startup.",
+  "release": {
+    "app": ["generic-android"],
+    "frame": {
+      "bundle": "signed",
+      "title": "lululemon Studio Mirror 1.1 frame",
+      "changelog": "frames/lululemon-mirror-1.1/FRAME-CHANGELOG.md",
+      "script": "frames/lululemon-mirror-1.1/tools/root/frame-bundle.sh",
+      "keyring": "frame-agent/glassworks_bundle.keys",
+      "needsApp": "0.1.0",
+      "assets": ["frame-bundle-lululemon-mirror-1.1-{version}.zip"],
+      "note": "Panels installed with Kiln verify and apply hybrid-signed Mirror 1.1 frame bundles over Wi-Fi from Home Assistant."
+    }
+  },
   "credits": [
+    {
+      "id": "magisk",
+      "who": { "name": "topjohnwu", "href": "https://github.com/topjohnwu" },
+      "what": "Root",
+      "project": { "name": "Magisk", "href": "https://github.com/topjohnwu/Magisk" },
+      "licence": "GPL-3.0",
+      "uses": "The root that the boot patch adds. Kiln downloads it from Magisk's own release and checks its hash; Glassworks never ships it."
+    },
     {
       "id": "mirror-imx8-research",
       "who": { "name": "John Aselton", "href": "https://github.com/jaselton" },

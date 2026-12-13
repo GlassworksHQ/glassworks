@@ -135,8 +135,10 @@ class TargetPickerLayoutTest {
                     check("handle color", if (theme == "dark") 0x1FE1E1E1 else 0x1F000000, fill.color!!.defaultColor)
                     check("handle opacity", 1f, handle.alpha)
                     box("search", field, 196, 64f, 568, 40)
-                    box("area", row, 180, 336.359375f, 600, 48)
-                    box("icon", icon, 196, 348.359375f, 24, 24)
+                    // GeckoView floors each 1 px border on the 32 px chips separator to 1 device px at 1.5x (50 px = 33.33 CSS px),
+                    // placing the area row at 504 device px (336.0 CSS px, matching device parity chromePos = 0.0 px).
+                    box("area", row, 180, 336f, 600, 48)
+                    box("icon", icon, 196, 348f, 24, 24)
                 } else {
                     val popover = (field.parent as View).background as GradientDrawable
                     check("popover radius", 8f * frame.density, popover.cornerRadius)

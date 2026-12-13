@@ -199,8 +199,9 @@ internal class MoreInfoMembersView(private val ctx: VitroCardContext, private va
         val vars = ctx.theme.vars
         val gap = ctx.px(ThemeResolver.parseDimensionDp(vars["ha-section-grid-row-gap"], 8f))
         val row = ctx.px(ThemeResolver.parseDimensionDp(vars["ha-section-grid-row-height"], 56f))
+        val gridCtx = VitroCardContext(ctx.session, ctx.scope.forChild(ctx.scope.cardVars, "grid"))
         tiles.forEachIndexed { i, raw ->
-            addView(TileCardView(ctx, CardConfig(type = "tile", raw = raw)), LayoutParams(LayoutParams.MATCH_PARENT, row).apply {
+            addView(TileCardView(gridCtx, CardConfig(type = "tile", raw = raw)), LayoutParams(LayoutParams.MATCH_PARENT, row).apply {
                 if (i > 0) topMargin = gap
             })
         }

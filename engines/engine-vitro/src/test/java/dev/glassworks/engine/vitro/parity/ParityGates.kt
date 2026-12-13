@@ -61,6 +61,108 @@ object ParityGates {
     const val SSIM_SQUARE = 16
     const val SSIM_SHIFT = 2
 
+    /**
+     * Named panel/dialog chrome region gates (#2122):
+     * - [MAX_CHROME_POS]: maximum position or size offset (CSS px) of a named chrome region relative to its slot.
+     * - [MAX_CHROME_COLOR]: maximum YIQ colour distance (0..1) of the mean interior colour of a colour-checked chrome
+     *   region (such as a bottom-sheet drag handle, which is too thin for the 16x16 whole-image region tile).
+     */
+    const val MAX_CHROME_POS = 2.0
+    const val MAX_CHROME_COLOR = 0.05
+
+    /** One named chrome region reported by either engine, in screen px. */
+    class ChromeRegion(val name: String, val box: IntArray, val checkColor: Boolean = false)
+
+    /** Result of comparing named chrome regions across both sides. */
+    data class ChromeResult(
+        val maxPos: Double,
+        val posName: String?,
+        val maxColor: Double,
+        val colorName: String?,
+        val missing: List<String>,
+    )
+
+    /** Mean RGB of the interior of [box] (x, y, w, h screen px) in [px] ([w] x [h]), inset 1 px when >= 4 px. */
+    private fun meanInteriorColor(px: IntArray, w: Int, h: Int, box: IntArray): Int? {
+        val insetX = if (box[2] >= 4) 1 else 0
+        val insetY = if (box[3] >= 4) 1 else 0
+        val x0 = max(0, box[0] + insetX)
+        val y0 = max(0, box[1] + insetY)
+        val x1 = min(w, box[0] + box[2] - insetX)
+        val y1 = min(h, box[1] + box[3] - insetY)
+        if (x1 <= x0 || y1 <= y0) return null
+        var sr = 0L; var sg = 0L; var sb = 0L; var n = 0L
+        for (y in y0 until y1) {
+            val row = y * w
+            for (x in x0 until x1) {
+                val p = px[row + x]
+                sr += r(p); sg += g(p); sb += b(p); n++
+            }
+        }
+        if (n == 0L) return null
+        return (0xff shl 24) or ((sr / n).toInt() shl 16) or ((sg / n).toInt() shl 8) or (sb / n).toInt()
+    }
+
+    /**
+     * Compares named chrome regions emitted by both engines on the same slot ([webSlot], [vitroSlot] in screen px):
+     * - Missing on one side is recorded in [ChromeResult.missing].
+     * - Position/size offset is max(|dx|, |dy|, |dw|, |dh|) in CSS px relative to each side's slot origin; when
+     *   [checkSlotOrigin] is true (More Info dialogs/bottom sheets, where the slot itself is the sheet surface) or a
+     *   region is named `"sheet"`, screen-relative `(x, y)` is also checked so a whole sheet that moves together with
+     *   its slot on screen cannot hide its displacement.
+     * - Colour distance is measured directly on each side's rendered screenshot inside its own region box when either
+     *   side marks the region [ChromeRegion.checkColor].
+     */
+    fun compareChromeRegions(
+        web: List<ChromeRegion>,
+        vitro: List<ChromeRegion>,
+        webSlot: IntArray,
+        vitroSlot: IntArray,
+        webPx: IntArray, webW: Int, webH: Int,
+        vitroPx: IntArray, vitroW: Int, vitroH: Int,
+        density: Float,
+        checkSlotOrigin: Boolean = false,
+    ): ChromeResult {
+        val wm = web.associateBy { it.name }
+        val vm = vitro.associateBy { it.name }
+        val names = (wm.keys + vm.keys).sorted()
+        val missing = ArrayList<String>()
+        var maxPos = 0.0
+        var posName: String? = null
+        var maxColor = 0.0
+        var colorName: String? = null
+        val d = density.toDouble()
+        if (checkSlotOrigin) {
+            val originPos = maxOf(abs(vitroSlot[0] - webSlot[0]) / d, abs(vitroSlot[1] - webSlot[1]) / d)
+            maxPos = originPos
+            posName = "sheet"
+        }
+        for (name in names) {
+            val wr = wm[name]
+            val vr = vm[name]
+            if (wr == null) { missing += "$name missing on web"; continue }
+            if (vr == null) { missing += "$name missing in Vitro"; continue }
+            val dx = abs((vr.box[0] - vitroSlot[0]) - (wr.box[0] - webSlot[0])) / d
+            val dy = abs((vr.box[1] - vitroSlot[1]) - (wr.box[1] - webSlot[1])) / d
+            val dw = abs(vr.box[2] - wr.box[2]) / d
+            val dh = abs(vr.box[3] - wr.box[3]) / d
+            val screenPos = if (name == "sheet") {
+                maxOf(abs(vr.box[0] - wr.box[0]) / d, abs(vr.box[1] - wr.box[1]) / d)
+            } else 0.0
+            val pos = maxOf(dx, dy, dw, dh, screenPos)
+            if (pos > maxPos || posName == null) { maxPos = pos; posName = name }
+            if (wr.checkColor || vr.checkColor) {
+                val wc = meanInteriorColor(webPx, webW, webH, wr.box)
+                val vc = meanInteriorColor(vitroPx, vitroW, vitroH, vr.box)
+                if (wc != null && vc != null) {
+                    val delta = distance(wc, vc)
+                    if (delta > maxColor || colorName == null) { maxColor = delta; colorName = name }
+                }
+            }
+        }
+        return ChromeResult(maxPos, posName, maxColor, colorName, missing)
+    }
+
     private fun r(p: Int) = (p shr 16) and 0xff
     private fun g(p: Int) = (p shr 8) and 0xff
     private fun b(p: Int) = p and 0xff

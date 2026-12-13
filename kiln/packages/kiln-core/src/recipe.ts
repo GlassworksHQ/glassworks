@@ -9,7 +9,10 @@ import type { FelDevice } from '@glassworks/fel';
  * The device the connect step opens: FEL by default, or the frame's own (`FrameCode.usb.requestLoader`, e.g. a RockUSB
  * Loader). The engine only gives it a log.
  */
-export interface LoaderDevice { log: (line: string) => void }
+export interface LoaderDevice {
+  log: (line: string) => void;
+  close?(): Promise<void>;
+}
 
 /**
  * What the install step reads and writes the device through: U-Boot's fastboot by default, or the frame's own link that
@@ -53,7 +56,12 @@ export interface Recipe<A extends string, O, R, D extends LoaderDevice = FelDevi
      */
     brandingAssets?: readonly A[];
     /** Starts the loader; it then brings up the installer link (fastboot) by itself. Writes nothing unless `writes` says so. */
-    boot(fel: D, loader: Uint8Array[], onProgress: (x: number) => void): Promise<void>;
+    boot(
+      fel: D,
+      loader: Uint8Array[],
+      onProgress: (x: number) => void,
+      ask?: <T>(kind: 'fastboot' | 'adb' | 'connect', action: () => Promise<T>, signal: AbortSignal) => Promise<T>,
+    ): Promise<void>;
     /** Set when `boot` writes to the device's flash: its words. Without it, `boot` writes nothing (FEL's RAM boot). */
     writes?: BootWrites;
     /** Original bytes to persist and verify before a writing connect step, including during Undo. */
@@ -93,8 +101,10 @@ export interface Recipe<A extends string, O, R, D extends LoaderDevice = FelDevi
 export interface BackupPlan {
   /** Read in this order and kept. Must include `boot` (read twice and patched) and every `restore` part. */
   parts: readonly string[];
-  /** What undo writes back, in this order: boot and everything `writesBeforeBoot` writes. Undo refuses a backup that lacks any of these. */
+  /** What undo writes back, in this order: boot (or `restoreBoot`) and everything `writesBeforeBoot` writes. Undo refuses a backup that lacks any of these. */
   restore: readonly string[];
+  /** Partition name undo writes back for the boot image when install patches an alternate slot (defaults to `'boot'`). */
+  restoreBoot?: string;
   /** Optional reader for earlier backup formats. Validate the archive before deriving any missing restore parts. */
   readUndoBackup?(zip: Blob): Promise<{ id: string; files: Map<string, Uint8Array> }>;
   /** Backup ids, and the zip's name, are `<idPrefix>-YYYYMMDD-HHMMSS`. */

@@ -92,7 +92,18 @@ class DeviceFrameTest {
         assertEquals(false, frame.mayHaveBattery)
         assertEquals(false, frame.mayAutoRotate)
         assertEquals(false, frame.wakeNeedsNotifications)
-        assertNull("frame release deferred until persistent installer lands", frame.frameRelease)
+        val unstamped = frame.frameRelease!!
+        assertEquals("lululemon-mirror-1.1", unstamped.id)
+        assertNull(unstamped.stamp)
+        assertEquals(DeviceFrame.MIRROR_INSTALL, unstamped.install)
+
+        val stamped = device("freescale", "mirror_v1_1", mirror11 + mapOf(
+            FrameRelease.ID_PROP to "lululemon-mirror-1.1",
+            FrameRelease.VERSION_PROP to "0.1.0",
+        )).frameRelease!!
+        assertEquals("lululemon-mirror-1.1", stamped.id)
+        assertEquals("0.1.0", stamped.stamp)
+        assertNull("stamped Mirror 1.1 installs signed frame bundles from Home Assistant", stamped.install)
     }
 
     @Test fun anotherImxDeviceIsNotAMirror11() {

@@ -1,0 +1,67 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import dev.glassworks.engine.PagePort
+import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.ui.HeaderAction
+import dev.glassworks.engine.vitro.ui.VitroView
+import org.json.JSONObject
+
+/**
+ * One tap on the native dashboard, sent once to the top document of the same HA view.
+ * An iframe, a redirect or the previous page's port cannot run it or end its visit.
+ * No action is taken from a URL, and reloading the page never repeats the tap.
+ */
+internal class HeaderHandoff(val url: String, private val action: HeaderAction) {
+    private var document: PagePort? = null
+    private var sentTo: PagePort? = null
+    val reloadResources get() = sentTo != null && action == HeaderAction.RELOAD
+
+    fun connect(port: PagePort) {
+        if ((sentTo == null || reloadResources) && port.topLevel && port.url?.let { samePage(url, it) } == true) document = port
+    }
+
+    fun message(port: PagePort, type: String, closed: () -> Unit) {
+        if (port !== document) return
+        if (type == "ready" && sentTo == null) {
+            sentTo = port
+            port.post(JSONObject().put("type", "headerAction").put("key", action.key))
+            return
+        }
+        // hui-root's confirmation calls location.reload(). The replacement page can arrive
+        // without a dialog-closed event. Repeated ready messages on the first port do nothing.
+        val reloaded = type == "ready" && reloadResources && port !== sentTo
+        if (reloaded || (type == "headerClosed" && sentTo != null)) {
+            document = null
+            closed()
+        }
+    }
+}
+
+/** A dashboard view, optionally with a dialog or header action, that HA's frontend will draw. */
+internal data class FrontendVisit(val view: ViewConfig?, val reason: String, val action: HeaderAction? = null, val dialog: String? = null) {
+    fun target(url: String) = if (dialog == null) url else "$url${if ('?' in url) '&' else '?'}$dialog"
+}
+
+internal fun VitroView.bindFrontend(refresh: () -> Unit, open: (FrontendVisit) -> Unit) {
+    onWebView = { view, reason -> open(FrontendVisit(view, reason)) }
+    onMoreInfoInFrontend = { view, entityId, reason, moreInfoView ->
+        val query = "more-info-entity-id=${java.net.URLEncoder.encode(entityId, "UTF-8")}" +
+            (moreInfoView?.let { "&more-info-view=${java.net.URLEncoder.encode(it, "UTF-8")}" } ?: "")
+        open(FrontendVisit(view, reason, dialog = query))
+    }
+    header.invokeAction = action@{ item ->
+        val config = dashboard ?: return@action
+        // A dashboard with no views still has hui-root's dashboard-level actions.
+        val view = config.views.getOrNull(currentViewIndex)
+        when (item) {
+            HeaderAction.REFRESH -> refresh()
+            // hui-root's _showVoiceCommandDialog uses the last pipeline without starting the mic.
+            HeaderAction.ASSIST -> openAssist()
+            else -> open(FrontendVisit(view, item.label, action = item))
+        }
+    }
+}

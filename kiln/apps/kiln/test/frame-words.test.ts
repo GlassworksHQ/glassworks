@@ -59,11 +59,12 @@ describe('installer.json words', () => {
       if (entry.kind !== 'wizard') continue;
       const json = JSON.parse(readFileSync(join(REPO, 'frames', id, 'design', 'installer.json'), 'utf8'));
       const parsed = frameFromInstaller(json, entry.frame.updateStates);
-      expect(parsed.apk, id).toEqual(json.apk ? { line: json.apk.line, asset: json.apk.asset } : undefined);
+      expect(parsed.apk, id).toEqual(json.apk ? { line: json.apk.line, asset: json.apk.asset, ...(json.apk.abi ? { abi: json.apk.abi } : {}) } : undefined);
       expect(entry.frame.apk, id).toEqual(parsed.apk);
       expect(entry.frame.wayBack, id).toEqual(parsed.wayBack);
     }
     expect(() => frameApk({ line: '', asset: 'x' })).toThrow('apk.line: missing');
     expect(() => frameApk({ line: 'x', asset: '' })).toThrow('apk.asset: missing');
+    expect(() => frameApk({ line: 'x', asset: 'y', abi: 'mips' })).toThrow('apk.abi: unknown ABI');
   });
 });

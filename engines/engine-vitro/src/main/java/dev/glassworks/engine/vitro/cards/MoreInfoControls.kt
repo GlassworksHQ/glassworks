@@ -136,6 +136,7 @@ internal class DialogSurface(
     private val hasChildFooter: () -> Boolean,
 ) : LinearLayout(context) {
     var handle: android.graphics.drawable.Drawable? = null
+    private val handleRect = android.graphics.Rect()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val offered = MeasureSpec.getSize(heightMeasureSpec)
@@ -152,13 +153,23 @@ internal class DialogSurface(
         if (!wide && measuredHeight < height) setMeasuredDimension(measuredWidthAndState, height)
     }
 
+    private fun computeHandleBounds(out: android.graphics.Rect): Boolean {
+        if (handle == null || width <= 0) return false
+        val w = Math.round(40f * dp)
+        val left = (width - w) / 2
+        val top = Math.round(6f * dp)
+        out.set(left, top, left + w, top + Math.round(4f * dp))
+        return true
+    }
+
+    /** Bounds of the bottom-sheet drag handle in this view's coordinates, or null in centered dialog mode (#2122). */
+    internal fun handleBounds(): android.graphics.Rect? = android.graphics.Rect().takeIf(::computeHandleBounds)
+
     override fun dispatchDraw(canvas: Canvas) {
         super.dispatchDraw(canvas)
         handle?.let { h ->
-            val w = Math.round(40f * dp)
-            val left = (width - w) / 2
-            val top = Math.round(6f * dp)
-            h.setBounds(left, top, left + w, top + Math.round(4f * dp))
+            if (!computeHandleBounds(handleRect)) return@let
+            h.setBounds(handleRect)
             h.draw(canvas)
         }
     }
@@ -171,14 +182,24 @@ internal class DialogSurface(
  * under the dialog, so a fading dialog shows no card of its own color. It follows [panel] as it moves, scales and
  * fades. Android 9 and later on a hardware canvas ([Platform.hasHardwareShapeShadows]); a software canvas always.
  */
-internal class DialogShadow(private val dark: Boolean, private val dp: Float, private val radiusPx: Float, private val surface: Int) {
+internal class DialogShadow(
+    private val dark: Boolean,
+    private val dp: Float,
+    private val radiusPx: Float,
+    private val surface: Int,
+    private val medium: Boolean = false,
+) {
     private class Layer(val dy: Float, val blur: Float, val spread: Float, val alpha: Float)
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
     private val outside = Path()
-    private val layers = if (dark) listOf(Layer(6f, 12f, -3f, 0.4f), Layer(16f, 32f, -6f, 0.55f))
-    else listOf(Layer(6f, 12f, -3f, 0.12f), Layer(16f, 32f, -6f, 0.2f))
+    private val layers = when {
+        medium && dark -> listOf(Layer(3f, 6f, -1f, 0.349f), Layer(8f, 16f, -2f, 0.451f))
+        medium -> listOf(Layer(3f, 6f, -1f, 0.102f), Layer(8f, 16f, -2f, 0.149f))
+        dark -> listOf(Layer(6f, 12f, -3f, 0.4f), Layer(16f, 32f, -6f, 0.55f))
+        else -> listOf(Layer(6f, 12f, -3f, 0.12f), Layer(16f, 32f, -6f, 0.2f))
+    }
 
     fun draw(canvas: Canvas, panel: View) {
         if (panel.width <= 0 || panel.alpha <= 0f) return

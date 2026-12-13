@@ -1,0 +1,256 @@
+// The device run's web probe on a native History/Activity panel (#2122, lib/devicepage.mjs `panelState`):
+// verifies that it waits for HA's async panel translations (config fragment, backend title and entity_component
+// states) and ha-target-picker's config entries + brands token before clicking Add target, so ha-generic-picker
+// does not open with stale untranslated or unbranded rows.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { panelState, probeMatchesBatch } from '../lib/devicepage.mjs';
+
+class Node {
+  constructor(children = []) { this.children = children; }
+  all() { return this.children.flatMap((c) => [c, ...c.all()]); }
+  querySelectorAll(sel) { return sel === '*' ? this.all() : this.all().filter((e) => e.matches(sel)); }
+  querySelector(sel) { return this.all().find((e) => e.matches(sel)) || null; }
+}
+
+class El extends Node {
+  constructor(localName, { shadow = null, children = [], props = {}, classes = [] } = {}) {
+    super(children);
+    this.localName = localName;
+    this.shadowRoot = shadow ? new Node(shadow) : null;
+    this.clicks = 0;
+    this.classes = classes;
+    Object.assign(this, props);
+  }
+  click() { this.clicks++; }
+  dispatchEvent() {}
+  getBoundingClientRect() { return { x: 0, y: 0, width: 100, height: 40 }; }
+  matches(sel) {
+    return sel.split(',').map((s) => s.trim()).some((s) => (s.startsWith('.') ? this.classes.includes(s.slice(1)) : s === this.localName));
+  }
+}
+
+const FULL_RESOURCES = {
+  'ui.panel.config.devices.unnamed_device': 'Unnamed {type}',
+  'component.light.title': 'Light',
+  'component.light.entity_component._.state.on': 'On',
+};
+
+function setupPanel({
+  tag = 'ha-panel-history',
+  resources = FULL_RESOURCES,
+  inflight = 0,
+  devices = {},
+  states = {},
+  formatEntityState = null,
+  configEntryLookup = {},
+  brandsAccessToken = undefined,
+  rows = 0,
+} = {}) {
+  const btn = new El('ha-button');
+  const rowEls = Array.from({ length: rows }, () => new El('ha-combo-box-item'));
+  const combo = new El('ha-picker-combo-box', { shadow: rowEls });
+  const gp = new El('ha-generic-picker', { shadow: [btn, ...(rows ? [combo] : [])] });
+  const tp = new El('ha-target-picker', {
+    shadow: [gp],
+    props: { _configEntryLookup: configEntryLookup, _brandsAccessToken: brandsAccessToken },
+  });
+  const filterInt = new El('ha-filter-integrations');
+  const panel = new El(tag, { shadow: [tp, filterInt], props: { hasUpdated: true } });
+  const ha = new El('home-assistant', {
+    props: {
+      __resources: resources ? { en: resources } : {},
+      __inflightFragmentTranslations: new Map(Array.from({ length: inflight }, (_, i) => [`f${i}`, Promise.resolve()])),
+      hass: {
+        language: 'en',
+        devices,
+        states,
+        ...(formatEntityState ? { formatEntityState } : {}),
+      },
+    },
+  });
+  globalThis.document = new Node([ha, panel]);
+  globalThis.window = {};
+  globalThis.getComputedStyle = () => ({ visibility: 'visible', display: 'block', opacity: '1' });
+  return { btn, tp, ha };
+}
+
+test('waits for config fragment and backend title translations before clicking Add target', () => {
+  const { btn, ha } = setupPanel({ resources: { 'component.light.entity_component._.state.on': 'On' } });
+  const r1 = panelState({ panel: '/history', panelAction: 'add_target' });
+  assert.ok(r1.pending > 0);
+  assert.equal(btn.clicks, 0, 'must not open picker before config/title translations load');
+
+  ha.__resources.en = FULL_RESOURCES;
+  const r2 = panelState({ panel: '/history', panelAction: 'add_target' });
+  assert.equal(btn.clicks, 1, 'opens picker once translations are present');
+  assert.equal(r2.pickerOpen, false);
+});
+
+test('waits for ha-target-picker configEntryLookup and brands token when a device has primary_config_entry', () => {
+  const devices = { porch: { id: 'porch', primary_config_entry: 'entry-daylight' } };
+  const { btn, tp } = setupPanel({ devices, configEntryLookup: {}, brandsAccessToken: undefined });
+  const r1 = panelState({ panel: '/history', panelAction: 'add_target' });
+  assert.ok(r1.pending > 0);
+  assert.equal(btn.clicks, 0, 'must not open picker before config entries and brands token arrive');
+
+  tp._configEntryLookup = { 'entry-daylight': { entry_id: 'entry-daylight', domain: 'daylight' } };
+  panelState({ panel: '/history', panelAction: 'add_target' });
+  assert.equal(btn.clicks, 0, 'still waits for brands access token');
+
+  tp._brandsAccessToken = 'fixture';
+  panelState({ panel: '/history', panelAction: 'add_target' });
+  assert.equal(btn.clicks, 1, 'opens picker once config entries and brands token are ready');
+});
+
+test('logbook panel stays pending while entity_component or title translations are missing', () => {
+  const { ha } = setupPanel({
+    tag: 'ha-panel-logbook',
+    resources: { 'ui.panel.config.devices.unnamed_device': 'Unnamed {type}' },
+  });
+  const r1 = panelState({ panel: '/logbook' });
+  assert.ok(r1.pending > 0, 'missing backend title/entity_component keeps logbook pending');
+
+  ha.__resources.en = FULL_RESOURCES;
+  const r2 = panelState({ panel: '/logbook' });
+  assert.equal(r2.pending, 0);
+});
+
+test('stays pending while fragment translations are still in flight', () => {
+  const { ha } = setupPanel({ inflight: 1 });
+  assert.ok(panelState({ panel: '/history' }).pending > 0);
+  ha.__inflightFragmentTranslations.clear();
+  assert.equal(panelState({ panel: '/history' }).pending, 0);
+});
+
+test('history panel with a door binary_sensor waits until formatEntityState translates off to Closed', () => {
+  const states = { 'binary_sensor.front_door': { entity_id: 'binary_sensor.front_door', state: 'off', attributes: { device_class: 'door' } } };
+  let formatted = 'off';
+  setupPanel({ tag: 'ha-panel-history', states, formatEntityState: () => formatted });
+  assert.ok(panelState({ panel: '/history' }).pending > 0, 'raw off keeps history panel pending');
+  formatted = 'Closed';
+  assert.equal(panelState({ panel: '/history' }).pending, 0);
+});
+
+test('logbook panel waits for entity_component translations and refreshes lit-virtualizer once formatted', () => {
+  const initialItems = [{ entity_id: 'light.kitchen', state: 'on' }];
+  const virt = new El('lit-virtualizer', { props: { items: initialItems } });
+  const renderer = new El('ha-logbook-renderer', { shadow: [virt] });
+  const panel = new El('ha-panel-logbook', { shadow: [renderer], props: { hasUpdated: true } });
+  const ha = new El('home-assistant', {
+    props: {
+      __resources: {
+        en: {
+          'ui.panel.config.devices.unnamed_device': 'Unnamed {type}',
+          'component.light.title': 'Light',
+          'state.default.on': 'On',
+        },
+      },
+      __inflightFragmentTranslations: new Map(),
+      hass: {
+        language: 'en',
+        devices: {},
+        states: { 'binary_sensor.front_door': { entity_id: 'binary_sensor.front_door', state: 'off', attributes: { device_class: 'door' } } },
+        formatEntityState: (s) => (s.entity_id.startsWith('binary_sensor.') ? 'off' : 'On'),
+      },
+    },
+  });
+  globalThis.document = new Node([ha, panel]);
+  globalThis.window = {};
+  globalThis.getComputedStyle = () => ({ visibility: 'visible', display: 'block', opacity: '1' });
+
+  // state.default.on alone is not enough while entity_component door/light translations are still loading.
+  const r1 = panelState({ panel: '/logbook' });
+  assert.ok(r1.pending > 0, 'must wait for entity_component state translations, not just state.default.on');
+  assert.strictEqual(virt.items, initialItems, 'must not refresh virtualizer before formatEntityState is ready');
+
+  ha.__resources.en['component.light.entity_component._.state.on'] = 'On';
+  ha.hass.formatEntityState = (s) => (s.entity_id.startsWith('binary_sensor.') ? 'Closed' : 'On');
+  const r2 = panelState({ panel: '/logbook' });
+  assert.ok(r2.pending > 0, 'refreshes lit-virtualizer once and waits a frame for re-render');
+  assert.notStrictEqual(virt.items, initialItems, 'replaces lit-virtualizer.items reference so rows re-format');
+  assert.deepEqual(virt.items, initialItems);
+
+  const r3 = panelState({ panel: '/logbook' });
+  assert.equal(r3.pending, 0, 'settles on the next probe after lit-virtualizer refresh');
+});
+
+test('zero-result search keeps picker open without staying pending or re-clicking Add target', () => {
+  const btn = new El('ha-button');
+  const searchInput = new El('input');
+  const searchField = new El('ha-input-search', { shadow: [searchInput] });
+  const emptyState = new El('div', { classes: ['empty-search'] });
+  const combo = new El('ha-picker-combo-box', { shadow: [searchField, emptyState], props: { _items: [] } });
+  const gp = new El('ha-generic-picker', { shadow: [btn, combo] });
+  const tp = new El('ha-target-picker', { shadow: [gp], props: { _configEntryLookup: {}, _brandsAccessToken: 'fixture' } });
+  const filterInt = new El('ha-filter-integrations');
+  const panel = new El('ha-panel-history', { shadow: [tp, filterInt], props: { hasUpdated: true } });
+  const ha = new El('home-assistant', {
+    props: {
+      __resources: { en: FULL_RESOURCES },
+      __inflightFragmentTranslations: new Map(),
+      hass: { language: 'en', devices: {}, states: {} },
+    },
+  });
+  globalThis.document = new Node([ha, panel]);
+  globalThis.window = {};
+  globalThis.getComputedStyle = () => ({ visibility: 'visible', display: 'block', opacity: '1' });
+
+  // First probe sees the open combo box with 0 rows and types the search query without re-clicking Add target.
+  const r1 = panelState({ panel: '/history', panelAction: 'add_target', panelSearch: 'zzzz' });
+  assert.equal(btn.clicks, 0, 'must not click Add target again when overlay is already open');
+  assert.equal(searchField.value, 'zzzz');
+  assert.ok(r1.pending > 0, 'waits for search debounce');
+
+  // After debounce elapses, zero-result picker settles as open and not pending.
+  globalThis.window.__gwPanelSearchedAt = performance.now() - 1000;
+  const r2 = panelState({ panel: '/history', panelAction: 'add_target', panelSearch: 'zzzz' });
+  assert.equal(btn.clicks, 0, 'must still never re-click Add target on 0-row search');
+  assert.equal(r2.pickerOpen, true, 'picker overlay must be recognized as open with 0 rows');
+  assert.equal(r2.pending, 0, 'zero-result search must not stay pending');
+});
+
+test('slow picker open past 5 s never re-clicks Add target while overlay is visible or once opened', () => {
+  const btn = new El('ha-button');
+  // Overlay (wa-popover) is open and visible, while combo box is still loading with 0 rows.
+  const combo = new El('ha-picker-combo-box', { shadow: [], props: { _loading: true, _items: [] } });
+  const popover = new El('wa-popover', { shadow: [combo], props: { open: true } });
+  const gp = new El('ha-generic-picker', { shadow: [btn, popover] });
+  const tp = new El('ha-target-picker', { shadow: [gp], props: { _configEntryLookup: {}, _brandsAccessToken: 'fixture' } });
+  const filterInt = new El('ha-filter-integrations');
+  const panel = new El('ha-panel-history', { shadow: [tp, filterInt], props: { hasUpdated: true } });
+  const ha = new El('home-assistant', {
+    props: {
+      __resources: { en: FULL_RESOURCES },
+      __inflightFragmentTranslations: new Map(),
+      hass: { language: 'en', devices: {}, states: {} },
+    },
+  });
+  globalThis.document = new Node([ha, panel]);
+  // Simulate > 5 s elapsed since the initial Add target click.
+  globalThis.window = { __gwPanelAction: performance.now() - 6000 };
+  globalThis.getComputedStyle = () => ({ visibility: 'visible', display: 'block', opacity: '1' });
+
+  const r1 = panelState({ panel: '/history', panelAction: 'add_target' });
+  assert.equal(btn.clicks, 0, 'must not re-click Add target while slow overlay is visible');
+  assert.ok(r1.pending > 0, 'stays pending while items are still loading');
+
+  // Even if combo briefly unmounts during re-render after having been opened once, never re-click Add target.
+  gp.shadowRoot = new Node([btn]);
+  globalThis.window.__gwPanelAction = performance.now() - 12000;
+  const r2 = panelState({ panel: '/history', panelAction: 'add_target' });
+  assert.equal(btn.clicks, 0, 'must not re-click Add target once picker was already opened');
+  assert.ok(r2.pending > 0);
+});
+
+test('probeMatchesBatch checks batch id on /probe/next so /history variants cannot cross-talk (#2122)', () => {
+  const current = { id: 'b007', panel: '/history?entity_id=sensor.a' };
+  assert.equal(probeMatchesBatch({ current, stage: 'web', pageUrl: 'http://127.0.0.1/history', probeBatch: 'b007' }), true);
+  assert.equal(probeMatchesBatch({ current, stage: 'web', pageUrl: 'http://127.0.0.1/history', probeBatch: 'b006' }), false, 'rejects stale panel batch');
+  assert.equal(probeMatchesBatch({ current, stage: 'web', pageUrl: 'http://127.0.0.1/history', probeBatch: '' }), false, 'never matches panel by path alone without batch id');
+  assert.equal(probeMatchesBatch({ current, stage: 'web', pageUrl: 'http://127.0.0.1/history?gw_batch=b007', probeBatch: '' }), true);
+  assert.equal(probeMatchesBatch({ current, stage: 'vitro', pageUrl: 'http://127.0.0.1/history', probeBatch: 'b007' }), false, 'rejects during vitro stage');
+  // Non-panel harness views still match /vitro-harness/<id> even without probeBatch.
+  assert.equal(probeMatchesBatch({ current: { id: 'b001' }, stage: 'web', pageUrl: 'http://127.0.0.1/vitro-harness/b001', probeBatch: '' }), true);
+  assert.equal(probeMatchesBatch({ current: { id: 'b001' }, stage: 'web', pageUrl: 'http://127.0.0.1/vitro-harness/b000', probeBatch: '' }), false);
+});

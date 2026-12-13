@@ -242,7 +242,7 @@ describe('the frames', () => {
   it('gives each frame that ships its word (the Pixel Tablet through its base\'s route), and the S1 misses wall base buttons', () => {
     expect(Object.fromEntries(ids.map((id) => [id, of(id).word]))).toEqual({
       'aqara-s1-plus': 'good', 'generic-android': 'good', 'google-pixel-tablet': 'good', 'lululemon-mirror': 'good',
-      'lululemon-mirror-1.1': null,
+      'lululemon-mirror-1.1': 'good',
       'samsung-galaxy-tab-a-10-1-2016': 'good',
       'shelly-wall-display-xl': 'good',
       'sonoff-nspanel-pro-120': 'good',

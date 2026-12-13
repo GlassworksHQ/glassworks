@@ -268,6 +268,8 @@ class FakeHaServer {
      * url path that is no dashboard.
      */
     @Volatile var otherPanels: Map<String, String> = emptyMap()
+    @Volatile var yamlPanels: Set<String> = emptySet()
+    @Volatile var yamlResources = false
     @Volatile var panelTitles: Map<String, String> = emptyMap()
 
     /**
@@ -301,11 +303,11 @@ class FakeHaServer {
      */
     @Volatile var currentUser: JSONObject? = JSONObject("""{"id": "wall-user", "name": "Wall Panel", "is_owner": false, "is_admin": true}""")
 
-    /**
-     * `frontend/get_user_data`'s `core` value (`selectedTheme` and the like), as HA keeps it for the user; null refuses
-     * it (`unknown_command`), as before this existed.
-     */
-    @Volatile var coreUserData: JSONObject? = null
+    /** `frontend/get_user_data` with HA's profile key `theme`. Null means no synced preference yet. */
+    @Volatile var themeUserData: JSONObject? = null
+
+    /** When supplied, HA sends the initial subscription value before acknowledging the subscription. */
+    @Volatile var initialThemeEvent: JSONObject? = null
 
     /** `lovelace/dashboards/list` answers with an error. */
     @Volatile var failDashboardList: Boolean = false
@@ -339,6 +341,7 @@ class FakeHaServer {
             if (effective && !admin) continue
             out.put(path, JSONObject().put("component_name", "lovelace").put("url_path", path).put("require_admin", effective))
         }
+        for (path in yamlPanels) out.optJSONObject(path)?.put("config", JSONObject().put("mode", "yaml"))
         for ((path, title) in panelTitles) out.optJSONObject(path)?.put("title", title)
         for ((path, component) in otherPanels) out.put(path, JSONObject().put("component_name", component).put("url_path", path).put("require_admin", false))
         return out
@@ -639,14 +642,20 @@ class FakeHaServer {
             "frontend/get_themes" -> ok(sock, id, themes)
             "subscribe_events", "unsubscribe_events" -> ok(sock, id, JSONObject.NULL)
             "lovelace/dashboards/list" -> if (failDashboardList) fail(sock, id, "unknown_error") else ok(sock, id, dashboards)
-            "frontend/get_user_data" -> coreUserData?.takeIf { m.optString("key") == "core" }
-                ?.let { ok(sock, id, JSONObject().put("value", it)) } ?: fail(sock, id, "unknown_command")
+            "frontend/subscribe_user_data" -> if (m.optString("key") == "theme") {
+                initialThemeEvent?.let { event(sock, id, JSONObject().put("value", it)) }
+                ok(sock, id, JSONObject.NULL)
+            } else fail(sock, id, "unknown_command")
+            "frontend/get_user_data" -> if (m.optString("key") == "theme") {
+                ok(sock, id, JSONObject().put("value", themeUserData ?: JSONObject.NULL))
+            } else fail(sock, id, "unknown_command")
             "get_panels" -> when {
                 failPanels -> fail(sock, id, "unknown_error")
                 synchronized(heldPanels) { holdPanels.also { if (it) heldPanels += sock to id } } -> Unit
                 else -> ok(sock, id, panels())
             }
             "auth/current_user" -> if (!holdCurrentUser) currentUser?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
+            "lovelace/info" -> ok(sock, id, JSONObject().put("resource_mode", if (yamlResources) "yaml" else "storage"))
             "lovelace/resources" -> ok(sock, id, resources)
             "lovelace/config" -> {
                 val error = configError ?: configFailures.poll()

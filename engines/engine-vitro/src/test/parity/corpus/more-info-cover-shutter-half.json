@@ -42,5 +42,9 @@
     "name": "Kitchen"
    }
   ]
- }
+ },
+ "device_viewports": [
+  "narrow",
+  "compact"
+ ]
 }

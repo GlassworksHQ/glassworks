@@ -31,13 +31,13 @@ function heldXhr(held, asked) {
  * own `@font-face` rules put in `document.fonts` (HA's, once its code has run: [haFaces]), and [elements] what the
  * page's tree holds (`querySelectorAll('*')`). The page's timers don't run by themselves: `timers` holds them.
  */
-function boot({ control = 'http://127.0.0.1:18444', dark = true, held = undefined, pathname = '/', pageFaces = [], elements = [], ha = null, stored: storedInit = {} } = {}) {
+function boot({ control = 'http://127.0.0.1:18444', dark = true, held = undefined, pathname = '/', search = null, pageFaces = [], elements = [], ha = null, stored: storedInit = {}, localInit = {} } = {}) {
   const faces = [];
   const loads = [];
   const asked = [];
   const injected = [];
   const timers = [];
-  const storage = new Map();
+  const storage = new Map(Object.entries(localInit));
   const origin = 'http://127.0.0.1:8123';
   class FontFace {
     constructor(family, source, descriptors) { Object.assign(this, { family, source, descriptors }); faces.push(this); }
@@ -54,8 +54,9 @@ function boot({ control = 'http://127.0.0.1:18444', dark = true, held = undefine
     } } }, URLSearchParams, JSON, Date, Promise, String, Object, Array, Map, Set, Math, Number, Reflect, console,
     CustomEvent: class CustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; this.bubbles = !!init?.bubbles; this.composed = !!init?.composed; } },
     XMLHttpRequest: heldXhr(held, asked),
-    location: { hostname: '127.0.0.1', origin, pathname, href: origin + pathname,
-      search: pathname.includes('/__vitro/island/') ? '' : `?gw_dark=${dark ? 1 : 0}&gw_control=${encodeURIComponent(control)}` },
+    location: { hostname: '127.0.0.1', origin, pathname, href: origin + pathname + (search ?? ''),
+      search: search ?? (pathname.includes('/__vitro/island/') ? '' : `?gw_dark=${dark ? 1 : 0}&gw_control=${encodeURIComponent(control)}`) },
+    history: { length: 1, pushed: [], pushState(s, t, u) { this.pushed.push(u); this.length++; } },
     sessionStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)) },
     localStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)), removeItem: (k) => storage.delete(k) },
     // The page's timers and requests never run here: the boot only sets them up (a test runs one from `timers`).
@@ -728,4 +729,53 @@ test("an island's report counts its mount's width changes, so a width loop shows
   assert.equal(posts.at(-1).state.mount.changes, 3);
   report.fn();
   assert.equal(observers.length, 1, 'one observer for the mount');
+});
+
+test('panel pages seed or clear HA recorder localStorage keys before HA boots (#2122)', () => {
+  const rec = { historyPickedValue: { entity_id: ['sensor.t'] }, historySourceFilters: { types: ['binary_sensor/door'] } };
+  const seeded = boot({
+    pathname: '/history',
+    search: `?gw_dark=1&gw_control=http%3A%2F%2F127.0.0.1%3A18444&gw_recorder=${encodeURIComponent(JSON.stringify(rec))}`,
+    localInit: { logbookPickedValue: '{"entity_id":["light.old"]}' },
+  });
+  assert.equal(seeded.context.localStorage.getItem('historyPickedValue'), JSON.stringify(rec.historyPickedValue));
+  assert.equal(seeded.context.localStorage.getItem('historySourceFilters'), JSON.stringify(rec.historySourceFilters));
+  assert.equal(seeded.context.localStorage.getItem('logbookPickedValue'), null, 'stale recorder keys are cleared');
+
+  // A panel page with empty gw_recorder clears all four keys so no earlier panel leaks into it.
+  const cleared = boot({
+    pathname: '/logbook',
+    search: '?gw_dark=1&gw_control=http%3A%2F%2F127.0.0.1%3A18444&gw_recorder=%7B%7D',
+    localInit: { historyPickedValue: '{"entity_id":["sensor.old"]}', logbookSourceFilters: '{"types":["x"]}' },
+  });
+  assert.equal(cleared.context.localStorage.getItem('historyPickedValue'), null);
+  assert.equal(cleared.context.localStorage.getItem('logbookSourceFilters'), null);
+});
+
+test('panel URL with back=1 pushes a history entry when history.length is 1 (#2122)', () => {
+  const withBack = boot({
+    pathname: '/logbook',
+    search: '?entity_id=binary_sensor.front_door&back=1&gw_dark=1&gw_control=http%3A%2F%2F127.0.0.1%3A18444&gw_recorder=%7B%7D',
+  });
+  assert.equal(withBack.context.history.length, 2, 'HA shows the back arrow only when history.length > 1');
+  const withoutBack = boot({
+    pathname: '/logbook',
+    search: '?gw_dark=1&gw_control=http%3A%2F%2F127.0.0.1%3A18444&gw_recorder=%7B%7D',
+  });
+  assert.equal(withoutBack.context.history.length, 1, 'no extra entry without back=1');
+});
+
+test('probe polling sends gw_batch on /probe/next so panel variants cannot cross-talk (#2122)', async () => {
+  const fetches = [];
+  const res = boot({
+    pathname: '/history',
+    search: '?gw_dark=1&gw_control=http%3A%2F%2F127.0.0.1%3A18444&gw_batch=b007&gw_recorder=%7B%7D',
+  });
+  res.context.fetch = async (url) => { fetches.push(String(url)); return { ok: true, json: async () => ({}) }; };
+  // Even if HA's SPA router drops query params from location.href, gw_batch survives in sessionStorage.
+  res.context.location.href = 'http://127.0.0.1:8123/history';
+  tick(res.timers, 300);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(fetches.length, 1);
+  assert.match(fetches[0], /\/probe\/next\?url=.*&batch=b007$/);
 });

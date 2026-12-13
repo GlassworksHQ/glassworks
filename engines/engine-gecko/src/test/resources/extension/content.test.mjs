@@ -15,7 +15,7 @@ const SOURCE = readFileSync(process.env.CONTENT_JS, "utf8");
  * dashboard is drawn, `hui-root` behind home-assistant's shadow roots, its own shadow root stubbed ([editing]: in edit
  * mode): the styles content.js puts in it are `huiStyles`.
  */
-function page({ launchScreen = true, externalAuth = true, search = null, origin = "https://homeassistant.local", pathname = "/", hass = null, vars = {}, storage = null, frame = false, hui = false, editing = false } = {}) {
+function page({ launchScreen = true, externalAuth = true, search = null, origin = "https://homeassistant.local", pathname = "/", hass = null, vars = {}, storage = null, frame = false, hui = false, editing = false, clone = (x) => x } = {}) {
   const posted = [];
   const timers = [];
   let frames = [];
@@ -41,7 +41,8 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
     appendChild: (el) => { huiStyles.push(el); },
   };
   const shadowOf = (name, inner) => ({ shadowRoot: { querySelector: (sel) => (sel === name ? inner : null) } });
-  const lovelace = shadowOf("hui-root", { shadowRoot: huiRoot });
+  const huiElement = { shadowRoot: huiRoot, wrappedJSObject: { hass } };
+  const lovelace = shadowOf("hui-root", huiElement);
   const haElement = { wrappedJSObject: { hass }, ...shadowOf("home-assistant-main", shadowOf("ha-panel-lovelace", lovelace)) };
 
   const window = {
@@ -83,9 +84,9 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
       observe() {}
       disconnect() { observer = null; }
     },
-    createObjectIn: (target, { defineAs }) => (target[defineAs] = {}),
+    createObjectIn: (target, { defineAs } = {}) => defineAs ? (target[defineAs] = {}) : {},
     exportFunction: (fn, target, opts) => { if (opts?.defineAs) target[opts.defineAs] = fn; return fn; },
-    cloneInto: (x) => x,
+    cloneInto: clone,
     setTimeout: (fn, ms = 0) => { timers.push({ at: now + ms, fn }); return timers.length; },
     clearTimeout() {},
     setInterval: () => 0,
@@ -96,7 +97,8 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
   vm.runInNewContext(SOURCE, ctx);
 
   return {
-    posted, toPage, window, appended, events, items, gets,
+    posted, toPage, window, appended, events, items, gets, huiRoot, huiElement,
+    emit(type, detail) { for (const fn of winListeners[type] || []) fn({ wrappedJSObject: { detail } }); },
     /** The styles in hui-root's shadow root, not removed. */
     huiStyles: () => huiStyles.filter((st) => !st.removed),
     /** How often the script looked at localStorage. */
@@ -621,5 +623,92 @@ test("a failed or ignored storage write gets no successful acknowledgement", () 
     const p = page({ origin, pathname: "/history", storage });
     p.send({ type: "writeRecorder", origin, seq: 3, patch: { historySourceFilters: '{"types":["light"]}' } });
     assert.ok(!p.posted.some(m => m.written));
+  }
+});
+
+test("a native header tap invokes HA's matching overflow action once and waits for nested dialogs", () => {
+  const key = "ui.panel.lovelace.menu.search_home_assistant";
+  const p = page({ hui: true, hass: { localize: () => "Search" } });
+  const hits = [];
+  const overflow = (value) => ({ wrappedJSObject: { value, data: { overflowAction: () => hits.push(value) } } });
+  p.huiRoot.querySelectorAll = (sel) => sel.includes("ha-dropdown-item") ? [overflow("wrong"), overflow(key)] : [];
+  p.send({ type: "headerAction", key });
+  p.frame();
+  p.send({ type: "headerAction", key });
+  assert.deepEqual(hits, [key]);
+  p.emit("show-dialog", { dialogTag: "ha-quick-bar" });
+  p.emit("show-dialog", { dialogTag: "ha-more-info-dialog" });
+  p.emit("dialog-closed", { dialog: "ha-quick-bar" });
+  p.frame(); p.frame();
+  const closes = () => p.posted.filter((m) => m.type === "headerClosed");
+  assert.equal(closes().length, 0);
+  p.emit("dialog-closed", { dialog: "ha-more-info-dialog" });
+  p.frame(); p.frame();
+  assert.equal(closes().length, 1);
+});
+
+test("wide dashboard buttons use HA's own translated label, only in the top document", () => {
+  for (const frame of [false, true]) {
+    const p = page({ hui: true, frame, hass: { localize: () => "Rechercher" } });
+    const hits = [];
+    const button = (label) => ({ wrappedJSObject: { label }, click: () => hits.push(label) });
+    p.huiRoot.querySelectorAll = (sel) => sel.includes("ha-icon-button")
+      ? [button("Wrong"), button("Rechercher ")] : [];
+    p.send({ type: "headerAction", key: "ui.panel.lovelace.menu.search_home_assistant" });
+    p.frame();
+    assert.deepEqual(hits, frame ? [] : ["Rechercher "]);
+  }
+});
+
+test("Add opens HA's mobile list or calls its wide child action, and the drawer closes separately", () => {
+  const key = "ui.panel.lovelace.menu.add";
+  const p = page({ hui: true });
+  const hits = [];
+  const item = { value: key, data: { subItems: [{}] } };
+  const dropdown = { dispatchEvent: (event) => {
+    assert.equal(event.type, "wa-select");
+    assert.equal(event.detail.item, item);
+    hits.push("sheet");
+  } };
+  p.huiRoot.querySelectorAll = () => [{ wrappedJSObject: item, closest: () => dropdown }];
+  p.send({ type: "headerAction", key });
+  const q = page({ hui: true });
+  const child = { value: "ui.panel.lovelace.menu.create_area", data: { action: () => hits.push("area") } };
+  q.huiRoot.querySelectorAll = () => [{ wrappedJSObject: child }];
+  q.send({ type: "headerAction", key: child.value });
+  const drawer = page({ hui: true });
+  drawer.huiRoot.querySelector = (sel) => sel === "ha-menu-button" ? {
+    shadowRoot: { querySelector: () => ({ click: () => hits.push("sidebar") }) },
+  } : null;
+  drawer.send({ type: "headerAction", key: "ui.sidebar.sidebar_toggle" });
+  drawer.emit("hass-drawer-closed");
+  drawer.frame(); drawer.frame();
+  assert.deepEqual(hits, ["sheet", "area", "sidebar"]);
+  assert.equal(drawer.posted.filter((m) => m.type === "headerClosed").length, 1);
+});
+
+test("mobile Add uses Gecko's clone when available and a page object otherwise", () => {
+  const key = "ui.panel.lovelace.menu.add";
+  for (const available of [true, false]) {
+    const detail = {};
+    let delivered;
+    const clone = available ? () => detail : null;
+    const p = page({ hui: true, clone });
+    const item = { value: key, data: { subItems: [{}] } };
+    const dropdown = { dispatchEvent: (event) => { delivered = event.detail; } };
+    p.huiRoot.querySelectorAll = () => [{ wrappedJSObject: item, closest: () => dropdown }];
+    p.send({ type: "headerAction", key });
+    assert.equal(delivered.item, item);
+    assert.equal(delivered === detail, available);
+  }
+});
+
+test("the wide sidebar handoff stays on HA when the drawer is already docked", () => {
+  for (const dockedSidebar of ["auto", "docked"]) {
+    const p = page({ hui: true, hass: { dockedSidebar } });
+    p.huiElement.wrappedJSObject.narrow = false;
+    p.send({ type: "headerAction", key: "ui.sidebar.sidebar_toggle" });
+    for (let i = 0; i < 105; i++) p.advance(50);
+    assert.equal(p.posted.filter((m) => m.type === "headerClosed").length, 0);
   }
 });

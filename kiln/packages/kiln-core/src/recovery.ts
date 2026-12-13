@@ -6,6 +6,8 @@ export type Screw = [x: number, y: number, z?: number];
 /** A side face the drawing shows: `right` is `x = w`, `bottom` is `y = h`. */
 export type Shown = 'right' | 'bottom';
 
+type UartSignal = 'TX' | 'RX' | 'GND';
+
 export interface RecoveryData {
   frame: string;
   name: string;
@@ -22,13 +24,24 @@ export interface RecoveryData {
   board?: (Rect | { kind: 'window'; at: Mm; r: number } | { kind: 'button' | 'pad'; at: Mm })[];
   /** For a bridge, hold the two named pads at `at` and `to` together. The player draws both. */
   button?: { at: Mm; what: string; bridge?: { to: Mm; labels: [string, string] } };
+  /** Three board signals in increasing x order, centred at `at` on 2.54 mm pitch. Voltage is the adapter's logic level in volts. */
+  uart?: {
+    at: Mm;
+    pins: [UartSignal, UartSignal, UartSignal];
+    /** Adjacent supply pad and nearby unused row, for orientation only. */
+    supply?: 'before' | 'after';
+    adjacent?: { offset: number; label: string };
+    label: string;
+    voltage: number;
+    what: string;
+  };
   /** An internal socket sits `inset` mm in from the case edge, on the exposed board. */
   port?: { edge: 'top' | 'bottom' | 'left' | 'right'; at: number; kind: string; inset?: number };
   /** A power socket under the back at `at`, its cord running out toward a side face. The `cord` move plugs it in. */
   cord?: { at: Mm; toward: Shown; kind: string };
   /** A power switch in a side face, `at` mm along it. The `power` move flips it on. */
   power?: { edge: Shown; at: number; kind: string };
-  steps: ('screws' | 'cover' | 'cord' | 'hold' | 'plug' | 'power')[];
+  steps: ('screws' | 'cover' | 'cord' | 'uart' | 'hold' | 'plug' | 'power')[];
   ready?: { seconds: number; says: string };
   labels?: Partial<Record<string, string>>;
 }
