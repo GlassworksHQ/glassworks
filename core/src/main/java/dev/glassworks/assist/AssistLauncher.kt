@@ -10,6 +10,8 @@ import android.app.Activity
 interface AssistLauncher {
     fun openAssist(activity: Activity, startListening: Boolean, typeInstead: () -> Unit): Boolean
     fun closeAssistPrompt()
+    /** Pause voice for a camera. Call the returned release function even when cancelling a pending request. */
+    fun acquireCameraMicrophone(ready: (Boolean) -> Unit): () -> Unit
 
     companion object {
         // Readable even before the device shell has built its panes.

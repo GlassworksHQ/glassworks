@@ -1510,6 +1510,16 @@ open class MainActivity : Activity() {
 
         override fun closeAssistPrompt() { assist?.closeAssistPrompt() }
 
+        override fun acquireCameraMicrophone(ready: (Boolean) -> Unit): () -> Unit {
+            if (!resumed || assistMicMuted) return super.acquireCameraMicrophone(ready)
+            val pane = assist
+            if (pane == null) {
+                ready(true)
+                return {}
+            }
+            return pane.acquireCameraMicrophone { released -> ready(released && resumed && !assistMicMuted) }
+        }
+
         override fun openAssist(startListening: Boolean, typeInstead: () -> Unit): Boolean {
             if (!resumed) return false
             return assist?.openAssist(this@MainActivity, startListening, typeInstead) == true

@@ -5,9 +5,12 @@
 package dev.glassworks.assist
 
 import android.app.Activity
+import android.os.Handler
+import android.os.Looper
 import android.widget.Toast
 import dev.glassworks.voice.VoiceConfig
 import dev.glassworks.voice.VoiceEvent
+import dev.glassworks.voice.VoiceEngine
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PanelEvent
@@ -70,7 +73,7 @@ class AssistPane(
     override fun closeAssistPrompt() = prompt.close()
 
     override fun openAssist(activity: Activity, startListening: Boolean, typeInstead: () -> Unit): Boolean {
-        if (prefs.micMuted) {
+        if (prefs.micMuted || cameraTalk.held) {
             Toast.makeText(activity, "Microphone is muted", Toast.LENGTH_SHORT).show()
             return true
         }
@@ -81,6 +84,24 @@ class AssistPane(
     }
 
     private val prefs = VoicePrefs(ctx.prefs(id))
+    private val main by lazy { Handler(Looper.getMainLooper()) }
+    private val cameraTalk = CameraTalk(
+        muted = { prefs.micMuted },
+        pause = { done ->
+            closeAssistPrompt()
+            cancel()
+            when (val current = input) {
+                null -> done(true)
+                is VoiceEngine -> current.muteAndAwaitRelease { released ->
+                    main.post { done(released && current === input) }
+                }
+                else -> done(false)
+            }
+        },
+        resume = { input?.setMuted(false) },
+    )
+
+    override fun acquireCameraMicrophone(ready: (Boolean) -> Unit): () -> Unit = cameraTalk.acquire(ready)
 
     @Volatile private var input: VoiceInput? = null
     @Volatile private var controller: VoiceAssistantController? = null
@@ -236,12 +257,13 @@ class AssistPane(
         // Started again while the server runs (voice turned on): bind() has run already.
         server?.voice = c
         input = engine
-        engine.start(muted = prefs.micMuted)
+        engine.start(muted = prefs.micMuted || cameraTalk.held)
         watchdog = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "assist-watchdog").apply { isDaemon = true } }
             .also { it.scheduleWithFixedDelay({ c.tick() }, 1, 1, TimeUnit.SECONDS) }
     }
 
     override fun stop() {
+        cameraTalk.cancelPending { main.post(it) }
         val running = controller != null
         // Turned off mid-run: end the run, so its Idle resumes the music and lets go of the speaker. Closed,
         // not only cancelled: a wake word on its way from the microphone can't start a new run.
@@ -266,7 +288,7 @@ class AssistPane(
         if (event !is PanelEvent.SettingChanged) return
         val engine = input ?: return
         when (event.key) {
-            VoicePrefs.KEY_MIC_MUTED -> engine.setMuted(prefs.micMuted)
+            VoicePrefs.KEY_MIC_MUTED -> engine.setMuted(prefs.micMuted || cameraTalk.held)
             VoicePrefs.KEY_MIC_GAIN -> engine.setGain(prefs.micGain)
             VoicePrefs.KEY_WAKE_THRESHOLD, VoicePrefs.KEY_WAKE_CUTOFF -> engine.threshold = prefs.threshold
             VoicePrefs.KEY_WAKE_WORD -> {

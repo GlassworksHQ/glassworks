@@ -13,6 +13,7 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Microphone + on-device wake word, feeding the ESPHome voice assistant ([controller]). Needs the
@@ -80,6 +81,8 @@ public class VoiceEngine internal constructor(
      * [running] checked inside it, so a microphone that opens while the engine stops is closed, not left recording.
      */
     private val micLock = Any()
+    // A blocked AudioRecord.read can outlive stop's bounded join. Only the thread itself knows it has released.
+    private val micThreads = AtomicInteger()
     @Volatile private var mic: Microphone? = null // written under micLock
     @Volatile private var gain = config.micGain
     // Mic thread only: level stats for the current pipeline run.
@@ -145,12 +148,16 @@ public class VoiceEngine internal constructor(
         muted = m
         if (m) receivedAudio = false
         VoiceLog.i("Microphone ${if (m) "muted (released)" else "unmuted"}")
-        exec.execute { if (m) stopMic() else startMic() }
+        later { if (m) stopMic() else startMic() }
     }
 
+    /**
+     * Mute and report from the voice executor when another recorder can start. A blocked read or a concurrent
+     * unmute produces false. Stopping the engine may cancel this callback. Resume with [setMuted] when done.
+     */
     public fun muteAndAwaitRelease(onReleased: (Boolean) -> Unit) {
         setMuted(true)
-        onReleased(true)
+        later { onReleased(running && muted && micThreads.get() == 0) }
     }
 
     override fun setGain(g: Float) {
@@ -331,8 +338,13 @@ public class VoiceEngine internal constructor(
         synchronized(micLock) {
             if (!running || muted || mic != null) return
             // onMicFrame copies what it keeps (toBytes for HA, the detectors' own buffers) before it returns: one frame array.
-            val m = Microphone(gain = gain, allowed = ::micAllowed, onError = ::error, onFrame = ::onMicFrame, onOpenFailed = ::micOpenFailed, onReadFailed = ::micReadFailed, reuseFrame = true)
+            val m = Microphone(
+                gain = gain, allowed = ::micAllowed, onError = ::error, onFrame = ::onMicFrame,
+                onOpenFailed = ::micOpenFailed, onReadFailed = ::micReadFailed, reuseFrame = true,
+                onExit = { micThreads.decrementAndGet() },
+            )
             mic = m
+            micThreads.incrementAndGet()
             m.start()
         }
     }

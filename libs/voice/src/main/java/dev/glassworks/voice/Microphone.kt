@@ -35,6 +35,7 @@ internal class Microphone(
      * a consumer that keeps it.
      */
     private val reuseFrame: Boolean = false,
+    private val onExit: () -> Unit = {},
 ) {
     companion object {
         const val RATE = 16_000
@@ -52,7 +53,9 @@ internal class Microphone(
 
     fun start() {
         if (!running.compareAndSet(false, true)) return
-        thread = Thread({ loop() }, "voice-mic").apply { start() }
+        thread = Thread({
+            try { loop() } finally { onExit() }
+        }, "voice-mic").apply { start() }
     }
 
     fun stop() {
