@@ -160,7 +160,7 @@ class Calls(
         val check = gate?.answered(e.id, s.panel!!, e.panel ?: PanelCall("", null, null))
             ?: PanelGate.Check.Refused(CallSignature.Verdict.NO_HEADER, s.panel)
         if (check is PanelGate.Check.Refused) {
-            log("hung up on ${s.panel.take(4)}…: its answer didn't prove it (${check.why.name.lowercase()})")
+            log("hung up on ${s.panel!!.take(4)}…: its answer didn't prove it (${check.why.name.lowercase()})")
             screen.failed(s.target, gate?.failed(s.target, "", check.why) ?: s.target)
             sip.hangUp(e.id)
             ended("")
