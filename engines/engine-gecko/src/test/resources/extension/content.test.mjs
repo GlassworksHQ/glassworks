@@ -106,6 +106,20 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
     pagehide() { (winListeners.pagehide || []).forEach((f) => f()); },
     /** The app sends [m] over the native port. */
     send(m) { fromApp.forEach((f) => f(m)); },
+    fire(type, detail) {
+      const delivered = [];
+      const target = { dispatchEvent(event) {
+        let stopped = false;
+        event.stopImmediatePropagation = () => { stopped = true; };
+        for (const f of winListeners[type] || []) {
+          f(event);
+          if (stopped) return;
+        }
+        delivered.push(event.wrappedJSObject.detail);
+      } };
+      target.dispatchEvent({ wrappedJSObject: { detail }, composedPath: () => [target] });
+      return delivered;
+    },
     ready: () => posted.filter((m) => m.type === "ready"),
     domContentLoaded() { document.readyState = "interactive"; (domListeners.DOMContentLoaded || []).forEach((f) => f()); },
     /** HA's frontend removes its launch screen. */
@@ -497,6 +511,56 @@ test("HA's live recorder read requires a top-level matching origin and returns f
   assert.deepEqual(replies.map(m => [m.seq, JSON.parse(m.json)]), [
     [1, { historyPickedValue: "before" }], [2, { historyPickedValue: "after" }],
   ]);
+});
+
+const assistSearch = "?conversation=1&glassworks_assist=1";
+
+test("an early Assist waits for native options and immediately reports a fast dismissal", () => {
+  const p = page({ search: assistSearch });
+  const dialog = "ha-voice-command-dialog";
+  const detail = { dialogTag: dialog, dialogParams: {} };
+  const shown = p.fire("show-dialog", detail);
+  assert.equal(shown.length, 0);
+  p.send({ type: "assist", pipeline_id: "office", start_listening: true });
+  assert.deepEqual(shown, [{ dialogTag: dialog, dialogParams: { pipeline_id: "office", start_listening: true } }]);
+  p.fire("dialog-closed", { dialog });
+  assert.equal(p.posted.filter((m) => m.type === "assistClosed").length, 1);
+  p.send({ type: "assist", pipeline_id: "other", start_listening: true });
+  assert.equal(shown.length, 1);
+});
+
+test("ordinary conversation links and frames do not intercept Assist", () => {
+  for (const opts of [{ search: "?conversation=1" }, { search: assistSearch, frame: true }]) {
+    const p = page(opts);
+    const dialog = "ha-voice-command-dialog";
+    const detail = { dialogTag: dialog, dialogParams: {} };
+    p.send({ type: "assist", pipeline_id: "office", start_listening: true });
+    assert.deepEqual(p.fire("show-dialog", detail), [detail]);
+    assert.deepEqual(detail.dialogParams, {});
+    p.fire("dialog-closed", { dialog });
+    assert.equal(p.posted.filter((m) => m.type === "assistClosed").length, 0);
+  }
+});
+
+test("only the temporary Assist page overrides HA's first voice dialog and reports its dismissal", () => {
+  const p = page({ search: assistSearch });
+  const dialog = "ha-voice-command-dialog";
+  const params = { pipeline_id: "last_used", start_listening: false };
+  const show = (dialogTag) => p.fire("show-dialog", { dialogTag, dialogParams: params });
+  const closes = () => p.posted.filter((m) => m.type === "assistClosed").length;
+  assert.equal(closes(), 0);
+  p.send({ type: "assist", pipeline_id: "preferred", start_listening: true });
+  show("ha-more-info-dialog");
+  assert.equal(params.start_listening, false);
+  show(dialog);
+  assert.deepEqual(params, { pipeline_id: "preferred", start_listening: true });
+  params.start_listening = false;
+  show(dialog);
+  assert.equal(params.start_listening, false, "a second dialog can't restart the mic");
+  p.fire("dialog-closed", { dialog: "ha-more-info-dialog" });
+  assert.equal(closes(), 0);
+  p.fire("dialog-closed", { dialog });
+  assert.equal(closes(), 1);
 });
 
 test("a recorder edit writes only its panel, then reads back the four preferences", () => {

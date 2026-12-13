@@ -693,6 +693,13 @@ class VitroView(
     /** The open More Info sheet, if any (the parity harness compares its surface, #885). */
     internal val openSheet: MoreInfoSheet? get() = moreInfo
 
+    /** The header and Lovelace's Assist action open the same panel or HA dialog over this view. */
+    internal var onAssist: ((Boolean, String) -> Unit)? = null
+
+    fun openAssist(startListening: Boolean = false, pipelineId: String = "last_used") {
+        onAssist?.invoke(startListening, pipelineId)
+    }
+
     fun openMoreInfo(entityId: String) = openMoreInfo(entityId, null)
 
     /**

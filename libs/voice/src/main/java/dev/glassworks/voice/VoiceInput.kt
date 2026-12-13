@@ -32,6 +32,10 @@ public interface VoiceInput : WakeWordCatalog {
     public val readiness: VoiceReadiness
         get() = VoiceReadiness.Ready
 
+    /** Whether the input can stream audio for a manual start, independently of the wake word. */
+    public val microphoneReady: Boolean
+        get() = readiness == VoiceReadiness.Ready
+
     /** Gets [readiness] each time it changes, on a background thread. A fake that can't tell ignores it. */
     public var onReadiness: ((VoiceReadiness) -> Unit)?
         get() = null

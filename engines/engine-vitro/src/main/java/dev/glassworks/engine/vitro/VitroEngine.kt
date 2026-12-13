@@ -232,6 +232,7 @@ class VitroEngine(
             fallback.open(activity, it, android.graphics.Color.TRANSPARENT)
         }
         private val container = FrameLayout(activity).apply { setBackgroundColor(backgroundColor) }
+        private val assist = AssistDialog(activity, host, fallback, container, backgroundColor)
         private val touchScreen = activity.touchScreen()
         private val store = EntityStore()
         private val vitroView = VitroView(activity, store, backgroundColor)
@@ -705,6 +706,7 @@ class VitroEngine(
             if (disposed) return
             disposed = true
             recorder.close()
+            assist.close()
             readyOnBuild = null
             stopClarity()
             // The islands' pages and the fallback's go with the activity: nothing of this page keeps running.
@@ -850,6 +852,7 @@ class VitroEngine(
             },
             pageStorage = { HaPageStorage.of(activity).items(haBase.ifEmpty { null }) },
             showToast = { toast -> vitroView.showToast(toast) },
+            openAssist = vitroView::openAssist,
             moreInfoInFrontend = { entityId, view, reason -> vitroView.moreInfoInFrontend(entityId, view, reason) },
         )
 
@@ -869,11 +872,14 @@ class VitroEngine(
         }
 
         override val view: View get() = container
+        override fun setActive(active: Boolean) = assist.setActive(active)
 
         init {
             // HA's own theme variables, read off the main thread before the first view resolves its theme.
             CompatWarmup.warmTheme()
-            stopPageCallbacks = VitroPageCallbacks.register(activity, onShown = { vitroView.activityShown = it }, onDestroyed = ::dispose)
+            stopPageCallbacks = VitroPageCallbacks.register(
+                activity, { vitroView.activityShown = it }, assist::setResumed, ::dispose,
+            )
             networkWake.start()
             // The device's zone is read once and kept (HaLocale.deviceTimeZone): this hears it change.
             HaLocale.watchDeviceZone(activity)
@@ -946,6 +952,11 @@ class VitroEngine(
                     }
                 }
             }
+            vitroView.onAssist = { listen, pipeline ->
+                if (!disposed && nativeActive && displayedDashboard == (currentOrigin to currentDashboardPath)) {
+                    currentUrl?.let { assist.open(it, listen, pipeline, client) }
+                }
+            }
             vitroView.onMoreInfoInFrontend = { v, entityId, reason, moreInfoView ->
                 // As onWebView, with HA's own More Info dialog open over the view (its `more-info-entity-id`). When the
                 // dialog closes, HA drops the parameter, and the plain view hands the page back (handsBack).
@@ -981,6 +992,7 @@ class VitroEngine(
         override fun load(url: String) {
             // A navigation queued before the activity went away: a new client here would outlive the page.
             if (disposed) return
+            assist.close()
             // A path (`/history`) is one on Home Assistant: no engine loads a bare path, and the legacy one's lockdown
             // refuses it for its missing origin. The core sends URLs; a path that reaches here goes on HA's origin too.
             if (!url.startsWith("http://") && !url.startsWith("https://")) {
@@ -1131,6 +1143,7 @@ class VitroEngine(
          * page reload itself.
          */
         override fun reload() {
+            assist.close()
             // Dashboards that failed to read and islands given up after crashes are tried again (#1549), each island once (#1826).
             failedDashboards.clear()
             vitroView.retryIslandGiveUps()
@@ -1160,7 +1173,7 @@ class VitroEngine(
         // one (subviewBack), and the page on screen is none (backInHistory).
         override val canGoBack: Boolean
             get() = if (fallbackInFront()) fallbackPage?.canGoBack == true || history.any(::drawsNatively) || returnTarget() != null
-            else vitroView.onSubview || history.any { it != currentUrl }
+            else assist.showing || vitroView.onSubview || history.any { it != currentUrl }
 
         /**
          * Home: the dashboard as a new start. Vitro's history goes, so Back on it doesn't reopen the page Home left (or
@@ -1175,6 +1188,7 @@ class VitroEngine(
         }
 
         override fun goBack() {
+            if (assist.close()) return
             recorder.cancelMount()
             val activeFallback = fallbackPage
             if (activeFallback != null && fallbackInFront()) {
@@ -1370,6 +1384,7 @@ class VitroEngine(
          * the page (it would render, report its location and signal ready behind the fallback).
          */
         private fun leaveNativeDashboard() {
+            assist.close()
             stopClarity()
             nativeActive = false
             readyOnBuild = null

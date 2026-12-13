@@ -4,6 +4,8 @@
 
 package dev.glassworks.assist
 
+import android.app.Activity
+import android.widget.Toast
 import dev.glassworks.voice.VoiceConfig
 import dev.glassworks.voice.VoiceEvent
 import dev.glassworks.pane.Pane
@@ -60,8 +62,23 @@ class AssistPane(
     private val wakeChime: () -> Unit,
     private val onVoiceEvent: (VoiceEvent) -> Unit,
     private val createInput: (VoiceConfig, String, (String) -> Unit) -> VoiceInput,
-) : Pane {
+) : Pane, AssistLauncher {
     override val id = "assist"
+
+    private val prompt = AssistPrompt()
+
+    override fun closeAssistPrompt() = prompt.close()
+
+    override fun openAssist(activity: Activity, startListening: Boolean, typeInstead: () -> Unit): Boolean {
+        if (prefs.micMuted) {
+            Toast.makeText(activity, "Microphone is muted", Toast.LENGTH_SHORT).show()
+            return true
+        }
+        val current = controller ?: return false
+        return prompt.open(activity, startListening, ready = {
+            controller === current && current.isSubscribed && !prefs.micMuted && input?.microphoneReady == true
+        }, typeInstead = typeInstead) { current.startListening() }
+    }
 
     private val prefs = VoicePrefs(ctx.prefs(id))
 

@@ -95,6 +95,7 @@ public final class dev/glassworks/voice/VoiceAssistantController : dev/glasswork
 	public fun onTimer (ILjava/lang/String;Ljava/lang/String;IIZ)V
 	public final fun onWakeWord (Ljava/lang/String;)Z
 	public fun setActiveWakeWords (Ljava/util/List;)V
+	public final fun startListening ()Z
 	public final fun tick ()V
 }
 
@@ -161,6 +162,7 @@ public final class dev/glassworks/voice/VoiceEngine : dev/glassworks/voice/Voice
 	public fun activeIds ()Ljava/util/List;
 	public fun available ()Ljava/util/List;
 	public fun getController ()Ldev/glassworks/voice/VoiceAssistantController;
+	public fun getMicrophoneReady ()Z
 	public fun getOnError ()Lkotlin/jvm/functions/Function1;
 	public fun getOnMicLevel ()Lkotlin/jvm/functions/Function1;
 	public fun getOnReadiness ()Lkotlin/jvm/functions/Function1;
@@ -257,6 +259,7 @@ public final class dev/glassworks/voice/VoiceEvent$WakeDetected : dev/glassworks
 
 public abstract interface class dev/glassworks/voice/VoiceInput : dev/glassworks/voice/WakeWordCatalog {
 	public abstract fun getController ()Ldev/glassworks/voice/VoiceAssistantController;
+	public abstract fun getMicrophoneReady ()Z
 	public abstract fun getOnError ()Lkotlin/jvm/functions/Function1;
 	public abstract fun getOnMicLevel ()Lkotlin/jvm/functions/Function1;
 	public abstract fun getOnReadiness ()Lkotlin/jvm/functions/Function1;
@@ -275,6 +278,7 @@ public abstract interface class dev/glassworks/voice/VoiceInput : dev/glassworks
 }
 
 public final class dev/glassworks/voice/VoiceInput$DefaultImpls {
+	public static fun getMicrophoneReady (Ldev/glassworks/voice/VoiceInput;)Z
 	public static fun getOnMicLevel (Ldev/glassworks/voice/VoiceInput;)Lkotlin/jvm/functions/Function1;
 	public static fun getOnReadiness (Ldev/glassworks/voice/VoiceInput;)Lkotlin/jvm/functions/Function1;
 	public static fun getReadiness (Ldev/glassworks/voice/VoiceInput;)Ldev/glassworks/voice/VoiceReadiness;

@@ -415,6 +415,9 @@ class FakeHaServer {
 
     /** `config/device_registry/list`'s answer; null refuses it. */
     @Volatile var deviceRegistry: org.json.JSONArray? = null
+    @Volatile var holdAssistDevices = false
+    @Volatile var assistDevices: org.json.JSONArray? = null
+    @Volatile var assistPipelines: JSONObject? = null
 
     /**
      * The frontend's system data (`frontend/get_system_data` and `frontend/subscribe_system_data`, whose first event is
@@ -723,6 +726,10 @@ class FakeHaServer {
             }
             "config/entity_registry/list_for_display" ->
                 entityRegistryDisplay?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
+            "assist_pipeline/device/list" -> if (!holdAssistDevices) {
+                assistDevices?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
+            }
+            "assist_pipeline/pipeline/list" -> assistPipelines?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
             "config/device_registry/list" -> deviceRegistry?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
             "config/floor_registry/list" -> floorRegistry?.let { ok(sock, id, it) } ?: fail(sock, id, floorRegistryError)
             else -> fail(sock, id, "unknown_command")
@@ -747,6 +754,24 @@ class FakeHaServer {
 
 /** A [PageHost] that records every call. Call it on the main thread, like the real host. */
 class RecordingHost : PageHost {
+    var assist: (Boolean) -> Boolean = { false }
+    override var assistMicMuted = false
+        set(value) {
+            field = value
+            if (value) muteWatchers.toList().forEach { it() }
+        }
+    val muteWatchers = mutableSetOf<() -> Unit>()
+    override fun watchAssistMute(onMute: () -> Unit): () -> Unit {
+        muteWatchers += onMute
+        return { muteWatchers -= onMute }
+    }
+    override var hasAssistPane = false
+    override fun isAssistDevice(device: JSONObject) = device.optString("id") == "panel"
+    var typeInstead: (() -> Unit)? = null
+    override fun openAssist(startListening: Boolean, typeInstead: () -> Unit): Boolean {
+        this.typeInstead = typeInstead
+        return assist(startListening)
+    }
     val pageStarts = CopyOnWriteArrayList<String>()
     val pageStops = CopyOnWriteArrayList<Boolean>()
     val firstPaints = AtomicInteger(0)

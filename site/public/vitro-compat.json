@@ -989,6 +989,14 @@
               "target": "any",
               "confirmation": "@confirmation"
             }
+          },
+          "assist": {
+            "keys": {
+              "action": "any",
+              "start_listening": "@bool",
+              "pipeline_id": "@configString",
+              "confirmation": "@confirmation"
+            }
           }
         }
       },
@@ -1086,6 +1094,14 @@
               "data": "any",
               "service_data": "any",
               "target": "any",
+              "confirmation": "@confirmation"
+            }
+          },
+          "assist": {
+            "keys": {
+              "action": "any",
+              "start_listening": "@bool",
+              "pipeline_id": "@configString",
               "confirmation": "@confirmation"
             }
           }
