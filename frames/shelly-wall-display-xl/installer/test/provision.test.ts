@@ -80,6 +80,30 @@ describe('unprovision (undo, keep its settings)', () => {
     expect(a.installed.has(PKG)).toBe(false);
     expect(r.app).toBe('removed');
   });
+
+  it('removes Glassworks before Stargate comes back, Stargate last, then starts HOME', async () => {
+    const a = new FakeXlAndroid();
+    await provision(a, { apk });
+    a.cmds.length = 0;
+    await unprovision(a, () => {}, async () => {});
+    const at = (c: string) => a.cmds.indexOf(c);
+    expect(at('pm enable cloud.shelly.placeholder')).toBeGreaterThan(at(`pm uninstall ${PKG}`));
+    expect(at('pm enable cloud.shelly.stargate')).toBeGreaterThan(at('pm enable cloud.shelly.placeholder'));
+    expect(a.cmds.at(-1)).toBe('am start -a android.intent.action.MAIN -c android.intent.category.HOME');
+    expect(a.home).toBeUndefined();
+  });
+
+  it('finishes when Stargate turns USB debugging off as it starts (adb never answers again)', async () => {
+    const a = new FakeXlAndroid({ stargateKillsAdb: true });
+    await provision(a, { apk });
+    const log: string[] = [];
+    const r = await unprovision(a, (s, d) => log.push(s || d || ''), async () => {}, 20);
+    expect(a.adbOff).toBe(true);
+    expect(a.installed.has(PKG)).toBe(false);
+    expect(a.disabled.size).toBe(0);
+    expect(r.app).toBe('removed');
+    expect(log.at(-1)).toMatch(/turns USB debugging off/);
+  });
 });
 
 describe('the frame for Kiln', () => {

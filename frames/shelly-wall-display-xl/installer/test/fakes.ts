@@ -136,12 +136,22 @@ export class FakeXlAndroid implements PanelShell {
   home: string | undefined;
   admin = false;
   deviceOwner = false;
-  constructor(private readonly o: { updates?: boolean; homeIgnored?: boolean; deviceOwnerFails?: string; activeAdminFails?: string } = {}) {}
+  /** Stargate ran with `stargateKillsAdb`: it turned USB debugging off, so adb never answers again. */
+  adbOff = false;
+  constructor(private readonly o: { updates?: boolean; homeIgnored?: boolean; deviceOwnerFails?: string; activeAdminFails?: string; stargateKillsAdb?: boolean } = {}) {}
 
   async push(): Promise<void> {}
 
   async run(cmd: string): Promise<{ out: string; code: number }> {
+    if (this.adbOff) return new Promise(() => {});
+    if (cmd.includes('; ')) {
+      // one shell line: each part runs in turn, the answer is all of their output (or none, once adb is off)
+      let out = '';
+      for (const part of cmd.split('; ')) out += (await this.run(part)).out;
+      return { out, code: 0 };
+    }
     this.cmds.push(cmd);
+    if (cmd === 'pm enable cloud.shelly.stargate' && this.o.stargateKillsAdb) { this.disabled.delete('cloud.shelly.stargate'); this.adbOff = true; }
     const ok = (out = '') => ({ out, code: 0 });
     let m: RegExpExecArray | null;
     if (/^pm install /.test(cmd)) { this.installed.add(PKG); return ok('Success\n'); }
