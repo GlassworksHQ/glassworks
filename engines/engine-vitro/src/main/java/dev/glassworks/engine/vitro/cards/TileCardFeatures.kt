@@ -136,6 +136,7 @@ internal fun TileCardView.buildFeatures(
                     // `.wide { grid-column: 1 / -1 }`: a lone last feature spans the full width.
                     rootCol.addView(pair[0], featureLp())
                 } else {
+                    pair.filterIsInstance<TileLightColor>().forEach { it.featureColumns = 2 }
                     val gutter = FrameLayout(ctx.context).apply {
                         addView(
                             View(ctx.context).apply { setBackgroundColor(dividerColor) },
@@ -350,6 +351,10 @@ private fun TileCardView.buildFeatureView(
                 }
             }
             slider
+        }
+        "light-color" -> {
+            val columns = if (ctx.cardLayout == "grid") config.raw.optJSONObject("grid_options")?.optInt("columns", 12) ?: 6 else 12
+            TileLightColor(ctx, entityId, cfg.optString("controls"), columns).also { featureBinders += it::bind }
         }
         "light-color-temp" -> {
             val bar = HaColorTempBarView(ctx) { kelvin ->

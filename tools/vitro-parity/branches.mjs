@@ -130,7 +130,7 @@ const MUSHROOM_CARDS = [
 /** Tile features extracted from home-assistant/frontend. */
 const TILE_FEATURES = [
   "alarm-modes", "climate-hvac-modes", "cover-open-close", "cover-position", "fan-speed",
-  "light-brightness", "light-color-temp", "lock-commands", "media-player-playback",
+  "light-brightness", "light-color", "light-color-temp", "lock-commands", "media-player-playback",
   "media-player-volume-slider", "numeric-input", "select-options", "target-temperature",
   "toggle", "vacuum-commands",
 ];

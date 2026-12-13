@@ -432,21 +432,7 @@ internal class HaColorTempBarView(
     private val onCommit: (Int) -> Unit,
 ) : View(ctx.context) {
     private val gradientPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val cursorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        color = Color.WHITE
-    }
-    private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val insetPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        color = INSET_SHADOW
-    }
-    private var insetBlur: BlurMaskFilter? = null
-    private var insetBlurRadius = -1f
-    private val clipPath = Path()
-    private val insetPath = Path()
-    private val bounds = RectF()
-    private val cursorRect = RectF()
+    private val cursor = ColorSliderCursor(ctx)
     /** What [gradientPaint]'s shader was built for: the width, the Kelvin range and `.inactive`. */
     private var shaderWidth = -1f
     private var shaderMin = 0
@@ -621,7 +607,6 @@ internal class HaColorTempBarView(
         // `.inactive`: --control-slider-background-opacity 0.4.
         gradientPaint.alpha = if (inactive) (0.4f * 255).roundToInt() else 255
         val r = 12f * ctx.dp
-        bounds.set(0f, 0f, w, h)
         // Right to left ([mirrored]): the whole bar drawn mirrored, its gradient `to left` and its cursor at `(1 - v)`.
         val flip = mirrored
         if (flip) {
@@ -629,47 +614,8 @@ internal class HaColorTempBarView(
             canvas.scale(-1f, 1f, w / 2f, 0f)
         }
         // Antialiased rounded gradient outside the 1-bit stencil clipPath so the outer corners match GeckoView.
-        canvas.drawRoundRect(bounds, r, r, gradientPaint)
-        clipPath.reset()
-        clipPath.addRoundRect(bounds, r, r, Path.Direction.CW)
-        canvas.save()
-        canvas.clipPath(clipPath)
-        // `--control-slider-inset-shadow`: the shadow the slider's outside casts into it, 1 px down, blurred 3 px.
-        // Drawn with BlurMaskFilter at 8% black (rather than an opaque black shape + setShadowLayer) so hardware
-        // Skia never bleeds a 50% black fringe along y = 0 inside the clipPath.
-        val shadows = dev.glassworks.platform.Platform.hasHardwareShapeShadows || !canvas.isHardwareAccelerated
-        if (shadows) {
-            val pad = 8f * ctx.dp
-            insetPath.reset()
-            insetPath.fillType = Path.FillType.EVEN_ODD
-            insetPath.addRect(-pad, -pad, w + pad, h + pad, Path.Direction.CW)
-            insetPath.addRoundRect(bounds, r, r, Path.Direction.CW)
-            val blur = 1.73f * ctx.dp
-            if (blur != insetBlurRadius) {
-                insetBlurRadius = blur
-                insetBlur = BlurMaskFilter(blur, BlurMaskFilter.Blur.NORMAL)
-            }
-            insetPaint.maskFilter = insetBlur
-            canvas.save()
-            canvas.translate(0f, 1f * ctx.dp)
-            canvas.drawPath(insetPath, insetPaint)
-            canvas.restore()
-        }
-        if (hasValue) {
-            // `.slider-track-cursor`: --cursor-size = thickness / 4, left = value · (100% − cursor).
-            val cs = h / 4f
-            val left = fraction.coerceIn(0f, 1f) * (w - cs)
-            cursorRect.set(left, 0f, left + cs, h)
-            val cr = minOf(4f * ctx.dp, r)
-            if (shadows) cursorPaint.setShadowLayer(2.89f * ctx.dp, 0f, 2f * ctx.dp, CURSOR_SHADOW) else cursorPaint.clearShadowLayer()
-            canvas.drawRoundRect(cursorRect, cr, cr, cursorPaint)
-            // `:after`: 4 px wide, half the height, centered, in --secondary-text-color.
-            val hs = 4f * ctx.dp
-            barPaint.color = ctx.theme.secondaryTextColor
-            val cx = cursorRect.centerX()
-            canvas.drawRoundRect(cx - hs / 2f, h / 4f, cx + hs / 2f, h * 3f / 4f, hs, hs, barPaint)
-        }
-        canvas.restore()
+        canvas.drawRoundRect(0f, 0f, w, h, r, r, gradientPaint)
+        cursor.draw(canvas, w, h, if (hasValue) fraction else null)
         if (flip) canvas.restore()
     }
 
@@ -678,9 +624,6 @@ internal class HaColorTempBarView(
         const val DEFAULT_MIN_K = 2700
         const val DEFAULT_MAX_K = 6500
         private const val INACTIVE_SATURATION = 0.5f
-        /** `rgba(0, 0, 0, 0.08)` and `rgba(0, 0, 0, 0.2)`. */
-        private const val INSET_SHADOW = 0x14000000
-        private const val CURSOR_SHADOW = 0x33000000
 
         /**
          * `generateColorTemperatureGradient(min, max)` (`light-color-temp-picker.ts`): eleven evenly spaced stops, each
@@ -718,5 +661,75 @@ internal class HaColorTempBarView(
             fun ch(row: Int) = (m[row * 5] * r + m[row * 5 + 1] * g + m[row * 5 + 2] * b + m[row * 5 + 4]).roundToInt().coerceIn(0, 255)
             return Color.argb(Color.alpha(c), ch(0), ch(1), ch(2))
         }
+    }
+}
+
+/** The inset shadow and optional cursor of HA's color temperature and saturation sliders. */
+internal class ColorSliderCursor(private val ctx: VitroCardContext) {
+    private val cursorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.WHITE
+    }
+    private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val insetPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = INSET_SHADOW
+    }
+    private var insetBlur: BlurMaskFilter? = null
+    private var insetBlurRadius = -1f
+    private val clipPath = Path()
+    private val insetPath = Path()
+    private val bounds = RectF()
+    private val cursorRect = RectF()
+
+    fun draw(canvas: Canvas, w: Float, h: Float, fraction: Float?) {
+        val r = 12f * ctx.dp
+        bounds.set(0f, 0f, w, h)
+        clipPath.reset()
+        clipPath.addRoundRect(bounds, r, r, Path.Direction.CW)
+        canvas.save()
+        canvas.clipPath(clipPath)
+        // `--control-slider-inset-shadow`: the shadow the slider's outside casts into it, 1 px down, blurred 3 px.
+        // Drawn with BlurMaskFilter at 8% black (rather than an opaque black shape + setShadowLayer) so hardware
+        // Skia never bleeds a 50% black fringe along y = 0 inside the clipPath.
+        val shadows = dev.glassworks.platform.Platform.hasHardwareShapeShadows || !canvas.isHardwareAccelerated
+        if (shadows) {
+            val pad = 8f * ctx.dp
+            insetPath.reset()
+            insetPath.fillType = Path.FillType.EVEN_ODD
+            insetPath.addRect(-pad, -pad, w + pad, h + pad, Path.Direction.CW)
+            insetPath.addRoundRect(bounds, r, r, Path.Direction.CW)
+            val blur = 1.73f * ctx.dp
+            if (blur != insetBlurRadius) {
+                insetBlurRadius = blur
+                insetBlur = BlurMaskFilter(blur, BlurMaskFilter.Blur.NORMAL)
+            }
+            insetPaint.maskFilter = insetBlur
+            canvas.save()
+            canvas.translate(0f, 1f * ctx.dp)
+            canvas.drawPath(insetPath, insetPaint)
+            canvas.restore()
+        }
+        if (fraction != null) {
+            // `.slider-track-cursor`: --cursor-size = thickness / 4, left = value · (100% − cursor).
+            val cs = h / 4f
+            val left = fraction.coerceIn(0f, 1f) * (w - cs)
+            cursorRect.set(left, 0f, left + cs, h)
+            val cr = minOf(4f * ctx.dp, r)
+            if (shadows) cursorPaint.setShadowLayer(2.89f * ctx.dp, 0f, 2f * ctx.dp, CURSOR_SHADOW) else cursorPaint.clearShadowLayer()
+            canvas.drawRoundRect(cursorRect, cr, cr, cursorPaint)
+            // `:after`: 4 px wide, half the height, centered, in --secondary-text-color.
+            val hs = 4f * ctx.dp
+            barPaint.color = ctx.theme.secondaryTextColor
+            val cx = cursorRect.centerX()
+            canvas.drawRoundRect(cx - hs / 2f, h / 4f, cx + hs / 2f, h * 3f / 4f, hs, hs, barPaint)
+        }
+        canvas.restore()
+    }
+
+    companion object {
+        /** `rgba(0, 0, 0, 0.08)` and `rgba(0, 0, 0, 0.2)`. */
+        private const val INSET_SHADOW = 0x14000000
+        private const val CURSOR_SHADOW = 0x33000000
     }
 }

@@ -233,6 +233,8 @@ internal class AdjustableAccess(
     private val valueText: ((Int) -> CharSequence)? = null,
     /** Whether the control is drawn right to left (a mirrored slider): the arrow keys swap, as HA's do in RTL. */
     private val mirrored: () -> Boolean = { false },
+    /** A circular scrubber (hue): the step after the last value is the first one. */
+    private val wrap: Boolean = false,
 ) {
     private var pending = false
 
@@ -254,6 +256,12 @@ internal class AdjustableAccess(
         return (min() + Math.round((raw - min()) / s) * s).toInt()
     }
 
+    private fun bounded(v: Int): Int {
+        if (!wrap) return v.coerceIn(min(), max())
+        val period = max() - min() + 1
+        return min() + ((v - min()) % period + period) % period
+    }
+
     fun onInitialize(info: AccessibilityNodeInfo) {
         // Inside the range TalkBack is given, even when HA narrowed it under a value that was shown.
         val v = value().coerceIn(min(), maxOf(min(), max()))
@@ -261,8 +269,8 @@ internal class AdjustableAccess(
         info.rangeInfo = AccessibilityNodeInfo.RangeInfo.obtain(
             AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_INT, min().toFloat(), max().toFloat(), v.toFloat(),
         )
-        if (v < max()) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
-        if (v > min()) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD)
+        if (wrap || v < max()) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
+        if (wrap || v > min()) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD)
         if (Platform.hasSetProgressAction) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS)
         if (Platform.hasStateDescription) valueText?.let { VitroAccess.Api30.setStateDescription(info, it(v)) }
     }
@@ -282,7 +290,7 @@ internal class AdjustableAccess(
                 Math.round(p)
             }
             else -> return null
-        }.coerceIn(min(), max())
+        }.let(::bounded)
         if (next == value()) return false
         // A key edit under way is replaced by this one, which is sent now.
         pending = false
@@ -297,6 +305,8 @@ internal class AdjustableAccess(
         // ha-control-slider's `_handleKeyDown`: ArrowRight lowers the value in RTL, ArrowLeft raises it ([mirrored]).
         val right = if (mirrored()) -step() else step()
         val next = when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> if (wrap) v + step() else return false
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (wrap) v - step() else return false
             KeyEvent.KEYCODE_DPAD_RIGHT -> v + right
             KeyEvent.KEYCODE_DPAD_LEFT -> v - right
             KeyEvent.KEYCODE_PAGE_UP -> byTenth(v, 1)
@@ -304,7 +314,7 @@ internal class AdjustableAccess(
             KeyEvent.KEYCODE_MOVE_HOME -> min()
             KeyEvent.KEYCODE_MOVE_END -> max()
             else -> return false
-        }.coerceIn(min(), max())
+        }.let(::bounded)
         // At an end: a new press moves focus on, but the held key of an edit under way stays with it (a repeat
         // that moves focus would drop the edit before its key comes up).
         if (next == v) return pending && keyCode == pendingKey

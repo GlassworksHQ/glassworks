@@ -450,6 +450,7 @@
         },
         "target-temperature": {"keys": {"type": "any", "style": {"values": ["buttons", "slider"]}}},
         "cover-position": {"keys": {"type": "any"}},
+        "light-color": {"keys": {"type": "any", "controls": {"values": ["hue", "saturation", "hue_saturation"]}}},
         "light-color-temp": {"keys": {"type": "any"}},
         "alarm-modes": {
           "keys": {

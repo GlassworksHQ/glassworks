@@ -1,0 +1,274 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.Shader
+import android.os.Bundle
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.AdjustableAccess
+import dev.glassworks.engine.vitro.ui.VitroAccess
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+internal val LIGHT_COLOR_MODES = setOf("hs", "xy", "rgb", "rgbw", "rgbww")
+
+/** HA 20261125.1 hui-light-color-card-feature.ts. Only the expanded axis edits the light. */
+internal class TileLightColor(
+    private val ctx: VitroCardContext,
+    private val entityId: String,
+    controls: String,
+    private val columnSize: Int,
+) : LinearLayout(ctx.context) {
+    var featureColumns = 1
+    private val hue = if (controls != "saturation") Axis(true) else null
+    private val saturation = if (controls == "saturation" || controls == "hue_saturation") Axis(false) else null
+    private var expanded = hue ?: requireNotNull(saturation)
+    private var inactive = false
+    private var reportedHue: Float? = null
+    private var liveHue: Float? = null
+
+    init {
+        orientation = HORIZONTAL
+        hue?.let { addView(it, LayoutParams(0, LayoutParams.MATCH_PARENT)) }
+        saturation?.let { addView(it, LayoutParams(0, LayoutParams.MATCH_PARENT).apply {
+            if (hue != null) marginStart = ctx.px(12f)
+        }) }
+        updateAxes()
+    }
+
+    private fun updateAxes() {
+        for (i in 0 until childCount) {
+            val axis = getChildAt(i) as Axis
+            val preview = axis !== expanded
+            axis.isClickable = preview
+            axis.background = if (preview || axis.isHue) TileCardView.featureFill(ctx) else null
+            (axis.layoutParams as LayoutParams).weight = if (preview) 0f else 1f
+        }
+        requestLayout()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        for (i in 0 until childCount) {
+            val axis = getChildAt(i)
+            axis.layoutParams.width = if (axis === expanded) 0 else MeasureSpec.getSize(heightMeasureSpec)
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    fun bind(state: EntityState?) {
+        val supported = state?.domain == "light" &&
+            (state.attributes["supported_color_modes"] as? List<*>)?.any { it in LIGHT_COLOR_MODES } == true
+        visibility = if (supported) VISIBLE else GONE
+        val enabled = supported && state?.state != "unavailable"
+        inactive = enabled && state != null && !HaStateActive.of(state)
+        val hs = state?.attributes?.get("hs_color") as? List<*>
+        reportedHue = (hs?.getOrNull(0) as? Number)?.toFloat()
+        hue?.bind(reportedHue, enabled)
+        saturation?.bind((hs?.getOrNull(1) as? Number)?.toFloat(), enabled)
+    }
+
+    private fun send(isHue: Boolean, value: Int) {
+        val state = ctx.store[entityId] ?: return
+        if (state.state == "unavailable") return
+        val hs = state.attributes["hs_color"] as? List<*>
+        val color = if (isHue) {
+            val sat = (hs?.getOrNull(1) as? Number)?.takeIf {
+                it.toDouble() != 0.0 && state.attributes["color_mode"] in LIGHT_COLOR_MODES
+            }
+            JSONArray().put(value).put(sat ?: 100)
+        } else {
+            JSONArray().put(hs?.getOrNull(0) as? Number ?: 0).put(value)
+        }
+        ctx.callService("light", "turn_on", JSONObject().put("entity_id", entityId).put("hs_color", color), null)
+    }
+
+    private inner class Axis(val isHue: Boolean) : View(ctx.context) {
+        private var reported: Float? = null
+        private var value = 0f
+        private var down: Float? = null
+        private var start = 0f
+        private var panning = false
+        private val gradient = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val cursor = if (isHue) null else ColorSliderCursor(ctx)
+        private val window = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.STROKE
+            strokeWidth = 2f * ctx.dp
+            setShadowLayer(1.73f * ctx.dp, 0f, ctx.dp, 0x66000000)
+        }
+        private val mirrored get() = !isHue && layoutDirection == LAYOUT_DIRECTION_RTL
+        private val trackWidth get() = maxOf(width * 12f * featureColumns / columnSize.coerceAtLeast(1), height * 3f, 1f)
+
+        init {
+            SliderAccess.install(this)
+            contentDescription = if (isHue) HaText.ui("ui.card.light.hue") else HaText.ui("ui.card.light.saturation")
+            setOnClickListener {
+                if (isEnabled && this !== expanded) {
+                    expanded = this
+                    updateAxes()
+                    requestFocus()
+                }
+            }
+        }
+
+        fun bind(next: Float?, enabled: Boolean) {
+            reported = next
+            isEnabled = enabled
+            if (!enabled) {
+                access.cancel()
+                cancelDrag()
+            }
+            if (down == null && !access.editing) value = next ?: 0f
+            invalidate()
+        }
+
+        private fun preview(next: Float) {
+            value = next
+            if (isHue) {
+                liveHue = next.roundToInt() % 360f
+                saturation?.invalidate()
+            }
+            invalidate()
+        }
+
+        private fun finish(next: Int?) {
+            if (isHue) {
+                liveHue = null
+                saturation?.invalidate()
+            }
+            value = next?.toFloat() ?: reported ?: 0f
+            invalidate()
+            if (next != null && isEnabled) {
+                send(isHue, next)
+                VitroAccess.valueChanged(this)
+            }
+        }
+
+        private val access = AdjustableAccess(
+            min = { 0 }, max = { if (isHue) 359 else 100 }, step = { 1 },
+            value = { if (isHue) value.roundToInt() % 360 else value.roundToInt() },
+            preview = { preview(it.toFloat()) }, commit = { finish(it) }, restore = { finish(null) },
+            valueText = { if (isHue) "$it\u00b0" else "$it%" }, mirrored = { mirrored }, wrap = isHue,
+        )
+
+        override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+            super.onInitializeAccessibilityNodeInfo(info)
+            if (this === expanded) access.onInitialize(info) else info.className = "android.widget.Button"
+        }
+
+        override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
+            if (!isEnabled) return false
+            if (this === expanded) access.perform(action, arguments)?.let { return it }
+            return super.performAccessibilityAction(action, arguments)
+        }
+
+        override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean =
+            (isEnabled && this === expanded && access.keyDown(keyCode)) || super.onKeyDown(keyCode, event)
+
+        override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean =
+            (isEnabled && this === expanded && access.keyUp(event)) || super.onKeyUp(keyCode, event)
+
+        override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
+            super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
+            if (!gainFocus) access.cancel()
+        }
+
+        private fun cancelDrag() {
+            if (down == null) return
+            down = null
+            parent?.requestDisallowInterceptTouchEvent(false)
+            finish(null)
+        }
+
+        // ha-control-scrubber pans the spectrum under a fixed window. Taps instead move the window
+        // to the tapped color. ha-control-slider uses the absolute position for both gestures.
+        private fun at(x: Float, origin: Float): Float {
+            if (!isHue) {
+                val fraction = (x / width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                return (if (mirrored) 1f - fraction else fraction) * 100f
+            }
+            val offset = if (panning) origin - x else x - width / 2f
+            return ((start + offset * 360f / trackWidth) % 360f + 360f) % 360f
+        }
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            if (!isEnabled) return true
+            if (this !== expanded) return super.onTouchEvent(event)
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                down = event.x
+                start = value
+                panning = false
+                if (!isHue) parent?.requestDisallowInterceptTouchEvent(true)
+            }
+            val origin = down ?: return false
+            when (event.actionMasked) {
+                MotionEvent.ACTION_CANCEL -> cancelDrag()
+                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                    if (!panning && abs(event.x - origin) > 10f * ctx.dp) {
+                        panning = true
+                        parent?.requestDisallowInterceptTouchEvent(true)
+                    }
+                    if (panning || !isHue) preview(at(event.x, origin))
+                }
+                MotionEvent.ACTION_UP -> {
+                    down = null
+                    parent?.requestDisallowInterceptTouchEvent(false)
+                    val result = at(event.x, origin).roundToInt()
+                    finish(if (isHue) result % 360 else result)
+                }
+            }
+            return true
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val w = width.toFloat()
+            val h = height.toFloat()
+            if (w <= 0 || h <= 0) return
+            val preview = this !== expanded
+            val radius = 12f * ctx.dp
+            val colors = if (isHue) SPECTRUM else {
+                val hue = liveHue ?: reportedHue
+                intArrayOf(Color.WHITE, if (hue == null) Color.GRAY else Color.HSVToColor(floatArrayOf(hue % 360f, 1f, 1f)))
+            }
+            val stops = if (inactive) IntArray(colors.size) { HaColorTempBarView.saturate(colors[it], 0.5f) } else colors
+            val span = if (isHue) trackWidth else w
+            val x = if (isHue) w / 2f - (if (preview) reportedHue ?: 0f else value) * span / 360f else 0f
+            gradient.shader = LinearGradient(x, 0f, x + span, 0f, stops, null, Shader.TileMode.REPEAT)
+            gradient.alpha = when {
+                preview && !isEnabled -> 51
+                inactive -> 102
+                else -> 255
+            }
+            canvas.drawRoundRect(0f, 0f, w, h, radius, radius, gradient)
+            val handle = !preview && reported != null
+            if (isHue && handle) {
+                val half = h / 5f
+                val inset = window.strokeWidth / 2f
+                val r = 8f * ctx.dp - inset
+                canvas.drawRoundRect(w / 2f - half + inset, inset, w / 2f + half - inset, h - inset, r, r, window)
+            }
+            val fraction = value / 100f
+            cursor?.draw(canvas, w, h, if (!handle) null else if (mirrored) 1f - fraction else fraction)
+        }
+    }
+
+    companion object {
+        private val SPECTRUM = intArrayOf(Color.RED, Color.YELLOW, Color.GREEN, Color.CYAN, Color.BLUE, Color.MAGENTA, Color.RED)
+    }
+}

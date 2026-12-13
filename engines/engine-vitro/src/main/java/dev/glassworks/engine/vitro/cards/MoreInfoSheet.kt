@@ -625,7 +625,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             MoreInfoBinding(buildSensor(id, stateRow = false))
         } else {
             controlShape = MoreInfoControlShape.of(id.substringBefore('.'), s)
-            withMembersSection(ctx, body, id, presenter.mount(host, id, s), { r -> inFrontend?.invoke(id, "info", "More Info: $r") }) { members = it }
+            withMembersSection(ctx, body, id, presenter.mount(host, id, s)) { members = it }
         }
         binding = bound
         releasers += {
