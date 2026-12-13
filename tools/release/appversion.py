@@ -54,7 +54,10 @@ def tag_pattern(line):
     """The tags of one release line, version in group 2 (check-newer-than-released.sh's lines)."""
     # An app line is lowercase letters, digits and -. A frame line is frames/<id>, and a frame id may also hold a
     # dot (lululemon-mirror-1.1). The name is escaped below, so a dot only ever matches itself.
-    if not (re.fullmatch(r'[a-z0-9-]+', line) or re.fullmatch(r'frames/[a-z0-9][a-z0-9.-]*', line)):
+    # A dot sits between letters or digits only, and no id ends in .lock: Git refuses '..' and '.lock' in a tag.
+    if not (re.fullmatch(r'[a-z0-9-]+', line)
+            or (re.fullmatch(r'frames/[a-z0-9]+(?:[.-]+[a-z0-9]+)*', line) and '..' not in line
+                and not line.endswith('.lock'))):
         raise ValueError(f"release line '{line}' is not lowercase letters, digits and -, or frames/<id>")
     v = r'([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)'
     if line == 'aqara-s1-plus':

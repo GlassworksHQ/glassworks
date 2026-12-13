@@ -102,6 +102,11 @@ class CheckNewerTest(Scratch):
         # A dot still can't stand in for another character.
         self.assertEqual(0, self.check("frames/lululemon-mirror-1.1", "1.0.0", ["frames/lululemon-mirror-1x1/v9.0.0"]).returncode)
 
+    def test_a_frame_id_git_refuses_is_refused(self):
+        # Git refuses '..' and a '.lock' ending in a tag, so a release line can't have them.
+        for bad in ("frames/a..b", "frames/x.lock", "frames/trailing.", "frames/.hidden"):
+            self.assertEqual(2, self.check(bad, "1.0.0", []).returncode, bad)
+
     def test_semver_betas(self):
         tags = ["aqara-s1-plus-v1.1.0-beta.2", "aqara-s1-plus-v1.1.0-beta.1", "aqara-s1-plus-v1.0.9"]
         r = self.check("aqara-s1-plus", "1.1.0-beta.10", tags)
