@@ -8,8 +8,16 @@ Assistant's Frame update card shows. Boot images from frame 0.2.0 on carry the v
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-13
+
+**USB and Network ADB can be managed from Manage → Security.**
+
 ### Added
-- **USB & opt-in Network ADB (port 5556) for Manage → Security (Android 8.1 / API 27):** Enables `adb_restore`, `adb_start`, `adb_request`, `adb_dialog_close`, `adb_list`, and 1-second request wakeup (`adb_sleep`) in `glassworks_agent.sh` using Android 8.1's `UsbDebuggingManager` and `IUsbManager.allowUsbDebugging` (`service call usb 17`, no 7-day key timeout), keeping port `5555` permanently closed while supporting opt-in authenticated Network ADB on port `5556`.
+- **Approve or remove ADB computers from Manage → Security,** over USB or the network. On Android 8.1 the frame agent
+  uses the system's own USB debugging approval, and approved keys don't time out after 7 days.
+- **Network ADB, when you turn it on.** The agent opens ADB on port 5556 only while key authentication is on, closes
+  it when the time you picked runs out (also across a restart), and keeps it closed otherwise. Port 5555 stays
+  blocked.
 
 ## [0.2.0] - 2026-12-12
 
