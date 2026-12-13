@@ -452,4 +452,26 @@ class ParityGatesTest {
         val missing = ParityGates.compareChromeRegions(webRegs, webRegs.drop(1), slot, slot, webPx, w, h, vitroOk, w, h, d)
         assertEquals(listOf("handle missing in Vitro"), missing.missing)
     }
+
+    @Test
+    fun moreInfoSheetDisplacedOnScreenIsCaughtEvenWhenSlotMovesWithIt() {
+        val w = 300; val h = 400; val d = 1.5f
+        val px = IntArray(w * h) { 0xff1c1c1c.toInt() }
+        val webSlot = intArrayOf(0, 60, 300, 340)
+        // Displace the entire More Info sheet + its slot down by 6 device px (4.0 CSS px): every slot-relative offset is 0.
+        val vitroSlot = intArrayOf(0, 66, 300, 340)
+        // Real More Info dumps only emit child regions (handle, header); the slot itself is the sheet surface.
+        val webRegs = listOf(
+            ParityGates.ChromeRegion("handle", intArrayOf(120, 69, 60, 6), checkColor = false),
+            ParityGates.ChromeRegion("header", intArrayOf(0, 60, 300, 102), checkColor = false),
+        )
+        val vitroRegs = listOf(
+            ParityGates.ChromeRegion("handle", intArrayOf(120, 75, 60, 6), checkColor = false),
+            ParityGates.ChromeRegion("header", intArrayOf(0, 66, 300, 102), checkColor = false),
+        )
+        val res = ParityGates.compareChromeRegions(webRegs, vitroRegs, webSlot, vitroSlot, px, w, h, px, w, h, d, checkSlotOrigin = true)
+        assertEquals("sheet", res.posName)
+        assertEquals(4.0, res.maxPos, 0.01)
+        assertTrue("4 CSS px whole-sheet displacement caught past 1.3x clear margin", res.maxPos > ParityGates.MAX_CHROME_POS * 1.3)
+    }
 }

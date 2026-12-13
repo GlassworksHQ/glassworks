@@ -455,8 +455,11 @@ class DeviceParityReportTest {
                     val size = max(abs(wr[2] - vr[2]), abs(wr[3] - vr[3])) / density.toDouble()
                     val webRegs = if (n == 0) chromeRegions(wd, ::webPx) else emptyList()
                     val vitroRegs = if (n == 0) chromeRegions(vd, ::vitroPx) else emptyList()
-                    val chrome = if (webRegs.isNotEmpty() || vitroRegs.isNotEmpty()) {
-                        ParityGates.compareChromeRegions(webRegs, vitroRegs, wr, vr, wpx, wb.width, wb.height, vpx, vb.width, vb.height, density)
+                    val chrome = if (webRegs.isNotEmpty() || vitroRegs.isNotEmpty() || (dialog && n == 0)) {
+                        ParityGates.compareChromeRegions(
+                            webRegs, vitroRegs, wr, vr, wpx, wb.width, wb.height, vpx, vb.width, vb.height, density,
+                            checkSlotOrigin = dialog && n == 0,
+                        )
                     } else null
                     val g = Gates(pixel.tolerant, ink.share, pixel.region, shape.ssim, wt?.first, wt?.second, wd2?.first, wd2?.second,
                         pairs.flatMap { it.problems }, size, wt?.third ?: ParityGates.MAX_WEIGHT, unmeasured = leftOut.isNotEmpty(),

@@ -194,5 +194,33 @@ class RecorderTitleTest {
         val midX = (lightPicker.sheetSurface.left + lightPicker.sheetSurface.right) / 2
         val shadowPx = bmp.getPixel(midX, belowY)
         org.junit.Assert.assertNotEquals("popover must draw --ha-box-shadow-m below surface", android.graphics.Color.WHITE, shadowPx)
+        assertEquals("API 28+ uses DialogShadow without double elevation", 0f, lightPicker.sheetSurface.elevation, 0.01f)
+    }
+
+    @Test
+    @Config(sdk = [27])
+    fun targetPickerPopoverKeepsElevationFallbackBeforeApi28() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val ctx = testContext(activity)
+        val picker = dev.glassworks.engine.vitro.panels.TargetPickerView(
+            ctx = ctx,
+            sheet = false,
+            anchor = android.graphics.Rect(16, 200, 140, 240),
+            inputs = {
+                dev.glassworks.engine.vitro.panels.TargetPickerItems.Inputs(
+                    states = emptyMap(),
+                    entities = org.json.JSONObject(),
+                    devices = org.json.JSONObject(),
+                    areas = org.json.JSONObject(),
+                    floors = org.json.JSONObject(),
+                    labels = org.json.JSONArray(),
+                    configEntryDomains = emptyMap(),
+                    localize = { key, _ -> key },
+                )
+            },
+            onPick = { _, _ -> },
+            onClose = {},
+        )
+        assertEquals("pre-API 28 keeps elevation fallback when DialogShadow skips hardware canvas", 8f * ctx.dp, picker.sheetSurface.elevation, 0.01f)
     }
 }

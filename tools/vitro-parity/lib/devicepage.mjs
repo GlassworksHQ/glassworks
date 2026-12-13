@@ -1166,8 +1166,17 @@ export function panelState(opts) {
     const gp = tp && tp.shadowRoot && tp.shadowRoot.querySelector('ha-generic-picker');
     pickerEl = gp || null;
     const combo = gp && gp.shadowRoot && find(gp.shadowRoot, 'ha-picker-combo-box');
+    const comboRect = combo && typeof combo.getBoundingClientRect === 'function' ? combo.getBoundingClientRect() : null;
+    const comboVisible = Boolean(comboRect && comboRect.width > 0 && comboRect.height > 0);
     const rowCount = combo && combo.shadowRoot ? findAll(combo.shadowRoot, 'ha-combo-box-item').length : 0;
-    if (rowCount > 0) {
+    const hasEmpty = Boolean(
+      combo && combo.shadowRoot && (
+        combo.shadowRoot.querySelector('.empty-search') ||
+        (!combo._loading && Array.isArray(combo._items) && combo._items.length === 0)
+      )
+    );
+    const overlayReady = comboVisible && (rowCount > 0 || hasEmpty);
+    if (overlayReady) {
       if (opts.panelSearch && window.__gwPanelSearched !== opts.panelSearch) {
         const sf = combo.shadowRoot.querySelector('ha-input-search');
         const input = sf && sf.shadowRoot && find(sf.shadowRoot, 'input');
@@ -1207,7 +1216,7 @@ export function panelState(opts) {
       const readyToOpen = pending === 0 && entriesReady;
       pending++;
       const asked = window.__gwPanelAction;
-      if (readyToOpen && gp && (!asked || performance.now() - asked > 5000)) {
+      if (!comboVisible && readyToOpen && gp && (!asked || performance.now() - asked > 5000)) {
         const btn = gp.shadowRoot && gp.shadowRoot.querySelector('ha-button');
         if (btn && !btn.disabled) {
           btn.click();

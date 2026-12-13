@@ -14,16 +14,20 @@ class Node {
 }
 
 class El extends Node {
-  constructor(localName, { shadow = null, children = [], props = {} } = {}) {
+  constructor(localName, { shadow = null, children = [], props = {}, classes = [] } = {}) {
     super(children);
     this.localName = localName;
     this.shadowRoot = shadow ? new Node(shadow) : null;
     this.clicks = 0;
+    this.classes = classes;
     Object.assign(this, props);
   }
   click() { this.clicks++; }
+  dispatchEvent() {}
   getBoundingClientRect() { return { x: 0, y: 0, width: 100, height: 40 }; }
-  matches(sel) { return sel.split(',').map((s) => s.trim()).includes(this.localName); }
+  matches(sel) {
+    return sel.split(',').map((s) => s.trim()).some((s) => (s.startsWith('.') ? this.classes.includes(s.slice(1)) : s === this.localName));
+  }
 }
 
 const FULL_RESOURCES = {
@@ -169,4 +173,39 @@ test('logbook panel waits for entity_component translations and refreshes lit-vi
 
   const r3 = panelState({ panel: '/logbook' });
   assert.equal(r3.pending, 0, 'settles on the next probe after lit-virtualizer refresh');
+});
+
+test('zero-result search keeps picker open without staying pending or re-clicking Add target', () => {
+  const btn = new El('ha-button');
+  const searchInput = new El('input');
+  const searchField = new El('ha-input-search', { shadow: [searchInput] });
+  const emptyState = new El('div', { classes: ['empty-search'] });
+  const combo = new El('ha-picker-combo-box', { shadow: [searchField, emptyState], props: { _items: [] } });
+  const gp = new El('ha-generic-picker', { shadow: [btn, combo] });
+  const tp = new El('ha-target-picker', { shadow: [gp], props: { _configEntryLookup: {}, _brandsAccessToken: 'fixture' } });
+  const filterInt = new El('ha-filter-integrations');
+  const panel = new El('ha-panel-history', { shadow: [tp, filterInt], props: { hasUpdated: true } });
+  const ha = new El('home-assistant', {
+    props: {
+      __resources: { en: FULL_RESOURCES },
+      __inflightFragmentTranslations: new Map(),
+      hass: { language: 'en', devices: {}, states: {} },
+    },
+  });
+  globalThis.document = new Node([ha, panel]);
+  globalThis.window = {};
+  globalThis.getComputedStyle = () => ({ visibility: 'visible', display: 'block', opacity: '1' });
+
+  // First probe sees the open combo box with 0 rows and types the search query without re-clicking Add target.
+  const r1 = panelState({ panel: '/history', panelAction: 'add_target', panelSearch: 'zzzz' });
+  assert.equal(btn.clicks, 0, 'must not click Add target again when overlay is already open');
+  assert.equal(searchField.value, 'zzzz');
+  assert.ok(r1.pending > 0, 'waits for search debounce');
+
+  // After debounce elapses, zero-result picker settles as open and not pending.
+  globalThis.window.__gwPanelSearchedAt = performance.now() - 1000;
+  const r2 = panelState({ panel: '/history', panelAction: 'add_target', panelSearch: 'zzzz' });
+  assert.equal(btn.clicks, 0, 'must still never re-click Add target on 0-row search');
+  assert.equal(r2.pickerOpen, true, 'picker overlay must be recognized as open with 0 rows');
+  assert.equal(r2.pending, 0, 'zero-result search must not stay pending');
 });

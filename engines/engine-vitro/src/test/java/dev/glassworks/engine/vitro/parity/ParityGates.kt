@@ -106,7 +106,10 @@ object ParityGates {
     /**
      * Compares named chrome regions emitted by both engines on the same slot ([webSlot], [vitroSlot] in screen px):
      * - Missing on one side is recorded in [ChromeResult.missing].
-     * - Position/size offset is max(|dx|, |dy|, |dw|, |dh|) in CSS px relative to each side's slot origin.
+     * - Position/size offset is max(|dx|, |dy|, |dw|, |dh|) in CSS px relative to each side's slot origin; when
+     *   [checkSlotOrigin] is true (More Info dialogs/bottom sheets, where the slot itself is the sheet surface) or a
+     *   region is named `"sheet"`, screen-relative `(x, y)` is also checked so a whole sheet that moves together with
+     *   its slot on screen cannot hide its displacement.
      * - Colour distance is measured directly on each side's rendered screenshot inside its own region box when either
      *   side marks the region [ChromeRegion.checkColor].
      */
@@ -118,6 +121,7 @@ object ParityGates {
         webPx: IntArray, webW: Int, webH: Int,
         vitroPx: IntArray, vitroW: Int, vitroH: Int,
         density: Float,
+        checkSlotOrigin: Boolean = false,
     ): ChromeResult {
         val wm = web.associateBy { it.name }
         val vm = vitro.associateBy { it.name }
@@ -128,6 +132,11 @@ object ParityGates {
         var maxColor = 0.0
         var colorName: String? = null
         val d = density.toDouble()
+        if (checkSlotOrigin) {
+            val originPos = maxOf(abs(vitroSlot[0] - webSlot[0]) / d, abs(vitroSlot[1] - webSlot[1]) / d)
+            maxPos = originPos
+            posName = "sheet"
+        }
         for (name in names) {
             val wr = wm[name]
             val vr = vm[name]
@@ -137,7 +146,10 @@ object ParityGates {
             val dy = abs((vr.box[1] - vitroSlot[1]) - (wr.box[1] - webSlot[1])) / d
             val dw = abs(vr.box[2] - wr.box[2]) / d
             val dh = abs(vr.box[3] - wr.box[3]) / d
-            val pos = maxOf(dx, dy, dw, dh)
+            val screenPos = if (name == "sheet") {
+                maxOf(abs(vr.box[0] - wr.box[0]) / d, abs(vr.box[1] - wr.box[1]) / d)
+            } else 0.0
+            val pos = maxOf(dx, dy, dw, dh, screenPos)
             if (pos > maxPos || posName == null) { maxPos = pos; posName = name }
             if (wr.checkColor || vr.checkColor) {
                 val wc = meanInteriorColor(webPx, webW, webH, wr.box)

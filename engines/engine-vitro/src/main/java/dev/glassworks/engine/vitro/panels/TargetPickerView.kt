@@ -121,6 +121,8 @@ internal class TargetPickerView(
         if (!sheet) {
             val border = ctx.px(1f).coerceAtLeast(1)
             surface.setPadding(border, border, border, border)
+            // DialogShadow skips hardware canvases before Android 9 (Platform.hasHardwareShapeShadows); keep elevation there.
+            if (!dev.glassworks.platform.Platform.hasHardwareShapeShadows) surface.elevation = 8f * ctx.dp
         }
         val pad = ctx.px(if (sheet) 16f else 12f)
         if (sheet) {
