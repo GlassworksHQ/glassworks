@@ -189,6 +189,16 @@ class MoreInfoLightTest {
         assertEquals("""light.turn_on {"entity_id":"$ID","rgbww_color":[0,0,255,42,13]}""", services.single())
     }
 
+    @Test fun draggingFromTheDimmestRedKeepsTheLightOnDuringPreviewAndRelease() {
+        val wheel = wheel("on", "rgb", listOf(1, 0, 0))
+        wheel.touch(MotionEvent.ACTION_DOWN, 100f, 100f)
+        wheel.touch(MotionEvent.ACTION_MOVE, 50f, 13f)
+        wheel.touch(MotionEvent.ACTION_UP, 50f, 13f)
+        val blue = """light.turn_on {"entity_id":"$ID","rgb_color":[0,0,255],"brightness_pct":1}"""
+        assertEquals(listOf(blue, blue), services)
+        assertEquals(3, store[ID]!!.attributes["brightness"])
+    }
+
     @Test fun aDimRgbWheelMovesTheOldPeakIntoBrightness() {
         val wheel = wheel("on", "rgb", listOf(128, 0, 0))
         wheel.touch(MotionEvent.ACTION_DOWN, 100f, 100f)
