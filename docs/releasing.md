@@ -844,7 +844,9 @@ pairing key, options). See [install.md](../frames/aqara-s1-plus/docs/install.md#
 ## Libraries
 
 The libraries in `libs/` go to Maven Central as `dev.glassworks:<name>` (#153): `esphome-api` (a jar),
-`esphome-api-android`, `improv`, `sendspin`, `voice`, `ha-webrtc`, `raop`, `synced-audio` and `urlcast` (AARs). Each has its own semver version, in `version=` in
+`esphome-api-android`, `improv`, `sendspin`, `voice`, `ha-webrtc`, `raop`, `synced-audio` and `urlcast` (AARs). The shard libraries (#940),
+`shard-sdk` (an AAR), `shard-format` (a jar) and `shard-gradle-plugin` (a jar and the `dev.glassworks.shard` plugin
+marker), are set up the same way but not released yet. Each has its own semver version, in `version=` in
 `libs/<name>/gradle.properties`, and its own `libs/<name>/CHANGELOG.md`, apart from the app's. Each
 release ships the jar or AAR, a sources jar, a KDoc jar (Dokka), the POM (MIT, the GlassworksHQ org as
 developer) and a `.asc` signature for each. The licence is in the jar as `META-INF/LICENSE`. Their

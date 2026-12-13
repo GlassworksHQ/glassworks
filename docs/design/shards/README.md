@@ -1,6 +1,6 @@
 # Shards
 
-**Status: decided** for v1.2 (tracking [#940](https://github.com/GlassworksHQ/glassworks/issues/940)). Nothing here is built yet.
+**Status: decided** for v1.2 (tracking [#940](https://github.com/GlassworksHQ/glassworks/issues/940)). Step 2 is built: the SDK ([`libs/shard-sdk`](../../../libs/shard-sdk/README.md)), the package format ([`libs/shard-format`](../../../libs/shard-format/README.md)), the Gradle plugin ([`libs/shard-gradle-plugin`](../../../libs/shard-gradle-plugin/README.md)) and the hello shard ([`shards/hello`](../../../shards/hello)). Authors start at [Writing a shard](../../shards-authoring.md). Panels can't load shards until step 3.
 
 A **shard** is an add-on a panel owner installs from the Manage page: code from someone else that runs inside Glassworks and adds a feature Core doesn't have. Examples are a SIP intercom, a photo screensaver, a doorbell overlay, and a pane for a sensor only one person owns.
 

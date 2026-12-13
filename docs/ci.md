@@ -54,7 +54,7 @@ A pattern matches a path and everything under it. `*` stays within one folder, `
 | app-apk: DLNA renderer interop (async_upnp_client) | `libs/avtransport`, `build-logic`, `!**/*.md` |
 | libs-api23: lint at minSdk 23 | `libs`, `build-logic`, `!**/*.md`, `!libs/*/src/{test,androidTest}/**` |
 | api23 | `libs`, `core`, `pane-api`, `engines`, `panes`, `build-logic`, `frames/*/android`, `frames/*/panes`, `!**/*.md`, `!**/src/test/**`, `!**/src/androidTest/**`, `tools/legacy` |
-| libs-publish | `libs`, `build-logic`, `!**/*.md`, `!libs/*/src/{test,androidTest}/**`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `tools/release/check-lib-artifact.sh`, `tools/release/lib-consumer-check.sh` |
+| libs-publish | `libs`, `build-logic`, `!**/*.md`, `!libs/*/src/{test,androidTest}/**`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `tools/release/check-lib-artifact.sh`, `tools/release/lib-consumer-check.sh`, `shards` |
 | wake-word | `libs/voice`, `libs/esphome-api`, `build-logic`, `tools/voice`, `!**/*.md`, `!libs/esphome-api/src/{test,androidTest}/**` |
 | web | anything but `site`, `**/*.md`, `{libs,core,pane-api,engines,panes,testing,build-logic,frames/*/android,frames/*/panes}/**/{*.kt,*.java}`, `{libs,core,pane-api,engines,panes,testing,build-logic,frames/*/android,frames/*/panes}/**/src/{test,androidTest}/**`, `{libs,core,pane-api,engines,panes,testing,build-logic,frames/*/android,frames/*/panes}/**/src/*/res/**`, `engines/engine-vitro/src/main/resources/**`, `!testing/kotlin/dev/glassworks/testing/RepoFiles.kt`, `!core/src/main/res/font/**` |
 | refract | `kiln/workers` |

@@ -933,6 +933,13 @@ jobs:
       - name: A fresh minSdk 23 app builds against them
         run: tools/release/lib-consumer-check.sh
 
+      # The hello shard (shards/hello, #940), built as a third-party author builds one: its own Gradle build, with the
+      # shard SDK, package format and dev.glassworks.shard plugin just published to mavenLocal. Signed with a key made
+      # for this run, outside the repo and the Gradle caches. Its test opens the .gwp it made and checks it as a panel
+      # will (HelloPackageTest).
+      - name: The hello shard builds against them
+        run: ./gradlew -p shards/hello --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/hello-shard.key" assemble testDebugUnitTest
+
   # MicroWakeWordClipTest (#181, #184): each official microWakeWord model, run by LiteRT over a pipe to
   # Python, must fire in its own word only and score within 0.01 of pymicro-wakeword. It skips without
   # MWW_PYTHON, so this job fails if it skipped. The models come from raw.githubusercontent.com at

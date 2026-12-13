@@ -1,0 +1,100 @@
+<h1 align="center">shard-sdk</h1>
+
+<p align="center">
+  <b>The Glassworks shard SDK.</b><br>
+  The interfaces a shard implements, and the ones a Glassworks panel gives it.
+</p>
+
+> **Developer preview.** Shards are beta and coming in Glassworks 1.2 ([#940](https://github.com/GlassworksHQ/glassworks/issues/940)).
+> Panels can't load shards yet (that's the next step), and nothing is on Maven Central yet.
+
+A [shard](../../docs/design/shards/README.md) is an add-on a panel owner installs: code from someone else that runs
+inside Glassworks and adds a feature Glassworks doesn't have, such as an intercom or a photo screensaver. This is the
+API a shard is written against. [Writing a shard](../../docs/shards-authoring.md) walks through building one, and
+[`shards/hello`](../../shards/hello) is a template to copy.
+
+**A shard runs with the same access as Glassworks itself**, native code included. The SDK hands it less than it could
+reach (no Home Assistant token, no root, no other pane's settings) to keep shards simple and stable across releases.
+That isn't a security boundary, and owners install a shard only when they trust its publisher.
+
+## Use
+
+Depend on it with `compileOnly`: the panel provides it at run time.
+
+```kotlin
+dependencies {
+    compileOnly("dev.glassworks:shard-sdk:0.1.0")
+}
+```
+
+Implement `Shard` in the class your manifest's `main` names:
+
+```kotlin
+class DoorbellShard : Shard {
+    private lateinit var shard: ShardContext
+    private lateinit var ring: EventEntity
+
+    override fun start(context: ShardContext) {
+        shard = context
+        ring = EventEntity(context.objectId("ring"), context.words("doorbell.ring"), eventTypes = listOf("pressed"))
+        context.settings.show(
+            listOf(
+                Setting.Switch(
+                    key = "chime", title = context.words("doorbell.chime"), detail = "",
+                    default = true, entity = SettingEntity.DISABLED_BY_DEFAULT,
+                ),
+            ),
+        )
+    }
+
+    override fun stop() {
+        shard.speaker.release()
+    }
+
+    override fun entities(): List<ApiEntity> = listOf(ring)
+
+    fun pressed() {
+        shard.sendEvent(ring, "pressed")
+        if (shard.prefs.getBoolean("chime", true) && shard.speaker.take()) {
+            // Play the chime, then let go of the speaker.
+            shard.speaker.release()
+        }
+    }
+}
+```
+
+What a shard gets, from `ShardContext`:
+
+| | |
+|---|---|
+| `context`, `prefs`, `files` | The app context, and the shard's own preferences and folder, removed with it |
+| `words` | Its words in the panel's language, from `words/<lang>.json` |
+| `device` | The panel's ESPHome device, as Home Assistant knows it |
+| `entities()`, `entitiesChanged()`, `publishStates()`, `sendEvent()` | Entities on the panel's device, in the shard's namespace `shard_<id>_` (`objectId()`) |
+| `speaker`, `microphone` | Claims on the shared speaker and microphone, the way voice and video take them |
+| `overlays` | Views over the dashboard, below voice, timers and setup |
+| `settings` | A settings section on the panel and the Manage page, each setting optionally a `CONFIG` entity |
+
+The panel tells a shard what happens through `ShardEvent`s: the speaker held by something else, the volume, the
+language, a setting changed, Home Assistant connected. These are the SDK's own events, kept stable while the panel's
+internals change. Ignore the ones you don't know.
+
+## API versions
+
+`ShardSdk.API_VERSION` is 1. Each SDK release that adds API raises it, and a shard's manifest names the one it needs.
+A panel with an older SDK refuses to install a shard that needs a newer one, with a clear message, instead of crashing.
+
+The SDK only ever adds:
+
+- **`Shard`** (which you implement) only gains members with a body. The SDK compiles with Kotlin's `-jvm-default=enable`,
+  so those bodies are real JVM default methods, and a shard built against an older SDK never hits `AbstractMethodError`.
+- **`ShardContext`, `Claim`, `OverlayHost`, `SettingsHost` and `Words`** (which the panel implements) may gain any
+  member: a shard only calls them.
+- **Classes** keep every constructor they ever had. New parameters come in new constructors.
+
+The public API is pinned in [`api/shard-sdk.api`](api/shard-sdk.api), and CI fails a change that alters it without
+updating the dump.
+
+## Licence
+
+MIT ([LICENSE](../../LICENSE)). It builds on [esphome-api](../esphome-api/README.md) (MIT) for entities.

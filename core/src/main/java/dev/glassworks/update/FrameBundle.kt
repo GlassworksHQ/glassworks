@@ -4,10 +4,10 @@
 
 package dev.glassworks.update
 
+import dev.glassworks.shard.format.ZipListing
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
-import java.io.RandomAccessFile
 import java.security.MessageDigest
 import java.util.zip.ZipFile
 
@@ -50,9 +50,6 @@ object FrameBundleZip {
     /** What the app reads of a manifest; the loader reads it all again, signed. */
     class Manifest(val frameId: String, val frameVersion: String, val files: List<Listed>)
 
-    /** One entry as the zip's central directory has it. [unixMode]: the mode a Unix zip records, else null. */
-    class Entry(val name: String, val flags: Int, val method: Int, val size: Long, val unixMode: Int?, val dosAttributes: Int)
-
     fun goodPath(p: String) = p.length <= 160 && PATH.matches(p) && p != MANIFEST && p != SIG && p != PQSIG
 
     /** The manifest's frame and files, for a bundle in [format] (its first line); throws [Refused]. */
@@ -88,53 +85,23 @@ object FrameBundleZip {
     }
 
     /**
-     * Every entry in [zip]'s central directory, read by hand: [ZipFile] doesn't say whether an entry is a link. Refuses
-     * what frame-bundle.sh never writes: Zip64, a split archive, a directory that doesn't add up.
+     * Every entry in [zip]'s central directory ([ZipListing], which shard packages read with too). Refuses what
+     * frame-bundle.sh never writes: Zip64, a split archive, a directory that doesn't add up.
      */
-    fun entries(zip: File): List<Entry> = RandomAccessFile(zip, "r").use { f ->
-        val len = f.length()
-        if (len < EOCD_SIZE) throw Refused("not a zip")
-        if (len > MAX_ZIP) throw Refused("the zip is too large")
-        val tailLen = minOf(len, EOCD_SIZE + 0xFFFFL).toInt()
-        val tail = ByteArray(tailLen)
-        f.seek(len - tailLen)
-        f.readFully(tail)
-        val at = (tailLen - EOCD_SIZE downTo 0).firstOrNull { i ->
-            le32(tail, i) == EOCD_SIG && i + EOCD_SIZE + le16(tail, i + 20) == tailLen
-        } ?: throw Refused("not a zip")
-        val count = le16(tail, at + 10)
-        val cdSize = le32(tail, at + 12)
-        val cdOffset = le32(tail, at + 16)
-        if (le16(tail, at + 4) != 0 || le16(tail, at + 6) != 0 || le16(tail, at + 8) != count) throw Refused("a split zip")
-        if (count == 0xFFFF || cdSize == 0xFFFFFFFFL || cdOffset == 0xFFFFFFFFL) throw Refused("a Zip64 zip")
-        if (count > MAX_FILES + 3) throw Refused("more entries than a bundle has") // + manifest, manifest.sig, manifest.pqsig
-        val eocdAt = len - tailLen + at
-        if (cdOffset + cdSize != eocdAt || cdSize > Int.MAX_VALUE) throw Refused("the zip's directory doesn't add up")
-        val cd = ByteArray(cdSize.toInt())
-        f.seek(cdOffset)
-        f.readFully(cd)
-        var p = 0
-        List(count) {
-            if (p + CDH_SIZE > cd.size || le32(cd, p) != CDH_SIG) throw Refused("the zip's directory doesn't add up")
-            val madeBy = le16(cd, p + 4)
-            val flags = le16(cd, p + 8)
-            val method = le16(cd, p + 10)
-            val size = le32(cd, p + 24)
-            val nameLen = le16(cd, p + 28)
-            val extraLen = le16(cd, p + 30)
-            val commentLen = le16(cd, p + 32)
-            val external = le32(cd, p + 38)
-            val end = p + CDH_SIZE + nameLen + extraLen + commentLen
-            if (end > cd.size) throw Refused("the zip's directory doesn't add up")
-            val raw = cd.copyOfRange(p + CDH_SIZE, p + CDH_SIZE + nameLen)
-            if (raw.isEmpty() || raw.any { it < 0x21 || it > 0x7e }) throw Refused("an entry name that isn't plain ASCII")
-            p = end
-            Entry(
-                String(raw, Charsets.US_ASCII), flags, method, size,
-                unixMode = if (madeBy ushr 8 == HOST_UNIX) (external ushr 16).toInt() else null,
-                dosAttributes = (external and 0xFF).toInt(),
-            )
-        }
+    fun entries(zip: File): List<ZipListing.Entry> = try {
+        ZipListing.read(zip, MAX_ZIP, MAX_FILES + 3) // + manifest, manifest.sig, manifest.pqsig
+    } catch (e: ZipListing.Refused) {
+        throw Refused(
+            when (e.reason) {
+                ZipListing.Reason.NOT_A_ZIP -> "not a zip"
+                ZipListing.Reason.TOO_LARGE -> "the zip is too large"
+                ZipListing.Reason.SPLIT -> "a split zip"
+                ZipListing.Reason.ZIP64 -> "a Zip64 zip"
+                ZipListing.Reason.TOO_MANY_ENTRIES -> "more entries than a bundle has"
+                ZipListing.Reason.BAD_DIRECTORY -> "the zip's directory doesn't add up"
+                ZipListing.Reason.NAME_NOT_ASCII -> "an entry name that isn't plain ASCII"
+            },
+        )
     }
 
     /**
@@ -260,14 +227,6 @@ object FrameBundleZip {
         f.setWritable(false, false); f.setWritable(true, true)
     }
 
-    private fun le16(b: ByteArray, i: Int) = (b[i].toInt() and 0xFF) or ((b[i + 1].toInt() and 0xFF) shl 8)
-    private fun le32(b: ByteArray, i: Int): Long = (le16(b, i).toLong()) or (le16(b, i + 2).toLong() shl 16)
-
-    private const val EOCD_SIG = 0x06054b50L
-    private const val EOCD_SIZE = 22
-    private const val CDH_SIG = 0x02014b50L
-    private const val CDH_SIZE = 46
-    private const val HOST_UNIX = 3
     private const val S_IFMT = 0xF000
     private const val S_IFREG = 0x8000
     private const val S_IFDIR = 0x4000

@@ -1,0 +1,11 @@
+# Changelog: shard-format
+
+What changed in each release of `dev.glassworks:shard-format` on Maven Central. Versions follow
+[semver](https://semver.org); while they start with 0, a minor version may change the API. Releases are
+cut from `libs/shard-format/v<version>` tags ([docs/releasing.md](../../docs/releasing.md#libraries)), which
+publish the matching section below as the release notes.
+
+## [Unreleased]
+
+### Added
+- **The shard package format (developer preview).** Read, check, sign and write a `.gwp`: the manifest, the layout, size caps, words in the catalog subset, and Ed25519 + SLH-DSA-SHA2-128s signatures over every file's SHA-256 (#940). Not published yet.

@@ -59,6 +59,15 @@ include(":urlcast")
 project(":urlcast").projectDir = file("libs/urlcast")
 include(":avtransport")
 project(":avtransport").projectDir = file("libs/avtransport")
+// Shards (#940, docs/design/shards/README.md): the SDK a shard compiles against, the .gwp package format, and the
+// dev.glassworks.shard Gradle plugin that builds one. The hello shard template (shards/hello) is a build of its own,
+// built against these from mavenLocal like a third-party shard (pr.yml, libs-publish).
+include(":shard-sdk")
+project(":shard-sdk").projectDir = file("libs/shard-sdk")
+include(":shard-format")
+project(":shard-format").projectDir = file("libs/shard-format")
+include(":shard-gradle-plugin")
+project(":shard-gradle-plugin").projectDir = file("libs/shard-gradle-plugin")
 
 // Glassworks modules (#21): the pane API, the core, engines and panes. The S1 app above depends on them.
 include(":glassworks-pane-api")
