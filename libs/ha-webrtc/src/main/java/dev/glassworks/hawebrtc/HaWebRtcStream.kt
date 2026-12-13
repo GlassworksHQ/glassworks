@@ -108,10 +108,14 @@ public class HaWebRtcStream(
     internal var onMicrophone: ((MicrophoneState) -> Unit)? = null
     internal var onLevel: ((Float) -> Unit)? = null
     private var microphone = MicrophoneState.OFF
+    // Only the user's initial offer can fall back immediately. Restoring HA resets the video retry
+    // budget, but a reconnect with a microphone that already played is still a retry.
+    private var firstTalkOffer = false
 
     private fun reportMicrophone(state: MicrophoneState) {
         if (microphone == state) return
         microphone = state
+        if (state != MicrophoneState.CONNECTING) firstTalkOffer = false
         onMicrophone?.invoke(state)
     }
 
@@ -134,12 +138,12 @@ public class HaWebRtcStream(
             return
         }
         if (microphone == MicrophoneState.CONNECTING || microphone == MicrophoneState.ON) return
-        if (!active || a == null || microphonePeers == null || !options.audio) {
+        if (!active || !started || microphonePeers == null || !options.audio) {
             reportMicrophone(MicrophoneState.FAILED)
             return
         }
-        val peer = a.peer
-        if (a.sendRecv && peer is MicrophonePeer) {
+        val peer = a?.peer
+        if (a?.sendRecv == true && peer is MicrophonePeer) {
             a.talk = swap(peer, true)
             if (!a.talk) {
                 dropConnection()
@@ -147,7 +151,10 @@ public class HaWebRtcStream(
             }
             reportMicrophone(if (a.talk) MicrophoneState.ON else MicrophoneState.FAILED)
         } else {
+            reconnect?.cancel()
+            reconnect = null
             dropConnection()
+            firstTalkOffer = true
             connect(talk = true)
             reportMicrophone(MicrophoneState.CONNECTING)
         }
@@ -372,7 +379,7 @@ public class HaWebRtcStream(
         if (attempt !== a || closed || failed) return
         teardown(a)
         attempt = null
-        if (a.talk && !a.playing && retries == 0) {
+        if (a.talk && !a.playing && firstTalkOffer) {
             // A camera rejecting the new offer must not cost the user the working receive-only video.
             connect()
             reportMicrophone(MicrophoneState.FAILED)

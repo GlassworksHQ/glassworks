@@ -33,6 +33,7 @@ internal class LibWebRtcPeer(
     private val closed = AtomicBoolean(false)
     @Volatile private var receiving = true
     private val pc: PeerConnection
+    private val recording: PeerRecording
     private val dataChannel: DataChannel?
     private val video: VideoTrack?
     private var audioChannel: RtpTransceiver? = null
@@ -61,6 +62,7 @@ internal class LibWebRtcPeer(
             continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_ONCE
         }
         pc = factory.createPeerConnection(rtc, Observer()) ?: throw IllegalStateException("libwebrtc could not create a peer connection")
+        recording = PeerRecording(pc::setAudioRecording)
         // Owned here until the peer is made: on a failure part-way, both native references go before the throw.
         var channel: DataChannel? = null
         try {
@@ -150,7 +152,7 @@ internal class LibWebRtcPeer(
             var attached = false
             try {
                 attached = out.setTrack(track, true)
-                if (attached) pc.setAudioRecording(true)
+                if (attached) recording.attached()
                 return attached
             } finally {
                 if (!attached) track.dispose()
@@ -171,8 +173,7 @@ internal class LibWebRtcPeer(
 
     private fun disposeConnection() {
         try {
-            if (recorder != null) runCatching { pc.setAudioRecording(false) }
-            pc.dispose()
+            recording.dispose(recorder != null, pc::dispose)
         } finally {
             recorder?.release()
             recorder = null
@@ -221,5 +222,15 @@ internal class LibWebRtcPeer(
         override fun onSetSuccess() {}
         override fun onCreateFailure(error: String?) {}
         override fun onSetFailure(error: String?) {}
+    }
+}
+
+/** A sender that owns the shared input must silence it before libwebrtc disposes the peer. */
+internal class PeerRecording(private val setAudioRecording: (Boolean) -> Unit) {
+    fun attached() = setAudioRecording(true)
+
+    fun dispose(ownsInput: Boolean, disposePeer: () -> Unit) {
+        if (ownsInput) runCatching { setAudioRecording(false) }
+        disposePeer()
     }
 }

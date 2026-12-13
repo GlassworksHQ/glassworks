@@ -10,16 +10,20 @@ class ReturnAudioTest {
     private class TalkPeer(config: WebRtcClientConfig, events: WebRtcPeer.Events) :
         FakePeer(config, true, events), MicrophonePeer {
         var recording = false
+        private val input = PeerRecording { recording = it }
+        init { input.attached() }
         var rejectSwap = false
         override fun replaceMicrophone(enabled: Boolean): Boolean {
             if (rejectSwap) return false
-            recording = enabled
+            if (enabled) input.attached() else recording = false
             return true
         }
 
         override fun close() {
-            recording = false
-            super.close()
+            input.dispose(recording) {
+                check(!recording) { "recording during disposal" }
+                super.close()
+            }
         }
     }
 
