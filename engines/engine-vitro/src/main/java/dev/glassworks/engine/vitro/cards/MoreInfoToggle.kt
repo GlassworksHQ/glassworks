@@ -59,7 +59,7 @@ private class MoreInfoToggle(private val host: MoreInfoHost, private val entityI
         gravity = Gravity.CENTER_HORIZONTAL
         addView(header, MATCH_PARENT, WRAP_CONTENT)
         MoreInfoFlex.addGap(this)
-        val height = ctx.px((resources.configuration.screenHeightDp * 0.45f).coerceIn(200f, 320f))
+        val height = ctx.px((resources.displayMetrics.heightPixels / ctx.dp * 0.45f).coerceIn(200f, 320f))
         addView(toggle, ctx.px(130f), height)
         addView(buttons, ctx.px(130f), height)
         more?.let { addView(it, LayoutParams(WRAP_CONTENT, ctx.px(32f)).apply { topMargin = ctx.px(24f) }) }

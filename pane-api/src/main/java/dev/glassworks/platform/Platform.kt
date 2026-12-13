@@ -209,6 +209,9 @@ open class PlatformApi(
     /** `WindowInsetsController` and `setDecorFitsSystemWindows` exist (Android 11). */
     val hasWindowInsetsController: Boolean get() = apiLevel >= 30
 
+    /** `WindowManager.currentWindowMetrics` exists (Android 11): actual window bounds in multi-window frames. */
+    val hasWindowMetrics: Boolean get() = apiLevel >= 30
+
     /**
      * Android shows its own indicator while an app uses the camera (Android 12): the panel's own camera
      * dot would only repeat it. Below it, nothing says the camera is in use unless the app does.

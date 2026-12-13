@@ -52,6 +52,12 @@ internal abstract class RecorderPanelView(
     protected val results = LinearLayout(ctx.context).apply { orientation = VERTICAL }
     private val rangeLabel: TextView
     private val toolbar = LinearLayout(ctx.context)
+    private val toolbarBarView: View
+
+    /** Chrome views and loading state exposed internally for device parity (#2122). */
+    internal val isLoading: Boolean get() = loading
+    internal val toolbarChromeView: View get() = toolbarBarView
+    internal val sourcesPaneView: View? get() = (main.getChildAt(0) as? SourcesPaneView)?.takeIf { it.isShown }
 
     /** The date range pill, built once: [sources] lays the toolbar out again around it. */
     private val pill: LinearLayout by lazy { rangePill() }
@@ -107,15 +113,28 @@ internal abstract class RecorderPanelView(
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
+            clipChildren = false
+            clipToPadding = false
         }
         rangeLabel = cssText(ctx, CHIP_TEXT, theme.primaryTextColor)
         // HA's toolbar scrolls horizontally when the two controls cannot fit side by side.
-        column.addView(HorizontalScrollView(ctx.context).apply {
+        val bar = HorizontalScrollView(ctx.context).apply {
             isHorizontalScrollBarEnabled = false
             isFillViewport = true
+            clipChildren = false
+            clipToPadding = false
             addView(toolbar, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
-        }, LayoutParams(MATCH_PARENT, ctx.px(55f)))
-        column.addView(divider(), LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1)))
+        }
+        // `.toolbar` is 56 px tall with `border-bottom: 1px solid var(--divider-color)` inside its box, matching
+        // [topBar]. Keep clipping off so the Sources chip's `-4 px` filter-count badge isn't sliced.
+        val barFrame = FrameLayout(ctx.context).apply {
+            clipChildren = false
+            clipToPadding = false
+            addView(bar, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(divider(), FrameLayout.LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1), Gravity.BOTTOM))
+        }
+        toolbarBarView = barFrame
+        column.addView(barFrame, LayoutParams(MATCH_PARENT, ctx.px(56f)))
         // Logbook's virtualized list owns its scrolling. History scrolls the entire column of charts.
         val content = if (query.isLogbook) results else ScrollView(ctx.context).apply {
             isFillViewport = true

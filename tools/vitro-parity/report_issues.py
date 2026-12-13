@@ -72,11 +72,12 @@ STATE_RE = re.compile(r"<!--\s*" + STATE + r":\s*(\{.*?\})\s*-->", re.S)
 # against the Kotlin.
 HOST_THRESHOLD = {"bounds": 2.0, "font": 1.0, "texts": 0, "text-extra": 0}
 # The device run's gates (ParityGates.kt on the device run): ink share, worst square's SSIM, a text's weight and width.
-DEVICE_GATES = {"ink": 0.15, "shape": 0.50, "region": 0.10, "weight": 0.06, "width": 0.03, "size": 2.0}
+DEVICE_GATES = {"ink": 0.15, "shape": 0.50, "region": 0.10, "weight": 0.06, "width": 0.03, "size": 2.0,
+                "chrome-pos": 2.0, "chrome-color": 0.05}
 # How much worse (in each check's own unit, larger is worse) a recorded case may get before it's news.
 SLACK = {"pixels": 0.02, "region": 0.02, "bounds": 1.0, "font": 0.5, "texts": 0.5, "cards": 0.5, "ink": 0.02,
-         "shape": 0.05, "weight": 0.02, "width": 0.01, "size": 1.0, "text-missing": 0.5, "text-extra": 0.5,
-         "text-cut": 0.5, "text-chars": 0.5, "text": 0.5}
+         "shape": 0.05, "weight": 0.02, "width": 0.01, "size": 1.0, "chrome-pos": 1.0, "chrome-color": 0.02,
+         "text-missing": 0.5, "text-extra": 0.5, "text-cut": 0.5, "text-chars": 0.5, "text": 0.5}
 UNBOUNDED = 1e9  # an infinite bounds Δ (a card one side lacks), as JSON can hold it
 
 # The panel frames the device run drew at before it drew every card at a spread of widths: an issue's record of
@@ -102,7 +103,8 @@ CATEGORICAL = ("cards", "texts", "text-missing", "text-extra", "text-cut", "text
 CHECK_WORDS = {
     "pixels": "pixels", "region": "region color", "bounds": "card bounds", "font": "font size", "texts": "texts found",
     "cards": "card count", "ink": "ink", "shape": "shape (SSIM)", "weight": "text weight", "width": "text width",
-    "size": "text size", "text-missing": "text missing", "text-extra": "extra text", "text-cut": "text cut",
+    "size": "text size", "chrome-pos": "chrome position", "chrome-color": "chrome color",
+    "text-missing": "text missing", "text-extra": "extra text", "text-cut": "text cut",
     "text-chars": "text characters", "text": "text",
 }
 
@@ -232,6 +234,14 @@ def device_checks(card, reasons):
         if g.get("size") is not None and g["size"] > DEVICE_GATES["size"]:
             checks["size"] = g["size"]
             shown["size"] = f"Δ{g['size']:.1f} px > {DEVICE_GATES['size']:.0f}"
+        chrome_missing = g.get("chromeMissing") or []
+        if chrome_missing or (g.get("chromePos") is not None and g["chromePos"] > DEVICE_GATES["chrome-pos"]):
+            checks["chrome-pos"] = UNBOUNDED if chrome_missing else g["chromePos"]
+            shown["chrome-pos"] = "; ".join(chrome_missing[:2]) if chrome_missing else (
+                f"Δ{g['chromePos']:.1f} px ({g.get('chromePosName') or 'chrome'}) > {DEVICE_GATES['chrome-pos']:.1f}")
+        if g.get("chromeColor") is not None and g["chromeColor"] > DEVICE_GATES["chrome-color"]:
+            checks["chrome-color"] = g["chromeColor"]
+            shown["chrome-color"] = f"Δ{g['chromeColor']:.2f} ({g.get('chromeColorName') or 'chrome'}) > {DEVICE_GATES['chrome-color']:.2f}"
         problems = g.get("textProblems") or []
     else:
         # No numbers (an older report): the gates' names from the reasons, at the threshold.
@@ -334,6 +344,9 @@ def subject(corpus_dir, case):
     view = c.get("view_config")
     if isinstance(view, dict):
         return "view:" + str(view.get("type") or "masonry")
+    panel = c.get("panel")
+    if isinstance(panel, str) and panel.startswith("/"):
+        return "panel:" + panel.lstrip("/").split("?", 1)[0].split("/", 1)[0]
     if case.startswith(("d-", "r-")):
         return "dashboard"
     return "case:" + case

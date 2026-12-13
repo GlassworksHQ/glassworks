@@ -38,6 +38,58 @@
  */
 export const CANVAS = { width: 1080, height: 5400, density: 1.5 };
 
+/**
+ * Panel-agnostic viewport profiles for native panels, pickers and bottom sheets (#2122). All three share [CANVAS]'s
+ * density (1.5, 240 dpi) and fit inside the emulator's 1620x8100 skin so switching viewports needs only `wm size`:
+ *   - narrow (720x1280): <= 870 wide, narrow panel layout and tall bottom sheets;
+ *   - compact (960x480): > 870 wide and <= 500 tall, wide panel with bottom-sheet pickers and compact bottom sheets;
+ *   - wide (1080x720): > 870 wide and > 500 tall, wide panel with popover pickers and centered dialogs.
+ */
+export const VIEWPORTS = {
+  narrow: { id: 'narrow', width: 720, height: 1280, density: CANVAS.density },
+  compact: { id: 'compact', width: 960, height: 480, density: CANVAS.density },
+  wide: { id: 'wide', width: 1080, height: 720, density: CANVAS.density },
+};
+
+const VIEWPORT_ORDER = [null, 'wide', 'compact', 'narrow'];
+
+/**
+ * Which viewport profiles [c] runs at on the device (#2122):
+ *   - a panel case (`panel`): mapped from its frames and whether it opens a picker (`panel_action`: bottom sheet at
+ *     `compact` and popover at `wide`; narrow panels at `narrow`);
+ *   - a More Info case with `device_viewports`: those bottom-sheet viewports in addition to its centered `dialog` on [CANVAS];
+ *   - any other case: [] (runs on [CANVAS]).
+ */
+export function caseViewports(c) {
+  if (c.panel) {
+    const frames = Array.isArray(c.frames) && c.frames.length ? c.frames : ['s1', 'tablet', 'mirror'];
+    const out = [];
+    if (frames.includes('mirror')) out.push('narrow');
+    if (c.panel_action && frames.includes('s1')) out.push('compact');
+    if (frames.includes('tablet') || (!c.panel_action && frames.includes('s1'))) out.push('wide');
+    return out.length ? out : ['wide'];
+  }
+  if (Array.isArray(c.device_viewports) && c.device_viewports.length) {
+    for (const v of c.device_viewports) {
+      if (!(v in VIEWPORTS)) throw new Error(`${c.id}: unknown device_viewport ${v}`);
+    }
+    return [...new Set(c.device_viewports)];
+  }
+  return [];
+}
+
+/**
+ * Groups a shard's batches by viewport ([VIEWPORT_ORDER]), preserving order within each group, so the emulator
+ * performs at most three `wm size` switches per shard.
+ */
+export function sortByViewport(batches) {
+  const rank = (b) => {
+    const i = VIEWPORT_ORDER.indexOf(b.viewport ?? null);
+    return i >= 0 ? i : VIEWPORT_ORDER.length;
+  };
+  return batches.map((b, idx) => ({ b, idx })).sort((a, b) => rank(a.b) - rank(b.b) || a.idx - b.idx).map((x) => x.b);
+}
+
 /** The Sections grid every card screen uses: six 150 px columns 24 px apart, so a section of span n is 174n − 24 px wide. */
 export const GRID = { column: 150, gap: 24, columns: 6 };
 
@@ -194,6 +246,7 @@ export function caseResources(c) {
 
 /** What must be equal for two cases to share a screen. */
 export function batchKey(c) {
+  if (c.panel) return `panel:${c.id}`;
   if (c.view_config) return `view:${c.id}`;
   // A More Info case's dialog opens over its whole screen: a screen of its own.
   if (c.more_info) return `more-info:${c.id}`;
@@ -364,8 +417,19 @@ export function planBatches(cases, {
     const key = batchKey(c);
     const h = heightOf(c) + gap;
     const area = islandAreaOf(c);
+    if (c.panel) {
+      for (const vp of caseViewports(c)) {
+        out.push({ key: `${key}:${vp}`, cases: [c], fixture: mergeIn({}, c.fixture), height: VIEWPORTS[vp].height, islands: 0, area: 0, transition: null, viewport: vp });
+      }
+      continue;
+    }
     if (c.view_config || c.more_info) {
-      out.push({ key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, islands: islandCards(c), area, transition: c.transition ? { ...c.transition.states } : null });
+      out.push({ key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, islands: islandCards(c), area, transition: c.transition ? { ...c.transition.states } : null, viewport: null });
+      if (c.more_info) {
+        for (const vp of caseViewports(c)) {
+          out.push({ key: `${key}:${vp}`, cases: [c], fixture: mergeIn({}, c.fixture), height: VIEWPORTS[vp].height, islands: islandCards(c), area, transition: c.transition ? { ...c.transition.states } : null, viewport: vp });
+        }
+      }
       continue;
     }
     let placed = false;
@@ -408,8 +472,9 @@ export function planBatches(cases, {
     if (first.fixture && 'user_data' in first.fixture) fx.user_data = first.fixture.user_data;
     if (first.fixture && 'admin' in first.fixture) fx.admin = first.fixture.admin;
     const id = `${prefix}${String(i).padStart(3, '0')}`;
+    const vp = b.viewport || null;
     return { id, key: b.key, cases: b.cases.map((c) => c.id), fixture: fx, view: batchView(id, b.cases), height: b.height, ...(b.transition ? { transition: b.transition } : {}),
-      ...(!holdsClock(first) ? { live_clock: true } : {}), ...screenExtras(first) };
+      ...(!holdsClock(first) ? { live_clock: true } : {}), ...(vp ? { viewport: vp, canvas: VIEWPORTS[vp] } : {}), ...screenExtras(first) };
   });
 }
 
@@ -424,6 +489,11 @@ export function screenExtras(c) {
     ...(c.resources?.length ? { resources: caseResources(c) } : {}),
     ...(c.more_info ? { more_info: c.more_info } : {}),
     ...(c.more_info && Array.isArray(c.more_info_clean_areas) ? { more_info_clean_areas: c.more_info_clean_areas } : {}),
+    ...(c.panel ? { panel: c.panel } : {}),
+    ...(c.panel && c.panel_action ? { panel_action: c.panel_action } : {}),
+    ...(c.panel && c.panel_search ? { panel_search: c.panel_search } : {}),
+    ...(c.panel && c.recorder ? { recorder: c.recorder } : {}),
+    ...(Array.isArray(c.regions) && c.regions.length ? { regions: c.regions } : {}),
   };
 }
 
@@ -559,6 +629,7 @@ export function culprits(reason, cases) {
  * cases' own theme) with a row per case, a section per width, its card filling the section ([sizedCard]).
  */
 export function batchView(id, cases) {
+  if (cases.length === 1 && cases[0].panel) return { title: id, path: id, cards: [] };
   if (cases.length === 1 && cases[0].view_config) return { ...cases[0].view_config, title: id, path: id };
   const c0 = cases[0];
   return {
@@ -576,7 +647,7 @@ export function batchView(id, cases) {
  * DeviceParityReportTest pairs each side's slots by it.
  */
 export function batchSections(cases) {
-  if (cases.length === 1 && cases[0].view_config) return null;
+  if (cases.length === 1 && (cases[0].view_config || cases[0].panel)) return null;
   return sectionOrder(cases).map(({ case: id, width }) => ({ case: id, width }));
 }
 

@@ -149,7 +149,7 @@ object VitroDump {
                         Rect(v.compoundPaddingLeft, 0, v.width - v.compoundPaddingRight, v.height), (v as? ExactTextClip)?.clipRightPx, v as? ExactTextClip))
                 is EntityRowView -> v.drawnTexts().filter { it.text.isNotBlank() }
                     // A name cut bare at its box is read at Gecko's advances, to its exact edge (GeckoBareCut).
-                    .map { Drawn(v, it.layout.text ?: it.text, it.layout, it.left.toFloat(), it.top.toFloat(), it.paint, Rect(it.left, it.top, it.left + it.clipWidth, it.top + it.clipHeight),
+                    .map { Drawn(v, it.layout.text, it.layout, it.left.toFloat(), it.top.toFloat(), it.paint, Rect(it.left, it.top, it.left + it.clipWidth, it.top + it.clipHeight),
                         it.exact?.clipRightPx, it.exact, lineShift = it.lineShift) }
                 else -> emptyList()
             }
@@ -177,7 +177,7 @@ object VitroDump {
      */
     private fun run(d: Drawn, slot: View, slotIndex: Int, density: Float): JSONObject? {
         val layout = d.layout ?: return null
-        val text = layout.text ?: d.text
+        val text = layout.text
         // Up to the card and no further, as the web probe reads it: the window's edge isn't a clip there (SlotClip).
         val clip = SlotClip.visibleRect(d.view, slot) ?: return null
         val at = screen(d.view)
@@ -310,22 +310,63 @@ object VitroDump {
         }
     }
 
+    private fun isDescendantOf(v: View, ancestor: View): Boolean {
+        var cur: View? = v
+        while (cur != null) {
+            if (cur === ancestor) return true
+            cur = cur.parent as? View
+        }
+        return false
+    }
+
+    private fun addRegion(out: JSONArray, name: String, r: Rect, color: Boolean = false) {
+        if (r.width() <= 0 || r.height() <= 0) return
+        out.put(JSONObject().put("name", name).put("box", rect(r)).put("color", color))
+    }
+
+    private fun addViewRegion(out: JSONArray, name: String, v: View?, color: Boolean = false) {
+        if (v == null || !v.isShown || v.width <= 0 || v.height <= 0) return
+        val at = screen(v)
+        addRegion(out, name, Rect(at[0], at[1], at[0] + v.width, at[1] + v.height), color)
+    }
+
+    private fun emitPickerRowRegions(out: JSONArray, prefix: String, row: ViewGroup) {
+        addViewRegion(out, prefix, row, false)
+        // TargetPickerView puts the leading icon in a FrameLayout (24x24 or 32x32) or a brand ImageView (32x32) as child 0 when present.
+        val first = if (row.childCount >= 2) row.getChildAt(0) else null
+        if ((first is android.widget.FrameLayout || first is android.widget.ImageView) && first.isShown && first.width > 0 && first.height > 0) {
+            addViewRegion(out, "$prefix-icon", first, false)
+        }
+        val label = all(row).filterIsInstance<TextView>().firstOrNull { it.isShown && it.width > 0 && it.height > 0 }
+        addViewRegion(out, "$prefix-label", label, false)
+    }
+
     /**
-     * The whole dump: {slots: [{x, y, w, h, type, section, island, column?}], texts: [...], px: true}, screen px. With
-     * [dialog] (a More Info screen once its sheet was asked for), the one slot is the open More Info sheet's surface,
-     * as the web probe reads HA's dialog (lib/devicepage.mjs, `moreInfo`), with its texts; none while no sheet is open.
+     * The whole dump: {slots: [{x, y, w, h, type, section, island, column?}], texts: [...], regions: [...], px: true},
+     * screen px. With [dialog] (a More Info screen once its sheet was asked for), the one slot is the open More Info
+     * sheet's surface; with [panel] (a native panel screen, #2122), the one slot is the native panel (or the whole
+     * VitroView while the Add target picker is open over it).
      */
-    fun dump(root: View, density: Float, dialog: Boolean = false): JSONObject {
+    fun dump(
+        root: View,
+        density: Float,
+        dialog: Boolean = false,
+        panel: Boolean = false,
+        wantPicker: Boolean = false,
+        regionSpecs: List<Pair<String, String>> = emptyList(),
+    ): JSONObject {
         val vv = vitroView(root)
         val slots = JSONArray()
         val texts = JSONArray()
         val described = JSONArray()
         val charts = JSONArray()
         val calendars = JSONArray()
+        val regions = JSONArray()
         val sheet = if (dialog) vv?.openSheet?.surface?.takeIf { it.isShown && it.width > 0 && it.height > 0 } else null
         // A sheet still loading what it shows (its spinner, or its entity's state words: DialogPending), as the web
         // probe counts HA's dialog's (lib/devicepage.mjs `dialogPending`): DeviceParityRun waits for none.
         var dialogPending = 0
+        var panelPending = 0
         if (sheet != null) {
             val spinners = all(sheet).count { it.javaClass.simpleName == "HaSpinner" && it.width > 0 && it.height > 0 && it.alpha > 0f && shown(it, sheet) }
             dialogPending = DialogPending.count(spinners, vv?.openSheet)
@@ -334,6 +375,14 @@ object VitroDump {
             slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", sheet.width).put("h", sheet.height)
                 .put("type", "MoreInfoSheet").put("mode", if (wide) "dialog" else "bottom-sheet").put("section", -1)
                 .put("island", false).put("islandIds", JSONArray()))
+            if (!wide) {
+                val ds = sheet as? dev.glassworks.engine.vitro.cards.DialogSurface
+                ds?.handleBounds()?.let { hb ->
+                    addRegion(regions, "handle", Rect(at[0] + hb.left, at[1] + hb.top, at[0] + hb.right, at[1] + hb.bottom), color = true)
+                }
+            }
+            addViewRegion(regions, "header", vv?.openSheet?.headerChromeView, false)
+            addViewRegion(regions, "footer", vv?.openSheet?.footerChromeView, false)
             val runs = drawnTexts(sheet).mapNotNull { d -> run(d, sheet, 0, density)?.let { d.view to it } }
             val under = covered(runs)
             runs.forEachIndexed { k, r -> if (k !in under) texts.put(r.second) }
@@ -344,7 +393,71 @@ object VitroDump {
             all(sheet).filter { it !is TextView && it !is ViewGroup && !it.contentDescription.isNullOrBlank() && it.width > 0 && it.height > 0 && shown(it, sheet) }
                 .forEach { d -> described.put(JSONObject().put("slot", 0).put("text", d.contentDescription.toString().replace(Regex("[\\s\\u00A0]+"), " ").trim())) }
         }
-        if (vv != null && !dialog) {
+        if (panel && vv != null) {
+            val nativePanel = (0 until vv.childCount).map { vv.getChildAt(it) }
+                .filterIsInstance<dev.glassworks.engine.vitro.panels.RecorderPanelView>().lastOrNull()
+                ?.takeIf { it.isShown && it.width > 0 && it.height > 0 }
+            val picker = nativePanel?.shownPicker?.takeIf { it.isShown && it.width > 0 && it.height > 0 }
+            if (nativePanel == null || nativePanel.isLoading || (wantPicker && picker == null)) panelPending = 1
+            if (nativePanel != null) {
+                val slotView: View = if (picker != null) vv else nativePanel
+                val at = screen(slotView)
+                slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", slotView.width).put("h", slotView.height)
+                    .put("type", nativePanel.javaClass.simpleName).put("section", -1)
+                    .put("island", false).put("islandIds", JSONArray()))
+                if (picker != null) {
+                    if (picker.isSheet) {
+                        addViewRegion(regions, "sheet", picker.sheetSurface, false)
+                        addViewRegion(regions, "handle", picker.handleView, true)
+                    } else {
+                        addViewRegion(regions, "popover", picker.sheetSurface, false)
+                    }
+                    addViewRegion(regions, "search", picker.searchField, false)
+                    addViewRegion(regions, "chips", picker.chipsRow, false)
+                    val list = picker.rowList
+                    val itemRows = (0 until list.childCount).map { list.getChildAt(it) }
+                        .filterIsInstance<ViewGroup>()
+                        .filter { it.isShown && it.width > 0 && it.height > 0 && !it.contentDescription.isNullOrBlank() }
+                        .sortedBy { screen(it)[1] }
+                    itemRows.firstOrNull()?.let { emitPickerRowRegions(regions, "first-row", it) }
+                    for ((name, rowLabel) in regionSpecs) {
+                        itemRows.firstOrNull { it.contentDescription?.toString() == rowLabel }
+                            ?.let { emitPickerRowRegions(regions, name, it) }
+                    }
+                } else {
+                    addViewRegion(regions, "toolbar", nativePanel.toolbarChromeView, false)
+                    addViewRegion(regions, "sources-pane", nativePanel.sourcesPaneView, false)
+                }
+                val pickerRect = picker?.let { p ->
+                    val s = p.sheetSurface
+                    if (s.isShown && s.width > 0 && s.height > 0) {
+                        val sa = screen(s)
+                        Rect(sa[0], sa[1], sa[0] + s.width, sa[1] + s.height)
+                    } else null
+                }
+                val runs = drawnTexts(slotView).mapNotNull { d ->
+                    val r = run(d, slotView, 0, density) ?: return@mapNotNull null
+                    if (picker != null && pickerRect != null && !isDescendantOf(d.view, picker)) {
+                        val b = r.optJSONObject("box")
+                        if (b != null) {
+                            val cx = b.getInt("x") + b.getInt("w") / 2
+                            val cy = b.getInt("y") + b.getInt("h") / 2
+                            if (pickerRect.contains(cx, cy)) return@mapNotNull null
+                        }
+                    }
+                    d.view to r
+                }
+                val under = covered(runs)
+                runs.forEachIndexed { k, r -> if (k !in under) texts.put(r.second) }
+                all(slotView).filter { it is ChartView && it.width > 0 && it.height > 0 && shown(it, slotView) }.forEach { c ->
+                    val ca = screen(c)
+                    charts.put(JSONObject().put("section", -1).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height))
+                }
+                all(slotView).filter { it !is TextView && it !is ViewGroup && !it.contentDescription.isNullOrBlank() && it.width > 0 && it.height > 0 && shown(it, slotView) }
+                    .forEach { d -> described.put(JSONObject().put("slot", 0).put("text", d.contentDescription.toString().replace(Regex("[\\s\\u00A0]+"), " ").trim())) }
+            }
+        }
+        if (vv != null && !dialog && !panel) {
             val columns = masonryColumns(vv)
             for ((i, pair) in slots(vv).withIndex()) {
                 val (v, section) = pair
@@ -402,8 +515,8 @@ object VitroDump {
             }
         }
         return JSONObject().put("engine", "vitro").put("native", vv != null).put("density", density.toDouble())
-            .put("slots", slots).put("texts", texts).put("described", described)
-            .put("charts", charts).put("calendars", calendars).put("dialogPending", dialogPending)
+            .put("slots", slots).put("texts", texts).put("described", described).put("regions", regions)
+            .put("charts", charts).put("calendars", calendars).put("dialogPending", dialogPending).put("panelPending", panelPending)
     }
 
     /**

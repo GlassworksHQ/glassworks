@@ -199,6 +199,7 @@
  "ui.components.history_charts.error": "Impossible de charger l'historique",
  "ui.components.history_charts.loading_history": "Chargement de l'historique des états…",
  "ui.components.history_charts.no_history_found": "Aucun historique d'états trouvé.",
+ "ui.components.input.clear": "Effacer",
  "ui.components.input.hide_password": "Masquer le mot de passe",
  "ui.components.input.show_password": "Afficher le mot de passe",
  "ui.components.list-item-option.partly_selected": "Partly selected",

@@ -390,4 +390,147 @@ class ParityGatesTest {
         // 1 CSS px away: within it.
         assertTrue(ParityGates.worstSsim(a, bars(64, 64, 22, 26, 8, 56), 64, 64, 2f).ssim > 0.95)
     }
+
+    /** Paints a solid [color] rectangle [x, y, w, h] onto [px] ([imgW] x [imgH]). */
+    private fun paintRect(px: IntArray, imgW: Int, imgH: Int, x: Int, y: Int, w: Int, h: Int, color: Int) {
+        for (yy in y.coerceAtLeast(0) until (y + h).coerceAtMost(imgH)) {
+            for (xx in x.coerceAtLeast(0) until (x + w).coerceAtMost(imgW)) px[yy * imgW + xx] = color
+        }
+    }
+
+    @Test
+    fun chromeRegionsCatchThreePixelSheetShiftAndWrongHandleColor() {
+        // 360 x 240 device px canvas at density 1.5: distinct slot origins on web vs Vitro exercise slot subtraction.
+        val w = 360; val h = 240; val d = 1.5f
+        val sheet = rgb(0x1c, 0x1c, 0x1c)
+        val haHandle = rgb(0x3a, 0x3a, 0x3a)
+        val wrongHandle = rgb(0x6e, 0x6e, 0x6e)
+        val webPx = IntArray(w * h) { sheet }
+        val vitroOk = IntArray(w * h) { sheet }
+        val vitroWrongColor = IntArray(w * h) { sheet }
+        val webSlot = intArrayOf(12, 24, 300, 150)
+        val vitroSlot = intArrayOf(36, 54, 300, 150)
+        val dxSlot = vitroSlot[0] - webSlot[0]
+        val dySlot = vitroSlot[1] - webSlot[1]
+        fun shift(r: ParityGates.ChromeRegion, dx: Int, dy: Int) =
+            ParityGates.ChromeRegion(r.name, intArrayOf(r.box[0] + dx, r.box[1] + dy, r.box[2], r.box[3]), r.checkColor)
+
+        paintRect(webPx, w, h, webSlot[0] + 120, webSlot[1] + 9, 60, 6, haHandle)
+        paintRect(vitroOk, w, h, vitroSlot[0] + 120, vitroSlot[1] + 9, 60, 6, haHandle)
+        paintRect(vitroWrongColor, w, h, vitroSlot[0] + 120, vitroSlot[1] + 9, 60, 6, wrongHandle)
+
+        val webRegs = listOf(
+            ParityGates.ChromeRegion("handle", intArrayOf(webSlot[0] + 120, webSlot[1] + 9, 60, 6), checkColor = true),
+            ParityGates.ChromeRegion("search", intArrayOf(webSlot[0] + 24, webSlot[1] + 24, 252, 60), checkColor = false),
+            ParityGates.ChromeRegion("area-row-icon", intArrayOf(webSlot[0] + 24, webSlot[1] + 100, 36, 36), checkColor = false),
+        )
+        val vitroRegsOk = webRegs.map { shift(it, dxSlot, dySlot) }
+        // Identical slot-relative regions pass both position and colour gates despite distinct slot origins.
+        val ok = ParityGates.compareChromeRegions(webRegs, vitroRegsOk, webSlot, vitroSlot, webPx, w, h, vitroOk, w, h, d)
+        assertEquals(0.0, ok.maxPos, 1e-6)
+        assertEquals(0.0, ok.maxColor, 1e-6)
+        assertTrue(ok.missing.isEmpty())
+
+        // Seeded regression 1: picker sheet shifted down by +5 device px (+3.33 CSS px) relative to slot.
+        val shiftedRegs = vitroRegsOk.map { shift(it, 0, 5) }
+        val shifted = ParityGates.compareChromeRegions(webRegs, shiftedRegs, webSlot, vitroSlot, webPx, w, h, vitroOk, w, h, d)
+        assertTrue("3 px shift caught: ${shifted.maxPos}", shifted.maxPos > ParityGates.MAX_CHROME_POS * 1.3)
+
+        // Seeded regression 2: #2118 handle colour (#3a3a3a vs #6e6e6e), measured directly on the 4 px handle interior.
+        val recolored = ParityGates.compareChromeRegions(webRegs, vitroRegsOk, webSlot, vitroSlot, webPx, w, h, vitroWrongColor, w, h, d)
+        assertEquals("handle", recolored.colorName)
+        assertTrue("handle colour Δ=${recolored.maxColor} caught past 1.3x clear margin", recolored.maxColor > ParityGates.MAX_CHROME_COLOR * 1.3)
+
+        // #2118 narrower handle (32 vs 40 CSS px -> 48 vs 60 device px) and indented area row (+28 CSS px).
+        val indented = listOf(
+            ParityGates.ChromeRegion("handle", intArrayOf(vitroSlot[0] + 126, vitroSlot[1] + 9, 48, 6), checkColor = true),
+            ParityGates.ChromeRegion("search", intArrayOf(vitroSlot[0] + 24, vitroSlot[1] + 24, 252, 60), checkColor = false),
+            ParityGates.ChromeRegion("area-row-icon", intArrayOf(vitroSlot[0] + 66, vitroSlot[1] + 100, 36, 36), checkColor = false),
+        )
+        val indentRes = ParityGates.compareChromeRegions(webRegs, indented, webSlot, vitroSlot, webPx, w, h, vitroOk, w, h, d)
+        assertEquals("area-row-icon", indentRes.posName)
+        assertEquals(28.0, indentRes.maxPos, 0.1)
+
+        // Missing region on one side is reported explicitly.
+        val missing = ParityGates.compareChromeRegions(webRegs, vitroRegsOk.drop(1), webSlot, vitroSlot, webPx, w, h, vitroOk, w, h, d)
+        assertEquals(listOf("handle missing in Vitro"), missing.missing)
+    }
+
+    @Test
+    fun moreInfoSheetDisplacedOnScreenIsCaughtEvenWhenSlotMovesWithIt() {
+        val w = 300; val h = 400; val d = 1.5f
+        val px = IntArray(w * h) { 0xff1c1c1c.toInt() }
+        val webSlot = intArrayOf(0, 60, 300, 340)
+        // Displace the entire More Info sheet + its slot down by 6 device px (4.0 CSS px): every slot-relative offset is 0.
+        val vitroSlot = intArrayOf(0, 66, 300, 340)
+        // Real More Info dumps only emit child regions (handle, header); the slot itself is the sheet surface.
+        val webRegs = listOf(
+            ParityGates.ChromeRegion("handle", intArrayOf(120, 69, 60, 6), checkColor = false),
+            ParityGates.ChromeRegion("header", intArrayOf(0, 60, 300, 102), checkColor = false),
+        )
+        val vitroRegs = listOf(
+            ParityGates.ChromeRegion("handle", intArrayOf(120, 75, 60, 6), checkColor = false),
+            ParityGates.ChromeRegion("header", intArrayOf(0, 66, 300, 102), checkColor = false),
+        )
+        val res = ParityGates.compareChromeRegions(webRegs, vitroRegs, webSlot, vitroSlot, px, w, h, px, w, h, d, checkSlotOrigin = true)
+        assertEquals("sheet", res.posName)
+        assertEquals(4.0, res.maxPos, 0.01)
+        assertTrue("4 CSS px whole-sheet displacement caught past 1.3x clear margin", res.maxPos > ParityGates.MAX_CHROME_POS * 1.3)
+    }
+
+    @Test
+    fun viewportSizeErrorCatchesDroppedWmSize() {
+        val batch = org.json.JSONObject()
+            .put("viewport", "narrow")
+            .put("canvas", org.json.JSONObject().put("width", 720).put("height", 1280).put("density", 1.5))
+        // Matching narrow capture (720x1280 CSS -> 1080x1920 device px) passes.
+        val webOk = org.json.JSONObject()
+            .put("screen", org.json.JSONObject().put("w", 1080).put("h", 1920))
+            .put("dump", org.json.JSONObject().put("innerWidth", 720).put("innerHeight", 1280))
+        val vitOk = org.json.JSONObject()
+            .put("screen", org.json.JSONObject().put("w", 1080).put("h", 1920))
+        assertEquals(null, DeviceParityReportTest.viewportSizeError(batch, webOk, vitOk, 1080, 1920, 1080, 1920))
+
+        // Dropped wm size: narrow More Info drawn at default 1080x5400 (1620x8100 px) must fail, never pass silently.
+        val webWrong = org.json.JSONObject()
+            .put("screen", org.json.JSONObject().put("w", 1620).put("h", 8100))
+            .put("dump", org.json.JSONObject().put("innerWidth", 1080).put("innerHeight", 5400))
+        val vitWrong = org.json.JSONObject()
+            .put("screen", org.json.JSONObject().put("w", 1620).put("h", 8100))
+        val err = DeviceParityReportTest.viewportSizeError(batch, webWrong, vitWrong, 1620, 8100, 1620, 8100)
+        assertTrue("dropped wm size must produce an error: $err", err != null && err.contains("1080x5400") && err.contains("720x1280"))
+
+        // Explicit viewportError from DeviceParityRun timeout is also surfaced directly.
+        val vitTimeout = org.json.JSONObject().put("viewportError", "viewport stayed 1620x8100 instead of 1080x1920 after 5 s")
+        val errTimeout = DeviceParityReportTest.viewportSizeError(batch, webOk, vitTimeout, 1080, 1920, 1620, 8100)
+        assertTrue("timeout error surfaced: $errTimeout", errTimeout != null && errTimeout.contains("viewport stayed 1620x8100"))
+    }
+
+    @Test
+    fun worseCombinesChromeMetricsAcrossMultipleSlots() {
+        val slot0 = DeviceParityReportTest.Gates(
+            pixel = 0.01, ink = 0.02, region = 0.01, ssim = 0.90,
+            weight = 0.01, weightText = "A", width = 0.0, widthText = "A",
+            textProblems = emptyList(), size = 0.5,
+            chromePos = 1.0, chromePosName = "handle",
+            chromeColor = 0.09, chromeColorName = "handle",
+            chromeMissing = listOf("header missing in Vitro"),
+        )
+        val slot1 = DeviceParityReportTest.Gates(
+            pixel = 0.02, ink = 0.05, region = 0.02, ssim = 0.75,
+            weight = -0.04, weightText = "B", width = 0.01, widthText = "B",
+            textProblems = emptyList(), size = 1.0,
+            chromePos = 3.5, chromePosName = "sheet",
+            chromeColor = 0.02, chromeColorName = "handle",
+            chromeMissing = listOf("footer missing on web"),
+        )
+        val merged = DeviceParityReportTest.worse(slot0, slot1)
+        assertEquals(3.5, merged.chromePos!!, 1e-6)
+        assertEquals("sheet", merged.chromePosName)
+        assertEquals(0.09, merged.chromeColor!!, 1e-6)
+        assertEquals("handle", merged.chromeColorName)
+        assertEquals(listOf("header missing in Vitro", "footer missing on web"), merged.chromeMissing)
+        assertEquals(0.75, merged.ssim, 1e-6)
+        assertEquals(0.05, merged.ink, 1e-6)
+    }
 }

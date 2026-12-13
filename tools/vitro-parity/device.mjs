@@ -34,14 +34,14 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { startFakeServer } from './lib/fake.mjs';
-import { aliasTransitions, buttonCardTemplates, planBatches, skipReason, halves, shard as shardOf, batchView, batchSections, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
+import { aliasTransitions, buttonCardTemplates, planBatches, skipReason, halves, shard as shardOf, sortByViewport, batchView, batchSections, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
-import { probeSource } from './lib/devicepage.mjs';
+import { probeMatchesBatch, probeSource } from './lib/devicepage.mjs';
 import { mountChanges, mountChangesNote, redrawNote, vitroStep, widthLoopFailures } from './lib/redraw.mjs';
 import { brokenHoldFailure, configHoldNote } from './lib/confighold.mjs';
 import { LOAD_CMD, loadNote, startSampler } from './lib/load.mjs';
 import { heightOf as planHeightOf, loadCases as loadCorpusCases, refOf as corpusRefOf } from './lib/corpus.mjs';
-import { prepareEmulator, ShardHeap } from './lib/emulator.mjs';
+import { prepareEmulator, ShardHeap, switchViewportSize } from './lib/emulator.mjs';
 import { topLevelViewCards } from './lib/slots.mjs';
 import { interBytes } from './lib/inter.mjs';
 import { AdbWatch, adbRecord, adbRunner, drawToken, reconnect, sameDraw, settleDrops } from './lib/adbdrop.mjs';
@@ -226,30 +226,35 @@ async function main() {
   // past its bottom is drawn again in halves (below), so a short estimate only costs time.
   const heightOf = (c) => planHeightOf(c, refOf(c.id));
   const all = planBatches(runnable, { heightOf, budget: CANVAS.height, maxCards: +args['max-cards'], maxIslands: +args['max-islands'], maxIslandArea: +args['max-island-area'], prefix: 'b' });
-  const mine = shardOf(all, si, sn);
+  const mine = sortByViewport(shardOf(all, si, sn));
   const byId = new Map(cases.map((c) => [c.id, c]));
   const out = resolve(args.out);
   mkdirSync(out, { recursive: true });
   // A manifest of another shard count is an earlier run's: the report reads only the screens the manifests list.
   for (const f of readdirSync(out)) if (/^run-\d+-of-\d+\.json$/.test(f) && !f.endsWith(`-of-${sn}.json`)) rmSync(join(out, f));
-  console.log(`device parity: ${CANVAS.width}x${CANVAS.height} CSS px at ${CANVAS.density}, widths ${WIDTHS.map((w) => w.css).join('/')} (islands ${ISLAND_WIDTHS.map((w) => w.css).join('/')}), ${cases.length} cases (${Object.keys(skipped).length} not run on the device), ${all.length} screens, shard ${si}/${sn}: ${mine.length} screens, ${mine.reduce((s, b) => s + b.cases.length, 0)} cases (${batchSections(mine.flatMap((b) => b.cases.map((id) => byId.get(id))).filter((c) => !c.view_config)).length} cards and ${mine.filter((b) => batchSections(b.cases.map((id) => byId.get(id))) === null).length} views)`);
+  console.log(`device parity: ${CANVAS.width}x${CANVAS.height} CSS px at ${CANVAS.density}, widths ${WIDTHS.map((w) => w.css).join('/')} (islands ${ISLAND_WIDTHS.map((w) => w.css).join('/')}), ${cases.length} cases (${Object.keys(skipped).length} not run on the device), ${all.length} screens, shard ${si}/${sn}: ${mine.length} screens, ${mine.reduce((s, b) => s + b.cases.length, 0)} cases (${batchSections(mine.flatMap((b) => b.cases.map((id) => byId.get(id))).filter((c) => !c.view_config && !c.panel && !c.more_info)).length} cards, ${mine.filter((b) => byId.get(b.cases[0])?.view_config).length} views, ${mine.filter((b) => b.panel).length} panels)`);
 
   // The emulator, checked before anything touches it.
   const qemu = await shell('getprop ro.kernel.qemu; getprop ro.boot.qemu');
   if (!/1/.test(qemu)) fail(`${SERIAL || 'the attached device'} isn't an emulator: refusing`);
   const home = JSON.parse(readFileSync(join(CORPUS, 'home.json'), 'utf8'));
   const tz = home.config?.time_zone;
-  const sizePx = `${Math.round(CANVAS.width * CANVAS.density)}x${Math.round(CANVAS.height * CANVAS.density)}`;
+  const sizePxOf = (c) => `${Math.round(c.width * c.density)}x${Math.round(c.height * c.density)}`;
+  const sizePx = sizePxOf(CANVAS);
+  let currentSizePx = sizePx;
   const dpi = Math.round(CANVAS.density * 160);
   // The emulator's setup, again after Android restarts its system (a screen that exhausted it): adbd as root, the
   // time zone, animations and automatic time off, the screen's size and density (lib/emulator.mjs).
   const heap = new ShardHeap();
-  const prepare = () => prepareEmulator({
-    adb, shell, withTimeout, waitOrReboot, fail, tz, sizePx, dpi,
-    waitForDevice: () => withTimeout(adb('wait-for-device'), 120000).catch(() => {}),
-    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
-    log: (m) => console.log(m), warn: (m) => console.warn(m),
-  }, heap);
+  const prepare = async () => {
+    await prepareEmulator({
+      adb, shell, withTimeout, waitOrReboot, fail, tz, sizePx, dpi,
+      waitForDevice: () => withTimeout(adb('wait-for-device'), 120000).catch(() => {}),
+      sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+      log: (m) => console.log(m), warn: (m) => console.warn(m),
+    }, heap);
+    currentSizePx = sizePx;
+  };
   await prepare();
   if (!args['no-install']) await adb('install', '-r', '-t', '-g', args.apk);
 
@@ -403,18 +408,25 @@ async function main() {
         const moreInfo = typeof b.moreInfo === 'string' && current?.more_info === b.moreInfo ? b.moreInfo : null;
         // A vacuum's clean-areas view (#1907): the probe opens it in HA's dialog and picks the areas, in order.
         const cleanAreas = moreInfo && Array.isArray(current?.more_info_clean_areas) ? { moreInfoCleanAreas: current.more_info_clean_areas } : {};
-        probeWanted = { id, src: `(${probe})(${JSON.stringify({ freeze: !!b.freeze, align: !!b.freeze, ...(moreInfo ? { moreInfo } : {}), ...cleanAreas })})` };
+        const panelOpts = current?.panel ? {
+          panel: current.panel,
+          ...(current.panel_action ? { panelAction: current.panel_action } : {}),
+          ...(current.panel_search ? { panelSearch: current.panel_search } : {}),
+        } : {};
+        const regionsOpt = Array.isArray(current?.regions) && current.regions.length ? { regions: current.regions } : {};
+        probeWanted = { id, src: `(${probe})(${JSON.stringify({ freeze: !!b.freeze, align: !!b.freeze && !current?.panel, ...(moreInfo ? { moreInfo } : {}), ...cleanAreas, ...panelOpts, ...regionsOpt })})` };
         return send(res, 200, { id });
       }
       if (req.method === 'GET' && u.pathname === '/probe/next') {
         const page = u.searchParams.get('url') || '';
+        const probeBatch = u.searchParams.get('batch') || '';
         if (current && pagePolling !== `${current.id} ${page}`) {
           pagePolling = `${current.id} ${page}`;
           console.log(`  ${current.id} web: the page asks for probes (${page.replace(fake.origin, '')})`);
         }
         // Only the current screen's page, in its web stage: any other page still polling (a fallback page of Vitro's,
-        // one not closed yet) must not answer for it.
-        const ours = current && stage === 'web' && new URL(page, 'http://x').pathname === `/vitro-harness/${current.id}`;
+        // or an earlier /history panel tab not closed yet) must not answer for it.
+        const ours = probeMatchesBatch({ current, stage, pageUrl: page, probeBatch });
         if (!ours) return send(res, 200, {});
         const w = probeWanted;
         probeWanted = null;
@@ -453,9 +465,16 @@ async function main() {
         drawStart = currentStart;
         const expect = current.cases.filter((id) => (refOf(id)?.slots?.length ?? 1) > 0).length * WIDTHS.length;
         const c0 = byId.get(current.cases[0]);
+        const canvas = current.canvas || CANVAS;
         return send(res, 200, {
-          id: current.id, url: `${fake.origin}/vitro-harness/${current.id}`, dark: c0.dark !== false,
-          expect: c0.view_config ? -1 : expect, timeoutMs,
+          id: current.id,
+          url: current.panel ? `${fake.origin}${current.panel}` : `${fake.origin}/vitro-harness/${current.id}`,
+          harnessUrl: `${fake.origin}/vitro-harness/${current.id}`,
+          dark: c0.dark !== false,
+          expect: c0.panel ? 1 : (c0.view_config ? -1 : expect), timeoutMs,
+          canvasW: Math.round(canvas.width * canvas.density),
+          canvasH: Math.round(canvas.height * canvas.density),
+          ...(current.viewport ? { viewport: current.viewport } : {}),
           // The screen's profile language, which GeckoView's page starts in (lib/batches.mjs profileLanguage).
           lang: profileLanguage(views.get(current.id)?.fixture, home),
           // The instant both sides' clocks are held at on this screen (epoch ms), or 0 (heldNow): Vitro's VitroClock, set
@@ -466,6 +485,12 @@ async function main() {
           ...(current.more_info ? { moreInfo: current.more_info } : {}),
           // And the vacuum's clean-areas view with its picks, which DeviceParityRun opens in Vitro's sheet (#1907).
           ...(current.more_info && Array.isArray(current.more_info_clean_areas) ? { moreInfoCleanAreas: current.more_info_clean_areas } : {}),
+          // A native panel screen (#2122): History or Logbook, optional recorder prefs and Add target picker step.
+          ...(current.panel ? { panel: current.panel } : {}),
+          ...(current.panel_action ? { panelAction: current.panel_action } : {}),
+          ...(current.panel_search ? { panelSearch: current.panel_search } : {}),
+          ...(current.recorder ? { recorder: current.recorder } : {}),
+          ...(Array.isArray(current.regions) && current.regions.length ? { regions: current.regions } : {}),
           // A transition screen: the slots its states before draw (expectBefore), then POST /transition, then [expect].
           ...(current.transition ? { transition: true, expectBefore: c0.view_config ? -1 : current.cases.filter((id) => slotsBefore(id) > 0).length * WIDTHS.length } : {}),
         });
@@ -477,6 +502,20 @@ async function main() {
         await stopSampler();
         if (b.engine === 'vitro') sampler = startSampler(() => withTimeout(shell(LOAD_CMD), 10000));
         const batch = views.get(b.batch);
+        // Switch the emulator display size when this screen uses another viewport profile (#2122). Shards are sorted
+        // by viewport so this runs at most three times per shard. Only advance currentSizePx once `wm size` confirms
+        // the change, so a dropped command is retried on the next batch rather than silently drawing at the wrong size.
+        const wantSizePx = sizePxOf(batch.canvas || CANVAS);
+        const sw = await switchViewportSize({
+          shell,
+          currentSizePx,
+          wantSizePx,
+          log: (m) => console.log(`${m} (${batch.viewport || 'default'})`),
+        });
+        currentSizePx = sw.sizePx;
+        if (!sw.ok) {
+          console.warn(`  viewport: wm size ${wantSizePx} did not take effect (actual ${sw.actual || 'unknown'})`);
+        }
         // With the screen's stylesheets (a case's `resources`), which the fake lists as Lovelace resources until the next
         // screen: HA's page adds each as its loadLovelaceResources does, and Vitro loads the fonts they declare.
         await fake.post('/vitro-parity/case', { id: b.batch, fixture: batch.fixture, resources: batch.resources || [] });
@@ -517,6 +556,7 @@ async function main() {
       }
       if (req.method === 'POST' && u.pathname === '/result') {
         const r = JSON.parse(await body(req));
+        if (r.viewportError) currentSizePx = null;
         // A result for a screen that isn't the current one any more (a late one from an app start that already ended,
         // its screen queued again after an adb drop) is dropped: the screen's next draw writes its own.
         if (!current || current.id !== r.batch) {
@@ -655,9 +695,12 @@ async function main() {
           }
           if (step === 'islands' || step === 'unsettled') return redraw(step);
           writeFileSync(join(dir, 'batch.json'), JSON.stringify({
-            id: batch.id, cases: batch.cases, sections: batchSections(batch.cases.map((id) => byId.get(id))), view: batch.view, canvas: CANVAS,
+            id: batch.id, cases: batch.cases, sections: batchSections(batch.cases.map((id) => byId.get(id))), view: batch.view, canvas: batch.canvas || CANVAS,
+            ...(batch.viewport ? { viewport: batch.viewport } : {}),
             // A More Info screen: its slots are the dialog's surface, compared as the case's one `dialog` (DeviceParityReportTest).
             ...(batch.more_info ? { more_info: batch.more_info } : {}),
+            ...(batch.panel ? { panel: batch.panel } : {}),
+            ...(batch.panel_action ? { panel_action: batch.panel_action } : {}),
             ...(batch.resources ? { resources: batch.resources } : {}),
             // Why the screen was drawn a second time (lib/redraw.mjs): the report says a card still missed then was.
             ...(batch.redrawn ? { redrawn: batch.redrawn } : {}),
