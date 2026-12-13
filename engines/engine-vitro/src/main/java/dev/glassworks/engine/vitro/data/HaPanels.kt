@@ -4,6 +4,9 @@
 
 package dev.glassworks.engine.vitro.data
 
+import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.StrategyPanels
 import org.json.JSONObject
 
 /**
@@ -16,7 +19,20 @@ internal class HaPanels private constructor(
     val components: Map<String, String>,
     val titles: Map<String, String>,
     val yaml: Set<String>,
+    val sidebar: List<SidebarPanel>,
 ) {
+    private fun key(path: String?) = path.orEmpty().ifEmpty { HaDashboardClient.DEFAULT_DASHBOARD_PANEL }
+    fun yamlDashboard(path: String?) = key(path) in yaml
+    fun panelTitle(path: String?) = titles[key(path)]
+
+    /** Only dashboards have lovelace/config. Home and its summaries have their own strategy routes. */
+    fun frontendPanel(url: String): Boolean {
+        val path = LovelaceParser.parseRoute(url).first ?: return false
+        if (path == HomeDashboardStrategy.PANEL || path in StrategyPanels.ALL || path == "history" || path == "logbook") return false
+        val component = components[path] ?: return false
+        return component.isNotEmpty() && component != "lovelace"
+    }
+
     companion object {
         fun parse(response: JSONObject): HaPanels? {
             if (!response.optBoolean("success", false)) return null
@@ -24,15 +40,17 @@ internal class HaPanels private constructor(
             val components = mutableMapOf<String, String>()
             val titles = mutableMapOf<String, String>()
             val yaml = mutableSetOf<String>()
+            val sidebar = mutableListOf<SidebarPanel>()
             for (path in result.keys()) {
                 val panel = result.optJSONObject(path)
+                if (panel != null) SidebarPanel.of(path, panel)?.let(sidebar::add)
                 components[path] = panel?.optString("component_name").orEmpty()
                 if (panel?.optJSONObject("config")?.optString("mode") == "yaml") yaml += path
                 if (panel != null && !panel.isNull("title")) {
                     panel.optString("title").takeIf { it.isNotEmpty() }?.let { titles[path] = it }
                 }
             }
-            return HaPanels(components, titles, yaml)
+            return HaPanels(components, titles, yaml, sidebar)
         }
     }
 }

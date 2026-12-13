@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.theme.ResolvedTheme
 
 /** hui-root.ts, _renderActionItems (frontend 20261125.1). Keys also identify HA's own dropdown items. */
 internal enum class HeaderAction(val icon: String, val key: String) {
+    NOTIFICATIONS("bell", "ui.notification_drawer.title"),
     SIDEBAR("menu", "ui.sidebar.sidebar_toggle"),
     OVERFLOW("dots-vertical", "ui.panel.lovelace.editor.menu.open"),
     ADD("plus", "ui.panel.lovelace.menu.add"),

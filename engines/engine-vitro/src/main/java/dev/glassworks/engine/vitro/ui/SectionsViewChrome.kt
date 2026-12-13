@@ -30,7 +30,8 @@ import kotlin.math.roundToInt
  * The view's column count is HA's `_maxColumns` (as many columns of `--column-min-width` as fit, at most `max_columns`),
  * which the view's cards and sections read in `view_columns` conditions ([CardScope.viewColumns]).
  */
-internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext, widthDp: Int): View {
+internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext): View {
+    val widthDp = sectionsWidthDp()
     val vars = ctx.theme.vars
     fun dim(name: String, def: Float) = ThemeResolver.parseDimensionDp(vars[name], def)
     val colGap = if (widthDp <= 600) dim("ha-view-sections-narrow-column-gap", 8f) else dim("ha-view-sections-column-gap", 32f)
@@ -38,7 +39,9 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
     val maxColumns = sectionsMaxColumns(view, ctx, widthDp)
     // Before anything is built: the header, the sidebar and the sections all check `view_columns` against it.
     ctx.scope.viewColumns = maxColumns
-    val header = buildViewHeader(view, ctx, widthDp)
+    // hui-view-header.ts uses a viewport media query. Only the grid loses the dock width.
+    val viewport = (resources.displayMetrics.widthPixels / dp).toInt()
+    val header = buildViewHeader(view, ctx, viewport)
     // The sidebar's cards below the first screen wait for chunks as the sections' do ([SectionSlices]): planned as one
     // column of its sections, stacked, their chunks queued with the sections' by their tops. Planned where it is: beside
     // the sections from the top, or on a single column under them (from where their plan ends, the badges counted
@@ -108,16 +111,18 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
     // The sidebar shown or hidden: the sections take its column or give it back, and its tab shows or goes.
     sidebar?.onShownChanged = { content.onChildVisibilityChanged?.invoke(true); built.sidebarShownChanged() }
     // HA's `_maxColumns` follows the view's width (a rotation, a split screen, a dock), and its grid, its sidebar's place
-    // and its `view_columns` conditions with it. The view fills the window, whose width (the window's own in a split
-    // screen) the build reads; when a layout finds the count there isn't the one this tree was built for, the view is
+    // and its `view_columns` conditions with it. The view fills the window after the dock. When a layout
+    // finds that the space now fits a different column count than this tree was built for, the view is
     // built again (#1646): rare, and it keeps all of them, and every other reader of the count, agreeing. The build and
     // this check read the same width, so a rebuild settles at once. Asked once per tree, posted; a layout pass at the
     // same count does nothing.
     var asked = false
     built.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
         if (asked) return@addOnLayoutChangeListener
-        val w = (resources.displayMetrics.widthPixels / dp).toInt()
-        if (w <= 0 || sectionsMaxColumns(view, ctx, w) == maxColumns) return@addOnLayoutChangeListener
+        val w = sectionsWidthDp()
+        val viewportNow = (resources.displayMetrics.widthPixels / dp).toInt()
+        val headerChanged = view.header.layout == "responsive" && (viewport >= 768) != (viewportNow >= 768)
+        if (w <= 0 || (!headerChanged && sectionsMaxColumns(view, ctx, w) == maxColumns)) return@addOnLayoutChangeListener
         asked = true
         post { rebuildForColumns(view.index) }
     }
@@ -197,6 +202,9 @@ internal fun VitroView.rebuildForColumns(index: Int) {
         }
     })
 }
+
+// Subtract physical pixels before rounding once, both at construction and on resize.
+private fun VitroView.sectionsWidthDp() = ((resources.displayMetrics.widthPixels - sidebar.inset) / dp).toInt()
 
 /** `hui-sections-view.ts` `_maxColumns`: as many columns of `--column-min-width` as fit [widthDp], at most `max_columns`. */
 internal fun VitroView.sectionsMaxColumns(view: ViewConfig, ctx: VitroCardContext, widthDp: Int): Int {

@@ -18,8 +18,8 @@ import kotlin.math.roundToInt
 
 /**
  * HA's masonry view (`hui-masonry-view.ts`, frontend 20261125.1: 2026.12 reuses its columns, the placement is 2026.11's), the parts that decide where each card goes:
- * - **Columns:** one per `(min-width: 300px)`, `600`, `900` and `1200` query the screen matches, at least one (the
- *   kiosk has no docked sidebar to take one away), and never more than there are cards. `max_columns` is a sections
+ * - **Columns:** one per `(min-width: 300px)`, `600`, `900` and `1200` query the screen matches, at least one (an
+ *   expanded dock takes one column away), and never more than there are cards. `max_columns` is a sections
  *   view option: the masonry view doesn't read it.
  * - **Placement:** card by card, into the first column whose `getCardSize` total is under 5, else the smallest one
  *   ([HaCardSize]). Columns left empty are dropped, so a few small cards share one column.
@@ -33,8 +33,12 @@ object HaMasonry {
      * settled size ([HaCardSize]; [shown]: whether a card shows now, which decides whether the cards inside it have
      * their state).
      */
-    fun place(cards: List<CardConfig>, widthDp: Int, state: (CardConfig) -> EntityState? = { null }, shown: (CardConfig) -> Boolean = { true }): Pair<IntArray, Int> {
-        val n = min(columns(widthDp), cards.size)
+    fun place(
+        cards: List<CardConfig>, widthDp: Int, state: (CardConfig) -> EntityState? = { null },
+        docked: Boolean = false, shown: (CardConfig) -> Boolean = { true },
+    ): Pair<IntArray, Int> {
+        val available = columns(widthDp) - if (docked) 1 else 0
+        val n = min(max(1, available), cards.size)
         if (n == 0) return IntArray(0) to 0
         val sizes = DoubleArray(n)
         val raw = IntArray(cards.size)
