@@ -7,6 +7,9 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -34,6 +37,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowAlertDialog
 import org.robolectric.shadows.ShadowLooper
 
@@ -172,6 +176,38 @@ class MoreInfoLightTest {
             width / 2f + (x - 100) * radius / 100, height / 2f + (y - 100) * radius / 100, 0)
         dispatchTouchEvent(event)
         event.recycle()
+    }
+
+    @Test @Config(qualifiers = "hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theWheelShowsItsBackdropAtTheWedgeTipsAndPaintsTheSpectrumClockwise() {
+        val wheel = wheel("on", "rgb", listOf(255, 0, 0))
+        wheel.layout(0, 0, 480, 480)
+        fun paint(background: Int): Bitmap = Bitmap.createBitmap(480, 480, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(background)
+            wheel.draw(Canvas(this))
+        }
+        val dark = paint(Color.rgb(28, 28, 28))
+        val light = paint(Color.WHITE)
+        val center = Color.red(dark.getPixel(240, 240))
+        assertTrue("wheel center: $center", center in 190..239)
+        assertTrue(Color.red(light.getPixel(240, 240)) > center + 10)
+        assertTrue(Color.red(dark.getPixel(0, 240)) < 12)
+        assertTrue(Color.green(dark.getPixel(0, 240)) > 230)
+        assertTrue(Color.blue(dark.getPixel(0, 240)) > 230)
+        assertEquals(Color.rgb(28, 28, 28), dark.getPixel(40, 40))
+        assertTrue(Color.green(dark.getPixel(240, 469)) > Color.blue(dark.getPixel(240, 469)))
+    }
+
+    @Test @Config(qualifiers = "hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theLightStateHeadingUsesTheMeasuredRobotoRunForPercentages() {
+        val sheet = open("on", "brightness" to 181, "supported_color_modes" to listOf("brightness"))
+        val heading = all(sheet).filterIsInstance<TextView>().single { it.isShown && it.text.toString() == "71%" }
+        assertEquals(54f, heading.textSize, 0f)
+        val advances = dev.glassworks.engine.vitro.ui.GeckoTextCut.advances(heading.text, heading.paint, 40)
+        val beforePercent = advances.take(2).sum() / 40f
+        val native = heading.paint.getRunAdvance("71%", 0, 3, 0, 3, false, 2)
+        assertEquals("advances=$beforePercent native=$native", 100.25f, advances.sum() / 40f, 0.1f)
+        assertEquals("percent origin=$beforePercent native=$native", 60.65f, beforePercent, 0.1f)
     }
 
     @Test fun draggingAnOffRgbwLightUsesFullColorAndKeepsWhite() {
