@@ -84,3 +84,29 @@ test('an empty selection still waits for the cards, then takes the dialog', () =
   assert.equal(moreInfoDialog(opts), null);
   assert.equal(moreInfoDialog(opts)?.mode, 'dialog');
 });
+
+test('light color mode waits for the toggle and its member feature without repeated clicks', () => {
+  const brightness = new El('ha-icon-button-toggle');
+  const color = new El('ha-icon-button-toggle');
+  color.control = 'color';
+  const light = new El('more-info-light', { shadow: [brightness] });
+  const mi = new El('ha-more-info-dialog', { shadow: [
+    new El('wa-dialog', { shadow: [new El('dialog')] }),
+    new El('ha-more-info-info'), light,
+  ] });
+  globalThis.document = new Node([mi]);
+  globalThis.window = {};
+  const probe = () => moreInfoDialog({ moreInfoLightColor: true });
+  assert.equal(probe(), null);
+  light.shadowRoot.children.push(color);
+  assert.equal(probe(), null);
+  assert.equal(probe(), null);
+  assert.equal(color.clicks, 1);
+  color.selected = true;
+  assert.equal(probe(), null);
+  mi.shadowRoot.children.push(new El('hui-light-color-card-feature', { shadow: [new El('ha-control-scrubber')] }));
+  assert.ok(probe());
+  assert.ok(probe());
+  assert.equal(color.clicks, 1);
+  assert.equal(brightness.clicks, 0);
+});
