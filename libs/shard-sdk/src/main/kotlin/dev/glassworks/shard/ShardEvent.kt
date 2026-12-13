@@ -22,15 +22,20 @@ public abstract class ShardEvent internal constructor() {
     }
 
     /**
-     * The gain, 0 to 1, to apply to your own audio under the panel's volume: 1 while Android's media volume carries the
-     * level, the level itself (0 muted) on a device whose volume is fixed. Sent after [Shard.start] and on each change.
+     * The panel's volume changed. Sent after [Shard.start] and on each change.
+     *
+     * [gain] is for audio you play on Android's media stream: 1 while that stream carries the level, the level itself
+     * (0 muted) on a device whose volume is fixed. [level] is the master level itself, for audio on another stream that
+     * the panel's volume doesn't reach, such as a call's: scale it by [level] yourself.
      */
     public class VolumeGain(
-        /** The gain, 0 to 1. */
+        /** The gain, 0 to 1, for audio on the media stream. */
         public val gain: Float,
+        /** The panel's master level, 0 to 1 ([PanelVolume.level]). 0 while the panel is muted. */
+        public val level: Float,
     ) : ShardEvent() {
         /** A short description, for logs. */
-        override fun toString(): String = "VolumeGain($gain)"
+        override fun toString(): String = "VolumeGain($gain, level $level)"
     }
 
     /** The panel's language changed: [ShardContext.words] now speaks [language]. Redraw what shows text. */

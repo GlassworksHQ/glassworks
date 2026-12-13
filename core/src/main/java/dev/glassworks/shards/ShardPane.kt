@@ -17,6 +17,7 @@ import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PanelEvent
 import dev.glassworks.pane.SettingsSection
 import dev.glassworks.shard.Claim
+import dev.glassworks.shard.PanelVolume
 import dev.glassworks.shard.Setting
 import dev.glassworks.shard.SettingsHost
 import dev.glassworks.shard.Shard
@@ -42,7 +43,16 @@ class ShardServices(
     val started: (id: String) -> Unit,
     val overlays: ShardOverlays = ShardOverlays(),
     val microphone: ShardMicrophone = ShardMicrophone(null),
+    /** The panel's master volume, as a shard sees it ([dev.glassworks.audio.MasterVolume]). */
+    val volume: PanelVolume = FixedVolume,
 )
+
+/** A volume nothing can change, at full: for a panel without a master volume (tests, previews). */
+object FixedVolume : PanelVolume {
+    override val level: Float get() = 1f
+    override fun set(level: Float) {}
+    override fun step(up: Boolean) {}
+}
 
 /**
  * One running shard, as the panel's device runs a pane: it starts after the panes and stops before them, its
@@ -74,8 +84,8 @@ class ShardPane(
     @Volatile private var settingItems: List<Setting> = emptyList()
     private val speaker = SpeakerClaim()
     private val othersHolding = HashSet<String>()
-    /** The last volume gain the panel sent, before the shard started too: it hears it right after its start. */
-    @Volatile private var lastGain: Float? = null
+    /** The last volume the panel sent, before the shard started too: it hears it right after its start. */
+    @Volatile private var lastGain: PanelEvent.VolumeGain? = null
     private val languageListener: () -> Unit = { deliver(ShardEvent.LanguageChanged(Language.current)) }
 
     /** Why the shard was stopped for breaking an entity rule, or null. */
@@ -112,7 +122,7 @@ class ShardPane(
             EspHomeLog.i("Shard ${loaded.id} started")
             // What the panel already told the panes: someone else holding the speaker, and the volume.
             if (synchronized(othersHolding) { othersHolding.isNotEmpty() }) deliver(ShardEvent.SpeakerHeld(true))
-            lastGain?.let { deliver(ShardEvent.VolumeGain(it)) }
+            lastGain?.let { deliver(ShardEvent.VolumeGain(it.gain, it.level)) }
         }
     }
 
@@ -153,7 +163,7 @@ class ShardPane(
                 } ?: return
                 ShardEvent.SpeakerHeld(held)
             }
-            is PanelEvent.VolumeGain -> ShardEvent.VolumeGain(event.gain).also { lastGain = event.gain }
+            is PanelEvent.VolumeGain -> ShardEvent.VolumeGain(event.gain, event.level).also { lastGain = event }
             is PanelEvent.HomeAssistantSubscribed -> ShardEvent.HomeAssistantConnected(event.authenticated)
             else -> return
         }
@@ -260,6 +270,7 @@ class ShardPane(
         override val words: Words get() = this@ShardPane.words
         override val device: DeviceIdentity get() = services.device()
         override val speaker: Claim get() = this@ShardPane.speaker
+        override val volume: PanelVolume get() = services.volume
         override val microphone = services.microphone.Handle("microphone" in loaded.uses)
         override val settings: SettingsHost get() = settingsHost
 

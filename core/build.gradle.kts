@@ -18,6 +18,15 @@ android {
 
 // ShardOnDeviceTest installs and runs the hello shard as released with SDK 0.1.0, from the format's fixtures (#940): its
 // test APK's assets.
+// -PintercomMockups draws the intercom shard's call card in Core's overlay frame, which is internal (#940): the shard's
+// sources and its IntercomMockups join the unit tests for that run only.
+if (providers.gradleProperty("intercomMockups").isPresent) {
+    extensions.getByType(com.android.build.api.dsl.CommonExtension::class.java).sourceSets.getByName("test").kotlin.srcDirs(
+        rootProject.file("shards/intercom/src/main/kotlin"),
+        rootProject.file("shards/intercom/src/mockup/kotlin"),
+    )
+}
+
 androidComponents {
     onVariants { variant ->
         variant.androidTest?.sources?.assets?.addStaticSourceDirectory(

@@ -399,6 +399,40 @@ Three choices shaped the script:
            player: opensles, S16LE
     ```
 
+14. **The shard in the app** (2026-12-13, verified on emulators, three dead ends). Step 7b's shard (`shards/intercom`)
+    in a debug build of Glassworks for generic Android on the same two images, installed with the debug hook. Calls
+    were driven by an `aioesphomeapi` client acting as the panel's Home Assistant (a throwaway API key from the
+    `api_key` launch extra) and by the far end. Three things the CLI never showed:
+
+    - **Nothing accepts the call.** INVITEs reached the app's socket (the kernel's UDP counters rose, the receive
+      queue stayed empty) and baresip matched them to the account (`selected for panel`), then sent nothing back.
+      `sipsess_conn_handler` in baresip's `ua.c` accepts only with `call_accept` set; otherwise it raises
+      `BEVENT_SIPSESS_CONN` for an app module to accept, which the CLI's `menu` module does and the shard doesn't
+      load. The shard's config sets `call_accept yes` (and `call_max_calls 1`).
+    - **Registering again on the same address can unregister the panel.** At start the shard hands baresip the default
+      network's addresses, and baresip's `uag_reset_transp` registered again. `reg_register` frees the old
+      registration, which sends `REGISTER … expires=0` for the same contact; it landed after the new one's 200 OK
+      and Asterisk dropped the panel (`pjsip set logger` showed three REGISTERs, then `expires=0`). The bridge now
+      leaves baresip's network alone unless the panel gained an address baresip doesn't have: then the contact is
+      new, so the old registration's unregister can't remove it.
+    - **A NAT between panel and server forgets the way in.** On API 26 the emulator's Wi-Fi sits behind a virtual
+      router (192.168.232.x) as well as the emulator's own NAT. Registered every ten minutes, the panel got no
+      INVITE a few minutes later; right after a registration, the call came through. It now registers every 60 s
+      (Asterisk's minimum), and a call after 150 s idle rang.
+
+    Then, with the panel's settings written as the settings page saves them (the password path is the JVM tests'):
+
+    | Image | Audio | Call | Home Assistant's states | Far end sent / received | Lost |
+    |---|---|---|---|---|---|
+    | API 34 | AAudio (`inputPreset = 7`) | incoming, answered and hung up by HA | `ringing` → `in_call` → `idle` | 302 / 292 | 0 |
+    | API 34 | AAudio | outgoing (`call` `door`), hung up by the far end | `in_call` → `idle` | 776 / 758 | 0 |
+    | API 26 | OpenSL ES, recording in the app | outgoing, hung up by the far end | `in_call` → `idle` | 771 / 747 | 0 |
+    | API 26 | OpenSL ES, recording in the app | incoming after 150 s idle, answered by HA | `ringing` → `in_call` → `idle` | 668 / 658 | 0 |
+
+    The app holds `RECORD_AUDIO`, so OpenSL ES records on Android 8 there (`AudioRecord: AUDIO_INPUT_FLAG_FAST
+    denied by server; frameCount 0 -> 2160`, an ordinary non-fast record track). The overlay can't be seen on these
+    runs: the app sat on its first-run setup screen, which shard overlays stay below by design. The S1 run shows it.
+
 ## Result
 
 | Question | Answer | Confidence |
@@ -612,7 +646,8 @@ Decided by the maintainer (2026-12-13), to carry into the shard itself:
   comes back, calls fail with `no laddr` while registration still looks fine (item 13). The shard should listen to
   `ConnectivityManager` and update baresip's addresses (`net_flush_addresses`/`net_add_address`, then
   re-register), rather than baresip's own `netroam` module, which watches netlink (read, untested).
-- **Record through OpenSL ES in the app on Android 8** once, since the spike couldn't from the shell (item 13).
+- **Record through OpenSL ES in the app on Android 8** once, since the spike couldn't from the shell (item 13). Done
+  in item 14.
 - **The microphone claim's contract** (`take()` returns only once voice's `AudioRecord` is released) goes to the
   step 5 work on voice.
 - **G.722 stays out.** spandsp is LGPL, and every door station offers G.711, so negotiation falls back cleanly. Look

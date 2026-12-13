@@ -1,0 +1,228 @@
+/* SPDX-License-Identifier: MIT */
+
+package dev.glassworks.shard.intercom
+
+import dev.glassworks.shard.Claim
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+/** The call state machine over a fake baresip: what it tells the agent, the claims it holds, what Home Assistant sees. */
+class CallsTest {
+    /** Everything that happens, in order, across the fakes. */
+    private val log = ArrayList<String>()
+
+    private inner class FakeSip : Sip {
+        override var listener: (SipEvent) -> Unit = {}
+        var result = 0
+        override fun start(config: String) = 0
+        override fun stop() {}
+        override fun account(aor: String?, password: String?) = 0
+        override fun dial(uri: String) = result.also { log += "dial $uri" }
+        override fun answer(id: String) = result.also { log += "answer $id" }
+        override fun decline(id: String) = result.also { log += "decline $id" }
+        override fun hangUp(id: String) = result.also { log += "hang up $id" }
+        override fun mute(id: String, muted: Boolean) = result.also { log += "mute $id $muted" }
+        override fun addresses(ips: List<String>) = 0
+        override fun sync() { log += "sync" }
+        override fun playbackGain(gain: Float) { log += "gain $gain" }
+        override fun register() = 0.also { log += "register" }
+        fun send(e: SipEvent) { listener(e); settle() }
+    }
+
+    private inner class FakeClaim(val name: String, var allowed: Boolean = true) : Claim {
+        override var isHeld = false
+        override fun take(): Boolean {
+            if (!allowed) { log += "$name refused"; return false }
+            if (!isHeld) log += "take $name"
+            isHeld = true
+            return true
+        }
+        override fun release() { if (isHeld) log += "release $name"; isHeld = false }
+    }
+
+    private val screenLog = ArrayList<String>()
+    private val screen = object : CallScreen {
+        override fun incoming(caller: String) { screenLog += "incoming $caller" }
+        override fun calling(target: String) { screenLog += "calling $target" }
+        override fun inCall(peer: String, sinceMs: Long, muted: Boolean) { screenLog += "in call $peer${if (muted) " muted" else ""}" }
+        override fun dismiss() { screenLog += "dismiss" }
+    }
+    private val ringer = object : Ringer {
+        override fun start() { log += "ring" }
+        override fun stop() { log += "ringer off" }
+    }
+    private val thread = Executors.newSingleThreadExecutor()
+    private val sip = FakeSip()
+    private val mic = FakeClaim("microphone")
+    private val speaker = FakeClaim("speaker")
+    private var published = 0
+    private var rings = 0
+    /** What Home Assistant had been told about the caller when each ring went out. */
+    private val callerAtRing = ArrayList<String?>()
+    private var publishedCaller: String? = null
+    private lateinit var calls: Calls
+    /** The call's audio opening and closing ([CallStream]), with what the agent did just before. */
+    private val audio = ArrayList<String>()
+    init {
+        calls = Calls(sip, mic, speaker, screen, ringer, thread,
+            changed = { published++; publishedCaller = calls.lastCaller },
+            rang = { rings++; callerAtRing += publishedCaller }, log = {},
+            audio = { open -> audio += if (open) "open, after ${log.lastOrNull()}" else "closed, after ${log.lastOrNull()}" },
+            clock = { 1_000L })
+    }
+
+    /** Waits for what's queued on the calls' thread. */
+    private fun settle() = thread.submit {}.get(5, TimeUnit.SECONDS)
+
+    @After fun stop() { thread.shutdownNow() }
+
+    @Test fun `a call comes in, rings, is answered and hung up, and the claims follow it`() {
+        sip.send(SipEvent.Incoming("c1", "sip:door@192.0.2.10", "Front door"))
+        assertEquals(Calls.State.Ringing("c1", "Front door"), calls.state)
+        assertEquals("Front door", calls.lastCaller)
+        assertEquals(1, rings)
+        assertEquals(listOf("take microphone", "take speaker", "ring"), log)
+        assertEquals(listOf("incoming Front door"), screenLog)
+
+        assertNull(calls.answer())
+        sip.send(SipEvent.Established("c1"))
+        assertEquals("in_call", calls.state.word)
+        assertEquals("in call Front door", screenLog.last())
+
+        assertNull(calls.mute(true))
+        assertEquals("in call Front door muted", screenLog.last())
+        assertTrue((calls.state as Calls.State.InCall).muted)
+
+        assertNull(calls.hangUp())
+        sip.send(SipEvent.Closed("c1", ""))
+        assertEquals(Calls.State.Idle, calls.state)
+        assertFalse(mic.isHeld)
+        assertFalse(speaker.isHeld)
+        // baresip closes the call's audio before voice gets the microphone back.
+        val tail = log.dropWhile { it != "hang up c1" }
+        assertEquals(listOf("hang up c1", "ringer off", "sync", "release microphone", "release speaker"), tail)
+        // The call stream goes to full once the call is on, and back once baresip has closed its audio.
+        assertEquals(listOf("open, after ringer off", "closed, after sync"), audio)
+        assertEquals("dismiss", screenLog.last())
+        assertTrue(published >= 3)
+    }
+
+    @Test fun `a call voice won't give the microphone to is declined, and nothing opens`() {
+        mic.allowed = false
+        sip.send(SipEvent.Incoming("c1", "sip:door@192.0.2.10", null))
+        assertEquals(Calls.State.Idle, calls.state)
+        assertEquals(listOf("microphone refused", "decline c1"), log)
+        assertFalse(speaker.isHeld)
+        assertEquals(emptyList<String>(), screenLog)
+        // Still a ring for Home Assistant: someone's at the door.
+        assertEquals(1, rings)
+        assertEquals("door", calls.lastCaller)
+    }
+
+    @Test fun `a call whose speaker is refused is declined and lets go of the microphone`() {
+        speaker.allowed = false
+        sip.send(SipEvent.Incoming("c1", "sip:door@192.0.2.10", null))
+        assertEquals(Calls.State.Idle, calls.state)
+        assertEquals(listOf("take microphone", "speaker refused", "release microphone", "decline c1"), log)
+        assertEquals(emptyList<String>(), screenLog)
+
+        log.clear()
+        assertEquals(Calls.SPEAKER_BUSY, calls.dial("sip:door@192.0.2.10"))
+        assertFalse(mic.isHeld)
+        assertFalse(log.any { it.startsWith("dial") })
+    }
+
+    @Test fun `Home Assistant knows who rang before the ring event, declined calls too`() {
+        sip.send(SipEvent.Incoming("c1", "sip:door@192.0.2.10", "Front door"))
+        sip.send(SipEvent.Incoming("c2", "sip:gate@192.0.2.11", "Gate"))
+        assertEquals(listOf<String?>("Front door", "Gate"), callerAtRing)
+    }
+
+    @Test fun `a call out takes the claims before dialling, and fails clearly when it can't`() {
+        mic.allowed = false
+        assertEquals(Calls.MICROPHONE_BUSY, calls.dial("sip:door@192.0.2.10"))
+        assertEquals(Calls.State.Idle, calls.state)
+        assertFalse(log.any { it.startsWith("dial") })
+
+        mic.allowed = true
+        log.clear()
+        assertNull(calls.dial("sip:door@192.0.2.10"))
+        assertEquals(listOf("take microphone", "take speaker", "dial sip:door@192.0.2.10"), log)
+        assertEquals("calling", calls.state.word)
+        assertEquals("calling door", screenLog.last())
+        sip.send(SipEvent.Outgoing("c2", "sip:door@192.0.2.10"))
+        sip.send(SipEvent.Established("c2"))
+        assertEquals("in_call", calls.state.word)
+        // The card names the extension once the call is on too, never the server's address (S1 run, 2026-12-13).
+        assertEquals("in call door", screenLog.last())
+        for (shown in screenLog) assertFalse(shown, "sip:" in shown || "@" in shown || "192.0.2." in shown)
+        assertEquals(Calls.BUSY, calls.dial("sip:other@192.0.2.11"))
+    }
+
+    @Test fun `a dial baresip refuses lets the claims go`() {
+        sip.result = 22
+        assertEquals(Calls.Problem(Calls.CANT_CALL, 22), calls.dial("sip:door@192.0.2.10"))
+        assertEquals(Calls.State.Idle, calls.state)
+        assertFalse(mic.isHeld)
+        assertFalse(speaker.isHeld)
+    }
+
+    @Test fun `hanging up before the call has an id hangs up as soon as it has one`() {
+        calls.dial("sip:door@192.0.2.10")
+        assertNull(calls.hangUp())
+        sip.send(SipEvent.Outgoing("c3", "sip:door@192.0.2.10"))
+        assertEquals("hang up c3", log.last())
+        sip.send(SipEvent.Closed("c3", "Request Terminated"))
+        assertEquals(Calls.State.Idle, calls.state)
+    }
+
+    @Test fun `a second call while one is on is declined`() {
+        sip.send(SipEvent.Incoming("c1", "sip:door@192.0.2.10", "Door"))
+        sip.send(SipEvent.Incoming("c2", "sip:gate@192.0.2.12", "Gate"))
+        assertEquals(Calls.State.Ringing("c1", "Door"), calls.state)
+        assertEquals("decline c2", log.last())
+        assertEquals("Gate", calls.lastCaller)
+    }
+
+    @Test fun `closing the overlay declines a ringing call, and does nothing without one`() {
+        calls.closedFromFrame()
+        settle()
+        assertFalse(log.any { it.startsWith("decline") || it.startsWith("hang up") })
+        sip.send(SipEvent.Incoming("c1", "sip:door@192.0.2.10", "Door"))
+        calls.closedFromFrame()
+        settle()
+        assertEquals("decline c1", log.last())
+        // The caller hung up first: an event about another call changes nothing.
+        sip.send(SipEvent.Closed("other", ""))
+        assertEquals("ringing", calls.state.word)
+    }
+
+    @Test fun `a call the agent has lost is cleaned up when the command fails`() {
+        sip.send(SipEvent.Incoming("c1", "sip:door@192.0.2.10", "Door"))
+        sip.result = 2 // ENOENT: baresip has no such call any more
+        assertNull(calls.hangUp())
+        assertEquals(Calls.State.Idle, calls.state)
+        assertFalse(mic.isHeld)
+    }
+
+    @Test fun `stopping ends the call and lets the claims go`() {
+        sip.send(SipEvent.Incoming("c1", "sip:door@192.0.2.10", "Door"))
+        thread.submit { calls.endNow() }.get(5, TimeUnit.SECONDS)
+        assertEquals(Calls.State.Idle, calls.state)
+        assertTrue(log.contains("decline c1"))
+        assertFalse(mic.isHeld)
+        assertFalse(speaker.isHeld)
+    }
+
+    @Test fun `commands without a call say so`() {
+        assertEquals(Calls.NO_CALL, calls.answer())
+        assertEquals(Calls.NO_CALL, calls.hangUp())
+        assertEquals(Calls.NO_CALL, calls.mute(true))
+    }
+}

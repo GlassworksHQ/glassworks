@@ -392,6 +392,7 @@ class PanelDevice(
                 overlays = runtime.shardOverlays,
                 microphone = dev.glassworks.shards.ShardMicrophone(panes.filterIsInstance<dev.glassworks.pane.VoiceMicrophone>().firstOrNull()),
                 started = { id -> shardHost.store.markStarted(id) },
+                volume = dev.glassworks.shards.ShardVolume(volume),
             ),
         )
         runtime.shards = shards
@@ -900,7 +901,7 @@ class PanelDevice(
         voicePlayer.setVolume(g)
         mediaPlayer.setVolume(g)
         synchronized(this) { chimePlayer }?.setVolume(g)
-        emit(PanelEvent.VolumeGain(g))
+        emit(PanelEvent.VolumeGain(g, if (volume.muted) 0f else volume.level))
     }
 
     /**

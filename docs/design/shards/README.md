@@ -94,8 +94,17 @@ interface ShardContext {
     val screensaver: ScreensaverHost   // offer an idle view; the panel chooses when and whether to show it
     val microphone: Claim              // new: voice's wake word lets go while a shard holds it
     val overlays: OverlayHost          // below voice, timers and setup
+    val volume: PanelVolume            // the panel's master volume: level, set, step (for everyone)
     val settings: SettingsHost         // a SettingsSection on the panel and on Manage
 }
+
+interface PanelVolume {                // the Sound page's, Manage's and Home Assistant's speaker volume
+    val level: Float                   // 0 to 1, 0 while muted
+    fun set(level: Float)              // turning it up unmutes, as the volume keys do
+    fun step(up: Boolean)              // a step of Android's media volume, or a tenth where it's fixed
+}
+// ShardEvent.VolumeGain(gain, level): gain for audio on the media stream, level for audio the master doesn't reach
+// (a call on STREAM_VOICE_CALL), sent after start and on every change
 
 class OverlayOptions(
     val timeoutMs: Long? = null,
