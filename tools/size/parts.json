@@ -27,7 +27,7 @@
   "media3-hls": {"dex": ["androidx.media3.exoplayer.hls."], "used_by": ["video"], "_why": "HLS streams in the video pane (live streams, Home Assistant's cameras); the rest of Media3 is the core's"}
  },
  "panes": {
-  "assist": {"dex": ["dev.glassworks.assist.AssistPane", "dev.glassworks.assist.AssistPrompt", "dev.glassworks.assist.AssistDefinition", "dev.glassworks.assist.SpeakerMedia",
+  "assist": {"dex": ["dev.glassworks.assist.AssistPane", "dev.glassworks.assist.CameraTalk", "dev.glassworks.assist.AssistPrompt", "dev.glassworks.assist.AssistDefinition", "dev.glassworks.assist.SpeakerMedia",
                      "dev.glassworks.assist.VoicePrefs", "dev.glassworks.assist.VoiceUi", "dev.glassworks.assist.VoiceLevels",
                      "dev.glassworks.assist.AudioLevel", "dev.glassworks.assist.LevelSmoother", "dev.glassworks.assist.VoiceTexts",
                      "dev.glassworks.assist.MainTextFit", "dev.glassworks.assist.TextFade", "dev.glassworks.assist.Fader", "dev.glassworks.assist.VoiceStatus", "dev.glassworks.assist.EdgeGlow", "dev.glassworks.assist.VoiceShowing",
