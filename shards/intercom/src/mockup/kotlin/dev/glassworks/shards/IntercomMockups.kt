@@ -87,6 +87,7 @@ class IntercomMockups {
         override val microphone: Claim get() = error("unused")
         override val overlays: OverlayHost get() = host
         override val settings: SettingsHost get() = error("unused")
+        override val screensaver: dev.glassworks.shard.ScreensaverHost get() = error("unused")
         override fun entitiesChanged() {}
         override fun publishStates() {}
         override fun sendEvent(entity: EventEntity, type: String) {}
