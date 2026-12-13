@@ -21,6 +21,7 @@ import android.text.Layout
 import android.text.TextPaint
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.EntityRowView
+import dev.glassworks.engine.vitro.cards.HaStateControlToggle
 import dev.glassworks.engine.vitro.testSession
 import dev.glassworks.engine.vitro.useTestSession
 import com.sun.net.httpserver.HttpServer
@@ -279,6 +280,15 @@ object ParityViews {
         }
         return true
     }
+
+    /** The HA toggle's explicit commands are icon-only. Require named buttons in the same order. */
+    fun toggleButtons(surface: View): List<String> = all(surface).filterIsInstance<HaStateControlToggle>()
+        .flatMap { all(it) }
+        .filter { it.width > 0 && it.height > 0 && it.isClickable && shown(it, surface) }
+        .map { it.createAccessibilityNodeInfo() }
+        .filter { it.className == "android.widget.Button" }
+        .map { it.contentDescription?.toString().orEmpty() }
+        .toList()
 
     fun textViews(slot: View): List<TextView> = all(slot).filterIsInstance<TextView>()
         .filter { it.text.isNotBlank() && it.width > 0 && it.height > 0 && shown(it, slot) }.toList()
@@ -756,6 +766,11 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 }
                 val sheet = view.openSheet ?: error("${case.id}: the More Info sheet didn't open")
                 val surface = sheet.surface
+                ref?.json?.optJSONArray("slots")?.optJSONObject(0)?.optJSONArray("toggleButtons")?.let { names ->
+                    val expected = List(names.length()) { names.getString(it) }
+                    val actual = ParityViews.toggleButtons(surface)
+                    check(actual == expected) { "${case.id}: expected toggle buttons $expected, got $actual" }
+                }
                 val bmp = if (drawBitmap) {
                     Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
                         Canvas(it).apply { drawColor(Color.BLACK) }.also { c -> view.draw(c) }
