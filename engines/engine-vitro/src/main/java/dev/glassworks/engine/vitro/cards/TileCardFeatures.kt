@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.data.LightColor
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CardSurface.Companion.withAlpha
+import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -353,7 +354,7 @@ private fun TileCardView.buildFeatureView(
             slider
         }
         "light-color" -> {
-            val columns = if (ctx.cardLayout == "grid") config.raw.optJSONObject("grid_options")?.optInt("columns", 12) ?: 6 else 12
+            val columns = if (ctx.cardLayout == "grid") HaGridSize.of(config, ctx.store[entityId]).columns ?: 12 else 12
             TileLightColor(ctx, entityId, cfg.optString("controls"), columns).also { featureBinders += it::bind }
         }
         "light-color-temp" -> {

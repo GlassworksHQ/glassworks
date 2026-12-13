@@ -255,7 +255,7 @@ internal class TileLightColor(
                 shaderHue = hue
                 shaderInactive = inactive
                 val colors = if (isHue) SPECTRUM else {
-                    val end = if (hue == null) Color.GRAY else Color.HSVToColor(floatArrayOf(hue % 360f, 1f, 1f))
+                    val end = if (hue == null) Color.rgb(128, 128, 128) else Color.HSVToColor(floatArrayOf(hue % 360f, 1f, 1f))
                     intArrayOf(Color.WHITE, end)
                 }
                 val stops = if (inactive) IntArray(colors.size) { HaColorTempBarView.saturate(colors[it], 0.5f) } else colors
@@ -264,7 +264,7 @@ internal class TileLightColor(
             if (isHue) {
                 val position = if (preview) reportedHue ?: 0f else value
                 translation.setTranslate(w / 2f - position * span / 360f, 0f)
-                gradient.shader.setLocalMatrix(translation)
+                gradient.shader?.setLocalMatrix(translation)
             }
             gradient.alpha = when {
                 preview && !isEnabled -> 51

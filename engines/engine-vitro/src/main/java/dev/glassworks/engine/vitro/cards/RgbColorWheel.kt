@@ -4,61 +4,28 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import android.animation.ArgbEvaluator
-import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RectF
-import android.graphics.drawable.GradientDrawable
-import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
-import android.widget.FrameLayout
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.TextView
-import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.data.HaLocale
-import dev.glassworks.engine.vitro.data.HaFormat
-import dev.glassworks.engine.vitro.data.HaDisplay
-import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.LightColor
-import dev.glassworks.engine.vitro.theme.ResolvedTheme
-import dev.glassworks.engine.vitro.ui.CardSurface
-import dev.glassworks.engine.vitro.ui.MdiIconView
-import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.ui.Inter
-import dev.glassworks.engine.vitro.ui.VitroFonts
-import dev.glassworks.engine.vitro.theme.ThemeResolver
-import org.json.JSONArray
-import org.json.JSONObject
-import kotlin.math.abs
 import kotlin.math.roundToInt
-import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /**
- * HA's hue/saturation wheel: hue around the circle (red at the right, counter-clockwise through yellow, green,
- * cyan, blue and magenta), white at the center. A 24 dp thumb in the chosen color follows the finger; the color
+ * HA's hue/saturation wheel: hue around the circle (red at the right, clockwise through yellow, green,
+ * cyan, blue and magenta), white at the center. A marker in the 400-unit SVG view box in the chosen color follows the finger; the color
  * is reported on release through [onRelease].
  */
 internal class RgbColorWheelView(context: Context) : View(context) {
-    private val dp = resources.displayMetrics.density
     private val huePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val whitePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val thumbFill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val thumbRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 2.5f * dp
         color = Color.WHITE
-    }
-    private val thumbShadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 1f * dp
-        color = 0x40000000
     }
     private var hue = 0f
     private var sat = 0f
@@ -87,7 +54,7 @@ internal class RgbColorWheelView(context: Context) : View(context) {
         whitePaint.shader = android.graphics.RadialGradient(cx, cy, r, Color.WHITE, Color.TRANSPARENT, android.graphics.Shader.TileMode.CLAMP)
     }
 
-    private fun radius(): Float = minOf(width, height) / 2f - 2f * dp
+    private fun radius(): Float = minOf(width, height) / 2f
 
     override fun onDraw(canvas: Canvas) {
         val cx = width / 2f
@@ -97,11 +64,16 @@ internal class RgbColorWheelView(context: Context) : View(context) {
         canvas.drawCircle(cx, cy, r, huePaint)
         canvas.drawCircle(cx, cy, r, whitePaint)
         val (dx, dy) = offsetOf(hue, sat, r)
-        val tr = 12f * dp
+        // ha-hs-color-picker.ts draws r=16 with a 2-unit white stroke on a 400-unit view box.
+        val scale = 2f * r / 400f
+        val tr = 16f * scale
         thumbFill.color = color
+        if (dev.glassworks.platform.Platform.hasHardwareShapeShadows || !canvas.isHardwareAccelerated) {
+            thumbFill.setShadowLayer(4f * scale, 0f, scale, 0x66000000)
+        }
+        thumbRing.strokeWidth = 2f * scale
         canvas.drawCircle(cx + dx, cy + dy, tr, thumbFill)
-        canvas.drawCircle(cx + dx, cy + dy, tr + thumbShadow.strokeWidth / 2f, thumbShadow)
-        canvas.drawCircle(cx + dx, cy + dy, tr - thumbRing.strokeWidth / 2f, thumbRing)
+        canvas.drawCircle(cx + dx, cy + dy, tr, thumbRing)
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -139,24 +111,23 @@ internal class RgbColorWheelView(context: Context) : View(context) {
     }
 
     companion object {
-        /** Clockwise on screen from the right, so hue climbs counter-clockwise as on HA's wheel. */
+        /** HA draws the wheel by increasing angle in canvas coordinates. */
         val WHEEL_COLORS = intArrayOf(
-            Color.RED, Color.MAGENTA, Color.BLUE, Color.CYAN, Color.GREEN, Color.YELLOW, Color.RED,
+            Color.RED, Color.YELLOW, Color.GREEN, Color.CYAN, Color.BLUE, Color.MAGENTA, Color.RED,
         )
 
-        /** The hue (0..360, counter-clockwise from the right) and saturation (0..1, clamped at the rim) at an offset from the center. */
+        /** The hue (0..360, clockwise from the right) and saturation (0..1, clamped at the rim) at an offset from the center. */
         fun hueSatAt(dx: Float, dy: Float, radius: Float): Pair<Float, Float> {
-            var deg = Math.toDegrees(kotlin.math.atan2(-dy.toDouble(), dx.toDouble())).toFloat()
-            if (deg < 0f) deg += 360f
-            val sat = (kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat() / radius.coerceAtLeast(1f)).coerceIn(0f, 1f)
-            return deg to sat
+            val deg = Math.toDegrees(kotlin.math.atan2(dy.toDouble(), dx.toDouble())).roundToInt()
+            val sat = (kotlin.math.hypot(dx, dy) / radius.coerceAtLeast(1f)).coerceIn(0f, 1f)
+            return (deg + 360) % 360f to (sat * 100).roundToInt() / 100f
         }
 
         /** The offset from the center where [hue] and [sat] sit on a wheel of [radius]. */
         fun offsetOf(hue: Float, sat: Float, radius: Float): Pair<Float, Float> {
             val rad = Math.toRadians(hue.toDouble())
             val d = sat.coerceIn(0f, 1f) * radius
-            return (d * kotlin.math.cos(rad)).toFloat() to (-d * kotlin.math.sin(rad)).toFloat()
+            return (d * kotlin.math.cos(rad)).toFloat() to (d * kotlin.math.sin(rad)).toFloat()
         }
     }
 }
