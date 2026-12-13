@@ -13,7 +13,7 @@ import java.net.URI
  * that network. Its API is at [api] (`<base>/api`).
  *
  * [parse] takes what people paste: `https://photos.example.com`, `https://photos.example.com/`, the same with `/api`
- * at the end, or `http://192.168.1.20:2283`.
+ * at the end, or `http://immich.local:2283`.
  */
 public class ImmichServer private constructor(
     /** The server's address without a trailing `/` or `/api`, as the Immich web app is at. */

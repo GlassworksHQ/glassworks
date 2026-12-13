@@ -22,7 +22,7 @@ class ImmichServerTest {
     }
 
     @Test fun `plain http only to a local address or a local name`() {
-        for (ok in listOf("http://192.168.1.20:2283", "http://10.0.0.5", "http://172.20.1.1", "http://169.254.10.10", "http://100.101.102.103",
+        for (ok in listOf("http://10.0.0.20:2283", "http://10.0.0.5", "http://172.20.1.1", "http://169.254.10.10", "http://100.101.102.103",
             "http://immich.local:2283", "http://[fd12:3456::1]:2283", "http://[fe80::1]", "http://127.0.0.1:2283", "http://localhost:2283")) {
             val s = ImmichServer.parse(ok)
             assertTrue(ok, s != null && s.plainHttp)
@@ -31,9 +31,9 @@ class ImmichServerTest {
             assertNull(bad, ImmichServer.parse(bad))
         }
         // A name is local when every address it has is: the caller's lookup decides.
-        val home = ImmichServer.parse("http://nas.home.arpa:2283") { listOf(InetAddress.getByName("192.168.1.30")) }
+        val home = ImmichServer.parse("http://nas.home.arpa:2283") { listOf(InetAddress.getByName("10.0.0.30")) }
         assertTrue(home!!.plainHttp)
-        assertNull(ImmichServer.parse("http://nas.home.arpa") { listOf(InetAddress.getByName("192.168.1.30"), InetAddress.getByName("203.0.113.9")) })
+        assertNull(ImmichServer.parse("http://nas.home.arpa") { listOf(InetAddress.getByName("10.0.0.30"), InetAddress.getByName("203.0.113.9")) })
     }
 
     @Test fun `anything else is no server`() {
