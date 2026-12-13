@@ -57,6 +57,7 @@ internal fun VitroView.redrawForFonts() {
 /** Builds the current view again, which also sets the font loader up for this view's dashboard. */
 internal fun VitroView.rebuildForFonts() {
     fontsStale = false
+    header.clear()
     val cfg = dashboard ?: return
     if (cfg.views.getOrNull(currentViewIndex) == null) return
     // HA's page re-renders in place: the view stays where it was scrolled.
@@ -207,17 +208,28 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     val theme = ThemeResolver.resolve(themeCatalog, darkMode, viewCfg.theme ?: userThemeName, viewCfg.background)
     VitroFonts.family = VitroFonts.familyFor(theme)
     applyBackdrop(theme)
+    val cached = if (!forceRebuild && index !in viewCache.staleViews) viewCache[index] else null
+    // The title can be the first (or only) text asking for a face from a dashboard stylesheet.
+    if (cached == null) session?.let {
+        WebFonts.configure(it.haBase, resourcesList, context.cacheDir)
+        fontsFor = it.haBase to resourcesList
+    }
     highlightTab(index, theme)
     onThemeResolved?.invoke(theme)
     onViewSelected?.invoke(viewCfg)
 
-    val cached = if (!forceRebuild && index !in viewCache.staleViews) viewCache[index] else null
+    // A pending subview's temporary toolbar is the only toolbar directly in the host. Once
+    // built, its own frame contains the Back row. A navigation away drops the temporary one too.
+    if (contentHost.getChildAt(0) is SubviewToolbar) contentHost.removeViewAt(0)
     // A first build waits for the view's states, as HA's frontend renders a view's cards once hass has them.
     // Only a first build waits: a stale view (a dead island, [islandPagesGone]) still has its tree, and builds now.
     if (cached == null && viewCache[index] == null && scheduler.holdForStates(index, viewCfg)) {
         // The previous view's cards don't stay on screen (and tappable) under this view's tab while it waits.
         for (i in 0 until contentHost.childCount) contentHost.getChildAt(i).visibility = GONE
         for (i in 0 until overlayLayer.childCount) overlayLayer.getChildAt(i).visibility = GONE
+        if (viewCfg.subview) cardContext(theme, index, viewCfg.type)?.let { ctx ->
+            contentHost.addView(subviewBackRow(viewCfg, ctx), 0, LayoutParams(MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        }
         updateIslandsShown()
         updateCardsHidden()
         return
@@ -233,9 +245,6 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
         // The view's body font rides on the cards' context, not only on VitroFonts.family: a card that builds a
         // child later (auto-entities' refresh) while another view is shown still gets this view's font.
         val cardCtx = cardContext(theme, index, viewCfg.type)?.withFontFamily(VitroFonts.familyFor(theme)) ?: return closePooledIslands()
-        // The fonts the dashboard's stylesheets declare: read only once a card draws a family Vitro doesn't have.
-        WebFonts.configure(cardCtx.haBase, cardCtx.resources, context.cacheDir)
-        fontsFor = cardCtx.haBase to cardCtx.resources
         val pinned = ArrayList<Pair<View, FrameLayout.LayoutParams>>()
         scheduler.pendingPinned = pinned
         val deferred = ArrayList<CardStep>()

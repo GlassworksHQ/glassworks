@@ -96,7 +96,7 @@ class VitroView(
      * this view hidden and unlayered. Internal so VitroViewRouting.kt can reach it; VitroView owns it.
      */
     internal val backdrop = View(context).apply { visibility = GONE }
-    private val header = DashboardHeader(this)
+    internal val header = DashboardHeader(this)
     /** Internal so VitroViewRouting.kt and VitroIslandHost.kt can reach it; VitroView owns it. */
     internal val contentHost = FrameLayout(context)
 
@@ -795,11 +795,11 @@ class VitroView(
     internal var panelTitle: () -> String? = { null }
 
     internal fun refreshHeader() {
-        if (hideHeader) {
+        val cfg = dashboard
+        if (hideHeader || cfg == null) {
             header.visibility = GONE
             return
         }
-        val cfg = dashboard ?: return
         val view = cfg.views.getOrNull(currentViewIndex)
         highlightTab(currentViewIndex, ThemeResolver.resolve(themeCatalog, darkMode, view?.theme ?: userThemeName, view?.background))
     }

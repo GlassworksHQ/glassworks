@@ -80,7 +80,7 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
         visibility = VISIBLE
         val first = dashboard.views.firstOrNull()?.raw
         title?.text = if (first != null && !first.isNull("title")) first.optString("title")
-            else owner.panelTitle()?.let { HaText.ui("panel.$it").ifEmpty { it } } ?: dashboard.title.orEmpty()
+            else owner.panelTitle()?.let { HaText.ui("panel.$it").ifEmpty { it } }.orEmpty()
         val user = owner.currentUserId()
         strip?.select(selected) { i -> dashboard.views[i].tabHiddenFor(user) }
     }
@@ -95,8 +95,9 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
     }
 
     override fun dispatchDraw(canvas: Canvas) {
-        super.dispatchDraw(canvas)
+        // The active tab's own bottom border covers the toolbar divider.
         if (border > 0) canvas.drawRect(0f, (height - border).toFloat(), width.toFloat(), height.toFloat(), rule)
+        super.dispatchDraw(canvas)
     }
 
     private fun text(style: ResolvedTheme, size: Int, weight: Int) = TextView(context).apply {
@@ -124,7 +125,7 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
             contentDescription = content.label
             addView(row, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
             addView(View(context).apply { setBackgroundColor(indicator) },
-                LayoutParams(LayoutParams.MATCH_PARENT, px(2), Gravity.BOTTOM).apply { bottomMargin = border })
+                LayoutParams(LayoutParams.MATCH_PARENT, px(2), Gravity.BOTTOM))
             applyHaRipple(this, 0f, style.dark)
             isFocusable = true
             setOnClickListener {
