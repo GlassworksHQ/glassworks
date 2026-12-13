@@ -800,9 +800,11 @@ class VitroView(
             header.visibility = GONE
             return
         }
-        val view = cfg.views.getOrNull(currentViewIndex)
-        highlightTab(currentViewIndex, ThemeResolver.resolve(themeCatalog, darkMode, view?.theme ?: userThemeName, view?.background))
+        header.show(cfg, currentViewIndex, headerTheme())
     }
+
+    // hui-root.ts (20261125.1) sets the view theme on hui-view-container, a sibling of .header.
+    internal fun headerTheme(): ResolvedTheme = ThemeResolver.resolve(themeCatalog, darkMode, userThemeName)
 
     /**
      * HA's toolbar behind the view tabs (`hui-root`'s `.header`, frontend 20261125.1): `--app-header-background-color`,
@@ -814,10 +816,6 @@ class VitroView(
         listOf("app-header-background-color", "sidebar-background-color", "card-background-color")
             .firstNotNullOfOrNull { ThemeResolver.parseColor(theme.vars[it]) }
             ?: if (theme.dark) 0xFF1C1C1C.toInt() else 0xFFFFFFFF.toInt()
-
-    internal fun highlightTab(selected: Int, theme: ResolvedTheme) {
-        dashboard?.let { header.show(it, selected, theme) }
-    }
 
     /**
      * Entities a build chose a card's class or size for without their state (it hadn't arrived yet).

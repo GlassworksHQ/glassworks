@@ -116,13 +116,14 @@ internal fun VitroView.scrollOnLayout(scroll: ScrollView, y: Int) {
 }
 
 /**
- * What the dashboard's look is made of in [catalog]: for each theme its views and cards ask for, the theme Home
+ * What the dashboard's look is made of in [catalog]: for each theme its header, views and cards ask for, the theme Home
  * Assistant picks for it in [dark] mode and that theme's definition. Equal inputs draw the same dashboard. Null
  * without a dashboard.
  */
 internal fun VitroView.themeInputs(catalog: ThemeCatalog, dark: Boolean, userTheme: String?): List<Any?>? {
     val cfg = dashboard ?: return null
-    val asked = LinkedHashSet<String?>()
+    // The toolbar and subview Back row follow the page even if every view specifies a theme.
+    val asked = linkedSetOf(userTheme)
     fun cardThemes(json: Any?) {
         when (json) {
             is org.json.JSONObject -> json.keys().forEach { k ->
@@ -214,7 +215,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
         WebFonts.configure(it.haBase, resourcesList, context.cacheDir)
         fontsFor = it.haBase to resourcesList
     }
-    highlightTab(index, theme)
+    refreshHeader()
     onThemeResolved?.invoke(theme)
     onViewSelected?.invoke(viewCfg)
 

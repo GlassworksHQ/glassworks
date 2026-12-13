@@ -77,7 +77,7 @@ internal fun VitroView.pinIfFixed(
  * shadow, once the view scrolls, isn't drawn (#1893).
  */
 internal fun VitroView.subviewBackRow(view: ViewConfig, ctx: VitroCardContext): View {
-    val theme = ctx.theme
+    val theme = headerTheme()
     val narrow = resources.displayMetrics.widthPixels / dp <= 870f
     val color = listOf("app-header-text-color", "sidebar-text-color")
         .firstNotNullOfOrNull { ThemeResolver.parseColor(theme.vars[it]) } ?: theme.primaryTextColor
