@@ -23,8 +23,14 @@ object OfficialShards {
      */
     val KEYS: List<String> = listOf(
         // Glassworks shard key 1, made 2026-12-13. Fingerprint 2b37 faca 3f59 de7d 2f8f f2d7 f2c8 568f.
-        "3b6d692b6a7921ccc1706b8db5ce55a561b618cc7c9ee015556410c4fc567787 dcee7cc20c18e3bb7bc488b2a3606d7794579206f4c31b2744ca2f933bebffb7",
+        key(
+            ed25519 = "3b6d692b6a7921ccc1706b8db5ce55a561b618cc7c9ee015556410c4fc567787",
+            slhDsa = "dcee7cc20c18e3bb7bc488b2a3606d7794579206f4c31b2744ca2f933bebffb7",
+        ),
     )
+
+    /** One key's line from its two public halves, in hex: what a package's SIGNATURE gives as its `key`. */
+    private fun key(ed25519: String, slhDsa: String): String = "$ed25519 $slhDsa"
 
     /** [KEYS], parsed. A line that doesn't parse is left out (OfficialShardsTest fails on one). */
     val keys: Set<ShardKey> by lazy { KEYS.mapNotNull(ShardKey::parse).toSet() }
