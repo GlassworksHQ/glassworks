@@ -1483,10 +1483,15 @@ open class MainActivity : Activity() {
     // ---- what the page reports (dev.glassworks.engine)
 
     private val pageHost = object : PageHost {
+        private val assist get() = glassworks.runningPane("assist") as? AssistLauncher
+        override val assistMicMuted: Boolean
+            get() = glassworks.paneFile(this@MainActivity, "assist").getBoolean(AssistLauncher.KEY_MIC_MUTED, false)
+
+        override fun closeAssistPrompt() { assist?.closeAssistPrompt() }
+
         override fun openAssist(startListening: Boolean, typeInstead: () -> Unit): Boolean {
             if (!resumed) return false
-            val pane = glassworks.runningPane("assist") as? AssistLauncher ?: return false
-            return pane.openAssist(this@MainActivity, startListening)
+            return assist?.openAssist(this@MainActivity, startListening, typeInstead) == true
         }
 
         // Home Assistant and the secure-context hosts, and a test's own dashboard's origin while it has one (#847).

@@ -8,5 +8,11 @@ import android.app.Activity
 
 /** Optional capability of the frame's Assist pane. False requests HA's own dialog. */
 interface AssistLauncher {
-    fun openAssist(activity: Activity, startListening: Boolean): Boolean
+    fun openAssist(activity: Activity, startListening: Boolean, typeInstead: () -> Unit): Boolean
+    fun closeAssistPrompt()
+
+    companion object {
+        // Readable even before the device shell has built its panes.
+        const val KEY_MIC_MUTED = "mic_muted"
+    }
 }

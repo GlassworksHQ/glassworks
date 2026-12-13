@@ -273,7 +273,7 @@ class VitroFallbackReturnTest {
         ask(page)
         val dialog = fb.pages.single()
         assertTrue("Above HandoffCurtain", dialog.view.z > view.z)
-        assertEquals(listOf("$living?conversation=1"), dialog.loads.toList())
+        assertEquals(listOf("$living?conversation=1&glassworks_assist=1"), dialog.loads.toList())
         assertEquals(View.VISIBLE, view.visibility)
         // hui-root removes the parameter before it opens the dialog.
         fb.opens.single().host.onLocationChange(living)

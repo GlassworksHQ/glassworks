@@ -872,11 +872,14 @@ class VitroEngine(
         }
 
         override val view: View get() = container
+        override fun setActive(active: Boolean) = assist.setActive(active)
 
         init {
             // HA's own theme variables, read off the main thread before the first view resolves its theme.
             CompatWarmup.warmTheme()
-            stopPageCallbacks = VitroPageCallbacks.register(activity, onShown = { vitroView.activityShown = it }, onDestroyed = ::dispose)
+            stopPageCallbacks = VitroPageCallbacks.register(
+                activity, { vitroView.activityShown = it }, assist::setResumed, ::dispose,
+            )
             networkWake.start()
             // The device's zone is read once and kept (HaLocale.deviceTimeZone): this hears it change.
             HaLocale.watchDeviceZone(activity)

@@ -65,18 +65,19 @@ class AssistPane(
 ) : Pane, AssistLauncher {
     override val id = "assist"
 
-    override fun openAssist(activity: Activity, startListening: Boolean): Boolean {
-        val current = controller ?: return false
-        // A muted panel must not silently hand automatic listening to a browser microphone.
+    private val prompt = AssistPrompt()
+
+    override fun closeAssistPrompt() = prompt.close()
+
+    override fun openAssist(activity: Activity, startListening: Boolean, typeInstead: () -> Unit): Boolean {
         if (prefs.micMuted) {
             Toast.makeText(activity, "Microphone is muted", Toast.LENGTH_SHORT).show()
             return true
         }
-        return AssistPrompt().open(activity, startListening, typeInstead = {}, ready = {
-            // The wake word model isn't needed when the person starts the run by hand.
-            controller === current && current.isSubscribed && !prefs.micMuted &&
-                readiness != VoiceReadiness.MicrophoneUnavailable && readiness != VoiceReadiness.MicrophoneNotAllowed
-        }) { current.startListening() }
+        val current = controller ?: return false
+        return prompt.open(activity, startListening, ready = {
+            controller === current && current.isSubscribed && !prefs.micMuted && input?.microphoneReady == true
+        }, typeInstead = typeInstead) { current.startListening() }
     }
 
     private val prefs = VoicePrefs(ctx.prefs(id))

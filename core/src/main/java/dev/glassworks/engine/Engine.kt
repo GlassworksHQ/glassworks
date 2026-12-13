@@ -163,7 +163,9 @@ interface PagePort {
 
 /** What a [Page] reports. Every call comes on the main thread. */
 interface PageHost {
+    /** The panel's microphone switch applies to both the pane and the browser dialog. */
     val assistMicMuted: Boolean get() = false
+    /** HA selects the satellite's pipeline server-side. Its default is the preferred assistant. */
     val assistPipelineId: String get() = "preferred"
     fun closeAssistPrompt() {}
 

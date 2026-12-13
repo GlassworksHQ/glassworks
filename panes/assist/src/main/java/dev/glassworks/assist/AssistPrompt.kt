@@ -9,25 +9,33 @@ import android.app.AlertDialog
 
 /** HA's web default opens Assist with the microphone idle. A tap starts the pane's normal voice UI. */
 internal class AssistPrompt {
-    fun close() {}
+    private var dialog: AlertDialog? = null
+
+    fun close() {
+        dialog?.dismiss()
+        dialog = null
+    }
+
     fun open(
-    activity: Activity,
-    startListening: Boolean,
-    ready: () -> Boolean,
-    typeInstead: () -> Unit,
-    listen: () -> Boolean,
-): Boolean {
-    if (!ready()) return false
-    if (startListening) {
-        listen()
-    } else {
-        AlertDialog.Builder(activity)
+        activity: Activity,
+        startListening: Boolean,
+        ready: () -> Boolean,
+        typeInstead: () -> Unit,
+        listen: () -> Boolean,
+    ): Boolean {
+        if (dialog?.isShowing == true) return true
+        if (!ready()) return false
+        if (startListening) return listen()
+        dialog = AlertDialog.Builder(activity)
             .setTitle("Assist")
             .setIcon(android.R.drawable.ic_btn_speak_now)
-            .setPositiveButton("Start listening") { _, _ -> if (ready()) listen() }
+            .setPositiveButton("Start listening") { source, _ ->
+                if (source === dialog && (!ready() || !listen())) typeInstead()
+            }
+            .setNeutralButton("Type instead") { source, _ -> if (source === dialog) typeInstead() }
             .setNegativeButton(android.R.string.cancel, null)
+            .setOnDismissListener { if (dialog === it) dialog = null }
             .show()
+        return true
     }
-    return true
-}
 }

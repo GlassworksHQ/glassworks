@@ -8,6 +8,7 @@ import android.app.Activity
 import android.net.Uri
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
+import android.widget.Toast
 import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.engine.Engine
 import dev.glassworks.engine.Page
@@ -30,19 +31,56 @@ internal class AssistDialog(
     private var active: DialogHost? = null
     val showing: Boolean get() = active != null
 
+    private var visible = true
+    private var resumed = true
+    private var generation = 0L
+
+    fun setActive(active: Boolean) {
+        visible = active
+        if (!active) close()
+    }
+
+    fun setResumed(value: Boolean) {
+        resumed = value
+        if (!value) close()
+    }
+
+    private fun allowed(url: String): Boolean {
+        if (!visible || !resumed || showing || !host.trusts(url) || !host.allowsLoad(url)) return false
+        if (!host.assistMicMuted) return true
+        Toast.makeText(activity, "Microphone is muted", Toast.LENGTH_SHORT).show()
+        return false
+    }
+
     fun open(url: String, listen: Boolean, pipeline: String) {
-        if (showing || !host.trusts(url) || !host.allowsLoad(url)) return
-        if (pipeline == "last_used" && host.openAssist(listen) {}) return
-        val address = Uri.parse(url).buildUpon().appendQueryParameter("conversation", "1").build().toString()
+        if (!allowed(url)) return
+        if (pipeline == "last_used" || pipeline == host.assistPipelineId) {
+            val request = generation
+            val handled = host.openAssist(listen) {
+                if (request == generation && allowed(url)) openFrontend(url, false, pipeline)
+            }
+            if (handled) return
+        }
+        openFrontend(url, listen, pipeline)
+    }
+
+    private fun openFrontend(url: String, listen: Boolean, pipeline: String) {
+        host.closeAssistPrompt()
+        val address = Uri.parse(url).buildUpon().appendQueryParameter("conversation", "1")
+            .appendQueryParameter("glassworks_assist", "1").build().toString()
         val dialog = DialogHost(address, listen, pipeline)
         val page = engine.open(activity, dialog, background)
         dialog.page = page
         active = dialog
+        // HandoffCurtain raises Vitro above its siblings. Drawing order alone cannot cover it.
+        page.view.z = (0 until container.childCount).maxOfOrNull { container.getChildAt(it).z }?.plus(1f) ?: 1f
         container.addView(page.view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         page.load(address)
     }
 
     fun close(): Boolean {
+        generation++
+        host.closeAssistPrompt()
         val dialog = active ?: return false
         active = null
         container.removeView(dialog.page.view)
@@ -68,12 +106,16 @@ internal class AssistDialog(
 
         private fun dismiss() { if (active === this) close() }
 
+        // Gecko checks trust again for getUserMedia, including a later tap on HA's microphone.
+        override fun trusts(url: String) = active === this && !host.assistMicMuted && host.trusts(url)
+
         override fun allowsLoad(url: String) = FrontendUrls.sameOrigin(url, address) && host.allowsLoad(url)
 
         override fun onConnect(port: PagePort) {
             val url = port.url ?: return
             if (active !== this || !port.topLevel || !allowsLoad(url) || !host.trusts(url)) return
-            if (connected == null && Uri.parse(url).getQueryParameter("conversation") == "1") {
+            if (host.assistMicMuted) return dismiss()
+            if (connected == null && Uri.parse(url).getQueryParameter("glassworks_assist") == "1") {
                 port.post(JSONObject().put("type", "assist").put("start_listening", listen).put("pipeline_id", pipeline))
             }
             connected = port
