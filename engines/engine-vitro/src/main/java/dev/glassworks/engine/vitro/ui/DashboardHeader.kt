@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.ui
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -108,6 +109,7 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
                 val scroll = TabScroll(context)
                 strip = scroll
                 addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, barHeight))
+                scroll.addControls(this, owner.headerBackground(style), style.headerText(), px(21))
                 dashboard.views.forEachIndexed { i, view ->
                     if (!view.subview) scroll.row.addView(tab(i, view, style), LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, barHeight))
                 }
@@ -143,6 +145,7 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
             marginEnd = trailing
             resolveLayoutDirection(this@DashboardHeader.layoutDirection)
         }
+        strip?.placeControls(if (toggle) px(48) else 0, trailing, layoutDirection == LAYOUT_DIRECTION_RTL)
         setPaddingRelative(side, 0, side, if (title == null) 0 else border)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
@@ -171,6 +174,9 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
             row.addView(MdiIconView(context).apply { setIcon(name, style.headerText()) },
                 LinearLayout.LayoutParams(px(24), px(24)).apply { if (content.text != null) marginEnd = px(8) })
         }
+        // hui-root.ts gives a text-only tab 18 px of top padding vs 16 with an icon.
+        // The bottom padding is the same, moving the centered label down half the difference.
+        if (content.icon == null) row.translationY = px(1).toFloat()
         content.text?.let {
             // ha-tab-group-tab inherits Web Awesome's action weight (wa.globals.ts).
             val weight = (style.vars["wa-font-weight-action"] ?: style.vars["ha-font-weight-medium"])
@@ -208,6 +214,44 @@ private class TabScroll(context: Context) : HorizontalScrollView(context) {
         addView(row, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
     }
 
+    // ha-tab-group overlays its scroll buttons on the tab track, without consuming tab space.
+    private val leftButton = FrameLayout(context)
+    private val rightButton = FrameLayout(context)
+
+    fun addControls(header: FrameLayout, backgroundColor: Int, foreground: Int, side: Int) {
+        fun add(button: FrameLayout, right: Boolean) {
+            button.isFocusable = true
+            button.background = GradientDrawable(
+                if (right) GradientDrawable.Orientation.RIGHT_LEFT else GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(backgroundColor, android.graphics.Color.TRANSPARENT),
+            )
+            button.addView(MdiIconView(context).apply {
+                setIcon(if (right) "mdi:chevron-right" else "mdi:chevron-left", foreground)
+            }, LayoutParams(side, side, Gravity.CENTER))
+            button.setOnClickListener { scrollBy(if (right) width else -width, 0) }
+            header.addView(button, LayoutParams(side, LayoutParams.MATCH_PARENT, if (right) Gravity.RIGHT else Gravity.LEFT))
+        }
+        add(leftButton, false)
+        add(rightButton, true)
+    }
+
+    fun placeControls(start: Int, end: Int, rtl: Boolean) {
+        (leftButton.layoutParams as LayoutParams).leftMargin = if (rtl) end else start
+        (rightButton.layoutParams as LayoutParams).rightMargin = if (rtl) start else end
+        leftButton.contentDescription = if (rtl) HaText.ui("ui.common.next") else HaText.ui("ui.common.previous")
+        rightButton.contentDescription = if (rtl) HaText.ui("ui.common.previous") else HaText.ui("ui.common.next")
+    }
+
+    private fun updateControls() {
+        leftButton.visibility = if (canScrollHorizontally(-1)) VISIBLE else INVISIBLE
+        rightButton.visibility = if (canScrollHorizontally(1)) VISIBLE else INVISIBLE
+    }
+
+    override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
+        super.onScrollChanged(l, t, oldl, oldt)
+        updateControls()
+    }
+
     fun select(index: Int, hidden: (Int) -> Boolean) {
         for (i in 0 until row.childCount) {
             val tab = row.getChildAt(i) as FrameLayout
@@ -225,6 +269,7 @@ private class TabScroll(context: Context) : HorizontalScrollView(context) {
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
+        updateControls()
         val tab = active ?: return
         if (reveal || changed) {
             reveal = false
