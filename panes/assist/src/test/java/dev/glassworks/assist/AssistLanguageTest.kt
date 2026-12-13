@@ -12,6 +12,10 @@ import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.SettingsChange
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.platform.AppBuild
+import dev.glassworks.voice.ShareableVoiceInput
+import dev.glassworks.voice.VoiceConfig
+import dev.glassworks.voice.VoiceEngine
+import dev.glassworks.voice.VoiceInput
 import dev.glassworks.voice.VoiceReadiness
 import org.junit.After
 import org.junit.Assert.*
@@ -29,15 +33,13 @@ class AssistLanguageTest {
 
     @After fun resetLanguage() = Language.reset()
 
-    @Test fun copyFromEnglishToGerman() {
-        Language.setProfile("en")
+    private fun pane(input: () -> VoiceInput): AssistPane {
         val ctx = PaneContext(
             app, { file }, DeviceIdentity("panel", "Panel", "", "", "", "", "", 0),
             AppBuild("1.0.0", 10000, debug = false),
             publishStates = {}, emit = {}, entitiesChanged = {}, sendEvent = { _, _ -> },
         )
-        val def = AssistDefinition(file)
-        val pane = AssistPane(
+        return AssistPane(
             ctx,
             player = object : UrlPlayer {
                 override fun play(urls: List<String>, onDone: (Boolean) -> Unit) {}
@@ -50,8 +52,38 @@ class AssistLanguageTest {
                 override fun resume() {}
             },
             resolveUrl = { it }, wakeChime = {}, onVoiceEvent = {},
-            createInput = { _, _, _ -> error("not started") },
+            createInput = { _, _, _ -> input() },
         )
+    }
+
+    @Test fun aReaderThatOutlivesStopBlocksClaimsEvenAcrossRestart() {
+        var released = false
+        val slow = object : ShareableVoiceInput by VoiceEngine(app, VoiceConfig(), "", {}) {
+            override val microphoneReleased: Boolean get() = released
+            override fun start(muted: Boolean) {}
+        }
+        val next = VoiceEngine(app, VoiceConfig(), "", {})
+        val inputs = listOf(slow, next).iterator()
+        VoicePrefs(file).micMuted = true
+        val pane = pane { inputs.next() }
+        try {
+            pane.start()
+            pane.stop()
+            assertFalse(pane.yieldMicrophone())
+            pane.start()
+            assertFalse(pane.yieldMicrophone())
+            released = true
+            assertTrue(pane.yieldMicrophone())
+            pane.resumeMicrophone()
+        } finally {
+            pane.stop()
+        }
+    }
+
+    @Test fun copyFromEnglishToGerman() {
+        Language.setProfile("en")
+        val def = AssistDefinition(file)
+        val pane = pane { error("not started") }
         val prefs = VoicePrefs(file)
         prefs.micMuted = true
         fun section() = def.settings(pane).single()

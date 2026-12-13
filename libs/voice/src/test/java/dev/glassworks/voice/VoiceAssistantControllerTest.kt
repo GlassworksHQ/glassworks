@@ -31,6 +31,19 @@ class VoiceAssistantControllerTest {
         clock = { now },
     )
 
+    @Test fun aClaimNeverInterruptsOrQueuesBehindAConversation() {
+        startRun()
+        assertFalse(controller.lendMicrophone())
+        controller.cancel()
+        assertTrue(controller.onWakeWord("Again"))
+        assertFalse(controller.lendMicrophone())
+        controller.cancel()
+        assertTrue(controller.lendMicrophone())
+        assertFalse(controller.onWakeWord("Late frame"))
+        controller.returnMicrophone()
+        assertTrue(controller.onWakeWord("Ready"))
+    }
+
     private fun requests() = sent.filter { it.first == Msg.VOICE_ASSISTANT_REQUEST }.map { it.second }
 
     private fun startRun() {

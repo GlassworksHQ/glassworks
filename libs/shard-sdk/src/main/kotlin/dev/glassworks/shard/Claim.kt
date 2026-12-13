@@ -15,8 +15,10 @@ public interface Claim {
     public val isHeld: Boolean
 
     /**
-     * Takes the claim. Returns true when the shard holds it now, false when it can't (a voice conversation has the
-     * microphone): try again later. Taking a claim you hold is a no-op that returns true.
+     * True once the shard holds the claim. Taking a claim you hold is a no-op that returns true.
+     * Take the microphone off the UI thread. A conversation refuses it immediately. Otherwise Core waits
+     * up to two seconds for voice to release its recorder. On false (busy, unavailable or timed out),
+     * nothing is queued and the shard must not open its recorder.
      */
     public fun take(): Boolean
 

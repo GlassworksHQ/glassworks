@@ -201,6 +201,9 @@ class GlassworksRuntime(
     @Volatile override var cameraLeaving = false
     @Volatile override var onCameraLeaving: (() -> Unit)? = null
 
+    @Volatile override var shards: List<dev.glassworks.shards.ShardPane> = emptyList()
+    override val shardOverlays = dev.glassworks.shards.ShardOverlays()
+
     @Volatile override var panes: List<Pane> = emptyList()
 
     @Volatile override var discovery: HaDiscovery? = null

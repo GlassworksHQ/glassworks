@@ -98,6 +98,8 @@ interface Glassworks {
      * pane's settings page reads its own (#212).
      */
     var panes: List<Pane>
+    var shards: List<dev.glassworks.shards.ShardPane>
+    val shardOverlays: dev.glassworks.shards.ShardOverlays
 
     fun runningPane(id: String): Pane? = panes.firstOrNull { it.id == id }
 

@@ -2,15 +2,12 @@
 
 package dev.glassworks.shard.hello
 
-import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
-import android.util.TypedValue
-import android.view.Gravity
-import android.widget.TextView
 import dev.glassworks.esphome.ApiEntity
 import dev.glassworks.esphome.ButtonEntity
 import dev.glassworks.shard.Overlay
+import dev.glassworks.shard.OverlayOptions
 import dev.glassworks.shard.Setting
 import dev.glassworks.shard.SettingEntity
 import dev.glassworks.shard.Shard
@@ -71,17 +68,10 @@ class HelloShard : Shard {
     private fun showGreeting() {
         waves++
         val greeting = shard.prefs.getString(GREETING, null) ?: shard.words("hello.greeting.default")
-        val view = TextView(shard.context).apply {
-            text = greeting
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 40f)
-        }
-        overlay?.dismiss()
-        val shown = shard.overlays.show(view, wakeScreen = true) { overlay = null }
-        overlay = shown
-        // This greeting's own timer: a later wave's overlay gets its full five seconds.
-        main.postDelayed({ shown.dismiss() }, 5_000)
+        overlay = shard.overlays.showText(
+            shard.words("hello.greeting.title"), greeting,
+            OverlayOptions(timeoutMs = 5_000, wakeScreen = true),
+        )
         showSettings()
     }
 

@@ -52,3 +52,15 @@ public interface VoiceInput : WakeWordCatalog {
     /** The linear gain on the microphone's samples (1 = unchanged). */
     public fun setGain(g: Float)
 }
+
+/** Optional handoff for an input that can share a recorder with other owners. */
+public interface ShareableVoiceInput : VoiceInput {
+    /** After stop(), a device read can outlive the bounded wait. Only true once its recorder is free. */
+    public val microphoneReleased: Boolean
+
+    /** Stop recording synchronously for another owner. False during a run or if release times out. */
+    public fun yieldMicrophone(): Boolean
+
+    /** Give the microphone back to wake word detection, respecting the current mute switch. */
+    public fun resumeMicrophone()
+}

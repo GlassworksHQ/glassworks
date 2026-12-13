@@ -46,7 +46,7 @@ class ShardParentLoader(
  */
 class ShardLoader(private val parent: ClassLoader, private val abi: String) {
     /** A loaded shard: the instance and the class loader its code runs in, which crash reports trace back to it. */
-    class Loaded(val id: String, val shard: Shard, val loader: ClassLoader, val nativeDir: File?)
+    class Loaded(val id: String, val shard: Shard, val loader: ClassLoader, val nativeDir: File?, val name: String = id, val uses: List<String> = emptyList())
 
     /** Why a shard didn't load: its dex, its `main` class, or that class's constructor. */
     class LoadError(message: String, cause: Throwable? = null) : IOException(message, cause)
@@ -80,7 +80,7 @@ class ShardLoader(private val parent: ClassLoader, private val abi: String) {
             // (OutOfMemoryError and the like) aren't caught: they're the panel's, not the shard's.
             throw LoadError("${m.id}'s main, ${m.main}, didn't load: ${e.javaClass.simpleName}: ${e.message}", e)
         }
-        return Loaded(m.id, shard, loader, nativeDir)
+        return Loaded(m.id, shard, loader, nativeDir, m.name, m.uses)
     }
 
     private companion object {

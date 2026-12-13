@@ -18,6 +18,7 @@ import dev.glassworks.esphome.NumberEntity
 import dev.glassworks.esphome.SwitchEntity
 import dev.glassworks.esphome.TextSensorEntity
 import dev.glassworks.voice.VoiceAssistantController
+import dev.glassworks.voice.ShareableVoiceInput
 import dev.glassworks.voice.VoiceInput
 import dev.glassworks.voice.VoiceReadiness
 import dev.glassworks.device.UrlPlayer
@@ -60,7 +61,28 @@ class AssistPane(
     private val wakeChime: () -> Unit,
     private val onVoiceEvent: (VoiceEvent) -> Unit,
     private val createInput: (VoiceConfig, String, (String) -> Unit) -> VoiceInput,
-) : Pane {
+) : Pane, dev.glassworks.pane.VoiceMicrophone {
+    // A claim can span the owner switching Assist off and on. Keep it across engine instances.
+    private var microphoneLent = false
+
+    // Turning Assist off (even off and on again) must not grant a claim while a timed-out
+    // capture thread still has its AudioRecord.
+    private val draining = mutableListOf<ShareableVoiceInput>()
+
+    @Synchronized override fun yieldMicrophone(): Boolean {
+        draining.removeAll { it.microphoneReleased }
+        if (draining.isNotEmpty()) return false
+        val engine = input
+        if (engine != null && (engine !is ShareableVoiceInput || !engine.yieldMicrophone())) return false
+        microphoneLent = true
+        return true
+    }
+
+    @Synchronized override fun resumeMicrophone() {
+        microphoneLent = false
+        (input as? ShareableVoiceInput)?.resumeMicrophone()
+    }
+
     override val id = "assist"
 
     private val prefs = VoicePrefs(ctx.prefs(id))
@@ -188,7 +210,7 @@ class AssistPane(
         server.voice = controller
     }
 
-    override fun start() {
+    @Synchronized override fun start() {
         val cfg = VoiceConfig(threshold = prefs.threshold, micGain = prefs.micGain)
         val engine = createInput(cfg, prefs.wakeWord) { id -> prefs.wakeWord = id }
         engine.onError = { msg -> dispatch(VoiceEvent.Error(msg, local = true)) }
@@ -215,6 +237,10 @@ class AssistPane(
             onConfigurationRead = ::configurationRead,
         )
         engine.controller = c
+        if (microphoneLent && (engine !is ShareableVoiceInput || !engine.yieldMicrophone())) {
+            engine.stop()
+            return
+        }
         controller = c
         // Started again while the server runs (voice turned on): bind() has run already.
         server?.voice = c
@@ -224,14 +250,17 @@ class AssistPane(
             .also { it.scheduleWithFixedDelay({ c.tick() }, 1, 1, TimeUnit.SECONDS) }
     }
 
-    override fun stop() {
+    @Synchronized override fun stop() {
         val running = controller != null
         // Turned off mid-run: end the run, so its Idle resumes the music and lets go of the speaker. Closed,
         // not only cancelled: a wake word on its way from the microphone can't start a new run.
         controller?.close()
         watchdog?.shutdownNow()
         watchdog = null
-        input?.stop()
+        val engine = input
+        engine?.stop()
+        draining.removeAll { it.microphoneReleased }
+        if (engine is ShareableVoiceInput && !engine.microphoneReleased) draining += engine
         synchronized(lifecycle) {
             input = null
             readiness = null

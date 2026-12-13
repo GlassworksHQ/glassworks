@@ -271,6 +271,7 @@ class PanelDevice(
         Dashboards.removeListener(dashboardsListener)
         // Shards first, then panes, while esphome-main still runs: the wall base's thread can still post to it.
         val shardsGone = shards
+        if (runtime.shards === shardsGone) runtime.shards = emptyList()
         shards = emptyList()
         val shardsInterrupted = shardsGone.stopAll()
         val gone = panes
@@ -388,9 +389,12 @@ class PanelDevice(
                 entitiesChanged = paneContext.entitiesChanged,
                 sendEvent = paneContext.sendEvent,
                 emit = ::emit,
+                overlays = runtime.shardOverlays,
+                microphone = dev.glassworks.shards.ShardMicrophone(panes.filterIsInstance<dev.glassworks.pane.VoiceMicrophone>().firstOrNull()),
                 started = { id -> shardHost.store.markStarted(id) },
             ),
         )
+        runtime.shards = shards
         // The screen's entities the device can back (#476), from the facts its settings and the Manage page show;
         // every pane's on/off, also while the pane is off. Android gives the app its sensor list once, so this holds
         // until the app starts again.

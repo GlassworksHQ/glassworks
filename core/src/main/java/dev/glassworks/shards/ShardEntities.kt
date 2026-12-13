@@ -50,12 +50,12 @@ object ShardEntities {
      */
     fun definitions(items: List<Setting>): List<String> = items.mapNotNull { s ->
         when (s) {
-            is Setting.Switch -> s.takeIf { it.entity != SettingEntity.NONE }?.let { "switch ${s.key} ${s.title} ${s.entity}" }
-            is Setting.Text -> s.takeIf { it.entity != SettingEntity.NONE }?.let { "text ${s.key} ${s.title} ${s.entity}" }
+            is Setting.Switch -> s.takeIf { it.entity != SettingEntity.NONE }?.let { "switch ${s.key} ${s.title} ${s.entity} ${s.default}" }
+            is Setting.Text -> s.takeIf { it.entity != SettingEntity.NONE }?.let { "text ${s.key} ${s.title} ${s.entity} ${s.default}" }
             is Setting.Choice -> s.takeIf { it.entity != SettingEntity.NONE }
-                ?.let { "select ${s.key} ${s.title} ${s.entity} ${s.options.joinToString("|") { o -> "${o.value}=${o.label}" }}" }
+                ?.let { "select ${s.key} ${s.title} ${s.entity} ${s.default} ${s.options.joinToString("|") { o -> "${o.value}=${o.label}" }}" }
             is Setting.Number -> s.takeIf { it.entity != SettingEntity.NONE }
-                ?.let { "number ${s.key} ${s.title} ${s.entity} ${s.min} ${s.max} ${s.step} ${s.unit}" }
+                ?.let { "number ${s.key} ${s.title} ${s.entity} ${s.min} ${s.max} ${s.step} ${s.unit} ${s.default}" }
             else -> null
         }
     }
@@ -87,10 +87,11 @@ object ShardEntities {
                 is Setting.Choice -> s.takeIf { it.entity != SettingEntity.NONE }?.let {
                     SelectEntity(
                         prefix + s.key, s.title, category = EntityCategory.CONFIG, disabledByDefault = off(s.entity),
-                        options = s.options.map { it.label },
-                        get = { prefs.getString(s.key, s.default).let { v -> s.options.firstOrNull { it.value == v }?.label } },
-                        set = { label ->
-                            s.options.firstOrNull { it.label == label }?.value?.let { value ->
+                        // The stable option values go over the wire. Only Manage and the panel show labels.
+                        options = s.options.map { it.value },
+                        get = { prefs.getString(s.key, s.default) },
+                        set = { value ->
+                            if (s.options.any { it.value == value }) {
                                 prefs.edit().putString(s.key, value).apply(); changed(s.key)
                             }
                         },
