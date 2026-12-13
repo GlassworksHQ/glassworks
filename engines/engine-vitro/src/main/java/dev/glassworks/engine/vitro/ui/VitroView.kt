@@ -430,10 +430,11 @@ class VitroView(
 
     /** While Clarity opens a view, its measure passes and their time ([BuildSplit]); one null check otherwise. */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val previous = sidebar.inset
         sidebar.prepare(MeasureSpec.getSize(widthMeasureSpec))
-        for (child in listOf(backdrop, shell, overlayLayer, statusLabel)) {
-            val lp = child.layoutParams as LayoutParams
-            if (lp.marginStart != sidebar.inset) {
+        if (sidebar.inset != previous) {
+            for (child in listOf(backdrop, shell, overlayLayer, statusLabel)) {
+                val lp = child.layoutParams as LayoutParams
                 lp.marginStart = sidebar.inset
                 lp.resolveLayoutDirection(layoutDirection)
                 child.forceLayout()

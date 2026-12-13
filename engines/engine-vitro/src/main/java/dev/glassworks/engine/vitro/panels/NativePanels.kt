@@ -94,7 +94,10 @@ internal object NativePanels {
 
 /** The native panel on screen over this view, or null. */
 internal val VitroView.nativePanel: RecorderPanelView?
-    get() = (0 until childCount).map { getChildAt(it) }.filterIsInstance<RecorderPanelView>().lastOrNull()
+    get() {
+        for (i in childCount - 1 downTo 0) (getChildAt(i) as? RecorderPanelView)?.let { return it }
+        return null
+    }
 
 /**
  * Shows HA's History or Logbook panel for [url] over this view (#1736), in its theme, on its session. False without a session

@@ -85,8 +85,9 @@ internal abstract class RecorderPanelView(
 
     internal fun sidebar(owner: dev.glassworks.engine.vitro.ui.VitroView, docked: Boolean) {
         if (!showBack) menuButton?.visibility = if (docked) GONE else VISIBLE
-        toggle = owner.sidebar::toggle
+        if (toggle == null) toggle = owner.sidebar::toggle
         val lp = layoutParams as FrameLayout.LayoutParams
+        if (lp.marginStart == owner.sidebar.inset) return
         lp.marginStart = owner.sidebar.inset
         lp.resolveLayoutDirection(owner.layoutDirection)
     }

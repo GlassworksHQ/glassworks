@@ -60,6 +60,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
             }
         } else {
             open = !open
+            owner.blockDashboardFocus(open)
         }
         refresh()
     }
@@ -67,6 +68,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
     fun close(): Boolean {
         if (!open) return false
         open = false
+        owner.blockDashboardFocus(false)
         refresh()
         return true
     }
@@ -92,10 +94,10 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
 
     fun prepare(width: Int) {
         val session = owner.session
-        if (storage == null && session != null) storage = session.pageStorage() ?: JSONObject()
+        if (!owner.header.hideSidebar && storage == null && session != null) storage = session.pageStorage() ?: JSONObject()
         val drawer = width / owner.dp <= 870f || owner.header.hideSidebar || dock == "always_hidden"
         val next = !drawer && dock != "auto"
-        if (!drawer || (owner.hideHeader && owner.header.hideSidebar)) open = false
+        if (!drawer || (owner.hideHeader && owner.header.hideSidebar)) close()
         val size = if (drawer) 0 else owner.px(if (next) 256f else 56f)
         if (inset != size) {
             inset = size

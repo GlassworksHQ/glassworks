@@ -56,12 +56,10 @@ internal class SidebarData(
                 { post { fetchIssues() } }, {})
             fetchIssues()
         }
-        stops += view.store.subscribeAny { ids ->
-            if (ids.any { it == EntityStore.DISPLAY_KEY || interested(it) }) post {
-                if (EntityStore.DISPLAY_KEY in ids) watchEntities()
-                changed()
-            }
-        }
+        stops += view.store.subscribeAny { ids -> if (ids.any(::interested)) post(changed) }
+        // Registry-only changes don't reach subscribeAny. A new person or a hidden
+        // update can change the avatar or Settings count without changing state.
+        stops += view.store.subscribe(EntityStore.DISPLAY_KEY) { post { watchEntities(); changed() } }
         watchEntities()
     }
 
