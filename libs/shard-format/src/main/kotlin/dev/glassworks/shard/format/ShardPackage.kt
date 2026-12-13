@@ -280,13 +280,24 @@ public class ShardPackage private constructor(
             return text.removePrefix("﻿")
         }
 
-        /** An SVG image: an `<svg` root, and nothing that runs (scripts, event handlers, foreign objects). */
+        /**
+         * An SVG image: an `<svg` root, nothing that runs (scripts, event handlers, foreign objects), and nothing that
+         * reaches outside the file (a DOCTYPE or entity, a link that isn't `#local`). The panel draws it later with its
+         * own renderer; this keeps what a renderer could be tricked into out of the package to begin with.
+         */
         private fun checkIcon(text: String) {
+            val lower = text.lowercase()
+            if ("<!doctype" in lower || "<!entity" in lower) {
+                refuse(Kind.ICON, "icon.svg reaches outside itself (a DOCTYPE or an entity): an icon is only a picture")
+            }
             val start = text.trimStart().let { t -> if (t.startsWith("<?xml")) t.substringAfter("?>").trimStart() else t }
             if (!start.startsWith("<svg")) refuse(Kind.ICON, "icon.svg isn't an SVG image (it must start with <svg)")
-            val lower = text.lowercase()
-            if ("<script" in lower || "<foreignobject" in lower || Regex("\\son[a-z]+\\s*=").containsMatchIn(lower) || "javascript:" in lower) {
+            // Namespace-prefixed elements too (<svg:script>).
+            if (Regex("<([a-z0-9_.-]+:)?(script|foreignobject)\\b").containsMatchIn(lower) || Regex("\\son[a-z]+\\s*=").containsMatchIn(lower) || "javascript:" in lower) {
                 refuse(Kind.ICON, "icon.svg has a script in it: an icon is only a picture")
+            }
+            if (Regex("href\\s*=\\s*[\"'](?!#)").containsMatchIn(lower)) {
+                refuse(Kind.ICON, "icon.svg reaches outside itself (a link to another file): an icon is only a picture")
             }
         }
     }

@@ -31,7 +31,8 @@ import dev.glassworks.shard.format.ShardRefusal.Kind
  * @property version The shard's own version, `MAJOR.MINOR.PATCH` (each 0 to 9999). An update must be higher.
  * @property publisher Who publishes it, 1 to 60 characters, as the install screen shows it beside their key.
  * @property main The class that implements `dev.glassworks.shard.Shard`, with a public no-argument constructor.
- * @property apiVersion The SDK `apiVersion` the shard needs, from 1 to [API_VERSION]. A panel with an older SDK
+ * @property apiVersion The SDK `apiVersion` the shard needs, 1 or more. A newer one than [API_VERSION] still reads, so a
+ *   panel can say "needs a newer Glassworks" ([ShardPackage.installableOn]). A panel with an older SDK
  *   refuses it.
  * @property minApp The oldest Glassworks it runs on, `MAJOR.MINOR.PATCH`.
  * @property minSdk The oldest Android API level it runs on, 26 (Android 8) or later.
@@ -58,7 +59,7 @@ public class ShardManifest(
         if (!SEMVER.matches(version)) bad("version must be MAJOR.MINOR.PATCH")
         text(publisher, 60)?.let { bad("publisher $it") }
         if (!CLASS.matches(main) || main.length > 200) bad("main must be a class name, like com.example.MyShard")
-        if (apiVersion < 1 || apiVersion > API_VERSION) bad("apiVersion must be from 1 to $API_VERSION")
+        if (apiVersion < 1 || apiVersion > 9999) bad("apiVersion must be 1 or more")
         if (!SEMVER.matches(minApp)) bad("minApp must be MAJOR.MINOR.PATCH")
         if (minSdk < MIN_SDK || minSdk > 99) bad("minSdk must be $MIN_SDK (Android 8) or later")
         if (abis.any { it !in ABIS }) bad("abis may only name ${ABIS.joinToString()}")

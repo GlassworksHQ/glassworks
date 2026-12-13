@@ -16,11 +16,13 @@ public abstract class dev/glassworks/shard/gradle/PackageShard : org/gradle/api/
 	public abstract fun getPublisher ()Lorg/gradle/api/provider/Property;
 	public abstract fun getRuntimeClasses ()Lorg/gradle/api/file/ConfigurableFileCollection;
 	public abstract fun getRuntimeJni ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getRuntimeResources ()Lorg/gradle/api/file/ConfigurableFileCollection;
 	public abstract fun getShardId ()Lorg/gradle/api/provider/Property;
 	public abstract fun getShardName ()Lorg/gradle/api/provider/Property;
 	public abstract fun getShardVersion ()Lorg/gradle/api/provider/Property;
 	public abstract fun getSigningKey ()Lorg/gradle/api/file/RegularFileProperty;
 	public abstract fun getSigningKeyPath ()Lorg/gradle/api/provider/Property;
+	public abstract fun getSigningPublicKey ()Lorg/gradle/api/provider/Property;
 	public abstract fun getUses ()Lorg/gradle/api/provider/ListProperty;
 	public abstract fun getWords ()Lorg/gradle/api/file/ConfigurableFileCollection;
 }

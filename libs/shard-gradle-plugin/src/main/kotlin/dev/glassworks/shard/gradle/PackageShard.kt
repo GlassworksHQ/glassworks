@@ -44,6 +44,10 @@ public abstract class PackageShard : DefaultTask() {
     @get:Classpath
     public abstract val runtimeClasses: ConfigurableFileCollection
 
+    /** The runtime dependencies' Android resources and assets: any file there is refused. */
+    @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE)
+    public abstract val runtimeResources: ConfigurableFileCollection
+
     /** The runtime dependencies' native library folders (`<abi>/lib*.so`). */
     @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE)
     public abstract val runtimeJni: ConfigurableFileCollection
@@ -102,6 +106,9 @@ public abstract class PackageShard : DefaultTask() {
     /** Where the signing key is, so switching keys builds again. */
     @get:Input public abstract val signingKeyPath: Property<String>
 
+    /** The signing key's public half (never the private key), so a key replaced in place builds again. */
+    @get:Input public abstract val signingPublicKey: Property<String>
+
     /** The root of the build: a signing key is never made in it, and one read from it earns a warning. */
     @get:Input public abstract val buildRoot: Property<String>
 
@@ -136,6 +143,15 @@ public abstract class PackageShard : DefaultTask() {
                     "res/${resources.first().relativeTo(aarDir.resolve("res")).invariantSeparatorsPath}. Build views in code, " +
                     "and put text in src/main/shard/words.",
             )
+        }
+        runtimeResources.files.flatMap { root -> root.walkTopDown().filter { it.isFile }.toList() }.firstOrNull()?.let { f ->
+            throw GradleException(
+                "a shard has no Android resources or assets, but a dependency brings some, like ${f.path}. Use a " +
+                    "dependency without them, or one that only needs its code.",
+            )
+        }
+        if (manifest.apiVersion > ShardManifest.API_VERSION) {
+            throw GradleException("shard { apiVersion }: this plugin knows SDK apiVersion ${ShardManifest.API_VERSION} at most; update the plugin")
         }
         if (aarDir.resolve("assets").walkTopDown().any { it.isFile }) {
             throw GradleException("a shard has no Android assets (a panel can't load them). Ship data in words/, or fetch it at run time.")

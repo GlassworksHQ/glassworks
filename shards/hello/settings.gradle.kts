@@ -8,6 +8,8 @@ pluginManagement {
             mavenLocal { content { includeGroupByRegex("dev\\.glassworks(\\..*)?") } }
         }
         google()
+        // Google's mirror of Maven Central first: Central answers bursts of requests with 429s.
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
         gradlePluginPortal()
     }
@@ -21,6 +23,8 @@ dependencyResolutionManagement {
         }
         // D8, which the shard plugin runs, comes from Google's repository.
         google()
+        // Google's mirror of Maven Central first: Central answers bursts of requests with 429s.
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
     }
 }

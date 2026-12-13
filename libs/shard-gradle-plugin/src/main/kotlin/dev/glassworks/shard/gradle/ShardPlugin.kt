@@ -5,6 +5,7 @@ package dev.glassworks.shard.gradle
 import com.android.build.api.artifact.SingleArtifact
 import com.android.build.api.variant.LibraryAndroidComponentsExtension
 import dev.glassworks.shard.format.ShardManifest
+import dev.glassworks.shard.format.ShardSigningKey
 import org.gradle.api.GradleException
 import org.gradle.api.Plugin
 import org.gradle.api.Project
@@ -78,13 +79,21 @@ public class ShardPlugin : Plugin<Project> {
                         "or later (it's $minSdk).",
                 )
             }
-            val task = project.tasks.register(TASK, PackageShard::class.java) { t ->
+            // One task per release variant: packageShard for the plain release, package<Variant>Shard (output in a folder
+            // of its own) for each flavor's, so two flavors never write one file.
+            val plain = variant.name == "release"
+            val taskName = if (plain) TASK else "package${variant.name.replaceFirstChar { it.uppercase() }}Shard"
+            val outDir = if (plain) "outputs/shard" else "outputs/shard/${variant.name}"
+            val task = project.tasks.register(taskName, PackageShard::class.java) { t ->
                 t.group = "build"
-                t.description = "Builds the shard package, build/outputs/shard/<id>-<version>.gwp, from the release variant."
+                t.description = "Builds the shard package, build/$outDir/<id>-<version>.gwp, from the ${variant.name} variant."
                 t.aar.set(variant.artifacts.get(SingleArtifact.AAR))
                 t.runtimeClasses.from(view(variant.runtimeConfiguration, "android-classes-jar", provided = false))
                 // A plain jar has no native-libraries variant: lenient, so it adds none instead of failing.
                 t.runtimeJni.from(view(variant.runtimeConfiguration, "android-jni", provided = false, lenient = true))
+                // Resources and assets a dependency would bring: a shard can't have them, so they're refused.
+                t.runtimeResources.from(view(variant.runtimeConfiguration, "android-res", provided = false, lenient = true))
+                t.runtimeResources.from(view(variant.runtimeConfiguration, "android-assets", provided = false, lenient = true))
                 t.compileClasspath.from(view(variant.compileConfiguration, "android-classes-jar", provided = true))
                 t.bootClasspath.from(components.sdkComponents.bootClasspath)
                 t.d8.from(d8)
@@ -101,12 +110,18 @@ public class ShardPlugin : Plugin<Project> {
                 t.words.from(ext.words.map { dir -> project.fileTree(dir) { it.include("*.json") } })
                 t.signingKey.set(ext.signingKey)
                 t.signingKeyPath.set(ext.signingKey.map { it.asFile.absolutePath })
+                // The key's public half, so a key replaced at the same path builds the package again.
+                t.signingPublicKey.set(ext.signingKey.map { publicKeyOf(it.asFile) })
                 t.buildRoot.set(project.rootDir.absolutePath)
-                t.output.set(project.layout.buildDirectory.file(ext.id.zip(ext.version) { id, v -> "outputs/shard/$id-$v.gwp" }))
+                t.output.set(project.layout.buildDirectory.file(ext.id.zip(ext.version) { id, v -> "$outDir/$id-$v.gwp" }))
             }
             project.tasks.named("assemble") { it.dependsOn(task) }
         }
     }
+
+    /** The public key in key file [f] as a keyring line, or a marker when there's none yet (made on first build). */
+    private fun publicKeyOf(f: File): String =
+        if (!f.isFile) "none" else runCatching { ShardSigningKey.read(f).publicKey.toString() }.getOrElse { "unreadable" }
 
     /**
      * [configuration]'s files of AGP's [artifactType]: a dependency's classes jar, or its native libraries folder. With

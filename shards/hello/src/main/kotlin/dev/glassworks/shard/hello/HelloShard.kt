@@ -78,8 +78,10 @@ class HelloShard : Shard {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 40f)
         }
         overlay?.dismiss()
-        overlay = shard.overlays.show(view, wakeScreen = true) { overlay = null }
-        main.postDelayed({ overlay?.dismiss() }, 5_000)
+        val shown = shard.overlays.show(view, wakeScreen = true) { overlay = null }
+        overlay = shown
+        // This greeting's own timer: a later wave's overlay gets its full five seconds.
+        main.postDelayed({ shown.dismiss() }, 5_000)
         showSettings()
     }
 

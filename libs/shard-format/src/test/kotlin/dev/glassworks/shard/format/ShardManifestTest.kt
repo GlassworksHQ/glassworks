@@ -60,8 +60,9 @@ class ShardManifestTest {
         rejects("version must be MAJOR.MINOR.PATCH", with("version", "\"1.0.0-beta\""))
         rejects("version must be MAJOR.MINOR.PATCH", with("version", "\"01.0.0\""))
         rejects("main must be a class name", with("main", "\"not a class\""))
-        rejects("apiVersion must be from 1 to ${ShardManifest.API_VERSION}", with("apiVersion", "${ShardManifest.API_VERSION + 1}"))
-        rejects("apiVersion must be from 1", with("apiVersion", "0"))
+        rejects("apiVersion must be 1 or more", with("apiVersion", "0"))
+        // A newer SDK's shard still reads: the panel then says it needs a newer Glassworks (installableOn), not "broken".
+        assertEquals(ShardManifest.API_VERSION + 1, ShardManifest.parse(with("apiVersion", "${ShardManifest.API_VERSION + 1}")).apiVersion)
         rejects("minApp must be MAJOR.MINOR.PATCH", with("minApp", "\"1.2\""))
         rejects("minSdk must be 26", with("minSdk", "25"))
         rejects("abis may only name", with("abis", "[\"mips\"]"))

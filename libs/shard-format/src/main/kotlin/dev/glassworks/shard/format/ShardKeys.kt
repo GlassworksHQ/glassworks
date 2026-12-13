@@ -13,6 +13,10 @@ import org.bouncycastle.pqc.crypto.slhdsa.SLHDSAPublicKeyParameters
 import org.bouncycastle.pqc.crypto.slhdsa.SLHDSASigner
 import java.io.File
 import java.io.IOException
+import java.nio.file.FileAlreadyExistsException
+import java.nio.file.Files
+import java.nio.file.StandardOpenOption
+import java.nio.file.attribute.PosixFilePermissions
 import java.security.MessageDigest
 import java.security.SecureRandom
 
@@ -123,19 +127,31 @@ public class ShardSigningKey private constructor(
     public fun encode(): String = "$HEADER\ned25519 ${hex(ed.encoded)}\nslh-dsa-sha2-128s ${hex(pq.encoded)}\n"
 
     /**
-     * Writes the key to [file], readable and writable by its owner only (on file systems with owners), and refuses to
-     * replace a file that's already there.
+     * Writes the key to [file], readable and writable by its owner only (on file systems with owners). The file is
+     * created atomically and never replaced: if it's already there, or another build makes it first, this throws.
      */
     public fun write(file: File) {
-        if (file.exists()) throw IOException("${file.path} already exists: a signing key is never replaced")
-        file.parentFile?.let { if (!it.isDirectory && !it.mkdirs()) throw IOException("cannot create ${it.path}") }
-        val tmp = File(file.parentFile, file.name + ".part")
-        tmp.delete()
-        tmp.createNewFile()
-        tmp.setReadable(false, false); tmp.setReadable(true, true)
-        tmp.setWritable(false, false); tmp.setWritable(true, true)
-        tmp.writeText(encode())
-        if (!tmp.renameTo(file)) { tmp.delete(); throw IOException("cannot write ${file.path}") }
+        file.parentFile?.let { if (!it.isDirectory && !it.mkdirs() && !it.isDirectory) throw IOException("cannot create ${it.path}") }
+        val path = file.toPath()
+        try {
+            if (path.fileSystem.supportedFileAttributeViews().contains("posix")) {
+                Files.createFile(path, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
+            } else {
+                Files.createFile(path)
+                file.setReadable(false, false); file.setReadable(true, true)
+                file.setWritable(false, false); file.setWritable(true, true)
+            }
+        } catch (e: FileAlreadyExistsException) {
+            throw IOException("${file.path} already exists: a signing key is never replaced")
+        }
+        try {
+            Files.newOutputStream(path, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING).use {
+                it.write(encode().toByteArray(Charsets.US_ASCII))
+            }
+        } catch (e: IOException) {
+            file.delete()
+            throw e
+        }
     }
 
     /** A short description, for logs. */

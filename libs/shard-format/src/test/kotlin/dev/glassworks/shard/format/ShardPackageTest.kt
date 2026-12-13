@@ -148,6 +148,14 @@ class ShardPackageTest {
         assertEquals(Kind.ANDROID_VERSION, p.installableOn(ShardPanel(1, "1.2.0", 25, "arm64-v8a"))?.kind)
     }
 
+    @Test fun `a shard for a newer SDK than this module knows opens, and today's panel says it needs a newer one`() {
+        val m = Packages.manifest()
+        val future = ShardManifest(m.id, m.name, m.version, m.publisher, m.main, ShardManifest.API_VERSION + 1, m.minApp, m.minSdk, m.abis, m.uses)
+        val p = ShardPackage.open(Packages.write(File(dir, "future").apply { mkdirs() }, future))
+        val refusal = p.installableOn(ShardPanel(ShardManifest.API_VERSION, "1.2.0", 30, "arm64-v8a"))
+        assertEquals(Kind.API_VERSION, refusal?.kind)
+    }
+
     // Paths.
 
     @Test fun `a path that climbs out of the package is refused`() {
@@ -242,6 +250,25 @@ class ShardPackageTest {
         refused(Kind.ICON, "has a script in it") {
             Packages.write(File(dir, "i2").apply { mkdirs() }, extra = mapOf("icon.svg" to """<svg onload="alert(1)"/>""".toByteArray()))
         }
+        for ((n, svg) in listOf(
+            """<svg xmlns:s="http://www.w3.org/2000/svg"><s:script>x</s:script></svg>""",
+            """<svg><foreignObject/></svg>""",
+        ).withIndex()) {
+            refused(Kind.ICON, "has a script in it") {
+                Packages.write(File(dir, "s$n").apply { mkdirs() }, extra = mapOf("icon.svg" to svg.toByteArray()))
+            }
+        }
+        for ((n, svg) in listOf(
+            """<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY x SYSTEM "file:///etc/passwd">]><svg>&x;</svg>""",
+            """<svg><image href="https://example.com/track.png"/></svg>""",
+            """<svg><use xlink:href='http://192.0.2.1/x.svg#a'/></svg>""",
+        ).withIndex()) {
+            refused(Kind.ICON, "reaches outside itself") {
+                Packages.write(File(dir, "o$n").apply { mkdirs() }, extra = mapOf("icon.svg" to svg.toByteArray()))
+            }
+        }
+        // A local reference is fine.
+        Packages.write(File(dir, "i4").apply { mkdirs() }, extra = mapOf("icon.svg" to """<svg><defs><path id="p"/></defs><use href="#p"/></svg>""".toByteArray()))
         // A BOM and an XML declaration are fine.
         Packages.write(File(dir, "i3").apply { mkdirs() }, extra = mapOf("icon.svg" to "﻿<?xml version=\"1.0\"?>\n<svg/>".toByteArray()))
     }
