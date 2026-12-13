@@ -575,6 +575,26 @@ class HistoryPanelViewTest {
     }
 
     @Test
+    fun closingTypeWhileAClassChoiceIsBeingVerifiedDropsTheEdit() {
+        pickerAsked = arrayListOf()
+        val states = pickerAnswers.getValue("get_states") as JSONArray
+        states.put(JSONObject().put("entity_id", "binary_sensor.side").put("attributes", JSONObject().put("device_class", "door")))
+        val view = panel(wide = true, types = listOf("binary_sensor/none"))
+        settle()
+        val header = HaText.ui("ui.components.filter-entity-types.caption")
+        tap(view, header)
+        layout(view)
+        pickerHeld = arrayListOf()
+        view.saveSources = { _, _ -> error("No stale write after leaving Type") }
+        val row = all(pane(view)).single { it.tag == "binary_sensor/door" }
+        repeat(2) { row.performClick() }
+        assertEquals(1, pickerHeld!!.size)
+        tap(view, header)
+        answerPicker()
+        assertTrue(frontend.isEmpty())
+    }
+
+    @Test
     fun stoppedTypeReadCannotHandOffThePreviousPage() {
         val view = panel(wide = true)
         settle()
