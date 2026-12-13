@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.ui
 import android.view.Gravity
 import android.view.MotionEvent
 import android.widget.FrameLayout
+import android.widget.ScrollView
 import dev.glassworks.auth.OAuth
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.data.SidebarPanel
@@ -22,6 +23,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
     private var storage: JSONObject? = null
     private var pending: String? = null
     private var feed: SidebarData? = null
+    private var panelList: ScrollView? = null
     private var identity: Pair<VitroSession, String>? = null
     private var expanded = false
     private var dirty = true
@@ -114,7 +116,8 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
     /** A native dock tap follows the user into HA. Never post to a frame or another origin. */
     fun connect(port: PagePort) {
         val base = owner.session?.haBase ?: return
-        val choice = dock.takeIf { it == "auto" || it == "docked" } ?: return
+        // A snapshot (or its default) describes what to draw, never a request to write.
+        val choice = pending ?: return
         if (!owner.header.hideSidebar && port.topLevel && OAuth.origin(port.url.orEmpty()) == base) {
             port.post(JSONObject().put("type", "sidebarDock").put("dock", choice))
         }
@@ -170,6 +173,11 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         val style = owner.headerTheme()
         val rows = SidebarRows(owner, style, drawer, expanded, selected)
         val child = rows.build(items, user, feed?.notifications ?: 0, if (admin) feed?.problems ?: 0 else null)
+        // Badge and avatar updates replace the rows. Keep the same position for
+        // this user, clamped to the updated list once its children have a height.
+        val offset = panelList?.scrollY ?: 0
+        panelList = rows.scroll
+        if (offset > 0) owner.scrollOnLayout(rows.scroll, offset)
         setBackgroundColor(if (drawer) 0x52000000 else style.dividerColor)
         removeAllViews()
         val w = if (drawer) owner.px(256f).coerceAtMost(width) else size - owner.px(1f).coerceAtLeast(1)
@@ -179,6 +187,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
     private fun stop() {
         feed?.stop()
         feed = null
+        panelList = null
         identity = null
     }
 

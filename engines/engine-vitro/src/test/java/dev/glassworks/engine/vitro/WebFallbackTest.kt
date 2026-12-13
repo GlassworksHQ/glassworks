@@ -119,14 +119,19 @@ class WebFallbackTest {
 
     private val living = """{"title": "Living", "path": "living", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}"""
 
-    @Test fun sidebarOpensHistoryNativelyThenOpensNotificationsInHaOnThatPanel() {
-        fallback.started = settings // a warm frontend can supply History's recorder preferences
+    private fun openSidebarDashboard(): Page {
         server.dashboardConfig = views(living)
         val page = page()
         val vv = vitroView(page)
         vv.applyKiosk(JSONObject("""{"hideHeader":false,"hideSidebar":false}"""))
         page.load("$base/wall-test/living")
         awaitMain("native dashboard") { host.messages("ready").isNotEmpty() }
+        return page
+    }
+
+    @Test fun sidebarOpensHistoryNativelyThenOpensNotificationsInHaOnThatPanel() {
+        fallback.started = settings // a warm frontend can supply History's recorder preferences
+        val vv = vitroView(openSidebarDashboard())
         vv.sidebar.panels = { listOf(requireNotNull(dev.glassworks.engine.vitro.data.SidebarPanel.of(
             "history", JSONObject("""{"title":"history"}""")))) }
         fun click(label: String) {
@@ -154,13 +159,9 @@ class WebFallbackTest {
     }
 
     @Test fun sidebarOpensNativelyClosesOnBackAndRoutesSettingsToHa() {
-        server.dashboardConfig = views(living)
         server.panelTitles = mapOf("wall-test" to "Wall")
-        val page = page()
+        val page = openSidebarDashboard()
         val vv = vitroView(page)
-        vv.applyKiosk(JSONObject("""{"hideHeader":false,"hideSidebar":false}"""))
-        page.load("$base/wall-test/living")
-        awaitMain("native dashboard") { host.messages("ready").isNotEmpty() }
         fun click(label: String) = treeOf(vv).first { it.isShown && it.contentDescription == label }.performClick()
         click("Sidebar toggle")
         idle()

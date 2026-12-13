@@ -39,6 +39,8 @@ internal class SidebarRows(
     private val selectedColor = color("sidebar-selected-icon-color", theme.primaryColor)
     private val radius = ThemeResolver.parseDimensionDp(theme.vars["ha-border-radius-sm"], 4f) * owner.dp
 
+    val scroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false }
+
     fun build(panels: List<SidebarPanel>, user: JSONObject?, notices: Int, problems: Int?): View {
         val list = column()
         for (panel in panels) list.row(panel.path, panel.label(), panel.icon)
@@ -50,10 +52,7 @@ internal class SidebarRows(
             isClickable = true
             setBackgroundColor(color("sidebar-background-color", color("card-background-color", if (theme.dark) 0xff1c1c1c.toInt() else -1)))
             addView(menu(), LinearLayout.LayoutParams(MATCH_PARENT, owner.px(ThemeResolver.parseDimensionDp(theme.vars["header-height"], 56f))))
-            val scroll = ScrollView(context).apply {
-                isVerticalScrollBarEnabled = false
-                addView(list, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            }
+            scroll.addView(list, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = px(8); bottomMargin = px(8) })
             addView(fixed, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8); bottomMargin = px(8) })
         }

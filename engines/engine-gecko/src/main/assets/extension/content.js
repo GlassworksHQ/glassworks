@@ -434,22 +434,21 @@
     try { installExternalApp(); } catch (e) { console.warn("glassworks: external auth bridge failed", e); }
   }
 
-  hideSidebar();
-
-  // Ask the app for settings (falls back to defaults if the app hasn't wired up messaging yet).
-  request("config", null, 5000).then((r) => {
-    if (r && r.config && typeof r.config === "object") {
-      cfg = Object.assign(cfg, r.config);
-      hideSidebar();
-      apply();
-      watchStorageIfWanted();
-    }
-  });
+  // Wait for the app's settings before writing HA's sidebar preference. The startup
+  // default would overwrite a user's saved dock even when the kiosk is disabled.
+  function applyConfig(config) {
+    if (!config || typeof config !== "object") return;
+    cfg = Object.assign(cfg, config);
+    hideSidebar();
+    apply();
+    watchStorageIfWanted();
+  }
+  request("config", null, 5000).then((r) => applyConfig(r?.config));
 
   // Live pushes from the app (presence, lux, screen state; config changes) on the same port.
   portListeners.push((m) => {
     if (m && m.type === "state") publishState(m.state);
-    if (m && m.type === "config") { cfg = Object.assign(cfg, m.config); apply(); watchStorageIfWanted(); }
+    if (m && m.type === "config") applyConfig(m.config);
     if (m && m.type === "revealLaunch") dropLaunchStyle();
   });
 
