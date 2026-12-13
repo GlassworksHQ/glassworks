@@ -6,9 +6,11 @@ package dev.glassworks.shard
  * This same shard's published peer value on the other Glassworks panels in this Home Assistant
  * ([ShardContext.peers]), and nothing else. The panel implements it.
  *
- * Publish yours as an enabled text sensor entity whose state starts with [prefix] (`<your shard id>-peer/`). Each
- * other panel running the same shard does the same, and [list] gives the current states of every Home Assistant
- * sensor whose state starts with that prefix: yours among them, so tell yours apart by what you put in it. The panel
+ * Publish yours as an enabled text sensor entity whose state starts with [prefix] (`<your shard id>-peer/`), at most
+ * 255 characters (Home Assistant's limit for a state). Each other panel running the same shard does the same, and
+ * [list] gives the current states of the Home Assistant sensors **from ESPHome devices** whose state starts with that
+ * prefix: yours among them, so tell yours apart by what you put in it. Sensors from any other integration never count,
+ * so another integration can't pose as a panel. The panel
  * reads them through its own Home Assistant sign-in, so they're as trustworthy as that Home Assistant; it never reads
  * any other state for you, and a panel not signed in to Home Assistant lists none. A panel that's off, or whose shard
  * stopped, drops out once Home Assistant shows its entity as unavailable. Ask again when you need it fresh (once a

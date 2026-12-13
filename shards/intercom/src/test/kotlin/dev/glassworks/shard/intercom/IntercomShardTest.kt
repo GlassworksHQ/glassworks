@@ -118,6 +118,10 @@ class IntercomShardTest {
         override val device = DeviceIdentity("panel", "Panel", "02:00:00:00:00:01", "2026.10.2", "test", "Example", "Test", 0)
         override val speaker: Claim = claim
         override val microphone: Claim = claim
+        override val peers = object : dev.glassworks.shard.PeerDirectory {
+            override val prefix = "intercom-peer/"
+            override fun list() = emptyList<dev.glassworks.shard.Peer>()
+        }
         override val volume = object : PanelVolume {
             override var level = 0.5f
             override fun set(level: Float) { this.level = level }

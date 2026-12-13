@@ -30,6 +30,22 @@ class PanelDirectoryTest {
         assertNull(PeerRecord.parse("intercom-peer/v1 nothex K 192.0.2.21 5060 ${kitchen.fingerprint}"))
     }
 
+    @Test fun `the published value always fits Home Assistant's 255 characters`() {
+        // The worst case: a long name in a script that percent-encodes to 9 characters a letter, two IPv4 addresses,
+        // several long IPv6 ones (only one, not link-local, is published).
+        val worst = PeerRecord(
+            kitchen.id, "Küche-Обеденная-キッチン-".repeat(4),
+            listOf("255.255.255.255", "254.254.254.254", "10.255.255.254",
+                "fe80::ffff:ffff:ffff:ffff", "fd12:3456:789a:bcde:ffff:ffff:ffff:ffff", "fd12:3456:789a:bcde:eeee:eeee:eeee:eeee"),
+            65535, kitchen.fingerprint,
+        )
+        val text = worst.format()
+        assertTrue(text.length.toString(), text.length <= PeerRecord.MAX)
+        val back = PeerRecord.parse(text)!!
+        assertEquals(listOf("255.255.255.255", "254.254.254.254", "fd12:3456:789a:bcde:ffff:ffff:ffff:ffff"), back.addresses)
+        assertTrue("the name is shortened, not dropped", back.name.isNotEmpty() && worst.name.startsWith(back.name))
+    }
+
     @Test fun `this network's panels come and go, and this panel isn't one of them`() {
         dir.network(listOf(rec(kitchen, "Kitchen", "10.9.0.21"), PeerRecord(me, "Me", listOf("10.9.0.9"), 5060, kitchen.fingerprint)))
         assertEquals(listOf("Kitchen"), dir.entries().map { it.name })

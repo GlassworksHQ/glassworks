@@ -18,11 +18,33 @@ data class PeerRecord(
     /** The identity key's fingerprint ([Identity.fingerprint]). */
     val fp: String,
 ) {
-    fun format(): String = listOf(PREFIX + VERSION, id, enc(name), addresses.joinToString(","), port.toString(), fp).joinToString(" ")
+    /**
+     * The published value, at most [MAX] characters (Home Assistant's limit for a state; a longer one is refused and the
+     * sensor goes unknown): the addresses as [publishable] picks them, and the name shortened until it fits.
+     */
+    fun format(): String {
+        val addrs = publishable(addresses).joinToString(",")
+        var shown = name.take(64)
+        while (true) {
+            val text = listOf(PREFIX + VERSION, id, enc(shown), addrs, port.toString(), fp).joinToString(" ")
+            if (text.length <= MAX || shown.length <= 1) return text
+            shown = shown.dropLast(1)
+        }
+    }
 
     companion object {
         const val PREFIX = "intercom-peer/"
         const val VERSION = "v1"
+        /** Home Assistant's limit for a state. */
+        const val MAX = 255
+
+        /** What a panel publishes of its addresses: IPv4 first (two at most), then one IPv6 that isn't link-local. */
+        fun publishable(addresses: List<String>): List<String> {
+            val v4 = addresses.filter { '.' in it && ':' !in it }.take(2)
+            val v6 = addresses.firstOrNull { ':' in it && !it.lowercase().startsWith("fe8") && !it.lowercase().startsWith("fe9") &&
+                !it.lowercase().startsWith("fea") && !it.lowercase().startsWith("feb") }
+            return v4 + listOfNotNull(v6)
+        }
         private val ADDRESS = Regex("^[0-9A-Fa-f.:]{2,45}$")
         private val FP = Regex("^[A-Za-z0-9_-]{43}$")
 
