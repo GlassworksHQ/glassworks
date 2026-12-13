@@ -44,7 +44,7 @@ import org.robolectric.annotation.Config
 /**
  * HA 2026.12's camera More Info shows a microphone button for a camera whose `camera/capabilities` say `two_way_audio`
  * (frontend 20261125.1, `more-info-camera.ts` `_capabilitiesChanged`; the button is drawn whatever the stream, and only
- * disabled off WebRTC). The sheet has no button yet (#1895), so such a camera's dialog is HA's: from the start when the
+ * disabled off WebRTC). Without a talk-capable player the dialog is HA's: from the start when the
  * connection already knows, and as soon as the answer comes while the sheet shows (HA's dialog has no button until
  * then either). A camera without the STREAM feature is never asked (`ha-camera-stream` `_getCapabilities`), so it
  * stays the sheet's.
@@ -107,6 +107,37 @@ class CameraTwoWayHandOffTest {
         }
     }
 
+    @Test fun stopStaysAvailableIfTheCameraBecomesUnavailableDuringATalk() {
+        var clicks = 0
+        val row = CameraTalkRow(ctx()) { clicks++ }
+        for (state in listOf(CameraMicrophone.State.CONNECTING, CameraMicrophone.State.ON)) {
+            row.update(state, 0f, webRtc = false, unavailable = true)
+            assertTrue(row.button.isEnabled)
+            assertEquals("Stop talking", row.button.contentDescription)
+            row.button.performClick()
+        }
+        assertEquals(2, clicks)
+    }
+
+    @Test fun aTalkPlayerThatCannotOpenLeavesTheDialogToHa() {
+        store.putLocal(camera())
+        answer(capabilities(true))
+        val factory = object : CameraStreamFactory {
+            override val supportsTalk = true
+            override fun createForTalk(entityId: String): CameraStream? = null
+            override fun create(entityId: String, kind: CameraStreamKind): CameraStream? = null
+        }
+        val context = ctx(CameraPlayers(mapOf(CameraStreamKind.WEB_RTC to factory)))
+        context.session.cameraTalk = CameraTalkPage(RecordingHost())
+        val reasons = mutableListOf<String>()
+        val sheet = MoreInfoSheet(context) {}.apply { inFrontend = { _, _, reason -> reasons += reason } }
+        activity.setContentView(sheet)
+        sheet.show(id)
+        idle()
+        assertEquals(listOf("More Info: camera's two-way audio"), reasons)
+        sheet.dismiss()
+    }
+
     @Test fun anAudioCapableSheetUsesTheDialogPlayerAndStopsBeforeReturningVoice() {
         store.putLocal(camera())
         answer(capabilities(true))
@@ -152,7 +183,8 @@ class CameraTwoWayHandOffTest {
         idle()
         fun button(): HaButton {
             fun find(v: android.view.View): HaButton? {
-                if (v is HaButton && v.visibility == android.view.View.VISIBLE) return v
+                if (v.visibility != View.VISIBLE) return null
+                if (v is HaButton) return v
                 if (v is android.view.ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))?.let { return it }
                 return null
             }
