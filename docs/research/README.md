@@ -316,7 +316,7 @@ This page is the index of every note. Notes about one device live with its frame
 
 | File | What's in it |
 |---|---|
-| [hardware.md](../../frames/lululemon-mirror-1.1/research/hardware.md) | Verified `A53_UART` (1.8 V) stock U-Boot entry, full eMMC/`boot0`/`boot1` backups, WebSerial `booti` runs (`dm-verity` `super` mount succeeds under `orange`/`unlocked` with `force_normal_boot=1`; `trusty_keymaster` OCB error on existing `/data` solved by stock `vendor.keymaster-3-0-software`), and Magisk `arm64-v8a` / header-v1 dry-run (verified/read, 2026-12-12) |
+| [hardware.md](../../frames/lululemon-mirror-1.1/research/hardware.md) | Verified `A53_UART` (1.8 V) stock U-Boot entry, full eMMC/`boot0`/`boot1` backups, locked WebUSB fastboot RAM staging, and live RAM-only Magisk v31.1 (`arm64-v8a`, `u:r:magisk:s0`) + stock `vendor.keymaster-3-0-software` + authorized WebUSB ADB boot (`sys.boot_completed=1`, SELinux Enforcing, `/dev/block/ram0` `/data` leaving `mmcblk2p9` untouched) plus full live hardware recon (verified, 2026-12-12) |
 | [stock-android.md](../../frames/lululemon-mirror-1.1/research/stock-android.md) | Offline `super.img` recon: slot parity (`product_b` missing `AVBf` footer), `co.mirror.elevator` + `com.mirror.services` (`KioskController`) kiosk enforcer, unmodified AOSP `adbd`/`AdbDebuggingManager`, and `/product/media/bootanimation.zip` + `framework-res` RRO branding targets (read, 2026-12-12) |
 
 ### Generic Android ([`frames/generic-android/`](../../frames/generic-android/README.md))

@@ -5,10 +5,9 @@
   "brand": "lululemon",
   "aka": "Mirror v1.1, Gen 2, NXP",
   "status": "planned",
-  "unverified": true,
-  "summary": "We're investigating whether Glassworks can run on the NXP Mirror while keeping its original Android 10 software.",
-  "tagline": "Research on the NXP board and stock Android 10.",
-  "notice": "Research only. The original Qualcomm Mirror installer is incompatible with this board.",
+  "summary": "NXP i.MX8M Mini Mirror running Glassworks on its stock Android 10 software. Verified live in RAM; persistent Kiln installer is in progress.",
+  "tagline": "NXP i.MX8M Mini Mirror on stock Android 10.",
+  "notice": "In development — no Kiln installer yet. The original Qualcomm Mirror installer is incompatible with this board.",
   "model": {
     "body": { "shape": "rect", "width": 536, "height": 1336, "depth": 43, "radius": 3 },
     "bezel": 0,
@@ -25,25 +24,25 @@
     { "id": "vitro", "maturity": "labs", "published": false }
   ],
   "specs": [
-    { "label": "SoC", "value": "NXP i.MX8M Mini, 2 GiB RAM (community reports)" },
-    { "label": "Android", "value": "10 (API 29), mirror_v1_1" },
-    { "label": "Screen", "value": "1080p portrait, no touchscreen (community reports)" }
+    { "label": "SoC", "value": "NXP i.MX8M Mini Quad Cortex-A53, 2 GiB RAM, 16 GB eMMC" },
+    { "label": "Android", "value": "10 (API 29, Linux 5.4.47), mirror_v1_1 (Mirror OS 5.1.0)" },
+    { "label": "Screen", "value": "1080×1920 portrait at 60 Hz, 240 dpi, no touchscreen" }
   ],
   "panes": {},
   "provides": ["microphone", "speaker", "camera", "bluetooth-le"],
-  "install": { "how": "No Glassworks installer is available for the NXP Mirror." },
+  "install": { "how": "No Kiln installer is published yet. Live RAM-only bring-up is verified; persistent boot and undo are in progress." },
   "ratings": {
-    "difficulty": { "value": "unknown" },
-    "reversible": { "value": "unknown" },
-    "modifiesAndroid": { "value": "unknown" },
-    "root": { "value": "unknown" },
-    "opensDevice": { "value": "unknown" },
-    "vendorApps": { "value": "unknown" },
-    "wipes": { "value": "unknown" },
-    "backup": { "value": "unknown" },
-    "updates": { "value": "unknown" }
+    "difficulty": { "value": "hard", "detail": "Requires opening the rear cover and connecting a 1.8 V USB-TTL adapter to A53_UART alongside USB" },
+    "reversible": { "value": "unknown", "detail": "Planned: keeps boot0, boot_a, vbmeta_a, and super untouched; persistent undo not yet tested end-to-end" },
+    "modifiesAndroid": { "value": "no", "detail": "Keeps stock Android 10 system, vendor, and product partitions untouched under dm-verity" },
+    "root": { "value": "yes", "detail": "Magisk (arm64-v8a) verified live on stock Android 10" },
+    "opensDevice": { "value": "yes", "detail": "Rear cover must be opened for 1.8 V A53_UART access" },
+    "vendorApps": { "value": "disabled", "detail": "All 8 Mirror packages disable cleanly with pm disable-user (not uninstalled)" },
+    "wipes": { "value": "yes", "detail": "Switching from Trusty Keymaster to stock software Keymaster requires fresh /data" },
+    "backup": { "value": "yes", "detail": "Full eMMC user area (ums) plus boot0 and boot1 backups verified" },
+    "updates": { "value": "unknown", "detail": "App and frame-bundle updates pending persistent installer bring-up" }
   },
-  "ratingsNote": "We inspected stock boot and system images. Installation and recovery on a physical Mirror remain untested.",
+  "ratingsNote": "Hardware specs, stock Android 10 + Magisk boot, disabling the Mirror kiosk suite, and live Glassworks + BLE Improv execution were verified on real silicon in RAM (2026-12-12). Persistent install and full undo remain in progress.",
   "credits": [
     {
       "id": "mirror-imx8-research",

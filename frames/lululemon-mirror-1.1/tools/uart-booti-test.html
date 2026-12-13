@@ -96,6 +96,21 @@
   </div>
 
   <div class="card">
+    <div class="row" style="justify-content:space-between; margin-bottom:8px;">
+      <strong>Recovery Helper · Return to Stock Android (<code>misc</code> BCB)</strong>
+      <span id="miscPill" class="pill">Unchecked</span>
+    </div>
+    <p class="muted" style="margin:0 0 10px;">
+      If the Mirror is stuck on Android Recovery after the <code>booti</code> test, inspect <code>misc</code> (LBA <code>0x48000</code>).
+      <strong>Clear BCB</strong> only runs if <code>boot-recovery</code> is confirmed at sector 0, clears ONLY bytes <code>0x000–0x3FF</code> (2 sectors — leaving A/B slot metadata at byte <code>0x800</code> untouched), verifies by read-back (<code>cmp.b</code>), and boots stock <code>boota mmc2</code>.
+    </p>
+    <div class="row">
+      <button id="btnCheckMisc" disabled>Inspect <code>misc</code> BCB (Read-Only)</button>
+      <button id="btnClearMisc" class="danger" disabled>Clear <code>boot-recovery</code> BCB &amp; Boot Stock</button>
+    </div>
+  </div>
+
+  <div class="card">
     <div class="row" style="justify-content:space-between; margin-bottom:10px;">
       <div class="row">
         <button id="btnConnect" class="primary">1. Connect Serial (115200)</button>
@@ -193,6 +208,9 @@
 
   const PROMPT = 'u-boot=>';
   const FORBIDDEN = ['saveenv', 'mmc write', 'write ', 'fastboot', 'ext4write', 'gzwrite', 'fuse prog', 'mw '];
+  const MISC_LBA = 0x48000;
+  const MISC_BUF = 0x43000000;
+  const MISC_VERIFY_BUF = 0x43010000;
 
   const $ = id => document.getElementById(id);
   const term = $('term');
@@ -207,6 +225,7 @@
   let busy = false;
   let abortCtrl = null;
   let vbmetaInfo = null; // { size, digest }
+  let miscHasBootRecovery = false;
   const secrets = new Set();
 
   // Check WebSerial support
@@ -252,6 +271,8 @@
     $('btnConnect').disabled = connected || busy || !('serial' in navigator);
     $('btnDisconnect').disabled = !connected || busy;
     $('btnCatch').disabled = !connected || busy;
+    $('btnCheckMisc').disabled = !connected || busy;
+    $('btnClearMisc').disabled = !connected || busy || !miscHasBootRecovery;
     $('btnRun').disabled = !connected || busy || !vbmetaInfo;
     $('btnAbort').disabled = !busy;
     $('manualCmd').disabled = !connected || busy;
@@ -406,8 +427,8 @@
     }
   }
 
-  async function sendCmd(cmd, timeoutMs = 20000, signal = null) {
-    assertSafeCommand(cmd);
+  async function sendCmd(cmd, timeoutMs = 20000, signal = null, allowScopedMiscWrite = false) {
+    if (!allowScopedMiscWrite) assertSafeCommand(cmd);
     rxBuffer = '';
     await writeTextPaced(cmd + '\r', signal);
     return await waitForPrompt(timeoutMs, signal, false);
@@ -616,6 +637,94 @@
   });
 
   $('btnAbort').addEventListener('click', () => { if (abortCtrl) abortCtrl.abort(); });
+
+  $('btnCheckMisc').addEventListener('click', async () => {
+    busy = true; abortCtrl = new AbortController(); updateButtons();
+    const sig = abortCtrl.signal;
+    miscHasBootRecovery = false;
+    try {
+      rxBuffer = '';
+      await writer.write(new Uint8Array([0x0d]));
+      await waitForPrompt(8000, sig, false);
+
+      const devOut = await sendCmd('mmc dev 2', 10000, sig);
+      if (!devOut.includes('mmc2(part 0)')) throw new Error('Expected mmc2(part 0)');
+
+      const rd = await sendCmd(`mmc read 0x${MISC_BUF.toString(16)} 0x${MISC_LBA.toString(16)} 5`, 15000, sig);
+      if (!rd.includes('5 blocks read: OK')) throw new Error('Failed to read misc sectors 0..4');
+
+      const mdBcb = await sendCmd(`md.b 0x${MISC_BUF.toString(16)} 0x100`, 15000, sig);
+      await sendCmd(`md.b 0x${(MISC_BUF + 0x800).toString(16)} 0x40`, 15000, sig);
+
+      // Verify exact ASCII "boot-recovery" bytes (62 6f 6f 74 2d 72 65 63 6f 76 65 72 79) at byte 0
+      const hasHex = mdBcb.toLowerCase().includes('62 6f 6f 74 2d 72 65 63 6f 76 65 72 79');
+      const hasAscii = mdBcb.includes('boot-recovery');
+      if (hasHex && hasAscii) {
+        miscHasBootRecovery = true;
+        $('miscPill').textContent = 'boot-recovery found in misc';
+        $('miscPill').className = 'pill warn';
+        logInfo('Confirmed `boot-recovery` in misc sector 0 (LBA 0x48000). A/B metadata at +0x800 shown above. Ready to clear ONLY bytes 0x000–0x3FF.');
+      } else {
+        $('miscPill').textContent = 'No boot-recovery BCB';
+        $('miscPill').className = 'pill ok';
+        logInfo('No `boot-recovery` string found in misc sector 0 — Clear button stays locked for safety.');
+      }
+    } catch (e) {
+      $('miscPill').textContent = 'Check failed';
+      $('miscPill').className = 'pill err';
+      logInfo(`Inspect misc failed: ${e.message}`);
+    } finally {
+      busy = false; abortCtrl = null; updateButtons();
+    }
+  });
+
+  $('btnClearMisc').addEventListener('click', async () => {
+    if (!miscHasBootRecovery) return;
+    busy = true; abortCtrl = new AbortController(); updateButtons();
+    const sig = abortCtrl.signal;
+    try {
+      rxBuffer = '';
+      await writer.write(new Uint8Array([0x0d]));
+      await waitForPrompt(8000, sig, false);
+
+      const devOut = await sendCmd('mmc dev 2', 10000, sig);
+      if (!devOut.includes('mmc2(part 0)')) throw new Error('Expected mmc2(part 0)');
+
+      // Re-verify misc sector 0 immediately before writing
+      const rd0 = await sendCmd(`mmc read 0x${MISC_BUF.toString(16)} 0x${MISC_LBA.toString(16)} 2`, 15000, sig);
+      if (!rd0.includes('2 blocks read: OK')) throw new Error('Pre-write read of misc failed');
+      const md0 = await sendCmd(`md.b 0x${MISC_BUF.toString(16)} 0x40`, 10000, sig);
+      if (!md0.toLowerCase().includes('62 6f 6f 74 2d 72 65 63 6f 76 65 72 79')) {
+        throw new Error('Pre-write check: boot-recovery no longer present at LBA 0x48000 — aborted');
+      }
+
+      // Zero ONLY bytes 0x000..0x3FF (2 sectors = command/status/recovery/stage; A/B metadata at +0x800 untouched)
+      logInfo('Zeroing 1,024-byte RAM buffer and writing ONLY misc sectors 0..1 (LBA 0x48000, count 2)...');
+      await sendCmd(`mw.b 0x${MISC_BUF.toString(16)} 0 0x400`, 10000, sig, true);
+      const wr = await sendCmd(`mmc write 0x${MISC_BUF.toString(16)} 0x${MISC_LBA.toString(16)} 2`, 15000, sig, true);
+      if (!wr.includes('2 blocks written: OK')) throw new Error(`misc write failed: ${wr}`);
+
+      // Read-back verification into separate RAM buffer + cmp.b
+      const rdBack = await sendCmd(`mmc read 0x${MISC_VERIFY_BUF.toString(16)} 0x${MISC_LBA.toString(16)} 2`, 15000, sig);
+      if (!rdBack.includes('2 blocks read: OK')) throw new Error('Read-back of misc failed');
+      const cmp = await sendCmd(`cmp.b 0x${MISC_BUF.toString(16)} 0x${MISC_VERIFY_BUF.toString(16)} 0x400`, 10000, sig);
+      if (!cmp.includes('Total of 1024 byte(s) were the same')) {
+        throw new Error(`Read-back verification failed! Do NOT reboot without checking:\n${cmp}`);
+      }
+
+      miscHasBootRecovery = false;
+      $('miscPill').textContent = 'BCB cleared & verified';
+      $('miscPill').className = 'pill ok';
+      logInfo('Read-back verified (1024/1024 zero bytes match; A/B metadata at +0x800 untouched). Booting factory `boota mmc2`...');
+      await writeTextPaced('boot\r', sig);
+    } catch (e) {
+      $('miscPill').textContent = 'Clear failed';
+      $('miscPill').className = 'pill err';
+      logInfo(`Clear misc stopped: ${e.message}`);
+    } finally {
+      busy = false; abortCtrl = null; updateButtons();
+    }
+  });
 
   async function runManual() {
     const cmd = $('manualCmd').value.trim();

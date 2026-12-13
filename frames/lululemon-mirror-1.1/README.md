@@ -24,15 +24,29 @@ reversible undo path.
 - **Kiosk chain mapped:** `com.mirror.launcher` has no Settings or debug UI; `co.mirror.elevator`
   (`persistent=true`) keeps `com.mirror.services` (`KioskController`, Device Owner) and
   `com.mirror.watchdog` alive, and `com.mirror.services` re-enables and lock-tasks the launcher.
-- **RAM-only U-Boot `booti` verified on silicon (2026-12-12):** Booting untouched `boot_a` + `dtbo_a`
-  via Chrome WebSerial (`orange`/`unlocked` + `androidboot.force_normal_boot=1`) mounts `system_a`,
-  `vendor_a`, and `product_a` over `dm-verity` (`sha1-ce`) with zero errors and brings up display,
-  camera, audio, Wi-Fi, and Trusty IPC. Existing stock `/data` FBE fails `trusty_keymaster` OCB tag
-  validation without `boota`, while stock `vendor_a` already ships `vendor.keymaster-3-0-software`
-  (`androidboot.keystore=software`) for fresh `/data`.
-- **Next step:** Test bare Magisk v31.1 (`arm64-v8a`, `PREINITDEVICE=metadata`) +
-  `androidboot.keystore=software` + seeded ADB key on fresh (or RAM-backed) `/data`, and add Android
-  boot header v1 support to `@glassworks/bootpatch`.
+- **Live RAM-only stock Android 10 + Magisk v31.1 + WebUSB ADB verified on silicon (2026-12-12):**
+  Staging a Magisk v31.1 (`arm64-v8a`) ramdisk to U-Boot DRAM (`0x44800000`) via `fastboot usb 0`
+  (works even while `unlocked: no`, ~8 MiB in ~1 s) and booting untouched stock `boot_a` + `dtbo_a`
+  via `booti` (`orange`/`unlocked`, `androidboot.force_normal_boot=1`, `androidboot.keystore=software`)
+  with a `/dev/block/ram0` `/data` RAM disk reached **`sys.boot_completed=1`** (SELinux Enforcing)
+  with **zero eMMC writes** (`mmcblk2p9` `userdata` never mounted or touched):
+  - `system_a`, `vendor_a`, and `product_a` mounted verified over `dm-verity` (`sha1-ce`).
+  - Stock `vendor.keymaster-3-0-software` unlocked fresh FBE `/data` cleanly (`vdc enablefilecrypto` exit 0).
+  - `magiskd` + authorized WebUSB `adbd` came up cleanly (note: on this `user` build, `init` must
+    transition `overlay.d/*.rc` scripts to `u:r:magisk:s0`, not `u:r:su:s0`).
+  - Live ADB & root probes verified `1080×1920` portrait at `60 Hz`, `1,944 MiB` RAM + `600 MiB` zram,
+    stock `com.android.webview` 74, zero sensors, single `/dev/input/event0` `KEY_POWER` button,
+    1 live camera (`/dev/video0`), 4-channel `48 kHz` `tas5806-audio`, `cpu-thermal` (`47 °C`),
+    PWM backlight `80/100`, concurrent `wlan0`/`wlan1` + `eth0` + Bluetooth `ON`, `ip_tables` `nat`
+    (with `ip6_tables` omitting `nat`), zero Device Admins on fresh `/data`, and no open TCP `:5555`.
+- **Live ARM64 Glassworks (`:generic-android`) verified on silicon in RAM (2026-12-12):**
+  Booting with `cma=256M` (`1,676 MiB` regular RAM) and `768 MiB` lazy `/dev/block/ram0`, all 8
+  Mirror packages disabled cleanly (`pm disable-user --user 0`), ARM64 `dev.glassworks.generic_android`
+  installed and became `HOME`, `KioskService` + ESPHome diagnostics + BLE Improv advertising
+  (`AdvertisingSet` legacy PDU, `0 dBm`, `legacyApi=true`) ran with zero crashes, and live `screencap`
+  verified the 1080×1920 portrait setup UI on the Mirror display.
+- **Next step:** Build PR 2 (`DeviceFrame.LULULEMON_MIRROR_1_1` + `tools/root/` with `u:r:magisk:s0`
+  + `1080×1920` boot animation + `/product/overlay/` RRO) and PR 3 (Kiln browser installer + undo).
 
 Screen size and Studio branding alone [can't identify the board](../lululemon-mirror/research/revisions.md).
 
