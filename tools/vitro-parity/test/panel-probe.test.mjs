@@ -103,6 +103,8 @@ for (const action of ['filter_types', 'filter_integrations']) {
   test(action + ' keeps an already open empty list open and searches only once', () => {
     const { filter, summary, poll } = setupFilter(true);
     const input = new El('input');
+    input.focus = () => { input.focused = true; };
+    input.blur = () => { input.focused = false; };
     let edits = 0;
     input.dispatchEvent = () => { edits++; filter._filter = input.value; };
     filter.shadowRoot.children.push(new El('ha-input-search', { shadow: [input] }), new El('ha-list-selectable'));
@@ -110,6 +112,7 @@ for (const action of ['filter_types', 'filter_integrations']) {
     assert.ok(poll('absent').pending > 0);
     assert.equal(poll('absent').pending, 0);
     assert.equal(input.value, 'absent');
+    assert.equal(input.focused, false);
     assert.equal(edits, 1);
     assert.equal(summary.clicks, 0);
   });

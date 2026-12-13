@@ -202,6 +202,9 @@ class DeviceParityRun {
                         input.showSoftInputOnFocus = false
                         input.requestFocus()
                         input.setText(search)
+                        input.setSelection(input.length())
+                        // Leave the search field as the web probe does, keeping the results in view.
+                        filter.requestFocus()
                     }
                     if (action == "filter_types_scrolled") {
                         VitroDump.all(pane).filterIsInstance<android.widget.ScrollView>().single().scrollTo(0, pane.height)

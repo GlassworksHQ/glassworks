@@ -1173,6 +1173,8 @@ export function panelState(opts) {
         input.focus?.();
         input.value = opts.panelSearch;
         input.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+        // Finish editing before comparing results. The device carets blink independently.
+        input.blur();
       }
       pending++;
     } else if (action === 'filter_types_scrolled') {
