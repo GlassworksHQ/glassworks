@@ -18,7 +18,7 @@ class ShardMicrophone(private val voice: VoiceMicrophone?) {
         override fun take(): Boolean = synchronized(this@ShardMicrophone) {
             if (stopped || !declared) return false
             if (owner != null) return owner === this
-            if (voice?.yieldMicrophone() == false) return false
+            if (voice?.yieldMicrophone() != true) return false
             owner = this
             true
         }

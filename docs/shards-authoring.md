@@ -109,9 +109,10 @@ Implement `Shard`. The panel calls `start` with a `ShardContext` when the owner 
 - **Overlays** sit above the dashboard, below voice, timers and setup. The shard draws its own content. Core
   owns placement, the shard name, dismissal and timing.
 - **The speaker and microphone** are shared. Take the claim before you play or record, and release it when you're done.
-  Declare `microphone` in `uses`. If `context.microphone.take()` returns false, a conversation or another shard
-  may be using it. Nothing is queued. Close your recorder before releasing the claim so wake word detection
-  can resume.
+  Declare `microphone` in `uses`. If `context.microphone.take()` returns false, the panel may lack a shareable
+  microphone, or a conversation or another shard may be using it. Nothing is queued. Close your recorder
+  before releasing the claim so wake word detection can resume. Close it in `stop()` too. Core stops a shard
+  that throws during a callback while holding the microphone.
 - **Events** (`ShardEvent`) tell you when the language changes, a setting changes, or something else holds the speaker.
   Ignore the ones you don't know.
 
@@ -157,7 +158,7 @@ both.
 
 **Coming in step 4.** Panels will install a shard from the Manage page or the panel's settings: upload the `.gwp` or
 paste a link, enter the code the panel shows, and check what the shard uses, who published it and their key. A shard
-installs turned off. Until then, a `.gwp` can be built, signed and checked, but not run.
+installs turned off. Until then, use the debug install hook on a development build to try a signed `.gwp`.
 
 ## API versions
 

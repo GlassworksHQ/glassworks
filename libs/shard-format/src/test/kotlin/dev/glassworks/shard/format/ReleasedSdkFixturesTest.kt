@@ -18,8 +18,7 @@ import java.io.File
  * afterwards (only its public half is in the package), and save it as `hello-<shard version>-sdk-<sdk version>.gwp`.
  * The first, `hello-1.0.0-sdk-0.1.0.gwp`, is SDK 0.1.0, apiVersion 1.
  *
- * This checks the package. Loading each fixture's dex on a panel and starting it comes with the panel's shard loader
- * (step 3 of the plan), whose tests will load every file in this folder.
+ * This checks the package. Core's ShardOnDeviceTest loads and starts the preview fixture on Android.
  */
 class ReleasedSdkFixturesTest {
     private val fixtures: List<File> =
@@ -30,9 +29,8 @@ class ReleasedSdkFixturesTest {
     }
 
     @Test fun `no released shard calls DefaultImpls, which the SDK doesn't have`() {
-        // The SDK builds with -jvm-default=no-compatibility (no DefaultImpls). A shard compiled in Kotlin's enable mode,
-        // as the first fixture was, calls Shard's defaulted members as JVM default methods: its dex names no DefaultImpls
-        // class, so it links against today's SDK. Loading and starting it on a panel is the loader's test (step 3c).
+        // The SDK and the rebuilt 0.1.0 preview fixture use -jvm-default=no-compatibility. The loader's
+        // ShardOnDeviceTest also presses Wave so it exercises the overlay call inside the fixture's dex.
         for (f in fixtures) {
             val dex = java.util.zip.ZipFile(f).use { z -> z.entries().toList().filter { it.name.endsWith(".dex") }.map { z.getInputStream(it).readBytes() } }
             for (d in dex) {

@@ -94,7 +94,11 @@ open class MainActivity : Activity() {
     private lateinit var threadJoinOverlay: dev.glassworks.setup.ThreadJoinOverlay
     private lateinit var setupOverlay: SetupOverlay
     private lateinit var wifiStatus: WifiSetupStatus
-    private val shardLayer by lazy { android.widget.FrameLayout(this).apply { elevation = 8f * resources.displayMetrics.density } }
+    private class ShardLayer(context: android.content.Context) : android.widget.FrameLayout(context) {
+        init { elevation = 8f * resources.displayMetrics.density }
+    }
+
+    private val shardLayer by lazy { ShardLayer(this) }
     private lateinit var root: android.widget.FrameLayout
 
     /**

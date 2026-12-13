@@ -315,24 +315,66 @@ class ShardPaneTest {
         assertEquals(0, layer.childCount)
     }
 
+    @Test fun `an open editor cannot save a removed option or a number outside the new range`() {
+        val s = TestShard()
+        val p = pane(s)
+        p.start()
+        fun draw(option: String, max: Float) = s.ctx.settings.show(listOf(
+            Setting.Number("level", "Level", "", 0f, max, 1f, "", 0f, SettingEntity.NONE),
+            Setting.Choice("mode", "Mode", "", listOf(Setting.Option("a", "A"), Setting.Option(option, "B")), "a", SettingEntity.NONE),
+        ))
+        draw("b", 10f)
+        val section = p.section()!!
+        draw("c", 5f)
+        val errors = mutableListOf<String?>()
+        (SettingsChange.find(section, "level") as SettingsItem.Slider).save(8f) { errors += it }
+        (SettingsChange.find(section, "mode") as SettingsItem.Choice).save("b") { errors += it }
+        assertEquals(listOf(SettingsChange.CANT_NOW, SettingsChange.PICK), errors)
+        assertFalse(s.ctx.prefs.contains("level"))
+        assertFalse(s.ctx.prefs.contains("mode"))
+        assertTrue(s.events.isEmpty())
+        p.stop()
+    }
+
+    @Test fun `a missing microphone never grants a claim`() {
+        val s = TestShard()
+        val p = pane(s, uses = listOf("microphone"))
+        p.start()
+        assertFalse(s.ctx.microphone.take())
+        assertFalse(s.ctx.microphone.isHeld)
+        p.stop()
+    }
+
     @Test fun `microphone is exclusive and returned after callbacks throw or a shard stops`() {
+        val order = mutableListOf<String>()
+        val voice = object : dev.glassworks.pane.VoiceMicrophone {
+            override fun yieldMicrophone() = true
+            override fun resumeMicrophone() { order += "resume" }
+        }
+        val panel = ShardServices(app, { identity }, {}, {}, { _, _ -> }, {}, {}, services.overlays, ShardMicrophone(voice))
         val a = object : TestShard() {
             override fun onEvent(event: ShardEvent) = error("broken")
+            override fun stop() {
+                assertTrue(ctx.microphone.isHeld)
+                order += "close recorder"
+            }
         }
         val b = TestShard()
-        val first = pane(a, uses = listOf("microphone"))
-        val second = pane(b, "other", listOf("microphone"))
+        val first = pane(a, uses = listOf("microphone"), panel = panel)
+        val second = pane(b, "other", listOf("microphone"), panel)
         first.start()
         second.start()
         assertTrue(a.ctx.microphone.take())
         assertTrue(a.ctx.microphone.take())
         assertFalse(b.ctx.microphone.take())
         first.onEvent(PanelEvent.VolumeGain(1f))
+        assertEquals(listOf("close recorder", "resume"), order)
         assertFalse(a.ctx.microphone.isHeld)
         assertTrue(b.ctx.microphone.take())
         second.stop()
         assertFalse(b.ctx.microphone.take())
-        assertTrue(a.ctx.microphone.take())
+        assertFalse(a.ctx.microphone.take())
+        assertEquals(listOf("close recorder", "resume", "resume"), order)
         first.stop()
     }
 

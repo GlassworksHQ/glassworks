@@ -80,7 +80,7 @@ class ShardPane(
     /** Why the shard was stopped for breaking an entity rule, or null. */
     val refusal: String? get() = refused
 
-    override fun entities(): List<ApiEntity> = if (refused == null) checked else emptyList()
+    override fun entities(): List<ApiEntity> = if (running && refused == null) checked else emptyList()
 
     // One ShardPane per start. A retained SDK context cannot acquire another claim after stop.
     private val session = PanelContext()
@@ -100,7 +100,7 @@ class ShardPane(
         }
         running = true
         recheck()
-        if (refused == null) {
+        if (running && refused == null) {
             Language.addListener(languageListener)
             services.started(loaded.id)
             EspHomeLog.i("Shard ${loaded.id} started")
@@ -179,17 +179,25 @@ class ShardPane(
     private fun <T> guard(op: String, block: () -> T): T? = try {
         block()
     } catch (e: InterruptedException) {
-        session.microphone.release()
+        stopRecordingShard()
         Thread.currentThread().interrupt()
         null
     } catch (e: Exception) {
-        session.microphone.release()
+        stopRecordingShard()
         EspHomeLog.w("shard ${loaded.id} failed in $op", e)
         null
     } catch (e: LinkageError) {
-        session.microphone.release()
+        stopRecordingShard()
         EspHomeLog.w("shard ${loaded.id} failed in $op", e)
         null
+    }
+
+    // The shard owns the recorder. Give it its stop callback before returning the claim to Assist.
+    // Failed starts and failures inside stop already have their own cleanup paths.
+    private fun stopRecordingShard() {
+        if (!running || !session.microphone.isHeld) return
+        stop()
+        services.entitiesChanged()
     }
 
     /** How a call on the main thread went ([onMain]). */
@@ -276,14 +284,11 @@ class ShardPane(
     fun section(): SettingsSection? {
         val items = settingItems
         if (!running || refused != null || items.isEmpty()) return null
-        return shardSection(id, loaded.name, items, prefs) { setting, edit ->
-            // A language change or a new status note may have replaced the list during an edit.
-            val key = requireNotNull(setting.settingKey())
-            if (running && settingItems.any { it.settingKey() == key && it.javaClass == setting.javaClass }) {
-                edit.apply()
-                deliver(ShardEvent.SettingChanged(key))
-                services.publishStates()
-            }
+        return shardSection(id, loaded.name, items, prefs, current = { key ->
+            if (running) settingItems.firstOrNull { it.settingKey() == key } else null
+        }) { key ->
+            deliver(ShardEvent.SettingChanged(key))
+            services.publishStates()
         }
     }
 

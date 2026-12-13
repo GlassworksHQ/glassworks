@@ -22,33 +22,49 @@ internal fun Setting.settingKey(): String? = when (this) {
 /** Both surfaces save the same typed values that the shard and its CONFIG entities read. */
 internal fun shardSection(
     id: String, name: String, settings: List<Setting>, prefs: SharedPreferences,
-    save: (Setting, SharedPreferences.Editor) -> Unit,
+    current: (String) -> Setting?,
+    changed: (String) -> Unit,
 ): SettingsSection {
+    // An editor can outlive its list. Labels may change, but the value must still fit the current control.
+    fun save(original: Setting, value: Any, done: (String?) -> Unit) {
+        val key = requireNotNull(original.settingKey())
+        val now = current(key)
+        if (now == null || original.javaClass != now.javaClass) return done(SettingsChange.CANT_NOW)
+        val edit = prefs.edit()
+        when (now) {
+            is Setting.Switch -> edit.putBoolean(key, value as Boolean)
+            is Setting.Text -> edit.putString(key, value as String)
+            is Setting.Choice -> {
+                if (now.options.none { it.value == value }) return done(SettingsChange.PICK)
+                edit.putString(key, value as String)
+            }
+            is Setting.Number -> {
+                val number = value as Float
+                if (number !in now.min..now.max || SettingsChange.snap(number, now.min, now.max, now.step) != number) {
+                    return done(SettingsChange.CANT_NOW)
+                }
+                edit.putFloat(key, number)
+            }
+            else -> return done(SettingsChange.CANT_NOW)
+        }
+        edit.apply()
+        changed(key)
+        done(null)
+    }
+
     val items = buildList<SettingsItem> {
         for (s in settings) {
             val item = when (s) {
                 is Setting.Note -> SettingsItem.Note { s.text }
-                is Setting.Switch -> SettingsItem.Switch(s.title, s.detail, { prefs.getBoolean(s.key, s.default) }) { v, done ->
-                    save(s, prefs.edit().putBoolean(s.key, v))
-                    done(null)
-                }
-                is Setting.Text -> SettingsItem.Text(s.title, s.detail, SettingsItem.TextKind.PLAIN, { prefs.getString(s.key, s.default) ?: s.default }) { v, done ->
-                    save(s, prefs.edit().putString(s.key, v))
-                    done(null)
-                }
+                is Setting.Switch -> SettingsItem.Switch(s.title, s.detail, { prefs.getBoolean(s.key, s.default) }) { v, done -> save(s, v, done) }
+                is Setting.Text -> SettingsItem.Text(s.title, s.detail, SettingsItem.TextKind.PLAIN, { prefs.getString(s.key, s.default) ?: s.default }) { v, done -> save(s, v, done) }
                 is Setting.Choice -> SettingsItem.Choice(
                     s.title, { prefs.getString(s.key, s.default) ?: s.default }, { s.options.map { it.value to it.label } },
-                ) { v, done ->
-                    save(s, prefs.edit().putString(s.key, v))
-                    done(null)
-                }
+                ) { v, done -> save(s, v, done) }
                 is Setting.Number -> SettingsItem.Slider(
                     s.title, { prefs.getFloat(s.key, s.default) }, s.min, s.max, s.step,
                     { (SettingsChange.plain(it) + " " + s.unit).trimEnd() },
-                ) { v, done ->
-                    save(s, prefs.edit().putFloat(s.key, v))
-                    done(null)
-                }
+                ) { v, done -> save(s, v, done) }
                 else -> continue
             }
             // The SDK allows "on"; only the host's master switch may use that copy key.
