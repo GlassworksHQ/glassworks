@@ -255,12 +255,8 @@ internal class TypeFilterView(
             layoutParams = android.widget.AbsListView.LayoutParams(MATCH_PARENT, ctx.px(48f))
             tag = key
             contentDescription = item.label
-            if (mixed) {
-                val partial = HaText.ui("ui.components.list-item-option.partly_selected")
-                if (dev.glassworks.platform.Platform.hasStateDescription) Api30.describe(this, partial)
-                else contentDescription = "${item.label}, $partial"
-            }
-            VitroAccess.role(this, A11yRole.CHECKBOX) { checked }
+            val partial = if (mixed) HaText.ui("ui.components.list-item-option.partly_selected") else null
+            VitroAccess.role(this, A11yRole.CHECKBOX, stateDescription = partial) { checked }
             setOnClickListener { if (isAttachedToWindow) choose(key) }
         }
         val symbol = when {
@@ -288,11 +284,6 @@ internal class TypeFilterView(
         }
         row.addView(checkbox(checked, mixed), LayoutParams(ctx.px(20f), ctx.px(20f)))
         return row
-    }
-
-    // Keep the newer View method out of classes verified by Android 10.
-    private object Api30 {
-        fun describe(view: View, text: String) { view.stateDescription = text }
     }
 
     /** ha-list-item-option's ha-checkbox, with the same 20 px box as ha-check-list-item. */
