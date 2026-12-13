@@ -1369,10 +1369,7 @@
     {
      "domain": "group",
      "name": "Group",
-     "is_built_in": true,
-     "integration_type": "hub",
-     "config_flow": true,
-     "documentation": "https://www.home-assistant.io/integrations/group"
+     "integration_type": "hub"
     }
    ]
   },
