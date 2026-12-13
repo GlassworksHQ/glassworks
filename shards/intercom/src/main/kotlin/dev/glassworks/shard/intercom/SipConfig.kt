@@ -10,12 +10,17 @@ object SipConfig {
     /** Where baresip listens for SIP, on every address: the port door stations call. */
     const val SIP_PORT = 5060
 
+    /** How long an unanswered incoming call rings, in seconds: two minutes, or less if the caller hangs up. */
+    const val RING_S = 120
+
     /**
      * The config file for an Android [sdk] level. The audio modules follow the SDK (native/build.sh links AAudio's
      * newer calls weak, so they must never run below [AAUDIO_SDK]), and Opus is mono: baresip's AAudio player opens
      * one channel only. No module is loaded that the shard doesn't use, and nothing reads a file. baresip accepts an
      * incoming call itself (`call_accept`: without its menu module nothing else would, and the call would get no
-     * answer at all) and refuses a second while one is on.
+     * answer at all). An unanswered call stops ringing after two minutes (`call_local_timeout`, chosen, not baresip's
+     * default by chance). One call at a time is [Calls]' rule, which declines a second call itself; baresip allows two
+     * (`call_max_calls`) so a call still closing can't make it refuse the next with "486 Max Calls" (S1 run).
      */
     fun config(sdk: Int): String {
         val audio = if (sdk >= AAUDIO_SDK) "aaudio" else "opensles"
@@ -24,7 +29,8 @@ object SipConfig {
             line("poll_method", "epoll")
             line("sip_listen", "0.0.0.0:$SIP_PORT")
             line("call_accept", "yes")
-            line("call_max_calls", "1")
+            line("call_max_calls", "2")
+            line("call_local_timeout", RING_S.toString())
             line("audio_player", "$audio,")
             line("audio_source", "$audio,")
             line("audio_alert", "$audio,")

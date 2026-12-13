@@ -30,7 +30,8 @@ class SipConfigTest {
         // Without baresip's menu module, nothing else accepts the call: it would ring the panel's socket and get no answer.
         for (sdk in listOf(26, 34)) {
             assertTrue("call_accept	yes" in lines(sdk))
-            assertTrue("call_max_calls	1" in lines(sdk))
+            assertTrue("Calls keeps one call; baresip leaves room for one closing", "call_max_calls	2" in lines(sdk))
+            assertTrue("an unanswered call rings for two minutes", "call_local_timeout	120" in lines(sdk))
         }
     }
 

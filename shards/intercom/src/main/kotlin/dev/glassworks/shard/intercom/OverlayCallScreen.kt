@@ -36,8 +36,10 @@ class OverlayCallScreen(
 ) : CallScreen {
     private val main = Handler(Looper.getMainLooper())
     private var overlay: Overlay? = null
-    /** Set while the shard takes its own overlay down, so that dismissal isn't the owner closing it. */
-    private var dismissing = false
+    /** Which card a late dismissal belongs to: only the owner closing the card up now ends the call. */
+    private val cards = CardDismissals()
+    /** The number of the card up now ([CardDismissals.shown]). */
+    private var card = 0
     private var timer: Runnable? = null
     /** The in-call card's volume read-out, while it shows. */
     private var levelView: TextView? = null
@@ -82,8 +84,8 @@ class OverlayCallScreen(
         levelView = null
         val o = overlay ?: return@post
         overlay = null
-        dismissing = true
-        try { o.dismiss() } finally { dismissing = false }
+        cards.dismissedByUs()
+        o.dismiss()
     }.let {}
 
     private fun stopTimer() {
@@ -112,12 +114,18 @@ class OverlayCallScreen(
                 for (b in buttons) addView(pill(b), LinearLayout.LayoutParams(0, px(56f), 1f).apply { marginStart = px(6f); marginEnd = px(6f) })
             }, -1, -2)
         }
-        val options = OverlayOptions(urgent = true, wakeScreen = true, onDismissed = {
-            stopTimer()
-            if (!dismissing) { overlay = null; onClosed() }
-        })
         val o = overlay
-        if (o != null && o.isShowing) o.update(view, options) else overlay = shard.overlays.show(view, options)
+        val updating = o != null && o.isShowing
+        val n = if (updating) card else cards.shown().also { card = it }
+        // Core calls this later, on the main thread: by then another call's card may be up, which it must leave alone.
+        val options = OverlayOptions(urgent = true, wakeScreen = true, onDismissed = {
+            if (cards.dismissed(n)) {
+                stopTimer()
+                overlay = null
+                onClosed()
+            }
+        })
+        if (updating) o!!.update(view, options) else overlay = shard.overlays.show(view, options)
     }
 
     /** − , the level, + : the panel's volume, for everyone (it's the master, so the Sound page moves too). */
