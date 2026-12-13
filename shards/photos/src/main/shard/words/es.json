@@ -1,0 +1,11 @@
+{
+  "photos.source": "Origen de las fotos",
+  "photos.local": "Este panel",
+  "photos.ha": "Home Assistant",
+  "photos.folder": "Carpeta",
+  "photos.hint": "Indica una subcarpeta de Pictures en el panel o de «My media» en Home Assistant. Deja el campo vacío para ver las fotos de la carpeta principal.",
+  "photos.interval": "Cambiar la foto cada",
+  "photos.clock": "Mostrar reloj",
+  "photos.empty": "Aún no hay fotos aquí",
+  "photos.missing": "No se pueden cargar las fotos de Home Assistant"
+}

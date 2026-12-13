@@ -1,0 +1,11 @@
+{
+  "photos.source": "Fotokälla",
+  "photos.local": "Den här panelen",
+  "photos.ha": "Home Assistant",
+  "photos.folder": "Mapp",
+  "photos.hint": "Ange en undermapp i Pictures på panelen eller i ”My media” i Home Assistant. Lämna fältet tomt för foton i huvudmappen.",
+  "photos.interval": "Tid mellan foton",
+  "photos.clock": "Visa klocka",
+  "photos.empty": "Här finns inga foton ännu",
+  "photos.missing": "Det går inte att läsa in foton från Home Assistant"
+}

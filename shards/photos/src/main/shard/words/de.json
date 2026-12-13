@@ -1,0 +1,11 @@
+{
+  "photos.source": "Fotoquelle",
+  "photos.local": "Dieses Panel",
+  "photos.ha": "Home Assistant",
+  "photos.folder": "Ordner",
+  "photos.hint": "Gib einen Unterordner von Pictures auf dem Panel oder von „My media“ in Home Assistant an. Lass das Feld für Fotos im Hauptordner leer.",
+  "photos.interval": "Foto wechseln alle",
+  "photos.clock": "Uhr anzeigen",
+  "photos.empty": "Hier sind noch keine Fotos",
+  "photos.missing": "Fotos aus Home Assistant lassen sich nicht laden"
+}

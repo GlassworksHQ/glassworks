@@ -1,0 +1,11 @@
+{
+  "photos.source": "Fotobron",
+  "photos.local": "Dit paneel",
+  "photos.ha": "Home Assistant",
+  "photos.folder": "Map",
+  "photos.hint": "Geef een submap op van Pictures op het paneel of van ‘My media’ in Home Assistant. Laat dit veld leeg voor foto’s in de hoofdmap.",
+  "photos.interval": "Foto wisselen om de",
+  "photos.clock": "Klok tonen",
+  "photos.empty": "Hier staan nog geen foto’s",
+  "photos.missing": "Kan de foto’s uit Home Assistant niet laden"
+}

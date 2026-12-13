@@ -1,0 +1,11 @@
+{
+  "photos.source": "Source des photos",
+  "photos.local": "Ce panneau",
+  "photos.ha": "Home Assistant",
+  "photos.folder": "Dossier",
+  "photos.hint": "Indique un sous-dossier de Pictures sur le panneau ou de « My media » dans Home Assistant. Laisse ce champ vide pour voir les photos du dossier principal.",
+  "photos.interval": "Changer de photo toutes les",
+  "photos.clock": "Afficher l’horloge",
+  "photos.empty": "Aucune photo ici pour le moment",
+  "photos.missing": "Impossible de charger les photos de Home Assistant"
+}

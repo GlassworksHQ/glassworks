@@ -1,0 +1,11 @@
+{
+  "photos.source": "Origem das fotos",
+  "photos.local": "Este painel",
+  "photos.ha": "Home Assistant",
+  "photos.folder": "Pasta",
+  "photos.hint": "Indique uma subpasta de Pictures no painel ou de “My media” no Home Assistant. Deixe em branco para ver as fotos da pasta principal.",
+  "photos.interval": "Trocar de foto a cada",
+  "photos.clock": "Mostrar relógio",
+  "photos.empty": "Ainda não há fotos aqui",
+  "photos.missing": "Não foi possível carregar as fotos do Home Assistant"
+}

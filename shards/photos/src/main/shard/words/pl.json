@@ -1,0 +1,11 @@
+{
+  "photos.source": "Źródło zdjęć",
+  "photos.local": "Ten panel",
+  "photos.ha": "Home Assistant",
+  "photos.folder": "Folder",
+  "photos.hint": "Wpisz nazwę podfolderu w Pictures na panelu lub w „My media” w Home Assistant. Zostaw pole puste, aby wyświetlić zdjęcia z folderu głównego.",
+  "photos.interval": "Zmieniaj zdjęcie co",
+  "photos.clock": "Pokaż zegar",
+  "photos.empty": "Nie ma tu jeszcze zdjęć",
+  "photos.missing": "Nie udało się wczytać zdjęć z Home Assistant"
+}

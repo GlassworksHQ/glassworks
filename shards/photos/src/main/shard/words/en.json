@@ -1,0 +1,11 @@
+{
+  "photos.source": "Photo source",
+  "photos.local": "This panel",
+  "photos.ha": "Home Assistant",
+  "photos.folder": "Folder",
+  "photos.hint": "Enter a folder inside Pictures on this panel or My media in Home Assistant. Leave blank for photos in the main folder.",
+  "photos.interval": "Change photo every",
+  "photos.clock": "Show clock",
+  "photos.empty": "No photos here yet",
+  "photos.missing": "Can’t load photos from Home Assistant"
+}
