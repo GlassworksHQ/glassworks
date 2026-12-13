@@ -71,6 +71,7 @@ import dev.glassworks.engine.vitro.ui.retryIslandGiveUps
 import dev.glassworks.engine.vitro.ui.svgNeedsFrontend
 import dev.glassworks.engine.vitro.ui.onSubview
 import dev.glassworks.engine.vitro.ui.subviewBack
+import dev.glassworks.theme.Themes
 import dev.glassworks.web.HaPageData
 import dev.glassworks.web.HaPageStorage
 import org.json.JSONArray
@@ -1524,9 +1525,15 @@ class VitroEngine(
         }
 
         private fun reportThemeToHost(theme: ResolvedTheme) {
+            // HA leaves the color scheme open for modeless themes (themes-mixin.ts:158-170).
+            // Keep HA's darkMode for cards, but let overlays follow the same ground as Themes.ha.
+            val definition = vitroView.themeCatalog.themes[theme.name]
+            val overlayDark = if (theme.name != "default" && definition != null && !definition.hasLight && !definition.hasDark) {
+                Themes.Palette(theme.primaryColor, theme.accentColor, theme.backgroundColor).darkGround
+            } else theme.dark
             val msg = JSONObject()
                 .put("type", "haTheme")
-                .put("dark", theme.dark)
+                .put("dark", overlayDark)
                 .put("primary", theme.hex(theme.primaryColor))
                 .put("accent", theme.hex(theme.accentColor))
                 .put("background", theme.hex(theme.backgroundColor))
