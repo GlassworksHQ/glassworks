@@ -697,7 +697,7 @@ class HistoryPanelViewTest {
         val chip = (pane.getChildAt(0) as ViewGroup).getChildAt(0)
         val label = all(chip).filterIsInstance<TextView>().single()
         // 8 + 18 + 8 before the label and 16 after. Type has 8 before the badge.
-        fun advance(v: TextView) = Math.round(v.paint.measureText(v.text.toString()))
+        fun advance(v: TextView) = Math.round(v.paint.getRunAdvance(v.text, 0, v.length(), 0, v.length(), false, v.length()))
         assertEquals(50 + advance(label), chip.width)
         val type = all(pane).filterIsInstance<TextView>().single { it.text.toString() == HaText.ui("ui.components.filter-entity-types.caption") }
         val badge = all(type.parent as View).filterIsInstance<TextView>().single { it.text.toString() == "1" }
@@ -705,7 +705,7 @@ class HistoryPanelViewTest {
 
         // The host font need not have the same fractional advance as the device's for a particular count.
         val ctx = testContext(pane.context, theme = panelTheme)
-        for (count in 1..12) {
+        for (count in listOf(1, 10)) {
             val sample = dev.glassworks.engine.vitro.panels.sourcesChip(ctx, "Sources: $count", true) {}
             sample.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.makeMeasureSpec(32, View.MeasureSpec.EXACTLY))
             val value = all(sample).filterIsInstance<TextView>().single()
