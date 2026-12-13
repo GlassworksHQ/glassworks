@@ -13,7 +13,6 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Microphone + on-device wake word, feeding the ESPHome voice assistant ([controller]). Needs the
@@ -45,15 +44,16 @@ public class VoiceEngine internal constructor(
     private val onActiveWordChanged: (String) -> Unit,
     private val retryDelay: (Int) -> Long = ::retryDelayMs,
     private val download: (URL) -> InputStream = ModelFetcher::httpGet,
+    private val launchMicrophone: (Microphone) -> Unit = Microphone::start,
     loadDetector: ((WakeWord) -> WakeDetector)?,
-) : VoiceInput {
+) : VoiceInput.Releasable {
     /**
      * An engine with the models in [config]'s directory, listening for [initialWord] (a wake word id from
      * [available], or empty for none). [onActiveWordChanged] stores the word Home Assistant picks, so the
      * app can pass it back as [initialWord] next time.
      */
     public constructor(context: Context, config: VoiceConfig, initialWord: String, onActiveWordChanged: (String) -> Unit) :
-        this(context, config, initialWord, onActiveWordChanged, ::retryDelayMs, ModelFetcher::httpGet, null)
+        this(context, config, initialWord, onActiveWordChanged, loadDetector = null)
 
     /** A loaded model and the word it detects. */
     private class Loaded(val id: String, val phrase: String, val detector: WakeDetector)
@@ -81,8 +81,6 @@ public class VoiceEngine internal constructor(
      * [running] checked inside it, so a microphone that opens while the engine stops is closed, not left recording.
      */
     private val micLock = Any()
-    // A blocked AudioRecord.read can outlive stop's bounded join. Only the thread itself knows it has released.
-    private val micThreads = AtomicInteger()
     @Volatile private var mic: Microphone? = null // written under micLock
     @Volatile private var gain = config.micGain
     // Mic thread only: level stats for the current pipeline run.
@@ -155,9 +153,9 @@ public class VoiceEngine internal constructor(
      * Mute and report from the voice executor when another recorder can start. A blocked read or a concurrent
      * unmute produces false. Stopping the engine may cancel this callback. Resume with [setMuted] when done.
      */
-    public fun muteAndAwaitRelease(onReleased: (Boolean) -> Unit) {
+    override fun muteAndAwaitRelease(onReleased: (Boolean) -> Unit) {
         setMuted(true)
-        later { onReleased(running && muted && micThreads.get() == 0) }
+        later { onReleased(running && muted && VoiceInput.microphoneReleased) }
     }
 
     override fun setGain(g: Float) {
@@ -341,11 +339,9 @@ public class VoiceEngine internal constructor(
             val m = Microphone(
                 gain = gain, allowed = ::micAllowed, onError = ::error, onFrame = ::onMicFrame,
                 onOpenFailed = ::micOpenFailed, onReadFailed = ::micReadFailed, reuseFrame = true,
-                onExit = { micThreads.decrementAndGet() },
             )
             mic = m
-            micThreads.incrementAndGet()
-            m.start()
+            launchMicrophone(m)
         }
     }
 
@@ -434,7 +430,7 @@ public class VoiceEngine internal constructor(
         }
         val now = nowMs()
         if (now - t0 > 60 && ++slowFrames % 50 == 1) VoiceLog.w("Wake word inference slow: ${now - t0} ms per ${frame.size / 16} ms frame")
-        if (score >= threshold && now >= refractoryUntil && state == VoiceAssistantController.State.IDLE) {
+        if (!muted && running && score >= threshold && now >= refractoryUntil && state == VoiceAssistantController.State.IDLE) {
             refractoryUntil = now + config.refractoryMs
             VoiceLog.i("Wake word '$phrase' detected (score %.3f)".format(score))
             c?.onWakeWord(phrase)

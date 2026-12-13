@@ -30,7 +30,7 @@ class CameraTalkTest {
     @Test fun stoppingRevokesAGrantedOwnerAndItsReleaseBecomesInert() {
         val release = mic.acquire { answers += it }
         pending.single()(true)
-        mic.cancelPending { it() }
+        mic.beginStop { it() }
         assertFalse(mic.held)
         release()
         assertEquals(0, resumes)
@@ -99,12 +99,13 @@ class CameraTalkTest {
     @Test fun stoppingAnOldPaneCannotCancelTheNextRequest() {
         val stop = mic.acquire { answers += it }
         lateinit var cancel: () -> Unit
-        mic.cancelPending { cancel = it }
+        mic.beginStop { cancel = it }
+        mic.endStop()
         stop()
         mic.acquire { answers += it }
         cancel()
         assertTrue(answers.isEmpty())
-        mic.cancelPending { it() }
+        mic.beginStop { it() }
         pending.last()(true)
         assertEquals(listOf(false), answers)
         assertFalse(mic.held)

@@ -4,44 +4,62 @@
 
 package dev.glassworks.assist
 
+import android.os.Handler
+import android.os.Looper
+
 internal class CameraTalk(
     private val muted: () -> Boolean,
     private val pause: ((Boolean) -> Unit) -> Unit,
     private val resume: () -> Unit,
 ) {
-    @Volatile private var owner: Any? = null
-    @Volatile private var waiting: ((Boolean) -> Unit)? = null
+    private val main by lazy { Handler(Looper.getMainLooper()) }
+    private var stopping = false
+    @Volatile private var owner: Request? = null
     val held: Boolean get() = owner != null
 
-    /** Acquire, reply and release run on the main thread. A late reply belongs only to its own request. */
-    fun acquire(ready: (Boolean) -> Unit): () -> Unit {
-        if (held || muted()) {
-            ready(false)
-            return {}
-        }
-        val token = Any()
-        owner = token
-        fun release() {
-            if (owner !== token) return
+    private inner class Request(var waiting: ((Boolean) -> Unit)?) {
+        val timeout: Runnable = Runnable { answer(false) }
+
+        fun answer(released: Boolean): Unit = synchronized(this@CameraTalk) {
+            if (owner !== this) return@synchronized
+            val ready = waiting ?: return@synchronized
             waiting = null
-            owner = null
-            if (!muted()) resume()
-        }
-        val answer: (Boolean) -> Unit = answer@{ released ->
-            if (owner !== token || waiting == null) return@answer
-            waiting = null
+            main.removeCallbacks(timeout)
             val granted = released && !muted()
             if (!granted) release()
             ready(granted)
         }
-        waiting = answer
-        pause(answer)
-        return ::release
+
+        fun release(): Unit = synchronized(this@CameraTalk) {
+            waiting = null
+            if (owner !== this) return@synchronized
+            main.removeCallbacks(timeout)
+            owner = null
+            if (!muted()) resume()
+        }
     }
 
-    /** A stopped voice executor can discard a pending release callback. */
-    fun cancelPending(post: (() -> Unit) -> Unit) {
-        val answer = waiting ?: return
-        post { answer(false) }
+    /** Voice model downloads share the recorder's executor. Time out independently on main. */
+    @Synchronized fun acquire(ready: (Boolean) -> Unit): () -> Unit {
+        if (stopping || held || muted()) {
+            ready(false)
+            return {}
+        }
+        val request = Request(ready)
+        owner = request
+        main.postDelayed(request.timeout, 2_500L)
+        pause(request::answer)
+        return request::release
     }
+
+    /** Stop may run off main. Don't resume a stopping engine or let its late reply affect a new owner. */
+    @Synchronized fun beginStop(post: (() -> Unit) -> Unit) {
+        stopping = true
+        val old = owner ?: return
+        owner = null
+        main.removeCallbacks(old.timeout)
+        if (old.waiting != null) post { old.waiting?.invoke(false) }
+    }
+
+    @Synchronized fun endStop() { stopping = false }
 }

@@ -10,7 +10,6 @@ import android.os.Looper
 import android.widget.Toast
 import dev.glassworks.voice.VoiceConfig
 import dev.glassworks.voice.VoiceEvent
-import dev.glassworks.voice.VoiceEngine
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PanelEvent
@@ -89,11 +88,14 @@ class AssistPane(
         muted = { prefs.micMuted },
         pause = { done ->
             closeAssistPrompt()
-            cancel()
             when (val current = input) {
-                null -> done(true)
-                is VoiceEngine -> current.muteAndAwaitRelease { released ->
-                    main.post { done(released && current === input) }
+                null -> done(VoiceInput.microphoneReleased)
+                is VoiceInput.Releasable -> {
+                    // Close the wake-word gate before cancel returns the controller to idle.
+                    current.muteAndAwaitRelease { released ->
+                        main.post { done(released && current === input) }
+                    }
+                    cancel()
                 }
                 else -> done(false)
             }
@@ -256,14 +258,16 @@ class AssistPane(
         controller = c
         // Started again while the server runs (voice turned on): bind() has run already.
         server?.voice = c
-        input = engine
-        engine.start(muted = prefs.micMuted || cameraTalk.held)
+        synchronized(cameraTalk) {
+            input = engine
+            engine.start(muted = prefs.micMuted || cameraTalk.held)
+        }
         watchdog = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "assist-watchdog").apply { isDaemon = true } }
             .also { it.scheduleWithFixedDelay({ c.tick() }, 1, 1, TimeUnit.SECONDS) }
     }
 
     override fun stop() {
-        cameraTalk.cancelPending { main.post(it) }
+        cameraTalk.beginStop { main.post(it) }
         val running = controller != null
         // Turned off mid-run: end the run, so its Idle resumes the music and lets go of the speaker. Closed,
         // not only cancelled: a wake word on its way from the microphone can't start a new run.
@@ -278,6 +282,7 @@ class AssistPane(
         // The server outlives the pane (voice turned off, or the panel stopping): take the stopped controller back.
         server?.let { if (it.voice === controller) it.voice = null }
         controller = null
+        cameraTalk.endStop()
         satellite = IDLE
         // No voice, no timer reports: the board would stand still.
         if (running) ctx.emit(PanelEvent.TimersChanged(emptyList()))
@@ -288,7 +293,9 @@ class AssistPane(
         if (event !is PanelEvent.SettingChanged) return
         val engine = input ?: return
         when (event.key) {
-            VoicePrefs.KEY_MIC_MUTED -> engine.setMuted(prefs.micMuted || cameraTalk.held)
+            VoicePrefs.KEY_MIC_MUTED -> synchronized(cameraTalk) {
+                input?.setMuted(prefs.micMuted || cameraTalk.held)
+            }
             VoicePrefs.KEY_MIC_GAIN -> engine.setGain(prefs.micGain)
             VoicePrefs.KEY_WAKE_THRESHOLD, VoicePrefs.KEY_WAKE_CUTOFF -> engine.threshold = prefs.threshold
             VoicePrefs.KEY_WAKE_WORD -> {

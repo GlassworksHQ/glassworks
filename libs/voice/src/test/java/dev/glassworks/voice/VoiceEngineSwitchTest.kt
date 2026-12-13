@@ -37,7 +37,9 @@ class VoiceEngineSwitchTest {
 
     private fun engine(word: String = "hey_jarvis"): VoiceEngine {
         val dir = Files.createTempDirectory("models").toFile()
-        return VoiceEngine(RuntimeEnvironment.getApplication(), VoiceConfig(modelsDir = dir, refractoryMs = 0), word, onActiveWordChanged = {}) { word ->
+        // Feed frames explicitly without opening Android's recorder. Wake words require an unmuted engine.
+        return VoiceEngine(RuntimeEnvironment.getApplication(), VoiceConfig(modelsDir = dir, refractoryMs = 0),
+            word, onActiveWordChanged = {}, launchMicrophone = {}) { word ->
             when (word.id) {
                 "hey_jarvis" -> jarvis
                 "okay_nabu" -> {
@@ -55,7 +57,7 @@ class VoiceEngineSwitchTest {
         }.also { e ->
             e.onError = { errors += it }
             engine = e
-            e.start(muted = true)
+            e.start(muted = false)
         }
     }
 

@@ -5,6 +5,16 @@ package dev.glassworks.voice
  * from. [VoiceEngine] is the real one; tests and apps without a microphone pass their own.
  */
 public interface VoiceInput : WakeWordCatalog {
+    /** An input that can confirm its recorder has stopped before a camera takes over. */
+    public interface Releasable : VoiceInput {
+        public fun muteAndAwaitRelease(onReleased: (Boolean) -> Unit)
+    }
+
+    public companion object {
+        /** A previous engine may still be inside AudioRecord.read after its bounded stop. */
+        public val microphoneReleased: Boolean get() = Microphone.released
+    }
+
     /** Where a detection starts a run, and where the run's audio goes. Set before [start]. */
     public var controller: VoiceAssistantController?
 
