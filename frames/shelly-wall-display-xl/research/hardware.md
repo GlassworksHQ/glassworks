@@ -627,7 +627,7 @@ and `META-INF/com/google/android/updater-script`: it only patches the `odm` dyna
 
 ### Stargate `2.8.6` on a newer Blake build: the owner is back after `frame_boot` (#2291, 2026-12-13)
 
-**Status (2026-12-13): fix written, off-device tests pass, real-panel run owed.** A reporter's Wall Display XL
+**Status (2026-12-13): fix verified to install cleanly on the dev XL; the #2291 failure itself did not reproduce there.** A reporter's Wall Display XL
 (OS build `vBlake.7d50f31`, Stargate `2.8.6`) stops after Kiln's loader stage: the Glassworks boot runs,
 `frame_boot` logs `cleared Shelly Stargate device owner`, but four seconds later `dumpsys device_policy` names
 `cloud.shelly.stargate` as Device Owner, `pm disable-user` is refused, and Stargate turns adb off. A factory reset
@@ -680,10 +680,39 @@ that their framework differs.
    tmpfs marker allows one restart per boot. Both outcomes are logged to the kernel log with `user_setup_complete`,
    so the next report tells us which explanation was right.
 
+**Dev XL run (2026-12-13, `verified`).**
+1. **Stand-in for the reporter's panel.** Root came from the Magisk app (see the root notes above) and was revoked
+   afterwards. Glassworks dropped device owner (`am start -n dev.glassworks.shelly_xl/dev.glassworks.MainActivity --ez remove_admin true`;
+   the `.shellyxl.Launcher` alias ignores extras) and was uninstalled. `setup-complete="true"` came out of
+   `/data/system/device_policies.xml`, `user_setup_complete` went to `0`, and Stargate and the placeholder were
+   enabled again. DPM keeps its own copy of the setup flag in that file and only ever turns it on
+   (`updateUserSetupCompleteAndPaired`), so the `settings` value alone changes nothing.
+2. **Old boot image (0.2.0), no repro.** With Stargate enabled it wrote its owner files and rebooted the panel
+   (cloud-provisioned, so the reboot branch). The next boot logged `boot: cleared Shelly Stargate device owner`, and
+   firstboot disabled Stargate before it ever ran, so Stargate never reached its own `dpm` call. adb stayed up.
+   On this hardware firstboot wins the race. The reporter's Stargate was protected before it started, so their newer
+   OS must bring the owner back some other way. That's the case layer 3 is for, and only their unit can test it.
+3. **New boot image (0.2.1) from this branch's Kiln** (local, `localhost:5174`; Refract refuses a `127.0.0.1` origin):
+   backup, patch, boot flashed and verified by read-back, app installed, Done in about 2 minutes.
+   ```
+   glassworks_loader: boot: dpm refuses cloud.shelly.stargate
+   $ mount | grep dpm
+   tmpfs on /system/bin/dpm type tmpfs (rw,seclabel,nosuid,relatime,...)
+   $ dpm set-device-owner cloud.shelly.stargate/cloud.shelly.stargate.helpers.ShellyDeviceAdminReceiver; echo $?
+   Error: Glassworks keeps cloud.shelly.stargate from becoming device owner
+   1
+   DevicePolicyManager: Device owner set: ComponentInfo{dev.glassworks.shelly_xl/dev.glassworks.AdminReceiver} on user 0
+   ```
+   Kiln's own `dpm set-device-owner` for Glassworks went through the guarded script.
+4. **Put back:** `user_setup_complete` set to `1` again, root revoked, the Magisk app removed, `/data/local/tmp` cleaned.
+   Glassworks 1.1.4 is device owner and Stargate and the placeholder are disabled, as before the run.
+
+**A frame bundle carries its own `services/frame.sh`**, and firstboot runs that copy. So on a panel with an older
+bundle (the dev XL runs bundle 1.1.0), layer 3 only arrives with the next frame release. Layers 1 and 2 come from
+the boot image and work either way. A first install has no bundle, and the reporter's panel showed
+`sys.glassworks.bundle.state=none`, so it runs the boot image's copy with all three layers.
+
 **Still to do.**
-- Real-panel run on the dev XL. Set `user_setup_complete` to `0` to stand in for the reporter's build, then check
-  that the current Kiln reproduces the failure and that the fixed boot image installs (hard rule 4). Put
-  `user_setup_complete` back afterwards.
 - From the reporter, in the five-second adb window: `settings get secure user_setup_complete`,
   `pm list packages com.android.provision`, `ls -la /data/system | grep -i owner`, and `dmesg | grep glassworks`
   after a run with the fixed boot image.
