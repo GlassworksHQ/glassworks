@@ -8,6 +8,7 @@ import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.CssBackground
 import dev.glassworks.engine.vitro.theme.ThemeBackground
+import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONObject
@@ -81,6 +82,23 @@ class ThemeResolverTest {
         assertFalse("null values are dropped", "nullish" in paper.base)
         assertTrue(paper.dark.isEmpty())
         assertEquals("#f0f0f0", paper.light["card-background-color"])
+    }
+
+    @Test
+    fun aThemeCanSupplyEitherColorOrItsOwnPrimaryPalette() {
+        val c = catalog("""{"themes":{"Paper":{
+            "modes":{"light":{"accent-color":"#abcabc"},"dark":{"ha-color-primary-50":"#defdef"}}
+        }}}""").copy(profile = ProfileTheme(primaryColor = "#123456", accentColor = "#ffee55"))
+        val light = ThemeResolver.resolve(c, dark = false, overrideTheme = "Paper")
+        assertEquals(argb(0xff123456), light.primaryColor)
+        assertEquals(argb(0xffabcabc), light.accentColor)
+        assertEquals("#022443", light.vars["ha-color-text-link"])
+        assertEquals("#123456", light.themeDeclared["primary-color"])
+        val dark = ThemeResolver.resolve(c, dark = true, overrideTheme = "Paper")
+        assertEquals("#defdef", dark.vars["ha-color-primary-50"])
+        assertFalse("the palette owns primary", "primary-color" in dark.themeDeclared)
+        assertEquals(argb(0xffffee55), dark.accentColor)
+        assertFalse("only stock dark tints the header", "app-header-background-color" in dark.themeDeclared)
     }
 
     // ---- Defaults and modes ----
