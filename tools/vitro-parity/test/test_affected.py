@@ -680,15 +680,49 @@ class ChooseTest(unittest.TestCase):
         self.assertEqual(p["mode"], "selected")
         self.assertEqual(p["cases"], ["t-tile", *A.SMOKE])
 
-    def test_shards_follow_the_case_count(self):
+    def test_shards_follow_the_screen_count(self):
+        # Single source of truth: SCREENS_PER_SHARD (~41-42 screens/shard, matching 12 shards for 494 full-run screens).
+        self.assertEqual(A.shard_count(1), 1)
+        self.assertGreaterEqual(A.shard_count(263), 6)
+        self.assertEqual(A.shard_count(494), A.FULL_SHARDS)
+        self.assertEqual(A.shard_count(900), A.FULL_SHARDS)
+        # Packed card cases still scale smoothly from 1 shard up to FULL_SHARDS.
         many = {f"c{i:04d}": {"card": {"type": "tile"}} for i in range(2000)}
         many.update({c: {"card": {"type": "tile"}} for c in A.SMOKE})
-        for n, want in ((1, 1), (A.CASES_PER_SHARD - len(A.SMOKE), 1), (A.CASES_PER_SHARD, 2), (300, 3), (1900, A.FULL_SHARDS)):
+        max_cards_one_shard = A.SCREENS_PER_SHARD * A.CARD_CASES_PER_SCREEN - len(A.SMOKE)
+        for n, want in ((1, 1), (max_cards_one_shard, 1), (max_cards_one_shard + 1, 2), (300, 3), (1900, A.FULL_SHARDS)):
             sel = A.Selection()
             for i in range(n):
                 sel.add(f"c{i:04d}", "x")
             p = A.plan(sel, many)
             self.assertEqual((p["count"], p["shards"]), (want, list(range(want))), n)
+
+    def test_viewport_heavy_selection_sizes_shards_by_screens(self):
+        # 50 More Info cases × 3 units (dialog + narrow + compact) = 150 screens,
+        # 35 panel cases × 3 viewports (narrow + compact + wide) = 105 screens,
+        # 5 views = 5 screens, plus 7 smoke cards (ceil(7 / 3) = 3 screens) => 263 screens from only 97 cases.
+        cases = {c: {"card": {"type": "tile"}} for c in A.SMOKE}
+        for i in range(50):
+            cases[f"mi-{i:02d}"] = {"more_info": "timer.pasta", "device_viewports": ["narrow", "compact"]}
+        for i in range(35):
+            cases[f"pan-{i:02d}"] = {"panel": "/history", "panel_action": "add_target", "frames": ["s1", "tablet", "mirror"]}
+        for i in range(5):
+            cases[f"vw-{i:02d}"] = {"view_config": {"type": "sections"}}
+        sel = A.Selection()
+        for cid in sorted(cases):
+            if cid not in A.SMOKE:
+                sel.add(cid, "viewport-heavy")
+        p = A.plan(sel, cases)
+        self.assertEqual(p["screens"], 263)
+        self.assertGreaterEqual(p["count"], 6)
+        self.assertLessEqual(p["count"], A.FULL_SHARDS)
+        self.assertEqual(p["shards"], list(range(p["count"])))
+
+    def test_pr_yml_and_affected_share_shard_sizing(self):
+        with open(os.path.join(A.ROOT, ".github", "workflows", "pr.yml"), encoding="utf-8") as fh:
+            pr_yml = fh.read()
+        self.assertIn(f"about {A.SCREENS_PER_SHARD} screens a shard", pr_yml)
+        self.assertIn(f"whole corpus in {A.FULL_SHARDS} shards", pr_yml)
 
 
 class CorpusTest(unittest.TestCase):
@@ -711,6 +745,23 @@ class CorpusTest(unittest.TestCase):
         out = subprocess.run(["node", "--input-type=module", "-e", script, corpus], cwd=os.path.dirname(HERE),
                              input=json.dumps(sorted(self.cases)), capture_output=True, text=True, check=True).stdout
         self.assertEqual(json.loads(out), sorted(c for c, v in self.cases.items() if A.drawn(v)))
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_case_screens_matches_batches_mjs_viewports(self):
+        script = ("import { caseViewports } from './lib/batches.mjs'; import { readFileSync } from 'node:fs';"
+                  "const ids = JSON.parse(readFileSync(0, 'utf8')); const dir = process.argv[1]; const out = {};"
+                  "for (const id of ids) { const c = { id, ...JSON.parse(readFileSync(`${dir}/${id}.json`, 'utf8')) };"
+                  "if (c.panel) out[id] = caseViewports(c).length;"
+                  "else if (c.more_info) out[id] = 1 + caseViewports(c).length;"
+                  "else if (c.view_config) out[id] = 1; }"
+                  "console.log(JSON.stringify(out));")
+        corpus = os.path.join(A.ROOT, A.PARITY, "corpus")
+        drawn = sorted(c for c, v in self.cases.items() if A.drawn(v))
+        out = subprocess.run(["node", "--input-type=module", "-e", script, corpus], cwd=os.path.dirname(HERE),
+                             input=json.dumps(drawn), capture_output=True, text=True, check=True).stdout
+        want = json.loads(out)
+        got = {c: A.case_screens(self.cases[c]) for c in drawn if A.case_screens(self.cases[c]) is not None}
+        self.assertEqual(got, want)
 
 
     def test_the_github_output_names_the_affected_cases_apart_from_the_smoke_set(self):

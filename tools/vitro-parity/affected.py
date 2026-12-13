@@ -102,10 +102,59 @@ def more_info_code(path):
 def panel_code(path):
     return matches(path, PANEL_FILES)
 
-# The full run's shard count, and how many cases one shard draws in a selection: the full run's share (1,405 cases the
-# device draws over 12 shards, about 117 each, 2026-12-01), so a selected shard takes about as long as a full one's.
+# The full run's shard count, and how many screens one shard draws in a selection: the full run's share (494 screens
+# over 12 shards, ~41 screens each, post-#2180), so a selected shard stays well under the 60-minute emulator timeout.
+# Dedicated single-case screens (panels, More Info dialogs/bottom sheets, whole views) count 1 screen per viewport or
+# unit (mirroring lib/batches.mjs caseViewports); packed card cases share screens at CARD_CASES_PER_SCREEN per screen.
+# Shared with .github/workflows/pr.yml (test_pr_yml_and_affected_share_shard_sizing keeps the two in step).
 FULL_SHARDS = 12
-CASES_PER_SHARD = 120
+SCREENS_PER_SHARD = 42
+CARD_CASES_PER_SCREEN = 3
+
+
+def panel_viewports(c):
+    """The viewport profiles a panel case draws on the device (mirrors lib/batches.mjs caseViewports)."""
+    frames = c.get("frames") if isinstance(c.get("frames"), list) and c.get("frames") else ["s1", "tablet", "mirror"]
+    out = []
+    if "mirror" in frames:
+        out.append("narrow")
+    if c.get("panel_action") and "s1" in frames:
+        out.append("compact")
+    if "tablet" in frames or (not c.get("panel_action") and "s1" in frames):
+        out.append("wide")
+    return out or ["wide"]
+
+
+def case_screens(c):
+    """Dedicated screen count for one case (panels, More Info dialogs/bottom sheets, whole views), or None for packed cards."""
+    if c.get("panel"):
+        return len(panel_viewports(c))
+    if c.get("more_info"):
+        vps = c.get("device_viewports")
+        extra = len(set(vps)) if isinstance(vps, list) else 0
+        return 1 + extra
+    if c.get("view_config"):
+        return 1
+    return None
+
+
+def estimate_screens(ids, cases):
+    """Estimated device screens for [ids]: dedicated screens counted exact per viewport/unit, packed card cases grouped
+    at CARD_CASES_PER_SCREEN per screen."""
+    dedicated = 0
+    cards = 0
+    for cid in ids:
+        s = case_screens(cases.get(cid) or {})
+        if s is None:
+            cards += 1
+        else:
+            dedicated += s
+    return dedicated + (math.ceil(cards / CARD_CASES_PER_SCREEN) if cards else 0)
+
+
+def shard_count(screens):
+    """Shards needed for [screens] at SCREENS_PER_SHARD each, clamped to [1, FULL_SHARDS]."""
+    return max(1, min(FULL_SHARDS, math.ceil(screens / SCREENS_PER_SHARD)))
 
 # Always drawn on a pull request, so the device harness runs whatever the change: a native card, cards inside
 # containers, an island, a Sections view drawn whole. (Transitions aren't drawn on the device yet: batches.mjs,
@@ -942,7 +991,7 @@ def plan(sel, cases):
     lines = ["### Device parity: which cases this pull request draws", ""]
     if sel.full:
         lines += [f"**The whole corpus, {FULL_SHARDS} shards:** {sel.full}.", ""]
-        return {"mode": "full", "cases": [], "shards": list(range(FULL_SHARDS)), "count": FULL_SHARDS, "affected": 0, "smoke": 0,
+        return {"mode": "full", "cases": [], "shards": list(range(FULL_SHARDS)), "count": FULL_SHARDS, "screens": 0, "affected": 0, "smoke": 0,
                 "affected_cases": [], "summary": lines + reason_lines(sel)}
     affected = {c: w for c, w in sel.affected.items() if c in cases and drawn(cases[c])}
     not_drawn = sorted(c for c in sel.affected if c in cases and not drawn(cases[c]))
@@ -951,12 +1000,13 @@ def plan(sel, cases):
         if not_drawn:
             lines += [f"{len(not_drawn)} affected case(s) the device run doesn't draw (HA's frontend draws them, …): "
                   + ", ".join(not_drawn[:20]), ""]
-        return {"mode": "skip", "cases": [], "shards": [], "count": 0, "affected": 0, "smoke": 0, "affected_cases": [],
+        return {"mode": "skip", "cases": [], "shards": [], "count": 0, "screens": 0, "affected": 0, "smoke": 0, "affected_cases": [],
                 "summary": lines + reason_lines(sel)}
     smoke = [c for c in sel.smoke if c not in affected]
     ids = sorted(affected) + smoke
-    n = max(1, min(FULL_SHARDS, math.ceil(len(ids) / CASES_PER_SHARD)))
-    lines += [f"**{len(ids)} case(s) in {n} shard(s):** {len(affected)} this change can affect, {len(smoke)} from the "
+    screens = estimate_screens(ids, cases)
+    n = shard_count(screens)
+    lines += [f"**{len(ids)} case(s) (~{screens} screen(s)) in {n} shard(s):** {len(affected)} this change can affect, {len(smoke)} from the "
               "smoke set (the device harness itself). Pushes to exp/vitro and main and the nightly draw the whole "
               f"corpus; the `device-full` label does it here.", ""]
     if not_drawn:
@@ -971,7 +1021,7 @@ def plan(sel, cases):
         lines += ["", "</details>", ""]
     # affected_cases: the cases this change can affect, without the smoke set: where a stale device-known.json check
     # fails the run (DeviceParityReportTest, -PvitroDeviceAffected), since this change is what can have fixed it.
-    return {"mode": "selected", "cases": ids, "shards": list(range(n)), "count": n, "affected": len(affected), "smoke": len(smoke),
+    return {"mode": "selected", "cases": ids, "shards": list(range(n)), "count": n, "screens": screens, "affected": len(affected), "smoke": len(smoke),
             "affected_cases": sorted(affected), "summary": lines}
 
 
