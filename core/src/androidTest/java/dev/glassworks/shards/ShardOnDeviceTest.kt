@@ -102,7 +102,8 @@ class ShardOnDeviceTest {
 
     /** A plaintext ESPHome client, standing in for Home Assistant. */
     private class Client(port: Int) : AutoCloseable {
-        private val socket = Socket(InetAddress.getLoopbackAddress(), port).apply { soTimeout = 10_000 }
+        // Plaintext on purpose: ESPHome's unencrypted protocol, to a test server that listens on loopback only.
+        private val socket = Socket(InetAddress.getLoopbackAddress(), port).apply { soTimeout = 10_000 } // nosemgrep
         private val out = socket.getOutputStream()
         private val inp = DataInputStream(socket.getInputStream())
 
