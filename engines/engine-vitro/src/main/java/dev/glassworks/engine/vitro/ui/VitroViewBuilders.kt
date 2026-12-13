@@ -65,7 +65,7 @@ internal fun VitroView.pinIfFixed(
  * A subview's toolbar, as HA's `hui-root` draws it (frontend 20261125.1): its back arrow, which goes the way HA's does
  * ([subviewBack]), and the view's title. It shows with the kiosk's header hidden too (#1001): the kiosk's CSS keeps
  * HA's subview toolbar for the same reason (engine-gecko's content.js, `HUI_CSS`), so a panel that opens a subview can
- * always leave it. HA's search, Assist and menu buttons aren't drawn: the kiosk hides them.
+ * always leave it. The kiosk hides the action items. Otherwise the row has the same actions as the main toolbar.
  *
  * HA's geometry: `.toolbar` is `--header-height` (56 px) tall with 12 px padding (4 px when narrow, a viewport up to
  * 870 px wide), on `--app-header-background-color` in `--app-header-text-color`, with its `--app-header-border-bottom`

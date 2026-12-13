@@ -51,7 +51,7 @@ internal data class HeaderActions(
             val primary = if (narrow) overflow else buttons
             if (admin) primary += HeaderAction.ADD
             primary += HeaderAction.SEARCH
-            if (components != null && (0 until components.length()).any { components.optString(it) == "conversation" }) {
+            if (components != null && (0 until components.length()).any { components.opt(it) == "conversation" }) {
                 primary += HeaderAction.ASSIST
             }
             if (home) {

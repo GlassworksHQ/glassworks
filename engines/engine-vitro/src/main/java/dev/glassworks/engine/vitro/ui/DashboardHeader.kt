@@ -59,7 +59,7 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
         val generation = ++resourceGeneration
         yamlResources = false
         session.callWs(org.json.JSONObject().put("type", "lovelace/info")) { success, result, _ ->
-            if (success && (result as? org.json.JSONObject)?.optString("resource_mode") == "yaml") {
+            if (success && (result as? org.json.JSONObject)?.opt("resource_mode") == "yaml") {
                 owner.post {
                     if (owner.session === session && generation == resourceGeneration) {
                         yamlResources = true
@@ -134,7 +134,7 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
         val side = px(if (narrow) 4 else 12)
         val margin = if (title == null) 0 else px(if (narrow) 8 else 24)
         // ha-menu-button.ts: a wide dashboard with a docked sidebar needs no toggle.
-        val toggle = narrow || hideSidebar || owner.session?.pageStorage?.invoke()?.optString("dockedSidebar") == "\"always_hidden\""
+        val toggle = narrow || hideSidebar || owner.session?.pageStorage?.invoke()?.opt("dockedSidebar") == "\"always_hidden\""
         navigation?.visibility = if (toggle) VISIBLE else GONE
         navigation?.follow()
         val trailing = actions?.bind(narrow) ?: 0

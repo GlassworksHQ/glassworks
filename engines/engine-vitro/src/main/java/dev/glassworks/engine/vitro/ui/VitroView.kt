@@ -155,7 +155,7 @@ class VitroView(
         set(v) {
             if (field == v) return
             field = v
-            // Only the main toolbar follows it: a subview keeps HA's toolbar either way (subviewBackRow, #1001), so no view rebuilds.
+            // A subview keeps its Back button (#1001). Rebind its actions without rebuilding its cards.
             refreshHeader()
         }
     /**
@@ -463,7 +463,7 @@ class VitroView(
     internal val toastMessages: List<String> get() = toasts.messages
 
     /**
-     * Back navigation for the host's back key: closes the More-Info sheet first, then returns to the view the user
+     * Back closes the open menu or More Info sheet first, then returns to the view the user
      * came from. False when there is nothing to go back to.
      */
     fun goBack(): Boolean {

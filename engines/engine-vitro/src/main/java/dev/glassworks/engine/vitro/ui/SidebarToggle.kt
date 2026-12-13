@@ -70,7 +70,7 @@ internal class SidebarToggle(private val owner: VitroView, theme: ResolvedTheme)
                 if (current != generation) return@post
                 if (first) ids.clear()
                 val changes = event.optJSONObject("notifications") ?: return@post
-                val remove = event.optString("type") == "removed"
+                val remove = event.opt("type") == "removed"
                 for (id in changes.keys()) if (remove) ids.remove(id) else ids.add(id)
                 dot.visibility = if (ids.isEmpty()) GONE else VISIBLE
             }
