@@ -142,6 +142,16 @@ class DashboardHeaderTest {
                     assertEquals(box.getInt(1), title.width)
                     assertEquals(box.getInt(2), title.height)
                 } else {
+                    val controls = ParityViews.all(bar).filter { it.isShown && it.isClickable &&
+                        it.contentDescription in listOf("Next", "Previous") }.toList()
+                    val scrollButtons = row.getJSONArray("scrollButtons")
+                    assertEquals("overflow chevrons at $w", scrollButtons.length(), controls.size)
+                    for ((n, button) in controls.withIndex()) {
+                        val box = scrollButtons.getJSONArray(n)
+                        assertEquals(box.getInt(0), left(button))
+                        assertEquals(box.getInt(1), button.width)
+                        assertEquals(box.getInt(2), button.height)
+                    }
                     val boxes = row.getJSONArray("tabs")
                     val visible = dashboard!!.views.indices.filter { !dashboard!!.views[it].subview && tab(it).isShown }
                     assertEquals((0 until boxes.length()).map { boxes.getJSONArray(it).getInt(0) }, visible)
@@ -325,6 +335,21 @@ class DashboardHeaderTest {
             assertTrue(tab(1).isSelected)
             assertFalse(tab(0).isSelected)
         }
+    }
+
+    @Test
+    fun overflowChevronsMoveOneViewportWithoutSelectingATab() = dashboard(tabs) {
+        measureAt(150)
+        val scroll = ParityViews.all(header).filterIsInstance<HorizontalScrollView>().single()
+        fun step(label: String) = ParityViews.all(header).single { it.isShown && it.contentDescription == label }.performClick()
+        step("Next")
+        assertEquals(46, scroll.scrollX)
+        step("Previous")
+        assertEquals(0, scroll.scrollX)
+        assertEquals(0, currentViewIndex)
+        navigateToView("4")
+        measureAt(150)
+        assertFalse(ParityViews.all(header).any { it.isShown && it.contentDescription == "Next" })
     }
 
     @Test

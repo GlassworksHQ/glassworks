@@ -104,6 +104,7 @@ try {
                 ...(view.theme ? { viewBackground: getComputedStyle(view).getPropertyValue('--primary-background-color').trim() } : {}),
                 ...(title ? { title: title.innerText.trim(), box: rect(title) } : {
                   tabs: tabs.map(box),
+                  scrollButtons: [...sr.querySelector('ha-tab-group').shadowRoot.querySelectorAll('.scroll-button')].map(rect),
                   indicatorY: active.getBoundingClientRect().bottom - parseFloat(getComputedStyle(active).borderBottomWidth),
                 }),
               };
