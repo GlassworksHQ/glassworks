@@ -77,6 +77,18 @@ export function validateProposal(body) {
   if (typeof explanation !== 'string' || explanation.trim().length < 8) {
     return '`explanation` is required (plain-English description of what the command does and why).';
   }
+  if (body.attachment !== undefined && (body.kind !== 'action' || !['screenshot', 'artifact', 'pull', 'image'].includes(body.attachment)))
+    return 'Unknown attachment request.';
+  if (
+    body.attachment === 'image'
+      ? body.target !== 'kiln' || typeof body.part !== 'string' || !/^[a-z0-9_.-]{1,64}$/i.test(body.part)
+      : body.part !== undefined
+  )
+    return 'Select a saved Kiln partition.';
+  if (
+    body.attachment === 'pull' ? typeof body.path !== 'string' || !/^\/[^\x00-\x1f\x7f]{1,1023}$/.test(body.path) : body.path !== undefined
+  )
+    return 'Provide an absolute Android file path for a pull request.';
   if (body.kind === 'action') {
     return body.commands !== undefined || body.transport !== undefined || body.impact !== undefined
       ? 'Physical actions cannot carry commands, transport or impact.'
@@ -201,6 +213,9 @@ const summary = p => ({
   id: p.id,
   kind: p.kind,
   target: p.target,
+  attachment: p.attachment,
+  path: p.path && text(p.path),
+  part: p.part,
   title: text(p.title),
   impact: p.impact,
   transport: p.transport,
@@ -229,7 +244,13 @@ export function createBenchRelay({
   if (!token) throw new Error('Session token must not be empty');
   const store = openState(stateDir, token);
   const { proposals, entries } = store;
-  if ([...proposals.values()].some(p => p.status === 'pending' && p.transport && !scope.includes(p.transport))) {
+  if (
+    [...proposals.values()].some(
+      p =>
+        p.status === 'pending' &&
+        ((p.transport && !scope.includes(p.transport)) || (['pull', 'screenshot'].includes(p.attachment) && !scope.includes('adb'))),
+    )
+  ) {
     throw new Error('Resume with the transports required by pending steps.');
   }
   const supportKey = createHash('sha256')
@@ -238,6 +259,7 @@ export function createBenchRelay({
   const kilnKey = createHash('sha256')
     .update('kiln:' + token)
     .digest('hex');
+  let upload;
   const clients = new Set(),
     observers = new Set(),
     waiters = new Set();
@@ -274,7 +296,46 @@ export function createBenchRelay({
     };
   }
   function status() {
-    return { owner: owner(), scope, sseClients: clients.size, proposals: active().map(summary), entries: entries.slice(-60) };
+    const artifacts = [];
+    for (const tab of tabs.values()) {
+      for (const image of tab.images ?? []) {
+        if (!artifacts.some(a => a.name === image.part))
+          artifacts.push({ type: 'image', state: 'local', title: 'Saved in Kiln', name: image.part, size: image.size });
+      }
+    }
+    if (kiln?.phase === 'backup' && owner().kiln.connected)
+      artifacts.push({
+        type: 'dump',
+        state: 'running',
+        title: 'Kiln is backing up the device',
+        fraction: kiln.percent === undefined ? undefined : kiln.percent / 100,
+      });
+    for (const p of proposals.values()) {
+      const add = (id, type, name, index) => {
+        const meta = id && store.info(id);
+        const moving = upload?.id === p.id;
+        const progress = p.progress?.index === index ? p.progress : undefined;
+        const state = meta ? 'ready' : p.status === 'completed' ? 'removed' : moving ? 'uploading' : p.status;
+        artifacts.push({
+          id: meta ? id : undefined,
+          type,
+          title: text(p.title),
+          name: text(name),
+          state,
+          size: meta?.size,
+          at: p.finishedAt ?? p.createdAt,
+          detail: progress?.detail,
+          fraction: moving ? upload.offset / upload.size : progress?.fraction,
+        });
+      };
+      if (p.attachment) add(p.file, p.attachment, p.part ?? p.path?.split('/').pop() ?? p.extension);
+      if (p.photo) add(p.photo, 'photo');
+      p.commands.forEach((cmd, i) => {
+        const name = readTarget(p.transport, cmd);
+        if (name) add(p.results?.[i]?.blob?.id, p.transport === 'adb' ? 'pull' : 'dump', name.split('/').pop(), i);
+      });
+    }
+    return { owner: owner(), artifacts, scope, sseClients: clients.size, proposals: active().map(summary), entries: entries.slice(-60) };
   }
   function update() {
     if (observers.size) emit(observers, 'status', status());
@@ -303,6 +364,7 @@ export function createBenchRelay({
     update();
   }
   function leave(tab) {
+    if (upload?.tab === tab) upload = undefined;
     terminal.stop(tab);
     const support = tabs.get(tab)?.support;
     if (!tabs.delete(tab)) return;
@@ -402,12 +464,17 @@ export function createBenchRelay({
     if (!id) return missing(res);
     if (local && req.method === 'DELETE') {
       if (active().some(p => p.backups?.some(b => b.id === id))) return conflict(res, 'Backup in use');
-      return sendJson(res, 200, { deleted: store.delete(id) });
+      const deleted = store.delete(id);
+      update();
+      return sendJson(res, 200, { deleted });
     }
+    if (req.method !== 'GET' || (!local && store.info(id)?.source?.private)) return missing(res);
     const b = store.get(id);
-    if (!b || req.method !== 'GET') return missing(res);
+    if (!b) return missing(res);
     res.writeHead(200, {
-      'Content-Type': 'application/octet-stream',
+      'Content-Type': b.source?.screenshot ? 'image/png' : 'application/octet-stream',
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Disposition': b.source?.screenshot ? 'inline' : 'attachment',
       'Content-Length': b.size,
       'Cache-Control': 'no-store',
       'X-Blob-Sha256': b.sha256,
@@ -415,9 +482,63 @@ export function createBenchRelay({
     res.end(b.data);
   }
 
+  // Only the first pending attachment can receive bytes. One tab owns the partial
+  // transfer. The bytes are never a verified partition backup or a public blob.
+  function receiveFile(res, b, tab, target) {
+    const p = active()[0];
+    if (!p?.attachment || p.id !== b.id || p.target !== target || p.status !== 'pending' || !tabs.has(tab))
+      return conflict(res, 'No matching attachment request');
+    const { size, offset, sha256, file } = b;
+    if (
+      !Number.isSafeInteger(size) ||
+      size <= 0 ||
+      size > 256 * 1024 * 1024 ||
+      typeof sha256 !== 'string' ||
+      !/^[a-f0-9]{64}$/.test(sha256) ||
+      typeof file !== 'string'
+    )
+      return conflict(res, 'Invalid file metadata');
+    const data = Buffer.from(file, 'base64');
+    if (!data.length || data.length > 4 * 1024 * 1024 || data.toString('base64') !== file) return conflict(res, 'Invalid chunk');
+    if (offset === 0 && (!upload || upload.tab === tab)) upload = { id: p.id, tab, size, sha256, offset: 0, chunks: [] };
+    if (
+      !upload ||
+      upload.id !== p.id ||
+      upload.tab !== tab ||
+      upload.offset !== offset ||
+      upload.sha256 !== sha256 ||
+      upload.size !== size ||
+      offset + data.length > size
+    )
+      return conflict(res, 'Unexpected file offset');
+    if (upload.chunks.length >= 64) return conflict(res, 'Too many chunks');
+    upload.chunks.push(data);
+    upload.offset += data.length;
+    if (upload.offset < size) {
+      update();
+      return sendJson(res, 200, { received: upload.offset });
+    }
+    const bytes = Buffer.concat(upload.chunks);
+    upload = undefined;
+    const screenshot = p.attachment === 'screenshot';
+    if (
+      createHash('sha256').update(bytes).digest('hex') !== sha256 ||
+      (screenshot && !bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')))
+    ) {
+      update();
+      return conflict(res, 'Attachment verification failed');
+    }
+    const id = randomBytes(16).toString('hex');
+    store.put(id, bytes, sha256, { private: true, screenshot });
+    if (p.attachment === 'artifact' && ['apk', 'img', 'zip', 'txt', 'log', 'json', 'bin', 'png', 'jpg'].includes(b.extension))
+      p.extension = b.extension;
+    p.file = id;
+    return decision(res, { id: p.id, decision: 'completed' }, tab, target);
+  }
+
   async function supportRequest(req, res) {
     if (!authorized(req, supportKey)) return missing(res);
-    const b = await readJson(req, 1024 * 1024);
+    const b = await readJson(req, 6 * 1024 * 1024);
     if (typeof b.tab !== 'string' || !/^[a-z0-9-]{1,64}$/i.test(b.tab)) return missing(res);
     const tab = 'kiln:' + b.tab;
     if (b.op === 'leave') {
@@ -425,9 +546,16 @@ export function createBenchRelay({
       return sendJson(res, 200, {});
     }
     if (b.op === 'poll') {
-      refresh(tab, { support: true, busy: b.busy === true, adb: b.adb === true });
+      const images = Array.isArray(b.images)
+        ? b.images
+            .slice(0, 64)
+            .filter(i => typeof i?.part === 'string' && /^[a-z0-9_.-]{1,64}$/i.test(i.part) && Number.isSafeInteger(i.size) && i.size > 0)
+            .map(({ part, size }) => ({ part, size }))
+        : [];
+      refresh(tab, { support: true, images, busy: b.busy === true, adb: b.adb === true });
       return sendJson(res, 200, { request: pending('kiln')[0], serial: scope.includes('serial') });
     }
+    if (b.op === 'file') return receiveFile(res, b, tab, 'kiln');
     if (!['decision', 'progress', 'terminal'].includes(b.op)) return missing(res);
     if (!tabs.get(tab)?.support) {
       if (b.op === 'terminal' && b.packet?.action === 'stop') return sendJson(res, 200, { ok: true });
@@ -477,6 +605,8 @@ export function createBenchRelay({
       if (state === 'rejected' ? p.status !== 'pending' : p.kind === 'command' && p.status !== 'running') {
         return conflict(res, 'Invalid step transition');
       }
+      if (p.attachment && (b.photo || (state === 'completed' && !p.file))) return conflict(res, 'Attachment required');
+      if (upload?.id === p.id) upload = undefined;
       if (p.kind === 'action' && b.photo) {
         const image = store.get(b.photo);
         if (!image || image.size > 5_000_000 || image.data[0] !== 255 || image.data[1] !== 216) return conflict(res, 'Invalid photo');
@@ -565,6 +695,7 @@ export function createBenchRelay({
       return sendJson(res, 200, { ok: true });
     }
     const b = await readJson(req);
+    if (sub === '/file') return receiveFile(res, b, tab);
     if (sub === '/decision') return decision(res, b, tab);
     if (sub === '/telemetry') {
       refresh(tab, {
@@ -632,6 +763,8 @@ export function createBenchRelay({
       const b = await readJson(req);
       const err = validateProposal(b);
       if (err) return sendJson(res, 400, { error: err });
+      if (['screenshot', 'pull'].includes(b.attachment) && !scope.includes('adb'))
+        return sendJson(res, 400, { error: 'ADB outside session scope' });
       const action = b.kind === 'action';
       const transport = action ? undefined : (b.transport ?? 'serial');
       if (transport && !scope.includes(transport)) return sendJson(res, 400, { error: 'Transport outside session scope' });
@@ -640,6 +773,9 @@ export function createBenchRelay({
         id: randomUUID(),
         kind: action ? 'action' : 'command',
         target: b.target,
+        attachment: b.attachment,
+        path: b.path,
+        part: b.part,
         transport,
         title: b.title.trim(),
         explanation: b.explanation.trim(),

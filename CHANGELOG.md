@@ -9,6 +9,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Added
+- **Remote Bench and Kiln let owners preview screenshots and share files, APKs and saved partition images with an engineer.**
 - **Kiln owners can review diagnostic requests, reply to an engineer and share live output without leaving the installer.**
 - **Remote Bench can stream redacted terminal output between steps and keep recent boot messages available to the engineer.**
 - **Remote Bench can follow a Kiln install with the owner’s permission and guide hardware checks one step at a time.**

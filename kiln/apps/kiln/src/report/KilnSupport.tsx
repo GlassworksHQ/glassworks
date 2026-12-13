@@ -5,6 +5,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { loadOrCreateAdbKey, Panel } from '@glassworks/adb';
 import { Fastboot } from '@glassworks/fastboot';
+import { FEL_FILTER, FelDevice } from '@glassworks/fel';
+import { RockUsbDevice, openWebUsbRockUsb, parseGpt, rockUsbFilters } from '@glassworks/rockusb';
+import {
+  maxBytes,
+  capture,
+  selectedFile,
+  shareFile,
+  warning,
+  type Attachment,
+  type Prepared,
+} from '../../../../../tools/remote-bench/attachment';
 import { consoleFeed } from '../../../../../tools/remote-bench/console';
 import { kilnDiagnostic, redact } from '../../../../../tools/remote-bench/policy.mjs';
 import { registry } from '../wizard/registry';
@@ -13,7 +24,10 @@ import { status } from '../wizard/routes';
 interface Step {
   id: string;
   kind: 'command' | 'action';
-  transport?: 'adb' | 'fastboot';
+  transport?: 'adb' | 'fastboot' | 'fel' | 'rockusb';
+  attachment?: Attachment;
+  path?: string;
+  part?: string;
   commands: string[];
   title: string;
   impact?: string;
@@ -39,11 +53,10 @@ function context() {
   const busy =
     registry.activities().some(a => a.writing() || a.running()) ||
     (!!s && (status(s) === 'running' || (s.screen === 'setup' && s.setup.phase === 'settings' && !!s.setup.installing)));
-  const shell =
-    entry && (location.pathname === entry.base || location.pathname.startsWith(entry.base + '/'))
-      ? entry.session.diagnosticShell
-      : undefined;
-  return { busy, shell, entry };
+  const session = entry && (location.pathname === entry.base || location.pathname.startsWith(entry.base + '/')) ? entry.session : undefined;
+  const shell = session?.diagnosticShell;
+  const images = session?.diagnosticImages ?? [];
+  return { busy, shell, entry, images };
 }
 
 function requestClient(credential: string) {
@@ -53,7 +66,7 @@ function requestClient(credential: string) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + credential },
       body: JSON.stringify({ op, tab, ...data }),
-      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(6000)]) : AbortSignal.timeout(6000),
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(op === 'file' ? 60000 : 6000)]) : AbortSignal.timeout(6000),
       keepalive: op === 'leave',
     });
     if (!res.ok) throw Error('The relay could not confirm the request. Check the observer.');
@@ -74,16 +87,21 @@ async function diagnostics(p: Step, signal: AbortSignal, post: ReturnType<typeof
   check();
   if (!p.transport || p.impact !== 'read-only' || !kilnDiagnostic(p.transport, p.commands)) throw Error('Unsupported diagnostic.');
   const results: Result[] = [];
-  let owned: Panel | Fastboot | undefined;
+  let owned: Panel | Fastboot | RockUsbDevice | FelDevice | undefined;
   const demo = simulated();
   let device: USBDevice | undefined;
   if (demo && !(p.transport === 'adb' && before.entry?.session.simulated && before.shell))
     throw Error('This demo has no simulated connection yet.');
-  if (p.transport === 'fastboot' || !before.shell) {
+  if (p.transport !== 'adb' || !before.shell) {
     device = await (p.transport === 'adb'
       ? Panel.pick()
       : navigator.usb.requestDevice({
-          filters: [{ classCode: 0xff, subclassCode: 0x42, protocolCode: 3 }],
+          filters:
+            p.transport === 'fel'
+              ? [FEL_FILTER]
+              : p.transport === 'rockusb'
+                ? rockUsbFilters()
+                : [{ classCode: 0xff, subclassCode: 0x42, protocolCode: 3 }],
         }));
     if (device.opened) throw Error('This connection is already in use.');
   }
@@ -95,17 +113,33 @@ async function diagnostics(p: Step, signal: AbortSignal, post: ReturnType<typeof
     check();
     if (device)
       owned =
-        p.transport === 'fastboot'
-          ? await Fastboot.fromDevice(device)
-          : await Panel.connect(await loadOrCreateAdbKey(), device, { authMs: 30000 });
+        p.transport === 'fel'
+          ? await FelDevice.fromDevice(device)
+          : p.transport === 'rockusb'
+            ? new RockUsbDevice(await openWebUsbRockUsb(device))
+            : p.transport === 'fastboot'
+              ? await Fastboot.fromDevice(device)
+              : await Panel.connect(await loadOrCreateAdbKey(), device, { authMs: 30000 });
     const shell = owned ?? before.shell;
     if (!shell) throw Error('Device unavailable');
     for (const [index, cmd] of p.commands.entries()) {
       check();
       const r =
-        shell instanceof Fastboot
-          ? { out: await shell.getvar(cmd.slice(7)), code: 0 }
-          : await shell.run(cmd, AbortSignal.any([signal, AbortSignal.timeout(p.timeoutMs)]));
+        shell instanceof FelDevice
+          ? { out: 'SoC ' + (await shell.version()).socId.toString(16), code: 0 }
+          : shell instanceof RockUsbDevice
+            ? {
+                out:
+                  cmd === 'info'
+                    ? 'Chip ' + (await shell.readChipInfo()).chip + ' · sectors ' + (await shell.readFlashInfo()).totalSectors
+                    : parseGpt(await shell.readLba(0, 34))
+                        .partitions.map(pt => pt.name + ' ' + pt.startLba + '–' + pt.endLba)
+                        .join('\n'),
+                code: 0,
+              }
+            : shell instanceof Fastboot
+              ? { out: await shell.getvar(cmd.slice(7)), code: 0 }
+              : await shell.run(cmd, AbortSignal.any([signal, AbortSignal.timeout(p.timeoutMs)]));
       check();
       // Redact before truncation so a boundary never cuts through an identifier.
       const clean = redact(r.out);
@@ -169,6 +203,7 @@ export default function KilnSupport({ credential, lines }: { credential: string;
   const [connected, setConnected] = useState(false);
   const [run, setRun] = useState(false);
   const [message, setMessage] = useState('');
+  const [file, setFile] = useState<Prepared>();
   const [note, setNote] = useState('');
   const [sharing, setSharing] = useState('');
   const [listening, setListening] = useState(false);
@@ -183,9 +218,9 @@ export default function KilnSupport({ credential, lines }: { credential: string;
     const pollAbort = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
-      const { busy, shell } = context();
+      const { busy, shell, images } = context();
       try {
-        const data = await post('poll', { busy, adb: !!shell }, pollAbort.signal);
+        const data = await post('poll', { busy, adb: !!shell, images: images.map(({ part, size }) => ({ part, size })) }, pollAbort.signal);
         if (closed) return;
         setAvailable(data.serial);
         setConnected(true);
@@ -229,9 +264,67 @@ export default function KilnSupport({ credential, lines }: { credential: string;
   }, [lines, feed]);
   useEffect(() => {
     setNote('');
+    setFile(undefined);
     dialog.current?.close();
     if (step) setMessage('');
   }, [step?.id]);
+
+  const prepare = async (selected?: File) => {
+    if (!step?.attachment || operation.current) return;
+    const ac = new AbortController();
+    operation.current = ac;
+    setFile(undefined);
+    setRun(true);
+    setMessage('');
+    let owned: Panel | undefined;
+    let picked: USBDevice | undefined;
+    try {
+      if (step.attachment === 'artifact') {
+        if (selected) setFile(selectedFile(selected));
+        return;
+      }
+      const before = context();
+      const check = () => {
+        ac.signal.throwIfAborted();
+        const now = context();
+        if (now.busy || now.entry !== before.entry || now.shell !== before.shell) throw Error();
+      };
+      check();
+      if (step.attachment === 'image') {
+        const image = before.images.find(i => i.part === step.part);
+        if (!image || image.size > maxBytes) throw Error();
+        const bytes = await image.read();
+        check();
+        setFile({ blob: new Blob([bytes as Uint8Array<ArrayBuffer>]) });
+        return;
+      }
+      if (simulated() && !(before.entry?.session.simulated && before.shell)) throw Error();
+      if (!before.shell) {
+        const device = await Panel.pick();
+        check();
+        if (device.opened) throw Error();
+        picked = device;
+        owned = await Panel.connect(await loadOrCreateAdbKey(), device, { authMs: 30000 });
+      }
+      check();
+      const data = await capture(before.shell ?? owned!, step.path, AbortSignal.any([ac.signal, AbortSignal.timeout(120000)]));
+      check();
+      setFile(data);
+    } catch {
+      setMessage(
+        step.attachment === 'image'
+          ? 'This image is unavailable or exceeds 256 MiB.'
+          : selected
+            ? 'Choose a nonempty file up to 256 MiB.'
+            : 'Could not read from ADB (256 MiB maximum). Check the ADB connection and try again.',
+      );
+    } finally {
+      await owned?.close().catch(() => {});
+      if (!owned && picked?.opened) await picked.close().catch(() => {});
+      operation.current = undefined;
+      setRun(false);
+    }
+  };
 
   const reply = async (accept: boolean) => {
     if (!step || operation.current) return;
@@ -240,7 +333,10 @@ export default function KilnSupport({ credential, lines }: { credential: string;
     setRun(true);
     setMessage('');
     try {
-      if (!accept || step.kind === 'action') {
+      if (accept && file && step.attachment) {
+        await shareFile(step.id, file, packet => post('file', packet, ac.signal));
+        setMessage('File shared');
+      } else if (!accept || step.kind === 'action') {
         const value = redact(note.trim());
         await post('decision', {
           id: step.id,
@@ -299,7 +395,15 @@ export default function KilnSupport({ credential, lines }: { credential: string;
     }
   };
 
-  const canRun = !busy && (!simulated() || (step?.transport === 'adb' && context().entry?.session.simulated && context().shell));
+  const adb = step?.transport === 'adb' || step?.attachment === 'screenshot' || step?.attachment === 'pull';
+  const canRun = !busy && (!simulated() || (adb && context().entry?.session.simulated && context().shell));
+  const approval = step?.attachment
+    ? step.attachment === 'screenshot'
+      ? 'Share screenshot'
+      : 'Share file'
+    : step?.kind === 'action'
+      ? 'Done'
+      : 'Approve and run';
   return (
     <>
       <span role="status">
@@ -332,9 +436,39 @@ export default function KilnSupport({ credential, lines }: { credential: string;
       >
         {step && (
           <>
-            <small>{step.kind === 'action' ? 'Physical step' : (step.transport === 'adb' ? 'ADB' : 'Fastboot') + ' · Read only'}</small>
+            <small>
+              {step.kind === 'action'
+                ? (step.attachment ?? 'Physical step')
+                : { adb: 'ADB', fastboot: 'Fastboot', fel: 'Allwinner FEL', rockusb: 'RockUSB' }[step.transport!] + ' · Read only'}
+            </small>
             <h2 id="bench-title">{step.title}</h2>
             <p>{step.explanation}</p>
+            {step.attachment && <p>{warning}</p>}
+            {step.attachment === 'image' && (
+              <>
+                <p>Share a copy of {step.part}.img from this install? The original stays in this browser.</p>
+                <button className="btn ghost" disabled={run || busy || !connected} onClick={() => void prepare()}>
+                  {busy ? 'Waiting for Kiln' : 'Check saved image'}
+                </button>
+                {file && <small>{file.blob.size.toLocaleString()} bytes</small>}
+              </>
+            )}
+            {step.path && <pre>{step.path}</pre>}
+            {(step.attachment === 'screenshot' || step.attachment === 'pull') && (
+              <>
+                <button className="btn ghost" disabled={run || !connected || !canRun} onClick={() => void prepare()}>
+                  {busy ? 'Waiting for Kiln' : step.path ? 'Read file from device' : file ? 'Retake screenshot' : 'Preview screenshot'}
+                </button>
+                {file?.preview && <img alt="Panel screenshot preview" src={file.preview} />}
+                {file && <small>{file.blob.size.toLocaleString()} bytes</small>}
+              </>
+            )}
+            {step.attachment === 'artifact' && (
+              <label>
+                Choose a file up to 256 MiB
+                <input type="file" disabled={run} onChange={e => void prepare(e.target.files?.[0])} />
+              </label>
+            )}
             {step.kind === 'command' && (
               <>
                 <pre>{step.commands.join('\n')}</pre>
@@ -355,7 +489,7 @@ export default function KilnSupport({ credential, lines }: { credential: string;
             <input
               maxLength={500}
               aria-label="Reply"
-              placeholder={step.kind === 'action' ? 'Optional reply' : 'Optional reason for declining'}
+              placeholder={step.kind === 'action' && !step.attachment ? 'Optional reply' : 'Optional reason for declining'}
               value={note}
               onChange={e => setNote(e.target.value)}
             />
@@ -369,10 +503,10 @@ export default function KilnSupport({ credential, lines }: { credential: string;
               </button>
               <button
                 className="btn ember"
-                disabled={run || !connected || (step.kind === 'command' && !canRun)}
+                disabled={run || !connected || (!!step.attachment && !file) || (step.kind === 'command' && !canRun)}
                 onClick={() => void reply(true)}
               >
-                {run ? 'Sending…' : step.kind === 'action' ? 'Done' : 'Approve and run'}
+                {run ? 'Working…' : approval}
               </button>
             </div>
           </>
