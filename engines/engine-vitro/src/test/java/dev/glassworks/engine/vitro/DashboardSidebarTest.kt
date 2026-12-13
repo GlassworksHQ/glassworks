@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.view.MotionEvent
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
@@ -36,6 +37,40 @@ class DashboardSidebarTest {
     private fun all(v: View): Sequence<View> = sequence {
         yield(v)
         if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(all(v.getChildAt(i)))
+    }
+
+    @Test fun drawerClosesOnAHorizontalSwipeButLeavesVerticalScrollingAlone() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val owner = VitroView(activity.get(), EntityStore(), 0)
+            owner.applyKiosk(JSONObject("""{"hideHeader":false,"hideSidebar":false}"""))
+            activity.get().setContentView(owner)
+            val drawer = owner.sidebar
+            fun draw() {
+                if (!drawer.open) drawer.toggle()
+                owner.measure(MeasureSpec.makeMeasureSpec(324, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(640, MeasureSpec.EXACTLY))
+                owner.layout(0, 0, 324, 640)
+            }
+            fun drag(x: Float, y: Float, ms: Long) {
+                fun send(action: Int, t: Long, atX: Float, atY: Float) {
+                    val event = MotionEvent.obtain(0L, t, action, atX, atY, 0)
+                    drawer.dispatchTouchEvent(event)
+                    event.recycle()
+                }
+                send(MotionEvent.ACTION_DOWN, 0L, 210f, 310f)
+                send(MotionEvent.ACTION_MOVE, ms, x, y)
+                send(MotionEvent.ACTION_UP, ms + 10, x, y)
+            }
+            draw()
+            drag(150f, 100f, 80)
+            assertTrue(drawer.open)
+            drag(145f, 310f, 500)
+            assertTrue(drawer.open)
+            drag(145f, 310f, 80)
+            assertFalse("a quick swipe", drawer.open)
+            draw()
+            drag(60f, 310f, 800)
+            assertFalse("more than half the drawer", drawer.open)
+        }
     }
 
     @Test fun dockFollowsTheTopPageAndIgnoresStaleReportsWhileSwitching() {
@@ -134,6 +169,10 @@ class DashboardSidebarTest {
                 events.getValue("sidebar")(JSONObject().put("value", JSONObject().put("panelOrder", ref.get("order")).put("hiddenPanels", ref.get("hidden"))))
                 events.getValue("persistent_notification/subscribe")(JSONObject("""{"type":"current","notifications":{"a":{},"b":{}}}"""))
                 draw()
+                if (viewport == 150) {
+                    val title = all(vv.sidebar).filterIsInstance<TextView>().first { it.text.toString() == "Home Assistant" }
+                    assertEquals("ha-sidebar clips its nowrap title at the edge", null, title.ellipsize)
+                }
                 val box = spec.getJSONArray("box")
                 assertEquals("case $i", box.getInt(2), vv.sidebar.getChildAt(0).width)
                 val rows = spec.getJSONArray("rows")
