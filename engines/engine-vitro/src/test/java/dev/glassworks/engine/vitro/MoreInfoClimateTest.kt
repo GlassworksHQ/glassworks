@@ -197,7 +197,7 @@ class MoreInfoClimateTest {
             val (title, value) = all(menu).filterIsInstance<TextView>()
             fun cut(view: TextView, expected: String) {
                 val line = view.layout
-                val shown = line.text.toString().replace("\u200f", "")
+                val shown = line.text.toString().replace("\u200f", "").replace("\u200e", "")
                 assertEquals(expected, shown)
                 val marker = line.text.indexOf('…')
                 assertTrue("the dots belong at the left edge of $shown", line.isRtlCharAt(marker) &&
@@ -214,10 +214,19 @@ class MoreInfoClimateTest {
                 assertEquals(mode, value.text.toString())
                 assertEquals(c.px(10f), (title.parent as View).left)
             }
-            check(120f, "עוצמה Turbo 2 גבוהה", "עוצמה 2…")
+            // Both spaces fit, one between the runs and one before the digit in "Turbo 2".
+            check(120f, "עוצמה Turbo 2 גבוהה", "עוצמה  2…")
+            val line = value.layout
+            assertFalse("the space before 2 stays to its left", line.isRtlCharAt(line.text.lastIndexOf(' ')))
             check(140f, "עוצמה Turbo 2 גבוהה", "עוצמה rbo 2…")
             check(120f, "Turbo 2 מהירות גבוהה", "Turbo 2 …")
             check(140f, "Turbo 2 מהירות גבוהה", "Turbo 2 מהי…")
+            menu.bind(listOf("fan" to "Auto"), "fan", true)
+            menu.measure(View.MeasureSpec.makeMeasureSpec(c.px(140f), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(c.px(48f), View.MeasureSpec.EXACTLY))
+            menu.layout(0, 0, menu.measuredWidth, menu.measuredHeight)
+            assertEquals("Auto", value.layout.text.toString())
+            assertEquals(0f, value.layout.getLineLeft(0), 0.01f)
         } finally {
             HaLocale.set(previous, notify = false)
         }
