@@ -101,6 +101,23 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
             }
         }
 
+    /**
+     * The states of `sensor` entities whose state starts with [prefix]: a shard's published peer values on the other
+     * panels ([dev.glassworks.shard.PeerDirectory]). Nothing else of HA's states leaves this call.
+     */
+    internal fun peerStates(base: String, token: String, prefix: String): List<String>? =
+        signedIn(base, token) { ws, _ ->
+            val answer = ask(ws, 1, JSONObject().put("type", "get_states"))?.takeIf { it.optBoolean("success") } ?: return@signedIn null
+            val states = answer.optJSONArray("result") ?: return@signedIn null
+            buildList {
+                for (i in 0 until states.length()) {
+                    val s = states.optJSONObject(i) ?: continue
+                    val state = s.optString("state")
+                    if (s.optString("entity_id").startsWith("sensor.") && state.startsWith(prefix)) add(state)
+                }
+            }
+        }
+
     /** Resolve only a previously listed image. HA's resolve_media has no target size parameter. */
     internal fun resolvePhoto(base: String, token: String, id: String): String? =
         signedIn(base, token) { ws, _ ->

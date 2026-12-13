@@ -30,6 +30,7 @@ import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -289,6 +290,34 @@ class ShardPaneTest {
         // Stopping lets go.
         p.stop()
         assertEquals(PanelEvent.SpeakerClaimed(false, "shard:hello"), emitted.last())
+    }
+
+    @Test fun `a shard's button is a row the panel and Manage draw, and pressing it reaches the shard`() {
+        val s = object : TestShard() {
+            override fun start(context: ShardContext) {
+                super.start(context)
+                context.settings.show(listOf(dev.glassworks.shard.Setting.Button("call_ab12", "Kitchen", "Found on this network", "Call")))
+            }
+        }
+        val p = pane(s)
+        p.start()
+        val row = SettingsChange.find(p.section()!!, "call_ab12") as SettingsItem.Action
+        assertEquals("Call", row.label)
+        assertTrue("Manage runs it only for a Home Assistant sign-in", row.needsHomeAssistant)
+        var answer: String? = "not run"
+        row.run { answer = it }
+        assertNull(answer)
+        assertEquals("call_ab12", (s.events.single { it is ShardEvent.ButtonPressed } as ShardEvent.ButtonPressed).key)
+    }
+
+    @Test fun `the shard's peer directory is its own kind on the other panels`() {
+        val s = TestShard()
+        val asked = ArrayList<String>()
+        val panel = ShardServices(app, { identity }, {}, {}, { _, _ -> }, {}, {}, peers = { id -> asked += id; NoPeers("$id-peer/") })
+        pane(s, panel = panel).start()
+        assertEquals(listOf("hello"), asked)
+        assertEquals("hello-peer/", s.ctx.peers.prefix)
+        assertEquals(emptyList<dev.glassworks.shard.Peer>(), s.ctx.peers.list())
     }
 
     @Test fun `the shard's volume is the panel's, and a step reaches it`() {

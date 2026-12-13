@@ -175,6 +175,25 @@ public abstract class Setting internal constructor() {
     }
 
     /**
+     * A row with a button: a command, not a value. Pressing it sends [ShardEvent.ButtonPressed] with [key]; nothing
+     * is saved, and it's never an entity. On the Manage page it runs only for a browser signed in with Home Assistant
+     * (administrators), since a button may act on the panel; the panel's own menu doesn't ask.
+     *
+     * @property key Which button, in [ShardEvent.ButtonPressed]; unique in the section like any key.
+     * @property title What the row is.
+     * @property detail One line under the title, or "".
+     * @property label The button's word, short: "Call", "Remove".
+     */
+    public class Button(
+        public val key: String,
+        public val title: String,
+        public val detail: String,
+        public val label: String,
+    ) : Setting() {
+        init { checkKey(key) }
+    }
+
+    /**
      * A line of text with no value: an explanation, or a status.
      *
      * @property text What it says.

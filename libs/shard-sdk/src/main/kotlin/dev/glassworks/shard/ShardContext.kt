@@ -60,6 +60,9 @@ public interface ShardContext {
     /** The panel's master volume. Changing it changes the panel's volume for everyone. */
     public val volume: PanelVolume
 
+    /** This same shard's published `peer` value on the other Glassworks panels in this Home Assistant ([PeerDirectory]). */
+    public val peers: PeerDirectory
+
     /** Offer an idle screen. The owner chooses whether to use it. */
     public val screensaver: ScreensaverHost
 

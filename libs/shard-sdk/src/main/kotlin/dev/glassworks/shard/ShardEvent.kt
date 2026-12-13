@@ -59,6 +59,15 @@ public abstract class ShardEvent internal constructor() {
         override fun toString(): String = "SettingChanged($key)"
     }
 
+    /** The owner pressed one of your [Setting.Button]s, on the panel or on the Manage page. */
+    public class ButtonPressed(
+        /** The button's key ([Setting.Button.key]). */
+        public val key: String,
+    ) : ShardEvent() {
+        /** A short description, for logs. */
+        override fun toString(): String = "ButtonPressed($key)"
+    }
+
     /**
      * Home Assistant connected to the panel's ESPHome device. [authenticated]: over the encrypted API with the key Home
      * Assistant provisioned, which proves it's that Home Assistant.

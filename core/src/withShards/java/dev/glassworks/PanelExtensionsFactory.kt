@@ -40,6 +40,7 @@ private class InstalledShards(private val runtime: Glassworks) : PanelExtensions
                 microphone = ShardMicrophone(voice),
                 started = { id -> host.store.markStarted(id) },
                 volume = ShardVolume(runtime.volume(context.context)),
+                peers = { id -> HaPeers(id) },
             ),
         ).also { active = it }
     }
