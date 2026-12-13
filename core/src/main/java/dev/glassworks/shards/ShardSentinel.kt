@@ -1,0 +1,319 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.shards
+
+import android.content.SharedPreferences
+import android.os.Handler
+import android.util.Log
+import dev.glassworks.VitroSentinel
+import dev.glassworks.platform.PlatformApi
+
+/**
+ * The way back from a shard that keeps the panel from starting (docs/design/shards/README.md, "Crashes"). A shard runs
+ * in the panel's process, so it can crash it; this keeps one from crashing every start. It counts as Vitro's sentinel
+ * does ([VitroSentinel]): a start is marked as begun, and a start that ends badly within [VitroSentinel.WINDOW_MS] is
+ * a strike.
+ *
+ * - **A Java or Kotlin crash in a shard's code**: [onCrash] finds the shard whose class loader the crashing stack runs
+ *   in, before the app dies, and the next start turns only that shard off.
+ * - **A native crash in a shard's library**: on Android 12 and later, the next start reads the crash's tombstone, and
+ *   when it names one shard's folder (`/shards/<id>/`), turns only that shard off.
+ * - **A crash no shard can be named for** (a native crash below Android 12, one with no shard in it, a missing
+ *   record), counts against every shard that was on: [VitroSentinel.STRIKES] failed starts in a row turn them all off,
+ *   and the panel says the shards were paused ([paused]).
+ * - **What never counts**, as for Vitro: a reboot or power loss, an update of the app, Android closing the app for
+ *   memory or the user stopping it, and the app's own end after the start stayed up through the window.
+ *
+ * Every decision is written with `commit()`, so a crash a moment later still finds it. Never throws.
+ */
+class ShardSentinel(
+    private val prefs: SharedPreferences,
+    /** Turns shard id off: it stays installed, and the owner can turn it on again. */
+    private val turnOff: (String) -> Unit,
+    private val clock: () -> Long,
+    private val wallClock: () -> Long,
+    /** This boot, where Android tells one boot from the next ([VitroSentinel.bootId]); null where it can't. */
+    private val boot: () -> String?,
+    private val pid: () -> Int,
+    /** How the process with that pid ended, where Android keeps it. */
+    private val exitOf: (Int) -> PlatformApi.ProcessExit?,
+    /** The tombstone of that pid's native crash, where Android keeps one (Android 12). */
+    private val tombstoneOf: (Int) -> ByteArray?,
+    /** When the app was last installed or updated, ms since the epoch. */
+    private val updatedAt: () -> Long,
+) {
+    private val lock = Any()
+    @Volatile private var startedAt = 0L
+    @Volatile private var owners: (String) -> String? = { null }
+    private val loaders = java.util.concurrent.ConcurrentHashMap<ClassLoader, String>()
+    private var crashed = false
+
+    /**
+     * Why the shards were paused, as a code the Shards pages word in the panel's language (step 4): [PAUSE_CRASH],
+     * [PAUSE_NATIVE], [PAUSE_ANR] or [PAUSE_START]. Null unless the last start's crashes turned every one off.
+     */
+    val paused: String? get() = prefs.getString(PAUSED, null)
+
+    /**
+     * Judges the last start with shards on, then marks this one as begun with [enabled]. Returns the shards that may
+     * start now: [enabled], less any the last start's crash turned off.
+     */
+    fun start(enabled: Set<String>): Set<String> = runCatching {
+        val off = judgeLastStart()
+        val now = enabled - off
+        startedAt = clock()
+        val e = prefs.edit()
+            .putInt(START_PID, pid()).putLong(START_AT, startedAt).putLong(START_AT_WALL, wallClock())
+            .putStringSet(START_IDS, now).putBoolean(START_STABLE, false).remove(CRASHED)
+        boot()?.let { e.putString(START_BOOT, it) } ?: e.remove(START_BOOT)
+        if (now.isNotEmpty()) e.remove(PAUSED)
+        if (!e.commit()) Log.w(TAG, "This start's marker couldn't be saved: a crash outside Java won't count")
+        now
+    }.getOrElse {
+        Log.w(TAG, "the shard sentinel failed: $it")
+        enabled
+    }
+
+    /** The shards the last start's end turned off. */
+    private fun judgeLastStart(): Set<String> {
+        val lastIds = prefs.getStringSet(START_IDS, null) ?: return emptySet()
+        val lastPid = prefs.getInt(START_PID, -1)
+        if (lastPid == pid()) return emptySet()
+        // A Java crash the handler traced to one shard, whatever else happened since.
+        prefs.getString(CRASHED, null)?.let { id ->
+            off(setOf(id))
+            Log.e(TAG, "Shard $id crashed the app: it's off from this start; the others carry on")
+            return setOf(id)
+        }
+        val atWall = prefs.getLong(START_AT_WALL, 0)
+        val stable = prefs.getBoolean(START_STABLE, false)
+        fun logNotCounted(why: String): Set<String> {
+            Log.i(TAG, "The last start with shards ended: $why; not counted")
+            settle()
+            return emptySet()
+        }
+        val lastBoot = prefs.getString(START_BOOT, null)
+        val nowBoot = boot()
+        if (lastBoot != null && nowBoot != null && lastBoot != nowBoot) return logNotCounted("the panel restarted")
+        if (updatedAt() > atWall) return logNotCounted("the app was updated")
+        val exit = exitOf(lastPid)?.takeIf { it.atWallMs >= atWall - CLOCK_SLACK_MS }
+        val kind = exit?.let { VitroSentinel.kindOf(it.reason) }
+        if (kind == VitroSentinel.Companion.ExitKind.NATIVE_CRASH) {
+            tombstoneOf(lastPid)?.let { shardNamedIn(it, lastIds) }?.let { id ->
+                off(setOf(id))
+                Log.e(TAG, "Shard $id's native code crashed the app: it's off from this start; the others carry on")
+                return setOf(id)
+            }
+        }
+        when (kind) {
+            VitroSentinel.Companion.ExitKind.LOW_MEMORY -> return logNotCounted("Android closed it to free memory")
+            VitroSentinel.Companion.ExitKind.STOPPED -> return logNotCounted("it was stopped")
+            else -> {}
+        }
+        if (stable) return logNotCounted("after it stayed up through the start window")
+        return strike(lastIds, when (kind) {
+            VitroSentinel.Companion.ExitKind.NATIVE_CRASH -> PAUSE_NATIVE
+            VitroSentinel.Companion.ExitKind.ANR -> PAUSE_ANR
+            VitroSentinel.Companion.ExitKind.CRASH -> PAUSE_CRASH
+            else -> PAUSE_START
+        })
+    }
+
+    /**
+     * A failed start no shard can be named for, [why] a pause code: against every shard that was on. The
+     * [VitroSentinel.STRIKES]th turns them off.
+     */
+    private fun strike(ids: Set<String>, why: String): Set<String> {
+        val strikes = prefs.getInt(STRIKES, 0) + 1
+        if (strikes < VitroSentinel.STRIKES) {
+            prefs.edit().putInt(STRIKES, strikes).remove(START_IDS).commit()
+            Log.w(TAG, "The last start with shards ended badly ($why); strike $strikes of ${VitroSentinel.STRIKES}")
+            return emptySet()
+        }
+        for (id in ids) runCatching { turnOff(id) }
+        prefs.edit().putInt(STRIKES, 0).remove(START_IDS).putString(PAUSED, why).putLong(PAUSED_AT, wallClock()).commit()
+        Log.e(TAG, "Shards paused after the app crashed ($why, $strikes starts in a row): ${ids.joinToString()} off from this start")
+        return ids
+    }
+
+    private fun off(ids: Set<String>) {
+        for (id in ids) runCatching { turnOff(id) }
+        prefs.edit().putInt(STRIKES, 0).remove(START_IDS).remove(CRASHED).commit()
+    }
+
+    private fun settle() {
+        prefs.edit().putInt(STRIKES, 0).remove(START_IDS).commit()
+    }
+
+    /**
+     * Shard [id]'s code runs in [loader] from now: a crash can be traced to it ([onCrash]). Called as soon as the loader
+     * exists, before the shard's own constructor runs, so a crash there is traced too.
+     */
+    fun track(loader: ClassLoader, id: String) {
+        loaders[loader] = id
+        owners = ownerByLoaders(HashMap(loaders))
+    }
+
+    /**
+     * The app is crashing with [error]. When its stack runs in one shard's code, that shard is recorded for the next
+     * start to turn off. Before the app dies, with `commit()`. Never throws.
+     */
+    fun onCrash(error: Throwable) {
+        synchronized(lock) {
+            if (crashed) return
+            crashed = true
+            runCatching {
+                val id = shardIn(error, owners) ?: return
+                prefs.edit().putString(CRASHED, id).commit()
+                Log.e(TAG, "The app is crashing in shard $id's code: it'll be off from the next start")
+            }
+        }
+    }
+
+    /** This start stayed up through the window: its strikes clear, and only a crash a shard can be named for still counts. */
+    fun onStable() {
+        synchronized(lock) {
+            if (crashed || clock() - startedAt < VitroSentinel.WINDOW_MS) return
+            prefs.edit().putBoolean(START_STABLE, true).putInt(STRIKES, 0).commit()
+        }
+    }
+
+    /** Watches this process: [onCrash] before the handler that was there, and [onStable] once the window has passed. */
+    fun install(main: Handler) {
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            onCrash(error)
+            previous?.uncaughtException(thread, error)
+        }
+        main.postDelayed(::onStable, VitroSentinel.WINDOW_MS)
+    }
+
+    /**
+     * Just enough of Android's tombstone protobuf (system/core/debuggerd/proto/tombstone.proto, Android 12 and later) to
+     * read the crashing thread's backtrace: `Tombstone.tid` (6), the `threads` map (16) of `Thread`s (`id` 1,
+     * `current_backtrace` 4), and each `BacktraceFrame`'s `file_name` (6).
+     */
+    internal object Tombstone {
+        /** The library of each frame of the crashing thread's backtrace, topmost first. */
+        fun crashingBacktraceFiles(proto: ByteArray): List<String> {
+            var tid = -1L
+            val threads = ArrayList<ByteArray>()
+            fields(proto) { field, value ->
+                when {
+                    field == 6 && value is Long -> tid = value
+                    field == 16 && value is ByteArray -> fields(value) { f, v -> if (f == 2 && v is ByteArray) threads += v }
+                }
+            }
+            val crashing = threads.firstOrNull { t -> var id = -2L; fields(t) { f, v -> if (f == 1 && v is Long) id = v }; id == tid }
+                ?: return emptyList()
+            val files = ArrayList<String>()
+            fields(crashing) { f, v ->
+                if (f == 4 && v is ByteArray) fields(v) { ff, vv -> if (ff == 6 && vv is ByteArray) files += String(vv, Charsets.UTF_8) }
+            }
+            return files
+        }
+
+        /** Each field of [message]: a varint as a Long, a length-delimited value as its bytes; fixed ones skipped. */
+        private fun fields(message: ByteArray, each: (Int, Any) -> Unit) {
+            var i = 0
+            fun varint(): Long {
+                var v = 0L
+                var shift = 0
+                while (true) {
+                    require(i < message.size && shift < 64)
+                    val b = message[i++].toInt() and 0xFF
+                    v = v or ((b and 0x7F).toLong() shl shift)
+                    if (b < 0x80) return v
+                    shift += 7
+                }
+            }
+            while (i < message.size) {
+                val key = varint()
+                val field = (key ushr 3).toInt()
+                when ((key and 7).toInt()) {
+                    0 -> each(field, varint())
+                    1 -> i += 8
+                    2 -> {
+                        val len = varint().toInt()
+                        require(len >= 0 && i + len <= message.size)
+                        each(field, message.copyOfRange(i, i + len))
+                        i += len
+                    }
+                    5 -> i += 4
+                    else -> throw IllegalArgumentException("not a protobuf wire type")
+                }
+            }
+        }
+    }
+
+    companion object {
+        private const val TAG = "Glassworks.Shards"
+
+        /** [paused]: a Java crash no shard could be named for. */
+        const val PAUSE_CRASH = "crash"
+
+        /** [paused]: a native crash no shard could be named for. */
+        const val PAUSE_NATIVE = "native_crash"
+
+        /** [paused]: the app stopped responding during its start. */
+        const val PAUSE_ANR = "anr"
+
+        /** [paused]: the app ended during its start, Android doesn't say how. */
+        const val PAUSE_START = "start"
+        private const val CLOCK_SLACK_MS = 5_000L
+        private const val START_PID = "start.pid"
+        private const val START_BOOT = "start.boot"
+        private const val START_AT = "start.at"
+        private const val START_AT_WALL = "start.at_wall"
+        private const val START_IDS = "start.ids"
+        private const val START_STABLE = "start.stable"
+        private const val CRASHED = "crashed"
+        private const val STRIKES = "strikes"
+        private const val PAUSED = "paused"
+        private const val PAUSED_AT = "paused.at"
+
+        /**
+         * The shard whose code [error]'s stack runs in, by [owner] of each frame's class, its causes' too: the topmost
+         * frame that names exactly one shard.
+         */
+        internal fun shardIn(error: Throwable, owner: (String) -> String?): String? =
+            generateSequence(error) { it.cause }.take(8)
+                .flatMap { it.stackTrace.asSequence() }
+                .take(256)
+                .firstNotNullOfOrNull { frame -> owner(frame.className) }
+
+        /**
+         * Which shard a class belongs to: the one whose class loader defined it. A class the SDK, Kotlin or the
+         * platform has comes from the parent, so it's no shard's.
+         */
+        fun ownerByLoaders(loaders: Map<ClassLoader, String>): (String) -> String? = owner@{ name ->
+            if (ShardParentLoader.visible(name) || name.startsWith("java.") || name.startsWith("android.")) return@owner null
+            val defining = loaders.filter { (loader, _) ->
+                val defined = try {
+                    Class.forName(name, false, loader).classLoader
+                } catch (_: ClassNotFoundException) {
+                    null
+                } catch (_: LinkageError) {
+                    null
+                }
+                defined === loader
+            }.values.toSet()
+            // Two shards with a class of that name: a frame doesn't say whose copy ran, so it names neither.
+            defining.singleOrNull()
+        }
+
+        /**
+         * The shard of [ids] a native crash's tombstone traces it to: the topmost frame of the crashing thread's backtrace
+         * whose library is in a shard's folder (`/shards/<id>/`). Only the crashing thread counts: the tombstone also
+         * lists every mapped library and every other thread, and a shard whose library is merely loaded is innocent.
+         * Null when no frame of that backtrace is a shard's, or the tombstone isn't one this can read.
+         */
+        internal fun shardNamedIn(tombstone: ByteArray, ids: Set<String>): String? = runCatching {
+            Tombstone.crashingBacktraceFiles(tombstone).firstNotNullOfOrNull { file ->
+                ids.firstOrNull { "/${ShardHost.ROOT}/$it/" in file }
+            }
+        }.getOrNull()
+    }
+}

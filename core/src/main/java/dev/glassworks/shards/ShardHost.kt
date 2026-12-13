@@ -22,6 +22,24 @@ class ShardHost(
     private val context: Context,
     private val build: AppBuild,
     /** Makes the loader: only when a shard is on. A test counts the calls. */
+    /** Makes the crash sentinel: only when a shard is on. */
+    private val makeSentinel: (ShardStore) -> ShardSentinel = { store ->
+        val app = context.applicationContext ?: context
+        ShardSentinel(
+            app.getSharedPreferences(SENTINEL, Context.MODE_PRIVATE),
+            turnOff = { id -> store.setEnabled(id, false) },
+            clock = android.os.SystemClock::elapsedRealtime,
+            wallClock = System::currentTimeMillis,
+            boot = { dev.glassworks.VitroSentinel.bootId(app) },
+            pid = android.os.Process::myPid,
+            exitOf = { pid -> Platform.processExit(app, pid) },
+            tombstoneOf = { pid -> Platform.nativeCrashTrace(app, pid, TOMBSTONE_MAX) },
+            updatedAt = {
+                @Suppress("DEPRECATION")
+                runCatching { app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime }.getOrDefault(0L)
+            },
+        )
+    },
     private val makeLoader: () -> ShardLoader = {
         ShardLoader(ShardParentLoader(ShardHost::class.java.classLoader!!, Context::class.java.classLoader), Platform.processAbi)
     },
@@ -40,14 +58,21 @@ class ShardHost(
      * The shards that are turned on, loaded and ready to start, after the device's panes. One that doesn't load is
      * logged and left out; the others and the panel carry on.
      */
+    @Suppress("TooGenericExceptionCaught") // the boundary around loading a shard: whatever its package does, the panel carries on
     fun panes(services: ShardServices): List<ShardPane> {
-        val on = store.enabledIds()
+        val enabled = store.enabledIds()
+        if (enabled.isEmpty()) return emptyList()
+        // The last start's crash, if a shard caused it, turns that shard off before anything of this one loads.
+        val sentinel = makeSentinel(store)
+        val on = sentinel.start(enabled)
         if (on.isEmpty()) return emptyList()
+        // Watching before any shard code runs: a crash in a shard's constructor is traced to it.
+        sentinel.install(android.os.Handler(android.os.Looper.getMainLooper()))
         val loader = makeLoader()
-        return on.mapNotNull { id ->
+        val panes = on.mapNotNull { id ->
             try {
                 val installed = store.installed(id) ?: run { EspHomeLog.w("Shard $id is on but its files are gone"); return@mapNotNull null }
-                val loaded = loader.load(installed)
+                val loaded = loader.load(installed) { classLoader -> sentinel.track(classLoader, id) }
                 ShardPane(
                     loaded,
                     ShardCatalog.load(id, File(installed.dir, "words")),
@@ -59,8 +84,14 @@ class ShardHost(
                 // ShardLoader.LoadError among them: a dex, a main class or a constructor that failed.
                 EspHomeLog.w("Shard $id didn't load: ${e.message}", e)
                 null
+            } catch (e: RuntimeException) {
+                // What Android's class loading throws for a package it can't take (an NPE in DexClassLoader on 8.0,
+                // a SecurityException for a writable dex): one shard that doesn't load never stops the panel.
+                EspHomeLog.w("Shard $id didn't load: $e", e)
+                null
             }
         }
+        return panes
     }
 
     /**
@@ -81,6 +112,12 @@ class ShardHost(
 
         /** The store's own preferences file. */
         const val STATE = "glassworks_shards"
+
+        /** The crash sentinel's preferences file. */
+        const val SENTINEL = "glassworks_shard_sentinel"
+
+        /** The most of a native crash's tombstone read to find the shard it names. */
+        private const val TOMBSTONE_MAX = 512 * 1024
 
         /** Each shard's data folder, beside its version folders (which start with a digit). */
         private const val DATA = "data"

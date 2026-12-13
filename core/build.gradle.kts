@@ -16,6 +16,16 @@ android {
     }
 }
 
+// ShardOnDeviceTest installs and runs the hello shard as released with SDK 0.1.0, from the format's fixtures (#940): its
+// test APK's assets.
+androidComponents {
+    onVariants { variant ->
+        variant.androidTest?.sources?.assets?.addStaticSourceDirectory(
+            rootProject.file("libs/shard-format/src/test/resources/dev/glassworks/shard/format/released-sdk").path,
+        )
+    }
+}
+
 // DeviceNamesTest reads a frame app's own tests and mockups and the shots they save (#502), which no compile task takes
 // in: a new Mirror shot, or one drawn from another frame, re-runs this module's tests instead of leaving them up to date.
 val frameMockups = fileTree(rootProject.file("frames")) { include("*/android/src/test/**/*.kt") }
