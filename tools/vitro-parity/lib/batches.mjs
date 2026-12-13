@@ -30,6 +30,7 @@
 //     ([batch.more_info]). A case with its own stylesheets (`resources`) shares a screen only with cases of the same
 //     ones (its batch key): the fake HA lists them as Lovelace resources for that screen, and both sides load them as
 //     a panel does. One HA's frontend draws (route frontend) isn't run on the device.
+import { within } from './localestrings.mjs';
 
 /**
  * The screen every batch is drawn on, in CSS px at [density] (`wm size`, `wm density`). The width holds [GRID]'s six
@@ -534,6 +535,17 @@ export function batchManifest(batch, cases, { adb = null } = {}) {
     ...(batch.loads !== undefined ? { load: batch.loads } : {}),
     ...(adb ? { adb } : {}),
   };
+}
+
+/**
+ * Resolves a batch's `batch.json` manifest path under [out], refusing any batch id that escapes [out]
+ * (delegating the lexical boundary check to [within] from `lib/localestrings.mjs`).
+ */
+export function batchManifestPath(out, batchId) {
+  if (typeof batchId !== 'string' || !batchId || /[\\/]/.test(batchId) || batchId === '.' || batchId === '..') {
+    throw new Error(`invalid batch id: ${batchId}`);
+  }
+  return within(out, `${batchId}/batch.json`);
 }
 
 function mergeIn(into, fx) {

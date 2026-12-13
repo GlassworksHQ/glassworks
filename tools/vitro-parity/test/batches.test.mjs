@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { aliasTransitions, batchManifest, buttonCardTemplates, caseViewports, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, flowRows, gridTheme, holdsClock, GRID, GRID_THEME, halves, islandArea, islandCards, MAX_ISLAND_AREA, MAX_ISLANDS, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, DIALOG_KEY, screenExtras, sectionOrder, shard, sizedCard, skipReason, sortByViewport, spillsRight, VIEWPORTS, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
+import { aliasTransitions, batchManifest, batchManifestPath, buttonCardTemplates, caseViewports, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, flowRows, gridTheme, holdsClock, GRID, GRID_THEME, halves, islandArea, islandCards, MAX_ISLAND_AREA, MAX_ISLANDS, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, DIALOG_KEY, screenExtras, sectionOrder, shard, sizedCard, skipReason, sortByViewport, spillsRight, VIEWPORTS, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
 import { heightOf as planHeightOf, loadCases, refOf } from '../lib/corpus.mjs';
 
 const light = (id, state, extra = {}) => ({
@@ -568,4 +568,8 @@ test('chrome_dashboard preserves button_card_templates and batchManifest preserv
   const manifest = batchManifest(batch, [templated]);
   assert.deepEqual(manifest.chrome, { sidebar: 'always_hidden', action: 'overflow' });
   assert.equal(manifest.viewport, 'wide');
+  assert.match(batchManifestPath('/tmp/parity-out', 'b000'), /b000[/\\]batch\.json$/);
+  for (const bad of ['../escape', '..\\escape', '..', '.', 'a/b', '/abs', '']) {
+    assert.throws(() => batchManifestPath('/tmp/parity-out', bad), /invalid batch id|not inside/i, `refuses ${JSON.stringify(bad)}`);
+  }
 });

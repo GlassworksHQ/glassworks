@@ -34,7 +34,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { startFakeServer } from './lib/fake.mjs';
-import { aliasTransitions, batchManifest, buttonCardTemplates, planBatches, skipReason, halves, shard as shardOf, sortByViewport, batchView, batchSections, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
+import { aliasTransitions, batchManifest, batchManifestPath, buttonCardTemplates, planBatches, skipReason, halves, shard as shardOf, sortByViewport, batchView, batchSections, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
 import { probeMatchesBatch, probeSource } from './lib/devicepage.mjs';
 import { mountChanges, mountChangesNote, redrawNote, vitroStep, widthLoopFailures } from './lib/redraw.mjs';
@@ -700,9 +700,10 @@ async function main() {
             return send(res, 200, {});
           }
           if (step === 'islands' || step === 'unsettled') return redraw(step);
-          writeFileSync(join(dir, 'batch.json'), JSON.stringify(
-            batchManifest(batch, batch.cases.map((id) => byId.get(id)), { adb: adbRecord(batch) }),
-            null, 1));
+          batchManifestPath(out, batch.id);
+          writeFileSync(join(dir, 'batch.json'), JSON.stringify({
+            ...batchManifest(batch, batch.cases.map((id) => byId.get(id)), { adb: adbRecord(batch) }),
+          }, null, 1));
           if (adbRecord(batch)) adbScreens[batch.id] = adbRecord(batch);
           // What each island's page last said of itself (its card, its icons: lib/../parity-extension's islandReport), and
           // how old that report was at the capture (`age`, ms, as /island/states says it): a page that stopped reporting
