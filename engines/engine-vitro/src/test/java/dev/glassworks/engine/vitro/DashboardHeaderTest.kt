@@ -96,11 +96,16 @@ class DashboardHeaderTest {
     @Test
     fun tabGeometryAndSelectionFollowHuiRoot() {
         val expected = reference.getJSONArray("expected")
+        val themes = ThemeCatalog.parse(JSONObject(File("src/test/parity/home.json").readText()).getJSONObject("themes"))
         for (i in 0 until expected.length()) {
             val row = expected.getJSONObject(i)
             val w = row.getInt("width")
             dashboard(views(row.getString("name")), row.getBoolean("dark"), row.getBoolean("admin")) {
+                if (row.has("viewBackground")) setThemes(themes)
                 measureAt(w)
+                if (row.has("viewBackground")) {
+                    assertEquals(ThemeResolver.parseColor(row.getString("viewBackground")), (background as ColorDrawable).color)
+                }
                 assertEquals(row.getInt("height"), contentHost.top)
                 val bar = (contentHost.parent as ViewGroup).getChildAt(0)
                 assertEquals(ThemeResolver.parseColor(row.getString("background")), (bar.background as ColorDrawable).color)
@@ -206,7 +211,7 @@ class DashboardHeaderTest {
     }
 
     @Test
-    fun aViewThemeSetsTheToolbarAndSelectionBar() = dashboard(tabs) {
+    fun theUserThemeSetsTheToolbarAndSelectionBar() = dashboard(tabs) {
         val colors = mapOf(
             "app-header-background-color" to "#334455", "app-header-text-color" to "#ccddff",
             "app-header-selection-bar-color" to "#ffaa11", "header-height" to "60px",
@@ -228,6 +233,61 @@ class DashboardHeaderTest {
         setThemes(ThemeCatalog(themes = mapOf("Sea" to ThemeCatalog.ThemeDefinition(actions))))
         measureAt(498)
         assertEquals(400, label("Rooms").typeface.weight)
+    }
+
+    private val cinemaThemes = ThemeCatalog(themes = mapOf(
+        "Night" to ThemeCatalog.ThemeDefinition(mapOf(
+            "primary-background-color" to "#101020", "app-header-background-color" to "#201040",
+            "app-header-text-color" to "#9999ff", "app-header-selection-bar-color" to "#ccaa00",
+        )),
+        "Day" to ThemeCatalog.ThemeDefinition(mapOf(
+            "app-header-background-color" to "#f0f0ff", "app-header-text-color" to "#123456",
+            "app-header-selection-bar-color" to "#234567",
+        )),
+    ))
+
+    @Test
+    fun viewThemeStopsAtTheViewContainerOnNavigationAndRefresh() = dashboard(
+        """{"title":"Living"},{"title":"Cinema","path":"cinema","theme":"Night"}""", dark = false,
+    ) {
+        setThemes(cinemaThemes)
+        setUserTheme("Day", false)
+        navigateToView("cinema")
+        fun checkToolbar() {
+            measureAt(498)
+            assertEquals(0xff101020.toInt(), (background as ColorDrawable).color)
+            assertEquals(0xfff0f0ff.toInt(), (header.background as ColorDrawable).color)
+            assertEquals(0xff123456.toInt(), label("Cinema").currentTextColor)
+            val indicator = ParityViews.all(tab(1)).single { it.height == 2 && it.isShown }
+            assertEquals(0xff234567.toInt(), (indicator.background as ColorDrawable).color)
+        }
+        checkToolbar()
+        userChanged()
+        checkToolbar()
+    }
+
+    @Test
+    fun backRowFollowsTheUserEvenWhenEveryViewHasItsOwnTheme() = dashboard(
+        """{"title":"Living","theme":"Night"},{"title":"Cinema","path":"cinema","theme":"Night","subview":true}""",
+        dark = false,
+    ) {
+        setThemes(cinemaThemes)
+        navigateToView("cinema")
+        measureAt(498)
+        assertEquals(0xffffffff.toInt(), ((label("Cinema").parent as View).background as ColorDrawable).color)
+        setUserTheme("Day", false)
+        measureAt(498)
+        assertEquals(0xff123456.toInt(), label("Cinema").currentTextColor)
+        assertEquals(0xfff0f0ff.toInt(), ((label("Cinema").parent as View).background as ColorDrawable).color)
+    }
+
+    @Test
+    fun refreshingWithoutADashboardHidesAVisibleHeader() = dashboard(tabs) {
+        resetForServer()
+        // resetForServer clears the header itself. Exercise refresh independently with stale visibility.
+        header.visibility = View.VISIBLE
+        userChanged()
+        assertEquals(View.GONE, header.visibility)
     }
 
     @Test

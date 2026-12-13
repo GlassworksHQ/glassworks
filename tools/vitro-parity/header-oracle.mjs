@@ -52,6 +52,7 @@ try {
             const spec = await hui.evaluate(async (el) => {
               await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
               const sr = el.shadowRoot;
+              const view = sr.querySelector('hui-view-container');
               const style = getComputedStyle(sr.querySelector('.header'));
               const rect = (e) => {
                 const { x, width, height } = e.getBoundingClientRect();
@@ -81,6 +82,7 @@ try {
               return {
                 admin: el.hass.user.is_admin, dark: el.hass.themes.darkMode, width: innerWidth,
                 height: sr.querySelector('.toolbar').offsetHeight, color: style.color, background: style.backgroundColor,
+                ...(view.theme ? { viewBackground: getComputedStyle(view).getPropertyValue('--primary-background-color').trim() } : {}),
                 ...(title ? { title: title.innerText.trim(), box: rect(title) } : {
                   tabs: tabs.map(box),
                   indicatorY: active.getBoundingClientRect().bottom - parseFloat(getComputedStyle(active).borderBottomWidth),
@@ -89,6 +91,7 @@ try {
             });
             assert.equal(spec.admin, admin);
             assert.equal(spec.dark, dark);
+            if (views[0].theme) assert.equal(spec.viewBackground, fake.home.themes.themes[views[0].theme]['primary-background-color']);
             expected.push({ name, ...spec });
           }
           await page.close();
