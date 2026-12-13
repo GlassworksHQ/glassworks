@@ -1,23 +1,63 @@
 package dev.glassworks.nspanel120
 
 import android.app.Application
+import android.content.Context
+import android.content.SharedPreferences
 import android.os.Build
 import dev.glassworks.GlassworksApp
 import dev.glassworks.GlassworksRuntime
+import dev.glassworks.KioskPrefs
+import dev.glassworks.PaneFiles
 import dev.glassworks.VitroSentinel
+import dev.glassworks.device.DeviceHost
 import dev.glassworks.frame.DeviceFrame
 import dev.glassworks.frame.Frame
 import dev.glassworks.frame.GenericAndroid
+import dev.glassworks.frame.RadioStatus
 import dev.glassworks.manage.AppManage
 import dev.glassworks.nspanel120.frame.NsPanelFrame
 import dev.glassworks.nspanel_pro_120.BuildConfig
 import dev.glassworks.nspanel_pro_120.R
+import dev.glassworks.pane.Pane
+import dev.glassworks.pane.PaneDefinition
 import dev.glassworks.panel.PanelParts
 import dev.glassworks.panel.panelEngine
 import dev.glassworks.platform.AppBuild
+import dev.glassworks.platform.PanelAddress
+import dev.glassworks.radio.RadioDefinition
+import dev.glassworks.radio.RadioPrefs
 import dev.glassworks.screen.AmbientLight
 import dev.glassworks.screen.ProximityPresence
+import dev.glassworks.setup.SetupState
 import dev.glassworks.update.ReleaseLine
+
+class NsPanelParts(manage: AppManage.Own = AppManage.Own()) : PanelParts(manage) {
+    override fun paneFile(context: Context, namespace: String): SharedPreferences =
+        if (namespace == "radio") PaneFiles.open(context, namespace) else super.paneFile(context, namespace)
+
+    override fun paneDefinitions(
+        context: Context,
+        runtime: GlassworksRuntime,
+        frameDefinitions: List<PaneDefinition>,
+    ): List<PaneDefinition> {
+        val prefs = KioskPrefs(context)
+        val radio = RadioDefinition.app(
+            RadioPrefs(paneFile(context, "radio")),
+            setUpBefore = { SetupState.setUpBefore(prefs.haBase != null, prefs.haSeen, prefs.apiEncryption, prefs.haSetupSkipped) },
+            agent = runtime.frame.agent,
+            panelIp = { PanelAddress.now(context) },
+            supportedModes = NsPanelFrame.RADIO_MODES,
+        ) { prefs.haBase }
+        return super.paneDefinitions(context, runtime, listOf(radio) + frameDefinitions)
+    }
+
+    override fun devicePanes(runtime: GlassworksRuntime, host: DeviceHost): List<Pane> {
+        val ctx = host.paneContext.context
+        val radio = runtime.paneDefinitions(ctx).filterIsInstance<RadioDefinition>()
+            .map { it.pane(host.paneContext, panelIp = host::ipAddress) }
+        return super.devicePanes(runtime, host) + radio
+    }
+}
 
 class NsPanelApp : Application(), GlassworksApp {
     private val build = AppBuild(
@@ -27,10 +67,14 @@ class NsPanelApp : Application(), GlassworksApp {
 
     override val glassworks: GlassworksRuntime by lazy {
         val frame = frame(this, Build.DEVICE, DeviceFrame.systemProperty("ro.product.version"))
-        val parts = PanelParts(AppManage.Own(diagnostics = {
+        val parts = NsPanelParts(AppManage.Own(diagnostics = {
             if (frame is NsPanelFrame) {
                 appendLine("Frame agent: ${frame.agent.version() ?: "unavailable"}")
-                if (frame.agent.version() != null) appendLine("Time zone: ${frame.agent.status()}")
+                if (frame.agent.version() != null) {
+                    appendLine("Time zone: ${frame.agent.status()}")
+                    val rs = frame.agent.radio.status(RadioStatus.MODE)
+                    if (rs.isNotEmpty()) appendLine("Radio: $rs")
+                }
             }
         }))
         GlassworksRuntime(frame, build, panelEngine(build, VitroSentinel.vitroAtStart(this)), parts, releases = RELEASES)

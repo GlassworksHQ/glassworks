@@ -54,7 +54,7 @@
     "admin": "dev.glassworks.AdminReceiver"
   },
   "agent": {
-    "capabilities": ["time-zone", "app-updates", "bluetooth-address", "hotspot-portal", "hotspot-name", "frame-bundle"]
+    "capabilities": ["time-zone", "app-updates", "bluetooth-address", "hotspot-portal", "hotspot-name", "frame-bundle", "radio-mode", "radio-firewall"]
   },
   "release": {
     "lines": {
@@ -125,11 +125,11 @@
       "value": "RockUSB Loader through the board's UBOOT pad (case open); U-Boot's 32 MiB read guard patched in one copy, which restarts back into Loader"
     }
   ],
-  "provides": ["microphone", "speaker", "bluetooth-le"],
+  "provides": ["microphone", "speaker", "bluetooth-le", "silabs-radio"],
   "panes": {
     "radio": {
-      "support": "planned",
-      "note": "EFR32MG21 EZSP v8 (EmberZNet 6.10.1-216) on /dev/ttyS5 (115200 8N1, XON/XOFF). SONOFF's stock Zigbee stack stays untouched for now; ZHA coordinator mode over TCP will follow as an OTA frame and app update."
+      "support": "alpha",
+      "note": "EFR32MG21 EZSP v8 (EmberZNet 6.10.1-216) on /dev/ttyS5 (115200 8N1, XON/XOFF). Offers Off (SONOFF's stock Zigbee stack stays untouched) and Zigbee coordinator (TCP) for ZHA behind the radio firewall, with an automatic read-only backup of SONOFF's Zigbee network before opening beyond loopback."
     },
     "relay": {
       "support": "no",

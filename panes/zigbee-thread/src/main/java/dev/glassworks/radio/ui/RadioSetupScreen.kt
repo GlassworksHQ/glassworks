@@ -31,9 +31,9 @@ class RadioSetupScreen(
     private var phase = Phase.CHOOSE
     private var problem: String? = null
 
-    private val picker = RadioTechPicker(context).apply { onPick = { host.redraw() } }
+    private val picker = RadioTechPicker(context, def.supportedModes).apply { onPick = { host.redraw() } }
     /** The follow-up card. In a preview every request is inert: nothing reaches the radio or Home Assistant. */
-    val section = RadioSectionView(context).apply {
+    val section = RadioSectionView(context, def.supportedModes).apply {
         onRun = { r, done -> if (host.preview) done(PREVIEW_INERT) else def.run(r, "setup screen", done) { host.redraw() } }
         onDataset = { hex -> if (host.preview) PREVIEW_INERT else def.setDataset(hex) }
         // No onAsk: setup has no dialog layer, so the controls that ask first (the Zigbee stack, Leave)

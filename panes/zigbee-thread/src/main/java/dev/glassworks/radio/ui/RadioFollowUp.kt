@@ -31,6 +31,8 @@ object RadioFollowUp {
         val thread: ThreadRouterState?,
         val haBase: String?,
         val panelIp: String?,
+        /** Whether this frame offers the S1's Aqara vs Silicon Labs zigbeed stack choice. */
+        val stackChoiceSupported: Boolean = true,
     )
 
     /** The role buttons, with the HA button each one mirrors. */
@@ -203,27 +205,30 @@ object RadioFollowUp {
             )
             RadioMode.ZIGBEE_TCP -> {
                 val add = RadioStep.zhaAddUrl(f.haBase)
-                val sisdk = f.stack == ZigbeeStack.SISDK && f.helper.v4
+                val sisdk = f.stackChoiceSupported && f.stack == ZigbeeStack.SISDK && f.helper.v4
                 val kv = mutableListOf(Kv("Radio type", "EZSP"), Kv("Serial path", RadioStep.zhaPath(f.panelIp)))
                 var note: String? = null
                 if (sisdk) {
                     kv += Kv("Zigbee2MQTT adapter", "ember")
                     kv += Kv("Zigbee2MQTT port", RadioStep.z2mPort(f.panelIp))
                     note = "Zigbee2MQTT on another computer: add its address under Who may connect, below."
-                } else if (!f.helper.v4) {
+                } else if (f.stackChoiceSupported && !f.helper.v4) {
                     note = "Zigbee2MQTT uses Silicon Labs' stack, which needs a one-time update from Kiln."
+                }
+                val more = buildList {
+                    add("In Home Assistant, add Zigbee Home Automation (ZHA): radio type EZSP and this serial path." +
+                        (if (add != null) " The code opens ZHA's Add device page on your phone, to pair devices." else ""))
+                    if (f.stackChoiceSupported) {
+                        add("Zigbee2MQTT: choose Silicon Labs as the Zigbee stack, then use adapter ember and the port shown.")
+                    }
+                    add(allowHint)
                 }
                 Card(
                     f.mode, if (add != null) "Add it to ZHA · scan to pair" else "Add it to ZHA", emptyList(), kv,
                     qr = add?.let { Qr(it, "Scan to pair Zigbee devices in ZHA") },
-                    stackChoice = f.helper.v4,
+                    stackChoice = f.stackChoiceSupported && f.helper.v4,
                     actions = leave, note = note,
-                    more = listOf(
-                        "In Home Assistant, add Zigbee Home Automation (ZHA): radio type EZSP and this serial path." +
-                            (if (add != null) " The code opens ZHA's Add device page on your phone, to pair devices." else ""),
-                        "Zigbee2MQTT: choose Silicon Labs as the Zigbee stack, then use adapter ember and the port shown.",
-                        allowHint,
-                    ),
+                    more = more,
                 )
             }
             RadioMode.ZIGBEE_ROUTER -> {

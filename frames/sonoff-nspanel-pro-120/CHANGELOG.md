@@ -8,3 +8,9 @@ A version's section is the release notes of `sonoff-nspanel-pro-120-v<version>`.
 Home Assistant shows on the update card.
 
 ## [Unreleased]
+
+### Added
+- **Zigbee coordinator mode (TCP):** Exposes the NSPanel Pro 120's on-board EFR32MG21 radio to Home Assistant ZHA (`socket://<panel-ip>:6638`) behind the agent's radio firewall, automatically backing up SONOFF's Zigbee network over loopback before opening beyond localhost.
+
+### Fixed
+- **Idle screen-off:** Lowered the STK3A5x proximity threshold to `0.5 cm` so its binary `0.0` / `1.0` readings no longer keep the screen awake indefinitely.
