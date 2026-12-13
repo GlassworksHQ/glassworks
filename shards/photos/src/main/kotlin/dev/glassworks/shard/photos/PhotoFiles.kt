@@ -2,6 +2,7 @@
 
 package dev.glassworks.shard.photos
 
+import dev.glassworks.shard.MediaPhotos
 import java.io.File
 
 internal object PhotoFiles {
@@ -17,6 +18,20 @@ internal object PhotoFiles {
     }
 
     private val extensions = setOf("jpg", "jpeg", "png", "webp")
+
+    /** Re-list so additions and removals take effect on the next slide. Never decode a partial file. */
+    fun <T> remote(media: MediaPhotos, cache: File, folder: String, index: Int, decode: (File) -> T?): T? {
+        val items = media.list(folder).sortedBy { it.title }
+        if (items.isEmpty()) return null
+        val photo = items[index % items.size]
+        val file = File.createTempFile("photo", ".tmp", cache)
+        try {
+            val ok = file.outputStream().use { media.copy(photo.id, it) }
+            return if (ok) decode(file) else null
+        } finally {
+            file.delete()
+        }
+    }
 
     /** Powers of two for BitmapFactory. Bound area even for panoramas and small panels. */
     fun sample(width: Int, height: Int, screenWidth: Int, screenHeight: Int): Int {

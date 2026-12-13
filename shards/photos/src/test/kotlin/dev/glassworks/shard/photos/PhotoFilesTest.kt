@@ -2,6 +2,8 @@
 
 package dev.glassworks.shard.photos
 
+import dev.glassworks.shard.MediaPhoto
+import dev.glassworks.shard.MediaPhotos
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -9,6 +11,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.OutputStream
 import java.nio.file.Files
 
 class PhotoFilesTest {
@@ -27,6 +30,31 @@ class PhotoFilesTest {
         assertEquals(first, PhotoFiles.local(root, "Trips", 0))
         assertEquals(last, PhotoFiles.local(root, "Trips", 1))
         assertEquals(first, PhotoFiles.local(root, "Trips", 2))
+    }
+
+    @Test fun usesOnlyTheListedHandleAndDiscardsFailedAndCompletedCopies() {
+        val cache = temp.newFolder()
+        val folder = "media-source://media_source/local/Trips"
+        val media = object : MediaPhotos {
+            var items = listOf(MediaPhoto("first", "Sunset"), MediaPhoto("second", "Beach"))
+            var complete = true
+            override fun list(folderId: String): List<MediaPhoto> {
+                assertEquals(folder, folderId)
+                return items
+            }
+            override fun copy(id: String, destination: OutputStream): Boolean {
+                destination.write(id.toByteArray())
+                return complete
+            }
+        }
+        fun slide() = PhotoFiles.remote(media, cache, folder, 2) { it.readText() }
+        assertEquals("second", slide())
+        assertTrue(cache.list()!!.isEmpty())
+        media.complete = false
+        assertNull(slide())
+        assertTrue(cache.list()!!.isEmpty())
+        media.items = emptyList()
+        assertNull(slide())
     }
 
     @Test fun decodeBudgetIsAtMostTheScreenEvenForPanoramas() {

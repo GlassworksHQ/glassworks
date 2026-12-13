@@ -131,11 +131,9 @@ internal class PhotoView(context: Context, private val shard: ShardContext, priv
         pending = worker.submit {
             val image = runCatching {
                 if (remote) {
-                    val file = File.createTempFile("photo", ".tmp", shard.files)
-                    try {
-                        val ok = file.outputStream().use { media.copy(folder, position, it) }
-                        if (ok && request == generation) decode(file, w, h) else null
-                    } finally { file.delete() }
+                    PhotoFiles.remote(media, shard.files, folder, position) { file ->
+                        if (request == generation) decode(file, w, h) else null
+                    }
                 } else {
                     val root = context.getExternalFilesDir(Environment.DIRECTORY_PICTURES)
                     root?.let { PhotoFiles.local(it, folder, position) }?.let { decode(it, w, h) }

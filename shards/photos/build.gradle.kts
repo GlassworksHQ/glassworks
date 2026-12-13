@@ -35,6 +35,7 @@ dependencies {
     compileOnly("dev.glassworks:shard-sdk:0.1.0")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("dev.glassworks:shard-sdk:0.1.0")
     // PhotosPackageTest opens the package the build made and checks it, as a panel will.
     testImplementation("dev.glassworks:shard-format:0.1.0")
 }
