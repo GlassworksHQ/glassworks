@@ -221,6 +221,17 @@ class TileLightColorTest {
         assertTrue(calls.isEmpty())
     }
 
+    @Test fun saturationAcceptsVerticalKeysAndCommitsOnRelease() {
+        val sat = tile("saturation", hs = listOf(30, 50)).getChildAt(0)
+        for (key in listOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN)) {
+            val before = calls.size
+            assertTrue(sat.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key)))
+            assertEquals(before, calls.size)
+            assertTrue(sat.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key)))
+        }
+        assertEquals(listOf("light.turn_on light.desk [30,51]", "light.turn_on light.desk [30,50]"), calls)
+    }
+
     @Test fun hueLeavesVerticalDpadKeysForFocusNavigation() {
         val hue = tile(hs = listOf(0, 100)).getChildAt(0)
         for (key in listOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN)) {

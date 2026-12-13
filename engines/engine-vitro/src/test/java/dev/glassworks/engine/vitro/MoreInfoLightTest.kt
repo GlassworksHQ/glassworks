@@ -157,6 +157,78 @@ class MoreInfoLightTest {
         }
     }
 
+    private fun wheel(state: String, mode: String, channels: List<Int>): RgbColorWheelView {
+        val sheet = open(state, "supported_color_modes" to listOf(mode), "color_mode" to mode,
+            "${mode}_color" to channels, "brightness" to 255)
+        named(sheet, "Color").first().performClick()
+        return all(sheet).filterIsInstance<RgbColorWheelView>().single { it.isShown }.apply { layout(0, 0, 200, 200) }
+    }
+
+    private fun RgbColorWheelView.touch(action: Int, x: Float, y: Float) {
+        val time = android.os.SystemClock.uptimeMillis()
+        val event = MotionEvent.obtain(time, time, action, x, y, 0)
+        dispatchTouchEvent(event)
+        event.recycle()
+    }
+
+    @Test fun draggingAnOffRgbwLightUsesFullColorAndKeepsWhite() {
+        val wheel = wheel("off", "rgbw", listOf(40, 0, 0, 10))
+        wheel.touch(MotionEvent.ACTION_DOWN, 100f, 100f)
+        wheel.touch(MotionEvent.ACTION_MOVE, 50f, 13f)
+        wheel.touch(MotionEvent.ACTION_UP, 50f, 13f)
+        assertEquals("""light.turn_on {"entity_id":"$ID","rgbw_color":[0,0,255,10]}""", services.last())
+    }
+
+    @Test fun anRgbwwPeakThatRoundsToZeroPercentAlsoUsesFullColor() {
+        val wheel = wheel("on", "rgbww", listOf(1, 0, 0, 42, 13))
+        wheel.touch(MotionEvent.ACTION_DOWN, 100f, 100f)
+        wheel.touch(MotionEvent.ACTION_UP, 50f, 13f)
+        assertEquals("""light.turn_on {"entity_id":"$ID","rgbww_color":[0,0,255,42,13]}""", services.single())
+    }
+
+    @Test fun aDimRgbWheelMovesTheOldPeakIntoBrightness() {
+        val wheel = wheel("on", "rgb", listOf(128, 0, 0))
+        wheel.touch(MotionEvent.ACTION_DOWN, 100f, 100f)
+        wheel.touch(MotionEvent.ACTION_MOVE, 50f, 187f)
+        wheel.touch(MotionEvent.ACTION_UP, 50f, 187f)
+        val green = """light.turn_on {"entity_id":"$ID","rgb_color":[0,255,0],"brightness_pct":50}"""
+        assertEquals(green, services.last())
+        assertEquals(listOf(green, green), services)
+        assertEquals(128, store[ID]!!.attributes["brightness"])
+    }
+
+    @Test fun wheelDragSendsTheLatestPreviewEveryHalfSecondAndReleasesOnce() {
+        val wheel = wheel("on", "rgb", listOf(255, 0, 0))
+        val red = """light.turn_on {"entity_id":"$ID","rgb_color":[255,0,0]}"""
+        val green = """light.turn_on {"entity_id":"$ID","rgb_color":[0,255,0]}"""
+        val blue = """light.turn_on {"entity_id":"$ID","rgb_color":[0,0,255]}"""
+        wheel.touch(MotionEvent.ACTION_DOWN, 100f, 100f)
+        assertTrue(services.isEmpty())
+        wheel.touch(MotionEvent.ACTION_MOVE, 50f, 187f)
+        assertEquals(listOf(green), services)
+        wheel.touch(MotionEvent.ACTION_MOVE, 200f, 100f)
+        wheel.touch(MotionEvent.ACTION_MOVE, 50f, 13f)
+        ShadowLooper.idleMainLooper(499, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(listOf(green), services)
+        ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(listOf(green, blue), services)
+        wheel.touch(MotionEvent.ACTION_MOVE, 50f, 187f)
+        wheel.touch(MotionEvent.ACTION_UP, 200f, 100f)
+        ShadowLooper.idleMainLooper(600, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(listOf(green, blue, red), services)
+    }
+
+    @Test fun cancellingTheWheelDropsItsTrailingPreview() {
+        val wheel = wheel("on", "rgb", listOf(255, 0, 0))
+        wheel.touch(MotionEvent.ACTION_DOWN, 100f, 100f)
+        wheel.touch(MotionEvent.ACTION_MOVE, 50f, 187f)
+        wheel.touch(MotionEvent.ACTION_MOVE, 50f, 13f)
+        wheel.touch(MotionEvent.ACTION_CANCEL, 50f, 13f)
+        ShadowLooper.idleMainLooper(600, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(1, services.size)
+        assertFalse(wheel.dragging)
+    }
+
     @Test
     fun losingTheLightClosesItsColorInput() {
         val button = colorButton("hs")
