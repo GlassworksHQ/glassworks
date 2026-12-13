@@ -106,7 +106,7 @@ test('light color mode waits for the toggle and its member feature without repea
   assert.equal(probe(), null);
   const scrubber = new El('ha-control-scrubber');
   let scrolled = false;
-  scrubber.scrollIntoView = ({ block }) => { scrolled = block === 'end'; };
+  scrubber.scrollIntoView = ({ block }) => { scrolled = block === 'center'; };
   mi.shadowRoot.children.push(new El('hui-light-color-card-feature', { shadow: [scrubber] }));
   assert.equal(probe(), null);
   assert.equal(scrolled, true);

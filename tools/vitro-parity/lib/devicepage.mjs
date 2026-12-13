@@ -1036,7 +1036,14 @@ export function moreInfoDialog(opts) {
       return null;
     }
     // The mode event reaches more-info-content after the toggle. Wait for a member to rebuild.
-    return find(mi.shadowRoot, 'ha-control-scrubber') ? open : null;
+    const scrubber = find(mi.shadowRoot, 'ha-control-scrubber');
+    if (!scrubber) return null;
+    if (window.__gwColorMember !== scrubber) {
+      scrubber.scrollIntoView({ block: 'center', behavior: 'instant' });
+      window.__gwColorMember = scrubber;
+      return null;
+    }
+    return open;
   }
   const picks = opts && Array.isArray(opts.moreInfoCleanAreas) ? opts.moreInfoCleanAreas : null;
   if (open && picks) {

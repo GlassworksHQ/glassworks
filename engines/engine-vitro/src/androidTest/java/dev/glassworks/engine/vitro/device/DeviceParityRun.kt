@@ -470,6 +470,20 @@ class DeviceParityRun {
                         if (!selected) SystemClock.sleep(100)
                     }
                     check(selected) { "$id: could not switch the light group to color" }
+                    var scrolled = false
+                    while (!scrolled && SystemClock.elapsedRealtime() < deadline) {
+                        scrolled = onMain {
+                            val sheet = VitroDump.vitroView(page.view)?.openSheet ?: return@onMain false
+                            if (VitroDump.all(sheet).none { it.isShown && it.tag == "tile-feature:light-color" && it.height > 0 }) {
+                                return@onMain false
+                            }
+                            VitroDump.all(sheet).filterIsInstance<android.widget.ScrollView>().single { it.isShown }
+                                .apply { scrollTo(0, getChildAt(0).height) }
+                            true
+                        }
+                        if (!scrolled) SystemClock.sleep(100)
+                    }
+                    check(scrolled) { "$id: no light color member to scroll into view" }
                 }
                 // A vacuum's clean-areas view (#1907): opened in Vitro's sheet and its areas picked, as the web probe does
                 // in HA's dialog.

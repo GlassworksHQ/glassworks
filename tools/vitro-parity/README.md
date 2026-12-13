@@ -255,7 +255,7 @@ the `*-transition-*` cases that check them.
 
 A case with `more_info` opens HA's More Info dialog for that entity over the card's view, as a tap on the card would (`hass-more-info`), and compares the dialog instead of the card: its surface is the one slot (HA's `<dialog>`, a centered dialog or a bottom sheet as `ha-adaptive-dialog` picks for the window), its texts are the dialog's own, and its PNG is the window as it shows the dialog (never grown or shot full page, because the sheet's height follows the window). Vitro opens its sheet over the same view and crops its surface. The history and statistics calls the dialog makes are recorded and answered like a graph card's. HA's Settings and menu buttons are admin-only pages Vitro's sheet doesn't offer, so the `more-info-*` cases mask them.
 
-For a light group, add `more_info_light_color: true` to switch to the color wheel before capture. Both renderers tap the color toggle. HA's probe waits for the member hue scrubber, so the group needs a member with a supported color mode. See `more-info-light-color-members.json`.
+For a light group, add `more_info_light_color: true` to switch to the color wheel before capture. Both renderers tap the color toggle and scroll to the single member at the bottom of the dialog. HA's probe waits for the member hue scrubber, so the group needs a member with a supported color mode. See `more-info-light-color-members.json`.
 
 ### Where HA places a card
 

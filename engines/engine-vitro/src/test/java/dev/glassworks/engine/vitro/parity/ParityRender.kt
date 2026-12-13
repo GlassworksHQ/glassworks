@@ -757,6 +757,8 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                             .single { it.isShown && it.contentDescription == label }.performClick()
                         settle(view, ref, w, h)
                         check(ParityViews.all(sheet).any { it.isShown && it.tag == "tile-feature:light-color" })
+                        ParityViews.all(sheet).filterIsInstance<ScrollView>().single { it.isShown }.apply { scrollTo(0, getChildAt(0).height) }
+                        settle(view, ref, w, h)
                     }
                     if (ref != null) case.moreInfoCleanAreas?.let { picks -> openCleanAreas(view, case.id, picks) { settle(view, ref, w, h) } }
                 } finally {
