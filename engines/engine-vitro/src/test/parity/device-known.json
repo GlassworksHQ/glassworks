@@ -9,6 +9,7 @@
  "dialog/more-info-lock-jammed": {"shape": "#2201", "level": "borderline"},
  "dialog/more-info-vacuum-clean-areas-all-light": {"shape": "#2202", "level": "borderline"},
  "dialog/more-info-vacuum-clean-areas-some-light": {"shape": "#2202", "level": "borderline"},
+ "narrow/logbook-panel-no-results-narrow": {"ink": "#2250", "level": "borderline"},
  "narrow/more-info-timer-active": {"shape": "#2190", "level": "borderline"},
  "view/d-masonry-home": {"shape": "#1413"},
  "view/r-tablet-home": {"shape": "#2203", "level": "borderline"},
