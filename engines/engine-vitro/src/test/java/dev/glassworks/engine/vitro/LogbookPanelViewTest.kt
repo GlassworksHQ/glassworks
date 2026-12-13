@@ -15,11 +15,15 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.LogbookGlyphNode
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.panels.HistoryQuery
 import dev.glassworks.engine.vitro.panels.LogbookFeed
 import dev.glassworks.engine.vitro.panels.LogbookPanelView
+import dev.glassworks.engine.vitro.panels.RecorderCauses
+import dev.glassworks.engine.vitro.panels.RecorderFilterView
 import dev.glassworks.engine.vitro.panels.RecorderPreferences
+import java.util.Locale
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -345,8 +349,21 @@ class LogbookPanelViewTest {
 
     private val causeCaption = "ui.components.logbook.cause_filter.caption"
 
-    private fun causeRows(v: View) = all(v).filterIsInstance<dev.glassworks.engine.vitro.panels.RecorderFilterView>()
+    private fun causeRows(v: View) = all(v).filterIsInstance<RecorderFilterView>()
         .flatMap { all(it) }.filter { it.tag is String && it.createAccessibilityNodeInfo().isCheckable }.toList()
+
+    @Test
+    fun causeNamesUseTheFullEntityNameWhenTheRegistryLinksADisplayPart() {
+        try {
+            HaDisplay.applyDevices(JSONArray("""[{"id":"example","name":"Alex"}]"""))
+            HaDisplay.applyRegistry(JSONObject("""{"entities":[{"ei":"person.example","di":"example","en":"Sample","np":"device"}]}"""))
+            val person = EntityState("person.example", "home", mapOf("user_id" to "example", "friendly_name" to "Fallback"))
+            val rows = RecorderCauses(listOf(person), Locale.ENGLISH).rows("", emptySet())
+            assertEquals("Alex Sample", rows.first().label)
+        } finally {
+            HaDisplay.reset()
+        }
+    }
 
     @Test
     fun causesListLinkedPeopleThenGroupsWithoutSearchAndFollowsPersonChanges() {
