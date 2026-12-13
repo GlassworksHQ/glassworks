@@ -429,14 +429,21 @@ class EntityRowControlsTest {
         val vv = dashboardView(inFrontend = null)
         vv.openMoreInfo("script.greet")
         idle()
-        all(vv.openSheet!!).filterIsInstance<TextView>().first { it.text == "Run" }.performClick()
+        fun run() = all(vv.openSheet!!).first { it.contentDescription == "Run" && it.isClickable }.performClick()
+        run()
         idle()
         assertTrue("script.turn_on without the fields: ${calls()}", calls.isEmpty())
         vv.openMoreInfo("script.goodnight")
         idle()
-        all(vv.openSheet!!).filterIsInstance<TextView>().first { it.text == "Run" }.performClick()
+        run()
         idle()
-        assertEquals(listOf("script.turn_on"), calls())
+        // more-info-script.ts calls the script's action directly, unlike the entities row.
+        assertEquals(listOf("script.goodnight"), calls())
+        assertNull(calls.single().third)
+        services = JSONObject("""{"script":{"goodnight":{"fields":{"who":{"required":true}}}}}""")
+        run()
+        idle()
+        assertEquals("a reload added a field", listOf("script.goodnight"), calls())
     }
 
     @Test fun theScriptSheetTracksTheQueueAndCancelsEveryRun() {
