@@ -117,6 +117,8 @@ dependencies {
     testImplementation(project(":pane-xl-relay"))
     // ManageShardsTest builds and signs the shard packages it uploads (#940). Tests only: the APK has it through core.
     testImplementation(project(":shard-format"))
+    // PhotosMockups draws the Photos shard's settings through Core's ShardPane, with the SDK's Setting types.
+    testImplementation(project(":shard-sdk"))
     // The panes' blueprints parsed as YAML (BlueprintCatalogTest): the version GeckoView already puts in the APK.
     testImplementation("org.yaml:snakeyaml:2.2")
     // StartPathVerifyTest reads the app's compiled classes: the ASM Robolectric already brings (BSD-3-Clause), tests only.

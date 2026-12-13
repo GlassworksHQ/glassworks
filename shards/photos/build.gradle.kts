@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// The photos shard (#940): a full-screen clock and local or Home Assistant photos. `./gradlew assemble`
-// writes build/outputs/shard/photos-1.0.0.gwp, signed with your key (docs/shards-authoring.md).
+// The photos shard (#940): a full-screen clock over photos from Home Assistant or an Immich album. `./gradlew assemble`
+// writes build/outputs/shard/photos-1.1.0.gwp, signed with your key (docs/shards-authoring.md).
 plugins {
     // A shard is an Android library module. AGP 9 compiles its Kotlin itself.
     id("com.android.library") version "9.3.3"
@@ -24,7 +24,7 @@ shard {
     id = "photos"
     name = "Photos"
     uses = listOf("network")
-    version = "1.0.0"
+    version = "1.1.0"
     publisher = "Glassworks"
     main = "dev.glassworks.shard.photos.PhotosShard"
     // Its icon is src/main/shard/icon.svg and its words src/main/shard/words/<lang>.json, the defaults.
@@ -33,6 +33,8 @@ shard {
 dependencies {
     // The panel provides the SDK (and Kotlin's standard library) at run time, so the shard only compiles against it.
     compileOnly("dev.glassworks:shard-sdk:0.1.0")
+    // The Immich source: packed into the shard's dex (the panel provides only the SDK, esphome-api and Kotlin).
+    implementation("dev.glassworks:immich:0.1.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.17")
@@ -45,7 +47,7 @@ dependencies {
 tasks.withType<Test>().configureEach {
     systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/")
     dependsOn("packageShard")
-    val gwp = layout.buildDirectory.file("outputs/shard/photos-1.0.0.gwp")
+    val gwp = layout.buildDirectory.file("outputs/shard/photos-1.1.0.gwp")
     inputs.file(gwp).withPropertyName("shardPackage").withPathSensitivity(PathSensitivity.NONE)
     systemProperty("photos.package", gwp.get().asFile.path)
 }

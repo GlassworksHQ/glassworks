@@ -16,14 +16,15 @@ import java.util.zip.ZipFile
  * Keep a test like this in your own shard.
  */
 class PhotosPackageTest {
-    private val file = File(System.getProperty("photos.package") ?: "build/outputs/shard/photos-1.0.0.gwp")
+    private val file = File(System.getProperty("photos.package") ?: "build/outputs/shard/photos-1.1.0.gwp")
 
     @Test fun `the package opens and checks out`() {
         val shard = ShardPackage.open(file)
         assertEquals("photos", shard.manifest.id)
-        assertEquals("1.0.0", shard.manifest.version)
+        assertEquals("1.1.0", shard.manifest.version)
         assertEquals("dev.glassworks.shard.photos.PhotosShard", shard.manifest.main)
         assertEquals(26, shard.manifest.minSdk)
+        assertEquals("it says it uses the network", listOf("network"), shard.manifest.uses)
         assertEquals(listOf("de", "en", "es", "fr", "it", "nl", "pl", "pt-BR", "sv"), shard.languages.sorted())
         // No native code, so every panel can install it.
         assertEquals(emptyList<String>(), shard.manifest.abis)
@@ -36,6 +37,8 @@ class PhotosPackageTest {
     @Test fun `the dex has the shard's classes and none of what the panel provides`() {
         val classes = ZipFile(file).use { z -> Dex.classes(z.getInputStream(z.getEntry("classes.dex")).readBytes()) }
         assertTrue(classes.toString(), "Ldev/glassworks/shard/photos/PhotosShard;" in classes)
+        // The Immich client is the shard's own, packed into its dex.
+        assertTrue(classes.toString(), "Ldev/glassworks/immich/ImmichClient;" in classes)
         val provided = classes.filter { it.startsWith("Lkotlin/") || it.startsWith("Ldev/glassworks/shard/") && !it.startsWith("Ldev/glassworks/shard/photos/") || it.startsWith("Ldev/glassworks/esphome/") }
         assertEquals("the panel provides these", emptyList<String>(), provided)
     }
