@@ -126,7 +126,7 @@ class A11yCorpusRetentionTest {
             !it.islands && (ParityReference.find(root, frame, it)?.states?.length() ?: 0) > 0
         }
         val locale = Locale.getDefault()
-        val boom = RuntimeException("case boom")
+        val boom = IllegalArgumentException("case boom")
         var leaked = false
         try {
             Locale.setDefault(Locale.US)
@@ -142,7 +142,7 @@ class A11yCorpusRetentionTest {
                     onSheetOpened = { throw boom },
                 )
                 fail("expected primary case failure to propagate")
-            } catch (e: RuntimeException) {
+            } catch (e: IllegalArgumentException) {
                 assertSame("primary failure must not be masked by drain error", boom, e)
                 assertTrue(
                     "drain error must be attached as suppressed: ${e.suppressed.toList()}",

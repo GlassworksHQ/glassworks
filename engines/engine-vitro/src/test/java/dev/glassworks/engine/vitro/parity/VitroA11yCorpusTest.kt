@@ -113,8 +113,7 @@ internal object A11yWalk {
         val activity = controller.get()
         val renderer = ParityRenderer(activity, frame, root, shared)
         var view: VitroView? = null
-        var primaryError: Throwable? = null
-        try {
+        val result = runCatching {
             // TalkBack on: VitroView gives its controls their focus and roles as it would on a panel.
             shadowOf(activity.getSystemService(AccessibilityManager::class.java)).setEnabled(true)
             val found = ArrayList<String>()
@@ -135,29 +134,30 @@ internal object A11yWalk {
                 v.layout(0, 0, v.width, v.height)
                 found += problems(v).map { "${case.id} more-info ${id.substringBefore('.')}: $it" }
             }
-            return Walked(found, WeakReference(v))
-        } catch (t: Throwable) {
-            primaryError = t
-            throw t
-        } finally {
+            Walked(found, WeakReference(v))
+        }
+        val drainError = try {
             // Close any open sheet and drain pending async work before tearing down the activity so no job leaks into
-            // the next case's settle (#2199). Always finish activity cleanup, then propagate any drain failure without
-            // masking a primary case failure.
+            // the next case's settle (#2199).
             onBeforeClose()
-            val drainError = view?.let { v ->
+            view?.let { v ->
                 v.closeMoreInfo()
                 runCatching { renderer.drainPending(v, drainTimeoutMs) }.exceptionOrNull()
             }
+        } finally {
             // Whatever the case did, even a throw: Robolectric's AccessibilityManager keeps every event sent while
             // TalkBack is on (sentAccessibilityEvents, static), and each event its view's whole tree, every case's for
             // the whole run (#1943). Its reset lets this case's go; the next case's activity turns TalkBack on again.
             ShadowAccessibilityManager.reset()
             activity.setContentView(View(activity))
             controller.pause().stop().destroy()
-            if (drainError != null) {
-                if (primaryError != null) primaryError.addSuppressed(drainError) else throw drainError
-            }
         }
+        result.exceptionOrNull()?.let { primary ->
+            drainError?.let(primary::addSuppressed)
+            throw primary
+        }
+        drainError?.let { throw it }
+        return result.getOrThrow()
     }
 
     fun problems(root: View): List<String> {
