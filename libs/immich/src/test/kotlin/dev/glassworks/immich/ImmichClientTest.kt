@@ -99,6 +99,31 @@ class ImmichClientTest {
         assertEquals("at most max", 1, c.albumImages("9d3e7b51-2c4a-4f6e-8b1d-0a1b2c3d4e5f", max = 1).size)
     }
 
+    @Test fun `a server whose next page never moves on is let go`() {
+        var calls = 0
+        val c = ImmichClient(server, "k3y-abc") { calls++; ok("search-stuck.json")() }
+        assertEquals("only a video, and the same page again", emptyList<String>(), c.albumImages("9d3e7b51-2c4a-4f6e-8b1d-0a1b2c3d4e5f"))
+        assertEquals("one page: its nextPage isn't later", 1, calls)
+        // And however a server pages, never more pages than max needs, and a few more.
+        var page = 0
+        val endless = ImmichClient(server, "k3y-abc") {
+            page++
+            val body = """{"assets":{"items":[{"id":"7a2d3b0f-4c9e-4d2f-8b88-2c3d4e5f6071","type":"VIDEO"}],"nextPage":"${page + 1}"}}"""
+            ImmichHttp.Response(200, emptyMap(), ByteArrayInputStream(body.toByteArray()))
+        }
+        assertEquals(emptyList<String>(), endless.albumImages("9d3e7b51-2c4a-4f6e-8b1d-0a1b2c3d4e5f", max = 300))
+        assertTrue("bounded: $page pages", page <= 2 + 4)
+    }
+
+    @Test fun `a unicode escape takes four hex digits, not a sign`() {
+        val signed = """[{"id":"9d3e7b51-2c4a-4f6e-8b1d-0a1b2c3d4e5f","albumName":"\u-001"}]"""
+        answers["GET /albums"] = { ImmichHttp.Response(200, emptyMap(), ByteArrayInputStream(signed.toByteArray())) }
+        refused(ImmichException.Reason.BAD_RESPONSE) { client().albums() }
+        val good = """[{"id":"9d3e7b51-2c4a-4f6e-8b1d-0a1b2c3d4e5f","albumName":"Café"}]"""
+        answers["GET /albums"] = { ImmichHttp.Response(200, emptyMap(), ByteArrayInputStream(good.toByteArray())) }
+        assertEquals("Café", client().albums().single().name)
+    }
+
     @Test fun `a preview is the server's resized rendition, capped`() {
         val jpeg = ByteArray(5000) { (it % 251).toByte() }
         answers["GET /assets/6f1c2a9e-3b8d-4c1e-9a77-1b2c3d4e5f60/thumbnail"] = { ImmichHttp.Response(200, mapOf("content-type" to "image/jpeg"), ByteArrayInputStream(jpeg)) }

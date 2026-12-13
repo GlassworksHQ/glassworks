@@ -83,7 +83,8 @@ public class ImmichAlbum(public val id: String, public val name: String, public 
  * here logs or returns the key. Calls block: make them off the main thread. Redirects are refused
  * ([ImmichException.Reason.REDIRECTED]), and answers are capped, so a server can't make a panel read without end.
  *
- * It uses only what Immich [MIN_VERSION] (2.0.0) through 4.0 share; [connect] refuses an older server.
+ * It works with Immich [MIN_VERSION] (2.0.0) and later; CI checks it against 2.0.0 and 3.4.2. [connect] refuses an
+ * older server.
  *
  * @property server The server it calls ([ImmichServer.parse]).
  */
@@ -134,7 +135,11 @@ public class ImmichClient(
         requireId(albumId)
         val ids = ArrayList<String>()
         var page = 1
-        while (ids.size < max) {
+        // A server whose nextPage doesn't move forward, with pages of only videos, would otherwise never let go:
+        // each page must be later than the last, and there are at most as many pages as max needs, and a few more.
+        val maxPages = (max + PAGE_SIZE - 1) / PAGE_SIZE + EXTRA_PAGES
+        var pages = 0
+        while (ids.size < max && pages++ < maxPages) {
             val body = "{\"albumIds\":[${Json.quote(albumId)}],\"type\":\"IMAGE\",\"page\":$page,\"size\":$PAGE_SIZE}"
             val o = json("POST", "/search/metadata", body = body.toByteArray(Charsets.UTF_8)) as? Map<*, *> ?: throw bad("no search answer")
             val assets = o["assets"] as? Map<*, *> ?: throw bad("no assets in the search answer")
@@ -148,7 +153,9 @@ public class ImmichClient(
             }
             val next = assets["nextPage"]
             if (next == null || items.isEmpty()) break
-            page = (next as? String)?.toIntOrNull() ?: (next as? Long)?.toInt() ?: break
+            val following = (next as? String)?.toIntOrNull() ?: (next as? Long)?.toInt() ?: break
+            if (following <= page) break
+            page = following
         }
         return ids
     }
@@ -226,7 +233,7 @@ public class ImmichClient(
 
     /** The client's limits and what it needs. */
     public companion object {
-        /** The oldest Immich this client talks to: the API it uses is the same from 2.0.0 through 4.0. */
+        /** The oldest Immich this client talks to. CI checks it against this and 3.4.2. */
         public val MIN_VERSION: ImmichVersion = ImmichVersion(2, 0, 0)
 
         /** The API key permissions the calls need: albums, an album's assets, and their previews. */
@@ -240,6 +247,9 @@ public class ImmichClient(
 
         /** The most image ids [albumImages] returns by default. */
         public const val MAX_IMAGES: Int = 10_000
+
+        /** Pages [albumImages] reads beyond what its max needs, for pages thinned by videos. */
+        private const val EXTRA_PAGES = 4
 
         /** The most albums [albums] returns. */
         public const val MAX_ALBUMS: Int = 1_000

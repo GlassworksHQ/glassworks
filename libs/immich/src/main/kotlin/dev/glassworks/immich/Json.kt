@@ -118,7 +118,10 @@ internal object Json {
                             'r' -> b.append('\r'); 't' -> b.append('\t')
                             'u' -> {
                                 if (i + 4 > s.length) fail("an unfinished \\u escape")
-                                b.append(s.substring(i, i + 4).toIntOrNull(16)?.toChar() ?: fail("a bad \\u escape"))
+                                val hex = s.substring(i, i + 4)
+                                // Four hex digits: toInt(16) alone would take a sign, as in "-001".
+                                if (!hex.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) fail("a bad \\u escape")
+                                b.append(hex.toInt(16).toChar())
                                 i += 4
                             }
                             else -> fail("the escape \\$e")

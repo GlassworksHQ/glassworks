@@ -53,7 +53,8 @@ a port, or a path prefix when Immich sits behind a reverse proxy.
 
 ## Versions
 
-Immich's API changes often, so the client uses only what Immich 2.0.0 through 4.0 share:
+Immich's API changes often. The client works with Immich 2.0.0 and later, and CI checks it against 2.0.0 and 3.4.2.
+It uses only these calls, which read the same in the API specs of 2.0.0, 3.4.2 and 4.0.0-rc.1:
 
 | Call | Endpoint |
 |---|---|
