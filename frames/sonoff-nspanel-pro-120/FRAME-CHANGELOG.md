@@ -8,6 +8,9 @@ Assistant's Frame update card shows. Boot images from frame 0.2.0 on carry the v
 
 ## [Unreleased]
 
+### Added
+- **USB & opt-in Network ADB (port 5556) for Manage → Security (Android 8.1 / API 27):** Enables `adb_restore`, `adb_start`, `adb_request`, `adb_dialog_close`, `adb_list`, and 1-second request wakeup (`adb_sleep`) in `glassworks_agent.sh` using Android 8.1's `UsbDebuggingManager` and `IUsbManager.allowUsbDebugging` (`service call usb 17`, no 7-day key timeout), keeping port `5555` permanently closed while supporting opt-in authenticated Network ADB on port `5556`.
+
 ## [0.2.0] - 2026-12-12
 
 First signed frame bundle for the SONOFF NSPanel Pro 120, adding Zigbee coordinator mode over TCP and the radio firewall.

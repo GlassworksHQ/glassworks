@@ -88,6 +88,7 @@ if [ -n "$GWA_ONCE" ]; then
   adb_harden
   adb_restore
   adb_request
+  adb_dialog_close
   adb_list
   bt_publish
   exit 0
@@ -101,11 +102,13 @@ ov_apply
 adb_harden
 adb_restore
 adb_start
+LOOPS=${GWA_LOOPS:-}
 while true; do
   adb_harden
   adb_request
   adb_dialog_close
   adb_list
   bt_publish
+  if [ -n "$LOOPS" ]; then LOOPS=$((LOOPS - 1)); [ $LOOPS -le 0 ] && { zr_stop; loops_stop; exit 0; }; fi
   adb_sleep ${GWA_SLEEP:-5}
 done
