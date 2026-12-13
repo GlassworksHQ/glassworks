@@ -83,6 +83,8 @@ internal class HeaderMenu(private val owner: VitroView) {
                         row.background = null
                         applyHaRipple(row, 4f * dp, theme.dark)
                     }
+                    // InsetDrawable reports the outline as negative padding. Keep the 1em item inset.
+                    row.setPadding(px(size), 0, px(size), 0)
                 }
                 setOnClickListener {
                     close()

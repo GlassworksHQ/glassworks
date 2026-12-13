@@ -71,10 +71,10 @@ class DashboardHeaderTest {
         }
     }
 
-    private fun VitroView.measureAt(w: Int) {
+    private fun VitroView.measureAt(w: Int, h: Int = 300) {
         ShadowLooper.idleMainLooper()
-        measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(300, MeasureSpec.EXACTLY))
-        layout(0, 0, w, 300)
+        measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+        layout(0, 0, w, h)
     }
 
     private fun VitroView.tab(i: Int) = ParityViews.all(this).first { it.tag == i && it.isClickable }
@@ -219,10 +219,10 @@ class DashboardHeaderTest {
     @Config(qualifiers = "w720dp-h1280dp-port-hdpi")
     fun overflowMatchesTheGeckoViewMenuAtPanelDensity() {
         for (dark in listOf(false, true)) dashboard(views("single"), dark, conversation = true) {
-            measureAt(1080)
+            measureAt(1080, 1920)
             val button = ParityViews.all(header).single { it.isShown && it.contentDescription == HeaderAction.OVERFLOW.label }
             assertTrue(button.performClick())
-            measureAt(1080)
+            measureAt(1080, 1920)
             val menu = generateSequence<View>(label(HeaderAction.ADD.label)) { it.parent as? View }.filterIsInstance<ScrollView>().first()
             // chrome-header-overflow-{light,dark}: 218.2 × 169.3 CSS px at 1.5 device px per CSS px.
             assertEquals(327, menu.width)
