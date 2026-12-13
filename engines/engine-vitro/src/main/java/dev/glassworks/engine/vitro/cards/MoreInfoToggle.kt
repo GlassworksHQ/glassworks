@@ -35,16 +35,7 @@ private class MoreInfoToggle(private val host: MoreInfoHost, private val entityI
     private val iconOn = if (siren) "mdi:volume-high" else "mdi:power"
     private val iconOff = if (siren) "mdi:volume-off" else "mdi:power-off"
     private val header = MoreInfoStateHeader(ctx)
-    private val toggle = HaControlSwitchView(ctx, iconOn, iconOff)
-    private val turnOn = command(true)
-    private val turnOff = command(false)
-    private val buttons = LinearLayout(context).apply {
-        orientation = VERTICAL
-        val gap = ctx.px(6f)
-        setPadding(gap, gap, gap, gap)
-        addView(turnOn, LayoutParams(MATCH_PARENT, 0, 1f).apply { bottomMargin = gap })
-        addView(turnOff, LayoutParams(MATCH_PARENT, 0, 1f))
-    }
+    private val control = HaStateControlToggle(host, entityId, iconOn, iconOff)
     private val more = if (!siren) null else HaButton(ctx, accent = false, small = true).apply {
         setLabel(HaText.ui("ui.components.siren.more_controls"))
         setOnGuardedClick {
@@ -60,15 +51,58 @@ private class MoreInfoToggle(private val host: MoreInfoHost, private val entityI
         addView(header, MATCH_PARENT, WRAP_CONTENT)
         MoreInfoFlex.addGap(this)
         val height = ctx.px((resources.displayMetrics.heightPixels / ctx.dp * 0.45f).coerceIn(200f, 320f))
-        addView(toggle, ctx.px(130f), height)
-        addView(buttons, ctx.px(130f), height)
+        addView(control, ctx.px(130f), height)
         more?.let { addView(it, LayoutParams(WRAP_CONTENT, ctx.px(32f)).apply { topMargin = ctx.px(24f) }) }
         MoreInfoFlex.addGap(this)
+    }
 
+    override fun bind(state: EntityState?) {
+        header.bind(state, MoreInfoStateHeader.stateOf(state, ctx.now()))
+        control.bind(state)
+        more?.visibility = if (advanced(state)) VISIBLE else GONE
+    }
+
+    // SirenEntityFeature. Even an empty array is truthy in more-info-siren.
+    private fun advanced(state: EntityState?) = state != null &&
+        (state.supports(VOLUME or DURATION) || state.supports(TONES) && jsTruthy(state.attributes["available_tones"]))
+
+    private companion object {
+        const val TONES = 4
+        const val VOLUME = 8
+        const val DURATION = 16
+    }
+}
+
+/** HA's ha-state-control-toggle, shared by switches, helpers, sirens, on/off lights and fans without speeds.
+ * Unknown and assumed states use independent commands, including when the requested state is already active.
+ */
+internal class HaStateControlToggle(
+    private val host: MoreInfoHost,
+    private val entityId: String,
+    private val iconOn: String,
+    private val iconOff: String,
+) : LinearLayout(host.ctx.context) {
+    private val ctx = host.ctx
+    private val domain = entityId.substringBefore('.')
+    private val toggle = HaControlSwitchView(ctx, iconOn, iconOff)
+    private val turnOn = command(true)
+    private val turnOff = command(false)
+    private val buttons = LinearLayout(context).apply {
+        orientation = VERTICAL
+        val gap = ctx.px(6f)
+        setPadding(gap, gap, gap, gap)
+        addView(turnOn, LayoutParams(MATCH_PARENT, 0, 1f).apply { bottomMargin = gap })
+        addView(turnOff, LayoutParams(MATCH_PARENT, 0, 1f))
+    }
+
+    init {
+        orientation = VERTICAL
+        addView(toggle, MATCH_PARENT, MATCH_PARENT)
+        addView(buttons, MATCH_PARENT, MATCH_PARENT)
         VitroAccess.role(toggle, A11yRole.SWITCH) { ctx.store[entityId]?.state == "on" }
         toggle.onToggle = { on ->
             val state = ctx.store[entityId]
-            if (!host.isDismissed && state != null && state.state != "unavailable" && !explicit(state)) {
+            if (isShown && !host.isDismissed && state != null && state.state != "unavailable" && !explicit(state)) {
                 host.optimisticToggle(entityId, domain, on)
             }
         }
@@ -120,19 +154,17 @@ private class MoreInfoToggle(private val host: MoreInfoHost, private val entityI
         return HaControlButton(ctx, if (on) iconOn else iconOff, label, 36f, 24f).apply {
             setOnGuardedClick {
                 val state = ctx.store[entityId] ?: return@setOnGuardedClick
-                if (host.isDismissed || state.state == "unavailable" || !explicit(state)) return@setOnGuardedClick
+                if (!isShown || host.isDismissed || state.state == "unavailable" || !explicit(state)) return@setOnGuardedClick
                 ctx.callService(domain, if (on) "turn_on" else "turn_off", JSONObject().put("entity_id", entityId), null)
             }
         }
     }
 
-    override fun bind(state: EntityState?) {
-        header.bind(state, MoreInfoStateHeader.stateOf(state, ctx.now()))
+    fun bind(state: EntityState?) {
         val pair = state != null && explicit(state)
         val enabled = state != null && state.state != "unavailable"
         toggle.visibility = if (pair) GONE else VISIBLE
         buttons.visibility = if (pair) VISIBLE else GONE
-        more?.visibility = if (advanced(state)) VISIBLE else GONE
         val on = state?.let { HaStateColor.of(ctx, it, "on") } ?: ctx.theme.activeColor(domain)
         val off = state?.let { HaStateColor.of(ctx, it, "off") } ?: disabledColor(ctx)
         toggle.bind(state?.state == "on", on, off, enabled)
@@ -143,14 +175,4 @@ private class MoreInfoToggle(private val host: MoreInfoHost, private val entityI
     }
 
     private fun explicit(state: EntityState) = state.state == "unknown" || jsTruthy(state.attributes["assumed_state"])
-
-    // SirenEntityFeature. Even an empty array is truthy in more-info-siren.
-    private fun advanced(state: EntityState?) = state != null &&
-        (state.supports(VOLUME or DURATION) || state.supports(TONES) && jsTruthy(state.attributes["available_tones"]))
-
-    private companion object {
-        const val TONES = 4
-        const val VOLUME = 8
-        const val DURATION = 16
-    }
 }

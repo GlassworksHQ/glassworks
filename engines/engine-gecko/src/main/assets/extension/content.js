@@ -136,10 +136,24 @@
     if (s) s.remove();
   }
 
+  function dockSidebar(main, dock) {
+    const clone = globalThis.cloneInto;
+    const detail = typeof clone === "function" ? clone({}, window) : globalThis.createObjectIn(window);
+    detail.dock = dock;
+    main.dispatchEvent(new CustomEvent("hass-dock-sidebar", { detail, bubbles: true, composed: true }));
+  }
+
+  let hideDockWhenReady = false;
   function apply() {
     const ha = document.querySelector("home-assistant");
     if (!ha) return;
     const main = sr(ha) && sr(ha).querySelector("home-assistant-main");
+    // HA can read its stored preference before the app replies. Its sidebar
+    // mixin listens on the running page, including on non-Lovelace panels.
+    if (hideDockWhenReady && main) {
+      hideDockWhenReady = false;
+      dockSidebar(main, "always_hidden");
+    }
     const panel = sr(main) && sr(main).querySelector("ha-panel-lovelace");
     const hui = sr(panel) && sr(panel).querySelector("hui-root");
     const huiRoot = sr(hui);
@@ -150,7 +164,8 @@
   }
 
   function hideSidebar() {
-    if (!cfg.hideSidebar || disabledByUrl) return;
+    hideDockWhenReady = cfg.hideSidebar && !disabledByUrl && window === window.top;
+    if (!hideDockWhenReady) return;
     try {
       // HA stores UI prefs as JSON strings in localStorage; it reads this at startup.
       if (localStorage.getItem("dockedSidebar") !== '"always_hidden"') {
@@ -205,7 +220,16 @@
   // link. Use the rendered controls: HA decides which ones exist for this user and dashboard.
   if (port && window === window.top) {
     let requested = false;
+    const mainElement = () => sr(document.querySelector("home-assistant"))?.querySelector("home-assistant-main");
     portListeners.push((m) => {
+      if (m?.type === "sidebarDock" && (m.dock === "auto" || m.dock === "docked")) {
+        // Before HA starts, its preference reader picks this up. On an already mounted
+        // document sidebar-mixin listens for hass-dock-sidebar and persists the change.
+        localStorage.setItem("dockedSidebar", JSON.stringify(m.dock));
+        const main = mainElement();
+        if (main) dockSidebar(main, m.dock);
+        return;
+      }
       if (requested || m?.type !== "headerAction" || typeof m.key !== "string") return;
       requested = true;
       const dialogs = new Set();
@@ -235,6 +259,12 @@
       if (m.key === "ui.sidebar.sidebar_toggle") window.addEventListener("hass-drawer-closed", afterClose, true);
 
       function invoke() {
+        if (m.key === "ui.notification_drawer.title") {
+          const main = mainElement();
+          if (!main) return false;
+          main.dispatchEvent(new CustomEvent("hass-show-notifications"));
+          return true;
+        }
         const hui = root();
         const bar = sr(hui);
         if (!bar) return false;
@@ -414,22 +444,21 @@
     try { installExternalApp(); } catch (e) { console.warn("glassworks: external auth bridge failed", e); }
   }
 
-  hideSidebar();
-
-  // Ask the app for settings (falls back to defaults if the app hasn't wired up messaging yet).
-  request("config", null, 5000).then((r) => {
-    if (r && r.config && typeof r.config === "object") {
-      cfg = Object.assign(cfg, r.config);
-      hideSidebar();
-      apply();
-      watchStorageIfWanted();
-    }
-  });
+  // Wait for the app's settings before writing HA's sidebar preference. The startup
+  // default would overwrite a user's saved dock even when the kiosk is disabled.
+  function applyConfig(config) {
+    if (!config || typeof config !== "object") return;
+    cfg = Object.assign(cfg, config);
+    hideSidebar();
+    apply();
+    watchStorageIfWanted();
+  }
+  request("config", null, 5000).then((r) => applyConfig(r?.config));
 
   // Live pushes from the app (presence, lux, screen state; config changes) on the same port.
   portListeners.push((m) => {
     if (m && m.type === "state") publishState(m.state);
-    if (m && m.type === "config") { cfg = Object.assign(cfg, m.config); apply(); watchStorageIfWanted(); }
+    if (m && m.type === "config") applyConfig(m.config);
     if (m && m.type === "revealLaunch") dropLaunchStyle();
   });
 

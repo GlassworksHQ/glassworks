@@ -241,7 +241,7 @@ class GenericParts : AppParts {
     }
 
     override fun managePage(context: Context, runtime: GlassworksRuntime, signIn: SignInServer, tokens: HaTokenClient, prefs: KioskPrefs): ManagePage =
-        AppManage(context, runtime, signIn, tokens, prefs)
+        AppManage(context, runtime, signIn, tokens, prefs, own = FrameAgentFactory.manageOwn(runtime.frame.agent))
 
     /** A voice event (main thread): the overlay, the voice state and the screen follow it. */
     private fun onVoiceEvent(runtime: GlassworksRuntime, e: VoiceEvent) {

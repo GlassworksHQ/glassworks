@@ -232,13 +232,13 @@ internal fun selectMenuFill(ctx: VitroCardContext): GradientDrawable = GradientD
 internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: String, label: String) :
     HaSelectMenuBox(ctx.context, selectMenuFill(ctx)) {
     private val iconView = MdiIconView(ctx.context).apply { setIcon(icon, ctx.theme.primaryTextColor) }
-    private val labelText = cssText(ctx, 12f, ctx.theme.primaryTextColor).apply {
+    private val labelText = cssText(ctx, 12f, ctx.theme.primaryTextColor, exactEllipsis = true).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         setCssLetterSpacing(0.4f / 12f)
         text = label
     }
-    private val valueText = cssText(ctx, 14f, ctx.theme.primaryTextColor).apply {
+    private val valueText = cssText(ctx, 14f, ctx.theme.primaryTextColor, exactEllipsis = true).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         setCssLetterSpacing(0.25f / 14f)
@@ -303,8 +303,9 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
         val label = options.firstOrNull { it.first == value }?.second
         valueText.text = label.orEmpty()
         valueText.visibility = if (label == null) GONE else VISIBLE
-        // No value: the label takes the value's size (`.select-no-value .label`).
+        // No value: the label inherits both size and tracking from the anchor (`.select-no-value .label`).
         labelText.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, (if (label == null) 14f else 12f) * ctx.theme.fontScale)
+        labelText.setCssLetterSpacing(if (label == null) 0.25f / 14f else 0.4f / 12f)
         labelText.layoutParams = (labelText.layoutParams as LayoutParams).apply {
             height = if (label == null) lineBoxPx(ctx, 14f, 1.4f) else lineBoxPx(ctx, 12f, 1.4f)
         }

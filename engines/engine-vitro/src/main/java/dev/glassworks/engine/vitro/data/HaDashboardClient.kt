@@ -299,8 +299,7 @@ class HaDashboardClient(
      */
     val dashboards: List<DashboardSummary>? get() = metadata.dashboards
     internal fun fetchResources() = metadata.fetchResources()
-    internal fun yamlDashboard(path: String?) = metadata.yamlDashboard(path)
-    internal fun panelTitle(path: String?): String? = metadata.panelTitle(path)
+    internal fun panels() = metadata.panels
 
     /**
      * Whether HA's frontend opens the dashboard at [urlPath] (the default one, `lovelace`, for none) for the signed-in

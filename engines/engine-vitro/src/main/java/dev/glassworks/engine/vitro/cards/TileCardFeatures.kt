@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.data.LightColor
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CardSurface.Companion.withAlpha
+import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -119,6 +120,8 @@ internal fun TileCardView.buildFeatures(
     val inlinePairs = ArrayList<InlineFeaturePair>()
     if (!vertical && config.raw.optString("features_position") == "inline" && built.isNotEmpty()) {
         val first = built.first()
+        // ha-tile-container.ts sets --feature-columns: 2 on the inline slot too.
+        if (first is TileLightColor) first.featureColumns = 2
         val rest = built.drop(1)
         val fixedHeight = ctx.cardLayout == "grid" && config.raw.optJSONObject("grid_options")?.opt("rows") != "auto"
         val inlineHeight = ctx.px(if (rest.isNotEmpty() && fixedHeight) 42f else 36f)
@@ -136,6 +139,7 @@ internal fun TileCardView.buildFeatures(
                     // `.wide { grid-column: 1 / -1 }`: a lone last feature spans the full width.
                     rootCol.addView(pair[0], featureLp())
                 } else {
+                    pair.filterIsInstance<TileLightColor>().forEach { it.featureColumns = 2 }
                     val gutter = FrameLayout(ctx.context).apply {
                         addView(
                             View(ctx.context).apply { setBackgroundColor(dividerColor) },
@@ -350,6 +354,10 @@ private fun TileCardView.buildFeatureView(
                 }
             }
             slider
+        }
+        "light-color" -> {
+            val columns = if (ctx.cardLayout == "grid") HaGridSize.of(config, ctx.store[entityId]).columns ?: 12 else 12
+            TileLightColor(ctx, entityId, cfg.nullishText("controls") ?: "hue", columns).also { featureBinders += it::bind }
         }
         "light-color-temp" -> {
             val bar = HaColorTempBarView(ctx) { kelvin ->

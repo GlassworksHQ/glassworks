@@ -89,6 +89,57 @@ class MoreInfoToggleTest {
         assertEquals("""switch.turn_off {"entity_id":"switch.study"}""", services.last())
     }
 
+    @Test fun aLightWithoutBrightnessUsesTheSameExplicitCommands() =
+        explicitCommands("light", "supported_color_modes" to listOf("onoff"))
+
+    @Test fun aFanWithoutSpeedsUsesTheSameExplicitCommands() =
+        explicitCommands("fan", "supported_features" to 48)
+
+    @Test fun aSwitchAlsoAcceptsUnknownWithoutTheAssumedFlag() = explicitCommands("switch")
+
+    private fun explicitCommands(domain: String, vararg attrs: Pair<String, Any?>) {
+        open(domain, "unknown", *attrs)
+        assertEquals(listOf("Turn on", "Turn off"), buttons().map { it.contentDescription })
+        assertTrue(visible<HaControlSwitchView>().isEmpty())
+        buttons().forEach { it.performClick() }
+        val on = """$domain.turn_on {"entity_id":"$id"}"""
+        val off = """$domain.turn_off {"entity_id":"$id"}"""
+        assertEquals(listOf(on, off), services)
+        update("on", "assumed_state" to true, *attrs)
+        assertEquals(listOf(true, false), buttons().map { it.isSelected })
+        buttons().first().performClick()
+        val previous = buttons()
+        update("unavailable", "assumed_state" to true, *attrs)
+        assertEquals(listOf(false, false), buttons().map { it.isEnabled })
+        previous.forEach { it.performClick() }
+        update("off", *attrs)
+        assertTrue(buttons().isEmpty())
+        previous.forEach { it.performClick() }
+        assertEquals(listOf(on, off, on), services)
+        val control = toggle()
+        assertEquals("android.widget.Switch", control.createAccessibilityNodeInfo().className)
+        control.performClick()
+        assertEquals(listOf(on, off, on, on), services)
+        update("unknown", *attrs)
+        control.performClick()
+        assertEquals(4, services.size)
+    }
+
+    @Test fun gainingSpeedControlRetiresBothTheSwitchAndItsCommands() {
+        open("fan", "off", "supported_features" to 48)
+        val old = toggle()
+        update("off", "supported_features" to 49)
+        assertTrue(visible<HaControlSwitchView>().isEmpty())
+        old.performClick()
+        update("unknown", "supported_features" to 48)
+        val commands = buttons()
+        assertEquals(2, commands.size)
+        update("unknown", "supported_features" to 49)
+        assertTrue(buttons().isEmpty())
+        commands.forEach { it.performClick() }
+        assertTrue(services.isEmpty())
+    }
+
     @Test fun unknownHelperGetsIndependentCommandsAndBecomesASwitchOnUpdate() {
         open("input_boolean", "unknown")
         assertEquals(listOf("Turn on", "Turn off"), buttons().map { it.contentDescription })

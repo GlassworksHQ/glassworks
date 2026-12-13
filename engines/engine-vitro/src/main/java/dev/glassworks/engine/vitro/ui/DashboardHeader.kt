@@ -35,7 +35,6 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
     private var resourceSession: VitroSession? = null
     private var resourceGeneration = 0
     var hideSidebar = true
-    // Until #1735 draws a docked sidebar, the frontend handoff is the only way to reach it.
     var dockedSidebarRendered = false
         set(value) {
             field = value
@@ -138,11 +137,11 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
 
     // HA's --app-header-border-bottom sits inside --header-height. The tab group stretches the full width.
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val narrow = MeasureSpec.getSize(widthMeasureSpec) / dp <= 870f
+        val narrow = (MeasureSpec.getSize(widthMeasureSpec) + owner.sidebar.inset) / dp <= 870f
         val side = px(if (narrow) 4 else 12)
         val margin = if (title == null) 0 else px(if (narrow) 8 else 24)
         // ha-menu-button.ts: a wide dashboard with a docked sidebar needs no toggle.
-        val toggle = !dockedSidebarRendered || narrow || hideSidebar || owner.session?.pageStorage?.invoke()?.opt("dockedSidebar") == "\"always_hidden\""
+        val toggle = !dockedSidebarRendered || narrow || hideSidebar
         navigation?.visibility = if (toggle) VISIBLE else GONE
         navigation?.follow()
         val trailing = actions?.bind(narrow) ?: 0

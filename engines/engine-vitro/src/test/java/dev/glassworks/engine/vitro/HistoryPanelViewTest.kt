@@ -604,6 +604,188 @@ class HistoryPanelViewTest {
         assertEquals(listOf("light"), view.shown.filters.types)
     }
 
+    /** Same 1x geometry as the GeckoView captures, with two one-line entity targets. */
+    private fun openSources(dark: Boolean): ViewGroup {
+        panelTheme = testTheme(dark)
+        putDoor()
+        putTemp()
+        pickerAsked = arrayListOf()
+        (pickerAnswers.getValue("get_states") as JSONArray).put(JSONObject().put("entity_id", "binary_sensor.window")
+            .put("attributes", JSONObject().put("device_class", "window")))
+        val view = panel("/history?entity_id=$door%2C$temp&$range", wide = true, types = listOf("binary_sensor/none"))
+        settle()
+        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+        layout(view)
+        return pane(view)
+    }
+
+    private fun painted(v: View): android.graphics.Bitmap {
+        val bitmap = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888)
+        v.draw(android.graphics.Canvas(bitmap))
+        return bitmap
+    }
+
+    private fun checkboxPixels(
+        checked: Boolean, mixed: Boolean = false, scale: Float = 1f, vars: Map<String, String> = emptyMap(),
+    ): android.graphics.Bitmap {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val theme = testTheme(false).copy(fontScale = scale, vars = vars)
+        val box = dev.glassworks.engine.vitro.panels.SourceCheckbox(testContext(activity, theme = theme), checked, mixed)
+        val spec = View.MeasureSpec.makeMeasureSpec(20, View.MeasureSpec.EXACTLY)
+        box.measure(spec, spec)
+        box.layout(0, 0, 20, 20)
+        return painted(box)
+    }
+
+    @Test
+    @Config(qualifiers = "w1080dp-h1920dp-mdpi")
+    fun checkboxColorsFollowThemeReferencesAndTheNeutralPalette() {
+        val vars = mapOf(
+            "ha-checkbox-border-color" to "var(--ha-color-border-neutral-normal)",
+            "ha-color-border-neutral-normal" to "var(--ha-color-neutral-60)",
+            "ha-color-neutral-60" to "#724511",
+            "ha-checkbox-checked-background-color" to "var(--ha-color-fill-primary-loud-resting)",
+            "ha-color-fill-primary-loud-resting" to "var(--active)",
+            "active" to "#000000",
+            "ha-checkbox-checked-icon-color" to "var(--wa-color-brand-on-loud)",
+            "wa-color-brand-on-loud" to "var(--contrast)",
+            "contrast" to "#00ff00",
+        )
+        val border = 0xFF724511.toInt()
+        assertEquals(border, checkboxPixels(false, vars = vars).getPixel(0, 10))
+        assertEquals(border, checkboxPixels(false, vars = mapOf("ha-color-neutral-60" to "#724511")).getPixel(0, 10))
+        val marked = checkboxPixels(false, mixed = true, vars = vars)
+        assertEquals(android.graphics.Color.BLACK, marked.getPixel(5, 4))
+        val center = marked.getPixel(10, 10)
+        assertTrue(android.graphics.Color.green(center) > 180)
+        assertEquals(0, android.graphics.Color.red(center))
+        assertEquals(0, android.graphics.Color.blue(center))
+    }
+
+    @Test
+    @Config(qualifiers = "w1080dp-h1920dp-mdpi")
+    fun doubleFontScaleKeepsBothMarksInsideTheFixedControl() {
+        val tick = checkboxPixels(true, scale = 2f)
+        val dash = checkboxPixels(false, mixed = true, scale = 2f)
+        fun ink(image: android.graphics.Bitmap, y: Int) = (0 until 20).filter { x ->
+            android.graphics.Color.red(image.getPixel(x, y)) > 64
+        }
+        // The 16-unit SVG grows up to the space inside the 2 px border.
+        assertEquals((4..15).toList(), ink(dash, 10))
+        assertTrue(2 in ink(tick, 12))
+        assertTrue(15 in ink(tick, 5))
+        for (y in 4..16) assertTrue(ink(tick, y).all { it in 2..17 })
+    }
+
+    @Test
+    @Config(qualifiers = "w1080dp-h1920dp-mdpi")
+    fun typeCheckboxesDrawTheNeutralOutlineAndRoundEndedMarks() {
+        for (dark in listOf(false, true)) {
+            val pane = openSources(dark)
+            fun box(key: String): android.graphics.Bitmap {
+                val row = all(pane).single { it.tag == key } as ViewGroup
+                val box = row.getChildAt(row.childCount - 1)
+                assertEquals(20, box.width)
+                assertEquals(20, box.height)
+                assertEquals(4f, (box.background as android.graphics.drawable.GradientDrawable).cornerRadius, 0f)
+                return painted(box)
+            }
+            val empty = box("binary_sensor/window")
+            val border = if (dark) 0xFF7A7A7A.toInt() else 0xFF989898.toInt()
+            assertEquals(border, empty.getPixel(1, 10))
+            assertEquals(0, empty.getPixel(2, 10))
+            assertEquals(0, empty.getPixel(0, 0))
+            // A 2-unit round stroke in the scaled 16-unit icon. Its center falls between pixels.
+            val mixed = box("binary_sensor")
+            for (y in 8..11) {
+                val span = (0 until 20).filter { x -> android.graphics.Color.red(mixed.getPixel(x, y)) > 128 }
+                assertEquals(if (y in 9..10) (6..13).toList() else emptyList<Int>(), span)
+            }
+            for (y in 9..10) assertTrue(android.graphics.Color.red(mixed.getPixel(10, y)) in 180..220)
+            val tick = box("binary_sensor/none")
+            assertTrue(android.graphics.Color.red(tick.getPixel(4, 11)) > 190)
+            assertEquals(panelTheme.primaryColor, tick.getPixel(7, 10))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1080dp-h1920dp-mdpi")
+    fun sourcesGroupRoundsTheBandAndCentersItsLabelsOnGeckoBaselines() {
+        for (dark in listOf(false, true)) {
+            val pane = openSources(dark)
+            val bitmap = painted(pane)
+            assertEquals(if (dark) 0xFF141414.toInt() else 0xFFF3F3F3.toInt(), bitmap.getPixel(120, 73))
+            assertEquals(0, bitmap.getPixel(17, 73))
+            // ha-target-picker-item-row uses on-neutral-normal, distinct from secondary text in dark mode.
+            val name = all(pane).filterIsInstance<TextView>().single { it.text.toString() == "Front Door" }
+            val row = name.parent.parent as ViewGroup
+            val icon = row.getChildAt(0) as dev.glassworks.engine.vitro.ui.MdiIconView
+            assertEquals(if (dark) 0xFF989898.toInt() else 0xFF5E5E5E.toInt(), icon.tintColor)
+            fun baseline(text: String): Int {
+                val label = all(pane).filterIsInstance<TextView>().single { it.text.toString() == text }
+                val rect = android.graphics.Rect()
+                pane.offsetDescendantRectToMyCoords(label, rect)
+                return rect.top + label.baseline
+            }
+            assertEquals(94, baseline(HaText.ui("ui.components.target-picker.type.entities")))
+            assertEquals(138, baseline("Front Door"))
+            assertEquals(194, baseline("Office Temperature"))
+            assertEquals(308, baseline(HaText.ui("ui.components.filter-entity-types.caption")))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1080dp-h1920dp-mdpi")
+    fun sourcesActionsAlignAndSearchUsesTheInputPalette() {
+        for (dark in listOf(false, true)) {
+            val pane = openSources(dark)
+            val header = pane.getChildAt(0) as ViewGroup
+            val chip = header.getChildAt(0)
+            assertEquals(12, chip.top)
+            assertEquals(38, android.graphics.Color.alpha(painted(chip).getPixel(16, 4)))
+            val clear = HaText.ui("ui.components.subpage-data-table.clear_filter")
+            val buttons = all(pane).filter { it.contentDescription == clear }.toList()
+            assertEquals(listOf(275, 275), buttons.map { it.left })
+            val search = all(pane).filterIsInstance<android.widget.EditText>().single()
+            assertEquals(0xFF989898.toInt(), search.currentHintTextColor)
+            assertEquals(if (dark) 0xFF5E5E5E.toInt() else 0xFFE6E6E6.toInt(), painted(search.parent as View).getPixel(40, 0))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1080dp-h1920dp-mdpi")
+    fun sourceControlsSnapAfterTheFractionalLabelAdvance() {
+        val pane = openSources(false)
+        val chip = (pane.getChildAt(0) as ViewGroup).getChildAt(0)
+        val label = all(chip).filterIsInstance<TextView>().single()
+        // 8 + 18 + 8 before the label and 16 after. Type has 8 before the badge.
+        fun advance(v: TextView) = Math.round(v.paint.getRunAdvance(v.text, 0, v.length(), 0, v.length(), false, v.length()))
+        assertEquals(50 + advance(label), chip.width)
+        val type = all(pane).filterIsInstance<TextView>().single { it.text.toString() == HaText.ui("ui.components.filter-entity-types.caption") }
+        val badge = all(type.parent as View).filterIsInstance<TextView>().single { it.text.toString() == "1" }
+        assertEquals(type.left + advance(type) + 8, badge.left)
+        assertEquals(12, badge.baseline)
+        assertEquals(5, badge.paddingLeft + badge.layout.getLineLeft(0).toInt())
+
+        // The host font need not have the same fractional advance as the device's for a particular count.
+        val ctx = testContext(pane.context, theme = panelTheme)
+        for (count in listOf(1, 10)) {
+            val sample = dev.glassworks.engine.vitro.panels.sourcesChip(ctx, "Sources: $count", true) {}
+            sample.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.makeMeasureSpec(32, View.MeasureSpec.EXACTLY))
+            val value = all(sample).filterIsInstance<TextView>().single()
+            assertEquals(50 + advance(value), sample.measuredWidth)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1080dp-h1920dp-mdpi")
+    fun addTargetTextStartsAtTheSlotGapWithoutAnotherCenteringPass() {
+        val pane = openSources(false)
+        val label = all(pane).filterIsInstance<TextView>().single { it.text.toString() == HaText.ui("ui.components.target-picker.add_target") }
+        assertEquals(9 + 24 + 4, label.left)
+        assertEquals(android.text.Layout.Alignment.ALIGN_NORMAL, label.layout.alignment)
+    }
+
     @Test
     fun mixedTypeAnnouncesPartialSelectionAndUsesTheTheme() {
         panelTheme = panelTheme.copy(primaryColor = android.graphics.Color.MAGENTA)

@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.theme
 
+import dev.glassworks.theme.Themes
 import org.json.JSONObject
 
 /** HA 20261125.1's ThemeSettings, from the `theme` user-data key. Missing dark follows Android. */
@@ -31,4 +32,19 @@ data class ProfileTheme(
             )
         }
     }
+}
+
+internal fun ThemeCatalog.hostThemeMessage(theme: ResolvedTheme): JSONObject {
+    // HA leaves the color scheme open for modeless themes (themes-mixin.ts:158-170).
+    // Keep HA's darkMode for cards, but let overlays follow the same ground as Themes.ha.
+    val definition = themes[theme.name]
+    val overlayDark = if (theme.name != "default" && definition != null && !definition.hasLight && !definition.hasDark) {
+        Themes.Palette(theme.primaryColor, theme.accentColor, theme.backgroundColor).darkGround
+    } else theme.dark
+    return JSONObject()
+        .put("type", "haTheme")
+        .put("dark", overlayDark)
+        .put("primary", theme.hex(theme.primaryColor))
+        .put("accent", theme.hex(theme.accentColor))
+        .put("background", theme.hex(theme.backgroundColor))
 }

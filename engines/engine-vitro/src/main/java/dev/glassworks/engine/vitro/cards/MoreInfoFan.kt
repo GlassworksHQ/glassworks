@@ -57,8 +57,8 @@ internal class MoreInfoFanView(private val host: MoreInfoHost, private val entit
         gravity = Gravity.CENTER_HORIZONTAL
     }
     // `ha-state-control-toggle` with `mdiFan` / `mdiFanOff` (a fan without `SET_SPEED`).
-    private val toggle = HaControlSwitchView(ctx, "mdi:fan", "mdi:fan-off").apply {
-        onToggle = { on -> host.optimisticToggle(entityId, "fan", on) }
+    private val toggle by lazy {
+        HaStateControlToggle(host, entityId, "mdi:fan", "mdi:fan-off")
     }
     private val slider = VerticalSliderPillView(ctx.context, ctx.theme.activeColor("fan")).apply {
         // `_valueChanged`: `set_percentage` with the slider's value, `steppedValue` (snapped to `percentage_step`, then
@@ -185,7 +185,7 @@ internal class MoreInfoFanView(private val host: MoreInfoHost, private val entit
         header.bind(s, MoreInfoStateHeader.stateOf(s, ctx.now(), pct?.let { HaStateDisplay.attributeValue(s, "percentage", Math.round(it), ctx.haConfig()) }))
         // `stateColorCss(stateObj)`, the control's color and its background's.
         val color = HaStateColor.of(ctx, s) ?: ctx.theme.activeColor("fan")
-        toggle.bind(on, HaStateColor.of(ctx, s, "on") ?: ctx.theme.activeColor("fan"), HaStateColor.of(ctx, s, "off") ?: disabledColor(ctx), !unavailable)
+        if (!s.supports(SET_SPEED)) toggle.bind(s)
         val name = HaDisplay.attributeName(s, "percentage")
         slider.contentDescription = name
         slider.setActiveColor(color)

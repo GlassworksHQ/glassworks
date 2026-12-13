@@ -52,7 +52,7 @@ import { buildDisplay, capturedAreaIds } from './lib/display.mjs';
 import { wsRecorder, snapshotCalls, pendingOneShots, pendingFirstEvents, restHistoryRequest, keepCall } from './lib/wsdata.mjs';
 import { HARNESS, HARNESS_META, MARKER_KEY, MARKER_VALUE, notOurs } from './lib/harness.mjs';
 import { FIXTURE_PREFIX, fixtureBody, fixtureFile, fixtureResources } from './lib/fixtures.mjs';
-import { masonrySettle } from './lib/devicepage.mjs';
+import { masonrySettle, moreInfoDialog } from './lib/devicepage.mjs';
 import { afterGrow, captureMode, capturedWithTouch } from './lib/pointer.mjs';
 import { installCaptureFonts, ROBOTO_FACES } from './lib/panel-fonts.mjs';
 import { interBytes } from './lib/inter.mjs';
@@ -1300,6 +1300,9 @@ async function capture() {
             // A More Info case (#885): the dialog opens over the card's view, as a tap on the card opens it, and settles.
             if (c.more_info) {
               await openMoreInfo(page, c.more_info);
+              if (c.more_info_light_color) {
+                await page.waitForFunction(moreInfoDialog, { moreInfoLightColor: true }, { timeout: 10000 });
+              }
               if (Array.isArray(c.more_info_clean_areas)) await openVacuumCleanAreas(page, c.more_info_clean_areas);
               ({ stable } = await settle(page, cardElement(c.card), 15000, true));
             }

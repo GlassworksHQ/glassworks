@@ -104,7 +104,70 @@ public class HaWebRtcStream(
     @Volatile private var steadyAttempt: Attempt? = null
     @Volatile private var steadyRun = -1
 
-    private inner class Attempt {
+    internal var microphonePeers: WebRtcPeer.Factory? = null
+    internal var onMicrophone: ((MicrophoneState) -> Unit)? = null
+    internal var onLevel: ((Float) -> Unit)? = null
+    private var microphone = MicrophoneState.OFF
+    // Only the user's initial offer can fall back immediately. Restoring HA resets the video retry
+    // budget, but a reconnect with a microphone that already played is still a retry.
+    private var firstTalkOffer = false
+
+    private fun reportMicrophone(state: MicrophoneState) {
+        if (microphone == state) return
+        microphone = state
+        if (state != MicrophoneState.CONNECTING) firstTalkOffer = false
+        onMicrophone?.invoke(state)
+    }
+
+    // ha-web-rtc-player.toggleMicrophone: a new session for the first sendrecv offer (some providers change
+    // DTLS fingerprints on renegotiation). Once negotiated, replace just the track on the existing sender.
+    internal fun setMicrophoneEnabled(enabled: Boolean) {
+        if (closed || failed) return
+        val a = attempt
+        if (!enabled) {
+            if (microphone == MicrophoneState.OFF) return
+            if (a?.talk == true) {
+                val peer = a.peer as? MicrophonePeer
+                if (a.playing && peer != null && swap(peer, false)) a.talk = false
+                else {
+                    dropConnection()
+                    if (active) connect()
+                }
+            }
+            reportMicrophone(MicrophoneState.OFF)
+            return
+        }
+        if (microphone == MicrophoneState.CONNECTING || microphone == MicrophoneState.ON) return
+        if (!active || !started || microphonePeers == null || !options.audio) {
+            reportMicrophone(MicrophoneState.FAILED)
+            return
+        }
+        val peer = a?.peer
+        if (a?.sendRecv == true && peer is MicrophonePeer) {
+            a.talk = swap(peer, true)
+            if (!a.talk) {
+                dropConnection()
+                connect()
+            }
+            reportMicrophone(if (a.talk) MicrophoneState.ON else MicrophoneState.FAILED)
+        } else {
+            reconnect?.cancel()
+            reconnect = null
+            dropConnection()
+            firstTalkOffer = true
+            connect(talk = true)
+            reportMicrophone(MicrophoneState.CONNECTING)
+        }
+    }
+
+    private fun swap(peer: MicrophonePeer, enabled: Boolean): Boolean = try {
+        peer.replaceMicrophone(enabled)
+    } catch (_: RuntimeException) {
+        false
+    }
+
+    private inner class Attempt(val sendRecv: Boolean) {
+        var talk = sendRecv
         var signaling: HaWebRtcSignaling? = null
         var peer: WebRtcPeer? = null
         var answered = false
@@ -159,6 +222,7 @@ public class HaWebRtcStream(
         this.active = active
         if (!started || closed || failed) return
         if (!active) {
+            setMicrophoneEnabled(false)
             steadyAttempt = null
             reconnect?.cancel()
             reconnect = null
@@ -194,6 +258,8 @@ public class HaWebRtcStream(
         if (closed) return
         closed = true
         listener = null
+        onMicrophone = null
+        onLevel = null
         idle?.cancel()
         reconnect?.cancel()
         idle = null
@@ -219,7 +285,7 @@ public class HaWebRtcStream(
             teardown(a)
             attempt = null
         }
-        connect()
+        connect(talk = microphone == MicrophoneState.CONNECTING)
     }
 
     private fun dropConnection() {
@@ -227,8 +293,8 @@ public class HaWebRtcStream(
         attempt = null
     }
 
-    private fun connect() {
-        val a = Attempt()
+    private fun connect(talk: Boolean = false) {
+        val a = Attempt(talk)
         attempt = a
         armTimeout(a)
         val signaling = HaWebRtcSignaling(channel, entityId, SignalingEvents(a))
@@ -242,7 +308,8 @@ public class HaWebRtcStream(
     private fun onConfig(a: Attempt, config: WebRtcClientConfig) {
         if (attempt !== a) return
         val peer = try {
-            peers.create(config, options.audio, PeerEvents(a))
+            val factory = if (a.talk) checkNotNull(microphonePeers) else peers
+            factory.create(config, options.audio, PeerEvents(a))
         } catch (e: Exception) {
             return failAttempt(a, HaError(START_FAILED, e.message ?: e.javaClass.simpleName))
         }
@@ -271,6 +338,7 @@ public class HaWebRtcStream(
         }
         if (!a.playing) {
             a.playing = true
+            if (a.talk) reportMicrophone(MicrophoneState.ON)
             played = true
             reconnects = 0
             retries = 0
@@ -311,6 +379,12 @@ public class HaWebRtcStream(
         if (attempt !== a || closed || failed) return
         teardown(a)
         attempt = null
+        if (a.talk && !a.playing && firstTalkOffer) {
+            // A camera rejecting the new offer must not cost the user the working receive-only video.
+            connect()
+            reportMicrophone(MicrophoneState.FAILED)
+            return
+        }
         if (played && (offline || reconnects < options.maxReconnects)) {
             if (!offline) reconnects++
             retries++
@@ -318,11 +392,13 @@ public class HaWebRtcStream(
             // The timer first, so a listener that closes the stream from onReconnecting cancels it.
             reconnect = scheduler.postDelayed(delay) {
                 reconnect = null
-                if (!closed && !failed && active && attempt == null) connect()
+                if (!closed && !failed && active && attempt == null) connect(talk = microphone == MicrophoneState.CONNECTING)
             }
+            if (a.talk) reportMicrophone(MicrophoneState.CONNECTING)
             listener?.onReconnecting(retries, error)
         } else {
             failed = true
+            if (a.talk) reportMicrophone(MicrophoneState.FAILED)
             idle?.cancel()
             idle = null
             listener?.onError(error)
@@ -375,7 +451,22 @@ public class HaWebRtcStream(
         }
     }
 
-    private inner class PeerEvents(private val a: Attempt) : WebRtcPeer.Events {
+    private inner class PeerEvents(private val a: Attempt) : WebRtcPeer.Events, MicrophoneEvents {
+        override fun onRecordingError() {
+            scheduler.post {
+                if (attempt !== a || !a.talk) return@post
+                dropConnection()
+                if (active) connect()
+                reportMicrophone(MicrophoneState.FAILED)
+            }
+        }
+
+        override fun onLevel(level: Float) {
+            scheduler.post {
+                if (attempt === a && a.talk && microphone == MicrophoneState.ON) onLevel?.invoke(level)
+            }
+        }
+
         override fun onLocalCandidate(candidate: IceCandidateInit) {
             scheduler.post { if (attempt === a) a.signaling?.addLocalCandidate(candidate) }
         }

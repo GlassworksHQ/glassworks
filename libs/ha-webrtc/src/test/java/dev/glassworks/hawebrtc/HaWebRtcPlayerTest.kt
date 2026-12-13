@@ -1,5 +1,7 @@
 package dev.glassworks.hawebrtc
 
+import android.Manifest
+import android.os.Handler
 import android.os.Looper
 import android.view.TextureView
 import org.junit.Assert.assertEquals
@@ -10,6 +12,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.util.ReflectionHelpers
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -21,6 +24,47 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 class HaWebRtcPlayerTest {
     private val context = RuntimeEnvironment.getApplication()
+
+    @Test fun microphoneRequestsRequirePermissionAnActivePlayerAndAudio() {
+        val app = shadowOf(context)
+        val mic = Manifest.permission.RECORD_AUDIO
+        fun checkGate(audio: Boolean, active: Boolean, granted: Boolean) {
+            if (granted) app.grantPermissions(mic) else app.denyPermissions(mic)
+            val options = HaWebRtcPlayer.Options(stream = HaWebRtcStream.Options(audio = audio))
+            val player = HaWebRtcPlayer(context, FakeChannel(), "camera.door", options)
+            player.setActive(active)
+            // Substitute only the worker queue. Starting libwebrtc on the JVM would fail before any request.
+            val queue = Handler(Looper.getMainLooper())
+            ReflectionHelpers.setField(player, "worker", queue)
+            ReflectionHelpers.setField(player, "started", true)
+            val states = mutableListOf<MicrophoneState>()
+            player.onMicrophone = { states += it }
+            player.setMicrophoneEnabled(true)
+            assertEquals(!granted, player.microphoneDenied)
+            if (audio && active && granted) {
+                assertTrue(queue.hasMessages(0))
+                assertTrue(states.isEmpty())
+            } else {
+                assertEquals(listOf(MicrophoneState.FAILED), states)
+                assertFalse(queue.hasMessages(0))
+            }
+            if (!granted) {
+                app.grantPermissions(mic)
+                player.setMicrophoneEnabled(true)
+                assertFalse("denial lasts for this player, as in HA", queue.hasMessages(0))
+            }
+            player.close()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        try {
+            checkGate(audio = true, active = true, granted = false)
+            checkGate(audio = true, active = false, granted = true)
+            checkGate(audio = false, active = true, granted = true)
+            checkGate(audio = true, active = true, granted = true)
+        } finally {
+            app.denyPermissions(mic)
+        }
+    }
 
     @Test
     fun `the view is a transparent TextureView before anything plays`() {

@@ -18,18 +18,21 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ListView
 import dev.glassworks.engine.vitro.cards.HaSpinner
+import dev.glassworks.engine.vitro.cards.borderNeutralQuiet
 import dev.glassworks.engine.vitro.cards.cssText
 import dev.glassworks.engine.vitro.cards.lineBox
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.ui.Inter
 import java.util.Locale
 import java.util.concurrent.Executor
@@ -98,7 +101,7 @@ internal class TypeFilterView(
             background = GradientDrawable().apply {
                 cornerRadius = ctx.dp * 8
                 setColor(theme.cardBackgroundColor)
-                setStroke(ctx.px(1f).coerceAtLeast(1), theme.dividerColor)
+                setStroke(ctx.px(1f).coerceAtLeast(1), borderNeutralQuiet(ctx))
             }
         }
         field.addView(icon("mdi:magnify"), LayoutParams(ctx.px(18f), ctx.px(18f)).apply { marginEnd = ctx.px(4f) })
@@ -116,13 +119,13 @@ internal class TypeFilterView(
             setPadding(0, 0, 0, 0)
             isSingleLine = true
             textSize = 14f
-            typeface = VitroFonts.typeface(context, Inter.REGULAR, 14f)
+            cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, 14f)
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
             setOnFocusChangeListener { _, focused ->
                 (field.background as GradientDrawable).setStroke(ctx.px(1f).coerceAtLeast(1),
-                    if (focused) theme.primaryColor else theme.dividerColor)
+                    if (focused) theme.primaryColor else borderNeutralQuiet(ctx))
             }
-            setHintTextColor(theme.disabledTextColor)
+            setHintTextColor(ThemeResolver.parseColor(theme.vars["ha-color-neutral-60"]) ?: 0xFF989898.toInt())
             setTextColor(theme.primaryTextColor)
             hint = HaText.ui("ui.common.search")
             setText(restored.search)
@@ -299,20 +302,8 @@ internal class TypeFilterView(
             }
             row.addView(arrow, LayoutParams(ctx.px(32f), ctx.px(32f)).apply { marginEnd = ctx.px(16f) })
         }
-        row.addView(checkbox(checked, mixed), LayoutParams(ctx.px(20f), ctx.px(20f)))
+        row.addView(SourceCheckbox(ctx, checked, mixed), LayoutParams(ctx.px(20f), ctx.px(20f)))
         applyEnabled(row)
         return row
-    }
-
-    /** ha-list-item-option's ha-checkbox, with the same 20 px box as ha-check-list-item. */
-    private fun checkbox(checked: Boolean, mixed: Boolean) = FrameLayout(context).apply {
-        background = GradientDrawable().apply {
-            cornerRadius = 4f * ctx.dp
-            if (checked || mixed) setColor(theme.primaryColor) else setStroke(ctx.px(2f), theme.disabledTextColor)
-        }
-        if (checked || mixed) {
-            addView(icon(if (mixed) "mdi:minus" else "mdi:check-bold", android.graphics.Color.WHITE),
-                FrameLayout.LayoutParams(ctx.px(14f), ctx.px(14f), Gravity.CENTER))
-        }
     }
 }
