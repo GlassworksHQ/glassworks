@@ -31,7 +31,7 @@ class ShardSdkTest {
     @Test fun `no DefaultImpls and no compatibility bridges, which Android 10 would verify at every start`() {
         // The SDK's compiled interfaces, as the jar and the panel's APK carry them (docs/research/art-start-path.md).
         val interfaces = listOf(Shard::class.java, ShardContext::class.java, Claim::class.java, OverlayHost::class.java,
-            Overlay::class.java, SettingsHost::class.java, Words::class.java)
+            Overlay::class.java, ShardTheme::class.java, SettingsHost::class.java, Words::class.java)
         for (i in interfaces) {
             try {
                 Class.forName("${i.name}\$DefaultImpls", false, i.classLoader)
@@ -44,6 +44,20 @@ class ShardSdkTest {
         // Every member of Shard with a body is a default method on the interface itself.
         val defaulted = Shard::class.java.declaredMethods.filter { it.isDefault }.map { it.name }.toSet()
         assertEquals(setOf("entities", "onEvent"), defaulted)
+    }
+
+    @Test fun `the original overlay constructors still link and keep Close`() {
+        val old = OverlayOptions::class.java.getConstructor(
+            Long::class.javaObjectType, Boolean::class.javaPrimitiveType, Boolean::class.javaPrimitiveType,
+            Function0::class.java,
+        )
+        val dismissed = {}
+        assertTrue(!old.newInstance(1_000L, false, true, dismissed).ownDismiss)
+        // Kotlin calls this signature when a shard omits any of the original arguments.
+        val defaults = OverlayOptions::class.java.declaredConstructors.single { it.isSynthetic && it.parameterCount == 6 }
+        val options = defaults.newInstance(1_000L, false, false, null, 14, null) as OverlayOptions
+        assertTrue(!options.ownDismiss)
+        options.onDismissed()
     }
 
     @Test fun `a setting key is an object id part`() {

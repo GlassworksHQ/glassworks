@@ -35,6 +35,14 @@ androidComponents {
     }
 }
 
+// Opt in to rendering Hello's actual greeting in the panel's internal overlay host.
+if (providers.gradleProperty("helloMockups").isPresent) {
+    extensions.getByType(com.android.build.api.dsl.CommonExtension::class.java).sourceSets.getByName("test").kotlin.srcDirs(
+        rootProject.file("shards/hello/src/main/kotlin"),
+        rootProject.file("shards/hello/src/mockup/kotlin"),
+    )
+}
+
 // DeviceNamesTest reads a frame app's own tests and mockups and the shots they save (#502), which no compile task takes
 // in: a new Mirror shot, or one drawn from another frame, re-runs this module's tests instead of leaving them up to date.
 val frameMockups = fileTree(rootProject.file("frames")) { include("*/android/src/test/**/*.kt") }

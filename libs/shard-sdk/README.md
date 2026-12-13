@@ -73,6 +73,7 @@ What a shard gets, from `ShardContext`:
 | `entities()`, `entitiesChanged()`, `publishStates()`, `sendEvent()` | Entities on the panel's device, in the shard's namespace `shard_<id>_` (`objectId()`) |
 | `speaker`, `microphone` | Claims on the shared speaker and microphone, the way voice and video take them |
 | `screensaver` | Register an idle view with a cleanup callback and read-only access to Home Assistant photos while visible |
+| `theme` | Panel typefaces, colors, dimensions, and title, body and button views for custom content |
 | `overlays` | Views over the dashboard, below voice, timers and setup |
 | `settings` | A settings section on the panel and the Manage page, each setting optionally a `CONFIG` entity |
 

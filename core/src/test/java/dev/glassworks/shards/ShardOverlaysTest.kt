@@ -94,11 +94,6 @@ class ShardOverlaysTest {
         val second = host.show(FrameLayout(app), OverlayOptions(urgent = true) { closed++ })
         first.dismiss()
         assertFalse(first.isShowing)
-        fun texts(v: View): List<TextView> = when (v) {
-            is TextView -> listOf(v)
-            is ViewGroup -> (0 until v.childCount).flatMap { texts(v.getChildAt(it)) }
-            else -> emptyList()
-        }
         val labels = texts(layer)
         assertTrue(labels.any { it.text.toString() == "Hello" })
         labels.single { it.text.toString() == "Schließen" }.performClick()
@@ -108,5 +103,62 @@ class ShardOverlaysTest {
         assertEquals(0, layer.childCount)
         host.stop()
         assertFalse(host.show(View(app), urgent).isShowing)
+    }
+
+    @Test fun customButtonAndBackEachDismissAnUrgentCardExactlyOnce() {
+        Language.setProfile("en")
+        var closed = 0
+        val options = OverlayOptions(urgent = true, ownDismiss = true) { closed++ }
+        val decline = TextView(app).apply { text = "Decline" }
+        val call = host.show(decline, options)
+        decline.setOnClickListener { call.dismiss() }
+        assertEquals(listOf("Hello", "Decline"), visibleLabels())
+        decline.performClick()
+        assertFalse(manager.back())
+        loop.idle()
+        assertEquals(1, closed)
+        val next = host.show(View(app), options)
+        assertTrue(manager.back())
+        next.dismiss()
+        loop.idle()
+        assertEquals(2, closed)
+    }
+
+    @Test fun textAlwaysHasCloseAndAnUpdatedCustomActionKeepsTheOriginalCap() {
+        Language.setProfile("en")
+        val own = OverlayOptions(Long.MAX_VALUE, ownDismiss = true)
+        val overlay = host.showText("Title", "Body", own)
+        assertTrue("Close" in visibleLabels())
+        overlay.update(View(app), own)
+        assertFalse("Close" in visibleLabels())
+        loop.idleFor(299, TimeUnit.SECONDS)
+        overlay.update(View(app), urgent)
+        assertTrue("Close" in visibleLabels())
+        overlay.update(View(app), own)
+        loop.idleFor(1, TimeUnit.SECONDS)
+        assertFalse(overlay.isShowing)
+    }
+
+    @Test fun backOnlyDismissesTheTopVisibleCardEvenWhenQuietReordersThem() {
+        quiet = true
+        val waiting = host.show(View(app), OverlayOptions(5_000, ownDismiss = true))
+        assertFalse(manager.back())
+        val call = manager.Host("call", "Call") { it() }.show(View(app), urgent)
+        quiet = false
+        loop.idleFor(1, TimeUnit.SECONDS)
+        assertTrue(waiting.isShowing)
+        assertTrue(manager.back())
+        assertFalse(waiting.isShowing)
+        assertTrue(call.isShowing)
+        assertTrue(manager.back())
+        assertFalse(manager.back())
+    }
+
+    private fun visibleLabels() = texts(layer).filter { it.visibility == View.VISIBLE }.map { it.text.toString() }
+
+    private fun texts(v: View): List<TextView> = when (v) {
+        is TextView -> listOf(v)
+        is ViewGroup -> (0 until v.childCount).flatMap { texts(v.getChildAt(it)) }
+        else -> emptyList()
     }
 }
