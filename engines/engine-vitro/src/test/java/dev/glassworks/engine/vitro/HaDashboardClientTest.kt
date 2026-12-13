@@ -360,6 +360,20 @@ class HaDashboardClientTest {
     }
 
     @Test
+    fun aThemeEventBeforeTheSubscriptionAckBeatsTheInitialRead() {
+        server.holdTypes += "frontend/get_user_data"
+        server.themeUserData = JSONObject("""{"theme":"stale"}""")
+        server.initialThemeEvent = JSONObject("""{"theme":"glass","dark":false}""")
+        connected()
+        awaitCondition("initial event") { listener.userThemes.isNotEmpty() }
+        server.release("frontend/get_user_data")
+        val id = server.commands("frontend/subscribe_user_data").single { it.optString("key") == "theme" }.getInt("id")
+        server.pushEvent(id, JSONObject("""{"value":{"theme":"night","dark":true}}"""))
+        awaitCondition("later event") { listener.userThemes.lastOrNull()?.first == "night" }
+        assertEquals(listOf("glass" to false, "night" to true), listener.userThemes.toList())
+    }
+
+    @Test
     fun aNullLiveThemeSupersedesAnOlderReadWithoutClearingTheLocalChoice() {
         server.holdTypes += "frontend/get_user_data"
         server.themeUserData = JSONObject("""{"theme":"stale"}""")

@@ -304,6 +304,9 @@ class FakeHaServer {
     /** `frontend/get_user_data` with HA's profile key `theme`. Null means no synced preference yet. */
     @Volatile var themeUserData: JSONObject? = null
 
+    /** When supplied, HA sends the initial subscription value before acknowledging the subscription. */
+    @Volatile var initialThemeEvent: JSONObject? = null
+
     /** `lovelace/dashboards/list` answers with an error. */
     @Volatile var failDashboardList: Boolean = false
 
@@ -637,6 +640,7 @@ class FakeHaServer {
             "subscribe_events", "unsubscribe_events" -> ok(sock, id, JSONObject.NULL)
             "lovelace/dashboards/list" -> if (failDashboardList) fail(sock, id, "unknown_error") else ok(sock, id, dashboards)
             "frontend/subscribe_user_data" -> if (m.optString("key") == "theme") {
+                initialThemeEvent?.let { event(sock, id, JSONObject().put("value", it)) }
                 ok(sock, id, JSONObject.NULL)
             } else fail(sock, id, "unknown_command")
             "frontend/get_user_data" -> if (m.optString("key") == "theme") {

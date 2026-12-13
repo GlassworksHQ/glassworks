@@ -62,6 +62,15 @@ class WarmDashboardCacheTest {
     private fun files() = dir.listFiles().orEmpty().filter { it.isFile }
 
     @Test
+    fun aPreProfileCacheKeepsItsThemeNameAndDarkSetting() {
+        dir.mkdirs()
+        File(dir, "s-${key.digest}.json").writeText(
+            """{"v":1,"key":"${key.digest}","user_theme":{"name":"glass","dark":false}}""",
+        )
+        assertEquals(ProfileTheme("glass", false), load(cache()).userTheme)
+    }
+
+    @Test
     fun whatItKeepsReadsBackAsHomeAssistantSentIt() {
         val c = cache()
         c.putThemes(key, themes)

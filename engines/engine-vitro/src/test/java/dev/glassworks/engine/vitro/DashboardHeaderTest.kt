@@ -247,6 +247,23 @@ class DashboardHeaderTest {
     ))
 
     @Test
+    fun aProfileNameChangeRepaintsTheHeaderWhenEveryViewSetsATheme() = dashboard(
+        """{"title":"Living","theme":"Night"},{"title":"Cinema","theme":"Night"}""", dark = false,
+    ) {
+        setThemes(cinemaThemes.copy(themes = cinemaThemes.themes + mapOf(
+            "glass" to cinemaThemes.themes.getValue("Day"), "night" to cinemaThemes.themes.getValue("Night"),
+        )))
+        setUserTheme("glass", false)
+        measureAt(498)
+        assertEquals(0xfff0f0ff.toInt(), (header.background as ColorDrawable).color)
+        setUserTheme("night", false)
+        measureAt(498)
+        assertEquals(0xff201040.toInt(), (header.background as ColorDrawable).color)
+        assertEquals(0xff9999ff.toInt(), label("Living").currentTextColor)
+        assertEquals(0xff101020.toInt(), (background as ColorDrawable).color)
+    }
+
+    @Test
     fun viewThemeStopsAtTheViewContainerOnNavigationAndRefresh() = dashboard(
         """{"title":"Living"},{"title":"Cinema","path":"cinema","theme":"Night"}""", dark = false,
     ) {

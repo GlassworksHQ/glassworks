@@ -85,6 +85,25 @@ class ThemeResolverTest {
     }
 
     @Test
+    fun profileColorsUseTheThemeColorParserAndProduceRgbVariables() {
+        val profile = ProfileTheme.parse(JSONObject("""{"primaryColor":"rgb(18, 52, 86)","accentColor":"white"}"""))
+        val style = ThemeResolver.resolve(ThemeCatalog(profile = profile), false)
+        assertEquals(argb(0xff123456), style.primaryColor)
+        assertEquals("18,52,86", style.vars["rgb-primary-color"])
+        assertEquals(argb(0xffffffff), style.accentColor)
+        assertEquals("#212121", style.vars["text-accent-color"])
+        assertNull(ProfileTheme.parse(JSONObject("""{"primaryColor":"unknown"}""")).primaryColor)
+    }
+
+    @Test
+    fun aYamlThemeNamedDefaultDoesNotReplaceStockColors() {
+        val catalog = catalog("""{"themes":{"default":{"primary-color":"#112233","accent-color":"#335577"}}}""")
+        val stock = ThemeResolver.resolve(catalog.copy(profile = ProfileTheme(primaryColor = "#345678")), false)
+        assertEquals(argb(0xff345678), stock.primaryColor)
+        assertEquals(ThemeResolver.resolve(ThemeCatalog(), false).accentColor, stock.accentColor)
+    }
+
+    @Test
     fun aThemeCanSupplyEitherColorOrItsOwnPrimaryPalette() {
         val c = catalog("""{"themes":{"Paper":{
             "modes":{"light":{"accent-color":"#abcabc"},"dark":{"ha-color-primary-50":"#defdef"}}
