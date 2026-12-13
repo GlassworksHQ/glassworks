@@ -130,7 +130,7 @@ class DashboardHeaderTest {
                         val textWidth = label?.width ?: 0
                         val haText = box.getInt(4)
                         assertEquals("opacity of tab ${visible[k]}", box.getDouble(5).toFloat(), item.alpha, 0f)
-                        assertEquals(box.has(6), label != null)
+                        assertEquals(box.optJSONObject(6) != null, label != null)
                         if (label != null) {
                             val css = box.getJSONObject(6)
                             assertEquals("weight of ${label.text}", css.getInt("weight"), label.typeface.weight)
