@@ -151,6 +151,22 @@ has "firstboot: disables co.mirror.otaupdater" "$(cat "$T/pm-disabled")" "co.mir
 eq "firstboot: force-stops 5 background Mirror packages" "$(wc -l < "$T/am-calls" | tr -d ' ')" 5
 rm -rf "$T"
 
+# 7. SELinux Enforcing file-based request bridge ($APP_DATA/files/agent/*)
+fresh
+mkdir -p "$T/data/files/agent"
+printf 'America/New_York\n' > "$T/data/files/agent/timezone"
+printf 'requested\n' > "$T/data/files/agent/update"
+printf 'requested\n' > "$T/data/files/agent/bundle"
+ln -s /etc/passwd "$T/data/files/agent/reboot"
+agent
+eq "enforcing bridge: relays timezone request file" "$(prop persist.glassworks.timezone)" "America/New_York"
+eq "enforcing bridge: relays app update request file" "$(prop sys.glassworks.update.status)" "requested"
+eq "enforcing bridge: relays bundle request file" "$(prop sys.glassworks.bundle.status)" "requested"
+eq "enforcing bridge: triggers ctl.start" "$(prop ctl.start)" "glassworks_bundle"
+eq "enforcing bridge: refuses symlink request" "$(prop sys.powerctl)" ""
+eq "enforcing bridge: unlinks processed timezone file" "$(ls "$T/data/files/agent/timezone" 2>/dev/null || true)" ""
+rm -rf "$T"
+
 echo ""
 echo "Mirror 1.1 root shell tests: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
