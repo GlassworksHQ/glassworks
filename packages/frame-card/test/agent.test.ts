@@ -19,6 +19,7 @@ describe('agentProblems', () => {
     for (const id of agents) expect(keyProblems(read(id))).toEqual([]);
     expect(read('sonoff-nspanel-pro-120').agent?.capabilities).toEqual([
       'time-zone', 'app-updates', 'bluetooth-address', 'hotspot-portal', 'hotspot-name', 'frame-bundle',
+      'radio-mode', 'radio-firewall',
     ]);
   });
 

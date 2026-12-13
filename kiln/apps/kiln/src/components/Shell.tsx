@@ -11,6 +11,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { Mark } from './Mark';
 import { Stack } from './Stack';
 import { FlowAction, GoControl, LinkContext, LockGlyph, NavContext, type Go, type NavValue } from './Nav';
+import { useBench, type BenchDetails } from '../report/Bench';
 import type { Diagnostic } from '../report/diagnostics';
 import { ReportProblem } from '../report/ProblemDialog';
 import { browserLine, whereLine } from '../report/problem';
@@ -110,7 +111,8 @@ function RailFoot({ steps, lock, actions, run = (a) => a.run() }: { steps: RailS
   );
 }
 
-export function Shell({ steps: given, level, error, chip, href, lock, actions, back, diagnostic, children }: {
+export function Shell({ steps: given, level, error, chip, href, lock, actions, back, diagnostic, bench, children }: {
+  bench?: BenchDetails;
   diagnostic?: Diagnostic;
   steps: RailStep[];
   /** where a set-up step on the rail goes back to; undefined while it can't (something runs) */
@@ -137,6 +139,9 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
     : cur?.mark === 'turn' ? { kind: 'work', text: 'Your turn' }
     : chip?.kind === 'ok' ? undefined : chip;
   const curName = allDone ? 'Done' : cur?.sub?.find((x) => x.mark !== 'done')?.name ?? cur?.name ?? '';
+  const benchState = error || cur?.mark === 'bad' || chip?.kind === 'bad' ? 'Stopped'
+    : allDone ? 'Complete' : cur?.mark === 'turn' ? 'Your turn' : 'In progress';
+  useBench(curName, benchState, diagnostic, bench, at, steps.length);
   const [sheet, setSheet] = useState(false);
   // an action from the Steps sheet runs once the sheet has gone: its own dialog (Start over) must not open under a closing one
   const after = useRef<FlowActionSpec | undefined>(undefined);

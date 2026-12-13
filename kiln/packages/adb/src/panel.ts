@@ -173,7 +173,7 @@ export class Panel implements PanelShell {
     }
   }
 
-  async pull(path: string, o: { signal?: AbortSignal; maxBytes?: number } = {}): Promise<Uint8Array> {
+  async pull(path: string, o: { signal?: AbortSignal; maxBytes?: number; onProgress?: (done: number) => void } = {}): Promise<Uint8Array> {
     const { signal, maxBytes = Infinity } = o;
     signal?.throwIfAborted();
     const sync = await this.adb.sync();
@@ -189,6 +189,7 @@ export class Panel implements PanelShell {
         if (done) break;
         parts.push(value);
         n += value.byteLength;
+        o.onProgress?.(n);
         if (n > maxBytes) { stop(); break; }
       }
       signal?.throwIfAborted();

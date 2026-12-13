@@ -10,7 +10,7 @@ export GW_ROOT="$tmp/root" GW_RUN="$tmp/run" GW_PUB="$tmp/pub" GW_KMSG="$tmp/kms
 export GWA_ONCE=1 STATE="$tmp/state" GWA_DIR="$tmp/root/agent" GWA_PUB="$tmp/pub"
 export GWA_MODULES="$tmp/mods" GWA_MAGISK_BB="$tmp/busybox" GWA_OV_LIVE="$tmp/live" GWA_HN_LIVE_LIST="$tmp/overlays.list"
 mkdir "$STATE" "$GWA_MODULES" "$GWA_OV_LIVE"
-cp "$repo"/frame-agent/glassworks_{loader,agent_lib}.sh "$here"/glassworks_{frame,agent,firstboot}.sh "$tmp/"
+cp "$repo"/frame-agent/glassworks_{loader,agent_lib}.sh "$here"/glassworks_{frame,agent,radio,firstboot}.sh "$tmp/"
 cat > "$tmp/getprop" <<'MOCK'
 #!/bin/sh
 if [ -f "$STATE/$1" ]; then cat "$STATE/$1"; fi
@@ -53,9 +53,10 @@ rm "$tmp/glassworks_update.sh"
   test "$LONG_SLOTS|$ONESHOT_SLOTS|$LOADER_ADB_SECURE" = 'agent|firstboot update|1' )
 setprop ro.glassworks.frame.id sonoff-nspanel-pro-120
 agent
-test "$(getprop sys.glassworks.agent.version)" = 1
+test "$(getprop sys.glassworks.agent.version)" = 2
 test "$(getprop sys.glassworks.agent.source)" = boot
 test "$(getprop sys.glassworks.timezone.status)" = 'none: no time zone chosen'
+test "$(getprop sys.glassworks.radio.status)" = 'ok off'
 test "$(getprop sys.glassworks.adb.auth)" = 'on after a restart'
 setprop service.adb.tcp.port 5555
 agent

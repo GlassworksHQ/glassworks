@@ -1,4 +1,5 @@
 'use client';
+import { useBench } from '../report/Bench';
 import { ApkDownload } from './ApkDownload';
 import {
   DeviceModel,
@@ -190,6 +191,7 @@ function Inspector({
 const app = Object.values(INSTALLERS).find((i) => i.onDevice);
 
 export function Picker() {
+  useBench('Choose a device', 'Ready');
   const chip = useBrowserChip();
   const router = useRouter();
   const running = useRunning();

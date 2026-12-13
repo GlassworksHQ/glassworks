@@ -255,6 +255,16 @@ jobs:
             { echo "::error::no platform android.jar under $ANDROID_HOME"; exit 1; }
           frames/aqara-s1-plus/tools/radio/hotspot-name/build.sh "$RUNNER_TEMP/radio-in"
 
+      # Built before any signing keys are written to disk: static musl aarch64 serial bridge for the NSPanel Pro 120.
+      # Uses Ubuntu's own qemu-user-static (no third-party Actions in sign-bundle) with the pinned Alpine 3.20 image.
+      - name: NSPanel Pro 120 serial bridge (aarch64)
+        if: contains(format(' {0} ', env.FRAMES), ' sonoff-nspanel-pro-120 ')
+        run: |
+          if ! docker run --rm --platform linux/arm64/v8 arm64v8/alpine:3.20@sha256:45e09956dc667c5eff3583c9d94830261fb1ca0be10a0a7db36266edf5de9e1d uname -m >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq qemu-user-static >/dev/null
+          fi
+          frames/sonoff-nspanel-pro-120/tools/serial-bridge/build.sh --arch aarch64 --out "$RUNNER_TEMP/nspanel-bridge"
+
       - name: The bundle key
         env:
           S1_RADIO_BUNDLE_KEY: ${{ secrets.S1_RADIO_BUNDLE_KEY }}
@@ -312,7 +322,9 @@ jobs:
             # A keyring: also sign with the SLH-DSA key, and check both signatures against it (make-bundle.py --keyring).
             pq=()
             [ -n "$keyring" ] && pq=(PQ_KEY="$RUNNER_TEMP/bundle-pq.pem" KEYRING="$keyring")
-            env SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" "${pq[@]}" \
+            extra=()
+            [ "$id" = sonoff-nspanel-pro-120 ] && extra=(BRIDGE_BIN="$RUNNER_TEMP/nspanel-bridge/glassworks_serial_bridge-aarch64")
+            env SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" "${pq[@]}" "${extra[@]}" \
               "$script" "$VERSION" "$RUNNER_TEMP/radio-bundle.pem" "$out" \
               "$RUNNER_TEMP/radio-in" "$RUNNER_TEMP/sisdk" "$pub"
             for zip in $(jq -r '.assets[] | select(endswith(".sha256") | not)' <<< "$item"); do

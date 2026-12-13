@@ -18,6 +18,8 @@ def observe(command, panel, light):
         ids = set(message.get("entity_ids") or [])
         if ids == {light}:
             SEEN.add(panel)
+        if ids == {"sensor.outside"}:
+            SEEN.add(panel + "-type")
         if ids == {light, "sensor.outside"}:
             SEEN.add(panel + "-cleared")
         serve(conn, message)
@@ -31,6 +33,7 @@ def main():
     fakehome.set_case("recorder", {"states": {
         "light.porch": {"state": "on"}, "light.desk": {"state": "off"},
         "sensor.outside": {"state": "12"},
+        "sensor.spare": {"state": "23", "attributes": {"device_class": "temperature"}},
     }}, fakeha.Handler.hub)
     observe("history/stream", "history", "light.porch")
     observe("logbook/event_stream", "logbook", "light.desk")
