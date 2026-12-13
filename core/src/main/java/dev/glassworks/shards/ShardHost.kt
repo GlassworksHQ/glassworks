@@ -55,10 +55,8 @@ class ShardHost(
                     dataDir(id),
                     services,
                 )
-            } catch (e: Exception) {
-                EspHomeLog.w("Shard $id didn't load: ${e.message}", e)
-                null
-            } catch (e: LinkageError) {
+            } catch (e: java.io.IOException) {
+                // ShardLoader.LoadError among them: a dex, a main class or a constructor that failed.
                 EspHomeLog.w("Shard $id didn't load: ${e.message}", e)
                 null
             }
