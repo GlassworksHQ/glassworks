@@ -93,7 +93,7 @@ class IntercomShard(
             },
         )
         network = makeNetwork(shard.context)
-        network.start { ips -> thread.execute { sip?.addresses(ips) } }
+        network.start { ips -> post { sip?.addresses(ips) } }
         applyAccount()
     }
 
@@ -112,6 +112,14 @@ class IntercomShard(
         user = shard.prefs.getString(ACCOUNT, "").orEmpty(),
         displayName = shard.prefs.getString(DISPLAY_NAME, "").orEmpty(),
     )
+
+    /**
+     * Runs [block] on the intercom's thread; dropped once [stop] has shut it down, so a network callback or setting
+     * that arrives while the shard stops can't throw on Android's thread.
+     */
+    private fun post(block: () -> Unit) {
+        try { thread.execute(block) } catch (e: java.util.concurrent.RejectedExecutionException) { /* stopping */ }
+    }
 
     override fun stop() {
         commands.shutdownNow()
@@ -133,7 +141,7 @@ class IntercomShard(
     override fun onEvent(event: ShardEvent) {
         when (event) {
             is ShardEvent.LanguageChanged -> showSettings()
-            is ShardEvent.SettingChanged -> if (event.key in setOf(SERVER, ACCOUNT, DISPLAY_NAME)) thread.execute(::applyAccount)
+            is ShardEvent.SettingChanged -> if (event.key in setOf(SERVER, ACCOUNT, DISPLAY_NAME)) post(::applyAccount)
             else -> {}
         }
     }

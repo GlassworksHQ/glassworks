@@ -23,6 +23,7 @@
   "intercom.beta": "Beta: bara ljudsamtal tills vidare. Video från porttelefoner kommer senare.",
   "intercom.problem.busy": "Panelen är redan i ett samtal.",
   "intercom.problem.microphone_busy": "Mikrofonen är upptagen: ett röstsamtal använder den.",
+  "intercom.problem.speaker_busy": "Högtalaren är upptagen.",
   "intercom.problem.no_call": "Det finns inget samtal.",
   "intercom.problem.timed_out": "Intercomen svarade inte i tid.",
   "intercom.problem.failed": "Något gick fel i intercomen.",

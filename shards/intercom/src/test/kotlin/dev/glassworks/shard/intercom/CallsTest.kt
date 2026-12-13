@@ -61,7 +61,15 @@ class CallsTest {
     private val speaker = FakeClaim("speaker")
     private var published = 0
     private var rings = 0
-    private val calls = Calls(sip, mic, speaker, screen, ringer, thread, changed = { published++ }, rang = { rings++ }, log = {}, clock = { 1_000L })
+    /** What Home Assistant had been told about the caller when each ring went out. */
+    private val callerAtRing = ArrayList<String?>()
+    private var publishedCaller: String? = null
+    private lateinit var calls: Calls
+    init {
+        calls = Calls(sip, mic, speaker, screen, ringer, thread,
+            changed = { published++; publishedCaller = calls.lastCaller },
+            rang = { rings++; callerAtRing += publishedCaller }, log = {}, clock = { 1_000L })
+    }
 
     /** Waits for what's queued on the calls' thread. */
     private fun settle() = thread.submit {}.get(5, TimeUnit.SECONDS)
@@ -107,6 +115,25 @@ class CallsTest {
         // Still a ring for Home Assistant: someone's at the door.
         assertEquals(1, rings)
         assertEquals("door", calls.lastCaller)
+    }
+
+    @Test fun `a call whose speaker is refused is declined and lets go of the microphone`() {
+        speaker.allowed = false
+        sip.send(SipEvent.Incoming("c1", "sip:door@192.0.2.10", null))
+        assertEquals(Calls.State.Idle, calls.state)
+        assertEquals(listOf("take microphone", "speaker refused", "release microphone", "decline c1"), log)
+        assertEquals(emptyList<String>(), screenLog)
+
+        log.clear()
+        assertEquals(Calls.SPEAKER_BUSY, calls.dial("sip:door@192.0.2.10"))
+        assertFalse(mic.isHeld)
+        assertFalse(log.any { it.startsWith("dial") })
+    }
+
+    @Test fun `Home Assistant knows who rang before the ring event, declined calls too`() {
+        sip.send(SipEvent.Incoming("c1", "sip:door@192.0.2.10", "Front door"))
+        sip.send(SipEvent.Incoming("c2", "sip:gate@192.0.2.11", "Gate"))
+        assertEquals(listOf<String?>("Front door", "Gate"), callerAtRing)
     }
 
     @Test fun `a call out takes the claims before dialling, and fails clearly when it can't`() {

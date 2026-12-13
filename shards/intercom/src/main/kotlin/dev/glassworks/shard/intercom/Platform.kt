@@ -4,6 +4,7 @@ package dev.glassworks.shard.intercom
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.media.Ringtone
 import android.media.RingtoneManager
 import android.media.ToneGenerator
@@ -60,24 +61,43 @@ class DefaultNetworkWatch(context: Context) : NetworkWatch {
     }
 }
 
-/** [Ringer] with the panel's ringtone, or a ring tone when it has none (some panels ship without sounds). */
+/**
+ * [Ringer] with the panel's ringtone, repeating until the call is answered or ends, or a ring tone when it has none
+ * (some panels ship without sounds). It rings as a phone's ringtone does, so Android's Do not disturb settings
+ * decide whether it's heard; the call's card shows either way.
+ */
 class SystemRinger(private val context: Context) : Ringer {
     private var ringtone: Ringtone? = null
+    private var player: MediaPlayer? = null
     private var tone: ToneGenerator? = null
+
+    private val attributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+        .build()
 
     @Synchronized override fun start() {
         stop()
         val uri = RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_RINGTONE)
-        val r = uri?.let { RingtoneManager.getRingtone(context, it) }
-        if (r != null) {
-            r.audioAttributes = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build()
-            if (android.os.Build.VERSION.SDK_INT >= 28) r.isLooping = true
-            runCatching { r.play() }.onSuccess { ringtone = r }
+        if (uri != null && android.os.Build.VERSION.SDK_INT >= 28) {
+            val r = RingtoneManager.getRingtone(context, uri)
+            if (r != null) {
+                r.audioAttributes = attributes
+                r.isLooping = true
+                runCatching { r.play() }.onSuccess { ringtone = r }
+            }
+        } else if (uri != null) {
+            // Ringtone can't loop before API 28: a MediaPlayer that repeats until stop.
+            val p = MediaPlayer()
+            runCatching {
+                p.setAudioAttributes(attributes)
+                p.setDataSource(context, uri)
+                p.isLooping = true
+                p.prepare()
+                p.start()
+            }.onSuccess { player = p }.onFailure { p.release() }
         }
-        if (ringtone == null) {
+        if (ringtone == null && player == null) {
             tone = runCatching { ToneGenerator(AudioManager.STREAM_RING, 80) }.getOrNull()
                 ?.also { it.startTone(ToneGenerator.TONE_SUP_RINGTONE) }
         }
@@ -86,6 +106,8 @@ class SystemRinger(private val context: Context) : Ringer {
     @Synchronized override fun stop() {
         ringtone?.stop()
         ringtone = null
+        player?.let { runCatching { it.stop() }; it.release() }
+        player = null
         tone?.let { it.stopTone(); it.release() }
         tone = null
     }

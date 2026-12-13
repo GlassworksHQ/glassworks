@@ -23,6 +23,7 @@
   "intercom.beta": "Beta: por enquanto, só chamadas de áudio. O vídeo dos porteiros eletrônicos vem depois.",
   "intercom.problem.busy": "O painel já está em uma chamada.",
   "intercom.problem.microphone_busy": "O microfone está ocupado: uma conversa por voz está usando.",
+  "intercom.problem.speaker_busy": "O alto-falante está ocupado.",
   "intercom.problem.no_call": "Não há nenhuma chamada.",
   "intercom.problem.timed_out": "O interfone não respondeu a tempo.",
   "intercom.problem.failed": "Algo deu errado no interfone.",

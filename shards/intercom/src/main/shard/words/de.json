@@ -23,6 +23,7 @@
   "intercom.beta": "Beta: vorerst nur Sprachanrufe. Video von Türsprechanlagen kommt später.",
   "intercom.problem.busy": "Das Panel telefoniert schon.",
   "intercom.problem.microphone_busy": "Das Mikrofon ist belegt: Ein Sprachdialog nutzt es.",
+  "intercom.problem.speaker_busy": "Der Lautsprecher ist belegt.",
   "intercom.problem.no_call": "Es gibt keinen Anruf.",
   "intercom.problem.timed_out": "Die Gegensprechanlage hat nicht rechtzeitig reagiert.",
   "intercom.problem.failed": "In der Gegensprechanlage ist etwas schiefgelaufen.",

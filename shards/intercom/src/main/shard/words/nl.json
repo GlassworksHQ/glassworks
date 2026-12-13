@@ -23,6 +23,7 @@
   "intercom.beta": "Bèta: voorlopig alleen spraakgesprekken. Video van deurstations komt later.",
   "intercom.problem.busy": "Het paneel is al in gesprek.",
   "intercom.problem.microphone_busy": "De microfoon is bezet: een spraakgesprek gebruikt hem.",
+  "intercom.problem.speaker_busy": "De luidspreker is bezet.",
   "intercom.problem.no_call": "Er is geen gesprek.",
   "intercom.problem.timed_out": "De intercom reageerde niet op tijd.",
   "intercom.problem.failed": "Er ging iets mis in de intercom.",

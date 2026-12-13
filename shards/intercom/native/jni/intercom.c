@@ -42,7 +42,8 @@ static pthread_t loop_thread;
 static sem_t started;
 static int start_err;
 static bool running;
-static char *config_text;     /* the config file's text, while the loop thread starts */
+static const char *config_text; /* the config file's text, JNI's own buffer, while the loop thread starts */
+static size_t config_len;     /* its length in bytes */
 static struct ua *account;    /* the one account, or NULL */
 
 static void log_handler(uint32_t level, const char *msg)
@@ -106,7 +107,7 @@ static void *loop_main(void *arg)
 	if (!err) {
 		log_enable_stdout(false);
 		log_register_handler(&logh);
-		err = conf_configure_buf((const uint8_t *)config_text, strlen(config_text));
+		err = conf_configure_buf((const uint8_t *)config_text, config_len);
 	}
 	if (!err) err = re_thread_async_init(2);
 	if (!err) err = baresip_init(conf_config());
@@ -146,22 +147,28 @@ JNIEXPORT jint JNICALL
 Java_dev_glassworks_shard_intercom_NativeBaresip_nativeStart(JNIEnv *env, jobject self, jstring config)
 {
 	if (running) return EALREADY;
-	const char *c = (*env)->GetStringUTFChars(env, config, NULL);
-	config_text = strdup(c);
-	(*env)->ReleaseStringUTFChars(env, config, c);
+	if (!config) return EINVAL;
+	/* The config is the shard's own text, a few hundred bytes. Its length is JNI's, never a scan for a NUL. */
+	enum { MAX_CONFIG = 64 * 1024 };
+	jsize len = (*env)->GetStringUTFLength(env, config);
+	if (len <= 0 || len > MAX_CONFIG) return EINVAL;
+	/* No copy: the loop thread reads JNI's buffer, released once the thread has started. */
+	config_text = (*env)->GetStringUTFChars(env, config, NULL);
+	if (!config_text) return ENOMEM;
+	config_len = (size_t)len;
 	sink = (*env)->NewGlobalRef(env, self);
 	jclass cls = (*env)->GetObjectClass(env, self);
 	on_event = (*env)->GetMethodID(env, cls, "onEvent",
 		"(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
 	sem_init(&started, 0, 0);
 	if (pthread_create(&loop_thread, NULL, loop_main, NULL)) {
-		free(config_text); config_text = NULL;
+		(*env)->ReleaseStringUTFChars(env, config, config_text); config_text = NULL;
 		(*env)->DeleteGlobalRef(env, sink); sink = NULL;
 		return EAGAIN;
 	}
 	sem_wait(&started);
 	sem_destroy(&started);
-	free(config_text); config_text = NULL;
+	(*env)->ReleaseStringUTFChars(env, config, config_text); config_text = NULL;
 	if (start_err) {
 		pthread_join(loop_thread, NULL);
 		(*env)->DeleteGlobalRef(env, sink); sink = NULL;
@@ -270,10 +277,24 @@ static bool find_address(const char *ifname, const struct sa *sa, void *arg)
 	return false;
 }
 
+/* Whether baresip holds an address the panel no longer has. */
+struct current { const struct sa *sas; int count; bool lost; };
+
+static bool find_lost(const char *ifname, const struct sa *sa, void *arg)
+{
+	struct current *c = arg;
+	(void)ifname;
+	for (int k = 0; k < c->count; k++) if (sa_cmp(sa, &c->sas[k], SA_ADDR)) return false;
+	c->lost = true;
+	return true;
+}
+
 /*
  * The panel's addresses now, as text. When the panel gained an address baresip doesn't have (Wi-Fi joined after the
  * start, a new IP), baresip forgets the old ones, binds these and registers again: the new address is a new contact.
- * Otherwise nothing changes. Rebinding and registering again on the same address can lose the panel: a new
+ * It does the same when an address baresip holds is gone and the panel still has others (a second network dropped):
+ * the contact changes then too. With no address at all nothing changes, and when the same address comes back the
+ * registration refresh (every 60 s) finds the way again. Otherwise nothing changes. Rebinding and registering again on the same address can lose the panel: a new
  * registration frees the old one, which sends an unregister for its contact (reg_register in baresip's reg.c), and
  * with the same contact that unregister can land after the new REGISTER and remove the panel from the registrar.
  */
@@ -288,9 +309,11 @@ Java_dev_glassworks_shard_intercom_NativeBaresip_nativeAddresses(JNIEnv *env, jo
 	jsize n = (*env)->GetArrayLength(env, addresses);
 	for (jsize k = 0; k < n && count < MAX_ADDRESSES; k++) {
 		jstring s = (jstring)(*env)->GetObjectArrayElement(env, addresses, k);
-		const char *c = (*env)->GetStringUTFChars(env, s, NULL);
-		if (!sa_set_str(&sas[count], c, 0)) count++;
-		(*env)->ReleaseStringUTFChars(env, s, c);
+		const char *c = s ? (*env)->GetStringUTFChars(env, s, NULL) : NULL;
+		if (c) {
+			if (!sa_set_str(&sas[count], c, 0)) count++;
+			(*env)->ReleaseStringUTFChars(env, s, c);
+		}
 		(*env)->DeleteLocalRef(env, s);
 	}
 	int err;
@@ -301,6 +324,11 @@ Java_dev_glassworks_shard_intercom_NativeBaresip_nativeAddresses(JNIEnv *env, jo
 		struct known known = { &sas[k], false };
 		net_laddr_apply(net, find_address, &known);
 		gained = !known.found;
+	}
+	if (!gained && count > 0) {
+		struct current current = { sas, count, false };
+		net_laddr_apply(net, find_lost, &current);
+		gained = current.lost;
 	}
 	if (gained) {
 		net_flush_addresses(net);

@@ -23,6 +23,7 @@
   "intercom.beta": "Beta: audio calls only for now. Video from door stations comes later.",
   "intercom.problem.busy": "The panel is already on a call.",
   "intercom.problem.microphone_busy": "The microphone is busy: a voice conversation has it.",
+  "intercom.problem.speaker_busy": "The speaker is busy.",
   "intercom.problem.no_call": "There's no call.",
   "intercom.problem.timed_out": "The intercom didn't answer in time.",
   "intercom.problem.failed": "Something went wrong in the intercom.",

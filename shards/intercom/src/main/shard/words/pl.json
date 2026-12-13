@@ -23,6 +23,7 @@
   "intercom.beta": "Beta: na razie tylko rozmowy głosowe. Obraz ze stacji bramowych pojawi się później.",
   "intercom.problem.busy": "Panel już prowadzi rozmowę.",
   "intercom.problem.microphone_busy": "Mikrofon jest zajęty: używa go rozmowa głosowa.",
+  "intercom.problem.speaker_busy": "Głośnik jest zajęty.",
   "intercom.problem.no_call": "Nie ma żadnej rozmowy.",
   "intercom.problem.timed_out": "Domofon nie odpowiedział na czas.",
   "intercom.problem.failed": "Coś poszło nie tak w domofonie.",

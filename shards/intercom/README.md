@@ -12,8 +12,8 @@ the panel's ESPHome device.
 
 ## What it does
 
-- **Rings and answers.** An incoming call wakes the screen and rings, even with Do not disturb on, and shows who's
-  calling with **Answer** and **Decline**. During a call you get a timer, **Mute** and **Hang up**. Closing the card
+- **Rings and answers.** An incoming call wakes the screen and shows who's calling with **Answer** and **Decline**, even
+  with Do not disturb on. It rings like a phone's ringtone, so Do not disturb can silence the ring but not the card. During a call you get a timer, **Mute** and **Hang up**. Closing the card
   declines or hangs up.
 - **Shares the microphone with voice.** While a call is on, the panel's wake word pauses and the call has the
   microphone; it comes back when you hang up. If you're talking to Assist when someone calls, the call is declined,

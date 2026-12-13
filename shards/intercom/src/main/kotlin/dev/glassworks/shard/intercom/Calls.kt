@@ -70,7 +70,7 @@ class Calls(
         private set
 
     init {
-        sip.listener = { e -> thread.execute { on(e) } }
+        sip.listener = { e -> post { on(e) } }
     }
 
     /** The agent's events, on [thread]. */
@@ -97,20 +97,24 @@ class Calls(
     private fun incoming(e: SipEvent.Incoming) {
         val caller = e.name ?: e.peer.removePrefix("sip:").substringBefore('@').ifBlank { e.peer }
         lastCaller = caller
-        // Someone's at the door whatever happens next: Home Assistant hears it rang.
+        // Someone's at the door whatever happens next: Home Assistant hears it rang, after it knows who.
+        changed()
         rang()
         if (state != State.Idle) {
             sip.decline(e.id)
-            changed()
             return
         }
         if (!microphone.take()) {
             log("declined a call from $caller: the microphone is busy")
             sip.decline(e.id)
-            changed()
             return
         }
-        speaker.take()
+        if (!speaker.take()) {
+            log("declined a call from $caller: the speaker is busy")
+            microphone.release()
+            sip.decline(e.id)
+            return
+        }
         state = State.Ringing(e.id, caller)
         ringer.start()
         screen.incoming(caller)
@@ -150,22 +154,42 @@ class Calls(
      */
     data class Problem(val key: String, val code: Int = 0)
 
-    /** Runs [block] on [thread] and waits for what it returns: a problem, or null. */
-    private fun await(block: () -> Problem?): Problem? = try {
-        thread.submit(Callable(block)).get(WAIT_S, TimeUnit.SECONDS)
-    } catch (e: java.util.concurrent.TimeoutException) {
-        TIMED_OUT
-    } catch (e: java.util.concurrent.ExecutionException) {
-        FAILED
-    } catch (e: java.util.concurrent.RejectedExecutionException) {
-        STOPPED
+    /** Runs [block] on [thread] later; dropped once the intercom has stopped, so a late event can't throw. */
+    private fun post(block: () -> Unit) {
+        try { thread.execute(block) } catch (e: java.util.concurrent.RejectedExecutionException) { /* stopped */ }
+    }
+
+    /**
+     * Runs [block] on [thread] and waits for what it returns: a problem, or null. A command that times out is
+     * cancelled, so one still queued never runs late; one already running finishes, and its state reaches Home
+     * Assistant as usual.
+     */
+    private fun await(block: () -> Problem?): Problem? {
+        val task = try {
+            thread.submit(Callable(block))
+        } catch (e: java.util.concurrent.RejectedExecutionException) {
+            return STOPPED
+        }
+        return try {
+            task.get(WAIT_S, TimeUnit.SECONDS)
+        } catch (e: java.util.concurrent.TimeoutException) {
+            task.cancel(false)
+            TIMED_OUT
+        } catch (e: java.util.concurrent.ExecutionException) {
+            FAILED
+        } catch (e: java.util.concurrent.CancellationException) {
+            STOPPED
+        }
     }
 
     /** Calls [uri], a full SIP URI. Returns a problem, or null once the call is placed. */
     fun dial(uri: String): Problem? = await {
         if (state != State.Idle) return@await BUSY
         if (!microphone.take()) return@await MICROPHONE_BUSY
-        speaker.take()
+        if (!speaker.take()) {
+            microphone.release()
+            return@await SPEAKER_BUSY
+        }
         state = State.Calling(null, uri)
         val err = sip.dial(uri)
         if (err != 0) {
@@ -216,7 +240,7 @@ class Calls(
      * happens without a call (its own dismissal at the end of one).
      */
     fun closedFromFrame() {
-        thread.execute { if (state != State.Idle) hangUpNow() }
+        post { if (state != State.Idle) hangUpNow() }
     }
 
     private fun hangUpNow() {
@@ -239,6 +263,7 @@ class Calls(
     companion object {
         val BUSY = Problem("busy")
         val MICROPHONE_BUSY = Problem("microphone_busy")
+        val SPEAKER_BUSY = Problem("speaker_busy")
         val NO_CALL = Problem("no_call")
         val TIMED_OUT = Problem("timed_out")
         val FAILED = Problem("failed")
