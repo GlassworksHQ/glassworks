@@ -16,10 +16,12 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.DialogShadow
 import dev.glassworks.engine.vitro.cards.applyHaRipple
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import kotlin.math.roundToInt
 
 /** The dashboard's ha-dropdown. The scrim takes outside taps and leaves the cards mounted underneath. */
 internal class HeaderMenu(private val owner: VitroView) {
@@ -59,6 +61,7 @@ internal class HeaderMenu(private val owner: VitroView) {
         val rows = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             clipChildren = false
+            clipToPadding = false
             val pad = px(5f)
             setPadding(pad, pad, pad, pad)
         }
@@ -101,6 +104,12 @@ internal class HeaderMenu(private val owner: VitroView) {
                 textSize = size
                 cssTypeface = VitroFonts.typeface(context, 400, textSize / dp, fontFamily = VitroFonts.familyFor(theme))
                 setTextColor(theme.primaryTextColor)
+                // Gecko centers the CSS line box before snapping the baseline.
+                addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                    val fm = paint.fontMetrics
+                    val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, textSize, item.height.toFloat())
+                    translationY = (above.roundToInt() - baseline - top).toFloat()
+                }
             })
             rows.addView(item, LinearLayout.LayoutParams(MATCH_PARENT, px(40f)))
         }
