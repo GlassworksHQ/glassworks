@@ -23,6 +23,14 @@ class PrTypes(unittest.TestCase):
             jobs = running(f'libs/{library}/src/main/kotlin/Example.kt')
             self.assertTrue({'app_others', 'libs_publish'} <= jobs)
 
+    def test_the_intercom_shard_runs_its_native_build_only_when_it_or_the_shard_libraries_change(self):
+        self.assertIn('intercom', running('shards/intercom/native/jni/intercom.c'))
+        self.assertIn('intercom', running('shards/intercom/src/main/kotlin/dev/glassworks/shard/intercom/Calls.kt'))
+        self.assertIn('intercom', running('libs/shard-sdk/src/main/kotlin/dev/glassworks/shard/ShardContext.kt'))
+        self.assertNotIn('intercom', running('shards/intercom/README.md'))
+        self.assertNotIn('intercom', running('shards/hello/src/main/kotlin/dev/glassworks/shard/hello/HelloShard.kt'))
+        self.assertNotIn('intercom', running('core/src/main/java/dev/glassworks/shards/ShardPane.kt'))
+
     def test_docs_markdown_runs_the_unit_tests_that_read_docs_and_the_site_only(self):
         # Docs/changelog PRs run only app-tests-others (+ app gate) and site: never Vitro's 6 runners or kiosk.
         self.assertEqual(running('docs/esphome.md'), {'app', 'app_others', 'site'})

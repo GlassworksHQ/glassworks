@@ -1,6 +1,6 @@
-# One shared libbaresip.so with its modules compiled in, the form the intercom shard would load. baresip's own build
-# (STATIC=ON) makes a static archive and the CLI; this links the whole archive and the module objects into one library.
-# build.sh runs it with BARESIP_SRC set.
+# The intercom shard's native libraries: one shared libbaresip.so with its modules compiled in, and libintercom.so, the
+# JNI bridge the shard's Kotlin calls (jni/intercom.c). baresip's own build (STATIC=ON) makes a static archive and the
+# CLI; this links the whole archive and the module objects into one library. build.sh runs it with BARESIP_SRC set.
 cmake_minimum_required(VERSION 3.24)
 project(glassworks_intercom C)
 
@@ -14,3 +14,11 @@ target_link_libraries(baresip_shared PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,bares
 # The test CLI finds libre.so next to itself: an emulator's ARM translation ignores LD_LIBRARY_PATH.
 # (The NDK toolchain drops BUILD_RPATH, so the linker gets it directly.)
 target_link_options(baresip_exe PRIVATE "LINKER:-rpath,$ORIGIN")
+
+# The JNI bridge, against libbaresip.so and libre.so, with the compile definitions re's headers expect (baresip's
+# directory has them).
+get_directory_property(BARESIP_DEFS DIRECTORY ${BARESIP_SRC} COMPILE_DEFINITIONS)
+add_library(intercom SHARED jni/intercom.c)
+target_compile_definitions(intercom PRIVATE ${BARESIP_DEFS})
+target_include_directories(intercom PRIVATE ${BARESIP_SRC}/include ${RE_INCLUDE_DIR})
+target_link_libraries(intercom PRIVATE baresip_shared ${RE_LIBRARY} log)

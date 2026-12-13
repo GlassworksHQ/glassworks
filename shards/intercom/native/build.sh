@@ -117,13 +117,13 @@ for ABI in "${ABIS[@]}"; do
     -DCMAKE_INSTALL_PREFIX=/glassworks-intercom \
     -DOPENSSL_ROOT_DIR="$P" -DOPENSSL_USE_STATIC_LIBS=ON -DRE_INCLUDE_DIR="$P/include/re" \
     -DRE_LIBRARY="$P/lib/libre.so" -DOPUS_INCLUDE_DIR="$P/include" -DOPUS_LIBRARY="$P/lib/libopus.a" >/dev/null
-  cmake --build "$B/baresip" -j"$JOBS" --target baresip_shared baresip_exe >/dev/null
+  cmake --build "$B/baresip" -j"$JOBS" --target baresip_shared intercom baresip_exe >/dev/null
 
   # Collect, strip, measure.
-  cp "$P/lib/libre.so" "$B/baresip/libbaresip.so" "$B/baresip/baresip/baresip" "$D/"
+  cp "$P/lib/libre.so" "$B/baresip/libbaresip.so" "$B/baresip/libintercom.so" "$B/baresip/baresip/baresip" "$D/"
   for f in "$D"/*; do "$STRIP" --strip-unneeded "$f"; done
   { echo "ABI $ABI, API $API, NDK $(basename "$NDK"), modules: $MODULES"
-    for f in "$D"/libre.so "$D"/libbaresip.so "$D"/baresip; do printf "%10d  %s\n" "$(stat -c %s "$f")" "${f##*/}"; done
-    printf "%10d  libre.so + libbaresip.so\n" "$(cat "$D"/*.so | wc -c)"
+    for f in "$D"/libre.so "$D"/libbaresip.so "$D"/libintercom.so "$D"/baresip; do printf "%10d  %s\n" "$(stat -c %s "$f")" "${f##*/}"; done
+    printf "%10d  the shard's three libraries\n" "$(cat "$D"/*.so | wc -c)"
   } | tee "$D/sizes.txt"
 done

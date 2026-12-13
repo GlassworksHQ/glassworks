@@ -1,0 +1,92 @@
+/* SPDX-License-Identifier: MIT */
+
+package dev.glassworks.shard.intercom
+
+/** baresip's config text and the account line, from the shard's settings. Pure: tests check them directly. */
+object SipConfig {
+    /** The first SDK with the AAudio calls baresip's aaudio module makes; below it, OpenSL ES plays and records. */
+    const val AAUDIO_SDK = 28
+
+    /** Where baresip listens for SIP, on every address: the port door stations call. */
+    const val SIP_PORT = 5060
+
+    /**
+     * The config file for an Android [sdk] level. The audio modules follow the SDK (native/build.sh links AAudio's
+     * newer calls weak, so they must never run below [AAUDIO_SDK]), and Opus is mono: baresip's AAudio player opens
+     * one channel only. No module is loaded that the shard doesn't use, and nothing reads a file. baresip accepts an
+     * incoming call itself (`call_accept`: without its menu module nothing else would, and the call would get no
+     * answer at all) and refuses a second while one is on.
+     */
+    fun config(sdk: Int): String {
+        val audio = if (sdk >= AAUDIO_SDK) "aaudio" else "opensles"
+        val modules = listOf("g711", "opus", audio, "auconv", "auresamp", "stun", "ice", "srtp", "dtls_srtp")
+        return buildString {
+            line("poll_method", "epoll")
+            line("sip_listen", "0.0.0.0:$SIP_PORT")
+            line("call_accept", "yes")
+            line("call_max_calls", "1")
+            line("audio_player", "$audio,")
+            line("audio_source", "$audio,")
+            line("audio_alert", "$audio,")
+            line("audio_srate", "48000")
+            line("audio_channels", "1")
+            line("auplay_channels", "1")
+            line("ausrc_channels", "1")
+            line("opus_stereo", "no")
+            line("opus_sprop_stereo", "no")
+            line("rtp_stats", "yes")
+            for (m in modules) line("module", "$m.so")
+        }
+    }
+
+    private fun StringBuilder.line(name: String, value: String) = append(name).append('\t').append(value).append('\n')
+
+    /** An account's settings, as the owner typed them. */
+    data class Account(val server: String, val user: String, val displayName: String)
+
+    /**
+     * The account line baresip takes (`"Name" <sip:user@server>;params`), without the password, or null when the
+     * account isn't complete or has something that would break the line. The panel answers by hand: an incoming
+     * call rings until someone (or Home Assistant) answers.
+     */
+    fun aor(a: Account): String? {
+        val server = a.server.trim().removePrefix("sip:")
+        val user = a.user.trim()
+        if (!SERVER.matches(server) || !USER.matches(user)) return null
+        val name = a.displayName.trim().filter { it >= ' ' && it != '"' && it != '\\' }.take(NAME_MAX)
+        val who = if (name.isEmpty()) "" else "\"$name\" "
+        return who + "<sip:" + user + "@" + server + ">;regint=" + REGISTER_S + ";answermode=manual"
+    }
+
+    /**
+     * A target Home Assistant or the owner gives (`door`, `101`, `sip:door@192.0.2.10`) as a SIP URI, completed with
+     * the account's [server], or null when it isn't one.
+     */
+    fun target(to: String, server: String): String? {
+        val t = to.trim()
+        return when {
+            t.startsWith("sip:") -> t.takeIf { URI.matches(it) }
+            USER.matches(t) && SERVER.matches(host(server)) -> "sip:" + t + "@" + host(server)
+            else -> null
+        }
+    }
+
+    private fun host(server: String) = server.trim().removePrefix("sip:")
+
+    /**
+     * How often the account registers again, in seconds. Often enough that a NAT between the panel and its server
+     * keeps the way in open for the server's INVITE: at ten minutes an emulator's two NATs had forgotten it and calls
+     * never arrived (docs/research/sip-intercom-baresip.md). One small request a minute; Asterisk's minimum.
+     */
+    const val REGISTER_S = 60
+
+    private const val NAME_MAX = 64
+
+    /** A host name or address, with an optional port: no spaces, quotes or the characters that end a SIP URI. */
+    private val SERVER = Regex("^[A-Za-z0-9.\\-]+(:[0-9]{1,5})?$|^\\[[0-9A-Fa-f:.]+](:[0-9]{1,5})?$")
+
+    /** A SIP user part: letters, digits and the unreserved marks. */
+    private val USER = Regex("^[A-Za-z0-9._~+\\-]{1,64}$")
+
+    private val URI = Regex("^sip:[A-Za-z0-9._~+\\-]{1,64}@([A-Za-z0-9.\\-]+|\\[[0-9A-Fa-f:.]+])(:[0-9]{1,5})?$")
+}
