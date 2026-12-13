@@ -58,21 +58,14 @@ class ShardLoader(private val parent: ClassLoader, private val abi: String) {
         if (dexes.isEmpty()) throw LoadError("${m.id} has no classes.dex")
         for (d in dexes) if (d.canWrite()) throw LoadError("${m.id}'s ${d.name} is writable: Android 14 won't load it")
         val nativeDir = File(installed.dir, "lib/$abi").takeIf { it.isDirectory }
-        val loader = try {
-            DexClassLoader(dexes.joinToString(File.pathSeparator) { it.path }, null, nativeDir?.path, parent)
-        } catch (e: Exception) {
-            throw LoadError("${m.id}'s code didn't load: ${e.javaClass.simpleName}", e)
-        } catch (e: LinkageError) {
-            throw LoadError("${m.id}'s code didn't load: ${e.javaClass.simpleName}", e)
-        }
+        // Opening the dex runs none of the shard's code; its classes load, and its code runs, below.
+        val loader = DexClassLoader(dexes.joinToString(File.pathSeparator) { it.path }, null, nativeDir?.path, parent)
         val shard = try {
             val cls = loader.loadClass(m.main)
             if (!Shard::class.java.isAssignableFrom(cls)) throw LoadError("${m.id}'s main, ${m.main}, isn't a Shard")
             cls.getDeclaredConstructor().newInstance() as Shard
-        } catch (e: LoadError) {
-            throw e
-        } catch (e: Exception) {
-            // A constructor that throws arrives wrapped (InvocationTargetException).
+        } catch (e: ReflectiveOperationException) {
+            // No such class or constructor, or a constructor that threw (InvocationTargetException wraps whatever it was).
             throw LoadError("${m.id}'s main, ${m.main}, didn't load: ${e.javaClass.simpleName}: ${(e.cause ?: e).message}", e)
         } catch (e: LinkageError) {
             // A class that doesn't link against this SDK, or a static initialiser that throws. Fatal VM errors
