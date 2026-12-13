@@ -702,6 +702,15 @@ class HistoryPanelViewTest {
         val type = all(pane).filterIsInstance<TextView>().single { it.text.toString() == HaText.ui("ui.components.filter-entity-types.caption") }
         val badge = all(type.parent as View).filterIsInstance<TextView>().single { it.text.toString() == "1" }
         assertEquals(type.left + advance(type) + 8, badge.left)
+
+        // The host font need not have the same fractional advance as the device's for a particular count.
+        val ctx = testContext(pane.context, theme = panelTheme)
+        for (count in 1..12) {
+            val sample = dev.glassworks.engine.vitro.panels.sourcesChip(ctx, "Sources: $count", true) {}
+            sample.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.makeMeasureSpec(32, View.MeasureSpec.EXACTLY))
+            val value = all(sample).filterIsInstance<TextView>().single()
+            assertEquals(50 + advance(value), sample.measuredWidth)
+        }
     }
 
     @Test
