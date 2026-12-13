@@ -55,8 +55,8 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         gravity = Gravity.CENTER_HORIZONTAL
     }
     // `ha-state-control-toggle` with the bulb icons (a light without brightness).
-    private val toggle = HaControlSwitchView(ctx, "mdi:lightbulb-on", "mdi:lightbulb-off").apply {
-        onToggle = { on -> host.optimisticToggle(entityId, "light", on) }
+    private val toggle by lazy {
+        HaStateControlToggle(host, entityId, "mdi:lightbulb-on", "mdi:lightbulb-off")
     }
     private val main = FrameLayout(ctx.context)
     private val slider = VerticalSliderPillView(ctx.context, ctx.theme.activeColor("light")).apply {
@@ -236,9 +236,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         // `_stateOverride`: the brightness, as `formatEntityAttributeValue` writes it, while it has one.
         val brightness = s.attributes["brightness"]?.takeIf { it is Number && it.toDouble() != 0.0 }
         header.bind(s, MoreInfoStateHeader.stateOf(s, ctx.now(), brightness?.let { HaStateDisplay.attributeValue(s, "brightness", it, ctx.haConfig()) }))
-        // `stateColorCss(stateObj, "on" | "off")`.
-        toggle.bind(s.state == "on", HaStateColor.of(ctx, s, "on") ?: ctx.theme.activeColor("light"),
-            HaStateColor.of(ctx, s, "off") ?: disabledColor(ctx), !unavailable)
+        if (!caps.brightness) toggle.bind(s)
         // The main control: brightness unless the toggles picked another the light has.
         if (mode == LightMode.COLOR && !caps.color || mode == LightMode.TEMP && !caps.colorTemp) mode = LightMode.BRIGHTNESS
         slider.visibility = if (mode == LightMode.BRIGHTNESS && caps.brightness) VISIBLE else GONE
@@ -454,7 +452,7 @@ internal class FavoriteColorsView(private val ctx: VitroCardContext) : ViewGroup
  * 45vh tall within 200–320 px, `--ha-border-radius-6xl` corners, 6 px padding, a 24 px icon): the background in the off
  * color, or the on color once checked, at 20 %; the half-height button at the bottom in the off color with [iconOff],
  * at the top in the on color with [iconOn] once checked, its icon white. A tap toggles ([onToggle]); disabled, it's at
- * half opacity and takes none. The assumed-state pair of buttons isn't drawn (#1898).
+ * half opacity and takes none.
  */
 internal class HaControlSwitchView(
     private val ctx: VitroCardContext,
