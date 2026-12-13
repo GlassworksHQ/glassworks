@@ -300,6 +300,40 @@ class ManageUsbDebuggingTest {
         assertTrue(unsupPage.contains(ManageUsbDebugging.NET_UNSUPPORTED))
     }
 
+    @Test fun `security page loads security js and sets busy labels when ADB controls are present`() {
+        var netState: NetworkAdb.State = NetworkAdb.State.Off
+        val netController = object : NetworkAdb {
+            override fun state(): NetworkAdb.State = netState
+            override fun enable(duration: NetworkAdb.Duration, who: String) = NetworkAdb.Outcome.ENABLED
+            override fun disable(who: String) = NetworkAdb.Outcome.DISABLED
+        }
+        val netComputers = object : UsbComputers by computers {
+            override val networkAdb: NetworkAdb get() = netController
+        }
+        val nf = ManageFixture(usb = ManageUsbDebugging(netComputers, { "10:11" }, {}, panelAddress = { "192.0.2.40" }))
+        val br = nf.Browser().apply { signInWithHa() }
+        computers.asked(b)
+        br.allow(b.fingerprint)
+        computers.asked(a)
+
+        val r = br.get("/security")
+        val page = r.text()
+        assertTrue(page.contains("""<script src="${ManagePages.SECURITY_SCRIPT}" defer></script>"""))
+        assertTrue(page.contains("""data-working="Enabling…""""))
+        assertTrue(page.contains("""data-working="Allowing…""""))
+        assertTrue(page.contains("""data-working="Removing…""""))
+        val csp = r.headers["Content-Security-Policy"]!!
+        assertTrue(csp, csp.contains("script-src 'self'"))
+        assertFalse(csp, csp.contains("unsafe-eval"))
+
+        netState = NetworkAdb.State.Active(5556, 1800, null)
+        assertTrue(br.get("/security").text().contains("""data-working="Disabling…""""))
+
+        val js = br.get(ManagePages.SECURITY_SCRIPT)
+        assertEquals(200, js.status)
+        assertTrue(js.text().contains("aria-busy"))
+    }
+
     @Test fun `formatRemaining formats durations cleanly`() {
         assertEquals("Less than 1 min", ManageUsbDebugging.formatRemaining(30))
         assertEquals("1 min", ManageUsbDebugging.formatRemaining(60))

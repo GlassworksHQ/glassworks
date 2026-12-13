@@ -611,5 +611,20 @@ ln -s /etc/hosts "$T/data/files/sub/req"
 eq "take_app_file: fallback refuses symlink" "$(cat "$T/take.out")" "2|req refused: symlink"
 rm -rf "$T"
 
+# 4e. adb_sleep: wakes immediately when an app ADB request is waiting, and handles 0
+fresh
+mkdir -p "$T/data/files/adb"
+: > "$T/data/files/adb/request"
+t0=$(date +%s)
+"$SH" -c '
+  DIR="$T/agent"; APP_DATA="$T/data"
+  . "'"$FA_DIR"'/glassworks_agent_lib.sh"
+  adb_sleep 0
+  adb_sleep 10
+'
+t1=$(date +%s)
+ok "adb_sleep: wakes immediately when request exists" test $((t1 - t0)) -le 1
+rm -rf "$T"
+
 echo "# $PASS passed, $FAIL failed"
 [ "$FAIL" = 0 ]

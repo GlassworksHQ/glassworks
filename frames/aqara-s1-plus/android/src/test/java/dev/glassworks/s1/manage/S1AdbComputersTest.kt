@@ -159,7 +159,7 @@ class S1AdbComputersTest {
         assertTrue("allow once or each time, as on the Mirror", page.contains("Let it in each time it connects"))
         assertTrue(page.contains(ManageUsbDebugging.ALLOWED_ELSEWHERE))
         assertTrue("Kiln's key, named and removable", page.contains("<b>Kiln</b><span>${ManageUsbDebugging.INSTALLED}</span>"))
-        assertTrue(page.contains("""name="fingerprint" value="${installer.fingerprint}"><button class="pill sm" type="submit">Remove</button>"""))
+        assertTrue(page.contains("""name="fingerprint" value="${installer.fingerprint}"><button class="pill sm" type="submit" data-working="Removing…">Remove</button>"""))
         lists()
         val empty = f.Browser().apply { signInWithHa() }.get("/security").text()
         assertTrue("nothing listed: no promise that the installer always gets in", empty.contains(ManageUsbDebugging.NONE_ALLOWED))

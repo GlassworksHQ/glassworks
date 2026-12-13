@@ -44,12 +44,12 @@ class ManageUsbDebugging(
             !v.homeAssistant -> """<div class="row static"><div><b>A computer is asking</b>${about(asking, null)}<span class="fix">${esc(NEEDS_HA)}</span></div></div>"""
             else -> """<form class="row usb" method="post" action="$ALLOW">${csrf(v)}<input type="hidden" name="fingerprint" value="${esc(asking.fingerprint)}">""" +
                 """<div><b>A computer is asking</b>${about(asking, null)}${remember()}</div>""" +
-                """<button class="pill sm primary" type="submit">Allow this computer</button></form>"""
+                """<button class="pill sm primary" type="submit" data-working="Allowing…">Allow this computer</button></form>"""
         }
         val list = computers.list()
         val none = if (computers.listsInstaller) NONE_ALLOWED else NONE_LISTED
         val rows = if (list.isEmpty()) """<div class="row static note"><span>${esc(none)}</span></div>""" else list.joinToString("") { l ->
-            val remove = if (v.homeAssistant) """<form method="post" action="$REMOVE">${csrf(v)}<input type="hidden" name="fingerprint" value="${esc(l.key.fingerprint)}"><button class="pill sm" type="submit">Remove</button></form>""" else ""
+            val remove = if (v.homeAssistant) """<form method="post" action="$REMOVE">${csrf(v)}<input type="hidden" name="fingerprint" value="${esc(l.key.fingerprint)}"><button class="pill sm" type="submit" data-working="Removing…">Remove</button></form>""" else ""
             val added = when {
                 l.installer -> INSTALLED
                 l.addedMs > 0 -> "Added ${time(l.addedMs)}${if (l.by.isNotEmpty()) " by ${l.by}" else ""}"
@@ -61,7 +61,8 @@ class ManageUsbDebugging(
         val subtitle = if (net != null) "USB or network ADB" else "USB debugging"
         return netCard +
             """<section class="card list"><div class="lh"><b>Allow a new computer</b><span>$subtitle</span></div>$notice$status$ask</section>""" +
-            """<section class="card list"><div class="lh"><b>Allowed computers</b><span>${list.size}</span></div>$rows</section>$CSS"""
+            """<section class="card list"><div class="lh"><b>Allowed computers</b><span>${list.size}</span></div>$rows</section>$CSS""" +
+            """<script src="${ManagePages.SECURITY_SCRIPT}" defer></script>"""
     }
 
     private fun networkCard(v: ManagePages.Viewer, net: NetworkAdb, shown: String?): String {
@@ -89,7 +90,7 @@ class ManageUsbDebugging(
                 }
                 """<form class="row usb net" method="post" action="$NET_ENABLE">${csrf(v)}<div><b>Enable Network ADB</b><span>${esc(NET_OFF_DETAIL)}</span>""" +
                     """<div class="net-durs" role="radiogroup" aria-label="Network ADB duration">$options</div></div>""" +
-                    """<button class="pill sm primary" type="submit">Enable</button></form>"""
+                    """<button class="pill sm primary" type="submit" data-working="Enabling…">Enable</button></form>"""
             }
             is NetworkAdb.State.Active -> {
                 val ip = panelAddress()?.trim()?.takeIf { it.isNotEmpty() } ?: "<panel-ip>"
@@ -102,7 +103,7 @@ class ManageUsbDebugging(
                     left + until
                 }
                 val action = if (v.homeAssistant) {
-                    """<form method="post" action="$NET_DISABLE">${csrf(v)}<button class="pill sm danger" type="submit">Disable</button></form>"""
+                    """<form method="post" action="$NET_DISABLE">${csrf(v)}<button class="pill sm danger" type="submit" data-working="Disabling…">Disable</button></form>"""
                 } else ""
                 val fix = if (!v.homeAssistant) """<span class="fix">${esc(NET_NEEDS_HA)}</span>""" else ""
                 """<div class="row static usb"><div><b>Active on ${esc(target)}</b>""" +

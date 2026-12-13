@@ -591,6 +591,8 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
         const val PANELS_SCRIPT = "/manage/js/panels.js"
         /** Says so if [PANELS_SCRIPT] can't start, rather than "Finding your panels…" for good. */
         const val PANELS_BOOT = "/manage/js/panels-boot.js"
+        /** Disables Manage → Security submit buttons while a frame-agent ADB action is in flight. */
+        const val SECURITY_SCRIPT = "/manage/js/security.js"
 
         /** All panels while its script starts (a slow panel or phone can take seconds), and without scripts (#466 run). */
         const val FINDING = "Finding your panels…"

@@ -962,4 +962,19 @@ adb_remove() { # id fingerprint
   adb_answer "$1" ok "removed"
 }
 
+adb_sleep() { # sleep up to $1 seconds (default ${GWA_SLEEP:-5}), waking within 1s when an app ADB request arrives
+  s_=${1:-${GWA_SLEEP:-5}}
+  case "$s_" in
+    ''|0) return 0 ;;
+    *[!0-9]*) sleep "$s_"; return 0 ;;
+  esac
+  if [ "$s_" -le 1 ]; then sleep "$s_"; return 0; fi
+  req_="$APP_DATA/files/$APP_ADB_REQ"
+  while [ "$s_" -gt 0 ]; do
+    [ -e "$req_" ] && return 0
+    sleep 1
+    s_=$((s_ - 1))
+  done
+}
+
 loops_stop() { tz_stop; portal_stop; adb_stop; }

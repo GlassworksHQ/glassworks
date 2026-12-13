@@ -107,5 +107,5 @@ while true; do
   adb_dialog_close
   adb_list
   bt_publish
-  sleep ${GWA_SLEEP:-5}
+  adb_sleep ${GWA_SLEEP:-5}
 done
