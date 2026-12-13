@@ -8,6 +8,7 @@ import android.app.Application
 import android.app.ApplicationExitInfo
 import android.content.Context
 import dev.glassworks.VitroSentinel
+import dev.glassworks.esphome.ProtoWriter
 import dev.glassworks.platform.PlatformApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -48,7 +49,6 @@ class ShardSentinelTest {
     @Test fun `a Java crash in one shard's code turns only that shard off`() {
         val s = sentinel()
         assertEquals(setOf("a", "b"), s.start(setOf("a", "b")))
-        s.track(emptyMap())
         // The handler runs before the app dies.
         val error = RuntimeException("boom").apply { stackTrace = arrayOf(StackTraceElement("com.example.b.Doorbell", "ring", "D.kt", 1)) }
         val traced = ShardSentinel.shardIn(error) { if (it.startsWith("com.example.b.")) "b" else null }
@@ -64,7 +64,6 @@ class ShardSentinelTest {
     @Test fun `onCrash records the shard whose loader runs the crashing code, before the process ends`() {
         val s = sentinel()
         s.start(setOf("a"))
-        s.track(emptyMap())
         // With an owner function that knows the class.
         val field = ShardSentinel::class.java.getDeclaredField("owners").apply { isAccessible = true }
         field.set(s, { name: String -> if (name == "com.example.a.Main") "a" else null })
@@ -72,12 +71,46 @@ class ShardSentinelTest {
         assertEquals("a", prefs.getString("crashed", null))
     }
 
-    @Test fun `a native crash whose tombstone names one shard turns only that one off`() {
+    /** A tombstone as Android 12 writes one (tombstone.proto): the crashing [tid], its threads' backtraces, the maps. */
+    private fun tombstone(tid: Int, threads: Map<Int, List<String>>, mapped: List<String> = emptyList()): ByteArray {
+        val w = ProtoWriter().uint32(6, tid)
+        for ((id, files) in threads) {
+            val thread = ProtoWriter().uint32(1, id)
+            for (f in files) thread.message(4, ProtoWriter().uint32(1, 16).string(6, f))
+            w.message(16, ProtoWriter().uint32(1, id).message(2, thread))
+        }
+        for (m in mapped) w.message(17, ProtoWriter().string(5, m))
+        return w.toByteArray()
+    }
+
+    private fun shardLib(id: String) = "/data/user/0/dev.glassworks.s1/files/shards/$id/1.0.0-ab12/lib/arm64-v8a/lib$id.so"
+
+    @Test fun `a native crash in one shard's library turns only that one off`() {
         sentinel().start(setOf("a", "b"))
-        tombstones[pid] = "backtrace:\n  #00 pc 0001 /data/user/0/dev.glassworks.s1/files/shards/a/1.0.0-ab12/lib/arm64-v8a/libsip.so".toByteArray()
+        // b is loaded too, and has a thread of its own: neither makes it the culprit.
+        tombstones[pid] = tombstone(
+            tid = 42,
+            threads = mapOf(7 to listOf(shardLib("b")), 42 to listOf("/apex/com.android.runtime/lib64/bionic/libc.so", shardLib("a"))),
+            mapped = listOf(shardLib("a"), shardLib("b")),
+        )
         nextProcess(ApplicationExitInfo.REASON_CRASH_NATIVE)
         assertEquals(setOf("b"), sentinel().start(setOf("a", "b")))
         assertEquals(listOf("a"), turnedOff)
+    }
+
+    @Test fun `a shard library that's only loaded, or only in another thread, isn't blamed`() {
+        sentinel().start(setOf("a"))
+        tombstones[pid] = tombstone(tid = 42, threads = mapOf(7 to listOf(shardLib("a")), 42 to listOf("/system/lib64/libwebrtc.so")), mapped = listOf(shardLib("a")))
+        nextProcess(ApplicationExitInfo.REASON_CRASH_NATIVE)
+        assertEquals("a strike, not a's", setOf("a"), sentinel().start(setOf("a")))
+        assertEquals(emptyList<String>(), turnedOff)
+        assertNull(ShardSentinel.shardNamedIn("not a protobuf".toByteArray(), setOf("a")))
+    }
+
+    @Test fun `the topmost shard frame of the crashing thread is the one blamed`() {
+        // a's library calls into b's, which crashes: b is where it happened.
+        val t = tombstone(tid = 9, threads = mapOf(9 to listOf("/system/lib64/libc.so", shardLib("b"), shardLib("a"))))
+        assertEquals("b", ShardSentinel.shardNamedIn(t, setOf("a", "b")))
     }
 
     @Test fun `crashes no shard can be named for count against every shard, and the second turns them all off`() {
@@ -127,16 +160,6 @@ class ShardSentinelTest {
         val s = sentinel()
         s.start(setOf("a"))
         assertEquals(setOf("a"), s.start(setOf("a")))
-        assertEquals(emptyList<String>(), turnedOff)
-    }
-
-    @Test fun `a tombstone that names two shards names none`() {
-        val t = "/files/shards/a/1/lib/x/liba.so /files/shards/b/1/lib/x/libb.so".toByteArray()
-        assertEquals(setOf("a", "b"), ShardSentinel.shardsNamedIn(t, setOf("a", "b", "c")))
-        sentinel().start(setOf("a", "b"))
-        tombstones[pid] = t
-        nextProcess(ApplicationExitInfo.REASON_CRASH_NATIVE)
-        assertEquals("unattributed: a strike, nothing off yet", setOf("a", "b"), sentinel().start(setOf("a", "b")))
         assertEquals(emptyList<String>(), turnedOff)
     }
 }

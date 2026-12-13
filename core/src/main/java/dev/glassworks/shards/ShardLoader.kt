@@ -51,8 +51,11 @@ class ShardLoader(private val parent: ClassLoader, private val abi: String) {
     /** Why a shard didn't load: its dex, its `main` class, or that class's constructor. */
     class LoadError(message: String, cause: Throwable? = null) : IOException(message, cause)
 
-    /** Loads [installed]. Throws [LoadError]. */
-    fun load(installed: ShardStore.Installed): Loaded {
+    /**
+     * Loads [installed]. [beforeMain] gets the shard's class loader before any of its code runs (its main class's static
+     * initialiser, its constructor), so a crash there can be traced to it. Throws [LoadError].
+     */
+    fun load(installed: ShardStore.Installed, beforeMain: (ClassLoader) -> Unit = {}): Loaded {
         val m = installed.manifest
         val dexes = installed.dir.listFiles { f -> f.isFile && f.name.matches(DEX) }.orEmpty().sortedBy { it.name }
         if (dexes.isEmpty()) throw LoadError("${m.id} has no classes.dex")
@@ -60,6 +63,7 @@ class ShardLoader(private val parent: ClassLoader, private val abi: String) {
         val nativeDir = File(installed.dir, "lib/$abi").takeIf { it.isDirectory }
         // Opening the dex runs none of the shard's code; its classes load, and its code runs, below.
         val loader = DexClassLoader(dexes.joinToString(File.pathSeparator) { it.path }, null, nativeDir?.path, parent)
+        beforeMain(loader)
         val shard = try {
             val cls = loader.loadClass(m.main)
             if (!Shard::class.java.isAssignableFrom(cls)) throw LoadError("${m.id}'s main, ${m.main}, isn't a Shard")

@@ -47,6 +47,7 @@ class ShardSentinel(
     private val lock = Any()
     @Volatile private var startedAt = 0L
     @Volatile private var owners: (String) -> String? = { null }
+    private val loaders = java.util.concurrent.ConcurrentHashMap<ClassLoader, String>()
     private var crashed = false
 
     /**
@@ -100,11 +101,10 @@ class ShardSentinel(
         val exit = exitOf(lastPid)?.takeIf { it.atWallMs >= atWall - CLOCK_SLACK_MS }
         val kind = exit?.let { VitroSentinel.kindOf(it.reason) }
         if (kind == VitroSentinel.Companion.ExitKind.NATIVE_CRASH) {
-            val named = tombstoneOf(lastPid)?.let { shardsNamedIn(it, lastIds) }.orEmpty()
-            if (named.size == 1) {
-                off(named)
-                Log.e(TAG, "Shard ${named.single()}'s native code crashed the app: it's off from this start; the others carry on")
-                return named
+            tombstoneOf(lastPid)?.let { shardNamedIn(it, lastIds) }?.let { id ->
+                off(setOf(id))
+                Log.e(TAG, "Shard $id's native code crashed the app: it's off from this start; the others carry on")
+                return setOf(id)
             }
         }
         when (kind) {
@@ -147,9 +147,13 @@ class ShardSentinel(
         prefs.edit().putInt(STRIKES, 0).remove(START_IDS).commit()
     }
 
-    /** The running shards, by the class loader of each, so a crash can be traced to one ([onCrash]). */
-    fun track(loaders: Map<ClassLoader, String>) {
-        owners = ownerByLoaders(loaders)
+    /**
+     * Shard [id]'s code runs in [loader] from now: a crash can be traced to it ([onCrash]). Called as soon as the loader
+     * exists, before the shard's own constructor runs, so a crash there is traced too.
+     */
+    fun track(loader: ClassLoader, id: String) {
+        loaders[loader] = id
+        owners = ownerByLoaders(HashMap(loaders))
     }
 
     /**
@@ -186,6 +190,64 @@ class ShardSentinel(
         main.postDelayed(::onStable, VitroSentinel.WINDOW_MS)
     }
 
+    /**
+     * Just enough of Android's tombstone protobuf (system/core/debuggerd/proto/tombstone.proto, Android 12 and later) to
+     * read the crashing thread's backtrace: `Tombstone.tid` (6), the `threads` map (16) of `Thread`s (`id` 1,
+     * `current_backtrace` 4), and each `BacktraceFrame`'s `file_name` (6).
+     */
+    internal object Tombstone {
+        /** The library of each frame of the crashing thread's backtrace, topmost first. */
+        fun crashingBacktraceFiles(proto: ByteArray): List<String> {
+            var tid = -1L
+            val threads = ArrayList<ByteArray>()
+            fields(proto) { field, value ->
+                when {
+                    field == 6 && value is Long -> tid = value
+                    field == 16 && value is ByteArray -> fields(value) { f, v -> if (f == 2 && v is ByteArray) threads += v }
+                }
+            }
+            val crashing = threads.firstOrNull { t -> var id = -2L; fields(t) { f, v -> if (f == 1 && v is Long) id = v }; id == tid }
+                ?: return emptyList()
+            val files = ArrayList<String>()
+            fields(crashing) { f, v ->
+                if (f == 4 && v is ByteArray) fields(v) { ff, vv -> if (ff == 6 && vv is ByteArray) files += String(vv, Charsets.UTF_8) }
+            }
+            return files
+        }
+
+        /** Each field of [message]: a varint as a Long, a length-delimited value as its bytes; fixed ones skipped. */
+        private fun fields(message: ByteArray, each: (Int, Any) -> Unit) {
+            var i = 0
+            fun varint(): Long {
+                var v = 0L
+                var shift = 0
+                while (true) {
+                    require(i < message.size && shift < 64)
+                    val b = message[i++].toInt() and 0xFF
+                    v = v or ((b and 0x7F).toLong() shl shift)
+                    if (b < 0x80) return v
+                    shift += 7
+                }
+            }
+            while (i < message.size) {
+                val key = varint()
+                val field = (key ushr 3).toInt()
+                when ((key and 7).toInt()) {
+                    0 -> each(field, varint())
+                    1 -> i += 8
+                    2 -> {
+                        val len = varint().toInt()
+                        require(len >= 0 && i + len <= message.size)
+                        each(field, message.copyOfRange(i, i + len))
+                        i += len
+                    }
+                    5 -> i += 4
+                    else -> throw IllegalArgumentException("not a protobuf wire type")
+                }
+            }
+        }
+    }
+
     companion object {
         private const val TAG = "Glassworks.Shards"
 
@@ -212,7 +274,10 @@ class ShardSentinel(
         private const val PAUSED = "paused"
         private const val PAUSED_AT = "paused.at"
 
-        /** The shard whose code [error]'s stack runs in, by [owner] of each frame's class, its causes' too. */
+        /**
+         * The shard whose code [error]'s stack runs in, by [owner] of each frame's class, its causes' too: the topmost
+         * frame that names exactly one shard.
+         */
         internal fun shardIn(error: Throwable, owner: (String) -> String?): String? =
             generateSequence(error) { it.cause }.take(8)
                 .flatMap { it.stackTrace.asSequence() }
@@ -225,7 +290,7 @@ class ShardSentinel(
          */
         fun ownerByLoaders(loaders: Map<ClassLoader, String>): (String) -> String? = owner@{ name ->
             if (ShardParentLoader.visible(name) || name.startsWith("java.") || name.startsWith("android.")) return@owner null
-            for ((loader, id) in loaders) {
+            val defining = loaders.filter { (loader, _) ->
                 val defined = try {
                     Class.forName(name, false, loader).classLoader
                 } catch (_: ClassNotFoundException) {
@@ -233,15 +298,22 @@ class ShardSentinel(
                 } catch (_: LinkageError) {
                     null
                 }
-                if (defined === loader) return@owner id
-            }
-            null
+                defined === loader
+            }.values.toSet()
+            // Two shards with a class of that name: a frame doesn't say whose copy ran, so it names neither.
+            defining.singleOrNull()
         }
 
-        /** The shards of [ids] whose folder a native crash's tombstone names: `/shards/<id>/`, as their libraries load from. */
-        internal fun shardsNamedIn(tombstone: ByteArray, ids: Set<String>): Set<String> {
-            val text = String(tombstone, Charsets.ISO_8859_1)
-            return ids.filterTo(sortedSetOf()) { "/${ShardHost.ROOT}/$it/" in text }
-        }
+        /**
+         * The shard of [ids] a native crash's tombstone traces it to: the topmost frame of the crashing thread's backtrace
+         * whose library is in a shard's folder (`/shards/<id>/`). Only the crashing thread counts: the tombstone also
+         * lists every mapped library and every other thread, and a shard whose library is merely loaded is innocent.
+         * Null when no frame of that backtrace is a shard's, or the tombstone isn't one this can read.
+         */
+        internal fun shardNamedIn(tombstone: ByteArray, ids: Set<String>): String? = runCatching {
+            Tombstone.crashingBacktraceFiles(tombstone).firstNotNullOfOrNull { file ->
+                ids.firstOrNull { "/${ShardHost.ROOT}/$it/" in file }
+            }
+        }.getOrNull()
     }
 }

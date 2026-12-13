@@ -29,9 +29,10 @@ class ShardOwnerTest {
         val a = ShardLikeLoader()
         val b = ShardLikeLoader()
         val owner = ShardSentinel.ownerByLoaders(mapOf(a to "a", b to "b"))
-        // Each loader defines its own copy; the first that does is found.
-        assertEquals("a", owner(ShardOwnerProbe::class.java.name))
+        // Each loader defines its own copy: a frame of that class doesn't say whose ran, so it names neither.
+        assertNull(owner(ShardOwnerProbe::class.java.name))
         assertEquals("b", ShardSentinel.ownerByLoaders(mapOf(b to "b"))(ShardOwnerProbe::class.java.name))
+        assertEquals("a", ShardSentinel.ownerByLoaders(mapOf(a to "a"))(ShardOwnerProbe::class.java.name))
         // A class from the parent (the app's) is no shard's, nor the SDK's, Kotlin's or the platform's.
         assertNull(owner(ShardOwnerTest::class.java.name))
         assertNull(owner("dev.glassworks.shard.Shard"))

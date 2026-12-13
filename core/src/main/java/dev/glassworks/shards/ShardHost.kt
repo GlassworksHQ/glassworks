@@ -65,11 +65,13 @@ class ShardHost(
         val sentinel = makeSentinel(store)
         val on = sentinel.start(enabled)
         if (on.isEmpty()) return emptyList()
+        // Watching before any shard code runs: a crash in a shard's constructor is traced to it.
+        sentinel.install(android.os.Handler(android.os.Looper.getMainLooper()))
         val loader = makeLoader()
         val panes = on.mapNotNull { id ->
             try {
                 val installed = store.installed(id) ?: run { EspHomeLog.w("Shard $id is on but its files are gone"); return@mapNotNull null }
-                val loaded = loader.load(installed)
+                val loaded = loader.load(installed) { classLoader -> sentinel.track(classLoader, id) }
                 ShardPane(
                     loaded,
                     ShardCatalog.load(id, File(installed.dir, "words")),
@@ -83,8 +85,6 @@ class ShardHost(
                 null
             }
         }
-        sentinel.track(panes.associate { it.classLoader to it.shardId })
-        sentinel.install(android.os.Handler(android.os.Looper.getMainLooper()))
         return panes
     }
 
