@@ -6,156 +6,152 @@
 <title>Remote Bench · Glassworks</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#f5f5f2;color:#222526;font:15px/1.5 system-ui,-apple-system,sans-serif}
-main{max-width:960px;margin:auto;padding:32px 22px 48px}
-header,.row,.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-header{font-size:19px;letter-spacing:-.5px;font-weight:650;margin-bottom:32px}
-header svg{width:32px;height:32px}
-header small{margin-left:auto;font-size:13px;letter-spacing:0;font-weight:500;color:#675443;background:#ece7da;border-radius:6px;padding:4px 10px}
-h1{font-size:clamp(28px,5vw,40px);line-height:1.1;letter-spacing:-1.4px;margin:0}
-h2{font-size:18px;margin:0;letter-spacing:-.4px}
-p{margin:8px 0;color:#53585a}
-section{background:#fff;border:1px solid #dcdedb;border-radius:17px;padding:22px;margin:16px 0}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
-.transports{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:14px}
-.tcard{border:1px solid #dcdedb;border-radius:12px;padding:12px;background:#fafaf8;display:flex;flex-direction:column;gap:8px}
-.tcard[data-connected=true]{border-color:#15765b;background:#f3faf7}
-.tcard strong{font-size:14px;display:flex;justify-content:space-between;align-items:center;gap:6px}
-label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#53585a;font-weight:500}
-label.inline{flex-direction:row;align-items:center;gap:8px;font-size:13px;color:#222526;font-weight:500}
-input[type=text],select{font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;border:1px solid #cdcfcb;border-radius:8px;padding:7px 9px;background:#fff;color:#222526}
-button{font:inherit;border-radius:9px;cursor:pointer;padding:8px 14px;font-size:14px;font-weight:600;border:1px solid #cdcfcb;background:#fff;color:#222526;transition:background .12s}
-button:hover:not(:disabled){background:#f1f2ef}
-button.primary{background:#222526;color:#fff;border-color:transparent}
-button.primary:hover:not(:disabled){background:#393b3c}
-button.approve{background:#15765b;color:#fff;border-color:transparent}
-button.approve:hover:not(:disabled){background:#11614b}
-button.danger{background:#fff;color:#9a2f1f;border-color:#d9a49c}
-button.danger:hover:not(:disabled){background:#fdf3f1}
-button:disabled{opacity:.42;cursor:default}
-button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #db5367;outline-offset:2px}
-.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;background:#eceee9;color:#53585a}
-.pill.ok{background:#e2f3ec;color:#13634c}
-.pill.warn{background:#f7edd6;color:#8a5600}
-.pill.err{background:#fae5e2;color:#9a2f1f}
-.notice{border-left:3px solid #93999c;padding:4px 0 4px 12px;margin:12px 0 0;font-size:13px;color:#53585a}
-.notice.err{border-color:#bd3e2b;color:#9a2f1f}
-.proposal{border:1px solid #dcdedb;border-radius:13px;padding:16px;background:#fafaf8;display:grid;gap:10px}
-.proposal.impact-read-only{border-left:4px solid #15765b}
-.proposal.impact-ram-only{border-left:4px solid #b06d00}
-.proposal.impact-write{border-left:4px solid #bd3e2b;background:#fef6f5}
-pre.cmdbox{margin:0;padding:11px 13px;border-radius:9px;background:#222526;color:#f5f5f2;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
-pre#term{margin:0;height:330px;overflow:auto;border-radius:10px;background:#1c1f20;color:#e7ecea;padding:14px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
-.muted{color:#6c7273;font-size:12px}
-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em}
-footer{margin-top:24px;color:#6c7273;font-size:13px}
+[hidden],body.owner .admin-only,body.admin .owner-only{display:none!important}
+:root{color-scheme:light;--ink:#20242c;--muted:#626b79;--edge:#dce1e8;--soft:#f4f6f9;--brand:#4741c8;--ok:#107451;--danger:#b62e34;--warn:#915509;--shade:#efefff}
+body{margin:0;color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:radial-gradient(ellipse at 10% 0%,#eaf4fd,transparent 60%),#f6f7fa;min-height:100vh}
+header{background:#ffffffde;border-bottom:1px solid var(--edge)}
+.wrap{max-width:1120px;margin:auto;padding-inline:28px}
+header .wrap,.row,.bar,summary,.device,.event,.label{display:flex;align-items:center;gap:12px}
+header .wrap{min-height:74px;letter-spacing:-.4px;font-weight:600;font-size:18px}
+header svg{width:34px;height:34px}
+header .divider{color:#b6bbc3;font-weight:400}
+header b{font-weight:650}
+.row,.bar{flex-wrap:wrap}
+.bar,summary{justify-content:space-between}
+.push{margin-left:auto}
+a{color:var(--brand);font-size:14px;text-underline-offset:3px}
+main{padding-block:42px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(26px,4vw,35px);line-height:1.18;letter-spacing:-1.2px;font-weight:640}
+h2,summary{font-weight:620;font-size:16px;letter-spacing:-.25px}
+h3{font-size:14px}
+p,.muted,small{color:var(--muted)}
+small,.small,footer,.device p,.event time{font-size:13px}
+button,input,select,textarea{font:inherit;color:inherit;max-width:100%}
+button,select,input:not([type=checkbox]),textarea{border-radius:9px;border:1px solid #cfd5de;background:white;padding:9px 13px}
+input[type=checkbox]{accent-color:var(--brand);width:17px;height:17px;flex:none}
+button,select{cursor:pointer;font-size:14px;font-weight:550}
+button{box-shadow:0 1px 2px #13204b09}
+button:hover:not(:disabled){background:var(--shade);border-color:#a6a4f0;color:var(--brand)}
+button:disabled{opacity:.55;cursor:default}
+button.primary{background:var(--brand);border-color:var(--brand);color:#fff;padding:12px 19px}
+button.primary:hover:not(:disabled){background:#3934ac;color:#fff}
+button.link{border:none;background:none;box-shadow:none;color:var(--brand);padding:5px 6px}
+button.danger,.err{color:var(--danger)}
+button.primary.danger{color:#fff;background:var(--danger);border-color:var(--danger)}
+:focus-visible{outline:3px solid #79b6ff;outline-offset:3px}
+label{display:block;font-size:14px}
+input:not([type=checkbox]),textarea{width:100%;min-width:0;font-size:14px}
+.row input:not([type=checkbox]){flex:1 1 150px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 326px;gap:22px;align-items:start}
+.stack{display:grid;gap:18px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.panel{background:white;border:1px solid var(--edge);border-radius:18px;box-shadow:0 2px 4px #1e293b04,0 10px 30px #26346504;min-width:0}
+.pad{padding:21px 23px}
+.label{font-size:11px;letter-spacing:1.6px;text-transform:uppercase;font-weight:700;color:var(--muted)}
+.pill{display:inline-flex;align-items:center;gap:7px;border-radius:7px;font-size:12px;letter-spacing:0;background:var(--soft);padding:4px 9px;font-weight:600;color:var(--muted)}
+.ok{color:var(--ok);background:#e5f7ef}
+.warn{color:var(--warn);background:#fff2dc}
+.pill.err,.notice{background:#fff0ee;color:#982b34}
+.pill.signal:before,.dot{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor}
+.notice{border-radius:10px;font-size:14px;padding:12px 15px;overflow-wrap:anywhere}
+#task{overflow:hidden}
+#queue,#kiln{padding:28px 32px 32px;overflow-wrap:anywhere}
+#queue:has(.idle){padding:0}
+.idle{text-align:center;padding:48px 16px 62px;background:radial-gradient(closest-side at center 35%,#edf0ff,transparent)}
+.idle svg{max-width:100%;display:block;margin:0 auto 20px}
+.idle h1{font-size:26px;letter-spacing:-.7px}
+#queue p,#kiln p{font-size:16px;line-height:1.55}
+#queue .handoff{padding:15px 18px;background:var(--shade);border-radius:12px;color:#35358d;font-size:14px}
+#queue .handoff strong{display:block;font-size:16px}
+#queue .cmd{background:#202636;color:#f5f7ff;overflow:auto;padding:16px 18px;display:grid;grid-template-columns:24px 1fr;gap:10px;border-radius:12px;max-height:350px}
+.cmd code{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
+.cmd span{color:#a3b1cc}
+.cmd .done{color:#83edcc}
+.cmd .current{color:#ffcb73}
+#queue img,.event img{display:block;max-width:100%;max-height:270px;border-radius:9px}
+code,pre,time,.cmd{font:13px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace}
+pre{padding:14px 16px;background:#202636;color:#eff2ff;border-radius:10px;margin:0;max-height:320px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+pre:empty{display:none}
+.rail{display:flex;gap:6px}
+.rail span{height:5px;flex:1;border-radius:8px;background:var(--edge)}
+.rail .active{background:var(--brand)}
+.rail .past{background:#9490e5}
+#kiln h1{margin-top:-12px}
+#history .logline{background:none;color:var(--muted);padding:0;margin:4px 0 0;font-size:12px}
+progress{display:block;accent-color:var(--brand);width:100%;height:10px}
+.device{padding:16px 0;gap:10px;border-bottom:1px solid #edf0f3}
+.device svg{width:20px;height:20px;stroke:currentColor;color:#737f90;fill:none;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.device[data-connected=true] svg,.device[data-connected=true] p{color:var(--ok)}
+.device button{padding:7px 11px;font-size:13px}
+.device[data-needed=true] h3{color:var(--brand)}
+.device:last-child{border-bottom:none;padding-bottom:0}
+#serialOptions{margin-top:14px;gap:7px}
+select{font-size:13px}
+summary{cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary:after{content:'⌄';font-size:18px;line-height:1;transform:translateY(-3px);color:var(--muted)}
+details[open]>summary:after{transform:rotate(180deg)}
+details[open]>summary{margin-bottom:16px}
+.event{align-items:flex-start;gap:14px;padding:14px 0;border-top:1px solid #edf0f3;font-size:14px;overflow-wrap:anywhere}
+.event time{color:var(--muted);flex:none;font-size:12px}
+.event>div{min-width:0;flex:1}
+.event pre{margin-top:9px;max-height:175px}
+.event:last-child{padding-bottom:0}
+#history{margin-top:14px;max-height:520px;overflow:auto}
+footer{margin-top:24px;color:var(--muted);text-align:center}
+@media(max-width:810px){.grid{grid-template-columns:1fr}.wrap{padding-inline:16px}main{padding-block:22px}#queue,#kiln,.pad{padding:20px}.identity,.divider{display:none}header .wrap{gap:8px;min-height:64px;font-size:16px}.idle{padding:32px 12px 48px}.event{gap:8px}.event time{font-size:11px}.idle h1{font-size:23px}}
 </style>
-<main>
-  <header><!-- MARK -->Glassworks <small>Remote Bench · Owner-Gated</small></header>
-
-  <h1>Remote hardware bench</h1>
-  <p>Collaborate on bring-up without handing over a shell. Nothing transmits to your device until you read the explanation, check the impact badge, and click <strong>Approve &amp; Send</strong>.</p>
-  <div id="supportNotice" class="notice err" hidden></div>
-
-  <section>
-    <div class="row" style="justify-content:space-between;margin-bottom:10px">
-      <h2>1. Connect your hardware</h2>
-      <span id="relayPill" class="pill">Relay: connecting…</span>
-    </div>
-    <p class="muted" style="margin-top:0">Connect one or more transports at once (for example, UART serial + USB ADB). Use desktop Chrome or Edge over HTTPS.</p>
-
-    <div class="transports">
-      <div class="tcard" id="card-serial" data-connected="false">
-        <strong>UART Serial <span id="pill-serial" class="pill">Off</span></strong>
-        <select id="baudSel" aria-label="UART baud rate">
-          <option value="115200" selected>115200 baud</option>
-          <option value="1500000">1500000 baud</option>
-          <option value="921600">921600 baud</option>
-          <option value="57600">57600 baud</option>
-          <option value="9600">9600 baud</option>
-        </select>
-        <div class="row">
-          <button id="btn-serial" class="primary">Connect</button>
-          <button id="btn-catch" disabled>Catch U-Boot</button>
-        </div>
-      </div>
-
-      <div class="tcard" id="card-adb" data-connected="false">
-        <strong>ADB (WebUSB) <span id="pill-adb" class="pill">Off</span></strong>
-        <span class="muted">Ephemeral in-memory key; approve on device if prompted.</span>
-        <button id="btn-adb" class="primary">Connect ADB</button>
-      </div>
-
-      <div class="tcard" id="card-fastboot" data-connected="false">
-        <strong>Fastboot <span id="pill-fastboot" class="pill">Off</span></strong>
-        <span class="muted">Any USB fastboot interface (0xff/0x42/0x03).</span>
-        <button id="btn-fastboot" class="primary">Connect Fastboot</button>
-      </div>
-
-      <div class="tcard" id="card-fel" data-connected="false">
-        <strong>Allwinner FEL <span id="pill-fel" class="pill">Off</span></strong>
-        <span class="muted">Boot ROM mode (<code>1f3a:efe8</code>).</span>
-        <button id="btn-fel" class="primary">Connect FEL</button>
-      </div>
-
-      <div class="tcard" id="card-rockusb" data-connected="false">
-        <strong>Rockchip RockUSB <span id="pill-rockusb" class="pill">Off</span></strong>
-        <span class="muted">Loader / MaskROM (<code>2207:*</code>).</span>
-        <button id="btn-rockusb" class="primary">Connect RockUSB</button>
-      </div>
-    </div>
-
-    <div class="grid" style="margin-top:16px">
-      <label>
-        Session token (from shared URL)
-        <input id="tokenInput" type="text" placeholder="paste token if missing" autocomplete="off">
-      </label>
-      <label>
-        Extra private strings to redact (comma-separated)
-        <input id="redactExtra" type="text" placeholder="e.g. Wi-Fi SSID, hostname" autocomplete="off">
-      </label>
-    </div>
-
-    <div class="row" style="margin-top:12px;justify-content:space-between">
-      <label class="inline">
-        <input id="redactToggle" type="checkbox" checked>
-        Auto-redact serials, MACs, GUIDs, and vbmeta hashes in this browser before returning output
-      </label>
-      <div class="row">
-        <button id="btnReconnectRelay">Reconnect relay</button>
-        <button id="btnKillAll" class="danger" disabled>Disconnect all</button>
-      </div>
-    </div>
-  </section>
-
-  <section>
-    <div class="row" style="justify-content:space-between;margin-bottom:12px">
-      <h2>2. Pending command approvals</h2>
-      <span id="queueCount" class="muted">Waiting for proposals…</span>
-    </div>
-    <div id="queue" style="display:grid;gap:12px">
-      <div class="muted">No commands waiting. Proposed commands appear here with exact text, explanation, and impact badge.</div>
-    </div>
-  </section>
-
-  <section>
-    <div class="row" style="justify-content:space-between;margin-bottom:10px">
-      <h2>3. Live local console</h2>
-      <div class="row">
-        <span id="rxCounter" class="muted">0 chars</span>
-        <button id="btnSaveSan" disabled>Download sanitized log</button>
-        <button id="btnSaveRaw" disabled>Download raw log</button>
-        <button id="btnClear">Clear</button>
-      </div>
-    </div>
-    <pre id="term"></pre>
-    <div class="row" style="margin-top:10px">
-      <input id="manualCmd" type="text" style="flex:1" placeholder="Send your own local UART command (stays local)" disabled>
-      <button id="btnSendManual" disabled>Send local</button>
-    </div>
-  </section>
-
-  <footer>Owner-authorized local bench · No cloud relay or analytics · Keep raw logs and device backups private.</footer>
+<body class="owner">
+<header><div class="wrap"><!-- MARK --><b class="identity">Glassworks</b><span class="divider">/</span><span id="view">Remote Bench</span>
+<span id="relayPill" class="push pill signal warn" role="status">Connecting</span></div></header>
+<main class="wrap" aria-label="Remote hardware bench">
+<div class="grid">
+<div class="stack">
+<div hidden id="notice" role="alert" class="notice"></div>
+<section class="panel stack" id="kiln" hidden></section>
+<section id="task" class="panel"><div id="queue" aria-live="polite"></div></section>
+<details class="pad panel owner-only" id="console">
+<summary>Local console <small class="push" id="rxCounter">0 chars</small></summary>
+<div class="stack">
+<pre id="term"></pre>
+<div class="row"><input id="manualCmd" placeholder="Local UART command" disabled><button id="btnSendManual" disabled>Send local</button></div>
+<div class="row"><button id="btnSaveSan" disabled>Save redacted</button><button id="btnSaveRaw" disabled>Save raw privately</button><button id="btnClear">Clear</button></div>
+</div></details>
+<section class="panel pad" id="activity" hidden><div class="bar"><h2>Session activity</h2><a class="admin-only" href="/log" download="bench-log.json">Export JSON</a></div><div id="history"></div></section>
+</div>
+<aside class="stack">
+<section class="panel pad">
+<div class="bar"><h2>Connections</h2><button id="btnKillAll" class="link owner-only" disabled>Release all</button><span class="pill signal admin-only" id="ownerStatus">Offline</span></div>
+<div id="connections"></div>
+<div id="serialOptions" class="row owner-only"><select id="baudSel" aria-label="UART baud rate"><option value="115200">115200 baud</option><option value="1500000">1500000 baud</option><option value="921600">921600 baud</option><option value="57600">57600 baud</option><option value="9600">9600 baud</option></select><button id="btn-catch" disabled>Catch U-Boot</button></div>
+</section>
+<section hidden id="readOptions" class="panel pad stack owner-only">
+<div class="bar"><h2>Automatic reads</h2><span id="grant" class="pill">Off</span></div>
+<p class="small">Allow basic device checks for 10 minutes. File transfers, writes and other commands still need your approval.</p>
+<button id="auto">Allow basic reads</button>
+</section>
+<details class="panel pad owner-only"><summary>Send a note</summary><div class="stack"><textarea id="note" maxlength="1000" rows="3" placeholder="What do you see?"></textarea><button id="sendNote">Send to engineer</button></div></details>
+<details id="settings" class="panel pad owner-only"><summary>Session settings</summary>
+<div class="stack"><label>Session token<input id="tokenInput" type="password" autocomplete="off"></label><button id="btnReconnectRelay">Join session</button>
+<label>Extra text to redact<input id="redactExtra" placeholder="Separate items with commas" autocomplete="off"></label>
+<label class="row"><input type="checkbox" id="reconnect">Reconnect selected devices</label>
+<small>Only reconnects a previously chosen device in this tab. Use Release all before opening Kiln.</small></div>
+</details>
+<section class="panel pad stack admin-only"><h2>Invite the owner</h2><label>Public bench address<input id="ownerUrl" type="url"></label><button id="copyOwner">Copy bench link</button>
+<label>Kiln address or frame URL<input id="kilnUrl" type="url"></label><button id="copyKiln">Copy Kiln link</button><small>Kiln shares progress only. Use a bench-enabled Kiln build.</small></section>
+</aside></div>
+<footer id="footer">Only approved steps run on this device. Keep backups and raw logs private.</footer>
 </main>
+<template id="idle"><div class="idle">
+<svg width="230" height="116" viewBox="0 0 230 116" fill="none" aria-hidden="true">
+<defs><pattern id="dots" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1" fill="#a2aee0" opacity=".5"/></pattern>
+<linearGradient id="panel" x2="1" y2="1"><stop stop-color="#ddefff"/><stop offset="1" stop-color="#d8d5ff"/></linearGradient></defs>
+<rect x="7" y="7" width="216" height="98" fill="url(#dots)"/>
+<g stroke="#787ac6" stroke-width="1.6" stroke-linejoin="round"><rect x="65" y="20" width="100" height="75" rx="13" fill="#c5c8f8"/>
+<rect x="65" y="16" width="100" height="75" rx="13" fill="white"/><rect x="72" y="23" width="86" height="61" rx="8" fill="url(#panel)" stroke="none"/>
+<path d="M65 55H47q-7 0-7 7v11q0 7-7 7H17M165 55h17q7 0 7-7V37q0-7 7-7h16" stroke-dasharray="4 4"/>
+<circle cx="16" cy="80" r="4" fill="#fff"/><circle cx="214" cy="30" r="4" fill="#fff"/>
+<path d="M85 55h15l6-11 9 22 9-27 6 16h15" stroke="#5351bf" stroke-width="2.6" stroke-linecap="round"/></g></svg>
+<h1>Waiting for next step…</h1></div></template>
 <script>/* BUNDLE */</script>
-</html>
+</body></html>

@@ -701,3 +701,14 @@ details > summary, .disclose { cursor: pointer; }
   .card:has(> .outcome) .foot-main > .btn { flex: 1 1 auto; width: auto; padding-inline: 14px; }
   .card.err .tech > .foot { position: static; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
 }
+
+.bench-sharing {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 16px;
+  padding: 7px 16px;
+  background: var(--well);
+  font-size: 13px;
+}

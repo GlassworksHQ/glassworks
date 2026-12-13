@@ -77,10 +77,11 @@ export class BenchClient {
     if (waitRes.status === 408 || done.timedOutWaiting) {
       throw new Error(`Timed out waiting for owner approval on "${spec.title}"`);
     }
+    if (!waitRes.ok) throw new Error(done.error || 'Relay wait failed');
     if (done.status === 'rejected') {
       throw new Error(`Rejected by hardware owner ("${spec.title}"): ${done.reason || 'no reason'}`);
     }
-    if (done.status === 'error') {
+    if (done.status === 'error' && !(spec.transport === 'adb' && done.results?.[0]?.exitCode != null)) {
       throw new Error(`Execution error ("${spec.title}"): ${done.error || 'unknown error'}`);
     }
     return done;
@@ -101,7 +102,7 @@ export class BenchAdbPanel {
   }
 
   async run(cmd, _signal) {
-    const impact = detectWriteCommand(cmd) ? 'write' : 'read-only';
+    const impact = detectWriteCommand(cmd) ? 'write' : /\b(?:reboot|reset|booti)\b/.test(cmd) ? 'ram-only' : 'read-only';
     const done = await this.client.proposeAndWait({
       transport: 'adb',
       title: `${this.label}: adb shell`,
@@ -110,6 +111,8 @@ export class BenchAdbPanel {
       commands: [cmd],
       timeoutMs: 60_000,
     });
+    const result = done.results?.[0];
+    if (result) return { out: result.stdout, code: result.exitCode };
     const raw = done.output || '';
     const exitMatch = raw.match(/\[exit (-?\d+)\]\s*$/);
     const code = exitMatch ? Number(exitMatch[1]) : 0;
@@ -121,7 +124,7 @@ export class BenchAdbPanel {
 
   async push(path, data, _mode = 0o644) {
     const meta = await this.client.uploadBlob(data);
-    const impact = path.startsWith('/dev/block/') ? 'write' : 'ram-only';
+    const impact = 'write';
     try {
       await this.client.proposeAndWait({
         transport: 'adb',
@@ -146,7 +149,7 @@ export class BenchAdbPanel {
       commands: [cmd],
       timeoutMs: 180_000,
     });
-    const meta = parseBlobResult(done.output, `adb pull ${path}`);
+    const meta = done.results?.[0]?.blob ?? parseBlobResult(done.output, `adb pull ${path}`);
     try {
       return await this.client.downloadBlob(meta.id, meta.sha256);
     } finally {
@@ -183,6 +186,7 @@ export class BenchFastbootLink {
       commands: [`getvar ${name}`],
       timeoutMs: 20_000,
     });
+    if (done.results?.[0]) return done.results[0].stdout;
     const m = (done.output || '').match(new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:\\s*(.*)$`, 'm'));
     return m ? m[1].trim() : '';
   }
@@ -205,11 +209,37 @@ export class BenchFastbootLink {
       commands: [`read-blob ${name}`],
       timeoutMs: 180_000,
     });
-    const meta = parseBlobResult(done.output, `fastboot readPartition(${name})`);
+    const meta = done.results?.[0]?.blob ?? parseBlobResult(done.output, `fastboot readPartition(${name})`);
     try {
       return await this.client.downloadBlob(meta.id, meta.sha256);
     } finally {
       await this.client.deleteBlob(meta.id);
+    }
+  }
+
+  async readPartitions(parts) {
+    if (!parts.every(p => /^[a-z0-9_]+$/.test(p))) throw new Error('Invalid backup partition');
+    const commands = parts.map(p => 'read-blob ' + p);
+    const done = await this.client.proposeAndWait({
+      transport: 'fastboot', impact: 'read-only', commands,
+      title: this.label + ' · Back up partitions',
+      explanation: 'Copy each listed partition to the engineer for backup. Read boot twice to verify the copies match.',
+      timeoutMs: 180_000,
+    });
+    const results = done.results ?? [];
+    try {
+      if (results.length !== commands.length) throw new Error('Incomplete backup batch');
+      const copies = [];
+      for (const [i, result] of results.entries()) {
+        const meta = result.blob;
+        if (result.cmd !== commands[i] || !meta?.size) throw new Error('Invalid backup result for ' + parts[i]);
+        const bytes = await this.client.downloadBlob(meta.id, meta.sha256);
+        if (bytes.length !== meta.size) throw new Error('Incomplete backup of ' + parts[i]);
+        copies.push(bytes);
+      }
+      return copies;
+    } finally {
+      for (const result of results) if (result.blob) await this.client.deleteBlob(result.blob.id);
     }
   }
 
@@ -307,6 +337,7 @@ export async function runKilnRecipe({
   branding = true,
   setUpOptions = {},
   until = 'patch',
+  batchReads = false,
   outDir,
   log = console.log,
 }) {
@@ -349,16 +380,21 @@ export async function runKilnRecipe({
   // 4. Verified backup (boot read twice, matching InstallFlow's rule)
   const backup = new Map();
   if (outDir) await mkdir(outDir, { recursive: true });
+  const copies = batchReads
+    ? await link.readPartitions(recipe.backup.parts.flatMap(part => part === 'boot' ? [part, part] : [part]))
+    : undefined;
+  const read = part => copies ? copies.shift() : link.readPartition(part);
   for (const part of recipe.backup.parts) {
     log(`[recipe] backing up ${part}...`);
-    const first = await link.readPartition(part);
+    const first = await read(part);
     if (part === 'boot') {
-      const second = await link.readPartition(part);
+      const second = await read(part);
       if (!bytesEqual(first, second)) {
         throw new Error(`Backup verification failed: two reads of "${part}" did not match.`);
       }
       log(`[recipe] boot double-read matched (${first.byteLength} bytes)`);
     }
+    if (!first?.length) throw new Error('Empty backup of ' + part);
     const sha256 = createHash('sha256').update(first).digest('hex');
     backup.set(part, first);
     report.backup[part] = { size: first.byteLength, sha256 };

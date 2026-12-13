@@ -95,6 +95,7 @@ test('end-to-end relay isolates public port, enforces token, and routes multi-tr
     assert.equal(prop.transport, 'adb');
 
     const waitPromise = fetch(`${info.controlUrl}/proposals/${prop.id}/wait?timeoutMs=5000`).then(r => r.json());
+    await fetch(`${pubBase}/session/${info.token}/decision`, { method: 'POST', body: JSON.stringify({ id: prop.id, decision: 'running' }) });
     const decRes = await fetch(`${pubBase}/session/${info.token}/decision`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -151,7 +152,7 @@ test('kiln-adapter drives a Kiln Recipe through --until patch with verified boot
         seenProposals.push(p);
         assert.equal(p.impact, 'read-only', `unexpected non-read-only proposal under --until patch: ${p.title}`);
         const cmd = p.commands[0];
-        let output = '';
+        let output = '', blob;
         if (cmd.startsWith('getvar partition-size:')) {
           const name = cmd.slice('getvar partition-size:'.length);
           output = `partition-size:${name}: 0x${parts[name].byteLength.toString(16)}\n`;
@@ -162,12 +163,14 @@ test('kiln-adapter drives a Kiln Recipe through --until patch with verified boot
             headers: { 'Content-Type': 'application/octet-stream' },
             body: parts[name],
           })).json();
+          blob = up;
           output = `read-blob ${name} -> blob:${up.id} ${up.size} ${up.sha256}\n`;
         }
+        await fetch(`${pubBase}/decision`, { method: 'POST', body: JSON.stringify({ id: p.id, decision: 'running' }) });
         await fetch(`${pubBase}/decision`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id: p.id, decision: 'completed', output, durationMs: 5 }),
+          body: JSON.stringify({ id: p.id, decision: 'completed', output, results: blob ? [{ blob }] : [], durationMs: 5 }),
         });
       }
       await new Promise(r => setTimeout(r, 15));
@@ -229,5 +232,148 @@ test('kiln-adapter drives a Kiln Recipe through --until patch with verified boot
     await ownerLoop;
     rmSync(outDir, { recursive: true, force: true });
     await relay.stop();
+  }
+});
+
+async function fixture(t, options = {}) {
+  const relay = createBenchRelay({ publicPort: 0, controlPort: 0, ...options });
+  t.after(() => relay.stop());
+  const info = await relay.start();
+  const origin = new URL(info.publicUrl).origin;
+  const owner = origin + '/session/' + info.token;
+  const post = (url, body, headers = {}) => fetch(url, { method: 'POST', headers, body: JSON.stringify(body) });
+  const send = (path, body, tab = 'one') => post(owner + '/' + path + '?tab=' + tab, body);
+  const propose = body => post(info.controlUrl + '/propose', body);
+  const read = path => fetch(info.controlUrl + path).then(r => r.json());
+  return { relay, info, origin, owner, send, propose, read, post };
+}
+
+const probe = { transport: 'adb', title: 'Read version', explanation: 'Check the Android API level.', impact: 'read-only', commands: ['getprop ro.build.version.sdk'] };
+
+test('scoped presence separates a permitted device from a connected one and expires stale tabs', async t => {
+  const { info, read, send, propose } = await fixture(t, { scope: ['adb'], presenceMs: 100 });
+  assert.equal((await propose({ ...probe, transport: 'fastboot' })).status, 400);
+  await send('telemetry', { available: { adb: true } });
+  const { owner } = await read('/status');
+  assert.equal(owner.browserConnected, true);
+  assert.equal(owner.available.adb, true);
+  assert.equal(owner.transports.adb, false);
+  assert.equal((await fetch(info.controlUrl + '/wait-for-transport?transport=adb&timeoutMs=5')).status, 408);
+  const waiting = read('/wait-for-transport?transport=adb&timeoutMs=1500');
+  await send('telemetry', { transports: { adb: true } });
+  assert.equal((await waiting).transports.adb, true);
+  await new Promise(resolve => setTimeout(resolve, 240));
+  assert.equal((await read('/status')).owner.browserConnected, false);
+});
+
+test('only the owner can grant timed automatic probes and a second tab cannot claim them twice', async t => {
+  const { send, propose, read } = await fixture(t);
+  await send('telemetry', { transports: { adb: true } });
+  const { id } = await (await propose(probe)).json();
+  const claim = { id, decision: 'running', automatic: true };
+  assert.equal((await send('decision', claim)).status, 409);
+  const grant = await (await send('auto', { enabled: true })).json();
+  assert.ok(grant.autoUntil > Date.now() && grant.autoUntil <= Date.now() + 600000);
+  assert.equal((await send('decision', claim, 'two')).status, 409);
+  assert.equal((await send('decision', claim)).status, 200);
+  assert.equal((await send('decision', claim)).status, 409);
+  assert.equal((await send('decision', { id, decision: 'completed' }, 'two')).status, 409);
+  await send('progress', { id, index: 0, seq: 2, detail: 'Running' });
+  await send('progress', { id, index: 0, seq: 1, detail: 'Stale' });
+  assert.equal((await read('/status')).proposals[0].progress.detail, 'Running');
+  await send('decision', { id, decision: 'completed', results: [{ exitCode: 0, stdout: '29' }] });
+  assert.equal((await read('/proposals/' + id)).results[0].stdout, '29');
+  for (const cmd of ['getprop ro.product.device && echo extra', 'pull-blob /private', 'getprop ro.serialno', 'getprop ro.product.model\necho more']) {
+    const step = await (await propose({ ...probe, commands: [...probe.commands,cmd] })).json();
+    assert.equal((await send('decision', { ...claim, id: step.id })).status, 409);
+    await send('decision', { id: step.id, decision: 'rejected' });
+  }
+  await send('auto', { enabled: false });
+  const next = await (await propose(probe)).json();
+  assert.equal((await send('decision', { ...claim, id: next.id })).status, 409);
+});
+
+test('physical replies resolve the wait without transport and cannot smuggle commands', async t => {
+  const { send, propose, read } = await fixture(t);
+  const action = { kind: 'action', title: 'Check the display', explanation: 'What is on the screen?' };
+  assert.equal((await propose({ ...action, commands: ['reboot'] })).status, 400);
+  const { id } = await (await propose(action)).json();
+  const wait = read('/proposals/' + id + '/wait?timeoutMs=1500');
+  assert.equal((await send('decision', { id, decision: 'running' })).status, 409);
+  await send('decision', { id, decision: 'completed', output: 'Startup logo' });
+  assert.equal((await wait).output, 'Startup logo');
+  assert.equal((await send('decision', { id, decision: 'completed' })).status, 409);
+});
+
+test('writes require confirmation even with a grant and reboots are never reads', async t => {
+  const { send, propose } = await fixture(t);
+  for (const command of ['mke2fs device', 'echo test > /data/local/test', 'echo test >> /dev/example', 'reboot:bootloader']) {
+    assert.equal((await propose({ ...probe, commands: [command] })).status, 400);
+  }
+  await send('auto', { enabled: true });
+  const { id } = await (await propose({ ...probe, impact:'write', commands:['saveenv'] })).json();
+  assert.equal((await send('decision', { id, decision: 'completed' })).status, 409);
+  assert.equal((await send('decision', { id, decision: 'running' })).status, 409);
+  assert.equal((await send('decision', { id, decision: 'running', automatic:true, backupConfirmed:true })).status, 409);
+  assert.equal((await send('decision', { id, decision: 'running', backupConfirmed:true })).status, 200);
+});
+
+test('Kiln has a write-only invite and reports safe progress to the local observer', async t => {
+  const { origin, info, read, post } = await fixture(t);
+  for (const path of ['/admin','/status','/events','/invite','/log']) assert.equal((await fetch(origin+path)).status,404);
+  assert.equal((await fetch(info.controlUrl + '/admin')).status,200);
+  assert.equal((await post(info.controlUrl + '/propose', probe, { Origin: origin })).status,404);
+  const { kiln } = await read('/invite');
+  const key = new URL(kiln).hash.slice('#bench='.length);
+  assert.notEqual(key,info.token);
+  assert.equal((await fetch(origin + '/session/' + key + '/pending')).status,404);
+  const endpoint = origin + '/kiln';
+  const headers = { authorization: 'Bearer ' + key };
+  const snapshot = { frame: 'example', step: 'Install', percent: 47, lines: ['boot read twice, hashes match'], extra: 'private' };
+  assert.equal((await post(endpoint, snapshot)).status,404);
+  assert.equal((await post(endpoint, snapshot, headers)).status,200);
+  const status = await read('/status');
+  assert.equal(status.owner.kiln.percent,47);
+  assert.equal(status.owner.benchConnected,false);
+  assert.equal(status.entries[0].output,snapshot.lines[0]);
+  assert.doesNotMatch(JSON.stringify(status),/private/);
+  await post(endpoint,{ stop:true },headers);
+  assert.equal((await read('/status')).owner.kiln.connected,false);
+});
+
+test('resume preserves blobs and pending steps but never repeats an interrupted operation or a read grant', async t => {
+  const stateDir = mkdtempSync(join(tmpdir(), 'relay-'));
+  t.after(() => rmSync(stateDir, { recursive:true, force:true }));
+  const a = await fixture(t, { stateDir });
+  const blob = await (await fetch(a.owner+'/blobs', { method:'POST',body:'backup' })).json();
+  await a.send('auto', { enabled:true });
+  const { id } = await (await a.propose(probe)).json();
+  await a.send('decision', { id, decision:'running' });
+  const waiting = await (await a.propose(probe)).json();
+  await a.relay.stop();
+  const b = await fixture(t, { stateDir, token:a.info.token });
+  assert.equal((await b.read('/proposals/'+id)).status,'error');
+  assert.equal((await b.read('/status')).owner.autoUntil,0);
+  assert.equal((await (await fetch(b.owner+'/pending')).json()).proposals[0].id, waiting.id);
+  assert.equal(await (await fetch(b.owner+'/blobs/'+blob.id)).text(),'backup');
+});
+
+test('one Fastboot backup card preserves both boot reads and refuses mismatches before patching', async () => {
+  for (const mismatch of [true,false]) {
+    const deleted = [];
+    const link = new BenchFastbootLink({
+      async proposeAndWait(spec) {
+        assert.equal(spec.impact,'read-only');
+        assert.deepEqual(spec.commands,['read-blob boot','read-blob boot','read-blob misc']);
+        return { results: spec.commands.map((cmd,id) => ({cmd,blob:{ id, size:1 }})) };
+      },
+      async downloadBlob(id) { return new Uint8Array([mismatch && id === 1 ? 0 : 1]); },
+      async deleteBlob(id) { deleted.push(id); },
+    });
+    const recipe = { checkLayout: async () => 'ok', backup: { parts:['boot','misc'], isPatched: () => false } };
+    const run = runKilnRecipe({ recipe, link, batchReads:true, until:'backup', log:()=>{} });
+    if (mismatch) await assert.rejects(run,/did not match/);
+    else assert.equal((await run).backup.misc.size,1);
+    assert.deepEqual(deleted,[0,1,2]);
   }
 });

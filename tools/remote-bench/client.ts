@@ -1,30 +1,31 @@
 /// <reference types="w3c-web-usb" preserve="true" />
 import { MemoryKeyStorage, Panel, loadOrCreateAdbKey } from '@glassworks/adb';
 import { Fastboot } from '@glassworks/fastboot';
-import { FelDevice, hex as felHex } from '@glassworks/fel';
+import { FEL_FILTER, FelDevice, hex as felHex } from '@glassworks/fel';
 import { RockUsbDevice, openWebUsbRockUsb, parseGpt, rockUsbFilters } from '@glassworks/rockusb';
 
-type TransportId = 'serial' | 'adb' | 'fastboot' | 'fel' | 'rockusb';
-type Impact = 'read-only' | 'ram-only' | 'write';
-
-interface Proposal {
-  id: string;
-  transport: TransportId;
-  title: string;
-  explanation: string;
-  impact: Impact;
-  commands: string[];
-  waitPrompt?: string;
-  timeoutMs?: number;
-  paceMs?: number;
-}
+import { canAutoApprove, grantMs, redact } from './policy.mjs';
+import {
+  $,
+  activity,
+  admin,
+  btn,
+  connections,
+  el,
+  ids,
+  input,
+  names,
+  notice,
+  online,
+  step,
+  showProgress,
+  type Proposal,
+  type TransportId,
+} from './view';
 
 const FASTBOOT_CLASS_FILTER: USBDeviceFilter = { classCode: 0xff, subclassCode: 0x42, protocolCode: 0x03 };
 
-const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const term = $<HTMLPreElement>('term');
-const queueEl = $<HTMLDivElement>('queue');
-
 // Serial state
 let serialPort: any = null;
 let serialReader: ReadableStreamDefaultReader<Uint8Array> | null = null;
@@ -43,28 +44,31 @@ let fullTranscript = '';
 let rxChars = 0;
 let running = false;
 let abortCtrl: AbortController | null = null;
-let eventSource: EventSource | null = null;
-let pollTimer: ReturnType<typeof setInterval> | null = null;
-const pending = new Map<string, Proposal>();
-const handledIds = new Set<string>();
 
-const urlToken = new URLSearchParams(location.search).get('token') || '';
-$<HTMLInputElement>('tokenInput').value = urlToken;
-
-const hasSerial = 'serial' in navigator;
-const hasUsb = 'usb' in navigator;
-if (!hasSerial && !hasUsb) {
-  const n = $('supportNotice');
-  n.hidden = false;
-  n.textContent = 'Neither WebSerial nor WebUSB is available here. Open this page over HTTPS (or localhost) in desktop Chrome or Edge.';
+const serial = (navigator as any).serial;
+const adminMode = location.pathname === '/admin';
+const tab = crypto.randomUUID?.() ?? '';
+const token = () => new URLSearchParams(location.search).get('token') || '';
+const endpoint = (path: string) => '/session/' + encodeURIComponent(token()) + '/' + path + '?tab=' + tab;
+const localEvents: Parameters<typeof activity>[0] = [];
+function logInfo(msg: string) {
+  appendTerm('\n[bench] ' + msg + '\n', true);
+  localEvents.push({ at: new Date().toISOString(), kind: 'local', title: sanitizeText(msg) });
+  activity(localEvents);
 }
-
-const token = () => $<HTMLInputElement>('tokenInput').value.trim();
+function sanitizeText(raw: string) {
+  for (const s of input('redactExtra')
+    .value.split(',')
+    .map(v => v.trim())
+    .filter(Boolean))
+    raw = raw.split(s).join('[redacted]');
+  return redact(raw);
+}
 
 function appendTerm(text: string, meta = false) {
   fullTranscript += text;
   const atBottom = term.scrollHeight - term.scrollTop - term.clientHeight < 40;
-  term.textContent += text;
+  term.textContent = (term.textContent + text).slice(-64000);
   if (atBottom) term.scrollTop = term.scrollHeight;
   $<HTMLButtonElement>('btnSaveSan').disabled = fullTranscript.length === 0;
   $<HTMLButtonElement>('btnSaveRaw').disabled = fullTranscript.length === 0;
@@ -72,24 +76,6 @@ function appendTerm(text: string, meta = false) {
     rxChars += text.length;
     $('rxCounter').textContent = `${rxChars.toLocaleString()} chars`;
   }
-}
-
-const logInfo = (msg: string) => appendTerm(`\n[bench] ${msg}\n`, true);
-
-function sanitizeText(raw: string): string {
-  if (!$<HTMLInputElement>('redactToggle').checked) return raw;
-  let out = raw;
-  const extras = $<HTMLInputElement>('redactExtra').value
-    .split(',').map(s => s.trim()).filter(s => s.length >= 3);
-  for (const s of extras) out = out.split(s).join('[redacted]');
-  out = out.replace(/(androidboot\.serialno=)[^\s'"]+/g, '$1[redacted]');
-  out = out.replace(/(androidboot\.btmacaddr=)[^\s'"]+/g, '$1[redacted]');
-  out = out.replace(/(androidboot\.vbmeta\.device=)[^\s'"]+/g, '$1[redacted]');
-  out = out.replace(/(androidboot\.vbmeta\.digest=)[^\s'"]+/g, '$1[redacted]');
-  out = out.replace(/(serial#=)[^\r\n]+/g, '$1[redacted]');
-  out = out.replace(/\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b/g, '[GUID-redacted]');
-  out = out.replace(/\b(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}\b/g, '[MAC-redacted]');
-  return out;
 }
 
 function connectedMap(): Record<TransportId, boolean> {
@@ -102,116 +88,25 @@ function connectedMap(): Record<TransportId, boolean> {
   };
 }
 
-function updateUi() {
-  const c = connectedMap();
-  const anyConnected = Object.values(c).some(Boolean);
-  for (const id of ['serial', 'adb', 'fastboot', 'fel', 'rockusb'] as TransportId[]) {
-    $(`card-${id}`).dataset.connected = String(c[id]);
-    const pill = $(`pill-${id}`);
-    pill.textContent = c[id] ? 'Connected' : 'Off';
-    pill.className = c[id] ? 'pill ok' : 'pill';
-    const btn = $<HTMLButtonElement>(`btn-${id}`);
-    btn.textContent = c[id] ? 'Disconnect' : id === 'serial' ? 'Connect' : `Connect ${id.toUpperCase()}`;
-    btn.className = c[id] ? 'danger' : 'primary';
-    const supported = id === 'serial' ? hasSerial : hasUsb;
-    btn.disabled = running || !supported;
-  }
-  $<HTMLButtonElement>('btn-catch').disabled = !c.serial || running;
-  $<HTMLButtonElement>('btnKillAll').disabled = !anyConnected;
-  $<HTMLInputElement>('manualCmd').disabled = !c.serial || running;
-  $<HTMLButtonElement>('btnSendManual').disabled = !c.serial || running;
-  renderQueue();
-}
-
-async function postTelemetry() {
-  const tok = token();
-  if (!tok) return;
-  const c = connectedMap();
-  try {
-    await fetch(`/session/${encodeURIComponent(tok)}/telemetry`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        browserConnected: true,
-        serialConnected: c.serial,
-        transports: c,
-        baudRate: Number($<HTMLSelectElement>('baudSel').value),
-      }),
-    });
-  } catch {}
-}
-
-async function postDecision(payload: Record<string, unknown>) {
-  const tok = token();
-  if (!tok) return;
-  await fetch(`/session/${encodeURIComponent(tok)}/decision`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+const sleep = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) return reject(new DOMException('Aborted', 'AbortError'));
+    const t = setTimeout(resolve, ms);
+    signal?.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(t);
+        reject(new DOMException('Aborted', 'AbortError'));
+      },
+      { once: true },
+    );
   });
-}
-
-function ingestProposal(p: Proposal) {
-  if (handledIds.has(p.id) || pending.has(p.id)) return;
-  pending.set(p.id, p);
-  logInfo(`New ${p.transport.toUpperCase()} proposal [${p.impact}]: ${p.title}`);
-  renderQueue();
-}
-
-async function pollPending() {
-  const tok = token();
-  if (!tok) return;
-  try {
-    const res = await fetch(`/session/${encodeURIComponent(tok)}/pending`, { cache: 'no-store' });
-    if (!res.ok) return;
-    $('relayPill').textContent = 'Relay: connected';
-    $('relayPill').className = 'pill ok';
-    const data = await res.json();
-    if (Array.isArray(data.proposals)) {
-      for (const p of data.proposals) ingestProposal(p as Proposal);
-    }
-  } catch {}
-}
-
-function connectRelay() {
-  if (eventSource) { eventSource.close(); eventSource = null; }
-  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
-  const tok = token();
-  if (!tok) {
-    $('relayPill').textContent = 'Relay: missing token';
-    $('relayPill').className = 'pill warn';
-    return;
-  }
-  const es = new EventSource(`/session/${encodeURIComponent(tok)}/events`);
-  eventSource = es;
-  es.addEventListener('hello', () => {
-    $('relayPill').textContent = 'Relay: connected';
-    $('relayPill').className = 'pill ok';
-    postTelemetry();
-    pollPending();
-  });
-  es.addEventListener('proposal', (ev: MessageEvent) => {
-    try { ingestProposal(JSON.parse(ev.data) as Proposal); } catch {}
-  });
-  es.onerror = () => {
-    $('relayPill').textContent = 'Relay: polling fallback';
-    $('relayPill').className = 'pill ok';
-  };
-  pollPending();
-  pollTimer = setInterval(pollPending, 1500);
-}
-
-const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve, reject) => {
-  if (signal?.aborted) return reject(new DOMException('Aborted', 'AbortError'));
-  const t = setTimeout(resolve, ms);
-  signal?.addEventListener('abort', () => { clearTimeout(t); reject(new DOMException('Aborted', 'AbortError')); }, { once: true });
-});
 
 async function startSerialReading() {
   const decoder = new TextDecoder('utf-8');
   while (serialPort && serialPort.readable) {
-    serialReader = serialPort.readable.getReader();
     try {
+      serialReader = serialPort.readable.getReader();
       while (true) {
         const { value, done } = await serialReader!.read();
         if (done) return;
@@ -219,13 +114,18 @@ async function startSerialReading() {
           const text = decoder.decode(value, { stream: true });
           rxBuffer += text;
           appendTerm(text);
+          if (current?.transport === 'serial' && Date.now() - lastProgress > 250)
+            progress('Receiving', undefined, rxBuffer.slice(0, rxBuffer.lastIndexOf('\n') + 1));
         }
       }
     } catch (e) {
       if (!serialPort) return;
+      await sleep(100);
       logInfo(`Serial read notice: ${(e as Error).message} (recovering…)`);
     } finally {
-      try { serialReader?.releaseLock(); } catch {}
+      try {
+        serialReader?.releaseLock();
+      } catch {}
       serialReader = null;
     }
   }
@@ -246,6 +146,7 @@ async function waitForPrompt(promptStr: string, timeoutMs: number, signal?: Abor
   let lastPoke = 0;
   while (Date.now() < deadline) {
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    if (!serialPort) throw Error('Serial disconnected.');
     if (promptStr && rxBuffer.includes(promptStr)) {
       const out = rxBuffer;
       rxBuffer = '';
@@ -267,7 +168,10 @@ function hexdump(bytes: Uint8Array, baseAddr = 0): string {
   const lines: string[] = [];
   for (let off = 0; off < bytes.length; off += 16) {
     const slice = bytes.subarray(off, Math.min(off + 16, bytes.length));
-    const hex = [...slice].map(b => b.toString(16).padStart(2, '0')).join(' ').padEnd(47, ' ');
+    const hex = [...slice]
+      .map(b => b.toString(16).padStart(2, '0'))
+      .join(' ')
+      .padEnd(47, ' ');
     const asc = [...slice].map(b => (b >= 0x20 && b < 0x7f ? String.fromCharCode(b) : '.')).join('');
     lines.push(`${(baseAddr + off).toString(16).padStart(8, '0')}: ${hex}  ${asc}`);
   }
@@ -295,10 +199,11 @@ async function uploadVerifiedBlob(bytes: Uint8Array): Promise<{ id: string; size
     body: bytes as BodyInit,
   });
   if (!resp.ok) throw new Error(`Blob upload failed: HTTP ${resp.status}`);
-  const meta = await resp.json() as { id: string; size: number; sha256: string };
+  const meta = (await resp.json()) as { id: string; size: number; sha256: string };
   if (meta.sha256 !== localSha || meta.size !== bytes.byteLength) {
     throw new Error(`Uploaded blob integrity mismatch! Expected ${localSha} (${bytes.byteLength}), got ${meta.sha256} (${meta.size})`);
   }
+  if (result) result.blob = meta;
   return meta;
 }
 
@@ -329,6 +234,7 @@ async function runAdbProposal(p: Proposal, sig: AbortSignal): Promise<string> {
   for (const cmd of p.commands) {
     if (cmd === 'reboot:bootloader' && adbPanel.rebootToBootloader) {
       await adbPanel.rebootToBootloader();
+      await release('adb');
       parts.push('$ reboot:bootloader -> OK\n');
       continue;
     }
@@ -340,7 +246,8 @@ async function runAdbProposal(p: Proposal, sig: AbortSignal): Promise<string> {
       appendTerm(`[adb] downloading & verifying blob ${blobId}...\n`);
       const bytes = await fetchVerifiedBlob(blobId, wantSha);
       appendTerm(`[adb] pushing ${bytes.length} bytes to ${remotePath}...\n`);
-      await adbPanel.push(remotePath, bytes, 0o644);
+      sig.throwIfAborted();
+      await adbPanel.push(remotePath, bytes, 0o644, transfer('Sending'));
       const line = `$ push-blob ${remotePath} (${bytes.length} bytes, sha256 verified) -> OK\n`;
       appendTerm(line);
       parts.push(line);
@@ -349,12 +256,16 @@ async function runAdbProposal(p: Proposal, sig: AbortSignal): Promise<string> {
     if (cmd.startsWith('pull-blob ')) {
       const [, remotePath, maxStr] = cmd.trim().split(/\s+/);
       if (!remotePath) throw new Error('pull-blob requires: pull-blob <remotePath> [maxBytes]');
-      const maxBytes = maxStr ? Number.parseInt(maxStr, 10) : undefined;
+      const maxBytes = maxStr ? Number(maxStr) : undefined;
+      if (maxBytes !== undefined && (!Number.isSafeInteger(maxBytes) || maxBytes <= 0)) throw Error('Invalid byte limit');
       appendTerm(`[adb] pulling ${remotePath}...\n`);
       const bytes = await adbPanel.pull(remotePath, {
+        onProgress: done => transfer('Reading')(done, 0),
         signal: AbortSignal.any([sig, AbortSignal.timeout(p.timeoutMs ?? 120000)]),
         ...(maxBytes && Number.isFinite(maxBytes) ? { maxBytes } : {}),
       });
+      if (maxBytes && bytes.length > maxBytes) throw Error('File exceeds the approved byte limit.');
+      progress('Uploading to relay');
       appendTerm(`[adb] uploading ${bytes.byteLength} bytes to relay...\n`);
       const meta = await uploadVerifiedBlob(bytes);
       const line = `$ pull-blob ${remotePath} -> blob:${meta.id} ${meta.size} ${meta.sha256}\n`;
@@ -363,9 +274,12 @@ async function runAdbProposal(p: Proposal, sig: AbortSignal): Promise<string> {
       continue;
     }
     const r = await adbPanel.run(cmd, AbortSignal.any([sig, AbortSignal.timeout(p.timeoutMs ?? 20000)]));
+    result!.exitCode = r.code;
+    const privateProperty = /\bgetprop\s+[^\s]*(?:serial|vbmeta\.digest|macaddr)/i.test(cmd);
+    result!.stdout = privateProperty ? '[redacted]' : sanitizeText(r.out);
     const block = `$ ${cmd}\n${r.out}${r.out.endsWith('\n') ? '' : '\n'}[exit ${r.code}]\n`;
     appendTerm(block);
-    parts.push(block);
+    parts.push(privateProperty ? '[redacted]\n' : block);
   }
   return parts.join('');
 }
@@ -374,14 +288,18 @@ async function runFastbootProposal(p: Proposal): Promise<string> {
   if (!fastbootDev) throw new Error('Fastboot (WebUSB) is not connected.');
   const lines: string[] = [];
   const prevLog = fastbootDev.log;
-  fastbootDev.log = line => { lines.push(`[INFO] ${line}`); appendTerm(`[fastboot] ${line}\n`); };
+  fastbootDev.log = line => {
+    lines.push(`[INFO] ${line}`);
+    appendTerm(`[fastboot] ${line}\n`);
+  };
   try {
     for (const raw of p.commands) {
       const cmd = raw.trim();
       if (cmd.startsWith('getvar ')) {
         const name = cmd.slice(7).trim();
         const val = await fastbootDev.getvar(name);
-        const line = `${name}: ${val}\n`;
+        result!.stdout = /serial|macaddr|vbmeta\.digest/i.test(name) ? '[redacted]' : sanitizeText(val);
+        const line = `${name}: ${result!.stdout}\n`;
         lines.push(line);
         appendTerm(`[fastboot] ${line}`);
       } else if (cmd.startsWith('oem run ')) {
@@ -399,6 +317,7 @@ async function runFastbootProposal(p: Proposal): Promise<string> {
         const bytes = await fetchVerifiedBlob(blobId, wantSha);
         let lastPct = -1;
         await fastbootDev.download(bytes, (done, total) => {
+          transfer('Staging')(done, total);
           const pct = Math.floor((done / total) * 100);
           if (pct >= lastPct + 20 || pct === 100) {
             lastPct = pct;
@@ -412,7 +331,7 @@ async function runFastbootProposal(p: Proposal): Promise<string> {
         const part = cmd.slice(10).trim();
         if (!part) throw new Error('read-blob requires: read-blob <partition>');
         appendTerm(`[fastboot] reading partition ${part}...\n`);
-        const bytes = await fastbootDev.readPartition(part);
+        const bytes = await fastbootDev.readPartition(part, transfer('Reading'));
         const meta = await uploadVerifiedBlob(bytes);
         const line = `read-blob ${part} -> blob:${meta.id} ${meta.size} ${meta.sha256}\n`;
         lines.push(line);
@@ -422,16 +341,19 @@ async function runFastbootProposal(p: Proposal): Promise<string> {
         if (!part || !blobId || !wantSha) throw new Error('flash-blob requires: flash-blob <part> <id> <sha256>');
         const bytes = await fetchVerifiedBlob(blobId, wantSha);
         appendTerm(`[fastboot] flashing & verifying ${part} (${bytes.byteLength} bytes)...\n`);
-        await fastbootDev.flashVerified(part, bytes);
+        abortCtrl?.signal.throwIfAborted();
+        await fastbootDev.flashVerified(part, bytes, (phase, done, total) => transfer(phase)(done, total));
         const line = `flash-blob ${part}: flashed & verified ${bytes.byteLength} bytes (OKAY)\n`;
         lines.push(line);
         appendTerm(`[fastboot] ${line}`);
       } else if (cmd === 'reboot') {
         await fastbootDev.reboot();
-        fastbootDev = null;
+        await release('fastboot');
         lines.push('reboot: OKAY\n');
       } else {
-        throw new Error(`Unsupported fastboot bench command "${cmd}". Supported: getvar <name>, oem run <cmd>, stage-test, stage-blob <id> <sha256>, read-blob <part>, flash-blob <part> <id> <sha256>, reboot.`);
+        throw new Error(
+          `Unsupported fastboot bench command "${cmd}". Supported: getvar <name>, oem run <cmd>, stage-test, stage-blob <id> <sha256>, read-blob <part>, flash-blob <part> <id> <sha256>, reboot.`,
+        );
       }
     }
   } finally {
@@ -448,7 +370,8 @@ async function runFelProposal(p: Proposal): Promise<string> {
     if (parts[0] === 'version') {
       const v = await felDev.version();
       const s = `FEL signature=${v.signature} socId=0x${v.socId.toString(16)} protocol=0x${v.protocol.toString(16)} scratchpad=0x${felHex(v.scratchpad)}\n`;
-      out.push(s); appendTerm(`[fel] ${s}`);
+      out.push(s);
+      appendTerm(`[fel] ${s}`);
     } else if (parts[0] === 'read' && parts.length === 3) {
       const addr = Number.parseInt(parts[1]!, 16);
       const len = Number.parseInt(parts[2]!, 0);
@@ -457,7 +380,8 @@ async function runFelProposal(p: Proposal): Promise<string> {
       }
       const data = await felDev.read(addr, len);
       const dump = hexdump(data, addr);
-      out.push(dump); appendTerm(dump);
+      out.push(dump);
+      appendTerm(dump);
     } else {
       throw new Error(`Unsupported FEL bench command "${raw}". Supported: version, read <hexAddr> <len>.`);
     }
@@ -475,315 +399,137 @@ async function runRockUsbProposal(p: Proposal): Promise<string> {
       const chip = await rockDev.readChipInfo();
       const fid = await rockDev.readFlashId();
       const finfo = await rockDev.readFlashInfo();
-      const s = `RockUSB chip=${chip.chip} flashId=${[...fid].map(b => b.toString(16).padStart(2, '0')).join(' ')} sectors=${finfo.totalSectors} (${((finfo.totalSectors * 512) / (1024 ** 3)).toFixed(2)} GiB)\n`;
-      out.push(s); appendTerm(`[rockusb] ${s}`);
+      const s = `RockUSB chip=${chip.chip} flashId=${[...fid].map(b => b.toString(16).padStart(2, '0')).join(' ')} sectors=${finfo.totalSectors} (${((finfo.totalSectors * 512) / 1024 ** 3).toFixed(2)} GiB)\n`;
+      out.push(s);
+      appendTerm(`[rockusb] ${s}`);
     } else if (parts[0] === 'gpt') {
       const buf = await rockDev.readLba(0, 34);
       const gpt = parseGpt(buf);
-      const lines = gpt.partitions.map((pt, i) =>
-        `${String(i + 1).padStart(2)}  0x${pt.firstLba.toString(16).padStart(8, '0')}..0x${pt.lastLba.toString(16).padStart(8, '0')}  ${pt.name}`
-      ).join('\n') + '\n';
-      out.push(lines); appendTerm(lines);
+      const lines =
+        gpt.partitions
+          .map(
+            (pt, i) =>
+              `${String(i + 1).padStart(2)}  0x${pt.startLba.toString(16).padStart(8, '0')}..0x${pt.endLba.toString(16).padStart(8, '0')}  ${pt.name}`,
+          )
+          .join('\n') + '\n';
+      out.push(lines);
+      appendTerm(lines);
     } else if (parts[0] === 'read' && parts.length === 3) {
       const lba = Number.parseInt(parts[1]!, 0);
       const count = Number.parseInt(parts[2]!, 0);
       if (!Number.isFinite(lba) || !Number.isFinite(count) || count <= 0 || count > 128) {
         throw new Error('RockUSB read requires: read <startLba> <sectors <= 128>');
       }
-      const data = await rockDev.readLba(lba, count);
+      const data = await rockDev.readLba(lba, count, (n, total) => transfer('Reading')(n * 512, total * 512));
       const dump = hexdump(data.subarray(0, Math.min(data.length, 4096)), lba * 512);
       const s = `Read ${count} sectors (${data.length} bytes) from LBA ${lba}:\n${dump}`;
-      out.push(s); appendTerm(s);
+      out.push(s);
+      appendTerm(s);
     } else if (parts[0] === 'read-blob' && parts.length === 3) {
       const lba = Number.parseInt(parts[1]!, 0);
       const count = Number.parseInt(parts[2]!, 0);
       if (!Number.isFinite(lba) || !Number.isFinite(count) || count <= 0 || count > 131072) {
         throw new Error('RockUSB read-blob requires: read-blob <startLba> <sectors <= 131072>');
       }
-      const data = await rockDev.readLba(lba, count);
+      const data = await rockDev.readLba(lba, count, (n, total) => transfer('Reading')(n * 512, total * 512));
       const meta = await uploadVerifiedBlob(data);
       const s = `read-blob ${lba} ${count} -> blob:${meta.id} ${meta.size} ${meta.sha256}\n`;
-      out.push(s); appendTerm(`[rockusb] ${s}`);
+      out.push(s);
+      appendTerm(`[rockusb] ${s}`);
     } else if (parts[0] === 'reset') {
       const sub = parts[1] ? Number.parseInt(parts[1], 0) : 0;
       await rockDev.reset(sub);
+      await release('rockusb');
       out.push(`reset(${sub}) sent\n`);
     } else {
-      throw new Error(`Unsupported RockUSB bench command "${raw}". Supported: info, gpt, read <lba> <sectors>, read-blob <lba> <sectors>, reset [subcode].`);
+      throw new Error(
+        `Unsupported RockUSB bench command "${raw}". Supported: info, gpt, read <lba> <sectors>, read-blob <lba> <sectors>, reset [subcode].`,
+      );
     }
   }
   return out.join('');
 }
 
-async function executeProposal(p: Proposal) {
-  const c = connectedMap();
-  if (!c[p.transport]) { logInfo(`Connect ${p.transport.toUpperCase()} before approving.`); return; }
-  running = true;
-  abortCtrl = new AbortController();
-  updateUi();
-  const t0 = Date.now();
-  try {
-    await postDecision({ id: p.id, decision: 'running' });
-    logInfo(`Approved ${p.transport.toUpperCase()} [${p.impact}]: ${p.title}`);
-    let rawOut = '';
-    if (p.transport === 'serial') rawOut = await runSerialProposal(p, abortCtrl.signal);
-    else if (p.transport === 'adb') rawOut = await runAdbProposal(p, abortCtrl.signal);
-    else if (p.transport === 'fastboot') rawOut = await runFastbootProposal(p);
-    else if (p.transport === 'fel') rawOut = await runFelProposal(p);
-    else if (p.transport === 'rockusb') rawOut = await runRockUsbProposal(p);
-    else throw new Error(`Unknown transport ${p.transport}`);
-
-    await postDecision({ id: p.id, decision: 'completed', output: sanitizeText(rawOut), durationMs: Date.now() - t0 });
-    logInfo(`Completed "${p.title}" (${Date.now() - t0} ms). Sanitized output returned.`);
-  } catch (e) {
-    await postDecision({
-      id: p.id,
-      decision: 'error',
-      output: sanitizeText(rxBuffer),
-      error: (e as Error).message,
-      durationMs: Date.now() - t0,
-    });
-    logInfo(`Failed "${p.title}": ${(e as Error).message}`);
-  } finally {
-    handledIds.add(p.id);
-    pending.delete(p.id);
-    running = false;
-    abortCtrl = null;
-    updateUi();
-  }
-}
-
-async function rejectProposal(p: Proposal, reason: string) {
-  handledIds.add(p.id);
-  pending.delete(p.id);
-  await postDecision({ id: p.id, decision: 'rejected', reason: reason || 'Rejected by hardware owner' });
-  logInfo(`Rejected "${p.title}"${reason ? ` (${reason})` : ''}.`);
-  renderQueue();
-}
-
-function renderQueue() {
-  const items = [...pending.values()];
-  $('queueCount').textContent = items.length ? `${items.length} waiting for your approval` : 'Waiting for proposals…';
-  if (!items.length) {
-    queueEl.innerHTML = '<div class="muted">No commands waiting. Proposed commands appear here with exact text, explanation, and impact badge.</div>';
-    return;
-  }
-  const c = connectedMap();
-  queueEl.innerHTML = '';
-  for (const p of items) {
-    const [badgeText, badgeClass] =
-      p.impact === 'read-only' ? ['READ-ONLY', 'ok'] :
-      p.impact === 'ram-only' ? ['RAM-ONLY', 'warn'] :
-      ['WRITES STORAGE', 'err'];
-
-    const card = document.createElement('div');
-    card.className = `proposal impact-${p.impact}`;
-
-    const head = document.createElement('div');
-    head.className = 'row';
-    head.style.justifyContent = 'space-between';
-    const left = document.createElement('div');
-    left.className = 'row';
-    const tPill = document.createElement('span');
-    tPill.className = 'pill';
-    tPill.textContent = p.transport.toUpperCase();
-    const titleEl = document.createElement('strong');
-    titleEl.textContent = p.title;
-    left.append(tPill, titleEl);
-
-    const badge = document.createElement('span');
-    badge.className = `pill ${badgeClass}`;
-    badge.textContent = badgeText;
-    head.append(left, badge);
-
-    const exp = document.createElement('div');
-    exp.textContent = p.explanation;
-
-    const cmds = document.createElement('pre');
-    cmds.className = 'cmdbox';
-    cmds.textContent = p.commands.join('\n');
-
-    const meta = document.createElement('div');
-    meta.className = 'muted';
-    meta.textContent = c[p.transport]
-      ? `Transport ${p.transport.toUpperCase()} ready · Timeout ${p.timeoutMs ?? 20000} ms`
-      : `Connect ${p.transport.toUpperCase()} above to enable approval`;
-
-    const actions = document.createElement('div');
-    actions.className = 'row';
-
-    const btnApprove = document.createElement('button');
-    btnApprove.className = 'approve';
-    btnApprove.textContent = 'Approve & Send';
-    btnApprove.disabled = !c[p.transport] || running;
-
-    if (p.impact === 'write') {
-      const ackLabel = document.createElement('label');
-      ackLabel.className = 'inline';
-      const ackBox = document.createElement('input');
-      ackBox.type = 'checkbox';
-      ackLabel.append(ackBox, document.createTextNode('I have verified backups and understand this writes to storage'));
-      btnApprove.disabled = true;
-      ackBox.addEventListener('change', () => { btnApprove.disabled = !ackBox.checked || !c[p.transport] || running; });
-      card.append(head, exp, cmds, meta, ackLabel);
-    } else {
-      card.append(head, exp, cmds, meta);
-    }
-
-    const reasonInput = document.createElement('input');
-    reasonInput.type = 'text';
-    reasonInput.placeholder = 'Optional reject reason';
-    reasonInput.style.flex = '1';
-
-    const btnReject = document.createElement('button');
-    btnReject.className = 'danger';
-    btnReject.textContent = 'Reject';
-    btnReject.disabled = running;
-
-    btnApprove.addEventListener('click', () => executeProposal(p));
-    btnReject.addEventListener('click', () => rejectProposal(p, reasonInput.value.trim()));
-    actions.append(btnApprove, btnReject, reasonInput);
-    card.append(actions);
-    queueEl.append(card);
-  }
-}
-
-// --- Connect / disconnect handlers ---
-
 async function disconnectSerial() {
   if (!serialPort) return;
-  const p = serialPort; serialPort = null;
-  try { if (serialReader) await serialReader.cancel(); } catch {}
-  try { if (serialWriter) { serialWriter.releaseLock(); serialWriter = null; } } catch {}
-  try { if (serialReadLoop) await serialReadLoop; } catch {}
-  try { await p.close(); } catch {}
+  const p = serialPort;
+  serialPort = null;
+  try {
+    if (serialReader) await serialReader.cancel();
+  } catch {}
+  try {
+    if (serialWriter) {
+      serialWriter.releaseLock();
+      serialWriter = null;
+    }
+  } catch {}
+  try {
+    if (serialReadLoop) await serialReadLoop;
+  } catch {}
+  try {
+    await p.close();
+  } catch {}
   logInfo('UART Serial disconnected.');
 }
 
-$('btn-serial').addEventListener('click', async () => {
-  if (serialPort) { await disconnectSerial(); postTelemetry(); updateUi(); return; }
-  try {
-    const baudRate = Number($<HTMLSelectElement>('baudSel').value) || 115200;
-    serialPort = await (navigator as any).serial.requestPort();
-    await serialPort.open({ baudRate, bufferSize: 65536, dataBits: 8, stopBits: 1, parity: 'none', flowControl: 'none' });
-    try { await serialPort.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch {}
-    serialWriter = serialPort.writable.getWriter();
-    serialReadLoop = startSerialReading();
-    logInfo(`UART Serial connected (${baudRate} 8N1).`);
-    postTelemetry();
-  } catch (e) {
-    serialPort = null;
-    logInfo(`Serial connect failed: ${(e as Error).message}`);
-  }
-  updateUi();
-});
-
-$('btn-adb').addEventListener('click', async () => {
-  if (adbPanel) { try { await adbPanel.close?.(); } catch {} adbPanel = null; logInfo('ADB disconnected.'); postTelemetry(); updateUi(); return; }
-  try {
-    const key = await loadOrCreateAdbKey(new MemoryKeyStorage());
-    adbPanel = await Panel.connect(key, undefined, { authMs: 30000 });
-    logInfo('ADB (WebUSB) connected and authenticated.');
-    postTelemetry();
-  } catch (e) {
-    adbPanel = null;
-    logInfo(`ADB connect failed: ${(e as Error).message}`);
-  }
-  updateUi();
-});
-
-$('btn-fastboot').addEventListener('click', async () => {
-  if (fastbootDev) { try { await fastbootDev.close(); } catch {} fastbootDev = null; logInfo('Fastboot disconnected.'); postTelemetry(); updateUi(); return; }
-  try {
-    fastbootDev = await Fastboot.request([FASTBOOT_CLASS_FILTER]);
-    logInfo('Fastboot (WebUSB) connected.');
-    postTelemetry();
-  } catch (e) {
-    fastbootDev = null;
-    logInfo(`Fastboot connect failed: ${(e as Error).message}`);
-  }
-  updateUi();
-});
-
-$('btn-fel').addEventListener('click', async () => {
-  if (felDev) { felDev = null; logInfo('FEL disconnected.'); postTelemetry(); updateUi(); return; }
-  try {
-    felDev = await FelDevice.request();
-    const v = await felDev.version();
-    logInfo(`Allwinner FEL connected (SoC 0x${v.socId.toString(16)}).`);
-    postTelemetry();
-  } catch (e) {
-    felDev = null;
-    logInfo(`FEL connect failed: ${(e as Error).message}`);
-  }
-  updateUi();
-});
-
-$('btn-rockusb').addEventListener('click', async () => {
-  if (rockDev) { try { await rockDev.close(); } catch {} rockDev = null; logInfo('RockUSB disconnected.'); postTelemetry(); updateUi(); return; }
-  try {
-    const d = await navigator.usb.requestDevice({ filters: rockUsbFilters() });
-    rockDev = new RockUsbDevice(await openWebUsbRockUsb(d));
-    const chip = await rockDev.readChipInfo();
-    logInfo(`RockUSB connected (chip ${chip.chip}).`);
-    postTelemetry();
-  } catch (e) {
-    rockDev = null;
-    logInfo(`RockUSB connect failed: ${(e as Error).message}`);
-  }
-  updateUi();
-});
-
-$('btnKillAll').addEventListener('click', async () => {
-  abortCtrl?.abort();
-  await disconnectSerial();
-  if (adbPanel) { try { await adbPanel.close?.(); } catch {} adbPanel = null; }
-  if (fastbootDev) { try { await fastbootDev.close(); } catch {} fastbootDev = null; }
-  felDev = null;
-  if (rockDev) { try { await rockDev.close(); } catch {} rockDev = null; }
-  logInfo('All transports disconnected.');
-  postTelemetry();
-  updateUi();
-});
-
 $('btn-catch').addEventListener('click', async () => {
+  if (running) {
+    abortCtrl?.abort();
+    return;
+  }
   if (!serialPort) return;
-  running = true; abortCtrl = new AbortController(); updateUi();
+  btn('btn-catch').textContent = 'Stop catch';
+  running = true;
+  abortCtrl = new AbortController();
+  updateUi();
   try {
+    notice('Power on the device now. Waiting for the U-Boot prompt…');
     logInfo('Sending Enter every 150 ms — power on your device now…');
     rxBuffer = '';
     await waitForPrompt('u-boot=>', 60000, abortCtrl.signal, true);
+    notice();
     logInfo('Caught `u-boot=>` prompt!');
   } catch (e) {
+    notice('Catch stopped.');
     logInfo(`Catch stopped: ${(e as Error).message}`);
   } finally {
-    running = false; abortCtrl = null; updateUi();
+    btn('btn-catch').textContent = 'Catch U-Boot';
+    running = false;
+    abortCtrl = null;
+    updateUi();
   }
 });
 
 async function sendManual() {
   const cmd = $<HTMLInputElement>('manualCmd').value.trim();
   if (!cmd || !serialPort || running) return;
-  running = true; abortCtrl = new AbortController(); updateUi();
+  running = true;
+  abortCtrl = new AbortController();
+  updateUi();
   try {
     await writeSerialPaced(cmd + '\r', 4, abortCtrl.signal);
     $<HTMLInputElement>('manualCmd').value = '';
   } catch (e) {
     logInfo(`Manual send failed: ${(e as Error).message}`);
   } finally {
-    running = false; abortCtrl = null; updateUi();
+    running = false;
+    abortCtrl = null;
+    updateUi();
   }
 }
 $('btnSendManual').addEventListener('click', sendManual);
-$('manualCmd').addEventListener('keydown', e => { if ((e as KeyboardEvent).key === 'Enter') sendManual(); });
-$('btnReconnectRelay').addEventListener('click', connectRelay);
-
+$('manualCmd').addEventListener('keydown', e => {
+  if ((e as KeyboardEvent).key === 'Enter') sendManual();
+});
 function downloadText(name: string, text: string) {
   const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href = url; a.download = name;
-  document.body.appendChild(a); a.click(); a.remove();
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 $('btnSaveSan').addEventListener('click', () => {
@@ -793,22 +539,525 @@ $('btnSaveRaw').addEventListener('click', () => {
   downloadText(`remote-bench-RAW-PRIVATE-${new Date().toISOString().replace(/[:.]/g, '-')}.log`, fullTranscript);
 });
 $('btnClear').addEventListener('click', () => {
-  term.textContent = ''; fullTranscript = ''; rxBuffer = ''; rxChars = 0;
+  if (running) return;
+  term.textContent = '';
+  fullTranscript = '';
+  rxBuffer = '';
+  rxChars = 0;
   $('rxCounter').textContent = '0 chars';
   $<HTMLButtonElement>('btnSaveSan').disabled = true;
   $<HTMLButtonElement>('btnSaveRaw').disabled = true;
 });
 
-if (hasUsb) {
-  navigator.usb.addEventListener('disconnect', () => {
-    let changed = false;
-    if (fastbootDev) { fastbootDev = null; changed = true; logInfo('Fastboot USB device disconnected.'); }
-    if (adbPanel) { adbPanel = null; changed = true; logInfo('ADB USB device disconnected.'); }
-    if (felDev) { felDev = null; changed = true; logInfo('FEL USB device disconnected.'); }
-    if (rockDev) { rockDev = null; changed = true; logInfo('RockUSB device disconnected.'); }
-    if (changed) { postTelemetry(); updateUi(); }
+let scope: TransportId[] = [];
+let queue: Proposal[] = [];
+let current: Proposal | undefined;
+let autoUntil = 0;
+let available: Partial<Record<TransportId, boolean>> = {};
+const chosen = new Map<TransportId, USBDevice>();
+const opened = new Map<TransportId, USBDevice>();
+const keys = new MemoryKeyStorage();
+let opening = false;
+let relayReady = false;
+
+async function post(path: string, body: unknown) {
+  const res = await fetch(endpoint(path), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(10000),
   });
+  if (!res.ok) throw Error((await res.json()).error || 'Relay unavailable');
+  return res.json();
+}
+function telemetry() {
+  if (!token()) return;
+  void post('telemetry', { transports: connectedMap(), available, baudRate: Number(input('baudSel').value) }).catch(() => online(false));
 }
 
-connectRelay();
-updateUi();
+function matches(d: USBDevice, id: TransportId) {
+  if (id === 'fel') return d.vendorId === FEL_FILTER.vendorId && d.productId === FEL_FILTER.productId;
+  if (id === 'rockusb') return d.vendorId === rockUsbFilters()[0]!.vendorId;
+  return d.configurations.some(c =>
+    c.interfaces.some(i =>
+      i.alternates.some(a => a.interfaceClass === 255 && a.interfaceSubclass === 66 && a.interfaceProtocol === (id === 'adb' ? 1 : 3)),
+    ),
+  );
+}
+async function scan() {
+  const [usb, ports] = await Promise.all([navigator.usb?.getDevices().catch(() => []), serial?.getPorts().catch(() => [])]);
+  const next = Object.fromEntries(scope.map(id => [id, id === 'serial' ? !!ports?.length : !!usb?.some(d => matches(d, id))]));
+  if (JSON.stringify(next) !== JSON.stringify(available)) {
+    available = next;
+    updateUi();
+    telemetry();
+  }
+}
+async function release(id: TransportId, forget = true) {
+  if (forget) chosen.delete(id);
+  opened.delete(id);
+  if (id === 'serial') return disconnectSerial();
+  const device = { adb: adbPanel, fastboot: fastbootDev, fel: felDev, rockusb: rockDev }[id];
+  if (id === 'adb') adbPanel = null;
+  if (id === 'fastboot') fastbootDev = null;
+  if (id === 'fel') felDev = null;
+  if (id === 'rockusb') rockDev = null;
+  if (device) {
+    await device.close().catch(() => {});
+    logInfo(names[id] + ' released.');
+  }
+}
+
+async function connect(id: TransportId, known?: USBDevice) {
+  if (id === 'serial') {
+    if (!serial) throw Error('Use desktop Chrome or Edge over HTTPS for Web Serial.');
+    const port = known ?? (await serial.requestPort());
+    const baudRate = Number(input('baudSel').value);
+    await port.open({ baudRate, bufferSize: 65536, dataBits: 8, stopBits: 1, parity: 'none', flowControl: 'none' });
+    serialPort = port;
+    serialWriter = port.writable.getWriter();
+    try {
+      await port.setSignals({ dataTerminalReady: false, requestToSend: false });
+    } catch {}
+    serialReadLoop = startSerialReading().finally(() => {
+      if (serialPort === port) void detached(id, port);
+    });
+    chosen.set(id, port);
+    opened.set(id, port);
+  } else {
+    if (!navigator.usb) throw Error('Use desktop Chrome or Edge over HTTPS for WebUSB.');
+    const filters = id === 'fastboot' ? [FASTBOOT_CLASS_FILTER] : id === 'fel' ? [FEL_FILTER] : rockUsbFilters();
+    const d = known ?? (await (id === 'adb' ? Panel.pick() : navigator.usb.requestDevice({ filters })));
+    if ([...opened.values()].includes(d)) throw Error('Release the other connection to this device first.');
+    try {
+      if (id === 'adb') {
+        notice('Allow USB debugging on the device if prompted.');
+        adbPanel = await Panel.connect(await loadOrCreateAdbKey(keys), d, { authMs: 30000 });
+      }
+      if (id === 'fastboot') fastbootDev = await Fastboot.fromDevice(d);
+      if (id === 'fel') {
+        felDev = await FelDevice.fromDevice(d);
+        await felDev.version();
+      }
+      if (id === 'rockusb') {
+        rockDev = new RockUsbDevice(await openWebUsbRockUsb(d));
+        await rockDev.readChipInfo();
+      }
+      chosen.set(id, d);
+      opened.set(id, d);
+    } catch (e) {
+      await d.close().catch(() => {});
+      throw e;
+    }
+  }
+  notice();
+  logInfo(names[id] + ' connected.');
+}
+
+async function toggle(id: TransportId, known?: USBDevice) {
+  if (running || opening) return;
+  pause();
+  opening = true;
+  updateUi();
+  notice();
+  try {
+    if (connectedMap()[id]) await release(id);
+    else await connect(id, known);
+  } catch (e) {
+    await release(id);
+    const hint =
+      id === 'fastboot' || id === 'adb'
+        ? ' Check the USB cable and device mode. On Windows, check WinUSB in Zadig for ' +
+          (id === 'adb' ? 'ADB (ff/42/01).' : 'Fastboot (ff/42/03).')
+        : '';
+    notice(names[id] + ' connection failed. ' + sanitizeText((e as Error).message) + hint);
+  } finally {
+    opening = false;
+    telemetry();
+    updateUi();
+    void scan();
+  }
+}
+
+async function detached(id: TransportId, device: USBDevice) {
+  if (opened.get(id) !== device) return;
+  pause();
+  await release(id, false);
+  telemetry();
+  updateUi();
+  void scan();
+}
+function watchDevices() {
+  for (const api of [navigator.usb, serial]) {
+    api?.addEventListener('connect', (event: USBConnectionEvent) => {
+      void scan();
+      if (!input('reconnect').checked) return;
+      for (const [id, d] of chosen) {
+        if (d === (event.device ?? event.target) && !connectedMap()[id]) void toggle(id, d);
+      }
+    });
+    api?.addEventListener('disconnect', (event: USBConnectionEvent) => {
+      for (const [id, d] of opened) if (d === (event.device ?? event.target)) void detached(id, d);
+      void scan();
+    });
+  }
+}
+
+function pause() {
+  if (!autoUntil) return;
+  autoUntil = 0;
+  void post('auto', { enabled: false }).catch(() => {});
+  grantLabel();
+}
+function grantLabel() {
+  const seconds = Math.max(0, Math.ceil((autoUntil - Date.now()) / 1000));
+  if (!seconds) autoUntil = 0;
+  $('grant').textContent = seconds ? Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0') : 'Off';
+  $('grant').className = seconds ? 'pill ok' : 'pill';
+  btn('auto').textContent = seconds ? 'Pause automatic reads' : 'Allow basic reads';
+}
+
+type Result = { stdout?: string; exitCode?: number; blob?: { id: string; size: number; sha256: string } };
+let result: Result | undefined;
+let index = 0,
+  seq = 0,
+  started = 0,
+  lastProgress = 0;
+function progress(detail: string, fraction?: number, output = '') {
+  if (!current) return;
+  const now = Date.now();
+  if (fraction !== 1 && now - lastProgress < 250) return;
+  lastProgress = now;
+  const data = { id: current.id, seq: ++seq, index, detail, fraction, output: sanitizeText(output).slice(-4000) };
+  showProgress(data);
+  void post('progress', data).catch(() => {});
+}
+function transfer(phase: string) {
+  return (n: number, total: number) => {
+    const mib = n / 1048576;
+    const rate = (mib * 1000) / Math.max(1, Date.now() - started);
+    const pct = total ? ' · ' + Math.round((n * 100) / total) + '%' : '';
+    progress(phase + ' · ' + mib.toFixed(1) + ' MiB · ' + rate.toFixed(1) + ' MiB/s' + pct, total ? n / total : undefined);
+  };
+}
+
+const runners = {
+  serial: runSerialProposal,
+  adb: runAdbProposal,
+  fastboot: runFastbootProposal,
+  fel: runFelProposal,
+  rockusb: runRockUsbProposal,
+};
+async function execute(p: Proposal, automatic = false, backupConfirmed = false) {
+  if (running || opening || !connectedMap()[p.transport] || p.id !== queue[0]?.id) return;
+  if (!relayReady) return;
+  if (automatic && (!canAutoApprove(p) || Date.now() >= autoUntil)) return;
+  if (p.impact === 'write' && !backupConfirmed) return;
+  current = p;
+  running = true;
+  abortCtrl = new AbortController();
+  const signal = abortCtrl.signal;
+  updateUi();
+  const start = Date.now();
+  const results: Result[] = [];
+  let output = '',
+    error = '';
+  try {
+    await post('decision', { id: p.id, decision: 'running', automatic, backupConfirmed });
+    queue = queue.filter(q => q.id !== p.id);
+    try {
+      logInfo((automatic ? 'Automatically approved ' : 'Approved ') + p.title);
+      for (const [i, cmd] of p.commands.entries()) {
+        signal.throwIfAborted();
+        if (automatic && Date.now() >= autoUntil) throw Error('Automatic approval ended.');
+        index = i;
+        started = Date.now();
+        lastProgress = 0;
+        progress('Running');
+        result = {};
+        const raw = await runners[p.transport]({ ...p, commands: [cmd] }, signal);
+        result.stdout ??= result.blob ? '' : sanitizeText(raw);
+        results.push(result);
+        output += sanitizeText(raw);
+        lastProgress = 0;
+        progress('Finished', 1, output);
+        if (result.exitCode !== undefined && result.exitCode !== 0) throw Error('Command ' + (i + 1) + ' exited with ' + result.exitCode);
+      }
+      if (p.transport === 'fastboot' && p.commands.at(-1)?.startsWith('stage-blob ')) await release('fastboot');
+    } catch (e) {
+      error = sanitizeText((e as Error).message);
+      if (p.transport === 'serial') output += sanitizeText(rxBuffer);
+      pause();
+    }
+    const final = { id: p.id, decision: error ? 'error' : 'completed', results, output, error, durationMs: Date.now() - start };
+    await post('decision', final);
+    logInfo(error ? 'Stopped · ' + error : 'Finished · ' + p.title);
+    if (error) notice(error);
+  } catch (e) {
+    pause();
+    notice('Could not confirm this step with the relay. Check the observer before retrying. ' + String(e));
+  } finally {
+    result = undefined;
+    abortCtrl = null;
+    current = undefined;
+    running = false;
+    telemetry();
+    updateUi();
+  }
+}
+
+// Re-encode locally to drop photo metadata. Only the owner's explicit reply uploads it.
+async function preparePhoto(file: File) {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+  const canvas = el('canvas');
+  canvas.width = bitmap.width * scale;
+  canvas.height = bitmap.height * scale;
+  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  return canvas.toDataURL('image/jpeg', 0.85);
+}
+function renderQueue() {
+  const p = current ?? queue[0];
+  const card = step(p, queue.length);
+  if (!card || !p) return;
+  if (current) {
+    const stop = el('button', 'Stop after current operation', 'danger');
+    stop.onclick = () => {
+      abortCtrl?.abort();
+      stop.disabled = true;
+    };
+    card.append(stop);
+    return;
+  }
+  const action = p.kind === 'action';
+  const note = el('input');
+  note.type = 'text';
+  note.dataset.id = p.id;
+  note.placeholder = action ? 'Optional reply' : 'Optional reason for declining';
+  note.maxLength = 1000;
+  const photo = el('img');
+  const yes = el(
+    'button',
+    action ? 'Done' : p.impact === 'write' ? 'Approve write' : 'Approve & send',
+    'primary' + (p.impact === 'write' ? ' danger' : ''),
+  );
+  const no = el('button', action ? 'Didn’t work' : 'Decline');
+  const ready = !action && connectedMap()[p.transport];
+  const blocked = running || opening || !relayReady;
+  no.disabled = yes.disabled = blocked;
+  const ack = el('input');
+  if (action) {
+    const file = el('input');
+    file.type = 'file';
+    file.accept = 'image/*';
+    const label = el('label', 'Optional photo · Check for private details before sending');
+    label.append(file);
+    photo.hidden = true;
+    file.onchange = async () => {
+      yes.disabled = no.disabled = true;
+      photo.hidden = true;
+      try {
+        if (file.files?.[0]) {
+          photo.src = await preparePhoto(file.files[0]);
+          photo.hidden = false;
+        }
+      } catch {
+        notice('This photo could not be opened.');
+      }
+      yes.disabled = no.disabled = false;
+    };
+    card.append(label, photo);
+  } else if (!ready) {
+    const target = names[p.transport];
+    const info = el('div', '', 'handoff');
+    info.append(
+      el('strong', (Object.values(connectedMap()).some(Boolean) ? 'Switch to ' : 'Connect ') + target),
+      p.transport === 'serial'
+        ? 'Select the UART port at the baud rate shown in Connections.'
+        : 'Choose the device in ' + target + ' mode. You’ll review the commands again before sending.',
+    );
+    card.append(info);
+    yes.textContent = 'Connect ' + target;
+  } else if (p.impact === 'write') {
+    ack.type = 'checkbox';
+    const label = el('label', '', 'row');
+    label.append(ack, 'I verified the backups and understand this writes to storage.');
+    yes.disabled = true;
+    ack.onchange = () => {
+      yes.disabled = blocked || !ack.checked;
+    };
+    card.append(label);
+  }
+  const reply = async (accepted: boolean) => {
+    yes.disabled = no.disabled = true;
+    try {
+      const uploaded =
+        photo.hidden || !action
+          ? undefined
+          : await uploadVerifiedBlob(Uint8Array.from(atob(photo.src.split(',')[1]!), c => c.charCodeAt(0)));
+      const message = sanitizeText(note.value.trim());
+      await post('decision', {
+        id: p.id,
+        decision: accepted ? 'completed' : 'rejected',
+        output: accepted ? message : '',
+        reason: accepted ? '' : message,
+        photo: uploaded?.id,
+      });
+      logInfo((accepted ? 'Done · ' : 'Declined · ') + p.title);
+      queue = queue.filter(item => item.id !== p.id);
+      updateUi();
+    } catch (e) {
+      notice(String(e));
+      yes.disabled = no.disabled = false;
+    }
+  };
+  yes.onclick = () => {
+    if (action) void reply(true);
+    else if (!ready) void toggle(p.transport);
+    else void execute(p, false, ack.checked);
+  };
+  no.onclick = () => void reply(false);
+  const buttons = el('div', '', 'row');
+  buttons.append(yes, no);
+  card.append(note, buttons);
+  if (ready && !blocked && autoUntil > Date.now() && canAutoApprove(p)) queueMicrotask(() => execute(p, true));
+}
+
+let lastView = '';
+function updateUi() {
+  const c = connectedMap();
+  const busy = running || opening;
+  const wanted = current?.transport ?? queue[0]?.transport;
+  connections(scope, c, available, wanted, toggle, busy);
+  $('serialOptions').hidden = !scope.includes('serial') || (!c.serial && wanted !== 'serial');
+  btn('btn-catch').disabled = !c.serial || (busy && btn('btn-catch').textContent !== 'Stop catch');
+  input('baudSel').disabled = c.serial || busy;
+  btn('btnKillAll').disabled = busy || !chosen.size;
+  input('manualCmd').disabled = btn('btnSendManual').disabled = !c.serial || busy;
+  btn('btnClear').disabled = busy;
+  btn('auto').disabled = !autoUntil && (!relayReady || !Object.values(c).some(Boolean));
+  $('readOptions').hidden = !autoUntil && !ids.some(id => id !== 'serial' && c[id]);
+  const key = JSON.stringify([current?.id, queue[0]?.id, queue.length, wanted && c[wanted], busy, relayReady, !!autoUntil]);
+  if (key !== lastView) {
+    const prior = $('queue').querySelector<HTMLInputElement>('input[type="text"]');
+    const same = prior && prior.dataset.id === queue[0]?.id;
+    lastView = key;
+    renderQueue();
+    const next = $('queue').querySelector<HTMLInputElement>('input[type="text"]');
+    if (same && next) next.value = prior.value;
+  }
+}
+
+function ownerPage() {
+  input('tokenInput').value = token();
+  btn('btnReconnectRelay').onclick = () => {
+    location.search = '?token=' + encodeURIComponent(input('tokenInput').value.trim());
+  };
+  btn('btnKillAll').onclick = async () => {
+    pause();
+    chosen.clear();
+    opening = true;
+    updateUi();
+    await Promise.all(ids.map(id => release(id)));
+    opening = false;
+    telemetry();
+    updateUi();
+  };
+  btn('sendNote').onclick = async () => {
+    const note = input('note');
+    if (!note.value.trim()) return;
+    try {
+      await post('note', { note: sanitizeText(note.value) });
+      note.value = '';
+      logInfo('Note sent.');
+    } catch (e) {
+      notice(String(e));
+    }
+  };
+  btn('auto').onclick = async () => {
+    if (autoUntil) {
+      pause();
+      updateUi();
+      return;
+    }
+    btn('auto').disabled = true;
+    try {
+      await post('auto', { enabled: true });
+      autoUntil = Date.now() + grantMs;
+      grantLabel();
+    } catch (e) {
+      notice(String(e));
+    }
+    updateUi();
+  };
+  updateUi();
+  if (!token()) {
+    online(false, 'Missing token');
+    $<HTMLDetailsElement>('settings').open = true;
+    notice('Open the private link from your engineer or enter the session token.');
+    return;
+  }
+  watchDevices();
+  const es = new EventSource(endpoint('events'));
+  let revision = 0;
+  function receive(list: Proposal[]) {
+    queue = list;
+    relayReady = true;
+    online(true);
+    updateUi();
+  }
+  es.addEventListener('hello', e => {
+    scope = JSON.parse(e.data).scope;
+    void scan();
+    telemetry();
+  });
+  es.addEventListener('queue', e => {
+    revision++;
+    receive(JSON.parse(e.data));
+  });
+  es.onerror = () => {
+    relayReady = false;
+    pause();
+    online(false);
+    updateUi();
+  };
+  async function poll() {
+    const before = revision;
+    try {
+      const response = await fetch(endpoint('pending'), { signal: AbortSignal.timeout(4500) });
+      if (!response.ok) {
+        notice('Check your session link or token.');
+        throw Error();
+      }
+      const data = await response.json();
+      if (before === revision) {
+        scope = data.scope;
+        receive(data.proposals);
+      }
+    } catch {
+      if (before === revision) {
+        relayReady = false;
+        pause();
+        online(false);
+        updateUi();
+      }
+    }
+  }
+  void poll();
+  setInterval(() => {
+    void poll();
+    void scan();
+  }, 4000);
+  setInterval(grantLabel, 1000);
+  addEventListener('pageshow', e => {
+    if (e.persisted) location.reload();
+  });
+  addEventListener('pagehide', () => {
+    es.close();
+    pause();
+    navigator.sendBeacon(endpoint('leave'));
+  });
+}
+if (adminMode) admin();
+else ownerPage();

@@ -4,6 +4,7 @@ import appIcon from '@glassworks/brand/app-icon-kiln.svg';
 import favicon from '@glassworks/brand/favicon-kiln.svg';
 import { LeaveGuard } from '../components/LeaveGuard';
 import { MarkDefs } from '../components/Mark';
+import { Bench } from '../report/Bench';
 import './globals.css';
 
 // The same faces and variable names as glassworks.dev, which the brand tokens (--f-sans, --f-mono) read.
@@ -34,6 +35,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <MarkDefs />
         <LeaveGuard />
+        {process.env.NEXT_PUBLIC_KILN_BENCH === '1' && <Bench />}
         {children}
       </body>
     </html>

@@ -2,8 +2,7 @@
 // Local CLI for proposing a command to a connected Remote Bench Relay owner browser,
 // waiting for explicit owner approval, and printing the sanitized reply.
 //
-// Touches: local control API ONLY (127.0.0.1:8789 by default). Nothing runs on the
-// remote hardware until the hardware owner reviews the explanation and clicks Approve.
+// Touches: local control API ONLY (127.0.0.1:8789 by default). The owner may opt into a limited set of automatic probes.
 
 const args = process.argv.slice(2);
 const controlUrl = process.env.BENCH_CONTROL_URL || 'http://127.0.0.1:8789';
@@ -17,6 +16,8 @@ function usage() {
     --explain "Plain-English explanation of what this does and why" \\
     --cmd "command 1" [--cmd "command 2" ...] \\
     [--prompt "u-boot=>"] [--timeout-ms 20000] [--pace-ms 4] [--wait-ms 300000]
+  node tools/remote-bench/propose.mjs --action --title "Power cycle" --explain "Disconnect and reconnect power."
+  node tools/remote-bench/propose.mjs --wait-for browser|kiln|serial|adb|fastboot|fel|rockusb
   node tools/remote-bench/propose.mjs --status`);
   process.exit(2);
 }
@@ -30,10 +31,13 @@ let waitPrompt = 'u-boot=>';
 let timeoutMs = 20000;
 let paceMs = 4;
 let waitMs = 300000;
-let statusOnly = false;
+let statusOnly = false, action = false, json = false, waitFor;
 
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
+  if (a === '--action') { action = true; continue; }
+  if (a === '--json') { json = true; continue; }
+  if (a === '--wait-for') { waitFor = args[++i]; continue; }
   if (a === '--status') { statusOnly = true; continue; }
   if (a === '--transport') { transport = args[++i] || 'serial'; continue; }
   if (a === '--title') { title = args[++i] || ''; continue; }
@@ -47,18 +51,18 @@ for (let i = 0; i < args.length; i++) {
   usage();
 }
 
-if (statusOnly) {
-  const res = await fetch(`${controlUrl}/status`);
+if (statusOnly || waitFor) {
+  const res = await fetch(controlUrl + (waitFor ? `/wait-for-transport?transport=${encodeURIComponent(waitFor)}&timeoutMs=${waitMs}` : '/status'));
   console.log(JSON.stringify(await res.json(), null, 2));
   process.exit(res.ok ? 0 : 1);
 }
 
-if (!title || !impact || !explanation || commands.length === 0) usage();
+if (!title || !explanation || (action ? commands.length || impact : !impact || !commands.length)) usage();
 
 const propRes = await fetch(`${controlUrl}/propose`, {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ transport, title, impact, explanation, commands, waitPrompt, timeoutMs, paceMs }),
+  body: JSON.stringify(action ? { kind: 'action', title, explanation } : { transport, title, impact, explanation, commands, waitPrompt, timeoutMs, paceMs }),
 });
 const prop = await propRes.json();
 if (!propRes.ok) {
@@ -66,9 +70,21 @@ if (!propRes.ok) {
   process.exit(1);
 }
 
-console.error(`[bench] Proposal ${prop.id} sent (${impact}). Waiting for hardware owner approval...`);
+console.error(`[bench] Proposal ${prop.id} sent (${impact || 'action'}). Waiting for owner...`);
+let seq = 0;
+const watch = setInterval(async () => {
+  try {
+    const { progress } = await (await fetch(controlUrl + '/proposals/' + prop.id)).json();
+    if (!progress || progress.seq <= seq) return;
+    seq = progress.seq;
+    console.error(`[bench] ${progress.index + 1}/${commands.length} · ${progress.detail}`);
+  } catch { /* The blocking wait below owns the final status. */ }
+}, 750);
 const waitRes = await fetch(`${controlUrl}/proposals/${encodeURIComponent(prop.id)}/wait?timeoutMs=${waitMs}`);
+clearInterval(watch);
 const result = await waitRes.json();
+if (json) console.log(JSON.stringify(result,null,2));
+if (!waitRes.ok && !result.timedOutWaiting) { console.error(result.error); process.exit(1); }
 
 if (result.timedOutWaiting) {
   console.error('[bench] Timed out waiting for owner approval.');
@@ -80,8 +96,8 @@ if (result.status === 'rejected') {
 }
 if (result.status === 'error') {
   console.error(`[bench] Execution error: ${result.error}`);
-  if (result.output) process.stdout.write(result.output + '\n');
+  if (!json && result.output) process.stdout.write(result.output + '\n');
   process.exit(4);
 }
-if (result.output) process.stdout.write(result.output);
+if (!json && result.output) process.stdout.write(result.output);
 process.exit(0);

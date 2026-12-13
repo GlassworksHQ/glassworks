@@ -9,6 +9,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Added
+- **Remote Bench can follow a Kiln install with the owner’s permission and guide hardware checks one step at a time.**
 - **Kiln warns that it may not be able to flash S1 Plus panels from batch 2023-W16 (marked 1623 on the board).**
 - **SONOFF NSPanel Pro 120 is now available in Kiln as alpha.** Verified on stock 3.7.0: one `UBOOT` pad bridge on install, warm `adb reboot bootloader` on Undo, signed ARM64 app, frame agent (`0.2.0` boot image with hybrid OTA bundle verifier), Bluetooth proxy, touch, SSH closed on port 22, Location permission & toggle, and `Glassworks_NNNN` setup hotspot overlay.
 - **Kiln's recovery drawing can show two pads bridged together.** A frame names the second pad and both labels, so a board that needs a jumper (the NSPanel's UBOOT to GND) draws the connection instead of one button.

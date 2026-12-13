@@ -3,12 +3,12 @@
 //
 // Security model:
 // - Public server (PUBLIC_PORT, default 8788, safe to tunnel via HTTPS) serves ONLY
-//   `client.html` and token-scoped owner endpoints (`/session/<token>/*`). It NEVER
+//   the client, token-scoped owner endpoints, and write-only Kiln diagnostics. It NEVER
 //   accepts command proposals.
 // - Control server (CONTROL_PORT, default 8789, bound strictly to 127.0.0.1, NEVER
 //   tunneled) lets the local engineer/agent propose commands with a mandatory
 //   plain-English explanation and impact level (`read-only` | `ram-only` | `write`),
-//   and wait for the hardware owner to click Approve or Reject in their browser.
+//   with a limited, owner-granted exception for basic device probes.
 // - Defense-in-depth: commands matching storage-write patterns MUST be tagged `write`
 //   or the server rejects the proposal before it ever reaches the owner.
 
@@ -21,9 +21,15 @@ import { fileURLToPath } from 'node:url';
 const dir = dirname(fileURLToPath(import.meta.url));
 const builtClientHtmlPath = join(dir, 'build', 'client.html');
 
-export const VALID_TRANSPORTS = new Set(['serial', 'adb', 'fastboot', 'fel', 'rockusb']);
+import { transports, canAutoApprove, grantMs, redact } from './policy.mjs';
+import { openState } from './state.mjs';
+
+export const VALID_TRANSPORTS = new Set(transports);
 
 export const WRITE_PATTERNS = [
+  /\b(?:mke2fs|mkfs|wipefs|eraseall)\b/i,
+  /(?:>|\btee\s+)[\s>"']*\/(?:dev|data)\//i,
+  /\bpush-blob\b/i,
   /\bsaveenv\b/i,
   /\bmmc\s+write\b/i,
   /\bmmc\s+erase\b/i,
@@ -33,7 +39,6 @@ export const WRITE_PATTERNS = [
   /\bfuse\s+prog\b/i,
   /\bfastboot\s+(flash|erase|flashing)\b/i,
   /\bflash-blob\b/i,
-  /\bpush-blob\b.*\s\/dev\/block\//i,
   /\bflash:/i,
   /\bdd\b[^;|&]*\bof=/i,
   /\bflash_erase\b/i,
@@ -65,6 +70,12 @@ export function validateProposal(body) {
   if (typeof explanation !== 'string' || explanation.trim().length < 8) {
     return '`explanation` is required (plain-English description of what the command does and why).';
   }
+  if (body.kind === 'action') {
+    return body.commands !== undefined || body.transport !== undefined || body.impact !== undefined
+      ? 'Physical actions cannot carry commands, transport or impact.'
+      : null;
+  }
+  if (body.kind !== undefined && body.kind !== 'command') return 'Unknown step kind.';
   if (!VALID_IMPACTS.has(impact)) {
     return '`impact` must be one of: read-only, ram-only, write.';
   }
@@ -73,9 +84,12 @@ export function validateProposal(body) {
   }
   if (impact !== 'write') {
     for (const cmd of commands) {
+      if (impact === 'read-only' && /\b(?:reboot|reset|stage-blob|stage-test|booti)\b/i.test(cmd)) {
+        return 'State changes require at least ram-only impact.';
+      }
       const hit = detectWriteCommand(cmd);
       if (hit) {
-        return `Command "${cmd}" matches storage-write pattern (${hit}) and must declare impact="write".`;
+        return `Storage-write pattern (${hit}) requires impact="write".`;
       }
     }
   }
@@ -140,369 +154,487 @@ function sendJson(res, status, obj) {
   res.end(JSON.stringify(obj));
 }
 
+function stream(res, clients) {
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
+  clients.add(res);
+  const ping = setInterval(() => res.write(': ping\n\n'), 15000);
+  res.on('close', () => {
+    clearInterval(ping);
+    clients.delete(res);
+  });
+}
+
+function emit(clients, event, value) {
+  const data = 'event: ' + event + '\ndata: ' + JSON.stringify(value) + '\n\n';
+  for (const res of clients) res.write(data);
+}
+
+function serve(handler) {
+  return createServer(async (req, res) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('X-Frame-Options', 'DENY');
+    try {
+      await handler(req, res, new URL(req.url, 'http://localhost'));
+    } catch (e) {
+      if (!res.headersSent) sendJson(res, 400, { error: e.code ? 'Relay storage unavailable' : e.message });
+      else res.end();
+    }
+  });
+}
+
+const iso = () => new Date().toISOString();
+const missing = res => sendJson(res, 404, { error: 'Not found' });
+const conflict = (res, error) => sendJson(res, 409, { error });
+const text = v => (typeof v === 'string' ? redact(v) : '');
+const summary = p => ({
+  id: p.id,
+  kind: p.kind,
+  title: text(p.title),
+  impact: p.impact,
+  transport: p.transport,
+  status: p.status,
+  createdAt: p.createdAt,
+  explanation: text(p.explanation),
+  commands: p.commands.map(text),
+  progress: p.progress,
+  automatic: p.automatic,
+});
+
 export function createBenchRelay({
   publicHost = '127.0.0.1',
   publicPort = 8788,
-  controlHost = '127.0.0.1',
   controlPort = 8789,
   token = randomBytes(16).toString('hex'),
   htmlPath = builtClientHtmlPath,
+  scope = transports,
+  stateDir,
+  presenceMs = 15000,
+  kilnUrl = 'http://localhost:5174/',
 } = {}) {
-  const proposals = new Map(); // id -> proposal state
-  const blobs = new Map(); // id -> { data: Buffer, sha256: string, size: number }
-  const waiters = new Map(); // id -> Set<fn(proposal)>
-  const sseClients = new Set(); // Set<ServerResponse>
-  const logEntries = [];
-  let ownerState = {
-    browserConnected: false,
-    serialConnected: false,
-    baudRate: null,
-    lastSeen: null,
+  if (!scope.length || scope.some(t => !VALID_TRANSPORTS.has(t))) throw new Error('Invalid transport selection');
+  if (!token) throw new Error('Session token must not be empty');
+  const store = openState(stateDir, token);
+  const { proposals, entries } = store;
+  if ([...proposals.values()].some(p => p.status === 'pending' && p.transport && !scope.includes(p.transport))) {
+    throw new Error('Resume with the transports required by pending steps.');
+  }
+  const kilnKey = createHash('sha256')
+    .update('kiln:' + token)
+    .digest('hex');
+  const clients = new Set(),
+    observers = new Set(),
+    waiters = new Set();
+  const tabs = new Map();
+  let kiln, lastSeen;
+  const active = () => Array.from(proposals.values()).filter(p => ['pending', 'running'].includes(p.status));
+  const pending = () => {
+    const list = active();
+    return list[0]?.status === 'running' ? [] : list;
   };
+  const flags = obj => Object.fromEntries(scope.map(t => [t, obj?.[t] === true]));
 
-  function broadcastSse(event, data) {
-    const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-    for (const res of sseClients) {
-      try { res.write(payload); } catch { sseClients.delete(res); }
-    }
-  }
-
-  function resolveWaiters(proposal) {
-    const set = waiters.get(proposal.id);
-    if (!set) return;
-    waiters.delete(proposal.id);
-    for (const fn of set) fn(proposal);
-  }
-
-  // --- Public server (tunnel-safe: owner browser ONLY, cannot propose commands) ---
-  const publicServer = createServer(async (req, res) => {
-    const urlObj = new URL(req.url || '/', 'http://localhost');
-    const path = urlObj.pathname;
-
-    if (req.method === 'GET' && (path === '/' || path === '/client.html')) {
-      const html = readFileSync(htmlPath, 'utf8');
-      res.writeHead(200, {
-        'Content-Type': 'text/html; charset=utf-8',
-        'Cache-Control': 'no-store',
-        'X-Content-Type-Options': 'nosniff',
-      });
-      res.end(html);
-      return;
-    }
-
-    const prefix = `/session/${token}`;
-    if (!path.startsWith(prefix + '/')) {
-      sendJson(res, 404, { error: 'Not found' });
-      return;
-    }
-    const sub = path.slice(prefix.length);
-
-    const matchBlob = sub.match(/^\/blobs\/([^/]+)$/);
-    if (req.method === 'GET' && matchBlob) {
-      const b = blobs.get(matchBlob[1]);
-      if (!b) { sendJson(res, 404, { error: 'Unknown blob id' }); return; }
-      res.writeHead(200, {
-        'Content-Type': 'application/octet-stream',
-        'Content-Length': String(b.size),
-        'Cache-Control': 'no-store',
-        'X-Blob-Sha256': b.sha256,
-      });
-      res.end(b.data);
-      return;
-    }
-
-    if (req.method === 'POST' && sub === '/blobs') {
-      try {
-        const data = await readRaw(req);
-        const id = randomBytes(16).toString('hex');
-        const sha256 = createHash('sha256').update(data).digest('hex');
-        blobs.set(id, { data, sha256, size: data.length });
-        sendJson(res, 201, { id, size: data.length, sha256 });
-      } catch (e) {
-        sendJson(res, 400, { error: e.message });
-      }
-      return;
-    }
-
-    if (req.method === 'GET' && sub === '/pending') {
-      ownerState.browserConnected = true;
-      ownerState.lastSeen = new Date().toISOString();
-      const list = [...proposals.values()].filter(p => p.status === 'pending');
-      sendJson(res, 200, { proposals: list });
-      return;
-    }
-
-    if (req.method === 'GET' && sub === '/events') {
-      res.writeHead(200, {
-        'Content-Type': 'text/event-stream',
-        'Cache-Control': 'no-store',
-        'X-Accel-Buffering': 'no',
-        Connection: 'keep-alive',
-      });
-      res.flushHeaders?.();
-      res.write(`event: hello\ndata: ${JSON.stringify({ ok: true })}\n\n`);
-      sseClients.add(res);
-      ownerState.browserConnected = true;
-      ownerState.lastSeen = new Date().toISOString();
-
-      // Replay any pending proposals to a newly connected browser
-      for (const p of proposals.values()) {
-        if (p.status === 'pending') {
-          res.write(`event: proposal\ndata: ${JSON.stringify(p)}\n\n`);
-        }
-      }
-
-      const keepalive = setInterval(() => {
-        try { res.write(': ping\n\n'); } catch {}
-      }, 15000);
-
-      req.on('close', () => {
-        clearInterval(keepalive);
-        sseClients.delete(res);
-        ownerState.browserConnected = sseClients.size > 0;
-      });
-      return;
-    }
-
-    if (req.method === 'POST' && sub === '/telemetry') {
-      try {
-        const body = await readJson(req);
-        ownerState = {
-          browserConnected: sseClients.size > 0 || Boolean(body.browserConnected),
-          serialConnected: Boolean(body.serialConnected),
-          transports: body.transports && typeof body.transports === 'object' ? body.transports : ownerState.transports,
-          baudRate: typeof body.baudRate === 'number' ? body.baudRate : ownerState.baudRate,
-          lastSeen: new Date().toISOString(),
-        };
-        if (typeof body.logChunk === 'string' && body.logChunk.length > 0) {
-          logEntries.push({ at: ownerState.lastSeen, kind: 'console', text: body.logChunk });
-        }
-        sendJson(res, 200, { ok: true });
-      } catch (e) {
-        sendJson(res, 400, { error: e.message });
-      }
-      return;
-    }
-
-    if (req.method === 'POST' && sub === '/decision') {
-      try {
-        const body = await readJson(req);
-        const p = proposals.get(body.id);
-        if (!p) { sendJson(res, 404, { error: 'Unknown proposal id' }); return; }
-        if (p.status !== 'pending' && p.status !== 'running') {
-          sendJson(res, 409, { error: `Proposal already ${p.status}` });
-          return;
-        }
-        if (body.decision === 'running') {
-          p.status = 'running';
-          p.startedAt = new Date().toISOString();
-          sendJson(res, 200, { ok: true });
-          return;
-        }
-        if (body.decision === 'rejected') {
-          p.status = 'rejected';
-          p.reason = typeof body.reason === 'string' ? body.reason : 'Rejected by hardware owner';
-          p.finishedAt = new Date().toISOString();
-          logEntries.push({ at: p.finishedAt, kind: 'rejected', id: p.id, title: p.title, reason: p.reason });
-          resolveWaiters(p);
-          sendJson(res, 200, { ok: true });
-          return;
-        }
-        if (body.decision === 'completed' || body.decision === 'error') {
-          p.status = body.decision;
-          p.output = typeof body.output === 'string' ? body.output : '';
-          p.error = typeof body.error === 'string' ? body.error : undefined;
-          p.durationMs = typeof body.durationMs === 'number' ? body.durationMs : undefined;
-          p.finishedAt = new Date().toISOString();
-          logEntries.push({
-            at: p.finishedAt,
-            kind: p.status,
-            id: p.id,
-            title: p.title,
-            impact: p.impact,
-            output: p.output,
-            error: p.error,
-          });
-          resolveWaiters(p);
-          sendJson(res, 200, { ok: true });
-          return;
-        }
-        sendJson(res, 400, { error: 'Invalid decision' });
-      } catch (e) {
-        sendJson(res, 400, { error: e.message });
-      }
-      return;
-    }
-
-    sendJson(res, 404, { error: 'Not found' });
-  });
-
-  // --- Control server (strictly localhost — operator/agent ONLY) ---
-  const controlServer = createServer(async (req, res) => {
-    const urlObj = new URL(req.url || '/', 'http://localhost');
-    const path = urlObj.pathname;
-
-    if (req.method === 'GET' && path === '/status') {
-      sendJson(res, 200, {
-        owner: ownerState,
-        sseClients: sseClients.size,
-        proposals: [...proposals.values()].map(p => ({
-          id: p.id, title: p.title, impact: p.impact, status: p.status, createdAt: p.createdAt,
-        })),
-      });
-      return;
-    }
-
-    if (req.method === 'GET' && path === '/log') {
-      sendJson(res, 200, { entries: logEntries });
-      return;
-    }
-
-    if (req.method === 'POST' && path === '/blobs') {
-      try {
-        const data = await readRaw(req);
-        const id = randomBytes(16).toString('hex');
-        const sha256 = createHash('sha256').update(data).digest('hex');
-        blobs.set(id, { data, sha256, size: data.length });
-        sendJson(res, 201, { id, size: data.length, sha256 });
-      } catch (e) {
-        sendJson(res, 400, { error: e.message });
-      }
-      return;
-    }
-
-    const matchCtlBlob = path.match(/^\/blobs\/([^/]+)$/);
-    if (req.method === 'GET' && matchCtlBlob) {
-      const b = blobs.get(matchCtlBlob[1]);
-      if (!b) { sendJson(res, 404, { error: 'Unknown blob id' }); return; }
-      res.writeHead(200, {
-        'Content-Type': 'application/octet-stream',
-        'Content-Length': String(b.size),
-        'Cache-Control': 'no-store',
-        'X-Blob-Sha256': b.sha256,
-      });
-      res.end(b.data);
-      return;
-    }
-    if (req.method === 'DELETE' && matchCtlBlob) {
-      sendJson(res, 200, { ok: true, deleted: blobs.delete(matchCtlBlob[1]) });
-      return;
-    }
-
-    if (req.method === 'POST' && path === '/propose') {
-      try {
-        const body = await readJson(req);
-        const err = validateProposal(body);
-        if (err) { sendJson(res, 400, { error: err }); return; }
-        const proposal = {
-          id: randomUUID(),
-          transport: body.transport ?? 'serial',
-          title: body.title.trim(),
-          explanation: body.explanation.trim(),
-          impact: body.impact,
-          commands: body.commands.map(c => c.trim()),
-          waitPrompt: body.waitPrompt ?? 'u-boot=>',
-          timeoutMs: body.timeoutMs ?? 20000,
-          paceMs: body.paceMs ?? 4,
-          status: 'pending',
-          createdAt: new Date().toISOString(),
-        };
-        proposals.set(proposal.id, proposal);
-        broadcastSse('proposal', proposal);
-        sendJson(res, 201, proposal);
-      } catch (e) {
-        sendJson(res, 400, { error: e.message });
-      }
-      return;
-    }
-
-    const matchWait = path.match(/^\/proposals\/([^/]+)\/wait$/);
-    if (req.method === 'GET' && matchWait) {
-      const p = proposals.get(matchWait[1]);
-      if (!p) { sendJson(res, 404, { error: 'Unknown proposal id' }); return; }
-      if (p.status !== 'pending' && p.status !== 'running') {
-        sendJson(res, 200, p);
-        return;
-      }
-      const maxWait = Math.min(Number(urlObj.searchParams.get('timeoutMs')) || 300000, 600000);
-      let done = false;
-      const onFinish = finalProposal => {
-        if (done) return;
-        done = true;
-        clearTimeout(timer);
-        sendJson(res, 200, finalProposal);
-      };
-      const set = waiters.get(p.id) || new Set();
-      set.add(onFinish);
-      waiters.set(p.id, set);
-      const timer = setTimeout(() => {
-        if (done) return;
-        done = true;
-        set.delete(onFinish);
-        sendJson(res, 408, { ...p, timedOutWaiting: true });
-      }, maxWait);
-      req.on('close', () => {
-        clearTimeout(timer);
-        set.delete(onFinish);
-      });
-      return;
-    }
-
-    const matchGet = path.match(/^\/proposals\/([^/]+)$/);
-    if (req.method === 'GET' && matchGet) {
-      const p = proposals.get(matchGet[1]);
-      if (!p) { sendJson(res, 404, { error: 'Unknown proposal id' }); return; }
-      sendJson(res, 200, p);
-      return;
-    }
-
-    sendJson(res, 404, { error: 'Not found' });
-  });
-
-  async function start() {
-    await new Promise(r => publicServer.listen(publicPort, publicHost, r));
-    await new Promise(r => controlServer.listen(controlPort, controlHost, r));
-    const pubAddr = publicServer.address();
-    const ctlAddr = controlServer.address();
+  function owner() {
+    const live = [...tabs.values()];
+    const any = field => Object.fromEntries(scope.map(t => [t, live.some(tab => tab[field]?.[t])]));
+    const connected = any('transports');
+    const kilnConnected = kiln && Date.now() - kiln.seen < presenceMs;
     return {
-      token,
-      publicUrl: `http://${publicHost}:${pubAddr.port}/?token=${token}`,
-      publicPort: pubAddr.port,
-      controlUrl: `http://${controlHost}:${ctlAddr.port}`,
-      controlPort: ctlAddr.port,
+      browserConnected: !!live.length || !!kilnConnected,
+      benchConnected: !!live.length,
+      lastSeen,
+      transports: connected,
+      available: any('available'),
+      serialConnected: !!connected.serial,
+      baudRate: live.find(x => x.transports?.serial)?.baudRate ?? null,
+      autoUntil: Math.max(0, ...live.map(x => x.autoUntil || 0)),
+      kiln: kiln && { ...kiln, connected: kilnConnected },
     };
   }
-
-  async function stop() {
-    for (const res of sseClients) {
-      try { res.end(); } catch {}
+  function status() {
+    return { owner: owner(), scope, sseClients: clients.size, proposals: active().map(summary), entries: entries.slice(-60) };
+  }
+  function update() {
+    if (observers.size) emit(observers, 'status', status());
+    for (const check of waiters) check();
+  }
+  function record(entry) {
+    entries.push({ at: iso(), ...entry });
+    store.save();
+    update();
+  }
+  function refresh(tab, patch = {}) {
+    lastSeen = iso();
+    const before = tabs.get(tab);
+    const current = { ...before, ...patch, seen: Date.now() };
+    if (patch.transports && scope.some(t => !!before?.transports?.[t] !== !!patch.transports[t])) current.autoUntil = 0;
+    tabs.set(tab, current);
+    if (!before) record({ kind: 'presence', title: 'Owner joined' });
+    for (const t of scope) {
+      for (const [field, yes, no] of [
+        ['available', 'detected', 'removed'],
+        ['transports', 'connected', 'disconnected'],
+      ]) {
+        if (!!before?.[field]?.[t] !== !!current[field]?.[t]) record({ kind: 'device', title: t + ' ' + (current[field][t] ? yes : no) });
+      }
     }
-    sseClients.clear();
-    await Promise.all([
-      new Promise(r => publicServer.close(r)),
-      new Promise(r => controlServer.close(r)),
-    ]);
+    update();
+  }
+  function leave(tab) {
+    if (!tabs.delete(tab)) return;
+    for (const p of active()) {
+      if (p.status !== 'running' || p.tab !== tab) continue;
+      p.status = 'error';
+      p.error = 'Owner connection lost. The device operation may still be running. Check before retrying.';
+      p.finishedAt = iso();
+      delete p.tab;
+      record({ kind: 'error', title: text(p.title), error: p.error });
+    }
+    record({ kind: 'presence', title: 'Owner left' });
+    emit(clients, 'queue', pending());
   }
 
+  // A separate write-only credential lets a normal Kiln session report progress. It can
+  // neither see the queue nor make decisions. Never accept a serialized wizard state.
+  async function receiveKiln(req, res) {
+    if (req.headers.authorization !== 'Bearer ' + kilnKey) return missing(res);
+    const b = await readJson(req, 32768);
+    if (b.stop) {
+      if (kiln) kiln.seen = 0;
+      record({ kind: 'kiln', title: 'Sharing stopped' });
+    } else {
+      const label = v => (typeof v === 'string' && /^[\w .+’'()–-]{1,100}$/.test(v) ? v : '');
+      const next = {
+        frame: label(b.frame),
+        step: label(b.step),
+        phase: label(b.phase),
+        state: label(b.state),
+        percent: Number.isInteger(b.percent) && b.percent >= 0 && b.percent <= 100 ? b.percent : undefined,
+        demo: b.demo === true,
+        seen: Date.now(),
+        ...(Number.isInteger(b.at) && Number.isInteger(b.total) && b.at > 0 && b.at <= b.total && b.total <= 30
+          ? { at: b.at, total: b.total }
+          : {}),
+      };
+      if (!next.step) return sendJson(res, 400, { error: 'Missing Kiln step' });
+      const changed = !kiln || !owner().kiln.connected || ['frame', 'step', 'phase', 'state', 'demo'].some(k => next[k] !== kiln[k]);
+      kiln = next;
+      lastSeen = iso();
+      const lines = Array.isArray(b.lines)
+        ? b.lines
+            .slice(-80)
+            .map(line => text(line).slice(0, 300))
+            .filter(Boolean)
+        : [];
+      if (changed || lines.length)
+        record({
+          kind: 'kiln',
+          title: [next.step, next.phase.toLowerCase() !== next.step.toLowerCase() && next.phase].filter(Boolean).join(' · '),
+          frame: next.frame,
+          state: next.state,
+          demo: next.demo,
+          percent: next.percent,
+          output: lines.join('\n'),
+        });
+      else update();
+    }
+    sendJson(res, 200, { ok: true });
+  }
+
+  async function blob(req, res, path, local) {
+    if (req.method === 'POST' && path === '/blobs') {
+      const data = await readRaw(req);
+      const id = randomBytes(16).toString('hex');
+      const sha256 = createHash('sha256').update(data).digest('hex');
+      store.put(id, data, sha256);
+      return sendJson(res, 201, { id, size: data.length, sha256 });
+    }
+    const id = path.match(/^\/blobs\/([a-f0-9]{32})$/)?.[1];
+    if (!id) return missing(res);
+    if (local && req.method === 'DELETE') return sendJson(res, 200, { deleted: store.delete(id) });
+    const b = store.get(id);
+    if (!b || req.method !== 'GET') return missing(res);
+    res.writeHead(200, {
+      'Content-Type': 'application/octet-stream',
+      'Content-Length': b.size,
+      'Cache-Control': 'no-store',
+      'X-Blob-Sha256': b.sha256,
+    });
+    res.end(b.data);
+  }
+
+  function decision(res, b, tab) {
+    const p = proposals.get(b.id);
+    if (!p) return missing(res);
+    const state = b.decision;
+    if (active()[0] !== p || (p.status === 'running' ? p.tab !== tab : p.status !== 'pending'))
+      return conflict(res, 'Step already claimed or finished');
+    if (b.automatic && state !== 'running') return conflict(res, 'Automatic approval requires a command claim');
+    if (state === 'running') {
+      if (p.kind !== 'command' || p.status !== 'pending') return conflict(res, 'Another step is active');
+      const t = tabs.get(tab);
+      if (b.automatic && !(canAutoApprove(p) && t?.autoUntil > Date.now() && t.transports?.[p.transport])) {
+        return conflict(res, 'Manual approval required');
+      }
+      if (p.impact === 'write' && b.backupConfirmed !== true) return conflict(res, 'Confirm backups first');
+      Object.assign(p, { status: state, startedAt: iso(), automatic: !!b.automatic, tab });
+      store.save();
+    } else {
+      if (!['completed', 'error', 'rejected'].includes(state)) return sendJson(res, 400, { error: 'Invalid decision' });
+      if (state === 'rejected' ? p.status !== 'pending' : p.kind === 'command' && p.status !== 'running') {
+        return conflict(res, 'Invalid step transition');
+      }
+      if (p.kind === 'action' && b.photo) {
+        const image = store.get(b.photo);
+        if (!image || image.size > 5_000_000 || image.data[0] !== 255 || image.data[1] !== 216) return conflict(res, 'Invalid photo');
+        p.photo = b.photo;
+      }
+      p.results = (b.results ?? []).map((r, i) => {
+        const meta = r.blob && store.info(r.blob.id);
+        if (r.blob && (!meta || meta.sha256 !== r.blob.sha256 || meta.size !== r.blob.size)) throw new Error('Invalid blob reference');
+        return {
+          cmd: p.commands[i],
+          stdout: text(r.stdout),
+          exitCode: r.exitCode,
+          blob: meta && { id: r.blob.id, size: meta.size, sha256: meta.sha256 },
+        };
+      });
+      Object.assign(p, {
+        status: state,
+        finishedAt: iso(),
+        output: text(b.output),
+        error: text(b.error),
+        reason: text(b.reason),
+        durationMs: b.durationMs,
+      });
+      delete p.tab;
+      record({
+        kind: state,
+        id: p.id,
+        title: text(p.title),
+        output: p.output.slice(-16000),
+        reason: p.reason,
+        error: p.error,
+        photo: p.photo,
+        automatic: p.automatic,
+      });
+    }
+    emit(clients, 'queue', pending());
+    update();
+    sendJson(res, 200, { ok: true });
+  }
+
+  function html(res) {
+    const body = readFileSync(htmlPath);
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(body);
+  }
+  const publicServer = serve(async (req, res, url) => {
+    const path = url.pathname;
+    if (req.method === 'GET' && ['/', '/client.html'].includes(path)) return html(res);
+    if (req.method === 'POST' && path === '/kiln') return receiveKiln(req, res);
+    const prefix = '/session/' + encodeURIComponent(token);
+    if (!path.startsWith(prefix + '/')) return missing(res);
+    const sub = path.slice(prefix.length);
+    const tab = url.searchParams.get('tab') || 'legacy';
+    if (sub.startsWith('/blobs')) return blob(req, res, sub, false);
+    if (req.method === 'GET' && sub === '/pending') {
+      refresh(tab);
+      return sendJson(res, 200, { proposals: pending(), scope });
+    }
+    if (req.method === 'GET' && sub === '/events') {
+      stream(res, clients);
+      refresh(tab);
+      emit([res], 'hello', { scope });
+      emit([res], 'queue', pending());
+      return;
+    }
+    if (req.method !== 'POST') return missing(res);
+    if (sub === '/leave') {
+      leave(tab);
+      return sendJson(res, 200, {});
+    }
+    const b = await readJson(req);
+    if (sub === '/decision') return decision(res, b, tab);
+    if (sub === '/telemetry') {
+      refresh(tab, {
+        transports: flags(b.transports ?? { serial: b.serialConnected }),
+        available: flags(b.available),
+        baudRate: Number(b.baudRate) || null,
+      });
+    } else if (sub === '/auto') {
+      const autoUntil = b.enabled === true ? Date.now() + grantMs : 0;
+      refresh(tab, { autoUntil });
+      record({ kind: 'approval', title: autoUntil ? 'Automatic probes enabled for 10 minutes' : 'Automatic probes paused' });
+      return sendJson(res, 200, { autoUntil });
+    } else if (sub === '/progress') {
+      const p = proposals.get(b.id);
+      if (!p || p.tab !== tab || p.status !== 'running') return conflict(res, 'Step is inactive');
+      if (!Number.isInteger(b.seq) || !Number.isInteger(b.index) || b.index < 0 || b.index >= p.commands.length)
+        return conflict(res, 'Invalid progress');
+      if (tabs.has(tab)) tabs.get(tab).seen = Date.now();
+      if (!p.progress || b.seq > p.progress.seq) {
+        p.progress = { seq: b.seq, index: b.index, detail: text(b.detail), output: text(b.output).slice(-4000), fraction: b.fraction };
+        update();
+      }
+    } else if (sub === '/note' && text(b.note).trim()) {
+      record({ kind: 'note', title: 'Owner note', output: text(b.note).slice(0, 1000) });
+    } else return missing(res);
+    sendJson(res, 200, { ok: true });
+  });
+
+  function wait(res, url, ready, value) {
+    const timeout = Math.min(Number(url.searchParams.get('timeoutMs')) || 300000, 600000);
+    const finish = code => {
+      waiters.delete(check);
+      clearTimeout(timer);
+      sendJson(res, code, code === 200 ? value() : { ...value(), timedOutWaiting: true });
+    };
+    const check = () => {
+      if (ready()) finish(200);
+    };
+    const timer = setTimeout(() => finish(408), timeout);
+    res.on('close', () => {
+      clearTimeout(timer);
+      waiters.delete(check);
+    });
+    waiters.add(check);
+    check();
+  }
+  const controlServer = serve(async (req, res, url) => {
+    const path = url.pathname;
+    const host = req.headers.host;
+    if (
+      !/^(?:127\.0\.0\.1|localhost):\d+$/.test(host) ||
+      (req.headers.origin && req.headers.origin !== 'http://' + host) ||
+      req.headers['sec-fetch-site'] === 'cross-site'
+    )
+      return missing(res);
+    if (path.startsWith('/blobs')) return blob(req, res, path, true);
+    if (req.method === 'POST' && path === '/propose') {
+      const b = await readJson(req);
+      const err = validateProposal(b);
+      if (err) return sendJson(res, 400, { error: err });
+      const action = b.kind === 'action';
+      const transport = action ? undefined : (b.transport ?? 'serial');
+      if (transport && !scope.includes(transport)) return sendJson(res, 400, { error: 'Transport outside session scope' });
+      const commands = action ? [] : b.commands.map(c => c.trim());
+      const p = {
+        id: randomUUID(),
+        kind: action ? 'action' : 'command',
+        transport,
+        title: b.title.trim(),
+        explanation: b.explanation.trim(),
+        impact: b.impact,
+        commands,
+        waitPrompt: b.waitPrompt ?? 'u-boot=>',
+        timeoutMs: b.timeoutMs ?? 20000,
+        paceMs: b.paceMs ?? 4,
+        sizes: commands.map(c => store.info(c.split(/\s+/)[c.startsWith('flash-blob ') ? 2 : 1])?.size),
+        status: 'pending',
+        createdAt: iso(),
+      };
+      proposals.set(p.id, p);
+      store.save();
+      emit(clients, 'queue', pending());
+      update();
+      return sendJson(res, 201, p);
+    }
+    if (req.method !== 'GET') return missing(res);
+    if (path === '/admin') return html(res);
+    if (path === '/invite') {
+      const kiln = new URL(kilnUrl);
+      kiln.hash = 'bench=' + kilnKey;
+      return sendJson(res, 200, {
+        kiln,
+        publicUrl: 'http://127.0.0.1:' + publicServer.address().port,
+        owner: '/?token=' + encodeURIComponent(token),
+      });
+    }
+    if (path === '/events') {
+      stream(res, observers);
+      emit([res], 'status', status());
+      return;
+    }
+    if (path === '/status') return sendJson(res, 200, { ...status(), proposals: [...proposals.values()].map(summary) });
+    if (path === '/log') return sendJson(res, 200, { entries });
+    if (path === '/wait-for-transport') {
+      const name = url.searchParams.get('transport');
+      if (![...scope, 'browser', 'kiln'].includes(name)) return sendJson(res, 400, { error: 'Unknown transport' });
+      return wait(
+        res,
+        url,
+        () => (name === 'browser' ? owner().browserConnected : name === 'kiln' ? owner().kiln?.connected : owner().transports[name]),
+        owner,
+      );
+    }
+    const match = path.match(/^\/proposals\/([^/]+)(\/wait)?$/);
+    const p = match && proposals.get(match[1]);
+    if (!p) return missing(res);
+    if (match[2])
+      return wait(
+        res,
+        url,
+        () => !['pending', 'running'].includes(p.status),
+        () => p,
+      );
+    sendJson(res, 200, p);
+  });
+
+  let timer;
+  async function start() {
+    await new Promise(r => publicServer.listen(publicPort, publicHost, r));
+    await new Promise(r => controlServer.listen(controlPort, '127.0.0.1', r));
+    timer = setInterval(
+      () => {
+        for (const [id, t] of tabs) if (Date.now() - t.seen >= presenceMs) leave(id);
+        if (kiln?.seen && !owner().kiln.connected) {
+          kiln.seen = 0;
+          record({ kind: 'kiln', title: 'Kiln disconnected' });
+        }
+      },
+      Math.min(1000, presenceMs),
+    );
+    const pub = publicServer.address().port,
+      ctl = controlServer.address().port;
+    return {
+      token,
+      publicPort: pub,
+      controlPort: ctl,
+      publicUrl: 'http://' + publicHost + ':' + pub + '/?token=' + encodeURIComponent(token),
+      controlUrl: 'http://127.0.0.1:' + ctl,
+    };
+  }
+  async function stop() {
+    clearInterval(timer);
+    for (const res of [...clients, ...observers]) res.end();
+    await Promise.all(
+      [publicServer, controlServer].map(
+        server =>
+          new Promise(r => {
+            server.close(r);
+            server.closeAllConnections();
+          }),
+      ),
+    );
+  }
   return { start, stop, token, publicServer, controlServer };
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const { PUBLIC_HOST, PUBLIC_PORT, CONTROL_PORT, BENCH_TOKEN, BENCH_STATE_DIR, KILN_URL } = process.env;
+  if (BENCH_STATE_DIR && !BENCH_TOKEN) throw new Error('Set BENCH_TOKEN to resume a saved session.');
+  const i = process.argv.indexOf('--transports');
   const relay = createBenchRelay({
-    publicHost: process.env.PUBLIC_HOST || '127.0.0.1',
-    publicPort: Number(process.env.PUBLIC_PORT || 8788),
-    controlHost: '127.0.0.1', // strictly localhost
-    controlPort: Number(process.env.CONTROL_PORT || 8789),
-    token: process.env.BENCH_TOKEN || randomBytes(16).toString('hex'),
+    publicHost: PUBLIC_HOST,
+    publicPort: Number(PUBLIC_PORT || 8788),
+    controlPort: Number(CONTROL_PORT || 8789),
+    token: BENCH_TOKEN,
+    scope: i < 0 ? transports : (process.argv[i + 1] || '').split(','),
+    stateDir: BENCH_STATE_DIR,
+    kilnUrl: KILN_URL,
   });
   const info = await relay.start();
-  console.log('=== Remote Bench Relay started ===');
-  console.log(`Owner UI (tunnel this port):  http://127.0.0.1:${info.publicPort}/?token=${info.token}`);
-  console.log(`  Tunnel path to share:       /?token=${info.token}`);
-  console.log(`Local control API (private):  ${info.controlUrl}`);
-  console.log('');
-  console.log('Example tunnel:');
-  console.log(`  cloudflared tunnel --url http://127.0.0.1:${info.publicPort}`);
-  console.log('  # or: ssh -R 80:127.0.0.1:' + info.publicPort + ' nokey@localhost.run');
-  console.log('Then share: <https-tunnel-url>/?token=' + info.token);
+  console.log('Open ' + info.controlUrl + '/admin to copy private invite links.');
+  console.log('Owner port ' + info.publicPort + ' · Keep control port ' + info.controlPort + ' local.');
 }

@@ -40,6 +40,7 @@ function parseArgs(argv) {
     else if (a === '--control') args.control = argv[++i];
     else if (a === '--transport') args.transport = argv[++i];
     else if (a === '--adb-key') args.adbKeyPath = argv[++i];
+    else if (a === '--batch-reads') args.batchReads = true;
     else if (a === '--skip-loader') args.skipLoader = true;
     else if (a === '--no-branding') args.branding = false;
     else if (a === '-h' || a === '--help') args.help = true;
@@ -58,7 +59,7 @@ function usage() {
     [--assets-dir <dir-with-asset-files>] \\
     [--out <dir-for-backup-and-patched-boot>] \\
     [--adb-key <path-to-adb-pubkey>] \\
-    [--no-branding] \\
+    [--batch-reads] [--no-branding] \\
     [--control http://127.0.0.1:8789]`);
 }
 
@@ -72,6 +73,7 @@ async function main() {
     throw new Error(`--until must be one of: ${[...VALID_UNTIL].join(', ')}`);
   }
 
+  if (args.batchReads && args.transport !== 'fastboot') throw new Error('--batch-reads requires the Fastboot link');
   const absRecipe = resolve(args.recipePath);
   let vite = null;
   let mod;
@@ -125,10 +127,18 @@ async function main() {
       adbPublicKey,
       branding: args.branding,
       until: args.until,
+      batchReads: args.batchReads,
       outDir: args.outDir ? resolve(args.outDir) : undefined,
     });
     console.log('\n=== Kiln Recipe Report ===');
-    console.log(JSON.stringify(report, null, 2));
+    // Hashes stay in private verification data. Never dump setup results or device identifiers.
+    console.log(JSON.stringify({
+      until: report.until,
+      backup: Object.entries(report.backup).map(([part, file]) => ({ part, size: file.size })),
+      patched: report.bootPatched?.recognizedPatched,
+      writes: report.writes.map(({ part, size }) => ({ part, size })),
+      setUp: report.setUpResult != null,
+    }, null, 2));
   } finally {
     if (vite) await vite.close();
   }
