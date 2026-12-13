@@ -1,6 +1,8 @@
 package dev.glassworks.s1.frame
 
 import dev.glassworks.i18n.Language
+import dev.glassworks.i18n.Message
+import dev.glassworks.s1.frame.BootWriter.Loader
 import dev.glassworks.testing.RepoFiles
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -59,6 +61,46 @@ class BootWriterTest {
         assertEquals("Not installed: boot read back wrong; the backup is back", row("restored 1 boot read back wrong; the backup is back"))
         assertEquals("Error: recover with FEL", row("error 1 recover with FEL"))
         assertEquals("Yes, but the check after the restart failed: x", row("error 1 x", runs = true))
+    }
+
+    @Test fun everyLoaderStateRendersFromEachCatalogWithoutEnglishFallback() {
+        val states = mapOf(
+            Loader.InstalledOverAir(1) to "dated",
+            Loader.Installed to "yes",
+            Loader.CheckFailed("raw") to "check_failed",
+            Loader.Error("raw") to "error",
+            Loader.Restarting to "restarting",
+            Loader.Downloading to "downloading",
+            Loader.Installing("raw") to "installing",
+            Loader.NotInstalled("raw") to "not_installed",
+            Loader.Pending to "pending",
+            Loader.NoHelper to "no_helper",
+        )
+        val types = Loader::class.java.declaredClasses.filter { Loader::class.java.isAssignableFrom(it) }
+        assertEquals(types.toSet(), states.keys.map { it.javaClass }.toSet())
+        try {
+            Language.setProfile("en")
+            val english = states.keys.associateWith { S1Device.loaderText(it) }
+            for (tag in listOf("en", "de", "es", "fr", "it", "nl", "pl", "pt-BR", "sv")) {
+                Language.setProfile(tag)
+                // Read the resource directly so Catalog's per-key fallback can't hide a missing translation.
+                val file = "/dev/glassworks/i18n/s1/$tag.json"
+                val catalog = JSONObject(checkNotNull(javaClass.getResourceAsStream(file)) { file }.bufferedReader().use { it.readText() })
+                assertTrue(catalog.getString("s1.device.loader.title").isNotBlank())
+                val date = DateFormat.getDateInstance(DateFormat.MEDIUM, Language.locale).format(Date(1000))
+                val args = mapOf("date" to date, "detail" to "raw", "kiln" to "kiln.glassworks.dev")
+                for ((state, suffix) in states) {
+                    val key = "s1.device.loader.$suffix"
+                    val expected = Message.parse(catalog.getString(key)).format(args, tag)
+                    val text = S1Device.loaderText(state)
+                    assertTrue("$tag $key", text.isNotBlank())
+                    assertEquals("$tag $key", expected, text)
+                    if (tag == "de") assertFalse(key, text == english.getValue(state))
+                }
+            }
+        } finally {
+            Language.reset()
+        }
     }
 
     @Test fun aCachedInstallDateFollowsThePanelLanguage() {
