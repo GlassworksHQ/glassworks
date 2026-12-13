@@ -196,8 +196,10 @@ Done once, on the maintainer's machine. The key never enters the repo or a Gradl
 GLASSWORKS_SHARD_KEY=~/secure/glassworks-shard-signing.key ./gradlew -p shards/hello -Pglassworks.mavenLocal assemble
 chmod 600 ~/secure/glassworks-shard-signing.key
 
-# 2. Its public half: the key line of the package it just signed. Put this line in OfficialShards.KEYS
-#    (core/src/main/java/dev/glassworks/shards/OfficialShards.kt) in a pull request; panels trust it from that release.
+# 2. Its public half: the key line of the package it just signed, "<ed25519 hex> <slh-dsa hex>". Add it to
+#    OfficialShards.KEYS (core/src/main/java/dev/glassworks/shards/OfficialShards.kt) as
+#    key(ed25519 = "<first half>", slhDsa = "<second half>") in a pull request; panels trust it from that release,
+#    and shard-sign.yml looks for both halves written that way.
 unzip -p shards/hello/build/outputs/shard/hello-1.0.0.gwp SIGNATURE | sed -n 's/^key //p'
 
 # 3. The secret, in its own environment so only shard-sign.yml's job reads it. Create the environment first
