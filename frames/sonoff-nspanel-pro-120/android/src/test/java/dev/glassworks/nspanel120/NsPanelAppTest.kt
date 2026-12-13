@@ -7,8 +7,12 @@ import dev.glassworks.GlassworksRuntime
 import dev.glassworks.frame.GenericAndroid
 import dev.glassworks.frame.NoAgent
 import dev.glassworks.frame.Orientation
+import dev.glassworks.manage.AdbComputers
+import dev.glassworks.manage.AdbKey
+import dev.glassworks.manage.AgentAdbComputers
+import dev.glassworks.manage.NetworkAdb
+import dev.glassworks.nspanel120.frame.NsPanelAgent
 import dev.glassworks.nspanel120.frame.NsPanelFrame
-import dev.glassworks.panel.PanelParts
 import dev.glassworks.panel.panelEngine
 import dev.glassworks.platform.AppBuild
 import dev.glassworks.testing.RepoFiles
@@ -19,6 +23,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.io.File
+import java.nio.file.Files
+import java.util.Base64
+import kotlin.concurrent.thread
+import kotlin.random.Random
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [27], application = Application::class)
@@ -94,5 +103,109 @@ class NsPanelAppTest {
         assertEquals("android.permission.BIND_DEVICE_ADMIN", admin.permission)
         assertNull(NsPanelApp.RELEASES.tagVersion("shelly-wall-display-xl-v1.0.0"))
         assertNull(NsPanelApp.RELEASES.tagVersion("v1.0.0"))
+    }
+
+    @Test fun manageWiresRootDiagnosticsLogSourcesUsbAndNetworkAdb() {
+        val pub = Files.createTempDirectory("nspanel-manage-pub").toFile()
+        val manageDir = Files.createTempDirectory("nspanel-manage-dir").toFile()
+        val props = mutableMapOf(
+            "ro.glassworks.frame.id" to NsPanelFrame.ID,
+            "ro.glassworks.frame.version" to "0.2.0",
+            NsPanelAgent.VERSION to "2",
+            NsPanelAgent.AGENT_SOURCE to "boot",
+            NsPanelAgent.ADB_STATUS to "ok",
+            NsPanelAgent.ADB_AUTH to "on",
+            NsPanelAgent.ADB_NETWORK to "off",
+            "ro.adb.secure" to "1",
+            "service.adb.tcp.port" to "-1",
+            NsPanelAgent.PORTAL_STATUS to "off",
+            NsPanelAgent.HOTSPOT_NAME_STATUS to "glassworks",
+            NsPanelAgent.STATUS to "ok Etc/UTC",
+            NsPanelAgent.UPDATE_VERSION to "1",
+            NsPanelAgent.BUNDLE_STATE_PROP to "ok 0.2.0",
+            NsPanelAgent.COMPILE_STATUS to "ok: speed-profile",
+            NsPanelAgent.RADIO_MODE_PROP to "off",
+            NsPanelAgent.RADIO_STATUS to "ok off",
+        )
+        val own = NsPanelParts.manage(prop = { props[it].orEmpty() }, pubDir = pub)
+
+        val diag = buildString { own.diagnostics(this) }
+        assertTrue(diag.contains("Root side:"))
+        for ((k, v) in props) assertTrue("missing $k = $v in:\n$diag", diag.contains("  $k = $v"))
+
+        assertEquals("Radio", own.logSource("Glassworks.Radio"))
+        assertEquals("Time zone", own.logSource("Glassworks.TimeZone"))
+        assertNull(own.logSource("Glassworks.Other"))
+
+        val events = mutableListOf<String>()
+        val usb = own.usb!!.invoke(app, manageDir) { events += it } as AgentAdbComputers
+        assertNull(usb.notice())
+        props[NsPanelAgent.ADB_STATUS] = ""
+        assertEquals(AgentAdbComputers.AGENT_MISSING, usb.notice())
+        props[NsPanelAgent.ADB_STATUS] = "ok"
+        props[NsPanelAgent.ADB_AUTH] = "on after a restart"
+        assertEquals(AgentAdbComputers.AUTH_AFTER_RESTART, usb.notice())
+        props[NsPanelAgent.ADB_AUTH] = "on"
+
+        val installer = fakeAdbKey(1, "kiln@test")
+        val laptop = fakeAdbKey(2, "laptop@test")
+        val guest = fakeAdbKey(3, "guest@test")
+        val nowSec = System.currentTimeMillis() / 1000
+        File(pub, "adb-keys").writeText("installer ${installer.fingerprint} ${installer.base64} ${installer.name}\n")
+        File(pub, "adb-asking").writeText("$nowSec ${laptop.fingerprint} ${laptop.base64} ${laptop.name}\n")
+        File(pub, "adb-net").writeText("off 0 none 0 0\n")
+
+        assertEquals(laptop.fingerprint, usb.asking()?.fingerprint)
+        assertEquals(listOf(installer.fingerprint), usb.list().map { it.key.fingerprint })
+        assertTrue(usb.list().single().installer)
+        assertEquals(NetworkAdb.State.Off, usb.networkAdb.state())
+
+        val requestFile = File(app.filesDir, AgentAdbComputers.REQUEST)
+        val seenRequests = mutableListOf<String>()
+        fun answerNext(reply: String): Thread = thread(isDaemon = true) {
+            val deadline = System.currentTimeMillis() + 5_000
+            while (!requestFile.isFile && System.currentTimeMillis() < deadline) Thread.sleep(10)
+            val line = requestFile.readText().trim()
+            requestFile.delete()
+            seenRequests += line
+            val id = line.substringBefore(' ')
+            File(pub, "adb-result").writeText("$id $reply\n")
+        }
+
+        val t1 = answerNext("ok allowed")
+        assertEquals(AdbComputers.Allowed.FROM_NOW_ON, usb.allowAsking(laptop.fingerprint, remember = true, who = "Admin"))
+        t1.join(5_000)
+        assertTrue(seenRequests.last().endsWith(" allow ${laptop.fingerprint}"))
+
+        File(pub, "adb-asking").writeText("$nowSec ${guest.fingerprint} ${guest.base64} ${guest.name}\n")
+        val t2 = answerNext("ok once")
+        assertEquals(AdbComputers.Allowed.ONCE, usb.allowAsking(guest.fingerprint, remember = false, who = "Admin"))
+        t2.join(5_000)
+        assertTrue(seenRequests.last().endsWith(" once ${guest.fingerprint}"))
+
+        val t3 = answerNext("ok removed")
+        assertEquals(AdbComputers.Removed.DONE, usb.remove(installer.fingerprint, who = "Admin"))
+        t3.join(5_000)
+        assertTrue(seenRequests.last().endsWith(" remove ${installer.fingerprint}"))
+
+        // Opt-in Network ADB (port 5556): enable 30m -> active state -> disable
+        val t4 = answerNext("ok enabled 5556 1800")
+        assertEquals(NetworkAdb.Outcome.ENABLED, usb.networkAdb.enable(NetworkAdb.Duration.MIN_30, who = "Admin"))
+        t4.join(5_000)
+        assertTrue(seenRequests.last().endsWith(" net-on 1800"))
+
+        File(pub, "adb-net").writeText("on 5556 forever 0 0\n")
+        assertEquals(NetworkAdb.State.Active(5556, null, null), usb.networkAdb.state())
+
+        val t5 = answerNext("ok disabled")
+        assertEquals(NetworkAdb.Outcome.DISABLED, usb.networkAdb.disable(who = "Admin"))
+        t5.join(5_000)
+        assertTrue(seenRequests.last().endsWith(" net-off"))
+    }
+
+    private fun fakeAdbKey(seed: Int, name: String): AdbKey {
+        val b = Random(seed).nextBytes(524)
+        b[0] = 64; b[1] = 0; b[2] = 0; b[3] = 0
+        return AdbKey.parse("${Base64.getEncoder().encodeToString(b)} $name")!!
     }
 }
