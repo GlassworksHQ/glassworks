@@ -51,7 +51,7 @@ import dev.glassworks.engine.vitro.panels.RecorderStorage
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.camera.pageCameraPlayers
 import dev.glassworks.engine.vitro.model.StrategyPanels
-import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.engine.vitro.theme.hostThemeMessage
 import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.HeaderAction
@@ -72,7 +72,6 @@ import dev.glassworks.engine.vitro.ui.retryIslandGiveUps
 import dev.glassworks.engine.vitro.ui.svgNeedsFrontend
 import dev.glassworks.engine.vitro.ui.onSubview
 import dev.glassworks.engine.vitro.ui.subviewBack
-import dev.glassworks.theme.Themes
 import dev.glassworks.web.HaPageData
 import dev.glassworks.web.HaPageStorage
 import org.json.JSONArray
@@ -466,6 +465,12 @@ class VitroEngine(
             override fun onPortMessage(port: PagePort, message: JSONObject) {
                 // The final reply can arrive after the native view has covered HA.
                 if (message.optString("type") == "recorder") return recorder.message(port, message)
+                if (!disposed && message.optString("type") == "pageStorage") {
+                    if (fallbackInFront()) recorder.changed(port)
+                    // pagehide can arrive after Back. The sidebar verifies the top document and its origin.
+                    if (vitroView.sidebar.reported(port, message) || fallbackInFront()) host.onPortMessage(port, message)
+                    return
+                }
                 if (fallbackInFront()) {
                     toolbarVisit?.let { visit ->
                         visit.message(port, message.optString("type")) {
@@ -473,10 +478,6 @@ class VitroEngine(
                         }
                     }
                     if (message.optString("type") == "headerClosed") return
-                    if (message.optString("type") == "pageStorage") {
-                        recorder.changed(port)
-                        vitroView.sidebar.reported(port, message)
-                    }
                     host.onPortMessage(port, message)
                 }
             }
@@ -548,10 +549,12 @@ class VitroEngine(
         /** The native dashboard's picture, [capture]'s answer while it covers HA's loading page (#1905, #1892). */
         private val handoff = HandoffPicture(container, vitroView) { Log.i(logTag, it) }
 
-        /** True when [url] is a dashboard HA had no config for, or a Home, Lights or Climate panel page Vitro doesn't draw: no way back to Vitro. */
+        private fun frontendPanel(url: String) = OAuth.origin(url) == currentOrigin && client?.panels()?.frontendPanel(url) == true
+
+        /** A panel or dashboard that stays in HA's frontend even after a location change. */
         private fun isWebDashboard(url: String): Boolean =
             (OAuth.origin(url) to LovelaceParser.parseRoute(url).first).let { it in webDashboards || it in failedDashboards } ||
-                isWebView(url) || HomeDashboardStrategy.webOnly(url, client?.haConfig) || StrategyPanels.webOnly(url)
+                frontendPanel(url) || isWebView(url) || HomeDashboardStrategy.webOnly(url, client?.haConfig) || StrategyPanels.webOnly(url)
 
         /**
          * True when [url] opens a view of the dashboard on screen that Vitro sends to HA's frontend (a strategy, a card
@@ -925,7 +928,6 @@ class VitroEngine(
                     host.onLocationChange(path)
                 }
             }
-            vitroView.panelFrontendReason = { v -> NativePanels.frontendReason(v, client?.currentUser?.optBoolean("is_admin") == true) }
             vitroView.onAssist = { listen, pipeline ->
                 if (!disposed && nativeActive && ownsRoute()) {
                     currentUrl?.let { assist.open(it, listen, pipeline, client) }
@@ -950,19 +952,20 @@ class VitroEngine(
             // One chronological history for back: a tab tap goes in it like a load does.
             vitroView.onTabNavigation = { currentUrl?.let(::remember) }
             vitroView.pageBack = { backInHistory() }
-            vitroView.dashboardRoot = { "/" + (currentDashboardPath?.takeUnless { it == NO_DASHBOARD } ?: "lovelace") }
-            vitroView.drawnDashboard = { displayedDashboard?.second }
-            vitroView.sidebar.panels = { client?.panels()?.sidebar.orEmpty() }
-            vitroView.sidebar.notifications = show@{
+            vitroView.bindSidebar(
+                client = { client }, displayed = { displayedDashboard?.second },
+                root = { currentDashboardPath?.takeUnless { it == NO_DASHBOARD } },
+            ) show@{
                 val url = currentUrl ?: return@show
                 if (disposed || fallbackInFront() || !(nativeActive || NativePanels.isOpen(vitroView))) return@show
                 leaveNativeDashboard()
                 toolbarVisit = HeaderHandoff(url, HeaderAction.NOTIFICATIONS)
                 openInFallback(url, VitroDrawing.NOT_A_DASHBOARD_PAGE)
             }
-            vitroView.panelTitle = { client?.panels()?.panelTitle(displayedDashboard?.second) }
-            vitroView.header.yamlDashboard = { client?.panels()?.yamlDashboard(displayedDashboard?.second) == true }
-            vitroView.onThemeResolved = { theme -> reportThemeToHost(theme) }
+            vitroView.onThemeResolved = { theme ->
+                val message = vitroView.themeCatalog.hostThemeMessage(theme)
+                main.post { host.onPortMessage(port, message) }
+            }
             vitroView.currentUserId = { currentUserId() }
             vitroView.haOrigin = { currentOrigin }
             vitroView.entityReason = { v -> VitroDrawing.EVERY_ENTITY.takeIf {
@@ -1003,7 +1006,7 @@ class VitroEngine(
             NativePanels.close(vitroView)
             // Only the panel's own Home Assistant has dashboards. Any other address (a card's link to a web page, an
             // island's) is a page, shown as it is, as HA's frontend opens an outside URL. So is a Home, Lights or Climate panel page Vitro doesn't draw.
-            if (!LovelaceParser.isDashboardUrl(url) || !onPanelsHa(url) || StrategyPanels.webOnly(url) ||
+            if (!LovelaceParser.isDashboardUrl(url) || !onPanelsHa(url) || frontendPanel(url) || StrategyPanels.webOnly(url) ||
                 HomeDashboardStrategy.webOnly(url, client?.haConfig?.takeIf { OAuth.origin(url) == currentOrigin })) {
                 // A config refresh must not reclaim the URL while a recorder panel awaits its preferences.
                 leaveNativeDashboard()
@@ -1541,22 +1544,6 @@ class VitroEngine(
             }
             host.onPageStop(true)
             host.onPortMessage(port, JSONObject().put("type", "ready").put("why", why))
-        }
-
-        private fun reportThemeToHost(theme: ResolvedTheme) {
-            // HA leaves the color scheme open for modeless themes (themes-mixin.ts:158-170).
-            // Keep HA's darkMode for cards, but let overlays follow the same ground as Themes.ha.
-            val definition = vitroView.themeCatalog.themes[theme.name]
-            val overlayDark = if (theme.name != "default" && definition != null && !definition.hasLight && !definition.hasDark) {
-                Themes.Palette(theme.primaryColor, theme.accentColor, theme.backgroundColor).darkGround
-            } else theme.dark
-            val msg = JSONObject()
-                .put("type", "haTheme")
-                .put("dark", overlayDark)
-                .put("primary", theme.hex(theme.primaryColor))
-                .put("accent", theme.hex(theme.accentColor))
-                .put("background", theme.hex(theme.backgroundColor))
-            main.post { host.onPortMessage(port, msg) }
         }
 
         /** The listener of the client of [generation]; once that client is replaced or closed, its calls do nothing. */

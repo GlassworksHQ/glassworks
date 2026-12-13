@@ -39,6 +39,7 @@ internal class SidebarRows(
     private val selectedColor = color("sidebar-selected-icon-color", theme.primaryColor)
     private val radius = ThemeResolver.parseDimensionDp(theme.vars["ha-border-radius-sm"], 4f) * owner.dp
 
+    val controls = mutableListOf<View>()
     val scroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false }
 
     fun build(panels: List<SidebarPanel>, user: JSONObject?, notices: Int, problems: Int?): View {
@@ -50,6 +51,7 @@ internal class SidebarRows(
         fixed.row("profile", (user?.opt("name") as? String).orEmpty(), null, user = user)
         return column().apply {
             isClickable = true
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             setBackgroundColor(color("sidebar-background-color", color("card-background-color", if (theme.dark) 0xff1c1c1c.toInt() else -1)))
             addView(menu(), LinearLayout.LayoutParams(MATCH_PARENT, owner.px(ThemeResolver.parseDimensionDp(theme.vars["header-height"], 56f))))
             scroll.addView(list, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -86,6 +88,7 @@ internal class SidebarRows(
     private fun LinearLayout.row(path: String?, name: String, icon: String?, count: Int = 0, user: JSONObject? = null) {
         val active = path == selected
         val item = FrameLayout(context).apply {
+            tag = path ?: "notifications"
             isFocusable = true
             isSelected = active
             contentDescription = if (count > 0) "$name, $count" else name
@@ -112,6 +115,7 @@ internal class SidebarRows(
                 else owner.session?.navigate?.invoke("/$path")
             }
         }
+        controls += item
         val width = if (drawer) 240 else if (expanded) 248 else 48
         addView(item, LinearLayout.LayoutParams(px(width), px(40)).apply { marginStart = px(4); bottomMargin = px(4) })
     }

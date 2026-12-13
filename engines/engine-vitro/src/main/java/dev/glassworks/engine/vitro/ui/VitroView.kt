@@ -40,6 +40,7 @@ import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
+import dev.glassworks.engine.vitro.panels.nativePanel
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.CardModStyle
@@ -700,16 +701,17 @@ class VitroView(
     }
 
     /**
-     * Makes More Info modal, as HA's dialog is: while it's open, the dashboard (tabs, cards, pinned cards) takes no
-     * keyboard focus and is hidden from TalkBack, and both come back when it closes.
+     * Keep keyboard and TalkBack focus off the page behind a modal drawer, menu or More Info sheet.
      */
     internal fun blockDashboardFocus(block: Boolean) {
         val mode = if (block) FOCUS_BLOCK_DESCENDANTS else FOCUS_AFTER_DESCENDANTS
         val a11y = if (block) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_AUTO
-        for (v in listOf(shell, overlayLayer)) {
+        for (v in listOfNotNull(shell, overlayLayer, nativePanel)) {
             v.descendantFocusability = mode
             v.importantForAccessibility = a11y
         }
+        backdrop.importantForAccessibility = a11y
+        statusLabel.importantForAccessibility = a11y
     }
 
     /**

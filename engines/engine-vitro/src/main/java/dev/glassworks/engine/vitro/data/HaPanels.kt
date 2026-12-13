@@ -4,6 +4,9 @@
 
 package dev.glassworks.engine.vitro.data
 
+import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.StrategyPanels
 import org.json.JSONObject
 
 /**
@@ -21,6 +24,14 @@ internal class HaPanels private constructor(
     private fun key(path: String?) = path.orEmpty().ifEmpty { HaDashboardClient.DEFAULT_DASHBOARD_PANEL }
     fun yamlDashboard(path: String?) = key(path) in yaml
     fun panelTitle(path: String?) = titles[key(path)]
+
+    /** Only dashboards have lovelace/config. Home and its summaries have their own strategy routes. */
+    fun frontendPanel(url: String): Boolean {
+        val path = LovelaceParser.parseRoute(url).first ?: return false
+        if (path == HomeDashboardStrategy.PANEL || path in StrategyPanels.ALL || path == "history" || path == "logbook") return false
+        val component = components[path] ?: return false
+        return component.isNotEmpty() && component != "lovelace"
+    }
 
     companion object {
         fun parse(response: JSONObject): HaPanels? {

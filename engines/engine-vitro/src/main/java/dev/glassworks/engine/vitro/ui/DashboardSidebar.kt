@@ -24,6 +24,8 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
     private var pending: String? = null
     private var feed: SidebarData? = null
     private var panelList: ScrollView? = null
+    private var controls = emptyList<View>()
+    private var restoreFocus: View? = null
     private var identity: Pair<VitroSession, String>? = null
     private var expanded = false
     private var dirty = true
@@ -123,14 +125,15 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         }
     }
 
-    fun reported(port: PagePort, message: JSONObject) {
-        val base = owner.session?.haBase ?: return
-        if (!port.topLevel || OAuth.origin(port.url.orEmpty()) != base) return
-        val items = runCatching { JSONObject(message.getString("json")) }.getOrNull() ?: return
-        if (pending != null && items.opt("dockedSidebar") != JSONObject.quote(pending)) return
+    fun reported(port: PagePort, message: JSONObject): Boolean {
+        val base = owner.session?.haBase ?: return false
+        if (!port.topLevel || OAuth.origin(port.url.orEmpty()) != base) return false
+        val items = runCatching { JSONObject(message.getString("json")) }.getOrNull() ?: return false
+        if (pending != null && items.opt("dockedSidebar") != JSONObject.quote(pending)) return false
         pending = null
         storage = items
         refresh()
+        return true
     }
 
     fun prepare(width: Int) {
@@ -149,26 +152,26 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         visibility = if (visible) VISIBLE else GONE
         val panel = owner.nativePanel
         panel?.sidebar(owner, size > 0)
-        if (!visible) {
-            stop()
-            return
-        }
-        expanded = drawer || next
-        (layoutParams as LayoutParams).width = if (drawer) LayoutParams.MATCH_PARENT else size
+        // HA keeps ha-sidebar mounted even when the drawer is closed. Keep the
+        // signed-in user's order and badges live, except in a sidebar-free kiosk.
         val user = session?.haUser?.invoke()
         val admin = user?.optBoolean("is_admin") == true
         val who = (user?.opt("id") as? String).orEmpty()
-        val key = if (session != null && isAttachedToWindow && who.isNotEmpty()) session to "$who/$admin" else null
+        val mounted = isAttachedToWindow && (!owner.header.hideSidebar || open)
+        val key = if (session != null && mounted && who.isNotEmpty()) session to "$who/$admin" else null
         if (identity != key) {
             stop()
             identity = key
             if (key != null) feed = SidebarData(owner, key.first, admin, ::refresh).also { it.start() }
             dirty = true
         }
+        if (!visible) return
+        expanded = drawer || next
+        (layoutParams as LayoutParams).width = if (drawer) LayoutParams.MATCH_PARENT else size
         if (!dirty && (!drawer || width == measuredWidth)) return
         dirty = false
         val prefs = feed?.preferences(storage) ?: SidebarPreferences.read(null, null, null, storage)
-        val items = SidebarPanel.visible(panels(), admin, prefs)
+        val items = if (feed?.waitingForSettings == true) emptyList() else SidebarPanel.visible(panels(), admin, prefs)
         val selected = panel?.sidebarPath ?: owner.drawnDashboard().orEmpty().ifEmpty { "lovelace" }
         val style = owner.headerTheme()
         val rows = SidebarRows(owner, style, drawer, expanded, selected)
@@ -179,9 +182,31 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         panelList = rows.scroll
         if (offset > 0) owner.scrollOnLayout(rows.scroll, offset)
         setBackgroundColor(if (drawer) 0x52000000 else style.dividerColor)
+        val previous = findFocus()?.tag
+        controls = rows.controls
+        restoreFocus = if (open && !isInTouchMode) {
+            controls.firstOrNull { it.tag == previous } ?: controls.firstOrNull()
+        } else null
         removeAllViews()
         val w = if (drawer) owner.px(256f).coerceAtMost(width) else size - owner.px(1f).coerceAtLeast(1)
         addView(child, LayoutParams(w, LayoutParams.MATCH_PARENT, Gravity.START))
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        if (open) restoreFocus?.requestFocus()
+        restoreFocus = null
+    }
+
+    // Keep Tab and the D-pad in the modal drawer. The dock participates in normal page traversal.
+    override fun focusSearch(focused: View, direction: Int): View? {
+        if (!open || controls.isEmpty()) return super.focusSearch(focused, direction)
+        val step = when (direction) {
+            FOCUS_FORWARD, FOCUS_DOWN -> 1
+            FOCUS_BACKWARD, FOCUS_UP -> -1
+            else -> return focused
+        }
+        return controls[(controls.indexOf(focused) + step + controls.size) % controls.size]
     }
 
     private fun stop() {

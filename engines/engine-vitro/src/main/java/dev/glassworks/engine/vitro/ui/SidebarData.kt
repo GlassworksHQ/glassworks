@@ -9,7 +9,7 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.SidebarPreferences
 import org.json.JSONObject
 
-/** The subscriptions of one visible ha-sidebar. All deliveries are checked again on the UI thread. */
+/** The subscriptions of one mounted ha-sidebar. All deliveries are checked again on the UI thread. */
 internal class SidebarData(
     private val view: VitroView, private val session: VitroSession, private val admin: Boolean,
     private val changed: () -> Unit,
@@ -17,6 +17,8 @@ internal class SidebarData(
     private val stops = mutableListOf<() -> Unit>()
     private var live = true
     private var settings: JSONObject? = null
+    var waitingForSettings = true
+        private set
     private var user: String? = null
     private var system: String? = null
     private val notices = mutableSetOf<String>()
@@ -36,11 +38,15 @@ internal class SidebarData(
 
     private fun data(key: String, scope: String, apply: (JSONObject?) -> Unit) {
         stops += session.subscribeWs(JSONObject().put("type", "frontend/subscribe_" + scope + "_data").put("key", key),
-            { event -> post { apply(event.optJSONObject("value")); changed() } }, {})
+            { event -> post { apply(event.optJSONObject("value")); changed() } },
+            { post { if (key == "sidebar" && waitingForSettings) { apply(null); changed() } } })
     }
 
     fun start() {
-        data("sidebar", "user") { settings = it }
+        data("sidebar", "user") {
+            settings = it
+            waitingForSettings = false
+        }
         data("core", "user") { user = it?.opt("default_panel") as? String }
         data("core", "system") { system = it?.opt("default_panel") as? String }
         stops += session.subscribeWsFresh({ JSONObject().put("type", "persistent_notification/subscribe") }, { event, first ->

@@ -5,7 +5,9 @@
 package dev.glassworks.engine.vitro
 
 import dev.glassworks.engine.PagePort
+import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.panels.NativePanels
 import dev.glassworks.engine.vitro.ui.HeaderAction
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
@@ -44,6 +46,19 @@ internal class HeaderHandoff(val url: String, private val action: HeaderAction) 
 /** A dashboard view, optionally with a dialog or header action, that HA's frontend will draw. */
 internal data class FrontendVisit(val view: ViewConfig?, val reason: String, val action: HeaderAction? = null, val dialog: String? = null) {
     fun target(url: String) = if (dialog == null) url else "$url${if ('?' in url) '&' else '?'}$dialog"
+}
+
+/** The sidebar and toolbar read the same live get_panels answer, including after panels_updated. */
+internal fun VitroView.bindSidebar(
+    client: () -> HaDashboardClient?, displayed: () -> String?, root: () -> String?, notifications: () -> Unit,
+) {
+    drawnDashboard = displayed
+    dashboardRoot = { "/" + (root() ?: "lovelace") }
+    panelFrontendReason = { NativePanels.frontendReason(it, client()?.currentUser?.optBoolean("is_admin") == true) }
+    sidebar.panels = { client()?.panels()?.sidebar.orEmpty() }
+    sidebar.notifications = notifications
+    panelTitle = { client()?.panels()?.panelTitle(displayed()) }
+    header.yamlDashboard = { client()?.panels()?.yamlDashboard(displayed()) == true }
 }
 
 internal fun VitroView.bindFrontend(refresh: () -> Unit, open: (FrontendVisit) -> Unit) {
