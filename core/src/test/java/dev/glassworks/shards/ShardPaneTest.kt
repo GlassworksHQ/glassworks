@@ -19,6 +19,7 @@ import dev.glassworks.shard.Shard
 import dev.glassworks.shard.ShardContext
 import dev.glassworks.shard.ShardEvent
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -50,6 +51,10 @@ class ShardPaneTest {
         app, { identity }, publishStates = {}, entitiesChanged = { rebuilds++ },
         sendEvent = { e, t -> sent += e.objectId to t }, emit = { emitted += it }, started = { startedIds += it },
     )
+
+    // Language is the process's: another test may have left a profile language, and setting the same one again fires no
+    // change. Back to Android's before each test, and after.
+    @Before fun resetFirst() = Language.reset()
 
     @After fun reset() = Language.reset()
 
