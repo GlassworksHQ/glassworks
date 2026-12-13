@@ -34,6 +34,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.io.File
+import kotlin.math.ceil
 
 /** hui-root, ha-tab-group and ha-tab-group-tab, frontend 20261125.1. */
 @RunWith(RobolectricTestRunner::class)
@@ -135,9 +136,8 @@ class DashboardHeaderTest {
                             val css = box.getJSONObject(6)
                             assertEquals("weight of ${label.text}", css.getInt("weight"), label.typeface.weight)
                             assertEquals(ThemeResolver.parseColor(css.getString("color")), label.currentTextColor)
-                            // Compare unhinted runs independently of TextView rounding and tab geometry.
-                            val measured = label.paint.measureText(label.text.toString()).toDouble()
-                            assertEquals("text advance of ${label.text}", css.getDouble("advance"), measured, 1.0 / 64)
+                            // TextView rounds the unhinted run up to a pixel, independently of the tab.
+                            assertEquals("label width of ${label.text}", ceil(css.getDouble("advance")).toInt(), textWidth)
                         }
                         assertEquals("tab ${visible[k]} at $w", box.getInt(1) + advance, left(item))
                         assertEquals("non-text width of tab ${visible[k]} at $w", box.getInt(2) - haText, item.width - textWidth)
