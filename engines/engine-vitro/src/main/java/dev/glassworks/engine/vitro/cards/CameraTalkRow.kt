@@ -58,6 +58,7 @@ internal class CameraTalkRow(private val ctx: VitroCardContext, private val togg
     }
 
     init {
+        minimumHeight = ctx.px(72f)
         addView(waves, LayoutParams(LayoutParams.MATCH_PARENT, ctx.px(72f)))
         for (b in listOf(start, stop)) {
             b.setOnClickListener { toggle() }

@@ -132,6 +132,7 @@ class CameraTwoWayHandOffTest {
         val reasons = mutableListOf<String>()
         val sheet = MoreInfoSheet(context) {}.apply { inFrontend = { _, _, reason -> reasons += reason } }
         activity.setContentView(sheet)
+        showWindow(activity.window.decorView)
         sheet.show(id)
         idle()
         assertEquals(listOf("More Info: camera's two-way audio"), reasons)
@@ -179,6 +180,7 @@ class CameraTwoWayHandOffTest {
         context.session.cameraTalk = page
         val sheet = MoreInfoSheet(context) {}.apply { inFrontend = { _, _, _ -> actions += "handoff" } }
         activity.setContentView(sheet)
+        showWindow(activity.window.decorView)
         sheet.show(id)
         idle()
         fun button(): HaButton {
