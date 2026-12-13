@@ -74,10 +74,16 @@ internal class SourcesPaneView(
     }
 
     /** Keep the editor across the panel's confirmed edits, including one with a pending state snapshot. */
-    data class State(val entitiesOpen: Boolean = true, val scrollY: Int = 0, val filter: RecorderFilterView.State? = null)
+    data class State(
+        val entitiesOpen: Boolean = true,
+        val scrollY: Int = 0,
+        val filter: RecorderFilterView.State? = null,
+        val searches: Map<RecorderFilterView.Kind, String> = emptyMap(),
+    )
+    private var searches = restored.searches
     private var filterState = restored.filter
     private var filterView: RecorderFilterView? = null
-    val state: State get() = State(entitiesOpen, scroll.scrollY, filterView?.state ?: filterState)
+    val state: State get() = State(entitiesOpen, scroll.scrollY, filterView?.state ?: filterState, searches)
 
     /**
      * The controls HA disables while the history loads: the header's chip and clear ([headerControls], built once), and
@@ -261,8 +267,7 @@ internal class SourcesPaneView(
             column.addView(filterHeader(HaText.ui(key), count, cleared, kind), LayoutParams(MATCH_PARENT, ctx.px(48f)))
             if (open != null && open.kind == kind) {
                 val type = kind == RecorderFilterView.Kind.TYPE
-                val keys = if (type) query.filters.types else query.filters.integrations
-                val list = RecorderFilterView(ctx, keys, open, typeClasses, disabled, worker, onFrontend) { values ->
+                val list = RecorderFilterView(ctx, selectedKeys(open.kind), open, typeClasses, disabled, worker, onFrontend) { values ->
                     if (!disabled) onFilters(if (type) query.filters.copy(types = values) else query.filters.copy(integrations = values))
                 }
                 filterView = list
@@ -378,6 +383,11 @@ internal class SourcesPaneView(
         return primary to secondary
     }
 
+    private fun selectedKeys(kind: RecorderFilterView.Kind) = when (kind) {
+        RecorderFilterView.Kind.TYPE -> query.filters.types
+        RecorderFilterView.Kind.INTEGRATIONS -> query.filters.integrations
+    }
+
     /** A filter's closed `ha-expansion-panel` (`left-chevron`): 48 px, 8 px in, the chevron, a medium label. */
     private fun filterHeader(label: String, count: Int, cleared: RecorderFilters, kind: RecorderFilterView.Kind?): View {
         val row = LinearLayout(ctx.context).apply {
@@ -389,7 +399,12 @@ internal class SourcesPaneView(
             setOnClickListener {
                 if (kind == null) return@setOnClickListener onFrontend()
                 if (disabled) return@setOnClickListener
-                filterState = if (filterState?.kind == kind) null else RecorderFilterView.State.open(kind, query.filters.types)
+                // HA keeps both filter elements mounted. Only the search survives collapse.
+                // Expanded Type parents come from the current selection on the next open.
+                val previous = filterView?.state ?: filterState
+                if (previous != null) searches = searches + (previous.kind to previous.search)
+                filterState = if (previous?.kind == kind) null
+                    else RecorderFilterView.State.open(kind, selectedKeys(kind), searches[kind].orEmpty())
                 filterView = null
                 build()
             }

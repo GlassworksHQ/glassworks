@@ -63,7 +63,8 @@ internal class RecorderFilterView(
         val first: Int = 0, val top: Int = 0, val options: RecorderOptions? = null,
     ) {
         companion object {
-            fun open(kind: Kind, keys: List<String>) = State(kind, keys.filter { '/' in it }.map { it.substringBefore('/') }.toSet())
+            fun open(kind: Kind, keys: List<String>, search: String) =
+                State(kind, keys.filter { '/' in it }.map { it.substringBefore('/') }.toSet(), search)
         }
     }
 
@@ -142,7 +143,15 @@ internal class RecorderFilterView(
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
                 override fun afterTextChanged(s: Editable?) {
-                    clear.visibility = if (s.isNullOrEmpty()) GONE else VISIBLE
+                    // Both HA filters bind the lowercased query back to the editor.
+                    val text = s?.toString() ?: return
+                    val lower = text.lowercase()
+                    if (text != lower) {
+                        s.replace(0, s.length, lower)
+                        setSelection(s.length)
+                        return
+                    }
+                    clear.visibility = if (s.isEmpty()) GONE else VISIBLE
                     refresh()
                     list.setSelection(0)
                 }
