@@ -467,7 +467,7 @@ class VitroView(
      * came from. False when there is nothing to go back to.
      */
     fun goBack(): Boolean {
-        if (closeMoreInfo()) return true
+        if (header.menu.close() || closeMoreInfo()) return true
         if (viewBackStack.isEmpty()) return false
         val prev = viewBackStack.removeLast()
         renderView(prev, forceRebuild = false, pushHistory = false)
@@ -643,7 +643,7 @@ class VitroView(
      * Makes More Info modal, as HA's dialog is: while it's open, the dashboard (tabs, cards, pinned cards) takes no
      * keyboard focus and is hidden from TalkBack, and both come back when it closes.
      */
-    private fun blockDashboardFocus(block: Boolean) {
+    internal fun blockDashboardFocus(block: Boolean) {
         val mode = if (block) FOCUS_BLOCK_DESCENDANTS else FOCUS_AFTER_DESCENDANTS
         val a11y = if (block) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_AUTO
         for (v in listOf(shell, overlayLayer)) {
@@ -802,6 +802,10 @@ class VitroView(
     internal var panelTitle: () -> String? = { null }
 
     internal fun refreshHeader() {
+        header.menu.close()
+        header.requestLayout()
+        contentHost.requestLayout()
+        (viewCache[currentViewIndex] as? SubviewFrame)?.getChildAt(0)?.requestLayout()
         val cfg = dashboard
         if (hideHeader || cfg == null) {
             header.visibility = GONE

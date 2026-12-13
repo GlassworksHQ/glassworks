@@ -279,7 +279,7 @@ class DashboardHeaderTest {
             measureAt(324)
             assertFalse(currentViewBuilt)
             assertTrue(label("Waiting").isShown)
-            val back = ParityViews.all(this).filterIsInstance<MdiIconView>().single { it.isShown && it.isClickable }
+            val back = ParityViews.all(this).filterIsInstance<MdiIconView>().single { it.isShown && it.isClickable && it.icon == "mdi:arrow-left" }
             assertTrue(back.performClick())
             measureAt(324)
             assertEquals(0, currentViewIndex)

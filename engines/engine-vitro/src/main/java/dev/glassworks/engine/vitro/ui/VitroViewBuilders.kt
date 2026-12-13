@@ -38,6 +38,7 @@ import dev.glassworks.engine.vitro.ui.VitroView.Companion.badgeLines
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.FIRST_SCREEN_SHARE
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.playsLiveVideo
 import dev.glassworks.ui.Inter
+import kotlin.math.roundToInt
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -78,17 +79,15 @@ internal fun VitroView.pinIfFixed(
  */
 internal fun VitroView.subviewBackRow(view: ViewConfig, ctx: VitroCardContext): View {
     val theme = headerTheme()
-    val narrow = resources.displayMetrics.widthPixels / dp <= 870f
-    val color = listOf("app-header-text-color", "sidebar-text-color")
-        .firstNotNullOfOrNull { ThemeResolver.parseColor(theme.vars[it]) } ?: theme.primaryTextColor
+    val panel = drawnDashboard() in StrategyPanels.ALL
+    val color = if (panel) listOf("app-header-text-color", "sidebar-text-color")
+        .firstNotNullOfOrNull { ThemeResolver.parseColor(theme.vars[it]) } ?: theme.primaryTextColor else theme.headerText()
     val height = ThemeResolver.parseDimensionDp(theme.vars["header-height"], 56f)
-    val side = px(if (narrow && drawnDashboard() !in StrategyPanels.ALL) 4f else 12f)
     val (borderCssPx, borderColor) = headerBorder(theme.vars["app-header-border-bottom"], theme.vars["divider-color"])
     val border = if (borderCssPx > 0f) (borderCssPx * dp).toInt().coerceAtLeast(1) else 0
-    val toolbar = SubviewToolbar(context, border, borderColor).apply {
+    val toolbar = SubviewToolbar(this, panel, border, borderColor).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(side, 0, side, border)
         setBackgroundColor(headerBackground(theme))
         minimumHeight = px(height)
     }
@@ -99,17 +98,19 @@ internal fun VitroView.subviewBackRow(view: ViewConfig, ctx: VitroCardContext): 
         isClickable = true
         setOnClickListener { subviewBack(ctx.navigateReplace) }
     }, LinearLayout.LayoutParams(px(48f), px(48f)))
-    val family = VitroFonts.familyFor(theme)
-    toolbar.addView(TextView(context).apply {
+    val size = if (panel) 20f else theme.headerSize(true)
+    val title = TextView(context).apply {
         text = view.title.orEmpty()
-        textSize = 20f
+        textSize = size
         setTextColor(color)
-        cssTypeface = VitroFonts.typeface(context, 400, 20f, fontFamily = family)
-        maxLines = 1
+        cssTypeface = VitroFonts.typeface(context, 400, size, fontFamily = VitroFonts.familyFor(theme))
+        gravity = Gravity.CENTER_VERTICAL or Gravity.START
         isSingleLine = true
         ellipsize = TextUtils.TruncateAt.END
         includeFontPadding = false
-    }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = px(if (narrow) 8f else 24f) })
+    }
+    toolbar.addView(title, LinearLayout.LayoutParams(0, (title.textSize * 1.6f).roundToInt(), 1f))
+    if (!panel) toolbar.addView(HeaderButtons(this, theme), LinearLayout.LayoutParams(WRAP_CONTENT, px(48f)))
     return toolbar
 }
 
@@ -128,10 +129,24 @@ internal fun headerBorder(raw: String?, divider: String?): Pair<Float, Int> {
 private val HEADER_BORDER = Regex("""^(\d+(?:\.\d+)?)px\s+solid\s+(.+)$""")
 
 /** HA's `.toolbar`, its bottom border ([border] device px of [borderColor]) drawn inside its height. */
-internal class SubviewToolbar(context: android.content.Context, private val border: Int, borderColor: Int) : LinearLayout(context) {
+internal class SubviewToolbar(
+    private val owner: VitroView, private val panel: Boolean, private val border: Int, borderColor: Int,
+) : LinearLayout(owner.context) {
     private val paint = android.graphics.Paint().apply { color = borderColor }
 
     init { setWillNotDraw(border <= 0) }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val narrow = MeasureSpec.getSize(widthMeasureSpec) / owner.dp <= 870f
+        val side = owner.px(if (narrow && !panel) 4f else 12f)
+        setPaddingRelative(side, 0, side, border)
+        (getChildAt(1).layoutParams as LayoutParams).apply {
+            marginStart = owner.px(if (narrow) 8f else 24f)
+            resolveLayoutDirection(this@SubviewToolbar.layoutDirection)
+        }
+        (getChildAt(2) as? HeaderButtons)?.bind(narrow)
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
 
     override fun onDraw(canvas: android.graphics.Canvas) {
         super.onDraw(canvas)

@@ -26,6 +26,13 @@ import kotlin.math.roundToInt
 internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner.context) {
     private val dp = owner.dp
     private fun px(value: Int) = (value * dp).roundToInt()
+    val menu = HeaderMenu(owner)
+    var invokeAction: (HeaderAction) -> Unit = {}
+    var yamlDashboard: () -> Boolean = { false }
+    var yamlResources = false
+    var hideSidebar = true
+    private var actions: HeaderButtons? = null
+    private var navigation: View? = null
     private val rule = Paint()
     private var border = 0
     private var title: TextView? = null
@@ -37,7 +44,10 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
     init { visibility = GONE }
 
     fun clear() {
+        menu.close()
         removeAllViews()
+        navigation = null
+        actions = null
         config = null
         title = null
         strip = null
@@ -61,6 +71,12 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
             rule.color = color
             val barHeight = owner.px(ThemeResolver.parseDimensionDp(style.vars["header-height"], 56f))
             layoutParams = layoutParams.apply { height = barHeight }
+            navigation = owner.headerButton(HeaderAction.SIDEBAR, style) { invokeAction(HeaderAction.SIDEBAR) }.also {
+                addView(it, LayoutParams(px(48), px(48), Gravity.START or Gravity.CENTER_VERTICAL))
+            }
+            actions = HeaderButtons(owner, style).also {
+                addView(it, LayoutParams(LayoutParams.WRAP_CONTENT, px(48), Gravity.END or Gravity.CENTER_VERTICAL))
+            }
             if (dashboard.views.count { !it.subview } > 1) {
                 val scroll = TabScroll(context)
                 strip = scroll
@@ -69,12 +85,12 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
                     if (!view.subview) scroll.row.addView(tab(i, view, style), LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, barHeight))
                 }
             } else {
-                val label = text(style, 20, 400).apply {
+                val label = text(style, style.headerSize(true), 400).apply {
                     ellipsize = TextUtils.TruncateAt.END
                     gravity = Gravity.CENTER_VERTICAL or Gravity.START
                 }
                 title = label
-                addView(label, LayoutParams(LayoutParams.MATCH_PARENT, px(32), Gravity.CENTER_VERTICAL))
+                addView(label, LayoutParams(LayoutParams.MATCH_PARENT, (label.textSize * 1.6f).roundToInt(), Gravity.CENTER_VERTICAL))
             }
         }
         visibility = VISIBLE
@@ -90,7 +106,16 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
         val narrow = MeasureSpec.getSize(widthMeasureSpec) / dp <= 870f
         val side = px(if (narrow) 4 else 12)
         val margin = if (title == null) 0 else px(if (narrow) 8 else 24)
-        setPaddingRelative(side + margin, 0, side, if (title == null) 0 else border)
+        // ha-menu-button.ts: a wide dashboard with a docked sidebar needs no toggle.
+        val toggle = narrow || hideSidebar || owner.session?.pageStorage?.invoke()?.optString("dockedSidebar") == "\"always_hidden\""
+        navigation?.visibility = if (toggle) VISIBLE else GONE
+        val trailing = actions?.bind(narrow) ?: 0
+        ((title ?: strip)?.layoutParams as? LayoutParams)?.apply {
+            marginStart = margin + if (toggle) px(48) else 0
+            marginEnd = trailing
+            resolveLayoutDirection(this@DashboardHeader.layoutDirection)
+        }
+        setPaddingRelative(side, 0, side, if (title == null) 0 else border)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
@@ -100,11 +125,11 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
         super.dispatchDraw(canvas)
     }
 
-    private fun text(style: ResolvedTheme, size: Int, weight: Int) = TextView(context).apply {
+    private fun text(style: ResolvedTheme, size: Float, weight: Int) = TextView(context).apply {
         isSingleLine = true
         includeFontPadding = false
-        textSize = size.toFloat()
-        cssTypeface = VitroFonts.typeface(context, weight, size.toFloat(), fontFamily = VitroFonts.familyFor(style))
+        textSize = size
+        cssTypeface = VitroFonts.typeface(context, weight, size, fontFamily = VitroFonts.familyFor(style))
         setTextColor(style.headerText())
     }
 
@@ -122,7 +147,7 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
             // ha-tab-group-tab inherits Web Awesome's action weight (wa.globals.ts).
             val weight = (style.vars["wa-font-weight-action"] ?: style.vars["ha-font-weight-medium"])
                 ?.let(ThemeResolver::parseFontWeight) ?: 500
-            row.addView(text(style, 14, weight).apply { text = it })
+            row.addView(text(style, style.headerSize(false), weight).apply { text = it })
         }
         val indicator = ThemeResolver.parseColor(style.vars["app-header-selection-bar-color"]) ?: style.headerText()
         return FrameLayout(context).apply {
@@ -175,7 +200,7 @@ private class TabScroll(context: Context) : HorizontalScrollView(context) {
         val tab = active ?: return
         if (reveal || changed) {
             reveal = false
-            if (tab.left < scrollX) scrollTo(tab.left, 0)
+            if (tab.left == 0 || tab.left < scrollX) scrollTo(tab.left, 0)
             else if (tab.right > scrollX + width) scrollTo(tab.right - width, 0)
         }
     }
