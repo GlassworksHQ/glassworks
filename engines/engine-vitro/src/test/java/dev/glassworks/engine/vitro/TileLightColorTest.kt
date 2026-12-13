@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.content.pm.ApplicationInfo
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -42,7 +43,7 @@ class TileLightColorTest {
 
     private fun tile(
         controls: String? = null, state: String = "on", mode: String = "hs",
-        hs: List<Number>? = listOf(330, 63.5), supported: String = "rgbw",
+        hs: List<Number>? = listOf(330, 63.5), supported: String = "rgbw", gridColumns: Int? = null,
     ): ViewGroup {
         store.putLocal(EntityState(id, state, mapOf(
             "supported_color_modes" to listOf(supported), "color_mode" to mode, "hs_color" to hs,
@@ -56,6 +57,10 @@ class TileLightColorTest {
         )
         val config = JSONObject("""{"type":"tile","entity":"$id","features":[{"type":"light-color"}]}""")
         config.getJSONArray("features").getJSONObject(0).put("controls", controls)
+        if (gridColumns != null) {
+            ctx.cardLayout = "grid"
+            config.put("grid_options", JSONObject().put("columns", gridColumns))
+        }
         val tile = TileCardView(ctx, CardConfig("tile", config))
         return requireNotNull(tile.findViewWithTag<ViewGroup>("tile-feature:light-color")).apply { size() }
     }
@@ -105,10 +110,19 @@ class TileLightColorTest {
 
     @Test fun saturationIsAbsoluteAndMirrorsInRtlEvenWhenOff() {
         tile("saturation", hs = listOf(25.5, 10)).getChildAt(0).tap(90)
-        val sat = tile("saturation", "off", hs = null).getChildAt(0)
-        assertEquals("Saturation", sat.contentDescription)
-        sat.layoutDirection = View.LAYOUT_DIRECTION_RTL
-        sat.tap(90)
+        val flags = activity.applicationInfo.flags
+        try {
+            activity.applicationInfo.flags = flags or ApplicationInfo.FLAG_SUPPORTS_RTL
+            val row = tile("saturation", "off", hs = null)
+            row.layoutDirection = View.LAYOUT_DIRECTION_RTL
+            row.size()
+            val sat = row.getChildAt(0)
+            assertEquals("Saturation", sat.contentDescription)
+            assertEquals(View.LAYOUT_DIRECTION_RTL, sat.layoutDirection)
+            sat.tap(90)
+        } finally {
+            activity.applicationInfo.flags = flags
+        }
         assertEquals(listOf("light.turn_on light.desk [25.5,25]", "light.turn_on light.desk [0,75]"), calls)
     }
 
@@ -145,6 +159,12 @@ class TileLightColorTest {
         hue.send(MotionEvent.ACTION_CANCEL, 150)
         assertEquals(330, hue.value())
         assertTrue(calls.isEmpty())
+    }
+
+    @Test fun hueTrackUsesTheEffectiveGridSpanIncludingTheHorizontalTilesSixColumnMinimum() {
+        tile(gridColumns = 3).getChildAt(0).tap(270)
+        tile(gridColumns = 12).getChildAt(0).tap(270)
+        assertEquals(listOf("light.turn_on light.desk [15,63.5]", "light.turn_on light.desk [60,63.5]"), calls)
     }
 
     @Test fun hueKeysWrapAndCommitOnRelease() {
