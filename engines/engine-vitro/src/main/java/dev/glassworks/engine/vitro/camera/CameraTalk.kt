@@ -7,19 +7,32 @@ package dev.glassworks.engine.vitro.camera
 import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.vitro.camera.CameraMicrophone.State
 
-internal class CameraTalkPage(private val host: PageHost) {
+internal class CameraTalkPage(private val host: PageHost, private val post: (() -> Unit) -> Unit = { it() }) {
     private var active = true
     private var resumed = true
     private var current: CameraTalk? = null
+    private var afterResume: (() -> Unit)? = null
 
     fun setActive(active: Boolean) {
         this.active = active
-        if (!active) current?.stop()
+        if (!active) hide()
+    }
+
+    fun hide() {
+        afterResume = null
+        current?.stop()
     }
 
     fun setResumed(resumed: Boolean) {
         this.resumed = resumed
-        if (!resumed) current?.stop()
+        // The system permission prompt itself pauses the activity. Preserve only that pending
+        // request. An actual stop, a page switch or dismissal always cancels it too.
+        if (!resumed) current?.pause() else {
+            val result = afterResume
+            afterResume = null
+            // ActivityLifecycleCallbacks runs inside super.onResume, before MainActivity sets resumed.
+            if (result != null) post(result)
+        }
     }
 
     fun open(origin: String, render: (State, Float) -> Unit): CameraTalk {
@@ -28,7 +41,10 @@ internal class CameraTalkPage(private val host: PageHost) {
         return CameraTalk(
             permission = { answer ->
                 if (!allowed()) answer(false)
-                else host.onAndroidPermissions(listOf(android.Manifest.permission.RECORD_AUDIO), answer)
+                else host.onAndroidPermissions(listOf(android.Manifest.permission.RECORD_AUDIO)) { granted ->
+                    if (resumed || !granted) answer(granted)
+                    else afterResume = { answer(true) }
+                }
             },
             acquire = { answer ->
                 if (allowed()) host.acquireCameraMicrophone(answer)
@@ -40,7 +56,10 @@ internal class CameraTalkPage(private val host: PageHost) {
 
     fun dismiss(talk: CameraTalk) {
         talk.close()
-        if (current === talk) current = null
+        if (current === talk) {
+            current = null
+            afterResume = null
+        }
     }
 }
 
@@ -128,6 +147,10 @@ internal class CameraTalk(
     }
 
     fun stop() = finish(State.OFF)
+
+    fun pause() {
+        if (request?.release != null) stop()
+    }
 
     fun close() {
         if (closed) return

@@ -236,7 +236,7 @@ class VitroEngine(
         }
         private val container = FrameLayout(activity).apply { setBackgroundColor(backgroundColor) }
         private val assist = AssistDialog(activity, host, fallback, container, backgroundColor)
-        private val cameraTalk = CameraTalkPage(host)
+        private val cameraTalk = CameraTalkPage(host) { main.post(it) }
         private val touchScreen = activity.touchScreen()
         private val store = EntityStore()
         private val vitroView = VitroView(activity, store, backgroundColor)
@@ -879,7 +879,8 @@ class VitroEngine(
             // HA's own theme variables, read off the main thread before the first view resolves its theme.
             CompatWarmup.warmTheme()
             stopPageCallbacks = VitroPageCallbacks.register(
-                activity, { vitroView.activityShown = it }, { cameraTalk.setResumed(it); assist.setResumed(it) }, ::dispose,
+                activity, { vitroView.activityShown = it; if (!it) cameraTalk.hide() },
+                { cameraTalk.setResumed(it); assist.setResumed(it) }, ::dispose,
             )
             networkWake.start()
             // The device's zone is read once and kept (HaLocale.deviceTimeZone): this hears it change.
