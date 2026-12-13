@@ -792,8 +792,15 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     val picker = panel.shownPicker ?: error("${case.id}: the add-target picker didn't open")
                     case.panelSearch?.let { picker.type(it); settle(view, ref, w, h) }
                 }
+                if (case.panelAction == "filter_types") {
+                    val label = dev.glassworks.engine.vitro.data.HaText.ui("ui.components.filter-entity-types.caption")
+                    ParityViews.all(panel).first { it.contentDescription == label }.performClick()
+                    settle(view, ref, w, h)
+                    val input = ParityViews.all(panel).filterIsInstance<android.widget.EditText>().single()
+                    case.panelSearch?.let { input.requestFocus(); input.setText(it); settle(view, ref, w, h) }
+                }
                 // With the picker over it, the whole view is the slot: the picker isn't inside the panel.
-                val slotView: View = if (case.panelAction != null) view else panel
+                val slotView: View = if (case.panelAction == "add_target") view else panel
                 val bmp = if (drawBitmap) Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { Canvas(it).apply { drawColor(Color.BLACK) }.also { c -> view.draw(c) } }
                     else Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
                 val (x, y) = ParityViews.offsetIn(view, slotView)
