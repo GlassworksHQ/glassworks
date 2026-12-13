@@ -25,6 +25,19 @@ import java.util.concurrent.TimeUnit
 class HaWebRtcPlayerTest {
     private val context = RuntimeEnvironment.getApplication()
 
+    @Test fun microphoneReleaseWaitsForTheWorkerEvenWhenTheSheetClosesImmediately() {
+        val player = HaWebRtcPlayer(context, FakeChannel(), "camera.door")
+        val queue = Handler(Looper.getMainLooper())
+        ReflectionHelpers.setField(player, "worker", queue)
+        val order = mutableListOf<String>()
+        queue.post { order += "worker" }
+        player.stopMicrophone { order += "released" }
+        player.close()
+        assertTrue(order.isEmpty())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf("worker", "released"), order)
+    }
+
     @Test fun microphoneRequestsRequirePermissionAnActivePlayerAndAudio() {
         val app = shadowOf(context)
         val mic = Manifest.permission.RECORD_AUDIO

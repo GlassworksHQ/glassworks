@@ -125,6 +125,12 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
         worker?.post { stream?.setMicrophoneEnabled(enabled) }
     }
 
+    @MainThread
+    public fun stopMicrophone(stopped: () -> Unit) {
+        setMicrophoneEnabled(false)
+        stopped()
+    }
+
     init {
         video.onSurface = { ready -> if (!closed) onSurface?.invoke(ready) }
     }
