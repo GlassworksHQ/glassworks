@@ -284,7 +284,8 @@ class WifiWaysScreenTest {
                     assertTrue("$at: '${t.text}' is squeezed (${t.height} < $need)", t.height + 1 >= need)
                     val inScroll = Rect().also { t.getDrawingRect(it); scroll.offsetDescendantRectToMyCoords(t, it) }
                     assertTrue("$at: '${t.text}' is past the scroll's end", inScroll.bottom <= scroll.getChildAt(0).height + 1)
-                    assertTrue("$at: '${t.text}' is clipped sideways ($full, visible $r)", r.left == full.left && r.right == full.right)
+                    // Sideways from its own place, not its visible rect: a text wholly below the fold has none.
+                    assertTrue("$at: '${t.text}' is clipped sideways ($full in a screen $w wide)", full.left >= 0 && full.right <= w)
                 } else assertTrue("$at: '${t.text}' is clipped ($full, visible $r)", screenRect.contains(full) && r == full)
                 if (t.isClickable) boxes += t.text.toString() to full
                 val layout = t.layout ?: continue

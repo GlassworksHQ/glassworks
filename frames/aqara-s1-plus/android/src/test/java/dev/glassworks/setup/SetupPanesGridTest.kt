@@ -45,13 +45,13 @@ class SetupPanesGridTest {
         haUrl = "http://homeassistant.local:8123", haSource = "mdns", panelIp = "192.0.2.10", signedIn = true,
     )
 
-    private fun step(n: Int): SetupOverlay {
+    private fun step(n: Int, h: Int = Mockup.H): SetupOverlay {
         val a = Mockup.activity()
         val s = SetupOverlay(a, TestFrames.s1(), names.take(n).map { (t, d) -> SetupPane(PaneChoice(t, d, on = { false }, apply = { null }), emptyList()) })
         a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
         s.render(model())
         Mockup.idle()
-        Mockup.layout(s)
+        Mockup.layout(s, Mockup.W, h)
         return s
     }
 
@@ -82,6 +82,27 @@ class SetupPanesGridTest {
                 assertFalse("$n panes: \"$title\" cut short", cut(Mockup.label(s, title)))
                 assertFalse("$n panes: \"$detail\" cut short", cut(Mockup.label(s, detail)))
             }
+        }
+    }
+
+    /**
+     * #2130: a short window or a bigger font never leaves the grid with no height. It keeps at least two rows of room
+     * and scrolls inside itself, or, short of that, the card scrolls: the heading and the whole grid together.
+     */
+    @Test fun aShortWindowOrABigFontKeepsTheGridUsable() {
+        try {
+            for ((what, h, scale) in listOf(Triple("a short window", 360, 1f), Triple("font at 1.3", Mockup.H, 1.3f))) {
+                org.robolectric.RuntimeEnvironment.setFontScale(scale)
+                val s = step(8, h)
+                val grid = list(s)
+                val floor = (SetupOverlay.PANES_FLOOR_DP * s.resources.displayMetrics.density).toInt()
+                val card = generateSequence(grid.parent as? View) { it.parent as? View }.filterIsInstance<ScrollView>().first()
+                val gridWhole = grid.height >= grid.getChildAt(0).height
+                assertTrue("$what: the grid is ${grid.height} px, its floor $floor, and the card doesn't scroll to the whole grid",
+                    grid.height >= floor || (card.canScrollVertically(1) && gridWhole))
+            }
+        } finally {
+            org.robolectric.RuntimeEnvironment.setFontScale(1f)
         }
     }
 

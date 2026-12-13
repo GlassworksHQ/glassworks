@@ -452,7 +452,9 @@ class SetupOverlay(
      * The card's text and the step's view scroll above its buttons, so a long step never loses its end and never
      * squeezes what it holds (#2130): a longer translation or a bigger font scrolls instead of shrinking a button. It
      * fills the room it has, so a short step's buttons still sit at the card's foot. A step whose view fills that room
-     * itself (the Panes grid on a panel, [fillsRoom]) gets exactly the room, and scrolls inside its own view as before.
+     * itself (the Panes grid on a panel, [fillsRoom]) gets exactly the room, and scrolls inside its own view as before;
+     * unless that leaves it less than [PANES_FLOOR_DP] (a big font, a short window): then the card scrolls as any other
+     * step's does, the heading and the whole grid together, rather than a grid of no height.
      */
     private val cardScroll = object : ScrollView(context) {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -463,6 +465,7 @@ class SetupOverlay(
             val w = MeasureSpec.getSize(widthMeasureSpec)
             val h = MeasureSpec.getSize(heightMeasureSpec)
             getChildAt(0).measure(exactly(w - paddingLeft - paddingRight), exactly(h - paddingTop - paddingBottom))
+            if (slot.measuredHeight < px(PANES_FLOOR_DP)) { super.onMeasure(widthMeasureSpec, heightMeasureSpec); return }
             setMeasuredDimension(w, h)
         }
     }.apply {
@@ -1605,6 +1608,9 @@ class SetupOverlay(
         const val CARD_GAP_DP = 11f
         /** The narrowest a pane card gets two to a row, in dp: narrower, one to a row. */
         const val PANE_CARD_MIN_DP = 160f
+
+        /** The least room the Panes grid gets inside a card that fills ([cardScroll]): two rows of its cards (68 dp tall, 11 dp apart). */
+        const val PANES_FLOOR_DP = 147f
 
         /** The QR code's white tile, its quiet zone included. */
         const val QR_DP = 226f
