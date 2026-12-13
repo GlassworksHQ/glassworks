@@ -604,8 +604,10 @@ also fails (`read`, `verified`).
 - **Writes at `sys.boot_completed=1` (`frame_firstboot_pre_adb`):** disables and force-stops
   `cloud.shelly.stargate` and `cloud.shelly.placeholder`, and removes the empty `<root />` /
   `<admins />` placeholders only after `pm disable-user --user 0 cloud.shelly.stargate` succeeds.
-- **Undo:** standard Kiln Undo (`pm enable` for both Shelly packages, `remove_admin` + `pm uninstall
-  dev.glassworks.shelly_xl`, read-back-verified restore of stock `boot.img` and `uboot` Copy A
+- **Undo:** standard Kiln Undo (`remove_admin` + `pm uninstall dev.glassworks.shelly_xl` first, then `pm enable`
+  for both Shelly packages and a HOME start as the last adb command, since Stargate's `adb_enabled=0` cuts adb right
+  after it; `verified` 2026-12-13: the old enable-first order lost the `pm uninstall` answer and Kiln waited forever),
+  read-back-verified restore of stock `boot.img` and `uboot` Copy A
   without wiping `/data`). On stock boot without Glassworks' `boot.img`, Stargate `2.8.5` boots
   straight to its homescreen with provisioning intact and re-initializes its own Device Owner XML.
 
