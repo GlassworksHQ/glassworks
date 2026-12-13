@@ -86,7 +86,7 @@ class SetupPanesGridTest {
     }
 
     /**
-     * #2130: a short window or a bigger font never leaves the grid with no height. It keeps at least two rows of room
+     * #2130: a short window or a bigger font never leaves the grid with no height. It keeps at least a row of room
      * and scrolls inside itself, or, short of that, the card scrolls: the heading and the whole grid together.
      */
     @Test fun aShortWindowOrABigFontKeepsTheGridUsable() {

@@ -1609,8 +1609,11 @@ class SetupOverlay(
         /** The narrowest a pane card gets two to a row, in dp: narrower, one to a row. */
         const val PANE_CARD_MIN_DP = 160f
 
-        /** The least room the Panes grid gets inside a card that fills ([cardScroll]): two rows of its cards (68 dp tall, 11 dp apart). */
-        const val PANES_FLOOR_DP = 147f
+        /**
+         * The least room the Panes grid gets inside a card that fills ([cardScroll]): one whole row of its cards (68 dp). The
+         * S1 shows about a row and a half, so a two-row floor would take its grid's own scroll away.
+         */
+        const val PANES_FLOOR_DP = 68f
 
         /** The QR code's white tile, its quiet zone included. */
         const val QR_DP = 226f
