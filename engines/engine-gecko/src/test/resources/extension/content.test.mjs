@@ -705,6 +705,17 @@ test("mobile Add uses Gecko's clone when available and a page object otherwise",
   }
 });
 
+test("opening a non-kiosk page keeps the browser's own sidebar preference", async () => {
+  for (const value of ['"auto"', '"always_hidden"', '"docked"', undefined]) {
+    const p = page({ hui: true, storage: value ? { dockedSidebar: value } : {} });
+    assert.equal(p.items.dockedSidebar, value, "before the app sends its settings");
+    const ask = p.posted.find((m) => m.type === "config");
+    p.send({ type: "reply", id: ask.id, config: { hideSidebar: false } });
+    await new Promise((r) => setImmediate(r));
+    assert.equal(p.items.dockedSidebar, value);
+  }
+});
+
 test("sidebar notifications open HA's drawer once, and the dock command only accepts native modes", () => {
   const p = page({ hui: true, hass: {} });
   p.send({ type: "config", config: { hideSidebar: false } });

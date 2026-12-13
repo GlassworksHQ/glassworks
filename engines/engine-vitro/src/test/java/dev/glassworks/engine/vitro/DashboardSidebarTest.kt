@@ -10,6 +10,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
+import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -73,6 +74,52 @@ class DashboardSidebarTest {
         }
     }
 
+    @Test fun emptyNativeSnapshotLeavesTheBrowserPreferenceAlone() {
+        val origin = "https://homeassistant.local"
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val owner = VitroView(activity.get(), EntityStore(), 0)
+            owner.useTestSession(testSession(store = owner.store, haBase = origin, pageStorage = { null }))
+            owner.applyKiosk(JSONObject("""{"hideHeader":false,"hideSidebar":false}"""))
+            owner.sidebar.prepare(960)
+            var browser = "always_hidden"
+            owner.sidebar.connect(object : PagePort {
+                override val url = "$origin/config"
+                override val topLevel = true
+                override fun post(message: JSONObject) { browser = message.getString("dock") }
+            })
+            assertEquals("always_hidden", browser)
+        }
+    }
+
+    @Test fun aLiveNotificationKeepsThePanelListScrolled() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val owner = VitroView(activity.get(), EntityStore(), 0)
+            lateinit var notify: (JSONObject, Boolean) -> Unit
+            owner.useTestSession(testSession(store = owner.store, haUser = { JSONObject().put("id", "sam") },
+                subscribeWsFresh = { _, receive, _ ->
+                    notify = receive
+                    val stop: () -> Unit = {}
+                    stop
+                }))
+            owner.sidebar.panels = { List(30) { panels.first().copy(path = "page-$it", title = "Page $it") } }
+            owner.applyKiosk(JSONObject("""{"hideHeader":false,"hideSidebar":false}"""))
+            activity.get().setContentView(owner)
+            owner.layoutParams = owner.layoutParams.apply { width = 960; height = 640 }
+            fun draw(): ScrollView {
+                ShadowLooper.idleMainLooper()
+                owner.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(640, MeasureSpec.EXACTLY))
+                owner.layout(0, 0, 960, 640)
+                return all(owner.sidebar).filterIsInstance<ScrollView>().single()
+            }
+            draw().scrollTo(0, 420)
+            assertEquals(420, draw().scrollY)
+            notify(JSONObject("""{"type":"current","notifications":{"first":{}}}"""), true)
+            val updated = draw()
+            assertTrue(all(owner.sidebar).any { it.contentDescription == "Notifications, 1" })
+            assertEquals(420, updated.scrollY)
+        }
+    }
+
     @Test fun dockFollowsTheTopPageAndIgnoresStaleReportsWhileSwitching() {
         val origin = "https://homeassistant.local"
         val storage = JSONObject().put("dockedSidebar", JSONObject.quote("auto"))
@@ -100,6 +147,8 @@ class DashboardSidebarTest {
                 listOf(frame, other, page).forEach(::connect)
                 assertEquals(listOf("docked"), sent)
                 reported(page, report("docked"))
+                connect(page)
+                assertEquals("an acknowledged change is not replayed", listOf("docked"), sent)
                 reported(frame, report("auto"))
                 reported(other, report("auto"))
                 prepare(960)
