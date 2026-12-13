@@ -65,8 +65,13 @@ try {
                 // Text runs and icons have separate boxes. Measure the text alone so rounded
                 // glyph advances can't hide an incorrect inset or icon gap.
                 const run = Array.from(tab.childNodes).find((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
-                if (run) label.selectNodeContents(run);
-                return [Number(tab.panel), ...rect(tab), run ? label.getBoundingClientRect().width : 0];
+                const opacity = Number(getComputedStyle(tab).opacity);
+                if (!run) return [Number(tab.panel), ...rect(tab), 0, opacity];
+                label.selectNodeContents(run);
+                // Slotted text inherits Web Awesome's action font and color through the slot.
+                const css = getComputedStyle(run.assignedSlot);
+                return [Number(tab.panel), ...rect(tab), label.getBoundingClientRect().width, opacity,
+                  { weight: Number(css.fontWeight), color: css.color }];
               };
               return {
                 admin: el.hass.user.is_admin, dark: el.hass.themes.darkMode, width: innerWidth,

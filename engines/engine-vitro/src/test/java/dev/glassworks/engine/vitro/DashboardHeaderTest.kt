@@ -128,11 +128,19 @@ class DashboardHeaderTest {
                         val item = tab(visible[k])
                         val label = ParityViews.all(item).filterIsInstance<TextView>().singleOrNull()
                         val textWidth = label?.width ?: 0
-                        val haText = box.getInt(4)
+                        val haText = box.getDouble(4)
+                        assertEquals("opacity of tab ${visible[k]}", box.getDouble(5).toFloat(), item.alpha, 0f)
+                        assertEquals(box.has(6), label != null)
+                        if (label != null) {
+                            val css = box.getJSONObject(6)
+                            assertEquals("weight of ${label.text}", css.getInt("weight"), label.typeface.weight)
+                            assertEquals(ThemeResolver.parseColor(css.getString("color")), label.currentTextColor)
+                            assertEquals("text advance of ${label.text}", haText, label.paint.measureText(label.text.toString()).toDouble(), 1.0)
+                        }
                         assertEquals("tab ${visible[k]} at $w", box.getInt(1) + advance, left(item))
-                        assertEquals("non-text width of tab ${visible[k]} at $w", box.getInt(2) - haText, item.width - textWidth)
-                        assertEquals("text width of tab ${visible[k]} at $w", haText.toDouble(), textWidth.toDouble(), 1.0)
-                        advance += textWidth - haText
+                        assertEquals("non-text width of tab ${visible[k]} at $w", box.getInt(2) - haText.toInt(), item.width - textWidth)
+                        assertEquals("text width of tab ${visible[k]} at $w", haText, textWidth.toDouble(), 1.0)
+                        advance += textWidth - haText.toInt()
                         assertEquals(box.getInt(3), item.height)
                     }
                     val indicator = ParityViews.all(tab(0)).single { it.height == 2 && it.isShown }
@@ -141,8 +149,6 @@ class DashboardHeaderTest {
                     assertEquals(foreground, label("Rooms").currentTextColor)
                     assertEquals(24, ParityViews.all(tab(0)).filterIsInstance<MdiIconView>().single().width)
                     assertEquals(14f, label("Rooms").textSize, 0f)
-                    assertEquals(1f, tab(0).alpha, 0f)
-                    assertEquals(.8f, tab(1).alpha, 0f)
                     assertTrue(tab(0).isSelected)
                     assertEquals("Home", tab(0).contentDescription)
                 }
