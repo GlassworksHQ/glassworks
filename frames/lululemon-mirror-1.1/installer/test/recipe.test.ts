@@ -3,7 +3,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import type { InstallerLink } from '@glassworks/kiln-core';
+import { restoreFromBackup, type InstallerLink } from '@glassworks/kiln-core';
+import { Mirror11AdbInstallerLink } from '../src/usb';
 import {
   MIRROR11_GPT_NAMES,
   UBOOT_ENV_SIZE,
@@ -242,5 +243,38 @@ describe('Mirror 1.1 Kiln recipe', () => {
     expect(after).toHaveLength(1);
     expect(after[0]!.part).toBe('uboot_env');
     expect(await isGlassworksUbootEnv(after[0]!.data)).toBe(true);
+  });
+
+  it('restores saved stock boot_b (not boot_a) during Undo and propagates explicit reboot errors', async () => {
+    const stockBootA = new Uint8Array(64).fill(0xaa);
+    const stockBootB = new Uint8Array(64).fill(0xbb);
+    const stockEnv = blankUbootEnv();
+    const recipe = mirror11Recipe({ isPatched: async () => false });
+    const written = new Map<string, Uint8Array>();
+    let rebooted = false;
+    const link: InstallerLink = {
+      log: () => {},
+      getvar: async () => '',
+      partitionSize: async () => 64,
+      readPartition: async () => new Uint8Array(64),
+      flashVerified: async (name, data) => { written.set(name, data.slice()); },
+      reboot: async () => { rebooted = true; },
+    };
+    const files = new Map<string, Uint8Array>([
+      ['boot', stockBootA],
+      ['boot_b', stockBootB],
+      ['uboot_env', stockEnv],
+    ]);
+    await restoreFromBackup(recipe.backup, link, files, () => {});
+    expect([...written.keys()]).toEqual(['boot_b', 'uboot_env']);
+    expect(written.get('boot_b')).toEqual(stockBootB);
+    expect(rebooted).toBe(true);
+
+    // Explicit `err` from RAM helper on reboot must propagate instead of silently succeeding.
+    const errLink = new Mirror11AdbInstallerLink({
+      run: async (cmd) => (cmd.includes('op.done') ? { out: 'err reboot refused\n', code: 0 } : { out: '', code: 0 }),
+      push: async () => {},
+    });
+    await expect(errLink.reboot()).rejects.toThrow(/RAM helper op "reboot" failed/);
   });
 });

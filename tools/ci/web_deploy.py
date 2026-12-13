@@ -66,11 +66,12 @@ KILN = (
     'frames/lululemon-mirror/overlay', 'tools/mirror/stock-probe-app/prebuilt', 'frames/aqara-s1-plus/tools/root', 'frames/aqara-s1-plus/tools/radio',
     'frames/aqara-s1-plus/tools/install', 'frames/shelly-wall-display-xl/tools/root',
     'frames/sonoff-nspanel-pro-120/tools/root', 'frames/sonoff-nspanel-pro-120/research/board-recovery.webp',
+    'frames/lululemon-mirror-1.1/tools/root',
     'docs/img/fel-button.jpg', 'docs/img/shelly-xl-recovery-button.webp',  # frame recipes import these
     'package.json', 'package-lock.json', 'tsconfig.base.json',
     '.github/workflows/web-deploy.yml', 'tools/ci/web_deploy.py', 'tools/ci/kiln_smoke.py',
     '!**/*.md', '!frame-agent/test', '!kiln/test', '!kiln/packages/*/test', '!kiln/apps/*/test', '!kiln/mockup', '!kiln/workers', '!kiln/s1-redirect',
-    '!frames/*/installer/test', '!frames/aqara-s1-plus/tools/*/test', '!frames/shelly-wall-display-xl/tools/*/test',
+    '!frames/*/installer/test', '!frames/aqara-s1-plus/tools/*/test', '!frames/shelly-wall-display-xl/tools/*/test', '!frames/lululemon-mirror-1.1/tools/*/test',
 )
 
 # s1.edm.sh's redirect.

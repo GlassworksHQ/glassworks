@@ -24,7 +24,7 @@ class FrameAgentGateTest {
         JSONObject(RepoFiles.file("frames/$id/design/frame.json").readText()).has("agent")
     }
 
-    private val driver = Regex("""FrameAgentContract\("([a-z0-9-]+)"\)""")
+    private val driver = Regex("""FrameAgentContract\("([a-z0-9.-]+)"\)""")
 
     /** The frame ids the contract drivers name, from every module's tests, with the file each is in. */
     private fun drivers(): List<Pair<String, String>> =

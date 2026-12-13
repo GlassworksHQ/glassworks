@@ -39,7 +39,7 @@ export function frameAssets(frame: Pick<KilnFrame, 'apk' | 'app'>, assets: Asset
   const release = (fresh: boolean, onProgress?: (done: number, total: number) => void) => {
     if (!fromRelease) {
       const from = fresh ? undefined : pinned();
-      const p = releaseApk({ line: app!.line, ...(from ? { from } : {}) }, get, (s) => {
+      const p = releaseApk({ line: app!.line, ...(app!.abi ? { abi: app!.abi } : {}), ...(from ? { from } : {}) }, get, (s) => {
         if (s.state === 'downloading' && s.size) onProgress?.(s.got, s.size);
       }, { ...o, requireDigest: true }).then(
         (r) => {
