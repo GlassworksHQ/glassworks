@@ -289,6 +289,25 @@ class DashboardHeaderTest {
     }
 
     @Test
+    fun expandedDockTakesOneMasonryColumnAndCollapsingItGivesTheColumnBack() {
+        val cards = List(16) { """{"type":"button","entity":"light.hall"}""" }.joinToString(",")
+        dashboard("""{"title":"Hall","cards":[$cards]}""") {
+            fun count(): Int {
+                measureAt(960)
+                ShadowLooper.idleMainLooper()
+                return ParityViews.all(contentHost).filterIsInstance<dev.glassworks.engine.vitro.ui.MasonryColumnsLayout>().single().childCount
+            }
+            // hui-masonry-view.ts:304-319 counts viewport media queries, then subtracts
+            // exactly one column for the expanded dock. The icon rail takes none.
+            assertEquals(3, count())
+            applyKiosk(JSONObject("""{"hideHeader":false,"hideSidebar":false}"""))
+            assertEquals(2, count())
+            sidebar.toggle()
+            assertEquals(3, count())
+        }
+    }
+
+    @Test
     fun wideDashboardDocksTheSidebarAndKeepsWideActionsInTheRemainingSpace() = dashboard(tabs) {
         applyKiosk(JSONObject("""{"hideHeader":false,"hideSidebar":false}"""))
         measureAt(960)
