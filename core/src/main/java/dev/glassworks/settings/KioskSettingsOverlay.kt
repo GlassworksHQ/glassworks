@@ -32,6 +32,7 @@ import dev.glassworks.pane.SettingsChange.hhmm
 import dev.glassworks.pane.SettingsChange.parseRange
 import dev.glassworks.pane.shown
 import dev.glassworks.setup.Backdrop
+import dev.glassworks.ui.NameValueRow
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Glass.Companion.AMBER
 import dev.glassworks.ui.Glass.Companion.BD
@@ -46,6 +47,7 @@ import dev.glassworks.ui.StackView
 import dev.glassworks.ui.TileView
 import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Wrap
+import kotlin.math.roundToInt
 
 /**
  * The kiosk settings menu, in the Manage page's layout (approved 2026-11-15). Left: the sidebar
@@ -963,7 +965,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         }) { val a = current(); if (button.text != a.label) button.text = a.label; a.detail() }
     }
 
-    /** The name with the value on its right, the slider under them; saved when let go. */
+    /** The name with the value on its right (or under it, on a narrow row: #2144), the slider under them; saved when let go. */
     private fun sliderRow(i: SettingsItem.Slider): View {
         val shown = g.text(15f, MU).apply { text = i.shown(i.value()) }
         val slider = GlassSlider(context, i.min, i.max, i.step).apply {
@@ -985,11 +987,12 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         return LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, px(14f), 0, px(8f))
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(g.text(16.5f, TX).apply { text = i.title }, LinearLayout.LayoutParams(0, -2, 1f))
-                addView(shown)
+            addView(NameValueRow(context, g.text(16.5f, TX).apply { text = i.title }, shown, px(16f), px(2f)).apply {
+                // Every value the slider can take (a middle one, "2,5 m", can be wider than either end), at most ~100 of them.
+                widest = {
+                    val steps = if (i.step > 0f) ((i.max - i.min) / i.step).roundToInt().coerceIn(1, 100) else 1
+                    (0..steps).map { k -> i.shown(i.min + (i.max - i.min) * k / steps) } + i.shown(i.value())
+                }
             }, LinearLayout.LayoutParams(-1, -2))
             addView(slider, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(4f) })
         }
