@@ -14,6 +14,8 @@ import dev.glassworks.engine.vitro.GuardedHandler
 import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.camera.CameraFitFrame
 import dev.glassworks.engine.vitro.camera.CameraKnowledge
+import dev.glassworks.engine.vitro.camera.CameraMicrophone
+import dev.glassworks.engine.vitro.camera.CameraSlot
 import dev.glassworks.engine.vitro.camera.CameraStream
 import dev.glassworks.engine.vitro.camera.CameraStreamChoice
 import dev.glassworks.engine.vitro.camera.CameraStreamFactories
@@ -92,6 +94,8 @@ internal class LiveCameraFeed(
     private val onBitmap: (Bitmap) -> Unit,
 ) {
     private val pollMs = if (stream) POLL_MS else SNAPSHOT_MS
+    /** Only a two-way More Info dialog opts in. Detach before closing the player so Stop runs on its worker. */
+    var onMicrophone: ((CameraMicrophone?) -> Unit)? = null
 
     /** What the connection knows of its cameras: their capabilities, a WebRTC that failed to connect. */
     private val knowledge = CameraKnowledge.of(ctx.store)
@@ -205,26 +209,7 @@ internal class LiveCameraFeed(
     /** The video kinds that hold a [CameraVideoBudget] slot. */
     private val held = HashSet<CameraStreamKind>()
 
-    private class Slot(val stream: CameraStream, val frame: CameraFitFrame) {
-        var hasFrame = false
-
-        /**
-         * A picture of this run is on screen now: drawn since the player started or resumed, and since the card came
-         * back on screen. Until it is, the still shows under it and the player is asked for every frame
-         * ([CameraStream.Listener.wantsFrames], read on its threads).
-         */
-        @Volatile
-        var drawing = false
-
-        /** The picture's size the card last took ([sizeFrom]), 0 × 0 before. */
-        var width = 0
-        var height = 0
-
-        /** When the player's view got its surface ([SystemClock.elapsedRealtime]), or -1 while it has none. */
-        var surfaceAt = -1L
-    }
-
-    private val slots = LinkedHashMap<CameraStreamKind, Slot>()
+    private val slots = LinkedHashMap<CameraStreamKind, CameraSlot>()
     private var recomputePosted = false
 
     private val pollTick = object : Runnable {
@@ -694,6 +679,7 @@ internal class LiveCameraFeed(
             if (p.visible && slot.hasFrame) sizeFrom(slot, force = true)
         }
         updateStill()
+        onMicrophone?.invoke(slots[CameraStreamKind.WEB_RTC]?.takeIf { it.frame.alpha > 0f }?.stream?.microphone)
         // The still polls only while nothing streams: once MJPEG (or video) draws, its frames are the picture.
         if (slots.values.any { it.hasFrame && it.frame.alpha > 0f }) stopPolling()
         // WebRTC alone (no slot for HLS, its turn not come yet, or HLS not loaded) gets a shorter wait for video when
@@ -723,17 +709,21 @@ internal class LiveCameraFeed(
         }
     }
 
-    private fun open(kind: CameraStreamKind): Slot? {
+    private fun open(kind: CameraStreamKind): CameraSlot? {
         val players = ctx.cameraPlayers
         val target = host
-        val created = if (players == null || target == null) null else guard(kind) { players.create(entityId, kind) }
+        val created = if (players == null || target == null) null else guard(kind) {
+            if (foreground && onMicrophone != null && kind == CameraStreamKind.WEB_RTC && knowledge.twoWayAudio(entityId) == true)
+                players.createForTalk(entityId)
+            else players.create(entityId, kind)
+        }
         if (created == null) {
             // No player for it here (or it threw): that kind failed, as HA's player reports `hasVideo: false`.
             failed(kind)
             return null
         }
         val frame = CameraFitFrame(requireNotNull(target).context, CameraFitFrame.fitFor(fitMode, kind))
-        val slot = Slot(created, frame)
+        val slot = CameraSlot(created, frame)
         // A letterboxed picture leaves the still showing in its bands: it's hidden only once the picture fills the frame.
         frame.onCoverChanged = { if (slots[kind] === slot) updateStill() }
         slots[kind] = slot
@@ -753,7 +743,7 @@ internal class LiveCameraFeed(
         return slot
     }
 
-    private fun listenerFor(kind: CameraStreamKind, slot: Slot) = object : CameraStream.Listener {
+    private fun listenerFor(kind: CameraStreamKind, slot: CameraSlot) = object : CameraStream.Listener {
         private fun current() = running && slots[kind] === slot
 
         /** Each frame only until this run's picture is on screen: then the still is covered, and the size known. */
@@ -825,7 +815,7 @@ internal class LiveCameraFeed(
      * The card takes [slot]'s picture size when it changed ([force]: and when its player is shown, or drew its first
      * frame, as the card may have taken another player's size meanwhile).
      */
-    private fun sizeFrom(slot: Slot, force: Boolean = false) {
+    private fun sizeFrom(slot: CameraSlot, force: Boolean = false) {
         val sized = slot.stream as? CameraStreamVideoSize ?: return
         val w = sized.videoWidth
         val h = sized.videoHeight
@@ -880,6 +870,7 @@ internal class LiveCameraFeed(
 
     private fun closeSlot(kind: CameraStreamKind) {
         val slot = slots.remove(kind) ?: return
+        if (kind == CameraStreamKind.WEB_RTC) onMicrophone?.invoke(null)
         slot.drawing = false
         slot.frame.onCoverChanged = null
         // The still first, so no frame passes with neither the player's picture nor the still.

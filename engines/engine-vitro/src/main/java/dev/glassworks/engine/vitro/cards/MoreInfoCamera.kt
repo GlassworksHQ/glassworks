@@ -15,6 +15,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.camera.CameraKnowledge
+import dev.glassworks.engine.vitro.camera.CameraMicrophone
 import dev.glassworks.engine.vitro.camera.CameraStreamChoice
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -32,9 +33,7 @@ import dev.glassworks.ui.Inter
  * `_shouldShowHistory`).
  *
  * HA 2026.12's dialog adds a microphone button for a camera whose capabilities say `two_way_audio`
- * (`more-info-camera.ts`, frontend 20261125.1), which the sheet doesn't draw yet (#1895). Known when More Info opens,
- * the dialog is HA's from the start ([handOff]); learned while the sheet shows, it goes to HA's then ([mount]), as HA's
- * own dialog only shows the button once the answer is in.
+ * (`more-info-camera.ts`, frontend 20261125.1). Builds without a return-audio player leave that dialog to HA.
  */
 internal object MoreInfoCameraPresenter : MoreInfoPresenter {
     override val domains: Set<String> = setOf("camera")
@@ -126,12 +125,35 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
             image.setImageBitmap(bmp)
         }
         feedRef = feed
-        // The capabilities the players ask for: a two-way camera's dialog is HA's once they say so ([twoWayGap]).
+        val page = ctx.session.cameraTalk?.takeIf { ctx.session.canTalk }
+        var rtc = false
+        var unavailable = initial?.state == "unavailable"
+        var micState = CameraMicrophone.State.OFF
+        var micLevel = 0f
+        var row: CameraTalkRow? = null
+        fun refresh() { row?.update(micState, micLevel, rtc, unavailable) }
+        val talk = page?.open(ctx.haBase) { state, level ->
+            micState = state
+            micLevel = level
+            refresh()
+        }
+        if (talk != null) {
+            row = CameraTalkRow(ctx, talk::toggle).apply { visibility = View.GONE }
+            host.body.addView(row, host.body.indexOfChild(status), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            feed.onMicrophone = { mic ->
+                rtc = mic != null
+                talk.attach(mic)
+                refresh()
+            }
+        }
         // Posted: an answer already in when the body builds hands off after the build, not inside it.
         val stopListening = CameraKnowledge.of(ctx.store).whenAnswered(entityId) {
             ctx.main.post {
                 if (open && !host.isDismissed && host.trace == null) {
-                    twoWayGap(entityId, ctx.store[entityId], ctx.store)?.let { reason -> host.inFrontend(entityId, "info", "More Info: $reason") }
+                    val reason = twoWayGap(entityId, ctx.store[entityId], ctx.store)
+                    if (reason != null && talk == null) host.inFrontend(entityId, "info", "More Info: $reason")
+                    if (reason == null) talk?.stop()
+                    row?.visibility = if (reason == null) View.GONE else View.VISIBLE
                 }
             }
         }
@@ -142,6 +164,8 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
         return object : MoreInfoBinding {
             override fun bind(state: EntityState?) {
                 picture = state?.entityPicture
+                unavailable = state == null || state.state == "unavailable"
+                refresh()
                 val label = when (state?.state) {
                     null -> HaText.ui("state.default.unknown")
                     "idle" -> "Idle"
@@ -155,6 +179,7 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
             override fun release() {
                 open = false
                 stopListening()
+                if (talk != null) page.dismiss(talk)
                 feed.stop()
             }
         }

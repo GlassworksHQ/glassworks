@@ -125,10 +125,15 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
         worker?.post { stream?.setMicrophoneEnabled(enabled) }
     }
 
+    /** Before [close], queue a stop and notify the main thread once the worker has detached the recorder.
+     * The acknowledgement survives an immediate [close], so the caller can safely return the input to Assist. */
     @MainThread
     public fun stopMicrophone(stopped: () -> Unit) {
-        setMicrophoneEnabled(false)
-        stopped()
+        val w = worker ?: return stopped()
+        w.post {
+            stream?.setMicrophoneEnabled(false)
+            main.post(stopped)
+        }
     }
 
     init {
