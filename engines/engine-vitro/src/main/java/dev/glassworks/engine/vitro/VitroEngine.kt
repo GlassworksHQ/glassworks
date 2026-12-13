@@ -53,6 +53,7 @@ import dev.glassworks.engine.vitro.camera.pageCameraPlayers
 import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.ui.HeaderAction
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroPageCallbacks
@@ -950,6 +951,13 @@ class VitroEngine(
             vitroView.dashboardRoot = { "/" + (currentDashboardPath?.takeUnless { it == NO_DASHBOARD } ?: "lovelace") }
             vitroView.drawnDashboard = { displayedDashboard?.second }
             vitroView.sidebar.panels = { client?.panels()?.sidebar.orEmpty() }
+            vitroView.sidebar.notifications = show@{
+                val url = currentUrl ?: return@show
+                if (disposed || fallbackInFront() || !(nativeActive || NativePanels.isOpen(vitroView))) return@show
+                leaveNativeDashboard()
+                toolbarVisit = HeaderHandoff(url, HeaderAction.NOTIFICATIONS)
+                openInFallback(url, VitroDrawing.NOT_A_DASHBOARD_PAGE)
+            }
             vitroView.panelTitle = { client?.panels()?.panelTitle(displayedDashboard?.second) }
             vitroView.header.yamlDashboard = { client?.panels()?.yamlDashboard(displayedDashboard?.second) == true }
             vitroView.onThemeResolved = { theme -> reportThemeToHost(theme) }

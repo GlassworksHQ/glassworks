@@ -17,6 +17,7 @@ import org.json.JSONObject
 
 /** home-assistant-main.ts and ha-drawer.ts (20261125.1). Narrow is the viewport, before reserving the dock. */
 internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owner.context) {
+    var notifications: () -> Unit = {}
     var panels: () -> List<SidebarPanel> = { emptyList() }
     private var storage: JSONObject? = null
     private var pending: String? = null

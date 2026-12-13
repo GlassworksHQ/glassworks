@@ -43,7 +43,7 @@ internal class SidebarRows(
         for (panel in panels) list.row(panel.path, panel.label(), panel.icon)
         val fixed = column()
         if (problems != null) fixed.row("config", HaText.ui("panel.config"), "mdi:cog", problems)
-        fixed.row("notifications", HaText.ui("ui.notification_drawer.title"), "mdi:bell", notices)
+        fixed.row(null, HaText.ui("ui.notification_drawer.title"), "mdi:bell", notices)
         fixed.row("profile", (user?.opt("name") as? String).orEmpty(), null, user = user)
         return column().apply {
             isClickable = true
@@ -78,7 +78,7 @@ internal class SidebarRows(
         addView(View(context).apply { setBackgroundColor(theme.dividerColor) }, FrameLayout.LayoutParams(MATCH_PARENT, rule, Gravity.BOTTOM))
     }
 
-    private fun LinearLayout.row(path: String, name: String, icon: String?, count: Int = 0, user: JSONObject? = null) {
+    private fun LinearLayout.row(path: String?, name: String, icon: String?, count: Int = 0, user: JSONObject? = null) {
         val active = path == selected
         val item = FrameLayout(context).apply {
             isFocusable = true
@@ -103,7 +103,7 @@ internal class SidebarRows(
             if (count > 0) badge(this, count)
             setOnClickListener {
                 owner.sidebar.close()
-                if (path == "notifications") owner.header.invokeAction(HeaderAction.NOTIFICATIONS)
+                if (path == null) owner.sidebar.notifications()
                 else owner.session?.navigate?.invoke("/$path")
             }
         }
