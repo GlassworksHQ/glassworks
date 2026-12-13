@@ -253,7 +253,7 @@ class DashboardHeaderTest {
                 fun menuLabels() = ParityViews.all(this).filterIsInstance<TextView>().filter { it.isShown }
                     .map { it.text.toString() }.filter { it != row.getString("title") && it.isNotEmpty() }.toList()
                 assertEquals((0 until items.length()).map { items.getString(it) }, menuLabels())
-                // ha-dropdown-item on the pin has a 24px icon at x=14 and text at x=38.
+                // Web Awesome's #icon ::slotted(*) adds .75em after the 24px icon in GeckoView.
                 val first = label(items.getString(0))
                 val scrim = generateSequence<View>(first) { it.parent as? View }.first { it.parent === this }
                 assertTrue(scrim.isClickable)
@@ -262,10 +262,14 @@ class DashboardHeaderTest {
                 val icon = ParityViews.all(menuRow).filterIsInstance<MdiIconView>().single()
                 assertEquals(14, icon.left)
                 assertEquals(24, icon.width)
-                assertEquals(38, first.left)
+                assertEquals(48, first.left)
+                assertEquals(if (row.getBoolean("dark")) 0xff989898.toInt() else 0xff5e5e5e.toInt(), icon.tintColor)
+                assertTrue(menuRow.isFocused)
+                assertTrue(button.isSelected)
                 assertEquals(40, menuRow.height)
                 if (w == 150) assertEquals(120, menuRow.width)
                 assertTrue(goBack())
+                assertFalse(button.isSelected)
                 measureAt(w)
                 assertTrue(menuLabels().isEmpty())
                 assertTrue(label(row.getString("title")).isShown)
