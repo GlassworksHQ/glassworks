@@ -206,9 +206,15 @@ class MoreInfoLightTest {
         val advances = dev.glassworks.engine.vitro.ui.GeckoTextCut.advances(heading.text, heading.paint, 40)
         val beforePercent = advances.take(2).sum() / 40f
         val native = heading.paint.getRunAdvance("71%", 0, 3, 0, 3, false, 2)
-        println("Measured advances=$beforePercent native=$native full="+advances.sum()/40f+" paint="+heading.paint.measureText("71%")+" left="+heading.layout.getLineLeft(0)+" width="+heading.width)
-        assertEquals("advances=$beforePercent native=$native", 100.25f, advances.sum() / 40f, 0.1f)
-        assertEquals("percent origin=$beforePercent native=$native", 60.65f, beforePercent, 0.1f)
+        // #2195: in the centered 71% run the final glyph crosses a quarter-pixel boundary.
+        // GeckoView starts at 759.875 on the 1620 px capture. Android starts at x=760.
+        val run = advances.sum() / 40f
+        assertEquals(100.25f, run, 0.01f)
+        assertEquals(60.7f, beforePercent, 0.01f)
+        val gecko = (1620 - run) / 2 + beforePercent
+        val android = 810 - heading.paint.measureText("71%").toInt() / 2 + native
+        assertEquals(820.5f, Math.round(gecko * 4) / 4f, 0f)
+        assertEquals(820.75f, Math.round(android * 4) / 4f, 0f)
     }
 
     @Test fun draggingAnOffRgbwLightUsesFullColorAndKeepsWhite() {
