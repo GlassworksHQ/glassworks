@@ -62,8 +62,8 @@ class WifiCardSqueezeTest {
         ))
         Mockup.idle()
         if (link != null) {
-            val ways = shown(s).first { it.text.endsWith("›") && it.isClickable }
-            ways.text = link
+            val drawn = dev.glassworks.i18n.Catalog("onboarding")("onboarding.wifi.other_ways")
+            shown(s).first { it.text.toString() == drawn }.text = link
         }
         Mockup.idle()
         Mockup.layout(s, 720, 1200)

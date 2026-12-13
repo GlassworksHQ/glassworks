@@ -276,7 +276,16 @@ class WifiWaysScreenTest {
                 val r = Rect().also { t.getGlobalVisibleRect(it) }
                 val loc = IntArray(2).also { t.getLocationInWindow(it) }
                 val full = Rect(loc[0], loc[1], loc[0] + t.width, loc[1] + t.height)
-                assertTrue("$at: '${t.text}' is clipped ($full, visible $r)", screenRect.contains(full) && r == full)
+                // In the card's scroll (#2130), a text fits when it's whole and the scroll reaches it: it may sit below
+                // the fold on a small screen, never squeezed. Everything else is on the screen as it is.
+                val scroll = generateSequence(t.parent as? View) { it.parent as? View }.filterIsInstance<android.widget.ScrollView>().firstOrNull()
+                if (scroll != null) {
+                    val need = (t.layout?.height ?: 0) + t.totalPaddingTop + t.totalPaddingBottom
+                    assertTrue("$at: '${t.text}' is squeezed (${t.height} < $need)", t.height + 1 >= need)
+                    val inScroll = Rect().also { t.getDrawingRect(it); scroll.offsetDescendantRectToMyCoords(t, it) }
+                    assertTrue("$at: '${t.text}' is past the scroll's end", inScroll.bottom <= scroll.getChildAt(0).height + 1)
+                    assertTrue("$at: '${t.text}' is clipped sideways ($full, visible $r)", r.left == full.left && r.right == full.right)
+                } else assertTrue("$at: '${t.text}' is clipped ($full, visible $r)", screenRect.contains(full) && r == full)
                 if (t.isClickable) boxes += t.text.toString() to full
                 val layout = t.layout ?: continue
                 for (line in 0 until layout.lineCount) assertEquals("$at: '${t.text}' ends in …", 0, layout.getEllipsisCount(line))
