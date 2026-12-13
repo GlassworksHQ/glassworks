@@ -41,7 +41,9 @@ class RecorderSourcesTest {
         val current = original.refreshed(JSONArray().put(states.getJSONObject(1)))
         assertTrue(current.hasClass("binary_sensor/door"))
         assertTrue(!current.hasClass("binary_sensor/none"))
-        assertEquals(listOf("binary_sensor"), current.toggle(emptyList(), "binary_sensor/door"))
+        // usedEntityTypes collapses a lone bucket to [] for HA's siblings.length check.
+        // The in-flight tap is still valid, but must not select future unrelated classes.
+        assertEquals(listOf("binary_sensor/door"), current.toggle(emptyList(), "binary_sensor/door"))
         assertEquals(emptyList<String>(), current.toggle(listOf("binary_sensor"), "binary_sensor/door"))
         val only = current.rows("", setOf("binary_sensor")) { it }.single()
         assertTrue(!only.expandable)
