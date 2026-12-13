@@ -691,6 +691,29 @@ class HistoryPanelViewTest {
     }
 
     @Test
+    @Config(qualifiers = "w1080dp-h1920dp-mdpi")
+    fun sourceControlsSnapAfterTheFractionalLabelAdvance() {
+        val pane = openSources(false)
+        val chip = (pane.getChildAt(0) as ViewGroup).getChildAt(0)
+        val label = all(chip).filterIsInstance<TextView>().single()
+        // 8 + 18 + 8 before the label and 16 after. Type has 8 before the badge.
+        fun advance(v: TextView) = Math.round(v.paint.measureText(v.text.toString()))
+        assertEquals(50 + advance(label), chip.width)
+        val type = all(pane).filterIsInstance<TextView>().single { it.text.toString() == HaText.ui("ui.components.filter-entity-types.caption") }
+        val badge = all(type.parent as View).filterIsInstance<TextView>().single { it.text.toString() == "1" }
+        assertEquals(type.left + advance(type) + 8, badge.left)
+    }
+
+    @Test
+    @Config(qualifiers = "w1080dp-h1920dp-mdpi")
+    fun addTargetTextStartsAtTheSlotGapWithoutAnotherCenteringPass() {
+        val pane = openSources(false)
+        val label = all(pane).filterIsInstance<TextView>().single { it.text.toString() == HaText.ui("ui.components.target-picker.add_target") }
+        assertEquals(9 + 24 + 4, label.left)
+        assertEquals(android.text.Layout.Alignment.ALIGN_NORMAL, label.layout.alignment)
+    }
+
+    @Test
     fun mixedTypeAnnouncesPartialSelectionAndUsesTheTheme() {
         panelTheme = panelTheme.copy(primaryColor = android.graphics.Color.MAGENTA)
         pickerAsked = arrayListOf()
