@@ -46,7 +46,7 @@ class TileLightColorTest {
     @After fun forget() = HaDisplay.reset()
 
     private fun tile(
-        controls: String? = null, state: String = "on", mode: String = "hs",
+        controls: Any? = null, state: String = "on", mode: String = "hs",
         hs: List<Number>? = listOf(330, 63.5), supported: String = "rgbw", gridColumns: Int? = null,
         inline: Boolean = false,
     ): ViewGroup {
@@ -89,6 +89,13 @@ class TileLightColorTest {
     }
 
     private fun View.value(): Int = AccessibilityNodeInfo.obtain().also { onInitializeAccessibilityNodeInfo(it) }.rangeInfo.current.toInt()
+
+    @Test fun onlyMissingOrJsonNullControlsUseTheHueDefault() {
+        assertEquals(1, tile(JSONObject.NULL).childCount)
+        assertEquals("Hue", tile(JSONObject.NULL).getChildAt(0).contentDescription)
+        // HA compares the non-null value with "hue" and "saturation" separately.
+        assertEquals(2, tile("").childCount)
+    }
 
     @Test fun defaultHueTapOffsetsTheCentreAndAPanMovesTheTrackInTheOppositeDirection() {
         val row = tile()
