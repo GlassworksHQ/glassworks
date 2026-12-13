@@ -14,7 +14,6 @@ import dev.glassworks.engine.Engine
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.PagePort
-import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import org.json.JSONObject
 
@@ -56,13 +55,13 @@ internal class AssistDialog(
 
     private var lookup: AssistPipelineLookup? = null
 
-    fun open(url: String, listen: Boolean, pipeline: String, client: HaDashboardClient?, store: EntityStore) {
+    fun open(url: String, listen: Boolean, pipeline: String, client: HaDashboardClient?) {
         if (!allowed(url)) return
         if (pipeline == "last_used" || client == null || !host.hasAssistPane) {
             launch(url, listen, pipeline, pipeline == "last_used")
             return
         }
-        val pending = AssistPipelineLookup(host, store)
+        val pending = AssistPipelineLookup(host)
         lookup = pending
         pending.matches(client, pipeline) { matches ->
             if (lookup !== pending) return@matches

@@ -240,9 +240,10 @@ class VitroFallbackReturnTest {
         host.assist = { true }
         ask(page)
         val stale = host.typeInstead!!
-        page.load(wall)
+        page.load(wall) // The new view opens an island for its custom card.
+        val pagesAfterNavigation = fb.pages.size
         stale()
-        assertEquals(1, fb.pages.size)
+        assertEquals(pagesAfterNavigation, fb.pages.size)
     }
 
     @Test fun assistBackCancelsAnUnansweredPipelineLookup() {

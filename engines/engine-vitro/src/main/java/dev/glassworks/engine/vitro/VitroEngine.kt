@@ -954,7 +954,7 @@ class VitroEngine(
             }
             vitroView.onAssist = { listen, pipeline ->
                 if (!disposed && nativeActive && displayedDashboard == (currentOrigin to currentDashboardPath)) {
-                    currentUrl?.let { assist.open(it, listen, pipeline, client, store) }
+                    currentUrl?.let { assist.open(it, listen, pipeline, client) }
                 }
             }
             vitroView.onMoreInfoInFrontend = { v, entityId, reason, moreInfoView ->

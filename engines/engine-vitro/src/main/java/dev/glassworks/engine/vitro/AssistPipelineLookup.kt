@@ -7,7 +7,6 @@ package dev.glassworks.engine.vitro
 import android.os.Handler
 import android.os.Looper
 import dev.glassworks.engine.PageHost
-import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import org.json.JSONArray
 import org.json.JSONObject
@@ -17,9 +16,10 @@ import org.json.JSONObject
  * ha-config-voice-assistants-assist-devices.ts. The select can report a name (voice-assistant-setup-
  * step-success.ts), an ID or "preferred". If there is no unambiguous match, let HA open the dialog.
  */
-internal class AssistPipelineLookup(private val host: PageHost, private val store: EntityStore) {
+internal class AssistPipelineLookup(private val host: PageHost) {
     private val main = Handler(Looper.getMainLooper())
     private var complete: ((Boolean) -> Unit)? = null
+    private var unsubscribe: (() -> Unit)? = null
     private val timeout = Runnable { finish(false) }
 
     fun matches(client: HaDashboardClient, requested: String, done: (Boolean) -> Unit) {
@@ -35,22 +35,35 @@ internal class AssistPipelineLookup(private val host: PageHost, private val stor
                     if (!ok || result == null) return@post finish(false)
                     replies[type] = result
                     if (replies.size == reads.size) {
-                        finish(matches(requested, replies[reads[0]] as? JSONArray, replies[reads[1]] as? JSONArray,
-                            replies[reads[2]] as? JSONObject))
+                        val entity = selector(replies[reads[0]] as? JSONArray, replies[reads[1]] as? JSONArray)
+                            ?: return@post finish(false)
+                        readSelection(client, entity, requested, replies[reads[2]] as? JSONObject)
                     }
                 }
             }
         }
     }
 
-    private fun matches(requested: String, devices: JSONArray?, satellites: JSONArray?, config: JSONObject?): Boolean {
-        val id = devices.objects().singleOrNull(host::isAssistDevice)?.optString("id")?.takeIf { it.isNotBlank() } ?: return false
-        val entity = satellites.objects().singleOrNull { it.optString("device_id") == id }?.optString("pipeline_entity")
-            ?: return false
-        val selected = store[entity]?.state ?: return false
+    private fun selector(devices: JSONArray?, satellites: JSONArray?): String? {
+        val id = devices.objects().singleOrNull(host::isAssistDevice)?.optString("id")?.takeIf { it.isNotBlank() }
+            ?: return null
+        return satellites.objects().singleOrNull { it.optString("device_id") == id }?.optString("pipeline_entity")
+            ?.takeIf { it.startsWith("select.") && HaDashboardClient.isValidEntityId(it) }
+    }
+
+    private fun readSelection(client: HaDashboardClient, entity: String, requested: String, config: JSONObject?) {
+        // The dashboard follows only its visible entities. Ask for this select alone, once.
+        val msg = JSONObject().put("type", "subscribe_entities").put("entity_ids", JSONArray().put(entity))
+        unsubscribe = client.subscribeWs(msg, onEvent = { snapshot ->
+            val selected = snapshot.optJSONObject("a")?.optJSONObject(entity)?.optString("s").orEmpty()
+            main.post { finish(matches(requested, selected, config)) }
+        }, onError = { main.post { finish(false) } }, resubscribe = false)
+    }
+
+    private fun matches(requested: String, selected: String, config: JSONObject?): Boolean {
         val preferred = config?.optString("preferred_pipeline").orEmpty()
         val wanted = if (requested == "preferred") preferred else requested
-        if (wanted.isBlank() || wanted == "null" || selected in listOf("unknown", "unavailable")) return false
+        if (selected.isBlank() || wanted.isBlank() || wanted == "null" || selected in listOf("unknown", "unavailable")) return false
         if (selected == "preferred") return wanted == preferred
         val choice = config?.optJSONArray("pipelines").objects().singleOrNull {
             it.optString("id") == selected || it.optString("name") == selected
@@ -69,5 +82,7 @@ internal class AssistPipelineLookup(private val host: PageHost, private val stor
     fun cancel() {
         main.removeCallbacks(timeout)
         complete = null
+        unsubscribe?.invoke()
+        unsubscribe = null
     }
 }
