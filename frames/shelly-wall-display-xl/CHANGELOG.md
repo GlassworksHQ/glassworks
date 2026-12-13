@@ -34,9 +34,10 @@ Home Assistant shows on the update card.
 - **Vitro's area cards include sensors and alerts from child devices** that take their parent's area.
 - **In Vitro's cover dialog, a late error from an earlier command no longer clears the position you just asked for.**
 - **Vitro keeps Activity on the current connection after Home Assistant reconnects.**
+- **Vitro's sidebar menu button keeps keyboard focus** when the sidebar's rows refresh.
 - **Vitro matches Home Assistant in smaller details:** the Add target picker (integration icons, names for unnamed
-  devices, tree branches, right-to-left indents, sheet spacing), the History and Activity titles on wide screens, and
-  control sizes in compact More Info.
+  devices, tree branches, right-to-left indents, sheet spacing), the Sources pane in History and Activity (checkboxes,
+  entity groups, search field and filters), their titles on wide screens, and control sizes in compact More Info.
 
 ## [1.1.4] - 2026-12-12
 
