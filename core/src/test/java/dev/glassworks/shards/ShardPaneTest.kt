@@ -171,6 +171,17 @@ class ShardPaneTest {
         assertEquals(3, created)
     }
 
+    @Test fun `a running shard gets the real panel theme instead of the SDK test fallback`() {
+        val shard = TestShard()
+        val panel = pane(shard)
+        panel.start()
+        try {
+            assertTrue(shard.ctx.theme is PanelShardTheme)
+        } finally {
+            panel.stop()
+        }
+    }
+
     @Test fun `it starts, its entities join, and the store hears it started`() {
         val s = TestShard()
         val p = pane(s)

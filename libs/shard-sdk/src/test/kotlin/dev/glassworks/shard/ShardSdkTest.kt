@@ -28,6 +28,17 @@ class ShardSdkTest {
         assertTrue(ShardContext::class.java.methods.single { it.name == "objectId" }.isDefault)
     }
 
+    @Test fun `test hosts can inherit a dark theme without an Android context`() {
+        val getter = ShardContext::class.java.getMethod("getTheme")
+        assertTrue(getter.isDefault)
+        val host = java.lang.reflect.Proxy.newProxyInstance(
+            javaClass.classLoader, arrayOf(ShardContext::class.java),
+        ) { _, method, _ -> error("Unexpected host call: $method") } as ShardContext
+        val theme = TestHostTheme(host)
+        assertEquals(0xff0a0b0f.toInt(), theme.surface)
+        assertEquals(0xfff4f4f5.toInt(), theme.textPrimary)
+    }
+
     @Test fun `no DefaultImpls and no compatibility bridges, which Android 10 would verify at every start`() {
         // The SDK's compiled interfaces, as the jar and the panel's APK carry them (docs/research/art-start-path.md).
         val interfaces = listOf(Shard::class.java, ShardContext::class.java, Claim::class.java, OverlayHost::class.java,

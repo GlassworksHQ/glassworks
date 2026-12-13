@@ -195,6 +195,7 @@ Use `context.theme` on the main thread to match the panel. Its `title`, `body` a
 ordinary Android text views. Choose `PRIMARY` for the main action, `QUIET` for a secondary one, or
 `POSITIVE` and `NEGATIVE` for a choice like Answer and Decline. For custom views the theme also supplies
 regular, medium and bold typefaces, ARGB colors, the card radius and the single-line button height in pixels.
+Test hosts can inherit a neutral dark theme with system fonts. The panel always supplies the real theme.
 
 ```kotlin
 val theme = context.theme

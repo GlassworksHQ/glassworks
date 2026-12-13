@@ -48,8 +48,11 @@ public interface ShardContext {
     /** The microphone: claim it before you open it. Voice's wake word lets go while a shard holds it. */
     public val microphone: Claim
 
-    /** Panel type, colours, dimensions and ready-made views. Use on the main thread. */
-    public val theme: ShardTheme
+    /**
+     * Panel type, colours, dimensions and ready-made views. Use on the main thread.
+     * The dark fallback is for test hosts. The panel always supplies the real theme.
+     */
+    public val theme: ShardTheme get() = TestHostTheme(this)
 
     /** Overlays over the dashboard. They stay below voice, timers and the setup screens. */
     public val overlays: OverlayHost
