@@ -9,12 +9,32 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
 class CameraTalkTest {
     private var muted = false
     private val answers = mutableListOf<Boolean>()
     private val pending = mutableListOf<(Boolean) -> Unit>()
     private var resumes = 0
     private val mic = CameraTalk({ muted }, { pending += it }, { resumes++ })
+
+    @Test fun aBlockedVoiceExecutorTimesOutAndCannotGrantLate() {
+        mic.acquire { answers += it }
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(3, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(listOf(false), answers)
+        assertFalse(mic.held)
+        pending.single()(true)
+        assertEquals(listOf(false), answers)
+        assertEquals(1, resumes)
+    }
+
+    @Test fun stoppingRevokesAGrantedOwnerAndItsReleaseBecomesInert() {
+        val release = mic.acquire { answers += it }
+        pending.single()(true)
+        mic.cancelPending { it() }
+        assertFalse(mic.held)
+        release()
+        assertEquals(0, resumes)
+    }
 
     @Test fun talkWaitsForTheRecorderAndReleasesExactlyOnce() {
         val release = mic.acquire { answers += it }

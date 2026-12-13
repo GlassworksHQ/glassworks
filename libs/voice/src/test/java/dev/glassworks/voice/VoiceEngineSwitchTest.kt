@@ -61,6 +61,33 @@ class VoiceEngineSwitchTest {
 
     @After fun stop() = engine.stop()
 
+    @Test fun aFrameArrivingDuringMuteCannotRestartTheCancelledRun() {
+        val e = engine()
+        eventually("the detector is ready") { e.readiness == VoiceReadiness.Ready }
+        e.setMuted(true)
+        assertEquals(null, phraseHeard())
+    }
+
+    @Test fun anEarlierRecorderStillReadingPreventsHandover() {
+        val e = engine()
+        val entered = CountDownLatch(1)
+        val unblock = CountDownLatch(1)
+        val mic = Microphone(1f, allowed = { true }, onError = {}, onFrame = {
+            entered.countDown()
+            unblock.await(5, TimeUnit.SECONDS)
+        })
+        mic.start()
+        try {
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            val result = java.util.concurrent.ArrayBlockingQueue<Boolean>(1)
+            e.muteAndAwaitRelease { result.offer(it) }
+            assertEquals(false, result.poll(5, TimeUnit.SECONDS))
+        } finally {
+            unblock.countDown()
+            mic.stop()
+        }
+    }
+
     @Test fun theMicrophoneIsNotHandedOverUntilPendingVoiceWorkHasFinished() {
         val e = engine("okay_nabu")
         assertTrue(nabuLoading.await(5, TimeUnit.SECONDS))
