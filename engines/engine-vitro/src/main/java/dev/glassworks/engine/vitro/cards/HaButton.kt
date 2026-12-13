@@ -117,6 +117,18 @@ internal class HaButton(
     }
     private var startIcon: MdiIconView? = null
 
+    /** A tiny spinner in the start slot. The camera's connecting button must still accept Stop. */
+    fun setStartSpinner() {
+        startIcon?.visibility = GONE
+        (label.layoutParams as LayoutParams).apply {
+            marginStart = ctx.px(16f + START_GAP)
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        }
+        setPaddingRelative(ctx.px(START_INSET), paddingTop, paddingEnd, paddingBottom)
+        spinner.layoutParams = LayoutParams(ctx.px(16f), ctx.px(16f), Gravity.START or Gravity.CENTER_VERTICAL)
+        spinner.visibility = VISIBLE
+    }
+
     fun setState(enabled: Boolean, loading: Boolean) {
         isEnabled = enabled && !loading
         this.loading = loading
