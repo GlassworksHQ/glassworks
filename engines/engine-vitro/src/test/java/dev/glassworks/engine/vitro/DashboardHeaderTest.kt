@@ -229,6 +229,17 @@ class DashboardHeaderTest {
             assertEquals(254, menu.height)
             assertEquals(1065, menu.right)
             assertTrue(button.isSelected)
+            val focused = label(HeaderAction.ADD.label)
+            val row = focused.parent as View
+            val pixels = Bitmap.createBitmap(menu.width, menu.height, Bitmap.Config.ARGB_8888)
+            menu.draw(Canvas(pixels))
+            // The 2 CSS px focus outline is outside the row, in the menu's 4 CSS px padding.
+            assertEquals(0xff989898.toInt(), pixels.getPixel(row.left - 2, row.top + row.height / 2))
+            pixels.recycle()
+            // GeckoView puts the 21 px Roboto baseline 37 device pixels below the row top.
+            assertEquals(37f, focused.y + focused.baseline, 0f)
+            val second = label(HeaderAction.SEARCH.label)
+            assertEquals(37f, second.y + second.baseline, 0f)
             assertTrue(goBack())
             assertFalse(button.isSelected)
         }
