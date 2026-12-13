@@ -8,20 +8,41 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ## [Unreleased]
 
+## [1.1.5] - 2026-12-13
+
+**Vitro follows your Home Assistant theme and draws the sidebar, dashboard title, tabs and menus natively.**
+
 ### Added
-- **Kiln now installs Glassworks on the NXP lululemon Studio Mirror 1.1** (alpha), with an animated 1.8 V A53_UART wiring guide, RAM-only backup and boot_b patching, and reversible Undo.
-- **Remote Bench and Kiln let owners preview screenshots and share files, APKs and saved partition images with an engineer.**
-- **Kiln owners can review diagnostic requests, reply to an engineer and share live output without leaving the installer.**
-- **Remote Bench can stream redacted terminal output between steps and keep recent boot messages available to the engineer.**
-- **Remote Bench can follow a Kiln install with the owner’s permission and guide hardware checks one step at a time.**
-- **Kiln warns that it may not be able to flash S1 Plus panels from batch 2023-W16 (marked 1623 on the board).**
-- **SONOFF NSPanel Pro 120 is now available in Kiln as alpha.** Verified on stock 3.7.0: one `UBOOT` pad bridge on install, warm `adb reboot bootloader` on Undo, signed ARM64 app, frame agent (`0.2.0` boot image with hybrid OTA bundle verifier), Bluetooth proxy, touch, SSH closed on port 22, Location permission & toggle, and `Glassworks_NNNN` setup hotspot overlay.
-- **Kiln's recovery drawing can show two pads bridged together.** A frame names the second pad and both labels, so a board that needs a jumper (the NSPanel's UBOOT to GND) draws the connection instead of one button.
+- **Vitro follows your Home Assistant profile's theme:** light or dark mode, and the primary and accent colors you
+  picked.
+- **Vitro draws Home Assistant's sidebar** in your panel order: as icons on medium screens, and as a drawer on narrow
+  ones.
+- **Vitro shows the dashboard's title, scrolling view tabs, actions and overflow menu** when Full screen is off, and
+  opens Assist from the toolbar.
+- **History and Activity in Vitro use the sources and filters you saved in Home Assistant** and save your changes back
+  to it. On wide screens you can filter them by entity type and device class.
+
+### Changed
+- **Vitro's More Info matches Home Assistant's for more devices:** separate On and Off buttons for lights and fans in
+  an unknown state, the climate dialog's supported temperature controls and long menu labels, fan speeds and timers on
+  short and tall panels, and Start cleaning next to the vacuum's area list.
+- **Switching dashboards in Vitro keeps the current one in view** under the loading bar.
+- **Assist shortcuts and buttons keep Vitro dashboards native** and use the panel's voice assistant when there is one.
+- **Kiln warns before it connects to an S1 Plus from batch 2023-W16** (marked 1623 on the board), which it may not
+  be able to flash.
+- **Kiln reconnects if USB ADB restarts on the Settings screen,** and app setup can no longer hang on *Installing
+  Glassworks*.
+- **Kiln can install more devices, as alpha:** the SONOFF NSPanel Pro 120 and the lululemon Studio Mirror 1.1, with
+  wiring and pad-bridge drawings. Owners can share screenshots, files and diagnostics with an engineer through Remote
+  Bench.
 
 ### Fixed
-- **NSPanel Pro 120 idle screen-off now works.** Its STK3A5x proximity sensor reports binary `0.0` (near) and `1.0` (far) while declaring a larger `maximumRange`, which kept Android's 5 cm threshold stuck on `near`; `NsPanelFrame` now uses a `0.5 cm` threshold.
-- **Kiln reconnects automatically if USB ADB restarts while sitting on the Settings screen,** and bounds app-setup shell commands so a stale WebUSB handle can no longer hang *Installing Glassworks*.
-- **Kiln verifies a separate NSPanel loader backup before the first write and checks the original two-image backup for Undo.** Android setup now applies language, time zone and clock preferences and checks the frame agent before switching HOME. The flow no longer pins firmware 3.7.0: the app and boot scripts accept any `NSPanel120P_x.y.z`, as the other frames do.
+- **Vitro's area cards include sensors and alerts from child devices** that take their parent's area.
+- **In Vitro's cover dialog, a late error from an earlier command no longer clears the position you just asked for.**
+- **Vitro keeps Activity on the current connection after Home Assistant reconnects.**
+- **Vitro matches Home Assistant in smaller details:** the Add target picker (integration icons, names for unnamed
+  devices, tree branches, right-to-left indents, sheet spacing), the History and Activity titles on wide screens, and
+  control sizes in compact More Info.
 
 ## [1.1.4] - 2026-12-12
 

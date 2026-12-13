@@ -9,6 +9,35 @@ Home Assistant shows on the update card.
 
 ## [Unreleased]
 
+## [1.1.5] - 2026-12-13
+
+**Vitro follows your Home Assistant theme and draws the sidebar, dashboard title, tabs and menus natively.**
+
+### Added
+- **Vitro follows your Home Assistant profile's theme:** light or dark mode, and the primary and accent colors you
+  picked.
+- **Vitro draws Home Assistant's sidebar** in your panel order: as icons on medium screens, and as a drawer on narrow
+  ones.
+- **Vitro shows the dashboard's title, scrolling view tabs, actions and overflow menu** when Full screen is off, and
+  opens Assist from the toolbar.
+- **History and Activity in Vitro use the sources and filters you saved in Home Assistant** and save your changes back
+  to it. On wide screens you can filter them by entity type and device class.
+
+### Changed
+- **Vitro's More Info matches Home Assistant's for more devices:** separate On and Off buttons for lights and fans in
+  an unknown state, the climate dialog's supported temperature controls and long menu labels, fan speeds and timers on
+  short and tall panels, and Start cleaning next to the vacuum's area list.
+- **Switching dashboards in Vitro keeps the current one in view** under the loading bar.
+- **Assist shortcuts and buttons keep Vitro dashboards native** and use the panel's voice assistant when there is one.
+
+### Fixed
+- **Vitro's area cards include sensors and alerts from child devices** that take their parent's area.
+- **In Vitro's cover dialog, a late error from an earlier command no longer clears the position you just asked for.**
+- **Vitro keeps Activity on the current connection after Home Assistant reconnects.**
+- **Vitro matches Home Assistant in smaller details:** the Add target picker (integration icons, names for unnamed
+  devices, tree branches, right-to-left indents, sheet spacing), the History and Activity titles on wide screens, and
+  control sizes in compact More Info.
+
 ## [1.1.4] - 2026-12-12
 
 **A short press of the side button turns the screen off or on, and Vitro draws History, Activity and more of the Home panel natively.**
