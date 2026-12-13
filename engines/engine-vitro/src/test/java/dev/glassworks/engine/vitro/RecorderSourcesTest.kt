@@ -24,6 +24,30 @@ class RecorderSourcesTest {
         {"entity_id":"light.desk","state":"on","attributes":{}}
     ]""")
 
+    @Test fun typeRowsSearchByLocalizedNameAndRevealOnlyMatchingClasses() {
+        val types = dev.glassworks.engine.vitro.panels.RecorderTypes(states)
+        val labels = mapOf("binary_sensor" to "Contact", "binary_sensor/door" to "Porte", "binary_sensor/none" to "Autre")
+        fun rows(search: String, vararg expanded: String) = types.rows(search, expanded.toSet()) { labels[it] ?: it }
+        assertEquals(listOf("binary_sensor", "light", "sensor"), rows("").map { it.key })
+        assertTrue(!rows("").last().expandable)
+        assertEquals(listOf("binary_sensor", "binary_sensor/door"), rows("PORte").map { it.key })
+        assertTrue(rows("door").last().last)
+        assertEquals(listOf("binary_sensor", "binary_sensor/door", "binary_sensor/none"),
+            rows("contact", "binary_sensor").map { it.key })
+    }
+
+    @Test fun typeSelectionUsesAllSiblingsEvenDuringSearchAndDropsStaleKeys() {
+        val types = dev.glassworks.engine.vitro.panels.RecorderTypes(states)
+        val stale = listOf("light", "binary_sensor/stale")
+        val domain = listOf("light", "binary_sensor")
+        assertEquals(domain, types.toggle(stale, "binary_sensor"))
+        assertEquals(listOf("light"), types.toggle(domain, "binary_sensor"))
+        val partial = types.toggle(domain, "binary_sensor/door")
+        assertEquals(listOf("light", "binary_sensor/none"), partial)
+        assertEquals(domain, types.toggle(partial, "binary_sensor/door"))
+        assertEquals(listOf("light"), types.toggle(partial, "binary_sensor/none"))
+    }
+
     @Test fun allFiltersMustMatchWithRegistryPlatformBeforeEntitySource() {
         val filters = RecorderFilters(listOf("sensor/power", "binary_sensor/none", "light"), listOf("group"))
         val query = HistoryQuery.of("/history?entity_id=sensor.room,binary_sensor.unknown,binary_sensor.door,binary_sensor.other,light.desk", 0)

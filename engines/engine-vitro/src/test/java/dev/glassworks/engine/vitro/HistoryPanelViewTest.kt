@@ -490,6 +490,59 @@ class HistoryPanelViewTest {
     }
 
     @Test
+    fun typeSearchSavesTheVisibleKeyAndWaitsForConfirmation() {
+        putDoor()
+        pickerAsked = arrayListOf()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+        layout(view)
+        assertTrue("native Type", frontend.isEmpty())
+        val search = all(pane(view)).filterIsInstance<android.widget.EditText>().single()
+        search.requestFocus()
+        search.setText("seNSor")
+        idle()
+        layout(view)
+        val changes = mutableListOf<dev.glassworks.engine.vitro.panels.RecorderEdit>()
+        lateinit var confirm: () -> Unit
+        view.saveSources = { edit, done ->
+            changes += edit
+            confirm = { done(RecorderPreferences.parse(edit.patch)) }
+        }
+        val row = all(pane(view)).single { it.tag == "binary_sensor" }
+        row.performClick()
+        row.performClick()
+        assertEquals(listOf("binary_sensor"), changes.single().next.filters.types)
+        assertTrue(view.shown.filters.types.isEmpty())
+        confirm()
+        idle()
+        settle()
+        layout(view)
+        assertEquals(listOf("binary_sensor"), view.shown.filters.types)
+        val restored = all(pane(view)).filterIsInstance<android.widget.EditText>().single()
+        assertEquals("seNSor", restored.text.toString())
+        assertTrue(restored.hasFocus())
+        restored.setText("no matches here")
+        layout(view)
+        assertTrue(all(pane(view)).none { it.tag == "binary_sensor" })
+        assertTrue(navigated.isEmpty())
+        assertTrue(frontend.isEmpty())
+    }
+
+    @Test
+    fun closingTypeDropsALateStateSnapshot() {
+        pickerAsked = arrayListOf()
+        val view = panel(wide = true)
+        settle()
+        pickerHeld = arrayListOf()
+        repeat(2) { tap(view, HaText.ui("ui.components.filter-entity-types.caption")) }
+        assertEquals(1, pickerHeld!!.size)
+        answerPicker()
+        assertTrue(all(pane(view)).none { it is android.widget.EditText })
+        assertTrue(frontend.isEmpty())
+    }
+
+    @Test
     fun wideAddTargetWithoutHasListsAndTheFiltersOpenHasPicker() {
         putDoor()
         val view = panel(wide = true)
