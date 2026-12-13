@@ -434,6 +434,13 @@ so they could never run. Passkey sign-in is therefore not available in the kiosk
   - **Comic Neue** (`ofl/comicneue/ComicNeue-Regular.ttf` and `-Bold.ttf`, SHA-256
     `a0ee5a37c8b27c4db0700137d928598b1e23b0089e1546a8961909176b779360` and
     `3e7e5fccfd7e0788f317b43312151c1bd5cf058c9697a8d83eac3939050bd61e`): Copyright 2014 The Comic Neue Project Authors.
+- **D8** (`com.android.tools:r8` 9.3.28, BSD-3-Clause, Copyright (c) 2016, the R8 project authors;
+  https://r8.googlesource.com/r8): the shard Gradle plugin (`libs/shard-gradle-plugin`, #940) runs it at build time to
+  make a shard's `classes.dex`, from Google's Maven repository in the shard author's own build. Neither the plugin nor a
+  shard contains it.
+- `libs/shard-format/src/test/resources/dev/glassworks/shard/format/slh-dsa-sha2-128s-acvp.json` (a unit test
+  fixture): one FIPS 205 SLH-DSA test case from NIST's ACVP-Server repository
+  (https://github.com/usnistgov/ACVP-Server), a U.S. government work not subject to copyright.
 
 ---
 

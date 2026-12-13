@@ -35,9 +35,12 @@ for (agp in listOf("com.android.library", "com.android.application")) {
 // A library published to Maven builds in DISABLE mode instead (DefaultImpls, no bridges either), which its users
 // compiled against: set in the root build.gradle.kts, and here too. The mode is read when the task runs, after every
 // plugin is applied, so it doesn't depend on when the publishing plugin comes in.
+// shard-sdk alone builds in ENABLE mode (its gradle.properties: glassworks.jvmDefault=enable), as the root build.gradle.kts
+// explains.
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile>().configureEach {
     compilerOptions.jvmDefault.set(provider {
-        if (pluginManager.hasPlugin("com.vanniktech.maven.publish")) org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode.DISABLE
+        if (findProperty("glassworks.jvmDefault") == "enable") org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode.ENABLE
+        else if (pluginManager.hasPlugin("com.vanniktech.maven.publish")) org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode.DISABLE
         else org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode.NO_COMPATIBILITY
     })
 }

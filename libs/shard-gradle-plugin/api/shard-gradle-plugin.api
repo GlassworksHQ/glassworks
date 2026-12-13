@@ -1,0 +1,63 @@
+public abstract class dev/glassworks/shard/gradle/PackageShard : org/gradle/api/DefaultTask {
+	public fun <init> ()V
+	public final fun build ()V
+	public abstract fun getAar ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getApiVersion ()Lorg/gradle/api/provider/Property;
+	public abstract fun getBootClasspath ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getBuildRoot ()Lorg/gradle/api/provider/Property;
+	public abstract fun getCompileClasspath ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getD8 ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getExec ()Lorg/gradle/process/ExecOperations;
+	public abstract fun getIcon ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getMainClass ()Lorg/gradle/api/provider/Property;
+	public abstract fun getMinApp ()Lorg/gradle/api/provider/Property;
+	public abstract fun getMinSdk ()Lorg/gradle/api/provider/Property;
+	public abstract fun getOutput ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getPublisher ()Lorg/gradle/api/provider/Property;
+	public abstract fun getRuntimeClasses ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getRuntimeJni ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getRuntimeResources ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getShardId ()Lorg/gradle/api/provider/Property;
+	public abstract fun getShardName ()Lorg/gradle/api/provider/Property;
+	public abstract fun getShardVersion ()Lorg/gradle/api/provider/Property;
+	public abstract fun getSigningKey ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getSigningKeyPath ()Lorg/gradle/api/provider/Property;
+	public abstract fun getSigningPublicKey ()Lorg/gradle/api/provider/Property;
+	public abstract fun getUses ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getWords ()Lorg/gradle/api/file/ConfigurableFileCollection;
+}
+
+public abstract class dev/glassworks/shard/gradle/ShardExtension {
+	public fun <init> ()V
+	public abstract fun getApiVersion ()Lorg/gradle/api/provider/Property;
+	public abstract fun getIcon ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getId ()Lorg/gradle/api/provider/Property;
+	public abstract fun getMain ()Lorg/gradle/api/provider/Property;
+	public abstract fun getMinApp ()Lorg/gradle/api/provider/Property;
+	public abstract fun getName ()Lorg/gradle/api/provider/Property;
+	public abstract fun getPublisher ()Lorg/gradle/api/provider/Property;
+	public abstract fun getSigningKey ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getUses ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getVersion ()Lorg/gradle/api/provider/Property;
+	public abstract fun getWords ()Lorg/gradle/api/file/DirectoryProperty;
+}
+
+public final class dev/glassworks/shard/gradle/ShardPlugin : org/gradle/api/Plugin {
+	public static final field Companion Ldev/glassworks/shard/gradle/ShardPlugin$Companion;
+	public static final field D8_CONFIGURATION Ljava/lang/String;
+	public static final field D8_VERSION Ljava/lang/String;
+	public static final field DEFAULT_KEY Ljava/lang/String;
+	public static final field DEFAULT_MIN_APP Ljava/lang/String;
+	public static final field KEY_ENV Ljava/lang/String;
+	public static final field KEY_PROPERTY Ljava/lang/String;
+	public static final field KOTLIN_API_VERSION Ljava/lang/String;
+	public static final field TASK Ljava/lang/String;
+	public fun <init> ()V
+	public synthetic fun apply (Ljava/lang/Object;)V
+	public fun apply (Lorg/gradle/api/Project;)V
+}
+
+public final class dev/glassworks/shard/gradle/ShardPlugin$Companion {
+	public final fun getPROVIDED ()Ljava/util/Set;
+}
+

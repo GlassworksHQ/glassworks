@@ -9,6 +9,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Added
+- **Shard SDK (developer preview): developers can build and sign shards, the add-ons coming in 1.2, though panels can't install them yet.** See [Writing a shard](docs/shards-authoring.md).
 - **Kiln warns that it may not be able to flash S1 Plus panels from batch 2023-W16 (marked 1623 on the board).**
 - **The panel, Kiln and the setup page now have draft translations in French, Spanish, Italian and Brazilian Portuguese.**
 - **Camera, Zigbee and Thread, Notifications, Assist, Video, Bluetooth proxy, Diagnostics and Music now follow the panel's language, with a draft German translation.**

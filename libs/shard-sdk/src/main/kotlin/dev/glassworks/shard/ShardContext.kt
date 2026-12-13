@@ -1,0 +1,73 @@
+/* SPDX-License-Identifier: MIT */
+
+package dev.glassworks.shard
+
+import android.content.Context
+import android.content.SharedPreferences
+import dev.glassworks.esphome.DeviceIdentity
+import dev.glassworks.esphome.EventEntity
+import java.io.File
+
+/**
+ * What the panel gives a running shard. The panel implements it, and [Shard.start] receives it.
+ *
+ * It holds less than a shard could reach, on purpose: no Home Assistant token, no root, no other pane's settings. That
+ * keeps shards simple and stable across Glassworks releases. It isn't a security boundary: a shard runs with the same
+ * access as Glassworks itself.
+ *
+ * Later SDKs may add members here. A shard only calls them, so that never breaks one built against this SDK.
+ */
+public interface ShardContext {
+    /** The SDK `apiVersion` this panel implements: at least the one in the shard's manifest. */
+    public val apiVersion: Int
+
+    /** The shard's id, from its manifest. */
+    public val id: String
+
+    /** The application context. */
+    public val context: Context
+
+    /** The shard's own preferences file. Its settings' values live here too ([SettingsHost]). Removed with the shard. */
+    public val prefs: SharedPreferences
+
+    /** The shard's own folder in the app's private storage, for its files and caches. Removed with the shard. */
+    public val files: File
+
+    /** The shard's words, in the panel's language now ([ShardEvent.LanguageChanged] says when that changes). */
+    public val words: Words
+
+    /** The panel's ESPHome device: its name, model and MAC address, as Home Assistant knows it. */
+    public val device: DeviceIdentity
+
+    /** The speaker: claim it to play over the panel's other audio, as voice and video do. */
+    public val speaker: Claim
+
+    /** The microphone: claim it before you open it. Voice's wake word lets go while a shard holds it. */
+    public val microphone: Claim
+
+    /** Overlays over the dashboard. They stay below voice, timers and the setup screens. */
+    public val overlays: OverlayHost
+
+    /** The shard's section in the panel's settings and on the Manage page. */
+    public val settings: SettingsHost
+
+    /**
+     * An entity object id in this shard's namespace: `shard_<id>_<name>`. [name] is lowercase letters, digits and
+     * underscores.
+     */
+    public fun objectId(name: String): String {
+        require(OBJECT_NAME.matches(name)) { "an object id name is lowercase letters, digits and underscores: $name" }
+        return "shard_${id}_$name"
+    }
+
+    /** The shard's [Shard.entities] changed: the panel reads them again and tells Home Assistant. Any thread. */
+    public fun entitiesChanged()
+
+    /** Some entity's state changed: the panel sends the states that did to Home Assistant. Any thread. */
+    public fun publishStates()
+
+    /** Fires one of the shard's event entities with [type], one of its event types. Any thread. */
+    public fun sendEvent(entity: EventEntity, type: String)
+}
+
+private val OBJECT_NAME = Regex("^[a-z0-9_]{1,64}$")

@@ -1,0 +1,7 @@
+{
+  "hello.wave": "Winken",
+  "hello.greeting.title": "Gruß",
+  "hello.greeting.detail": "Was das Panel zeigt, wenn Home Assistant „Winken“ drückt.",
+  "hello.greeting.default": "Hallo von Glassworks!",
+  "hello.waves": "{count, plural, =0 {Noch nicht gewinkt} one {Einmal gewinkt} other {# Mal gewinkt}}"
+}

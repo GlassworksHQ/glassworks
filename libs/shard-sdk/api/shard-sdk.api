@@ -1,0 +1,161 @@
+public abstract interface class dev/glassworks/shard/Claim {
+	public abstract fun isHeld ()Z
+	public abstract fun release ()V
+	public abstract fun take ()Z
+}
+
+public abstract interface class dev/glassworks/shard/Overlay {
+	public abstract fun dismiss ()V
+	public abstract fun isShowing ()Z
+	public abstract fun update (Landroid/view/View;)V
+}
+
+public abstract interface class dev/glassworks/shard/OverlayHost {
+	public abstract fun show (Landroid/view/View;ZLkotlin/jvm/functions/Function0;)Ldev/glassworks/shard/Overlay;
+}
+
+public abstract class dev/glassworks/shard/Setting {
+}
+
+public final class dev/glassworks/shard/Setting$Choice : dev/glassworks/shard/Setting {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;Ldev/glassworks/shard/SettingEntity;)V
+	public final fun getDefault ()Ljava/lang/String;
+	public final fun getDetail ()Ljava/lang/String;
+	public final fun getEntity ()Ldev/glassworks/shard/SettingEntity;
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getOptions ()Ljava/util/List;
+	public final fun getTitle ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/shard/Setting$Note : dev/glassworks/shard/Setting {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getText ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/shard/Setting$Number : dev/glassworks/shard/Setting {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;FFFLjava/lang/String;FLdev/glassworks/shard/SettingEntity;)V
+	public final fun getDefault ()F
+	public final fun getDetail ()Ljava/lang/String;
+	public final fun getEntity ()Ldev/glassworks/shard/SettingEntity;
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getMax ()F
+	public final fun getMin ()F
+	public final fun getStep ()F
+	public final fun getTitle ()Ljava/lang/String;
+	public final fun getUnit ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/shard/Setting$Option {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun getLabel ()Ljava/lang/String;
+	public final fun getValue ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/shard/Setting$Switch : dev/glassworks/shard/Setting {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLdev/glassworks/shard/SettingEntity;)V
+	public final fun getDefault ()Z
+	public final fun getDetail ()Ljava/lang/String;
+	public final fun getEntity ()Ldev/glassworks/shard/SettingEntity;
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getTitle ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/shard/Setting$Text : dev/glassworks/shard/Setting {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/glassworks/shard/SettingEntity;)V
+	public final fun getDefault ()Ljava/lang/String;
+	public final fun getDetail ()Ljava/lang/String;
+	public final fun getEntity ()Ldev/glassworks/shard/SettingEntity;
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getTitle ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/shard/SettingEntity : java/lang/Enum {
+	public static final field DISABLED_BY_DEFAULT Ldev/glassworks/shard/SettingEntity;
+	public static final field ENABLED Ldev/glassworks/shard/SettingEntity;
+	public static final field NONE Ldev/glassworks/shard/SettingEntity;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/glassworks/shard/SettingEntity;
+	public static fun values ()[Ldev/glassworks/shard/SettingEntity;
+}
+
+public abstract interface class dev/glassworks/shard/SettingsHost {
+	public abstract fun show (Ljava/util/List;)V
+}
+
+public abstract interface class dev/glassworks/shard/Shard {
+	public fun entities ()Ljava/util/List;
+	public fun onEvent (Ldev/glassworks/shard/ShardEvent;)V
+	public abstract fun start (Ldev/glassworks/shard/ShardContext;)V
+	public abstract fun stop ()V
+}
+
+public final class dev/glassworks/shard/Shard$DefaultImpls {
+	public static fun entities (Ldev/glassworks/shard/Shard;)Ljava/util/List;
+	public static fun onEvent (Ldev/glassworks/shard/Shard;Ldev/glassworks/shard/ShardEvent;)V
+}
+
+public abstract interface class dev/glassworks/shard/ShardContext {
+	public abstract fun entitiesChanged ()V
+	public abstract fun getApiVersion ()I
+	public abstract fun getContext ()Landroid/content/Context;
+	public abstract fun getDevice ()Ldev/glassworks/esphome/DeviceIdentity;
+	public abstract fun getFiles ()Ljava/io/File;
+	public abstract fun getId ()Ljava/lang/String;
+	public abstract fun getMicrophone ()Ldev/glassworks/shard/Claim;
+	public abstract fun getOverlays ()Ldev/glassworks/shard/OverlayHost;
+	public abstract fun getPrefs ()Landroid/content/SharedPreferences;
+	public abstract fun getSettings ()Ldev/glassworks/shard/SettingsHost;
+	public abstract fun getSpeaker ()Ldev/glassworks/shard/Claim;
+	public abstract fun getWords ()Ldev/glassworks/shard/Words;
+	public fun objectId (Ljava/lang/String;)Ljava/lang/String;
+	public abstract fun publishStates ()V
+	public abstract fun sendEvent (Ldev/glassworks/esphome/EventEntity;Ljava/lang/String;)V
+}
+
+public final class dev/glassworks/shard/ShardContext$DefaultImpls {
+	public static fun objectId (Ldev/glassworks/shard/ShardContext;Ljava/lang/String;)Ljava/lang/String;
+}
+
+public abstract class dev/glassworks/shard/ShardEvent {
+}
+
+public final class dev/glassworks/shard/ShardEvent$HomeAssistantConnected : dev/glassworks/shard/ShardEvent {
+	public fun <init> (Z)V
+	public final fun getAuthenticated ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/shard/ShardEvent$LanguageChanged : dev/glassworks/shard/ShardEvent {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getLanguage ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/shard/ShardEvent$SettingChanged : dev/glassworks/shard/ShardEvent {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getKey ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/shard/ShardEvent$SpeakerHeld : dev/glassworks/shard/ShardEvent {
+	public fun <init> (Z)V
+	public final fun getHeld ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/shard/ShardEvent$VolumeGain : dev/glassworks/shard/ShardEvent {
+	public fun <init> (F)V
+	public final fun getGain ()F
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/shard/ShardSdk {
+	public static final field API_VERSION I
+	public static final field INSTANCE Ldev/glassworks/shard/ShardSdk;
+}
+
+public abstract interface class dev/glassworks/shard/Words {
+	public abstract fun getLanguage ()Ljava/lang/String;
+	public abstract fun invoke (Ljava/lang/String;[Lkotlin/Pair;)Ljava/lang/String;
+}
+

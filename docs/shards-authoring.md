@@ -1,0 +1,174 @@
+# Writing a shard
+
+> **Beta: a developer preview.** Shards are coming in Glassworks 1.2 ([#940](https://github.com/GlassworksHQ/glassworks/issues/940)).
+> You can build and sign a shard today, but panels can't install one yet: that arrives in step 4 of the
+> [plan](design/shards/README.md#how-it-gets-built). The SDK, the plugin and the package format can still change before
+> 1.2 ships, and none of them is on Maven Central yet.
+
+A **shard** is an add-on a panel owner installs: your code, running inside Glassworks, adding something Glassworks
+doesn't have. Think of a SIP intercom, a photo screensaver or a doorbell overlay. The [design](design/shards/README.md)
+covers why shards exist and how panels run them. This page is about making one.
+
+**A shard runs with the same access as Glassworks itself.** It isn't sandboxed: it can run native code, use the
+network, and claim the microphone and the speaker. Owners install shards from publishers they trust, the way they'd
+install an app, so be a publisher worth trusting. Say what your shard uses, and keep your signing key safe.
+
+## What you need
+
+- Android Studio or the Android command-line tools, with **JDK 17** or later and Android SDK platform 37.2.
+- Kotlin (or Java). The SDK is Kotlin, and Kotlin is easiest.
+- A copy of [`shards/hello`](../shards/hello), the template: one entity, one setting, one overlay, and words in English
+  and German.
+
+## Build
+
+A shard is an **Android library module** with the `dev.glassworks.shard` plugin applied. The plugin
+([its README](../libs/shard-gradle-plugin/README.md)) builds the release variant into one signed file,
+`build/outputs/shard/<id>-<version>.gwp`.
+
+```kotlin
+plugins {
+    id("com.android.library") version "9.3.3"
+    id("dev.glassworks.shard") version "0.1.0"
+}
+
+android {
+    namespace = "com.example.hello"
+    defaultConfig.minSdk = 26
+}
+
+shard {
+    id = "hello"                           // 2-32 lowercase letters and digits; never change it
+    name = "Hello"                         // the name on the Shards list
+    version = "1.0.0"                      // MAJOR.MINOR.PATCH; each update must be higher
+    publisher = "Example"                  // shown beside your key on the install screen
+    main = "com.example.hello.HelloShard"  // your Shard class
+    uses = listOf("speaker")               // any of network, microphone, speaker, camera
+}
+
+dependencies {
+    compileOnly("dev.glassworks:shard-sdk:0.1.0")
+}
+```
+
+Then:
+
+```sh
+./gradlew assemble
+```
+
+Until the libraries are on Maven Central, build them into your Maven local repository first, from a Glassworks
+checkout: `./gradlew :shard-sdk:publishToMavenLocal :shard-format:publishToMavenLocal
+:shard-gradle-plugin:publishToMavenLocal :esphome-api:publishToMavenLocal`. Then build the template with
+`-Pglassworks.mavenLocal`, as CI does.
+
+What goes in the package:
+
+| From | Into the `.gwp` |
+|---|---|
+| Your classes and your runtime dependencies, through D8 | `classes.dex` |
+| Native libraries (`src/main/jniLibs/<abi>/lib*.so`, an NDK build, or a dependency's) | `lib/<abi>/` |
+| `src/main/shard/words/<lang>.json` | `words/<lang>.json` |
+| `src/main/shard/icon.svg` | `icon.svg` |
+| `shard { }`, `minSdk`, and the ABIs found | `manifest.json` |
+| Your key | `SIGNATURE` |
+
+Some rules the plugin enforces:
+
+- **Android 8 and later.** `minSdk` must be 26 or more. The legacy Android 6–7 build of Glassworks doesn't load
+  shards.
+- **No Android resources or assets.** A panel can't load another APK's resources, so build your views in code, and put
+  your text in words. A module with anything in `res/` or `assets/` is refused.
+- **The panel provides three things, and only three:** the SDK, `esphome-api` and Kotlin's standard library. Your
+  shard shares them with the panel, so the plugin leaves them out of your dex, along with anything that reaches you
+  only through them. Depend on the SDK with `compileOnly`. Everything else the panel uses is private to it and can
+  change in any release. Bouncy Castle is one: if you need it, declare it and it goes in your dex.
+- **Kotlin up to the panel's standard library.** The plugin compiles your Kotlin with `apiVersion` 2.1, the standard
+  library this SDK is built against, so you can't call a stdlib function a panel might not have.
+- **Native code is welcome.** A shard with no native libraries installs on any panel. One with native libraries must
+  include the panel's ABI: `armeabi-v7a` for the Aqara S1 Plus, `arm64-v8a` for most others. A panel without a match
+  refuses it and says why.
+
+Before the plugin writes the file, it opens the package exactly as a panel will, so a build that passes is a package
+panels read. Keep a test like [`HelloPackageTest`](../shards/hello/src/test/kotlin/dev/glassworks/shard/hello/HelloPackageTest.kt)
+in your shard to check it in your own CI.
+
+## Code
+
+Implement `Shard`. The panel calls `start` with a `ShardContext` when the owner turns your shard on, reads
+`entities()`, and calls `stop` when it's turned off.
+
+- **Entities** are esphome-api's (`ButtonEntity`, `SwitchEntity`, `EventEntity` and the rest) on the panel's ESPHome
+  device. Their object ids start with `shard_<id>_`: make them with `context.objectId("wave")`. Home Assistant reaches
+  your shard only through these. Nothing gets installed in Home Assistant.
+- **Settings** are data, so the Manage page can show them too: `context.settings.show(listOf(Setting.Text(…)))`. The
+  panel saves each value in `context.prefs` under its key. A setting can also be a `CONFIG` entity in Home Assistant;
+  follow the panes' rule and leave it disabled by default unless people will want to automate it.
+- **Overlays** show a view over the dashboard, below voice, timers and setup: `context.overlays.show(view, …)`.
+- **The speaker and microphone** are shared. Take the claim before you play or record, and release it when you're done.
+- **Events** (`ShardEvent`) tell you when the language changes, a setting changes, or something else holds the speaker.
+  Ignore the ones you don't know.
+
+The [SDK's README](../libs/shard-sdk/README.md) has the whole surface.
+
+## Sign
+
+Every package is signed with **your key**: an Ed25519 key and an SLH-DSA-SHA2-128s key, the hybrid pair Glassworks
+signs its own frame bundles with. `SIGNATURE` lists every file's SHA-256 and carries both signatures, and a panel checks
+both.
+
+- **The first build makes your key**, at `~/.gradle/glassworks/shard-signing.key`, and prints its fingerprint
+  (`3f2a 91c0 …`). It's in your Gradle home, never in your project.
+- **Back it up and keep it private.** A panel pins your shard to the key it was first installed with, and an update
+  signed with any other key is refused. Lose the key and you can't update your shard; leak it and someone else can.
+- **Use a key from elsewhere** (a CI secret, say) by setting the Gradle property `glassworks.shard.key` or the
+  environment variable `GLASSWORKS_SHARD_KEY` to its path. The plugin won't make a key inside your project, and warns
+  if it reads one from there.
+- **Post your fingerprint** where your users will find it, so they can check it on the install screen.
+
+## Install
+
+**Coming in step 4.** Panels will install a shard from the Manage page or the panel's settings: upload the `.gwp` or
+paste a link, enter the code the panel shows, and check what the shard uses, who published it and their key. A shard
+installs turned off. Until then, a `.gwp` can be built, signed and checked, but not run.
+
+## API versions
+
+The SDK has an **`apiVersion`**, 1 today (`ShardSdk.API_VERSION`). Your manifest names the one your shard needs:
+`shard { apiVersion }`, by default the newest the plugin knows.
+
+- **A panel with an older SDK refuses your shard** with a clear message ("needs shard SDK apiVersion 2"), instead of
+  loading it and crashing.
+- **A panel with a newer SDK runs it.** The SDK only ever adds:
+  - `Shard`, which you implement, only gains members with a body, compiled as JVM default methods, so your class never
+    meets an `AbstractMethodError`.
+  - `ShardContext` and the hosts, which the panel implements, gain members freely. You only call them.
+  - Classes keep every constructor they had.
+- **Set `apiVersion` to the lowest your shard needs** if you want it on older panels. Use only what that version has.
+- **`minApp`** is the oldest Glassworks your shard runs on, 1.2.0 by default, and the manifest's `minSdk` the oldest
+  Android.
+
+The SDK's public API is pinned in [`libs/shard-sdk/api/shard-sdk.api`](../libs/shard-sdk/api/shard-sdk.api), and CI
+keeps a hello shard built against each released SDK to check that new panels still read it.
+
+## Translations
+
+Your shard's words live in `src/main/shard/words/<lang>.json`, one file per language, in the same catalog format as
+Glassworks' own ([docs/i18n.md](i18n.md#how-text-is-stored)):
+
+```json
+{
+  "hello.wave": "Wave",
+  "hello.waves": "{count, plural, =0 {No waves yet} one {Waved once} other {Waved # times}}"
+}
+```
+
+- **English (`en.json`) is required.** It's the source, and other languages may only use its keys, with the same
+  arguments.
+- **Messages use Glassworks' ICU subset:** `{name}`, `{n, number}`, `plural` (`=N`, then the language's categories,
+  then `other`) and `select`. Apostrophes need no escaping in normal text: "don't" just works.
+- **In code**, ask for a key: `context.words("hello.waves", "count" to 3)`. A key a language lacks falls back to
+  English, and the words follow the panel's language live (`ShardEvent.LanguageChanged`).
+- **Name your language files by tag:** `de.json`, `pt-BR.json`, `zh-Hans.json`.
+
+The plugin checks every file when it builds, so a typo in a plural fails your build, not a panel.
