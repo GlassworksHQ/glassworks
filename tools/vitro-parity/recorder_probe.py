@@ -22,6 +22,10 @@ def observe(command, panel, light):
             SEEN.add(panel + "-type")
         if ids == {light, "sensor.outside"}:
             SEEN.add(panel + "-cleared")
+        if ids == {light, "sensor.spare"}:
+            SEEN.add(panel + "-integration")
+        if ids == {light, "sensor.outside", "sensor.spare"}:
+            SEEN.add(panel + "-all")
         serve(conn, message)
 
     fakehome.HANDLERS[command] = handle
@@ -34,7 +38,10 @@ def main():
         "light.porch": {"state": "on"}, "light.desk": {"state": "off"},
         "sensor.outside": {"state": "12"},
         "sensor.spare": {"state": "23", "attributes": {"device_class": "temperature"}},
-    }}, fakeha.Handler.hub)
+    }, "entities": [
+        {"ei": "light.porch", "pl": "group"}, {"ei": "light.desk", "pl": "group"},
+        {"ei": "sensor.outside", "pl": "demo"}, {"ei": "sensor.spare", "pl": "group"},
+    ]}, fakeha.Handler.hub)
     observe("history/stream", "history", "light.porch")
     observe("logbook/event_stream", "logbook", "light.desk")
     serve = fakehome.http_get

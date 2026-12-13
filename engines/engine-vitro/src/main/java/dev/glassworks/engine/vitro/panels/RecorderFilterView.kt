@@ -15,8 +15,10 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.BaseAdapter
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
+import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.cards.borderNeutralQuiet
 import dev.glassworks.engine.vitro.cards.cssText
@@ -39,8 +41,8 @@ import java.util.concurrent.Executor
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** ha-filter-entity-types: the search stays above a separately scrolling, controlled list. */
-internal class TypeFilterView(
+/** ha-filter-entity-types and ha-filter-integrations: the search stays above a separately scrolling, controlled list. */
+internal class RecorderFilterView(
     private val ctx: VitroCardContext,
     private val selected: List<String>,
     private val restored: State,
@@ -50,12 +52,18 @@ internal class TypeFilterView(
     private val onUnavailable: () -> Unit,
     private val onChange: (List<String>) -> Unit,
 ) : LinearLayout(ctx.context) {
+    enum class Kind(val caption: String) {
+        TYPE("ui.components.filter-entity-types.caption"),
+        INTEGRATIONS("ui.panel.config.integrations.caption"),
+    }
+
     data class State(
+        val kind: Kind,
         val expanded: Set<String>, val search: String = "", val focused: Boolean = false,
-        val first: Int = 0, val top: Int = 0, val types: RecorderTypes? = null,
+        val first: Int = 0, val top: Int = 0, val options: RecorderOptions? = null,
     ) {
         companion object {
-            fun open(keys: List<String>) = State(keys.filter { '/' in it }.map { it.substringBefore('/') }.toSet())
+            fun open(kind: Kind, keys: List<String>) = State(kind, keys.filter { '/' in it }.map { it.substringBefore('/') }.toSet())
         }
     }
 
@@ -78,15 +86,15 @@ internal class TypeFilterView(
     }
 
     private val progress = HaSpinner(ctx, 32f)
-    private var types = restored.types
-    private var rows = emptyList<RecorderTypes.Row>()
-    val state get() = State(expanded.toSet(), search.text.toString(), search.hasFocus(), list.firstVisiblePosition,
-        list.getChildAt(0)?.top ?: 0, types)
+    private var options = restored.options
+    private var rows = emptyList<RecorderOption>()
+    val state get() = State(restored.kind, expanded.toSet(), search.text.toString(), search.hasFocus(), list.firstVisiblePosition,
+        list.getChildAt(0)?.top ?: 0, options)
 
     private val adapter = object : BaseAdapter() {
         override fun getCount() = rows.size
         override fun areAllItemsEnabled() = false
-        override fun isEnabled(position: Int) = !this@TypeFilterView.disabled
+        override fun isEnabled(position: Int) = !this@RecorderFilterView.disabled
         override fun getItem(position: Int) = rows[position]
         override fun getItemId(position: Int) = position.toLong()
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View = option(rows[position])
@@ -149,7 +157,7 @@ internal class TypeFilterView(
         list.dividerHeight = 0
         list.isNestedScrollingEnabled = true
         list.adapter = adapter
-        list.contentDescription = HaText.ui("ui.components.filter-entity-types.caption")
+        list.contentDescription = HaText.ui(restored.kind.caption)
         addView(FrameLayout(context).apply {
             addView(list, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(progress, FrameLayout.LayoutParams(ctx.px(32f), ctx.px(32f), Gravity.CENTER))
@@ -160,8 +168,11 @@ internal class TypeFilterView(
     private var generation = 0
     private var active = false
     private var checking = false
+    private var brands: TargetPickerBrands? = null
 
     fun stop() {
+        brands?.close()
+        brands = null
         active = false
         checking = false
         generation++
@@ -175,18 +186,22 @@ internal class TypeFilterView(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         active = true
-        if (types != null) {
+        if (options != null) {
             refresh()
             list.setSelectionFromTop(restored.first, restored.top)
             return
         }
         val gen = generation
         val language = HaLocale.current.language.ifEmpty { "en" }
+        val type = restored.kind == Kind.TYPE
         val requests = buildList {
-            for (category in listOf("title", "entity_component")) {
-                add(JSONObject().put("type", "frontend/get_translations").put("language", language).put("category", category))
-            }
-            if (resolvedClasses == null) add(JSONObject().put("type", "get_states"))
+            fun translations(category: String) = JSONObject().put("type", "frontend/get_translations")
+                .put("language", language).put("category", category)
+            add(translations("title"))
+            if (type) {
+                add(translations("entity_component"))
+                if (resolvedClasses == null) add(JSONObject().put("type", "get_states"))
+            } else add(JSONObject().put("type", "manifest/list"))
         }
         val results = arrayOfNulls<Any>(requests.size)
         var remaining = requests.size
@@ -198,15 +213,18 @@ internal class TypeFilterView(
                     if (--remaining != 0) return@post
                     fun resources(i: Int) = (results[i] as? JSONObject)?.optJSONObject("resources")
                     val titles = resources(0) ?: return@post onUnavailable()
-                    val components = resources(1) ?: return@post onUnavailable()
-                    val states = results.getOrNull(2) as? JSONArray
-                    if (resolvedClasses == null && states == null) return@post onUnavailable()
+                    val locale = Locale.forLanguageTag(language)
+                    val components = if (type) resources(1) ?: return@post onUnavailable() else null
+                    val items = results.getOrNull(if (type) 2 else 1) as? JSONArray
+                    if (items == null && (!type || resolvedClasses == null)) return@post onUnavailable()
                     worker.execute {
-                        val classes = resolvedClasses ?: RecorderTypes.classesOf(checkNotNull(states))
-                        val catalog = RecorderTypes(classes, Locale.forLanguageTag(language), titles, components)
+                        val catalog = if (type) {
+                            val classes = resolvedClasses ?: RecorderTypes.classesOf(checkNotNull(items))
+                            RecorderTypes(classes, locale, titles, components)
+                        } else RecorderIntegrations(checkNotNull(items), titles, locale)
                         ctx.main.post publish@{
                             if (generation != gen) return@publish
-                            types = catalog
+                            options = catalog
                             refresh()
                         }
                     }
@@ -216,9 +234,9 @@ internal class TypeFilterView(
     }
 
     private fun choose(key: String) {
-        val previous = types ?: return
+        val previous = options ?: return
         if (checking || !active || disabled || !isAttachedToWindow) return
-        if ('/' !in key) return onChange(previous.toggle(selected, key))
+        if (previous !is RecorderTypes || '/' !in key) return onChange(previous.toggle(selected, key))
         // A dashboard watches only its own entities. Recheck the complete sibling set before
         // promoting children to a domain or expanding a selected domain into its remaining classes.
         checking = true
@@ -235,7 +253,7 @@ internal class TypeFilterView(
                     ctx.main.post publish@{
                         if (generation != gen) return@publish
                         checking = false
-                        types = current
+                        options = current
                         refresh()
                         if (!disabled && current.hasClass(key)) onChange(current.toggle(selected, key))
                     }
@@ -245,22 +263,25 @@ internal class TypeFilterView(
     }
 
     private fun refresh() {
-        progress.visibility = if (types == null) VISIBLE else GONE
-        rows = types?.rows(search.text.toString(), expanded) { key ->
-            val domain = key.substringBefore('/')
-            val dc = key.substringAfter('/', "")
-            when (dc) {
-                "" -> domain
-                "none" -> HaText.ui("ui.components.filter-entity-types.no_device_class")
-                else -> HaDisplay.deviceClassName(domain, dc) ?: dc
-            }
-        }.orEmpty()
+        progress.visibility = if (options == null) VISIBLE else GONE
+        rows = options?.rows(search.text.toString(), expanded).orEmpty()
         adapter.notifyDataSetChanged()
     }
 
     private fun icon(name: String, color: Int = theme.primaryTextColor) = MdiIconView(context).apply { setIcon(name, color) }
 
-    private fun option(item: RecorderTypes.Row): View {
+    /** ha-domain-icon with brand-fallback. An unavailable image still occupies the icon slot. */
+    private fun integrationIcon(domain: String): View {
+        val name = HaDisplay.domainIcon(EntityState("$domain.option", "", emptyMap()))
+            ?: HaLogbook.FALLBACK_DOMAIN_ICONS[domain]
+        if (name != null) return icon(name)
+        if (active && brands == null) {
+            brands = TargetPickerBrands(ctx) { adapter.notifyDataSetChanged() }.also { it.start() }
+        }
+        return brands?.icon(domain) ?: ImageView(context)
+    }
+
+    private fun option(item: RecorderOption): View {
         val key = item.key
         val domain = key.substringBefore('/')
         val dc = key.substringAfter('/', "")
@@ -278,13 +299,13 @@ internal class TypeFilterView(
             VitroAccess.role(this, A11yRole.CHECKBOX, stateDescription = partial) { checked }
             setOnClickListener { if (isAttachedToWindow) choose(key) }
         }
-        val symbol = when {
+        val leading = if (restored.kind == Kind.INTEGRATIONS) integrationIcon(domain) else icon(when {
             dc == "none" -> "mdi:shape"
             key == "sensor/battery" -> "mdi:battery"
             else -> MdiIcons.resolveIconName(null, EntityState("$domain.option", if (domain == "binary_sensor") "on" else "",
                 if (dc.isEmpty()) emptyMap() else mapOf("device_class" to dc)))
-        }
-        row.addView(icon(symbol), LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = ctx.px(16f) })
+        })
+        row.addView(leading, LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = ctx.px(16f) })
         row.addView(cssText(ctx, 14f, theme.primaryTextColor).apply {
             text = item.label
             maxLines = 1

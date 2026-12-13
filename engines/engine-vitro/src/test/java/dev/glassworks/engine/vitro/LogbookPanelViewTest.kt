@@ -45,6 +45,7 @@ class LogbookPanelViewTest {
     }
     private val subs = mutableListOf<Sub>()
 
+    private var manifests: JSONArray? = null
     private var typeStates: JSONArray? = null
 
     private fun panel(
@@ -54,9 +55,14 @@ class LogbookPanelViewTest {
     ): LogbookPanelView {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val session = testSession(store = store, now = { now }, callWs = { msg, done ->
-            if (msg.optString("type") == "get_states" && typeStates != null) done(true, typeStates, null)
-            else if (msg.optString("type") == "frontend/get_translations") done(true, JSONObject().put("resources", JSONObject()), null)
-            else done(false, null, null)
+            when (msg.optString("type")) {
+                "get_states" -> done(typeStates != null, typeStates, null)
+                "frontend/get_translations" -> done(true, JSONObject().put("resources", JSONObject()), null)
+                "manifest/list" -> done(manifests != null, manifests, null)
+                "entity/source" -> done(true, JSONObject().put("light.kitchen", JSONObject().put("domain", "group")), null)
+                "config/entity_registry/list_for_display" -> done(true, JSONObject().put("entities", JSONArray()), null)
+                else -> done(false, null, null)
+            }
         }, subscribeWsFresh = { message, event, error ->
             val sub = Sub(message(), event, error)
             subs += sub
@@ -281,11 +287,63 @@ class LogbookPanelViewTest {
     }
 
     @Test
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun focusingTheVisibleIntegrationSearchKeepsTheSourcesScrollPosition() {
+        manifests = JSONArray("""[{"domain":"group","name":"Group"}]""")
+        val v = panel("/logbook?entity_id=light.kitchen%2Clight.desk", wide = true)
+        dev.glassworks.engine.vitro.parity.pinPanelViewport(v, 1440, 720)
+        subs.single().event(events(1), true)
+        fun layout() {
+            shadowOf(Looper.getMainLooper()).idle()
+            v.measure(View.MeasureSpec.makeMeasureSpec(1440, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY))
+            v.layout(0, 0, 1440, 720)
+        }
+        layout()
+        tap(v, "ui.panel.config.integrations.caption")
+        layout()
+        val pane = all(v).filterIsInstance<dev.glassworks.engine.vitro.panels.SourcesPaneView>().single()
+        val field = all(pane).filterIsInstance<android.widget.EditText>().single()
+        field.requestFocus()
+        field.setText("grou")
+        layout()
+        assertTrue(field.hasFocus())
+        assertEquals(0, pane.state.scrollY)
+    }
+
+    @Test
+    fun choosingAnIntegrationRetainsActivityCausesAndRemovingItDropsTheKey() {
+        manifests = JSONArray("""[{"domain":"group","name":"Group"}]""")
+        val v = panel(wide = true, causes = listOf("script"))
+        subs.single().event(events(1), true)
+        settle(v)
+        val saved = mutableListOf<JSONObject>()
+        v.saveSources = { edit, done ->
+            saved += JSONObject(edit.patch.getString("logbookSourceFilters"))
+            done(dev.glassworks.engine.vitro.panels.RecorderPreferences.parse(edit.patch))
+        }
+        tap(v, "ui.panel.config.integrations.caption")
+        settle(v)
+        repeat(2) {
+            all(v).single { it.tag == "group" }.performClick()
+            settle(v)
+            subs.last().event(events(1), true)
+            settle(v)
+        }
+        assertEquals("group", saved.first().getJSONArray("integrations").getString(0))
+        assertEquals(2, saved.size)
+        assertTrue(!saved.last().has("integrations"))
+        assertTrue(saved.all { it.getJSONArray("causes").getString(0) == "script" })
+        assertTrue(handedOff.isEmpty())
+    }
+
+    @Test
     fun missingTypeStatesAndUnportedFiltersGoToHa() {
         val v = panel(wide = true)
         tap(v, "ui.components.filter-entity-types.caption")
         settle(v)
         tap(v, "ui.panel.config.integrations.caption")
+        settle(v)
         tap(v, "ui.components.logbook.cause_filter.caption")
         assertEquals(List(3) { v.shown.path() }, handedOff)
     }

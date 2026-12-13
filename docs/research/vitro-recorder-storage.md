@@ -302,5 +302,8 @@ Only HA's frontend subscribes to the fake HA's streams. First it must request
 the selected light alone. The Type list model then selects the sensor class
 without a device class (`sensor/none`) by its search result key. On the next
 mount HA must request only the sensor. Deselecting that class must restore
-both the light and the sensor on the following mount. The fake reports
+both the light and the sensor on the following mount. The probe then adds a
+second sensor to the targets and selects the Group integration. HA must ask
+for just the light and the second sensor, then all three targets when the
+integration is deselected. Each step has a distinct expected set. The fake reports
 only which expected requests arrived. No preference values leave the test.

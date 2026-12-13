@@ -111,6 +111,14 @@ class HistoryPanelViewTest {
                 val type = msg.optString("type")
                 when {
                     type == "recorder/statistics_during_period" -> statsCalls += done
+                    pickerAsked != null && type == "entity/source" ->
+                        done(true, JSONObject().put(door, JSONObject().put("domain", "hue")), null)
+                    pickerAsked != null && type == "brands/access_token" -> {
+                        pickerAsked!! += msg
+                        done(false, null, null)
+                    }
+                    pickerAsked != null && type == "manifest/list" ->
+                        done(true, JSONArray("""[{"domain":"demo","name":"Demo"},{"domain":"hue","name":"Hue"}]"""), null)
                     pickerAsked != null && type in pickerAnswers -> {
                         pickerAsked!! += msg
                         val answer = { done(!refuseWords || type != "frontend/get_translations", pickerAnswers[type], null) }
@@ -873,6 +881,65 @@ class HistoryPanelViewTest {
         assertEquals(1f, enabled.alpha, 0f)
         enabled.performClick()
         assertEquals(2, writes)
+    }
+
+    @Test
+    fun integrationsUseHaDomainIconsThenReserveTheBrandSlot() {
+        pickerAsked = arrayListOf()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.panel.config.integrations.caption"))
+        layout(view)
+        fun first(key: String) = (all(pane(view)).single { it.tag == key } as ViewGroup).getChildAt(0)
+        val demo = first("demo") as dev.glassworks.engine.vitro.ui.MdiIconView
+        assertEquals("mdi:home-assistant", demo.icon)
+        val brand = first("hue")
+        assertTrue(brand is android.widget.ImageView)
+        assertEquals(demo.width, brand.width)
+        assertEquals(1, pickerAsked!!.count { it.optString("type") == "brands/access_token" })
+        val watching = connection.size
+        tap(view, HaText.ui("ui.panel.config.integrations.caption"))
+        assertEquals(watching - 1, connection.size)
+    }
+
+    @Test
+    fun missingIntegrationTitlesHandOffEvenWhenManifestsArrive() {
+        pickerAsked = arrayListOf()
+        val view = panel(wide = true)
+        settle()
+        refuseWords = true
+        tap(view, HaText.ui("ui.panel.config.integrations.caption"))
+        assertEquals(1, frontend.size)
+        assertTrue(all(pane(view)).none { it.tag == "hue" })
+    }
+
+    @Test
+    fun switchingToIntegrationsReplacesTypeAndWritesTheTranslatedResultsDomain() {
+        pickerAsked = arrayListOf()
+        val view = panel(wide = true, types = listOf("binary_sensor"))
+        settle()
+        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+        layout(view)
+        assertTrue(all(pane(view)).any { it.tag == "binary_sensor" })
+        tap(view, HaText.ui("ui.panel.config.integrations.caption"))
+        layout(view)
+        fun field() = all(pane(view)).filterIsInstance<android.widget.EditText>().single()
+        assertTrue(frontend.isEmpty())
+        assertTrue(all(pane(view)).none { it.tag == "binary_sensor" })
+        field().requestFocus()
+        field().setText("PHIL")
+        layout(view)
+        assertTrue(all(pane(view)).none { it.tag == "demo" })
+        all(pane(view)).single { it.tag == "hue" }.performClick()
+        idle()
+        settle()
+        layout(view)
+        assertEquals(listOf("hue"), view.shown.filters.integrations)
+        assertEquals(listOf("binary_sensor"), view.shown.filters.types)
+        assertEquals("PHIL", field().text.toString())
+        assertTrue(field().hasFocus())
+        assertTrue(frontend.isEmpty())
+        assertTrue(navigated.isEmpty())
     }
 
     @Test

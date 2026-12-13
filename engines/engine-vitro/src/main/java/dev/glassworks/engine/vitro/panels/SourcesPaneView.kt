@@ -38,7 +38,7 @@ import dev.glassworks.ui.Inter
  *   Then "Add target" (`ha-generic-picker`'s add button).
  * - The filters (`ha-filter-entity-types`, `ha-filter-integrations`), closed, each a 48 px header over a divider.
  *
- * The Type list opens here. Integrations and Causes still use HA's frontend ([onFrontend]).
+ * Type and Integrations open here. Causes still use HA's frontend ([onFrontend]).
  */
 internal class SourcesPaneView(
     private val ctx: VitroCardContext,
@@ -74,10 +74,10 @@ internal class SourcesPaneView(
     }
 
     /** Keep the editor across the panel's confirmed edits, including one with a pending state snapshot. */
-    data class State(val entitiesOpen: Boolean = true, val scrollY: Int = 0, val types: TypeFilterView.State? = null)
-    private var typeState = restored.types
-    private var typeView: TypeFilterView? = null
-    val state: State get() = State(entitiesOpen, scroll.scrollY, typeView?.state ?: typeState)
+    data class State(val entitiesOpen: Boolean = true, val scrollY: Int = 0, val filter: RecorderFilterView.State? = null)
+    private var filterState = restored.filter
+    private var filterView: RecorderFilterView? = null
+    val state: State get() = State(entitiesOpen, scroll.scrollY, filterView?.state ?: filterState)
 
     /**
      * The controls HA disables while the history loads: the header's chip and clear ([headerControls], built once), and
@@ -93,7 +93,7 @@ internal class SourcesPaneView(
         pending.visibility = if (saving) VISIBLE else GONE
         if (disabled == value) return
         disabled = value
-        typeView?.disabled = value
+        filterView?.disabled = value
         (headerControls + rowControls).forEach(::applyDisabled)
     }
 
@@ -130,7 +130,7 @@ internal class SourcesPaneView(
 
     /** Navigation can stop the page while its view stays attached under the hand-off curtain. */
     fun stopFilterLoad() {
-        typeView?.stop()
+        filterView?.stop()
     }
 
     override fun onDetachedFromWindow() {
@@ -201,8 +201,8 @@ internal class SourcesPaneView(
     }
 
     private fun build() {
-        typeState = typeView?.state ?: typeState
-        typeView = null
+        filterState = filterView?.state ?: filterState
+        filterView = null
         content.removeAllViews()
         builds++
         rowControls.clear()
@@ -254,16 +254,18 @@ internal class SourcesPaneView(
         }
         val column = LinearLayout(context).apply { orientation = VERTICAL }
         column.addView(divider(), LayoutParams(MATCH_PARENT, hairline()))
-        val open = typeState
-        for ((index, filter) in filters.withIndex()) {
+        val open = filterState
+        for (filter in filters) {
             val (key, count, cleared) = filter
-            val type = index == 0
-            column.addView(filterHeader(HaText.ui(key), count, cleared, type), LayoutParams(MATCH_PARENT, ctx.px(48f)))
-            if (type && open != null) {
-                val list = TypeFilterView(ctx, query.filters.types, open, typeClasses, disabled, worker, onFrontend) { types ->
-                    if (!disabled) onFilters(query.filters.copy(types = types))
+            val kind = RecorderFilterView.Kind.entries.firstOrNull { it.caption == key }
+            column.addView(filterHeader(HaText.ui(key), count, cleared, kind), LayoutParams(MATCH_PARENT, ctx.px(48f)))
+            if (open != null && open.kind == kind) {
+                val type = kind == RecorderFilterView.Kind.TYPE
+                val keys = if (type) query.filters.types else query.filters.integrations
+                val list = RecorderFilterView(ctx, keys, open, typeClasses, disabled, worker, onFrontend) { values ->
+                    if (!disabled) onFilters(if (type) query.filters.copy(types = values) else query.filters.copy(integrations = values))
                 }
-                typeView = list
+                filterView = list
                 column.addView(list, LayoutParams(MATCH_PARENT, 0, 1f))
             }
             column.addView(divider(), LayoutParams(MATCH_PARENT, hairline()))
@@ -377,7 +379,7 @@ internal class SourcesPaneView(
     }
 
     /** A filter's closed `ha-expansion-panel` (`left-chevron`): 48 px, 8 px in, the chevron, a medium label. */
-    private fun filterHeader(label: String, count: Int, cleared: RecorderFilters, type: Boolean): View {
+    private fun filterHeader(label: String, count: Int, cleared: RecorderFilters, kind: RecorderFilterView.Kind?): View {
         val row = LinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -385,14 +387,14 @@ internal class SourcesPaneView(
             isClickable = true
             contentDescription = label
             setOnClickListener {
-                if (!type) return@setOnClickListener onFrontend()
+                if (kind == null) return@setOnClickListener onFrontend()
                 if (disabled) return@setOnClickListener
-                typeState = if (typeState == null) TypeFilterView.State.open(query.filters.types) else null
-                typeView = null
+                filterState = if (filterState?.kind == kind) null else RecorderFilterView.State.open(kind, query.filters.types)
+                filterView = null
                 build()
             }
         }
-        val chevron = if (type && typeState != null) "mdi:chevron-up" else "mdi:chevron-down"
+        val chevron = if (kind != null && filterState?.kind == kind) "mdi:chevron-up" else "mdi:chevron-down"
         row.addView(MdiIconView(ctx.context).apply { setIcon(chevron, theme.primaryTextColor) },
             LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = ctx.px(8f) })
         val text = cssText(ctx, 14f, theme.primaryTextColor, Inter.MEDIUM).apply { this.text = label }

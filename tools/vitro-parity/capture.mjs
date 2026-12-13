@@ -506,8 +506,8 @@ async function openVacuumCleanAreas(page, picks) {
  * for its list to show what that finds.
  */
 async function panelAction(page, action, search) {
-  if (action === 'filter_types' || action === 'filter_types_scrolled') {
-    const filter = page.locator('ha-filter-entity-types');
+  if (action === 'filter_types' || action === 'filter_types_scrolled' || action === 'filter_integrations') {
+    const filter = page.locator(action === 'filter_integrations' ? 'ha-filter-integrations' : 'ha-filter-entity-types');
     await expandFilter(filter);
     await filter.locator('ha-list-item-option').first().waitFor({ state: 'attached' });
     if (search) await filter.locator('ha-input-search input').fill(search);

@@ -62,6 +62,25 @@ class RecorderSourcesTest {
         assertEquals(listOf("light"), types.toggle(partial, "binary_sensor/none"))
     }
 
+    @Test fun integrationsUseTranslatedTitlesThenManifestNamesThenDomains() {
+        val manifests = JSONArray("""[
+            {"domain":"aux_input","name":"Audio","integration_type":"hub"},
+            {"domain":"hue","name":"Philips Hue"},
+            {"domain":"demo"},
+            {"domain":"sensor","integration_type":"entity"},
+            {"domain":"homeassistant","integration_type":"system"},
+            {"domain":"board","integration_type":"hardware"}
+        ]""")
+        val titles = JSONObject().put("component.hue.title", "Ampoules")
+        val list = dev.glassworks.engine.vitro.panels.RecorderIntegrations(manifests, titles, java.util.Locale.ENGLISH)
+        assertEquals(listOf("Ampoules", "Audio", "demo"), list.rows("").map { it.label })
+        assertEquals("hue", list.rows("PouLe").single().key)
+        assertEquals("aux_input", list.rows("INPUT").single().key)
+        assertTrue(list.rows("Philips").isEmpty())
+        assertEquals(listOf("other", "hue"), list.toggle(listOf("other"), "hue"))
+        assertTrue(list.toggle(listOf("hue"), "hue").isEmpty())
+    }
+
     @Test fun allFiltersMustMatchWithRegistryPlatformBeforeEntitySource() {
         val filters = RecorderFilters(listOf("sensor/power", "binary_sensor/none", "light"), listOf("group"))
         val query = HistoryQuery.of("/history?entity_id=sensor.room,binary_sensor.unknown,binary_sensor.door,binary_sensor.other,light.desk", 0)

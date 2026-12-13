@@ -721,6 +721,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             // A panel's window shows: what waits for it (a live camera's still) starts, as on the panel.
             dev.glassworks.engine.vitro.showWindow(activity.window.decorView)
             val w = frame.pxWidth
+            if (case.panel != null) pinPanelViewport(view, w, frame.pxHeight)
             var h = frame.pxHeight
             layout(view, w, h)
             settle(view, ref, w, h)
@@ -789,9 +790,10 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     val picker = panel.shownPicker ?: error("${case.id}: the add-target picker didn't open")
                     case.panelSearch?.let { picker.type(it); settle(view, ref, w, h) }
                 }
-                // Template collection has no HA snapshot yet. Type has no templates and needs HA's states.
-                if (case.panelAction in setOf("filter_types", "filter_types_scrolled") && ref != null) {
-                    val label = dev.glassworks.engine.vitro.data.HaText.ui("ui.components.filter-entity-types.caption")
+                // Template collection has no HA snapshot yet. Filters have no templates and need HA metadata.
+                if (case.panelAction in setOf("filter_types", "filter_types_scrolled", "filter_integrations") && ref != null) {
+                    val label = dev.glassworks.engine.vitro.data.HaText.ui(if (case.panelAction != "filter_integrations")
+                        "ui.components.filter-entity-types.caption" else "ui.panel.config.integrations.caption")
                     ParityViews.all(panel).first { it.contentDescription == label }.performClick()
                     settle(view, ref, w, h)
                     val input = ParityViews.all(panel).filterIsInstance<android.widget.EditText>().single()
@@ -1006,4 +1008,16 @@ internal fun statesAnswer(states: JSONObject?): org.json.JSONArray {
         out.put(JSONObject().put("entity_id", id).put("state", s.optString("s")).put("attributes", s.optJSONObject("a") ?: JSONObject()))
     }
     return out
+}
+
+/**
+ * A whole-page capture uses the panel viewport even while Robolectric drains the main looper.
+ * MATCH_PARENT briefly gives it the activity window minus system bars. On the S1 this makes Android
+ * scroll a focused search into view and keep the offset after the full-size layout is restored.
+ */
+internal fun pinPanelViewport(view: View, width: Int, height: Int) {
+    view.layoutParams = view.layoutParams.apply {
+        this.width = width
+        this.height = height
+    }
 }
