@@ -81,6 +81,15 @@ class CameraTalkTest {
         assertEquals("resume", log.last())
     }
 
+    @Test fun aRevokedGrantStopsTheRecorderBeforeReleasingAssist() {
+        start()
+        reply(State.ON)
+        grant(false)
+        assertEquals("stop", log.last())
+        stopped()
+        assertEquals("resume", log.last())
+    }
+
     @Test fun permissionDenialSticksAndNeverTouchesAssist() {
         talk.toggle()
         permission(false)

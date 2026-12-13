@@ -164,4 +164,21 @@ class AssistCameraTalkTest {
             pane.stop()
         }
     }
+
+    @Test fun aCameraCanFinishStoppingAfterVoiceRestarts() {
+        val answers = mutableListOf<Boolean>()
+        val release = pane.acquireCameraMicrophone { answers += it }
+        pane.start()
+        pane.stop()
+        pane.start()
+        try {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertEquals(listOf(true, false), answers)
+            assertEquals(listOf(true, true), starts)
+            release()
+            assertEquals(listOf(false), changes)
+        } finally {
+            pane.stop()
+        }
+    }
 }
