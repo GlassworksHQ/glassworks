@@ -19,7 +19,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { createTerminal } from './terminal.mjs';
-import { transports, canAutoApprove, grantMs, redact } from './policy.mjs';
+import { transports, canAutoApprove, grantMs, redact, kilnDiagnostic } from './policy.mjs';
 import { readTarget, verifyBackups } from './backups.mjs';
 import { openState } from './state.mjs';
 
@@ -68,6 +68,7 @@ export function detectWriteCommand(cmd) {
 export function validateProposal(body) {
   if (!body || typeof body !== 'object') return 'Request body must be a JSON object.';
   const { title, explanation, impact, commands, waitPrompt, timeoutMs, paceMs } = body;
+  if (body.target !== undefined && body.target !== 'kiln') return 'Unknown request destination.';
   const transport = body.transport ?? 'serial';
   if (!VALID_TRANSPORTS.has(transport)) {
     return '`transport` must be one of: serial, adb, fastboot, fel, rockusb.';
@@ -87,6 +88,9 @@ export function validateProposal(body) {
   }
   if (!Array.isArray(commands) || commands.length === 0 || !commands.every(c => typeof c === 'string' && c.trim().length > 0)) {
     return '`commands` must be a non-empty array of non-empty strings.';
+  }
+  if (body.target === 'kiln' && (impact !== 'read-only' || !kilnDiagnostic(transport, commands))) {
+    return 'Kiln accepts only diagnostic reads, such as getprop sys.boot_completed, uptime or getvar product. Use the standalone bench for other operations.';
   }
   if (impact !== 'write') {
     for (const cmd of commands) {
@@ -196,6 +200,7 @@ const text = v => (typeof v === 'string' ? redact(v) : '');
 const summary = p => ({
   id: p.id,
   kind: p.kind,
+  target: p.target,
   title: text(p.title),
   impact: p.impact,
   transport: p.transport,
@@ -227,6 +232,9 @@ export function createBenchRelay({
   if ([...proposals.values()].some(p => p.status === 'pending' && p.transport && !scope.includes(p.transport))) {
     throw new Error('Resume with the transports required by pending steps.');
   }
+  const supportKey = createHash('sha256')
+    .update('kiln-support:' + token)
+    .digest('hex');
   const kilnKey = createHash('sha256')
     .update('kiln:' + token)
     .digest('hex');
@@ -237,19 +245,23 @@ export function createBenchRelay({
   const tabs = new Map();
   let kiln, lastSeen;
   const active = () => Array.from(proposals.values()).filter(p => ['pending', 'running'].includes(p.status));
-  const pending = () => {
+  const pending = (target = undefined) => {
     const list = active();
-    return list[0]?.status === 'running' ? [] : list;
+    return list[0]?.status === 'running' || list[0]?.target !== target ? [] : list.filter(p => p.target === target);
   };
   const flags = obj => Object.fromEntries(scope.map(t => [t, obj?.[t] === true]));
 
   function owner() {
-    const live = [...tabs.values()];
+    const live = [...tabs.values()].filter(t => !t.support);
+    const support = [...tabs.values()].filter(t => t.support);
     const any = field => Object.fromEntries(scope.map(t => [t, live.some(tab => tab[field]?.[t])]));
     const connected = any('transports');
     const kilnConnected = kiln && Date.now() - kiln.seen < presenceMs;
     return {
-      browserConnected: !!live.length || !!kilnConnected,
+      browserConnected: !!live.length || !!kilnConnected || !!support.length,
+      kilnRequests: !!support.length,
+      kilnBusy: support.some(t => t.busy),
+      kilnAdb: support.some(t => t.adb),
       benchConnected: !!live.length,
       terminalLive: terminal.live(),
       lastSeen,
@@ -279,7 +291,7 @@ export function createBenchRelay({
     const current = { ...before, ...patch, seen: Date.now() };
     if (patch.transports && scope.some(t => !!before?.transports?.[t] !== !!patch.transports[t])) current.autoUntil = 0;
     tabs.set(tab, current);
-    if (!before) record({ kind: 'presence', title: 'Owner joined' });
+    if (!before) record({ kind: 'presence', title: current.support ? 'Kiln requests enabled' : 'Owner joined' });
     for (const t of scope) {
       for (const [field, yes, no] of [
         ['available', 'detected', 'removed'],
@@ -292,22 +304,25 @@ export function createBenchRelay({
   }
   function leave(tab) {
     terminal.stop(tab);
+    const support = tabs.get(tab)?.support;
     if (!tabs.delete(tab)) return;
     for (const p of active()) {
       if (p.status !== 'running' || p.tab !== tab) continue;
       p.stale = true;
       record({ kind: 'stale', title: text(p.title), output: 'Owner offline. Waiting for the original result. Do not retry.' });
     }
-    record({ kind: 'presence', title: 'Owner left' });
+    record({ kind: 'presence', title: support ? 'Kiln requests disconnected' : 'Owner left' });
     emit(clients, 'queue', pending());
   }
 
-  // A separate write-only credential lets a normal Kiln session report progress. It can
-  // neither see the queue nor make decisions. Never accept a serialized wizard state.
-  async function receiveKiln(req, res) {
+  function authorized(req, key) {
     const supplied = Buffer.from(req.headers.authorization ?? '');
-    const expected = Buffer.from('Bearer ' + kilnKey);
-    if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) return missing(res);
+    const expected = Buffer.from('Bearer ' + key);
+    return supplied.length === expected.length && timingSafeEqual(supplied, expected);
+  }
+  // Progress-only invitations can never inspect the queue or approve a request.
+  async function receiveKiln(req, res) {
+    if (!authorized(req, kilnKey)) return missing(res);
     const b = await readJson(req, 32768);
     if (b.stop) {
       if (kiln) kiln.seen = 0;
@@ -400,9 +415,46 @@ export function createBenchRelay({
     res.end(b.data);
   }
 
-  function decision(res, b, tab) {
+  async function supportRequest(req, res) {
+    if (!authorized(req, supportKey)) return missing(res);
+    const b = await readJson(req, 1024 * 1024);
+    if (typeof b.tab !== 'string' || !/^[a-z0-9-]{1,64}$/i.test(b.tab)) return missing(res);
+    const tab = 'kiln:' + b.tab;
+    if (b.op === 'leave') {
+      leave(tab);
+      return sendJson(res, 200, {});
+    }
+    if (b.op === 'poll') {
+      refresh(tab, { support: true, busy: b.busy === true, adb: b.adb === true });
+      return sendJson(res, 200, { request: pending('kiln')[0], serial: scope.includes('serial') });
+    }
+    if (!['decision', 'progress', 'terminal'].includes(b.op)) return missing(res);
+    if (!tabs.get(tab)?.support) {
+      if (b.op === 'terminal' && b.packet?.action === 'stop') return sendJson(res, 200, { ok: true });
+      return conflict(res, 'Reconnect to review requests.');
+    }
+    if (b.op === 'terminal' && b.packet) {
+      if (!terminal.receive(tab, b.packet)) return conflict(res, 'Terminal unavailable');
+      if (b.packet.action !== 'chunk') update();
+      return sendJson(res, 200, { ok: true });
+    }
     const p = proposals.get(b.id);
-    if (!p) return missing(res);
+    if (p?.target !== 'kiln' || b.automatic || b.photo || b.results?.some(r => r.blob)) return missing(res);
+    if (b.op === 'decision') {
+      if (b.decision === 'running' && (tabs.get(tab).busy || !kilnDiagnostic(p.transport, p.commands)))
+        return conflict(res, 'Kiln is busy or the command is unavailable.');
+      return decision(res, b, tab, 'kiln');
+    }
+    if (b.op === 'progress' && p.tab === tab && p.status === 'running') {
+      progress(res, p, b, tab);
+      return;
+    }
+    return missing(res);
+  }
+
+  function decision(res, b, tab, target = undefined) {
+    const p = proposals.get(b.id);
+    if (!p || p.target !== target) return missing(res);
     const state = b.decision;
     if (active()[0] !== p || (p.status === 'running' ? p.tab !== tab : p.status !== 'pending'))
       return conflict(res, 'Step already claimed or finished');
@@ -481,11 +533,13 @@ export function createBenchRelay({
   const publicServer = serve(async (req, res, url) => {
     const path = url.pathname;
     if (req.method === 'GET' && ['/', '/client.html'].includes(path)) return html(res);
+    if (req.method === 'POST' && path === '/kiln/support') return supportRequest(req, res);
     if (req.method === 'POST' && path === '/kiln') return receiveKiln(req, res);
     const prefix = '/session/' + encodeURIComponent(token);
     if (!path.startsWith(prefix + '/')) return missing(res);
     const sub = path.slice(prefix.length);
     const tab = url.searchParams.get('tab') || 'legacy';
+    if (tab.startsWith('kiln:')) return missing(res);
     if (sub.startsWith('/blobs')) return blob(req, res, sub, false, tab, url.searchParams);
     if (req.method === 'GET' && sub === '/pending') {
       refresh(tab);
@@ -526,20 +580,25 @@ export function createBenchRelay({
     } else if (sub === '/progress') {
       const p = proposals.get(b.id);
       if (!p || p.tab !== tab || p.status !== 'running') return conflict(res, 'Step is inactive');
-      if (!Number.isInteger(b.seq) || !Number.isInteger(b.index) || b.index < 0 || b.index >= p.commands.length)
-        return conflict(res, 'Invalid progress');
-      if (tabs.has(tab)) tabs.get(tab).seen = Date.now();
-      else refresh(tab);
-      delete p.stale;
-      if (!p.progress || b.seq > p.progress.seq) {
-        p.progress = { seq: b.seq, index: b.index, detail: text(b.detail), output: text(b.output).slice(-4000), fraction: b.fraction };
-        update();
-      }
+      return progress(res, p, b, tab);
     } else if (sub === '/note' && text(b.note).trim()) {
       record({ kind: 'note', title: 'Owner note', output: text(b.note).slice(0, 1000) });
     } else return missing(res);
     sendJson(res, 200, { ok: true });
   });
+
+  function progress(res, p, b, tab) {
+    if (!Number.isInteger(b.seq) || !Number.isInteger(b.index) || b.index < 0 || b.index >= p.commands.length)
+      return conflict(res, 'Invalid progress');
+    if (tabs.has(tab)) tabs.get(tab).seen = Date.now();
+    else refresh(tab);
+    delete p.stale;
+    if (!p.progress || b.seq > p.progress.seq) {
+      p.progress = { seq: b.seq, index: b.index, detail: text(b.detail), output: text(b.output).slice(-4000), fraction: b.fraction };
+      update();
+    }
+    sendJson(res, 200, { ok: true });
+  }
 
   function wait(res, url, ready, value) {
     const timeout = Math.min(Number(url.searchParams.get('timeoutMs')) || 300000, 600000);
@@ -580,6 +639,7 @@ export function createBenchRelay({
       const p = {
         id: randomUUID(),
         kind: action ? 'action' : 'command',
+        target: b.target,
         transport,
         title: b.title.trim(),
         explanation: b.explanation.trim(),
@@ -636,6 +696,7 @@ export function createBenchRelay({
       kiln.hash = 'bench=' + kilnKey;
       return sendJson(res, 200, {
         kiln,
+        kilnSupport: kiln.href + '&requests=' + supportKey,
         publicUrl: 'http://127.0.0.1:' + publicServer.address().port,
         owner: '/?token=' + encodeURIComponent(token),
       });
@@ -650,18 +711,21 @@ export function createBenchRelay({
     if (path === '/log') return sendJson(res, 200, { entries });
     if (path === '/wait-for-transport') {
       const name = url.searchParams.get('transport');
-      if (![...scope, 'browser', 'kiln', 'terminal'].includes(name)) return sendJson(res, 400, { error: 'Unknown transport' });
+      if (![...scope, 'browser', 'kiln', 'kiln-requests', 'terminal'].includes(name))
+        return sendJson(res, 400, { error: 'Unknown transport' });
       return wait(
         res,
         url,
         () =>
-          name === 'terminal'
-            ? terminal.live()
-            : name === 'browser'
-              ? owner().benchConnected
-              : name === 'kiln'
-                ? owner().kiln?.connected
-                : owner().transports[name],
+          name === 'kiln-requests'
+            ? owner().kilnRequests
+            : name === 'terminal'
+              ? terminal.live()
+              : name === 'browser'
+                ? owner().benchConnected
+                : name === 'kiln'
+                  ? owner().kiln?.connected
+                  : owner().transports[name],
         owner,
       );
     }

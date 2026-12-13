@@ -97,3 +97,17 @@ it('retries failed USB event delivery and does not repeat delivered lines on hea
   fireEvent.click(screen.getByText('Stop sharing'));
   expect(sessionStorage.getItem('kiln:bench-sharing')).toBeNull();
 });
+
+it('a support invite still lets the owner share progress only, without polling requests', async () => {
+  vi.stubEnv('NEXT_PUBLIC_KILN_BENCH', '1');
+  const send = vi.fn(async (_url: string) => new Response('{}'));
+  vi.stubGlobal('fetch', send);
+  history.replaceState(null, '', '/example#bench=' + 'a'.repeat(64) + '&requests=' + 'b'.repeat(64));
+  render(<Flow phase="backup" />);
+  expect(send).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('Progress only'));
+  await screen.findByText('Sharing Kiln progress with Remote Bench');
+  expect(send.mock.calls.map(([url]) => url)).toEqual(['/__bench']);
+  expect(sessionStorage.getItem('kiln:bench-sharing')).not.toContain('requests');
+  expect(screen.queryByText('Review request')).toBeNull();
+});

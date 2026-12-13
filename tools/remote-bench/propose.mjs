@@ -12,20 +12,20 @@ const controlUrl = process.env.BENCH_CONTROL_URL || 'http://127.0.0.1:8789';
 function usage() {
   console.error(`Usage:
   node tools/remote-bench/propose.mjs \\
-    [--transport serial|adb|fastboot|fel|rockusb] \\
+    [--kiln] [--transport serial|adb|fastboot|fel|rockusb] \\
     --title "Short title" \\
     --impact read-only|ram-only|write \\
     --explain "Plain-English explanation of what this does and why" \\
     --cmd "command 1" [--cmd "command 2" ...] \\
     [--prompt "u-boot=>"] [--timeout-ms <ms>] [--backup <read-proposal-id>] [--pace-ms 4] [--wait-ms 300000]
-  node tools/remote-bench/propose.mjs --action --title "Power cycle" --explain "Disconnect and reconnect power."
-  node tools/remote-bench/propose.mjs --wait-for browser|kiln|terminal|serial|adb|fastboot|fel|rockusb
+  node tools/remote-bench/propose.mjs [--kiln] --action --title "Power cycle" --explain "Disconnect and reconnect power."
+  node tools/remote-bench/propose.mjs --wait-for browser|kiln|kiln-requests|terminal|serial|adb|fastboot|fel|rockusb
   node tools/remote-bench/propose.mjs --terminal [--follow]
   node tools/remote-bench/propose.mjs --status`);
   process.exit(2);
 }
 
-let transport = 'serial';
+let transport, target;
 let title = '';
 let impact = '';
 let explanation = '';
@@ -40,6 +40,7 @@ let statusOnly = false, action = false, json = false, waitFor;
 
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
+  if (a === '--kiln') { target = 'kiln'; continue; }
   if (a === '--terminal') { terminal = true; continue; }
   if (a === '--follow') { follow = true; continue; }
   if (a === '--action') { action = true; continue; }
@@ -75,6 +76,8 @@ if (statusOnly || waitFor) {
   process.exit(res.ok ? 0 : 1);
 }
 
+transport ??= target ? 'adb' : 'serial';
+if (target && !action && !impact) impact = 'read-only';
 if (!title || !explanation || (action ? commands.length || impact : !impact || !commands.length)) usage();
 
 const backups = [];
@@ -89,7 +92,7 @@ for (const id of backupSteps) {
 const propRes = await fetch(`${controlUrl}/propose`, {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify(action ? { kind: 'action', title, explanation } : { transport, title, impact, explanation, commands, backups, waitPrompt, timeoutMs, paceMs }),
+  body: JSON.stringify(action ? { target, kind: 'action', title, explanation } : { target, transport, title, impact, explanation, commands, backups, waitPrompt, timeoutMs, paceMs }),
 });
 const prop = await propRes.json();
 if (!propRes.ok) {

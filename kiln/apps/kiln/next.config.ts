@@ -24,7 +24,10 @@ const config: NextConfig = {
   async rewrites() {
     if (process.env.NEXT_PUBLIC_KILN_BENCH !== '1') return [];
     const port = Number(process.env.PUBLIC_PORT || 8788);
-    return [{ source: '/__bench', destination: `http://127.0.0.1:${port}/kiln` }];
+    return [
+      { source: '/__bench', destination: `http://127.0.0.1:${port}/kiln` },
+      { source: '/__bench/support', destination: `http://127.0.0.1:${port}/kiln/support` },
+    ];
   },
   // The same caching as kiln/vercel.json: the manifest is always fresh, a blob for five minutes.
   async headers() {

@@ -7,6 +7,7 @@ export type Progress = { index: number; detail: string; fraction?: number; outpu
 export interface Proposal {
   id: string;
   kind: 'action' | 'command';
+  target?: 'kiln';
   title: string;
   explanation: string;
   transport: TransportId;
@@ -46,7 +47,17 @@ type Kiln = {
   connected: boolean;
 };
 type Snapshot = {
-  owner: { transports: Flags; available: Flags; browserConnected: boolean; benchConnected: boolean; kiln?: Kiln; autoUntil: number };
+  owner: {
+    kilnRequests: boolean;
+    kilnBusy: boolean;
+    kilnAdb: boolean;
+    transports: Flags;
+    available: Flags;
+    browserConnected: boolean;
+    benchConnected: boolean;
+    kiln?: Kiln;
+    autoUntil: number;
+  };
   scope: TransportId[];
   proposals: Proposal[];
   entries: Entry[];
@@ -118,7 +129,7 @@ export function step(p: Proposal | undefined, count: number) {
   }
   const card = el('div', '', 'stack');
   const head = el('div', '', 'bar');
-  const what = p.kind === 'action' ? 'Your turn' : names[p.transport];
+  const what = (p.target === 'kiln' ? 'Kiln · ' : '') + (p.kind === 'action' ? 'Physical step' : names[p.transport]);
   head.append(el('span', what + (count > 1 ? ' · 1 of ' + count : ''), 'label'));
   const [impact, style] =
     p.kind === 'action'
@@ -231,10 +242,61 @@ function showKiln(k: Kiln) {
   if (k.percent != null) box.append(bar);
 }
 
+function requestPanel() {
+  const kind = $<HTMLSelectElement>('requestKind');
+  const submit = btn('requestSend');
+  const status = $('requestStatus');
+  const describe = () => {
+    $('requestCommands').hidden = kind.value === 'action';
+    $('requestHint').textContent =
+      kind.value === 'action'
+        ? 'The owner can reply without leaving the wizard.'
+        : kind.value === 'adb'
+          ? 'Examples include uptime, getprop sys.boot_completed and logcat -d -t 100.'
+          : 'Examples include getvar product and getvar current-slot.';
+  };
+  kind.onchange = describe;
+  describe();
+  submit.onclick = async () => {
+    const title = input('requestTitle').value.trim(),
+      explanation = input('requestWhy').value.trim();
+    const commands = input('requestCmd')
+      .value.split('\n')
+      .map(s => s.trim())
+      .filter(Boolean);
+    const spec = kind.value === 'action' ? { kind: 'action' } : { transport: kind.value, commands, impact: 'read-only' };
+    submit.disabled = true;
+    try {
+      const res = await fetch('/propose', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...spec, target: 'kiln', title, explanation }),
+      });
+      const reply = await res.json();
+      status.textContent = res.ok ? 'Sent to Kiln for review.' : reply.error;
+      if (res.ok) for (const id of ['requestTitle', 'requestWhy', 'requestCmd']) input(id).value = '';
+    } catch {
+      status.textContent = 'Check the queue before retrying.';
+    } finally {
+      submit.disabled = false;
+    }
+  };
+  return (owner: Snapshot['owner'], scope: TransportId[]) => {
+    $('requestPanel').hidden = !owner.kilnRequests;
+    $('supportState').textContent = owner.kilnBusy ? 'Busy' : owner.kilnAdb ? 'ADB ready' : 'Ready';
+    for (const option of kind.options) option.disabled = option.value !== 'action' && !scope.includes(option.value as TransportId);
+    if (kind.selectedOptions[0]?.disabled) {
+      kind.value = [...kind.options].find(o => !o.disabled)!.value;
+      describe();
+    }
+  };
+}
+
 export function admin() {
   document.body.className = 'admin';
   $('view').textContent = 'Bench observer';
   $('footer').textContent = 'Private observer · Keep this port on the engineer’s computer.';
+  const showRequests = requestPanel();
   const es = new EventSource('/events');
   es.onerror = () => online(false);
   const term = $('liveTerm');
@@ -258,6 +320,7 @@ export function admin() {
     if (last === e.data) return;
     last = e.data;
     const { scope, owner, proposals, entries }: Snapshot = JSON.parse(e.data);
+    showRequests(owner, scope);
     const k = owner.kiln;
     $('kiln').hidden = !k;
     if (k) showKiln(k);
@@ -285,23 +348,24 @@ export function admin() {
   });
   fetch('/invite')
     .then(r => r.json())
-    .then(({ kiln, owner, publicUrl }) => {
+    .then(({ kiln, kilnSupport, owner, publicUrl }) => {
       input('ownerUrl').value = publicUrl;
       input('kilnUrl').value = kiln.split('#')[0];
-      for (const type of ['Owner', 'Kiln']) {
+      for (const type of ['Owner', 'Kiln', 'Support']) {
         const button = btn('copy' + type);
+        const label = button.textContent;
         button.onclick = async () => {
           try {
-            const url = new URL(input(type.toLowerCase() + 'Url').value);
+            const url = new URL(input(type === 'Owner' ? 'ownerUrl' : 'kilnUrl').value);
             if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(url.hostname)))
               throw Error('Use HTTPS outside localhost.');
             if (type === 'Owner') url.search = owner.slice(1);
-            else url.hash = new URL(kiln).hash;
+            else url.hash = new URL(type === 'Support' ? kilnSupport : kiln).hash;
             await navigator.clipboard.writeText(url.href);
             notice();
             button.textContent = 'Link copied';
             setTimeout(() => {
-              button.textContent = 'Copy ' + (type === 'Owner' ? 'bench' : type) + ' link';
+              button.textContent = label;
             }, 1800);
           } catch (e) {
             notice(String(e));

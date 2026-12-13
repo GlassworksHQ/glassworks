@@ -9,6 +9,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Added
+- **Kiln owners can review diagnostic requests, reply to an engineer and share live output without leaving the installer.**
 - **Remote Bench can stream redacted terminal output between steps and keep recent boot messages available to the engineer.**
 - **Remote Bench can follow a Kiln install with the owner’s permission and guide hardware checks one step at a time.**
 - **Kiln warns that it may not be able to flash S1 Plus panels from batch 2023-W16 (marked 1623 on the board).**

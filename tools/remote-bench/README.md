@@ -17,8 +17,8 @@ The hardware owner opens a single HTTPS link in desktop Chrome or Edge — **zer
 ## Follow a normal Kiln install
 
 The owner uses **Kiln itself**. The picker, recovery instructions, device dialogs, backups,
-verification, setup and undo all stay in Kiln. The observer is read-only. There are no bench
-command cards in this flow.
+verification, setup and undo all stay in Kiln. Choose a progress-only link for observation
+or a support link to offer diagnostic requests alongside the same wizard.
 
 From the repository root, build and run the relay in one terminal.
 
@@ -34,7 +34,7 @@ NEXT_PUBLIC_KILN_BENCH=1 npm run dev -w @glassworks/kiln-app -- --hostname 127.0
 ```
 
 1. Open [the local observer](http://127.0.0.1:8789/admin). In **Kiln address or frame URL** enter
-   `http://127.0.0.1:5174/aqara-s1-plus?demo=run` and click **Copy Kiln link**.
+   `http://127.0.0.1:5174/aqara-s1-plus?demo=run` and click **Copy progress-only link**.
 2. Open that private link in desktop Chrome or Edge. Choose **Share progress** and go through
    the normal install with Kiln’s simulated panel. Without consent, Kiln sends nothing.
 3. Follow the step, percentage, device prompts and technical milestones in the observer.
@@ -53,14 +53,56 @@ NEXT_PUBLIC_KILN_BENCH=1 npm run build -w @glassworks/kiln-app
 NEXT_PUBLIC_KILN_BENCH=1 npm run start -w @glassworks/kiln-app -- --hostname 127.0.0.1
 ```
 
-The build flag enables one same-origin rewrite from `/__bench` to the local relay's write-only
-`POST /kiln`. Set `PUBLIC_PORT` consistently at build and run time if changing 8788. Ordinary
+The build flag enables same-origin rewrites for progress (`/__bench` to `POST /kiln`) and
+interactive support (`/__bench/support` to `POST /kiln/support`). Set `PUBLIC_PORT` consistently at build and run time if changing 8788. Ordinary
 Kiln builds omit this integration. The Kiln invite uses a separate credential in a URL fragment.
 The browser removes the fragment and stores the write-only credential in tab session storage
 only after approval. This credential grants no access to commands. Kiln sends
 step names, selected diagnostic messages, progress and generic USB attach/detach events. It filters
 the technical log against known complete messages before sending. Raw exceptions, network
 settings, backup contents, credentials, identifiers and file hashes stay out of that feed.
+
+## Request a check from Kiln
+
+1. In the local observer, set the Kiln URL and click **Copy Kiln support link**. To test
+   without hardware use `http://127.0.0.1:5174/aqara-s1-plus?demo=app`. That demo has a
+   simulated ADB connection. The full `?demo=run` flow gets one during setup.
+2. The owner selects **Share and review requests**, **Progress only** or **No thanks**.
+   Only the first choice connects the request queue and live terminal. The support credential
+   is separate from both the progress and standalone owner credentials.
+3. Use **Request in Kiln** on the local observer to send a title, explanation and one
+   diagnostic per line, or choose **Physical step** to request a reply. The owner opens
+   **Review request** when convenient and can approve, decline or come back later.
+   Kiln holds device checks while it is busy. Results appear in the live terminal and activity.
+4. **Stop sharing** disconnects support. An accepted invitation survives a reload in the
+   same tab. The separate, optional **Share UART** picker only listens at 115200 baud.
+   Select a dedicated serial adapter. UART capture requires another click after reloading.
+
+An agent can use the same queue on the local control port.
+
+```sh
+node tools/remote-bench/propose.mjs --wait-for kiln-requests
+node tools/remote-bench/propose.mjs --kiln --title "Check Android startup" \
+  --explain "Check whether Android has finished starting." \
+  --cmd "getprop sys.boot_completed"
+node tools/remote-bench/propose.mjs --kiln --action --title "Check the display" \
+  --explain "What appears on the panel now?"
+node tools/remote-bench/propose.mjs --terminal --follow
+```
+
+`--kiln` selects the Kiln queue and defaults to read-only ADB. Use `--transport fastboot`
+for a variable such as `getvar product`. The browser and relay both check the diagnostic
+list in [policy.mjs](policy.mjs). Each batch needs a click and can include up to 16 checks.
+Typical checks include `uptime`, `getenforce`, `getprop init.svc.zygote` and
+`logcat -d -t 100`. Each command returns up to the last 8,192 characters of filtered output.
+Review system logs for private information before sharing further. Kiln uses the current
+wizard ADB connection when available. Otherwise it asks the owner to select a temporary
+device and releases that connection afterward. Demos never select real USB hardware.
+
+The local API accepts `target: "kiln"` on `POST /propose`. One operation runs at a time
+across both destinations. A request goes only to the selected destination. Progress-only
+links cannot fetch requests. Use the standalone bench for arbitrary shell commands, serial
+input, file transfers, writes and other transports.
 
 ## Guided hardware checks
 
@@ -117,7 +159,7 @@ On the owner page choose **Share live terminal**. **Include recent output** star
 1,048,576 characters from this page's local console. Uncheck it to start with new lines only.
 This works before, during and after a command, including when a capture times out. The serial
 port must remain connected for the browser to receive output. Leave it connected alongside
-Kiln when they use different interfaces. The separate Kiln progress link never shares UART.
+Kiln when they use different interfaces. The progress-only Kiln link never shares UART. Use one terminal source at a time.
 
 The private observer shows the feed and can save it. Run these commands on the engineer's machine.
 

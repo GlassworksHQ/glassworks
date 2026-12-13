@@ -579,3 +579,68 @@ test('a full recipe passes matched backup evidence through both reads, flash app
   assert.equal((await run).writes.length,1);
   for (const {blob} of results) assert.equal((await fetch(info.controlUrl+'/blobs/'+blob.id)).status,404);
 });
+
+test('interactive Kiln has a separate scope, explicit claims, busy gate and owner-only results', async t => {
+  const {origin,owner,info,propose,post,send,read}=await fixture(t);
+  const {kiln,kilnSupport}=await read('/invite');
+  const credential = new URLSearchParams(new URL(kilnSupport).hash.slice(1)).get('requests');
+  const url = origin+'/kiln/support';
+  const headers = {authorization:'Bearer '+credential};
+  const request = (body,tab='one')=>post(url,{tab,...body},headers);
+  const other = {authorization:'Bearer '+new URL(kiln).hash.slice(7)};
+  assert.equal((await post(url,{op:'poll',tab:'one'},other)).status,404);
+  assert.equal((await post(url,{op:'poll',tab:'one'},{authorization:'Bearer '+info.token})).status,404);
+  assert.equal((await post(origin+'/kiln',{step:'test'},headers)).status,404);
+  assert.equal((await request({op:'propose',...probe})).status,404);
+  const {id} = await (await propose({...probe,target:'kiln'})).json();
+  assert.ok(id);
+  assert.equal((await read('/wait-for-transport?transport=kiln-requests&timeoutMs=10')).timedOutWaiting,true);
+  const poll = await (await request({op:'poll',busy:true})).json();
+  assert.equal(poll.request.id,id);
+  assert.equal((await read('/status')).owner.benchConnected,false);
+  assert.equal((await read('/status')).owner.kilnBusy,true);
+  assert.deepEqual((await (await fetch(owner+'/pending')).json()).proposals,[]);
+  const claim = {op:'decision',id,decision:'running'};
+  assert.equal((await send('decision',claim)).status,404);
+  assert.equal((await request(claim)).status,409);
+  await request({op:'poll',busy:false});
+  assert.equal((await request({...claim,automatic:true})).status,404);
+  assert.equal((await request(claim)).status,200);
+  assert.equal((await request(claim)).status,409);
+  await request({op:'poll'},'two');
+  assert.equal((await request({...claim,decision:'completed'},'two')).status,409);
+  const wait=read('/proposals/'+id+'/wait?timeoutMs=1000');
+  const result={op:'decision',id,decision:'completed',results:[{stdout:'1',exitCode:0}],output:'1'};
+  assert.equal((await request({...result,photo:'any'})).status,404);
+  assert.equal((await request(result)).status,200);
+  assert.equal((await wait).results[0].stdout,'1');
+  const normal = await (await propose(probe)).json();
+  assert.equal((await (await request({op:'poll'})).json()).request,undefined);
+  assert.equal((await request({...claim,id:normal.id})).status,404);
+  await request({op:'leave'});
+  await request({op:'leave'},'two');
+  assert.equal((await read('/status')).owner.kilnRequests,false);
+});
+
+test('Kiln only receives bounded diagnostic batches or physical steps, never writes or file transfer',async t=>{
+  const {origin,post,propose,read}=await fixture(t);
+  const target='kiln';
+  for (const extra of [
+    {impact:'write'}, {impact:'ram-only'}, {transport:'serial'}, {commands:Array(17).fill('uptime')},
+    {commands:['uptime','reboot']}, {commands:['pull-blob /example']}, {commands:['getprop ro.serialno']},
+    {commands:['getprop sys.boot_completed; echo extra']}, {commands:['logcat -c']},
+    {transport:'fastboot',commands:['oem run version']},
+  ]) assert.equal((await propose({...probe,target,...extra})).status,400);
+  const {kilnSupport}=await read('/invite');
+  const credential=new URLSearchParams(new URL(kilnSupport).hash.slice(1)).get('requests');
+  const call=body=>post(origin+'/kiln/support',{tab:'test',...body},{authorization:'Bearer '+credential});
+  await call({op:'poll'});
+  const step=await (await propose({kind:'action',target,title:'Check display',explanation:'What is on the screen?'})).json();
+  assert.equal((await call({op:'decision',id:step.id,decision:'completed',output:'Logo'})).status,200);
+  assert.equal((await read('/proposals/'+step.id)).output,'Logo');
+  for(const extra of [{commands:['logcat -d -t 50','getprop sys.boot_completed']},{transport:'fastboot',commands:['getvar product']}]){
+    const p=await (await propose({...probe,target,...extra})).json();
+    assert.ok(p.id);
+    assert.equal((await call({op:'decision',id:p.id,decision:'rejected'})).status,200);
+  }
+});

@@ -712,3 +712,24 @@ details > summary, .disclose { cursor: pointer; }
   background: var(--well);
   font-size: 13px;
 }
+
+.bench-sharing .bench-review { min-height: 32px; padding: 5px 14px; font-size: 13px; }
+.bench-request {
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--edge);
+  border-radius: 20px;
+  padding: 26px;
+  width: min(490px, 94vw);
+  max-height: 85dvh;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+}
+.bench-request::backdrop { background: color-mix(in srgb, var(--night) 52%, transparent); }
+.bench-request[open] { display: grid; gap: 15px; }
+.bench-request small { font-weight: 500; color: var(--link); }
+.bench-request h2 { font-size: 24px; font-weight: 450; line-height: 1.2; }
+.bench-request pre { margin: 0; padding: 14px; background: var(--well); white-space: pre-wrap; font: 13px/1.6 var(--f-mono); border-radius: 10px; }
+.bench-request input { min-width: 0; color: var(--fg); background: var(--glass); border: 1px solid var(--edge); border-radius: 10px; padding: 10px; }
+.bench-request > div { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.bench-request > div .link { margin-right: auto; }
