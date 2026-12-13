@@ -17,6 +17,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ListView
+import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.cards.cssText
 import dev.glassworks.engine.vitro.cards.lineBox
 import dev.glassworks.engine.vitro.data.EntityState
@@ -40,6 +41,7 @@ internal class TypeFilterView(
     private val ctx: VitroCardContext,
     private val selected: List<String>,
     private val restored: State,
+    private val resolvedClasses: Map<String, Set<String>>?,
     var disabled: Boolean,
     private val worker: Executor,
     private val onUnavailable: () -> Unit,
@@ -58,6 +60,7 @@ internal class TypeFilterView(
     private val expanded = restored.expanded.toMutableSet()
     private val search = EditText(context)
     private val list = ListView(context)
+    private val progress = HaSpinner(ctx, 32f)
     private var types = restored.types
     private var rows = emptyList<RecorderTypes.Row>()
     val state get() = State(expanded.toSet(), search.text.toString(), search.hasFocus(), list.firstVisiblePosition,
@@ -128,39 +131,62 @@ internal class TypeFilterView(
         list.isNestedScrollingEnabled = true
         list.adapter = adapter
         list.contentDescription = HaText.ui("ui.components.filter-entity-types.caption")
-        addView(list, LayoutParams(MATCH_PARENT, 0, 1f))
+        addView(FrameLayout(context).apply {
+            addView(list, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(progress, FrameLayout.LayoutParams(ctx.px(32f), ctx.px(32f), Gravity.CENTER))
+        }, LayoutParams(MATCH_PARENT, 0, 1f))
         if (restored.focused) search.requestFocus()
     }
 
-    private var stopped = false
+    private var generation = 0
+    private var active = false
+    private var checking = false
+
     fun stop() {
-        stopped = true
+        active = false
+        checking = false
+        generation++
     }
 
-    fun load() {
+    override fun onDetachedFromWindow() {
+        stop()
+        super.onDetachedFromWindow()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        active = true
         if (types != null) {
             refresh()
             list.setSelectionFromTop(restored.first, restored.top)
             return
         }
+        val gen = generation
         val language = HaLocale.current.language.ifEmpty { "en" }
-        val requests = listOf(JSONObject().put("type", "get_states")) + listOf("title", "entity_component").map {
-            JSONObject().put("type", "frontend/get_translations").put("language", language).put("category", it)
+        val requests = buildList {
+            for (category in listOf("title", "entity_component")) {
+                add(JSONObject().put("type", "frontend/get_translations").put("language", language).put("category", category))
+            }
+            if (resolvedClasses == null) add(JSONObject().put("type", "get_states"))
         }
         val results = arrayOfNulls<Any>(requests.size)
         var remaining = requests.size
         requests.forEachIndexed { index, request ->
             ctx.callWs(request) { ok, result, _ ->
                 ctx.main.post {
-                    if (stopped || !isAttachedToWindow) return@post
+                    if (generation != gen) return@post
                     if (ok) results[index] = result
                     if (--remaining != 0) return@post
-                    val states = results[0] as? JSONArray ?: return@post onUnavailable()
+                    fun resources(i: Int) = (results[i] as? JSONObject)?.optJSONObject("resources")
+                    val titles = resources(0) ?: return@post onUnavailable()
+                    val components = resources(1) ?: return@post onUnavailable()
+                    val states = results.getOrNull(2) as? JSONArray
+                    if (resolvedClasses == null && states == null) return@post onUnavailable()
                     worker.execute {
-                        fun resources(i: Int) = (results[i] as? JSONObject)?.optJSONObject("resources")
-                        val catalog = RecorderTypes(states, Locale.forLanguageTag(language), resources(1), resources(2))
+                        val classes = resolvedClasses ?: RecorderTypes.classesOf(checkNotNull(states))
+                        val catalog = RecorderTypes(classes, Locale.forLanguageTag(language), titles, components)
                         ctx.main.post publish@{
-                            if (stopped || !isAttachedToWindow) return@publish
+                            if (generation != gen) return@publish
                             types = catalog
                             refresh()
                         }
@@ -170,18 +196,17 @@ internal class TypeFilterView(
         }
     }
 
-    private var checking = false
-
     private fun choose(key: String) {
         val previous = types ?: return
-        if (checking || stopped || disabled || !isAttachedToWindow) return
+        if (checking || !active || disabled || !isAttachedToWindow) return
         if ('/' !in key) return onChange(previous.toggle(selected, key))
         // A dashboard watches only its own entities. Recheck the complete sibling set before
         // promoting children to a domain or expanding a selected domain into its remaining classes.
         checking = true
+        val gen = generation
         ctx.callWs(JSONObject().put("type", "get_states")) { ok, states, _ ->
             ctx.main.post {
-                if (stopped || !isAttachedToWindow) return@post
+                if (generation != gen) return@post
                 if (!ok || states !is JSONArray) {
                     checking = false
                     return@post onUnavailable()
@@ -189,7 +214,7 @@ internal class TypeFilterView(
                 worker.execute {
                     val current = previous.refreshed(states)
                     ctx.main.post publish@{
-                        if (stopped || !isAttachedToWindow) return@publish
+                        if (generation != gen) return@publish
                         checking = false
                         types = current
                         refresh()
@@ -201,6 +226,7 @@ internal class TypeFilterView(
     }
 
     private fun refresh() {
+        progress.visibility = if (types == null) VISIBLE else GONE
         rows = types?.rows(search.text.toString(), expanded) { key ->
             val domain = key.substringBefore('/')
             val dc = key.substringAfter('/', "")
@@ -229,6 +255,11 @@ internal class TypeFilterView(
             layoutParams = android.widget.AbsListView.LayoutParams(MATCH_PARENT, ctx.px(48f))
             tag = key
             contentDescription = item.label
+            if (mixed) {
+                val partial = HaText.ui("ui.components.list-item-option.partly_selected")
+                if (dev.glassworks.platform.Platform.hasStateDescription) stateDescription = partial
+                else contentDescription = "${item.label}, $partial"
+            }
             VitroAccess.role(this, A11yRole.CHECKBOX) { checked }
             setOnClickListener { if (isAttachedToWindow) choose(key) }
         }
@@ -261,10 +292,9 @@ internal class TypeFilterView(
 
     /** ha-list-item-option's ha-checkbox, with the same 20 px box as ha-check-list-item. */
     private fun checkbox(checked: Boolean, mixed: Boolean) = FrameLayout(context).apply {
-        val fill = 0xFF009AC7.toInt()
         background = GradientDrawable().apply {
             cornerRadius = 4f * ctx.dp
-            if (checked || mixed) setColor(fill) else setStroke(ctx.px(2f), theme.disabledTextColor)
+            if (checked || mixed) setColor(theme.primaryColor) else setStroke(ctx.px(2f), theme.disabledTextColor)
         }
         if (checked || mixed) {
             addView(icon(if (mixed) "mdi:minus" else "mdi:check-bold", android.graphics.Color.WHITE),

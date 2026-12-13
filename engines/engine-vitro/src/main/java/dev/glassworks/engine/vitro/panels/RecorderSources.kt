@@ -12,7 +12,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** ha-sources-picker's applySourceFilters. Keep the original picks for the URL and the pane. */
-internal data class RecorderSources(val ids: List<String>, val typeCount: Int) {
+internal data class RecorderSources(
+    val ids: List<String>, val typeCount: Int, val typeClasses: Map<String, Set<String>>? = null,
+) {
     companion object {
         private val registry = HassRegistries.Kind.ENTITIES.command
         private const val SOURCES = "entity/source"
@@ -77,7 +79,7 @@ internal data class RecorderSources(val ids: List<String>, val typeCount: Int) {
             val count = filters.types.sumOf { key ->
                 if (key !in classDomains) 1 else classes.filterKeys { it.startsWith("$key.") }.values.toSet().size.coerceAtLeast(1)
             }
-            return RecorderSources(ids, count)
+            return RecorderSources(ids, count, states?.let(RecorderTypes::classesOf))
         }
 
         // HA data/device_classes.ts, DOMAIN_DEVICE_CLASSES.

@@ -11,7 +11,7 @@ import org.json.JSONObject
 
 /** entity_type.ts and ha-filter-entity-types.ts. Search changes the visible rows, never the sibling set. */
 internal class RecorderTypes(
-    states: JSONArray,
+    private val classes: Map<String, Set<String>>,
     private val locale: Locale = Locale.getDefault(),
     titles: JSONObject? = null,
     components: JSONObject? = null,
@@ -20,21 +20,31 @@ internal class RecorderTypes(
         val expanded: Boolean = false)
 
     private val compare = HaStringCompare(locale)
-    private val classes = linkedMapOf<String, MutableSet<String>>()
+    constructor(states: JSONArray, locale: Locale = Locale.getDefault(), titles: JSONObject? = null, components: JSONObject? = null) :
+        this(classesOf(states), locale, titles, components)
+
     private val names = mutableMapOf<String, String>()
 
-    init {
-        for (i in 0 until states.length()) {
-            val state = states.optJSONObject(i) ?: continue
-            val domain = state.optString("entity_id").substringBefore('.')
-            if (domain.isEmpty()) continue
-            val buckets = classes.getOrPut(domain) { linkedSetOf() }
-            if (domain in RecorderSources.classDomains) {
-                val dc = state.optJSONObject("attributes")?.opt("device_class") as? String
-                buckets += dc?.takeIf { it.isNotEmpty() } ?: "none"
+    companion object {
+        /** Retain only domains and distinct classes, never the full get_states response. */
+        fun classesOf(states: JSONArray): Map<String, Set<String>> {
+            val classes = linkedMapOf<String, MutableSet<String>>()
+            for (i in 0 until states.length()) {
+                val state = states.optJSONObject(i) ?: continue
+                val domain = state.optString("entity_id").substringBefore('.')
+                if (domain.isEmpty()) continue
+                val buckets = classes.getOrPut(domain) { linkedSetOf() }
+                if (domain in RecorderSources.classDomains) {
+                    val dc = state.optJSONObject("attributes")?.opt("device_class") as? String
+                    buckets += dc?.takeIf { it.isNotEmpty() } ?: "none"
+                }
             }
+            classes.values.filter { it.size == 1 }.forEach { it.clear() }
+            return classes
         }
-        classes.values.filter { it.size == 1 }.forEach { it.clear() }
+    }
+
+    init {
         // Keep just the names used by the list, not the complete HA translation tables or states.
         for ((domain, buckets) in classes) {
             (titles?.opt("component.$domain.title") as? String)?.let { names[domain] = it }

@@ -55,13 +55,22 @@ internal class SourcesPaneView(
     /** HA's `.disabled=${_isLoading}` while the history loads ([setDisabled]). */
     disabled: Boolean = false,
     private val typeCount: Int = query.filters.types.size,
+    private val typeClasses: Map<String, Set<String>>? = null,
     private val onFilters: (RecorderFilters) -> Unit = { onFrontend() },
     private val worker: java.util.concurrent.Executor = java.util.concurrent.Executor { it.run() },
 ) : LinearLayout(ctx.context) {
     private val theme = ctx.theme
     private val content = LinearLayout(ctx.context).apply { orientation = VERTICAL }
     private var entitiesOpen = restored.entitiesOpen
-    private val scroll = ScrollView(ctx.context)
+    private var filterColumn: LinearLayout? = null
+    private val scroll = object : ScrollView(ctx.context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            // ha-sources-picker sourceFiltersStyles: flex: 1 1 auto, min-height: min(360px, 100%).
+            val floor = minOf(ctx.px(360f), MeasureSpec.getSize(heightMeasureSpec))
+            filterColumn?.let { if (it.minimumHeight != floor) it.minimumHeight = floor }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+    }
 
     /** Keep the editor across the panel's confirmed edits, including one with a pending state snapshot. */
     data class State(val entitiesOpen: Boolean = true, val scrollY: Int = 0, val types: TypeFilterView.State? = null)
@@ -234,7 +243,6 @@ internal class SourcesPaneView(
         picker.addView(add, LayoutParams(WRAP_CONTENT, ctx.px(32f)).apply { topMargin = ctx.px(12f) })
         content.addView(picker, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // A divider over the filter column. An open list fills the remaining height.
-        content.addView(divider(), LayoutParams(MATCH_PARENT, hairline()))
         val filters = buildList {
             add(Triple("ui.components.filter-entity-types.caption", typeCount, query.filters.copy(types = emptyList())))
             add(Triple("ui.panel.config.integrations.caption", query.filters.integrations.size, query.filters.copy(integrations = emptyList())))
@@ -242,22 +250,22 @@ internal class SourcesPaneView(
                 query.filters.copy(causes = emptyList())))
         }
         val column = LinearLayout(context).apply { orientation = VERTICAL }
+        column.addView(divider(), LayoutParams(MATCH_PARENT, hairline()))
         val open = typeState
         for ((index, filter) in filters.withIndex()) {
             val (key, count, cleared) = filter
             val type = index == 0
             column.addView(filterHeader(HaText.ui(key), count, cleared, type), LayoutParams(MATCH_PARENT, ctx.px(48f)))
             if (type && open != null) {
-                val list = TypeFilterView(ctx, query.filters.types, open, disabled, worker, onFrontend) { types ->
+                val list = TypeFilterView(ctx, query.filters.types, open, typeClasses, disabled, worker, onFrontend) { types ->
                     if (!disabled) onFilters(query.filters.copy(types = types))
                 }
                 typeView = list
                 column.addView(list, LayoutParams(MATCH_PARENT, 0, 1f))
-                list.load()
             }
             column.addView(divider(), LayoutParams(MATCH_PARENT, hairline()))
         }
-        if (open != null) column.minimumHeight = ctx.px(360f)
+        filterColumn = column.takeIf { open != null }
         content.addView(column, LayoutParams(MATCH_PARENT, WRAP_CONTENT, if (open != null) 1f else 0f))
     }
 

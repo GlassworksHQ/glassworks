@@ -129,6 +129,7 @@ internal abstract class RecorderPanelView(
             val pane = SourcesPaneView(ctx, query, sourcesLabel(), onClose = { showSources(false) }, onClear = { save(RecorderEdit.clear(query)) },
                 onRemove = { id -> setTargets(removed(id)) }, onFrontend = { toFrontend() }, onAddTarget = ::openPicker,
                 restored = kept, disabled = loading || saving, typeCount = selection.typeCount,
+                typeClasses = selection.typeClasses,
                 worker = worker, onFilters = { filters -> save(RecorderEdit.filters(query, filters)) })
             main.addView(pane, 0, LayoutParams(ctx.px(SourcesPaneView.WIDTH) - ctx.px(1f).coerceAtLeast(1), MATCH_PARENT))
             main.addView(divider(), 1, LayoutParams(ctx.px(1f).coerceAtLeast(1), MATCH_PARENT))
@@ -162,8 +163,6 @@ internal abstract class RecorderPanelView(
         val gen = sourcesGeneration
         saveSources(edit) { stored ->
             if (gen != sourcesGeneration || handedOff) return@saveSources
-            saving = false
-            applyLoading()
             // A lost reply can hide a successful write. URL targets would override HA's stored selection.
             if (stored == null) return@saveSources handOff(query.copy(targets = emptyMap()))
             val next = stored.applyTo(edit.next)
@@ -277,6 +276,7 @@ internal abstract class RecorderPanelView(
     }
 
     private fun handOff(next: HistoryQuery) {
+        saving = false
         handedOff = true
         onFrontend(next.path())
     }
@@ -298,6 +298,11 @@ internal abstract class RecorderPanelView(
         val start = query
         RecorderSources.load(ctx, start, wide, worker) { resolved ->
             if (gen != sourcesGeneration || handedOff) return@load
+            // The old pane still holds the previous selection. Release it only as we replace it.
+            if (refreshSources) {
+                saving = false
+                if (deferredHandoff) return@load handOff(query)
+            }
             if (resolved == null) return@load toFrontend()
             val changed = refreshSources || selection != resolved || start.filters.active
             selection = resolved

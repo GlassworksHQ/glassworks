@@ -61,8 +61,8 @@ class HistoryPanelViewTest {
     private val connection = ArrayList<(Boolean) -> Unit>()
 
     /** The picker's reads HA answers ([pickerAnswers]); null: HA refuses them. */
-    private var refuseWords = false
     private var pickerAsked: ArrayList<JSONObject>? = null
+    private var refuseWords = false
 
     /** When set, the picker's answers wait here until a test runs them (HA still answering). */
     private var pickerHeld: ArrayList<() -> Unit>? = null
@@ -615,7 +615,9 @@ class HistoryPanelViewTest {
         val parent = all(pane(view)).single { it.tag == "binary_sensor" } as ViewGroup
         val info = parent.createAccessibilityNodeInfo()
         assertTrue(info.isCheckable)
-        assertEquals(HaText.ui("ui.components.list-item-option.partly_selected"), info.stateDescription?.toString())
+        val partial = HaText.ui("ui.components.list-item-option.partly_selected")
+        assertTrue(partial.isNotBlank())
+        assertEquals(partial, info.stateDescription?.toString())
         val box = parent.getChildAt(parent.childCount - 1)
         assertEquals(testTheme().primaryColor, (box.background as android.graphics.drawable.GradientDrawable).color!!.defaultColor)
     }

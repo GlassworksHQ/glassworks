@@ -55,6 +55,7 @@ class LogbookPanelViewTest {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val session = testSession(store = store, now = { now }, callWs = { msg, done ->
             if (msg.optString("type") == "get_states" && typeStates != null) done(true, typeStates, null)
+            else if (msg.optString("type") == "frontend/get_translations") done(true, JSONObject().put("resources", JSONObject()), null)
             else done(false, null, null)
         }, subscribeWsFresh = { message, event, error ->
             val sub = Sub(message(), event, error)
