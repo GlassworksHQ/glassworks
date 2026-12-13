@@ -43,6 +43,7 @@ import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.CardModStyle
+import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.CardInBrowser
@@ -507,6 +508,9 @@ class VitroView(
         // Nothing of the old server stays on screen while the new one connects: not its tabs, not its backdrop, and
         // a backdrop image still loading from it doesn't land afterwards.
         header.clear()
+        themeCatalog = ThemeCatalog()
+        userThemeName = null
+        darkMode = androidDark()
         backdropGeneration++
         backdrop.background = null
         backdrop.visibility = GONE
@@ -529,27 +533,34 @@ class VitroView(
         applyBackdrop(ThemeResolver.resolve(themeCatalog, darkMode, userThemeName))
     }
 
-    fun setThemes(catalog: ThemeCatalog) {
-        if (catalog == themeCatalog) return
+    fun setThemes(catalog: ThemeCatalog) = updateTheme(catalog.copy(profile = themeCatalog.profile))
+
+    fun setUserTheme(themeName: String?, dark: Boolean?) = setUserTheme(ProfileTheme(themeName, dark))
+
+    fun setUserTheme(theme: ProfileTheme) = updateTheme(themeCatalog.copy(profile = theme))
+
+    private fun updateTheme(catalog: ThemeCatalog) {
+        val profile = catalog.profile
+        // themes-mixin.ts picks the theme before restricting its mode. A theme may arrive after the
+        // preference, so resolve both again when either changes. Auto follows Android, even after a forced mode.
+        val preferred = if (profile == null) darkMode else profile.dark ?: androidDark()
+        val name = profile?.name?.takeIf { it.isNotBlank() && it != "Backend-selected" }
+        val picked = ThemeResolver.pickedName(catalog, preferred, name)
+        val definition = catalog.themes[picked]
+        val nextDark = when {
+            profile == null || definition == null -> preferred
+            !definition.hasDark -> false
+            !definition.hasLight -> true
+            else -> preferred
+        }
+        // A one-mode backend theme stays selected even when its mode differs from the preference.
+        val nextName = if (preferred != nextDark) picked else name
+        if (catalog == themeCatalog && nextDark == darkMode && nextName == userThemeName) return
         val before = themeInputs(themeCatalog, darkMode, userThemeName)
         themeCatalog = catalog
-        if (dashboard == null && themeBackdropOnly) showThemeBackdrop()
-        // A theme the dashboard doesn't use changed (or was added): nothing on it looks different.
-        if (before != null && before == themeInputs(catalog, darkMode, userThemeName)) return
-        rebuildForTheme()
-    }
-
-    /** Applies the user's selected Home Assistant theme (`frontend/get_user_data` `core.selectedTheme`). */
-    fun setUserTheme(themeName: String?, dark: Boolean?) {
-        val nextTheme = themeName?.takeIf { it.isNotBlank() && it != "Backend-selected" }
-        // No `dark` is HA's auto: Android's mode now, never the one an earlier (or kept) choice forced.
-        val nextDark = dark ?: androidDark()
-        if (nextTheme == userThemeName && nextDark == darkMode) return
-        val before = themeInputs(themeCatalog, darkMode, userThemeName)
-        userThemeName = nextTheme
+        userThemeName = nextName
         darkMode = nextDark
         if (dashboard == null && themeBackdropOnly) showThemeBackdrop()
-        // Another name for the theme already in force (a theme Home Assistant doesn't have, and the default): no change.
         if (before != null && before == themeInputs(themeCatalog, darkMode, userThemeName)) return
         rebuildForTheme()
     }

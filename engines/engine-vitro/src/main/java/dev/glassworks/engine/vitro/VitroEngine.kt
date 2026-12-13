@@ -52,6 +52,7 @@ import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.camera.pageCameraPlayers
 import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -1655,9 +1656,9 @@ class VitroEngine(
                 if (generation == clientGeneration) configWatchers.forEach { runCatching { it(config) } }
             }
 
-            override fun onUserTheme(themeName: String?, dark: Boolean?) {
-                warm.userTheme(themeName, dark)
-                post { vitroView.setUserTheme(themeName, dark) }
+            override fun onUserTheme(theme: ProfileTheme) {
+                warm.userTheme(theme)
+                post { vitroView.setUserTheme(theme) }
             }
 
             override fun onLocaleChanged() {

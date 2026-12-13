@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.DashboardSummary
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.SecurityPanel
+import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import org.json.JSONArray
 import org.json.JSONObject
@@ -96,7 +97,7 @@ class HaDashboardClientTest {
             mark("client disconnected: $reason")
             duringDisconnect?.also { duringDisconnect = null }?.invoke()
         }
-        override fun onUserTheme(themeName: String?, dark: Boolean?) { userThemes += themeName to dark }
+        override fun onUserTheme(theme: ProfileTheme) { userThemes += theme.name to theme.dark }
         val localeChanges = AtomicInteger(0)
         override fun onLocaleChanged() { localeChanges.incrementAndGet() }
         override fun onCurrentUser(user: JSONObject) { users += user }
@@ -314,8 +315,8 @@ class HaDashboardClientTest {
     // ---- Signed-in user and their selected theme ----
 
     /**
-     * A socket that answers the user-data commands [FakeHaServer] does not know: `auth/current_user`, then
-     * `frontend/get_user_data` with [userData] (the `core` value, or null for none) and `frontend/subscribe_user_data`.
+     * A socket that supplies scripted user data ahead of [FakeHaServer]: `auth/current_user`, then
+     * `frontend/get_user_data` with [userData] (the `theme` value, or null for none) and `frontend/subscribe_user_data`.
      */
     private fun userDataConnect(currentUser: JSONObject, userData: JSONObject?): (String) -> HaSocket = { url ->
         val inner = server.connect(url)

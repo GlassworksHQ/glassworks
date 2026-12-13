@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
+import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import org.json.JSONArray
 import org.json.JSONObject
@@ -23,7 +24,7 @@ import java.util.concurrent.Executors
  * Assistant and sign-in ([Key]), and written through on every live answer:
  *
  * - the themes (`frontend/get_themes`) with the Home Assistant version they came with, the user's theme and dark mode
- *   (`frontend/get_user_data`'s `selectedTheme`), and the Lovelace resources (`lovelace/resources`, with whether
+ *   (the `theme` user-data key), and the Lovelace resources (`lovelace/resources`, with whether
  *   Bubble Card modules apply), in one small file per [Key];
  * - each dashboard's config (`lovelace/config`) as Home Assistant sent it, in a file of its own, for the
  *   [MAX_DASHBOARDS] dashboards opened last and at most [MAX_DASHBOARD_BYTES] of them together.
@@ -62,13 +63,10 @@ internal class WarmDashboardCache(
         }
     }
 
-    /** The user's theme choice as `frontend/get_user_data` last gave it. */
-    data class UserTheme(val name: String?, val dark: Boolean?)
-
     /** What [load] found; a part that isn't cached, or didn't read back whole, is null. */
     class Bundle(
         val themes: ThemeCatalog?,
-        val userTheme: UserTheme?,
+        val userTheme: ProfileTheme?,
         val resources: LovelaceResourceList?,
         /** The requested dashboard's config, parsed off the main thread. */
         val config: DashboardConfig?,
@@ -91,7 +89,9 @@ internal class WarmDashboardCache(
             runCatching { ThemeCatalog.parse(t.optJSONObject("catalog"), t.optString("ha_version", "").ifEmpty { null }) }.getOrNull()
         }
         val userTheme = server?.optJSONObject("user_theme")?.let { u ->
-            UserTheme(u.optString("name", "").ifEmpty { null }, if (u.has("dark") && !u.isNull("dark")) u.optBoolean("dark") else null)
+            // Earlier cache files called the theme field "name".
+            if (u.has("name") && !u.has("theme")) u.put("theme", u.opt("name"))
+            ProfileTheme.parse(u)
         }
         val resources = server?.optJSONObject("resources")?.let { r ->
             val arr = r.optJSONArray("items") ?: return@let null
@@ -119,8 +119,8 @@ internal class WarmDashboardCache(
     }
 
     /** Write-through of the user's theme choice. */
-    fun putUserTheme(key: Key, name: String?, dark: Boolean?) = updateServer(key) {
-        put("user_theme", JSONObject().put("name", name ?: "").put("dark", dark ?: JSONObject.NULL))
+    fun putUserTheme(key: Key, theme: ProfileTheme) = updateServer(key) {
+        put("user_theme", theme.json())
     }
 
     /** Write-through of the Lovelace resources, and whether Bubble Card modules apply. */
@@ -360,10 +360,10 @@ internal class WarmDashboardCache(
             for ((name, def) in catalog.themes) {
                 val body = JSONObject()
                 def.base.forEach { (k, v) -> body.put(k, v) }
-                if (def.light.isNotEmpty() || def.dark.isNotEmpty()) {
+                if (def.hasLight || def.hasDark) {
                     val modes = JSONObject()
-                    if (def.light.isNotEmpty()) modes.put("light", JSONObject(def.light as Map<*, *>))
-                    if (def.dark.isNotEmpty()) modes.put("dark", JSONObject(def.dark as Map<*, *>))
+                    if (def.hasLight) modes.put("light", JSONObject(def.light as Map<*, *>))
+                    if (def.hasDark) modes.put("dark", JSONObject(def.dark as Map<*, *>))
                     body.put("modes", modes)
                 }
                 themes.put(name, body)
