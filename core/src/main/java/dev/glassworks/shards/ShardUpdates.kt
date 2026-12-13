@@ -36,6 +36,7 @@ class ShardUpdates(
      * Starts a check of every shard with a link that wasn't checked in the last [INTERVAL_MS], in the background, and
      * returns at once. A check already running is left to finish.
      */
+    @Suppress("TooGenericExceptionCaught") // only to clear the running flag when the executor refuses the work; rethrown
     fun check() {
         val due = store.ids().filter { id -> store.link(id) != null && now() - prefs.getLong("$id.$CHECKED", 0L) >= INTERVAL_MS }
         if (due.isEmpty() || !running.compareAndSet(false, true)) return

@@ -56,7 +56,9 @@ fun interface ShardLinks {
         /** The panel's own fetch, over [HttpURLConnection], saying who asks with [userAgent]. */
         fun https(userAgent: String): ShardLinks = ShardLinks { url, etag, lastModified ->
             if (checked(url) == null) throw IOException("not an HTTPS link")
-            val c = URL(url).openConnection() as HttpURLConnection
+            // The link a Home Assistant administrator gave on Manage, checked above (https, a host, no user info): fetching
+            // where they point is the feature. Redirects stay on HTTPS, and the body is capped.
+            val c = URL(url).openConnection() as HttpURLConnection // nosemgrep
             try {
                 c.connectTimeout = CONNECT_TIMEOUT_MS
                 c.readTimeout = READ_TIMEOUT_MS
