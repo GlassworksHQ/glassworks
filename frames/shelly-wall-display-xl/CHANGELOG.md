@@ -17,8 +17,8 @@ Home Assistant shows on the update card.
 - **Network ADB, off unless you turn it on.** On a rooted panel, Manage → Security can open ADB over the network
   on port 5556 for 30 minutes, an hour, 8 hours, a day or until you turn it off. Only a Home Assistant admin can
   turn it on, it needs an approved computer key, and it shows the time left and a Disable button. It also lets you
-  approve computers that connect over the network. It needs the panel's next frame update; until then the card
-  says *Update needed*.
+  approve computers that connect over the network. It comes with frame update 1.1.5, released alongside; until
+  the panel has it, the card says *Update needed*.
 - **Vitro follows your Home Assistant profile's theme:** light or dark mode, and the primary and accent colors you
   picked.
 - **Vitro draws Home Assistant's sidebar** in your panel order: as icons on medium screens, and as a drawer on narrow

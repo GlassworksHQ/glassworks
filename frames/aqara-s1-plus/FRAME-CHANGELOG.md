@@ -9,6 +9,19 @@ its first line is what Home Assistant's Frame update card shows.
 
 ## [Unreleased]
 
+## [1.1.5] - 2026-12-13
+
+**Network ADB can be turned on from Manage → Security, for a time you choose.**
+
+### Added
+- **Network ADB, when you turn it on in Manage → Security.** The frame agent opens ADB on port 5556 only while key
+  authentication is on, closes it when the time you picked runs out (also across a restart), and keeps it closed
+  otherwise. Port 5555 stays blocked.
+
+### Fixed
+- **Computers you approve for ADB stay approved.** The agent now sets the ADB key folder's owner and permissions as
+  Android expects, not only the key file's.
+
 ## [1.1.0] - 2026-12-10
 
 **Post-quantum hybrid frame signing (requires Glassworks 1.1 app or later) and background AOT app compilation after updates.**
