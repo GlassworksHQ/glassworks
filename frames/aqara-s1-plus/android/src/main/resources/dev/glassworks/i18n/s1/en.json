@@ -58,5 +58,16 @@
   "s1.settings_app": "Aqara settings",
   "s1.boot.starting": "Starting up",
   "s1.manage.thread_link": "Share Home Assistant's Thread network (start it on the panel first)",
-  "s1.manage.licence": "MIT, with the Glassworks core under MPL-2.0"
+  "s1.manage.licence": "MIT, with the Glassworks core under MPL-2.0",
+  "s1.device.loader.title": "Frame loader",
+  "s1.device.loader.dated": "Yes: installed over the air on {date}",
+  "s1.device.loader.yes": "Yes",
+  "s1.device.loader.check_failed": "Yes, but the check after the restart failed: {detail}",
+  "s1.device.loader.error": "Error: {detail}",
+  "s1.device.loader.restarting": "Installing: restarting once to finish",
+  "s1.device.loader.downloading": "Installing: downloading Magisk's tools (the official release)",
+  "s1.device.loader.installing": "Installing: {detail}",
+  "s1.device.loader.not_installed": "Not installed: {detail}",
+  "s1.device.loader.pending": "Not yet: the app's radio bundle installs it",
+  "s1.device.loader.no_helper": "No: this boot image has no root helper. To install it: update the panel once with Kiln, at {kiln}"
 }

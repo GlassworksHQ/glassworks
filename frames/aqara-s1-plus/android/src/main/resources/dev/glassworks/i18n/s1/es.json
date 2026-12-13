@@ -58,5 +58,16 @@
   "s1.settings_app": "Ajustes de Aqara",
   "s1.boot.starting": "Arrancando",
   "s1.manage.thread_link": "Compartir la red Thread de Home Assistant (inicia el proceso en el panel)",
-  "s1.manage.licence": "MIT, con el núcleo de Glassworks bajo MPL-2.0"
+  "s1.manage.licence": "MIT, con el núcleo de Glassworks bajo MPL-2.0",
+  "s1.device.loader.title": "Cargador del marco",
+  "s1.device.loader.dated": "Sí, instalado a través de la red el {date}",
+  "s1.device.loader.yes": "Sí",
+  "s1.device.loader.check_failed": "Sí, pero la comprobación tras el reinicio ha fallado: {detail}",
+  "s1.device.loader.error": "Error: {detail}",
+  "s1.device.loader.restarting": "Instalando. El panel se reiniciará una vez para terminar.",
+  "s1.device.loader.downloading": "Instalando: descargando las herramientas de la versión oficial de Magisk",
+  "s1.device.loader.installing": "Instalando: {detail}",
+  "s1.device.loader.not_installed": "No instalado: {detail}",
+  "s1.device.loader.pending": "Todavía no. El paquete de radio de la aplicación instalará el cargador.",
+  "s1.device.loader.no_helper": "No. Esta imagen de arranque no incluye el servicio auxiliar con acceso root. Para instalar el cargador, actualiza el panel una vez con Kiln en {kiln}."
 }

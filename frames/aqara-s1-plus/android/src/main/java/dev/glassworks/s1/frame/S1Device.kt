@@ -8,6 +8,7 @@ import dev.glassworks.frame.FrameRelease
 import dev.glassworks.frame.GenericAndroid
 import dev.glassworks.frame.RadioSetting
 import dev.glassworks.i18n.Catalog
+import dev.glassworks.i18n.Language
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
@@ -15,9 +16,12 @@ import dev.glassworks.pane.keyed
 import dev.glassworks.update.SilentUpdates
 import dev.glassworks.update.UpdateChannelRow
 import dev.glassworks.s1.PanePrefs
+import dev.glassworks.s1.frame.BootWriter.Loader
 import dev.glassworks.radio.RadioMode
 import dev.glassworks.radio.ShellProps
 import dev.glassworks.radio.SysProps
+import java.text.DateFormat
+import java.util.Date
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
@@ -44,14 +48,20 @@ class S1Device(
     private val values = ConcurrentHashMap<String, String>()
     private val readAt = ConcurrentHashMap<String, Long>()
 
-    /** [key]'s last value from [read], read again on [reader] when older than [STALE_MS]; null until the first read lands. */
-    private fun cached(key: String, read: () -> String): String? {
+    @Volatile private var loaderState: Loader? = null
+
+    /** Read off the main thread, at most once per [STALE_MS] for each key. */
+    private fun refresh(key: String, read: () -> Unit) {
         val now = clock()
         val last = readAt[key]
         if (last == null || now - last > STALE_MS) {
             readAt[key] = now
-            reader.execute { values[key] = read() }
+            reader.execute { read() }
         }
+    }
+
+    private fun cached(key: String, read: () -> String): String? {
+        refresh(key) { values[key] = read() }
         return values[key]
     }
 
@@ -69,7 +79,7 @@ class S1Device(
             appsReadable(context).takeIf { it }?.let { SettingsItem.Info({ APPS_TITLE }, { apps(context) }) },
             SettingsItem.Link(RADIO_TITLE, radioMode(running), section = "radio").keyed("Radio mode"),
             GenericAndroid.silentUpdatesItem(context) { rootService()?.let { SilentUpdates.read(context, it) } },
-            SettingsItem.Info({ BootWriter.TITLE }, { loader() }),
+            SettingsItem.Info({ T("s1.device.loader.title") }, ::loader),
             UpdateChannelRow.item(context),
             *release?.let { GenericAndroid.frameVersionItems(context, it, installs) }.orEmpty().toTypedArray(),
         ))
@@ -79,11 +89,15 @@ class S1Device(
     private fun rootService(): SilentUpdates.Root? =
         cached("root") { S1Agent(props).offers(AgentCapability.APP_UPDATES).toString() }?.let { if (it.toBoolean()) SilentUpdates.Root.PRESENT else SilentUpdates.Root.MISSING }
 
-    /** The frame loader in boot (#139): what the boot writer's record says, with whether this boot ran the loader. */
-    private fun loader(): String =
-        cached("loader") {
-            BootWriter.rowText(record(), props.get(BootWriter.LOADER_PROP).isNotBlank(), BootWriter.helperCanWrite(props.get(BootWriter.HELPER_PROP)))
-        } ?: T("s1.device.checking")
+    /** Cache the state, so even a cached value follows the language of the open menu and the next Manage request. */
+    private fun loader(): String {
+        refresh("loader") {
+            loaderState = BootWriter.loader(
+                record(), props.get(BootWriter.LOADER_PROP).isNotBlank(), BootWriter.helperCanWrite(props.get(BootWriter.HELPER_PROP)),
+            )
+        }
+        return loaderState?.let { loaderText(it) } ?: T("s1.device.checking")
+    }
 
     /** What the wall base pane says of the daemon (`aqara_cloud`), else init's word for it. */
     private fun daemon(running: (String) -> Pane?): String =
@@ -126,6 +140,22 @@ class S1Device(
         val APPS_TITLE: String get() = T("s1.device.apps")
         val RADIO_TITLE: String get() = T("s1.device.radio")
         const val STALE_MS = 5_000L
+
+        internal fun loaderText(state: Loader): String = when (state) {
+            is Loader.InstalledOverAir -> {
+                val date = DateFormat.getDateInstance(DateFormat.MEDIUM, Language.locale).format(Date(state.epoch * 1000))
+                T("s1.device.loader.dated", "date" to date)
+            }
+            Loader.Installed -> T("s1.device.loader.yes")
+            is Loader.CheckFailed -> T("s1.device.loader.check_failed", "detail" to state.detail)
+            is Loader.Error -> T("s1.device.loader.error", "detail" to state.detail)
+            Loader.Restarting -> T("s1.device.loader.restarting")
+            Loader.Downloading -> T("s1.device.loader.downloading")
+            is Loader.Installing -> T("s1.device.loader.installing", "detail" to state.detail)
+            is Loader.NotInstalled -> T("s1.device.loader.not_installed", "detail" to state.detail)
+            Loader.Pending -> T("s1.device.loader.pending")
+            Loader.NoHelper -> T("s1.device.loader.no_helper", "kiln" to FrameRelease.KILN)
+        }
 
         /** The agent's status as the row says it: blocked (and whether names are checked), allowed, or why not. */
         fun networkText(status: String): String = when {

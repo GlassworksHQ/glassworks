@@ -58,5 +58,16 @@
   "s1.settings_app": "Aqara-instellingen",
   "s1.boot.starting": "Opstarten",
   "s1.manage.thread_link": "Deel het Thread-netwerk van Home Assistant (start het eerst op het paneel)",
-  "s1.manage.licence": "MIT, met de Glassworks-kern onder MPL-2.0"
+  "s1.manage.licence": "MIT, met de Glassworks-kern onder MPL-2.0",
+  "s1.device.loader.title": "Frameloader",
+  "s1.device.loader.dated": "Ja, op {date} via het netwerk geïnstalleerd",
+  "s1.device.loader.yes": "Ja",
+  "s1.device.loader.check_failed": "Ja, maar de controle na de herstart is mislukt: {detail}",
+  "s1.device.loader.error": "Fout: {detail}",
+  "s1.device.loader.restarting": "Bezig met installeren. Het paneel herstart één keer om af te ronden.",
+  "s1.device.loader.downloading": "Bezig met installeren: de officiële Magisk-tools worden gedownload",
+  "s1.device.loader.installing": "Bezig met installeren: {detail}",
+  "s1.device.loader.not_installed": "Niet geïnstalleerd: {detail}",
+  "s1.device.loader.pending": "Nog niet. De radiobundel van de app installeert de frameloader.",
+  "s1.device.loader.no_helper": "Nee. Deze boot-image heeft geen root-helper. Werk het paneel één keer bij met Kiln via {kiln} om de frameloader te installeren."
 }

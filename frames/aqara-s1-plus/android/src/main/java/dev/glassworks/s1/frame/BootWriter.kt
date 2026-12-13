@@ -8,8 +8,6 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
-import java.text.DateFormat
-import java.util.Date
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
@@ -30,7 +28,6 @@ object BootWriter {
     const val APK_SIZE = 10_679_283L
     /** Where the writer takes it from, under the app's files/ (s1kiosk_verify --copy: app-owned, no symlinks, this size). */
     const val APK_PATH = "boot-writer/magisk.apk"
-    const val TITLE = "Frame loader"
     const val LOADER_PROP = "ro.glassworks.frame.id"
     /** The 0.4.3 boot image's root helper contract: the writer runs from its radio bundle, so it needs v4 or later. */
     const val HELPER_PROP = "sys.s1kiosk.radio.version"
@@ -48,32 +45,35 @@ object BootWriter {
 
     fun read(file: File = File(RECORD)): Record? = runCatching { parse(file.readLines().firstOrNull()) }.getOrNull()
 
-    /**
-     * The Device page's row. [loaderRuns]: this boot ran the loader (its frame id is set). [helper]: the boot image's root
-     * helper can run the writer ([helperCanWrite]); without it only Kiln can. [date]: an epoch in the panel's own words.
-     */
-    fun rowText(record: Record?, loaderRuns: Boolean, helper: Boolean = true, date: (Long) -> String = ::dateOf): String {
-        val d = record?.detail.orEmpty()
-        return when (record?.state) {
-            "ok" -> "Yes: installed over the air on ${date(record.epoch)}"
-            "installed" -> "Yes"
-            "error" -> if (loaderRuns) "Yes, but the check after the restart failed: $d" else "Error: $d"
-            "restarting" -> if (loaderRuns) "Yes" else "Installing: restarting once to finish"
-            "need-magisk" -> "Installing: downloading Magisk's tools (the official release)"
-            "checking", "waiting" -> "Installing: $d"
-            "refused", "restored" -> "Not installed: $d"
-            else -> when {
-                loaderRuns -> "Yes"
-                helper -> "Not yet: the app's radio bundle installs it"
-                else -> NO_HELPER
-            }
-        }
+    /** What this boot and the writer's record establish. Keep the writer's detail verbatim. */
+    sealed interface Loader {
+        data class InstalledOverAir(val epoch: Long) : Loader
+        data object Installed : Loader
+        data class CheckFailed(val detail: String) : Loader
+        data class Error(val detail: String) : Loader
+        data object Restarting : Loader
+        data object Downloading : Loader
+        data class Installing(val detail: String) : Loader
+        data class NotInstalled(val detail: String) : Loader
+        data object Pending : Loader
+        data object NoHelper : Loader
     }
 
-    /** A boot image without our root helper (stock): no over-the-air route, Kiln's install is the way. */
-    val NO_HELPER = "No: this boot image has no root helper. To install it: update the panel once with Kiln, at ${dev.glassworks.frame.FrameRelease.KILN}"
-
-    private fun dateOf(epoch: Long): String = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(epoch * 1000))
+    /** [loaderRuns] is this boot's frame id marker. Without a capable [helper], only Kiln can add the loader. */
+    fun loader(record: Record?, loaderRuns: Boolean, helper: Boolean): Loader = when (record?.state) {
+        "ok" -> Loader.InstalledOverAir(record.epoch)
+        "installed" -> Loader.Installed
+        "error" -> if (loaderRuns) Loader.CheckFailed(record.detail) else Loader.Error(record.detail)
+        "restarting" -> if (loaderRuns) Loader.Installed else Loader.Restarting
+        "need-magisk" -> Loader.Downloading
+        "checking", "waiting" -> Loader.Installing(record.detail)
+        "refused", "restored" -> Loader.NotInstalled(record.detail)
+        else -> when {
+            loaderRuns -> Loader.Installed
+            helper -> Loader.Pending
+            else -> Loader.NoHelper
+        }
+    }
 
     fun sha256(f: File): String {
         val md = MessageDigest.getInstance("SHA-256")

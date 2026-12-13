@@ -58,5 +58,16 @@
   "s1.settings_app": "Ustawienia Aqara",
   "s1.boot.starting": "Uruchamianie",
   "s1.manage.thread_link": "Udostępnij sieć Thread z Home Assistant (najpierw uruchom to na panelu)",
-  "s1.manage.licence": "MIT, rdzeń Glassworks na MPL-2.0"
+  "s1.manage.licence": "MIT, rdzeń Glassworks na MPL-2.0",
+  "s1.device.loader.title": "Loader frame'a",
+  "s1.device.loader.dated": "Tak, zainstalowano przez sieć {date}",
+  "s1.device.loader.yes": "Tak",
+  "s1.device.loader.check_failed": "Tak, ale weryfikacja po ponownym uruchomieniu nie powiodła się: {detail}",
+  "s1.device.loader.error": "Błąd: {detail}",
+  "s1.device.loader.restarting": "Trwa instalacja. Na koniec panel uruchomi się ponownie jeden raz.",
+  "s1.device.loader.downloading": "Trwa instalacja: pobieranie narzędzi z oficjalnego wydania Magisk",
+  "s1.device.loader.installing": "Trwa instalacja: {detail}",
+  "s1.device.loader.not_installed": "Nie zainstalowano: {detail}",
+  "s1.device.loader.pending": "Jeszcze nie. Pakiet radiowy aplikacji zainstaluje loader.",
+  "s1.device.loader.no_helper": "Nie. Ten boot image nie zawiera pomocnika root. Aby zainstalować loader, zaktualizuj panel raz za pomocą Kiln na stronie {kiln}."
 }
