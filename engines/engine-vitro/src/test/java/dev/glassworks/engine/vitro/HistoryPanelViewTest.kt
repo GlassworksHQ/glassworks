@@ -61,6 +61,7 @@ class HistoryPanelViewTest {
     private val connection = ArrayList<(Boolean) -> Unit>()
 
     /** The picker's reads HA answers ([pickerAnswers]); null: HA refuses them. */
+    private var refuseWords = false
     private var pickerAsked: ArrayList<JSONObject>? = null
 
     /** When set, the picker's answers wait here until a test runs them (HA still answering). */
@@ -111,7 +112,7 @@ class HistoryPanelViewTest {
                     type == "recorder/statistics_during_period" -> statsCalls += done
                     pickerAsked != null && type in pickerAnswers -> {
                         pickerAsked!! += msg
-                        val answer = { done(true, pickerAnswers[type], null) }
+                        val answer = { done(!refuseWords || type != "frontend/get_translations", pickerAnswers[type], null) }
                         pickerHeld?.add(answer) ?: answer()
                     }
                     pickerHeld != null && type in pickerAnswers -> pickerHeld!!.add { done(false, null, null) }
@@ -532,6 +533,109 @@ class HistoryPanelViewTest {
         assertEquals(1, changes.size)
         assertTrue(navigated.isEmpty())
         assertTrue(frontend.isEmpty())
+    }
+
+    @Test
+    fun aSecondTypeTapCannotOverwriteTheConfirmedSelectionWhileSourcesReload() {
+        pickerAsked = arrayListOf()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+        layout(view)
+        pickerHeld = arrayListOf()
+        fun choose(key: String) = all(pane(view)).single { it.tag == key }.performClick()
+        choose("sensor")
+        assertEquals(listOf("sensor"), view.shown.filters.types)
+        assertTrue(pickerHeld!!.isNotEmpty())
+        choose("light")
+        assertEquals(listOf("sensor"), view.shown.filters.types)
+        answerPicker()
+        layout(view)
+        choose("light")
+        assertEquals(listOf("sensor", "light"), view.shown.filters.types)
+    }
+
+    @Test
+    fun missingTypeTranslationsHandOffInsteadOfDisplayingSlugs() {
+        pickerAsked = arrayListOf()
+        val view = panel(wide = true)
+        settle()
+        refuseWords = true
+        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+        assertEquals(1, frontend.size)
+    }
+
+    @Test
+    fun openingTypeReusesTheResolvedClassesAndShowsProgressUntilTranslated() {
+        pickerAsked = arrayListOf()
+        val view = panel(wide = true, types = listOf("binary_sensor"))
+        settle()
+        pickerHeld = arrayListOf()
+        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+        fun loading() = all(pane(view)).any { it is HaSpinner && it.isShown }
+        assertTrue(loading())
+        assertEquals(1, pickerAsked!!.count { it.optString("type") == "get_states" })
+        answerPicker()
+        layout(view)
+        assertTrue(!loading())
+        assertTrue(all(pane(view)).any { it.tag == "binary_sensor" })
+    }
+
+    @Test
+    fun aReattachedTypeListDropsTheOldResponseAndAcceptsTheNewOne() {
+        val view = panel(wide = true)
+        settle()
+        pickerHeld = arrayListOf()
+        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+        val old = pickerHeld!!.toList()
+        pickerHeld!!.clear()
+        val parent = view.parent as ViewGroup
+        parent.removeView(view)
+        pickerAsked = arrayListOf()
+        parent.addView(view)
+        settle()
+        old.forEach { it() }
+        idle()
+        assertTrue(frontend.isEmpty())
+        answerPicker()
+        layout(view)
+        all(pane(view)).single { it.tag == "light" }.performClick()
+        assertEquals(listOf("light"), view.shown.filters.types)
+    }
+
+    @Test
+    fun mixedTypeAnnouncesPartialSelectionAndUsesTheTheme() {
+        pickerAsked = arrayListOf()
+        (pickerAnswers.getValue("get_states") as JSONArray).put(JSONObject().put("entity_id", "binary_sensor.window")
+            .put("attributes", JSONObject().put("device_class", "window")))
+        val view = panel(wide = true, types = listOf("binary_sensor/none"))
+        settle()
+        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+        layout(view)
+        val parent = all(pane(view)).single { it.tag == "binary_sensor" } as ViewGroup
+        val info = parent.createAccessibilityNodeInfo()
+        assertTrue(info.isCheckable)
+        assertEquals(HaText.ui("ui.components.list-item-option.partly_selected"), info.stateDescription?.toString())
+        val box = parent.getChildAt(parent.childCount - 1)
+        assertEquals(testTheme().primaryColor, (box.background as android.graphics.drawable.GradientDrawable).color!!.defaultColor)
+    }
+
+    @Test
+    fun expandedTypeCapsItsMinimumAtTheScrollablePaneHeight() {
+        pickerAsked = arrayListOf()
+        val view = panel("/history?entity_id=$door%2C$temp%2C$kitchen&$range", wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+        val scale = view.resources.displayMetrics.density
+        fun checkHeight(height: Int, min: Int) {
+            view.measure(View.MeasureSpec.makeMeasureSpec(1400, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec((scale * height).toInt(), View.MeasureSpec.EXACTLY))
+            view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+            val header = all(pane(view)).first { it.contentDescription == HaText.ui("ui.components.filter-entity-types.caption") }
+            assertEquals((scale * min).toInt(), (header.parent as View).height)
+        }
+        checkHeight(350, 350 - 56)
+        checkHeight(520, 360)
     }
 
     @Test
