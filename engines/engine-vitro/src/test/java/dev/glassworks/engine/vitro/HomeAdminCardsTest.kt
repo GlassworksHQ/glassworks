@@ -504,6 +504,7 @@ class HomeAdminCardsTest {
         assertEquals("16 px inside the border", c.px(17f), bareText.left)
     }
 
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     @Test fun aBoundedStartIconButtonCentersWrappedLines() {
         val c = ctx()
         val button = dev.glassworks.engine.vitro.cards.HaButton(c, accent = false, filled = true, wraps = true).apply {

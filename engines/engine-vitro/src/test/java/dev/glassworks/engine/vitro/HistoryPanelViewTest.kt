@@ -668,7 +668,7 @@ class HistoryPanelViewTest {
         val tick = checkboxPixels(true, scale = 2f)
         val dash = checkboxPixels(false, mixed = true, scale = 2f)
         fun ink(image: android.graphics.Bitmap, y: Int) = (0 until 20).filter { x ->
-            android.graphics.Color.red(image.getPixel(x, y)) > 128
+            android.graphics.Color.red(image.getPixel(x, y)) > 64
         }
         // The 16-unit SVG grows up to the space inside the 2 px border.
         assertEquals((4..15).toList(), ink(dash, 10))
