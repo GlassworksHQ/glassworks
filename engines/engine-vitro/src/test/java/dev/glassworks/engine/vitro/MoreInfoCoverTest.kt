@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CoverActionButton
 import dev.glassworks.engine.vitro.cards.CoverControlView
+import dev.glassworks.engine.vitro.cards.CoverFavoritesView
 import dev.glassworks.engine.vitro.cards.CoverLogic
 import dev.glassworks.engine.vitro.cards.CoverMode
 import dev.glassworks.engine.vitro.cards.CoverShapes
@@ -20,9 +21,11 @@ import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.PercentSpring
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -219,10 +222,78 @@ class MoreInfoCoverTest {
     }
 
     @Test
-    fun beforeHa202612TheSheetDrawsTheOlderDialog() {
+    fun beforeHa202612TheSheetDrawsTheOlderDialogWithTheRegistryDefaults() {
         val s = sheet(cover("open", 15, "current_position" to 60), ctx(version = "2026.11.3"))
         assertNull(s.view())
+        assertEquals("config/entity_registry/get", ws.single().getString("type"))
+        assertEquals(listOf(0.0, 25.0, 75.0, 100.0), all(s).filterIsInstance<CoverFavoritesView>().single().values)
+    }
+
+    private fun dashboard(version: String): VitroView {
+        val owner = VitroView(activity, store, 0xFF000000.toInt())
+        owner.useTestSession(ctx(version).session)
+        owner.onMoreInfoInFrontend = { _, id, _, _ -> frontend += id }
+        owner.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"title":"Home","cards":[]}]}""")), null)
+        activity.setContentView(owner)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        return owner
+    }
+
+    @Test fun legacyTiltButtonsSlidersAndCombinedCoversOpenInHomeAssistant() {
+        val owner = dashboard("2026.11.9")
+        for (features in listOf(16, 32, 64, 128, 240, 255)) {
+            store.putLocal(cover("open", features, "current_tilt_position" to 20))
+            owner.openMoreInfo(ID)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertEquals("features $features", listOf(ID), frontend)
+            assertNull(owner.openSheet)
+            frontend.clear()
+        }
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test fun legacyTiltLearnedWhileTheDialogIsOpenHandsOffToo() {
+        val owner = dashboard("2026.11.0")
+        store.putLocal(cover("open", 3))
+        owner.openMoreInfo(ID)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue(owner.openSheet != null)
         assertTrue(ws.isEmpty())
+        store.putLocal(cover("open", 131, "current_tilt_position" to 20))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals(listOf(ID), frontend)
+    }
+
+    @Test fun theRedesignedDialogStillHandlesBothModesNatively() {
+        val owner = dashboard("2026.12.0b2")
+        store.putLocal(cover("open", 255, "current_position" to 50, "current_tilt_position" to 10))
+        owner.openMoreInfo(ID)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue(frontend.isEmpty())
+        assertTrue(owner.openSheet?.view() != null)
+    }
+
+    private fun favorites(vararg values: Number) = JSONObject().put("entity_id", ID).put("options",
+        JSONObject().put("cover", JSONObject().put("favorite_positions", JSONArray(values.toList()))
+            .put("favorite_tilt_positions", JSONArray(listOf(90)))))
+
+    @Test fun aLegacyLiftAppliesItsSavedPositionsWithoutRoundingOrUsingTheTiltList() {
+        val s = sheet(cover("open", 15, "current_position" to 60), ctx("2026.11.3", favorites(15, 62.5)))
+        val row = all(s).filterIsInstance<CoverFavoritesView>().single()
+        assertEquals(listOf(15.0, 62.5), row.values)
+        row.getChildAt(1).performClick()
+        val (service, data) = calls.single()
+        assertEquals("cover.set_cover_position", service)
+        assertEquals(ID, data!!.getString("entity_id"))
+        assertEquals(62.5, data.getDouble("position"), 0.0)
+    }
+
+    @Test fun legacyMissingRegistryAndExplicitEmptyFavoritesShowNoPresets() {
+        for (entry in listOf(null, favorites())) {
+            val s = sheet(cover("open", 15, "current_position" to 60), ctx("2026.11.3", entry))
+            assertFalse("no preset for $entry", "25%" in s.texts())
+            assertFalse(all(s).filterIsInstance<CoverFavoritesView>().any { it.isShown })
+        }
     }
 
     @Test
