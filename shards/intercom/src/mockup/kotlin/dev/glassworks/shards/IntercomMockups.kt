@@ -1,0 +1,130 @@
+/* SPDX-License-Identifier: MIT */
+
+package dev.glassworks.shards
+
+import android.app.Application
+import android.content.Context
+import android.content.SharedPreferences
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.os.Looper
+import android.view.View
+import android.widget.FrameLayout
+import dev.glassworks.i18n.Language
+import dev.glassworks.shard.Claim
+import dev.glassworks.esphome.DeviceIdentity
+import dev.glassworks.esphome.EventEntity
+import dev.glassworks.shard.OverlayHost
+import dev.glassworks.shard.SecretStore
+import dev.glassworks.shard.SettingsHost
+import dev.glassworks.shard.ShardContext
+import dev.glassworks.shard.Words
+import dev.glassworks.shard.format.ShardWords
+import dev.glassworks.shard.intercom.OverlayCallScreen
+import dev.glassworks.ui.Inter
+import org.junit.After
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.time.Duration
+
+/**
+ * The intercom's call card (#940): the shard's own OverlayCallScreen in Core's overlay frame (ShardOverlays), with the
+ * shard's words, at the S1's 1440x720 and at phone width. Incoming, in a call, and muted; the caller is fictional.
+ * Core's frame is internal, so this runs in Core's tests with the shard's sources added, only when asked:
+ *   ./gradlew :glassworks-core:testDebugUnitTest -PintercomMockups --tests '*IntercomMockups*' -Ps1MockupDir=<dir> [-Ps1MockupLang=de]
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class IntercomMockups {
+    private val app get() = RuntimeEnvironment.getApplication()
+    private val dir: String? = System.getProperty("s1.mockupDir")
+    private val lang = System.getProperty("s1.mockupLang")?.takeIf { it.isNotBlank() } ?: "en"
+    private val repo = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "shards/intercom").isDirectory }
+
+    @Before fun setUp() {
+        val font = File(repo, "core/src/main/res/font/inter.ttf")
+        Inter.load = { font.readBytes() }
+        Language.setProfile(lang)
+    }
+
+    @After fun reset() = Language.reset()
+
+    /** A dark layer standing in for the dashboard, with Core's overlays on it and one shard's host. */
+    private inner class Panel {
+        val layer = FrameLayout(app).apply { setBackgroundColor(Color.rgb(0x1B, 0x1F, 0x24)) }
+        val overlays = ShardOverlays().apply { attach(layer, { false }, {}) }
+        val host = overlays.Host("intercom", "Intercom") { it() }
+        val screen = OverlayCallScreen(Context(host), { it.run() }, { error("no calls in a mock-up") }, {})
+    }
+
+    private val words: Words by lazy {
+        val catalogs = File(repo, "shards/intercom/src/main/shard/words").listFiles { f -> f.name.endsWith(".json") }!!
+            .associate { f -> f.name.removeSuffix(".json") to ShardWords.parse(f.name.removeSuffix(".json"), f.readText()) }
+        ShardCatalog("intercom", catalogs)
+    }
+
+    /** Only what the call card uses: its words, the context, and the overlays. */
+    private inner class Context(private val host: OverlayHost) : ShardContext {
+        override val apiVersion = 1
+        override val id = "intercom"
+        override val context: android.content.Context get() = app
+        override val prefs: SharedPreferences get() = app.getSharedPreferences("intercom-mockup", 0)
+        override val files: File get() = app.filesDir
+        override val secrets: SecretStore get() = error("unused")
+        override val words: Words get() = this@IntercomMockups.words
+        override val device: DeviceIdentity get() = error("unused")
+        override val speaker: Claim get() = error("unused")
+        override val microphone: Claim get() = error("unused")
+        override val overlays: OverlayHost get() = host
+        override val settings: SettingsHost get() = error("unused")
+        override fun entitiesChanged() {}
+        override fun publishStates() {}
+        override fun sendEvent(entity: EventEntity, type: String) {}
+    }
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
+
+    private fun save(name: String, v: View, w: Int, h: Int) {
+        v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        v.layout(0, 0, w, h)
+        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        v.draw(Canvas(b))
+        val out = File(dir!!).apply { mkdirs() }
+        File(out, "$name-$lang.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun states(width: String, w: Int, h: Int) {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", dir != null)
+        val p = Panel()
+        p.screen.incoming("Front door")
+        idle()
+        save("intercom-incoming-$width", p.layer, w, h)
+        p.screen.inCall("Front door", System.currentTimeMillis() - 42_000, muted = false)
+        idle()
+        save("intercom-in-call-$width", p.layer, w, h)
+        p.screen.inCall("Front door", System.currentTimeMillis() - 42_000, muted = true)
+        idle()
+        save("intercom-muted-$width", p.layer, w, h)
+        p.screen.dismiss()
+        idle()
+        p.overlays.detach(p.layer)
+    }
+
+    /** The S1 Plus: 1440x720 px at hdpi. */
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun panel() = states("panel", 1440, 720)
+
+    /** A phone running the generic frame: 412x892 dp at xxhdpi. */
+    @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi")
+    fun phone() = states("phone", 1236, 2676)
+}
