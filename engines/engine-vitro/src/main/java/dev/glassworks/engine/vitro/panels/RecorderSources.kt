@@ -81,7 +81,7 @@ internal data class RecorderSources(val ids: List<String>, val typeCount: Int) {
         }
 
         // HA data/device_classes.ts, DOMAIN_DEVICE_CLASSES.
-        private val classDomains = setOf("binary_sensor", "button", "cover", "event", "humidifier", "infrared",
+        internal val classDomains = setOf("binary_sensor", "button", "cover", "event", "humidifier", "infrared",
             "media_player", "number", "radio_frequency", "sensor", "switch", "update", "valve")
     }
 }

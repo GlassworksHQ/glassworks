@@ -129,7 +129,7 @@ internal abstract class RecorderPanelView(
             val pane = SourcesPaneView(ctx, query, sourcesLabel(), onClose = { showSources(false) }, onClear = { save(RecorderEdit.clear(query)) },
                 onRemove = { id -> setTargets(removed(id)) }, onFrontend = { toFrontend() }, onAddTarget = ::openPicker,
                 restored = kept, disabled = loading || saving, typeCount = selection.typeCount,
-                onClearFilter = { filters -> save(RecorderEdit.filters(query, filters)) })
+                worker = worker, onFilters = { filters -> save(RecorderEdit.filters(query, filters)) })
             main.addView(pane, 0, LayoutParams(ctx.px(SourcesPaneView.WIDTH) - ctx.px(1f).coerceAtLeast(1), MATCH_PARENT))
             main.addView(divider(), 1, LayoutParams(ctx.px(1f).coerceAtLeast(1), MATCH_PARENT))
         }
