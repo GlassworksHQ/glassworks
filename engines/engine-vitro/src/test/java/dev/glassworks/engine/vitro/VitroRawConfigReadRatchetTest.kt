@@ -361,7 +361,7 @@ class VitroRawConfigReadRatchetTest {
             "compat/DataImages.kt" to 2,
             "compat/IslandCardSizes.kt" to 3,
             "compat/NativeOptions.kt" to 5,
-            "compat/WebFallback.kt" to 12,
+            "compat/WebFallback.kt" to 11,
             "model/EntityFilterConfig.kt" to 2,
             "model/EntityRowConfig.kt" to 4,
             "model/HaConfigErrors.kt" to 1,

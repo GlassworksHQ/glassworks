@@ -19,6 +19,7 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.Toast
+import dev.glassworks.assist.AssistLauncher
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.PagePort
@@ -1482,6 +1483,38 @@ open class MainActivity : Activity() {
     // ---- what the page reports (dev.glassworks.engine)
 
     private val pageHost = object : PageHost {
+        private val assist get() = glassworks.runningPane("assist") as? AssistLauncher
+        override val hasAssistPane: Boolean get() = assist != null
+        override fun isAssistDevice(device: JSONObject): Boolean {
+            val links = device.optJSONArray("connections") ?: return false
+            val own = prefs.deviceMac.replace(":", "")
+            if (own.length != 12) return false
+            return (0 until links.length()).any {
+                val link = links.optJSONArray(it)
+                link?.optString(0) == "mac" && link.optString(1).replace(":", "").equals(own, ignoreCase = true)
+            }
+        }
+
+        override val assistMicMuted: Boolean
+            get() = glassworks.paneFile(this@MainActivity, "assist").getBoolean(AssistLauncher.KEY_MIC_MUTED, false)
+
+        override fun watchAssistMute(onMute: () -> Unit): () -> Unit {
+            val prefs = glassworks.paneFile(this@MainActivity, "assist")
+            val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+                if (key == AssistLauncher.KEY_MIC_MUTED && assistMicMuted) onMute()
+            }
+            prefs.registerOnSharedPreferenceChangeListener(listener)
+            // SharedPreferences keeps a weak reference. The open page owns this subscription.
+            return { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+        }
+
+        override fun closeAssistPrompt() { assist?.closeAssistPrompt() }
+
+        override fun openAssist(startListening: Boolean, typeInstead: () -> Unit): Boolean {
+            if (!resumed) return false
+            return assist?.openAssist(this@MainActivity, startListening, typeInstead) == true
+        }
+
         // Home Assistant and the secure-context hosts, and a test's own dashboard's origin while it has one (#847).
         override fun trusts(url: String): Boolean =
             TrustedPages.trusts(url, HaAuth.signedInBase, prefs.secureHosts(), glassworks.screen.testDashboard)

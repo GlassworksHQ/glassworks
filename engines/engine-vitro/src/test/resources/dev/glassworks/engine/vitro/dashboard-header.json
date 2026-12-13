@@ -1,0 +1,125 @@
+{
+  "dashboards": {
+    "single": [
+      {
+        "path": "home",
+        "title": "Living room",
+        "cards": []
+      }
+    ],
+    "themed": [
+      {
+        "path": "home",
+        "title": "Cinema",
+        "theme": "Vitro Mirror",
+        "cards": []
+      }
+    ],
+    "tabs": [
+      {
+        "title": "Home",
+        "path": "home",
+        "icon": "mdi:home",
+        "cards": []
+      },
+      {
+        "title": "Rooms",
+        "icon": "mdi:sofa",
+        "show_icon_and_title": true,
+        "cards": []
+      },
+      {
+        "title": "Energy",
+        "cards": []
+      },
+      {
+        "title": "Cameras",
+        "cards": [],
+        "visible": [
+          {
+            "user": "owner"
+          }
+        ]
+      },
+      {
+        "title": "Lights",
+        "cards": []
+      },
+      {
+        "title": "Garage",
+        "path": "garage",
+        "subview": true,
+        "cards": []
+      }
+    ]
+  },
+  "widths": [
+    150,
+    324,
+    498,
+    672,
+    960
+  ],
+  "expected": [
+    {"name":"single","admin":false,"dark":false,"width":150,"height":56,"color":"rgb(20, 20, 20)","background":"rgb(255, 255, 255)","title":"Living room","box":[12,134,32]},
+    {"name":"single","admin":false,"dark":false,"width":324,"height":56,"color":"rgb(20, 20, 20)","background":"rgb(255, 255, 255)","title":"Living room","box":[12,308,32]},
+    {"name":"single","admin":false,"dark":false,"width":498,"height":56,"color":"rgb(20, 20, 20)","background":"rgb(255, 255, 255)","title":"Living room","box":[12,482,32]},
+    {"name":"single","admin":false,"dark":false,"width":672,"height":56,"color":"rgb(20, 20, 20)","background":"rgb(255, 255, 255)","title":"Living room","box":[12,656,32]},
+    {"name":"single","admin":false,"dark":false,"width":960,"height":56,"color":"rgb(20, 20, 20)","background":"rgb(255, 255, 255)","title":"Living room","box":[36,912,32]},
+    {"name":"single","admin":false,"dark":true,"width":150,"height":56,"color":"rgb(225, 225, 225)","background":"rgb(28, 28, 28)","title":"Living room","box":[12,134,32]},
+    {"name":"single","admin":false,"dark":true,"width":324,"height":56,"color":"rgb(225, 225, 225)","background":"rgb(28, 28, 28)","title":"Living room","box":[12,308,32]},
+    {"name":"single","admin":false,"dark":true,"width":498,"height":56,"color":"rgb(225, 225, 225)","background":"rgb(28, 28, 28)","title":"Living room","box":[12,482,32]},
+    {"name":"single","admin":false,"dark":true,"width":672,"height":56,"color":"rgb(225, 225, 225)","background":"rgb(28, 28, 28)","title":"Living room","box":[12,656,32]},
+    {"name":"single","admin":false,"dark":true,"width":960,"height":56,"color":"rgb(225, 225, 225)","background":"rgb(28, 28, 28)","title":"Living room","box":[36,912,32]},
+    {"name":"themed","admin":false,"dark":false,"width":150,"height":56,"color":"rgb(20, 20, 20)","background":"rgb(255, 255, 255)","viewBackground":"#000000","title":"Cinema","box":[12,134,32]},
+    {"name":"themed","admin":false,"dark":false,"width":324,"height":56,"color":"rgb(20, 20, 20)","background":"rgb(255, 255, 255)","viewBackground":"#000000","title":"Cinema","box":[12,308,32]},
+    {"name":"themed","admin":false,"dark":false,"width":498,"height":56,"color":"rgb(20, 20, 20)","background":"rgb(255, 255, 255)","viewBackground":"#000000","title":"Cinema","box":[12,482,32]},
+    {"name":"themed","admin":false,"dark":false,"width":672,"height":56,"color":"rgb(20, 20, 20)","background":"rgb(255, 255, 255)","viewBackground":"#000000","title":"Cinema","box":[12,656,32]},
+    {"name":"themed","admin":false,"dark":false,"width":960,"height":56,"color":"rgb(20, 20, 20)","background":"rgb(255, 255, 255)","viewBackground":"#000000","title":"Cinema","box":[36,912,32]},
+    {"name":"themed","admin":false,"dark":true,"width":150,"height":56,"color":"rgb(225, 225, 225)","background":"rgb(28, 28, 28)","viewBackground":"#000000","title":"Cinema","box":[12,134,32]},
+    {"name":"themed","admin":false,"dark":true,"width":324,"height":56,"color":"rgb(225, 225, 225)","background":"rgb(28, 28, 28)","viewBackground":"#000000","title":"Cinema","box":[12,308,32]},
+    {"name":"themed","admin":false,"dark":true,"width":498,"height":56,"color":"rgb(225, 225, 225)","background":"rgb(28, 28, 28)","viewBackground":"#000000","title":"Cinema","box":[12,482,32]},
+    {"name":"themed","admin":false,"dark":true,"width":672,"height":56,"color":"rgb(225, 225, 225)","background":"rgb(28, 28, 28)","viewBackground":"#000000","title":"Cinema","box":[12,656,32]},
+    {"name":"themed","admin":false,"dark":true,"width":960,"height":56,"color":"rgb(225, 225, 225)","background":"rgb(28, 28, 28)","viewBackground":"#000000","title":"Cinema","box":[36,912,32]},
+    {"name":"tabs","admin":false,"dark":false,"width":150,"height":56,"color":"rgb(20, 20, 20)","background":"rgb(255, 255, 255)","tabs":[[0,4,56,56,0,1],[1,60,108,56,44,0.8,{"weight":500,"color":"rgb(20, 20, 20)","advance":44.0849609375}],[2,168,76,56,44,0.8,{"weight":500,"color":"rgb(20, 20, 20)","advance":42.7587890625}],[4,244,72,56,40,0.8,{"weight":500,"color":"rgb(20, 20, 20)","advance":38.7392578125}]],"indicatorY":54},
+    {"name":"tabs","admin":false,"dark":false,"width":324,"height":56,"color":"rgb(20, 20, 20)","background":"rgb(255, 255, 255)","tabs":[[0,4,56,56,0,1],[1,60,108,56,44,0.8,{"weight":500,"color":"rgb(20, 20, 20)","advance":44.0849609375}],[2,168,76,56,44,0.8,{"weight":500,"color":"rgb(20, 20, 20)","advance":42.7587890625}],[4,244,72,56,40,0.8,{"weight":500,"color":"rgb(20, 20, 20)","advance":38.7392578125}]],"indicatorY":54},
+    {"name":"tabs","admin":false,"dark":false,"width":498,"height":56,"color":"rgb(20, 20, 20)","background":"rgb(255, 255, 255)","tabs":[[0,4,56,56,0,1],[1,60,108,56,44,0.8,{"weight":500,"color":"rgb(20, 20, 20)","advance":44.0849609375}],[2,168,76,56,44,0.8,{"weight":500,"color":"rgb(20, 20, 20)","advance":42.7587890625}],[4,244,72,56,40,0.8,{"weight":500,"color":"rgb(20, 20, 20)","advance":38.7392578125}]],"indicatorY":54},
+    {"name":"tabs","admin":false,"dark":false,"width":672,"height":56,"color":"rgb(20, 20, 20)","background":"rgb(255, 255, 255)","tabs":[[0,4,56,56,0,1],[1,60,108,56,44,0.8,{"weight":500,"color":"rgb(20, 20, 20)","advance":44.0849609375}],[2,168,76,56,44,0.8,{"weight":500,"color":"rgb(20, 20, 20)","advance":42.7587890625}],[4,244,72,56,40,0.8,{"weight":500,"color":"rgb(20, 20, 20)","advance":38.7392578125}]],"indicatorY":54},
+    {"name":"tabs","admin":false,"dark":false,"width":960,"height":56,"color":"rgb(20, 20, 20)","background":"rgb(255, 255, 255)","tabs":[[0,12,56,56,0,1],[1,68,108,56,44,0.8,{"weight":500,"color":"rgb(20, 20, 20)","advance":44.0849609375}],[2,176,76,56,44,0.8,{"weight":500,"color":"rgb(20, 20, 20)","advance":42.7587890625}],[4,252,72,56,40,0.8,{"weight":500,"color":"rgb(20, 20, 20)","advance":38.7392578125}]],"indicatorY":54},
+    {"name":"tabs","admin":false,"dark":true,"width":150,"height":56,"color":"rgb(225, 225, 225)","background":"rgb(28, 28, 28)","tabs":[[0,4,56,56,0,1],[1,60,108,56,44,0.8,{"weight":500,"color":"rgb(225, 225, 225)","advance":44.0849609375}],[2,168,76,56,44,0.8,{"weight":500,"color":"rgb(225, 225, 225)","advance":42.7587890625}],[4,244,72,56,40,0.8,{"weight":500,"color":"rgb(225, 225, 225)","advance":38.7392578125}]],"indicatorY":54},
+    {"name":"tabs","admin":false,"dark":true,"width":324,"height":56,"color":"rgb(225, 225, 225)","background":"rgb(28, 28, 28)","tabs":[[0,4,56,56,0,1],[1,60,108,56,44,0.8,{"weight":500,"color":"rgb(225, 225, 225)","advance":44.0849609375}],[2,168,76,56,44,0.8,{"weight":500,"color":"rgb(225, 225, 225)","advance":42.7587890625}],[4,244,72,56,40,0.8,{"weight":500,"color":"rgb(225, 225, 225)","advance":38.7392578125}]],"indicatorY":54},
+    {"name":"tabs","admin":false,"dark":true,"width":498,"height":56,"color":"rgb(225, 225, 225)","background":"rgb(28, 28, 28)","tabs":[[0,4,56,56,0,1],[1,60,108,56,44,0.8,{"weight":500,"color":"rgb(225, 225, 225)","advance":44.0849609375}],[2,168,76,56,44,0.8,{"weight":500,"color":"rgb(225, 225, 225)","advance":42.7587890625}],[4,244,72,56,40,0.8,{"weight":500,"color":"rgb(225, 225, 225)","advance":38.7392578125}]],"indicatorY":54},
+    {"name":"tabs","admin":false,"dark":true,"width":672,"height":56,"color":"rgb(225, 225, 225)","background":"rgb(28, 28, 28)","tabs":[[0,4,56,56,0,1],[1,60,108,56,44,0.8,{"weight":500,"color":"rgb(225, 225, 225)","advance":44.0849609375}],[2,168,76,56,44,0.8,{"weight":500,"color":"rgb(225, 225, 225)","advance":42.7587890625}],[4,244,72,56,40,0.8,{"weight":500,"color":"rgb(225, 225, 225)","advance":38.7392578125}]],"indicatorY":54},
+    {"name":"tabs","admin":false,"dark":true,"width":960,"height":56,"color":"rgb(225, 225, 225)","background":"rgb(28, 28, 28)","tabs":[[0,12,56,56,0,1],[1,68,108,56,44,0.8,{"weight":500,"color":"rgb(225, 225, 225)","advance":44.0849609375}],[2,176,76,56,44,0.8,{"weight":500,"color":"rgb(225, 225, 225)","advance":42.7587890625}],[4,252,72,56,40,0.8,{"weight":500,"color":"rgb(225, 225, 225)","advance":38.7392578125}]],"indicatorY":54},
+    {"name":"single","admin":true,"dark":false,"width":150,"height":56,"color":"rgb(20, 20, 20)","background":"rgb(255, 255, 255)","title":"Living room","box":[12,134,32]},
+    {"name":"single","admin":true,"dark":false,"width":324,"height":56,"color":"rgb(20, 20, 20)","background":"rgb(255, 255, 255)","title":"Living room","box":[12,308,32]},
+    {"name":"single","admin":true,"dark":false,"width":498,"height":56,"color":"rgb(20, 20, 20)","background":"rgb(255, 255, 255)","title":"Living room","box":[12,482,32]},
+    {"name":"single","admin":true,"dark":false,"width":672,"height":56,"color":"rgb(20, 20, 20)","background":"rgb(255, 255, 255)","title":"Living room","box":[12,656,32]},
+    {"name":"single","admin":true,"dark":false,"width":960,"height":56,"color":"rgb(20, 20, 20)","background":"rgb(255, 255, 255)","title":"Living room","box":[36,912,32]},
+    {"name":"single","admin":true,"dark":true,"width":150,"height":56,"color":"rgb(225, 225, 225)","background":"rgb(28, 28, 28)","title":"Living room","box":[12,134,32]},
+    {"name":"single","admin":true,"dark":true,"width":324,"height":56,"color":"rgb(225, 225, 225)","background":"rgb(28, 28, 28)","title":"Living room","box":[12,308,32]},
+    {"name":"single","admin":true,"dark":true,"width":498,"height":56,"color":"rgb(225, 225, 225)","background":"rgb(28, 28, 28)","title":"Living room","box":[12,482,32]},
+    {"name":"single","admin":true,"dark":true,"width":672,"height":56,"color":"rgb(225, 225, 225)","background":"rgb(28, 28, 28)","title":"Living room","box":[12,656,32]},
+    {"name":"single","admin":true,"dark":true,"width":960,"height":56,"color":"rgb(225, 225, 225)","background":"rgb(28, 28, 28)","title":"Living room","box":[36,912,32]},
+    {"name":"themed","admin":true,"dark":false,"width":150,"height":56,"color":"rgb(20, 20, 20)","background":"rgb(255, 255, 255)","viewBackground":"#000000","title":"Cinema","box":[12,134,32]},
+    {"name":"themed","admin":true,"dark":false,"width":324,"height":56,"color":"rgb(20, 20, 20)","background":"rgb(255, 255, 255)","viewBackground":"#000000","title":"Cinema","box":[12,308,32]},
+    {"name":"themed","admin":true,"dark":false,"width":498,"height":56,"color":"rgb(20, 20, 20)","background":"rgb(255, 255, 255)","viewBackground":"#000000","title":"Cinema","box":[12,482,32]},
+    {"name":"themed","admin":true,"dark":false,"width":672,"height":56,"color":"rgb(20, 20, 20)","background":"rgb(255, 255, 255)","viewBackground":"#000000","title":"Cinema","box":[12,656,32]},
+    {"name":"themed","admin":true,"dark":false,"width":960,"height":56,"color":"rgb(20, 20, 20)","background":"rgb(255, 255, 255)","viewBackground":"#000000","title":"Cinema","box":[36,912,32]},
+    {"name":"themed","admin":true,"dark":true,"width":150,"height":56,"color":"rgb(225, 225, 225)","background":"rgb(28, 28, 28)","viewBackground":"#000000","title":"Cinema","box":[12,134,32]},
+    {"name":"themed","admin":true,"dark":true,"width":324,"height":56,"color":"rgb(225, 225, 225)","background":"rgb(28, 28, 28)","viewBackground":"#000000","title":"Cinema","box":[12,308,32]},
+    {"name":"themed","admin":true,"dark":true,"width":498,"height":56,"color":"rgb(225, 225, 225)","background":"rgb(28, 28, 28)","viewBackground":"#000000","title":"Cinema","box":[12,482,32]},
+    {"name":"themed","admin":true,"dark":true,"width":672,"height":56,"color":"rgb(225, 225, 225)","background":"rgb(28, 28, 28)","viewBackground":"#000000","title":"Cinema","box":[12,656,32]},
+    {"name":"themed","admin":true,"dark":true,"width":960,"height":56,"color":"rgb(225, 225, 225)","background":"rgb(28, 28, 28)","viewBackground":"#000000","title":"Cinema","box":[36,912,32]},
+    {"name":"tabs","admin":true,"dark":false,"width":150,"height":56,"color":"rgb(20, 20, 20)","background":"rgb(255, 255, 255)","tabs":[[0,4,56,56,0,1],[1,60,108,56,44,0.8,{"weight":500,"color":"rgb(20, 20, 20)","advance":44.0849609375}],[2,168,76,56,44,0.8,{"weight":500,"color":"rgb(20, 20, 20)","advance":42.7587890625}],[3,244,89,56,57,0.8,{"weight":500,"color":"rgb(20, 20, 20)","advance":55.9248046875}],[4,333,72,56,40,0.8,{"weight":500,"color":"rgb(20, 20, 20)","advance":38.7392578125}]],"indicatorY":54},
+    {"name":"tabs","admin":true,"dark":false,"width":324,"height":56,"color":"rgb(20, 20, 20)","background":"rgb(255, 255, 255)","tabs":[[0,4,56,56,0,1],[1,60,108,56,44,0.8,{"weight":500,"color":"rgb(20, 20, 20)","advance":44.0849609375}],[2,168,76,56,44,0.8,{"weight":500,"color":"rgb(20, 20, 20)","advance":42.7587890625}],[3,244,89,56,57,0.8,{"weight":500,"color":"rgb(20, 20, 20)","advance":55.9248046875}],[4,333,72,56,40,0.8,{"weight":500,"color":"rgb(20, 20, 20)","advance":38.7392578125}]],"indicatorY":54},
+    {"name":"tabs","admin":true,"dark":false,"width":498,"height":56,"color":"rgb(20, 20, 20)","background":"rgb(255, 255, 255)","tabs":[[0,4,56,56,0,1],[1,60,108,56,44,0.8,{"weight":500,"color":"rgb(20, 20, 20)","advance":44.0849609375}],[2,168,76,56,44,0.8,{"weight":500,"color":"rgb(20, 20, 20)","advance":42.7587890625}],[3,244,89,56,57,0.8,{"weight":500,"color":"rgb(20, 20, 20)","advance":55.9248046875}],[4,333,72,56,40,0.8,{"weight":500,"color":"rgb(20, 20, 20)","advance":38.7392578125}]],"indicatorY":54},
+    {"name":"tabs","admin":true,"dark":false,"width":672,"height":56,"color":"rgb(20, 20, 20)","background":"rgb(255, 255, 255)","tabs":[[0,4,56,56,0,1],[1,60,108,56,44,0.8,{"weight":500,"color":"rgb(20, 20, 20)","advance":44.0849609375}],[2,168,76,56,44,0.8,{"weight":500,"color":"rgb(20, 20, 20)","advance":42.7587890625}],[3,244,89,56,57,0.8,{"weight":500,"color":"rgb(20, 20, 20)","advance":55.9248046875}],[4,333,72,56,40,0.8,{"weight":500,"color":"rgb(20, 20, 20)","advance":38.7392578125}]],"indicatorY":54},
+    {"name":"tabs","admin":true,"dark":false,"width":960,"height":56,"color":"rgb(20, 20, 20)","background":"rgb(255, 255, 255)","tabs":[[0,12,56,56,0,1],[1,68,108,56,44,0.8,{"weight":500,"color":"rgb(20, 20, 20)","advance":44.0849609375}],[2,176,76,56,44,0.8,{"weight":500,"color":"rgb(20, 20, 20)","advance":42.7587890625}],[3,252,89,56,57,0.8,{"weight":500,"color":"rgb(20, 20, 20)","advance":55.9248046875}],[4,341,72,56,40,0.8,{"weight":500,"color":"rgb(20, 20, 20)","advance":38.7392578125}]],"indicatorY":54},
+    {"name":"tabs","admin":true,"dark":true,"width":150,"height":56,"color":"rgb(225, 225, 225)","background":"rgb(28, 28, 28)","tabs":[[0,4,56,56,0,1],[1,60,108,56,44,0.8,{"weight":500,"color":"rgb(225, 225, 225)","advance":44.0849609375}],[2,168,76,56,44,0.8,{"weight":500,"color":"rgb(225, 225, 225)","advance":42.7587890625}],[3,244,89,56,57,0.8,{"weight":500,"color":"rgb(225, 225, 225)","advance":55.9248046875}],[4,333,72,56,40,0.8,{"weight":500,"color":"rgb(225, 225, 225)","advance":38.7392578125}]],"indicatorY":54},
+    {"name":"tabs","admin":true,"dark":true,"width":324,"height":56,"color":"rgb(225, 225, 225)","background":"rgb(28, 28, 28)","tabs":[[0,4,56,56,0,1],[1,60,108,56,44,0.8,{"weight":500,"color":"rgb(225, 225, 225)","advance":44.0849609375}],[2,168,76,56,44,0.8,{"weight":500,"color":"rgb(225, 225, 225)","advance":42.7587890625}],[3,244,89,56,57,0.8,{"weight":500,"color":"rgb(225, 225, 225)","advance":55.9248046875}],[4,333,72,56,40,0.8,{"weight":500,"color":"rgb(225, 225, 225)","advance":38.7392578125}]],"indicatorY":54},
+    {"name":"tabs","admin":true,"dark":true,"width":498,"height":56,"color":"rgb(225, 225, 225)","background":"rgb(28, 28, 28)","tabs":[[0,4,56,56,0,1],[1,60,108,56,44,0.8,{"weight":500,"color":"rgb(225, 225, 225)","advance":44.0849609375}],[2,168,76,56,44,0.8,{"weight":500,"color":"rgb(225, 225, 225)","advance":42.7587890625}],[3,244,89,56,57,0.8,{"weight":500,"color":"rgb(225, 225, 225)","advance":55.9248046875}],[4,333,72,56,40,0.8,{"weight":500,"color":"rgb(225, 225, 225)","advance":38.7392578125}]],"indicatorY":54},
+    {"name":"tabs","admin":true,"dark":true,"width":672,"height":56,"color":"rgb(225, 225, 225)","background":"rgb(28, 28, 28)","tabs":[[0,4,56,56,0,1],[1,60,108,56,44,0.8,{"weight":500,"color":"rgb(225, 225, 225)","advance":44.0849609375}],[2,168,76,56,44,0.8,{"weight":500,"color":"rgb(225, 225, 225)","advance":42.7587890625}],[3,244,89,56,57,0.8,{"weight":500,"color":"rgb(225, 225, 225)","advance":55.9248046875}],[4,333,72,56,40,0.8,{"weight":500,"color":"rgb(225, 225, 225)","advance":38.7392578125}]],"indicatorY":54},
+    {"name":"tabs","admin":true,"dark":true,"width":960,"height":56,"color":"rgb(225, 225, 225)","background":"rgb(28, 28, 28)","tabs":[[0,12,56,56,0,1],[1,68,108,56,44,0.8,{"weight":500,"color":"rgb(225, 225, 225)","advance":44.0849609375}],[2,176,76,56,44,0.8,{"weight":500,"color":"rgb(225, 225, 225)","advance":42.7587890625}],[3,252,89,56,57,0.8,{"weight":500,"color":"rgb(225, 225, 225)","advance":55.9248046875}],[4,341,72,56,40,0.8,{"weight":500,"color":"rgb(225, 225, 225)","advance":38.7392578125}]],"indicatorY":54}
+  ]
+}

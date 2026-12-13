@@ -14,9 +14,12 @@ import android.view.ViewGroup
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.PagePort
+import dev.glassworks.engine.vitro.cards.ShortcutCardView
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.panels.nativePanel
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.fallbackReason
 import org.json.JSONObject
@@ -61,6 +64,7 @@ class VitroFallbackReturnTest {
     private val overview = "$base/lovelace"
     private val settings = EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = living)
 
+    private val lifecycle = Robolectric.buildActivity(Activity::class.java)
     private lateinit var activity: Activity
     private val host = RecordingHost()
     private val server = FakeHaServer()
@@ -68,7 +72,7 @@ class VitroFallbackReturnTest {
     private val opened = ArrayList<Page>()
 
     @Before fun setUp() {
-        activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        activity = lifecycle.setup().get()
         server.missingDashboards = setOf("lovelace")
         server.dashboards = org.json.JSONArray(server.dashboards.toString()).put(JSONObject().put("url_path", "web-test").put("title", "Web"))
         server.dashboardConfigs = mapOf("web-test" to JSONObject("""{"strategy": {"type": "areas"}}"""))
@@ -122,6 +126,265 @@ class VitroFallbackReturnTest {
         settleHandoff()
         assertEquals("the native view is gone", View.GONE, vitroView(page).visibility)
         assertEquals("the fallback page is in front", View.VISIBLE, fp.view.visibility)
+    }
+
+    private fun ask(page: Page, config: String = """{"action":"assist"}""") {
+        val view = vitroView(page)
+        val ctx = view.cardContext(ThemeResolver.resolve(view.themeCatalog, true), view.currentViewIndex)!!
+        val card = LovelaceParser.parseCard(JSONObject().put("type", "shortcut").put("tap_action", JSONObject(config)))
+        assertTrue(ShortcutCardView(ctx, card).performClick())
+        idle()
+    }
+
+    @Test fun assistUsesTheRunningPaneWithoutOpeningABrowser() {
+        host.trust = { it == living }
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        val requests = mutableListOf<Boolean>()
+        host.assist = { requests.add(it) }
+        ask(page)
+        ask(page, """{"action":"assist","start_listening":true}""")
+        assertEquals(listOf(false, true), requests)
+        assertTrue(fb.pages.isEmpty())
+    }
+
+    @Test fun assistMuteAppliesBeforeEitherRouteAndBeforeTheBrowserConnects() {
+        val fb = RecordingEngine()
+        host.trust = { true }
+        val page = readyPage(fb)
+        host.assistMicMuted = true
+        host.assist = { error("Muted before asking the pane") }
+        ask(page, """{"action":"assist","start_listening":true}""")
+        val named = """{"action":"assist","pipeline_id":"other","start_listening":true}"""
+        ask(page, named)
+        assertTrue(fb.pages.isEmpty())
+        host.assistMicMuted = false
+        ask(page, named)
+        val overlay = fb.opens.single().host
+        val address = fb.pages.single().loads.single()
+        host.assistMicMuted = true
+        assertFalse(overlay.trusts(address))
+        overlay.onConnect(object : PagePort {
+            override val url = address
+            override val topLevel = true
+            override fun post(message: JSONObject) = error("No automatic start after mute")
+        })
+        assertTrue(fb.pages.single().closed)
+    }
+
+    @Test fun assistMuteClosesAnAlreadyTrustedSessionAndReleasesItsListener() {
+        val fb = RecordingEngine()
+        host.trust = { true }
+        val page = readyPage(fb)
+        ask(page, """{"action":"assist","start_listening":true}""")
+        val overlay = fb.opens.single().host
+        val address = fb.pages.single().loads.single()
+        overlay.onConnect(object : PagePort {
+            override val url = address
+            override val topLevel = true
+            override fun post(message: JSONObject) {}
+        })
+        assertTrue(overlay.trusts(address))
+        host.assistMicMuted = true
+        assertTrue("Stop an already granted microphone", fb.pages.single().closed)
+        assertFalse(overlay.trusts(address))
+        assertTrue(host.muteWatchers.isEmpty())
+        host.assistMicMuted = false
+        ask(page)
+        assertEquals(1, host.muteWatchers.size)
+        page.goBack()
+        assertTrue(host.muteWatchers.isEmpty())
+    }
+
+    private fun satellite(selected: String) {
+        host.hasAssistPane = true
+        server.deviceRegistry = org.json.JSONArray("""[{"id":"another"},{"id":"panel"}]""")
+        server.assistDevices = org.json.JSONArray("""[
+            {"device_id":"another","pipeline_entity":"select.other"},
+            {"device_id":"panel","pipeline_entity":"select.pipeline"}
+        ]""")
+        server.assistPipelines = JSONObject("""{
+            "preferred_pipeline":"home","pipelines":[{"id":"office","name":"Office"},{"id":"home","name":"Home"}]
+        }""")
+        server.initialEntities.put("select.pipeline", JSONObject().put("s", selected).put("a", JSONObject()))
+    }
+
+    @Test fun assistUsesTheSelectedPipelineNameOnThisPanelOnly() {
+        val fb = RecordingEngine()
+        host.trust = { true }
+        satellite("Office")
+        val page = readyPage(fb)
+        var calls = 0
+        host.assist = { calls++; true }
+        ask(page, """{"action":"assist","pipeline_id":"office","start_listening":true}""")
+        awaitMain("resolved the satellite") { calls > 0 || fb.pages.isNotEmpty() }
+        assertEquals(1, calls)
+        ask(page, """{"action":"assist","pipeline_id":"preferred","start_listening":true}""")
+        awaitMain("other pipeline goes to HA") { calls > 1 || fb.pages.isNotEmpty() }
+        assertEquals(1, calls)
+        assertEquals(1, fb.pages.size)
+    }
+
+    @Test fun assistStartsTheMatchingSatelliteImmediately() {
+        val fb = RecordingEngine()
+        host.trust = { true }
+        satellite("preferred")
+        val page = readyPage(fb)
+        val requests = mutableListOf<Boolean>()
+        host.assist = { requests.add(it) }
+        ask(page, """{"action":"assist","pipeline_id":"preferred","start_listening":true}""")
+        awaitMain("preferred") { requests.isNotEmpty() || fb.pages.isNotEmpty() }
+        ask(page, """{"action":"assist","pipeline_id":"home","start_listening":true}""")
+        awaitMain("named preferred") { requests.size == 2 || fb.pages.isNotEmpty() }
+        assertEquals(listOf(true, true), requests)
+        assertTrue(fb.pages.isEmpty())
+    }
+
+    @Test fun assistTypeInsteadOpensTheLastUsedPipelineWithoutListening() {
+        val fb = RecordingEngine()
+        host.trust = { true }
+        val page = readyPage(fb)
+        host.assist = { true }
+        ask(page)
+        host.typeInstead!!()
+        verifyAssistOptions(fb, "last_used")
+    }
+
+    @Test fun assistPinsTheRequestedPipelineUntilTheDeferredStart() {
+        val fb = RecordingEngine()
+        host.trust = { true }
+        satellite("preferred")
+        val page = readyPage(fb)
+        val requests = mutableListOf<Boolean>()
+        host.assist = { requests.add(it) }
+        ask(page, """{"action":"assist","pipeline_id":"home"}""")
+        awaitMain("deferred explicit pipeline") { requests.isNotEmpty() || fb.pages.isNotEmpty() }
+        assertTrue("A prompt cannot pin the satellite selection", requests.isEmpty())
+        server.initialEntities.put("select.pipeline", JSONObject().put("s", "Office").put("a", JSONObject()))
+        verifyAssistOptions(fb, "home")
+    }
+
+    private fun verifyAssistOptions(fb: RecordingEngine, pipeline: String) {
+        val address = fb.pages.single().loads.single()
+        val sent = mutableListOf<JSONObject>()
+        fb.opens.single().host.onConnect(object : PagePort {
+            override val url = address
+            override val topLevel = true
+            override fun post(message: JSONObject) { sent += message }
+        })
+        val options = sent.single { it.optString("type") == "assist" }
+        assertFalse(options.getBoolean("start_listening"))
+        assertEquals(pipeline, options.getString("pipeline_id"))
+    }
+
+    @Test fun assistClosesWhenHiddenAndIgnoresStalePromptCallbacks() {
+        val fb = RecordingEngine()
+        host.trust = { true }
+        val page = readyPage(fb)
+        ask(page)
+        page.setActive(false)
+        assertTrue(fb.pages.single().closed)
+        ask(page)
+        assertEquals(1, fb.pages.size)
+        page.setActive(true)
+        host.assist = { true }
+        ask(page)
+        val stale = host.typeInstead!!
+        page.load(wall) // The new view opens an island for its custom card.
+        val pagesAfterNavigation = fb.pages.size
+        stale()
+        assertEquals(pagesAfterNavigation, fb.pages.size)
+    }
+
+    @Test fun assistBackCancelsAnUnansweredPipelineLookup() {
+        val fb = RecordingEngine()
+        host.trust = { true }
+        satellite("preferred")
+        server.holdAssistDevices = true
+        val page = readyPage(fb)
+        host.assist = { error("No activation after Back") }
+        ask(page, """{"action":"assist","pipeline_id":"preferred","start_listening":true}""")
+        assertTrue(page.canGoBack)
+        page.goBack()
+        shadowOf(Looper.getMainLooper()).idleFor(5, java.util.concurrent.TimeUnit.SECONDS)
+        assertTrue(fb.pages.isEmpty())
+    }
+
+    @Test fun assistClosesOnActivityPause() {
+        val fb = RecordingEngine()
+        host.trust = { true }
+        val page = readyPage(fb)
+        ask(page)
+        lifecycle.pause()
+        assertTrue(fb.pages.single().closed)
+    }
+
+    @Test fun assistNeverStartsFromAnUntrustedPage() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        host.trust = { false }
+        var called = false
+        host.assist = { called = true; true }
+        ask(page, """{"action":"assist","start_listening":true}""")
+        assertFalse(called)
+        assertTrue(fb.pages.isEmpty())
+    }
+
+    @Test fun assistWithoutAPaneClosesOnlyTheDialogOnBack() {
+        host.trust = { true }
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        val view = vitroView(page)
+        ask(page)
+        val dialog = fb.pages.single()
+        assertTrue("Above HandoffCurtain", dialog.view.z > view.z)
+        assertEquals(listOf("$living?conversation=1&glassworks_assist=1"), dialog.loads.toList())
+        assertEquals(View.VISIBLE, view.visibility)
+        // hui-root removes the parameter before it opens the dialog.
+        fb.opens.single().host.onLocationChange(living)
+        idle()
+        assertFalse(dialog.closed)
+        page.goBack()
+        assertTrue(dialog.closed)
+        assertNull(dialog.view.parent)
+        assertTrue(vitroView(page) === view)
+    }
+
+    @Test fun assistForANamedPipelineUsesOnlyTheTemporaryPageAndIgnoresLateMessages() {
+        val fb = RecordingEngine()
+        host.trust = { true }
+        host.assist = { error("the pane uses the panel's configured pipeline") }
+        val page = readyPage(fb)
+        ask(page, """{"action":"assist","pipeline_id":"preferred","start_listening":true}""")
+        val overlay = fb.opens.single().host
+        val sent = mutableListOf<JSONObject>()
+        fun portFor(address: String, top: Boolean = true) = object : PagePort {
+            override val url = address
+            override val topLevel = top
+            override fun post(message: JSONObject) { sent += message }
+        }
+        val url = fb.pages.single().loads.single()
+        overlay.onConnect(portFor(url, false))
+        overlay.onConnect(portFor("https://example.org/"))
+        assertTrue(sent.isEmpty())
+        val port = portFor(url)
+        overlay.onConnect(port)
+        val options = sent.single { it.optString("type") == "assist" }
+        assertEquals("preferred", options.getString("pipeline_id"))
+        assertTrue(options.getBoolean("start_listening"))
+        assertTrue(page.canGoBack)
+        val closed = JSONObject().put("type", "assistClosed")
+        overlay.onPortMessage(port, closed)
+        assertTrue(fb.pages.single().closed)
+        host.assist = { false }
+        vitroView(page).openAssist()
+        overlay.onPortMessage(port, closed)
+        assertEquals(2, fb.pages.size)
+        val reopened = fb.pages.last()
+        assertFalse(reopened.closed)
+        page.load(wall)
+        assertTrue(reopened.closed)
+        assertNull(reopened.view.parent)
     }
 
     // ---- Back ----

@@ -88,6 +88,8 @@ public class VoiceEngine internal constructor(
     private var runSamples = 0L
     @Volatile private var muted = false
     @Volatile private var running = false
+    @Volatile private var receivedAudio = false
+    override val microphoneReady: Boolean get() = running && !muted && receivedAudio
     private var refractoryUntil = Long.MIN_VALUE
     private var lastError: String? = null
     private var slowFrames = 0
@@ -141,6 +143,7 @@ public class VoiceEngine internal constructor(
     override fun setMuted(m: Boolean) {
         if (m == muted || !running) return
         muted = m
+        if (m) receivedAudio = false
         VoiceLog.i("Microphone ${if (m) "muted (released)" else "unmuted"}")
         exec.execute { if (m) stopMic() else startMic() }
     }
@@ -341,6 +344,7 @@ public class VoiceEngine internal constructor(
     private fun closeMic() {
         // Taken under the lock, stopped (and joined) outside it.
         synchronized(micLock) { mic.also { mic = null } }?.stop()
+        receivedAudio = false
         micProblem = null
         micReadFailures = 0
         onMicLevel?.invoke(0f)
@@ -351,6 +355,7 @@ public class VoiceEngine internal constructor(
      * in a row with no frame between (about 3 s) is a microphone that opens but doesn't work.
      */
     internal fun micReadFailed(code: Int) {
+        receivedAudio = false
         if (++micReadFailures < MIC_READ_FAILURES) { VoiceLog.w("Microphone read error $code"); return }
         if (micProblem == VoiceReadiness.MicrophoneUnavailable) return
         micProblem = VoiceReadiness.MicrophoneUnavailable
@@ -363,6 +368,7 @@ public class VoiceEngine internal constructor(
 
     /** Mic thread, every 5 s while no source opens, or it may not open one. Logged once per reason, not on every try. */
     internal fun micOpenFailed() {
+        receivedAudio = false
         val allowed = micAllowed()
         val now = if (allowed) VoiceReadiness.MicrophoneUnavailable else VoiceReadiness.MicrophoneNotAllowed
         if (now == micProblem) return
@@ -373,6 +379,7 @@ public class VoiceEngine internal constructor(
 
     /** Mic thread. */
     internal fun onMicFrame(frame: ShortArray) {
+        receivedAudio = !muted && running
         micReadFailures = 0
         if (micProblem != null) { micProblem = null; publish() }
         val c = controller

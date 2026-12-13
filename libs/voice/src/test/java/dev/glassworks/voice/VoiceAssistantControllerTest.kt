@@ -33,6 +33,16 @@ class VoiceAssistantControllerTest {
 
     private fun requests() = sent.filter { it.first == Msg.VOICE_ASSISTANT_REQUEST }.map { it.second }
 
+    @Test fun tappingListenStartsOneRunWithoutAWakeWordOrChime() {
+        controller.onSubscribe(true)
+        assertTrue(controller.startListening())
+        assertFalse(controller.startListening())
+        assertEquals("", requests().single().string(5))
+        assertEquals(listOf(VoiceEvent.Listening), events)
+        controller.close()
+        assertFalse(controller.startListening())
+    }
+
     private fun startRun() {
         controller.onSubscribe(true)
         assertTrue(controller.onWakeWord("Hey Jarvis"))

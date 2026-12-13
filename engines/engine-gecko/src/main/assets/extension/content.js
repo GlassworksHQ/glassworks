@@ -201,6 +201,38 @@
     });
   } catch (e) { port = null; }
 
+  // Only Vitro's temporary page waits for options. hui-root clears ?conversation before it fires
+  // show-dialog, so identify the document at document_start, before either side can win the race.
+  if (port && window === window.top && params.get("glassworks_assist") === "1" && params.get("conversation") === "1") {
+    const dialog = "ha-voice-command-dialog";
+    let options;
+    let resume;
+    let opened = false;
+    window.addEventListener("show-dialog", (event) => {
+      const detail = event.wrappedJSObject?.detail;
+      if (opened || detail?.dialogTag !== dialog) return;
+      if (!options) {
+        event.stopImmediatePropagation();
+        // Preserve HA's original target inside its shadow roots and its dialogImport function.
+        const target = event.composedPath()[0];
+        resume ??= () => target.dispatchEvent(event);
+        return;
+      }
+      opened = true;
+      detail.dialogParams.pipeline_id = options.pipeline_id;
+      detail.dialogParams.start_listening = options.start_listening === true;
+    }, true);
+    window.addEventListener("dialog-closed", (event) => {
+      if (opened && event.wrappedJSObject?.detail?.dialog === dialog) port?.postMessage({ type: "assistClosed" });
+    }, true);
+    portListeners.push((m) => {
+      if (m?.type !== "assist" || options) return;
+      options = m;
+      resume?.();
+      resume = undefined;
+    });
+  }
+
   /** Sends {type, ...extra} to the app; resolves with the reply object, or null on failure/timeout. */
   function request(type, extra, timeoutMs) {
     return new Promise((resolve) => {

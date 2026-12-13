@@ -92,6 +92,6 @@ class VoicePrefs(private val sp: SharedPreferences) {
         const val KEY_WAKE_CUTOFF = "wake_cutoff"
         const val KEY_WAKE_THRESHOLD = "wake_threshold"
         const val KEY_MIC_GAIN = "mic_gain"
-        const val KEY_MIC_MUTED = "mic_muted"
+        const val KEY_MIC_MUTED = AssistLauncher.KEY_MIC_MUTED
     }
 }

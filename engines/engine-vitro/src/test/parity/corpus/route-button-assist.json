@@ -1,6 +1,5 @@
 {
- "title": "A button that opens Assist: HA's frontend draws the view",
- "route": "frontend",
+ "title": "A button that opens Assist keeps the view native (#2096)",
  "card": {
   "type": "button",
   "name": "Ask",

@@ -120,13 +120,10 @@ internal class HaBootstrapMetadata(
     @Volatile var dashboards: List<DashboardSummary>? = null
         private set
 
-    /**
-     * The url paths of the panels HA's frontend may route to for this user, from `get_panels` on this connection, each
-     * with its `component_name` (`lovelace` for a dashboard, the only panels `lovelace/config` is for; `light`, `home`, …
-     * draw themselves). HA leaves out an admin-only one for anyone but an administrator, with `frontend/update_panel`'s
-     * `require_admin` override applied, which `lovelace/dashboards/list` doesn't see. Null until answered, or refused.
-     */
-    @Volatile private var panels: Map<String, String>? = null
+    /** This connection's `get_panels`, null until answered or if refused. */
+    @Volatile private var panels: HaPanels? = null
+
+    fun panelTitle(path: String?): String? = panels?.titles?.get(path.orEmpty().ifEmpty { DEFAULT_DASHBOARD_PANEL })
 
     /**
      * True once the latest `get_panels` has answered, with the panels or with an error. False again while HA's panels
@@ -192,7 +189,7 @@ internal class HaBootstrapMetadata(
         if (currentUser.optBoolean("is_admin", false)) return true
         val panel = urlPath?.takeIf { it.isNotEmpty() } ?: DEFAULT_DASHBOARD_PANEL
         val known = panels ?: return panel == DEFAULT_DASHBOARD_PANEL
-        return panel in known
+        return panel in known.components
     }
 
     /**
@@ -200,7 +197,7 @@ internal class HaBootstrapMetadata(
      * connection (for an admin, any that exists): false until HA answered, when it refused, and for another panel (`light`).
      * What a kept config ([WarmDashboardCache]) needs besides [mayOpen], true for an admin anywhere.
      */
-    fun isPanel(urlPath: String?): Boolean = panels?.get(urlPath?.takeIf { it.isNotEmpty() } ?: DEFAULT_DASHBOARD_PANEL) == "lovelace"
+    fun isPanel(urlPath: String?): Boolean = panels?.components?.get(urlPath?.takeIf { it.isNotEmpty() } ?: DEFAULT_DASHBOARD_PANEL) == "lovelace"
 
     /**
      * Asks HA for this user's panels (`get_panels`, as HA's frontend does on connect and on every `panels_updated`).
@@ -214,8 +211,7 @@ internal class HaBootstrapMetadata(
         transport.request(JSONObject().put("type", "get_panels")) { res ->
             // A dropped connection asks again on the reconnect.
             if (isTransportError(res)) return@request
-            val result = res.optJSONObject("result")
-            val got = result?.takeIf { res.optBoolean("success", false) }?.let { r -> r.keys().asSequence().associateWith { r.optJSONObject(it)?.optString("component_name").orEmpty() } }
+            val got = HaPanels.parse(res)
             accessLock.locked {
                 if (generation != panelsGeneration.get()) return@request
                 panels = got
@@ -319,7 +315,7 @@ internal class HaBootstrapMetadata(
     }
 
     /** The dashboards HA's frontend makes up itself (no config, `original-states`, the Home panel), made here instead. */
-    private val generated = GeneratedDashboards(transport, ::watchRegistries, { haConfig }, { currentUser }, { panels }, { panelsAnswered })
+    private val generated = GeneratedDashboards(transport, ::watchRegistries, { haConfig }, { currentUser }, { panels?.components }, { panelsAnswered })
 
     /** Whether [urlPath] is still the dashboard the page shows: a generated config for another one goes nowhere. */
     private fun stillShown(urlPath: String?) = !closed.get() && dashboardActive && requestedDashboardPath == urlPath
