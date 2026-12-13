@@ -547,14 +547,18 @@ internal fun sourcesChip(ctx: VitroCardContext, label: String, active: Boolean, 
     val theme = ctx.theme
     val outline = theme.vars["outline-color"]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, theme.vars, 0)) } ?: theme.dividerColor
     val fill = if (!active) 0 else theme.vars["ha-assist-chip-active-container-color"]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, theme.vars, 0)) }
-        ?: ((theme.primaryColor and 0x00FFFFFF) or (0x33 shl 24))
+        ?: ((theme.primaryColor and 0x00FFFFFF) or (0x26 shl 24))
     val chip = LinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(ctx.px(8f), 0, ctx.px(16f), 0)
+        // HA paints the outline over the active background (15% primary), including at the edge.
         background = GradientDrawable().apply {
             cornerRadius = 10f * ctx.dp
             setColor(fill)
+        }
+        foreground = GradientDrawable().apply {
+            cornerRadius = 10f * ctx.dp
             setStroke(ctx.px(1f).coerceAtLeast(1), outline)
         }
         isClickable = true
@@ -563,7 +567,7 @@ internal fun sourcesChip(ctx: VitroCardContext, label: String, active: Boolean, 
     chip.addView(MdiIconView(ctx.context).apply { setIcon("mdi:tune-variant", theme.primaryTextColor) }, LinearLayout.LayoutParams(ctx.px(18f), ctx.px(18f)))
     val text = cssText(ctx, RecorderPanelView.CHIP_TEXT, theme.primaryTextColor).apply { this.text = label }
     lineBox(ctx, text, RecorderPanelView.CHIP_TEXT, 20f / RecorderPanelView.CHIP_TEXT)
-    chip.addView(text, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(8f) })
+    chip.addView(text, sourceLabelParams(text).apply { marginStart = ctx.px(8f) })
     if (count == 0) return chip
     return FrameLayout(ctx.context).apply {
         clipChildren = false
@@ -575,13 +579,25 @@ internal fun sourcesChip(ctx: VitroCardContext, label: String, active: Boolean, 
     }
 }
 
+/** Gecko snaps the end of an inline label to the nearest pixel. TextView rounds its
+ * wrap-content width up. Keep that space for drawing and snap the following edge. */
+internal fun sourceLabelParams(label: TextView): LinearLayout.LayoutParams {
+    val advance = android.text.Layout.getDesiredWidth(label.text, label.paint)
+    return LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+        marginEnd = Math.round(advance) - kotlin.math.ceil(advance).toInt()
+    }
+}
+
 internal fun filterBadge(ctx: VitroCardContext, count: Int) =
     cssText(ctx, 10f, ThemeResolver.parseColor(ctx.theme.vars["text-primary-color"] ?: "#ffffff") ?: android.graphics.Color.WHITE).apply {
         text = count.toString()
-        gravity = Gravity.CENTER
+        // Center the digits in the 16 px minimum width. Android centers on an even
+        // advance, which moves the single digit to the right at 1x.
         minWidth = ctx.px(16f)
-        setPadding(ctx.px(2f), 0, ctx.px(2f), 0)
-        lineBox(ctx, this, 10f, 1.6f)
+        val digits = kotlin.math.ceil(android.text.Layout.getDesiredWidth(text, paint)).toInt()
+        val side = maxOf(ctx.px(2f), (minWidth - digits) / 2)
+        setPadding(side, 0, side, 0)
+        lineBox(ctx, this, 10f, 1.6f, gecko = true)
         background = GradientDrawable().apply {
             cornerRadius = 16f * ctx.dp
             setColor(ctx.theme.primaryColor)

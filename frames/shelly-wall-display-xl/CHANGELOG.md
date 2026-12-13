@@ -31,6 +31,8 @@ Home Assistant shows on the update card.
 - **Assist shortcuts and buttons keep Vitro dashboards native** and use the panel's voice assistant when there is one.
 
 ### Fixed
+- **Kiln's Undo on the Shelly Wall Display XL no longer sticks on *Removing Glassworks*.** Shelly's launcher turns
+  USB debugging off as soon as it starts, so Kiln now removes Glassworks first and turns Shelly's apps back on last.
 - **Vitro's area cards include sensors and alerts from child devices** that take their parent's area.
 - **In Vitro's cover dialog, a late error from an earlier command no longer clears the position you just asked for.**
 - **Vitro keeps Activity on the current connection after Home Assistant reconnects.**

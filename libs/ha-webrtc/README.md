@@ -124,6 +124,26 @@ signaling.addLocalCandidate(IceCandidateInit("candidate:1 1 udp 2122260223 192.0
 One `HaWebRtcSignaling` is one negotiation. HA makes a new session for every offer, so a new peer connection
 gets a new one. `close()` ends the subscription, which closes the camera's session in HA.
 
+## Talking to a camera
+
+For cameras reporting `two_way_audio` over WebRTC, create the player with
+`HaWebRtcStream.Options(audio = true)`. That enables **playback only**. The library declares
+`RECORD_AUDIO` in its manifest. The app must obtain runtime permission, honor its microphone mute setting
+and release any other recorder first. Call `player.setMicrophoneEnabled(true)` from the user's Talk action
+after starting the player, even while video connects. The library never prompts for permission.
+If `microphoneDenied` is true, grant permission and reopen the player before trying again.
+
+Use `onMicrophone` to display `CONNECTING`, `ON`, `OFF` or `FAILED`. Show the recording indicator and
+keep Stop available during both `CONNECTING` and `ON`.
+`onMicrophoneLevel` supplies a level from 0 to 1 for a meter. A denied or failed request leaves playback
+available. Only one player can record at a time. Call `setMicrophoneEnabled(false)` on Stop or mute, and
+`setActive(false)` when hidden. Hiding stops recording even while the idle connection stays open. Resuming
+requires another tap to talk. Call `close()` when done.
+
+Like HA frontend 20261125.1's [microphone toggle](https://github.com/home-assistant/frontend/blob/20261125.1/src/components/ha-web-rtc-player.ts#L133-L199),
+the first talk request starts a new session with a sendrecv audio transceiver. Later taps replace the track
+on its sender. A camera that refuses the initial offer gets a fresh playback session.
+
 ## How it follows Home Assistant
 
 It follows HA core 2026.11 (`homeassistant/components/camera/webrtc.py`) and the frontend's `ha-web-rtc-player`

@@ -69,6 +69,8 @@ internal class SidebarRows(
         val bar = FrameLayout(context)
         if (!drawer) {
             val button = owner.headerButton(HeaderAction.SIDEBAR, theme) { owner.sidebar.toggle() }
+            button.tag = HeaderAction.SIDEBAR
+            controls += button
             button.setIcon(if (expanded) "mdi:menu-open" else "mdi:menu", iconColor)
             if (owner.layoutDirection == View.LAYOUT_DIRECTION_RTL) button.scaleX = -1f
             bar.addView(button, frame(px(48), px(48), 4))
