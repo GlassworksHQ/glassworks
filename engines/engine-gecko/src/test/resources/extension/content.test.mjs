@@ -15,7 +15,7 @@ const SOURCE = readFileSync(process.env.CONTENT_JS, "utf8");
  * dashboard is drawn, `hui-root` behind home-assistant's shadow roots, its own shadow root stubbed ([editing]: in edit
  * mode): the styles content.js puts in it are `huiStyles`.
  */
-function page({ launchScreen = true, externalAuth = true, search = null, origin = "https://homeassistant.local", pathname = "/", hass = null, vars = {}, storage = null, frame = false, hui = false, editing = false } = {}) {
+function page({ launchScreen = true, externalAuth = true, search = null, origin = "https://homeassistant.local", pathname = "/", hass = null, vars = {}, storage = null, frame = false, hui = false, editing = false, clone = (x) => x } = {}) {
   const posted = [];
   const timers = [];
   let frames = [];
@@ -41,7 +41,8 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
     appendChild: (el) => { huiStyles.push(el); },
   };
   const shadowOf = (name, inner) => ({ shadowRoot: { querySelector: (sel) => (sel === name ? inner : null) } });
-  const lovelace = shadowOf("hui-root", { shadowRoot: huiRoot });
+  const huiElement = { shadowRoot: huiRoot, wrappedJSObject: { hass } };
+  const lovelace = shadowOf("hui-root", huiElement);
   const haElement = { wrappedJSObject: { hass }, ...shadowOf("home-assistant-main", shadowOf("ha-panel-lovelace", lovelace)) };
 
   const window = {
@@ -83,9 +84,9 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
       observe() {}
       disconnect() { observer = null; }
     },
-    createObjectIn: (target, { defineAs }) => (target[defineAs] = {}),
+    createObjectIn: (target, { defineAs } = {}) => defineAs ? (target[defineAs] = {}) : {},
     exportFunction: (fn, target, opts) => { if (opts?.defineAs) target[opts.defineAs] = fn; return fn; },
-    cloneInto: (x) => x,
+    cloneInto: clone,
     setTimeout: (fn, ms = 0) => { timers.push({ at: now + ms, fn }); return timers.length; },
     clearTimeout() {},
     setInterval: () => 0,
@@ -96,7 +97,7 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
   vm.runInNewContext(SOURCE, ctx);
 
   return {
-    posted, toPage, window, appended, events, items, gets, huiRoot,
+    posted, toPage, window, appended, events, items, gets, huiRoot, huiElement,
     emit(type, detail) { for (const fn of winListeners[type] || []) fn({ wrappedJSObject: { detail } }); },
     /** The styles in hui-root's shadow root, not removed. */
     huiStyles: () => huiStyles.filter((st) => !st.removed),
@@ -684,4 +685,30 @@ test("Add opens HA's mobile list or calls its wide child action, and the drawer 
   drawer.frame(); drawer.frame();
   assert.deepEqual(hits, ["sheet", "area", "sidebar"]);
   assert.equal(drawer.posted.filter((m) => m.type === "headerClosed").length, 1);
+});
+
+test("mobile Add uses Gecko's clone when available and a page object otherwise", () => {
+  const key = "ui.panel.lovelace.menu.add";
+  for (const available of [true, false]) {
+    const detail = {};
+    let delivered;
+    const clone = available ? () => detail : null;
+    const p = page({ hui: true, clone });
+    const item = { value: key, data: { subItems: [{}] } };
+    const dropdown = { dispatchEvent: (event) => { delivered = event.detail; } };
+    p.huiRoot.querySelectorAll = () => [{ wrappedJSObject: item, closest: () => dropdown }];
+    p.send({ type: "headerAction", key });
+    assert.equal(delivered.item, item);
+    assert.equal(delivered === detail, available);
+  }
+});
+
+test("the wide sidebar handoff stays on HA when the drawer is already docked", () => {
+  for (const dockedSidebar of ["auto", "docked"]) {
+    const p = page({ hui: true, hass: { dockedSidebar } });
+    p.huiElement.wrappedJSObject.narrow = false;
+    p.send({ type: "headerAction", key: "ui.sidebar.sidebar_toggle" });
+    for (let i = 0; i < 105; i++) p.advance(50);
+    assert.equal(p.posted.filter((m) => m.type === "headerClosed").length, 0);
+  }
 });
