@@ -224,7 +224,7 @@ internal class SourcesPaneView(
                 gravity = Gravity.CENTER
             }
             // ha-sources-picker .description inherits the body line height.
-            lineBox(ctx, text, 14f, 1.6f, gecko = true)
+            lineBox(ctx, text, 14f, 1.6f)
             box.addView(text, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
             content.addView(box, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
                 setMargins(ctx.px(16f), ctx.px(16f), ctx.px(16f), 0)
