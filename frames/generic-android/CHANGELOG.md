@@ -11,6 +11,9 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 ## [Unreleased]
 
+### Added
+- **Recognize the lululemon Studio Mirror 1.1 (`mirror_v1_1`) as its own portrait wall-mounted frame** (fixed portrait, mains-powered).
+
 ### Fixed
 - **The Bluetooth proxy page fits narrow screens:** on phones its tiles go two to a row instead of being cut off.
 

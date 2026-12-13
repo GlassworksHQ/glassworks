@@ -1,0 +1,32 @@
+{
+  "about": "What branding/boot/generate.py last wrote here: the target, the SHA-256 of the generator, its font and each output. Rebuild and commit them together; branding.test.ts compares.",
+  "target": {
+    "name": "lululemon Studio Mirror 1.1",
+    "width": 1080,
+    "height": 1920,
+    "android_api": 29,
+    "splash": null,
+    "zip_budget": 12000000,
+    "rotate": null,
+    "compact_budget": null
+  },
+  "inputs": {
+    "branding/boot/generate.py": "a63d5d40670242187d567c1e2f9af9607760a7dc0b2cb16cd81227cfe870d63b",
+    "branding/boot/stack.py": "9fb0bc0c19541b111d1a00c3333819830e0ac10e40f19d6230dba918f1818e17",
+    "branding/boot/formats.py": "1f25139c40319dd14f56501531937cf9c129e406e6f200b3540f1df92146537a",
+    "branding/boot/target.py": "cfa3b13b1bebad0c324ec26a2a763bac45b8245652aca41f358f483cf9e16934",
+    "branding/boot/compact.py": "e2f072c40e9afb163c31361767e53f26e033a1d2f000d1044ad9acb34ae72f82",
+    "Inter": "29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031"
+  },
+  "outputs": {
+    "bootanimation.zip": "a7c8579af7f8f75c3c439792418c0d05fe2ce23ed87a01569fd78e63cdb05fcc",
+    "splash-landscape.png": "a234430cad7bf8e2dcbacac5ad5d399d4be6b8275d3386c6cf9a835d2a42899f",
+    "preview.webp": "da468bdf3d1740643a455df94b6d2fb8ff54a77ad2ba343bf9e3b6049a6172dc"
+  },
+  "tools": {
+    "pillow": "13.0.0",
+    "numpy": "2.5.5",
+    "pyoxipng": "9.1.1",
+    "uharfbuzz": "0.57.0"
+  }
+}
