@@ -201,6 +201,102 @@
     });
   } catch (e) { port = null; }
 
+  // Native hui-root toolbar. Only a command from the app's port can request an action, never a
+  // link. Use the rendered controls: HA decides which ones exist for this user and dashboard.
+  if (port && window === window.top) {
+    let requested = false;
+    portListeners.push((m) => {
+      if (requested || m?.type !== "headerAction" || typeof m.key !== "string") return;
+      requested = true;
+      const dialogs = new Set();
+      let finished = false;
+      let editing = false;
+      let attempts = 0;
+      const root = () => {
+        const ha = document.querySelector("home-assistant");
+        const main = sr(ha)?.querySelector("home-assistant-main");
+        const panel = sr(main)?.querySelector("ha-panel-lovelace") || sr(main)?.querySelector("ha-panel-home");
+        return sr(panel)?.querySelector("hui-root");
+      };
+      const close = () => {
+        if (finished || dialogs.size || sr(root())?.querySelector(".edit-mode")) return;
+        finished = true;
+        port?.postMessage({ type: "headerClosed" });
+      };
+      // A nested dialog may replace the one that just closed (e.g. Add -> Create area).
+      const afterClose = () => requestAnimationFrame(() => requestAnimationFrame(close));
+      window.addEventListener("show-dialog", (e) => {
+        const tag = e.wrappedJSObject?.detail?.dialogTag;
+        if (tag) dialogs.add(tag);
+      }, true);
+      window.addEventListener("dialog-closed", (e) => {
+        if (dialogs.delete(e.wrappedJSObject?.detail?.dialog)) afterClose();
+      }, true);
+      if (m.key === "ui.sidebar.sidebar_toggle") window.addEventListener("hass-drawer-closed", afterClose, true);
+
+      function invoke() {
+        const hui = root();
+        const bar = sr(hui);
+        if (!bar) return false;
+        if (m.key === "ui.sidebar.sidebar_toggle") {
+          const menu = sr(bar.querySelector("ha-menu-button"))?.querySelector("ha-icon-button");
+          // On wide screens HA already shows the sidebar and renders no button. Keep that
+          // page available for a panel selection or Back instead of timing out the handoff.
+          if (!menu) {
+            const dashboard = hui.wrappedJSObject;
+            return dashboard?.narrow === false && ["auto", "docked"].includes(dashboard.hass?.dockedSidebar);
+          }
+          menu.click();
+          return true;
+        }
+        // hui-root.ts:393-464,1445-1475. A wide Add item carries action, an overflow
+        // item carries overflowAction. Narrow Add itself opens HA's list-items sheet.
+        for (const el of bar.querySelectorAll(".action-items ha-dropdown-item")) {
+          const item = el.wrappedJSObject;
+          if (item?.value !== m.key || !item.data) continue;
+          if (item.data.subItems) {
+            const dropdown = el.closest("ha-dropdown");
+            // HA reads the item from the page realm, even without Gecko's cloning helper.
+            const clone = globalThis.cloneInto;
+            const detail = typeof clone === "function" ? clone({}, window) : globalThis.createObjectIn(window);
+            detail.item = item;
+            dropdown.dispatchEvent(new CustomEvent("wa-select", { detail }));
+          } else if (item.data.action) item.data.action();
+          else if (item.data.overflowAction) item.data.overflowAction();
+          else return false;
+          return true;
+        }
+        const label = document.querySelector("home-assistant")?.wrappedJSObject?.hass?.localize(m.key);
+        if (!label) return false;
+        for (const button of bar.querySelectorAll(".action-items ha-icon-button")) {
+          const text = button.wrappedJSObject?.label?.trim();
+          if (text !== label && !text?.startsWith(label + " (")) continue;
+          button.click();
+          return true;
+        }
+        return false;
+      }
+
+      // The page's ready message can precede hui-root's first render.
+      function run() {
+        if (!invoke()) {
+          if (++attempts < 100) setTimeout(run, 50);
+          else close();
+          return;
+        }
+        if (m.key === "ui.panel.lovelace.menu.configure_ui") {
+          const bar = sr(root());
+          const observer = new MutationObserver(() => {
+            if (bar.querySelector(".edit-mode")) editing = true;
+            else if (editing) { observer.disconnect(); afterClose(); }
+          });
+          observer.observe(bar, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+        }
+      }
+      run();
+    });
+  }
+
   // Only Vitro's temporary page waits for options. hui-root clears ?conversation before it fires
   // show-dialog, so identify the document at document_start, before either side can win the race.
   if (port && window === window.top && params.get("glassworks_assist") === "1" && params.get("conversation") === "1") {

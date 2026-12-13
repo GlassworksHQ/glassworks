@@ -123,6 +123,8 @@ internal class HaBootstrapMetadata(
     /** This connection's `get_panels`, null until answered or if refused. */
     @Volatile private var panels: HaPanels? = null
 
+    fun yamlDashboard(path: String?) = panels?.yaml?.contains(path.orEmpty().ifEmpty { DEFAULT_DASHBOARD_PANEL }) == true
+
     fun panelTitle(path: String?): String? = panels?.titles?.get(path.orEmpty().ifEmpty { DEFAULT_DASHBOARD_PANEL })
 
     /**
@@ -238,6 +240,23 @@ internal class HaBootstrapMetadata(
             path
         }
         listener.onDashboardRefused(refused)
+    }
+
+    private val resourceRevision = AtomicInteger()
+
+    fun fetchResources() {
+        val revision = resourceRevision.incrementAndGet()
+        transport.request(JSONObject().put("type", "lovelace/resources")) { res ->
+            if (revision != resourceRevision.get() || isTransportError(res)) return@request
+            // A refusal releases the waiting view with no resources. A disconnect retries on reconnect.
+            val items = res.optJSONArray("result")?.takeIf { res.optBoolean("success") } ?: JSONArray()
+            val resources = (0 until items.length()).mapNotNull { i ->
+                val item = items.optJSONObject(i) ?: return@mapNotNull null
+                val url = item.optString("url", "").ifEmpty { return@mapNotNull null }
+                LovelaceResource(url, item.optString("type", "module"))
+            }
+            deliverResources(resources, revision)
+        }
     }
 
     /** `lovelace/dashboards/list`, for the panel's Dashboard select: the user's dashboards, once their panels are known. */
@@ -773,22 +792,7 @@ internal class HaBootstrapMetadata(
         // 2. Dashboard list (for ESPHome Dashboard select)
         fetchDashboardList()
         // 3. Lovelace custom card resources (for Tier 3 Micro-Web Islands)
-        transport.request(JSONObject().put("type", "lovelace/resources")) { res ->
-            if (res.optBoolean("success", false)) {
-                val arr = res.optJSONArray("result") ?: JSONArray()
-                val out = ArrayList<LovelaceResource>(arr.length())
-                for (i in 0 until arr.length()) {
-                    val r = arr.optJSONObject(i) ?: continue
-                    val u = r.optString("url", "").ifEmpty { continue }
-                    out += LovelaceResource(u, r.optString("type", "module"))
-                }
-                deliverResources(out)
-            } else if (!isTransportError(res)) {
-                // Home Assistant refused them: its frontend loads none, and the page that waits for them builds now
-                // (VitroView.holdFirstBuildForResourcesMs). A dropped connection asks again when it's back.
-                deliverResources(emptyList())
-            }
-        }
+        fetchResources()
         // 4. Active dashboard config (and live lovelace_updated notifications)
         refetchDashboard()
         transport.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", "lovelace_updated")) {
@@ -888,17 +892,16 @@ internal class HaBootstrapMetadata(
      * ([BubbleModules]), which only matters, and is only asked, when a resource loads Bubble Card. The three sources are
      * asked in turn, and the first that may hold modules answers.
      */
-    private fun deliverResources(resources: List<LovelaceResource>) {
+    private fun deliverResources(resources: List<LovelaceResource>, revision: Int) {
         if (!BubbleModules.loaded(resources)) {
             listener.onResources(LovelaceResourceList(resources, bubbleModules = false))
             return
         }
         val answered = AtomicBoolean(false)
-        // An answer that lands after its connection was replaced (a reconnect asked again) is stale: the newer
-        // connection's own delivery stands.
+        // A later reload or reconnect supersedes an outstanding Bubble Card probe.
         val gen = transport.generation
         fun answer(modules: Boolean) {
-            if (!closed.get() && gen == transport.generation && answered.compareAndSet(false, true)) {
+            if (!closed.get() && gen == transport.generation && revision == resourceRevision.get() && answered.compareAndSet(false, true)) {
                 listener.onResources(LovelaceResourceList(resources, modules))
             }
         }

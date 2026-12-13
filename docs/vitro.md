@@ -45,7 +45,7 @@ If Vitro turned itself off, please [report it](#report-a-card-that-looks-wrong) 
 
 ## What works
 
-With **Full screen** off, Vitro shows the dashboard's title or its view tabs. Swipe the tabs to see more views. A subview keeps its title and Back arrow even in full screen. The dashboard actions and sidebar are still available in Home Assistant's frontend.
+With **Full screen** off, Vitro shows the dashboard's title or its view tabs. Swipe the tabs to see more views. On narrow screens, open the three-dot menu for Search, Assist and the actions available to your account. Assist uses the frame's Assist pane when available or opens Home Assistant's voice dialog over the dashboard. Home Assistant opens its own search, sidebar and editing dialogs. A subview keeps its title and Back arrow even in full screen.
 
 Vitro draws 46 of Home Assistant's built-in card types natively (plus the `iframe` card's page in a browser island of its own) and 31 popular HACS cards natively, including most of the Mushroom set, Bubble Card's buttons and separators, button-card (when it doesn't use JavaScript templates), auto-entities, swipe-card, stack-in-card, layout-card, mini-graph-card, mini-media-player, modern-circular-gauge, clock-weather-card and bar-card. It reads your themes, your fonts and the card-mod styles it can draw the way Home Assistant does. Tapping an entity opens a native More Info dialog for lights, climate, covers, fans, locks, timers, automations, weather, media players, vacuums, updates, sensors, scenes and light, switch or cover groups (with their members' tiles) and more.
 
