@@ -21,11 +21,14 @@ import dev.glassworks.engine.vitro.theme.ResolvedTheme
 internal class HeaderMenu(private val owner: VitroView) {
     private var overlay: View? = null
     private var trigger: View? = null
+    internal var surfaceView: View? = null
+        private set
     val open get() = overlay != null
 
     fun close(): Boolean {
         val layer = overlay ?: return false
         overlay = null
+        surfaceView = null
         owner.removeView(layer)
         owner.blockDashboardFocus(owner.moreInfoOpen)
         trigger?.takeIf { it.isShown && !it.isInTouchMode }?.requestFocus()
@@ -89,6 +92,7 @@ internal class HeaderMenu(private val owner: VitroView) {
             bottomMargin = inset
         })
         trigger = anchor
+        surfaceView = list
         this@HeaderMenu.overlay = layer
         blockDashboardFocus(true)
         addView(layer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))

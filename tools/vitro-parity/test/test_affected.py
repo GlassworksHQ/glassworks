@@ -752,6 +752,7 @@ class CorpusTest(unittest.TestCase):
                   "const ids = JSON.parse(readFileSync(0, 'utf8')); const dir = process.argv[1]; const out = {};"
                   "for (const id of ids) { const c = { id, ...JSON.parse(readFileSync(`${dir}/${id}.json`, 'utf8')) };"
                   "if (c.panel) out[id] = caseViewports(c).length;"
+                  "else if (c.chrome) out[id] = caseViewports(c).length || 1;"
                   "else if (c.more_info) out[id] = 1 + caseViewports(c).length;"
                   "else if (c.view_config) out[id] = 1; }"
                   "console.log(JSON.stringify(out));")
@@ -801,6 +802,12 @@ class CorpusTest(unittest.TestCase):
                 affected_only = f.read().splitlines()
         self.assertEqual(affected_only, ["clock"])
         self.assertEqual(drawn_cases, ["clock", *A.SMOKE])
+
+    def test_case_screens_counts_chrome_cases_by_viewport_count(self):
+        chrome_two = {"chrome": {"sidebar": "docked"}, "device_viewports": ["wide", "compact"], "view_config": {"type": "sections"}}
+        chrome_one = {"chrome": {"sidebar": "always_hidden", "action": "drawer"}, "device_viewports": ["narrow"], "view_config": {"type": "sections"}}
+        self.assertEqual(A.case_screens(chrome_two), 2)
+        self.assertEqual(A.case_screens(chrome_one), 1)
 
 if __name__ == "__main__":
     unittest.main()

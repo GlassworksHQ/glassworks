@@ -126,9 +126,12 @@ def panel_viewports(c):
 
 
 def case_screens(c):
-    """Dedicated screen count for one case (panels, More Info dialogs/bottom sheets, whole views), or None for packed cards."""
+    """Dedicated screen count for one case (panels, chrome, More Info dialogs/bottom sheets, whole views), or None for packed cards."""
     if c.get("panel"):
         return len(panel_viewports(c))
+    if c.get("chrome"):
+        vps = c.get("device_viewports")
+        return len(set(vps)) if isinstance(vps, list) and vps else 1
     if c.get("more_info"):
         vps = c.get("device_viewports")
         extra = len(set(vps)) if isinstance(vps, list) else 0

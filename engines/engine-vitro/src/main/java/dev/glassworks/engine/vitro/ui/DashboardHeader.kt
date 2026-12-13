@@ -42,6 +42,8 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
         }
     private var actions: HeaderButtons? = null
     private var navigation: SidebarToggle? = null
+    internal val navigationView: View? get() = navigation
+    internal val actionsView: View? get() = actions
     private val rule = Paint()
     private var border = 0
     private var title: TextView? = null

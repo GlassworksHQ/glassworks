@@ -288,8 +288,9 @@ class DeviceParityReportTest {
             val vb = File(b, "vitro.png").takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.path) }
             val dialog = batch.has("more_info")
             val panel = batch.has("panel")
+            val chromeMode = batch.has("chrome")
             val viewport = batch.optString("viewport").ifBlank { null }
-            val sections = if (dialog || panel) null else batch.optJSONArray("sections")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+            val sections = if (dialog || panel || chromeMode) null else batch.optJSONArray("sections")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
             val units: List<Triple<String, Int?, Int?>> = sections?.mapIndexed { si, s -> Triple(s.getString("case"), s.getInt("width"), si) }
                 ?: listOf(Triple(batch.getJSONArray("cases").getString(0), null, null))
             // A viewport screen drawn at the wrong wm size (dropped wm size or resize timeout) must never pass silently (#2122).

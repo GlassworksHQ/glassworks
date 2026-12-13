@@ -499,3 +499,56 @@ test('panel and bottom-sheet viewports fit inside the emulator skin and sort to 
   assert.equal(transitions, 3);
   assert.equal(ordered[0].viewport || null, null);
 });
+
+test('chrome cases expand by device_viewports without a default canvas screen and carry a deterministic dashboard (#2211)', () => {
+  const headerCase = {
+    id: 'chrome-header-dark',
+    frames: [],
+    device_viewports: ['wide', 'narrow'],
+    chrome: { sidebar: 'always_hidden' },
+    view_config: { title: 'Living room', type: 'sections', sections: [] },
+    fixture: { states: {} },
+  };
+  const tabsCase = {
+    id: 'chrome-header-tabs-dark',
+    frames: [],
+    device_viewports: ['wide'],
+    chrome: {
+      sidebar: 'always_hidden',
+      views: [
+        { title: 'Home', type: 'sections', sections: [] },
+        { title: 'Climate', type: 'sections', sections: [] },
+      ],
+    },
+    view_config: { title: 'Home', type: 'sections', sections: [] },
+    fixture: { states: {} },
+  };
+  const sidebarCase = {
+    id: 'chrome-sidebar-docked-dark',
+    frames: [],
+    device_viewports: ['wide', 'compact'],
+    chrome: { sidebar: 'docked' },
+    view_config: { title: 'Living room', type: 'sections', sections: [] },
+    fixture: { states: {} },
+  };
+  assert.deepEqual(caseViewports(headerCase), ['wide', 'narrow']);
+  assert.deepEqual(caseViewports(tabsCase), ['wide']);
+  assert.deepEqual(caseViewports(sidebarCase), ['wide', 'compact']);
+
+  const batches = planBatches([headerCase, tabsCase, sidebarCase], { heightOf: () => 200, budget: 5400 });
+  // 2 + 1 + 2 = 5 screens (no extra default CANVAS screen).
+  assert.equal(batches.length, 5);
+  const hdrWide = batches.find((b) => b.cases[0] === 'chrome-header-dark' && b.viewport === 'wide');
+  assert.ok(hdrWide);
+  assert.deepEqual(hdrWide.chrome, { sidebar: 'always_hidden' });
+  assert.deepEqual(hdrWide.canvas, VIEWPORTS.wide);
+  assert.equal(hdrWide.chrome_dashboard.views.length, 1);
+  assert.equal(hdrWide.chrome_dashboard.views[0].path, hdrWide.id);
+  assert.equal(hdrWide.chrome_dashboard.views[0].title, 'Living room');
+
+  const tabsBatch = batches.find((b) => b.cases[0] === 'chrome-header-tabs-dark');
+  assert.ok(tabsBatch);
+  assert.equal(tabsBatch.chrome_dashboard.views.length, 2);
+  assert.equal(tabsBatch.chrome_dashboard.views[0].path, tabsBatch.id);
+  assert.equal(tabsBatch.chrome_dashboard.views[1].title, 'Climate');
+});

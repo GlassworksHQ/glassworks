@@ -354,6 +354,9 @@ object VitroDump {
         panel: Boolean = false,
         wantPicker: Boolean = false,
         regionSpecs: List<Pair<String, String>> = emptyList(),
+        chrome: Boolean = false,
+        wantOverflow: Boolean = false,
+        wantSidebar: Boolean = false,
     ): JSONObject {
         val vv = vitroView(root)
         val slots = JSONArray()
@@ -367,6 +370,7 @@ object VitroDump {
         // probe counts HA's dialog's (lib/devicepage.mjs `dialogPending`): DeviceParityRun waits for none.
         var dialogPending = 0
         var panelPending = 0
+        var chromePending = 0
         if (sheet != null) {
             val spinners = all(sheet).count { it.javaClass.simpleName == "HaSpinner" && it.width > 0 && it.height > 0 && it.alpha > 0f && shown(it, sheet) }
             dialogPending = DialogPending.count(spinners, vv?.openSheet)
@@ -457,7 +461,55 @@ object VitroDump {
                     .forEach { d -> described.put(JSONObject().put("slot", 0).put("text", d.contentDescription.toString().replace(Regex("[\\s\\u00A0]+"), " ").trim())) }
             }
         }
-        if (vv != null && !dialog && !panel) {
+        if (chrome && vv != null) {
+            val headerView = vv.header.takeIf { it.isShown && it.width > 0 && it.height > 0 }
+            val toggleView = vv.header.navigationView?.takeIf { it.isShown && it.width > 0 && it.height > 0 }
+            val actionsView = vv.header.actionsView?.takeIf { it.isShown && it.width > 0 && it.height > 0 }
+            val menuView = vv.header.menu.takeIf { it.open }?.surfaceView?.takeIf { it.isShown && it.width > 0 && it.height > 0 }
+            val sidebarView: View? = when {
+                !vv.sidebar.isShown -> null
+                vv.sidebar.inset > 0 -> vv.sidebar.takeIf { it.width > 0 && it.height > 0 }
+                vv.sidebar.open -> vv.sidebar.panelView?.takeIf { it.isShown && it.width > 0 && it.height > 0 }
+                else -> null
+            }
+            if (headerView == null) chromePending++
+            if (wantOverflow && menuView == null) chromePending++
+            if (wantSidebar && (sidebarView == null || !vv.sidebar.isReady)) chromePending++
+            val at = screen(vv)
+            slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", vv.width).put("h", vv.height)
+                .put("type", "VitroChrome").put("section", -1).put("island", false).put("islandIds", JSONArray()))
+            addViewRegion(regions, "header", headerView, true)
+            addViewRegion(regions, "header-toggle", toggleView, false)
+            addViewRegion(regions, "header-actions", actionsView, false)
+            addViewRegion(regions, "overflow-menu", menuView, true)
+            addViewRegion(regions, "sidebar", sidebarView, true)
+            val overlayHost: View? = when {
+                menuView != null -> menuView
+                vv.sidebar.open && vv.sidebar.inset == 0 && sidebarView != null -> sidebarView
+                else -> null
+            }
+            val overlayRect = overlayHost?.let { ov ->
+                val oa = screen(ov)
+                Rect(oa[0], oa[1], oa[0] + ov.width, oa[1] + ov.height)
+            }
+            val runs = drawnTexts(vv).mapNotNull { d ->
+                val r = run(d, vv, 0, density) ?: return@mapNotNull null
+                if (overlayHost != null && overlayRect != null && !isDescendantOf(d.view, overlayHost)) {
+                    val b = r.optJSONObject("box")
+                    if (b != null) {
+                        val cx = b.getInt("x") + b.getInt("w") / 2
+                        val cy = b.getInt("y") + b.getInt("h") / 2
+                        if (overlayRect.contains(cx, cy)) return@mapNotNull null
+                    }
+                }
+                d.view to r
+            }
+            val under = covered(runs)
+            runs.forEachIndexed { k, r -> if (k !in under) texts.put(r.second) }
+            all(vv).filter { it !is TextView && it !is ViewGroup && !it.contentDescription.isNullOrBlank() && it.width > 0 && it.height > 0 && shown(it, vv) }
+                .forEach { d -> described.put(JSONObject().put("slot", 0).put("text", d.contentDescription.toString().replace(Regex("[\\s\\u00A0]+"), " ").trim())) }
+        }
+        if (vv != null && !dialog && !panel && !chrome) {
             val columns = masonryColumns(vv)
             for ((i, pair) in slots(vv).withIndex()) {
                 val (v, section) = pair
@@ -516,7 +568,7 @@ object VitroDump {
         }
         return JSONObject().put("engine", "vitro").put("native", vv != null).put("density", density.toDouble())
             .put("slots", slots).put("texts", texts).put("described", described).put("regions", regions)
-            .put("charts", charts).put("calendars", calendars).put("dialogPending", dialogPending).put("panelPending", panelPending)
+            .put("charts", charts).put("calendars", calendars).put("dialogPending", dialogPending).put("panelPending", panelPending).put("chromePending", chromePending)
     }
 
     /**

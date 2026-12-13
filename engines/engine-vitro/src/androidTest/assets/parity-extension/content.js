@@ -97,6 +97,9 @@
   const batch = keep("gw_batch");
   // A panel case's recorder localStorage preferences (`gw_recorder`, JSON object or `{}` to clear all four keys, #2122).
   const recorder = keep("gw_recorder");
+  // Chrome parity screens (`gw_chrome=1`, `gw_sidebar=docked|auto|always_hidden`, #2211) keep HA's header and sidebar visible.
+  const chromeMode = keep("gw_chrome") === "1";
+  const sidebarMode = keep("gw_sidebar") || "always_hidden";
   const origin = location.origin;
   // How many 50 ms looks for HA's Roboto faces before the page stops looking: 30 s.
   const ROBOTO_TICKS = 600;
@@ -117,7 +120,7 @@
       if (lang) localStorage.setItem('selectedLanguage', JSON.stringify(lang));
       else localStorage.removeItem('selectedLanguage');
       localStorage.setItem('hassTokens', JSON.stringify({ access_token: 'device-parity', token_type: 'Bearer', expires_in: 1e9, hassUrl: origin, clientId: origin + '/', expires: Date.now() + 1e12, refresh_token: 'x' }));
-      localStorage.setItem('dockedSidebar', '"always_hidden"');
+      localStorage.setItem('dockedSidebar', JSON.stringify(${JSON.stringify(sidebarMode)}));
       localStorage.setItem('selectedTheme', JSON.stringify({ theme: 'default', dark: ${dark} }));
       const recorderRaw = ${JSON.stringify(recorder)};
       if (recorderRaw !== null) {
@@ -213,13 +216,14 @@
       }
     }, 500);
     const css = ${JSON.stringify(HUI_CSS)};
+    const chromeMode = ${JSON.stringify(chromeMode)};
     setInterval(() => {
       const sr = (el) => el && el.shadowRoot;
       const ha = document.querySelector('home-assistant');
       const main = sr(ha) && sr(ha).querySelector('home-assistant-main');
       const panel = sr(main) && sr(main).querySelector('ha-panel-lovelace');
       const hui = sr(sr(panel) && sr(panel).querySelector('hui-root'));
-      if (hui && !hui.querySelector('style#gw-kiosk')) {
+      if (!chromeMode && hui && !hui.querySelector('style#gw-kiosk')) {
         const st = document.createElement('style'); st.id = 'gw-kiosk'; st.textContent = css; hui.appendChild(st);
       }
       // Every screen opens a new tab on the same origin, so HA can read the theme the storage held for the screen

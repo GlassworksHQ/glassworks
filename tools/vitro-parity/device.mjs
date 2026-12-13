@@ -413,8 +413,9 @@ async function main() {
           ...(current.panel_action ? { panelAction: current.panel_action } : {}),
           ...(current.panel_search ? { panelSearch: current.panel_search } : {}),
         } : {};
+        const chromeOpts = current?.chrome ? { chrome: current.chrome } : {};
         const regionsOpt = Array.isArray(current?.regions) && current.regions.length ? { regions: current.regions } : {};
-        probeWanted = { id, src: `(${probe})(${JSON.stringify({ freeze: !!b.freeze, align: !!b.freeze && !current?.panel, ...(moreInfo ? { moreInfo } : {}), ...cleanAreas, ...panelOpts, ...regionsOpt })})` };
+        probeWanted = { id, src: `(${probe})(${JSON.stringify({ freeze: !!b.freeze, align: !!b.freeze && !current?.panel && !current?.chrome, ...(moreInfo ? { moreInfo } : {}), ...cleanAreas, ...panelOpts, ...chromeOpts, ...regionsOpt })})` };
         return send(res, 200, { id });
       }
       if (req.method === 'GET' && u.pathname === '/probe/next') {
@@ -471,7 +472,7 @@ async function main() {
           url: current.panel ? `${fake.origin}${current.panel}` : `${fake.origin}/vitro-harness/${current.id}`,
           harnessUrl: `${fake.origin}/vitro-harness/${current.id}`,
           dark: c0.dark !== false,
-          expect: c0.panel ? 1 : (c0.view_config ? -1 : expect), timeoutMs,
+          expect: c0.panel || c0.chrome ? 1 : (c0.view_config ? -1 : expect), timeoutMs,
           canvasW: Math.round(canvas.width * canvas.density),
           canvasH: Math.round(canvas.height * canvas.density),
           ...(current.viewport ? { viewport: current.viewport } : {}),
@@ -490,6 +491,8 @@ async function main() {
           ...(current.panel_action ? { panelAction: current.panel_action } : {}),
           ...(current.panel_search ? { panelSearch: current.panel_search } : {}),
           ...(current.recorder ? { recorder: current.recorder } : {}),
+          // Dashboard header, overflow menu, and docked/overlay sidebar chrome screens (#2211).
+          ...(current.chrome ? { chrome: current.chrome } : {}),
           ...(Array.isArray(current.regions) && current.regions.length ? { regions: current.regions } : {}),
           // A transition screen: the slots its states before draw (expectBefore), then POST /transition, then [expect].
           ...(current.transition ? { transition: true, expectBefore: c0.view_config ? -1 : current.cases.filter((id) => slotsBefore(id) > 0).length * WIDTHS.length } : {}),
@@ -518,7 +521,10 @@ async function main() {
         }
         // With the screen's stylesheets (a case's `resources`), which the fake lists as Lovelace resources until the next
         // screen: HA's page adds each as its loadLovelaceResources does, and Vitro loads the fonts they declare.
-        await fake.post('/vitro-parity/case', { id: b.batch, fixture: batch.fixture, resources: batch.resources || [] });
+        await fake.post('/vitro-parity/case', {
+          id: b.batch, fixture: batch.fixture, resources: batch.resources || [],
+          ...(batch.chrome_dashboard ? { dashboard: batch.chrome_dashboard } : {}),
+        });
         // The screen's held clock (heldNow), or none: the parity extension holds HA's page's Date there before its first
         // script, asking the fake (GET /api/vitro-parity/held), and DeviceParityRun holds Vitro's own clock (VitroClock)
         // at the same instant, which Vitro writes into each of its island pages too (WebIslandCardView.heldClockScript).

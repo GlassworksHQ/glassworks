@@ -423,6 +423,13 @@ export function planBatches(cases, {
       }
       continue;
     }
+    if (c.chrome) {
+      const vps = caseViewports(c);
+      for (const vp of (vps.length ? vps : ['wide'])) {
+        out.push({ key: `${key}:${vp}`, cases: [c], fixture: mergeIn({}, c.fixture), height: VIEWPORTS[vp].height, islands: islandCards(c), area, transition: null, viewport: vp });
+      }
+      continue;
+    }
     if (c.view_config || c.more_info) {
       out.push({ key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, islands: islandCards(c), area, transition: c.transition ? { ...c.transition.states } : null, viewport: null });
       if (c.more_info) {
@@ -473,8 +480,14 @@ export function planBatches(cases, {
     if (first.fixture && 'admin' in first.fixture) fx.admin = first.fixture.admin;
     const id = `${prefix}${String(i).padStart(3, '0')}`;
     const vp = b.viewport || null;
+    const chromeDashboard = first.chrome ? {
+      title: first.chrome.title || 'Home Assistant',
+      views: (Array.isArray(first.chrome.views) && first.chrome.views.length ? first.chrome.views : [first.view_config])
+        .map((v, idx) => ({ ...v, path: idx === 0 ? id : (v.path || `${id}-${idx}`) })),
+    } : null;
     return { id, key: b.key, cases: b.cases.map((c) => c.id), fixture: fx, view: batchView(id, b.cases), height: b.height, ...(b.transition ? { transition: b.transition } : {}),
-      ...(!holdsClock(first) ? { live_clock: true } : {}), ...(vp ? { viewport: vp, canvas: VIEWPORTS[vp] } : {}), ...screenExtras(first) };
+      ...(!holdsClock(first) ? { live_clock: true } : {}), ...(vp ? { viewport: vp, canvas: VIEWPORTS[vp] } : {}),
+      ...(chromeDashboard ? { chrome_dashboard: chromeDashboard } : {}), ...screenExtras(first) };
   });
 }
 
@@ -493,6 +506,7 @@ export function screenExtras(c) {
     ...(c.panel && c.panel_action ? { panel_action: c.panel_action } : {}),
     ...(c.panel && c.panel_search ? { panel_search: c.panel_search } : {}),
     ...(c.panel && c.recorder ? { recorder: c.recorder } : {}),
+    ...(c.chrome ? { chrome: c.chrome } : {}),
     ...(Array.isArray(c.regions) && c.regions.length ? { regions: c.regions } : {}),
   };
 }
