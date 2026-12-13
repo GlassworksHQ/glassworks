@@ -11,6 +11,8 @@ import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.artifacts.Configuration
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedComponentResult
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import org.gradle.api.attributes.Attribute
 import org.gradle.api.file.FileCollection
 import java.io.File
@@ -24,8 +26,10 @@ import java.io.File
  * adds the icon and words, writes the manifest from the [ShardExtension] (`shard { }`), and signs it all. A shard has
  * no Android resources or assets (a panel can't load another APK's), so a module with any is refused.
  *
- * What it leaves out of the dex: what the panel provides to every shard, the SDK and what its API is made of
- * ([PROVIDED]). Depend on the SDK with `compileOnly`.
+ * What it leaves out of the dex: what the panel provides to every shard, the SDK, esphome-api and Kotlin's standard
+ * library ([PROVIDED]), and what reaches the shard only through them. Anything the shard declares itself is packed,
+ * Bouncy Castle included: the panel's copy is private to it. Depend on the SDK with `compileOnly`. Kotlin compiles at
+ * [KOTLIN_API_VERSION], the stdlib the panel is guaranteed to have.
  */
 public class ShardPlugin : Plugin<Project> {
     /** Adds the `shard { }` block and the `shardD8` configuration, and the `packageShard` task once AGP is applied. */
@@ -54,6 +58,9 @@ public class ShardPlugin : Plugin<Project> {
             c.description = "D8, which the dev.glassworks.shard plugin runs to make classes.dex"
             c.defaultDependencies { it.add(project.dependencies.create("com.android.tools:r8:$D8_VERSION")) }
         }
+
+        // Kotlin no newer than the stdlib a panel provides (KotlinFloor).
+        if (KotlinFloor.available()) KotlinFloor.apply(project)
 
         var android = false
         project.pluginManager.withPlugin("com.android.library") {
@@ -131,7 +138,10 @@ public class ShardPlugin : Plugin<Project> {
     private fun view(configuration: Configuration, artifactType: String, provided: Boolean, lenient: Boolean = false): FileCollection =
         configuration.incoming.artifactView { v ->
             v.attributes { it.attribute(ARTIFACT_TYPE, artifactType) }
-            if (!provided) v.componentFilter { id -> id !is ModuleComponentIdentifier || "${id.group}:${id.module}" !in PROVIDED }
+            if (!provided) {
+                val packed by lazy { Companion.packedModules(configuration) }
+                v.componentFilter { id -> id !is ModuleComponentIdentifier || "${id.group}:${id.module}" in packed }
+            }
             v.lenient(lenient)
         }.files
 
@@ -139,6 +149,13 @@ public class ShardPlugin : Plugin<Project> {
     public companion object {
         /** The task that builds the package. */
         public const val TASK: String = "packageShard"
+
+        /**
+         * The Kotlin `apiVersion` every shard compiles with: the standard library this SDK release is built against
+         * (the root build.gradle.kts's coreLibrariesVersion, 2.1.21). The panel provides the stdlib, so a shard may only
+         * call what this version has.
+         */
+        public const val KOTLIN_API_VERSION: String = "2.1"
 
         /** The configuration D8 is resolved from. */
         public const val D8_CONFIGURATION: String = "shardD8"
@@ -159,19 +176,45 @@ public class ShardPlugin : Plugin<Project> {
         public const val DEFAULT_KEY: String = "glassworks/shard-signing.key"
 
         /**
-         * The modules the panel provides to every shard, left out of its dex: the SDK, the libraries its API is made
-         * of, and Kotlin's standard library, which the SDK's types (functions, lists, pairs) share with the panel.
+         * The modules the panel provides to every shard, left out of its dex: the SDK, esphome-api (whose entity types
+         * the SDK's API uses), and Kotlin's standard library, which the SDK's types (functions, lists, pairs) share with
+         * the panel. Nothing else: the panel's other libraries, Bouncy Castle among them, are its own and may change.
          */
         public val PROVIDED: Set<String> = setOf(
             "dev.glassworks:shard-sdk",
             "dev.glassworks:esphome-api",
-            "org.bouncycastle:bcprov-jdk18on",
             "org.jetbrains.kotlin:kotlin-stdlib",
             "org.jetbrains.kotlin:kotlin-stdlib-common",
             "org.jetbrains.kotlin:kotlin-stdlib-jdk7",
             "org.jetbrains.kotlin:kotlin-stdlib-jdk8",
             "org.jetbrains:annotations",
         )
+
+        /**
+         * The modules of [configuration] that go in the shard's dex: every module the graph reaches from the shard without
+         * passing through one the panel provides ([PROVIDED]). So Bouncy Castle that only arrives through esphome-api stays
+         * out (the panel's own copy serves esphome-api), while Bouncy Castle the shard declares itself is packed, and the
+         * shard never depends on the panel's private copy.
+         */
+        internal fun packedModules(configuration: Configuration): Set<String> {
+            val out = HashSet<String>()
+            val seen = HashSet<ResolvedComponentResult>()
+            fun walk(c: ResolvedComponentResult) {
+                if (!seen.add(c)) return
+                for (d in c.dependencies) {
+                    val next = (d as? ResolvedDependencyResult)?.selected ?: continue
+                    val id = next.id
+                    if (id is ModuleComponentIdentifier) {
+                        val name = "${id.group}:${id.module}"
+                        if (name in PROVIDED) continue
+                        out += name
+                    }
+                    walk(next)
+                }
+            }
+            walk(configuration.incoming.resolutionResult.root)
+            return out
+        }
 
         private val ARTIFACT_TYPE: Attribute<String> = Attribute.of("artifactType", String::class.java)
     }

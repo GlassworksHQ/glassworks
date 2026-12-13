@@ -79,8 +79,12 @@ Some rules the plugin enforces:
   shards.
 - **No Android resources or assets.** A panel can't load another APK's resources, so build your views in code, and put
   your text in words. A module with anything in `res/` or `assets/` is refused.
-- **The panel provides the SDK.** Depend on it with `compileOnly`. The plugin leaves the SDK, `esphome-api`, Bouncy
-  Castle and Kotlin's standard library out of your dex, because your shard shares them with the panel.
+- **The panel provides three things, and only three:** the SDK, `esphome-api` and Kotlin's standard library. Your
+  shard shares them with the panel, so the plugin leaves them out of your dex, along with anything that reaches you
+  only through them. Depend on the SDK with `compileOnly`. Everything else the panel uses is private to it and can
+  change in any release. Bouncy Castle is one: if you need it, declare it and it goes in your dex.
+- **Kotlin up to the panel's standard library.** The plugin compiles your Kotlin with `apiVersion` 2.1, the standard
+  library this SDK is built against, so you can't call a stdlib function a panel might not have.
 - **Native code is welcome.** A shard with no native libraries installs on any panel. One with native libraries must
   include the panel's ABI: `armeabi-v7a` for the Aqara S1 Plus, `arm64-v8a` for most others. A panel without a match
   refuses it and says why.

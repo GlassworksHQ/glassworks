@@ -44,8 +44,10 @@ dependencies {
 `./gradlew assemble` (or `packageShard`) writes `build/outputs/shard/<id>-<version>.gwp` from the release variant:
 
 1. **D8** turns the module's classes and its runtime dependencies into `classes.dex`, at the module's `minSdk` (26 or
-   later). It leaves out what the panel provides to every shard: the SDK, `esphome-api`, Bouncy Castle and Kotlin's
-   standard library, which the SDK's types share with the panel. That's why the SDK is `compileOnly`.
+   later). It leaves out the three things the panel provides to every shard, the SDK, `esphome-api` and Kotlin's
+   standard library, and what reaches the shard only through them. That's why the SDK is `compileOnly`. Anything the
+   shard declares itself is packed, Bouncy Castle included: the panel's copy is private to it. Kotlin compiles with
+   `apiVersion` 2.1, the standard library this SDK is built against and every panel on it has.
 2. **Native libraries** from the module (`src/main/jniLibs`, or an NDK build) and its dependencies go in
    `lib/<abi>/`, and the manifest's `abis` lists the ABIs they cover.
 3. **The icon** comes from `src/main/shard/icon.svg`, and **the words** from `src/main/shard/words/<lang>.json`,

@@ -36,7 +36,7 @@ Shards still follow the principles that keep a panel a panel. **Nothing gets ins
 A shard is one `.gwp` file: a zip with a fixed layout, signed.
 
 ```
-manifest.json          id, name, version, publisher, apiVersion, minApp, minSdk, abis, uses (network, microphone, speaker, camera)
+manifest.json          format, id, name, version, publisher, main, apiVersion, minApp, minSdk, abis, uses (network, microphone, speaker, camera)
 classes.dex            the shard's code (d8 output)
 lib/<abi>/*.so         native libraries, one folder per ABI it supports
 words/<lang>.json      its words, in the catalog format panes use (docs/i18n.md)
@@ -44,6 +44,7 @@ icon.svg               the icon on the Shards list
 SIGNATURE              Ed25519 + SLH-DSA over the other files' hashes, the scheme frame bundles use (#1430)
 ```
 
+- **The manifest** also names `main`, the class that implements `Shard`, and `format`, the layout's version (1), which a panel that doesn't know it refuses. Its `id` is 2 to 32 lowercase letters and digits, starting with a letter, with no underscores, so two shards' `shard_<id>_` entity namespaces can never overlap.
 - **Authors don't build zips by hand.** A Gradle plugin, `dev.glassworks.shard`, turns an Android library module into a `.gwp`: it runs d8, copies the `.so` files and signs.
 - **One ABI or many.** The S1 Plus is `armeabi-v7a`; most other frames are `arm64-v8a`. A shard with no native libraries installs on every ABI. A shard that ships native libraries must include the panel's ABI, or install refuses it and the Shards list says why.
 - **No Android resources.** Shards build their UI in code or from Core's components, and their words come from `words/`. That avoids loading a second APK's resources, which Android only allows for installed apps.
@@ -51,6 +52,9 @@ SIGNATURE              Ed25519 + SLH-DSA over the other files' hashes, the schem
 ## Loading
 
 The panel copies the shard into app-private storage. Then it marks the dex file read-only, which Android 14 requires, and loads it with a `DexClassLoader`. The loader's native library path points at the shard's ABI folder. Each shard gets its own class loader, whose parent only sees the SDK.
+
+- **Check the copy, extract the copy.** The downloaded or uploaded `.gwp` is copied into app-private storage first. The panel then opens and verifies that copy, and extracts from the same verified copy, hashing each file again as it's written. It never verifies one file and extracts another, which would leave a time-of-check/time-of-use gap.
+- **What the parent loader exposes (decided 2026-12-13):** `dev.glassworks.shard.*`, esphome-api's packages and `kotlin.*`, plus `java.*` and Android's own classes. Nothing else. The SDK, esphome-api and Kotlin's standard library (with `org.jetbrains:annotations`) are the whole contract; the `dev.glassworks.shard` plugin leaves exactly those out of a shard's dex, and compiles its Kotlin at the `apiVersion` of the stdlib the SDK is built against (2.1), since the stdlib only grows. Every other library in the panel stays private to it, Bouncy Castle included, so upgrading one never breaks a shard: a shard that needs one packs its own copy. esphome-api's own use of Bouncy Castle still resolves inside the panel's loader.
 
 **Same process as the panel (decided 2026-12-12).** The other option is a separate `:shards` process that talks to the panel over a binder. That would keep a native crash in a shard from taking down the dashboard. But it costs an extra Android process on every panel with a shard on, roughly 25–40 MB on the S1 Plus. It would also turn the microphone, the speaker and overlays into cross-process APIs. In the same process, a crash is handled by the sentinel below instead.
 
