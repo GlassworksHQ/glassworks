@@ -507,6 +507,13 @@ object Platform : PlatformApi(Build.VERSION.SDK_INT) {
      */
     val supportedAbis: List<String> = Build.SUPPORTED_ABIS.toList()
 
+    /**
+     * The ABI this app's process runs as: native code it loads, a shard's among them (#940), must be built for it. Not
+     * always [supportedAbis]'s first: a 64-bit device runs an APK with only 32-bit libraries as a 32-bit process.
+     */
+    val processAbi: String
+        get() = (if (Process.is64Bit()) Build.SUPPORTED_64_BIT_ABIS else Build.SUPPORTED_32_BIT_ABIS).firstOrNull() ?: supportedAbis.first()
+
     /** The device's model as its maker names it (`Build.MODEL`): "Pixel Tablet". The S1 says "QUAD-CORE R818 EVB2". */
     val model: String get() = Build.MODEL.orEmpty()
 

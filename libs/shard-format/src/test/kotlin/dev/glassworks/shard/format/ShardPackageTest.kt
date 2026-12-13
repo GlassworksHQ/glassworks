@@ -49,6 +49,37 @@ class ShardPackageTest {
         assertArrayEquals(valid.readBytes(), second.readBytes())
     }
 
+    // Extraction.
+
+    @Test fun `extract writes every signed file, hashed again`() {
+        val p = ShardPackage.open(valid)
+        val into = File(dir, "x/hello")
+        p.extract(valid, into)
+        for (f in p.files) assertArrayEquals(f.path, Packages.read(valid).first { it.first == f.path }.second, File(into, f.path).readBytes())
+        assertTrue(!File(into, "SIGNATURE").exists())
+    }
+
+    @Test fun `a copy changed after it was checked is refused, and nothing is left`() {
+        val copy = File(dir, "copy.gwp").also { valid.copyTo(it) }
+        val p = ShardPackage.open(copy)
+        // Swapped for a tampered one between the check and the extraction.
+        Packages.rewrite(valid, File(dir, "swap.gwp")) { n, b -> n to if (n == "classes.dex") b.copyOf().also { it[20] = (it[20] + 1).toByte() } else b }
+            .copyTo(copy, overwrite = true)
+        val into = File(dir, "x/swapped")
+        refused(Kind.SIGNATURE, "classes.dex doesn't match its signed SHA-256") { p.extract(copy, into) }
+        assertTrue(!into.exists())
+    }
+
+    @Test fun `extract never writes over a folder`() {
+        val into = File(dir, "x/there").apply { mkdirs() }
+        try {
+            ShardPackage.open(valid).extract(valid, into)
+            fail()
+        } catch (e: java.io.IOException) {
+            assertTrue(e !is ShardRefusal)
+        }
+    }
+
     // Tampering.
 
     @Test fun `a file changed after signing is refused`() {

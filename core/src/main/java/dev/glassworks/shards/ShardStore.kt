@@ -1,0 +1,232 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.shards
+
+import android.content.SharedPreferences
+import dev.glassworks.shard.format.ShardKey
+import dev.glassworks.shard.format.ShardManifest
+import dev.glassworks.shard.format.ShardPackage
+import dev.glassworks.shard.format.ShardPanel
+import dev.glassworks.shard.format.ShardRefusal
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.security.SecureRandom
+
+/**
+ * The installed shards (#940, docs/design/shards/README.md, "Loading"): each in its own app-private folder under
+ * [root], with what the panel knows of it in [state].
+ *
+ * Installing goes one way only: the incoming `.gwp` is copied into [root] first; that copy is opened and verified
+ * ([ShardPackage.open], against the key pinned at the first install); the same copy is extracted, each file hashed again
+ * as it's written ([ShardPackage.extract]); and the dex files are made read-only, which Android 14 requires before it
+ * loads them. Nothing is ever checked in one place and read from another.
+ *
+ * An update keeps the version before it until the new one has started once ([markStarted]), so a new version that
+ * doesn't start can go back ([rollBack]). [remove] deletes the files, the shard's preferences and the pinned key.
+ *
+ * Shards install turned off. [state] is written with `commit()`, so a crash a moment later still finds what was
+ * decided. Not thread-safe: the device calls it from one thread.
+ */
+class ShardStore(
+    /** The shards' folder, in app-private storage. */
+    private val root: File,
+    /** What the store records: installed ids, versions, pinned keys, on or off. */
+    private val state: SharedPreferences,
+    /** What this panel offers a shard: its SDK, Glassworks and Android versions and its process's ABI. */
+    private val panel: ShardPanel,
+    /** Deletes shard [id]'s own preferences file ([ShardContext.prefs]), on [remove]. */
+    private val deletePrefs: (id: String) -> Unit,
+) {
+    /** One installed shard: its [manifest] and the [dir] its current version is extracted in. */
+    class Installed(val manifest: ShardManifest, val dir: File, val enabled: Boolean, val publisher: ShardKey)
+
+    /** The ids of the installed shards. Reads [state] only. */
+    fun ids(): Set<String> = state.getStringSet(INSTALLED, emptySet()).orEmpty().toSortedSet()
+
+    /** The ids of the shards turned on. Reads [state] only, so a panel with none on does nothing more at start. */
+    fun enabledIds(): Set<String> = ids().filterTo(sortedSetOf()) { state.getBoolean("$it.$ENABLED", false) }
+
+    /** Shard [id] as installed, or null. Reads its extracted manifest. */
+    fun installed(id: String): Installed? {
+        val folder = state.getString("$id.$CURRENT", null) ?: return null
+        val key = state.getString("$id.$KEY", null)?.let(ShardKey::parse) ?: return null
+        val dir = File(File(root, id), folder)
+        val manifest = runCatching { ShardManifest.parse(File(dir, ShardPackage.MANIFEST).readText()) }.getOrNull() ?: return null
+        return Installed(manifest, dir, state.getBoolean("$id.$ENABLED", false), key)
+    }
+
+    /**
+     * Installs the `.gwp` in [source], or updates the shard it is: verified, checked against this [panel], and against
+     * the key the shard was first installed with. An update must be a newer version. A new shard installs off; an
+     * update keeps the shard on or off as it was. Returns the installed shard. Throws [ShardRefusal] for a package
+     * that can't install, or [IOException].
+     */
+    fun install(source: InputStream): Installed {
+        val incoming = File(root, INCOMING).apply { mkdirsPrivate(this) }
+        val copy = File(incoming, "${token()}.gwp")
+        try {
+            copyCapped(source, copy)
+            // Opened first without a key: the id it names says which pinned key, if any, must match.
+            val pkg = ShardPackage.open(copy)
+            val id = pkg.manifest.id
+            val pinned = state.getString("$id.$KEY", null)?.let(ShardKey::parse)
+            if (pinned != null && pkg.publisher != pinned) {
+                throw refusalError("signed by key ${pkg.publisher.fingerprint}, not ${pinned.fingerprint}, the key ${id} was installed with", ShardRefusal.Kind.WRONG_KEY)
+            }
+            pkg.installableOn(panel)?.let { throw it }
+            val current = installed(id)
+            if (current != null && ShardManifest.compareVersions(pkg.manifest.version, current.manifest.version) <= 0) {
+                throw refusalError("${pkg.manifest.version} isn't newer than the installed ${current.manifest.version}", ShardRefusal.Kind.NOT_NEWER)
+            }
+
+            val shardDir = File(root, id).apply { mkdirsPrivate(this) }
+            val folder = "${pkg.manifest.version}-${token()}"
+            val part = File(shardDir, "$folder.part")
+            part.deleteRecursively()
+            pkg.extract(copy, part)
+            // Android 14 refuses to load a dex file the app can write.
+            part.listFiles { f -> f.name.endsWith(".dex") }.orEmpty().forEach { dex ->
+                if (!dex.setWritable(false, false) || dex.canWrite()) throw IOException("cannot make ${dex.name} read-only")
+            }
+            val final = File(shardDir, folder)
+            if (!part.renameTo(final)) { part.deleteRecursively(); throw IOException("cannot move ${id}'s files into place") }
+
+            val previous = state.getString("$id.$CURRENT", null)
+            val older = state.getString("$id.$PREVIOUS", null)
+            val before = snapshot(id)
+            val e = state.edit()
+            e.putStringSet(INSTALLED, ids() + id)
+            e.putString("$id.$CURRENT", folder)
+            e.putBoolean("$id.$STARTED", false)
+            if (previous != null && state.getBoolean("$id.$STARTED", false)) {
+                // The version that ran stays until this one has started once.
+                e.putString("$id.$PREVIOUS", previous)
+            } else if (previous == null) {
+                e.remove("$id.$PREVIOUS")
+            }
+            if (pinned == null) e.putString("$id.$KEY", pkg.publisher.toString())
+            if (current == null) e.putBoolean("$id.$ENABLED", false)
+            if (!e.commit()) {
+                // SharedPreferences changed in memory even though the disk write failed: put it back before the new
+                // files go, so the state never names a folder that's gone, and the version that ran stays the one kept.
+                restore(id, before)
+                final.deleteRecursively()
+                throw IOException("cannot record ${id}'s install")
+            }
+            // What's no longer the current or kept version goes: a version that never started, an older kept one.
+            val keep = setOfNotNull(folder, state.getString("$id.$PREVIOUS", null))
+            if (older != null && older !in keep) File(shardDir, older).deleteRecursively()
+            if (previous != null && previous !in keep) File(shardDir, previous).deleteRecursively()
+            return installed(id) ?: throw IOException("$id's files are gone")
+        } finally {
+            copy.delete()
+        }
+    }
+
+    /** Shard [id]'s current version started: the version before it, kept for a [rollBack], goes. */
+    fun markStarted(id: String) {
+        if (state.getBoolean("$id.$STARTED", false)) return
+        val before = snapshot(id)
+        val previous = state.getString("$id.$PREVIOUS", null)
+        if (!state.edit().putBoolean("$id.$STARTED", true).remove("$id.$PREVIOUS").commit()) {
+            // Not recorded: the kept version stays, on disk and in the state, for the next try.
+            restore(id, before)
+            return
+        }
+        if (previous != null) File(File(root, id), previous).deleteRecursively()
+    }
+
+    /**
+     * Shard [id]'s current version never started: back to the one before it, if one is kept. Returns whether it went
+     * back. The failed version's files go.
+     */
+    fun rollBack(id: String): Boolean {
+        if (state.getBoolean("$id.$STARTED", false)) return false
+        val previous = state.getString("$id.$PREVIOUS", null) ?: return false
+        val failed = state.getString("$id.$CURRENT", null)
+        val before = snapshot(id)
+        if (!state.edit().putString("$id.$CURRENT", previous).putBoolean("$id.$STARTED", true).remove("$id.$PREVIOUS").commit()) {
+            restore(id, before)
+            return false
+        }
+        if (failed != null) File(File(root, id), failed).deleteRecursively()
+        return true
+    }
+
+    /** Turns shard [id] on or off. A shard that isn't installed stays so. */
+    fun setEnabled(id: String, on: Boolean) {
+        if (id !in ids()) return
+        state.edit().putBoolean("$id.$ENABLED", on).commit()
+    }
+
+    /** Removes shard [id]: its files, its preferences, its pinned key and everything [state] knows of it. */
+    fun remove(id: String) {
+        val e = state.edit().putStringSet(INSTALLED, ids() - id)
+        for (k in listOf(CURRENT, PREVIOUS, STARTED, ENABLED, KEY)) e.remove("$id.$k")
+        e.commit()
+        File(root, id).deleteRecursively()
+        deletePrefs(id)
+    }
+
+    /** What [state] says of shard [id] now, to put back if a commit fails. */
+    private class Snapshot(val installed: Set<String>, val values: Map<String, Any?>)
+
+    private fun snapshot(id: String) = Snapshot(ids(), listOf(CURRENT, PREVIOUS, STARTED, ENABLED, KEY).associate { k -> "$id.$k" to state.all["$id.$k"] })
+
+    /**
+     * Puts [s] back. A failed `commit()` still changed SharedPreferences in memory, and the next commit would write
+     * that out; this one writes back what was there.
+     */
+    private fun restore(id: String, s: Snapshot) {
+        val e = state.edit().putStringSet(INSTALLED, s.installed)
+        for ((k, v) in s.values) when (v) {
+            null -> e.remove(k)
+            is String -> e.putString(k, v)
+            is Boolean -> e.putBoolean(k, v)
+            else -> e.remove(k)
+        }
+        e.commit()
+    }
+
+    private fun copyCapped(source: InputStream, to: File) {
+        var total = 0L
+        to.outputStream().use { out ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = source.read(buf)
+                if (n < 0) break
+                total += n
+                if (total > ShardPackage.MAX_ZIP) throw refusalError("the package is larger than a shard may be", ShardRefusal.Kind.TOO_LARGE)
+                out.write(buf, 0, n)
+            }
+            out.fd.sync()
+        }
+        to.setReadable(false, false); to.setReadable(true, true)
+    }
+
+    private fun mkdirsPrivate(d: File) {
+        if (!d.isDirectory && !d.mkdirs() && !d.isDirectory) throw IOException("cannot create ${d.name}")
+        d.setReadable(false, false); d.setReadable(true, true)
+        d.setWritable(false, false); d.setWritable(true, true)
+        d.setExecutable(false, false); d.setExecutable(true, true)
+    }
+
+    private fun token(): String = ByteArray(6).also(random::nextBytes).joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+
+    companion object {
+        /** A refusal, message first: the store's reasons are exception text, not UI (the i18n ratchet reads them so). */
+        private fun refusalError(message: String, kind: ShardRefusal.Kind) = ShardRefusal(kind, message)
+
+        private val random = SecureRandom()
+        private const val INCOMING = ".incoming"
+        private const val INSTALLED = "installed"
+        private const val CURRENT = "current"
+        private const val PREVIOUS = "previous"
+        private const val STARTED = "started"
+        private const val ENABLED = "enabled"
+        private const val KEY = "key"
+    }
+}

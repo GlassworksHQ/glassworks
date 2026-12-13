@@ -1,0 +1,214 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.shards
+
+import android.app.Application
+import android.content.Context
+import dev.glassworks.shard.format.ShardManifest
+import dev.glassworks.shard.format.ShardPackageWriter
+import dev.glassworks.shard.format.ShardPanel
+import dev.glassworks.shard.format.ShardRefusal
+import dev.glassworks.shard.format.ShardSigningKey
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.io.File
+import java.nio.file.Files
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+
+/** The shard store: verify, then extract the same copy; pinned keys; updates kept until they start; removal. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class ShardStoreTest {
+    private val app get() = RuntimeEnvironment.getApplication()
+    private val work = Files.createTempDirectory("shard-store").toFile()
+    private val root = File(work, "shards")
+    private val deleted = ArrayList<String>()
+    private val panel = ShardPanel(apiVersion = 1, appVersion = "1.2.0", sdkInt = 34, abi = "arm64-v8a")
+    private fun store(p: ShardPanel = panel) =
+        ShardStore(root, app.getSharedPreferences("shards-test", Context.MODE_PRIVATE), p) { deleted += it }
+
+    private fun gwp(version: String, key: ShardSigningKey = KEY, abis: List<String> = emptyList(), minSdk: Int = 26, apiVersion: Int = 1): File {
+        val src = File(work, "src-$version-${System.nanoTime()}").apply { mkdirs() }
+        fun file(path: String, text: String) = File(src, path).apply { parentFile.mkdirs(); writeText(text) }
+        val files = linkedMapOf(
+            "classes.dex" to file("classes.dex", "dex\n035\u0000 hello $version"),
+            "icon.svg" to file("icon.svg", "<svg/>"),
+            "words/en.json" to file("words/en.json", """{ "hello.title": "Hello" }"""),
+        )
+        for (abi in abis) files["lib/$abi/libhello.so"] = file("lib/$abi/libhello.so", "ELF $abi")
+        val m = ShardManifest("hello", "Hello", version, "Example", "com.example.Hello", apiVersion, "1.2.0", minSdk, abis, emptyList())
+        return File(work, "hello-$version-${System.nanoTime()}.gwp").also { ShardPackageWriter.write(it, m, files, key) }
+    }
+
+    private fun refused(kind: ShardRefusal.Kind, block: () -> Unit) {
+        try {
+            block()
+            fail("not refused")
+        } catch (e: ShardRefusal) {
+            assertEquals(e.message, kind, e.kind)
+        }
+    }
+
+    @Test fun `an install is verified, extracted, read-only where Android needs it, and off`() {
+        val s = store()
+        val installed = s.install(gwp("1.0.0").inputStream())
+        assertEquals("1.0.0", installed.manifest.version)
+        assertFalse(installed.enabled)
+        assertEquals(setOf("hello"), s.ids())
+        assertEquals(emptySet<String>(), s.enabledIds())
+        assertTrue(File(installed.dir, "words/en.json").isFile)
+        assertFalse("dex is read-only", File(installed.dir, "classes.dex").canWrite())
+        assertEquals(KEY.publicKey, installed.publisher)
+        // Nothing left of the incoming copy.
+        assertEquals(emptyList<String>(), File(root, ".incoming").list().orEmpty().toList())
+        s.setEnabled("hello", true)
+        assertEquals(setOf("hello"), s.enabledIds())
+    }
+
+    @Test fun `a tampered package installs nothing`() {
+        val good = gwp("1.0.0")
+        val bad = File(work, "bad.gwp")
+        ZipFile(good).use { z ->
+            ZipOutputStream(bad.outputStream()).use { out ->
+                for (e in z.entries()) {
+                    out.putNextEntry(ZipEntry(e.name))
+                    val b = z.getInputStream(e).readBytes()
+                    if (e.name == "classes.dex") b[3] = (b[3] + 1).toByte()
+                    out.write(b)
+                    out.closeEntry()
+                }
+            }
+        }
+        val s = store()
+        refused(ShardRefusal.Kind.SIGNATURE) { s.install(bad.inputStream()) }
+        assertEquals(emptySet<String>(), s.ids())
+        assertFalse(File(root, "hello").exists() && File(root, "hello").list().orEmpty().isNotEmpty())
+    }
+
+    @Test fun `an update must come from the key of the first install, and be newer`() {
+        val s = store()
+        s.install(gwp("1.0.0").inputStream())
+        refused(ShardRefusal.Kind.WRONG_KEY) { s.install(gwp("1.1.0", key = OTHER).inputStream()) }
+        refused(ShardRefusal.Kind.NOT_NEWER) { s.install(gwp("1.0.0").inputStream()) }
+        refused(ShardRefusal.Kind.NOT_NEWER) { s.install(gwp("0.9.0").inputStream()) }
+        assertEquals("1.0.0", s.installed("hello")!!.manifest.version)
+    }
+
+    @Test fun `an update keeps the version that ran until it starts, and can go back to it`() {
+        val s = store()
+        s.install(gwp("1.0.0").inputStream())
+        s.setEnabled("hello", true)
+        s.markStarted("hello")
+        val v1 = s.installed("hello")!!.dir
+        val v2 = s.install(gwp("1.1.0").inputStream())
+        assertTrue("an update keeps it on", v2.enabled)
+        assertTrue("1.0.0 is kept", v1.isDirectory)
+        // 1.1.0 never started: back to 1.0.0, and 1.1.0's files go.
+        assertTrue(s.rollBack("hello"))
+        assertEquals("1.0.0", s.installed("hello")!!.manifest.version)
+        assertFalse(v2.dir.exists())
+        assertFalse("nothing further back", s.rollBack("hello"))
+
+        // An update that starts drops the one before it.
+        val v3 = s.install(gwp("1.2.0").inputStream())
+        s.markStarted("hello")
+        assertFalse(v1.exists())
+        assertFalse(s.rollBack("hello"))
+        assertEquals("1.2.0", s.installed("hello")!!.manifest.version)
+        assertTrue(v3.dir.isDirectory)
+    }
+
+    /** Prefs whose next commit fails as Android's can: the change lands in memory, the call returns false. */
+    private class FailingPrefs(private val real: android.content.SharedPreferences) : android.content.SharedPreferences by real {
+        var failNext = false
+        override fun edit(): android.content.SharedPreferences.Editor = object : android.content.SharedPreferences.Editor by real.edit() {
+            private val inner = real.edit()
+            override fun putString(k: String?, v: String?) = apply { inner.putString(k, v) }
+            override fun putStringSet(k: String?, v: MutableSet<String>?) = apply { inner.putStringSet(k, v) }
+            override fun putBoolean(k: String?, v: Boolean) = apply { inner.putBoolean(k, v) }
+            override fun remove(k: String?) = apply { inner.remove(k) }
+            override fun commit(): Boolean {
+                inner.commit()
+                return if (failNext) { failNext = false; false } else true
+            }
+        }
+    }
+
+    @Test fun `a commit that fails keeps the version that ran, in the state and on disk`() {
+        val prefs = FailingPrefs(app.getSharedPreferences("shards-failing", Context.MODE_PRIVATE))
+        val s = ShardStore(root, prefs, panel) {}
+        s.install(gwp("1.0.0").inputStream())
+        s.markStarted("hello")
+        val v1 = s.installed("hello")!!.dir
+        prefs.failNext = true
+        try {
+            s.install(gwp("1.1.0").inputStream())
+            fail("installed with a failed commit")
+        } catch (_: java.io.IOException) {
+        }
+        assertEquals("1.0.0", s.installed("hello")!!.manifest.version)
+        assertTrue(v1.isDirectory)
+
+        // An update that starts, but whose start can't be recorded, keeps the version before it for the next try.
+        s.install(gwp("1.1.0").inputStream())
+        prefs.failNext = true
+        s.markStarted("hello")
+        assertTrue("1.0.0 still kept", v1.isDirectory)
+        assertTrue(s.rollBack("hello"))
+        assertEquals("1.0.0", s.installed("hello")!!.manifest.version)
+    }
+
+    @Test fun `what this panel can't run is refused`() {
+        refused(ShardRefusal.Kind.ABI) { store().install(gwp("1.0.0", abis = listOf("armeabi-v7a")).inputStream()) }
+        refused(ShardRefusal.Kind.API_VERSION) { store(ShardPanel(1, "1.2.0", 34, "arm64-v8a")).install(gwp("1.0.0", apiVersion = 2).inputStream()) }
+        // The legacy Android 6-7 build runs no shards.
+        refused(ShardRefusal.Kind.ANDROID_VERSION) { store(ShardPanel(1, "1.2.0", 23, "arm64-v8a")).install(gwp("1.0.0").inputStream()) }
+        refused(ShardRefusal.Kind.APP_VERSION) { store(ShardPanel(1, "1.1.4", 34, "arm64-v8a")).install(gwp("1.0.0").inputStream()) }
+        val native = store().install(gwp("1.0.0", abis = listOf("arm64-v8a")).inputStream())
+        assertTrue(File(native.dir, "lib/arm64-v8a/libhello.so").isFile)
+    }
+
+    @Test fun `remove deletes the files, the preferences and the pinned key`() {
+        val s = store()
+        val dir = s.install(gwp("1.0.0").inputStream()).dir
+        s.remove("hello")
+        assertNull(s.installed("hello"))
+        assertEquals(emptySet<String>(), s.ids())
+        assertFalse(dir.exists())
+        assertEquals(listOf("hello"), deleted)
+        // The key went too: another publisher's "hello" installs now.
+        assertNotNull(s.install(gwp("0.1.0", key = OTHER).inputStream()))
+        assertEquals(OTHER.publicKey, s.installed("hello")!!.publisher)
+    }
+
+    @Test fun `a package past the size cap is refused while it's copied`() {
+        val huge = object : java.io.InputStream() {
+            var left = dev.glassworks.shard.format.ShardPackage.MAX_ZIP + 1
+            override fun read(): Int = if (left-- > 0) 0 else -1
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (left <= 0) return -1
+                val n = minOf(len.toLong(), left).toInt(); left -= n; java.util.Arrays.fill(b, off, off + n, 0); return n
+            }
+        }
+        refused(ShardRefusal.Kind.TOO_LARGE) { store().install(huge) }
+        assertEquals(emptyList<String>(), File(root, ".incoming").list().orEmpty().toList())
+    }
+
+    private companion object {
+        val KEY: ShardSigningKey by lazy { ShardSigningKey.generate() }
+        val OTHER: ShardSigningKey by lazy { ShardSigningKey.generate() }
+    }
+}

@@ -47,7 +47,9 @@ dependencies {
    later). It leaves out the three things the panel provides to every shard, the SDK, `esphome-api` and Kotlin's
    standard library, and what reaches the shard only through them. That's why the SDK is `compileOnly`. Anything the
    shard declares itself is packed, Bouncy Castle included: the panel's copy is private to it. Kotlin compiles with
-   `apiVersion` 2.1, the standard library this SDK is built against and every panel on it has.
+   `apiVersion` 2.1, the standard library this SDK is built against and every panel on it has, and with
+   `-jvm-default=no-compatibility`, the SDK's own mode: no Kotlin compatibility bridges on the panel's start path
+   (docs/research/art-start-path.md), and no `DefaultImpls` to call. A build that forces `disable` is refused.
 2. **Native libraries** from the module (`src/main/jniLibs`, or an NDK build) and its dependencies go in
    `lib/<abi>/`, and the manifest's `abis` lists the ABIs they cover.
 3. **The icon** comes from `src/main/shard/icon.svg`, and **the words** from `src/main/shard/words/<lang>.json`,

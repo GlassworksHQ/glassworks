@@ -68,6 +68,34 @@ public class ShardPackage private constructor(
     public val files: List<ShardFile>,
     public val languages: List<String>,
 ) {
+    /**
+     * Extracts every file of this package from [file] into [into], a folder that mustn't exist yet: [file] must be the
+     * one [open] checked, the panel's own private copy. Each file is hashed again as it's written, against the SHA-256
+     * SIGNATURE signed, so a copy changed since [open] is refused rather than extracted: never check one file and
+     * extract another. Files are owner-only. On a refusal [into] is removed. Throws [ShardRefusal] or [IOException].
+     */
+    public fun extract(file: File, into: File) {
+        if (into.exists()) throw IOException("${into.path} already exists")
+        into.parentFile?.let { if (!it.isDirectory && !it.mkdirs() && !it.isDirectory) throw IOException("cannot create ${it.path}") }
+        try {
+            ZipFile(file).use { z ->
+                for (f in files) {
+                    val entry = z.getEntry(f.path) ?: refuse(Kind.SIGNATURE, "${f.path} is signed but missing")
+                    val target = File(into, f.path)
+                    if (!target.canonicalPath.startsWith(into.canonicalFile.path + File.separator)) {
+                        refuse(Kind.LAYOUT, "${f.path} points outside the package")
+                    }
+                    mkdirsPrivate(target.parentFile, into)
+                    target.outputStream().use { out -> z.getInputStream(entry).use { hashChecked(it, f, null, out) } }
+                    ownerOnly(target)
+                }
+            }
+        } catch (e: Exception) {
+            into.deleteRecursively()
+            throw if (e is IOException) e else ShardRefusal(Kind.ZIP, "the zip can't be read (${e.javaClass.simpleName})")
+        }
+    }
+
     /** The files under `lib/` for [abi], or none. */
     public fun nativeLibraries(abi: String): List<ShardFile> = files.filter { it.path.startsWith("lib/$abi/") }
 
@@ -240,8 +268,11 @@ public class ShardPackage private constructor(
             }
         }
 
-        /** Streams one listed file: no more than its size, and its SHA-256 must match. Returns its bytes into [keep]. */
-        private fun hashChecked(input: InputStream, l: ShardFile, keep: ByteArrayOutputStream?): ByteArray? {
+        /**
+         * Streams one listed file: no more than its size, and its SHA-256 must match. Returns its bytes into [keep], and
+         * copies them to [sink].
+         */
+        private fun hashChecked(input: InputStream, l: ShardFile, keep: ByteArrayOutputStream?, sink: java.io.OutputStream? = null): ByteArray? {
             val md = MessageDigest.getInstance("SHA-256")
             var done = 0L
             val buf = ByteArray(64 * 1024)
@@ -252,10 +283,28 @@ public class ShardPackage private constructor(
                 if (done > l.size) refuse(Kind.SIGNATURE, "${l.path} is larger than SIGNATURE says")
                 md.update(buf, 0, n)
                 keep?.write(buf, 0, n)
+                sink?.write(buf, 0, n)
             }
             if (done != l.size) refuse(Kind.SIGNATURE, "${l.path} isn't the size SIGNATURE says")
             if (hex(md.digest()) != l.sha256) refuse(Kind.SIGNATURE, "${l.path} doesn't match its signed SHA-256: it was changed after signing")
             return keep?.toByteArray()
+        }
+
+        /** [dir] and each folder between it and [root], made and owner-only. */
+        private fun mkdirsPrivate(dir: File, root: File) {
+            val chain = ArrayList<File>()
+            var d: File? = dir
+            while (d != null && d != root.parentFile) { chain += d; if (d == root) break; d = d.parentFile }
+            for (f in chain.asReversed()) {
+                if (!f.isDirectory && !f.mkdir() && !f.isDirectory) throw IOException("cannot create ${f.path}")
+                ownerOnly(f)
+                f.setExecutable(false, false); f.setExecutable(true, true)
+            }
+        }
+
+        private fun ownerOnly(f: File) {
+            f.setReadable(false, false); f.setReadable(true, true)
+            f.setWritable(false, false); f.setWritable(true, true)
         }
 
         /** At most [max] bytes of [input], or null when it holds more. */

@@ -97,7 +97,7 @@ interface ShardContext {
 ```
 
 - **Binary-stable.** The SDK only adds members. A shard declares the `apiVersion` it needs, and a panel with an older one refuses it with a clear message instead of crashing.
-  - Interfaces a shard implements (`Shard`) get new members only with a body. The SDK compiles with Kotlin's `-jvm-default=enable` (all-compatibility), so those bodies are real JVM default methods: a shard built against an older SDK never hits `AbstractMethodError`.
+  - Interfaces a shard implements (`Shard`) get new members only with a body. The SDK compiles with Kotlin's `-jvm-default=no-compatibility`, so those bodies are real JVM default methods: a shard built against an older SDK never hits `AbstractMethodError`. Not `enable`: its compatibility bridges would put classes Android 10 verifies again at every start on the panel's start path ([art-start-path.md](../../research/art-start-path.md)). The `dev.glassworks.shard` plugin compiles every shard in the same mode, so no shard needs the `DefaultImpls` that mode leaves out (decided 2026-12-13).
   - Interfaces Core implements (`ShardContext` and the hosts) can grow freely, since a shard only calls them.
   - CI keeps the hello shard built against each released SDK and loads every one on the current panel. The SDK's public API is pinned with the binary-compatibility validator, like the libraries.
 - **Not the pane API.** Panes keep `PaneContext`, which can change between releases. Shards only see the SDK, so we can keep changing Core without breaking them.

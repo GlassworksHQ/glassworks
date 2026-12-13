@@ -51,6 +51,9 @@ public class ShardRefusal(
 
         /** The shard needs a newer Android than this panel runs (`minSdk`). */
         ANDROID_VERSION,
+
+        /** An update that isn't a newer version than the one installed. */
+        NOT_NEWER,
     }
 }
 
