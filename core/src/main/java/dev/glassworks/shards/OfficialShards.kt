@@ -18,10 +18,13 @@ import dev.glassworks.shard.format.ShardKey
 object OfficialShards {
     /**
      * Glassworks' shard keys' public halves, each as a package's SIGNATURE gives it (`<ed25519 hex> <slh-dsa hex>`,
-     * [ShardKey.toString]). Empty until the key exists (docs/releasing.md, "3d. The shard signing key"); a rotated
-     * key's line stays, so shards it signed keep their mark.
+     * [ShardKey.toString]). Made as docs/releasing.md, "3d. The shard signing key" says; a rotated key's line stays,
+     * so shards it signed keep their mark.
      */
-    val KEYS: List<String> = listOf()
+    val KEYS: List<String> = listOf(
+        // Glassworks shard key 1, made 2026-12-13. Fingerprint 2b37 faca 3f59 de7d 2f8f f2d7 f2c8 568f.
+        "3b6d692b6a7921ccc1706b8db5ce55a561b618cc7c9ee015556410c4fc567787 dcee7cc20c18e3bb7bc488b2a3606d7794579206f4c31b2744ca2f933bebffb7",
+    )
 
     /** [KEYS], parsed. A line that doesn't parse is left out (OfficialShardsTest fails on one). */
     val keys: Set<ShardKey> by lazy { KEYS.mapNotNull(ShardKey::parse).toSet() }
