@@ -139,7 +139,7 @@ class VitroFallbackReturnTest {
     }
 
     private fun tapHeaderAssist(fb: RecordingEngine, narrow: Boolean): Page {
-        host.trust = { it == living }
+        host.trust = { samePage(it, living) }
         server.haConfig.put("components", org.json.JSONArray().put("conversation"))
         val page = readyPage(fb)
         val view = vitroView(page)
@@ -175,6 +175,7 @@ class VitroFallbackReturnTest {
     @Test fun headerAssistOnWideScreensOpensOnlyTheLastUsedDialogWithoutAPane() {
         val fb = RecordingEngine()
         val page = tapHeaderAssist(fb, narrow = false)
+        assertTrue(fb.pages.single().loads.single().contains("glassworks_assist=1"))
         verifyAssistOptions(fb, "last_used")
         assertTrue(page.canGoBack)
         page.goBack()
