@@ -25,10 +25,10 @@ import dev.glassworks.shard.format.ShardKey
  */
 class ShardsPage(
     private val host: ShardHost,
-    /** Restarts the app once the answer has gone out (the Overview's Restart app). */
-    private val restart: () -> Unit,
     /** Whether a key is one of Glassworks' own ([OfficialShards]); a test passes its own. */
     private val official: (ShardKey) -> Boolean = OfficialShards::isOfficial,
+    /** Restarts the app once the answer has gone out (the Overview's Restart app). */
+    private val restart: () -> Unit,
 ) {
     fun section(): SettingsSection {
         val store = host.store
