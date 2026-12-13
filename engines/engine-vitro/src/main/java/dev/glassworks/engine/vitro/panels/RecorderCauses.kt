@@ -4,8 +4,8 @@
 
 package dev.glassworks.engine.vitro.panels
 
-import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.HaStringCompare
 import java.util.Locale
@@ -18,7 +18,9 @@ internal class RecorderCauses(states: Collection<EntityState>, locale: Locale) :
             if (person.domain != "person") continue
             val user = (person.attributes["user_id"] as? String)?.takeIf { it.isNotEmpty() } ?: continue
             val key = "user/$user"
-            add(RecorderOption(key, HaLogbook.entityPrimary(person.entityId, person)))
+            val parts = HaDisplay.nameParts(person.entityId, person.friendlyName)
+            val name = listOfNotNull(parts.parentDevice, parts.device, parts.entity).joinToString(" ")
+            add(RecorderOption(key, name.ifEmpty { person.friendlyName }))
             person.entityPicture?.let { pictures[key] = it }
         }
         sortWith(compareBy(HaStringCompare(locale)) { it.label })
