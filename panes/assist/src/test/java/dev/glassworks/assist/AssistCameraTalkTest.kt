@@ -167,7 +167,7 @@ class AssistCameraTalkTest {
 
     @Test fun aCameraCanFinishStoppingAfterVoiceRestarts() {
         val answers = mutableListOf<Boolean>()
-        val release = pane.acquireCameraMicrophone { answers += it }
+        val release = pane.acquireCameraMicrophone(revoked = { answers += false }) { answers += it }
         pane.start()
         pane.stop()
         pane.start()

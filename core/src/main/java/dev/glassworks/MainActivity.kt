@@ -1517,7 +1517,11 @@ open class MainActivity : Activity() {
                 ready(AssistLauncher.canTalkWithoutPane(glassworks.paneDefinitions(this@MainActivity)))
                 return {}
             }
-            return AssistLauncher.acquireForCamera(pane::acquireCameraMicrophone, { pane === assist && resumed && !assistMicMuted }, ready)
+            return AssistLauncher.acquireForCamera(
+                acquire = { grant -> pane.acquireCameraMicrophone(revoked = { grant(false) }, ready = grant) },
+                valid = { pane === assist && resumed && !assistMicMuted },
+                ready = ready,
+            )
         }
 
         override fun openAssist(startListening: Boolean, typeInstead: () -> Unit): Boolean {

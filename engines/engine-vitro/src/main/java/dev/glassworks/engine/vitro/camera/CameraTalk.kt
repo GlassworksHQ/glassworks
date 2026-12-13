@@ -115,7 +115,11 @@ internal class CameraTalk(
     }
 
     private fun begin(r: Request, ready: Boolean) {
-        if (request !== r || r.started) return
+        if (request !== r) return
+        if (r.started) {
+            if (!ready) stop()
+            return
+        }
         if (!ready || !allowed()) return finish(State.FAILED)
         r.started = true
         r.mic.start({ next ->
