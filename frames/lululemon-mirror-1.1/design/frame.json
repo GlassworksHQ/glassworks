@@ -46,6 +46,14 @@
   "ratingsNote": "Hardware specs, stock Android 10 + Magisk boot, disabling the Mirror kiosk suite, and live Glassworks + BLE Improv execution were verified on real silicon in RAM (2026-12-12). Persistent install and full undo remain in progress.",
   "credits": [
     {
+      "id": "magisk",
+      "who": { "name": "topjohnwu", "href": "https://github.com/topjohnwu" },
+      "what": "Root",
+      "project": { "name": "Magisk", "href": "https://github.com/topjohnwu/Magisk" },
+      "licence": "GPL-3.0",
+      "uses": "The root that the boot patch adds. Kiln downloads it from Magisk's own release and checks its hash; Glassworks never ships it."
+    },
+    {
       "id": "mirror-imx8-research",
       "who": { "name": "John Aselton", "href": "https://github.com/jaselton" },
       "what": "Stock Android research",
