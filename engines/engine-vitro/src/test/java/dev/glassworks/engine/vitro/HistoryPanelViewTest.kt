@@ -530,7 +530,7 @@ class HistoryPanelViewTest {
         layout(view)
         assertEquals(listOf("binary_sensor"), view.shown.filters.types)
         val restored = all(pane(view)).filterIsInstance<android.widget.EditText>().single()
-        assertEquals("ConTAct", restored.text.toString())
+        assertEquals("contact", restored.text.toString())
         assertEquals(restored.length(), restored.selectionStart)
         assertEquals(restored.length(), restored.selectionEnd)
         assertTrue(restored.hasFocus())
@@ -916,6 +916,50 @@ class HistoryPanelViewTest {
     }
 
     @Test
+    fun eachFilterKeepsItsOwnSearchAcrossSwitchesSavesAndCollapse() {
+        pickerAsked = arrayListOf()
+        val view = panel(wide = true)
+        settle()
+        val type = HaText.ui("ui.components.filter-entity-types.caption")
+        val integrations = HaText.ui("ui.panel.config.integrations.caption")
+        fun toggle(label: String) {
+            tap(view, label)
+            layout(view)
+        }
+        fun field() = all(pane(view)).filterIsInstance<android.widget.EditText>().single()
+        fun expect(text: String, found: String, absent: String) {
+            assertEquals(text, field().text.toString())
+            assertEquals(text.length, field().selectionStart)
+            assertEquals(text.length, field().selectionEnd)
+            assertTrue(all(pane(view)).any { it.tag == found })
+            assertTrue(all(pane(view)).none { it.tag == absent })
+        }
+        toggle(type)
+        field().setText("contact")
+        toggle(integrations)
+        assertEquals("", field().text.toString())
+        field().setText("phil")
+        layout(view)
+        all(pane(view)).single { it.tag == "hue" }.performClick()
+        idle()
+        settle()
+        layout(view)
+        toggle(type)
+        expect("contact", "binary_sensor", "light")
+        toggle(integrations)
+        expect("phil", "hue", "demo")
+        toggle(integrations)
+        toggle(integrations)
+        expect("phil", "hue", "demo")
+        tap(pane(view), HaText.ui("ui.common.clear"))
+        toggle(type)
+        expect("contact", "binary_sensor", "light")
+        toggle(integrations)
+        assertEquals("", field().text.toString())
+        assertTrue(all(pane(view)).any { it.tag == "demo" })
+    }
+
+    @Test
     fun switchingFiltersRestoresOnlyTheirOwnSelectionsAndExpandedRows() {
         pickerAsked = arrayListOf()
         (pickerAnswers.getValue("get_states") as JSONArray).put(JSONObject().put("entity_id", "binary_sensor.window")
@@ -971,6 +1015,9 @@ class HistoryPanelViewTest {
         assertTrue(all(pane(view)).none { it.tag == "binary_sensor" })
         field().requestFocus()
         field().setText("PHIL")
+        assertEquals("phil", field().text.toString())
+        assertEquals(4, field().selectionStart)
+        assertEquals(4, field().selectionEnd)
         layout(view)
         assertTrue(all(pane(view)).none { it.tag == "demo" })
         all(pane(view)).single { it.tag == "hue" }.performClick()
@@ -979,7 +1026,7 @@ class HistoryPanelViewTest {
         layout(view)
         assertEquals(listOf("hue"), view.shown.filters.integrations)
         assertEquals(listOf("binary_sensor"), view.shown.filters.types)
-        assertEquals("PHIL", field().text.toString())
+        assertEquals("phil", field().text.toString())
         assertEquals(field().length(), field().selectionStart)
         assertEquals(field().length(), field().selectionEnd)
         assertTrue(field().hasFocus())
