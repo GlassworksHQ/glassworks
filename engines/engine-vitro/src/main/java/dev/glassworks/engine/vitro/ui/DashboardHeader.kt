@@ -151,7 +151,9 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
             resolveLayoutDirection(this@DashboardHeader.layoutDirection)
         }
         strip?.placeControls(if (toggle) px(48) else 0, trailing, layoutDirection == LAYOUT_DIRECTION_RTL)
-        setPaddingRelative(side, 0, side, if (title == null) 0 else border)
+        // FrameLayout floors a centered child's top. Gecko snaps a half-pixel top up, so
+        // reserve only whole pairs of divider pixels for centering. Draw the full rule below.
+        setPaddingRelative(side, 0, side, if (title == null) 0 else border - border % 2)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 

@@ -4,7 +4,9 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import android.graphics.Canvas
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -14,8 +16,10 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.DialogShadow
 import dev.glassworks.engine.vitro.cards.applyHaRipple
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 
 /** The dashboard's ha-dropdown. The scrim takes outside taps and leaves the cards mounted underneath. */
 internal class HeaderMenu(private val owner: VitroView) {
@@ -28,6 +32,8 @@ internal class HeaderMenu(private val owner: VitroView) {
         overlay = null
         owner.removeView(layer)
         owner.blockDashboardFocus(owner.moreInfoOpen)
+        trigger?.isSelected = false
+        trigger?.background = null
         trigger?.takeIf { it.isShown && !it.isInTouchMode }?.requestFocus()
         trigger = null
         return true
@@ -35,33 +41,62 @@ internal class HeaderMenu(private val owner: VitroView) {
 
     fun show(anchor: View, entries: List<HeaderAction>, theme: ResolvedTheme) = with(owner) {
         close()
-        val layer = FrameLayout(context).apply {
+        fun color(key: String, light: Int, dark: Int) =
+            ThemeResolver.parseColor(theme.vars[key]) ?: if (theme.dark) dark else light
+        val radius = ThemeResolver.parseDimensionDp(theme.vars["ha-border-radius-md"], 8f) * dp
+        val iconColor = color("ha-color-on-neutral-normal", 0xff5e5e5e.toInt(), 0xff989898.toInt())
+        val size = theme.headerSize(false)
+        val layer = object : FrameLayout(context) {
+            private val shadow = DialogShadow(theme.dark, dp, radius, theme.cardBackgroundColor, medium = true)
+            override fun dispatchDraw(canvas: Canvas) {
+                shadow.draw(canvas, getChildAt(0))
+                super.dispatchDraw(canvas)
+            }
+        }.apply {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             setOnClickListener { close() }
         }
         val rows = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
+            clipChildren = false
             val pad = px(5f)
             setPadding(pad, pad, pad, pad)
         }
         for (entry in entries) {
             val item = LinearLayout(context).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(px(14f), 0, px(14f), 0)
+                setPadding(px(size), 0, px(size), 0)
                 isFocusable = true
                 applyHaRipple(this, 4f * dp, theme.dark)
+                // ha-dropdown-item :focus-visible paints the outline outside the row.
+                onFocusChangeListener = View.OnFocusChangeListener { row, focused ->
+                    if (focused) {
+                        row.foreground = null
+                        val ring = px(2f)
+                        row.background = InsetDrawable(GradientDrawable().apply {
+                            cornerRadius = 4f * dp + ring
+                            setColor(color("ha-color-fill-neutral-normal-resting", 0xffe6e6e6.toInt(), 0xff202020.toInt()))
+                            setStroke(ring, ThemeResolver.parseColor(theme.vars["ha-color-focus"]) ?: 0xff989898.toInt())
+                        }, -ring)
+                    } else {
+                        row.isFocusableInTouchMode = false
+                        row.background = null
+                        applyHaRipple(row, 4f * dp, theme.dark)
+                    }
+                }
                 setOnClickListener {
                     close()
                     header.invokeAction(entry)
                 }
             }
-            item.addView(MdiIconView(context).apply { setIcon("mdi:" + entry.icon, theme.primaryTextColor) },
-                LinearLayout.LayoutParams(px(24f), px(24f)))
+            // Web Awesome dropdown-item's #icon ::slotted(*) has margin-inline-end: .75em.
+            item.addView(MdiIconView(context).apply { setIcon("mdi:" + entry.icon, iconColor) },
+                LinearLayout.LayoutParams(px(24f), px(24f)).apply { marginEnd = px(size * .75f) })
             item.addView(TextView(context).apply {
                 isSingleLine = true
                 ellipsize = TextUtils.TruncateAt.END
                 text = entry.label
-                textSize = theme.headerSize(false)
+                textSize = size
                 cssTypeface = VitroFonts.typeface(context, 400, textSize / dp, fontFamily = VitroFonts.familyFor(theme))
                 setTextColor(theme.primaryTextColor)
             })
@@ -70,10 +105,9 @@ internal class HeaderMenu(private val owner: VitroView) {
         val list = ScrollView(context).apply {
             background = GradientDrawable().apply {
                 setColor(theme.cardBackgroundColor)
-                cornerRadius = 12f * dp
-                setStroke(px(1f), theme.cardBorderColor)
+                cornerRadius = radius
+                setStroke(px(1f), color("ha-color-border-neutral-quiet", 0xffe6e6e6.toInt(), 0xff5e5e5e.toInt()))
             }
-            elevation = 4f * dp
             addView(rows, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         fun location(view: View) = IntArray(2).also { view.getLocationInWindow(it) }
@@ -88,10 +122,21 @@ internal class HeaderMenu(private val owner: VitroView) {
             topMargin = at[1] - origin[1] + anchor.height
             bottomMargin = inset
         })
+        // ha-dropdown.showMenu selects its trigger. ha-icon-button uses currentColor at 10%.
+        anchor.isSelected = true
+        anchor.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(theme.headerText())
+            alpha = 26
+        }
         trigger = anchor
         this@HeaderMenu.overlay = layer
         blockDashboardFocus(true)
         addView(layer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        if (!isInTouchMode) rows.getChildAt(0)?.requestFocus()
+        // Focus only the initial row in touch mode. Other rows must act on the first tap.
+        rows.getChildAt(0)?.apply {
+            isFocusableInTouchMode = true
+            requestFocus()
+        }
     }
 }
