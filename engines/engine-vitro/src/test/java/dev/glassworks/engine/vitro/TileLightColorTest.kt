@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -156,7 +157,7 @@ class TileLightColorTest {
         row.size(144)
         // A 90 px axis still has the three-height minimum track (126 px).
         row.getChildAt(0).tap(45 + 42)
-        assertEquals("light.turn_on light.desk [90,63.5]", calls.last())
+        assertEquals("light.turn_on light.desk [90,50]", calls.last())
     }
 
     @Test fun unsupportedUnavailableAndCancelledEditsSendNothing() {
@@ -218,6 +219,62 @@ class TileLightColorTest {
         hue.send(MotionEvent.ACTION_CANCEL, 60)
         assertEquals(red, sat.trackColor(32))
         assertTrue(calls.isEmpty())
+    }
+
+    @Test fun hueLeavesVerticalDpadKeysForFocusNavigation() {
+        val hue = tile(hs = listOf(0, 100)).getChildAt(0)
+        for (key in listOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN)) {
+            assertFalse(hue.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key)))
+            assertFalse(hue.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key)))
+        }
+        assertEquals(0, hue.value())
+        assertTrue(calls.isEmpty())
+        val left = KeyEvent.KEYCODE_DPAD_LEFT
+        assertTrue(hue.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, left)))
+        assertTrue(hue.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, left)))
+        assertEquals("light.turn_on light.desk [359,100]", calls.single())
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun saturationTrackEndsMatchTheTouchDirectionAfterAnRtlChange() {
+        val flags = activity.applicationInfo.flags
+        try {
+            activity.applicationInfo.flags = flags or ApplicationInfo.FLAG_SUPPORTS_RTL
+            val row = tile("saturation", hs = listOf(0, 50))
+            val sat = row.getChildAt(0)
+            val white = sat.trackColor(8)
+            val red = sat.trackColor(sat.width - 9)
+            assertTrue(Color.green(white) > 240 && Color.green(red) < 15)
+            row.layoutDirection = View.LAYOUT_DIRECTION_RTL
+            row.size()
+            assertEquals(red, sat.trackColor(8))
+            assertEquals(white, sat.trackColor(sat.width - 9))
+            sat.tap(0)
+            sat.tap(sat.width)
+            assertEquals(listOf("light.turn_on light.desk [0,100]", "light.turn_on light.desk [0,0]"), calls)
+        } finally {
+            activity.applicationInfo.flags = flags
+        }
+    }
+
+    @Test fun alternatingAxesUseThePendingColorUntilTheLightReports() {
+        val row = tile("hue_saturation")
+        row.size(414)
+        val hue = row.getChildAt(0)
+        val sat = row.getChildAt(1)
+        hue.tap(240)
+        sat.performClick()
+        row.size(414)
+        sat.tap(90)
+        hue.performClick()
+        row.size(414)
+        hue.tap(180)
+        assertEquals(listOf("[30,63.5]", "[30,25]", "[30,25]").map { "light.turn_on light.desk $it" }, calls)
+        store.putLocal(store[id]!!.copy(attributes = store[id]!!.attributes + ("hs_color" to listOf(75, 40))))
+        sat.performClick()
+        row.size(414)
+        sat.tap(180)
+        assertEquals("light.turn_on light.desk [75,50]", calls.last())
     }
 
     @Test fun hueKeysWrapAndCommitOnRelease() {

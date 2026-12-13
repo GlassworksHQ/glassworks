@@ -7,12 +7,14 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.Application
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaControlSelectMenu
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
+import dev.glassworks.engine.vitro.cards.RgbColorWheelView
 import dev.glassworks.engine.vitro.cards.VerticalSliderPillView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -110,6 +112,44 @@ class MoreInfoLightTest {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         ShadowLooper.idleMainLooper()
         assertEquals(listOf("""light.turn_on {"entity_id":"$ID","rgb_color":[0,0,255]}"""), services)
+    }
+
+    @Test
+    fun anRgbInputKeepsBlackAndDimChannelsInTheCommandAndOptimisticState() {
+        val button = colorButton("rgb")
+        for ((hex, channels) in listOf("#000000" to listOf(0, 0, 0), "#102030" to listOf(16, 32, 48))) {
+            button.performClick()
+            val dialog = ShadowAlertDialog.getLatestAlertDialog()
+            all(dialog.window!!.decorView).filterIsInstance<EditText>().single().setText(hex)
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            ShadowLooper.idleMainLooper()
+            assertEquals("""light.turn_on {"entity_id":"$ID","rgb_color":${JSONArray(channels)}}""", services.last())
+            assertEquals(channels, store[ID]!!.attributes["rgb_color"])
+        }
+    }
+
+    @Test
+    fun wheelPicksRestoreColorOnWhiteOnlyLightsAndPreserveNonzeroColorBrightness() {
+        for ((mode, channels) in listOf("rgbw" to listOf(0, 0, 0, 42), "rgbww" to listOf(0, 0, 0, 46, 87),
+            "rgbw" to listOf(0, 64, 0, 9))) {
+            val key = "${mode}_color"
+            val sheet = open("on", "supported_color_modes" to listOf(mode), "color_mode" to mode,
+                key to channels, "brightness" to 200)
+            named(sheet, "Color").first().performClick()
+            val wheel = all(sheet).filterIsInstance<RgbColorWheelView>().single { it.isShown }
+            wheel.layout(0, 0, 200, 200)
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val event = MotionEvent.obtain(0L, 1L, action, 200f, 100f, 0)
+                wheel.dispatchTouchEvent(event)
+                event.recycle()
+            }
+            val red = if (channels[1] == 64) 64 else 255
+            val expected = listOf(red, 0, 0) + channels.drop(3)
+            assertEquals("""light.turn_on {"entity_id":"$ID","$key":${JSONArray(expected)}}""", services.last())
+            assertEquals(expected.take(3), store[ID]!!.attributes["rgb_color"])
+            assertEquals(expected, store[ID]!!.attributes[key])
+            sheet.dismiss()
+        }
     }
 
     @Test
