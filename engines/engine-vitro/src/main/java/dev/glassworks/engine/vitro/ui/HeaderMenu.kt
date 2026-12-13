@@ -44,7 +44,7 @@ internal class HeaderMenu(private val owner: VitroView) {
         for (entry in entries) {
             val item = LinearLayout(context).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(px(12f), 0, px(12f), 0)
+                setPadding(px(14f), 0, px(14f), 0)
                 isFocusable = true
                 applyHaRipple(this, 4f * dp, theme.dark)
                 setOnClickListener {
@@ -53,7 +53,7 @@ internal class HeaderMenu(private val owner: VitroView) {
                 }
             }
             item.addView(MdiIconView(context).apply { setIcon("mdi:" + entry.icon, theme.primaryTextColor) },
-                LinearLayout.LayoutParams(px(20f), px(20f)).apply { marginEnd = px(8f) })
+                LinearLayout.LayoutParams(px(24f), px(24f)))
             item.addView(TextView(context).apply {
                 isSingleLine = true
                 ellipsize = TextUtils.TruncateAt.END

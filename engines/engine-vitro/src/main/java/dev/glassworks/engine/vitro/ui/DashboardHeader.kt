@@ -29,10 +29,10 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
     val menu = HeaderMenu(owner)
     var invokeAction: (HeaderAction) -> Unit = {}
     var yamlDashboard: () -> Boolean = { false }
-    var yamlResources = false
+    var yamlResources: () -> Boolean = { false }
     var hideSidebar = true
     private var actions: HeaderButtons? = null
-    private var navigation: View? = null
+    private var navigation: SidebarToggle? = null
     private val rule = Paint()
     private var border = 0
     private var title: TextView? = null
@@ -71,7 +71,7 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
             rule.color = color
             val barHeight = owner.px(ThemeResolver.parseDimensionDp(style.vars["header-height"], 56f))
             layoutParams = layoutParams.apply { height = barHeight }
-            navigation = owner.headerButton(HeaderAction.SIDEBAR, style) { invokeAction(HeaderAction.SIDEBAR) }.also {
+            navigation = SidebarToggle(owner, style).also {
                 addView(it, LayoutParams(px(48), px(48), Gravity.START or Gravity.CENTER_VERTICAL))
             }
             actions = HeaderButtons(owner, style).also {
@@ -109,6 +109,7 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
         // ha-menu-button.ts: a wide dashboard with a docked sidebar needs no toggle.
         val toggle = narrow || hideSidebar || owner.session?.pageStorage?.invoke()?.optString("dockedSidebar") == "\"always_hidden\""
         navigation?.visibility = if (toggle) VISIBLE else GONE
+        navigation?.follow()
         val trailing = actions?.bind(narrow) ?: 0
         ((title ?: strip)?.layoutParams as? LayoutParams)?.apply {
             marginStart = margin + if (toggle) px(48) else 0

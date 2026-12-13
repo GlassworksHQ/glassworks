@@ -801,6 +801,12 @@ class VitroView(
     /** get_panels title for hui-root when the first view has no title. */
     internal var panelTitle: () -> String? = { null }
 
+    internal fun applyKiosk(config: org.json.JSONObject) {
+        header.hideSidebar = config.optBoolean("hideSidebar", true)
+        hideHeader = config.optBoolean("hideHeader", true)
+        header.requestLayout()
+    }
+
     internal fun refreshHeader() {
         header.menu.close()
         header.requestLayout()

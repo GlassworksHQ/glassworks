@@ -64,7 +64,7 @@ internal data class HeaderActions(
                     overflow += HeaderAction.REFRESH
                     overflow += HeaderAction.UNUSED
                 }
-                if (owner.header.yamlResources) overflow += HeaderAction.RELOAD
+                if (owner.header.yamlResources()) overflow += HeaderAction.RELOAD
                 if (admin && config?.optBoolean("recovery_mode") != true) {
                     // Edit is the only item with overflow_can_promote.
                     if (overflow.isEmpty()) buttons += HeaderAction.EDIT else overflow += HeaderAction.EDIT

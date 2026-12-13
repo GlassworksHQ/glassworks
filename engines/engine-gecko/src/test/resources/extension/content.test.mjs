@@ -658,3 +658,30 @@ test("wide dashboard buttons use HA's own translated label, only in the top docu
     assert.deepEqual(hits, frame ? [] : ["Rechercher "]);
   }
 });
+
+test("Add opens HA's mobile list or calls its wide child action, and the drawer closes separately", () => {
+  const key = "ui.panel.lovelace.menu.add";
+  const p = page({ hui: true });
+  const hits = [];
+  const item = { value: key, data: { subItems: [{}] } };
+  const dropdown = { dispatchEvent: (event) => {
+    assert.equal(event.type, "wa-select");
+    assert.equal(event.detail.item, item);
+    hits.push("sheet");
+  } };
+  p.huiRoot.querySelectorAll = () => [{ wrappedJSObject: item, closest: () => dropdown }];
+  p.send({ type: "headerAction", key });
+  const q = page({ hui: true });
+  const child = { value: "ui.panel.lovelace.menu.create_area", data: { action: () => hits.push("area") } };
+  q.huiRoot.querySelectorAll = () => [{ wrappedJSObject: child }];
+  q.send({ type: "headerAction", key: child.value });
+  const drawer = page({ hui: true });
+  drawer.huiRoot.querySelector = (sel) => sel === "ha-menu-button" ? {
+    shadowRoot: { querySelector: () => ({ click: () => hits.push("sidebar") }) },
+  } : null;
+  drawer.send({ type: "headerAction", key: "ui.sidebar.sidebar_toggle" });
+  drawer.emit("hass-drawer-closed");
+  drawer.frame(); drawer.frame();
+  assert.deepEqual(hits, ["sheet", "area", "sidebar"]);
+  assert.equal(drawer.posted.filter((m) => m.type === "headerClosed").length, 1);
+});
