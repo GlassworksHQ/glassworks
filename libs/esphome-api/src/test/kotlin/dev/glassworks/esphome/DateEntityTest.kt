@@ -87,7 +87,7 @@ class DateEntityTest {
         command(2028, 2, 29)
         command(2100, 2, 29)
         command(2000, 2, 29)
-        assertEquals(listOf(Triple(2028, 2, 29), Triple(2000, 2, 29)), sets)
+        assertEquals(listOf(DateData(2028, 2, 29), DateData(2000, 2, 29)), sets)
     }
 
     @Test fun shownStateIgnoresTheDefaultLocale() {
