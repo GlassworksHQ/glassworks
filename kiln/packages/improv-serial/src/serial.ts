@@ -156,7 +156,9 @@ export class ImprovSerialClient {
     this.device = options.deviceLabel ?? 'device';
     io.onData((chunk) => {
       for (const p of this.reader.push(chunk)) {
-        if (p.type === PacketType.State) { this.state = p.data[0] ?? 0; this.onState(this.state); }
+        // An empty State packet is malformed, not Stopped (0x00): ignore it rather than
+        // mapping a missing byte to 0 and reporting a state nobody sent.
+        if (p.type === PacketType.State && p.data.length > 0) { this.state = p.data[0]!; this.onState(this.state); }
         if (p.type === PacketType.Error) this.lastError = p.data[0] ?? 0;
         const i = this.waiters.findIndex((w) => w.match(p));
         if (i >= 0) this.waiters.splice(i, 1)[0]!.resolve(p);
@@ -189,9 +191,9 @@ export class ImprovSerialClient {
   private fresh() { this.inbox = []; }
 
   async requestState(timeoutMs = 5000): Promise<number> {
-    const p = this.next((x) => x.type === PacketType.State, timeoutMs, 'state');
+    const p = this.next((x) => x.type === PacketType.State && x.data.length > 0, timeoutMs, 'state');
     await this.io.write(rpc(Rpc.RequestState));
-    return (await p).data[0] ?? 0;
+    return (await p).data[0]!;
   }
 
   async info(timeoutMs = 5000): Promise<DeviceInfo> {
