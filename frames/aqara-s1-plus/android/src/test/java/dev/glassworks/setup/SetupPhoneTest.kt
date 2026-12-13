@@ -169,6 +169,8 @@ class SetupPhoneTest {
         assertEquals(LinearLayout.VERTICAL, views(s).filterIsInstance<GroupedRail>().single().orientation)
         val title = heading(s, steps[1].second)
         assertEquals(45f, title.textSize / s.resources.displayMetrics.scaledDensity, 0.01f)
-        assertTrue("no scroll around the card's text", generateSequence(title as View) { it.parent as? View }.none { it is ScrollView })
+        // The card's text is in a scroll on every screen now (#2130), but on the S1 it fits: nothing to scroll.
+        val scroll = generateSequence(title as View) { it.parent as? View }.filterIsInstance<ScrollView>().single()
+        assertFalse("the card's text fits the S1 without scrolling", scroll.canScrollVertically(1) || scroll.canScrollVertically(-1))
     }
 }

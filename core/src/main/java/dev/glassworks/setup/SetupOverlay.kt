@@ -445,18 +445,37 @@ class SetupOverlay(
         orientation = LinearLayout.VERTICAL
         background = g.surface(34f)
         setPadding(px(41f), px(36f), px(28f), px(30f))
-        addView(textAndQr, LinearLayout.LayoutParams(-1, 0, 1f))
+        // [cardScroll], holding the text, goes in above the buttons once it exists.
         addView(buttonRow, LinearLayout.LayoutParams(-1, -2))
     }
     /**
-     * On a phone the card's text and the step's view scroll above its buttons, so a long step never loses its end
-     * ([arrange]). It fills the room it has, so a short step's buttons still sit at the card's foot.
+     * The card's text and the step's view scroll above its buttons, so a long step never loses its end and never
+     * squeezes what it holds (#2130): a longer translation or a bigger font scrolls instead of shrinking a button. It
+     * fills the room it has, so a short step's buttons still sit at the card's foot. A step that scrolls its own view
+     * ([ownScroll]: the Panes grid, This device's rows) gets exactly the room on a panel, and scrolls inside it as before.
+     * The Panes grid fills that room ([fillsRoom]); if that leaves it less than [PANES_FLOOR_DP] (a big font, a short
+     * window), the card scrolls as any other step's does, the heading and the whole grid together, rather than a grid of
+     * no height.
      */
-    private val cardScroll = ScrollView(context).apply {
+    private val cardScroll = object : ScrollView(context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            if (!ownScroll || childCount == 0 || MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) {
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+                return
+            }
+            val w = MeasureSpec.getSize(widthMeasureSpec)
+            val h = MeasureSpec.getSize(heightMeasureSpec)
+            getChildAt(0).measure(exactly(w - paddingLeft - paddingRight), exactly(h - paddingTop - paddingBottom))
+            if (fillsRoom && slot.measuredHeight < px(PANES_FLOOR_DP)) { super.onMeasure(widthMeasureSpec, heightMeasureSpec); return }
+            setMeasuredDimension(w, h)
+        }
+    }.apply {
         isFillViewport = true
         isVerticalFadingEdgeEnabled = true
         setFadingEdgeLength(px(24f))
         overScrollMode = View.OVER_SCROLL_NEVER
+        addView(textAndQr, FrameLayout.LayoutParams(-1, -2))
+        card.addView(this, 0, LinearLayout.LayoutParams(-1, 0, 1f))
     }
     private val wizard = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -464,6 +483,12 @@ class SetupOverlay(
         addView(rail, railBeside)
         addView(card, cardBeside)
     }
+
+    /** The step's view scrolls itself, on a panel ([setContent]): [cardScroll] gives it exactly the room. */
+    private var ownScroll = false
+
+    /** The step's view is the Panes grid, which fills that room ([setContent], [fill]). */
+    private var fillsRoom = false
 
     /** The screen stands taller than wide (the Mirror's 1080×1920): one column. */
     private var portrait = false
@@ -503,16 +528,12 @@ class SetupOverlay(
         railBeside.width = px(if (k) 176f else 227f)
         railBeside.marginEnd = px(if (k) 16f else 26f)
         qrBeside.width = px(if (k) 180f else 238f)
-        // The card's text in its scroll on a phone, straight in the card on a panel.
-        val inScroll = textAndQr.parent === cardScroll
-        if (k != inScroll) {
+        // The card's text in its scroll, on a phone and on a panel alike (#2130).
+        if (textAndQr.parent !== cardScroll) {
             (textAndQr.parent as? ViewGroup)?.removeView(textAndQr)
-            card.removeView(cardScroll)
-            if (k) {
-                cardScroll.addView(textAndQr, FrameLayout.LayoutParams(-1, -2))
-                card.addView(cardScroll, 0, LinearLayout.LayoutParams(-1, 0, 1f))
-            } else card.addView(textAndQr, 0, LinearLayout.LayoutParams(-1, 0, 1f))
+            cardScroll.addView(textAndQr, FrameLayout.LayoutParams(-1, -2))
         }
+        if (cardScroll.parent !== card) card.addView(cardScroll, 0, LinearLayout.LayoutParams(-1, 0, 1f))
         // The Panes list scrolls with the card on a phone, rather than inside it.
         model?.let { setContent(slot.getChildAt(0)) }
         railStrip(false)
@@ -881,6 +902,8 @@ class SetupOverlay(
         // On a phone the whole card scrolls ([cardScroll]): the list takes its own height in it.
         val fills = v != null && v === panes.view && !compact
         fill(fills)
+        val own = v != null && !compact && (v === panes.view || v is ScrollView)
+        if (fillsRoom != fills || ownScroll != own) { fillsRoom = fills; ownScroll = own; cardScroll.requestLayout() }
         if (v != null && v === panes.view) (v.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
             val h = if (fills) -1 else -2
             if (lp.height != h) { lp.height = h; v.layoutParams = lp }
@@ -1590,6 +1613,12 @@ class SetupOverlay(
         const val CARD_GAP_DP = 11f
         /** The narrowest a pane card gets two to a row, in dp: narrower, one to a row. */
         const val PANE_CARD_MIN_DP = 160f
+
+        /**
+         * The least room the Panes grid gets inside a card that fills ([cardScroll]): one whole row of its cards (68 dp). The
+         * S1 shows about a row and a half, so a two-row floor would take its grid's own scroll away.
+         */
+        const val PANES_FLOOR_DP = 68f
 
         /** The QR code's white tile, its quiet zone included. */
         const val QR_DP = 226f
