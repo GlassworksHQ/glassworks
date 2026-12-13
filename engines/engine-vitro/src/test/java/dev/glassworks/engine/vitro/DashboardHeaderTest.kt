@@ -216,6 +216,25 @@ class DashboardHeaderTest {
     }
 
     @Test
+    @Config(qualifiers = "w1080dp-h720dp-land-hdpi")
+    fun subviewBackAndActionsShareTheSingleViewButtonTop() {
+        for (dark in listOf(false, true)) dashboard(views("subview"), dark, conversation = true) {
+            navigateToView("home")
+            for (w in listOf(1080, 1620)) {
+                measureAt(w)
+                val bar = label("Upstairs bedroom").parent as View
+                assertEquals(84, bar.height)
+                val buttons = ParityViews.all(bar).filterIsInstance<MdiIconView>().filter { it.isShown && it.isClickable }.toList()
+                assertEquals(if (w == 1080) 2 else 5, buttons.size)
+                for (button in buttons) {
+                    fun y(v: View) = IntArray(2).also { v.getLocationInWindow(it) }[1]
+                    assertEquals(button.icon, 6, y(button) - y(bar))
+                }
+            }
+        }
+    }
+
+    @Test
     @Config(qualifiers = "w720dp-h1280dp-port-hdpi")
     fun overflowMatchesTheGeckoViewMenuAtPanelDensity() {
         for (dark in listOf(false, true)) dashboard(views("single"), dark, conversation = true) {
