@@ -214,7 +214,7 @@ class DashboardHeaderTest {
                 assertEquals((0 until items.length()).map { items.getString(it) }, menuLabels())
                 // ha-dropdown-item on the pin has a 24px icon at x=14 and text at x=38.
                 val first = label(items.getString(0))
-                val scrim = getChildAt(childCount - 1)
+                val scrim = generateSequence<View>(first) { it.parent as? View }.first { it.parent === this }
                 assertTrue(scrim.isClickable)
                 assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, scrim.importantForAccessibility)
                 val menuRow = first.parent as View
@@ -413,6 +413,7 @@ class DashboardHeaderTest {
     fun subviewOffersBackWhileWaitingForItsFirstState() {
         dashboard("""{"title":"Home"},{"title":"Waiting","path":"waiting","subview":true,
             "cards":[{"type":"tile","entity":"sensor.waiting"}]}""") {
+            layoutParams = layoutParams.apply { width = 324 }
             holdFirstBuildForStatesMs = 1_000
             navigateToView("waiting")
             measureAt(324)
@@ -420,7 +421,10 @@ class DashboardHeaderTest {
             assertTrue(label("Waiting").isShown)
             fun hasMenu() = ParityViews.all(contentHost).any { it.isShown && it.contentDescription == "Open dashboard menu" }
             assertTrue(hasMenu())
+            val pending = contentHost.getChildAt(0)
+            assertFalse(pending.isLayoutRequested)
             hideHeader = true
+            assertTrue("rebind the held toolbar at the same width", pending.isLayoutRequested)
             measureAt(324)
             assertFalse("actions hidden during the state wait", hasMenu())
             hideHeader = false
