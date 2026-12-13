@@ -96,6 +96,7 @@ class ShardStore(
 
             val previous = state.getString("$id.$CURRENT", null)
             val older = state.getString("$id.$PREVIOUS", null)
+            val before = snapshot(id)
             val e = state.edit()
             e.putStringSet(INSTALLED, ids() + id)
             e.putString("$id.$CURRENT", folder)
@@ -108,7 +109,13 @@ class ShardStore(
             }
             if (pinned == null) e.putString("$id.$KEY", pkg.publisher.toString())
             if (current == null) e.putBoolean("$id.$ENABLED", false)
-            if (!e.commit()) { final.deleteRecursively(); throw IOException("cannot record ${id}'s install") }
+            if (!e.commit()) {
+                // SharedPreferences changed in memory even though the disk write failed: put it back before the new
+                // files go, so the state never names a folder that's gone, and the version that ran stays the one kept.
+                restore(id, before)
+                final.deleteRecursively()
+                throw IOException("cannot record ${id}'s install")
+            }
             // What's no longer the current or kept version goes: a version that never started, an older kept one.
             val keep = setOfNotNull(folder, state.getString("$id.$PREVIOUS", null))
             if (older != null && older !in keep) File(shardDir, older).deleteRecursively()
@@ -122,8 +129,13 @@ class ShardStore(
     /** Shard [id]'s current version started: the version before it, kept for a [rollBack], goes. */
     fun markStarted(id: String) {
         if (state.getBoolean("$id.$STARTED", false)) return
+        val before = snapshot(id)
         val previous = state.getString("$id.$PREVIOUS", null)
-        state.edit().putBoolean("$id.$STARTED", true).remove("$id.$PREVIOUS").commit()
+        if (!state.edit().putBoolean("$id.$STARTED", true).remove("$id.$PREVIOUS").commit()) {
+            // Not recorded: the kept version stays, on disk and in the state, for the next try.
+            restore(id, before)
+            return
+        }
         if (previous != null) File(File(root, id), previous).deleteRecursively()
     }
 
@@ -135,7 +147,11 @@ class ShardStore(
         if (state.getBoolean("$id.$STARTED", false)) return false
         val previous = state.getString("$id.$PREVIOUS", null) ?: return false
         val failed = state.getString("$id.$CURRENT", null)
-        if (!state.edit().putString("$id.$CURRENT", previous).putBoolean("$id.$STARTED", true).remove("$id.$PREVIOUS").commit()) return false
+        val before = snapshot(id)
+        if (!state.edit().putString("$id.$CURRENT", previous).putBoolean("$id.$STARTED", true).remove("$id.$PREVIOUS").commit()) {
+            restore(id, before)
+            return false
+        }
         if (failed != null) File(File(root, id), failed).deleteRecursively()
         return true
     }
@@ -153,6 +169,26 @@ class ShardStore(
         e.commit()
         File(root, id).deleteRecursively()
         deletePrefs(id)
+    }
+
+    /** What [state] says of shard [id] now, to put back if a commit fails. */
+    private class Snapshot(val installed: Set<String>, val values: Map<String, Any?>)
+
+    private fun snapshot(id: String) = Snapshot(ids(), listOf(CURRENT, PREVIOUS, STARTED, ENABLED, KEY).associate { k -> "$id.$k" to state.all["$id.$k"] })
+
+    /**
+     * Puts [s] back. A failed `commit()` still changed SharedPreferences in memory, and the next commit would write
+     * that out; this one writes back what was there.
+     */
+    private fun restore(id: String, s: Snapshot) {
+        val e = state.edit().putStringSet(INSTALLED, s.installed)
+        for ((k, v) in s.values) when (v) {
+            null -> e.remove(k)
+            is String -> e.putString(k, v)
+            is Boolean -> e.putBoolean(k, v)
+            else -> e.remove(k)
+        }
+        e.commit()
     }
 
     private fun copyCapped(source: InputStream, to: File) {

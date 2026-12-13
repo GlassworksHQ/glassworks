@@ -89,11 +89,6 @@ public abstract interface class dev/glassworks/shard/Shard {
 	public abstract fun stop ()V
 }
 
-public final class dev/glassworks/shard/Shard$DefaultImpls {
-	public static fun entities (Ldev/glassworks/shard/Shard;)Ljava/util/List;
-	public static fun onEvent (Ldev/glassworks/shard/Shard;Ldev/glassworks/shard/ShardEvent;)V
-}
-
 public abstract interface class dev/glassworks/shard/ShardContext {
 	public abstract fun entitiesChanged ()V
 	public abstract fun getApiVersion ()I
@@ -110,10 +105,6 @@ public abstract interface class dev/glassworks/shard/ShardContext {
 	public fun objectId (Ljava/lang/String;)Ljava/lang/String;
 	public abstract fun publishStates ()V
 	public abstract fun sendEvent (Ldev/glassworks/esphome/EventEntity;Ljava/lang/String;)V
-}
-
-public final class dev/glassworks/shard/ShardContext$DefaultImpls {
-	public static fun objectId (Ldev/glassworks/shard/ShardContext;Ljava/lang/String;)Ljava/lang/String;
 }
 
 public abstract class dev/glassworks/shard/ShardEvent {

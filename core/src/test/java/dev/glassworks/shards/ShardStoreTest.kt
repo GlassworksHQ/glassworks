@@ -131,6 +131,46 @@ class ShardStoreTest {
         assertTrue(v3.dir.isDirectory)
     }
 
+    /** Prefs whose next commit fails as Android's can: the change lands in memory, the call returns false. */
+    private class FailingPrefs(private val real: android.content.SharedPreferences) : android.content.SharedPreferences by real {
+        var failNext = false
+        override fun edit(): android.content.SharedPreferences.Editor = object : android.content.SharedPreferences.Editor by real.edit() {
+            private val inner = real.edit()
+            override fun putString(k: String?, v: String?) = apply { inner.putString(k, v) }
+            override fun putStringSet(k: String?, v: MutableSet<String>?) = apply { inner.putStringSet(k, v) }
+            override fun putBoolean(k: String?, v: Boolean) = apply { inner.putBoolean(k, v) }
+            override fun remove(k: String?) = apply { inner.remove(k) }
+            override fun commit(): Boolean {
+                inner.commit()
+                return if (failNext) { failNext = false; false } else true
+            }
+        }
+    }
+
+    @Test fun `a commit that fails keeps the version that ran, in the state and on disk`() {
+        val prefs = FailingPrefs(app.getSharedPreferences("shards-failing", Context.MODE_PRIVATE))
+        val s = ShardStore(root, prefs, panel) {}
+        s.install(gwp("1.0.0").inputStream())
+        s.markStarted("hello")
+        val v1 = s.installed("hello")!!.dir
+        prefs.failNext = true
+        try {
+            s.install(gwp("1.1.0").inputStream())
+            fail("installed with a failed commit")
+        } catch (_: java.io.IOException) {
+        }
+        assertEquals("1.0.0", s.installed("hello")!!.manifest.version)
+        assertTrue(v1.isDirectory)
+
+        // An update that starts, but whose start can't be recorded, keeps the version before it for the next try.
+        s.install(gwp("1.1.0").inputStream())
+        prefs.failNext = true
+        s.markStarted("hello")
+        assertTrue("1.0.0 still kept", v1.isDirectory)
+        assertTrue(s.rollBack("hello"))
+        assertEquals("1.0.0", s.installed("hello")!!.manifest.version)
+    }
+
     @Test fun `what this panel can't run is refused`() {
         refused(ShardRefusal.Kind.ABI) { store().install(gwp("1.0.0", abis = listOf("armeabi-v7a")).inputStream()) }
         refused(ShardRefusal.Kind.API_VERSION) { store(ShardPanel(1, "1.2.0", 34, "arm64-v8a")).install(gwp("1.0.0", apiVersion = 2).inputStream()) }

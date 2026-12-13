@@ -29,6 +29,19 @@ class ReleasedSdkFixturesTest {
         assertTrue(fixtures.map { it.name }.toString(), fixtures.any { it.name == "hello-1.0.0-sdk-0.1.0.gwp" })
     }
 
+    @Test fun `no released shard calls DefaultImpls, which the SDK doesn't have`() {
+        // The SDK builds with -jvm-default=no-compatibility (no DefaultImpls). A shard compiled in Kotlin's enable mode,
+        // as the first fixture was, calls Shard's defaulted members as JVM default methods: its dex names no DefaultImpls
+        // class, so it links against today's SDK. Loading and starting it on a panel is the loader's test (step 3c).
+        for (f in fixtures) {
+            val dex = java.util.zip.ZipFile(f).use { z -> z.entries().toList().filter { it.name.endsWith(".dex") }.map { z.getInputStream(it).readBytes() } }
+            for (d in dex) {
+                val text = String(d, Charsets.ISO_8859_1)
+                assertTrue("${f.name} refers to DefaultImpls", "\$DefaultImpls" !in text)
+            }
+        }
+    }
+
     @Test fun `every released SDK's hello shard still opens and installs on a current panel`() {
         val panel = ShardPanel(apiVersion = ShardManifest.API_VERSION, appVersion = "1.2.0", sdkInt = 26, abi = "armeabi-v7a")
         for (f in fixtures) {

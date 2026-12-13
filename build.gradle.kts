@@ -167,12 +167,14 @@ subprojects {
         // interface default methods and no `$jd` bridges. Apps on Kotlin 2.1 and older that implement a library's
         // interface call those DefaultImpls, so a library never drops them (no @JvmDefaultWithoutCompatibility, no
         // other mode). The app's own modules build without them (build-logic/glassworks.android).
-        // One exception, set in its gradle.properties (glassworks.jvmDefault=enable): shard-sdk compiles with
-        // -jvm-default=enable, real interface default methods and the DefaultImpls too. A shard is built against one SDK
-        // and loaded by a panel with a newer one: a member the SDK adds to Shard later, with a body, must reach the
+        // One exception, set in its gradle.properties (glassworks.jvmDefault=no-compatibility): shard-sdk compiles with
+        // -jvm-default=no-compatibility, real interface default methods and no DefaultImpls. A shard is built against one
+        // SDK and loaded by a panel with a newer one: a member the SDK adds to Shard later, with a body, must reach the
         // old shard's class as a JVM default method, or the panel's call fails with AbstractMethodError
-        // (docs/design/shards/README.md, "The SDK").
-        val jvmDefault = if (findProperty("glassworks.jvmDefault") == "enable") org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode.ENABLE
+        // (docs/design/shards/README.md, "The SDK"). Not `enable`: its `$jd` compatibility bridges would put classes
+        // Android 10 verifies again at every start on the panel's start path (docs/research/art-start-path.md,
+        // StartPathVerifyTest). Every shard is built by dev.glassworks.shard in the same mode, so none needs DefaultImpls.
+        val jvmDefault = if (findProperty("glassworks.jvmDefault") == "no-compatibility") org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode.NO_COMPATIBILITY
             else org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode.DISABLE
         tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile>().configureEach {
             compilerOptions.jvmDefault.set(jvmDefault)

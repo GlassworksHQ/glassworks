@@ -60,8 +60,10 @@ class ShardLoader(private val parent: ClassLoader, private val abi: String) {
         val nativeDir = File(installed.dir, "lib/$abi").takeIf { it.isDirectory }
         val loader = try {
             DexClassLoader(dexes.joinToString(File.pathSeparator) { it.path }, null, nativeDir?.path, parent)
-        } catch (t: Throwable) {
-            throw LoadError("${m.id}'s code didn't load: ${t.javaClass.simpleName}", t)
+        } catch (e: Exception) {
+            throw LoadError("${m.id}'s code didn't load: ${e.javaClass.simpleName}", e)
+        } catch (e: LinkageError) {
+            throw LoadError("${m.id}'s code didn't load: ${e.javaClass.simpleName}", e)
         }
         val shard = try {
             val cls = loader.loadClass(m.main)
@@ -69,8 +71,13 @@ class ShardLoader(private val parent: ClassLoader, private val abi: String) {
             cls.getDeclaredConstructor().newInstance() as Shard
         } catch (e: LoadError) {
             throw e
-        } catch (t: Throwable) {
-            throw LoadError("${m.id}'s main, ${m.main}, didn't load: ${t.javaClass.simpleName}: ${t.message}", t)
+        } catch (e: Exception) {
+            // A constructor that throws arrives wrapped (InvocationTargetException).
+            throw LoadError("${m.id}'s main, ${m.main}, didn't load: ${e.javaClass.simpleName}: ${(e.cause ?: e).message}", e)
+        } catch (e: LinkageError) {
+            // A class that doesn't link against this SDK, or a static initialiser that throws. Fatal VM errors
+            // (OutOfMemoryError and the like) aren't caught: they're the panel's, not the shard's.
+            throw LoadError("${m.id}'s main, ${m.main}, didn't load: ${e.javaClass.simpleName}: ${e.message}", e)
         }
         return Loaded(m.id, shard, loader, nativeDir)
     }

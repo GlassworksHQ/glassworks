@@ -141,7 +141,9 @@ The SDK has an **`apiVersion`**, 1 today (`ShardSdk.API_VERSION`). Your manifest
   loading it and crashing.
 - **A panel with a newer SDK runs it.** The SDK only ever adds:
   - `Shard`, which you implement, only gains members with a body, compiled as JVM default methods, so your class never
-    meets an `AbstractMethodError`.
+    meets an `AbstractMethodError`. The SDK builds with Kotlin's `-jvm-default=no-compatibility`, which keeps Kotlin's
+    compatibility bridges off the panel's start path, and the plugin compiles your shard the same way. Don't set
+    `jvmDefault` yourself: a build that forces `disable` fails.
   - `ShardContext` and the hosts, which the panel implements, gain members freely. You only call them.
   - Classes keep every constructor they had.
 - **Set `apiVersion` to the lowest your shard needs** if you want it on older panels. Use only what that version has.

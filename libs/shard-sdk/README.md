@@ -86,8 +86,10 @@ A panel with an older SDK refuses to install a shard that needs a newer one, wit
 
 The SDK only ever adds:
 
-- **`Shard`** (which you implement) only gains members with a body. The SDK compiles with Kotlin's `-jvm-default=enable`,
-  so those bodies are real JVM default methods, and a shard built against an older SDK never hits `AbstractMethodError`.
+- **`Shard`** (which you implement) only gains members with a body. The SDK compiles with Kotlin's
+  `-jvm-default=no-compatibility`, so those bodies are real JVM default methods, and a shard built against an older SDK
+  never hits `AbstractMethodError`. It has no Kotlin compatibility bridges, which Android 10 would verify again at every
+  start. The shard plugin compiles your shard in the same mode.
 - **`ShardContext`, `Claim`, `OverlayHost`, `SettingsHost` and `Words`** (which the panel implements) may gain any
   member: a shard only calls them.
 - **Classes** keep every constructor they ever had. New parameters come in new constructors.

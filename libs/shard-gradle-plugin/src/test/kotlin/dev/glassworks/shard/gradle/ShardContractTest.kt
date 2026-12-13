@@ -3,6 +3,7 @@
 package dev.glassworks.shard.gradle
 
 import org.gradle.testfixtures.ProjectBuilder
+import org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode
 import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 import org.junit.Assert.assertEquals
@@ -58,6 +59,30 @@ class ShardContractTest {
         project.pluginManager.apply("dev.glassworks.shard")
         val compile = project.tasks.withType(KotlinJvmCompile::class.java).getByName("compileKotlin")
         assertEquals(KotlinVersion.fromVersion(ShardPlugin.KOTLIN_API_VERSION), compile.compilerOptions.apiVersion.get())
+    }
+
+    @Test fun `a shard compiles in the SDK's jvm-default mode, and a build that forces disable is refused`() {
+        val project = ProjectBuilder.builder().build()
+        project.pluginManager.apply("org.jetbrains.kotlin.jvm")
+        project.pluginManager.apply("dev.glassworks.shard")
+        val compile = project.tasks.withType(KotlinJvmCompile::class.java).getByName("compileKotlin")
+        assertEquals(JvmDefaultMode.NO_COMPATIBILITY, compile.compilerOptions.jvmDefault.get())
+        // An author who sets disable: the check before compiling says why it's refused.
+        KotlinFloor.check(compile)
+        compile.compilerOptions.jvmDefault.set(JvmDefaultMode.DISABLE)
+        try {
+            KotlinFloor.check(compile)
+            org.junit.Assert.fail("compiled in disable mode")
+        } catch (e: org.gradle.api.GradleException) {
+            assertTrue(e.message, e.message!!.contains("no-compatibility"))
+        }
+        compile.compilerOptions.jvmDefault.set(JvmDefaultMode.NO_COMPATIBILITY)
+        compile.compilerOptions.freeCompilerArgs.add("-Xjvm-default=disable")
+        try {
+            KotlinFloor.check(compile)
+            org.junit.Assert.fail("compiled with -Xjvm-default=disable")
+        } catch (_: org.gradle.api.GradleException) {
+        }
     }
 
     /** A module with a POM and an empty jar in the file repository [repo]. */
