@@ -790,17 +790,18 @@ class VitroView(
                 return
             }
         }
-        // A script with fields (its `get_services` entry): its form is in HA's dialog alone (#926's Run finds the same).
+        // HA renders the script's form and any Markdown description from get_services.
         if (inFrontend != null && entityId.substringBefore('.') == "script") {
             val ctx = cardCtx ?: return
             val request = ++moreInfoRequest
-            dev.glassworks.engine.vitro.cards.EntityRowControls.scriptHasFields(ctx, entityId) { fields ->
+            dev.glassworks.engine.vitro.cards.EntityRowControls.scriptService(ctx, entityId) { service ->
                 // Another entity's More Info, a close or a new dashboard since: this answer is stale.
-                if (request != moreInfoRequest) return@scriptHasFields
+                if (request != moreInfoRequest) return@scriptService
                 val shown = dashboard?.views?.getOrNull(currentViewIndex)
-                if (fields == true && shown != null) {
+                val reason = dev.glassworks.engine.vitro.cards.MoreInfoScriptPresenter.handOffReason(service)
+                if (reason != null && shown != null) {
                     closeMoreInfo()
-                    inFrontend(shown, entityId, "More Info of a script with fields", null)
+                    inFrontend(shown, entityId, reason, null)
                 } else {
                     showMoreInfo(entityId, trace)
                 }

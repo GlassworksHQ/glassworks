@@ -391,18 +391,15 @@ internal object EntityRowControls {
         return s.state == "on" && (mode == "queued" || mode == "parallel") && current < maxRuns
     }
 
-    /**
-     * Run, as `hui-script-entity-row` does: a script with fields ([scriptHasFields]) opens More Info ([onFields]; for a
-     * script with fields that's HA's own dialog, with its form: [dev.glassworks.engine.vitro.ui.VitroView.openMoreInfo]),
-     * else `script.turn_on`. A script whose fields Vitro couldn't learn (no answer from HA) never runs from here without
-     * them: it goes the fields' way too.
-     */
-    internal fun runScript(ctx: VitroCardContext, entityId: String, onFields: () -> Unit = { ctx.openMoreInfo(entityId) }) {
-        scriptHasFields(ctx, entityId) { fields ->
-            if (fields == false) ctx.callService("script", "turn_on", JSONObject().put("entity_id", entityId), null)
-            else onFields()
+    /** hui-script-entity-row uses turn_on. Fields or an unknown action need the dialog. */
+    private fun runScript(ctx: VitroCardContext, entityId: String) {
+        scriptService(ctx, entityId) { service ->
+            if (service == null || hasFields(service)) ctx.openMoreInfo(entityId)
+            else ctx.callService("script", "turn_on", JSONObject().put("entity_id", entityId), null)
         }
     }
+
+    internal fun hasFields(service: JSONObject): Boolean = (service.optJSONObject("fields")?.length() ?: 0) > 0
 
     /**
      * `get_services` answers by entity store (one per page), kept a minute. Only a "has fields" answer is taken from
@@ -411,18 +408,13 @@ internal object EntityRowControls {
     private val servicesCache = java.util.WeakHashMap<dev.glassworks.engine.vitro.data.EntityStore, Pair<Long, JSONObject>>()
     private const val SERVICES_TTL_MS = 60_000L
 
-    /**
-     * HA's `hasScriptFields`: whether `script.<object id>` declares `fields` in `get_services`, on the main thread:
-     * true or false, or null when Home Assistant didn't answer. False always comes from a fresh answer.
-     */
-    internal fun scriptHasFields(ctx: VitroCardContext, entityId: String, answer: (Boolean?) -> Unit) {
+    /** The script action from get_services, or null if HA didn't answer or we couldn't identify it. */
+    internal fun scriptService(ctx: VitroCardContext, entityId: String, answer: (JSONObject?) -> Unit) {
         val objectId = entityId.substringAfter('.')
-        fun read(services: JSONObject): Boolean =
-            (services.optJSONObject("script")?.optJSONObject(objectId)?.optJSONObject("fields")?.length() ?: 0) > 0
+        fun read(services: JSONObject) = services.optJSONObject("script")?.optJSONObject(objectId)
         val cached = synchronized(servicesCache) { servicesCache[ctx.store] }
-        if (cached != null && System.currentTimeMillis() - cached.first < SERVICES_TTL_MS && read(cached.second)) {
-            answer(true)
-            return
+        if (cached != null && System.currentTimeMillis() - cached.first < SERVICES_TTL_MS) {
+            read(cached.second)?.takeIf(::hasFields)?.let { answer(it); return }
         }
         ctx.callWs(JSONObject().put("type", "get_services")) { ok, result, _ ->
             val services = (result as? JSONObject)?.takeIf { ok }
