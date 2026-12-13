@@ -82,6 +82,16 @@ class ShardsPageTest {
         assertEquals("Off. Turning it on restarts Glassworks.", switch(s).detail)
     }
 
+    @Test fun `a shard signed with one of Glassworks' keys says From Glassworks, and one that only names Glassworks says it isn't`() {
+        install()
+        val official = ShardsPage(host, {}, official = { it == KEY.publicKey }).section()
+        val line = { s: dev.glassworks.pane.SettingsSection -> group(s).items.filterIsInstance<SettingsItem.Info>().first().detail() }
+        assertEquals("From Glassworks · key ${KEY.publicKey.fingerprint}", line(official))
+        assertEquals("Example Labs · key ${KEY.publicKey.fingerprint}", line(section()))
+        assertEquals("Glassworks · key ${KEY.publicKey.fingerprint} · not signed by Glassworks",
+            ShardsPage.publisherLine("Glassworks", KEY.publicKey) { false })
+    }
+
     @Test fun `a shard that uses nothing says so`() {
         install(uses = emptyList())
         assertEquals("No network, microphone, speaker or camera", group(section()).items.filterIsInstance<SettingsItem.Info>().last().detail())

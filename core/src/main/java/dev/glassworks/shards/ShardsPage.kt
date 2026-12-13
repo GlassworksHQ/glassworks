@@ -8,6 +8,7 @@ import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
 import dev.glassworks.pane.keyed
 import dev.glassworks.settings.settingsText
+import dev.glassworks.shard.format.ShardKey
 
 /**
  * The Shards page (#940, docs/design/shards/README.md, "Installing, updating, removing"), the same on the panel and on
@@ -26,6 +27,8 @@ class ShardsPage(
     private val host: ShardHost,
     /** Restarts the app once the answer has gone out (the Overview's Restart app). */
     private val restart: () -> Unit,
+    /** Whether a key is one of Glassworks' own ([OfficialShards]); a test passes its own. */
+    private val official: (ShardKey) -> Boolean = OfficialShards::isOfficial,
 ) {
     fun section(): SettingsSection {
         val store = host.store
@@ -47,7 +50,7 @@ class ShardsPage(
         return SettingsItem.Group(settingsText("settings.shards.nameVersion", "name" to name, "version" to m.version), listOf(
             SettingsItem.Info(
                 title = { settingsText("settings.shards.publisher") },
-                detail = { settingsText("settings.shards.publisherKey", "publisher" to m.publisher, "fingerprint" to s.publisher.fingerprint) },
+                detail = { publisherLine(m.publisher, s.publisher, official) },
             ),
             SettingsItem.Info(title = { settingsText("settings.shards.uses") }, detail = { uses(m.uses) }),
             SettingsItem.Switch(
@@ -95,6 +98,17 @@ class ShardsPage(
     }
 
     companion object {
+        /**
+         * Who signed a shard, by its key: "From Glassworks" for one of Glassworks' own ([OfficialShards]), else the
+         * manifest's publisher, said not to be signed by Glassworks when it names Glassworks anyway. Then the key.
+         */
+        fun publisherLine(publisher: String, key: ShardKey, official: (ShardKey) -> Boolean): String = when {
+            official(key) -> settingsText("settings.shards.officialKey", "fingerprint" to key.fingerprint)
+            OfficialShards.claimsGlassworks(publisher) ->
+                settingsText("settings.shards.publisherClaims", "publisher" to publisher, "fingerprint" to key.fingerprint)
+            else -> settingsText("settings.shards.publisherKey", "publisher" to publisher, "fingerprint" to key.fingerprint)
+        }
+
         /** What a shard says it uses ([dev.glassworks.shard.format.ShardManifest.uses]), in words. */
         fun uses(list: List<String>): String =
             if (list.isEmpty()) settingsText("settings.shards.usesNothing")
