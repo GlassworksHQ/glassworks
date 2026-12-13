@@ -64,6 +64,8 @@
  "ui.card.home-summary.nobody_home": "Niemand zuhause",
  "ui.card.light.brightness": "Helligkeit",
  "ui.card.light.color_temperature": "Farbtemperatur",
+ "ui.card.light.hue": "Farbton",
+ "ui.card.light.saturation": "Sättigung",
  "ui.card.lock.lock": "Verriegeln",
  "ui.card.lock.open": "Öffnen",
  "ui.card.lock.open_door": "Tür öffnen",

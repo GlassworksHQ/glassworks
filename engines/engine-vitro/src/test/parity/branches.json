@@ -24996,6 +24996,59 @@
    ],
    "fields": {}
   },
+  "feature:light-color": {
+   "source": "frontend",
+   "type": "LightColorCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-light-color-card-feature.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-light-color-card-feature.ts:142 UNAVAILABLE",
+    "src/panels/lovelace/card-features/hui-light-color-card-feature.ts:165 disabled",
+    "src/panels/lovelace/card-features/hui-light-color-card-feature.ts:192 disabled",
+    "src/panels/lovelace/card-features/hui-light-color-card-feature.ts:235 disabled"
+   ],
+   "fields": {
+    "controls": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-light-color-card-feature.ts:137"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-light-color-card-feature.ts:137 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-light-color-card-feature.ts:137 default"
+       ]
+      },
+      {
+       "value": "hue_saturation",
+       "from": [
+        "LightColorCardFeatureConfig.controls: type"
+       ]
+      },
+      {
+       "value": "hue",
+       "from": [
+        "LightColorCardFeatureConfig.controls: type"
+       ]
+      },
+      {
+       "value": "saturation",
+       "from": [
+        "LightColorCardFeatureConfig.controls: type"
+       ]
+      }
+     ]
+    }
+   }
+  },
   "feature:light-color-temp": {
    "source": "frontend",
    "type": "LightColorTempCardFeatureConfig",
