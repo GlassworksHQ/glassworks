@@ -248,12 +248,12 @@ internal class SourcesPaneView(
             val type = index == 0
             column.addView(filterHeader(HaText.ui(key), count, cleared, type), LayoutParams(MATCH_PARENT, ctx.px(48f)))
             if (type && open != null) {
-                val list = TypeFilterView(ctx, query.filters.types, open, disabled) { types ->
+                val list = TypeFilterView(ctx, query.filters.types, open, disabled, worker, onFrontend) { types ->
                     if (!disabled) onFilters(query.filters.copy(types = types))
                 }
                 typeView = list
                 column.addView(list, LayoutParams(MATCH_PARENT, 0, 1f))
-                list.load(worker) { ok -> if (!ok) onFrontend() }
+                list.load()
             }
             column.addView(divider(), LayoutParams(MATCH_PARENT, hairline()))
         }

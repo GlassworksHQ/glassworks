@@ -41,6 +41,8 @@ internal class TypeFilterView(
     private val selected: List<String>,
     private val restored: State,
     var disabled: Boolean,
+    private val worker: Executor,
+    private val onUnavailable: () -> Unit,
     private val onChange: (List<String>) -> Unit,
 ) : LinearLayout(ctx.context) {
     data class State(
@@ -135,11 +137,11 @@ internal class TypeFilterView(
         stopped = true
     }
 
-    fun load(worker: Executor, done: (Boolean) -> Unit) {
+    fun load() {
         if (types != null) {
             refresh()
             list.setSelectionFromTop(restored.first, restored.top)
-            return done(true)
+            return
         }
         val language = HaLocale.current.language.ifEmpty { "en" }
         val requests = listOf(JSONObject().put("type", "get_states")) + listOf("title", "entity_component").map {
@@ -153,7 +155,7 @@ internal class TypeFilterView(
                     if (stopped || !isAttachedToWindow) return@post
                     if (ok) results[index] = result
                     if (--remaining != 0) return@post
-                    val states = results[0] as? JSONArray ?: return@post done(false)
+                    val states = results[0] as? JSONArray ?: return@post onUnavailable()
                     worker.execute {
                         fun resources(i: Int) = (results[i] as? JSONObject)?.optJSONObject("resources")
                         val catalog = RecorderTypes(states, Locale.forLanguageTag(language), resources(1), resources(2))
@@ -161,8 +163,37 @@ internal class TypeFilterView(
                             if (stopped || !isAttachedToWindow) return@publish
                             types = catalog
                             refresh()
-                            done(true)
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    private var checking = false
+
+    private fun choose(key: String) {
+        val previous = types ?: return
+        if (checking || stopped || disabled || !isAttachedToWindow) return
+        if ('/' !in key) return onChange(previous.toggle(selected, key))
+        // A dashboard watches only its own entities. Recheck the complete sibling set before
+        // promoting children to a domain or expanding a selected domain into its remaining classes.
+        checking = true
+        ctx.callWs(JSONObject().put("type", "get_states")) { ok, states, _ ->
+            ctx.main.post {
+                if (stopped || !isAttachedToWindow) return@post
+                if (!ok || states !is JSONArray) {
+                    checking = false
+                    return@post onUnavailable()
+                }
+                worker.execute {
+                    val current = previous.refreshed(states)
+                    ctx.main.post publish@{
+                        if (stopped || !isAttachedToWindow) return@publish
+                        checking = false
+                        types = current
+                        refresh()
+                        if (!disabled && current.hasClass(key)) onChange(current.toggle(selected, key))
                     }
                 }
             }
@@ -199,9 +230,7 @@ internal class TypeFilterView(
             tag = key
             contentDescription = item.label
             VitroAccess.role(this, A11yRole.CHECKBOX) { checked }
-            setOnClickListener {
-                if (!disabled && !stopped && isAttachedToWindow) types?.let { onChange(it.toggle(selected, key)) }
-            }
+            setOnClickListener { if (isAttachedToWindow) choose(key) }
         }
         val symbol = when {
             dc == "none" -> "mdi:shape"

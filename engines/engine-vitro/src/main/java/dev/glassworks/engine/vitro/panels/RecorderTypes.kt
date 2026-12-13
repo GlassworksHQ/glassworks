@@ -12,7 +12,7 @@ import org.json.JSONObject
 /** entity_type.ts and ha-filter-entity-types.ts. Search changes the visible rows, never the sibling set. */
 internal class RecorderTypes(
     states: JSONArray,
-    locale: Locale = Locale.getDefault(),
+    private val locale: Locale = Locale.getDefault(),
     titles: JSONObject? = null,
     components: JSONObject? = null,
 ) {
@@ -66,6 +66,12 @@ internal class RecorderTypes(
             }
         }
     }
+
+    /** Rebuild the sibling sets from HA without retaining the state objects or reloading all translations. */
+    fun refreshed(states: JSONArray) = RecorderTypes(states, locale).also { it.names.putAll(names) }
+
+    fun hasClass(key: String): Boolean =
+        key.substringAfter('/') in classes[key.substringBefore('/')].orEmpty()
 
     fun toggle(value: List<String>, key: String): List<String> {
         val domain = key.substringBefore('/')
