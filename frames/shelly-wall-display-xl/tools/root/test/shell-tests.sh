@@ -316,6 +316,28 @@ eq "net adb: explicit disable answered ok disabled" "$(cat "$T/pub/adb-result")"
 eq "net adb: explicit disable closes port" "$(prop service.adb.tcp.port)" -1
 eq "net adb: explicit disable restarts adbd" "$(prop ctl.restart)" adbd
 eq "net adb: publishes off after disable" "$(cat "$T/pub/adb-net")" "off 0 none 0 0"
+# malformed or tampered lease state fails closed and is deleted
+printf 'forever 5555 - 0 1800000000 0 0\n' > "$T/agent/adb-net"
+GWA_UPTIME=20 GWA_BOOT_ID_VAL=boot-F GWA_NET_NOW=1800000000 agent
+eq "net adb: tampered port 5555 lease fails closed" "$(prop service.adb.tcp.port)" -1
+eq "net adb: tampered lease file deleted" "$(test -e "$T/agent/adb-net" && echo exists || echo gone)" gone
+eq "net adb: publishes off after tampered lease" "$(cat "$T/pub/adb-net")" "off 0 none 0 0"
+printf 'timed 5556 boot-F notanumber 1800000000 1800001800 1800\n' > "$T/agent/adb-net"
+GWA_UPTIME=20 GWA_BOOT_ID_VAL=boot-F GWA_NET_NOW=1800000000 agent
+eq "net adb: malformed timed lease fails closed" "$(prop service.adb.tcp.port)" -1
+eq "net adb: malformed lease file deleted" "$(test -e "$T/agent/adb-net" && echo exists || echo gone)" gone
+# losing auth while a lease is stored clears the lease so it never reopens when auth returns
+printf 'n10 net-on 0\n' > "$T/data/files/adb/request"
+GWA_UPTIME=30 GWA_BOOT_ID_VAL=boot-F GWA_NET_NOW=1800000010 agent
+eq "net adb: forever enabled before auth loss" "$(prop service.adb.tcp.port)" 5556
+setp persist.glassworks.adb_auth off
+GWA_UPTIME=35 GWA_BOOT_ID_VAL=boot-F GWA_NET_NOW=1800000015 agent
+eq "net adb: closes port when auth turns off" "$(prop service.adb.tcp.port)" -1
+eq "net adb: clears stored lease when blocked" "$(test -e "$T/agent/adb-net" && echo exists || echo gone)" gone
+setp persist.glassworks.adb_auth ""
+GWA_UPTIME=40 GWA_BOOT_ID_VAL=boot-F GWA_NET_NOW=1800000020 agent
+eq "net adb: stays off when auth returns after block" "$(prop service.adb.tcp.port)" -1
+eq "net adb: publishes off after auth returns" "$(cat "$T/pub/adb-net")" "off 0 none 0 0"
 rm -rf "$T"
 
 # --- the update service ------------------------------------------------------------------------------------------

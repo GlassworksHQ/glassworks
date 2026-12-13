@@ -576,7 +576,7 @@ adb_resetprop() {
 adb_uptime() { # monotonic seconds since boot (CLOCK_BOOTTIME, matching Android SystemClock.elapsedRealtime)
   if [ -n "${GWA_UPTIME:-}" ]; then echo "$GWA_UPTIME"; return 0; fi
   if [ -r "$ADB_PROC_UPTIME" ]; then
-    read -r up_ rest_ < "$ADB_PROC_UPTIME" 2>/dev/null
+    read -r up_ _ < "$ADB_PROC_UPTIME" 2>/dev/null
     up_=${up_%%.*}
     case "$up_" in ''|*[!0-9]*) ;; *) echo "$up_"; return 0 ;; esac
   fi
@@ -608,7 +608,7 @@ adb_net_apply() { # [force_restart]: enforces Network ADB lease & expiry, keeps 
   net_mono_dl_=0
   net_ep_dl_=0
   if [ -f "$ADB_NET_STATE" ] && [ ! -L "$ADB_NET_STATE" ]; then
-    read -r sm_ sp_ sbid_ smono_ sen_ sep_ sdur_ rest_ < "$ADB_NET_STATE" 2>/dev/null || sm_=""
+    read -r sm_ sp_ sbid_ smono_ sen_ sep_ sdur_ _ < "$ADB_NET_STATE" 2>/dev/null || sm_=""
     if [ "$sm_" = forever ] && [ "$sp_" = "$ADB_NET_PORT" ]; then
       want_net_=1; net_mode_=forever
     elif [ "$sm_" = timed ] && [ "$sp_" = "$ADB_NET_PORT" ]; then
@@ -652,6 +652,7 @@ adb_net_apply() { # [force_restart]: enforces Network ADB lease & expiry, keeps 
 
   tp_=$(getprop service.adb.tcp.port)
   if ! adb_net_secure; then
+    [ -e "$ADB_NET_STATE" ] && { rm -f "$ADB_NET_STATE" "$ADB_NET_STATE.tmp"; say "adb: cleared network ADB lease while auth is inactive"; }
     case "$tp_" in ''|-1|0) ;; *) setprop service.adb.tcp.port -1; restart_=1; say "adb: closed network port $tp_" ;; esac
     [ -n "$restart_" ] && setprop ctl.restart adbd
     adb_net_pub "blocked 0 none 0 0 $ADB_NET_WHY" "blocked: $ADB_NET_WHY"
@@ -776,7 +777,7 @@ adb_list() { # publishes $PUB_DIR/adb-keys when $ADB_KEYS changed (or [force])
       case "$sn_" in *" $f_ "*) continue ;; esac; sn_="$sn_$f_ "
       if adb_installer "$f_"; then echo "installer $f_ $lk_"; else echo "added $f_ $lk_"; fi
     done < "$ADB_KEYS"; } | adb_put adb-keys && ADB_LISTED=$s_
-  [ -f "$ADB_ASK" ] && read -r a_ af_ rest_ < "$ADB_ASK" 2>/dev/null && adb_has "$af_" && { rm -f "$ADB_ASK"; : | adb_put adb-asking; }
+  [ -f "$ADB_ASK" ] && read -r _ af_ _ < "$ADB_ASK" 2>/dev/null && adb_has "$af_" && { rm -f "$ADB_ASK"; : | adb_put adb-asking; }
   return 0
 }
 adb_write() { # file: replaces $ADB_KEYS with it, keeping owner, mode and label
@@ -824,7 +825,7 @@ adb_heard() { # one line of logcat (-v epoch) from AdbDebuggingManager
   case "$1" in
     *"Received connected key message: "*)
       f_=$(adb_fp "$(printf '%s' "${1#*Received connected key message: }" | tr -d '\r')") || return 0
-      [ -f "$ADB_ASK" ] && read -r a_ af_ rest_ < "$ADB_ASK" 2>/dev/null && [ "$af_" = "$f_" ] && { rm -f "$ADB_ASK"; : | adb_put adb-asking; }
+      [ -f "$ADB_ASK" ] && read -r _ af_ _ < "$ADB_ASK" 2>/dev/null && [ "$af_" = "$f_" ] && { rm -f "$ADB_ASK"; : | adb_put adb-asking; }
       return 0 ;;
   esac
   nk_=$(printf '%s' "${1#*Received public key: }" | tr -d '\r')
@@ -882,7 +883,7 @@ adb_request() { # one request from the app, if present
   [ $r_ = 1 ] && return 0
   [ $r_ = 2 ] && { [ "$WHY" = "$ADB_WHY" ] || say "adb: request refused: $WHY"; ADB_WHY=$WHY; return 0; }
   ADB_WHY=""
-  read -r id_ op_ arg_ rest_ < "$DIR/adb-request"; rm -f "$DIR/adb-request"
+  read -r id_ op_ arg_ _ < "$DIR/adb-request"; rm -f "$DIR/adb-request"
   case "$id_" in ''|*[!0-9a-z]*) say "adb: request refused: bad id"; return 0 ;; esac
   [ ${#id_} -le 32 ] || { say "adb: request refused: bad id"; return 0; }
   age_=$(( $(date +%s) - TAKE_MTIME ))
