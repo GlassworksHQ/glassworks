@@ -390,4 +390,66 @@ class ParityGatesTest {
         // 1 CSS px away: within it.
         assertTrue(ParityGates.worstSsim(a, bars(64, 64, 22, 26, 8, 56), 64, 64, 2f).ssim > 0.95)
     }
+
+    /** Paints a solid [color] rectangle [x, y, w, h] onto [px] ([imgW] x [imgH]). */
+    private fun paintRect(px: IntArray, imgW: Int, imgH: Int, x: Int, y: Int, w: Int, h: Int, color: Int) {
+        for (yy in y.coerceAtLeast(0) until (y + h).coerceAtMost(imgH)) {
+            for (xx in x.coerceAtLeast(0) until (x + w).coerceAtMost(imgW)) px[yy * imgW + xx] = color
+        }
+    }
+
+    @Test
+    fun chromeRegionsCatchThreePixelSheetShiftAndWrongHandleColor() {
+        // 300 x 150 device px canvas at density 1.5 (200 x 100 CSS px): dark sheet #1c1c1c, 40x4 CSS px handle (60x6 px).
+        val w = 300; val h = 150; val d = 1.5f
+        val sheet = rgb(0x1c, 0x1c, 0x1c)
+        val haHandle = rgb(0x3a, 0x3a, 0x3a)
+        val wrongHandle = rgb(0x6e, 0x6e, 0x6e)
+        val webPx = IntArray(w * h) { sheet }
+        val vitroOk = IntArray(w * h) { sheet }
+        val vitroWrongColor = IntArray(w * h) { sheet }
+        paintRect(webPx, w, h, 120, 9, 60, 6, haHandle)
+        paintRect(vitroOk, w, h, 120, 9, 60, 6, haHandle)
+        paintRect(vitroWrongColor, w, h, 120, 9, 60, 6, wrongHandle)
+
+        val slot = intArrayOf(0, 0, w, h)
+        val webRegs = listOf(
+            ParityGates.ChromeRegion("handle", intArrayOf(120, 9, 60, 6), checkColor = true),
+            ParityGates.ChromeRegion("search", intArrayOf(24, 24, 252, 60), checkColor = false),
+            ParityGates.ChromeRegion("area-row-icon", intArrayOf(24, 100, 36, 36), checkColor = false),
+        )
+        // Identical regions pass both position and colour gates.
+        val ok = ParityGates.compareChromeRegions(webRegs, webRegs, slot, slot, webPx, w, h, vitroOk, w, h, d)
+        assertEquals(0.0, ok.maxPos, 1e-6)
+        assertEquals(0.0, ok.maxColor, 1e-6)
+        assertTrue(ok.missing.isEmpty())
+
+        // Seeded regression 1: picker sheet shifted down by 3.0 CSS px (4.5 -> 5 device px -> 3.33 CSS px; use 3.0 CSS px at d=2 or 4.5 at d=1.5).
+        val shiftedRegs = listOf(
+            ParityGates.ChromeRegion("handle", intArrayOf(120, 14, 60, 6), checkColor = true), // +5 device px = +3.33 CSS px
+            ParityGates.ChromeRegion("search", intArrayOf(24, 29, 252, 60), checkColor = false),
+            ParityGates.ChromeRegion("area-row-icon", intArrayOf(24, 105, 36, 36), checkColor = false),
+        )
+        val shifted = ParityGates.compareChromeRegions(webRegs, shiftedRegs, slot, slot, webPx, w, h, vitroOk, w, h, d)
+        assertTrue("3 px shift caught: ${shifted.maxPos}", shifted.maxPos > ParityGates.MAX_CHROME_POS * 1.3)
+
+        // Seeded regression 2: #2118 handle colour (#3a3a3a vs #6e6e6e), measured directly on the 4 px handle interior.
+        val recolored = ParityGates.compareChromeRegions(webRegs, webRegs, slot, slot, webPx, w, h, vitroWrongColor, w, h, d)
+        assertEquals("handle", recolored.colorName)
+        assertTrue("handle colour Δ=${recolored.maxColor} caught past 1.3x clear margin", recolored.maxColor > ParityGates.MAX_CHROME_COLOR * 1.3)
+
+        // #2118 narrower handle (32 vs 40 CSS px -> 48 vs 60 device px) and indented area row (+28 CSS px).
+        val indented = listOf(
+            ParityGates.ChromeRegion("handle", intArrayOf(126, 9, 48, 6), checkColor = true),
+            ParityGates.ChromeRegion("search", intArrayOf(24, 24, 252, 60), checkColor = false),
+            ParityGates.ChromeRegion("area-row-icon", intArrayOf(66, 100, 36, 36), checkColor = false),
+        )
+        val indentRes = ParityGates.compareChromeRegions(webRegs, indented, slot, slot, webPx, w, h, vitroOk, w, h, d)
+        assertEquals("area-row-icon", indentRes.posName)
+        assertEquals(28.0, indentRes.maxPos, 0.1)
+
+        // Missing region on one side is reported explicitly.
+        val missing = ParityGates.compareChromeRegions(webRegs, webRegs.drop(1), slot, slot, webPx, w, h, vitroOk, w, h, d)
+        assertEquals(listOf("handle missing in Vitro"), missing.missing)
+    }
 }

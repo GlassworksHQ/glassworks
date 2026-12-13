@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { aliasTransitions, buttonCardTemplates, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, flowRows, gridTheme, holdsClock, GRID, GRID_THEME, halves, islandArea, islandCards, MAX_ISLAND_AREA, MAX_ISLANDS, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, DIALOG_KEY, screenExtras, sectionOrder, shard, sizedCard, skipReason, spillsRight, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
+import { aliasTransitions, buttonCardTemplates, caseViewports, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, flowRows, gridTheme, holdsClock, GRID, GRID_THEME, halves, islandArea, islandCards, MAX_ISLAND_AREA, MAX_ISLANDS, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, DIALOG_KEY, screenExtras, sectionOrder, shard, sizedCard, skipReason, sortByViewport, spillsRight, VIEWPORTS, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
 import { heightOf as planHeightOf, loadCases, refOf } from '../lib/corpus.mjs';
 
 const light = (id, state, extra = {}) => ({
@@ -446,4 +446,56 @@ test('the cases\' button-card templates go at the top of the device dashboard, a
   // leaves neither changed (Codacy on #1801).
   assert.ok(device.indexOf('buttonCardTemplates(cases)') < device.indexOf('await prepare();'), 'before the emulator is set up');
   assert.ok(device.indexOf('buttonCardTemplates(cases)') < device.indexOf('await startFakeServer('), 'before the fake server starts');
+});
+
+test('panel and bottom-sheet viewports fit inside the emulator skin and sort to at most three switches per shard (#2122)', () => {
+  // All three viewport profiles fit inside CANVAS (1080x5400 CSS at 1.5 = 1620x8100 px) with no density change.
+  assert.deepEqual(Object.keys(VIEWPORTS).sort(), ['compact', 'narrow', 'wide']);
+  for (const vp of Object.values(VIEWPORTS)) {
+    assert.equal(vp.density, CANVAS.density);
+    assert.ok(vp.width <= CANVAS.width, `${vp.id} width ${vp.width} <= ${CANVAS.width}`);
+    assert.ok(vp.height <= CANVAS.height, `${vp.id} height ${vp.height} <= ${CANVAS.height}`);
+  }
+  const narrowPanel = { id: 'history-panel-narrow', panel: '/history?entity_id=sensor.t', frames: ['mirror'], fixture: { states: {} } };
+  const widePanel = { id: 'history-panel', panel: '/history?entity_id=sensor.t', frames: ['s1', 'tablet'], fixture: { states: {} } };
+  const picker = {
+    id: 'history-panel-picker-layout-dark', panel: '/history', panel_action: 'add_target', panel_search: 'kit',
+    frames: ['s1', 'tablet'], regions: [{ name: 'area-row', row: 'Hall' }], fixture: { states: {} },
+  };
+  const stored = {
+    id: 'history-panel-stored-dark', panel: '/history', frames: ['s1', 'tablet', 'mirror'],
+    recorder: { historyPickedValue: { entity_id: ['sensor.t'] } }, fixture: { states: {} },
+  };
+  const sheetMoreInfo = {
+    id: 'more-info-timer-active', card: { type: 'tile', entity: 'timer.a' }, more_info: 'timer.a',
+    device_viewports: ['narrow', 'compact'], fixture: { states: { 'timer.a': { state: 'active' } } },
+  };
+  assert.deepEqual(caseViewports(narrowPanel), ['narrow']);
+  assert.deepEqual(caseViewports(widePanel), ['wide']);
+  assert.deepEqual(caseViewports(picker), ['compact', 'wide']);
+  assert.deepEqual(caseViewports(stored), ['narrow', 'wide']);
+  assert.deepEqual(caseViewports(sheetMoreInfo), ['narrow', 'compact']);
+
+  const batches = planBatches([sensor('a'), narrowPanel, widePanel, picker, stored, sheetMoreInfo], { heightOf: () => 200, budget: 5400 });
+  // 1 card batch + 1 narrow panel + 1 wide panel + 2 picker viewports + 2 stored viewports + 1 centered dialog + 2 bottom sheets = 10 screens.
+  assert.equal(batches.length, 10);
+  const pickerCompact = batches.find((b) => b.cases[0] === 'history-panel-picker-layout-dark' && b.viewport === 'compact');
+  assert.ok(pickerCompact);
+  assert.equal(pickerCompact.panel, '/history');
+  assert.equal(pickerCompact.panel_action, 'add_target');
+  assert.equal(pickerCompact.panel_search, 'kit');
+  assert.deepEqual(pickerCompact.regions, [{ name: 'area-row', row: 'Hall' }]);
+  assert.deepEqual(pickerCompact.canvas, VIEWPORTS.compact);
+  assert.deepEqual(pickerCompact.view.cards, []);
+  assert.equal(batchSections([picker]), null);
+  const storedNarrow = batches.find((b) => b.cases[0] === 'history-panel-stored-dark' && b.viewport === 'narrow');
+  assert.deepEqual(storedNarrow.recorder, stored.recorder);
+  const miViewports = batches.filter((b) => b.cases[0] === 'more-info-timer-active').map((b) => b.viewport || 'default').sort();
+  assert.deepEqual(miViewports, ['compact', 'default', 'narrow']);
+
+  // Sorting a shard's queue groups batches by viewport so wm size changes at most three times.
+  const ordered = sortByViewport(batches);
+  const transitions = ordered.reduce((n, b, i) => (i > 0 && (b.viewport || null) !== (ordered[i - 1].viewport || null) ? n + 1 : n), 0);
+  assert.equal(transitions, 3);
+  assert.equal(ordered[0].viewport || null, null);
 });

@@ -355,7 +355,7 @@ internal class SourcesPaneView(
             row.addView(control(iconButton("mdi:filter-variant-remove", theme.primaryTextColor, clear, 48f) {
                 if (!disabled) onClearFilter(cleared)
             }),
-                LayoutParams(ctx.px(48f), ctx.px(48f)))
+                LayoutParams(ctx.px(48f), ctx.px(48f)).apply { marginEnd = ctx.px(8f) })
         }
         return row
     }

@@ -21,6 +21,11 @@ import dev.glassworks.engine.gecko.GeckoEngine
 import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.VitroEngine
 import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.panels.HistoryQuery
+import dev.glassworks.engine.vitro.panels.NativePanels
+import dev.glassworks.engine.vitro.panels.RecorderPanelView
+import dev.glassworks.engine.vitro.panels.RecorderPreferences
+import dev.glassworks.engine.vitro.panels.showRecorderPanel
 import dev.glassworks.engine.vitro.ui.HoldsStill
 import org.json.JSONObject
 import org.junit.Assume.assumeTrue
@@ -166,7 +171,30 @@ class DeviceParityRun {
         val dark = batch.optBoolean("dark", true)
         val timeoutMs = batch.optLong("timeoutMs", 60_000)
         val expect = batch.optInt("expect", -1)
+        val panel = batch.optString("panel").takeIf { batch.has("panel") && !batch.isNull("panel") && it.isNotEmpty() }
+        val panelAction = batch.optString("panelAction").takeIf { batch.has("panelAction") && !batch.isNull("panelAction") && it.isNotEmpty() }
+        val panelSearch = batch.optString("panelSearch").takeIf { batch.has("panelSearch") && !batch.isNull("panelSearch") && it.isNotEmpty() }
+        val recorder = batch.optJSONObject("recorder")
+        val regionSpecs = batch.optJSONArray("regions")?.let { a ->
+            (0 until a.length()).mapNotNull { i ->
+                val o = a.optJSONObject(i) ?: return@mapNotNull null
+                val n = o.optString("name").ifBlank { return@mapNotNull null }
+                val r = o.optString("row").ifBlank { return@mapNotNull null }
+                n to r
+            }
+        }.orEmpty()
         http("POST", "$control/begin", JSONObject().put("batch", id).put("engine", engine).toString().toByteArray())
+        // Wait for wm size to propagate to ParityActivity when switching viewport profiles (#2122).
+        val wantW = batch.optInt("canvasW", 0)
+        val wantH = batch.optInt("canvasH", 0)
+        if (wantW > 0 && wantH > 0) {
+            val resizeStart = SystemClock.elapsedRealtime()
+            while (SystemClock.elapsedRealtime() - resizeStart < 5_000) {
+                val ok = onMain { activity.root.width == wantW && activity.root.height == wantH }
+                if (ok) break
+                SystemClock.sleep(100)
+            }
+        }
         val t0 = SystemClock.elapsedRealtime()
         // The screen's held clock (`now`, epoch ms, or 0: lib/batches.mjs heldClock): both sides read the fake's instant,
         // which /begin above made the fake name for this screen. HA's page holds its `Date` there before its first
@@ -208,9 +236,11 @@ class DeviceParityRun {
             // The web page also gets the screen's profile language (gw_lang): the parity extension starts HA's page in it, as
             // HA's own storage does after its first load in that language (content.js).
             val lang = batch.optString("lang").takeIf { batch.has("lang") && !batch.isNull("lang") && it.isNotEmpty() }
-            val url = batch.getString("url") + if (engine != "web") "" else
-                (if ('?' in batch.getString("url")) "&" else "?") + "gw_dark=${if (dark) 1 else 0}&gw_control=" + java.net.URLEncoder.encode(control, "UTF-8") +
-                    (lang?.let { "&gw_lang=" + java.net.URLEncoder.encode(it, "UTF-8") } ?: "")
+            val baseUrl = if (engine == "vitro" && panel != null) batch.getString("harnessUrl") else batch.getString("url")
+            val url = baseUrl + if (engine != "web") "" else
+                (if ('?' in baseUrl) "&" else "?") + "gw_dark=${if (dark) 1 else 0}&gw_control=" + java.net.URLEncoder.encode(control, "UTF-8") +
+                    (lang?.let { "&gw_lang=" + java.net.URLEncoder.encode(it, "UTF-8") } ?: "") +
+                    (if (panel != null) "&gw_recorder=" + java.net.URLEncoder.encode(recorder?.toString() ?: "{}", "UTF-8") else "")
             onMain { page.load(url) }
             val density = activity.resources.displayMetrics.density
             fun pinClock() {
@@ -221,6 +251,7 @@ class DeviceParityRun {
             // probe opens it as a card's tap does) and Vitro's sheet.
             val moreInfo = batch.optString("moreInfo").takeIf { batch.has("moreInfo") && !batch.isNull("moreInfo") && it.isNotEmpty() }
             var dialogOpen = false
+            var panelOpen = engine == "web" && panel != null
             // What the island wait found (Vitro only): how many islands drew, and which pages draw nothing (IslandMiss).
             var islandWait: IslandWait? = null
 
@@ -232,7 +263,10 @@ class DeviceParityRun {
                 }
                 // A capture's dump first holds Vitro's own endless animations still, as the web probe's freeze cancels
                 // the ones on HA's page (HoldsStill): a marquee caught at another point of its loop each time never settles.
-                else -> onMain { if (freeze) holdStill(page.view); VitroDump.dump(page.view, density, dialog = dialogOpen) }
+                else -> onMain {
+                    if (freeze) holdStill(page.view)
+                    VitroDump.dump(page.view, density, dialog = dialogOpen, panel = panelOpen, wantPicker = panelAction == "add_target", regionSpecs = regionSpecs)
+                }
             }
             // Vitro's screenshot is the frame its window last handed to the screen, and its dump the views' layout now.
             // When the render thread lags (CI's emulator, islands loading), a layout can change and the screen keep
@@ -296,6 +330,7 @@ class DeviceParityRun {
                     // after it opens) can hold still meanwhile: not ready while either side shows one, up to half the
                     // budget (lib/devicepage.mjs and VitroDump: `dialogPending`, #1691).
                     if (dialogOpen && d.optInt("dialogPending") > 0 && waited < timeoutMs / 2) continue
+                    if (panelOpen && d.optInt("panelPending") > 0 && waited < timeoutMs / 2) continue
                     if (ScreenReadiness.ready(n, expect, waited, loaded, otherSlots)) return true
                     // Vitro's compat rule sent the view to HA's frontend (its fallback): no Vitro view will come. Said at once,
                     // for the driver to find the card that does it, rather than after the whole budget.
@@ -303,7 +338,72 @@ class DeviceParityRun {
                 }
                 return false
             }
-            if (!batch.optBoolean("transition")) {
+            if (panel != null && engine == "vitro") {
+                // Wait for Vitro's empty harness dashboard to initialize its session and translations, then mount the native panel (#2122).
+                val bootDeadline = SystemClock.elapsedRealtime() + timeoutMs / 2
+                while (SystemClock.elapsedRealtime() < bootDeadline) {
+                    val hasSession = onMain {
+                        host.loaded && VitroDump.vitroView(page.view)?.session != null &&
+                            dev.glassworks.engine.vitro.data.HaText.ui("ui.panel.history.sources").isNotEmpty()
+                    }
+                    if (hasSession) break
+                    SystemClock.sleep(200)
+                }
+                val panelNow = if (frozenAt > 0) frozenAt else System.currentTimeMillis()
+                val opened = onMain {
+                    val vv = VitroDump.vitroView(page.view) ?: return@onMain false
+                    val widthCss = activity.root.width / density
+                    val baseQ = HistoryQuery.of(panel, panelNow)
+                    val q = if (recorder != null) {
+                        val items = JSONObject()
+                        recorder.keys().forEach { items.put(it, recorder.get(it).toString()) }
+                        RecorderPreferences.parse(items).applyTo(baseQ)
+                    } else baseQ
+                    vv.showRecorderPanel(panel, panelNow, {}, {}, {}, query = q, wide = widthCss > NativePanels.NARROW_MAX_CSS)
+                }
+                if (opened) {
+                    panelOpen = true
+                    since = SystemClock.elapsedRealtime()
+                    if (panelAction == "add_target") {
+                        // Wait for initial panel load, then tap Add target and type optional search.
+                        val loadDeadline = SystemClock.elapsedRealtime() + timeoutMs / 2
+                        while (SystemClock.elapsedRealtime() < loadDeadline) {
+                            val idle = onMain {
+                                val vv = VitroDump.vitroView(page.view)
+                                val np = vv?.let { (0 until it.childCount).map(it::getChildAt).filterIsInstance<dev.glassworks.engine.vitro.panels.RecorderPanelView>().lastOrNull() }
+                                np != null && !np.isLoading
+                            }
+                            if (idle) break
+                            SystemClock.sleep(200)
+                        }
+                        val tapped = onMain {
+                            val vv = VitroDump.vitroView(page.view) ?: return@onMain false
+                            val np = (0 until vv.childCount).map(vv::getChildAt).filterIsInstance<dev.glassworks.engine.vitro.panels.RecorderPanelView>().lastOrNull() ?: return@onMain false
+                            val add = dev.glassworks.engine.vitro.data.HaText.ui("ui.components.target-picker.add_target")
+                            VitroDump.all(np).firstOrNull { it.contentDescription?.toString() == add }?.performClick() ?: false
+                        }
+                        if (!tapped) Log.w(TAG, "$id vitro: could not tap Add target")
+                        val pickerDeadline = SystemClock.elapsedRealtime() + 15_000
+                        while (SystemClock.elapsedRealtime() < pickerDeadline) {
+                            val hasPicker = onMain {
+                                val vv = VitroDump.vitroView(page.view)
+                                val np = vv?.let { (0 until it.childCount).map(it::getChildAt).filterIsInstance<dev.glassworks.engine.vitro.panels.RecorderPanelView>().lastOrNull() }
+                                np?.shownPicker != null
+                            }
+                            if (hasPicker) break
+                            SystemClock.sleep(200)
+                        }
+                        if (panelSearch != null) {
+                            onMain {
+                                val vv = VitroDump.vitroView(page.view)
+                                val np = vv?.let { (0 until it.childCount).map(it::getChildAt).filterIsInstance<dev.glassworks.engine.vitro.panels.RecorderPanelView>().lastOrNull() }
+                                np?.shownPicker?.type(panelSearch)
+                            }
+                        }
+                    }
+                    ready = awaitReady(1, otherSlots = null)
+                }
+            } else if (!batch.optBoolean("transition")) {
                 ready = awaitReady(expect, otherSlots)
             } else if (awaitReady(batch.optInt("expectBefore", expect), otherSlots = null)) {
                 // A transition screen (tools/vitro-parity/README.md, Transitions): its cards drew the states before.

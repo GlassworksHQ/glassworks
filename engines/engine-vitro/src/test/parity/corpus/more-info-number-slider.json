@@ -96,5 +96,9 @@
     "name": "Robin"
    }
   ]
- }
+ },
+ "device_viewports": [
+  "narrow",
+  "compact"
+ ]
 }

@@ -89,6 +89,19 @@ class DeviceParityReportTest {
 
     private fun bitmap(px: IntArray, w: Int, h: Int): Bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { it.setPixels(px, 0, w, 0, 0, w, h) }
 
+    /** One side's named chrome regions, in screen px (#2122). */
+    private fun chromeRegions(dump: JSONObject, toPx: (JSONObject) -> IntArray?): List<ParityGates.ChromeRegion> {
+        val out = ArrayList<ParityGates.ChromeRegion>()
+        val a = dump.optJSONArray("regions") ?: return out
+        for (i in 0 until a.length()) {
+            val r = a.optJSONObject(i) ?: continue
+            val name = r.optString("name").ifBlank { continue }
+            val box = r.optJSONObject("box")?.let(toPx) ?: continue
+            out += ParityGates.ChromeRegion(name, box, r.optBoolean("color"))
+        }
+        return out
+    }
+
     /** A card's gates, in numbers. */
     data class Gates(
         val pixel: Double, val ink: Double, val region: Double, val ssim: Double,
@@ -104,6 +117,12 @@ class DeviceParityReportTest {
          * capture weighs every run.
          */
         val unmeasured: Boolean = false,
+        /** Named chrome region checks (#2122): worst position/size offset (CSS px), worst interior colour Δ (YIQ), missing regions. */
+        val chromePos: Double? = null,
+        val chromePosName: String? = null,
+        val chromeColor: Double? = null,
+        val chromeColorName: String? = null,
+        val chromeMissing: List<String> = emptyList(),
     ) {
         fun failures(): List<String> = buildList {
             if (ink > ParityGates.MAX_INK_SHARE) add("ink ${pct(ink)}")
@@ -116,6 +135,9 @@ class DeviceParityReportTest {
             // with three other failures).
             val size = this@Gates.size
             if (size != null && size > 2.0) add("size Δ${f1(size)} px")
+            if (chromeMissing.isNotEmpty()) add("chrome missing: ${chromeMissing.joinToString()}")
+            if (chromePos != null && chromePos > ParityGates.MAX_CHROME_POS) add("chrome pos Δ${f1(chromePos)} px (${chromePosName ?: "chrome"})")
+            if (chromeColor != null && chromeColor > ParityGates.MAX_CHROME_COLOR) add("chrome color Δ${f2(chromeColor)} (${chromeColorName ?: "chrome"})")
         }
 
         /**
@@ -132,6 +154,8 @@ class DeviceParityReportTest {
             if (width != null && abs(width) > ParityGates.MAX_WIDTH * m) add("width")
             val size = this@Gates.size
             if (size != null && size > 2.0 * m) add("size")
+            if (chromeMissing.isNotEmpty() || (chromePos != null && chromePos > ParityGates.MAX_CHROME_POS * m)) add("chrome-pos")
+            if (chromeColor != null && chromeColor > ParityGates.MAX_CHROME_COLOR * m) add("chrome-color")
             textProblems.forEach { add(textCheck(it)) }
         }
 
@@ -150,6 +174,8 @@ class DeviceParityReportTest {
             "weight" -> !unmeasured && (weight?.let { abs(it) <= weightTol / CLEAR_MARGIN } ?: textProblems.isEmpty())
             "width" -> !unmeasured && (width?.let { abs(it) <= ParityGates.MAX_WIDTH / CLEAR_MARGIN } ?: textProblems.isEmpty())
             "size" -> this@Gates.size.let { it != null && it <= 2.0 / CLEAR_MARGIN }
+            "chrome-pos" -> chromeMissing.isEmpty() && (chromePos == null || chromePos <= ParityGates.MAX_CHROME_POS / CLEAR_MARGIN)
+            "chrome-color" -> chromeColor == null || chromeColor <= ParityGates.MAX_CHROME_COLOR / CLEAR_MARGIN
             else -> textProblems.none { textCheck(it) == check }
         }
 
@@ -158,6 +184,11 @@ class DeviceParityReportTest {
             .put("width", width ?: JSONObject.NULL).put("widthText", widthText ?: JSONObject.NULL)
             .put("textProblems", JSONArray(textProblems)).put("size", size ?: JSONObject.NULL).put("fails", JSONArray(failures()))
             .put("unmeasured", unmeasured)
+            .apply {
+                if (chromePos != null) put("chromePos", chromePos).put("chromePosName", chromePosName ?: JSONObject.NULL)
+                if (chromeColor != null) put("chromeColor", chromeColor).put("chromeColorName", chromeColorName ?: JSONObject.NULL)
+                if (chromeMissing.isNotEmpty()) put("chromeMissing", JSONArray(chromeMissing))
+            }
     }
 
     data class Card(
@@ -178,9 +209,11 @@ class DeviceParityReportTest {
         val covered: Double = 0.0,
         /** What its islands' pages reported and what Vitro showed them in at the capture ([IslandFrames], #1721). */
         val islandFrames: String? = null,
+        /** Viewport profile (`narrow`, `compact`, `wide`) for a panel or bottom-sheet screen (#2122), or null on default canvas. */
+        val viewport: String? = null,
     ) {
-        /** Where it was drawn, as reports and device-known.json key it: `w320`, `view`, or `dialog` for a More Info case. */
-        val unit: String get() = if (dialog) DIALOG else widthKey(width)
+        /** Where it was drawn, as reports and device-known.json key it: `narrow`/`compact`/`wide`, `w320`, `view`, or `dialog`. */
+        val unit: String get() = viewport ?: if (dialog) DIALOG else widthKey(width)
 
         val key: String get() = "$unit/$case"
 
@@ -268,14 +301,16 @@ class DeviceParityReportTest {
             // case, every slot, drawn at the canvas's width. A More Info screen (`more_info`) is its case's dialog alone:
             // the one slot each side's dump holds once it opened (DeviceParityRun), whatever sections its cards sat in.
             val dialog = batch.has("more_info")
-            val sections = if (dialog) null else batch.optJSONArray("sections")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+            val panel = batch.has("panel")
+            val viewport = batch.optString("viewport").ifBlank { null }
+            val sections = if (dialog || panel) null else batch.optJSONArray("sections")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
             val units: List<Triple<String, Int?, Int?>> = sections?.mapIndexed { si, s -> Triple(s.getString("case"), s.getInt("width"), si) }
                 ?: listOf(Triple(batch.getJSONArray("cases").getString(0), null, null))
             for ((id, width, si) in units) {
-                // This unit's row: at its width, or a More Info case's dialog.
+                // This unit's row: at its width, a More Info case's dialog, or a viewport profile (`narrow`/`compact`/`wide`).
                 var islandFrames: String? = null
                 fun card(gates: Gates?, image: String?, notes: List<String>, error: String? = null, finding: String? = null, unsettled: String? = null, covered: Double = 0.0) =
-                    Card(id, width, b.name, gates, image, notes, error, finding, unsettled, dialog, covered, islandFrames)
+                    Card(id, width, b.name, gates, image, notes, error, finding, unsettled, dialog, covered, islandFrames, viewport)
                 val notes = ArrayList<String>()
                 if (!web.optBoolean("stable")) notes += "the web render was still moving"
                 if (!vit.optBoolean("stable")) notes += "Vitro's render was still moving"
@@ -357,7 +392,7 @@ class DeviceParityReportTest {
                     // the host harness reads them from HA's slot: ParityReport): HA's admin-only Settings and menu
                     // buttons, which Vitro's sheet leaves out by design. Device px in the crop, where the slot starts at
                     // (m, m); left out of the pixels, the ink and the shape on both sides. Cards keep every pixel.
-                    val maskBoxes = if (!dialog) emptyList() else caseMasks(id).map { r ->
+                    val maskBoxes = if (!dialog && !panel) emptyList() else caseMasks(id).map { r ->
                         val x = if (r[0] < 0) ws[wi].getDouble("w") + r[0] else r[0]
                         intArrayOf(m + (x * density).roundToInt(), m + (r[1] * density).roundToInt(), (r[2] * density).roundToInt(), (r[3] * density).roundToInt())
                     }
@@ -418,8 +453,16 @@ class DeviceParityReportTest {
                         ": on or under a neighbour's spill (${leftOut.joinToString { "\"${it.web.visible.trim()}\"" }})"
                     val wt = worstWeight(prof); val wd2 = worst(prof) { it.second }
                     val size = max(abs(wr[2] - vr[2]), abs(wr[3] - vr[3])) / density.toDouble()
+                    val webRegs = if (n == 0) chromeRegions(wd, ::webPx) else emptyList()
+                    val vitroRegs = if (n == 0) chromeRegions(vd, ::vitroPx) else emptyList()
+                    val chrome = if (webRegs.isNotEmpty() || vitroRegs.isNotEmpty()) {
+                        ParityGates.compareChromeRegions(webRegs, vitroRegs, wr, vr, wpx, wb.width, wb.height, vpx, vb.width, vb.height, density)
+                    } else null
                     val g = Gates(pixel.tolerant, ink.share, pixel.region, shape.ssim, wt?.first, wt?.second, wd2?.first, wd2?.second,
-                        pairs.flatMap { it.problems }, size, wt?.third ?: ParityGates.MAX_WEIGHT, unmeasured = leftOut.isNotEmpty())
+                        pairs.flatMap { it.problems }, size, wt?.third ?: ParityGates.MAX_WEIGHT, unmeasured = leftOut.isNotEmpty(),
+                        chromePos = chrome?.takeIf { it.posName != null }?.maxPos, chromePosName = chrome?.posName,
+                        chromeColor = chrome?.takeIf { it.colorName != null }?.maxColor, chromeColorName = chrome?.colorName,
+                        chromeMissing = chrome?.missing.orEmpty())
                     gates = gates?.let { old -> worse(old, g) } ?: g
                     fun JSONObject.nonNullType(): String? = if (isNull("type")) null else optString("type").ifBlank { null }
                     val slotType = ws[wi].nonNullType() ?: vs[vi].nonNullType()
@@ -433,7 +476,7 @@ class DeviceParityReportTest {
                     }
                 }
                 worstSlot?.let { best ->
-                    val unit = if (dialog) DIALOG else widthKey(width)
+                    val unit = viewport ?: if (dialog) DIALOG else widthKey(width)
                     image = "img/$unit/$id.png"
                     val caption = slotCaption(unit, best.index, pairCount, best.type, best.pixel, best.ink, best.inkAll)
                     val side = ParityDiff.sideBySide(best.web, best.vitro, best.pixel.image, caption, density, listOf("Web (GeckoView)", "Vitro", "Diff"))
@@ -603,18 +646,21 @@ class DeviceParityReportTest {
         // The weight furthest past its own gate (a short run's is wider), with that gate.
         val aw = (a.weight?.let(::abs) ?: -1.0) / a.weightTol; val bw = (b.weight?.let(::abs) ?: -1.0) / b.weightTol
         val w = if (aw >= bw) a else b
+        val cp = if ((a.chromePos ?: -1.0) >= (b.chromePos ?: -1.0)) a else b
+        val cc = if ((a.chromeColor ?: -1.0) >= (b.chromeColor ?: -1.0)) a else b
         return Gates(
             max(a.pixel, b.pixel), max(a.ink, b.ink), max(a.region, b.region), minOf(a.ssim, b.ssim),
             w.weight, w.weightText,
             listOfNotNull(a.width, b.width).maxByOrNull(::abs), if ((a.width?.let(::abs) ?: -1.0) >= (b.width?.let(::abs) ?: -1.0)) a.widthText else b.widthText,
             a.textProblems + b.textProblems, listOfNotNull(a.size, b.size).maxOrNull(), w.weightTol, a.unmeasured || b.unmeasured,
+            cp.chromePos, cp.chromePosName, cc.chromeColor, cc.chromeColorName, a.chromeMissing + b.chromeMissing,
         )
     }
 
     private fun write(dir: File, cards: List<Card>, verdicts: Map<Card, DeviceKnown.Verdict>, skipped: Map<String, String>,
                       staleFails: Set<Card> = emptySet(), staleFailsRun: Boolean = false, adbRedrawn: Map<String, String> = emptyMap()) {
         val order = listOf("error", "regression", "open", "borderline", "unsettled", "match")
-        val sorted = cards.sortedWith(compareBy<Card> { order.indexOf(verdicts.getValue(it).status) }.thenBy { it.case }.thenBy { it.width ?: Int.MAX_VALUE }.thenBy { it.dialog })
+        val sorted = cards.sortedWith(compareBy<Card> { order.indexOf(verdicts.getValue(it).status) }.thenBy { it.case }.thenBy { it.width ?: Int.MAX_VALUE }.thenBy { it.dialog }.thenBy { it.viewport ?: "" })
         // The host harness's shape too (`results`, with a status per card), for tools/vitro-parity/summary.py and
         // report_issues.py: `width` (w320, or view) where the host's has its frame, and each card's failing `checks`.
         val results = JSONArray(sorted.map { c ->
@@ -637,8 +683,8 @@ class DeviceParityReportTest {
                 .put("image", c.image ?: JSONObject.NULL)
         })).put("skipped", JSONObject(skipped as Map<*, *>)).toString(1) + "\n")
         val counts = sorted.groupingBy { verdicts.getValue(it).status }.eachCount().entries.joinToString(", ") { "${it.value} ${it.key}" }
-        val gatesLine = "Gates: ink ≤ ${pct(ParityGates.MAX_INK_SHARE)}, shape SSIM ≥ ${ParityGates.MIN_SSIM}, region color Δ ≤ ${ParityGates.MAX_REGION}, weight ±${pct(ParityGates.MAX_WEIGHT)}, width ±${pct(ParityGates.MAX_WIDTH)}, visible text exact (a cut within ${ParityGates.CUT_SLACK_CHARS} characters), size ≤ 2 px. " +
-            "Widths ${WIDTHS.joinToString("/")} CSS px."
+        val gatesLine = "Gates: ink ≤ ${pct(ParityGates.MAX_INK_SHARE)}, shape SSIM ≥ ${ParityGates.MIN_SSIM}, region color Δ ≤ ${ParityGates.MAX_REGION}, weight ±${pct(ParityGates.MAX_WEIGHT)}, width ±${pct(ParityGates.MAX_WIDTH)}, visible text exact (a cut within ${ParityGates.CUT_SLACK_CHARS} characters), size ≤ 2 px, chrome pos ≤ ${f1(ParityGates.MAX_CHROME_POS)} px, chrome color Δ ≤ ${f2(ParityGates.MAX_CHROME_COLOR)}. " +
+            "Widths ${WIDTHS.joinToString("/")} CSS px; viewports ${VIEWPORT_UNITS.joinToString("/")}."
         File(dir, "report.md").writeText(buildString {
             appendLine("# Vitro device parity")
             appendLine()
@@ -686,7 +732,13 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
             for (c in sorted) {
                 val v = verdicts.getValue(c)
                 append("<div class=\"r\"><div class=\"h\"><span class=\"s v-${v.status}\">${esc(v.status)}</span><b>${esc(c.key)}</b><span class=\"m\">${esc(c.batch)}</span>")
-                c.gates?.let { d -> append("<span>ink ${pct(d.ink)}, SSIM ${f2(d.ssim)}, weight ${d.weight?.let(::signed) ?: "–"}, width ${d.width?.let(::signed) ?: "–"}, pixels ${pct(d.pixel)}</span>") }
+                c.gates?.let { d ->
+                    val chrome = listOfNotNull(
+                        d.chromePos?.let { "chrome pos Δ${f1(it)} px (${d.chromePosName ?: "chrome"})" },
+                        d.chromeColor?.let { "chrome color Δ${f2(it)} (${d.chromeColorName ?: "chrome"})" },
+                    ).joinToString(", ")
+                    append("<span>ink ${pct(d.ink)}, SSIM ${f2(d.ssim)}, weight ${d.weight?.let(::signed) ?: "–"}, width ${d.width?.let(::signed) ?: "–"}, pixels ${pct(d.pixel)}${if (chrome.isNotEmpty()) ", ${esc(chrome)}" else ""}</span>")
+                }
                 append("</div>")
                 val lines = listOfNotNull(c.error) + c.fails + c.gates?.textProblems.orEmpty().take(8) +
                     v.issues.entries.map { "known: ${it.key} (${it.value})" } + v.stale.map { "stale: device-known.json lists $it, which passes by a clear margin now" } +
@@ -716,7 +768,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
             val width = k.substringBefore('/', "")
             val case = k.substringAfter('/', "")
             buildList {
-                if (width != "view" && width != DIALOG && width.removePrefix("w").toIntOrNull() !in WIDTHS) add("device-known.json lists $k: `$width` isn't one of the run's widths (${WIDTHS.joinToString { "w$it" }}, view, $DIALOG)")
+                if (width != "view" && width != DIALOG && width !in VIEWPORT_UNITS && width.removePrefix("w").toIntOrNull() !in WIDTHS) add("device-known.json lists $k: `$width` isn't one of the run's widths (${WIDTHS.joinToString { "w$it" }}, view, $DIALOG, ${VIEWPORT_UNITS.joinToString()})")
                 if (case !in cases) add("device-known.json lists $k: no case `$case` in the corpus")
                 for ((check, issue) in entry(k)) {
                     if (check !in CHECKS) add("device-known.json $k: `$check` isn't a check (${CHECKS.joinToString()})")
@@ -880,8 +932,10 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
             val weight = g.weight?.let { abs(it) / g.weightTol } ?: 0.0
             val width = g.width?.let { abs(it) / ParityGates.MAX_WIDTH } ?: 0.0
             val size = g.size?.let { it / 2.0 } ?: 0.0
+            val chromePos = if (g.chromeMissing.isNotEmpty()) 2.0 else (g.chromePos?.let { it / ParityGates.MAX_CHROME_POS } ?: 0.0)
+            val chromeColor = g.chromeColor?.let { it / ParityGates.MAX_CHROME_COLOR } ?: 0.0
             val text = if (g.textProblems.isNotEmpty()) 1.0 + g.textProblems.size else 0.0
-            return maxOf(ink, shape, region, weight, width, size, text)
+            return maxOf(ink, shape, region, weight, width, size, chromePos, chromeColor, text)
         }
 
         /** Whether [candidate] is a worse card than [current]: clear fail > any fail > highest [slotSeverity]. */
@@ -1014,7 +1068,10 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         val WIDTHS = listOf(150, 324, 498, 672)
 
         /** Every check a card can fail, as device-known.json and report_issues.py name them. */
-        val CHECKS = listOf("cards", "ink", "shape", "region", "weight", "width", "size", "text-missing", "text-extra", "text-cut", "text-chars", "text")
+        val CHECKS = listOf("cards", "ink", "shape", "region", "weight", "width", "size", "chrome-pos", "chrome-color", "text-missing", "text-extra", "text-cut", "text-chars", "text")
+
+        /** Panel and bottom-sheet viewport unit keys (lib/batches.mjs's VIEWPORTS, #2122). */
+        val VIEWPORT_UNITS = listOf("narrow", "compact", "wide")
 
         fun widthKey(width: Int?) = if (width == null) "view" else "w$width"
 

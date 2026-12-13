@@ -223,7 +223,7 @@ object HaFrontend {
         val (lang, hash) = fileOf(meta, language) ?: return null
         cached("$STRINGS-$lang-$hash.json")?.let(::flatMap)?.let { return Loaded(meta, it, source = sourceOf(app, meta, language)) }
         // Older tables still serve offline. Leave them incomplete so the next online read gets the new words.
-        for (prefix in listOf("strings-v2", "strings")) {
+        for (prefix in listOf("strings-v3", "strings-v2", "strings")) {
             val old = cached("$prefix-$lang-$hash.json")?.let(::flatMap) ?: continue
             return Loaded(meta, old, complete = false, source = sourceOf(app, meta, language)?.let { "$it|$prefix" })
         }
@@ -255,11 +255,13 @@ object HaFrontend {
         val core = fetch("$origin/static/translations/$lang-$hash.json")?.let { JSONObject(it.toString(Charsets.UTF_8)) } ?: return null
         val out = JSONObject()
         flatten("", core, out)
-        // The Lovelace fragment (a dashboard's own words: to-do, cards); core keys win, as the page merges them.
+        // The Lovelace, History and Logbook fragments; core keys win, as the page merges them.
         val fragment = fetch("$origin/static/translations/lovelace/$lang-$hash.json")
-        fragment?.let { b ->
+        val history = fetch("$origin/static/translations/history/$lang-$hash.json")
+        val logbook = fetch("$origin/static/translations/logbook/$lang-$hash.json")
+        for (bytes in listOfNotNull(fragment, history, logbook)) {
             val frag = JSONObject()
-            flatten("", JSONObject(b.toString(Charsets.UTF_8)), frag)
+            flatten("", JSONObject(bytes.toString(Charsets.UTF_8)), frag)
             for (k in frag.keys()) if (!out.has(k)) out.put(k, frag.get(k))
         }
         // The config fragment's few words Vitro draws (KEPT_CONFIG_KEYS); core keys win here too.
@@ -269,8 +271,8 @@ object HaFrontend {
             flatten("", JSONObject(b.toString(Charsets.UTF_8)), frag)
             for (k in KEPT_CONFIG_KEYS) if (!out.has(k) && frag.has(k)) out.put(k, frag.get(k))
         }
-        // Serve a partial table now, but let the next ensure retry either missing fragment.
-        val complete = fragment != null && config != null
+        // Serve a partial table now, but let the next ensure retry any missing fragment.
+        val complete = fragment != null && history != null && logbook != null && config != null
         if (complete) store("$STRINGS-$lang-$hash.json", out.toString())
         return flatMap(out) to complete
     }
@@ -317,8 +319,8 @@ object HaFrontend {
 
     private const val MAX_BYTES = 4 * 1024 * 1024
 
-    /** v3 adds the add-target picker's device names to the config words kept in v2. */
-    private const val STRINGS = "strings-v3"
+    /** v4 adds the History and Logbook panel fragments to the core, Lovelace and config words kept in v3. */
+    private const val STRINGS = "strings-v4"
 
     /** Only the Sources pane's words gate wide History and Activity. */
     val CONFIG_KEYS = listOf("ui.panel.config.integrations.caption")

@@ -46,4 +46,153 @@ class RecorderTitleTest {
             }
         }
     }
+
+    @Test fun activeFilterHeaderClearIconUsesSixteenPxEndInset() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val ctx = testContext(activity)
+        val query = HistoryQuery.of("/history", 0).copy(
+            filters = dev.glassworks.engine.vitro.panels.RecorderFilters(types = listOf("binary_sensor/door")),
+        )
+        val panel = HistoryPanelView(ctx, query, {}, {}, {}, wide = true)
+        activity.setContentView(panel)
+        panel.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY))
+        panel.layout(0, 0, 1080, 720)
+        val pane = panel.sourcesPaneView as android.view.ViewGroup
+        val clearDesc = HaText.ui("ui.components.subpage-data-table.clear_filter")
+        val typeMatches = ArrayList<View>()
+        pane.findViewsWithText(typeMatches, HaText.ui("ui.components.filter-entity-types.caption"), View.FIND_VIEWS_WITH_TEXT)
+        val typeRow = typeMatches.first().parent as android.view.ViewGroup
+        val clearBtn = (0 until typeRow.childCount).map(typeRow::getChildAt).first { it.contentDescription?.toString() == clearDesc }
+        assertEquals("8 px row padding + 8 px marginEnd matching ha-filter-entity-types.ts", 16, typeRow.width - clearBtn.right)
+    }
+
+    @Test fun toolbarIs56PxTallAndDoesNotClipFilterBadge() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val ctx = testContext(activity)
+        val query = HistoryQuery.of("/history", 0).copy(
+            filters = dev.glassworks.engine.vitro.panels.RecorderFilters(types = listOf("binary_sensor/door")),
+        )
+        val panel = HistoryPanelView(ctx, query, {}, {}, {}, wide = false)
+        panel.measure(View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY))
+        panel.layout(0, 0, 720, 1280)
+        val bar = panel.toolbarChromeView as android.view.ViewGroup
+        assertEquals("ha-panel-history .toolbar is 56 px tall including its bottom border", 56, bar.height)
+        val scroller = (0 until bar.childCount).map(bar::getChildAt).filterIsInstance<android.widget.HorizontalScrollView>().single()
+        val row = scroller.getChildAt(0) as android.view.ViewGroup
+        assertEquals("toolbar container must not clip the -4 px filter badge", false, bar.clipChildren)
+        assertEquals("HorizontalScrollView must not clip the -4 px filter badge", false, scroller.clipChildren)
+        assertEquals("toolbar row must not clip the -4 px filter badge", false, row.clipChildren)
+    }
+
+    @Test fun targetPickerSearchShowsClearButtonOnlyWhenNonEmpty() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val ctx = testContext(activity)
+        val picker = dev.glassworks.engine.vitro.panels.TargetPickerView(
+            ctx = ctx,
+            sheet = true,
+            anchor = null,
+            inputs = {
+                dev.glassworks.engine.vitro.panels.TargetPickerItems.Inputs(
+                    states = emptyMap(),
+                    entities = org.json.JSONObject(),
+                    devices = org.json.JSONObject(),
+                    areas = org.json.JSONObject(),
+                    floors = org.json.JSONObject(),
+                    labels = org.json.JSONArray(),
+                    configEntryDomains = emptyMap(),
+                    localize = { key, _ -> key },
+                )
+            },
+            onPick = { _, _ -> },
+            onClose = {},
+        )
+        val field = picker.searchField as android.view.ViewGroup
+        val edit = (0 until field.childCount).map(field::getChildAt).filterIsInstance<android.widget.EditText>().single()
+        val clear = (0 until field.childCount).map(field::getChildAt).lastOrNull { it !== edit && it.isClickable }
+        org.junit.Assert.assertNotNull("ha-input-search clear button should be present", clear)
+        assertEquals(View.GONE, clear!!.visibility)
+        edit.setText("kit")
+        assertEquals(View.VISIBLE, clear.visibility)
+        clear.performClick()
+        assertEquals("", edit.text.toString())
+        assertEquals(View.GONE, clear.visibility)
+    }
+
+    @Test fun targetPickerPopoverDrawsMediumShadowAndQuietHighlight() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val baseCtx = testContext(activity)
+        val darkTheme = dev.glassworks.engine.vitro.theme.ThemeResolver.resolve(
+            dev.glassworks.engine.vitro.theme.ThemeCatalog(), dark = true,
+        )
+        val darkCtx = dev.glassworks.engine.vitro.ui.VitroCardContext(
+            baseCtx.session, baseCtx.scope.withTheme(darkTheme),
+        )
+        val states = mapOf("light.kitchen" to org.json.JSONObject().put("state", "on").put("attributes", org.json.JSONObject().put("friendly_name", "Ceiling")))
+        val picker = dev.glassworks.engine.vitro.panels.TargetPickerView(
+            ctx = darkCtx,
+            sheet = false,
+            anchor = android.graphics.Rect(16, 200, 140, 240),
+            inputs = {
+                dev.glassworks.engine.vitro.panels.TargetPickerItems.Inputs(
+                    states = states,
+                    entities = org.json.JSONObject(),
+                    devices = org.json.JSONObject(),
+                    areas = org.json.JSONObject(),
+                    floors = org.json.JSONObject(),
+                    labels = org.json.JSONArray(),
+                    configEntryDomains = emptyMap(),
+                    localize = { key, _ -> key },
+                )
+            },
+            onPick = { _, _ -> },
+            onClose = {},
+        )
+        picker.type("cei")
+        val itemIdx = picker.shownRows.indexOfFirst { it is dev.glassworks.engine.vitro.panels.TargetPickerItems.Row.Item }
+        val rowView = picker.rowList.adapter.getView(itemIdx, null, picker.rowList)
+        val bg = (rowView.background as? android.graphics.drawable.ColorDrawable)?.color
+        assertEquals("highlighted picker row uses ha-color-fill-neutral-quiet-hover (#202020)", 0xFF202020.toInt(), bg)
+
+        // Popover draws --ha-box-shadow-m via DialogShadow (not hardware-only elevation, which paints nothing on software canvas).
+        val lightTheme = dev.glassworks.engine.vitro.theme.ThemeResolver.resolve(
+            dev.glassworks.engine.vitro.theme.ThemeCatalog(), dark = false,
+        )
+        val lightCtx = dev.glassworks.engine.vitro.ui.VitroCardContext(
+            darkCtx.session, darkCtx.scope.withTheme(lightTheme),
+        )
+        val lightPicker = dev.glassworks.engine.vitro.panels.TargetPickerView(
+            ctx = lightCtx,
+            sheet = false,
+            anchor = android.graphics.Rect(16, 200, 140, 240),
+            inputs = {
+                dev.glassworks.engine.vitro.panels.TargetPickerItems.Inputs(
+                    states = emptyMap(),
+                    entities = org.json.JSONObject(),
+                    devices = org.json.JSONObject(),
+                    areas = org.json.JSONObject(),
+                    floors = org.json.JSONObject(),
+                    labels = org.json.JSONArray(),
+                    configEntryDomains = emptyMap(),
+                    localize = { key, _ -> key },
+                )
+            },
+            onPick = { _, _ -> },
+            onClose = {},
+        )
+        lightPicker.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY),
+        )
+        lightPicker.layout(0, 0, 1080, 720)
+        val bmp = android.graphics.Bitmap.createBitmap(1080, 720, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bmp)
+        canvas.drawColor(android.graphics.Color.WHITE)
+        lightPicker.draw(canvas)
+        val belowY = lightPicker.sheetSurface.bottom + 3
+        val midX = (lightPicker.sheetSurface.left + lightPicker.sheetSurface.right) / 2
+        val shadowPx = bmp.getPixel(midX, belowY)
+        org.junit.Assert.assertNotEquals("popover must draw --ha-box-shadow-m below surface", android.graphics.Color.WHITE, shadowPx)
+    }
 }

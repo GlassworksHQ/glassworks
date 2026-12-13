@@ -71,14 +71,13 @@ def tap_only(path):
 
 
 # Code that runs only once a tap opens a sheet or a dialog (More Info, TAP_ONLY's dialogs and toast), Clarity's
-# hooks, and the native pages (`panels`: HA's History panel, #1736): the device run never taps, and draws cards at its
-# four widths, not pages (every `panel` case is `device: false`; the host harness judges them). A change there reaches the device run only through a card that uses it to draw,
-# and, for the More Info sheet (MORE_INFO_FILES), through the More Info cases, whose screens open it (batches.mjs).
+# hooks, and the native pages (`panels`: HA's History and Activity panels, #1736, #2122): a change there reaches the
+# device run only through a card that uses it to draw, through the More Info cases (MORE_INFO_FILES), or through the
+# panel cases (PANEL_FILES).
 NEVER_DRAWN = (VITRO_SRC + "dev/glassworks/engine/vitro/cards/MoreInfo*.kt",) + TAP_ONLY + (
                # Clarity's hooks: they time and count what Vitro draws for the perf harness, and draw nothing.
                VITRO_SRC + "dev/glassworks/engine/vitro/clarity",
-               # The native pages (NativePanels), opened over a view in place of HA's page: never a device screen
-               # until the device run draws pages (then they reach their `panel` cases, as More Info's reach theirs).
+               # Native panels (History, Activity, Add target picker): reach their `panel` cases via PANEL_FILES.
                VITRO_SRC + "dev/glassworks/engine/vitro/panels",)
 
 
@@ -91,9 +90,17 @@ MORE_INFO_FILES = (VITRO_SRC + "dev/glassworks/engine/vitro/cards/MoreInfo*.kt",
 # The "card type" every More Info case draws (its sheet), as ISLAND stands for every island.
 MORE_INFO = "(more info)"
 
+# Native panel code (History, Activity, Add target picker): the device run opens it on a panel case's screen (#2122).
+PANEL_FILES = (VITRO_SRC + "dev/glassworks/engine/vitro/panels",)
+PANEL = "(panel)"
+
 
 def more_info_code(path):
     return matches(path, MORE_INFO_FILES)
+
+
+def panel_code(path):
+    return matches(path, PANEL_FILES)
 
 # The full run's shard count, and how many cases one shard draws in a selection: the full run's share (1,405 cases the
 # device draws over 12 shards, about 117 each, 2026-12-01), so a selected shard takes about as long as a full one's.
@@ -110,6 +117,7 @@ SMOKE = (
     "x-census-apexcharts-card-line-title",  # an island: a community card Vitro never draws, in its own page
     "d-sections-home",  # a whole Sections dashboard view, drawn as written
     "t-tile-available-to-unavailable",  # a transition: the fake pushes a change between the two draws
+    "history-panel-picker-layout-dark",  # a native panel + Add target picker bottom sheet & popover (#2122)
 )
 
 # Every screen depends on these: a change draws the whole corpus. The rest of what changes.py's vitro_parity rule
@@ -616,12 +624,17 @@ def card_types(module_pairs, changed):
         if not who:
             if key in private:
                 continue  # private, and its file no longer names it: nothing runs it
+            if panel_code(path):
+                types.add(PANEL)  # a panel entry point (NativePanels, TargetPickerView, ...): its panel cases
+                continue
             return None, f"{chain(key)}, and nothing in Vitro names `{name}`: an entry point"
         for u in sorted(who):
             if u[0] == view_path and u[1] == view_decl:
                 if never_drawn(path):
                     if more_info_code(path):
                         types.add(MORE_INFO)  # VitroView opens the More Info sheet with it: a More Info case's screen
+                    if panel_code(path):
+                        types.add(PANEL)  # VitroView hosts the native panel: the panel cases' screens
                     continue  # otherwise a sheet or dialog: never on a device screen
                 if name == "WebIslandCardView" or (name in card_views and name not in built_outside):
                     continue  # a card view a spec makes, which VitroView only names: its card types say who draws it
@@ -636,11 +649,15 @@ def card_types(module_pairs, changed):
             if never_drawn(u[0]) and not never_drawn(path):
                 if more_info_code(u[0]):
                     types.add(MORE_INFO)  # the More Info sheet draws it: the More Info cases' screens
-                continue  # only a sheet uses it from here
+                if panel_code(u[0]):
+                    types.add(PANEL)  # a native panel draws it: the panel cases' screens
+                continue  # only a sheet or panel uses it from here
             if u[0] == ENGINE_FILE and never_drawn(path):
                 if more_info_code(path):
                     types.add(MORE_INFO)
-                continue  # the engine hands a sheet or Clarity its hooks: nothing drawn
+                if panel_code(path):
+                    types.add(PANEL)
+                continue  # the engine hands a sheet, panel or Clarity its hooks: nothing card-wide
             if u not in parent:
                 parent[u] = key
                 queue.append(u)
@@ -743,6 +760,8 @@ def cases_for_types(cases, types):
             hit = hit + ["an island"]
         if MORE_INFO in types and c.get("more_info"):
             hit = hit + ["its More Info sheet"]
+        if PANEL in types and c.get("panel"):
+            hit = hit + ["its native panel"]
         if hit:
             out[cid] = hit
     return out

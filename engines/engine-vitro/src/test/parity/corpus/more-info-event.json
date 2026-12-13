@@ -83,5 +83,9 @@
     "when": "-25m"
    }
   ]
- }
+ },
+ "device_viewports": [
+  "narrow",
+  "compact"
+ ]
 }

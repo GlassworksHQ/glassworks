@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.cards.MoreInfoStateHeader
 import dev.glassworks.engine.vitro.cards.MoreInfoVacuumView
 import dev.glassworks.engine.vitro.cards.VacuumStatusView
 import dev.glassworks.engine.vitro.cards.HaControlSwitchView
+import dev.glassworks.engine.vitro.cards.VerticalSliderPillView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
@@ -254,6 +255,45 @@ class MoreInfoTallSheetTest {
         val (over, under) = switchRoom()
         assertEquals(1.6f * dp, over.toFloat(), 1f)
         assertEquals(1.6f * dp, under.toFloat(), 1f)
+    }
+
+    @Test
+    @Config(qualifiers = MIRROR)
+    fun tallPortraitSheetHeaderUsesEightPxSidePadding() {
+        val s = sheet(EntityState("switch.fan", "on", mapOf("friendly_name" to "Fan")))
+        val want = Math.round(8f * dp)
+        assertEquals("ha-dialog-header uses 8 px sides at >=450x500", want, s.headerChromeView.paddingLeft)
+        assertEquals(want, s.headerChromeView.paddingRight)
+    }
+
+    @Test
+    @Config(qualifiers = S1)
+    fun compactLandscapeSheetHeaderUsesFourPxSidePadding() {
+        val s = sheet(EntityState("switch.fan", "on", mapOf("friendly_name" to "Fan")))
+        val want = Math.round(4f * dp)
+        assertEquals("ha-dialog-header uses 4 px sides under 500 px height", want, s.headerChromeView.paddingLeft)
+        assertEquals(want, s.headerChromeView.paddingRight)
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h456dp-land-hdpi")
+    fun compactLightLockAndToggleHeightsUseFullViewportWhenStatusBarShrinksConfigHeight() {
+        val metrics = activity.resources.displayMetrics
+        val oldHeight = metrics.heightPixels
+        try {
+            metrics.heightPixels = 720 // 480 CSS px at 1.5x, while screenHeightDp is 456
+            val want = 324 // 480 * 0.45 * 1.5
+            val light = sheet(EntityState("light.ceiling", "on", mapOf(
+                "friendly_name" to "Ceiling", "supported_color_modes" to listOf("hs"), "brightness" to 180,
+            )))
+            assertEquals("light slider uses 45vh of full display", want, light.one<VerticalSliderPillView>().height)
+            val lock = sheet(EntityState("lock.front", "locked", mapOf("friendly_name" to "Front")))
+            assertEquals("lock toggle uses 45vh of full display", want, lock.one<HaControlSwitchView>().height)
+            val sw = sheet(EntityState("switch.outlet", "on", mapOf("friendly_name" to "Outlet")))
+            assertEquals("switch toggle uses 45vh of full display", want, sw.one<HaControlSwitchView>().height)
+        } finally {
+            metrics.heightPixels = oldHeight
+        }
     }
 
     private companion object {

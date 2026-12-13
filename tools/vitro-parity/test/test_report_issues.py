@@ -1329,5 +1329,25 @@ class GhRetryTest(unittest.TestCase):
         self.assertEqual(self.waits, [])
 
 
+class ChromeAndPanelTest(unittest.TestCase):
+    def test_chrome_pos_and_color_checks_and_panel_subjects(self):
+        self.assertEqual(R.DEVICE_GATES["chrome-pos"], 2.0)
+        self.assertEqual(R.DEVICE_GATES["chrome-color"], 0.05)
+        card = {"device": {"ink": 0.0, "region": 0.0, "ssim": 0.95, "size": 0.0, "textProblems": [],
+                           "chromePos": 3.0, "chromePosName": "search", "chromeColor": 0.19, "chromeColorName": "handle"}}
+        checks, shown = R.device_checks(card, [])
+        self.assertEqual(checks["chrome-pos"], 3.0)
+        self.assertEqual(checks["chrome-color"], 0.19)
+        self.assertIn("search", shown["chrome-pos"])
+        self.assertIn("handle", shown["chrome-color"])
+        with tempfile.TemporaryDirectory() as d:
+            corpus = os.path.join(d, "parity")
+            os.makedirs(os.path.join(corpus, "corpus"))
+            write(os.path.join(corpus, "corpus", "history-panel.json"), json.dumps({"panel": "/history?entity_id=a"}))
+            write(os.path.join(corpus, "corpus", "logbook-panel.json"), json.dumps({"panel": "/logbook"}))
+            self.assertEqual(R.subject(corpus, "history-panel"), "panel:history")
+            self.assertEqual(R.subject(corpus, "logbook-panel"), "panel:logbook")
+
+
 if __name__ == "__main__":
     unittest.main()

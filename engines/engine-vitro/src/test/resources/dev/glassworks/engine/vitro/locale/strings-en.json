@@ -185,6 +185,7 @@
  "ui.components.history_charts.error": "Unable to load history",
  "ui.components.history_charts.loading_history": "Loading state history…",
  "ui.components.history_charts.no_history_found": "No state history found.",
+ "ui.components.input.clear": "Clear",
  "ui.components.input.hide_password": "Hide password",
  "ui.components.input.show_password": "Show password",
  "ui.components.logbook.automation_triggered": "Triggered",

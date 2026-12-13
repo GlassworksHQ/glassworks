@@ -62,9 +62,25 @@ internal class TargetPickerView(
 ) : FrameLayout(ctx.context) {
     private val theme = ctx.theme
     private val surface = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+    /** `wa-popover` uses `--ha-box-shadow-m`, drawn behind [surface] on software and hardware canvases alike. */
+    private val popoverShadow = if (!sheet) {
+        dev.glassworks.engine.vitro.cards.DialogShadow(
+            theme.dark, ctx.dp, 8f * ctx.dp, color("card-background-color", theme.cardBackgroundColor), medium = true,
+        )
+    } else null
+    private var handleViewRef: View? = null
+    private val searchFieldRef: View
+    private val chipsContainerRef: View
     private val search: EditText
     private val chips = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP }
     private val list = ListView(ctx.context)
+
+    /** Chrome views exposed internally for device parity region checks (#2122). */
+    internal val sheetSurface: View get() = surface
+    internal val handleView: View? get() = handleViewRef
+    internal val searchField: View get() = searchFieldRef
+    internal val chipsRow: View get() = chipsContainerRef
+    internal val rowList: ListView get() = list
     private var brands: TargetPickerBrands? = null
     private var section: TargetPickerItems.Type? = null
     private var rows: List<TargetPickerItems.Row> = emptyList()
@@ -103,19 +119,20 @@ internal class TargetPickerView(
         }
         surface.clipToOutline = true
         if (!sheet) {
-            surface.elevation = 8f * ctx.dp
             val border = ctx.px(1f).coerceAtLeast(1)
             surface.setPadding(border, border, border, border)
         }
         val pad = ctx.px(if (sheet) 16f else 12f)
         if (sheet) {
             // ha-bottom-sheet centers the handle inside the first 16 px of the combo box's padding.
-            surface.addView(View(ctx.context).apply {
+            val handle = View(ctx.context).apply {
                 background = GradientDrawable().apply {
                     cornerRadius = 8f * ctx.dp
                     setColor(color("ha-bottom-sheet-handle-color", theme.dividerColor))
                 }
-            }, LinearLayout.LayoutParams(ctx.px(40f), ctx.px(4f)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = ctx.px(6f) })
+            }
+            handleViewRef = handle
+            surface.addView(handle, LinearLayout.LayoutParams(ctx.px(40f), ctx.px(4f)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = ctx.px(6f) })
         }
         // `:host { padding-top: 16px }`, then `ha-input-search` (outlined) with its 12 or 16 px sides and 12 px under.
         val field = LinearLayout(ctx.context).apply {
@@ -143,14 +160,32 @@ internal class TargetPickerView(
             typeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
         }
         field.addView(search, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+        // `ha-input-search` (`with-clear`, `appearance="outlined"`): 24 px button with 18 px `mdi:close` while non-empty.
+        val clearBtn = FrameLayout(ctx.context).apply {
+            contentDescription = HaText.ui("ui.components.input.clear").ifEmpty { "Clear" }
+            isClickable = true
+            isFocusable = true
+            visibility = GONE
+            addView(
+                MdiIconView(ctx.context).apply {
+                    setIcon("mdi:close", color("ha-color-text-secondary", if (theme.dark) 0xFFCCCCCC.toInt() else 0xFF5E5E5E.toInt()))
+                },
+                LayoutParams(ctx.px(18f), ctx.px(18f), Gravity.CENTER),
+            )
+            setOnClickListener { search.setText("") }
+        }
+        field.addView(clearBtn, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)))
+        searchFieldRef = field
         surface.addView(field, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(40f)).apply {
             setMargins(pad, ctx.px(if (sheet) 6f else 16f), pad, ctx.px(12f))
         })
         // `.sections`: the chips, 8 px apart, a separator before Labels.
-        surface.addView(HorizontalScrollView(ctx.context).apply {
+        val chipsBox = HorizontalScrollView(ctx.context).apply {
             isHorizontalScrollBarEnabled = false
             addView(chips.apply { setPadding(pad, 0, pad, 0) })
-        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(12f) })
+        }
+        chipsContainerRef = chipsBox
+        surface.addView(chipsBox, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(12f) })
         buildChips()
         list.divider = null
         list.dividerHeight = 0
@@ -171,7 +206,10 @@ internal class TargetPickerView(
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-            override fun afterTextChanged(s: Editable?) = refresh()
+            override fun afterTextChanged(s: Editable?) {
+                clearBtn.visibility = if (s.isNullOrEmpty()) GONE else VISIBLE
+                refresh()
+            }
         })
         refresh()
     }
@@ -241,6 +279,11 @@ internal class TargetPickerView(
         return true
     }
 
+    override fun dispatchDraw(canvas: Canvas) {
+        popoverShadow?.draw(canvas, surface)
+        super.dispatchDraw(canvas)
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val h = MeasureSpec.getSize(heightMeasureSpec)
@@ -301,9 +344,10 @@ internal class TargetPickerView(
         )
         for ((type, key) in sections) {
             if (type == null) {
-                // `.separator`: 32 px tall in a 1 px border all round, so the row is 34 px, the chips at its top.
+                // `.separator`: 32 px tall in a 1 px border all round (`floor(dp)` per border as Gecko draws it).
+                val border = ctx.px(1f).coerceAtLeast(1)
                 chips.addView(View(ctx.context).apply { setBackgroundColor(color("ha-color-border-neutral-quiet", theme.dividerColor)) },
-                    LinearLayout.LayoutParams(ctx.px(2f), ctx.px(34f)).apply { marginStart = ctx.px(8f) })
+                    LinearLayout.LayoutParams(ctx.px(2f), ctx.px(32f) + 2 * border).apply { marginStart = ctx.px(8f) })
                 continue
             }
             val on = section == type
@@ -362,7 +406,9 @@ internal class TargetPickerView(
             gravity = Gravity.CENTER_VERTICAL
             setPaddingRelative(ctx.px(if (indent) 48f else 16f), ctx.px(12f), ctx.px(16f), ctx.px(12f))
             minimumHeight = ctx.px(if (r.secondary.isNullOrEmpty()) 48f else 64f)
-            if (highlighted) setBackgroundColor(color("ha-color-fill-neutral-normal-hover", 0x1FFFFFFF))
+            if (highlighted) setBackgroundColor(
+                color("ha-color-fill-neutral-quiet-hover", if (theme.dark) 0xFF202020.toInt() else 0xFFE6E6E6.toInt()),
+            )
             contentDescription = r.primary
             layoutParams = android.widget.AbsListView.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
         }

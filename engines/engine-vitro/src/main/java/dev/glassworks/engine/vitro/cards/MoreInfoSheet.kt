@@ -62,6 +62,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     /** HA's dialog mode: not `(max-width: 870px), (max-height: 500px)`, else its bottom sheet. */
     private val wide = ctx.context.resources.configuration.let { it.screenWidthDp > SHEET_MAX_WIDTH_DP && it.screenHeightDp > SHEET_MAX_HEIGHT_DP }
 
+    /** HA's `ha-dialog-header`: 8 px side padding when `(min-width: 450px) and (min-height: 500px)`, else 4 px. */
+    private val wideHeader = ctx.context.resources.configuration.let { it.screenWidthDp >= 450 && it.screenHeightDp >= 500 }
+
     /**
      * Compact landscape wall panels (the S1 Plus at 1440×720 is 480 dp tall): the pills, wheel and dial shrink
      * and the gaps tighten so the header, the control and its dock fit without scrolling.
@@ -98,6 +101,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /** The sheet's surface: what a screenshot compares with HA's dialog (the parity harness, #885). */
     internal val surface: View get() = panel
+    internal val headerChromeView: View get() = headerBar
+    internal val footerChromeView: View? get() = footerSlot.takeIf { it.visibility == VISIBLE && it.height > 0 }
+    private val headerBar: View
 
     /** The header's Close: where keyboard focus starts when the sheet opens. */
     private var closeButton: View? = null
@@ -198,13 +204,14 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             }
         }
 
-        // ha-dialog-header: 68 px, 8 px sides (4 in the sheet), 48 px icon buttons, the title between them.
+        // ha-dialog-header: 68 px, 8 px sides at (min-width: 450px) and (min-height: 500px) else 4 px, 48 px icon buttons.
         val header = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            val side = ctx.px(if (wide) 8f else 4f)
+            val side = ctx.px(if (wideHeader) 8f else 4f)
             setPadding(side, 0, side, 0)
         }
+        headerBar = header
         val closeButton = iconButton(closeIcon, "mdi:close").apply {
             contentDescription = HaText.ui("ui.common.close")
             setOnGuardedClick { if (child != null) closeChild() else dismiss() }
@@ -1022,7 +1029,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         val select = AlarmModesSelect(ctx) { mode, revert -> setAlarmMode(id, mode, revert) }
         val n = AlarmModes.supported(initial).size
         // `height: 45vh` between `max(200px, n * 80px)` and `max(320px, n * 80px)`, 130 px thick.
-        val screenH = ctx.context.resources.configuration.screenHeightDp.toFloat()
+        val screenH = ctx.context.resources.displayMetrics.heightPixels / ctx.dp
         val selectH = (screenH * 0.45f).coerceIn(maxOf(200f, n * 80f), maxOf(320f, n * 80f))
         addCentered(select, widthDp = 130f, heightDp = selectH)
         // `.controls:not(:last-child)`: the Disarm container always follows it (empty unless triggered, arming or

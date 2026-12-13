@@ -44,5 +44,9 @@
     "name": "Lounge"
    }
   ]
- }
+ },
+ "device_viewports": [
+  "narrow",
+  "compact"
+ ]
 }

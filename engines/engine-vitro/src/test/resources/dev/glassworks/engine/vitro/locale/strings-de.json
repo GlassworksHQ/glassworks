@@ -185,6 +185,7 @@
  "ui.components.history_charts.error": "Verlauf kann nicht geladen werden",
  "ui.components.history_charts.loading_history": "Zustandsverlauf wird geladen …",
  "ui.components.history_charts.no_history_found": "Kein Zustandsverlauf gefunden.",
+ "ui.components.input.clear": "Löschen",
  "ui.components.input.hide_password": "Passwort ausblenden",
  "ui.components.input.show_password": "Passwort einblenden",
  "ui.components.logbook.automation_triggered": "Ausgelöst",

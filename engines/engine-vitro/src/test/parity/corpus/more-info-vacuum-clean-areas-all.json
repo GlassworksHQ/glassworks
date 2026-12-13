@@ -141,5 +141,9 @@
     "icon": null
    }
   ]
- }
+ },
+ "device_viewports": [
+  "narrow",
+  "compact"
+ ]
 }

@@ -36,5 +36,9 @@
     "en": "Pasta"
    }
   ]
- }
+ },
+ "device_viewports": [
+  "narrow",
+  "compact"
+ ]
 }
