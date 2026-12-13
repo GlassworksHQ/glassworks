@@ -84,7 +84,7 @@ class Calls(
             }
             is SipEvent.Established -> when {
                 s is State.Ringing && s.id == e.id -> established(e.id, s.caller)
-                s is State.Calling && s.id == e.id -> established(e.id, s.target)
+                s is State.Calling && s.id == e.id -> established(e.id, shown(s.target))
             }
             is SipEvent.Closed -> if (idOf(s) == e.id) ended(e.reason)
             is SipEvent.AudioError -> log("audio error: ${e.text}")
@@ -94,8 +94,11 @@ class Calls(
         }
     }
 
+    /** What the card shows for a SIP URI: its user part (`door`), never the server's address. */
+    private fun shown(uri: String): String = uri.removePrefix("sip:").substringBefore('@').ifBlank { uri }
+
     private fun incoming(e: SipEvent.Incoming) {
-        val caller = e.name ?: e.peer.removePrefix("sip:").substringBefore('@').ifBlank { e.peer }
+        val caller = e.name ?: shown(e.peer)
         lastCaller = caller
         // Someone's at the door whatever happens next: Home Assistant hears it rang, after it knows who.
         changed()
@@ -198,7 +201,7 @@ class Calls(
             state = State.Idle
             return@await Problem(CANT_CALL, err)
         }
-        screen.calling(uri.removePrefix("sip:").substringBefore('@'))
+        screen.calling(shown(uri))
         changed()
         null
     }

@@ -151,6 +151,8 @@ class CallsTest {
         sip.send(SipEvent.Outgoing("c2", "sip:door@192.0.2.10"))
         sip.send(SipEvent.Established("c2"))
         assertEquals("in_call", calls.state.word)
+        // The card names the extension once the call is on too, never the server's address (S1 run, 2026-12-13).
+        assertEquals("in call door", screenLog.last())
         assertEquals(Calls.BUSY, calls.dial("sip:other@192.0.2.11"))
     }
 
