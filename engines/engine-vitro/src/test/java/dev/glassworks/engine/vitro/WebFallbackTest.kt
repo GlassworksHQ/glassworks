@@ -162,7 +162,6 @@ class WebFallbackTest {
         val vv = vitroView(page)
         awaitMain("native dashboard") { host.messages("ready").isNotEmpty() && vv.header.yamlResources }
         val reads = server.commands("lovelace/resources").size
-        val ready = host.messages("ready").size
         val builds = mutableListOf<List<String>>()
         if (slow) {
             assertEquals(1, islandOpens())
@@ -185,6 +184,8 @@ class WebFallbackTest {
         val document = connect()
         server.resources = org.json.JSONArray("""[{"url":"/local/new.js","type":"module"}]""")
         if (confirm) connect() else ha.onPortMessage(document, JSONObject().put("type", "headerClosed"))
+        // The frontend's own ready messages have been forwarded. The native return is queued.
+        val ready = host.messages("ready").size
         assertEquals(1, taps)
         awaitMain("back on the native dashboard") { !page.canGoBack }
         if (slow) {
