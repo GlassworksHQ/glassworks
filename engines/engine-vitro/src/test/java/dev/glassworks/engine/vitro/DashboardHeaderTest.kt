@@ -128,19 +128,21 @@ class DashboardHeaderTest {
                         val item = tab(visible[k])
                         val label = ParityViews.all(item).filterIsInstance<TextView>().singleOrNull()
                         val textWidth = label?.width ?: 0
-                        val haText = box.getDouble(4)
+                        val haText = box.getInt(4)
                         assertEquals("opacity of tab ${visible[k]}", box.getDouble(5).toFloat(), item.alpha, 0f)
                         assertEquals(box.has(6), label != null)
                         if (label != null) {
                             val css = box.getJSONObject(6)
                             assertEquals("weight of ${label.text}", css.getInt("weight"), label.typeface.weight)
                             assertEquals(ThemeResolver.parseColor(css.getString("color")), label.currentTextColor)
-                            assertEquals("text advance of ${label.text}", haText, label.paint.measureText(label.text.toString()).toDouble(), 1.0)
+                            // Compare unhinted runs independently of TextView rounding and tab geometry.
+                            val measured = label.paint.measureText(label.text.toString()).toDouble()
+                            assertEquals("text advance of ${label.text}", css.getDouble("advance"), measured, 1.0 / 64)
                         }
                         assertEquals("tab ${visible[k]} at $w", box.getInt(1) + advance, left(item))
-                        assertEquals("non-text width of tab ${visible[k]} at $w", box.getInt(2) - haText.toInt(), item.width - textWidth)
-                        assertEquals("text width of tab ${visible[k]} at $w", haText, textWidth.toDouble(), 1.0)
-                        advance += textWidth - haText.toInt()
+                        assertEquals("non-text width of tab ${visible[k]} at $w", box.getInt(2) - haText, item.width - textWidth)
+                        assertEquals("text width of tab ${visible[k]} at $w", haText.toDouble(), textWidth.toDouble(), 1.0)
+                        advance += textWidth - haText
                         assertEquals(box.getInt(3), item.height)
                     }
                     val indicator = ParityViews.all(tab(0)).single { it.height == 2 && it.isShown }
@@ -208,6 +210,7 @@ class DashboardHeaderTest {
         val colors = mapOf(
             "app-header-background-color" to "#334455", "app-header-text-color" to "#ccddff",
             "app-header-selection-bar-color" to "#ffaa11", "header-height" to "60px",
+            "ha-font-weight-medium" to "700",
         )
         setThemes(ThemeCatalog(themes = mapOf("Sea" to ThemeCatalog.ThemeDefinition(colors))))
         setUserTheme("Sea", true)
@@ -216,6 +219,7 @@ class DashboardHeaderTest {
         val toolbar = (contentHost.parent as ViewGroup).getChildAt(0)
         assertEquals(0xff334455.toInt(), (toolbar.background as ColorDrawable).color)
         assertEquals(0xffccddff.toInt(), label("Rooms").currentTextColor)
+        assertEquals(700, label("Rooms").typeface.weight)
         val bar = ParityViews.all(tab(0)).single { it.height == 2 }
         assertEquals(0xffffaa11.toInt(), (bar.background as ColorDrawable).color)
         assertEquals(tab(0).width, bar.width)

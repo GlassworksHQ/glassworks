@@ -60,6 +60,10 @@ try {
               const tabs = [...sr.querySelectorAll('ha-tab-group-tab')].filter((t) => t.offsetWidth);
               const title = sr.querySelector('.main-title');
               const active = tabs.find((t) => t.active);
+              const metrics = document.createElement('canvas').getContext('2d');
+              // TextView's paint uses unhinted advances. Chromium's DOM range also includes
+              // platform hinting, so keep both the layout width and the unhinted glyph run.
+              metrics.textRendering = 'geometricPrecision';
               const box = (tab) => {
                 const label = document.createRange();
                 // Text runs and icons have separate boxes. Measure the text alone so rounded
@@ -70,8 +74,9 @@ try {
                 label.selectNodeContents(run);
                 // Slotted text inherits Web Awesome's action font and color through the slot.
                 const css = getComputedStyle(run.assignedSlot);
+                metrics.font = css.font;
                 return [Number(tab.panel), ...rect(tab), label.getBoundingClientRect().width, opacity,
-                  { weight: Number(css.fontWeight), color: css.color }];
+                  { weight: Number(css.fontWeight), color: css.color, advance: metrics.measureText(run.textContent.trim()).width }];
               };
               return {
                 admin: el.hass.user.is_admin, dark: el.hass.themes.darkMode, width: innerWidth,
