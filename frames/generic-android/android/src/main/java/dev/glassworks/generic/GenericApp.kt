@@ -13,6 +13,7 @@ import dev.glassworks.engine.gecko.GeckoEngine
 import dev.glassworks.engine.vitro.VitroEngine
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.webrtc.VitroWebRtc
+import dev.glassworks.frame.DeviceFrame
 import dev.glassworks.frame.Frame
 import dev.glassworks.frame.GenericAndroid
 import dev.glassworks.generic_android.BuildConfig
@@ -60,8 +61,12 @@ class GenericApp : Application(), GlassworksApp {
         const val PLAY_APPLICATION_ID = "dev.glassworks.play"
 
         /** The device as this app sees it: [GenericAndroid], with Android's standard proximity and light sensors. */
-        fun frame(app: Application): GenericAndroid =
-            GenericAndroid(app, presence = ProximityPresence("Glassworks.Screen"), light = AmbientLight("Glassworks.Screen"))
+        fun frame(app: Application): GenericAndroid = GenericAndroid(
+            app,
+            presence = ProximityPresence("Glassworks.Screen"),
+            light = AmbientLight("Glassworks.Screen"),
+            agent = FrameAgentFactory.forFrame(DeviceFrame.of(DeviceFrame::systemProperty)),
+        )
 
         /**
          * The runtime on [frame]: GeckoView with the kiosk's extension, and this app's panes ([GenericParts]). [vitro]:
