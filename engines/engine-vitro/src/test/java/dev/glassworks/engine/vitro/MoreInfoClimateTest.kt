@@ -9,6 +9,7 @@ import android.app.Application
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.ClimateHandle
 import dev.glassworks.engine.vitro.cards.HaControlSelectMenu
 import dev.glassworks.engine.vitro.cards.HaIconToggleGroup
 import dev.glassworks.engine.vitro.cards.MoreInfoClimateView
@@ -109,6 +110,45 @@ class MoreInfoClimateTest {
         dial.onCommit(24.0)
         assertTrue(services.isEmpty())
         assertEquals(listOf("Fan mode", "low"), texts(menus(sheet).last()))
+    }
+
+    @Test
+    fun aPendingTemperatureCommitRechecksAvailability() {
+        val sheet = open("supported_features" to 1)
+        checkCommit(sheet, "set_temperature", "temperature", 24.0) { onCommit(24.0) }
+    }
+
+    @Test
+    fun aPendingRangeCommitRechecksAvailability() {
+        val sheet = open("supported_features" to 2, "target_temp_low" to 19, "target_temp_high" to 25, state = "heat_cool")
+        checkCommit(sheet, "set_temperature", "target_temp_low", 20.0) { onRangeCommit(ClimateHandle.LOW, 20.0, 25.0) }
+    }
+
+    @Test
+    fun aPendingHumidityCommitRechecksAvailability() {
+        val sheet = open("supported_features" to (1 or 4), "humidity" to 45, "current_humidity" to 52)
+        all(sheet).filterIsInstance<HaIconToggleGroup<*>>().single().getChildAt(1).performClick()
+        ShadowLooper.idleMainLooper()
+        checkCommit(sheet, "set_humidity", "humidity", 50.0) { onCommit(50.0) }
+    }
+
+    private fun checkCommit(
+        sheet: MoreInfoSheet, service: String, key: String, value: Double, finish: ThermostatDialView.() -> Unit,
+    ) {
+        val dial = all(sheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
+        val available = store[AC]!!
+        // Between the edit and its delayed commit HA can change only the state, keeping all
+        // target attributes and capabilities. The already-bound dial must consult the store.
+        store.putLocal(available.copy(state = "unavailable"))
+        dial.finish()
+        assertTrue(services.isEmpty())
+        assertEquals("unavailable", store[AC]!!.state)
+        store.putLocal(available)
+        dial.finish()
+        assertEquals("climate.$service", services.single().substringBefore(' '))
+        val data = JSONObject(services.single().substringAfter(' '))
+        assertEquals(AC, data.getString("entity_id"))
+        assertEquals(value, data.getDouble(key), 0.0)
     }
 
     @Test
