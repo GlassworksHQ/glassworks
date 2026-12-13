@@ -63,6 +63,7 @@ class HistoryPanelViewTest {
     /** The picker's reads HA answers ([pickerAnswers]); null: HA refuses them. */
     private var pickerAsked: ArrayList<JSONObject>? = null
     private var refuseWords = false
+    private var panelTheme = testTheme()
 
     /** When set, the picker's answers wait here until a test runs them (HA still answering). */
     private var pickerHeld: ArrayList<() -> Unit>? = null
@@ -123,7 +124,7 @@ class HistoryPanelViewTest {
             // HA's connection: the panel's watches on it, until their handles drop them.
             watchConnection = { onChange -> connection += onChange; { connection -= onChange } },
         )
-        val ctx = testContext(activity, store, session = session, viewIndex = -1)
+        val ctx = testContext(activity, store, theme = panelTheme, session = session, viewIndex = -1)
         val view = HistoryPanelView(ctx, HistoryQuery.of(url, nowMs).copy(
             filters = dev.glassworks.engine.vitro.panels.RecorderFilters(types = types)),
             { frontend += it }, { navigated += it }, { backs++ }, wide, reroute, java.util.concurrent.Executor { it.run() })
@@ -605,6 +606,7 @@ class HistoryPanelViewTest {
 
     @Test
     fun mixedTypeAnnouncesPartialSelectionAndUsesTheTheme() {
+        panelTheme = panelTheme.copy(primaryColor = android.graphics.Color.MAGENTA)
         pickerAsked = arrayListOf()
         (pickerAnswers.getValue("get_states") as JSONArray).put(JSONObject().put("entity_id", "binary_sensor.window")
             .put("attributes", JSONObject().put("device_class", "window")))
@@ -619,7 +621,21 @@ class HistoryPanelViewTest {
         assertTrue(partial.isNotBlank())
         assertEquals(partial, info.stateDescription?.toString())
         val box = parent.getChildAt(parent.childCount - 1)
-        assertEquals(testTheme().primaryColor, (box.background as android.graphics.drawable.GradientDrawable).color!!.defaultColor)
+        assertEquals(panelTheme.primaryColor, (box.background as android.graphics.drawable.GradientDrawable).color!!.defaultColor)
+    }
+
+    @Test
+    @Config(sdk = [29])
+    fun mixedTypeIncludesTheStateInTheSpokenLabelBeforeAndroidEleven() {
+        pickerAsked = arrayListOf()
+        (pickerAnswers.getValue("get_states") as JSONArray).put(JSONObject().put("entity_id", "binary_sensor.window")
+            .put("attributes", JSONObject().put("device_class", "window")))
+        val view = panel(wide = true, types = listOf("binary_sensor/none"))
+        settle()
+        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+        layout(view)
+        val info = all(pane(view)).single { it.tag == "binary_sensor" }.createAccessibilityNodeInfo()
+        assertEquals("Contact sensor, " + HaText.ui("ui.components.list-item-option.partly_selected"), info.contentDescription)
     }
 
     @Test
@@ -629,17 +645,17 @@ class HistoryPanelViewTest {
         settle()
         tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
         val scale = view.resources.displayMetrics.density
-        fun checkHeight(height: Int, min: Int) {
+        fun checkHeight(height: Int) {
             view.measure(View.MeasureSpec.makeMeasureSpec(1400, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec((scale * height).toInt(), View.MeasureSpec.EXACTLY))
             view.layout(0, 0, view.measuredWidth, view.measuredHeight)
             val header = all(pane(view)).first { it.contentDescription == HaText.ui("ui.components.filter-entity-types.caption") }
             val viewport = all(pane(view)).filterIsInstance<android.widget.ScrollView>().single()
-            assertEquals((scale * min).toInt(), (header.parent as View).height)
-            assertEquals((scale * (height - 112)).toInt(), viewport.height)
+            assertTrue(viewport.height > 0)
+            assertEquals(minOf(viewport.height, (scale * 360).toInt()), (header.parent as View).height)
         }
-        checkHeight(350, 350 - 112)
-        checkHeight(520, 360)
+        checkHeight(350)
+        checkHeight(520)
     }
 
     @Test

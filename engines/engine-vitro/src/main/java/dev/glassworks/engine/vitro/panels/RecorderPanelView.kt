@@ -277,6 +277,7 @@ internal abstract class RecorderPanelView(
 
     private fun handOff(next: HistoryQuery) {
         saving = false
+        applyLoading()
         handedOff = true
         onFrontend(next.path())
     }
