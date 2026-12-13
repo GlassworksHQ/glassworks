@@ -190,6 +190,7 @@
  "ui.components.history_charts.no_history_found": "Kein Zustandsverlauf gefunden.",
  "ui.components.input.hide_password": "Passwort ausblenden",
  "ui.components.input.show_password": "Passwort einblenden",
+ "ui.components.list-item-option.partly_selected": "Teilweise ausgewählt",
  "ui.components.logbook.automation_triggered": "Ausgelöst",
  "ui.components.logbook.cause.by": "Durch {name}",
  "ui.components.logbook.cause.by_automation": "Durch Automation: {name}",

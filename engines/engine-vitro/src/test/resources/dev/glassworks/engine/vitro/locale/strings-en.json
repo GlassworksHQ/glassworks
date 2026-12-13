@@ -190,6 +190,7 @@
  "ui.components.history_charts.no_history_found": "No state history found.",
  "ui.components.input.hide_password": "Hide password",
  "ui.components.input.show_password": "Show password",
+ "ui.components.list-item-option.partly_selected": "Partly selected",
  "ui.components.logbook.automation_triggered": "Triggered",
  "ui.components.logbook.cause.by": "By {name}",
  "ui.components.logbook.cause.by_automation": "By automation: {name}",
