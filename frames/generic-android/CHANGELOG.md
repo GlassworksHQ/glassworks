@@ -16,7 +16,7 @@ line of each version is what Home Assistant shows on the update card. A change o
 **Vitro follows your Home Assistant theme and draws the sidebar, dashboard title, tabs and menus natively.**
 
 ### Added
-- **Network ADB, off unless you turn it on.** On a rooted device such as the lululemon Studio Mirror 1.1 (direct builds, not Google Play), Manage → Security can open ADB over the network
+- **Network ADB, off unless you turn it on.** On the lululemon Studio Mirror 1.1 (direct builds, not Google Play), Manage → Security can open ADB over the network
   on port 5556 for 30 minutes, an hour, 8 hours, a day or until you turn it off. Only a Home Assistant admin can
   turn it on, it needs an approved computer key, and it shows the time left and a Disable button. It also lets you
   approve computers that connect over the network. It comes with frame update 1.1.5, released alongside; until
@@ -28,7 +28,7 @@ line of each version is what Home Assistant shows on the update card. A change o
 - **Vitro shows the dashboard's title, scrolling view tabs, actions and overflow menu** when Full screen is off, and
   opens Assist from the toolbar.
 - **Light tiles in Vitro can change hue and saturation,** and a group's color dialog lets you adjust each light in
-  it. Picking a color keeps a dim light dim, and black or dim RGB values you type stay as typed.
+  it. Picking a color keeps a dim light dim, and on RGB lights black or dim values you type stay as typed.
 - **History and Activity in Vitro use the sources and filters you saved in Home Assistant** and save your changes back
   to it. On wide screens you can filter them by entity type and device class.
 - **Glassworks recognizes the lululemon Studio Mirror 1.1** as its own portrait, wall-mounted frame (alpha). On a

@@ -19,10 +19,6 @@ Assistant's Frame update card shows. Boot images from frame 0.2.0 on carry the v
   it when the time you picked runs out (also across a restart), and keeps it closed otherwise. Port 5555 stays
   blocked.
 
-### Fixed
-- **Computers you approve for ADB stay approved.** The agent now sets the ADB key folder's owner and permissions as
-  Android expects, not only the key file's.
-
 ## [0.2.0] - 2026-12-12
 
 First signed frame bundle for the SONOFF NSPanel Pro 120, adding Zigbee coordinator mode over TCP and the radio firewall.
