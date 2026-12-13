@@ -7,7 +7,6 @@ package dev.glassworks.engine.vitro
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.model.ViewConfig
-import dev.glassworks.engine.vitro.panels.NativePanels
 import dev.glassworks.engine.vitro.ui.HeaderAction
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
@@ -54,7 +53,6 @@ internal fun VitroView.bindSidebar(
 ) {
     drawnDashboard = displayed
     dashboardRoot = { "/" + (root() ?: "lovelace") }
-    panelFrontendReason = { NativePanels.frontendReason(it, client()?.currentUser?.optBoolean("is_admin") == true) }
     sidebar.panels = { client()?.panels()?.sidebar.orEmpty() }
     sidebar.notifications = notifications
     panelTitle = { client()?.panels()?.panelTitle(displayed()) }

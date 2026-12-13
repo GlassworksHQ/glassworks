@@ -928,6 +928,7 @@ class VitroEngine(
                     host.onLocationChange(path)
                 }
             }
+            vitroView.panelFrontendReason = { v -> NativePanels.frontendReason(v, client?.currentUser?.optBoolean("is_admin") == true) }
             vitroView.onAssist = { listen, pipeline ->
                 if (!disposed && nativeActive && ownsRoute()) {
                     currentUrl?.let { assist.open(it, listen, pipeline, client) }
