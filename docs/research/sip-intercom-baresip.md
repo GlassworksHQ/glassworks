@@ -155,8 +155,47 @@ Three choices shaped the script:
 
 8. **Asterisk as the registrar** (2026-12-12, verified, two dead ends). Docker on METIS doesn't answer, so Asterisk
    ran natively in WSL from its own config directory (`asterisk -C ~/sip/ast/asterisk.conf`, the packaged service
-   stopped and disabled). Two test extensions, `panel` and `door`, with throwaway passwords:
+   stopped and disabled). Two test extensions, `panel` and `door`, with throwaway passwords. The whole config
+   directory, `<dir>` standing for wherever it lives:
    ```
+   ; asterisk.conf
+   [directories]
+   astetcdir => <dir>
+   astmoddir => /usr/lib/x86_64-linux-gnu/asterisk/modules
+   astvarlibdir => <dir>/var
+   astdbdir => <dir>/var
+   astkeydir => <dir>/var
+   astdatadir => /usr/share/asterisk
+   astagidir => /usr/share/asterisk/agi-bin
+   astspooldir => <dir>/spool
+   astrundir => <dir>/run
+   astlogdir => <dir>/log
+   [options]
+
+   ; modules.conf
+   [modules]
+   autoload=yes
+   noload => chan_dahdi.so
+   noload => chan_iax2.so
+   noload => res_hep.so
+   noload => chan_mobile.so
+
+   ; logger.conf
+   [logfiles]
+   console => notice,warning,error,verbose
+   messages.log => notice,warning,error,verbose
+
+   ; rtp.conf
+   [general]
+   rtpstart=10000
+   rtpend=10100
+
+   ; pjsip.conf
+   [transport-udp]
+   type=transport
+   protocol=udp
+   bind=0.0.0.0:5060
+
    [endpoint-tpl](!)
    type=endpoint
    context=spike
@@ -168,11 +207,40 @@ Three choices shaped the script:
    rewrite_contact=yes
 
    [panel](endpoint-tpl)
+   ; The emulator reaches this host as 10.0.2.2; without this Asterisk offers 127.0.0.1, the emulator's own loopback.
+   media_address=10.0.2.2
    auth=panel-auth
    aors=panel
-   media_address=10.0.2.2
+   [panel-auth]
+   type=auth
+   auth_type=userpass
+   username=panel
+   password=spike-panel
+   [panel]
+   type=aor
+   max_contacts=1
+   remove_existing=yes
+
+   [door](endpoint-tpl)
+   auth=door-auth
+   aors=door
+   [door-auth]
+   type=auth
+   auth_type=userpass
+   username=door
+   password=spike-door
+   [door]
+   type=aor
+   max_contacts=1
+   remove_existing=yes
+
+   ; extensions.conf
+   [spike]
+   exten => panel,1,Dial(PJSIP/panel,30)
+   exten => door,1,Dial(PJSIP/door,30)
    ```
-   and `exten => panel,1,Dial(PJSIP/panel,30)` / `exten => door,1,Dial(PJSIP/door,30)`. The first dead end: a
+   Started with `asterisk -C <dir>/asterisk.conf`, stopped with `asterisk -C <dir>/asterisk.conf -rx "core stop
+   now"`. The first dead end: a
    hand-written `modules.conf` with `autoload=no` left `chan_pjsip` unloaded (`Failed to resolve dependencies for
    chan_pjsip`), so calls rang nowhere; `autoload=yes` fixed it. The second: Asterisk offered the emulator
    `c=127.0.0.1`, the address the registration came from through the emulator's NAT, so the panel sent RTP to its
@@ -368,18 +436,85 @@ All of it runs on a build host and an emulator; nothing touches a panel or the r
    ```
    Each ABI's `sizes.txt` is next to its libraries. `rm -rf ~/.cache/glassworks-intercom shards/intercom/native/build`
    undoes it.
-2. Registrar: Asterisk with the `pjsip.conf` and `extensions.conf` above, `autoload=yes`, in a config directory of
-   its own (`asterisk -C <dir>/asterisk.conf`). Stop it with `asterisk -C … -rx "core stop now"`.
+2. Registrar: Asterisk with the config directory in step 8 of What we tried (`asterisk -C <dir>/asterisk.conf`;
+   stop it with `asterisk -C <dir>/asterisk.conf -rx "core stop now"`). Nothing outside `<dir>` is written.
 3. Emulator: a fresh API 34 `google_apis` x86_64 AVD, `emulator -avd <name> -port 5720 -no-window -no-snapshot` with
    `QEMU_AUDIO_DRV=none` and an adb server of its own (`adb -P 5093`, `ADB_USB=0 ADB_MDNS=0`). Push `libre.so`,
-   `baresip`, a `config` (the module list above as `module`/`module_app` lines, `audio_player aaudio,`,
-   `audio_source aaudio,`, `cons_listen 127.0.0.1:5562` and the four mono lines) and an `accounts` line to
-   `/data/local/tmp/bs`, and start `./baresip -f /data/local/tmp/bs -v`. Writes only `/data/local/tmp`; delete the
-   AVD afterwards.
-4. Far end: `baresip -f <dir>` with `ctrl_tcp`, `ausine`, `aufile`, `g711`, `opus`, `rtcpsummary`, registered as
-   `door` with `answermode=auto`.
-5. Calls: on the emulator, `echo '/dial door' | nc -u -w 1 127.0.0.1 5562` dials out; the door's
-   `{"command":"dial","params":"sip:panel@127.0.0.1"}` over `ctrl_tcp` dials in. The RTP summary prints at hangup.
+   `baresip` and these two files to `/data/local/tmp/bs`, then start
+   `cd /data/local/tmp/bs && LD_LIBRARY_PATH=/data/local/tmp/bs ./baresip -f /data/local/tmp/bs -v`
+   (the arm64 CLI finds `libre.so` through its `$ORIGIN` runpath instead). Writes only `/data/local/tmp`; delete
+   the AVD afterwards.
+   ```
+   # config
+   poll_method		epoll
+   sip_listen		0.0.0.0:5060
+   audio_player		aaudio,
+   audio_source		aaudio,
+   audio_alert		aaudio,
+   audio_srate		48000
+   audio_channels		1
+   rtp_stats		yes
+   cons_listen		127.0.0.1:5562
+   module			cons.so
+   module			g711.so
+   module			opus.so
+   module			aaudio.so
+   module			opensles.so
+   module			ausine.so
+   module			aufile.so
+   module			auconv.so
+   module			auresamp.so
+   module			vumeter.so
+   module			stun.so
+   module			ice.so
+   module			srtp.so
+   module_app		account.so
+   module_app		contact.so
+   module_app		menu.so
+   module_app		debug_cmd.so
+   module_app		rtcpsummary.so
+   # baresip's aaudio player opens mono only: play, record and send Opus in mono.
+   auplay_channels		1
+   ausrc_channels		1
+   opus_stereo		no
+   opus_sprop_stereo	no
+
+   # accounts
+   <sip:panel@10.0.2.2>;auth_pass=spike-panel;regint=60;answermode=auto
+   ```
+4. Far end, on the build host: `baresip -f <dir>` (Ubuntu's `baresip-core` 1.0.0) with these two files. For the
+   G.711 call its account line ends `;audio_codecs=PCMU/8000/1;audio_source=aufile,<dir>/tone8k.wav` instead, with
+   an 8 kHz mono 16-bit WAV of a 440 Hz tone, since 1.0's `ausine` only runs at 48 kHz.
+   ```
+   # config
+   poll_method		epoll
+   sip_listen		0.0.0.0:5070
+   audio_player		aufile,/tmp/door-rx.wav
+   audio_source		ausine,440
+   audio_alert		aufile,/dev/null
+   audio_srate		48000
+   audio_channels		1
+   rtp_stats		yes
+   module_path		/usr/lib/baresip/modules
+   module_app		ctrl_tcp.so
+   module			opus.so
+   module			g711.so
+   module			ausine.so
+   module			aufile.so
+   module			vumeter.so
+   module_app		account.so
+   module_app		menu.so
+   module_app		rtcpsummary.so
+   module_app		debug_cmd.so
+   ctrl_tcp_listen		127.0.0.1:4444
+
+   # accounts
+   <sip:door@127.0.0.1>;auth_pass=spike-door;regint=60;answermode=auto
+   ```
+5. Calls: on the emulator, `echo '/dial door' | nc -u -w 1 127.0.0.1 5562` dials out, `/audio_debug` shows the
+   buffers mid-call and `/hangup` ends it. The door dials in with the netstring
+   `{"command":"dial","params":"sip:panel@127.0.0.1","token":"1"}` on `ctrl_tcp` (port 4444) and hangs up with
+   `{"command":"hangup","params":"","token":"1"}`. The panel's RTP summary prints at hangup.
 
 ## Open questions
 

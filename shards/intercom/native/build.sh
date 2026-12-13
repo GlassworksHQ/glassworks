@@ -49,14 +49,17 @@ TC=$NDK/toolchains/llvm/prebuilt/linux-x86_64
 MAKE=$NDK/prebuilt/linux-x86_64/bin/make
 STRIP=$TC/bin/llvm-strip
 
-fetch() { # name version url sha -> unpacked dir under $CACHE/src
-  local name=$1 ver=$2 url=$3 sha=$4 tgz=$CACHE/dl/$1-$2.tar.gz src=$CACHE/src/$1-$2
+fetch() { # name version url sha -> a fresh unpacked tree under $CACHE/src
+  local name=$1 ver=$2 url=$3 sha=$4
+  local tgz=$CACHE/dl/$name-$ver.tar.gz src=$CACHE/src/$name-$ver
   mkdir -p "$CACHE/dl" "$CACHE/src"
   if [ ! -f "$tgz" ]; then curl -fsSL -o "$tgz.part" "$url" && mv "$tgz.part" "$tgz"; fi
   echo "$sha  $tgz" | sha256sum -c --quiet - || { echo "sha256 mismatch: $tgz" >&2; exit 1; }
-  if [ ! -d "$src" ]; then
-    mkdir -p "$src.tmp" && tar xzf "$tgz" -C "$src.tmp" --strip-components=1 && mv "$src.tmp" "$src"
-  fi
+  # Unpacked from the checked archive every run, so a tree that was changed or half unpacked is never built.
+  rm -rf "$src" "$src.tmp"
+  mkdir -p "$src.tmp"
+  tar xzf "$tgz" -C "$src.tmp" --strip-components=1
+  mv "$src.tmp" "$src"
   echo "$src"
 }
 
