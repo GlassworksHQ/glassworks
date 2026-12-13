@@ -94,7 +94,8 @@ internal class HeaderMenu(private val owner: VitroView) {
                     header.invokeAction(entry)
                 }
             }
-            // Web Awesome dropdown-item's #icon ::slotted(*) has margin-inline-end: .75em.
+            // #icon ::slotted(*) has margin-inline-end: .75em. HA 20261125.1 leaves
+            // --wa-font-size-smaller unset, so the slotted SVG inherits the item size.
             item.addView(MdiIconView(context).apply { setIcon("mdi:" + entry.icon, iconColor) },
                 LinearLayout.LayoutParams(px(24f), px(24f)).apply { marginEnd = px(size * .75f) })
             item.addView(TextView(context).apply {
