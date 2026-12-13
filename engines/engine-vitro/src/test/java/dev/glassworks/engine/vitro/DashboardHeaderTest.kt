@@ -14,12 +14,14 @@ import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.HorizontalScrollView
+import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.HeaderAction
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
@@ -191,6 +193,44 @@ class DashboardHeaderTest {
                     assertEquals("Home", tab(0).contentDescription)
                 }
             }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1080dp-h720dp-land-hdpi")
+    fun singleViewButtonsRoundToTheNearestPixelInsideTheDivider() {
+        for (dark in listOf(false, true)) dashboard(views("single"), dark, conversation = true) {
+            for (w in listOf(1080, 1620)) {
+                measureAt(w)
+                assertEquals(84, header.height)
+                val icons = ParityViews.all(header).filterIsInstance<MdiIconView>().filter { it.isShown && it.isClickable }.toList()
+                assertEquals(if (w == 1080) 2 else 5, icons.size)
+                for (icon in icons) {
+                    fun y(v: View) = IntArray(2).also { v.getLocationInWindow(it) }[1]
+                    // hui-root.ts:1506, 84 px toolbar minus a 1 px rule and a 72 px button.
+                    // GeckoView snaps the resulting 5.5 px top to 6, including the leading toggle.
+                    assertEquals(icon.icon, 6, y(icon) - y(header))
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1280dp-port-hdpi")
+    fun overflowMatchesTheGeckoViewMenuAtPanelDensity() {
+        for (dark in listOf(false, true)) dashboard(views("single"), dark, conversation = true) {
+            measureAt(1080)
+            val button = ParityViews.all(header).single { it.isShown && it.contentDescription == HeaderAction.OVERFLOW.label }
+            assertTrue(button.performClick())
+            measureAt(1080)
+            val menu = generateSequence<View>(label(HeaderAction.ADD.label)) { it.parent as? View }.filterIsInstance<ScrollView>().first()
+            // chrome-header-overflow-{light,dark}: 218.2 × 169.3 CSS px at 1.5 device px per CSS px.
+            assertEquals(327, menu.width)
+            assertEquals(254, menu.height)
+            assertEquals(1065, menu.right)
+            assertTrue(button.isSelected)
+            assertTrue(goBack())
+            assertFalse(button.isSelected)
         }
     }
 
