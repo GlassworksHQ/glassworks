@@ -342,8 +342,8 @@ class FakeHaServer {
             out.put(path, JSONObject().put("component_name", "lovelace").put("url_path", path).put("require_admin", effective))
         }
         for (path in yamlPanels) out.optJSONObject(path)?.put("config", JSONObject().put("mode", "yaml"))
-        for ((path, title) in panelTitles) out.optJSONObject(path)?.put("title", title)
         for ((path, component) in otherPanels) out.put(path, JSONObject().put("component_name", component).put("url_path", path).put("require_admin", false))
+        for ((path, title) in panelTitles) out.optJSONObject(path)?.put("title", title)
         return out
     }
 
