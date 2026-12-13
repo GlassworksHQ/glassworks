@@ -19,6 +19,7 @@
     "@glassworks/generic-android-installer": "0.0.0",
     "@glassworks/kiln-core": "0.0.0",
     "@glassworks/lululemon-mirror-installer": "0.0.0",
-    "@glassworks/shelly-wall-display-xl-installer": "0.0.0"
+    "@glassworks/shelly-wall-display-xl-installer": "0.0.0",
+    "@glassworks/sonoff-nspanel-pro-120-installer": "0.0.0"
   }
 }

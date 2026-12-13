@@ -54,3 +54,36 @@ data class RecorderFilters(
     val active get() = filtersEntities || causes.isNotEmpty()
     val count get() = listOf(types, integrations, causes).count { it.isNotEmpty() }
 }
+
+/** HA writes only the preference the user changed. Clear sources replaces both with empty objects. */
+internal class RecorderEdit private constructor(val next: HistoryQuery, val patch: JSONObject) {
+    companion object {
+        private val HistoryQuery.prefix get() = if (isLogbook) "logbook" else "history"
+
+        fun targets(query: HistoryQuery, targets: Map<String, List<String>>): RecorderEdit {
+            val picked = JSONObject()
+            for (key in HistoryQuery.TARGET_KEYS) {
+                val ids = targets[key]?.takeIf { it.isNotEmpty() } ?: continue
+                // ha-target-picker adds the first id as a string. Removing from a group leaves an array.
+                if (ids.size == 1 && query.targets[key].isNullOrEmpty()) picked.put(key, ids.single())
+                else picked.put(key, JSONArray(ids))
+            }
+            return RecorderEdit(query.copy(targets = targets, back = false),
+                JSONObject().put(query.prefix + "PickedValue", picked.toString()))
+        }
+
+        fun filters(query: HistoryQuery, filters: RecorderFilters): RecorderEdit {
+            val values = JSONObject()
+            if (filters.types.isNotEmpty()) values.put("types", JSONArray(filters.types))
+            if (filters.integrations.isNotEmpty()) values.put("integrations", JSONArray(filters.integrations))
+            if (query.isLogbook && filters.causes.isNotEmpty()) values.put("causes", JSONArray(filters.causes))
+            return RecorderEdit(query.copy(filters = filters),
+                JSONObject().put(query.prefix + "SourceFilters", values.toString()))
+        }
+
+        fun clear(query: HistoryQuery) = RecorderEdit(
+            query.copy(targets = emptyMap(), filters = RecorderFilters(), back = false),
+            JSONObject().put(query.prefix + "SourceFilters", "{}").put(query.prefix + "PickedValue", "{}"),
+        )
+    }
+}

@@ -28,8 +28,11 @@ import shellyXlVitroClarity from '../../../frames/shelly-wall-display-xl/clarity
 import shellyXl from '../../../frames/shelly-wall-display-xl/design/frame.json';
 import shellyXlInstaller from '../../../frames/shelly-wall-display-xl/design/installer.json';
 import shellyXlRender from '../../../frames/shelly-wall-display-xl/design/render.webp';
+import nspanelPro120 from '../../../frames/sonoff-nspanel-pro-120/design/frame.json';
+import nspanelPro120Installer from '../../../frames/sonoff-nspanel-pro-120/design/installer.json';
+import nspanelPro120Render from '../../../frames/sonoff-nspanel-pro-120/design/render.webp';
 
-export const FRAMES = [s1Plus, mirror, genericAndroid, pixelTablet, galaxyTabA2016, shellyXl] as FrameDesign[];
+export const FRAMES = [s1Plus, mirror, genericAndroid, pixelTablet, galaxyTabA2016, shellyXl, nspanelPro120] as FrameDesign[];
 
 /**
  * The frame whose install a frame uses: its own, or for a tested device (`kind` tested), its `base`'s. A tested device
@@ -52,6 +55,7 @@ export const RENDERS: Record<string, string> = {
   [pixelTablet.id]: url(pixelTabletRender),
   [galaxyTabA2016.id]: url(galaxyTabA2016Render),
   [shellyXl.id]: url(shellyXlRender),
+  [nspanelPro120.id]: url(nspanelPro120Render),
 };
 
 /** Derived Clarity result for a measured frame (computed from clarity.json + tools/perf/page/rubric.json). */
@@ -211,10 +215,11 @@ export const INSTALLERS: Record<string, Installer> = {
   [mirror.id]: installer(mirrorInstaller),
   [genericAndroid.id]: installer(genericAndroidInstaller),
   [shellyXl.id]: installer(shellyXlInstaller),
+  [nspanelPro120.id]: installer(nspanelPro120Installer),
 };
 
 /** The frames Kiln's shared wizard runs, by id: kiln.ts has a loader for each, and its routes are theirs. */
-export const ENGINE: readonly string[] = [s1Plus.id, mirror.id, genericAndroid.id, shellyXl.id];
+export const ENGINE: readonly string[] = [s1Plus.id, mirror.id, genericAndroid.id, shellyXl.id, nspanelPro120.id];
 
 /** The frame.json `abis` of each frame, for `{abi}` in its release assets. */
 export const ABIS: Record<string, readonly string[]> = Object.fromEntries(FRAMES.map((f) => [f.id, (f as FrameDesign & { abis?: string[] }).abis ?? []]));

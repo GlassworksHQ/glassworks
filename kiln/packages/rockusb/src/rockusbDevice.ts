@@ -87,6 +87,7 @@ export class RockUsbDevice {
     dataLength: number,
     dataOut?: Uint8Array,
     tolerateNoStatus = false,
+    allowResidue = false,
   ): Promise<Uint8Array | undefined> {
     return this.enqueue(async () => {
       const tag = this.nextTag();
@@ -107,16 +108,20 @@ export class RockUsbDevice {
       if (csw.status !== 0) {
         throw new RockUsbError(`RockUSB command 0x${cdb[0]!.toString(16).padStart(2, '0')} failed (CSW status ${csw.status})`);
       }
-      if (csw.residue !== 0) {
+      if (csw.residue !== 0 && !allowResidue) {
         throw new RockUsbError(`RockUSB command 0x${cdb[0]!.toString(16).padStart(2, '0')} returned nonzero CSW residue (${csw.residue} bytes)`);
       }
       return data;
     });
   }
 
-  /** Is the Loader ready to take commands. */
+  /**
+   * Is the Loader ready to take commands. It has no data phase, so a residue can't mean a short
+   * transfer: some vendor Loaders (a PX30 U-Boot, 0x06000000) put a progress count there instead.
+   * Only the status decides.
+   */
   async testUnitReady(): Promise<void> {
-    await this.command(cdbTestUnitReady(), CBW_FLAG_IN, 0);
+    await this.command(cdbTestUnitReady(), CBW_FLAG_IN, 0, undefined, false, true);
   }
 
   /** The raw 5-byte flash id. */

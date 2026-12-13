@@ -4,13 +4,13 @@
 // then done once the app answers its Wi-Fi step. A reload is a new session over the same tablet, as a page load makes one.
 import type { PanelShell } from '@glassworks/adb';
 import { FakeAndroid, fakeGenericApk } from '@glassworks/generic-android-installer/fakes';
-import { GENERIC } from '@glassworks/generic-android-installer';
+import type { UsbFrame } from '@glassworks/kiln-core';
 import { UsbSession, type Device, type UsbDeps } from '../../src/device/usbSession';
 import { kilnFrame as genericFrame } from '@glassworks/generic-android-installer/kiln';
 import type { DeviceProgress, ProgressMark } from '../../src/device/imageSession';
 import { StandardSession } from '../../src/standard/session';
 import { withAppStreams } from '../../src/wizard/demo';
-import { androidStandard } from '../android-frame';
+import { usbStandard } from '../../src/device/UsbPage';
 import {
   Clicks, REFUSED, UNPLUGGED, fastSleep, flowData, never, tick, type Driver, type Knobs, type Look, type Page, type World, type Write,
 } from './harness';
@@ -32,7 +32,7 @@ function standardLook(ss: StandardSession | undefined, clicks: Clicks, goal: () 
   return 'wait';
 }
 
-function world(k: Knobs): World {
+export function usbWorld(k: Knobs, frame: UsbFrame, tablet: PanelShell, apk: Uint8Array, paired = false): World {
   const writes: Write[] = [];
   const fired = { refused: 0, dropped: false, stalled: false, reloaded: false };
   const partial = new Set<string>();
@@ -43,11 +43,9 @@ function world(k: Knobs): World {
     w.reloadNow = true;
     return never<T>();
   };
-  const tablet = new FakeAndroid({ sdk: 34 });
   // the taps the person makes on the tablet: in a no-touch run, only those the flow declares
-  const taps = new Set(flowData('generic-android', 'install').steps.flatMap((s) => s.taps ?? []));
+  const taps = new Set(flowData(frame.id, 'install').steps.flatMap((s) => s.taps ?? []));
   const tapped = (tap: string) => !k.noTouch || taps.has(tap);
-  const apk = fakeGenericApk();
 
   /** One USB link to the tablet: a pulled cable kills it, and the browser hands out a new one. */
   const link = (): Device => {
@@ -74,13 +72,13 @@ function world(k: Knobs): World {
   /** adb with this browser's key: refused the first `refuseAuth` times, then Allow, the tap this flow declares */
   const allowed = async (): Promise<Device> => {
     if (fired.refused < (k.refuseAuth ?? 0)) { fired.refused++; throw new Error(REFUSED); }
-    // Allow on the tablet's screen: without that tap, adb never lets the browser in
-    if (!tapped('allow-usb-debugging')) return never<Device>();
+    // A fresh Android install needs Allow. A paired image already trusts this browser.
+    if (!paired && !tapped('allow-usb-debugging')) return never<Device>();
     return link();
   };
   let picked = false;
   const deps: UsbDeps = {
-    frame: genericFrame,
+    frame,
     async findUsb() {
       const r = reloadAt<never>('find');
       if (r) return r;
@@ -110,7 +108,7 @@ function world(k: Knobs): World {
       handOver: (d, installed) => {
         // Glassworks answers set-up over its setup channel and Improv once it is on, on Wi-Fi already
         const p = withAppStreams(d, { online: true, radio: false });
-        standard = new StandardSession({ standard: androidStandard(installed.plan.app ?? GENERIC, installed), devices: { knownAdb: async () => p, requestAdb: async () => p },
+        standard = new StandardSession({ standard: usbStandard(frame, installed.plan.app, installed), devices: { knownAdb: async () => p, requestAdb: async () => p },
           loadKey: async () => ({ publicKey: 'QAAA kiln@contract' }) as never, sleep: fastSleep, simulated: true });
         void standard.handOver(p);
       },
@@ -162,4 +160,5 @@ function world(k: Knobs): World {
   return w;
 }
 
-export const android: Driver = { id: 'generic-android', frame: 'generic-android', flow: 'install', world };
+export const android: Driver = { id: 'generic-android', frame: 'generic-android', flow: 'install',
+  world: (k) => usbWorld(k, genericFrame, new FakeAndroid({ sdk: 34 }), fakeGenericApk()) };

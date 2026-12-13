@@ -78,11 +78,20 @@ describe.each(withRecovery)('%s recovery.json', (id) => {
       if ('size' in p) expect(inside([p.at[0] + p.size[0], p.at[1] + p.size[1]]), `${p.kind} at ${p.at}: its far corner`).toBe(true);
     }
     if (f.button) expect(inside(f.button.at), 'button').toBe(true);
+    if (f.button?.bridge) {
+      expect(inside(f.button.bridge.to), 'second pad').toBe(true);
+      expect(f.button.bridge.to).not.toEqual(f.button.at);
+      expect(f.button.bridge.labels).toEqual([expect.stringMatching(/\S/), expect.stringMatching(/\S/)]);
+    }
     if (f.port) {
       expect(['top', 'bottom', 'left', 'right']).toContain(f.port.edge);
       expect(f.port.at).toBeGreaterThanOrEqual(0);
       expect(f.port.at).toBeLessThanOrEqual(['top', 'bottom'].includes(f.port.edge) ? w : h);
       expect(f.port.kind).toMatch(/\S/);
+      if (f.port.inset !== undefined) {
+        expect(f.port.inset).toBeGreaterThan(0);
+        expect(f.port.inset).toBeLessThan(['top', 'bottom'].includes(f.port.edge) ? h : w);
+      }
     }
     // A stand and a switch sit in a side face the drawing shows; a stand comes off with that face's screws.
     if (f.stand) {
@@ -118,11 +127,39 @@ describe.each(withRecovery)('%s recovery.json', (id) => {
     const beats: number[] = [];
     const p = mount(svg, f, (b) => beats.push(b));
     expect(p.duration).toBe(timeline(f).T);
-    expect([...svg.querySelectorAll('[id]')].filter((e) => /^kr-s\d+$/.test(e.id))).toHaveLength(f.cover?.screws.length ?? 0);
+    expect([...svg.querySelectorAll('[id]')].filter((e) => /^kr-s\d+$/.test(e.id))).toHaveLength(f.cover?.screws?.length ?? 0);
     for (let t = 0; t < p.duration; t += 0.1) p.draw(t);
     expect(svg.innerHTML).not.toMatch(/NaN|Infinity|undefined/);
     expect(Math.max(...beats), 'every step plays').toBe(f.steps.length - 1);
   });
+});
+
+it('the NSPanel Pro 120: remove four screws, unclip the cover, then bridge just the outer pads through USB insertion', () => {
+  const f = data('sonoff-nspanel-pro-120');
+  expect(f.steps).toEqual(['screws', 'cover', 'hold', 'plug']);
+  expect(f.cover?.screws).toHaveLength(4);
+  expect(f.cover?.features?.filter((x) => x.kind === 'clip')).toHaveLength(4);
+  expect(f.port).toMatchObject({ edge: 'bottom', kind: 'micro-usb', at: f.body.w / 2 });
+  expect(f.port!.inset).toBeGreaterThan(0);
+  const [left, row] = f.button!.at;
+  const [right, otherRow] = f.button!.bridge!.to;
+  expect(row).toBe(otherRow);
+  expect(left).toBeLessThan(right);
+  expect(f.board!.filter(p => p.kind === 'pad' && p.at[1] === row).map(p => p.at[0])).toEqual([(left + right) / 2]);
+
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const player = mount(svg, f);
+  const tl = timeline(f);
+  const bridge = svg.querySelector('#kr-bridge')!;
+  const labels = ['#kr-pad0', '#kr-pad1'].map(id => svg.querySelector(id)!);
+  expect(labels.map(el => el.textContent!.trim())).toEqual(['UBOOT', 'GND']);
+  expect(bridge.querySelectorAll('circle[fill="none"]')).toHaveLength(2);
+  expect(tl.ready!.start - tl.plug!.end).toBeCloseTo(4);
+  for (const t of [tl.cover!.end, tl.focus!.end, tl.plug!.start, tl.plug!.end, tl.ready!.start - 0.4, tl.ready!.start]) {
+    player.draw(t);
+    const held = t > tl.cover!.end && t < tl.ready!.start;
+    for (const el of [bridge, ...labels]) expect(el.getAttribute('opacity')).toBe(held ? '1' : '0');
+  }
 });
 
 // From the maintainer: #521, and their review of the drawing (2026-11-18, #561).

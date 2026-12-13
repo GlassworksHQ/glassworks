@@ -3,6 +3,7 @@
   "bootlogos": [
     {"sha256": "354402a54d387830a8b2bd3a294db7ab05202d4b7bd3a8429e36a10fa528081b", "name": "Glass Tile", "since": "2026-11-09"},
     {"sha256": "ee564464d01cb8c06a018c1e0240e8a2367affb0d4e01f3133bb799427080c57", "name": "Glassworks stack", "since": "2026-11-12"},
-    {"sha256": "e38c0ce2cc31d9664236b9b2f0da73b5e40893c8449b033fa3045dc615ec1713", "name": "Glassworks stack", "since": "2026-12-02"}
+    {"sha256": "e38c0ce2cc31d9664236b9b2f0da73b5e40893c8449b033fa3045dc615ec1713", "name": "Glassworks stack", "since": "2026-12-02"},
+    {"sha256": "63c75444cc504af20319e1b77ac11da2d434e00919027c0bce45d1148800a5f6", "name": "Glassworks stack", "since": "2026-12-11"}
   ]
 }

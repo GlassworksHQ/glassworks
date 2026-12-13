@@ -13,12 +13,14 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.HaHistory
+import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.panels.HistoryPanelView
 import dev.glassworks.engine.vitro.panels.HistoryQuery
+import dev.glassworks.engine.vitro.panels.RecorderPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -124,6 +126,7 @@ class HistoryPanelViewTest {
         val view = HistoryPanelView(ctx, HistoryQuery.of(url, nowMs).copy(
             filters = dev.glassworks.engine.vitro.panels.RecorderFilters(types = types)),
             { frontend += it }, { navigated += it }, { backs++ }, wide, reroute, java.util.concurrent.Executor { it.run() })
+        view.saveSources = { change, done -> done(RecorderPreferences.parse(change.patch)) }
         activity.setContentView(FrameLayout(activity).apply { addView(view, ViewGroup.LayoutParams(-1, -1)) })
         idle()
         return view
@@ -339,6 +342,105 @@ class HistoryPanelViewTest {
             assertTrue(labels.toString(), "Hall $separator Door" in labels)
             assertTrue(labels.toString(), "Desk" in labels)
         }
+    }
+
+    @Test
+    fun removingATargetWaitsForHAAndHandsOffOnAnUnconfirmedWrite() {
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        val original = view.shown.path()
+        var pending: ((RecorderPreferences?) -> Unit)? = null
+        view.saveSources = { change, done ->
+            assertEquals("{}", change.patch.getString("historyPickedValue"))
+            pending = done
+        }
+        removeRow(view, "Front Door")
+        assertEquals(original, view.shown.path())
+        assertTrue(navigated.isEmpty() && frontend.isEmpty())
+        assertTrue(all(view).filter { it.contentDescription == HaText.ui("ui.common.remove") }.none { it.isEnabled })
+        fun pendingIndicator() = all(pane(view)).any { it is HaSpinner && it.visibility == View.VISIBLE }
+        assertTrue("indicate a pending edit beside the confirmed sources", pendingIndicator())
+        pending!!(null)
+        assertTrue(!pendingIndicator())
+        assertEquals(listOf("/history?$range"), frontend)
+        assertTrue(navigated.isEmpty())
+    }
+
+    @Test
+    fun losingTheReplyAfterHAStoredTheEditLetsTheStoredSelectionWin() {
+        putDoor()
+        val view = panel("/history?entity_id=$door%2C$temp&$range", wide = true)
+        settle()
+        lateinit var stored: RecorderPreferences
+        view.saveSources = { edit, done ->
+            stored = RecorderPreferences.parse(edit.patch)
+            done(null)
+        }
+        removeRow(view, "Front Door")
+        assertEquals("/history?$range", frontend.single())
+        val mounted = stored.applyTo(HistoryQuery.of(frontend.single(), nowMs))
+        assertEquals(listOf(temp), mounted.entityIds)
+    }
+
+    @Test
+    fun filterAndCalendarWaitForTheWriteAndHandOffTheConfirmedSelectionOnce() {
+        putDoor()
+        val view = panel("/history?entity_id=$door%2C$temp&$range", wide = true)
+        settle()
+        lateinit var acknowledge: () -> Unit
+        view.saveSources = { edit, done -> acknowledge = { done(RecorderPreferences.parse(edit.patch)) } }
+        removeRow(view, "Front Door")
+        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+        assertTrue("filter handoff while saving", frontend.isEmpty())
+        val date = all(view).filterIsInstance<TextView>().single { " – " in it.text }
+        val calendar = date.parent as View
+        val pill = calendar.parent as View
+        val controls = all(pill).filter { it.isClickable }.toList()
+        assertEquals(3, controls.size)
+        assertTrue(controls.none { it.isEnabled })
+        assertTrue(pill.alpha < 1f)
+        calendar.performClick()
+        assertTrue("calendar handoff while saving", frontend.isEmpty())
+        acknowledge()
+        assertTrue(controls.all { it.isEnabled })
+        assertEquals(1f, pill.alpha, 0f)
+        assertEquals(listOf("/history?entity_id=$temp&$range"), frontend)
+        assertTrue(navigated.isEmpty())
+    }
+
+    @Test
+    fun aLateSourceWriteCannotReopenAPanelOrNavigateAfterStop() {
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        var reply: (() -> Unit)? = null
+        view.saveSources = { change, done -> reply = { done(RecorderPreferences.parse(change.patch)) } }
+        removeRow(view, "Front Door")
+        view.stop()
+        reply!!()
+        assertTrue(navigated.isEmpty() && frontend.isEmpty())
+    }
+
+    @Test
+    fun clearingOneFilterKeepsTheTargetsAndDoesNotChangeTheAddress() {
+        putDoor()
+        pickerAsked = ArrayList()
+        val view = panel(wide = true, types = listOf("binary_sensor"))
+        settle()
+        val before = view.shown
+        var saved: JSONObject? = null
+        view.saveSources = { change, done ->
+            saved = change.patch
+            done(RecorderPreferences.parse(change.patch))
+        }
+        val clear = HaText.ui("ui.components.subpage-data-table.clear_filter")
+        all(view).filter { it.contentDescription == clear }.last().performClick()
+        assertEquals("{}", saved!!.getString("historySourceFilters"))
+        assertEquals(1, saved.length())
+        assertEquals(before.targets, view.shown.targets)
+        assertTrue(!view.shown.filters.active)
+        assertTrue(navigated.isEmpty() && frontend.isEmpty())
     }
 
     @Test
@@ -763,8 +865,10 @@ class HistoryPanelViewTest {
         assertEquals(listOf("/history?entity_id=$temp&$range"), frontend)
         assertTrue(navigated.isEmpty())
         assertTrue("the panel as it was", "Front Door" in texts(view))
-        // Clearing leaves none, which HA fills with its stored targets: HA's frontend too.
-        tap(view, HaText.ui("ui.components.subpage-data-table.clear_filter"))
+        // The first panel has handed off. Clear from a new panel and hand off with the empty selection.
+        val second = panel("/history?entity_id=$temp&$range", wide = true, reroute = routes)
+        settle()
+        tap(second, HaText.ui("ui.components.subpage-data-table.clear_filter"))
         assertEquals("/history?$range", frontend.last())
         assertTrue(navigated.isEmpty())
     }

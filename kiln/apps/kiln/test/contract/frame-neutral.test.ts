@@ -25,6 +25,7 @@ export const NAMES: [term: string, pattern: RegExp, catches: string[]][] = [
   ['pixel-tablet', /pixel.?tablet/i, ['Google Pixel Tablet', 'google-pixel-tablet', 'pixelTablet']],
   ['galaxy-tab-a-2016', /galaxy.?tab.?a.?(?:10.?1|2016)/i, ['Samsung Galaxy Tab A 10.1 (2016)', 'samsung-galaxy-tab-a-10-1-2016', 'galaxyTabA2016']],
   ['shelly', /shelly/i, ['Shelly Wall Display XL', 'shelly-wall-display-xl', 'shellyXl']],
+  ['nspanel', /nspanel|sonoff/i, ['SONOFF NSPanel Pro 120', 'sonoff-nspanel-pro-120', 'nspanelPro120']],
 ];
 
 /** Where frame names may not be: Kiln's app and its packages, their sources and their file names. */

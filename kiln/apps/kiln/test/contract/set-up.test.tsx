@@ -13,6 +13,7 @@ import { ENGINE, INSTALLERS } from '@glassworks/frames/catalog';
 import { SETUP_SOCKET, type PaneCard } from '@glassworks/setup-channel';
 import { cleanup, render } from '@testing-library/react';
 import { s1Plus } from '@glassworks/aqara-s1-plus-installer';
+import { kilnFrame as nsPanel } from '@glassworks/sonoff-nspanel-pro-120-installer/kiln';
 import { XL_APP } from '@glassworks/shelly-wall-display-xl-installer';
 import { kilnFrame as xlFrame } from '@glassworks/shelly-wall-display-xl-installer/kiln';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -31,7 +32,7 @@ afterEach(() => cleanup());
 
 const touchOf = (id: string) => INSTALLERS[id]!.touch !== false;
 /** Each engine frame's app package, as its session passes it to set-up. */
-const PACKAGES: Record<string, string> = { [s1Frame.id]: s1Frame.appId.package, [mirrorFrame.id]: mirrorFrame.app.package, [android.id]: android.apps[0]!.package, [xlFrame.id]: XL_APP.package };
+const PACKAGES: Record<string, string> = { [s1Frame.id]: s1Frame.appId.package, [mirrorFrame.id]: mirrorFrame.app.package, [android.id]: android.apps[0]!.package, [xlFrame.id]: XL_APP.package, [nsPanel.id]: nsPanel.appId.package };
 
 /** Set-up as every session builds it, for frame `id`, on `panel`; `shown` is every state it showed, in order. */
 function setUpOn(id: string, panel: PanelShell, simulated = true) {

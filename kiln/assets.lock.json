@@ -58,6 +58,13 @@
       "source": "https://github.com/GlassworksHQ/glassworks/tree/main/frames/shelly-wall-display-xl/tools/root/overlays/boot-strings (built with frames/shelly-wall-display-xl/tools/root/overlays/build.sh)"
     },
     {
+      "name": "ns-rro-hotspot-name",
+      "url": "https://github.com/GlassworksHQ/glassworks/releases/download/blobs/nspanel-overlays/v1.0.0/hotspot-name.apk",
+      "sha256": "4a7ef729e4359000137c100e1e8ff707df430a815329616d2be99d915cb4a425",
+      "license": "MIT",
+      "source": "https://github.com/GlassworksHQ/glassworks/tree/main/frames/sonoff-nspanel-pro-120/tools/root/overlays/hotspot-name (built with frames/sonoff-nspanel-pro-120/tools/root/overlays/build.sh)"
+    },
+    {
       "name": "magisk",
       "url": "https://github.com/topjohnwu/Magisk/releases/download/v31.1/Magisk-v31.1.apk",
       "sha256": "89cefac0a318afa39fb3880c45c87b036c05bc1ebf02a7a715b7f8d7c26ac6e7",

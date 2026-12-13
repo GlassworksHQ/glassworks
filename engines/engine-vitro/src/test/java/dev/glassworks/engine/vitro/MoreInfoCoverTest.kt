@@ -45,6 +45,7 @@ import org.robolectric.annotation.Config
 class MoreInfoCoverTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val calls = ArrayList<Pair<String, JSONObject?>>()
+    private val replies = ArrayList<(Boolean) -> Unit>()
     private val ws = ArrayList<JSONObject>()
     private val frontend = ArrayList<String>()
     private val store = EntityStore()
@@ -55,6 +56,7 @@ class MoreInfoCoverTest {
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, haConfig = { JSONObject().put("version", version) },
             callService = { d, s, data, _ -> calls += "$d.$s" to data },
+            callServiceThen = { d, s, data, _, done -> calls += "$d.$s" to data; replies += done },
             callWs = { msg, done ->
                 ws += msg
                 if (entry != null) done(true, entry, null) else done(false, null, JSONObject().put("code", "not_found"))
@@ -273,6 +275,28 @@ class MoreInfoCoverTest {
         touch(c, android.view.MotionEvent.ACTION_UP, rollerUnits(30.0), 30)
         assertEquals("cover.set_cover_position", calls.single().first)
         assertEquals(30, calls.single().second!!.getInt("position"))
+    }
+
+    @Test
+    fun aLateFailureOnlyClearsItsOwnCoverRequest() {
+        val s = sheet(cover("open", 15, "device_class" to "shade", "current_position" to 60))
+        val c = s.view()!!.controlView
+        val main = shadowOf(android.os.Looper.getMainLooper())
+        fun tap(percent: Double) {
+            touch(c, android.view.MotionEvent.ACTION_DOWN, rollerUnits(percent))
+            touch(c, android.view.MotionEvent.ACTION_UP, rollerUnits(percent), 5)
+            main.idle()
+        }
+        tap(30.0)
+        tap(70.0)
+        assertEquals(listOf(30, 70), calls.map { it.second!!.getInt("position") })
+        replies.first()(false)
+        main.idle()
+        assertTrue("the older failure must leave the second request visible", "Requested 70%" in s.texts())
+        replies.last()(false)
+        main.idle()
+        assertFalse("the current failure clears the request", "Requested 70%" in s.texts())
+        assertTrue("Open · 60%" in s.texts())
     }
 
     @Test

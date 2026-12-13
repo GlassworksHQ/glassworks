@@ -549,6 +549,40 @@ printf 'HN-BOOT' > "$T/boot/hotspot-name.apk"
 eq "overlays: OV_ALLOW_BOOT=0 ignores boot APK and removes module" "$(test -e "$M" && echo exists || echo gone)" gone
 rm -rf "$T"
 
+# 4c'. OV_FLAT=1 (Android 8.x: idmap --scan reads only the top level of /vendor/overlay) + HN_LIVE_LIST status
+fresh
+: > "$T/busybox"
+printf 'HN-V1' > "$T/bundle/hotspot-name.apk"
+mkdir -p "$T/live"
+flat() {
+  "$SH" -c '
+    DIR="$T/agent"; RBUNDLE="$T/bundle"; BOOT="$T/boot"
+    GWA_MODULES="$T/mods"; GWA_MAGISK_BB="$T/busybox"; GWA_OV_LIVE="$T/live"
+    OV_MOD_ID=test_overlays; OV_PART_DIR=system/vendor/overlay; OV_FLAT=1
+    OV_ENTRIES="hotspot-name.apk:TestHotspot"
+    HN_PKG=com.example.overlay.hotspot; HN_OVERLAY_NAME=TestHotspot; HN_LIVE_LIST="$T/overlays.list"
+    . "'"$FA_DIR"'/glassworks_agent_lib.sh"
+    ov_apply
+  '
+}
+flat
+M="$T/mods/test_overlays"
+eq "overlays flat: APK sits directly in OV_PART_DIR" "$(ls -A "$M/system/vendor/overlay")" TestHotspot.apk
+eq "overlays flat: module APK content" "$(cat "$M/system/vendor/overlay/TestHotspot.apk")" HN-V1
+eq "overlays flat: not in overlays.list -> after a restart" "$(prop sys.glassworks.hotspot_name.status)" "glassworks after a restart"
+cp "$T/bundle/hotspot-name.apk" "$T/live/TestHotspot.apk"
+printf '%s\n' "$T/live/TestHotspot.apk /data/resource-cache/x@idmap" > "$T/overlays.list"
+ino1=$(python3 -c 'import os,sys; print(os.stat(sys.argv[1]).st_ino)' "$M")
+printf 'HN-V2' > "$T/bundle/hotspot-name.apk"
+flat
+eq "overlays flat: listed in overlays.list -> glassworks" "$(prop sys.glassworks.hotspot_name.status)" glassworks
+eq "overlays flat: in-place update writes new APK" "$(cat "$M/system/vendor/overlay/TestHotspot.apk")" HN-V2
+eq "overlays flat: in-place update keeps module dir inode" "$(python3 -c 'import os,sys; print(os.stat(sys.argv[1]).st_ino)' "$M")" "$ino1"
+printf '%s\n' "$T/live/TestHotspot.apk.old /data/resource-cache/x@idmap" > "$T/overlays.list"
+flat
+eq "overlays flat: a near-miss line in overlays.list doesn't count" "$(prop sys.glassworks.hotspot_name.status)" "glassworks after a restart"
+rm -rf "$T"
+
 # 4d. take_app_file: pure-shell fallback vs APP_FILE_REQUIRE_VERIFY=1
 fresh
 mkdir -p "$T/data/files/sub"

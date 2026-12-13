@@ -163,3 +163,33 @@ describe('InstallFlow keeps its rules whatever the recipe does', () => {
     });
   });
 });
+
+describe('InstallFlow.connectAdb', () => {
+  it('connects again when adbd restarts under it while Android starts (seen on a panel, 2026-12-12)', async () => {
+    // the first connection goes dead: its shell never answers until the check's deadline aborts it
+    const dead = {
+      run: (_cmd: string, signal?: AbortSignal) => new Promise<never>((_, reject) => signal?.addEventListener('abort', () => reject(signal.reason))),
+      push: async () => {}, close: async () => { closed++; },
+    };
+    const live = { run: async () => ({ out: '1\n', code: 0 }), push: async () => {} };
+    let closed = 0;
+    const found = [dead, live];
+    const logs: string[] = [];
+    const flow = new InstallFlow(recipe(), {
+      asset: async () => new Uint8Array(0), hasAsset: async () => false,
+      backups: { save: async () => {}, original: async () => undefined },
+      key: { publicKey: 'QAAAA test' } as AdbKey, sleep: async () => {},
+      devices: { knownFastboot: async () => undefined, requestFastboot: async () => { throw new Error('x'); },
+        knownAdb: async () => found.shift(), requestAdb: async () => { throw new Error('x'); } },
+    }, { log: (l) => logs.push(l), progress: () => {}, partition: () => {}, ask: (_, action) => action() });
+    const timeout = AbortSignal.timeout;
+    AbortSignal.timeout = () => timeout.call(AbortSignal, 5); // the deadline, short for the test
+    try {
+      expect(await flow.connectAdb()).toBe(live);
+    } finally {
+      AbortSignal.timeout = timeout;
+    }
+    expect(closed).toBe(1);
+    expect(logs.some((l) => /stopped answering.*connecting again/.test(l))).toBe(true);
+  });
+});
