@@ -525,6 +525,11 @@ class HistoryPanelViewTest {
         restored.setText("no matches here")
         layout(view)
         assertTrue(all(pane(view)).none { it.tag == "binary_sensor" })
+        tap(pane(view), HaText.ui("ui.common.clear"))
+        layout(view)
+        assertTrue(restored.text.isEmpty() && restored.hasFocus())
+        assertTrue(all(pane(view)).any { it.tag == "binary_sensor" })
+        assertEquals(1, changes.size)
         assertTrue(navigated.isEmpty())
         assertTrue(frontend.isEmpty())
     }
