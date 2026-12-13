@@ -119,6 +119,131 @@ class WebFallbackTest {
 
     private val living = """{"title": "Living", "path": "living", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}"""
 
+    private fun openSidebarDashboard(): Page {
+        server.dashboardConfig = views(living)
+        val page = page()
+        val vv = vitroView(page)
+        vv.applyKiosk(JSONObject("""{"hideHeader":false,"hideSidebar":false}"""))
+        page.load("$base/wall-test/living")
+        awaitMain("native dashboard") { host.messages("ready").isNotEmpty() }
+        return page
+    }
+
+    @Test fun sidebarEntitySubscriptionsOutliveTheDashboardConfig() {
+        server.entityRegistryDisplay = JSONObject("""{"entities":[{"ei":"person.sam"},{"ei":"update.bridge"}]}""")
+        val page = openSidebarDashboard()
+        fun followed(): Set<String> {
+            val stopped = server.commands("unsubscribe_events").map { it.getInt("subscription") }
+            return server.commands("subscribe_entities").filter { it.getInt("id") !in stopped }.flatMap { msg ->
+                val ids = msg.optJSONArray("entity_ids") ?: return@flatMap emptyList<String>()
+                (0 until ids.length()).map { ids.getString(it) }
+            }.toSet()
+        }
+        val sidebar = setOf("person.sam", "update.bridge")
+        awaitMain("sidebar follows the profile and updates") {
+            shadowOf(Looper.getMainLooper()).idleFor(200, java.util.concurrent.TimeUnit.MILLISECONDS)
+            followed().containsAll(sidebar)
+        }
+        server.dashboardConfigs = mapOf("admin-only" to views(living.replace("light.lounge_lamp", "light.desk")))
+        page.load("$base/admin-only/living")
+        awaitMain("another dashboard") { "light.desk" in followed() }
+        assertTrue("active subscriptions after the switch: ${followed()}", followed().containsAll(sidebar))
+    }
+
+    @Test fun sidebarTracksAPanelRenameWithoutReopening() {
+        server.panelTitles = mapOf("wall-test" to "Family")
+        val vv = vitroView(openSidebarDashboard())
+        vv.header.invokeAction(HeaderAction.SIDEBAR)
+        fun row(name: String) = treeOf(vv.sidebar).any { it.isShown && it.contentDescription == name }
+        awaitMain("original panel") { row("Family") && server.eventSubscriptionId("panels_updated") != null }
+        server.panelTitles = mapOf("wall-test" to "Upstairs")
+        server.pushPanelsUpdated()
+        awaitMain("panel renamed while open") { row("Upstairs") }
+        assertFalse(row("Family"))
+    }
+
+    @Test fun sidebarSendsACustomPanelStraightToHa() {
+        server.otherPanels = mapOf("office-tools" to "iframe")
+        server.panelTitles = mapOf("office-tools" to "Office tools")
+        val vv = vitroView(openSidebarDashboard())
+        vv.header.invokeAction(HeaderAction.SIDEBAR)
+        awaitMain("iframe panel") { treeOf(vv.sidebar).any { it.contentDescription == "Office tools" } }
+        val requests = server.commands("lovelace/config").size
+        treeOf(vv.sidebar).single { it.contentDescription == "Office tools" }.performClick()
+        awaitMain("HA draws the panel") { pageFallback()?.loads?.lastOrNull() == "$base/office-tools" }
+        assertEquals(requests, server.commands("lovelace/config").size)
+    }
+
+    @Test fun sidebarAcceptsTheFinalDockReportAfterBack() {
+        val page = openSidebarDashboard()
+        val vv = vitroView(page)
+        page.load("$base/config")
+        awaitMain("web settings") { pageFallback()?.loads?.lastOrNull() == "$base/config" }
+        val frontend = pageFallbackHost()
+        val port = object : PagePort {
+            override val url = "$base/config"
+            override val topLevel = true
+            override fun post(message: JSONObject) = Unit
+        }
+        frontend.onConnect(port)
+        page.goBack()
+        awaitMain("native dashboard again") { vv.isShown && vv.currentViewBuilt }
+        val storage = JSONObject().put("dockedSidebar", JSONObject.quote("auto"))
+        frontend.onPortMessage(port, JSONObject().put("type", "pageStorage").put("json", storage.toString()))
+        vv.sidebar.prepare(vv.px(960f))
+        assertEquals(vv.px(56f), vv.sidebar.inset)
+    }
+
+    @Test fun sidebarOpensHistoryNativelyThenOpensNotificationsInHaOnThatPanel() {
+        fallback.started = settings // a warm frontend can supply History's recorder preferences
+        val vv = vitroView(openSidebarDashboard())
+        vv.sidebar.panels = { listOf(requireNotNull(dev.glassworks.engine.vitro.data.SidebarPanel.of(
+            "history", JSONObject("""{"title":"history"}""")))) }
+        fun click(label: String) {
+            awaitMain(label) { treeOf(vv).any { it.isShown && it.contentDescription == label } }
+            treeOf(vv).last { it.isShown && it.contentDescription == label }.performClick()
+            idle()
+        }
+        click("Sidebar toggle")
+        click("History")
+        awaitMain("native History") { dev.glassworks.engine.vitro.panels.NativePanels.isOpen(vv) }
+        assertNull(pageFallback())
+        click("Sidebar toggle")
+        click("Notifications")
+        val history = "$base/history"
+        awaitMain("notifications over History") { pageFallback()?.loads?.lastOrNull() == history }
+        val commands = mutableListOf<String>()
+        val port = object : PagePort {
+            override val url = history
+            override val topLevel = true
+            override fun post(message: JSONObject) { if (message.optString("type") == "headerAction") commands += message.getString("key") }
+        }
+        pageFallbackHost().onConnect(port)
+        pageFallbackHost().onPortMessage(port, JSONObject().put("type", "ready"))
+        assertEquals(listOf(HeaderAction.NOTIFICATIONS.key), commands)
+    }
+
+    @Test fun sidebarOpensNativelyClosesOnBackAndRoutesSettingsToHa() {
+        server.panelTitles = mapOf("wall-test" to "Wall")
+        val page = openSidebarDashboard()
+        val vv = vitroView(page)
+        fun click(label: String) = treeOf(vv).first { it.isShown && it.contentDescription == label }.performClick()
+        click("Sidebar toggle")
+        idle()
+        assertNull("no frontend needed for the drawer", pageFallback())
+        assertTrue(page.canGoBack)
+        assertTrue(treeOf(vv).any { it.isShown && it.contentDescription == "Wall Panel" })
+        page.goBack()
+        idle()
+        assertFalse(treeOf(vv).any { it.isShown && it.contentDescription == "Wall Panel" })
+        click("Sidebar toggle")
+        idle()
+        click("Settings")
+        awaitMain("web settings") { pageFallback()?.loads?.lastOrNull() == "$base/config" }
+        page.goBack()
+        awaitMain("native dashboard again") { vv.isShown && vv.currentViewBuilt }
+    }
+
     @Test fun headerCanEditAnEmptyDashboardAtItsRoot() {
         server.dashboardConfig = views()
         val page = page()

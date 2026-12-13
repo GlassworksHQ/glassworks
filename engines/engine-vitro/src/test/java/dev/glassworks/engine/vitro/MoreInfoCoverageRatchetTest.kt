@@ -88,6 +88,38 @@ class MoreInfoCoverageRatchetTest {
         )
     }
 
+    @Test
+    fun everyCoveredDomainHasBottomSheetDeviceViewportsAndWideCoverageExists() {
+        val byDomain = HashMap<String, MutableSet<String>>()
+        val allViewports = HashSet<String>()
+        for (f in File(CORPUS).listFiles { f -> f.name.endsWith(".json") }!!) {
+            val j = JSONObject(f.readText())
+            val mi = j.optString("more_info").takeIf { it.contains('.') } ?: continue
+            val domain = mi.substringBefore('.')
+            val vps = j.optJSONArray("device_viewports") ?: continue
+            val set = byDomain.getOrPut(domain) { HashSet() }
+            for (i in 0 until vps.length()) {
+                val vp = vps.optString(i)
+                if (vp.isNotEmpty()) {
+                    set += vp
+                    allViewports += vp
+                }
+            }
+        }
+        val missingBottomSheets = covered.keys.sorted().filter { d ->
+            val vps = byDomain[d].orEmpty()
+            "narrow" !in vps || "compact" !in vps
+        }
+        assertTrue(
+            "More Info domains missing narrow+compact device_viewports (#2210): $missingBottomSheets",
+            missingBottomSheets.isEmpty(),
+        )
+        assertTrue(
+            "At least one More Info case must include wide (1080x720) in device_viewports (#2210)",
+            "wide" in allViewports,
+        )
+    }
+
     private companion object {
         const val CORPUS = "src/test/parity/corpus"
 

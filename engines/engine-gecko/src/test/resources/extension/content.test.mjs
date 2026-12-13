@@ -43,7 +43,9 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
   const shadowOf = (name, inner) => ({ shadowRoot: { querySelector: (sel) => (sel === name ? inner : null) } });
   const huiElement = { shadowRoot: huiRoot, wrappedJSObject: { hass } };
   const lovelace = shadowOf("hui-root", huiElement);
-  const haElement = { wrappedJSObject: { hass }, ...shadowOf("home-assistant-main", shadowOf("ha-panel-lovelace", lovelace)) };
+  const main = shadowOf("ha-panel-lovelace", lovelace);
+  main.dispatchEvent = (event) => events.push(event);
+  const haElement = { wrappedJSObject: { hass }, ...shadowOf("home-assistant-main", main) };
 
   const window = {
     wrappedJSObject: { externalBus: (m) => toPage.push(m) },
@@ -701,6 +703,39 @@ test("mobile Add uses Gecko's clone when available and a page object otherwise",
     assert.equal(delivered.item, item);
     assert.equal(delivered === detail, available);
   }
+});
+
+test("a late kiosk setting hides the dock on HA's already running page", () => {
+  const p = page({ hui: true, hass: { dockedSidebar: "docked" } });
+  p.send({ type: "config", config: { hideSidebar: true } });
+  assert.equal(p.items.dockedSidebar, '"always_hidden"');
+  assert.deepEqual(p.events.filter((e) => e.type === "hass-dock-sidebar").map((e) => e.detail.dock), ["always_hidden"]);
+});
+
+test("opening a non-kiosk page keeps the browser's own sidebar preference", async () => {
+  for (const value of ['"auto"', '"always_hidden"', '"docked"', undefined]) {
+    const p = page({ hui: true, storage: value ? { dockedSidebar: value } : {} });
+    assert.equal(p.items.dockedSidebar, value, "before the app sends its settings");
+    const ask = p.posted.find((m) => m.type === "config");
+    p.send({ type: "reply", id: ask.id, config: { hideSidebar: false } });
+    await new Promise((r) => setImmediate(r));
+    assert.equal(p.items.dockedSidebar, value);
+  }
+});
+
+test("sidebar notifications open HA's drawer once, and the dock command only accepts native modes", () => {
+  const p = page({ hui: true, hass: {} });
+  p.send({ type: "config", config: { hideSidebar: false } });
+  p.send({ type: "sidebarDock", dock: "bad" });
+  p.send({ type: "sidebarDock", dock: "auto" });
+  p.send({ type: "headerAction", key: "ui.notification_drawer.title" });
+  p.send({ type: "headerAction", key: "ui.notification_drawer.title" });
+  assert.equal(p.items.dockedSidebar, '"auto"');
+  assert.deepEqual(p.events.filter((e) => e.type.startsWith("hass-")).map((e) => e.type),
+    ["hass-dock-sidebar", "hass-show-notifications"]);
+  const frame = page({ hui: true, frame: true });
+  frame.send({ type: "sidebarDock", dock: "auto" });
+  assert.notEqual(frame.items.dockedSidebar, '"auto"');
 });
 
 test("the wide sidebar handoff stays on HA when the drawer is already docked", () => {

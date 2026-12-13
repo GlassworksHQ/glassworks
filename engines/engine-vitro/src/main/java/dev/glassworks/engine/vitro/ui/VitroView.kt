@@ -40,6 +40,7 @@ import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
+import dev.glassworks.engine.vitro.panels.nativePanel
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.CardModStyle
@@ -98,6 +99,7 @@ class VitroView(
      */
     internal val backdrop = View(context).apply { visibility = GONE }
     internal val header = DashboardHeader(this)
+    internal val sidebar = DashboardSidebar(this)
     /** Internal so VitroViewRouting.kt and VitroIslandHost.kt can reach it; VitroView owns it. */
     internal val contentHost = FrameLayout(context)
 
@@ -434,11 +436,22 @@ class VitroView(
         addView(shell, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(overlayLayer, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(statusLabel, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        addView(sidebar, LayoutParams(MATCH_PARENT, MATCH_PARENT, android.view.Gravity.START))
         addView(toasts, LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 
     /** While Clarity opens a view, its measure passes and their time ([BuildSplit]); one null check otherwise. */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val previous = sidebar.inset
+        sidebar.prepare(MeasureSpec.getSize(widthMeasureSpec))
+        if (sidebar.inset != previous) {
+            for (child in listOf(backdrop, shell, overlayLayer, statusLabel)) {
+                val lp = child.layoutParams as LayoutParams
+                lp.marginStart = sidebar.inset
+                lp.resolveLayoutDirection(layoutDirection)
+                child.forceLayout()
+            }
+        }
         val split = buildSplit ?: return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         val from = split.now()
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
@@ -511,6 +524,7 @@ class VitroView(
      * rebuilt with the new server's resources before the new dashboard arrives.
      */
     fun resetForServer() {
+        sidebar.reset()
         scheduler.forgetWaits()
         islands.forgetVerdicts()
         closeMoreInfo()
@@ -687,16 +701,20 @@ class VitroView(
     }
 
     /**
-     * Makes More Info modal, as HA's dialog is: while it's open, the dashboard (tabs, cards, pinned cards) takes no
-     * keyboard focus and is hidden from TalkBack, and both come back when it closes.
+     * Keep keyboard and TalkBack focus off the page behind a modal drawer, menu or More Info sheet.
      */
     internal fun blockDashboardFocus(block: Boolean) {
         val mode = if (block) FOCUS_BLOCK_DESCENDANTS else FOCUS_AFTER_DESCENDANTS
         val a11y = if (block) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_AUTO
-        for (v in listOf(shell, overlayLayer)) {
+        for (v in listOfNotNull(shell, overlayLayer, nativePanel)) {
             v.descendantFocusability = mode
             v.importantForAccessibility = a11y
         }
+        val coverDock = block && !sidebar.open
+        sidebar.descendantFocusability = if (coverDock) FOCUS_BLOCK_DESCENDANTS else FOCUS_AFTER_DESCENDANTS
+        sidebar.importantForAccessibility = if (coverDock) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_NO
+        backdrop.importantForAccessibility = a11y
+        statusLabel.importantForAccessibility = a11y
     }
 
     /**
@@ -704,6 +722,7 @@ class VitroView(
      * (the cards' and the sheet's) try again what failed while it was down.
      */
     fun connectionRestored() {
+        sidebar.connectionRestored()
         header.readResourceMode(reconnected = true)
         moreInfo?.takeIf { !it.isDismissed }?.reconnected()
         LiveCameraFeed.connectionRestored(store)
@@ -851,11 +870,13 @@ class VitroView(
 
     internal fun applyKiosk(config: org.json.JSONObject) {
         header.hideSidebar = config.optBoolean("hideSidebar", true)
+        sidebar.refresh()
         hideHeader = config.optBoolean("hideHeader", true)
         header.requestLayout()
     }
 
     internal fun refreshHeader() {
+        sidebar.refresh()
         header.menu.close()
         header.requestLayout()
         contentHost.requestLayout()
@@ -1081,7 +1102,7 @@ class VitroView(
 
         val layoutCard = view.layoutCardType
         val container: View = when {
-            view.isSectionsLayout -> buildSectionsView(view, ctx, widthDp)
+            view.isSectionsLayout -> buildSectionsView(view, ctx)
             view.type == "sidebar" -> buildSidebarLayout(view.cards, ctx, widthDp)
             // layout-card as the view's own layout: the same layouts as the card, with the view's `layout:`.
             layoutCard != null -> LayoutCardView(ctx, layoutViewCard(view), { child ->

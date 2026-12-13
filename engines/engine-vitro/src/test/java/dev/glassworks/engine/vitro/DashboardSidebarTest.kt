@@ -1,0 +1,446 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.view.MotionEvent
+import android.view.View
+import android.view.View.MeasureSpec
+import android.view.ViewGroup
+import android.widget.ScrollView
+import android.widget.TextView
+import dev.glassworks.engine.PagePort
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaPanels
+import dev.glassworks.engine.vitro.data.SidebarPanel
+import dev.glassworks.engine.vitro.data.SidebarPreferences
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.VitroView
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "mdpi")
+class DashboardSidebarTest {
+    private val ref = JSONObject(java.io.File("src/test/resources/dev/glassworks/engine/vitro/dashboard-sidebar.json").readText())
+    private val panels = requireNotNull(HaPanels.parse(JSONObject().put("success", true).put("result", ref.get("panels")))).sidebar
+    private fun all(v: View): Sequence<View> = sequence {
+        yield(v)
+        if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(all(v.getChildAt(i)))
+    }
+
+    @Test fun drawerClosesOnAHorizontalSwipeButLeavesVerticalScrollingAlone() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val owner = VitroView(activity.get(), EntityStore(), 0)
+            owner.applyKiosk(JSONObject("""{"hideHeader":false,"hideSidebar":false}"""))
+            activity.get().setContentView(owner)
+            val drawer = owner.sidebar
+            fun draw() {
+                if (!drawer.open) drawer.toggle()
+                owner.measure(MeasureSpec.makeMeasureSpec(324, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(640, MeasureSpec.EXACTLY))
+                owner.layout(0, 0, 324, 640)
+            }
+            fun drag(x: Float, y: Float, ms: Long) {
+                fun send(action: Int, t: Long, atX: Float, atY: Float) {
+                    val event = MotionEvent.obtain(0L, t, action, atX, atY, 0)
+                    drawer.dispatchTouchEvent(event)
+                    event.recycle()
+                }
+                send(MotionEvent.ACTION_DOWN, 0L, 210f, 310f)
+                send(MotionEvent.ACTION_MOVE, ms, x, y)
+                send(MotionEvent.ACTION_UP, ms + 10, x, y)
+            }
+            draw()
+            drag(150f, 100f, 80)
+            assertTrue(drawer.open)
+            drag(145f, 310f, 500)
+            assertTrue(drawer.open)
+            drag(145f, 310f, 80)
+            assertFalse("a quick swipe", drawer.open)
+            draw()
+            drag(60f, 310f, 800)
+            assertFalse("more than half the drawer", drawer.open)
+        }
+    }
+
+    @Test fun kioskWithoutASidebarStopsItsFeedWithoutReadingTheUser() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val owner = VitroView(activity.get(), EntityStore(), 0)
+            var reads = 0
+            var subscriptions = 0
+            owner.useTestSession(testSession(store = owner.store,
+                haUser = { reads++; JSONObject().put("id", "sam") },
+                subscribeWs = { request, _, _ ->
+                    val sidebar = request.optString("key") == "sidebar"
+                    if (sidebar) subscriptions++
+                    val stop: () -> Unit = { if (sidebar) subscriptions-- }
+                    stop
+                }))
+            activity.get().setContentView(owner)
+            owner.sidebar.prepare(960)
+            assertEquals("the default kiosk needs no profile", 0, reads)
+            owner.applyKiosk(JSONObject().put("hideSidebar", false))
+            owner.sidebar.prepare(324)
+            assertEquals("a closed, enabled drawer keeps its feed", 1, subscriptions)
+            owner.applyKiosk(JSONObject().put("hideSidebar", true))
+            val beforeLayout = reads
+            owner.sidebar.prepare(324)
+            assertEquals(0, subscriptions)
+            assertEquals("turning the sidebar off needs no profile", beforeLayout, reads)
+        }
+    }
+
+    @Test fun firstFrameOnReopenKeepsTheLiveOrderAndHiddenPanels() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val owner = VitroView(activity.get(), EntityStore(), 0)
+            val events = mutableListOf<(JSONObject) -> Unit>()
+            owner.useTestSession(testSession(store = owner.store, haUser = { JSONObject().put("id", "sam") },
+                subscribeWs = { msg, callback, _ ->
+                    if (msg.optString("key") == "sidebar") events += callback
+                    val stop: () -> Unit = {}
+                    stop
+                }))
+            owner.sidebar.panels = { listOf("One", "Two", "Three").map { panels.first().copy(path = it, title = it, admin = false, show = true, defaultVisible = true) } }
+            owner.applyKiosk(JSONObject("""{"hideHeader":false,"hideSidebar":false}"""))
+            activity.get().setContentView(owner)
+            fun rows(): List<String> {
+                owner.sidebar.prepare(324)
+                return all(owner.sidebar).mapNotNull { it.contentDescription?.toString() }.filter { it in listOf("One", "Two", "Three") }.toList()
+            }
+            owner.sidebar.toggle()
+            val beforeSettings = rows()
+            events.single()(JSONObject("""{"value":{"panelOrder":["Three","One"],"hiddenPanels":["Two"]}}"""))
+            ShadowLooper.idleMainLooper()
+            assertEquals(listOf("Three", "One"), rows())
+            owner.sidebar.close()
+            owner.sidebar.prepare(324)
+            owner.sidebar.toggle()
+            assertEquals(listOf("Three", "One"), rows())
+            assertEquals(1, events.size)
+            assertTrue("do not flash hidden panels before HA supplies this user's preferences", beforeSettings.isEmpty())
+        }
+    }
+
+    @Test fun dockKeepsKeyboardFocusOnTheSamePanelWhenRowsChange() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val owner = VitroView(activity.get(), EntityStore(), 0)
+            owner.sidebar.panels = { panels }
+            owner.applyKiosk(JSONObject().put("hideSidebar", false))
+            activity.get().setContentView(owner)
+            fun history(): View {
+                owner.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(640, MeasureSpec.EXACTLY))
+                owner.layout(0, 0, 960, 640)
+                return all(owner.sidebar).single { it.contentDescription == "History" }
+            }
+            val old = history()
+            assertTrue(old.requestFocus())
+            owner.sidebar.refresh()
+            val updated = history()
+            assertTrue(old !== updated)
+            assertTrue(updated.isFocused)
+        }
+    }
+
+    @Test fun modalBlocksTheDockButTheDrawerCanTakeFocus() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val owner = VitroView(activity.get(), EntityStore(), 0)
+            owner.applyKiosk(JSONObject().put("hideSidebar", false))
+            activity.get().setContentView(owner)
+            owner.sidebar.prepare(960)
+            owner.blockDashboardFocus(true)
+            assertEquals(ViewGroup.FOCUS_BLOCK_DESCENDANTS, owner.sidebar.descendantFocusability)
+            assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, owner.sidebar.importantForAccessibility)
+            owner.blockDashboardFocus(false)
+            assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, owner.sidebar.importantForAccessibility)
+            owner.sidebar.prepare(324)
+            owner.sidebar.toggle()
+            assertTrue(owner.sidebar.descendantFocusability != ViewGroup.FOCUS_BLOCK_DESCENDANTS)
+            assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, owner.sidebar.importantForAccessibility)
+        }
+    }
+
+    @Test fun reconnectRefreshesTheAdminRepairBadgeAndIgnoresAnOlderReply() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val owner = VitroView(activity.get(), EntityStore(), 0)
+            val replies = mutableListOf<(Boolean, Any?, JSONObject?) -> Unit>()
+            owner.useTestSession(testSession(store = owner.store, haUser = { JSONObject("""{"id":"sam","is_admin":true}""") },
+                callWs = { msg, done -> if (msg.optString("type") == "repairs/list_issues") replies += done }))
+            owner.applyKiosk(JSONObject().put("hideSidebar", false))
+            activity.get().setContentView(owner)
+            owner.sidebar.prepare(960)
+            assertEquals(1, replies.size)
+            owner.connectionRestored()
+            assertEquals(2, replies.size)
+            replies.last()(true, JSONObject("""{"issues":[{"ignored":false},{"ignored":true}]}"""), null)
+            replies.first()(true, JSONObject("""{"issues":[]}"""), null)
+            ShadowLooper.idleMainLooper()
+            owner.sidebar.prepare(960)
+            assertTrue(all(owner.sidebar).any { it.contentDescription == "Settings, 1" })
+        }
+    }
+
+    @Test fun drawerTakesFocusAndHidesThePageFromAccessibility() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val owner = VitroView(activity.get(), EntityStore(), 0)
+            activity.get().setContentView(owner)
+            owner.sidebar.panels = { panels }
+            owner.applyKiosk(JSONObject("""{"hideHeader":false,"hideSidebar":false}"""))
+            owner.showStatus("Connecting")
+            owner.sidebar.toggle()
+            owner.measure(MeasureSpec.makeMeasureSpec(324, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(640, MeasureSpec.EXACTLY))
+            owner.layout(0, 0, 324, 640)
+            ShadowLooper.idleMainLooper()
+            val focused = requireNotNull(owner.sidebar.findFocus()) { "focus moves into the drawer" }
+            assertTrue(focused.contentDescription != null)
+            val last = all(owner.sidebar).last { it.isFocusable && it.contentDescription != null }
+            assertEquals(focused, last.focusSearch(View.FOCUS_FORWARD))
+            val status = all(owner).filterIsInstance<TextView>().first { it.text == "Connecting" }
+            for (v in listOf(status, owner.backdrop)) assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, v.importantForAccessibility)
+            owner.sidebar.close()
+            assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO, status.importantForAccessibility)
+        }
+    }
+
+    @Test @Config(qualifiers = "ldrtl-mdpi")
+    fun rtlDockMirrorsItsButtonAndDrawerClosesToTheRight() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val info = activity.get().applicationInfo
+            val saved = info.flags
+            info.flags = saved or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+            try {
+                val owner = VitroView(activity.get(), EntityStore(), 0)
+                owner.layoutDirection = View.LAYOUT_DIRECTION_RTL
+                owner.applyKiosk(JSONObject("""{"hideHeader":false,"hideSidebar":false}"""))
+                activity.get().setContentView(owner)
+                val drawer = owner.sidebar
+                fun draw(width: Int) {
+                    owner.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(640, MeasureSpec.EXACTLY))
+                    owner.layout(0, 0, width, 640)
+                }
+                draw(960)
+                assertEquals(960, drawer.right)
+                assertEquals(-1f, all(drawer).first { it.contentDescription == "Sidebar toggle" }.scaleX)
+                draw(324)
+                drawer.toggle()
+                draw(324)
+                assertEquals(324, drawer.getChildAt(0).right)
+                fun send(action: Int, t: Long, x: Float) {
+                    val event = MotionEvent.obtain(0L, t, action, x, 300f, 0)
+                    drawer.dispatchTouchEvent(event)
+                    event.recycle()
+                }
+                send(MotionEvent.ACTION_DOWN, 0, 100f)
+                send(MotionEvent.ACTION_MOVE, 80, 170f)
+                send(MotionEvent.ACTION_UP, 90, 170f)
+                assertFalse(drawer.open)
+            } finally {
+                info.flags = saved
+            }
+        }
+    }
+
+    @Test fun stockIconsAndMarketplaceFollowHaPanelData() {
+        val paths = listOf("calendar", "energy", "history", "logbook", "map", "media-browser", "todo")
+        assertEquals(listOf("calendar", "lightning-bolt", "chart-box", "format-list-bulleted-type", "map", "play-box-multiple", "clipboard-list")
+            .map { "mdi:$it" }, paths.map { SidebarPanel.of(it, JSONObject())?.icon })
+        assertEquals("mdi:star", SidebarPanel.of("map", JSONObject().put("icon", "mdi:star"))?.icon)
+        assertEquals("Marketplace", SidebarPanel.of("marketplace", JSONObject().put("title", "store"))?.label())
+    }
+
+    @Test fun emptyNativeSnapshotLeavesTheBrowserPreferenceAlone() {
+        val origin = "https://homeassistant.local"
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val owner = VitroView(activity.get(), EntityStore(), 0)
+            owner.useTestSession(testSession(store = owner.store, haBase = origin, pageStorage = { null }))
+            owner.applyKiosk(JSONObject("""{"hideHeader":false,"hideSidebar":false}"""))
+            owner.sidebar.prepare(960)
+            var browser = "always_hidden"
+            owner.sidebar.connect(object : PagePort {
+                override val url = "$origin/config"
+                override val topLevel = true
+                override fun post(message: JSONObject) { browser = message.getString("dock") }
+            })
+            assertEquals("always_hidden", browser)
+        }
+    }
+
+    @Test fun aLiveNotificationKeepsThePanelListScrolled() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val owner = VitroView(activity.get(), EntityStore(), 0)
+            lateinit var notify: (JSONObject, Boolean) -> Unit
+            owner.useTestSession(testSession(store = owner.store, haUser = { JSONObject().put("id", "sam") },
+                subscribeWs = { msg, event, _ ->
+                    if (msg.optString("key") == "sidebar") event(JSONObject().put("value", JSONObject.NULL))
+                    val stop: () -> Unit = {}
+                    stop
+                },
+                subscribeWsFresh = { _, receive, _ ->
+                    notify = receive
+                    val stop: () -> Unit = {}
+                    stop
+                }))
+            owner.sidebar.panels = { List(30) { panels.first().copy(path = "page-$it", title = "Page $it") } }
+            owner.applyKiosk(JSONObject("""{"hideHeader":false,"hideSidebar":false}"""))
+            activity.get().setContentView(owner)
+            owner.layoutParams = owner.layoutParams.apply { width = 960; height = 640 }
+            fun draw(): ScrollView {
+                ShadowLooper.idleMainLooper()
+                owner.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(640, MeasureSpec.EXACTLY))
+                owner.layout(0, 0, 960, 640)
+                return all(owner.sidebar).filterIsInstance<ScrollView>().single()
+            }
+            draw().scrollTo(0, 420)
+            assertEquals(420, draw().scrollY)
+            notify(JSONObject("""{"type":"current","notifications":{"first":{}}}"""), true)
+            val updated = draw()
+            assertTrue(all(owner.sidebar).any { it.contentDescription == "Notifications, 1" })
+            assertEquals(420, updated.scrollY)
+        }
+    }
+
+    @Test fun dockFollowsTheTopPageAndIgnoresStaleReportsWhileSwitching() {
+        val origin = "https://homeassistant.local"
+        val storage = JSONObject().put("dockedSidebar", JSONObject.quote("auto"))
+        val sent = mutableListOf<String>()
+        fun port(address: String, top: Boolean) = object : PagePort {
+            override val url = address
+            override val topLevel = top
+            override fun post(message: JSONObject) { sent += message.getString("dock") }
+        }
+        val page = port("$origin/history", true)
+        val frame = port(origin, false)
+        val other = port("https://192.0.2.12", true)
+        fun report(dock: String) = JSONObject().put("json", JSONObject().put("dockedSidebar", JSONObject.quote(dock)).toString())
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val owner = VitroView(activity.get(), EntityStore(), 0)
+            owner.useTestSession(testSession(store = owner.store, haBase = origin, pageStorage = { JSONObject(storage.toString()) }))
+            owner.applyKiosk(JSONObject("""{"hideHeader":false,"hideSidebar":false}"""))
+            with(owner.sidebar) {
+                prepare(960)
+                assertEquals(56, inset)
+                toggle()
+                reported(page, report("auto"))
+                prepare(960)
+                assertEquals(256, inset)
+                listOf(frame, other, page).forEach(::connect)
+                assertEquals(listOf("docked"), sent)
+                reported(page, report("docked"))
+                connect(page)
+                assertEquals("an acknowledged change is not replayed", listOf("docked"), sent)
+                reported(frame, report("auto"))
+                reported(other, report("auto"))
+                prepare(960)
+                assertEquals(256, inset)
+                reported(page, report("always_hidden"))
+                prepare(960)
+                assertEquals(0, inset)
+                toggle()
+                assertTrue(open)
+                owner.applyKiosk(JSONObject("""{"hideHeader":true,"hideSidebar":true}"""))
+                prepare(960)
+                assertFalse(open)
+                assertEquals(View.GONE, visibility)
+            }
+        }
+    }
+
+    @Test fun orderVisibilityAndDefaultExceptionsComeFromHa() {
+        val storage = JSONObject().put("defaultPanel", "\"map\"").put("sidebarPanelOrder", """["work","history"]""")
+            .put("sidebarHiddenPanels", """["map","logbook"]""")
+        fun paths(value: JSONObject?, user: String?, system: String?) =
+            SidebarPanel.visible(panels, false, SidebarPreferences.read(value, user, system, storage)).map { it.path }
+        assertEquals(listOf("work", "history", "map", "weather", "energy", "home"), paths(null, null, null))
+        val explicit = JSONObject("""{"panelOrder":[],"hiddenPanels":["energy","map"]}""")
+        assertEquals(listOf("energy", "weather", "logbook", "history", "home"), paths(explicit, null, "energy"))
+        assertEquals(listOf("home", "weather", "logbook", "history"), paths(explicit, "lovelace", "energy"))
+        val admin = SidebarPanel.of("admin", JSONObject("""{"title":"Private","require_admin":true}"""))!!
+        assertTrue(SidebarPanel.visible(listOf(admin), false, SidebarPreferences.read(null, "admin", null, null)).isEmpty())
+    }
+
+    @Test fun rowsMatchThePinnedSidebarAtEveryWidthAndDockPreference() {
+        val cases = ref.getJSONArray("expected")
+        for (i in 0 until cases.length()) {
+            val spec = cases.getJSONObject(i)
+            val storage = JSONObject().put("dockedSidebar", JSONObject.quote(spec.getString("dock")))
+            val user = JSONObject().put("name", "Sam").put("id", "sam").put("is_admin", spec.getBoolean("admin"))
+            val viewport = spec.getInt("width")
+            val events = mutableMapOf<String, (JSONObject) -> Unit>()
+            val visits = mutableListOf<String>()
+            Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+                val vv = VitroView(activity.get(), EntityStore(), 0).apply {
+                    useTestSession(testSession(store = store, haUser = { user }, pageStorage = { storage }, navigate = { visits += it },
+                        subscribeWs = { msg, callback, _ ->
+                            events[msg.optString("key", msg.getString("type"))] = callback
+                            val stop: () -> Unit = {}
+                            stop
+                        }))
+                    sidebar.panels = { panels }
+                    drawnDashboard = { "home" }
+                    darkMode = spec.getBoolean("dark")
+                    applyKiosk(JSONObject("""{"hideHeader":false,"hideSidebar":false}"""))
+                }
+                activity.get().setContentView(vv)
+                vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"title":"Hall","cards":[]}]}""")), null)
+                vv.layoutParams = vv.layoutParams.apply { width = viewport; height = 640 }
+                fun draw() {
+                    ShadowLooper.idleMainLooper()
+                    vv.measure(MeasureSpec.makeMeasureSpec(viewport, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(640, MeasureSpec.EXACTLY))
+                    vv.layout(0, 0, viewport, 640)
+                }
+                draw()
+                if (spec.getBoolean("drawer")) {
+                    assertFalse(vv.sidebar.isShown)
+                    vv.sidebar.toggle()
+                    draw()
+                }
+                events.getValue("sidebar")(JSONObject().put("value", JSONObject().put("panelOrder", ref.get("order")).put("hiddenPanels", ref.get("hidden"))))
+                events.getValue("persistent_notification/subscribe")(JSONObject("""{"type":"current","notifications":{"a":{},"b":{}}}"""))
+                draw()
+                if (viewport == 150) {
+                    val title = all(vv.sidebar).filterIsInstance<TextView>().first { it.text.toString() == "Home Assistant" }
+                    assertEquals("ha-sidebar clips its nowrap title at the edge", null, title.ellipsize)
+                }
+                val box = spec.getJSONArray("box")
+                assertEquals("case $i", box.getInt(2), vv.sidebar.getChildAt(0).width)
+                val rows = spec.getJSONArray("rows")
+                val items = all(vv.sidebar).filter { it.contentDescription != null && it.contentDescription != "Sidebar toggle" }.toList()
+                assertEquals("case $i", rows.length(), items.size)
+                for ((n, item) in items.withIndex()) {
+                    val row = rows.getJSONArray(n)
+                    val path = row.getString(0)
+                    assertEquals(row.getString(1) + if (path == "notifications") ", 2" else "", item.contentDescription)
+                    assertEquals(path == "home", item.isSelected)
+                    // ha-row-item: padding-inline + icon/avatar + the 16px start-slot gap.
+                    val texts = all(item).filterIsInstance<TextView>()
+                    if (spec.getBoolean("expanded") || spec.getBoolean("drawer")) {
+                        val label = texts.first { it.text.toString() == row.getString(1) }
+                        assertEquals("label start $path", if (path == "profile") 60 else 56, item.left + label.left)
+                    } else if (path == "notifications") {
+                        // ha-sidebar's 0.65em badge uses --ha-line-height-expanded (2).
+                        assertEquals(18, texts.single().height)
+                    }
+                    val pos = IntArray(2)
+                    item.getLocationInWindow(pos)
+                    val origin = IntArray(2)
+                    vv.getLocationInWindow(origin)
+                    assertEquals("case $i $path", (2..5).map { row.getInt(it) },
+                        listOf(pos[0] - origin[0], pos[1] - origin[1], item.width, item.height))
+                }
+                items.first().performClick()
+                assertEquals(listOf("/work"), visits)
+                assertFalse(vv.sidebar.open)
+            }
+        }
+    }
+}
