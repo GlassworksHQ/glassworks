@@ -82,6 +82,7 @@
  },
  "device_viewports": [
   "narrow",
-  "compact"
+  "compact",
+  "wide"
  ]
 }
