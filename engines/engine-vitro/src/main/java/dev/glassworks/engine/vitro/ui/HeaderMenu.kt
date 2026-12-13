@@ -35,7 +35,10 @@ internal class HeaderMenu(private val owner: VitroView) {
 
     fun show(anchor: View, entries: List<HeaderAction>, theme: ResolvedTheme) = with(owner) {
         close()
-        val layer = FrameLayout(context).apply { setOnClickListener { close() } }
+        val layer = FrameLayout(context).apply {
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            setOnClickListener { close() }
+        }
         val rows = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             val pad = px(5f)
