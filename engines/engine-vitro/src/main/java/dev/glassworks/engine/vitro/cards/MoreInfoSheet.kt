@@ -1465,6 +1465,12 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
 
 
+        /** Android 11's call in a class of its own, so Android 10 verifies MoreInfoSheet at install (StartPathVerifyTest). */
+        private object Api30 {
+            fun windowBounds(context: android.content.Context): android.graphics.Rect? =
+                (context.getSystemService(android.content.Context.WINDOW_SERVICE) as? android.view.WindowManager)?.currentWindowMetrics?.bounds
+        }
+
         /**
          * Actual window viewport in CSS dp (preferring the host Activity's laid-out decorView, then API 30+
          * WindowMetrics, then displayMetrics), matching CSS `vw`/`vh` in fullscreen and multi-window frames alike.
@@ -1476,9 +1482,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             if (decor != null && decor.width > 0 && decor.height > 0) {
                 return (decor.width / dp) to (decor.height / dp)
             }
-            if (android.os.Build.VERSION.SDK_INT >= 30) {
-                val wm = context.getSystemService(android.content.Context.WINDOW_SERVICE) as? android.view.WindowManager
-                val b = wm?.currentWindowMetrics?.bounds
+            if (dev.glassworks.platform.Platform.hasWindowMetrics) {
+                val b = Api30.windowBounds(context)
                 if (b != null && b.width() > 0 && b.height() > 0) {
                     return (b.width() / dp) to (b.height() / dp)
                 }
