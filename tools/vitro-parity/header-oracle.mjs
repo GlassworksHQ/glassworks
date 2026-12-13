@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// Measure hui-root's title and tabs on the pinned frontend. Embedded mode renders the same toolbar without
-// navigation and action items, so the central strip can be checked independently of the sidebar and menus.
+// Measure hui-root's full toolbar on the pinned frontend, with the sidebar in its modal mode.
 // node tools/vitro-parity/header-oracle.mjs [--check]  (same browser and fake HA as capture.mjs)
 import assert from 'node:assert/strict';
 import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -26,7 +25,9 @@ try {
   await checkCaptureEnv(browser);
   for (const admin of [false, true]) {
     for (const [name, views] of Object.entries(dashboards)) {
-      const fake = await startFake(root, join(test, 'parity'), { views, fixture: { states: {}, admin }, id: 'home', userId: admin ? 'owner' : 'member' });
+      // fakehome.config derives the loaded integrations from the registry. Exercise both Assist gates.
+      const entities = name === 'themed' ? [] : [{ ei: 'conversation.home_assistant', pl: 'conversation' }];
+      const fake = await startFake(root, join(test, 'parity'), { views, fixture: { states: {}, admin, entities }, id: 'home', userId: admin ? 'owner' : 'member' });
       try {
         const faces = await Promise.all(ROBOTO_FACES.map(async ([style, weight]) => {
           const res = await fetch(fake.origin + '/static/fonts/roboto/Roboto-' + style + '.woff2');
@@ -34,7 +35,8 @@ try {
           return { family: 'Roboto', weight, data: Buffer.from(await res.arrayBuffer()).toString('base64') };
         }));
         for (const dark of [false, true]) {
-          const page = await browser.newPage({ colorScheme: dark ? 'dark' : 'light', hasTouch: true, locale: 'en-US' });
+          // HA's isMobileClient checks the UA, even on a touch screen. Android omits desktop shortcut suffixes.
+          const page = await browser.newPage({ colorScheme: dark ? 'dark' : 'light', hasTouch: true, locale: 'en-US', userAgent: 'Mozilla/5.0 (Android)' });
           await page.addInitScript(installCaptureFonts, { faces, captureEnv: 3 });
           await page.addInitScript((origin) => {
             localStorage.setItem('hassTokens', JSON.stringify({ access_token: 'probe', token_type: 'Bearer', expires_in: 1e9,
@@ -44,7 +46,8 @@ try {
           await page.goto(fake.origin + fake.path);
           const hui = page.locator('hui-root').first();
           await hui.locator('.toolbar').waitFor();
-          await hui.evaluate(async (el) => { el.embedded = true; await el.updateComplete; await document.fonts.ready; });
+          await hui.locator('[slot="navigationIcon"] ha-icon-button').waitFor();
+          await hui.evaluate(() => document.fonts.ready);
           for (const width of widths) {
             await page.setViewportSize({ width, height: 480 });
             await page.waitForFunction((w) => window.innerWidth === w, width);
@@ -60,6 +63,19 @@ try {
               };
               const tabs = [...sr.querySelectorAll('ha-tab-group-tab')].filter((t) => t.offsetWidth);
               const title = sr.querySelector('.main-title');
+              const back = sr.querySelector('ha-icon-button-arrow-prev');
+              const nav = (back || sr.querySelector('ha-menu-button')).shadowRoot.querySelector('ha-icon-button');
+              const button = (e) => [e.label.trim(), ...rect(e)];
+              const items = (selector) => [...sr.querySelectorAll(selector)].map((e) => e.textContent.trim());
+              const buttons = [...sr.querySelectorAll('.action-items ha-icon-button')].map(button);
+              const text = title || tabs.find((tab) => tab.innerText.trim());
+              const size = () => parseFloat(getComputedStyle(text).fontSize);
+              const font = size();
+              const root = document.documentElement;
+              const oldScale = root.style.getPropertyValue('--ha-font-size-scale');
+              root.style.setProperty('--ha-font-size-scale', '1.25');
+              const scaledFont = size();
+              root.style.setProperty('--ha-font-size-scale', oldScale);
               const active = tabs.find((t) => t.active);
               const metrics = document.createElement('canvas').getContext('2d');
               // TextView's paint uses unhinted advances. Chromium's DOM range also includes
@@ -81,6 +97,9 @@ try {
               };
               return {
                 admin: el.hass.user.is_admin, dark: el.hass.themes.darkMode, width: innerWidth,
+                conversation: el.hass.config.components.includes('conversation'), back: !!back, nav: button(nav), buttons,
+                overflow: items('#dashboardmenu ~ ha-dropdown-item'), add: items('ha-icon-button[id^="button-"] ~ ha-dropdown-item'),
+                font, scaledFont,
                 height: sr.querySelector('.toolbar').offsetHeight, color: style.color, background: style.backgroundColor,
                 ...(view.theme ? { viewBackground: getComputedStyle(view).getPropertyValue('--primary-background-color').trim() } : {}),
                 ...(title ? { title: title.innerText.trim(), box: rect(title) } : {
@@ -91,6 +110,8 @@ try {
             });
             assert.equal(spec.admin, admin);
             assert.equal(spec.dark, dark);
+            assert.equal(spec.back, name === 'subview');
+            assert.equal(spec.conversation, entities.length > 0);
             if (views[0].theme) assert.equal(spec.viewBackground, fake.home.themes.themes[views[0].theme]['primary-background-color']);
             expected.push({ name, ...spec });
           }

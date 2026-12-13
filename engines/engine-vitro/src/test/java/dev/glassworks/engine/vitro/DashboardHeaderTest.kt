@@ -45,12 +45,18 @@ class DashboardHeaderTest {
     private fun views(key: String) = reference.getJSONObject("dashboards").getJSONArray(key).toString().removeSurrounding("[", "]")
     private val tabs = views("tabs")
 
-    private fun dashboard(views: String, dark: Boolean = true, admin: Boolean = true, test: VitroView.() -> Unit) {
+    private fun dashboard(
+        views: String, dark: Boolean = true, admin: Boolean = true, conversation: Boolean = false,
+        test: VitroView.() -> Unit,
+    ) {
         Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
             val view = VitroView(controller.get(), EntityStore(), 0xFF000000.toInt()).apply {
                 val userId = if (admin) "owner" else "member"
                 currentUserId = { userId }
-                useTestSession(haUser = { JSONObject().put("id", userId).put("is_admin", admin) })
+                useTestSession(
+                    haUser = { JSONObject().put("id", userId).put("is_admin", admin) },
+                    haConfig = { if (conversation) JSONObject("""{"components":["conversation"]}""") else JSONObject() },
+                )
                 holdFirstBuildForStatesMs = 0
                 darkMode = dark
                 hideHeader = false
@@ -100,24 +106,38 @@ class DashboardHeaderTest {
         for (i in 0 until expected.length()) {
             val row = expected.getJSONObject(i)
             val w = row.getInt("width")
-            dashboard(views(row.getString("name")), row.getBoolean("dark"), row.getBoolean("admin")) {
+            dashboard(views(row.getString("name")), row.getBoolean("dark"), row.getBoolean("admin"), row.getBoolean("conversation")) {
                 if (row.has("viewBackground")) setThemes(themes)
+                if (row.getBoolean("back")) navigateToView("home")
                 measureAt(w)
                 if (row.has("viewBackground")) {
                     assertEquals(ThemeResolver.parseColor(row.getString("viewBackground")), (background as ColorDrawable).color)
                 }
-                assertEquals(row.getInt("height"), contentHost.top)
-                val bar = (contentHost.parent as ViewGroup).getChildAt(0)
+                val bar = if (row.getBoolean("back")) label(row.getString("title")).parent as View else header
+                assertEquals(row.getInt("height"), bar.height)
                 assertEquals(ThemeResolver.parseColor(row.getString("background")), (bar.background as ColorDrawable).color)
                 val foreground = ThemeResolver.parseColor(row.getString("color"))
                 fun left(v: View): Int {
                     fun x(view: View) = IntArray(2).also { view.getLocationInWindow(it) }[0]
                     return x(v) - x(this)
                 }
+                val nav = row.getJSONArray("nav")
+                val actions = row.getJSONArray("buttons")
+                val buttons = ParityViews.all(bar).filterIsInstance<MdiIconView>().filter { it.isClickable && it.isShown }
+                    .sortedBy { left(it) }.toList()
+                assertEquals("buttons at $w", actions.length() + 1, buttons.size)
+                buttons.forEachIndexed { index, button ->
+                    val expectedButton = if (index == 0) nav else actions.getJSONArray(index - 1)
+                    assertEquals(expectedButton.getString(0), button.contentDescription)
+                    assertEquals(expectedButton.getInt(1), left(button))
+                    assertEquals(expectedButton.getInt(2), button.width)
+                    assertEquals(expectedButton.getInt(3), button.height)
+                }
                 if (row.has("title")) {
                     val title = label(row.getString("title"))
                     val box = row.getJSONArray("box")
                     assertEquals(foreground, title.currentTextColor)
+                    assertEquals(row.getDouble("font").toFloat(), title.textSize, 0f)
                     assertEquals(box.getInt(0), left(title))
                     assertEquals(box.getInt(1), title.width)
                     assertEquals(box.getInt(2), title.height)
@@ -155,10 +175,67 @@ class DashboardHeaderTest {
                     assertEquals(foreground, (indicator.background as ColorDrawable).color)
                     assertEquals(foreground, label("Rooms").currentTextColor)
                     assertEquals(24, ParityViews.all(tab(0)).filterIsInstance<MdiIconView>().single().width)
-                    assertEquals(14f, label("Rooms").textSize, 0f)
+                    assertEquals(row.getDouble("font").toFloat(), label("Rooms").textSize, 0f)
                     assertTrue(tab(0).isSelected)
                     assertEquals("Home", tab(0).contentDescription)
                 }
+            }
+        }
+    }
+
+    @Test
+    fun menusMatchTheMobileFrontendForBothRoles() {
+        val expected = reference.getJSONArray("expected")
+        for (i in 0 until expected.length()) {
+            val row = expected.getJSONObject(i)
+            val w = row.getInt("width")
+            if (row.has("tabs")) continue
+            val items = row.getJSONArray(if (row.getJSONArray("overflow").length() > 0) "overflow" else "add")
+            if (items.length() == 0) continue
+            dashboard(views(row.getString("name")), row.getBoolean("dark"), row.getBoolean("admin"), row.getBoolean("conversation")) {
+                if (row.getBoolean("back")) navigateToView("home")
+                measureAt(w)
+                val trigger = row.getJSONArray("buttons").getJSONArray(0).getString(0)
+                val button = ParityViews.all(this).single { it.isShown && it.isClickable && it.contentDescription == trigger }
+                assertTrue(button.performClick())
+                measureAt(w)
+                fun menuLabels() = ParityViews.all(this).filterIsInstance<TextView>().filter { it.isShown }
+                    .map { it.text.toString() }.filter { it != row.getString("title") && it.isNotEmpty() }.toList()
+                assertEquals((0 until items.length()).map { items.getString(it) }, menuLabels())
+                assertTrue(goBack())
+                measureAt(w)
+                assertTrue(menuLabels().isEmpty())
+                assertTrue(label(row.getString("title")).isShown)
+            }
+        }
+    }
+
+    @Test
+    fun changingFontScaleReflowsTitleTabsAndBackRowWithoutResizingTheButtons() {
+        val expected = reference.getJSONArray("expected")
+        for (i in 0 until expected.length()) {
+            val row = expected.getJSONObject(i)
+            if (row.getBoolean("admin") || row.getBoolean("dark") || row.getInt("width") != 150) continue
+            dashboard(views(row.getString("name")), dark = false, admin = false, conversation = row.getBoolean("conversation")) {
+                if (row.getBoolean("back")) navigateToView("home")
+                measureAt(150)
+                val title = row.optString("title", "Rooms")
+                assertEquals(row.getDouble("font").toFloat(), label(title).textSize, 0f)
+                val scale = ThemeCatalog.ThemeDefinition(mapOf("ha-font-size-scale" to "1.25"))
+                setThemes(ThemeCatalog(themes = mapOf("Large" to scale)))
+                setUserTheme("Large", false)
+                measureAt(150)
+                val text = label(title)
+                assertEquals(row.getDouble("scaledFont").toFloat(), text.textSize, 0f)
+                if (row.has("title")) {
+                    assertTrue(text.layout.getEllipsisCount(0) > 0)
+                    assertEquals(40, text.height)
+                }
+                val toolbar = if (row.getBoolean("back")) text.parent as View else header
+                assertEquals(56, toolbar.height)
+                assertEquals(2, ParityViews.all(toolbar).filterIsInstance<MdiIconView>().count {
+                    it.isShown && it.isClickable && it.width == 48 && it.height == 48
+                })
             }
         }
     }
