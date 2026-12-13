@@ -24,7 +24,33 @@ class AssistPromptTest {
     private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
     private var ready = true
     private var runs = 0
-    private fun open(listen: Boolean) = openAssistPrompt(activity, listen, { ready }) { runs++ }
+    private val prompt = AssistPrompt()
+    private var typed = 0
+    private var accepted = true
+    private fun open(listen: Boolean) = prompt.open(activity, listen, { ready }, { typed++ }) { runs++; accepted }
+
+    @Test fun rejectedImmediateStartReturnsControlAndARejectedTapOffersTyping() {
+        accepted = false
+        assertFalse(open(true))
+        assertTrue(open(false))
+        tap()
+        assertEquals(1, typed)
+    }
+
+    @Test fun onePromptOffersTypingAndClosesWithThePage() {
+        assertTrue(open(false))
+        val first = ShadowAlertDialog.getLatestAlertDialog()
+        assertTrue(open(false))
+        assertTrue(first === ShadowAlertDialog.getLatestAlertDialog())
+        first.getButton(AlertDialog.BUTTON_NEUTRAL).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(1, typed)
+        assertEquals(0, runs)
+        assertTrue(open(false))
+        prompt.close()
+        assertFalse(ShadowAlertDialog.getLatestAlertDialog().isShowing)
+    }
+
     private fun tap() {
         ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         shadowOf(Looper.getMainLooper()).idle()

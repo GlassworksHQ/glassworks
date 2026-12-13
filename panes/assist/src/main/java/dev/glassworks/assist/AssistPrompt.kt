@@ -8,11 +8,14 @@ import android.app.Activity
 import android.app.AlertDialog
 
 /** HA's web default opens Assist with the microphone idle. A tap starts the pane's normal voice UI. */
-internal fun openAssistPrompt(
+internal class AssistPrompt {
+    fun close() {}
+    fun open(
     activity: Activity,
     startListening: Boolean,
     ready: () -> Boolean,
-    listen: () -> Unit,
+    typeInstead: () -> Unit,
+    listen: () -> Boolean,
 ): Boolean {
     if (!ready()) return false
     if (startListening) {
@@ -26,4 +29,5 @@ internal fun openAssistPrompt(
             .show()
     }
     return true
+}
 }

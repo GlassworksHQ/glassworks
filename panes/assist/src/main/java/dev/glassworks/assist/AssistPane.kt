@@ -72,7 +72,7 @@ class AssistPane(
             Toast.makeText(activity, "Microphone is muted", Toast.LENGTH_SHORT).show()
             return true
         }
-        return openAssistPrompt(activity, startListening, ready = {
+        return AssistPrompt().open(activity, startListening, typeInstead = {}, ready = {
             // The wake word model isn't needed when the person starts the run by hand.
             controller === current && current.isSubscribed && !prefs.micMuted &&
                 readiness != VoiceReadiness.MicrophoneUnavailable && readiness != VoiceReadiness.MicrophoneNotAllowed
