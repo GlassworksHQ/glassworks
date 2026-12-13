@@ -296,6 +296,46 @@ class MoreInfoTallSheetTest {
         }
     }
 
+    @Test
+    @Config(qualifiers = TABLET)
+    fun wideHeaderAndAlarmUseWindowViewportNotDisplayMetrics() {
+        // Multi-window / non-fullscreen frame: displayMetrics is 1280x800 dp, while the actual window is 600x480 dp.
+        val winW = Math.round(600f * dp)
+        val winH = Math.round(480f * dp)
+        activity.window.decorView.measure(
+            MeasureSpec.makeMeasureSpec(winW, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(winH, MeasureSpec.EXACTLY),
+        )
+        activity.window.decorView.layout(0, 0, winW, winH)
+        val s = sheet(EntityState("alarm_control_panel.home", "disarmed", mapOf(
+            "friendly_name" to "Home",
+            "supported_features" to 1, // 2 modes -> n*80 = 160 < 200, so 45vh of 480 dp = 216 dp (not clamped)
+        )))
+        // 600x480 dp is <= 870 wide and < 500 tall: bottom sheet (not centered dialog) and 4 px header side padding.
+        assertEquals("ha-dialog-header uses window height (480 < 500 -> 4 px), not displayMetrics (800)",
+            Math.round(4f * dp), s.headerChromeView.paddingLeft)
+        // Alarm 45vh of 480 dp window = 216 dp (clamped to [200, 320]), not 320 dp from 800 dp displayMetrics.
+        val select = s.one<dev.glassworks.engine.vitro.cards.AlarmModesSelect>()
+        assertEquals("45vh alarm control uses window height (480 dp -> 216 dp)",
+            Math.round(216f * dp), select.layoutParams.height)
+    }
+
+    @Test
+    @Config(qualifiers = MIRROR)
+    fun dialogSurfaceHandleBoundsMatchesDispatchedBounds() {
+        val s = sheet(EntityState("switch.fan", "on", mapOf("friendly_name" to "Fan")))
+        val surface = s.surface as dev.glassworks.engine.vitro.cards.DialogSurface
+        val expected = surface.handleBounds()!!
+        val w = Math.round(40f * dp)
+        assertEquals((surface.width - w) / 2, expected.left)
+        assertEquals(Math.round(6f * dp), expected.top)
+        assertEquals(expected.left + w, expected.right)
+        assertEquals(expected.top + Math.round(4f * dp), expected.bottom)
+        val bmp = android.graphics.Bitmap.createBitmap(surface.width.coerceAtLeast(1), surface.height.coerceAtLeast(1), android.graphics.Bitmap.Config.ARGB_8888)
+        surface.draw(android.graphics.Canvas(bmp))
+        assertEquals(expected, surface.handle!!.bounds)
+    }
+
     private companion object {
         // tools/vitro-parity's frames.json.
         const val MIRROR = "w720dp-h1280dp-port-hdpi"

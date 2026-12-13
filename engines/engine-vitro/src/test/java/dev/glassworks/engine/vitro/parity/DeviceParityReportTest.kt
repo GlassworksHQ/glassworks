@@ -284,9 +284,20 @@ class DeviceParityReportTest {
             val vit = JSONObject(File(b, "vitro.json").readText())
             // Each island page's last report (device.mjs), for a failing card's line ([IslandFrames]); none without islands.
             val islandStates = File(b, "islands.json").takeIf { it.isFile }?.let { JSONObject(it.readText()) }
-            val wb = BitmapFactory.decodeFile(File(b, "web.png").path)
-            val vb = BitmapFactory.decodeFile(File(b, "vitro.png").path)
-            val wpx = pixels(wb); val vpx = pixels(vb)
+            val wb = File(b, "web.png").takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.path) }
+            val vb = File(b, "vitro.png").takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.path) }
+            val dialog = batch.has("more_info")
+            val panel = batch.has("panel")
+            val viewport = batch.optString("viewport").ifBlank { null }
+            val sections = if (dialog || panel) null else batch.optJSONArray("sections")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+            val units: List<Triple<String, Int?, Int?>> = sections?.mapIndexed { si, s -> Triple(s.getString("case"), s.getInt("width"), si) }
+                ?: listOf(Triple(batch.getJSONArray("cases").getString(0), null, null))
+            // A viewport screen drawn at the wrong wm size (dropped wm size or resize timeout) must never pass silently (#2122).
+            viewportSizeError(batch, web, vit, wb?.width ?: 0, wb?.height ?: 0, vb?.width ?: 0, vb?.height ?: 0)?.let { vpErr ->
+                units.forEach { (id, width, _) -> cards += Card(id, width, b.name, null, null, emptyList(), error = vpErr, dialog = dialog, viewport = viewport) }
+                continue
+            }
+            val wpx = pixels(wb!!); val vpx = pixels(vb!!)
             val density = web.getJSONObject("screen").getDouble("density").toFloat()
             val wd = web.getJSONObject("dump"); val vd = vit.getJSONObject("dump")
             val dpr = wd.optDouble("dpr", density.toDouble())
@@ -297,15 +308,6 @@ class DeviceParityReportTest {
             val vs = vd.getJSONArray("slots").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
             // Every card's cell on each side, screen px: where another card's content lands ([NeighbourSpill]).
             val webCells = ws.map(::webPx); val vitroCells = vs.map(::vitroPx)
-            // What each section holds ({case, width}, lib/batches.mjs's batchSections), or none for a whole view: one
-            // case, every slot, drawn at the canvas's width. A More Info screen (`more_info`) is its case's dialog alone:
-            // the one slot each side's dump holds once it opened (DeviceParityRun), whatever sections its cards sat in.
-            val dialog = batch.has("more_info")
-            val panel = batch.has("panel")
-            val viewport = batch.optString("viewport").ifBlank { null }
-            val sections = if (dialog || panel) null else batch.optJSONArray("sections")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
-            val units: List<Triple<String, Int?, Int?>> = sections?.mapIndexed { si, s -> Triple(s.getString("case"), s.getInt("width"), si) }
-                ?: listOf(Triple(batch.getJSONArray("cases").getString(0), null, null))
             for ((id, width, si) in units) {
                 // This unit's row: at its width, a More Info case's dialog, or a viewport profile (`narrow`/`compact`/`wide`).
                 var islandFrames: String? = null
@@ -645,21 +647,6 @@ class DeviceParityReportTest {
             File(corpus, "corpus/$id.json").takeIf { it.isFile }?.let { JSONObject(it.readText()).optString("route", "native") } ?: "native"
     }
 
-    private fun worse(a: Gates, b: Gates): Gates {
-        // The weight furthest past its own gate (a short run's is wider), with that gate.
-        val aw = (a.weight?.let(::abs) ?: -1.0) / a.weightTol; val bw = (b.weight?.let(::abs) ?: -1.0) / b.weightTol
-        val w = if (aw >= bw) a else b
-        val cp = if ((a.chromePos ?: -1.0) >= (b.chromePos ?: -1.0)) a else b
-        val cc = if ((a.chromeColor ?: -1.0) >= (b.chromeColor ?: -1.0)) a else b
-        return Gates(
-            max(a.pixel, b.pixel), max(a.ink, b.ink), max(a.region, b.region), minOf(a.ssim, b.ssim),
-            w.weight, w.weightText,
-            listOfNotNull(a.width, b.width).maxByOrNull(::abs), if ((a.width?.let(::abs) ?: -1.0) >= (b.width?.let(::abs) ?: -1.0)) a.widthText else b.widthText,
-            a.textProblems + b.textProblems, listOfNotNull(a.size, b.size).maxOrNull(), w.weightTol, a.unmeasured || b.unmeasured,
-            cp.chromePos, cp.chromePosName, cc.chromeColor, cc.chromeColorName, a.chromeMissing + b.chromeMissing,
-        )
-    }
-
     private fun write(dir: File, cards: List<Card>, verdicts: Map<Card, DeviceKnown.Verdict>, skipped: Map<String, String>,
                       staleFails: Set<Card> = emptySet(), staleFailsRun: Boolean = false, adbRedrawn: Map<String, String> = emptyMap()) {
         val order = listOf("error", "regression", "open", "borderline", "unsettled", "match")
@@ -903,6 +890,75 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
     }
 
     companion object {
+        /**
+         * Verifies that a batch with an expected `canvas` (especially viewport profiles: `narrow`, `compact`, `wide`)
+         * was actually captured at `canvas × density` and that GeckoView's page size (`innerWidth`/`innerHeight`)
+         * matched `canvas`, so a dropped `wm size` can never report `match` at the wrong layout (#2122).
+         */
+        internal fun viewportSizeError(
+            batch: JSONObject,
+            web: JSONObject,
+            vit: JSONObject,
+            wbW: Int, wbH: Int,
+            vbW: Int, vbH: Int,
+        ): String? {
+            listOf("web" to web, "Vitro" to vit).forEach { (side, r) ->
+                val ve = r.optString("viewportError")
+                if (ve.isNotBlank()) return "$side $ve"
+            }
+            val canvas = batch.optJSONObject("canvas") ?: return null
+            val wantCssW = canvas.optDouble("width", 0.0)
+            val wantCssH = canvas.optDouble("height", 0.0)
+            val d = canvas.optDouble("density", 0.0)
+            if (wantCssW <= 0.0 || wantCssH <= 0.0 || d <= 0.0) return null
+            val wantW = (wantCssW * d).roundToInt()
+            val wantH = (wantCssH * d).roundToInt()
+            val tol = 2
+            val problems = ArrayList<String>()
+            val wd = web.optJSONObject("dump")
+            if (wd != null && wd.has("innerWidth") && wd.has("innerHeight")) {
+                val iw = wd.optDouble("innerWidth", 0.0)
+                val ih = wd.optDouble("innerHeight", 0.0)
+                if (abs(iw - wantCssW) > tol || abs(ih - wantCssH) > tol) {
+                    problems += "web page was ${iw.roundToInt()}x${ih.roundToInt()} CSS px (expected ${wantCssW.roundToInt()}x${wantCssH.roundToInt()})"
+                }
+            }
+            // Capture height on default 1080x5400 card runs can follow a shorter local AVD skin (emulator.mjs displayWarning);
+            // viewport profiles always fit inside the skin and must match exact capture dimensions on both engines.
+            val checkCapture = batch.has("viewport")
+            if (checkCapture) {
+                if (wbW > 0 && wbH > 0 && (abs(wbW - wantW) > tol || abs(wbH - wantH) > tol)) {
+                    problems += "web capture was ${wbW}x${wbH} px (expected ${wantW}x${wantH})"
+                }
+                if (vbW > 0 && vbH > 0 && (abs(vbW - wantW) > tol || abs(vbH - wantH) > tol)) {
+                    problems += "Vitro capture was ${vbW}x${vbH} px (expected ${wantW}x${wantH})"
+                }
+                for ((side, r) in listOf("web" to web, "Vitro" to vit)) {
+                    val sc = r.optJSONObject("screen") ?: continue
+                    val sw = sc.optInt("w", 0); val sh = sc.optInt("h", 0)
+                    if (sw > 0 && sh > 0 && (abs(sw - wantW) > tol || abs(sh - wantH) > tol)) {
+                        problems += "$side screen was ${sw}x${sh} px (expected ${wantW}x${wantH})"
+                    }
+                }
+            }
+            return if (problems.isEmpty()) null else "wrong viewport size: ${problems.distinct().joinToString("; ")}"
+        }
+
+        /** Combines gate scores across multiple slots of a view, keeping the worst check on every axis. */
+        internal fun worse(a: Gates, b: Gates): Gates {
+            val aw = (a.weight?.let(::abs) ?: -1.0) / a.weightTol; val bw = (b.weight?.let(::abs) ?: -1.0) / b.weightTol
+            val w = if (aw >= bw) a else b
+            val cp = if ((a.chromePos ?: -1.0) >= (b.chromePos ?: -1.0)) a else b
+            val cc = if ((a.chromeColor ?: -1.0) >= (b.chromeColor ?: -1.0)) a else b
+            return Gates(
+                max(a.pixel, b.pixel), max(a.ink, b.ink), max(a.region, b.region), minOf(a.ssim, b.ssim),
+                w.weight, w.weightText,
+                listOfNotNull(a.width, b.width).maxByOrNull(::abs), if ((a.width?.let(::abs) ?: -1.0) >= (b.width?.let(::abs) ?: -1.0)) a.widthText else b.widthText,
+                a.textProblems + b.textProblems, listOfNotNull(a.size, b.size).maxOrNull(), w.weightTol, a.unmeasured || b.unmeasured,
+                cp.chromePos, cp.chromePosName, cc.chromeColor, cc.chromeColorName, a.chromeMissing + b.chromeMissing,
+            )
+        }
+
         /**
          * The web dump's `textMasks` of [slot] (lib/devicepage.mjs: what HA's clip lets show of characters no run reads,
          * such as the top device row of a logbook's last entry where the card cuts it), in screen px: CSS px times [dpr],

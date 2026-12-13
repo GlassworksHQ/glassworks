@@ -93,6 +93,8 @@
   }
   // The screen's profile language (DeviceParityRun's gw_lang), or none for a user with no profile.
   const lang = keep("gw_lang");
+  // The current parity batch id (`gw_batch`), sent back on /probe/next so two /history panel variants cannot cross-talk (#2122).
+  const batch = keep("gw_batch");
   // A panel case's recorder localStorage preferences (`gw_recorder`, JSON object or `{}` to clear all four keys, #2122).
   const recorder = keep("gw_recorder");
   const origin = location.origin;
@@ -271,6 +273,7 @@
       }, 50);
     } catch (e) {}
     const control = ${JSON.stringify(control)};
+    const batch = ${JSON.stringify(batch)};
     if (!control) return;
     // Inter, as Vitro bundles it, for a theme that names it (device.mjs serves the pinned file): Android has no
     // Inter, and the host capture gives Chromium's pages the same file (tools/vitro-parity/lib/inter.mjs).
@@ -285,7 +288,7 @@
       if (busy) return;
       busy = true;
       try {
-        const r = await fetch(control + '/probe/next?url=' + encodeURIComponent(location.href), { cache: 'no-store' });
+        const r = await fetch(control + '/probe/next?url=' + encodeURIComponent(location.href) + (batch ? '&batch=' + encodeURIComponent(batch) : ''), { cache: 'no-store' });
         const want = r.ok ? await r.json() : null;
         if (want && want.id && want.src) {
           let out;

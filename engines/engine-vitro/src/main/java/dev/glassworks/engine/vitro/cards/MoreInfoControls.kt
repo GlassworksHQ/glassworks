@@ -136,6 +136,7 @@ internal class DialogSurface(
     private val hasChildFooter: () -> Boolean,
 ) : LinearLayout(context) {
     var handle: android.graphics.drawable.Drawable? = null
+    private val handleRect = android.graphics.Rect()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val offered = MeasureSpec.getSize(heightMeasureSpec)
@@ -152,20 +153,23 @@ internal class DialogSurface(
         if (!wide && measuredHeight < height) setMeasuredDimension(measuredWidthAndState, height)
     }
 
-    /** Bounds of the bottom-sheet drag handle in this view's coordinates, or null in centered dialog mode (#2122). */
-    internal fun handleBounds(): android.graphics.Rect? {
-        if (handle == null || width <= 0) return null
+    private fun computeHandleBounds(out: android.graphics.Rect): Boolean {
+        if (handle == null || width <= 0) return false
         val w = Math.round(40f * dp)
         val left = (width - w) / 2
         val top = Math.round(6f * dp)
-        return android.graphics.Rect(left, top, left + w, top + Math.round(4f * dp))
+        out.set(left, top, left + w, top + Math.round(4f * dp))
+        return true
     }
+
+    /** Bounds of the bottom-sheet drag handle in this view's coordinates, or null in centered dialog mode (#2122). */
+    internal fun handleBounds(): android.graphics.Rect? = android.graphics.Rect().takeIf(::computeHandleBounds)
 
     override fun dispatchDraw(canvas: Canvas) {
         super.dispatchDraw(canvas)
         handle?.let { h ->
-            val b = handleBounds() ?: return@let
-            h.setBounds(b)
+            if (!computeHandleBounds(handleRect)) return@let
+            h.setBounds(handleRect)
             h.draw(canvas)
         }
     }

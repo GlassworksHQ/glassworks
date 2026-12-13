@@ -189,10 +189,32 @@ class DeviceParityRun {
         val wantH = batch.optInt("canvasH", 0)
         if (wantW > 0 && wantH > 0) {
             val resizeStart = SystemClock.elapsedRealtime()
+            var actualW = 0
+            var actualH = 0
+            var resized = false
             while (SystemClock.elapsedRealtime() - resizeStart < 5_000) {
-                val ok = onMain { activity.root.width == wantW && activity.root.height == wantH }
-                if (ok) break
+                val sz = onMain { activity.root.width to activity.root.height }
+                actualW = sz.first
+                actualH = sz.second
+                if (actualW == wantW && actualH == wantH) {
+                    resized = true
+                    break
+                }
                 SystemClock.sleep(100)
+            }
+            if (!resized) {
+                val density = activity.resources.displayMetrics.density
+                val msg = "viewport stayed ${actualW}x${actualH} instead of ${wantW}x${wantH} after 5 s"
+                Log.e(TAG, "$id $engine: $msg")
+                val empty = JSONObject().put("slots", org.json.JSONArray()).put("texts", org.json.JSONArray())
+                val failed = JSONObject()
+                    .put("batch", id).put("engine", engine).put("ready", false).put("loaded", false).put("stable", false)
+                    .put("viewportError", msg)
+                    .put("ms", SystemClock.elapsedRealtime() - resizeStart)
+                    .put("screen", JSONObject().put("w", actualW).put("h", actualH).put("density", density.toDouble()))
+                    .put("dump", empty)
+                http("POST", "$control/result", failed.toString().toByteArray())
+                return null
             }
         }
         val t0 = SystemClock.elapsedRealtime()
@@ -239,6 +261,7 @@ class DeviceParityRun {
             val baseUrl = if (engine == "vitro" && panel != null) batch.getString("harnessUrl") else batch.getString("url")
             val url = baseUrl + if (engine != "web") "" else
                 (if ('?' in baseUrl) "&" else "?") + "gw_dark=${if (dark) 1 else 0}&gw_control=" + java.net.URLEncoder.encode(control, "UTF-8") +
+                    "&gw_batch=" + java.net.URLEncoder.encode(id, "UTF-8") +
                     (lang?.let { "&gw_lang=" + java.net.URLEncoder.encode(it, "UTF-8") } ?: "") +
                     (if (panel != null) "&gw_recorder=" + java.net.URLEncoder.encode(recorder?.toString() ?: "{}", "UTF-8") else "")
             onMain { page.load(url) }

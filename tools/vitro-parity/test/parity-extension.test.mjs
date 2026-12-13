@@ -764,3 +764,18 @@ test('panel URL with back=1 pushes a history entry when history.length is 1 (#21
   });
   assert.equal(withoutBack.context.history.length, 1, 'no extra entry without back=1');
 });
+
+test('probe polling sends gw_batch on /probe/next so panel variants cannot cross-talk (#2122)', async () => {
+  const fetches = [];
+  const res = boot({
+    pathname: '/history',
+    search: '?gw_dark=1&gw_control=http%3A%2F%2F127.0.0.1%3A18444&gw_batch=b007&gw_recorder=%7B%7D',
+  });
+  res.context.fetch = async (url) => { fetches.push(String(url)); return { ok: true, json: async () => ({}) }; };
+  // Even if HA's SPA router drops query params from location.href, gw_batch survives in sessionStorage.
+  res.context.location.href = 'http://127.0.0.1:8123/history';
+  tick(res.timers, 300);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(fetches.length, 1);
+  assert.match(fetches[0], /\/probe\/next\?url=.*&batch=b007$/);
+});

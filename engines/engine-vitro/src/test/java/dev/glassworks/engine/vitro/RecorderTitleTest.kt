@@ -120,7 +120,9 @@ class RecorderTitleTest {
         assertEquals(View.GONE, clear.visibility)
     }
 
-    @Test fun targetPickerPopoverDrawsMediumShadowAndQuietHighlight() {
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun targetPickerPopoverDrawsMediumShadowAndQuietHighlight() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val baseCtx = testContext(activity)
         val darkTheme = dev.glassworks.engine.vitro.theme.ThemeResolver.resolve(
@@ -191,9 +193,33 @@ class RecorderTitleTest {
         canvas.drawColor(android.graphics.Color.WHITE)
         lightPicker.draw(canvas)
         val belowY = lightPicker.sheetSurface.bottom + 3
+        val farY = lightPicker.sheetSurface.bottom + 18
         val midX = (lightPicker.sheetSurface.left + lightPicker.sheetSurface.right) / 2
         val shadowPx = bmp.getPixel(midX, belowY)
         org.junit.Assert.assertNotEquals("popover must draw --ha-box-shadow-m below surface", android.graphics.Color.WHITE, shadowPx)
+        // Verify medium=true layer set specifically (medium=false draws deeper/darker --ha-box-shadow-l layers).
+        fun renderWithShadow(medium: Boolean): android.graphics.Bitmap {
+            val ref = android.graphics.Bitmap.createBitmap(1080, 720, android.graphics.Bitmap.Config.ARGB_8888)
+            val c = android.graphics.Canvas(ref)
+            c.drawColor(android.graphics.Color.WHITE)
+            dev.glassworks.engine.vitro.cards.DialogShadow(
+                dark = false,
+                dp = lightCtx.dp,
+                radiusPx = 8f * lightCtx.dp,
+                surface = lightTheme.cardBackgroundColor,
+                medium = medium,
+            ).draw(c, lightPicker.sheetSurface)
+            return ref
+        }
+        val medRef = renderWithShadow(medium = true)
+        val largeRef = renderWithShadow(medium = false)
+        assertEquals("popover shadow at +3 px matches --ha-box-shadow-m", medRef.getPixel(midX, belowY), shadowPx)
+        assertEquals("popover shadow at +18 px matches --ha-box-shadow-m", medRef.getPixel(midX, farY), bmp.getPixel(midX, farY))
+        org.junit.Assert.assertNotEquals(
+            "medium=false (--ha-box-shadow-l) must differ from medium=true at +18 px",
+            largeRef.getPixel(midX, farY),
+            bmp.getPixel(midX, farY),
+        )
         assertEquals("API 28+ uses DialogShadow without double elevation", 0f, lightPicker.sheetSurface.elevation, 0.01f)
     }
 
@@ -221,6 +247,30 @@ class RecorderTitleTest {
             onPick = { _, _ -> },
             onClose = {},
         )
+        picker.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY),
+        )
+        picker.layout(0, 0, 1080, 720)
+        // On an API 23-27 hardware canvas, DialogShadow returns early without drawing shadow layers; surface.elevation must carry the shadow.
+        var shadowLayerDraws = 0
+        val hwCanvas = object : android.graphics.Canvas() {
+            override fun isHardwareAccelerated(): Boolean = true
+            override fun drawRoundRect(rect: android.graphics.RectF, rx: Float, ry: Float, paint: android.graphics.Paint) {
+                shadowLayerDraws++
+                super.drawRoundRect(rect, rx, ry, paint)
+            }
+        }
+        dev.glassworks.engine.vitro.cards.DialogShadow(
+            dark = ctx.theme.dark,
+            dp = ctx.dp,
+            radiusPx = 8f * ctx.dp,
+            surface = ctx.theme.cardBackgroundColor,
+            medium = true,
+        ).draw(hwCanvas, picker.sheetSurface)
+        assertEquals("DialogShadow skips hardware canvas below API 28", 0, shadowLayerDraws)
         assertEquals("pre-API 28 keeps elevation fallback when DialogShadow skips hardware canvas", 8f * ctx.dp, picker.sheetSurface.elevation, 0.01f)
+        org.junit.Assert.assertTrue("rounded background provides outline for RenderThread elevation shadow",
+            picker.sheetSurface.background is android.graphics.drawable.GradientDrawable)
     }
 }

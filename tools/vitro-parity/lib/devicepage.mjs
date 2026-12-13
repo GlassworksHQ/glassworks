@@ -1166,8 +1166,23 @@ export function panelState(opts) {
     const gp = tp && tp.shadowRoot && tp.shadowRoot.querySelector('ha-generic-picker');
     pickerEl = gp || null;
     const combo = gp && gp.shadowRoot && find(gp.shadowRoot, 'ha-picker-combo-box');
-    const comboRect = combo && typeof combo.getBoundingClientRect === 'function' ? combo.getBoundingClientRect() : null;
-    const comboVisible = Boolean(comboRect && comboRect.width > 0 && comboRect.height > 0);
+    const overlayEl = gp && gp.shadowRoot && (
+      find(gp.shadowRoot, 'wa-drawer') ||
+      find(gp.shadowRoot, 'wa-popover') ||
+      find(gp.shadowRoot, 'ha-bottom-sheet') ||
+      combo
+    );
+    const isVisible = (node) => {
+      if (!node) return false;
+      if ('open' in node && node.open === false) return false;
+      const r = typeof node.getBoundingClientRect === 'function' ? node.getBoundingClientRect() : null;
+      if (!r || r.width <= 0 || r.height <= 0) return false;
+      const cs = typeof getComputedStyle === 'function' ? getComputedStyle(node) : null;
+      return !cs || (cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0');
+    };
+    const comboVisible = isVisible(combo);
+    const overlayVisible = comboVisible || isVisible(overlayEl);
+    if (overlayVisible) window.__gwPanelPickerOpened = true;
     const rowCount = combo && combo.shadowRoot ? findAll(combo.shadowRoot, 'ha-combo-box-item').length : 0;
     const hasEmpty = Boolean(
       combo && combo.shadowRoot && (
@@ -1216,7 +1231,9 @@ export function panelState(opts) {
       const readyToOpen = pending === 0 && entriesReady;
       pending++;
       const asked = window.__gwPanelAction;
-      if (!comboVisible && readyToOpen && gp && (!asked || performance.now() - asked > 5000)) {
+      // Re-click Add target only when the overlay has never opened and is not currently visible; a slow open (> 5 s)
+      // or zero-result search must never toggle an open picker closed.
+      if (!overlayVisible && !window.__gwPanelPickerOpened && readyToOpen && gp && (!asked || performance.now() - asked > 5000)) {
         const btn = gp.shadowRoot && gp.shadowRoot.querySelector('ha-button');
         if (btn && !btn.disabled) {
           btn.click();
@@ -1613,4 +1630,19 @@ export function probeSource(topLevelViewCards) {
     r.hasRestyled = h.restyled;
     return r;
   }`;
+}
+
+/**
+ * Whether a `/probe/next` poll belongs to the currently active web batch.
+ * Panel URLs share `/history` or `/logbook` across many variants, so panel batches match by batch id (`batch` query
+ * param from `content.js`, or `gw_batch` on the page URL) rather than path alone (#2122).
+ */
+export function probeMatchesBatch({ current, stage, pageUrl, probeBatch }) {
+  if (!current || stage !== 'web') return false;
+  if (probeBatch) return probeBatch === current.id;
+  const parsed = new URL(pageUrl || '', 'http://x');
+  const qBatch = parsed.searchParams.get('gw_batch');
+  if (qBatch) return qBatch === current.id;
+  if (current.panel) return false;
+  return parsed.pathname === `/vitro-harness/${current.id}`;
 }

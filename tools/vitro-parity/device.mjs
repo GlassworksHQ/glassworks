@@ -36,12 +36,12 @@ import { promisify } from 'node:util';
 import { startFakeServer } from './lib/fake.mjs';
 import { aliasTransitions, buttonCardTemplates, planBatches, skipReason, halves, shard as shardOf, sortByViewport, batchView, batchSections, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
-import { probeSource } from './lib/devicepage.mjs';
+import { probeMatchesBatch, probeSource } from './lib/devicepage.mjs';
 import { mountChanges, mountChangesNote, redrawNote, vitroStep, widthLoopFailures } from './lib/redraw.mjs';
 import { brokenHoldFailure, configHoldNote } from './lib/confighold.mjs';
 import { LOAD_CMD, loadNote, startSampler } from './lib/load.mjs';
 import { heightOf as planHeightOf, loadCases as loadCorpusCases, refOf as corpusRefOf } from './lib/corpus.mjs';
-import { prepareEmulator, ShardHeap } from './lib/emulator.mjs';
+import { prepareEmulator, ShardHeap, switchViewportSize } from './lib/emulator.mjs';
 import { topLevelViewCards } from './lib/slots.mjs';
 import { interBytes } from './lib/inter.mjs';
 import { AdbWatch, adbRecord, adbRunner, drawToken, reconnect, sameDraw, settleDrops } from './lib/adbdrop.mjs';
@@ -419,15 +419,14 @@ async function main() {
       }
       if (req.method === 'GET' && u.pathname === '/probe/next') {
         const page = u.searchParams.get('url') || '';
+        const probeBatch = u.searchParams.get('batch') || '';
         if (current && pagePolling !== `${current.id} ${page}`) {
           pagePolling = `${current.id} ${page}`;
           console.log(`  ${current.id} web: the page asks for probes (${page.replace(fake.origin, '')})`);
         }
         // Only the current screen's page, in its web stage: any other page still polling (a fallback page of Vitro's,
-        // one not closed yet) must not answer for it.
-        const pagePath = new URL(page, 'http://x').pathname;
-        const expectedPath = current?.panel ? new URL(current.panel, 'http://x').pathname : `/vitro-harness/${current?.id}`;
-        const ours = current && stage === 'web' && pagePath === expectedPath;
+        // or an earlier /history panel tab not closed yet) must not answer for it.
+        const ours = probeMatchesBatch({ current, stage, pageUrl: page, probeBatch });
         if (!ours) return send(res, 200, {});
         const w = probeWanted;
         probeWanted = null;
@@ -504,12 +503,18 @@ async function main() {
         if (b.engine === 'vitro') sampler = startSampler(() => withTimeout(shell(LOAD_CMD), 10000));
         const batch = views.get(b.batch);
         // Switch the emulator display size when this screen uses another viewport profile (#2122). Shards are sorted
-        // by viewport so this runs at most three times per shard.
+        // by viewport so this runs at most three times per shard. Only advance currentSizePx once `wm size` confirms
+        // the change, so a dropped command is retried on the next batch rather than silently drawing at the wrong size.
         const wantSizePx = sizePxOf(batch.canvas || CANVAS);
-        if (wantSizePx !== currentSizePx) {
-          await shell(`wm size ${wantSizePx}`);
-          currentSizePx = wantSizePx;
-          console.log(`  viewport: switched wm size to ${wantSizePx} (${batch.viewport || 'default'})`);
+        const sw = await switchViewportSize({
+          shell,
+          currentSizePx,
+          wantSizePx,
+          log: (m) => console.log(`${m} (${batch.viewport || 'default'})`),
+        });
+        currentSizePx = sw.sizePx;
+        if (!sw.ok) {
+          console.warn(`  viewport: wm size ${wantSizePx} did not take effect (actual ${sw.actual || 'unknown'})`);
         }
         // With the screen's stylesheets (a case's `resources`), which the fake lists as Lovelace resources until the next
         // screen: HA's page adds each as its loadLovelaceResources does, and Vitro loads the fonts they declare.
@@ -551,6 +556,7 @@ async function main() {
       }
       if (req.method === 'POST' && u.pathname === '/result') {
         const r = JSON.parse(await body(req));
+        if (r.viewportError) currentSizePx = null;
         // A result for a screen that isn't the current one any more (a late one from an app start that already ended,
         // its screen queued again after an adb drop) is dropped: the screen's next draw writes its own.
         if (!current || current.id !== r.batch) {

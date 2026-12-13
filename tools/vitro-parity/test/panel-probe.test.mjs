@@ -4,7 +4,7 @@
 // does not open with stale untranslated or unbranded rows.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { panelState } from '../lib/devicepage.mjs';
+import { panelState, probeMatchesBatch } from '../lib/devicepage.mjs';
 
 class Node {
   constructor(children = []) { this.children = children; }
@@ -208,4 +208,49 @@ test('zero-result search keeps picker open without staying pending or re-clickin
   assert.equal(btn.clicks, 0, 'must still never re-click Add target on 0-row search');
   assert.equal(r2.pickerOpen, true, 'picker overlay must be recognized as open with 0 rows');
   assert.equal(r2.pending, 0, 'zero-result search must not stay pending');
+});
+
+test('slow picker open past 5 s never re-clicks Add target while overlay is visible or once opened', () => {
+  const btn = new El('ha-button');
+  // Overlay (wa-popover) is open and visible, while combo box is still loading with 0 rows.
+  const combo = new El('ha-picker-combo-box', { shadow: [], props: { _loading: true, _items: [] } });
+  const popover = new El('wa-popover', { shadow: [combo], props: { open: true } });
+  const gp = new El('ha-generic-picker', { shadow: [btn, popover] });
+  const tp = new El('ha-target-picker', { shadow: [gp], props: { _configEntryLookup: {}, _brandsAccessToken: 'fixture' } });
+  const filterInt = new El('ha-filter-integrations');
+  const panel = new El('ha-panel-history', { shadow: [tp, filterInt], props: { hasUpdated: true } });
+  const ha = new El('home-assistant', {
+    props: {
+      __resources: { en: FULL_RESOURCES },
+      __inflightFragmentTranslations: new Map(),
+      hass: { language: 'en', devices: {}, states: {} },
+    },
+  });
+  globalThis.document = new Node([ha, panel]);
+  // Simulate > 5 s elapsed since the initial Add target click.
+  globalThis.window = { __gwPanelAction: performance.now() - 6000 };
+  globalThis.getComputedStyle = () => ({ visibility: 'visible', display: 'block', opacity: '1' });
+
+  const r1 = panelState({ panel: '/history', panelAction: 'add_target' });
+  assert.equal(btn.clicks, 0, 'must not re-click Add target while slow overlay is visible');
+  assert.ok(r1.pending > 0, 'stays pending while items are still loading');
+
+  // Even if combo briefly unmounts during re-render after having been opened once, never re-click Add target.
+  gp.shadowRoot = new Node([btn]);
+  globalThis.window.__gwPanelAction = performance.now() - 12000;
+  const r2 = panelState({ panel: '/history', panelAction: 'add_target' });
+  assert.equal(btn.clicks, 0, 'must not re-click Add target once picker was already opened');
+  assert.ok(r2.pending > 0);
+});
+
+test('probeMatchesBatch checks batch id on /probe/next so /history variants cannot cross-talk (#2122)', () => {
+  const current = { id: 'b007', panel: '/history?entity_id=sensor.a' };
+  assert.equal(probeMatchesBatch({ current, stage: 'web', pageUrl: 'http://127.0.0.1/history', probeBatch: 'b007' }), true);
+  assert.equal(probeMatchesBatch({ current, stage: 'web', pageUrl: 'http://127.0.0.1/history', probeBatch: 'b006' }), false, 'rejects stale panel batch');
+  assert.equal(probeMatchesBatch({ current, stage: 'web', pageUrl: 'http://127.0.0.1/history', probeBatch: '' }), false, 'never matches panel by path alone without batch id');
+  assert.equal(probeMatchesBatch({ current, stage: 'web', pageUrl: 'http://127.0.0.1/history?gw_batch=b007', probeBatch: '' }), true);
+  assert.equal(probeMatchesBatch({ current, stage: 'vitro', pageUrl: 'http://127.0.0.1/history', probeBatch: 'b007' }), false, 'rejects during vitro stage');
+  // Non-panel harness views still match /vitro-harness/<id> even without probeBatch.
+  assert.equal(probeMatchesBatch({ current: { id: 'b001' }, stage: 'web', pageUrl: 'http://127.0.0.1/vitro-harness/b001', probeBatch: '' }), true);
+  assert.equal(probeMatchesBatch({ current: { id: 'b001' }, stage: 'web', pageUrl: 'http://127.0.0.1/vitro-harness/b000', probeBatch: '' }), false);
 });
