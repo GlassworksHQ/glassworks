@@ -230,7 +230,7 @@ export class ImprovSerialClient {
     this.fresh();
     // A Stopped state packet also ends the wait (and removes its waiter): the device is not going
     // to answer with a result or an error, so waiting would only run out the timeout.
-    const done = this.next((x) => (x.type === PacketType.RpcResult && x.data[0] === Rpc.WifiSettings) || (x.type === PacketType.State && x.data[0] === State.Stopped) || !!this.errorOrNot(x), timeoutMs, 'Wi-Fi');
+    const done = this.next((x) => (x.type === PacketType.RpcResult && x.data[0] === Rpc.WifiSettings) || (x.type === PacketType.State && x.data.length > 0 && x.data[0] === State.Stopped) || !!this.errorOrNot(x), timeoutMs, 'Wi-Fi');
     const prev = this.onState;
     this.onState = (s) => {
       prev(s);
