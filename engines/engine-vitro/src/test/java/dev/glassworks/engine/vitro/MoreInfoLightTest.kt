@@ -206,6 +206,7 @@ class MoreInfoLightTest {
         val advances = dev.glassworks.engine.vitro.ui.GeckoTextCut.advances(heading.text, heading.paint, 40)
         val beforePercent = advances.take(2).sum() / 40f
         val native = heading.paint.getRunAdvance("71%", 0, 3, 0, 3, false, 2)
+        println("Measured advances=$beforePercent native=$native full="+advances.sum()/40f+" paint="+heading.paint.measureText("71%")+" left="+heading.layout.getLineLeft(0)+" width="+heading.width)
         assertEquals("advances=$beforePercent native=$native", 100.25f, advances.sum() / 40f, 0.1f)
         assertEquals("percent origin=$beforePercent native=$native", 60.65f, beforePercent, 0.1f)
     }

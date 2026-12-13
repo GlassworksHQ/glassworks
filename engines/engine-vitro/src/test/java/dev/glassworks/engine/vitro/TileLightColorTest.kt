@@ -198,7 +198,11 @@ class TileLightColorTest {
         assertEquals(358, hue.width)
         assertEquals(54, hue.height)
         // Two 2 CSS px white borders straddle the center of a 36 / 2.5 CSS px window.
-        val white = (hue.width / 2 - 14..hue.width / 2 + 14).filter { Color.red(hue.trackColor(it)) > 228 }
+        val pixels = Bitmap.createBitmap(hue.width, hue.height, Bitmap.Config.ARGB_8888)
+        hue.draw(Canvas(pixels))
+        val white = (hue.width / 2 - 14..hue.width / 2 + 14).filter {
+            Color.red(pixels.getPixel(it, hue.height / 2)) > 228
+        }
         assertEquals(listOf(168, 169, 170, 187, 188, 189), white)
     }
 
