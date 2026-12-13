@@ -368,7 +368,8 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
                     if (cur.attributes["color_mode"] == "rgb" && peak in 1..254) {
                         val adjusted = rgb.map { Math.round(it * 255.0 / peak).toInt().coerceAtMost(255) }
                         val brightness = (cur.attributes["brightness"] as? Number)?.toDouble() ?: 0.0
-                        val pct = Math.round(brightness * peak * 100 / (255.0 * 255)).toInt()
+                        // A color pick must not switch off a dim light when the percentage rounds to zero (#2271).
+                        val pct = Math.round(brightness * peak * 100 / (255.0 * 255)).toInt().coerceAtLeast(1)
                         data.put("rgb_color", JSONArray(adjusted)).put("brightness_pct", pct)
                         attrs["rgb_color"] = adjusted
                         attrs["brightness"] = Math.round(pct * 255.0 / 100).toInt()
