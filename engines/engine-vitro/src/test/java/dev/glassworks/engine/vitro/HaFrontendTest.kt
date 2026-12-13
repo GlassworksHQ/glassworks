@@ -220,7 +220,9 @@ class HaFrontendTest {
         val app = "$origin/frontend_latest/app.abc123.js"
         served[app] = served.getValue(app).replace(""""lovelace","config","history",""", "")
         assertTrue(HaFrontend.load(origin, "de"))
-        assertEquals(listOf("$origin/static/translations/logbook/de-d1.json"), asked.filter { "/translations/" in it && !it.endsWith("/translations/de-d1.json") })
+        val translations = asked.filter { "/translations/" in it }
+        val base = "$origin/static/translations"
+        assertEquals(listOf("$base/de-d1.json", "$base/logbook/de-d1.json"), translations)
         assertNull(HaText.installed()["ui.panel.history.sources_count"])
         assertEquals("Quellen", HaText.installed()["ui.panel.logbook.sources"])
         assertTrue(File(cache, "strings-v4-de-d1.json").isFile)

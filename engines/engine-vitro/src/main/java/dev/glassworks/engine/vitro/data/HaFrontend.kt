@@ -16,7 +16,7 @@ import java.util.concurrent.Executors
  *
  * 1. HA's `/` names the frontend build (`/frontend_latest/app.<hash>.js`), and that file holds `translationMetadata`:
  *    the languages the frontend has and each one's file hash.
- * 2. The language's files are `/static/translations/<lang>-<hash>.json` and the Lovelace fragment
+ * 2. Load the core file `/static/translations/<lang>-<hash>.json` and advertised fragments such as Lovelace at
  *    `/static/translations/lovelace/<lang>-<hash>.json` (a language the frontend lacks is English's, as there). The
  *    frontend's build already fills a language's missing keys with English.
  * 3. Of the `config` fragment (`/static/translations/config/<lang>-<hash>.json`), which HA's page loads for its config
@@ -145,7 +145,7 @@ object HaFrontend {
         }
     }
 
-    /** The cached strings for [language] from the last frontend [origin] served, without the network. */
+    /** The cached strings for [language] from the last complete read at [origin], without the network. */
     fun ensureCached(requester: Any, origin: String, language: String, done: () -> Unit) {
         val key = origin to language
         synchronized(lock) {
@@ -224,11 +224,12 @@ object HaFrontend {
         }
         val source = sourceOf(app, meta, language) ?: return null
         val (strings, complete) = stringsFor(origin, meta, language, source) ?: return null
-        store("current-${key(origin)}.json", JSONObject().put("app", app).toString())
+        // Never point an offline restart at a build whose strings are still only in memory.
+        if (complete) store("current-${key(origin)}.json", JSONObject().put("app", app).toString())
         return Loaded(meta, strings, complete, source)
     }
 
-    /** The cached strings of the frontend [origin] served last; null when there are none. */
+    /** The cached strings of the last complete frontend read from [origin]; null when there are none. */
     private fun readCached(origin: String, language: String): Loaded? {
         val app = cached("current-${key(origin)}.json")?.optString("app")?.takeIf { it.isNotEmpty() } ?: return null
         val meta = cached("meta-$app.json") ?: return null
@@ -284,18 +285,17 @@ object HaFrontend {
             return words
         }
         val out = part("")?.toMutableMap() ?: return null
-        val advertised = meta.optJSONArray("fragments")
+        val advertised = meta.getJSONArray("fragments")
         var complete = true
         for (name in FRAGMENTS) {
-            if (name == "history" || name == "logbook") {
-                if (advertised == null || (0 until advertised.length()).none { advertised.optString(it) == name }) continue
-            }
+            if ((0 until advertised.length()).none { advertised.optString(it) == name }) continue
             val fragment = part(name)
             if (fragment == null) {
                 complete = false
                 continue
             }
-            for ((key, value) in fragment) if (key !in out) out[key] = value
+            // translations-mixin.ts _updateResources merges each fragment over existing words.
+            out.putAll(fragment)
         }
         if (complete) {
             store("$STRINGS-$file", JSONObject(out).toString())
@@ -346,8 +346,10 @@ object HaFrontend {
 
     private const val MAX_BYTES = 4 * 1024 * 1024
 
-    /** v4 adds the recorder panels. Keep the host generator's fragment list in sync. */
+    /** v4 adds the recorder panels. */
     private const val STRINGS = "strings-v4"
+
+    /** The host generator checks this same fragment order. */
     private val FRAGMENTS = listOf("lovelace", "config", "history", "logbook")
 
     /** Only the Sources pane's words gate wide History and Activity. */

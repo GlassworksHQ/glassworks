@@ -85,7 +85,7 @@ export function testStrings(frontend, keys) {
     const flat = flatten(JSON.parse(readFileSync(core[lang], 'utf8')));
     for (const frag of fragments) {
       const file = translationFiles(join(dir, frag))[lang];
-      if (file) for (const [k, v] of Object.entries(flatten(JSON.parse(readFileSync(file, 'utf8'))))) if (!(k in flat)) flat[k] = v;
+      if (file) Object.assign(flat, flatten(JSON.parse(readFileSync(file, 'utf8'))));
     }
     const strings = {};
     for (const k of keys) if (typeof flat[k] === 'string') { strings[k] = flat[k]; if (lang === 'en') missing.delete(k); }
