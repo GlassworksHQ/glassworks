@@ -6,16 +6,21 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.drawable.GradientDrawable
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
-import android.view.KeyEvent
-import android.view.MotionEvent
+import dev.glassworks.engine.vitro.cards.FanSpeedSelect
 import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.HaControlButton
 import dev.glassworks.engine.vitro.cards.HaControlSwitchView
+import dev.glassworks.engine.vitro.cards.HaStateControlToggle
+import dev.glassworks.engine.vitro.cards.MoreInfoHost
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.MoreInfoStateHeader
+import dev.glassworks.engine.vitro.cards.VerticalSliderPillView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -32,6 +37,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import org.robolectric.util.ReflectionHelpers
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -74,6 +80,62 @@ class MoreInfoToggleTest {
     private fun buttons() = visible<HaControlButton>()
     private fun more() = visible<TextView>().singleOrNull { it.text.toString() == "More controls" }
 
+    @Test fun dimmableLightsKeepTheirBrightnessSliderForUnknownAndAssumedStates() {
+        val modes = "supported_color_modes" to listOf("brightness")
+        open("light", "unknown", modes)
+        assertSpeedOrBrightness<VerticalSliderPillView>()
+        update("on", modes, "assumed_state" to true, "brightness" to 160)
+        assertSpeedOrBrightness<VerticalSliderPillView>()
+    }
+
+    @Test fun speedFansKeepTheirSpeedControlForUnknownAndAssumedStates() {
+        val speed = "supported_features" to 49
+        open("fan", "unknown", speed, "percentage_step" to 25)
+        assertSpeedOrBrightness<FanSpeedSelect>()
+        update("on", speed, "assumed_state" to true, "percentage_step" to 5)
+        assertSpeedOrBrightness<VerticalSliderPillView>()
+    }
+
+    private inline fun <reified T : View> assertSpeedOrBrightness() {
+        assertEquals(1, visible<T>().size)
+        assertTrue(visible<HaStateControlToggle>().isEmpty())
+        assertTrue(buttons().isEmpty())
+    }
+
+    @Test fun groupsUseHomeAssistantForBothTheSwitchAndExplicitCommands() {
+        // Groups still route to HA. Mount the shared control on the sheet host without changing that route.
+        open("switch", "off")
+        val host = ReflectionHelpers.getField<MoreInfoHost>(sheet, "host")
+        id = "group.study"
+        update("off")
+        val group = HaStateControlToggle(host, id, "mdi:power", "mdi:power-off")
+        sheet.addView(group)
+        group.bind(store[id])
+        all(group).filterIsInstance<HaControlSwitchView>().single().performClick()
+        update("on", "assumed_state" to true)
+        group.bind(store[id])
+        all(group).filterIsInstance<HaControlButton>().forEach { it.performClick() }
+        val on = """homeassistant.turn_on {"entity_id":"group.study"}"""
+        val off = """homeassistant.turn_off {"entity_id":"group.study"}"""
+        assertEquals(listOf(on, on, off), services)
+    }
+
+    @Test fun explicitCommandsExposeNamedButtonsWithoutASelectedState() {
+        open("switch", "on", "assumed_state" to true)
+        val nodes = buttons().map { it.createAccessibilityNodeInfo() }
+        assertEquals(listOf("Turn on", "Turn off"), nodes.map { it.contentDescription.toString() })
+        nodes.forEach {
+            assertEquals("android.widget.Button", it.className)
+            assertFalse(it.isSelected)
+            assertFalse(it.isCheckable)
+        }
+    }
+
+    private fun activeFills() = buttons().map {
+        val drawable = it.background as GradientDrawable
+        android.graphics.Color.alpha(drawable.color!!.defaultColor) == 255
+    }
+
     @Test fun switchUsesTheStateHeaderAndSendsTheDomainService() {
         open("switch", "off")
         assertEquals(1, visible<MoreInfoStateHeader>().size)
@@ -106,7 +168,7 @@ class MoreInfoToggleTest {
         val off = """$domain.turn_off {"entity_id":"$id"}"""
         assertEquals(listOf(on, off), services)
         update("on", "assumed_state" to true, *attrs)
-        assertEquals(listOf(true, false), buttons().map { it.isSelected })
+        assertEquals(listOf(true, false), activeFills())
         buttons().first().performClick()
         val previous = buttons()
         update("unavailable", "assumed_state" to true, *attrs)
@@ -143,18 +205,18 @@ class MoreInfoToggleTest {
     @Test fun unknownHelperGetsIndependentCommandsAndBecomesASwitchOnUpdate() {
         open("input_boolean", "unknown")
         assertEquals(listOf("Turn on", "Turn off"), buttons().map { it.contentDescription })
-        assertTrue(buttons().none { it.isSelected })
+        assertTrue(activeFills().none { it })
         buttons().forEach { it.performClick() }
         assertEquals(listOf("input_boolean.turn_on", "input_boolean.turn_off"), services.map { it.substringBefore(' ') })
         update("on")
         assertTrue(buttons().isEmpty())
         assertTrue(toggle().isEnabled)
         update("on", "assumed_state" to true)
-        assertEquals(listOf(true, false), buttons().map { it.isSelected })
+        assertEquals(listOf(true, false), activeFills())
         buttons().first().performClick()
         assertEquals("input_boolean.turn_on", services.last().substringBefore(' '))
         update("off", "assumed_state" to true)
-        assertEquals(listOf(false, true), buttons().map { it.isSelected })
+        assertEquals(listOf(false, true), activeFills())
     }
 
     @Test fun unavailableDisablesBothKindsOfControl() {
