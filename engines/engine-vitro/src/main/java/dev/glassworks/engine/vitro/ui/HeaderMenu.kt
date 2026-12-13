@@ -86,7 +86,7 @@ internal class HeaderMenu(private val owner: VitroView) {
             bottomMargin = inset
         })
         trigger = anchor
-        overlay = layer
+        this@HeaderMenu.overlay = layer
         blockDashboardFocus(true)
         addView(layer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         if (!isInTouchMode) rows.getChildAt(0)?.requestFocus()
