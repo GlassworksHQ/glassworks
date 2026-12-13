@@ -80,7 +80,10 @@ class DeviceNamesTest {
      * `panes/zigbee-thread` (gated behind `RADIO_FIRMWARE` / `ZIGBEE_ROUTER`, never shown on other frames).
      */
     private val ALLOWED = mapOf(
-        "dev/glassworks/frame/DeviceFrame.kt" to setOf("lululemon-mirror", "lululemon", "Studio Mirror"),
+        "dev/glassworks/frame/DeviceFrame.kt" to setOf(
+            "lululemon-mirror", "lululemon-mirror-1.1", "lululemon",
+            "Studio Mirror", "Studio Mirror 1.1", "Mirror/mirror_v1_1/",
+        ),
         "dev/glassworks/frame/GenericAndroid.kt" to setOf("Pixel Tablet"),
         // Vitro's bundled Material Design icons, keyed by id without the `mdi:` prefix.
         "dev/glassworks/engine/vitro/ui/MdiIcons.kt" to setOf("tablet", "tablet-dashboard"),

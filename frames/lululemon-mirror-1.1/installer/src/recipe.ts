@@ -1,0 +1,425 @@
+// The lululemon Studio Mirror 1.1 (NXP i.MX8M Mini) recipe for Kiln:
+//
+// 1. Connect over 1.8 V A53_UART (`u-boot=>`, bootdelay=2): verify the 12-partition EFI GPT (`mmc part`)
+//    and check the 4 KiB U-Boot env slot at LBA 0x2000 (0x400000) without writing anything.
+// 2. RAM-only backup & flash helper (zero eMMC writes): enter `fastboot usb 0`, stage the RAM-only Magisk
+//    helper ramdisk into DRAM (0x44800000), and `booti` the device's own stock `boot_a` kernel + `dtbo_a`
+//    onto `/dev/block/ram0` so WebUSB ADB comes up with root while leaving stock eMMC untouched.
+// 3. Backup over WebUSB ADB: read `uboot_env` (4 KiB at 0x400000), `dtbo_a`, `vbmeta_a`, `misc`, `boot_b`,
+//    and `boot_a` (read twice, verified identical).
+// 4. Patch `boot_a` in memory with `@glassworks/bootpatch` (header v1, Magisk arm64-v8a, `preinitDevice: 'metadata'`,
+//    `u:r:magisk:s0` root services, Android 10 framework-res RRO, and 1080x1920 boot animation).
+// 5. Write patched boot to `boot_b` ONLY (`boot_a`, `dtbo_a`, `vbmeta_a`, `super`, `boot0`, `boot1` stay
+//    byte-exact stock), read back and verify; ONLY AFTER `boot_b` verifies, write the 4 KiB CRC32 U-Boot env
+//    at 0x400000 (`bootdelay=2`, `bootcmd` booting `boot_b` + `dtbo_a`) and read back to verify.
+// 6. Provision `:generic-android` over ADB (provision.ts).
+//
+// Undo restores `boot_b` and blanks `uboot_env` (0x400000), returning U-Boot to stock `boota mmc2`.
+import { isMagiskPatched, magiskBusybox, patchBoot, type PatchInput, type PatchResult } from '@glassworks/bootpatch';
+import type { AppResult, InstallerLink, LoaderDevice, PatchContext, Recipe } from '@glassworks/kiln-core';
+import {
+  LOAD_ADDRS,
+  MIRROR11_GPT_NAMES,
+  MIRROR11_PARTS,
+  UBOOT_ENV_LBA,
+  UBOOT_ENV_SECTORS,
+  UBOOT_ENV_SIZE,
+  buildBootargsChunks,
+  buildPersistentBootcmd,
+  buildUbootEnvImage,
+  isGlassworksUbootEnv,
+  parseBootHeader,
+  parseMdHexDump,
+  parseVbmetaInfo,
+  type VbmetaInfo,
+} from './layout';
+import { MIRROR11_RROS, mirror11Overlay } from './overlay';
+import { provision, type ProvisionOptions } from './provision';
+
+export type AssetName =
+  | 'magisk' | 'mirror11-rc' | 'mirror11-frame-sh' | 'loader-sh' | 'agent-lib-sh' | 'mirror11-agent-sh'
+  | 'update-sh' | 'firstboot-sh' | 'mirror11-verify' | 'bundle-keys'
+  | 'mirror11-bootanimation' | 'mirror11-rro-hotspot-name' | 'mirror11-apk';
+
+export type SetUpOptions = Omit<ProvisionOptions, 'apk'>;
+
+export interface Mirror11Loader extends LoaderDevice {
+  /** Reads `mmc part` + env slot header at `u-boot=>` (strictly read-only). */
+  inspectUboot(): Promise<{ partitions: string[]; envHex: string }>;
+  /** Optional RAM-only boot step (stages RAM helper ramdisk into DRAM and runs `booti`, zero eMMC writes). */
+  bootRamHelper?(onProgress: (x: number) => void): Promise<void>;
+}
+
+export interface Mirror11RecipeOptions {
+  patch?: (input: PatchInput) => Promise<PatchResult>;
+  busybox?: (magiskApk: Uint8Array) => Promise<Uint8Array>;
+  isPatched?: (boot: Uint8Array) => Promise<boolean>;
+  /** Override expected partition sizes (e.g. scaled-down unit tests). */
+  parts?: Readonly<Record<string, number>>;
+}
+
+/** Derives exact sector offsets & vbmeta args for U-Boot `booti` from patched boot + stock vbmeta_a. */
+export async function ubootEnvForPatchedBoot(patchedBoot: Uint8Array, vbmetaA: Uint8Array): Promise<Uint8Array> {
+  const hdr = parseBootHeader(patchedBoot);
+  const vbmeta = await parseVbmetaInfo(vbmetaA);
+  const page = hdr.pageSize;
+  const kernelPages = Math.ceil(hdr.kernelSize / page);
+  const kernelSectors = Math.ceil(hdr.kernelSize / 512);
+  const ramdiskStartOffsetSectors = ((1 + kernelPages) * page) / 512;
+  const ramdiskSectors = Math.ceil(hdr.ramdiskSize / 512);
+  const bootcmd = buildPersistentBootcmd({
+    kernelSectors,
+    ramdiskStartOffsetSectors,
+    ramdiskSectors,
+    ramdiskBytes: hdr.ramdiskSize,
+  });
+  const vars: Record<string, string> = {
+    glassworks_frame: 'lululemon-mirror-1.1',
+    bootdelay: '2',
+    initrd_high: '0xffffffffffffffff',
+    fdt_high: '0xffffffffffffffff',
+    bootcmd,
+    stock_bootcmd: 'boota mmc2',
+  };
+  for (const [k, v] of buildBootargsChunks({ vbmeta })) vars[k] = v;
+  return buildUbootEnvImage(vars);
+}
+
+export function mirror11Recipe(o: Mirror11RecipeOptions = {}): Recipe<AssetName, SetUpOptions, AppResult, Mirror11Loader> {
+  const expectedParts = o.parts ?? MIRROR11_PARTS;
+  const isPatched = o.isPatched ?? isMagiskPatched;
+  // Stash the last patched boot image so writesAfterBoot can compute its exact U-Boot env sector offsets.
+  let lastPatchedBoot: Uint8Array | null = null;
+
+  return {
+    fel: {
+      async checkChip(dev) {
+        const { partitions } = await dev.inspectUboot();
+        for (const need of MIRROR11_GPT_NAMES) {
+          if (!partitions.includes(need)) {
+            throw new Error(`Expected Mirror 1.1 GPT partition "${need}" not found in mmc part (${partitions.join(', ')}). Nothing was changed.`);
+          }
+        }
+        return `NXP i.MX8M Mini U-Boot OK (${partitions.length} GPT partitions verified, zero writes)`;
+      },
+      loader: [],
+      installAssets: [
+        'magisk', 'mirror11-rc', 'mirror11-frame-sh', 'loader-sh', 'agent-lib-sh', 'mirror11-agent-sh',
+        'update-sh', 'firstboot-sh', 'mirror11-verify', 'bundle-keys',
+      ],
+      optionalInstallAssets: MIRROR11_RROS.map((n) => `mirror11-rro-${n}` as const),
+      brandingAssets: ['mirror11-bootanimation'],
+      async boot(dev, _loader, onProgress) {
+        if (dev.bootRamHelper) await dev.bootRamHelper(onProgress);
+      },
+    },
+
+    async checkLayout(link) {
+      for (const [name, want] of Object.entries(expectedParts)) {
+        const size = await link.partitionSize(name);
+        if (size !== want) {
+          throw new Error(`${name} is ${size} bytes, not ${want}. Nothing was changed.`);
+        }
+      }
+      return 'partition sizes OK (lululemon Studio Mirror 1.1)';
+    },
+
+    backup: {
+      // Read stock boot_a (as 'boot', read twice!) plus boot_b, uboot_env (0x400000), dtbo_a, vbmeta_a, misc.
+      // Undo puts back boot_b and original uboot_env; boot_a, boot0, boot1, dtbo_a, vbmeta_a, super stay untouched.
+      parts: ['uboot_env', 'dtbo_a', 'vbmeta_a', 'misc', 'boot_b', 'boot'],
+      restore: ['boot', 'uboot_env'],
+      idPrefix: 'mirror11-backup',
+      db: 'mirror11-backups',
+      isPatched,
+      ours: {
+        uboot_env: { what: 'U-Boot environment', is: isGlassworksUbootEnv },
+      },
+    },
+
+    patching: 'Adding Magisk root, the Mirror 1.1 frame agent, and Glassworks\' boot screens',
+
+    async patchBoot(ctx: PatchContext<AssetName>) {
+      const { backup, asset, branding, log } = ctx;
+      const has = async (n: AssetName) => (await ctx.hasAsset?.(n)) ?? false;
+      const [magiskApk, rc, frameSh, loaderSh, agentLibSh, agentSh, updateSh, firstbootSh, verify, bundleKeys] = await Promise.all([
+        asset('magisk'), asset('mirror11-rc'), asset('mirror11-frame-sh'), asset('loader-sh'), asset('agent-lib-sh'),
+        asset('mirror11-agent-sh'), asset('update-sh'), asset('firstboot-sh'), asset('mirror11-verify'), asset('bundle-keys'),
+      ]);
+      const rros: Partial<Record<(typeof MIRROR11_RROS)[number], Uint8Array>> = {};
+      for (const name of MIRROR11_RROS) {
+        if (await has(`mirror11-rro-${name}`)) rros[name] = await asset(`mirror11-rro-${name}`);
+      }
+      const overlay = mirror11Overlay({
+        rc, frameSh, loaderSh, agentLibSh, agentSh, updateSh, firstbootSh, verify, bundleKeys, rros,
+        magiskBusybox: await (o.busybox ?? ((apk) => magiskBusybox(apk, 'arm64-v8a')))(magiskApk),
+        adbKeys: ctx.adbPublicKey ? new TextEncoder().encode(`${ctx.adbPublicKey}\n`) : undefined,
+        bootAnimation: branding && (await has('mirror11-bootanimation')) ? await asset('mirror11-bootanimation') : undefined,
+      });
+      const boot = backup.get('boot')!;
+      const patched = await (o.patch ?? patchBoot)({
+        boot,
+        magiskApk,
+        overlay,
+        abi: 'arm64-v8a',
+        preinitDevice: 'metadata',
+      });
+      patched.log.forEach((l) => log(l));
+      lastPatchedBoot = patched.image;
+      return patched.image;
+    },
+
+    // Never touch U-Boot env before boot_b is written and read-back verified.
+    writesBeforeBoot: async () => [],
+
+    // Flip the 4 KiB U-Boot env at 0x400000 ONLY AFTER boot_b verified.
+    async writesAfterBoot({ backup }) {
+      if (!lastPatchedBoot) throw new Error('patchBoot must run before writesAfterBoot');
+      const vbmetaA = backup.get('vbmeta_a');
+      if (!vbmetaA) throw new Error('backup lacks vbmeta_a required for U-Boot env bootargs');
+      return [{
+        part: 'uboot_env',
+        data: await ubootEnvForPatchedBoot(lastPatchedBoot, vbmetaA),
+        what: 'Enabling persistent boot from boot_b (boot_a stays untouched)',
+      }];
+    },
+
+    async setUp(panel, opts, { asset, step }) {
+      return provision(panel, { ...opts, apk: await asset('mirror11-apk') }, step);
+    },
+  };
+}
+
+/** The real Mirror 1.1 install recipe. */
+export const mirror11 = mirror11Recipe();
+
+// --- Remote Bench adapter hooks (used by tools/remote-bench/run-recipe.mjs) ---
+
+interface BenchUboot {
+  log: (line: string) => void;
+  run(commands: string[], opts: { title: string; explanation: string; impact?: string; waitPrompt?: string; timeoutMs?: number }): Promise<string>;
+  stageRam?(bytes: Uint8Array, opts?: { title?: string; explanation?: string }): Promise<{ id: string; size: number; sha256: string }>;
+}
+
+interface BenchClientLike {
+  proposeAndWait(spec: {
+    transport: string;
+    title: string;
+    explanation: string;
+    impact: string;
+    commands: string[];
+    timeoutMs?: number;
+  }): Promise<{ output?: string }>;
+  downloadBlob(id: string, sha256: string): Promise<Uint8Array>;
+  deleteBlob(id: string): Promise<void>;
+}
+
+interface BenchPanel {
+  client?: BenchClientLike;
+  run(cmd: string): Promise<{ out: string; code: number }>;
+  pull(path: string): Promise<Uint8Array>;
+  push(path: string, data: Uint8Array): Promise<void>;
+}
+
+/** Parses `mmc part` output into partition names. */
+export function parseMmcPartNames(output: string): string[] {
+  const names: string[] = [];
+  for (const line of output.split(/\r?\n/)) {
+    const m = line.match(/^\s*\d+\s+0x[0-9a-f]+\s+0x[0-9a-f]+\s+"([^"]+)"/i);
+    if (m) names.push(m[1]!);
+  }
+  return names;
+}
+
+/** Creates a Mirror11Loader driven through Remote Bench's WebSerial U-Boot bridge. */
+export function createBenchLoader(uboot: BenchUboot): Mirror11Loader {
+  let cachedVbmeta: VbmetaInfo | null = null;
+  return {
+    log: (line) => uboot.log(line),
+    async inspectUboot() {
+      const out = await uboot.run(
+        [
+          'mmc dev 2',
+          'mmc part',
+          `mmc read 0x45001000 0x${UBOOT_ENV_LBA.toString(16)} ${UBOOT_ENV_SECTORS}`,
+          'md.b 0x45001000 0x40',
+          'mmc read 0x45002000 0x19fd000 8',
+          'md.b 0x45002000 0x1000',
+        ],
+        {
+          title: 'Mirror 1.1 recipe Step 1 (checkChip): inspect GPT, 0x400000 env, & vbmeta_a header (read-only)',
+          explanation: 'Verifies the 12-partition Mirror 1.1 GPT layout via mmc part, checks the 4 KiB U-Boot env slot at LBA 0x2000 (0x400000), and reads vbmeta_a (4 KiB) to compute its AVB size/digest dynamically in memory. Strictly read-only.',
+          impact: 'read-only',
+          timeoutMs: 30_000,
+        },
+      );
+      const vbBytes = parseMdHexDump(out, '45002000');
+      if (vbBytes.byteLength >= 256) {
+        cachedVbmeta = await parseVbmetaInfo(vbBytes);
+      }
+      return { partitions: parseMmcPartNames(out), envHex: out };
+    },
+    async bootRamHelper() {
+      const helperPath = typeof process !== 'undefined' ? process.env.MIRROR11_RAM_HELPER : undefined;
+      if (!helperPath || !uboot.stageRam) return;
+      if (!cachedVbmeta) throw new Error('vbmeta_a AVB size/digest was not read during checkChip');
+      const { readFileSync } = await import('node:fs');
+      const ramdisk = new Uint8Array(readFileSync(helperPath));
+      const hexLen = ramdisk.byteLength.toString(16);
+
+      await uboot.run(['fastboot usb 0'], {
+        title: 'Mirror 1.1 recipe Step 2a (RAM helper): enter fastboot usb 0',
+        explanation: 'Starts U-Boot USB download gadget so Kiln can stage the RAM-only Magisk backup helper into DRAM (0x44800000). Writes zero eMMC blocks. Click Connect Fastboot after approving.',
+        impact: 'ram-only',
+        waitPrompt: '',
+        timeoutMs: 10_000,
+      });
+
+      await uboot.stageRam(ramdisk, {
+        title: 'Mirror 1.1 recipe Step 2b (RAM helper): stage RAM-only backup ramdisk',
+        explanation: `Downloads the SHA-256-verified RAM-only Magisk helper (${ramdisk.byteLength} bytes) into DRAM at 0x44800000. Writes zero eMMC blocks.`,
+      });
+
+      const chunks = buildBootargsChunks({
+        vbmeta: cachedVbmeta,
+        cma: 'cma=256M@0x400M-0xb80M',
+        extra: 'ramdisk_size=786432',
+      });
+      await uboot.run(
+        [
+          '\x03',
+          'mmc dev 2',
+          `mmc read 0x${LOAD_ADDRS.dtbo.toString(16)} 0x4000 0x80`,
+          `fdt addr 0x${LOAD_ADDRS.fdt.toString(16)}`,
+          'fdt resize 0x4000',
+          ...chunks.map(([k, v]) => `setenv ${k} "${v}"`),
+          'fdt set /chosen bootargs "$a1 $a2 $a3 $a4"',
+          `mmc read 0x${LOAD_ADDRS.kernel.toString(16)} 0x8004 0xf300`,
+        ],
+        {
+          title: 'Mirror 1.1 recipe Step 2c (RAM helper): load stock kernel + DTB + AVB bootargs into RAM',
+          explanation: 'Exits fastboot (Ctrl+C), reads stock dtbo_a and stock boot_a kernel into RAM, sets full AVB + software-keystore + RAM-only /data (/dev/block/ram0, 768 MiB) bootargs so eMMC userdata stays untouched.',
+          impact: 'ram-only',
+          waitPrompt: 'u-boot=>',
+          timeoutMs: 35_000,
+        },
+      );
+
+      await uboot.run(
+        [`booti 0x${LOAD_ADDRS.kernel.toString(16)} 0x${LOAD_ADDRS.ramdisk.toString(16)}:0x${hexLen} 0x${LOAD_ADDRS.fdt.toString(16)}`],
+        {
+          title: 'Mirror 1.1 recipe Step 2d (RAM helper): boot RAM-only helper via booti',
+          explanation: 'Boots stock Android 10 in RAM with Magisk + WebUSB ADB (zero eMMC writes). After ~50 s when Android finishes booting, click Connect ADB for Step 3 (read-only layout check & backup).',
+          impact: 'ram-only',
+          waitPrompt: '',
+          timeoutMs: 15_000,
+        },
+      );
+    },
+  };
+}
+
+const ADB_PART_PATH: Record<string, string> = {
+  boot: '/dev/block/by-name/boot_a',
+  boot_b: '/dev/block/by-name/boot_b',
+  dtbo_a: '/dev/block/by-name/dtbo_a',
+  vbmeta_a: '/dev/block/by-name/vbmeta_a',
+  misc: '/dev/block/by-name/misc',
+};
+
+/**
+ * Creates an `InstallerLink` for Mirror 1.1 over Remote Bench's root-in-RAM WebUSB ADB session:
+ * - Reads partitions cleanly via root `dd` -> tmp -> `adb pull-blob` (SHA-256 verified)
+ * - Writes `boot` strictly to `boot_b` (NEVER `boot_a`!) and `uboot_env` to `/dev/block/mmcblk2` @ `0x400000`,
+ *   verifying every write by read-back SHA-256.
+ */
+export function createBenchInstallerLink(_uboot: BenchUboot, panel: BenchPanel): InstallerLink {
+  const cachedSizes = new Map<string, number>();
+  let bootReadCount = 0;
+  return {
+    log: () => {},
+    async getvar(name) {
+      if (name === 'product') return 'mirror_v1_1';
+      return '';
+    },
+    async partitionSize(name) {
+      if (name === 'uboot_env') return UBOOT_ENV_SIZE;
+      if (cachedSizes.has(name)) return cachedSizes.get(name)!;
+      if (!ADB_PART_PATH[name]) throw new Error(`Unknown Mirror 1.1 partition "${name}"`);
+      if (panel.client) {
+        const cmd = 'i=0; while [ $i -lt 90 ]; do [ "$(getprop sys.glassworks.ramhelper.ready)" = "1" ] && break; sleep 1; i=$((i+1)); done; cat /data/local/tmp/kiln/sizes.txt';
+        const done = await panel.client.proposeAndWait({
+          transport: 'adb',
+          title: 'Mirror 1.1 recipe Step 3 (checkLayout): read partition sizes (read-only)',
+          explanation: 'Waits up to 90 s for the RAM helper root service (u:r:magisk:s0) to finish staging read-only partition snapshots in RAM and prints exact byte sizes of boot_a, boot_b, dtbo_a, vbmeta_a, and misc.',
+          impact: 'read-only',
+          commands: [cmd],
+          timeoutMs: 120_000,
+        });
+        for (const line of String(done.output || '').split(/\r?\n/)) {
+          const m = line.match(/^([a-z0-9_]+)=(\d+)$/);
+          if (m) cachedSizes.set(m[1]!, Number.parseInt(m[2]!, 10));
+        }
+        const got = cachedSizes.get(name);
+        if (got && Number.isSafeInteger(got)) return got;
+        throw new Error(`Could not parse size of ${name} from layout check output`);
+      }
+      const dev = ADB_PART_PATH[name]!;
+      const r = await panel.run(`blockdev --getsize64 ${dev}`);
+      const n = Number.parseInt(r.out.trim(), 10);
+      if (!Number.isSafeInteger(n) || n <= 0) throw new Error(`Could not read size of ${dev}: ${r.out}`);
+      cachedSizes.set(name, n);
+      return n;
+    },
+    async readPartition(name) {
+      const file = name === 'boot'
+        ? `/data/local/tmp/kiln/boot_${(++bootReadCount === 1 ? 1 : 2)}.img`
+        : `/data/local/tmp/kiln/${name}.img`;
+      if (panel.client) {
+        const done = await panel.client.proposeAndWait({
+          transport: 'adb',
+          title: `Mirror 1.1 backup: pull ${name}${name === 'boot' ? ` (read #${bootReadCount})` : ''} (read-only)`,
+          explanation: `Pulls SHA-256-verified snapshot of ${name} from RAM /data/local/tmp/kiln/ over WebUSB ADB. Strictly read-only, zero eMMC writes.`,
+          impact: 'read-only',
+          commands: [`pull-blob ${file}`],
+          timeoutMs: 240_000,
+        });
+        const m = String(done.output || '').match(/->\s*blob:([0-9a-f-]+)\s+(\d+)\s+([0-9a-f]{64})/i);
+        if (!m) throw new Error(`Mirror 1.1 readPartition(${name}): missing blob handle in bench output`);
+        try {
+          return await panel.client.downloadBlob(m[1]!, m[3]!);
+        } finally {
+          await panel.client.deleteBlob(m[1]!);
+        }
+      }
+      return panel.pull(file);
+    },
+    async flashVerified(name, data) {
+      const tmp = `/data/local/tmp/kiln-write-${name}.bin`;
+      await panel.push(tmp, data);
+      try {
+        if (name === 'uboot_env') {
+          if (data.byteLength !== UBOOT_ENV_SIZE) throw new Error(`uboot_env must be ${UBOOT_ENV_SIZE} bytes`);
+          const w = await panel.run(`su -c "dd if=${tmp} of=/dev/block/mmcblk2 bs=512 seek=${UBOOT_ENV_LBA} count=${UBOOT_ENV_SECTORS} conv=notrunc,fsync"`);
+          if (w.code !== 0) throw new Error(`Write to uboot_env failed: ${w.out}`);
+        } else if (name === 'boot' || name === 'boot_b') {
+          // NEVER write boot_a — Mirror 1.1 always writes Glassworks' patched boot into boot_b only.
+          const w = await panel.run(`su -c "dd if=${tmp} of=/dev/block/by-name/boot_b bs=1048576 conv=fsync"`);
+          if (w.code !== 0) throw new Error(`Write to boot_b failed: ${w.out}`);
+        } else {
+          throw new Error(`Refusing write to protected Mirror 1.1 partition "${name}"`);
+        }
+        const readBack = await this.readPartition(name === 'boot' ? 'boot_b' : name);
+        if (readBack.byteLength < data.byteLength) throw new Error(`Read-back of ${name} shorter than write`);
+        for (let i = 0; i < data.byteLength; i++) {
+          if (readBack[i] !== data[i]) throw new Error(`Read-back verification failed for ${name} at byte ${i}`);
+        }
+      } finally {
+        await panel.run(`rm -f ${tmp}`).catch(() => {});
+      }
+    },
+    async reboot() {
+      await panel.run('su -c "reboot"');
+    },
+  };
+}

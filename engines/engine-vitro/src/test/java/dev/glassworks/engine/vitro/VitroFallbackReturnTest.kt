@@ -11,6 +11,7 @@ import android.os.Looper
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.PagePort
@@ -19,6 +20,7 @@ import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.panels.nativePanel
+import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.fallbackReason
@@ -134,6 +136,52 @@ class VitroFallbackReturnTest {
         val card = LovelaceParser.parseCard(JSONObject().put("type", "shortcut").put("tap_action", JSONObject(config)))
         assertTrue(ShortcutCardView(ctx, card).performClick())
         idle()
+    }
+
+    private fun tapHeaderAssist(fb: RecordingEngine, narrow: Boolean): Page {
+        host.trust = { samePage(it, living) }
+        server.haConfig.put("components", org.json.JSONArray().put("conversation"))
+        val page = readyPage(fb)
+        val view = vitroView(page)
+        view.hideHeader = false
+        val width = ((if (narrow) 324 else 960) * view.dp).roundToInt()
+        val exact = View.MeasureSpec.EXACTLY
+        view.measure(View.MeasureSpec.makeMeasureSpec(width, exact), View.MeasureSpec.makeMeasureSpec(480, exact))
+        view.layout(0, 0, width, 480)
+        fun button(name: String) = ParityViews.all(view.header).single { it.isShown && it.contentDescription == name }
+        if (narrow) {
+            assertTrue(button("Open dashboard menu").performClick())
+            val label = ParityViews.all(view).filterIsInstance<TextView>().single { it.isShown && it.text == "Assist" }
+            assertTrue((label.parent as View).performClick())
+        } else {
+            assertTrue(button("Assist").performClick())
+        }
+        idle()
+        assertFalse(view.header.menu.open)
+        return page
+    }
+
+    @Test fun headerAssistInOverflowUsesThePaneWithoutListeningOrLeavingTheView() {
+        val fb = RecordingEngine()
+        val requests = mutableListOf<Boolean>()
+        host.assist = { requests.add(it) }
+        val page = tapHeaderAssist(fb, narrow = true)
+        assertEquals(listOf(false), requests)
+        assertTrue(fb.pages.isEmpty())
+        assertFalse(page.canGoBack)
+        assertEquals(living, host.locations.last())
+    }
+
+    @Test fun headerAssistOnWideScreensOpensOnlyTheLastUsedDialogWithoutAPane() {
+        val fb = RecordingEngine()
+        val page = tapHeaderAssist(fb, narrow = false)
+        assertTrue(fb.pages.single().loads.single().contains("glassworks_assist=1"))
+        verifyAssistOptions(fb, "last_used")
+        assertTrue(page.canGoBack)
+        page.goBack()
+        assertTrue(fb.pages.single().closed)
+        assertFalse(page.canGoBack)
+        assertEquals(living, host.locations.last())
     }
 
     @Test fun assistUsesTheRunningPaneWithoutOpeningABrowser() {

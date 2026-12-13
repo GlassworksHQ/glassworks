@@ -132,17 +132,18 @@ filters, and raw DEFLATE (RFC 1951) for the APK. The exact encoder settings are 
 
 ### Reading the boot image
 
-Existing callers require v2. A caller can explicitly select `headerVersion: 0` for a legacy
-three-block image without an AVB footer. Preserve the header page beyond the v0 fields and
-hash only kernel, ramdisk and second, each followed by its size. If gzip decoding fails on a
-v0 ramdisk whose declared size is a multiple of four and ends in two zero bytes, retry without
-those two bytes. The decoder still checks the gzip CRC and length. All refusals happen before
-any output.
+Refuse, with the substring in the table, anything that isn't a header v1 or v2 image (or an
+explicitly selected `headerVersion: 0` legacy three-block image without an AVB footer). Header v1
+is used by the NXP i.MX8MM Mirror 1.1 (`header_size = 1648`, no `dtb` section, and a 4-block `id`
+digest). For `headerVersion: 0`, preserve the header page beyond the v0 fields and hash only
+kernel, ramdisk and second, each followed by its size; if gzip decoding fails on a v0 ramdisk
+whose declared size is a multiple of four and ends in two zero bytes, retry without those two
+bytes (still checking the gzip CRC and length). All refusals happen before any output.
 
 | Check | Refuse with (must contain) |
 |---|---|
 | Magic `"ANDROID!"` at 0 | `not an Android boot image` |
-| header_version matches the selected version (default 2) | `header version` |
+| header_version is 1 or 2, or matches an explicitly selected `headerVersion` (0, 1, or 2) | `header version` |
 | page_size is 2048, 4096, 8192 or 16384 | `page size` |
 | image at least one page long | `truncated` |
 | image size a multiple of 4096 (a partition dump) | `multiple of 4096` |

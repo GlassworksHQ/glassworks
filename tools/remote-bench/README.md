@@ -24,7 +24,7 @@ From the repository root, build and run the relay in one terminal.
 
 ```sh
 node tools/remote-bench/build.mjs
-node tools/remote-bench/server.mjs --transports serial,fastboot,adb
+node tools/remote-bench/server.mjs
 ```
 
 For a local simulation, run Kiln in another terminal.
@@ -70,7 +70,7 @@ settings, backup contents, credentials, identifiers and file hashes stay out of 
 2. The owner selects **Share and review requests**, **Progress only** or **No thanks**.
    Only the first choice connects the request queue and live terminal. The support credential
    is separate from both the progress and standalone owner credentials.
-3. Use **Request in Kiln** on the local observer to send a title, explanation and one
+3. Use **Request from owner** with **Kiln support** selected on the local observer to send a title, explanation and one
    diagnostic per line, or choose **Physical step** to request a reply. The owner opens
    **Review request** when convenient and can approve, decline or come back later.
    Kiln holds device checks while it is busy. Results appear in the live terminal and activity.
@@ -102,7 +102,33 @@ device and releases that connection afterward. Demos never select real USB hardw
 The local API accepts `target: "kiln"` on `POST /propose`. One operation runs at a time
 across both destinations. A request goes only to the selected destination. Progress-only
 links cannot fetch requests. Use the standalone bench for arbitrary shell commands, serial
-input, file transfers, writes and other transports.
+input, writes and low-level reads. Kiln also supports FEL `version` and RockUSB `info` and `gpt`.
+Start the relay without `--transports` to include all five transports. The observer shows
+which are outside the session. Serial in Kiln is listen-only.
+
+## Screenshots and artifacts
+
+In **Request from owner**, choose **Standalone Bench** or **Kiln support**, then choose
+**Panel screenshot**, **Pull Android file** (an absolute path readable by ADB), or
+**Artifact file** (the owner picks a file). Give a title and reason. The owner previews the
+panel over ADB or reviews the file and size, then chooses whether to share. ADB pulls use
+the sync protocol. The path never runs as a command. Screenshots and files are unredacted.
+Check for private data before sharing. Interactive support lists the names and sizes of
+partitions saved by this install. **Request** asks the owner for a copy of one image.
+Progress-only invitations cannot list saved files, request them or download them.
+
+**Artifacts** shows pending and running dumps, upload progress and downloads. Standalone
+Fastboot `read-blob boot`, RockUSB `read-blob 0 34` and ADB `pull-blob` results appear here
+too. A recipe can remove its temporary copies after use. Download before cleanup or request
+a separate copy. Only the local control port serves new shared files. The relay verifies
+SHA-256 before publishing them. Each transfer is limited to 256 MiB and buffered in memory.
+The optional state directory retains completed files. Treat it as private.
+
+```sh
+node tools/remote-bench/propose.mjs --kiln --screenshot --title "Check display" --explain "Review the current panel screen."
+node tools/remote-bench/propose.mjs --kiln --pull /data/local/tmp/example.apk --title "Inspect APK" --explain "Check the installed build."
+node tools/remote-bench/propose.mjs --artifact --title "Review dump" --explain "Choose the saved image to inspect."
+```
 
 ## Guided hardware checks
 

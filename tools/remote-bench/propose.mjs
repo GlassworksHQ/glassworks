@@ -18,14 +18,14 @@ function usage() {
     --explain "Plain-English explanation of what this does and why" \\
     --cmd "command 1" [--cmd "command 2" ...] \\
     [--prompt "u-boot=>"] [--timeout-ms <ms>] [--backup <read-proposal-id>] [--pace-ms 4] [--wait-ms 300000]
-  node tools/remote-bench/propose.mjs [--kiln] --action --title "Power cycle" --explain "Disconnect and reconnect power."
+  node tools/remote-bench/propose.mjs [--kiln] --action|--screenshot|--artifact|--pull <path> --title "Power cycle" --explain "Disconnect and reconnect power."
   node tools/remote-bench/propose.mjs --wait-for browser|kiln|kiln-requests|terminal|serial|adb|fastboot|fel|rockusb
   node tools/remote-bench/propose.mjs --terminal [--follow]
   node tools/remote-bench/propose.mjs --status`);
   process.exit(2);
 }
 
-let transport, target;
+let transport, target, attachment, path;
 let title = '';
 let impact = '';
 let explanation = '';
@@ -43,6 +43,8 @@ for (let i = 0; i < args.length; i++) {
   if (a === '--kiln') { target = 'kiln'; continue; }
   if (a === '--terminal') { terminal = true; continue; }
   if (a === '--follow') { follow = true; continue; }
+  if (a === '--pull') { action = true; attachment = 'pull'; path = args[++i]; continue; }
+  if (a === '--screenshot' || a === '--artifact') { action = true; attachment = a.slice(2); continue; }
   if (a === '--action') { action = true; continue; }
   if (a === '--json') { json = true; continue; }
   if (a === '--wait-for') { waitFor = args[++i]; continue; }
@@ -92,7 +94,7 @@ for (const id of backupSteps) {
 const propRes = await fetch(`${controlUrl}/propose`, {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify(action ? { target, kind: 'action', title, explanation } : { target, transport, title, impact, explanation, commands, backups, waitPrompt, timeoutMs, paceMs }),
+  body: JSON.stringify(action ? { target, kind: 'action', attachment, path, title, explanation } : { target, transport, title, impact, explanation, commands, backups, waitPrompt, timeoutMs, paceMs }),
 });
 const prop = await propRes.json();
 if (!propRes.ok) {
@@ -129,5 +131,6 @@ if (result.status !== 'completed') {
   if (!json && result.output) process.stdout.write(result.output + '\n');
   process.exit(4);
 }
+if (!json && result.file) console.log(controlUrl + '/blobs/' + result.file);
 if (!json && result.output) process.stdout.write(result.output);
 process.exit(0);

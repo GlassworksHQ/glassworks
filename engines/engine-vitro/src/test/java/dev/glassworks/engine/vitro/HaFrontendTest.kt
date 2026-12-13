@@ -19,7 +19,7 @@ import java.nio.file.Files
 
 /**
  * HA's frontend strings come from the signed-in HA, the way HA's page loads them: the app bundle's
- * `translationMetadata`, then `/static/translations/<lang>-<hash>.json` and the Lovelace fragment; cached per frontend
+ * `translationMetadata`, then `/static/translations/<lang>-<hash>.json` and the fragments Vitro uses, cached per frontend
  * version and language, and read from that cache when HA can't be reached.
  */
 class HaFrontendTest {
@@ -36,23 +36,222 @@ class HaFrontendTest {
         HaFrontend.fetch = { url -> asked += url; served[url]?.toByteArray() }
         served["$origin/"] = """<html><script type="module" crossorigin src="/frontend_latest/core.c0ffee.js"></script>
             <script type="module" crossorigin src="/frontend_latest/app.abc123.js"></script></html>"""
-        served["$origin/frontend_latest/app.abc123.js"] = """let a=1;const r=JSON.parse('{"fragments":["lovelace"],"translations":{""" +
+        served["$origin/frontend_latest/app.abc123.js"] = """let a=1;const r=JSON.parse('{"fragments":["lovelace","config","history","logbook","map"],"translations":{""" +
             """"en":{"nativeName":"English","hash":"e1"},"de":{"nativeName":"Deutsch","hash":"d1"},"pt-BR":{"nativeName":"Português","hash":"p1"}}}');"""
         served["$origin/static/translations/de-d1.json"] = """{"state":{"default":{"unavailable":"Nicht verfügbar"}},"ui":{"common":{"cancel":"Abbrechen"}}}"""
         served["$origin/static/translations/lovelace/de-d1.json"] =
-            """{"ui":{"panel":{"lovelace":{"cards":{"todo-list":{"add_item":"Eintrag hinzufügen"}}}},"common":{"cancel":"(fragment)"}}}"""
+            """{"ui":{"panel":{"lovelace":{"cards":{"todo-list":{"add_item":"Eintrag hinzufügen"}}}}}}"""
         served["$origin/static/translations/en-e1.json"] = """{"state":{"default":{"unavailable":"Unavailable"}}}"""
         served["$origin/static/translations/config/de-d1.json"] =
             """{"ui":{"panel":{"config":{"integrations":{"caption":"Integrationen"},"devices":{"unnamed_device":"Unbenannter {type}","type":{"device":"Gerät","service":"Dienst"}},"automation":{"caption":"Automatisierungen"}}}}}"""
+        listOf("en-e1", "de-d2", "en-e2").forEach { served["$origin/static/translations/config/$it.json"] = "{}" }
         served["$origin/static/translations/history/de-d1.json"] =
-            """{"ui":{"panel":{"history":{"sources":"Quellen","no_targets":"Keine Ziele ausgewählt","start_search_title":"Noch nichts zu zeigen"}}}}"""
+            """{"ui":{"panel":{"history":{"sources_count":"Quellen: {count}"}}}}"""
         served["$origin/static/translations/logbook/de-d1.json"] =
-            """{"ui":{"panel":{"logbook":{"sources":"Quellen","no_targets":"Alle Aktivitäten anzeigen."}}}}"""
-        listOf("en-e1", "de-d2", "en-e2").forEach {
-            served["$origin/static/translations/config/$it.json"] = "{}"
-            served["$origin/static/translations/history/$it.json"] = "{}"
-            served["$origin/static/translations/logbook/$it.json"] = "{}"
+            """{"ui":{"panel":{"logbook":{"sources":"Quellen"}}}}"""
+        served["$origin/static/translations/map/de-d1.json"] = "{}"
+    }
+
+    @Test
+    fun theInstalledTableHasBothRecorderPanelsEvenWithoutTheHostFixtures() {
+        assertTrue(HaFrontend.load(origin, "de"))
+        // HaText.ui would silently supply a missing translation from the host test classpath.
+        fun checkWords() {
+            val words = HaText.installed()
+            assertEquals("Quellen: {count}", words["ui.panel.history.sources_count"])
+            assertEquals("Quellen", words["ui.panel.logbook.sources"])
+            assertEquals("Abbrechen", words["ui.common.cancel"])
         }
+        checkWords()
+        assertFalse(asked.any { "/map/" in it })
+        HaText.reset()
+        asked.clear()
+        assertTrue(HaFrontend.loadCached(origin, "de"))
+        assertTrue(asked.isEmpty())
+        checkWords()
+    }
+
+    @Test
+    fun aV3TableStillServesOfflineAndIsReplacedWhenThePanelWordsArrive() {
+        assertTrue(HaFrontend.load(origin, "de"))
+        File(cache, "strings-v4-de-d1.json").delete()
+        File(cache, "strings-v3-de-d1.json").writeText("""{"ui.common.cancel":"Alt"}""")
+        val client = Any()
+        HaFrontend.claim(client, origin)
+        HaFrontend.ensureCached(client, origin, "de") {}
+        assertTrue(HaFrontend.awaitIdle())
+        assertEquals("Alt", HaText.installed()["ui.common.cancel"])
+        HaFrontend.ensure(client, origin, "de") {}
+        assertTrue(HaFrontend.awaitIdle())
+        assertEquals("Quellen", HaText.installed()["ui.panel.logbook.sources"])
+        assertTrue(File(cache, "strings-v4-de-d1.json").isFile)
+    }
+
+    @Test
+    fun aPartialRecorderTableRetriesAndPublishesEachRecoveredPanel() {
+        val client = Any()
+        HaFrontend.claim(client, origin)
+        val history = "$origin/static/translations/history/de-d1.json"
+        val logbook = "$origin/static/translations/logbook/de-d1.json"
+        val h = served.remove(history)!!
+        val l = served.remove(logbook)!!
+        fun read() {
+            HaFrontend.ensure(client, origin, "de") {}
+            assertTrue(HaFrontend.awaitIdle())
+        }
+        read()
+        assertEquals("Abbrechen", HaText.installed()["ui.common.cancel"])
+        assertNull(HaText.installed()["ui.panel.history.sources_count"])
+        served[history] = h
+        read()
+        assertEquals("Quellen: {count}", HaText.installed()["ui.panel.history.sources_count"])
+        assertFalse(File(cache, "strings-v4-de-d1.json").exists())
+        served[logbook] = l
+        read()
+        assertEquals("Quellen", HaText.installed()["ui.panel.logbook.sources"])
+        assertTrue(File(cache, "strings-v4-de-d1.json").isFile)
+        asked.clear()
+        read()
+        assertTrue(asked.isEmpty())
+    }
+
+    @Test
+    fun alternatingRecorderFailuresConvergeOnOneCompleteOfflineTable() {
+        val history = "$origin/static/translations/history/de-d1.json"
+        val logbook = "$origin/static/translations/logbook/de-d1.json"
+        val activity = served.remove(logbook)!!
+        val client = Any()
+        HaFrontend.claim(client, origin)
+        fun read() {
+            HaFrontend.ensure(client, origin, "de") {}
+            assertTrue(HaFrontend.awaitIdle())
+        }
+        read()
+        assertEquals("Quellen: {count}", HaText.installed()["ui.panel.history.sources_count"])
+        assertFalse(File(cache, "strings-v4-de-d1.json").exists())
+        served.remove(history)
+        served[logbook] = activity
+        asked.clear()
+        read()
+        fun checkBoth() {
+            assertEquals("Quellen: {count}", HaText.installed()["ui.panel.history.sources_count"])
+            assertEquals("Quellen", HaText.installed()["ui.panel.logbook.sources"])
+            assertEquals("Abbrechen", HaText.installed()["ui.common.cancel"])
+        }
+        checkBoth()
+        assertEquals(listOf("$origin/", logbook), asked)
+        asked.clear()
+        read()
+        assertTrue(asked.isEmpty())
+        HaText.reset()
+        assertTrue(HaFrontend.loadCached(origin, "de"))
+        checkBoth()
+    }
+
+    @Test
+    fun partialFragmentsDoNotCrossAnUpgradeOrLanguageChange() {
+        served.remove("$origin/static/translations/logbook/de-d1.json")
+        assertTrue(HaFrontend.load(origin, "de"))
+        assertTrue(HaFrontend.load(origin, "en"))
+        assertNull(HaText.installed()["ui.panel.history.sources_count"])
+        assertTrue(HaFrontend.load(origin, "de"))
+        served["$origin/"] = served.getValue("$origin/").replace("abc123", "abc456")
+        served["$origin/frontend_latest/app.abc456.js"] = served.getValue("$origin/frontend_latest/app.abc123.js")
+            .replace("d1", "d2")
+        served["$origin/static/translations/de-d2.json"] = "{}"
+        served["$origin/static/translations/logbook/de-d2.json"] = served.getValue("$origin/static/translations/history/de-d1.json")
+            .replace("history", "logbook")
+        assertTrue(HaFrontend.load(origin, "de"))
+        assertNull(HaText.installed()["ui.panel.history.sources_count"])
+        assertEquals("Quellen: {count}", HaText.installed()["ui.panel.logbook.sources_count"])
+        assertFalse(File(cache, "strings-v4-de-d2.json").exists())
+    }
+
+    @Test
+    fun anIncompleteUpgradeKeepsTheLastCompleteTableForAnOfflineRestart() {
+        assertTrue(HaFrontend.load(origin, "de"))
+        served["$origin/"] = served.getValue("$origin/").replace("abc123", "abc456")
+        served["$origin/frontend_latest/app.abc456.js"] = served.getValue("$origin/frontend_latest/app.abc123.js")
+            .replace("d1", "d2")
+        for (part in listOf("", "lovelace/", "config/", "logbook/")) {
+            val base = "$origin/static/translations/$part"
+            served["${base}de-d2.json"] = served.getValue("${base}de-d1.json").replace("Abbrechen", "Neu")
+        }
+        assertTrue(HaFrontend.load(origin, "de"))
+        assertEquals("Neu", HaText.installed()["ui.common.cancel"])
+        assertNull(HaText.installed()["ui.panel.history.sources_count"])
+        val history = served.getValue("$origin/static/translations/history/de-d1.json")
+        fun restart() {
+            HaFrontend.reset()
+            HaText.reset()
+            asked.clear()
+            assertTrue(HaFrontend.loadCached(origin, "de"))
+            assertTrue(asked.isEmpty())
+        }
+        restart()
+        assertEquals("Abbrechen", HaText.installed()["ui.common.cancel"])
+        assertEquals("Quellen: {count}", HaText.installed()["ui.panel.history.sources_count"])
+        served["$origin/static/translations/history/de-d2.json"] = history
+        assertTrue(HaFrontend.load(origin, "de"))
+        restart()
+        assertEquals("Neu", HaText.installed()["ui.common.cancel"])
+    }
+
+    @Test
+    fun anUnchangedPartialTableDoesNotRedrawTheDashboard() {
+        served.remove("$origin/static/translations/logbook/de-d1.json")
+        val client = Any()
+        HaFrontend.claim(client, origin)
+        var installs = 0
+        fun read() {
+            HaFrontend.ensure(client, origin, "de") { installs++ }
+            assertTrue(HaFrontend.awaitIdle())
+        }
+        read()
+        val version = HaText.version
+        read()
+        assertEquals(2, asked.count { "/logbook/" in it })
+        assertEquals(1, installs)
+        assertEquals(version, HaText.version)
+    }
+
+    @Test
+    fun onlyAdvertisedFragmentsAreRequestedIncludingLovelaceAndConfig() {
+        val app = "$origin/frontend_latest/app.abc123.js"
+        served[app] = served.getValue(app).replace(""""lovelace","config","history",""", "")
+        assertTrue(HaFrontend.load(origin, "de"))
+        val translations = asked.filter { "/translations/" in it }
+        val base = "$origin/static/translations"
+        assertEquals(listOf("$base/de-d1.json", "$base/logbook/de-d1.json"), translations)
+        assertNull(HaText.installed()["ui.panel.history.sources_count"])
+        assertEquals("Quellen", HaText.installed()["ui.panel.logbook.sources"])
+        assertTrue(File(cache, "strings-v4-de-d1.json").isFile)
+    }
+
+    @Test
+    fun aLaterFragmentOverridesCoreAndEarlierFragmentsEvenAfterARetry() {
+        val base = "$origin/static/translations/"
+        fun label(name: String) = """{"ui":{"common":{"cancel":"$name"}}}"""
+        served[base + "lovelace/de-d1.json"] = label("Lovelace")
+        served.remove(base + "history/de-d1.json")
+        assertTrue(HaFrontend.load(origin, "de"))
+        assertEquals("Lovelace", HaText.installed()["ui.common.cancel"])
+        served[base + "history/de-d1.json"] = label("History")
+        assertTrue(HaFrontend.load(origin, "de"))
+        assertEquals("History", HaText.installed()["ui.common.cancel"])
+        HaText.reset()
+        assertTrue(HaFrontend.loadCached(origin, "de"))
+        assertEquals("History", HaText.installed()["ui.common.cancel"])
+    }
+
+    @Test
+    fun anUnadvertisedPanelDoesNotPreventCaching() {
+        val app = "$origin/frontend_latest/app.abc123.js"
+        served[app] = served.getValue(app).replace(""""logbook",""", "")
+        assertTrue(HaFrontend.load(origin, "de"))
+        assertFalse(asked.any { "/logbook/" in it })
+        assertEquals("Quellen: {count}", HaText.installed()["ui.panel.history.sources_count"])
+        assertTrue(File(cache, "strings-v4-de-d1.json").isFile)
     }
 
     @Test
@@ -65,30 +264,6 @@ class HaFrontendTest {
         assertTrue(HaFrontend.loadCached(origin, "de"))
         assertEquals("Alt", HaText.installed()["ui.common.cancel"])
         assertNull("no config words in it: the wide History layout waits", HaText.installed()["ui.panel.config.integrations.caption"])
-    }
-
-    @Test
-    fun historyAndLogbookFragmentsAreLoadedForNativePanels() {
-        assertTrue(HaFrontend.load(origin, "de"))
-        assertEquals("Quellen", HaText.ui("ui.panel.history.sources"))
-        assertEquals("Keine Ziele ausgewählt", HaText.ui("ui.panel.history.no_targets"))
-        assertEquals("Alle Aktivitäten anzeigen.", HaText.ui("ui.panel.logbook.no_targets"))
-        // A v3 cache from before the panel fragments still serves offline, then upgrades online.
-        File(cache, "strings-v4-de-d1.json").delete()
-        File(cache, "strings-v3-de-d1.json").writeText("""{"ui.common.cancel":"Alt"}""")
-        val client = Any()
-        HaFrontend.claim(client, origin)
-        HaFrontend.ensureCached(client, origin, "de") {}
-        assertTrue(HaFrontend.awaitIdle())
-        assertEquals("Alt", HaText.installed()["ui.common.cancel"])
-        assertNull(HaText.installed()["ui.panel.history.sources"])
-        asked.clear()
-        HaFrontend.ensure(client, origin, "de") {}
-        assertTrue(HaFrontend.awaitIdle())
-        assertTrue("$origin/static/translations/history/de-d1.json" in asked)
-        assertTrue("$origin/static/translations/logbook/de-d1.json" in asked)
-        assertEquals("Quellen", HaText.ui("ui.panel.history.sources"))
-        assertTrue(File(cache, "strings-v4-de-d1.json").isFile)
     }
 
     @Test
@@ -164,7 +339,6 @@ class HaFrontendTest {
         assertTrue(HaFrontend.load(origin, "de"))
         assertEquals("Nicht verfügbar", HaText.ui("state.default.unavailable"))
         assertEquals("Eintrag hinzufügen", HaText.ui("ui.panel.lovelace.cards.todo-list.add_item"))
-        // The core file's key wins over the fragment's.
         assertEquals("Abbrechen", HaText.ui("ui.common.cancel"))
         assertEquals(setOf("en", "de", "pt-BR"), HaFrontend.languages.toSet())
     }
@@ -225,7 +399,7 @@ class HaFrontendTest {
         assertTrue(HaFrontend.load(origin, "de"))
         assertEquals("Nicht verfügbar", HaText.ui("state.default.unavailable"))
         assertFalse(File(cache, "strings-v4-de-d1.json").exists())
-        // The next load asks for both files again, and keeps the whole table.
+        // The next load retries Lovelace and keeps the complete table.
         served["$origin/static/translations/lovelace/de-d1.json"] = """{"ui":{"panel":{"lovelace":{"cards":{"todo-list":{"add_item":"Eintrag hinzufügen"}}}}}}"""
         asked.clear()
         assertTrue(HaFrontend.load(origin, "de"))

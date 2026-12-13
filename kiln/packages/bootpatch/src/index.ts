@@ -23,8 +23,8 @@ export { FRAME_AGENT_OVERLAY, frameAgentOverlay, type FrameAgentOverlayInputs } 
 
 export interface PatchInput {
   boot: Uint8Array;
-  /** Expected boot header. Defaults to v2. */
-  headerVersion?: 0 | 2;
+  /** Expected boot header. Defaults to v1 or v2; pass 0 for legacy v0. */
+  headerVersion?: 0 | 1 | 2;
   /** The Magisk v31.1 APK; the binaries are taken out of it. */
   magiskApk: Uint8Array;
   overlay: OverlayFile[];
@@ -55,6 +55,6 @@ export async function magiskBusybox(magiskApk: Uint8Array, abi?: MagiskAbi): Pro
 }
 
 /** True when the image's ramdisk has been patched by Magisk. */
-export async function isMagiskPatched(boot: Uint8Array, headerVersion: 0 | 2 = 2): Promise<boolean> {
+export async function isMagiskPatched(boot: Uint8Array, headerVersion?: 0 | 1 | 2): Promise<boolean> {
   return ramdiskState(openBoot(boot, await loadCompressor(), headerVersion).ramdisk) === 'magisk';
 }
