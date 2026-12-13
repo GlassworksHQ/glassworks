@@ -19,6 +19,10 @@ interface AssistLauncher {
     fun acquireCameraMicrophone(ready: (Boolean) -> Unit): () -> Unit
 
     companion object {
+        internal fun acquireForCamera(
+            acquire: ((Boolean) -> Unit) -> () -> Unit, valid: () -> Boolean, ready: (Boolean) -> Unit,
+        ): () -> Unit = acquire { released -> ready(released && valid()) }
+
         /** Definitions outlive a device run. A missing instance alone can mean deferred startup or teardown. */
         internal fun canTalkWithoutPane(definitions: List<PaneDefinition>): Boolean =
             definitions.none { it.id == "assist" && it !is CantRun }

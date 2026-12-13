@@ -8,9 +8,42 @@ import dev.glassworks.pane.CantRun
 import dev.glassworks.pane.PaneDefinition
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class AssistLauncherTest {
+    @Test fun aGrantThatNoLongerBelongsToThePageIsReturnedBeforeRefusal() {
+        for (inline in listOf(true, false)) {
+            val calls = mutableListOf<String>()
+            lateinit var answer: (Boolean) -> Unit
+            val release = AssistLauncher.acquireForCamera(
+                acquire = { grant ->
+                    answer = grant
+                    if (inline) grant(true)
+                    return@acquireForCamera { calls += "release" }
+                },
+                valid = { false },
+                ready = { calls += "ready $it" },
+            )
+            if (!inline) answer(true)
+            assertEquals(listOf("release", "ready false"), calls)
+            release()
+            assertEquals(2, calls.size)
+        }
+    }
+
+    @Test fun aValidGrantStaysWithTheCameraUntilItStops() {
+        val calls = mutableListOf<String>()
+        val release = AssistLauncher.acquireForCamera(
+            acquire = { grant -> grant(true); { calls += "release" } },
+            valid = { true },
+            ready = { calls += "ready $it" },
+        )
+        assertEquals(listOf("ready true"), calls)
+        release()
+        assertEquals(listOf("ready true", "release"), calls)
+    }
+
     @Test fun missingInstanceOnlyAllowsTalkWhenAssistCannotStart() {
         val assist = object : PaneDefinition { override val id = "assist" }
         val other = object : PaneDefinition { override val id = "camera" }
