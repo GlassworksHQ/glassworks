@@ -8,12 +8,23 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.widget.TextView
+import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.fonts.Sfnt
 import dev.glassworks.engine.vitro.fonts.WebFonts
+import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
+import dev.glassworks.engine.vitro.parity.ParityViews
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.VitroFontContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.testing.RepoFiles
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.file.Files
+import java.util.concurrent.Executor
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -30,10 +41,6 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
-import java.nio.ByteBuffer
-import java.nio.file.Files
-import java.util.concurrent.Executor
 
 /**
  * Web fonts from `type: css` resources: read only when a family Vitro doesn't have is drawn, drawn in the fallback
@@ -327,6 +334,28 @@ class WebFontsTest {
         assertNotEquals(VitroFonts.system(400), VitroFonts.typeface(activity, 400, 14f, fontFamily = "Pacifico"))
         assertTrue(dir.listFiles()!!.sumOf { it.length() } <= WebFonts.MAX_DISK_BYTES)
         assertTrue("the oldest went first", !File(dir, "old0.font").exists())
+    }
+
+    @Test
+    fun theToolbarPicksUpALateThemeFont() {
+        css("header.css", "@font-face { font-family: Pacifico; src: url(title.ttf) }")
+        font("title.ttf", "pacifico.ttf")
+        val view = VitroView(activity, EntityStore(), 0).apply {
+            useTestSession(haBase = base)
+            resourcesList = listOf(LovelaceResource("/local/header.css", "css"))
+            hideHeader = false
+            val theme = ThemeCatalog.ThemeDefinition(mapOf("ha-font-family-body" to "Pacifico, sans-serif"))
+            setThemes(ThemeCatalog(themes = mapOf("Test" to theme)))
+            setUserTheme("Test", false)
+        }
+        activity.setContentView(view)
+        view.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"title":"Lounge","cards":[]}]}""")), null)
+        fun title() = ParityViews.all(view).filterIsInstance<TextView>().single { it.text == "Lounge" && it.isShown }
+        val fallback = title().typeface
+        drain()
+        assertTrue("the header requested the face", "$base/local/title.ttf" in fetched)
+        assertNotEquals(fallback, title().typeface)
+        assertSame(VitroFonts.typeface(activity, 400, 20f, fontFamily = "Pacifico"), title().typeface)
     }
 
     @Test

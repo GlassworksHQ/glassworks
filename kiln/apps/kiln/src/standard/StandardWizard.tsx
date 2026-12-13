@@ -28,13 +28,16 @@ function announce(s: WizardState, f: StandardFrame): string {
 export function StandardWizard({ session, base, before, outcome }: { session: StandardSession; base: string; before: readonly string[]; outcome?: ReactNode }) {
   const s = useSyncExternalStore(session.store.subscribe, session.store.get, session.store.get);
   const chip = useBrowserChip();
+  const phase = s.ask ? 'Connect ' + s.ask.kind : s.screen === 'setup' ? s.setup.phase
+    : s.screen === 'firing' ? s.progress.phase : s.screen;
+  const bench = { log: s.log, phase, fraction: s.screen === 'firing' ? s.progress.overall : undefined };
   const f = session.standard;
   useEffect(() => {
     document.title = s.ask ? `Your turn · ${f.name} · Kiln` : `${f.name} · Kiln`;
   }, [s.ask, f]);
   const sp = { s, session, frame: f };
   return (
-    <Shell diagnostic={wizardDiagnostic(s)} steps={standardRail(s, before, f.steps)} level={stackLevel(s)} error={s.screen === 'error'} chip={s.ask ? { kind: 'work', text: 'Your turn' } : chip}
+    <Shell bench={bench} diagnostic={wizardDiagnostic(s)} steps={standardRail(s, before, f.steps)} level={stackLevel(s)} error={s.screen === 'error'} chip={s.ask ? { kind: 'work', text: 'Your turn' } : chip}
       href={status(s) === 'idle' ? (r) => base + ROUTES[r] : undefined}>
       {chip?.kind === 'bad' ? <Browser />
         : s.screen === 'setup' ? <SetUp {...sp} />

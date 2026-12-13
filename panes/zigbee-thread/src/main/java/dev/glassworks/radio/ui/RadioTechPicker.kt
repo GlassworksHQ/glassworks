@@ -23,7 +23,10 @@ import dev.glassworks.ui.Inter
  * sub-step under Panes) and in Settings → Radio. Off isn't here: it is the pane's switch (on the Panes
  * step in setup, in the section's header in Settings). Main thread.
  */
-class RadioTechPicker(context: Context) : LinearLayout(context) {
+class RadioTechPicker(
+    context: Context,
+    supportedModes: Set<RadioMode> = RadioMode.entries.toSet(),
+) : LinearLayout(context) {
 
     /** A role was tapped. The picker shows it lit at once; [chosen] is what it shows. */
     var onPick: ((RadioMode) -> Unit)? = null
@@ -41,11 +44,11 @@ class RadioTechPicker(context: Context) : LinearLayout(context) {
     private class Tech(val name: String, val line: String, val hue: Int, val glyph: RoleStyle.Glyph, val roles: List<Pair<RadioMode, String>>)
 
     private val techs = listOf(
-        Tech("Zigbee", "For ZHA or Zigbee2MQTT", RoleStyle.ZIGBEE, RoleStyle.Glyph.HUB,
-            listOf(RadioMode.ZIGBEE_TCP to "Coordinator", RadioMode.ZIGBEE_ROUTER to "Repeater")),
+        Tech("Zigbee", if (RadioMode.ZIGBEE_ROUTER in supportedModes) "For ZHA or Zigbee2MQTT" else "For ZHA (EZSP over TCP)", RoleStyle.ZIGBEE, RoleStyle.Glyph.HUB,
+            listOf(RadioMode.ZIGBEE_TCP to "Coordinator", RadioMode.ZIGBEE_ROUTER to "Repeater").filter { it.first in supportedModes }),
         Tech("Thread", "For Matter over Thread", RoleStyle.THREAD, RoleStyle.Glyph.GLOBE,
-            listOf(RadioMode.THREAD to "Border router", RadioMode.THREAD_ROUTER to "Repeater")),
-    )
+            listOf(RadioMode.THREAD to "Border router", RadioMode.THREAD_ROUTER to "Repeater").filter { it.first in supportedModes }),
+    ).filter { it.roles.isNotEmpty() }
 
     private inner class Card(val tech: Tech) {
         val icon = RoleIcon(context, tech.glyph, tech.hue, 30f)

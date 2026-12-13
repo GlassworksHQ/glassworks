@@ -553,6 +553,16 @@ The Ed25519 + SLH-DSA checker that `frame-agent/verify/build.sh --pq` builds, pu
   `dbfe42e6b0268ba31d568166550ee5bffa3be67d` (archive sha256
   `94c4c971c3669ff931e14421c9841d1b6f753e77d492741ba94b1f59085d2115`).
 
+### `glassworks_serial_bridge` (NSPanel Pro 120)
+
+The serial-to-TCP bridge for the NSPanel Pro 120's Zigbee coordinator mode, built by
+[`frames/sonoff-nspanel-pro-120/tools/serial-bridge/build.sh`](frames/sonoff-nspanel-pro-120/tools/serial-bridge/build.sh)
+and shipped in its signed frame bundle (`bin/glassworks_serial_bridge`).
+
+- `frames/sonoff-nspanel-pro-120/tools/serial-bridge/glassworks_serial_bridge.c`: this project, MIT.
+- **musl libc** (static), Alpine 3.20: MIT. Copyright © 2005-2020 Rich Felker, et al.
+  https://musl.libc.org
+
 ### Magisk v31.1
 
 - Licence: GPL-3.0-only. Copyright John Wu (topjohnwu) and contributors.

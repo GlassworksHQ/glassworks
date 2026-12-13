@@ -1,5 +1,6 @@
 package dev.glassworks.radio
 
+import dev.glassworks.frame.AgentCapability
 import dev.glassworks.frame.FrameAgent
 import dev.glassworks.frame.Capability
 import android.content.Context
@@ -88,10 +89,15 @@ class RadioDefinition(
     private val signedIn: () -> Boolean = { HaAuth.signedIn },
     /** The frame's agent, which the running [RadioPane]'s controller talks to the radio through ([pane]). */
     private val agent: FrameAgent? = null,
+    /** Modes offered on this frame (default: every mode, as on the S1). */
+    val supportedModes: Set<RadioMode> = RadioMode.entries.toSet(),
 ) : PaneDefinition {
 
     override val id = "radio"
     override val requires = setOf(Capability.SILABS_RADIO)
+
+    private val hasThread: Boolean get() = RadioMode.THREAD in supportedModes || RadioMode.THREAD_ROUTER in supportedModes
+    private val radioHeading: String get() = if (hasThread) "Zigbee / Thread radio" else "Zigbee radio"
 
     private val main by lazy { Handler(Looper.getMainLooper()) }
 
@@ -172,7 +178,7 @@ class RadioDefinition(
      * answers the step; on leaves the mode to the radio's own sub-step under Panes.
      */
     override val setupChoice = PaneChoice(
-        title = "Zigbee / Thread radio",
+        title = if (RadioMode.THREAD in supportedModes || RadioMode.THREAD_ROUTER in supportedModes) "Zigbee / Thread radio" else "Zigbee radio",
         detail = "For your devices",
         on = { readout.mode() != RadioMode.OFF },
         // Off on Panes also lets go of the radio's own step, half answered or not.
@@ -229,6 +235,7 @@ class RadioDefinition(
                 mode, threadJoin().state, r?.threadHandOff() ?: RadioController.ThreadHandOff.ANSWERED,
                 r?.threadRouterState(), r?.statusText(), readout::panelIp,
             ),
+            supportedModes = supportedModes,
         )
     }
 
@@ -242,7 +249,7 @@ class RadioDefinition(
 
     /** [setMode], saying in the log where the request came from ([source]). */
     internal fun setModeFrom(id: String, source: String): String? {
-        val mode = RadioMode.fromId(id)?.takeIf { m -> RadioStep.OPTIONS.any { it.mode == m } }
+        val mode = RadioMode.fromId(id)?.takeIf { m -> m in supportedModes && RadioStep.OPTIONS.any { it.mode == m } }
             ?: return "Unknown radio mode '$id'."
         val r = readout.controller() ?: return CHANNEL_NOT_RUNNING
         val accepted = AtomicBoolean(false)
@@ -368,7 +375,7 @@ class RadioDefinition(
             SettingsItem.Group("Who may connect", listOf(allow, allowedNow)),
         ) else listOf(allow, allowedNow) // nothing to drive without the controller: no picker or card
         return listOf(SettingsSection(
-            id, "Radio", items, heading = "Zigbee / Thread radio", master = master(),
+            id, "Radio", items, heading = radioHeading, master = master(),
             status = ::settingsStatus,
             // The radio thread's cached facts: this runs on the main thread whenever the menu draws, and
             // helperInstalled() can spawn getprop. Unknown until the radio's first refresh: not "can't run".
@@ -394,7 +401,7 @@ class RadioDefinition(
 
     /** The section's on/off: on shows the roles; off asks first, then turns the radio off (settings' log source). */
     private fun master() = SettingsItem.Switch(
-        "Zigbee / Thread radio", "", value = { readout.mode() != RadioMode.OFF || choosing },
+        radioHeading, "", value = { readout.mode() != RadioMode.OFF || choosing },
         confirm = { on ->
             val now = readout.mode()
             if (on || now == RadioMode.OFF) null
@@ -437,7 +444,7 @@ class RadioDefinition(
 
     /** The device shell's radio pane, which puts its controller where this definition's step and section read it. */
     fun pane(ctx: PaneContext, panelIp: () -> String?): RadioPane =
-        RadioPane(ctx, running, panelIp, requireNotNull(agent) { "the radio pane needs the frame agent (RadioDefinition.app)" })
+        RadioPane(ctx, running, panelIp, requireNotNull(agent) { "the radio pane needs the frame agent (RadioDefinition.app)" }, supportedModes = supportedModes)
 
     /** The app's: the controller [RadioPane] puts in [running] while it runs. */
     class AppReadout(
@@ -445,6 +452,7 @@ class RadioDefinition(
         private val prefs: RadioPrefs,
         private val haBase: () -> String?,
         private val panelIp: () -> String?,
+        private val stackChoiceSupported: Boolean = true,
     ) : RadioReadout {
         override fun controller() = running.controller
         override fun mode() = running.controller?.mode ?: RadioMode.parse(prefs.mode)
@@ -456,6 +464,7 @@ class RadioDefinition(
                 mode = r.mode, status = r.statusText(), helper = r.helperShown(), stack = r.zigbeeStack,
                 threadStored = r.threadStored(), thread = r.threadRouterState(),
                 haBase = haBase(), panelIp = panelIp(),
+                stackChoiceSupported = stackChoiceSupported,
             )
         }
 
@@ -468,9 +477,20 @@ class RadioDefinition(
          * The app's definition: its step and section read the controller of the running [RadioPane]. [panelIp]: the
          * panel's LAN address ([dev.glassworks.platform.PanelAddress]), null while it has none.
          */
-        fun app(prefs: RadioPrefs, setUpBefore: () -> Boolean, agent: FrameAgent, panelIp: () -> String?, haBase: () -> String?): RadioDefinition {
+        fun app(
+            prefs: RadioPrefs,
+            setUpBefore: () -> Boolean,
+            agent: FrameAgent,
+            panelIp: () -> String?,
+            supportedModes: Set<RadioMode> = RadioMode.entries.toSet(),
+            haBase: () -> String?,
+        ): RadioDefinition {
             val running = RunningRadio()
-            return RadioDefinition(prefs, setUpBefore, AppReadout(running, prefs, haBase, panelIp), running, agent = agent)
+            val stackChoice = AgentCapability.RADIO_FIRMWARE in agent.declared
+            return RadioDefinition(
+                prefs, setUpBefore, AppReadout(running, prefs, haBase, panelIp, stackChoiceSupported = stackChoice),
+                running, agent = agent, supportedModes = supportedModes,
+            )
         }
 
         private const val TAG = "Glassworks.SetupChannel"
@@ -497,8 +517,8 @@ class RadioDefinition(
         }
 
         /** The modes onboarding offers, as the setup channel lists them (the panel's radio step, same texts). */
-        fun channelOptions(): JSONArray = JSONArray().apply {
-            RadioStep.OPTIONS.forEach { o ->
+        fun channelOptions(supportedModes: Set<RadioMode> = RadioMode.entries.toSet()): JSONArray = JSONArray().apply {
+            RadioStep.OPTIONS.filter { it.mode in supportedModes }.forEach { o ->
                 put(JSONObject().apply {
                     put("id", o.mode.id)
                     put("label", o.title)
@@ -518,11 +538,12 @@ class RadioDefinition(
          * leaves a kept mode alone).
          */
         fun channelJson(
-            mode: String, status: String, helper: Boolean, allowed: String? = null, answered: Boolean? = null, threadJoin: JSONObject? = null,
+            mode: String, status: String, helper: Boolean, allowed: String? = null, answered: Boolean? = null,
+            threadJoin: JSONObject? = null, supportedModes: Set<RadioMode> = RadioMode.entries.toSet(),
         ): JSONObject = JSONObject().apply {
             put("mode", mode)
             put("status", status)
-            put("options", channelOptions())
+            put("options", channelOptions(supportedModes))
             put("helper", helper)
             allowed?.let { put("allowed", it) }
             answered?.let { put("answered", it) }

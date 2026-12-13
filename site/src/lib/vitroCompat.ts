@@ -713,12 +713,9 @@ function verdict(card: Obj): Verdict {
 /**
  * Why a `shortcut` card needs HA's frontend (WebFallback.shortcutReason): with no `label` (or no `icon`), HA shows its
  * action's own, which for a dashboard, view or panel path is that page's title and icon, and for an action the
- * service's name. Vitro draws the defaults it knows: none, `url`, and area, device and settings paths. It doesn't open
- * Assist.
+ * service's name. Vitro draws the defaults it knows: none, `url`, `assist`, and area, device and settings paths.
  */
 function shortcutReason(card: Obj): string | null {
-  const assist = (k: string) => isObj(card[k]) && (card[k] as Obj).action === "assist";
-  if (assist("tap_action") || assist("hold_action")) return "a `shortcut` card that opens Assist";
   if (optString(card, "label", "") !== "" && optString(card, "icon", "") !== "") return null;
   const tap = isObj(card.tap_action) ? card.tap_action : null;
   const action = tap ? optString(tap, "action", "none") : "none";

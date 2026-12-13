@@ -7,27 +7,35 @@ import dev.glassworks.frame.AgentCapability.BLUETOOTH_ADDRESS
 import dev.glassworks.frame.AgentCapability.FRAME_BUNDLE
 import dev.glassworks.frame.AgentCapability.HOTSPOT_NAME
 import dev.glassworks.frame.AgentCapability.HOTSPOT_PORTAL
+import dev.glassworks.frame.AgentCapability.RADIO_FIREWALL
+import dev.glassworks.frame.AgentCapability.RADIO_MODE
 import dev.glassworks.frame.AgentCapability.TIME_ZONE
 import dev.glassworks.frame.BundleAgent
 import dev.glassworks.frame.DeviceFrame
 import dev.glassworks.frame.FrameAgent
 import dev.glassworks.frame.FrameRelease
+import dev.glassworks.frame.RadioFile
+import dev.glassworks.frame.RadioSetting
+import dev.glassworks.frame.RadioStatus
 import dev.glassworks.frame.RootUpdates
 import dev.glassworks.frame.TimeZoneAgent
+import dev.glassworks.radio.PropsRadio
+import dev.glassworks.radio.RadioNames
+import dev.glassworks.radio.SysProps
 import dev.glassworks.update.UpdateHelper
 import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
- * The NSPanel Pro 120's frame agent (docs/frame-agent.md), the root side in its patched boot image
- * (frames/sonoff-nspanel-pro-120/tools/root): `glassworks_agent` (time zone, Bluetooth address, the setup hotspot's
- * portal and name, USB ADB hardening), and the loader's `glassworks_update` and `glassworks_bundle` services (frame bundles
- * from frame 0.2.0 on: the boot image's `glassworks_verify` checks them against the project keyring). The names are
- * the Wall Display XL's (the shared frame-agent's). SELinux is permissive on stock 3.7.0 (research/hardware.md), so
- * the app sets the request properties itself; the agent trusts none of them beyond low-stakes desired state.
+ * The NSPanel Pro 120's frame agent (docs/frame-agent.md), the root side in its patched boot image and signed frame
+ * bundles (frames/sonoff-nspanel-pro-120/tools/root): `glassworks_agent` (time zone, Bluetooth address, the setup
+ * hotspot's portal and name, USB ADB hardening, and from contract v2 Zigbee coordinator mode over TCP with its
+ * firewall), and the loader's `glassworks_update` and `glassworks_bundle` services (frame bundles from frame 0.2.0 on:
+ * the boot image's `glassworks_verify` checks them against the project keyring). SELinux is permissive on stock 3.7.0
+ * (research/hardware.md), so the app sets the request properties itself; the agent trusts none of them beyond
+ * low-stakes desired state.
  *
- * The hotspot name is a framework overlay on /vendor/overlay (Android 8.1's; tools/root/overlays). No radio: SONOFF's
- * Zigbee service keeps it until the 120's protocol is verified.
+ * The hotspot name is a framework overlay on /vendor/overlay (Android 8.1's; tools/root/overlays).
  */
 class NsPanelAgent(
     private val read: (String) -> String = DeviceFrame::systemProperty,
@@ -40,21 +48,30 @@ class NsPanelAgent(
     ownerUid: (File) -> Int? = ::lstatUid,
     private val writeZone: (String) -> Unit = { write(ZONE, it) },
 ) : FrameAgent, TimeZoneAgent {
+    private val props = object : SysProps {
+        override fun get(name: String) = read(name)
+        override fun set(name: String, value: String) = write(name, value)
+        override fun peek(name: String) = read(name)
+    }
+
     override val declared: Set<AgentCapability> = DECLARED
     override val timeZone: TimeZoneAgent get() = this
     override val appUpdates: RootUpdates = NsPanelRootUpdates(read, write)
     override val bundle: BundleAgent = NsPanelBundle(read, write, bundleState, ownerUid)
+    override val radio: PropsRadio = PropsRadio(props, RADIO_NAMES)
 
     /** The agent's contract version; null when it doesn't run here (a stock boot, or a stale property on /data). */
     override fun version(): Int? {
         if (!ours() || read(SERVICE) != "running") return null
-        return read(VERSION).toIntOrNull()?.takeIf { it == 1 }
+        return read(VERSION).toIntOrNull()?.takeIf { it >= 1 }
     }
 
     override fun offers(capability: AgentCapability): Boolean = when (capability) {
         TIME_ZONE -> version() != null
         HOTSPOT_PORTAL -> version() != null && read(PORTAL_STATUS).isNotBlank()
         HOTSPOT_NAME -> version() != null && read(HOTSPOT_NAME_STATUS).isNotBlank()
+        RADIO_MODE -> (version() ?: 0) >= RADIO_CONTRACT_VERSION
+        RADIO_FIREWALL -> (version() ?: 0) >= RADIO_CONTRACT_VERSION
         APP_UPDATES -> ours() && read(UPDATE_VERSION).trim().toIntOrNull()?.let { it >= 1 } == true
         // This boot's frame stamp as well as the file: an undo keeps /data, and with it the file.
         FRAME_BUNDLE -> ours() && bundle.state()?.trim()?.substringBefore(' ') in BUNDLE_STATES
@@ -97,11 +114,53 @@ class NsPanelAgent(
         const val BUNDLE_STAGE = "frame/bundle-in"
         const val BUNDLE_STATE = "$PUB_DIR/frame-bundle"
         const val BUNDLE_FORMAT = "GLASSWORKS-BUNDLE 1"
+        const val RADIO_CONTRACT_VERSION = 2
+        const val RADIO_STATUS = "sys.glassworks.radio.status"
+        const val RADIO_ALLOWED = "sys.glassworks.radio.allowed"
+        const val RADIO_PEER = "sys.glassworks.radio.peer"
+        const val AGENT_SOURCE = "sys.glassworks.agent.source"
+        const val RADIO_MODE_PROP = "persist.glassworks.radio_mode"
+        const val RADIO_ALLOW_PROP = "persist.glassworks.radio_allow"
+
+        val RADIO_NAMES = RadioNames(
+            service = "glassworks_agent",
+            version = VERSION,
+            status = mapOf(
+                RadioStatus.MODE to RADIO_STATUS,
+                RadioStatus.ALLOWED to RADIO_ALLOWED,
+                RadioStatus.PEER to RADIO_PEER,
+                RadioStatus.THREAD_STORED to "sys.glassworks.radio.thread_stored",
+                RadioStatus.THREAD_LEAVE to "sys.glassworks.radio.thread_leave",
+                RadioStatus.ZIGBEE to "sys.glassworks.radio.zigbee",
+                RadioStatus.FIRMWARE to "sys.glassworks.radio.fw",
+                RadioStatus.FIRMWARE_TARGETS to "sys.glassworks.radio.fw_targets",
+                RadioStatus.SOURCE to AGENT_SOURCE,
+                RadioStatus.BUNDLE to BUNDLE_STATE_PROP,
+            ),
+            settings = mapOf(
+                RadioSetting.MODE to RADIO_MODE_PROP,
+                RadioSetting.ZIGBEE_STACK to "persist.glassworks.radio_zigbee",
+                RadioSetting.ALLOW to RADIO_ALLOW_PROP,
+            ),
+            files = mapOf(
+                RadioFile.THREAD_DATASET to "radio/thread-dataset",
+                RadioFile.THREAD_LEAVE to "radio/thread-leave",
+                RadioFile.FIRMWARE_REQUEST to "radio/fw-request",
+                RadioFile.ZIGBEED to "radio/zigbeed-8.2.2",
+                RadioFile.ZIGBEE_BACKUP to "radio/zigbee-backup.json",
+            ),
+            // SONOFF's Zigbee stack is managed only by glassworks_radio.sh as root (guard_process.sh + zgateway).
+            vendorStopOrder = emptyList(),
+            vendorWanted = { emptyMap() },
+        )
 
         private val MAC = Regex("[0-9A-F]{2}(?::[0-9A-F]{2}){5}")
 
         /** frame.json's `agent.capabilities` (the agent contract test checks it). */
-        val DECLARED: Set<AgentCapability> = setOf(TIME_ZONE, APP_UPDATES, BLUETOOTH_ADDRESS, HOTSPOT_PORTAL, HOTSPOT_NAME, FRAME_BUNDLE)
+        val DECLARED: Set<AgentCapability> = setOf(
+            TIME_ZONE, APP_UPDATES, BLUETOOTH_ADDRESS, HOTSPOT_PORTAL, HOTSPOT_NAME, FRAME_BUNDLE,
+            RADIO_MODE, RADIO_FIREWALL,
+        )
 
         /** The first word of a bundle state file. */
         private val BUNDLE_STATES = setOf("ok", "bad", "none")

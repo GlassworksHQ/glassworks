@@ -34,10 +34,15 @@ object Ezsp {
     const val SEND_UNICAST = 0x0034
     const val MESSAGE_SENT_HANDLER = 0x003F
     const val INCOMING_MESSAGE_HANDLER = 0x0045
+    const val GET_CONFIGURATION_VALUE = 0x0052
     const val SET_CONFIGURATION_VALUE = 0x0053
     const val INVALID_COMMAND = 0x0058
+    const val LOOKUP_NODE_ID_BY_EUI64 = 0x0060
     const val SET_INITIAL_SECURITY_STATE = 0x0068
+    const val GET_CURRENT_SECURITY_STATE = 0x0069
+    const val GET_KEY = 0x006A
     const val UPDATE_TC_LINK_KEY = 0x006C
+    const val GET_KEY_TABLE_ENTRY = 0x0071
     const val NEIGHBOR_COUNT = 0x007A
 
     // EmberStatus
@@ -46,6 +51,8 @@ object Ezsp {
     const val NETWORK_DOWN = 0x91
     const val NOT_JOINED = 0x93
     const val JOIN_FAILED = 0x94
+    const val INDEX_OUT_OF_RANGE = 0xB1
+    const val TABLE_ENTRY_ERASED = 0xB6
 
     // EmberNodeType
     const val COORDINATOR = 1
@@ -58,6 +65,17 @@ object Ezsp {
     // EzspConfigId
     const val CONFIG_STACK_PROFILE = 0x0C
     const val CONFIG_SECURITY_LEVEL = 0x0D
+    const val CONFIG_KEY_TABLE_SIZE = 0x1E
+
+    // EmberKeyType
+    const val KEY_TRUST_CENTER_LINK = 0x01
+    const val KEY_CURRENT_NETWORK = 0x03
+
+    // EmberKeyStructBitmask
+    const val KEY_HAS_SEQUENCE_NUMBER = 0x0001
+    const val KEY_HAS_OUTGOING_FRAME_COUNTER = 0x0002
+    const val KEY_HAS_INCOMING_FRAME_COUNTER = 0x0004
+    const val KEY_HAS_PARTNER_EUI64 = 0x0008
 
     // EmberInitialSecurityBitmask, as EmberZNet's network-steering plugin sets it for joining
     const val TRUST_CENTER_GLOBAL_LINK_KEY = 0x0004
@@ -167,6 +185,34 @@ object Ezsp {
         .u8(0)                  // network key sequence number
         .bytes(ByteArray(8))    // preconfigured trust center EUI64: unknown
         .build()
+
+    /** EmberKeyStruct (36 bytes): bitmask (u16), type (u8), key (16), outFc (u32), inFc (u32), seqNum (u8), partnerEui64 (8). */
+    data class KeyStruct(
+        val bitmask: Int,
+        val type: Int,
+        val key: ByteArray,
+        val outgoingFrameCounter: Long,
+        val incomingFrameCounter: Long,
+        val sequenceNumber: Int,
+        val partnerEui64: ByteArray,
+    ) {
+        companion object {
+            fun read(r: Reader) = KeyStruct(
+                bitmask = r.u16(),
+                type = r.u8(),
+                key = r.bytes(16),
+                outgoingFrameCounter = r.u32().toLong() and 0xFFFFFFFFL,
+                incomingFrameCounter = r.u32().toLong() and 0xFFFFFFFFL,
+                sequenceNumber = r.u8(),
+                partnerEui64 = r.bytes(8),
+            )
+        }
+        override fun equals(other: Any?) = other is KeyStruct && other.bitmask == bitmask && other.type == type &&
+            other.key.contentEquals(key) && other.outgoingFrameCounter == outgoingFrameCounter &&
+            other.incomingFrameCounter == incomingFrameCounter && other.sequenceNumber == sequenceNumber &&
+            other.partnerEui64.contentEquals(partnerEui64)
+        override fun hashCode() = bitmask * 31 + type
+    }
 
     /** EmberApsFrame (11 bytes). */
     data class ApsFrame(val profileId: Int, val clusterId: Int, val srcEp: Int, val dstEp: Int, val options: Int, val groupId: Int, val sequence: Int) {

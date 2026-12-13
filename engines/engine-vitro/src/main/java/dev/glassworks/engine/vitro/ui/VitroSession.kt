@@ -220,6 +220,7 @@ class VitroSession(
                 done(if (ok) ServiceCallOutcome.ACCEPTED else ServiceCallOutcome.REFUSED)
             }
         },
+    val openAssist: (startListening: Boolean, pipelineId: String) -> Unit = { _, _ -> },
 ) {
     /** The main thread, for the cards' own updates: one that throws is logged and dropped ([GuardedHandler]). */
     val main: Handler = GuardedHandler(Looper.getMainLooper())

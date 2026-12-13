@@ -1571,7 +1571,7 @@ object ThemeResolver {
         )
     }
 
-    private fun parseFontWeight(raw: String): Int? = when (raw.trim().lowercase(Locale.ROOT)) {
+    internal fun parseFontWeight(raw: String): Int? = when (raw.trim().lowercase(Locale.ROOT)) {
         "thin" -> 100
         "light", "lighter" -> 300
         "normal", "regular" -> 400

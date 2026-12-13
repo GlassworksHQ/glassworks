@@ -46,9 +46,10 @@ srv.serve_forever()`;
 // `templates`: custom:button-card's `button_card_templates`, at the top of the dashboard where button-card reads them
 // (a case's own, or every case's for a page that draws them all). Without them, a button-card that names a template
 // is an error card on HA's page.
-export async function startFake(root, corpus, { cards, views, fixture, id = 'probe', templates }) {
+export async function startFake(root, corpus, { cards, views, fixture, id = 'probe', templates, userId }) {
   const { origin, post, child } = await startFakeServer(root);
   const home = JSON.parse(readFileSync(join(corpus, 'home.json'), 'utf8'));
+  if (userId) home.user.id = userId;
   const dashboard = {
     title: id,
     ...(templates && Object.keys(templates).length ? { button_card_templates: templates } : {}),

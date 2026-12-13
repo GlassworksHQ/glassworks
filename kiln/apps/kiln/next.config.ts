@@ -21,6 +21,14 @@ const config: NextConfig = {
   // (.next/next-server.js.nft.json), not in the minimal server's or any route's. What guards hard
   // rule 4 is checking the deployed function's files (PR #104, "Before merge").
   images: { unoptimized: true },
+  async rewrites() {
+    if (process.env.NEXT_PUBLIC_KILN_BENCH !== '1') return [];
+    const port = Number(process.env.PUBLIC_PORT || 8788);
+    return [
+      { source: '/__bench', destination: `http://127.0.0.1:${port}/kiln` },
+      { source: '/__bench/support', destination: `http://127.0.0.1:${port}/kiln/support` },
+    ];
+  },
   // The same caching as kiln/vercel.json: the manifest is always fresh, a blob for five minutes.
   async headers() {
     return [
