@@ -289,15 +289,19 @@ class DashboardHeaderTest {
     }
 
     @Test
-    fun wideDashboardWithDefaultPreferencesKeepsTheOnlyWayToOpenTheSidebar() = dashboard(tabs) {
-        header.hideSidebar = false
-        val actions = mutableListOf<String>()
-        header.invokeAction = { actions += it.key }
+    fun wideDashboardDocksTheSidebarAndKeepsWideActionsInTheRemainingSpace() = dashboard(tabs) {
+        applyKiosk(JSONObject("""{"hideHeader":false,"hideSidebar":false}"""))
         measureAt(960)
-        val toggle = ParityViews.all(header).single { it.contentDescription == "Sidebar toggle" }
-        assertTrue("no native docked sidebar, so the toggle is needed", toggle.isShown)
+        assertEquals(704, header.width)
+        assertFalse(ParityViews.all(header).any { it.isShown && it.contentDescription == "Sidebar toggle" })
+        assertTrue(ParityViews.all(header).any { it.isShown && it.contentDescription == "Search Home Assistant" })
+        val toggle = ParityViews.all(this).single { it.isShown && it.contentDescription == "Sidebar toggle" }
         toggle.performClick()
-        assertEquals(listOf("ui.sidebar.sidebar_toggle"), actions)
+        measureAt(960)
+        assertEquals(904, header.width)
+        measureAt(870)
+        assertEquals(870, header.width)
+        assertTrue(ParityViews.all(header).any { it.isShown && it.contentDescription == "Sidebar toggle" })
     }
 
     @Test

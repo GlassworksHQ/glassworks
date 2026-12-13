@@ -119,6 +119,31 @@ class WebFallbackTest {
 
     private val living = """{"title": "Living", "path": "living", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}"""
 
+    @Test fun sidebarOpensNativelyClosesOnBackAndRoutesSettingsToHa() {
+        server.dashboardConfig = views(living)
+        server.panelTitles = mapOf("wall-test" to "Wall")
+        val page = page()
+        val vv = vitroView(page)
+        vv.applyKiosk(JSONObject("""{"hideHeader":false,"hideSidebar":false}"""))
+        page.load("$base/wall-test/living")
+        awaitMain("native dashboard") { host.messages("ready").isNotEmpty() }
+        fun click(label: String) = treeOf(vv).first { it.isShown && it.contentDescription == label }.performClick()
+        click("Sidebar toggle")
+        idle()
+        assertNull("no frontend needed for the drawer", pageFallback())
+        assertTrue(page.canGoBack)
+        assertTrue(treeOf(vv).any { it.isShown && it.contentDescription == "Wall Panel" })
+        page.goBack()
+        idle()
+        assertFalse(treeOf(vv).any { it.isShown && it.contentDescription == "Wall Panel" })
+        click("Sidebar toggle")
+        idle()
+        click("Settings")
+        awaitMain("web settings") { pageFallback()?.loads?.lastOrNull() == "$base/config" }
+        page.goBack()
+        awaitMain("native dashboard again") { vv.isShown && vv.currentViewBuilt }
+    }
+
     @Test fun headerCanEditAnEmptyDashboardAtItsRoot() {
         server.dashboardConfig = views()
         val page = page()
