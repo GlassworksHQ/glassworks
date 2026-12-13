@@ -82,4 +82,25 @@ class DeviceFrameAgentTest {
         assertTrue(props.sets.contains(DeviceFrameAgent.Names.UPDATE_STATUS to "requested"))
         assertTrue(props.sets.contains("ctl.start" to DeviceFrameAgent.Names.UPDATE_SERVICE))
     }
+
+    @Test fun enforcingFileBridgeWritesRequestFilesWithoutSetprop() {
+        val reqDir = tmp.newFolder("agent-req")
+        val props = FakeProps()
+        val agent = DeviceFrameAgent("lululemon-mirror-1.1", object : AgentProps {
+            override fun get(name: String) = if (name == DeviceFrameAgent.Names.UPDATE_STATUS) "ok" else props.get(name)
+            override fun set(name: String, value: String) = props.set(name, value)
+            override fun sleep(ms: Long) {}
+        }, now = { 0L }, requestDir = reqDir)
+
+        agent.timeZone.want("America/Los_Angeles")
+        agent.bundle.request()
+        agent.bundle.restart()
+        assertNull(agent.appUpdates.install("1.2.0", {}) { false })
+
+        assertTrue("file bridge must avoid setprop under SELinux Enforcing", props.sets.isEmpty())
+        assertEquals("America/Los_Angeles\n", File(reqDir, "timezone").readText())
+        assertEquals("requested\n", File(reqDir, "bundle").readText())
+        assertEquals("glassworks-frame-update\n", File(reqDir, "reboot").readText())
+        assertEquals("requested\n", File(reqDir, "update").readText())
+    }
 }

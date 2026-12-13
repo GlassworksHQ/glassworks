@@ -62,8 +62,50 @@ mirror11_adb_revoke_sync() {
   fi
 }
 
+# File-based app -> agent request bridge for SELinux Enforcing user builds:
+# Stock Mirror 1.1 (verified live 2026-12-12) denies unprivileged setprop on persist.glassworks.* (0x18)
+# and ctl.start (0x20). The app writes 1-line request files in $APP_DATA/files/agent/ (app-owned), and
+# glassworks_agent (u:r:magisk:s0) validates regular non-symlink files, relays them, and unlinks them.
+mirror11_req_read() {
+  _f="$APP_DATA/files/agent/$1"
+  [ -f "$_f" ] && [ ! -L "$_f" ] || return 1
+  _v=$(head -n 1 "$_f" 2>/dev/null | tr -d '\r\n')
+  rm -f "$_f" 2>/dev/null
+  printf '%s' "$_v"
+}
+
+mirror11_poll_requests() {
+  [ -d "$APP_DATA/files/agent" ] || return 0
+  if _tz=$(mirror11_req_read timezone); then
+    [ -n "$_tz" ] && setprop persist.glassworks.timezone "$_tz"
+  fi
+  if _hn=$(mirror11_req_read hotspot-name); then
+    case "$_hn" in
+      glassworks|android) setprop persist.glassworks.hotspot_name "$_hn"; ov_apply ;;
+    esac
+  fi
+  if _upd=$(mirror11_req_read update); then
+    if [ "$_upd" = "requested" ]; then
+      setprop sys.glassworks.update.status requested
+      setprop ctl.start glassworks_update
+    fi
+  fi
+  if _bnd=$(mirror11_req_read bundle); then
+    if [ "$_bnd" = "requested" ]; then
+      setprop sys.glassworks.bundle.status requested
+      setprop ctl.start glassworks_bundle
+    fi
+  fi
+  if _reb=$(mirror11_req_read reboot); then
+    if [ "$_reb" = "glassworks-frame-update" ]; then
+      setprop sys.powerctl reboot,glassworks-frame-update
+    fi
+  fi
+}
+
 [ -n "$GWA_ONCE" ] && LOOPS=$GWA_ONCE   # tests: run this many loops, then exit
 while true; do
+  mirror11_poll_requests
   adb_harden
   adb_request
   mirror11_adb_revoke_sync

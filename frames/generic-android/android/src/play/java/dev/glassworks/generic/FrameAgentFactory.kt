@@ -7,11 +7,12 @@ package dev.glassworks.generic
 import dev.glassworks.frame.DeviceFrame
 import dev.glassworks.frame.FrameAgent
 import dev.glassworks.frame.NoAgent
+import java.io.File
 
 /**
  * Google Play build stub: returns [NoAgent] so zero root-agent, `setprop`, or self-update bytecode
  * is ever compiled into the Play AAB (`dev.glassworks.play`).
  */
 internal object FrameAgentFactory {
-    fun forFrame(frame: DeviceFrame?): FrameAgent = NoAgent
+    fun forFrame(frame: DeviceFrame?, filesDir: File? = null): FrameAgent = NoAgent
 }

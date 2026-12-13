@@ -7,6 +7,7 @@ package dev.glassworks.generic
 import dev.glassworks.frame.DeviceFrame
 import dev.glassworks.frame.FrameAgent
 import dev.glassworks.frame.NoAgent
+import java.io.File
 
 /**
  * Direct (GitHub / Kiln) build factory: wires [DeviceFrameAgent] on rooted `device` frames whose
@@ -14,6 +15,10 @@ import dev.glassworks.frame.NoAgent
  * on normal tablets, phones, and unrooted frames.
  */
 internal object FrameAgentFactory {
-    fun forFrame(frame: DeviceFrame?): FrameAgent =
-        if (frame != null && frame.hasAgent) DeviceFrameAgent(frame.id) else NoAgent
+    fun forFrame(frame: DeviceFrame?, filesDir: File? = null): FrameAgent =
+        if (frame != null && frame.hasAgent) {
+            DeviceFrameAgent(frame.id, requestDir = filesDir?.let { File(it, "agent") })
+        } else {
+            NoAgent
+        }
 }

@@ -67,14 +67,31 @@ class DeviceFrameAgent(
     bundleState: File = File(Names.BUNDLE_STATE),
     ownerUid: (File) -> Int? = ::lstatUid,
     now: () -> Long = SystemClock::elapsedRealtime,
+    /** App-owned request dir (`files/agent`) for SELinux Enforcing user builds where unprivileged `setprop` is denied. */
+    private val requestDir: File? = null,
 ) : FrameAgent {
     override val declared: Set<AgentCapability> = DECLARED
 
-    override val timeZone: TimeZoneAgent = DeviceTimeZone(props, ::version)
+    override val timeZone: TimeZoneAgent = DeviceTimeZone(props, ::version, ::writeRequest)
 
-    override val bundle: BundleAgent = DeviceBundle(props, bundleState, ownerUid)
+    override val bundle: BundleAgent = DeviceBundle(props, bundleState, ownerUid, ::writeRequest)
 
-    override val appUpdates: RootUpdates = DeviceRootUpdates(props, now)
+    override val appUpdates: RootUpdates = DeviceRootUpdates(props, now, ::writeRequest)
+
+    private fun writeRequest(name: String, value: String): Boolean {
+        val dir = requestDir ?: return false
+        return try {
+            dir.mkdirs()
+            val tmp = File(dir, ".$name.tmp")
+            val dst = File(dir, name)
+            tmp.writeText("$value\n")
+            if (!tmp.renameTo(dst)) dst.writeText("$value\n")
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "writeRequest($name) failed: ${e.message}")
+            false
+        }
+    }
 
     override fun version(): Int? {
         if (props.get(Names.SERVICE_STATE).isEmpty()) return null
@@ -129,15 +146,26 @@ class DeviceFrameAgent(
     }
 }
 
-private class DeviceTimeZone(private val props: AgentProps, private val agentVersion: () -> Int?) : TimeZoneAgent {
+private class DeviceTimeZone(
+    private val props: AgentProps,
+    private val agentVersion: () -> Int?,
+    private val writeRequest: (String, String) -> Boolean,
+) : TimeZoneAgent {
     override fun wanted() = props.get(DeviceFrameAgent.Names.TIME_ZONE).trim()
-    override fun want(zone: String) = props.set(DeviceFrameAgent.Names.TIME_ZONE, zone)
+    override fun want(zone: String) {
+        if (!writeRequest("timezone", zone)) props.set(DeviceFrameAgent.Names.TIME_ZONE, zone)
+    }
     override fun status() = props.get(DeviceFrameAgent.Names.TIME_ZONE_STATUS)
     override fun current() = props.get("persist.sys.timezone")
     override fun version() = agentVersion()
 }
 
-private class DeviceBundle(private val props: AgentProps, private val stateFile: File, private val ownerUid: (File) -> Int?) : BundleAgent {
+private class DeviceBundle(
+    private val props: AgentProps,
+    private val stateFile: File,
+    private val ownerUid: (File) -> Int?,
+    private val writeRequest: (String, String) -> Boolean,
+) : BundleAgent {
     override val stageDir = DeviceFrameAgent.Names.BUNDLE_STAGE
     override val format = DeviceFrameAgent.Names.BUNDLE_FORMAT
 
@@ -149,26 +177,38 @@ private class DeviceBundle(private val props: AgentProps, private val stateFile:
     override fun rejected(): String? = BundleAgent.rejectedWhy(props.get(DeviceFrameAgent.Names.BUNDLE_STATE_PROP))
 
     override fun request() {
-        props.set(DeviceFrameAgent.Names.BUNDLE_STATUS, "requested")
-        props.set("ctl.start", DeviceFrameAgent.Names.BUNDLE_SERVICE)
+        if (!writeRequest("bundle", "requested")) {
+            props.set(DeviceFrameAgent.Names.BUNDLE_STATUS, "requested")
+            props.set("ctl.start", DeviceFrameAgent.Names.BUNDLE_SERVICE)
+        }
     }
 
     override fun running() = props.get("init.svc.${DeviceFrameAgent.Names.BUNDLE_SERVICE}") == "running"
 
     override fun status() = props.get(DeviceFrameAgent.Names.BUNDLE_STATUS)
 
-    override fun restart() = props.set("sys.powerctl", "reboot,glassworks-frame-update")
+    override fun restart() {
+        if (!writeRequest("reboot", "glassworks-frame-update")) {
+            props.set("sys.powerctl", "reboot,glassworks-frame-update")
+        }
+    }
 }
 
-private class DeviceRootUpdates(private val props: AgentProps, private val now: () -> Long = SystemClock::elapsedRealtime) : RootUpdates {
+private class DeviceRootUpdates(
+    private val props: AgentProps,
+    private val now: () -> Long = SystemClock::elapsedRealtime,
+    private val writeRequest: (String, String) -> Boolean,
+) : RootUpdates {
     override fun lastFailure(): String? {
         val st = UpdateHelper.parseStatus(props.get(DeviceFrameAgent.Names.UPDATE_STATUS)) ?: return null
         return if (st.state == "error") st.detail else null
     }
 
     override fun install(version: String, installing: (String) -> Unit, over: () -> Boolean): String? {
-        props.set(DeviceFrameAgent.Names.UPDATE_STATUS, "requested")
-        props.set("ctl.start", DeviceFrameAgent.Names.UPDATE_SERVICE)
+        if (!writeRequest("update", "requested")) {
+            props.set(DeviceFrameAgent.Names.UPDATE_STATUS, "requested")
+            props.set("ctl.start", DeviceFrameAgent.Names.UPDATE_SERVICE)
+        }
         installing("Installing $version (root update service)")
         val started = now()
         while (!over()) {
