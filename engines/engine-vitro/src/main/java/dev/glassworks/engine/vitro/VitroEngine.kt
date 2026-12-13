@@ -884,7 +884,9 @@ class VitroEngine(
             // And for the dashboard's Lovelace resources, which decide its islands and whether it goes to HA's frontend:
             // one answer per server, so only a cold start (or another HA) waits, and only when they land after the config.
             vitroView.holdFirstBuildForResourcesMs = FIRST_RESOURCES_WAIT_MS
-            vitroView.onViewSelected = { v ->
+            // A dashboard still visible while another loads may neither report its location nor open a dialog.
+            fun ownsRoute() = displayedDashboard == (currentOrigin to currentDashboardPath)
+            vitroView.onViewSelected = selected@{ v ->
                 // An empty filter subscribes to every entity, which auto-entities' runtime filters need.
                 selectedFollowsAll = CardRouter.followsAllEntities(v) || v.index in walkedViews
                 selectedRefs = if (selectedFollowsAll) emptySet() else CardRouter.referencedEntities(v)
@@ -895,16 +897,11 @@ class VitroEngine(
                     dashboardEntities = shown?.let { CardRouter.dashboardEntities(it, MAX_DASHBOARD_ENTITIES) }
                 }
                 subscribeSelectedView()
-                // Only the dashboard that owns the route reports a location: one still on screen while another loads
-                // (a theme rebuild) would pair its view with the other's path.
-                // Origin and path: before the new dashboard is on screen (displayedDashboard null) nothing is reported,
-                // not even for the default dashboard, whose path is null too.
-                val owns = displayedDashboard != null && displayedDashboard == (currentOrigin to currentDashboardPath)
-                val path = if (owns) buildViewUrl(currentOrigin, currentDashboardPath, v.path ?: v.index.toString()) else null
-                if (owns) {
-                    // A reload or a config refresh comes back to this view, not the one the route was loaded with.
-                    pendingViewPath = v.path ?: v.index.toString()
-                }
+                if (!ownsRoute()) return@selected
+                // A reload comes back to this view, even when it was selected after the initial load.
+                val selectedPath = v.path ?: v.index.toString()
+                pendingViewPath = selectedPath
+                val path = buildViewUrl(currentOrigin, currentDashboardPath, selectedPath)
                 if (path != null) lastNativeUrl = path
                 if (path != null && path != currentUrl) {
                     currentUrl = path
@@ -913,13 +910,12 @@ class VitroEngine(
             }
             vitroView.panelFrontendReason = { v -> NativePanels.frontendReason(v, client?.currentUser?.optBoolean("is_admin") == true) }
             vitroView.onAssist = { listen, pipeline ->
-                if (!disposed && nativeActive && displayedDashboard == (currentOrigin to currentDashboardPath)) {
+                if (!disposed && nativeActive && ownsRoute()) {
                     currentUrl?.let { assist.open(it, listen, pipeline, client) }
                 }
             }
-            // A dashboard still visible while another loads no longer owns the route.
             vitroView.bindFrontend(::reload) { visit ->
-                if (disposed || !nativeActive || displayedDashboard != (currentOrigin to currentDashboardPath)) return@bindFrontend
+                if (disposed || !nativeActive || !ownsRoute()) return@bindFrontend
                 val v = visit.view
                 val url = buildViewUrl(currentOrigin, currentDashboardPath, v.path ?: v.index.toString()) ?: return@bindFrontend
                 leaveNativeDashboard()

@@ -54,7 +54,8 @@ internal fun VitroView.bindFrontend(refresh: () -> Unit, open: (FrontendVisit) -
         val view = dashboard?.views?.getOrNull(currentViewIndex) ?: return@action
         when (item) {
             HeaderAction.REFRESH -> refresh()
-            // TODO #2096: call openAssist() once #2147 lands.
+            // hui-root's _showVoiceCommandDialog uses the last pipeline without starting the mic.
+            HeaderAction.ASSIST -> openAssist()
             else -> open(FrontendVisit(view, item.label, action = item))
         }
     }
