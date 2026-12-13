@@ -211,9 +211,7 @@ class MoreInfoMembersTest {
     }
 
     @Test
-    fun aColorMemberInColorModeHandsTheDialogToHa() {
-        // HA gives it the light-color tile feature, which Vitro's tile doesn't draw yet (#1899): HA's own dialog,
-        // never a tile without its control.
+    fun colorModeKeepsTheMemberScrubberAndBrightnessFallbackNative() {
         put("light.group", "on", "friendly_name" to "Group", "supported_color_modes" to listOf("hs", "color_temp"), "brightness" to 200,
             "entity_id" to listOf("light.a", "light.b"))
         light("light.a", "hs", "color_temp")
@@ -225,7 +223,11 @@ class MoreInfoMembersTest {
         assertEquals(emptyList<String>(), frontend)
         buttons[1].performClick()
         ShadowLooper.idleMainLooper()
-        assertEquals(listOf("light.group info More Info: a member's light-color tile feature"), frontend)
+        assertEquals(emptyList<String>(), frontend)
+        assertEquals(listOf("light.a" to listOf("light-color"), "light.b" to listOf("light-brightness")), tiles(sheet))
+        val hue = all(sheet).single { it.isShown && it.contentDescription == "Hue" }
+        assertTrue(hue.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null))
+        assertEquals(listOf("light.turn_on light.a"), services)
     }
 
     @Test
