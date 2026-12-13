@@ -218,8 +218,8 @@ class PanelDevice(
     /** The features that add entities and react to the panel (Sendspin, voice, timers, ...); built in [initEntities]. */
     @Volatile private var panes: List<Pane> = emptyList()
 
-    /** The installed shards (#940); nothing loads unless one is on. */
-    private val shardHost = dev.glassworks.shards.ShardHost(ctx, runtime.build)
+    /** The installed shards (#940), the runtime's; nothing loads unless one is on. */
+    private val shardHost = runtime.shardHost(ctx)
 
     /** The shards that are on, run like panes: started after them, stopped before them. */
     @Volatile private var shards: List<dev.glassworks.shards.ShardPane> = emptyList()

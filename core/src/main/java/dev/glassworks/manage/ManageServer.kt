@@ -709,6 +709,11 @@ class ManageServer(
         val item = ManageApi.find(section, key) ?: return HttpResponse.seeOther("$page?done=gone")
         val what = ManageApi.what(section, key)
         if (item is SettingsItem.SignIn) return changeSignIn(req, s, viewer, page, key, what, item)
+        // An action only a Home Assistant administrator may run here (removing a shard): never for the panel's code alone.
+        if (item is SettingsItem.Action && item.needsHomeAssistant && s.with != SignedInWith.HOME_ASSISTANT) {
+            event(ManageUsbDebugging.refusedWithoutHa(who(s), "run $what"))
+            return settingsPage(status, viewer, page.removePrefix("/"), problem = manageText("manage.action.admin"), code = 403, mine = s.id)!!
+        }
         // The time window's dialog sends On, From and To; the rest send their value as text. Trimmed here, as
         // SettingsChange.change trims it, so a padded value (" run ") can't skip the question (CodeRabbit on #331).
         val raw = (if (item is SettingsItem.TimeRange) (if (req.form["on"] == "1") "${req.form["from"].orEmpty()}-${req.form["to"].orEmpty()}" else "")

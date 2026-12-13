@@ -4,6 +4,7 @@
   "manage.about.license": "Licentie",
   "manage.about.licenses": "MPL-2.0 en MIT (zie Opensourcelicenties)",
   "manage.about.source": "Broncode",
+  "manage.action.admin": "Alleen een Home Assistant-beheerder kan dit doen. Meld je af en meld je daarna aan met Home Assistant.",
   "manage.ago.days": "{count, plural, one {# dag geleden} other {# dagen geleden}}",
   "manage.ago.hour": "een uur geleden",
   "manage.ago.hours": "{count, plural, one {# uur geleden} other {# uur geleden}}",
@@ -328,5 +329,6 @@
   "manage.log.source.radio": "Radio",
   "manage.log.source.timeZone": "Tijdzone",
   "manage.log.source.wallBase": "Wandbasis",
-  "manage.log.source.relay": "Relais"
+  "manage.log.source.relay": "Relais",
+  "manage.nav.allShards": "Alle shards"
 }

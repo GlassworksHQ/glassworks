@@ -108,7 +108,11 @@ object S1Settings {
         val sections = panes.flatMap { d ->
             runCatching { paneSections(listOf(d), blueprints, runtime::runningPane) }.onFailure { Log.w(TAG, "${d.id}'s settings failed", it) }.getOrDefault(emptyList())
         }
-        val ha = withHaLink(settingsOrder(core.sections(), sections)) { HaLink.of(connected = runtime.homeAssistantConnected(), added = prefs.haSeen) }
+        // The installed shards (#940): read when the page is, never at start.
+        val shards = runCatching { dev.glassworks.shards.ShardsPage(runtime.shardHost(context)) { restartLater(runtime, context) }.section() }
+            .onFailure { Log.w(TAG, "the Shards page failed", it) }.getOrNull()
+        val ha = withHaLink(settingsOrder(core.sections() + listOfNotNull(shards?.let { SettingsPlace.SHARDS to it }), sections)) { HaLink.of(connected = runtime.homeAssistantConnected(), added = prefs.haSeen) }
+        // Each running shard's own settings, after the panel's (step 5), under Shards in the sidebar with the page above.
         val shardSections = runtime.shards.mapNotNull { it.section() }
         return KioskSettingsOverlay.Model(ha + shardSections, version, sections.map { it.id }.toSet(), frameName(runtime))
     }
@@ -122,18 +126,21 @@ object S1Settings {
             // A sign-in started before the reset doesn't finish after it, nor after the restart (they are saved, StateStore).
             clearSettings = { clearSettings(prefs, app) },
             signOutBrowsers = { HaAuth.manage?.signOutAll() },
-            // As the Overview's Restart app: after the answer has gone out (AppManage.ACTION_DELAY_MS).
-            restart = {
-                val i = Intent(app, runtime.components.mainActivity).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("restart", true)
-                main.postDelayed({
-                    val sink = runtime.commandSink
-                    if (sink != null) sink(i) else runCatching { app.startActivity(i) }.onFailure { Log.w(TAG, "can't restart after the reset", it) }
-                }, AppManage.ACTION_DELAY_MS)
-            },
+            restart = { restartLater(runtime, app) },
             onMain = { main.post(it) },
             log = { Log.i(TAG, it) },
             inBackground = { Thread(it, "factory-reset").start() },
         )
+    }
+
+    /** As the Overview's Restart app: the app restarts after the answer has gone out (AppManage.ACTION_DELAY_MS). */
+    private fun restartLater(runtime: Glassworks, context: Context) {
+        val app = context.applicationContext
+        val i = Intent(app, runtime.components.mainActivity).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("restart", true)
+        Handler(Looper.getMainLooper()).postDelayed({
+            val sink = runtime.commandSink
+            if (sink != null) sink(i) else runCatching { app.startActivity(i) }.onFailure { Log.w(TAG, "can't restart the app", it) }
+        }, AppManage.ACTION_DELAY_MS)
     }
 
     /**

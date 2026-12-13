@@ -30,3 +30,5 @@ until entity names are translated.
 | radio (Zigbee/Thread) | radio |  |
 | light / dark theme | ljust / mörkt tema |  |
 | undo (Kiln) | ångra |  |
+| shard | shard (en shard, sharden, shards) | a Glassworks add-on; the page title stays ”Shards” |
+| publisher | utgivare | who signed a shard |

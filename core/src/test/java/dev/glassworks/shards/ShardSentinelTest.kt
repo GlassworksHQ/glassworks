@@ -59,6 +59,8 @@ class ShardSentinelTest {
         assertEquals(setOf("a"), sentinel().start(setOf("a", "b")))
         assertEquals(listOf("b"), turnedOff)
         assertNull(sentinel().paused)
+        assertEquals("b's row says why it's off", ShardSentinel.PAUSE_CRASH, sentinel().offBecause("b"))
+        assertNull(sentinel().offBecause("a"))
     }
 
     @Test fun `onCrash records the shard whose loader runs the crashing code, before the process ends`() {
@@ -96,6 +98,7 @@ class ShardSentinelTest {
         nextProcess(ApplicationExitInfo.REASON_CRASH_NATIVE)
         assertEquals(setOf("b"), sentinel().start(setOf("a", "b")))
         assertEquals(listOf("a"), turnedOff)
+        assertEquals(ShardSentinel.PAUSE_NATIVE, sentinel().offBecause("a"))
     }
 
     @Test fun `a shard library that's only loaded, or only in another thread, isn't blamed`() {
@@ -122,6 +125,13 @@ class ShardSentinelTest {
         assertEquals(emptySet<String>(), sentinel().start(setOf("a", "b")))
         assertEquals(setOf("a", "b"), turnedOff.toSet())
         assertEquals(ShardSentinel.PAUSE_CRASH, sentinel().paused)
+        assertEquals(ShardSentinel.PAUSE_CRASH, sentinel().offBecause("a"))
+        // Turned back on one at a time: the notice stays until the last is.
+        sentinel().forget("a")
+        assertNull(sentinel().offBecause("a"))
+        assertEquals(ShardSentinel.PAUSE_CRASH, sentinel().paused)
+        sentinel().forget("b")
+        assertNull(sentinel().paused)
     }
 
     @Test fun `a start that stays up through the window clears the strikes`() {

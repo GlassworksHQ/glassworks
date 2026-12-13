@@ -74,7 +74,7 @@ class ManageUsbDebugging(
         if (!FINGERPRINT.matches(fingerprint)) return HttpResponse.text(400, manageText("manage.usb.invalid"))
         val what = if (path == ALLOW) "allow adb key $fingerprint over USB" else "remove adb key $fingerprint from the allowed list"
         if (!homeAssistant) {
-            event("$who tried to $what: refused, that needs a Home Assistant sign-in")
+            event(refusedWithoutHa(who, what))
             return done(Result.SIGN_IN)
         }
         if (path == REMOVE) return done(when (computers.remove(fingerprint, who)) {
@@ -124,6 +124,9 @@ class ManageUsbDebugging(
     }
 
     companion object {
+        /** The Log's line when someone signed in with the panel's code alone tried [what], which needs Home Assistant. */
+        fun refusedWithoutHa(who: String, what: String) = "$who tried to $what: refused, that needs a Home Assistant sign-in"
+
         const val ALLOW = "/security/usb/allow"
         const val REMOVE = "/security/usb/remove"
         private val FINGERPRINT = Regex("(?:[0-9A-F]{2}:){15}[0-9A-F]{2}")

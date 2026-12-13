@@ -21,8 +21,7 @@ import java.io.File
 class ShardHost(
     private val context: Context,
     private val build: AppBuild,
-    /** Makes the loader: only when a shard is on. A test counts the calls. */
-    /** Makes the crash sentinel: only when a shard is on. */
+    /** Makes the crash sentinel: on first use, when a shard is on or the Shards page asks why one is off. */
     private val makeSentinel: (ShardStore) -> ShardSentinel = { store ->
         val app = context.applicationContext ?: context
         ShardSentinel(
@@ -40,6 +39,7 @@ class ShardHost(
             },
         )
     },
+    /** Makes the loader: only when a shard is on. A test counts the calls. */
     private val makeLoader: () -> ShardLoader = {
         ShardLoader(ShardParentLoader(ShardHost::class.java.classLoader!!, Context::class.java.classLoader), Platform.processAbi)
     },
@@ -54,6 +54,30 @@ class ShardHost(
         )
     }
 
+    /** The crash sentinel: made when a shard is on, or when the Shards page asks it why one is off. */
+    private val sentinel: ShardSentinel by lazy { makeSentinel(store) }
+
+    /** Why the sentinel paused every shard that was on, as its code ([ShardSentinel.paused]), or null. */
+    val paused: String? get() = sentinel.paused
+
+    /** Why the sentinel turned shard [id] off, as its code ([ShardSentinel.offBecause]), or null. */
+    fun offBecause(id: String): String? = sentinel.offBecause(id)
+
+    /** Turns shard [id] on, from the next start: the sentinel's reason for turning it off goes. */
+    fun turnOn(id: String) {
+        store.setEnabled(id, true)
+        sentinel.forget(id)
+    }
+
+    /** Turns shard [id] off, from the next start. */
+    fun turnOff(id: String) = store.setEnabled(id, false)
+
+    /** Removes shard [id] ([ShardStore.remove]), and what the sentinel knew of it. */
+    fun remove(id: String) {
+        store.remove(id)
+        sentinel.forget(id)
+    }
+
     /**
      * The shards that are turned on, loaded and ready to start, after the device's panes. One that doesn't load is
      * logged and left out; the others and the panel carry on.
@@ -63,7 +87,6 @@ class ShardHost(
         val enabled = store.enabledIds()
         if (enabled.isEmpty()) return emptyList()
         // The last start's crash, if a shard caused it, turns that shard off before anything of this one loads.
-        val sentinel = makeSentinel(store)
         val on = sentinel.start(enabled)
         if (on.isEmpty()) return emptyList()
         // Watching before any shard code runs: a crash in a shard's constructor is traced to it.

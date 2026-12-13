@@ -4,6 +4,7 @@
   "manage.about.license": "Licencia",
   "manage.about.licenses": "MPL-2.0 y MIT (ver licencias de código abierto)",
   "manage.about.source": "Código fuente",
+  "manage.action.admin": "Solo un administrador de Home Assistant puede hacer esto. Cierra la sesión y vuelve a iniciarla con Home Assistant.",
   "manage.ago.days": "{count, plural, one {hace # día} other {hace # días}}",
   "manage.ago.hour": "hace una hora",
   "manage.ago.hours": "{count, plural, one {hace # hora} other {hace # horas}}",
@@ -328,5 +329,6 @@
   "manage.log.source.radio": "Radio",
   "manage.log.source.timeZone": "Zona horaria",
   "manage.log.source.wallBase": "Base de pared",
-  "manage.log.source.relay": "Relé"
+  "manage.log.source.relay": "Relé",
+  "manage.nav.allShards": "Todos los shards"
 }

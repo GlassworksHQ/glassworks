@@ -4,6 +4,7 @@
   "manage.about.license": "Lizenz",
   "manage.about.licenses": "MPL-2.0 und MIT (siehe Open-Source-Lizenzen)",
   "manage.about.source": "Quellcode",
+  "manage.action.admin": "Das können nur Administratoren von Home Assistant. Melde dich ab und dann mit Home Assistant wieder an.",
   "manage.ago.days": "{count, plural, one {vor einem Tag} other {vor # Tagen}}",
   "manage.ago.hour": "vor einer Stunde",
   "manage.ago.hours": "{count, plural, one {vor einer Stunde} other {vor # Stunden}}",
@@ -328,5 +329,6 @@
   "manage.log.source.radio": "Funk",
   "manage.log.source.timeZone": "Zeitzone",
   "manage.log.source.wallBase": "Wandsockel",
-  "manage.log.source.relay": "Relais"
+  "manage.log.source.relay": "Relais",
+  "manage.nav.allShards": "Alle Shards"
 }

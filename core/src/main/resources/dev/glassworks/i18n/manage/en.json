@@ -4,6 +4,7 @@
   "manage.about.license": "License",
   "manage.about.licenses": "MPL-2.0 and MIT (see Open source licenses)",
   "manage.about.source": "Source",
+  "manage.action.admin": "Only a Home Assistant administrator can do this. Sign out, then sign in with Home Assistant.",
   "manage.ago.days": "{count, plural, one {# day ago} other {# days ago}}",
   "manage.ago.hour": "an hour ago",
   "manage.ago.hours": "{count, plural, one {# hour ago} other {# hours ago}}",
@@ -328,5 +329,6 @@
   "manage.log.source.radio": "Radio",
   "manage.log.source.timeZone": "Time zone",
   "manage.log.source.wallBase": "Wall base",
-  "manage.log.source.relay": "Relay"
+  "manage.log.source.relay": "Relay",
+  "manage.nav.allShards": "All shards"
 }

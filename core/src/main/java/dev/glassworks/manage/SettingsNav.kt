@@ -9,8 +9,9 @@ import dev.glassworks.pane.SettingsSection
 
 /**
  * The settings sidebar, the same on the panel's menu and on the Manage page: Overview, then Panel (the
- * core's own sections), Panes (each with its state; the ones turned off fold under "Off · N"), then Shards and
- * System (Log, Labs, About). Only its foot differs: Done on the panel, who is signed in on the Manage page.
+ * core's own sections), Panes (each with its state; the ones turned off fold under "Off · N"), then Shards (all of
+ * them on one page, then each shard's own settings) and System (Log, Security, Labs, About). Only its foot differs: Done
+ * on the panel, who is signed in on the Manage page.
  */
 data class SettingsNav(val panel: List<Item>, val panes: List<Item>, val off: List<Item>, val system: List<Item>, val shards: List<Item> = emptyList()) {
     /** A row: a section's id and title, and a pane's state (null for the core's own). */
@@ -20,6 +21,8 @@ data class SettingsNav(val panel: List<Item>, val panes: List<Item>, val off: Li
         /** The Overview's id, never a section's. */
         const val OVERVIEW = "overview"
         val shardsTitle: String get() = manageText("manage.nav.shards")
+        /** The Shards page's row, first under [shardsTitle]: every installed shard (dev.glassworks.shards.ShardsPage). */
+        val allShardsTitle: String get() = manageText("manage.nav.allShards")
         /** The pages under System, in their order: sections of the core's, or pages of a surface's own. */
         val SYSTEM = listOf("log", "security", "labs", "about")
     }
@@ -35,13 +38,17 @@ fun settingsNav(sections: List<SettingsSection>, panes: List<PaneRow>, systemPag
     val (off, on) = panes.partition { it.state.kind == PaneState.Kind.OFF }
     fun item(p: PaneRow) = SettingsNav.Item(p.sectionId ?: p.id, p.title, p.state)
     return SettingsNav(
-        panel = core.filter { it.id !in SettingsNav.SYSTEM }.map { SettingsNav.Item(it.id, it.title) },
-        shards = shards.map { SettingsNav.Item(it.id, it.title) },
+        panel = core.filter { it.id !in SettingsNav.SYSTEM && it.id != SHARDS_PAGE }.map { SettingsNav.Item(it.id, it.title) },
+        shards = listOfNotNull(core.firstOrNull { it.id == SHARDS_PAGE }?.let { SettingsNav.Item(it.id, SettingsNav.allShardsTitle) }) +
+            shards.map { SettingsNav.Item(it.id, it.title) },
         panes = on.map(::item),
         off = off.map(::item),
         system = SettingsNav.SYSTEM.mapNotNull { id -> core.firstOrNull { it.id == id }?.let { SettingsNav.Item(id, it.title) } ?: systemPages[id]?.let { SettingsNav.Item(id, it) } },
     )
 }
+
+/** The Shards page's id ([dev.glassworks.shards.ShardsPage.ID]): not a shard's own section, which starts with `shard_`. */
+private const val SHARDS_PAGE = "shards"
 
 /** "5 on · 1 off", over the Overview's panes. */
 fun panesSummary(panes: List<PaneRow>): String {

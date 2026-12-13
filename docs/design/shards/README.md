@@ -62,7 +62,7 @@ The panel copies the shard into app-private storage. Then it marks the dex file 
 
 A shard can crash the panel app. Glassworks already guards Vitro this way ([`VitroSentinel`](../../../core/src/main/java/dev/glassworks/VitroSentinel.kt)), and shards reuse the same counting:
 
-- **Two failed starts in a row with shards on:** the next start leaves every shard off. The Manage Overview shows "Shards paused after the app crashed", with a button per shard to turn it back on.
+- **Two failed starts in a row with shards on:** the next start leaves every shard off. The Shards page, on the panel and on Manage, says the shards were paused and why (the app crashed, crashed in native code, stopped responding, or ended while it started), and each shard's row says it was turned off. Its On switch turns it back on.
 - **A Java or Kotlin crash in a shard:** Glassworks' uncaught-exception handler records which shard's class loader the crashing stack runs in, before the app dies. That works on every Android version. On the next start, only that shard turns off, and the others keep running.
 - **A native crash:** on Android 12 and later, `ApplicationExitInfo` gives the next start the crash's tombstone. If the crashing frame is in one shard's `.so`, only that shard turns off.
 - **When no shard can be named** (a native crash on Android 8–11, a crash with no shard frame, or a missing record): the crash counts against every enabled shard, so the two-failed-starts rule above applies.
@@ -129,7 +129,9 @@ keeps running while they wait. An urgent call can stay up until dismissed.
 
 ## Installing, updating, removing
 
-Manage has a **Shards** page, and the panel's settings have the same page ([parity](../../manage.md)):
+Manage has a **Shards** page, and the panel's settings have the same page ([parity](../../manage.md)). Both list the installed shards with their publisher, key and what they use, an On switch and Remove. Turning a shard on or off restarts the app, since a shard loads only at start; the question before it says so.
+
+**Install and update are on Manage only (decided 2026-12-13).** They need an HA admin, and the panel's own screen can't tell who is standing at it, while Manage can check an HA admin sign-in and then ask for the code the panel shows. Remove on the panel asks only for a confirmation; on Manage it needs an HA admin and the code, like install.
 
 1. **Upload** a `.gwp`, or paste a link to one. That needs an HA admin signed in on Manage, plus the 6-digit code shown on the panel.
 2. The panel checks the signature, the `apiVersion` and the ABI. Then it shows what the shard **uses**, who **published** it, and their key, with one plain sentence: "A shard runs with the same access as Glassworks. Only install shards from people you trust."

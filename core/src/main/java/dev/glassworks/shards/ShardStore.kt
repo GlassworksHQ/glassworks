@@ -28,7 +28,7 @@ import java.security.SecureRandom
  * doesn't start can go back ([rollBack]). [remove] deletes the files, the shard's preferences and the pinned key.
  *
  * Shards install turned off. [state] is written with `commit()`, so a crash a moment later still finds what was
- * decided. Not thread-safe: the device calls it from one thread.
+ * decided. One call at a time: the device's thread and the Shards pages' share it.
  */
 class ShardStore(
     /** The shards' folder, in app-private storage. */
@@ -44,13 +44,13 @@ class ShardStore(
     class Installed(val manifest: ShardManifest, val dir: File, val enabled: Boolean, val publisher: ShardKey)
 
     /** The ids of the installed shards. Reads [state] only. */
-    fun ids(): Set<String> = state.getStringSet(INSTALLED, emptySet()).orEmpty().toSortedSet()
+    @Synchronized fun ids(): Set<String> = state.getStringSet(INSTALLED, emptySet()).orEmpty().toSortedSet()
 
     /** The ids of the shards turned on. Reads [state] only, so a panel with none on does nothing more at start. */
-    fun enabledIds(): Set<String> = ids().filterTo(sortedSetOf()) { state.getBoolean("$it.$ENABLED", false) }
+    @Synchronized fun enabledIds(): Set<String> = ids().filterTo(sortedSetOf()) { state.getBoolean("$it.$ENABLED", false) }
 
     /** Shard [id] as installed, or null. Reads its extracted manifest. */
-    fun installed(id: String): Installed? {
+    @Synchronized fun installed(id: String): Installed? {
         val folder = state.getString("$id.$CURRENT", null) ?: return null
         val key = state.getString("$id.$KEY", null)?.let(ShardKey::parse) ?: return null
         val dir = File(File(root, id), folder)
@@ -64,7 +64,7 @@ class ShardStore(
      * update keeps the shard on or off as it was. Returns the installed shard. Throws [ShardRefusal] for a package
      * that can't install, or [IOException].
      */
-    fun install(source: InputStream): Installed {
+    @Synchronized fun install(source: InputStream): Installed {
         val incoming = File(root, INCOMING).apply { mkdirsPrivate(this) }
         val copy = File(incoming, "${token()}.gwp")
         try {
@@ -127,7 +127,7 @@ class ShardStore(
     }
 
     /** Shard [id]'s current version started: the version before it, kept for a [rollBack], goes. */
-    fun markStarted(id: String) {
+    @Synchronized fun markStarted(id: String) {
         if (state.getBoolean("$id.$STARTED", false)) return
         val before = snapshot(id)
         val previous = state.getString("$id.$PREVIOUS", null)
@@ -143,7 +143,7 @@ class ShardStore(
      * Shard [id]'s current version never started: back to the one before it, if one is kept. Returns whether it went
      * back. The failed version's files go.
      */
-    fun rollBack(id: String): Boolean {
+    @Synchronized fun rollBack(id: String): Boolean {
         if (state.getBoolean("$id.$STARTED", false)) return false
         val previous = state.getString("$id.$PREVIOUS", null) ?: return false
         val failed = state.getString("$id.$CURRENT", null)
@@ -157,13 +157,13 @@ class ShardStore(
     }
 
     /** Turns shard [id] on or off. A shard that isn't installed stays so. */
-    fun setEnabled(id: String, on: Boolean) {
+    @Synchronized fun setEnabled(id: String, on: Boolean) {
         if (id !in ids()) return
         state.edit().putBoolean("$id.$ENABLED", on).commit()
     }
 
     /** Removes shard [id]: its files, its preferences, its pinned key and everything [state] knows of it. */
-    fun remove(id: String) {
+    @Synchronized fun remove(id: String) {
         val e = state.edit().putStringSet(INSTALLED, ids() - id)
         for (k in listOf(CURRENT, PREVIOUS, STARTED, ENABLED, KEY)) e.remove("$id.$k")
         e.commit()

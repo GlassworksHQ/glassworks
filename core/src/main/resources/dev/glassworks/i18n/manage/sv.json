@@ -4,6 +4,7 @@
   "manage.about.license": "Licens",
   "manage.about.licenses": "MPL-2.0 och MIT (se Licenser för öppen källkod)",
   "manage.about.source": "Källkod",
+  "manage.action.admin": "Bara en administratör i Home Assistant kan göra det här. Logga ut och logga sedan in med Home Assistant.",
   "manage.ago.days": "{count, plural, one {för # dag sedan} other {för # dagar sedan}}",
   "manage.ago.hour": "för en timme sedan",
   "manage.ago.hours": "{count, plural, one {för # timme sedan} other {för # timmar sedan}}",
@@ -328,5 +329,6 @@
   "manage.log.source.radio": "Radio",
   "manage.log.source.timeZone": "Tidszon",
   "manage.log.source.wallBase": "Väggbas",
-  "manage.log.source.relay": "Relä"
+  "manage.log.source.relay": "Relä",
+  "manage.nav.allShards": "Alla shards"
 }
