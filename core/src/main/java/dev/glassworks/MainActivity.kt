@@ -1498,6 +1498,16 @@ open class MainActivity : Activity() {
         override val assistMicMuted: Boolean
             get() = glassworks.paneFile(this@MainActivity, "assist").getBoolean(AssistLauncher.KEY_MIC_MUTED, false)
 
+        override fun watchAssistMute(onMute: () -> Unit): () -> Unit {
+            val prefs = glassworks.paneFile(this@MainActivity, "assist")
+            val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+                if (key == AssistLauncher.KEY_MIC_MUTED && assistMicMuted) onMute()
+            }
+            prefs.registerOnSharedPreferenceChangeListener(listener)
+            // SharedPreferences keeps a weak reference. The open page owns this subscription.
+            return { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+        }
+
         override fun closeAssistPrompt() { assist?.closeAssistPrompt() }
 
         override fun openAssist(startListening: Boolean, typeInstead: () -> Unit): Boolean {

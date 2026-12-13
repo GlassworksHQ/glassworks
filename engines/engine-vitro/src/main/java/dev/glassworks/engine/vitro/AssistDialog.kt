@@ -57,6 +57,9 @@ internal class AssistDialog(
 
     fun open(url: String, listen: Boolean, pipeline: String, client: HaDashboardClient?) {
         if (!allowed(url)) return
+        // A satellite starts with its current selection. Only HA's dialog can keep an explicit
+        // pipeline pinned while the user waits to tap the microphone.
+        if (!listen && pipeline != "last_used") return openFrontend(url, false, pipeline)
         if (pipeline == "last_used" || client == null || !host.hasAssistPane) {
             launch(url, listen, pipeline, pipeline == "last_used")
             return
@@ -89,6 +92,14 @@ internal class AssistDialog(
         val page = engine.open(activity, dialog, background)
         dialog.page = page
         active = dialog
+        val unsubscribe = host.watchAssistMute { if (active === dialog) close() }
+        if (active !== dialog) return unsubscribe()
+        dialog.stopWatching = unsubscribe
+        // Cover a mute between the initial check and listener registration.
+        if (host.assistMicMuted) {
+            close()
+            return
+        }
         // HandoffCurtain raises Vitro above its siblings. Drawing order alone cannot cover it.
         page.view.z = (0 until container.childCount).maxOfOrNull { container.getChildAt(it).z }?.plus(1f) ?: 1f
         container.addView(page.view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -103,6 +114,8 @@ internal class AssistDialog(
         host.closeAssistPrompt()
         val dialog = active ?: return pending
         active = null
+        dialog.stopWatching?.invoke()
+        dialog.stopWatching = null
         container.removeView(dialog.page.view)
         dialog.page.close()
         return true
@@ -115,6 +128,7 @@ internal class AssistDialog(
         val pipeline: String,
     ) : PageHost by host {
         lateinit var page: Page
+        var stopWatching: (() -> Unit)? = null
         private var connected: PagePort? = null
 
         override fun onPageStart(url: String) {}

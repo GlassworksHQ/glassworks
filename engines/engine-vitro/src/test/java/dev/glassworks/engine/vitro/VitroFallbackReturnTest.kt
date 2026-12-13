@@ -240,6 +240,16 @@ class VitroFallbackReturnTest {
         assertTrue(fb.pages.isEmpty())
     }
 
+    @Test fun assistTypeInsteadOpensTheLastUsedPipelineWithoutListening() {
+        val fb = RecordingEngine()
+        host.trust = { true }
+        val page = readyPage(fb)
+        host.assist = { true }
+        ask(page)
+        host.typeInstead!!()
+        verifyAssistOptions(fb, "last_used")
+    }
+
     @Test fun assistPinsTheRequestedPipelineUntilTheDeferredStart() {
         val fb = RecordingEngine()
         host.trust = { true }
@@ -251,6 +261,10 @@ class VitroFallbackReturnTest {
         awaitMain("deferred explicit pipeline") { requests.isNotEmpty() || fb.pages.isNotEmpty() }
         assertTrue("A prompt cannot pin the satellite selection", requests.isEmpty())
         server.initialEntities.put("select.pipeline", JSONObject().put("s", "Office").put("a", JSONObject()))
+        verifyAssistOptions(fb, "home")
+    }
+
+    private fun verifyAssistOptions(fb: RecordingEngine, pipeline: String) {
         val address = fb.pages.single().loads.single()
         val sent = mutableListOf<JSONObject>()
         fb.opens.single().host.onConnect(object : PagePort {
@@ -260,7 +274,7 @@ class VitroFallbackReturnTest {
         })
         val options = sent.single { it.optString("type") == "assist" }
         assertFalse(options.getBoolean("start_listening"))
-        assertEquals("home", options.getString("pipeline_id"))
+        assertEquals(pipeline, options.getString("pipeline_id"))
     }
 
     @Test fun assistClosesWhenHiddenAndIgnoresStalePromptCallbacks() {
