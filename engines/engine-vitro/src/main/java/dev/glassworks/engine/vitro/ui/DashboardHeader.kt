@@ -205,6 +205,12 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
     }
 }
 
+/** The app bar and recorder panels share HA's header surface, even on a transparent dashboard. */
+internal fun ResolvedTheme.headerSurface(): Int =
+    listOf("app-header-background-color", "sidebar-background-color", "card-background-color")
+        .firstNotNullOfOrNull { key -> vars[key]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, vars, 0)) } }
+        ?: if (dark) 0xFF1C1C1C.toInt() else 0xFFFFFFFF.toInt()
+
 /** HA's header follows --sidebar-text-color by default (theme.ts, frontend 20261125.1). */
 internal fun ResolvedTheme.headerText(): Int = ThemeResolver.parseColor(vars["app-header-text-color"])
     ?: ThemeResolver.parseColor(vars["sidebar-text-color"]) ?: if (dark) 0xFFE1E1E1.toInt() else 0xFF141414.toInt()

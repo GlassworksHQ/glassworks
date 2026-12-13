@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.headerSurface
 import dev.glassworks.ui.Inter
 
 /** Shared navigation, date toolbar, source picker and empty state of ha-panel-history and ha-panel-logbook. */
@@ -353,7 +354,7 @@ internal abstract class RecorderPanelView(
         fun varColor(name: String, fallback: Int): Int =
             vars[name]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, vars, 0)) } ?: fallback
         val fg = varColor("app-header-text-color", theme.primaryTextColor)
-        val bar = FrameLayout(ctx.context).apply { setBackgroundColor(varColor("app-header-background-color", theme.backgroundColor)) }
+        val bar = FrameLayout(ctx.context).apply { setBackgroundColor(theme.headerSurface()) }
         val row = LinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -370,7 +371,8 @@ internal abstract class RecorderPanelView(
             text = HaText.ui(if (query.isLogbook) "panel.logbook" else "panel.history")
             maxLines = 1
         }
-        lineBox(ctx, title, 20f, 1.2f)
+        // ha-top-app-bar-fixed .title uses the fixed header height as its line height.
+        lineBox(ctx, title, 20f, HEADER / (20f * theme.fontScale), gecko = true)
         // ha-top-app-bar-fixed: .title has 24 px of inline-start padding, 8 px on a narrow panel.
         row.addView(title, LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = ctx.px(if (wide) 24f else 8f) })
         row.addView(iconButton("mdi:dots-vertical", fg, HaText.ui("ui.common.menu")) { toFrontend() },
@@ -591,12 +593,14 @@ internal fun sourceLabelParams(label: TextView): LinearLayout.LayoutParams {
 internal fun filterBadge(ctx: VitroCardContext, count: Int) =
     cssText(ctx, 10f, ThemeResolver.parseColor(ctx.theme.vars["text-primary-color"] ?: "#ffffff") ?: android.graphics.Color.WHITE).apply {
         text = count.toString()
-        // Center the digits in the 16 px minimum width. Android centers on an even
-        // advance, which moves the single digit to the right at 1x.
+        // Center the run before rounding its advance. Give Android the remaining whole pixels
+        // on the right so the text plus padding still fits in the 16 CSS px minimum width.
         minWidth = ctx.px(16f)
-        val digits = kotlin.math.ceil(android.text.Layout.getDesiredWidth(text, paint)).toInt()
-        val side = maxOf(ctx.px(2f), (minWidth - digits) / 2)
-        setPadding(side, 0, side, 0)
+        val digits = android.text.Layout.getDesiredWidth(text, paint)
+        val padding = ctx.px(2f)
+        val left = maxOf(padding, Math.round((minWidth - digits) / 2f))
+        val right = maxOf(padding, minWidth - kotlin.math.ceil(digits).toInt() - left)
+        setPadding(left, 0, right, 0)
         lineBox(ctx, this, 10f, 1.6f, gecko = true)
         background = GradientDrawable().apply {
             cornerRadius = 16f * ctx.dp
