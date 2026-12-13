@@ -15,13 +15,31 @@ interface AssistLauncher {
     /**
      * Pause voice for a camera. On dismissal, failure or setActive(false) (including activity pause),
      * stop the camera recorder before invoking the returned release function. Release pending requests too.
+     * Stopping the Assist pane revokes a grant. The camera must stop its recorder then too.
      */
     fun acquireCameraMicrophone(ready: (Boolean) -> Unit): () -> Unit
 
     companion object {
         internal fun acquireForCamera(
             acquire: ((Boolean) -> Unit) -> () -> Unit, valid: () -> Boolean, ready: (Boolean) -> Unit,
-        ): () -> Unit = acquire { released -> ready(released && valid()) }
+        ): () -> Unit {
+            // An idle pane can answer inline. Wait for its release handle before forwarding the result.
+            var release: (() -> Unit)? = null
+            var immediate: Boolean? = null
+            fun finish(granted: Boolean) {
+                val accepted = granted && valid()
+                if (granted && !accepted) {
+                    release?.invoke()
+                    release = null
+                }
+                ready(accepted)
+            }
+            release = acquire { granted ->
+                if (release == null) immediate = granted else finish(granted)
+            }
+            immediate?.let(::finish)
+            return { release?.invoke(); release = null }
+        }
 
         /** Definitions outlive a device run. A missing instance alone can mean deferred startup or teardown. */
         internal fun canTalkWithoutPane(definitions: List<PaneDefinition>): Boolean =
