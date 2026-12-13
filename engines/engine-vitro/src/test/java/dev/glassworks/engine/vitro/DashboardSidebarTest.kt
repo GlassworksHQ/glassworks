@@ -53,7 +53,7 @@ class DashboardSidebarTest {
         fun report(dock: String) = JSONObject().put("json", JSONObject().put("dockedSidebar", JSONObject.quote(dock)).toString())
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
             val owner = VitroView(activity.get(), EntityStore(), 0)
-            owner.useTestSession(testSession(haBase = origin, pageStorage = { JSONObject(storage.toString()) }))
+            owner.useTestSession(testSession(store = owner.store, haBase = origin, pageStorage = { JSONObject(storage.toString()) }))
             owner.applyKiosk(JSONObject("""{"hideHeader":false,"hideSidebar":false}"""))
             with(owner.sidebar) {
                 prepare(960)

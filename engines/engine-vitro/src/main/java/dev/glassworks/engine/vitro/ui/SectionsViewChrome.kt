@@ -108,7 +108,7 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
     // The sidebar shown or hidden: the sections take its column or give it back, and its tab shows or goes.
     sidebar?.onShownChanged = { content.onChildVisibilityChanged?.invoke(true); built.sidebarShownChanged() }
     // HA's `_maxColumns` follows the view's width (a rotation, a split screen, a dock), and its grid, its sidebar's place
-    // and its `view_columns` conditions with it. The view fills the window, whose width (the window's own in a split
+    // and its `view_columns` conditions with it. The view fills the space after the dock. The window width (the window's own in a split
     // screen) the build reads; when a layout finds the count there isn't the one this tree was built for, the view is
     // built again (#1646): rare, and it keeps all of them, and every other reader of the count, agreeing. The build and
     // this check read the same width, so a rebuild settles at once. Asked once per tree, posted; a layout pass at the
@@ -116,7 +116,7 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
     var asked = false
     built.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
         if (asked) return@addOnLayoutChangeListener
-        val w = (resources.displayMetrics.widthPixels / dp).toInt()
+        val w = ((resources.displayMetrics.widthPixels - this.sidebar.inset) / dp).toInt()
         if (w <= 0 || sectionsMaxColumns(view, ctx, w) == maxColumns) return@addOnLayoutChangeListener
         asked = true
         post { rebuildForColumns(view.index) }

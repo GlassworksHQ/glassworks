@@ -1056,7 +1056,7 @@ class VitroView(
 
         val layoutCard = view.layoutCardType
         val container: View = when {
-            view.isSectionsLayout -> buildSectionsView(view, ctx, widthDp)
+            view.isSectionsLayout -> buildSectionsView(view, ctx, widthDp - (sidebar.inset / dp).toInt())
             view.type == "sidebar" -> buildSidebarLayout(view.cards, ctx, widthDp)
             // layout-card as the view's own layout: the same layouts as the card, with the view's `layout:`.
             layoutCard != null -> LayoutCardView(ctx, layoutViewCard(view), { child ->

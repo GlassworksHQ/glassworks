@@ -619,11 +619,23 @@ internal fun VitroView.followMushroomRows(card: CardConfig, slot: View, span: In
 internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCardContext, widthDp: Int): View {
     // A pinned card (card-mod `position: fixed`) goes to the overlay first: it takes no column and no weight.
     val placed = cards.withIndex().filter { (_, card) -> !pinIfFixed(card, ctx) }
-    val (placement, count) = HaMasonry.place(placed.map { it.value }, widthDp, ::stateForBuild) { shownNow(it, ctx) }
+    val docked = sidebar.docked
+    val (placement, count) = HaMasonry.place(placed.map { it.value }, widthDp, ::stateForBuild, docked) { shownNow(it, ctx) }
     val row = MasonryColumnsLayout(context, px(if (widthDp < 600) 600f else 500f)).apply { applyViewPadding(this, ctx) }
     val columns = (0 until count).map { cardColumn(ctx) }
     columns.forEach { row.addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT)) }
     val viewIndex = scheduler.buildingIndex
+    // hui-masonry-view._updateColumns counts viewport media queries, then
+    // subtracts one column for an open dock. A cached view checks on return.
+    if (placed.size > 1) {
+        var asked = false
+        row.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (!asked && docked != sidebar.docked) {
+                asked = true
+                post { rebuildForColumns(viewIndex) }
+            }
+        }
+    }
     fun make(configIndex: Int, card: CardConfig): View {
         val v = wrapVisibility(card, buildCard(card, ctx, fillViewport = false), ctx)
         clarity?.cardBuilt(viewIndex, configIndex, card, v)

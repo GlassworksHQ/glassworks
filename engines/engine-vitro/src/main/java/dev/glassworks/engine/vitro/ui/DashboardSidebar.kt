@@ -28,6 +28,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         private set
     var inset = 0
         private set
+    val docked get() = inset > 0 && expanded
     private val dock get() = pending ?: (storage?.opt("dockedSidebar") as? String)?.trim('"') ?: "docked"
 
     init {
