@@ -9,6 +9,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import dev.glassworks.engine.vitro.data.LightColor
@@ -17,7 +18,7 @@ import kotlin.math.roundToInt
 /**
  * HA's hue/saturation wheel: hue around the circle (red at the right, clockwise through yellow, green,
  * cyan, blue and magenta), white at the center. A marker in the 400-unit SVG view box in the chosen color follows the finger; the color
- * is reported on release through [onRelease].
+ * is reported through [onPreview] during a pan and through [onRelease] for the final pick.
  */
 internal class RgbColorWheelView(context: Context) : View(context) {
     private val huePaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -33,6 +34,53 @@ internal class RgbColorWheelView(context: Context) : View(context) {
     var dragging = false
         private set
     var onRelease: ((Int) -> Unit)? = null
+    var onPreview: ((Int) -> Unit)? = null
+    private var downX = 0f
+    private var downY = 0f
+    private var lastPreview: Long? = null
+    private var queued = false
+    private val preview = Runnable {
+        queued = false
+        if (dragging && isEnabled) {
+            lastPreview = SystemClock.uptimeMillis()
+            onPreview?.invoke(color)
+        }
+    }
+
+    // light-color-rgb-picker throttles cursor-moved on both edges. The trailing pick uses the
+    // latest coordinates, and value-changed cancels it before sending the release immediately.
+    private fun pan(x: Float, y: Float) {
+        if (onPreview == null) return
+        // Hammer Pan starts once the pointer travels more than 10 CSS pixels.
+        val last = lastPreview
+        if (last == null && kotlin.math.hypot(x - downX, y - downY) <= 10f * resources.displayMetrics.density) return
+        val wait = if (last == null) 0L else last + 500L - SystemClock.uptimeMillis()
+        if (wait <= 0) {
+            removeCallbacks(preview)
+            preview.run()
+        } else if (!queued) {
+            queued = postDelayed(preview, wait)
+        }
+    }
+
+    private fun endDrag() {
+        removeCallbacks(preview)
+        queued = false
+        lastPreview = null
+        dragging = false
+        parent?.requestDisallowInterceptTouchEvent(false)
+    }
+
+    fun cancelDrag() {
+        if (!dragging) return
+        endDrag()
+        bound?.let { setColor(it) }
+    }
+
+    override fun onDetachedFromWindow() {
+        cancelDrag()
+        super.onDetachedFromWindow()
+    }
 
     val hueSat: Pair<Float, Float> get() = hue to sat
     val color: Int get() = LightColor.hsvToArgb(hue, sat, 1f)
@@ -85,21 +133,21 @@ internal class RgbColorWheelView(context: Context) : View(context) {
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
                 dragging = true
+                downX = event.x
+                downY = event.y
                 track(event.x, event.y)
             }
-            MotionEvent.ACTION_MOVE -> track(event.x, event.y)
-            MotionEvent.ACTION_UP -> {
+            MotionEvent.ACTION_MOVE -> if (dragging) {
                 track(event.x, event.y)
-                dragging = false
-                parent?.requestDisallowInterceptTouchEvent(false)
+                pan(event.x, event.y)
+            }
+            MotionEvent.ACTION_UP -> if (dragging) {
+                track(event.x, event.y)
+                endDrag()
                 onRelease?.invoke(color)
                 performClick()
             }
-            MotionEvent.ACTION_CANCEL -> {
-                dragging = false
-                parent?.requestDisallowInterceptTouchEvent(false)
-                bound?.let { hue = -1f; setColor(it) }
-            }
+            MotionEvent.ACTION_CANCEL -> cancelDrag()
         }
         return true
     }

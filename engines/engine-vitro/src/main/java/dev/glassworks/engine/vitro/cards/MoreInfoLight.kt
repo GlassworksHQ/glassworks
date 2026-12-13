@@ -69,7 +69,10 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
             ctx.callOptimistic(next, "light", "turn_on", JSONObject().put("entity_id", entityId).put("brightness_pct", p))
         }
     }
-    private val wheel = RgbColorWheelView(ctx.context).apply { onRelease = { c -> setColor(c, null, hueSat) } }
+    private val wheel = RgbColorWheelView(ctx.context).apply {
+        onPreview = { c -> setColor(c, null, hueSat, preview = true) }
+        onRelease = { c -> setColor(c, null, hueSat) }
+    }
     private var colorInput: android.app.AlertDialog? = null
     private val eyedropper = iconButton("mdi:eyedropper", HaText.ui("ui.dialogs.more_info_control.light.color") + " (#RRGGBB)") {
         if (!released && mode == LightMode.COLOR && colorInput?.isShowing != true) {
@@ -167,6 +170,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
 
     fun release() {
         released = true
+        wheel.cancelDrag()
         colorInput?.dismiss()
     }
 
@@ -236,6 +240,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
 
     fun bind(s: EntityState?) {
         if (s == null) {
+            wheel.cancelDrag()
             colorInput?.dismiss()
             return
         }
@@ -259,7 +264,10 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         picker.visibility = if (mode == LightMode.COLOR) VISIBLE else GONE
         wheel.isEnabled = !unavailable
         eyedropper.isEnabled = !unavailable
-        if (unavailable || mode != LightMode.COLOR) colorInput?.dismiss()
+        if (unavailable || mode != LightMode.COLOR) {
+            wheel.cancelDrag()
+            colorInput?.dismiss()
+        }
         temp?.visibility = if (mode == LightMode.TEMP) VISIBLE else GONE
         modeButtons.forEach { (k, b) ->
             b.chosen = k == mode
@@ -318,7 +326,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
     }
 
     /** Sets a light's color (and color temperature, when [kelvin] is given) optimistically, then calls HA. */
-    private fun setColor(color: Int, kelvin: Int?, hs: Pair<Float, Float>? = null) {
+    private fun setColor(color: Int, kelvin: Int?, hs: Pair<Float, Float>? = null, preview: Boolean = false) {
         val cur = ctx.store[entityId] ?: return
         if (cur.state == "unavailable" || released) return
         val attrs = cur.attributes.toMutableMap()
@@ -336,6 +344,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
             // A wheel edits hue and saturation. A native RGB input supplies all three channels,
             // including their intensity (black has no hue or saturation to round-trip).
             val rgb = channels(color)
+            val peak = if (hs != null && cur.state == "on") currentRgbPeak(cur) else 0
             val pair = listOf(hue, sat * 100)
             attrs.remove("color_temp_kelvin")
             attrs["color_mode"] = mode
@@ -345,21 +354,43 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
                 "rgbww", "rgbw" -> {
                     val key = "${mode}_color"
                     val current = cur.attributes[key] as? List<*>
-                    // HA falls back to full color when only the white channels are lit.
-                    val peak = current?.take(3)?.mapNotNull { (it as? Number)?.toInt() }?.maxOrNull()
-                    val value = if (hs != null && peak != null && peak in 1..254) {
-                        channels(LightColor.hsvToArgb(hue, sat, peak / 255f))
-                    } else rgb
+                    // HA applies its color-brightness slider only for a nonzero rounded percent.
+                    // Off or white-only lights have no color intensity to carry to the new hue.
+                    val percent = Math.round(peak * 100.0 / 255).toInt()
+                    val value = if (percent in 1..99) rgb.map { Math.round(it * percent / 100.0).toInt() } else rgb
                     attrs["rgb_color"] = value
                     val full = value + (3 until mode.length).map { (current?.getOrNull(it) as? Number)?.toInt() ?: 0 }
                     attrs[key] = full
                     data.put(key, JSONArray(full))
                 }
-                "rgb" -> data.put("rgb_color", JSONArray(rgb))
+                "rgb" -> {
+                    // _brightnessAdjusted moves a dim RGB peak into brightness, even during a pan.
+                    if (cur.attributes["color_mode"] == "rgb" && peak in 1..254) {
+                        val adjusted = rgb.map { Math.round(it * 255.0 / peak).toInt().coerceAtMost(255) }
+                        val brightness = (cur.attributes["brightness"] as? Number)?.toDouble() ?: 0.0
+                        val pct = Math.round(brightness * peak * 100 / (255.0 * 255)).toInt()
+                        data.put("rgb_color", JSONArray(adjusted)).put("brightness_pct", pct)
+                        attrs["rgb_color"] = adjusted
+                        attrs["brightness"] = Math.round(pct * 255.0 / 100).toInt()
+                    } else data.put("rgb_color", JSONArray(rgb))
+                }
                 else -> data.put("hs_color", JSONArray(pair))
             }
         }
-        ctx.callOptimistic(cur.copy(state = "on", attributes = attrs), "light", "turn_on", data)
+        // Only commit the optimistic state on release. A preview must not replace the reported
+        // channel peak that normalizes subsequent picks during the same drag.
+        if (preview) ctx.callService("light", "turn_on", data, null)
+        else ctx.callOptimistic(cur.copy(state = "on", attributes = attrs), "light", "turn_on", data)
+    }
+
+    private fun currentRgbPeak(s: EntityState): Int {
+        val key = when (s.attributes["color_mode"]) {
+            "rgbww" -> "rgbww_color"
+            "rgbw" -> "rgbw_color"
+            else -> "rgb_color"
+        }
+        val channels = s.attributes[key] as? List<*> ?: return 0
+        return channels.take(3).mapNotNull { (it as? Number)?.toInt() }.maxOrNull() ?: 0
     }
 
     private fun channels(color: Int) = listOf(LightColor.red(color), LightColor.green(color), LightColor.blue(color))

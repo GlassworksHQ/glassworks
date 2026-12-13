@@ -176,7 +176,7 @@ internal class TileLightColor(
             min = { 0 }, max = { if (isHue) 359 else 100 }, step = { 1 },
             value = { if (isHue) value.roundToInt() % 360 else value.roundToInt() },
             preview = { preview(it.toFloat()) }, commit = { finish(it) }, restore = { finish(null) },
-            valueText = { if (isHue) "$it\u00b0" else "$it%" }, mirrored = { mirrored }, wrap = isHue,
+            valueText = { if (isHue) "$it\u00b0" else "$it%" }, mirrored = { mirrored }, wrap = isHue, verticalKeys = !isHue,
         )
 
         override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {

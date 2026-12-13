@@ -235,6 +235,8 @@ internal class AdjustableAccess(
     private val mirrored: () -> Boolean = { false },
     /** A circular scrubber (hue): the step after the last value is the first one. */
     private val wrap: Boolean = false,
+    /** Opt in only when Up and Down adjust a horizontal slider instead of moving focus. */
+    private val verticalKeys: Boolean = false,
 ) {
     private var pending = false
 
@@ -305,6 +307,8 @@ internal class AdjustableAccess(
         // ha-control-slider's `_handleKeyDown`: ArrowRight lowers the value in RTL, ArrowLeft raises it ([mirrored]).
         val right = if (mirrored()) -step() else step()
         val next = when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> if (verticalKeys) v + step() else return false
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (verticalKeys) v - step() else return false
             KeyEvent.KEYCODE_DPAD_RIGHT -> v + right
             KeyEvent.KEYCODE_DPAD_LEFT -> v - right
             KeyEvent.KEYCODE_PAGE_UP -> byTenth(v, 1)
