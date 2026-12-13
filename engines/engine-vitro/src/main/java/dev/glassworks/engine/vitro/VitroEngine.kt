@@ -1654,6 +1654,7 @@ class VitroEngine(
             // The islands' hass.config follows it: a page made before it arrived has none.
             override fun onConfig(config: JSONObject) {
                 if (generation == clientGeneration) configWatchers.forEach { runCatching { it(config) } }
+                post { vitroView.applyThemeConfig(config) }
             }
 
             override fun onUserTheme(theme: ProfileTheme) {

@@ -150,8 +150,18 @@ class VitroView(
         private set
     var userThemeName: String? = null
         private set
-    /** Follows Android's night mode, like Home Assistant's own auto light/dark; callers can still override it. */
-    var darkMode: Boolean = androidDark()
+    private var selectedTheme: ProfileTheme? = null
+    private var warningTheme: ProfileTheme? = null
+    private var preferredDark: Boolean? = null
+    private var effectiveDark = androidDark()
+
+    /** A theme can force a mode without changing the system preference for the next theme. */
+    var darkMode: Boolean
+        get() = effectiveDark
+        set(value) {
+            preferredDark = value
+            effectiveDark = value
+        }
     var hideHeader: Boolean = true
         set(v) {
             if (field == v) return
@@ -510,7 +520,10 @@ class VitroView(
         header.clear()
         themeCatalog = ThemeCatalog()
         userThemeName = null
-        darkMode = androidDark()
+        selectedTheme = null
+        warningTheme = null
+        preferredDark = null
+        effectiveDark = androidDark()
         backdropGeneration++
         backdrop.background = null
         backdrop.visibility = GONE
@@ -533,22 +546,38 @@ class VitroView(
         applyBackdrop(ThemeResolver.resolve(themeCatalog, darkMode, userThemeName))
     }
 
-    fun setThemes(catalog: ThemeCatalog) = updateTheme(catalog.copy(profile = themeCatalog.profile))
+    fun setThemes(catalog: ThemeCatalog) = updateTheme(catalog)
 
     fun setUserTheme(themeName: String?, dark: Boolean?) = setUserTheme(ProfileTheme(themeName, dark))
 
-    fun setUserTheme(theme: ProfileTheme) = updateTheme(themeCatalog.copy(profile = theme))
+    fun setUserTheme(theme: ProfileTheme) {
+        selectedTheme = theme
+        updateTheme(themeCatalog)
+    }
 
-    private fun updateTheme(catalog: ThemeCatalog) {
-        val profile = catalog.profile
+    // themes-mixin.ts:101-113. These colors belong to the current server state, never the saved profile.
+    internal fun applyThemeConfig(config: org.json.JSONObject) {
+        val warning = when {
+            config.optBoolean("recovery_mode") -> ProfileTheme("default", null, "#db4437", "#ffca28")
+            config.optBoolean("safe_mode") -> ProfileTheme("default", null, "#e48629", "#db4437")
+            else -> null
+        }
+        if (warning == warningTheme) return
+        warningTheme = warning
+        updateTheme(themeCatalog)
+    }
+
+    private fun updateTheme(themes: ThemeCatalog) {
+        val profile = warningTheme?.copy(dark = selectedTheme?.dark) ?: selectedTheme
+        val catalog = themes.copy(profile = profile)
         // themes-mixin.ts picks the theme before restricting its mode. A theme may arrive after the
         // preference, so resolve both again when either changes. Auto follows Android, even after a forced mode.
-        val preferred = if (profile == null) darkMode else profile.dark ?: androidDark()
+        val preferred = profile?.dark ?: preferredDark ?: androidDark()
         val name = profile?.name?.takeIf { it.isNotBlank() && it != "Backend-selected" }
         val picked = ThemeResolver.pickedName(catalog, preferred, name)
         val definition = catalog.themes[picked]
         val nextDark = when {
-            profile == null || definition == null -> preferred
+            definition == null -> preferred
             !definition.hasDark -> false
             !definition.hasLight -> true
             else -> preferred
@@ -559,7 +588,7 @@ class VitroView(
         val before = themeInputs(themeCatalog, darkMode, userThemeName)
         themeCatalog = catalog
         userThemeName = nextName
-        darkMode = nextDark
+        effectiveDark = nextDark
         if (dashboard == null && themeBackdropOnly) showThemeBackdrop()
         if (before != null && before == themeInputs(themeCatalog, darkMode, userThemeName)) return
         rebuildForTheme()
