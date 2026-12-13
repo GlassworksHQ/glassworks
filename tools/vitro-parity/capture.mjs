@@ -34,6 +34,7 @@
 //   node tools/vitro-parity/capture.mjs capture [--root <dir>] [--frames s1,tablet] [--cases a,b] [--templates <file>]
 //
 // tools/vitro-parity/run.sh runs both with the Gradle steps in between; see the README.
+import { expandFilter } from './lib/panel-filter.mjs';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -507,7 +508,7 @@ async function openVacuumCleanAreas(page, picks) {
 async function panelAction(page, action, search) {
   if (action === 'filter_types' || action === 'filter_types_scrolled') {
     const filter = page.locator('ha-filter-entity-types');
-    await filter.locator('ha-expansion-panel #summary').evaluate((el) => el.click());
+    await expandFilter(filter);
     await filter.locator('ha-list-item-option').first().waitFor({ state: 'attached' });
     if (search) await filter.locator('ha-input-search input').fill(search);
     await filter.evaluate(async (el) => {

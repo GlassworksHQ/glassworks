@@ -659,6 +659,41 @@ class HistoryPanelViewTest {
     }
 
     @Test
+    fun savingDisablesVisibleAndRebuiltTypeOptionsUntilReloadFinishes() {
+        pickerAsked = arrayListOf()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+        layout(view)
+        fun row(key: String) = all(pane(view)).single { it.tag == key }
+        lateinit var confirm: () -> Unit
+        var writes = 0
+        view.saveSources = { edit, done ->
+            writes++
+            confirm = { done(RecorderPreferences.parse(edit.patch)) }
+        }
+        val original = row("binary_sensor")
+        original.performClick()
+        assertTrue(!original.isEnabled && !original.createAccessibilityNodeInfo().isEnabled)
+        assertTrue(original.alpha < 1f)
+        all(pane(view)).filterIsInstance<android.widget.EditText>().single().setText("light")
+        layout(view)
+        val rebuilt = row("light")
+        assertTrue(!rebuilt.isEnabled && !rebuilt.createAccessibilityNodeInfo().isEnabled)
+        rebuilt.performClick()
+        assertEquals(1, writes)
+        confirm()
+        idle()
+        settle()
+        layout(view)
+        val enabled = row("light")
+        assertTrue(enabled.isEnabled && enabled.createAccessibilityNodeInfo().isEnabled)
+        assertEquals(1f, enabled.alpha, 0f)
+        enabled.performClick()
+        assertEquals(2, writes)
+    }
+
+    @Test
     fun typeRequestsKeepTheFullLanguageTag() {
         val previous = HaLocale.current
         try {
