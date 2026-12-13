@@ -367,7 +367,8 @@ internal class SourcesPaneView(
             isClickable = true
             contentDescription = label
             setOnClickListener {
-                if (!type || disabled) return@setOnClickListener onFrontend()
+                if (!type) return@setOnClickListener onFrontend()
+                if (disabled) return@setOnClickListener
                 typeState = if (typeState == null) TypeFilterView.State.open(query.filters.types) else null
                 typeView = null
                 build()

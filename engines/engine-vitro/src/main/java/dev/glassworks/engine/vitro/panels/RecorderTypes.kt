@@ -7,14 +7,21 @@ package dev.glassworks.engine.vitro.panels
 import dev.glassworks.engine.vitro.model.HaStringCompare
 import java.util.Locale
 import org.json.JSONArray
+import org.json.JSONObject
 
 /** entity_type.ts and ha-filter-entity-types.ts. Search changes the visible rows, never the sibling set. */
-internal class RecorderTypes(states: JSONArray, locale: Locale = Locale.getDefault()) {
+internal class RecorderTypes(
+    states: JSONArray,
+    locale: Locale = Locale.getDefault(),
+    titles: JSONObject? = null,
+    components: JSONObject? = null,
+) {
     data class Row(val key: String, val label: String, val expandable: Boolean = false, val last: Boolean = false,
         val expanded: Boolean = false)
 
     private val compare = HaStringCompare(locale)
     private val classes = linkedMapOf<String, MutableSet<String>>()
+    private val names = mutableMapOf<String, String>()
 
     init {
         for (i in 0 until states.length()) {
@@ -28,9 +35,18 @@ internal class RecorderTypes(states: JSONArray, locale: Locale = Locale.getDefau
             }
         }
         classes.values.filter { it.size == 1 }.forEach { it.clear() }
+        // Keep just the names used by the list, not the complete HA translation tables or states.
+        for ((domain, buckets) in classes) {
+            (titles?.opt("component.$domain.title") as? String)?.let { names[domain] = it }
+            for (dc in buckets) {
+                if (dc == "none") continue
+                (components?.opt("component.$domain.entity_component.$dc.name") as? String)?.let { names["$domain/$dc"] = it }
+            }
+        }
     }
 
-    fun rows(search: String, expanded: Set<String>, label: (String) -> String): List<Row> {
+    fun rows(search: String, expanded: Set<String>, fallback: (String) -> String): List<Row> {
+        fun label(key: String) = names[key] ?: fallback(key)
         val term = search.lowercase()
         fun matches(row: Row) = row.key.substringAfter('/').lowercase().contains(term) || row.label.lowercase().contains(term)
         val sorted = compareBy<Row, String>(compare) { it.label }
@@ -63,8 +79,9 @@ internal class RecorderTypes(states: JSONArray, locale: Locale = Locale.getDefau
             if (!selected.remove(domain)) selectDomain()
         } else if (selected.remove(domain)) {
             selected += siblings.filter { it != key }
-        } else if (selected.add(key) && siblings.isNotEmpty() && selected.containsAll(siblings)) {
-            selectDomain()
+        } else if (!selected.remove(key)) {
+            selected += key
+            if (siblings.isNotEmpty() && selected.containsAll(siblings)) selectDomain()
         }
         return selected.toList()
     }

@@ -73,7 +73,8 @@ internal class TypeFilterView(
             setPadding(ctx.px(9f), 0, ctx.px(9f), 0)
             background = GradientDrawable().apply {
                 cornerRadius = ctx.dp * 8
-                setStroke(ctx.px(1f).coerceAtLeast(1), theme.dividerColor)
+                setColor(theme.cardBackgroundColor)
+                setStroke(ctx.px(1f).coerceAtLeast(1), theme.disabledTextColor)
             }
         }
         field.addView(icon("mdi:magnify"), LayoutParams(ctx.px(18f), ctx.px(18f)).apply { marginEnd = ctx.px(4f) })
@@ -114,14 +115,28 @@ internal class TypeFilterView(
             return done(true)
         }
         val language = HaLocale.current.language.ifEmpty { "en" }
-        ctx.callWs(JSONObject().put("type", "get_states")) { ok, result, _ ->
-            if (!ok || result !is JSONArray) ctx.main.post { done(false) } else worker.execute {
-                val catalog = RecorderTypes(result, Locale.forLanguageTag(language))
+        val requests = listOf(JSONObject().put("type", "get_states")) + listOf("title", "entity_component").map {
+            JSONObject().put("type", "frontend/get_translations").put("language", language).put("category", it)
+        }
+        val results = arrayOfNulls<Any>(requests.size)
+        var remaining = requests.size
+        requests.forEachIndexed { index, request ->
+            ctx.callWs(request) { ok, result, _ ->
                 ctx.main.post {
                     if (!isAttachedToWindow) return@post
-                    types = catalog
-                    refresh()
-                    done(true)
+                    if (ok) results[index] = result
+                    if (--remaining != 0) return@post
+                    val states = results[0] as? JSONArray ?: return@post done(false)
+                    worker.execute {
+                        fun resources(i: Int) = (results[i] as? JSONObject)?.optJSONObject("resources")
+                        val catalog = RecorderTypes(states, Locale.forLanguageTag(language), resources(1), resources(2))
+                        ctx.main.post publish@{
+                            if (!isAttachedToWindow) return@publish
+                            types = catalog
+                            refresh()
+                            done(true)
+                        }
+                    }
                 }
             }
         }
@@ -132,7 +147,7 @@ internal class TypeFilterView(
             val domain = key.substringBefore('/')
             val dc = key.substringAfter('/', "")
             when (dc) {
-                "" -> HaText.ui("component.$domain.title").ifEmpty { domain }
+                "" -> domain
                 "none" -> HaText.ui("ui.components.filter-entity-types.no_device_class")
                 else -> HaDisplay.deviceClassName(domain, dc) ?: dc
             }

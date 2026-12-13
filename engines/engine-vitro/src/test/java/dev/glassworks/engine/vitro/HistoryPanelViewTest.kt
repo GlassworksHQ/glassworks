@@ -391,7 +391,7 @@ class HistoryPanelViewTest {
         lateinit var acknowledge: () -> Unit
         view.saveSources = { edit, done -> acknowledge = { done(RecorderPreferences.parse(edit.patch)) } }
         removeRow(view, "Front Door")
-        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+        tap(view, HaText.ui("ui.panel.config.integrations.caption"))
         assertTrue("filter handoff while saving", frontend.isEmpty())
         val date = all(view).filterIsInstance<TextView>().single { " – " in it.text }
         val calendar = date.parent as View
