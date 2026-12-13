@@ -27,7 +27,8 @@ device-known.json (a device case) with an `issue`, when an open issue carries th
 hand names one of its cases; it then gets a comment only when the run shows a case that issue doesn't know yet, or a
 case worse than what was recorded for it. A device case device-known.json links to a hand-filed issue labeled
 parity-keep-open (one that holds cases on purpose, such as the cases where the reference draws wrong) goes to that
-issue ahead of its family's marker, and no longer holds its old family's issue open. Otherwise it's left alone. Only regressions and open bugs are looked at:
+issue ahead of its family's marker, and no longer holds its old family's issue open. Otherwise it's left alone. Only
+regressions (including unlisted borderline differences) and open bugs are looked at:
 known drift (baseline.json), errors and cases without a reference aren't filed. Cases from a local corpus are never
 filed. A device case an issue recorded before the device run dropped its panel frames (`s1/<case>`) counts as known
 at every width.
@@ -74,6 +75,8 @@ HOST_THRESHOLD = {"bounds": 2.0, "font": 1.0, "texts": 0, "text-extra": 0}
 # The device run's gates (ParityGates.kt on the device run): ink share, worst square's SSIM, a text's weight and width.
 DEVICE_GATES = {"ink": 0.15, "shape": 0.50, "region": 0.10, "weight": 0.06, "width": 0.03, "size": 2.0,
                 "chrome-pos": 2.0, "chrome-color": 0.05}
+CLEAR_MARGIN = 1.3  # matches DeviceParityReportTest.CLEAR_MARGIN: borderline ceiling for "level": "borderline" entries
+DEVICE_KNOWN_META = ("level",)
 # How much worse (in each check's own unit, larger is worse) a recorded case may get before it's news.
 SLACK = {"pixels": 0.02, "region": 0.02, "bounds": 1.0, "font": 0.5, "texts": 0.5, "cards": 0.5, "ink": 0.02,
          "shape": 0.05, "weight": 0.02, "width": 0.01, "size": 1.0, "chrome-pos": 1.0, "chrome-color": 0.02,
@@ -125,6 +128,7 @@ class Finding:
         self.primary = primary(source, checks)
         self.card = None              # the case's own subject (its card type), set when grouped
         self.slot_delta = 0           # Vitro's card slots minus HA's, signed (the harness's slotDelta)
+        self.weight_tol = DEVICE_GATES["weight"]  # short-run weight tolerance from card["device"]["weightTol"]
 
     @property
     def key(self):
@@ -283,22 +287,29 @@ def load(paths, corpus_dir=PARITY):
         cards = {(c.get("width") or rep.get("frame"), c["case"]): c for c in rep.get("cards", [])}
         for r in rep.get("results", []):
             seen[source] += 1
-            if r.get("status") not in ("regression", "open"):
+            status = r.get("status")
+            if status == "borderline":
+                status = "regression"
+            if status not in ("regression", "open"):
                 continue
             if r.get("corpus", "committed") != "committed":
                 continue  # a local corpus is a real home: never filed
             reasons = r.get("reasons") or []
             if source == "host":
                 checks, shown = host_checks(r, case_json(corpus_dir, r["case"]).get("threshold") or {})
+                card = None
             else:
-                checks, shown = device_checks(cards.get((r.get("width") or r.get("frame"), r["case"])), reasons)
+                card = cards.get((r.get("width") or r.get("frame"), r["case"]))
+                checks, shown = device_checks(card, reasons)
             slots = checks.pop("_slots", 0)
             if not checks:
                 continue
             img = os.path.join(d, r["image"]) if r.get("image") else None
-            f = Finding(source, r.get("width") or r["frame"], r["case"], r["status"], checks, shown,
+            f = Finding(source, r.get("width") or r["frame"], r["case"], status, checks, shown,
                         img if img and os.path.isfile(img) else None, reasons, d)
             f.slot_delta = slots
+            if source == "device":
+                f.weight_tol = ((card or {}).get("device") or {}).get("weightTol") or DEVICE_GATES["weight"]
             findings.append(f)
     return findings, seen
 
@@ -484,21 +495,43 @@ def read_open_json(path, failed=None):
         return {} if failed is None else failed
 
 
+def is_clear_check(check, badness, weight_tol=None):
+    """Whether a device check is past its gate by CLEAR_MARGIN (mirrors Gates.checks(clear = true) in Kotlin)."""
+    if check == "cards" or check.startswith("text"):
+        return True
+    if check == "shape":
+        return badness > (1 - DEVICE_GATES["shape"]) * CLEAR_MARGIN
+    if check == "weight":
+        return badness > (weight_tol or DEVICE_GATES["weight"]) * CLEAR_MARGIN
+    if check == "chrome-pos":
+        return badness >= UNBOUNDED or badness > DEVICE_GATES["chrome-pos"] * CLEAR_MARGIN
+    return badness > DEVICE_GATES[check] * CLEAR_MARGIN
+
+
 def device_entries(known, findings):
-    """device-known.json's links in open.json's shape, for the device findings: each case's issue for the family's own
-    check (its primary), else for any check the card fails. The device run's file is its own source's, as open.json is
-    the host's, so a device family links through it like a host family through open.json."""
+    """device-known.json's links in open.json's shape, for the device findings: links by card key (preferring the
+    primary or a tripped check, then any listed check's issue on that card, since a card-type issue covers all checks).
+    A borderline-ceiling entry (`"level": "borderline"`) marks the link `escalated` when any failing check is unlisted
+    or past CLEAR_MARGIN, so plan() reports it on the issue."""
     out = {}
     for f in findings:
         if f.source != "device":
             continue
-        e = known.get(f.key) or {}
+        raw = known.get(f.key) or {}
+        e = {c: v for c, v in raw.items() if c not in DEVICE_KNOWN_META}
         # A check that names no issue yet ("pending", "") links nothing: an entry with it would read as an issue that
         # tracks the case, with no number to compare the case's measures against, and a case that got worse (or is
         # new) would never be news.
-        n = e.get(f.primary) if issue_number(e.get(f.primary)) else             next((v for c, v in sorted(e.items()) if c in f.checks and issue_number(v)), None)
+        n = (e.get(f.primary) if issue_number(e.get(f.primary)) else
+             next((v for c, v in sorted(e.items()) if c in f.checks and issue_number(v)), None) or
+             next((v for _, v in sorted(e.items()) if issue_number(v)), None))
         if n:
-            out[f.key] = {"issue": n}
+            entry = {"issue": n}
+            if raw.get("level") == "borderline":
+                excused = {c for c, v in e.items() if issue_number(v)}
+                if any(c not in excused or is_clear_check(c, v, f.weight_tol) for c, v in f.checks.items()):
+                    entry["escalated"] = True
+            out[f.key] = entry
     return out
 
 
@@ -780,7 +813,8 @@ def plan(fams, open_entries, issues, split=(), max_new=10, this_run=None):
                 # record (a host case) and whatever the reporter recorded for it on that issue before.
                 rec = merge_records(open_record(entry) if f.source == "host" else None,
                                     issues[own].record(f.key) if own in issues else None)
-                if worse_than(f, rec):
+                new_check = bool(entry.get("escalated")) and (rec is None or any(c not in rec for c in f.checks if c != "cards"))
+                if new_check or worse_than(f, rec):
                     worse.append((f, own))
             elif f.key not in k:
                 new.append(f)
@@ -812,11 +846,12 @@ NO_DEVICE_RUN = "no device report for this frame in the run"
 # The device run draws no panel's frame since it draws every card at a spread of widths: its reports (`source:
 # device`) and manifests (with `widths`) are one run, this, and its cases are keyed by width (`w324/<case>`, `view/…`).
 DEVICE_RUN = "device"
-WIDTH_KEY_RE = re.compile(r"^(w\d+|view)$")
+WIDTH_KEY_RE = re.compile(r"^(w\d+|view|dialog|narrow|compact|wide)$")
 
 
 def run_of(prefix):
-    """The run a case key's first part belongs to: the device run for a width (`w324`, `view`), else that frame."""
+    """The run a case key's first part belongs to: the device run for a width or viewport (`w324`, `view`, `dialog`,
+    `narrow`, `compact`, `wide`), else that frame."""
     return DEVICE_RUN if WIDTH_KEY_RE.match(prefix) else prefix
 
 
@@ -1153,7 +1188,10 @@ def spread(fam, fs=None):
             widths[f.frame] = widths.get(f.frame, 0) + 1
             for c in f.checks:
                 checks[c] = checks.get(c, 0) + 1
-        w = ", ".join(f"{k} in {n}" for k, n in sorted(widths.items(), key=lambda x: (x[0] == "view", int(x[0][1:]) if x[0][1:].isdigit() else 0)))
+        w = ", ".join(f"{k} in {n}" for k, n in sorted(
+            widths.items(),
+            key=lambda x: (not (x[0].startswith("w") and x[0][1:].isdigit()), int(x[0][1:]) if x[0].startswith("w") and x[0][1:].isdigit() else 0, x[0]),
+        ))
         return ("Failing in " + ", ".join(f"{CHECK_WORDS.get(c, c)} {n}" for c, n in sorted(checks.items(), key=lambda x: (-x[1], x[0])))
                 + f" of {len(fs)} card(s); by width: {w}.")
     vals = [f.badness for f in fs]
@@ -1704,6 +1742,8 @@ def link_device_known(path, actions, issues=None, corpus_dir=PARITY):
             if not isinstance(e, dict):
                 continue
             for c in e:
+                if c in DEVICE_KNOWN_META:
+                    continue
                 if unlinked(e[c]) and (c in TYPESETTING) == (a.fam.subject == ALL_CARDS):
                     e[c] = f"#{n}"
                     linked += 1
@@ -1744,7 +1784,7 @@ def backfill_device_known(known, issues, corpus_dir=PARITY, failing=None):
         subj, rt = subject(corpus_dir, case), route(corpus_dir, case)
         card_key = " · ".join(("device", rt, subj))
         for c in e:
-            if not unlinked(e[c]):
+            if c in DEVICE_KNOWN_META or not unlinked(e[c]):
                 continue
             if c in TYPESETTING:
                 found = None

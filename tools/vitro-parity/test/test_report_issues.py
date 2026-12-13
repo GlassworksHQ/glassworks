@@ -1264,10 +1264,11 @@ class KotlinConstantsTest(unittest.TestCase):
         gates = self.src("ParityGates.kt")
         for name, check in (("MAX_INK_SHARE", "ink"), ("MIN_SSIM", "shape"), ("MAX_REGION", "region"), ("MAX_WEIGHT", "weight"), ("MAX_WIDTH", "width")):
             self.assertEqual(float(re.search(rf"const val {name} = ([\d.]+)", gates).group(1)), R.DEVICE_GATES[check], name)
-        # device-known.json's check names are the reporter's.
+        # device-known.json's check names and clear margin are the reporter's.
         kt = self.src("DeviceParityReportTest.kt")
         names = re.search(r"val CHECKS = listOf\(([^)]*)\)", kt).group(1)
         self.assertEqual(sorted(re.findall(r'"([a-z-]+)"', names)), sorted(["cards", *R.DEVICE_GATES, *(c for _, c in R.TEXT_KINDS), "text"]))
+        self.assertEqual(float(re.search(r"const val CLEAR_MARGIN = ([\d.]+)", kt).group(1)), R.CLEAR_MARGIN)
 
 
 class GhRetryTest(unittest.TestCase):
@@ -1347,6 +1348,139 @@ class ChromeAndPanelTest(unittest.TestCase):
             write(os.path.join(corpus, "corpus", "logbook-panel.json"), json.dumps({"panel": "/logbook"}))
             self.assertEqual(R.subject(corpus, "history-panel"), "panel:history")
             self.assertEqual(R.subject(corpus, "logbook-panel"), "panel:logbook")
+
+
+class BorderlineGateTest(unittest.TestCase):
+    """Borderline differences need an issue in device-known.json, mirrored in report_issues.py."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_unlisted_borderline_is_loaded_as_regression_and_filed(self):
+        fx = Fixture(self.tmp.name, device_known={"w320/tile-a": {"shape": ""}})
+        # SSIM 0.45 is below 0.50 (borderline: above 0.35 clear fail); ink 0.17 is above 0.15 (borderline: below 0.195).
+        rd = fx.device_report([
+            device_card("tile-a", ssim=0.45, status="borderline"),
+            device_card("glance-a", ink=0.17, status="borderline"),
+        ])
+        fs, _ = R.load([rd], fx.corpus)
+        self.assertEqual({f.key: f.status for f in fs}, {"w320/tile-a": "regression", "w320/glance-a": "regression"})
+        fx.run(rd, "--apply", "--write-device-known")
+        self.assertEqual(len(fx.calls("create")), 2)
+        known = json.loads(read(fx.device_known))
+        self.assertRegex(known["w320/tile-a"]["shape"], r"^#\d+$")
+
+    def test_listed_borderline_is_tracked_and_not_filed(self):
+        fx = Fixture(self.tmp.name, issues=[{"number": 2201, "title": "Vitro parity (device): Tile card differs from HA's",
+                                             "body": "hand-filed", "comments": []}],
+                     device_known={"w320/tile-a": {"shape": "#2201", "level": "borderline"}})
+        rd = fx.device_report([device_card("tile-a", ssim=0.45, status="open")])
+        _, md = fx.run(rd, "--apply")
+        self.assertEqual(fx.calls("create"), [])
+        self.assertEqual(fx.calls("comment"), [])
+        self.assertIn("#2201 (open.json)", md)
+
+    def test_borderline_listed_card_comments_when_it_goes_clear_or_fails_another_check(self):
+        # Borderline-listed entry excuses only borderline failures of that check; going past the 1.3x clear margin
+        # (SSIM 0.20 < 0.35) or tripping another check (ink 17%) comments on its issue, while a clear-listed entry stays open.
+        fx = Fixture(self.tmp.name,
+                     issues=[
+                         {"number": 2201, "title": "Vitro parity (device): Tile card differs from HA's", "body": "hand-filed", "comments": []},
+                         {"number": 1333, "title": "Vitro parity (device): Glance card differs from HA's", "body": "hand-filed", "comments": []},
+                     ],
+                     device_known={
+                         "w320/tile-a": {"shape": "#2201", "level": "borderline"},
+                         "w320/glance-a": {"shape": "#1333"},
+                     })
+        rd = fx.device_report([
+            device_card("tile-a", ssim=0.20, status="regression"),
+            device_card("glance-a", ssim=0.10, status="open"),
+        ])
+        _, md = fx.run(rd, "--apply")
+        self.assertEqual(fx.calls("create"), [])
+        [c] = fx.calls("comment")
+        self.assertEqual(c["args"][2], "2201")
+        self.assertIn("worse than recorded", c["body"])
+        self.assertIn("#1333 (open.json)", md)
+
+        # Failing a different, unlisted check (ink 17%) while shape stays borderline also breaches the borderline ceiling.
+        with tempfile.TemporaryDirectory() as d:
+            fx2 = Fixture(d, issues=[{"number": 2201, "title": "Vitro parity (device): Tile card differs from HA's",
+                                      "body": "hand-filed", "comments": []}],
+                          device_known={"w320/tile-a": {"shape": "#2201", "level": "borderline"}})
+            rd2 = fx2.device_report([device_card("tile-a", ssim=0.45, ink=0.17, status="regression")])
+            fx2.run(rd2, "--apply")
+            [c2] = fx2.calls("comment")
+            self.assertEqual(c2["args"][2], "2201")
+
+    def test_level_metadata_is_preserved_and_not_counted_as_unlinked(self):
+        fx = Fixture(self.tmp.name, device_known={"w320/tile-a": {"shape": "", "level": "borderline"}})
+        rd = fx.device_report([device_card("tile-a", ssim=0.45, status="regression")])
+        fx.run(rd, "--apply", "--write-device-known")
+        known = json.loads(read(fx.device_known))
+        self.assertRegex(known["w320/tile-a"]["shape"], r"^#\d+$")
+        self.assertEqual(known["w320/tile-a"]["level"], "borderline")
+
+    def test_listed_card_flapping_to_another_check_links_by_card_key_without_filing_duplicate(self):
+        # A listed card whose failing check flaps from shape to ink still links to its card-type issue (#2201),
+        # never filing a duplicate issue.
+        fx = Fixture(self.tmp.name,
+                     issues=[
+                         {"number": 2201, "title": "Vitro parity (device): Tile card differs from HA's", "body": "hand-filed", "comments": []},
+                         {"number": 2202, "title": "Vitro parity (device): Glance card differs from HA's", "body": "hand-filed", "comments": []},
+                     ],
+                     device_known={
+                         "w320/tile-a": {"shape": "#2201"},
+                         "w320/glance-a": {"shape": "#2202", "level": "borderline"},
+                     })
+        rd = fx.device_report([
+            device_card("tile-a", ink=0.25, status="open"),
+            device_card("glance-a", ink=0.17, status="regression"),
+        ])
+        _, md = fx.run(rd, "--apply")
+        self.assertEqual(fx.calls("create"), [])
+        self.assertIn("#2201 (open.json)", md)
+        [c] = fx.calls("comment")
+        self.assertEqual(c["args"][2], "2202")
+        self.assertIn("worse than recorded", c["body"])
+
+    def test_escalated_borderline_reports_newly_failing_check_even_after_prior_state_comment(self):
+        # Even after #2201 already carries a state comment recording shape, a newly failing check (ink) on a
+        # borderline-listed card still comments instead of being ignored by worse_than.
+        key = "device · native · tile"
+        state = json.dumps({"key": key, "cases": {"w320/tile-a": {"shape": 0.8}}}, separators=(",", ":"))
+        fx = Fixture(self.tmp.name,
+                     issues=[{"number": 2201, "title": "Vitro parity (device): Tile card differs from HA's",
+                              "body": "hand-filed",
+                              "comments": [{"body": f"<!-- vitro-parity-family: {key} -->\n<!-- vitro-parity-state: {state} -->"}]}],
+                     device_known={"w320/tile-a": {"shape": "#2201", "level": "borderline"}})
+        rd = fx.device_report([device_card("tile-a", ssim=0.20, ink=0.22, status="regression")])
+        fx.run(rd, "--apply")
+        self.assertEqual(fx.calls("create"), [])
+        [c] = fx.calls("comment")
+        self.assertEqual(c["args"][2], "2201")
+        self.assertIn("worse than recorded", c["body"])
+
+    def test_viewport_and_dialog_units_close_when_listed_borderline_matches(self):
+        for unit in ("dialog", "narrow", "compact", "wide"):
+            with self.subTest(unit=unit), tempfile.TemporaryDirectory() as d:
+                key = f"{unit}/tile-a"
+                issue = reporter_issue(2210, "device · native · tile", [key])
+                fx = Fixture(d, None, [issue], device_known={key: {"shape": "#2210"}})
+                sd = os.path.join(d, "shards", "shard0")
+                os.makedirs(sd, exist_ok=True)
+                write(os.path.join(sd, "run-0-of-1.json"), json.dumps({"widths": [150, 324, 498, 672], "failures": {}}))
+                write(os.path.join(sd, "report.json"), json.dumps({
+                    "source": "device",
+                    "results": [{"width": unit, "case": "tile-a", "status": "match", "stale": ["shape"], "staleEntry": True, "reasons": []}],
+                    "cards": [{"case": "tile-a", "width": unit, "verdict": "match", "device": {"ssim": 0.85, "ink": 0.0, "region": 0.0, "textProblems": [], "size": 0.0}}],
+                    "skipped": {},
+                }))
+                fx.run(os.path.join(d, "shards"), "--apply", "--run-id", "200")
+                self.assertEqual([c["args"][2] for c in fx.calls("close")], ["2210"])
 
 
 if __name__ == "__main__":

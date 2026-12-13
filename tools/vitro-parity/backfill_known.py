@@ -55,8 +55,8 @@ def main(argv=None):
     except (OSError, ValueError, RuntimeError) as e:
         print(f"backfill_known.py: can't read the issues: {e}", file=sys.stderr)
         return 1
-    checks = sum(len(e) for k, e in known.items() if not k.startswith("_") and isinstance(e, dict))
-    todo = sum(1 for k, e in known.items() if not k.startswith("_") and isinstance(e, dict) for v in e.values() if R.unlinked(v))
+    checks = sum(1 for k, e in known.items() if not k.startswith("_") and isinstance(e, dict) for c in e if c not in R.DEVICE_KNOWN_META)
+    todo = sum(1 for k, e in known.items() if not k.startswith("_") and isinstance(e, dict) for c, v in e.items() if c not in R.DEVICE_KNOWN_META and R.unlinked(v))
     failing = {f.key: f.checks for f in R.load(a.reports, a.corpus)[0] if f.source == "device"} if a.reports else None
     filled, left = R.backfill_device_known(known, issues, a.corpus, failing)
     if not a.dry_run and filled:
