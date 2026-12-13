@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.panels.HistoryQuery
 import dev.glassworks.engine.vitro.panels.LogbookFeed
 import dev.glassworks.engine.vitro.panels.LogbookPanelView
+import dev.glassworks.engine.vitro.panels.RecorderPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -262,6 +263,11 @@ class LogbookPanelViewTest {
     fun clearingTheLastEntityRechecksTheWholeHomeRangeBeforeSubscribing() {
         val v = panel("/logbook?entity_id=light.kitchen&start_date=2025-12-01&end_date=2025-12-10", wide = true,
             reroute = { path -> if ("entity_id" !in path) "whole home over a day" else null })
+        v.saveSources = { change, done ->
+            assertEquals("{}", change.patch.getString("logbookSourceFilters"))
+            assertEquals("{}", change.patch.getString("logbookPickedValue"))
+            done(RecorderPreferences.parse(change.patch))
+        }
         tap(v, "ui.components.subpage-data-table.clear_filter")
         assertEquals(1, subs.size)
         assertTrue(handedOff.single().startsWith("/logbook?start_date="))

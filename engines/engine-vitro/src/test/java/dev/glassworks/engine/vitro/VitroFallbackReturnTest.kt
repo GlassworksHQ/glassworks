@@ -797,8 +797,11 @@ class VitroFallbackReturnTest {
         fun removes() = all(panel).filter { it.contentDescription?.toString() == remove }
         // HA disables the pane while the history loads: once it has.
         awaitMain("loaded") { removes().size == 2 && removes()[1].isEnabled }
+        val saved = """{"entity_id":["sensor.living_room_temperature"]}"""
+        fb.recorderResponse = { it(JSONObject().put("historyPickedValue", saved)) }
         removes()[1].performClick()
         idle()
+        assertEquals(saved, fb.recorderWrites.single().getJSONObject("patch").getString("historyPickedValue"))
         assertEquals(listOf("sensor.living_room_temperature"), vitroView(page).nativePanel!!.shown.entityIds)
         assertTrue(host.locations.last().orEmpty().startsWith("$base/history?entity_id=sensor.living_room_temperature&start_date="))
         assertEquals(2, fb.recorderReads.size)

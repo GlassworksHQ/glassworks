@@ -243,3 +243,62 @@ Discard the data image and stop the fake homes when finished.
 How long does persistence take on other Android builds and under memory
 pressure? A future editor needs to distinguish an in-session response from a
 durable save.
+
+## Native edits and HA's next mount
+
+A native panel already has a confirmed snapshot from Gecko in this process.
+Send one change at a time to the connected top-level HA page for that exact
+origin. Without a live page, borrow a session on the same favicon URL only
+when Gecko is running. Panel mounts keep the 250 ms limit. An explicit
+edit has four seconds for the entire operation, including any session startup
+and the readback. A cold runtime stays cold until the user needs HA's frontend.
+
+On the loaded 1024 × 600 AVD (verified 2026-12-12), the first two writes
+through warm sessions took 1,385 and 1,429 ms. The next four on live HA pages
+took 547, 100, 395 and 60 ms. The mount deadline would have cut four of the six
+short. With two seconds, HA requested only the light on each first mount
+and both entities after each filter clear. These are observations from one
+instrumented run with the original two-second edit limit.
+
+The project instrumentation APK also passed on the dedicated AVD at 1024,
+672, 498, 324 and 150 px. The first 150 px run missed the second warm
+acknowledgement. A new run on a fresh data image passed, with the first
+warm write taking 1,897 ms. That left only 103 ms of headroom, so the edit
+limit is now four seconds. On the 1024 × 600 rerun with that limit, warm
+writes took 1,997 and 1,026 ms. The four live writes took 75, 222, 240 and
+165 ms. S1 timing still needs measurement on hardware.
+The probe aborts on a missing acknowledgement without replaying the edit.
+
+HA's `@storage` decorator reads preferences during mount. Replaying a pending
+change when the next page connects can miss that read, overwrite a newer HA
+edit or lose a change that Vitro already showed if Android ends the process.
+While the edit is pending, the Sources header shows a spinner. The pane
+keeps its last confirmed selection and disables edits and date navigation
+until HA answers. The helper rejects any patch value over 64 KiB in UTF-8 and
+writes only the affected panel's picked value or source filters. Clearing
+sources sets both to empty objects. The helper reads all four keys back, and
+Vitro checks the changed values against the request before showing them.
+A handoff requested during an edit waits for its result. A failed or missing
+answer invalidates the snapshot and opens HA with the date range alone.
+Both panels prefer URL targets on mount, so including the earlier targets
+could hide a successful edit. Loading a URL does not itself save its targets.
+The operation may already have taken effect, so Vitro never resends it.
+The two writes for Clear sources are independent localStorage operations.
+If only one succeeds, HA shows the actual state. Acknowledgement says nothing
+about survival across a forced exit.
+
+### Reproduce the round trip
+
+Use a fresh disposable AVD and the debug instrumentation APK. Run
+`python3 tools/vitro-parity/recorder_probe.py` at the repository root.
+It prints a loopback port. Forward that port to the AVD and pass it as
+`-e recorder_write "$port"` to
+`dev.glassworks.engine.vitro.device.RecorderWriteProbe` with AndroidJUnitRunner.
+Stop the fake server and remove the forward after the test.
+
+The probe writes two targets and a type filter for each panel, then opens
+the pinned HA frontend at plain `/history` and `/logbook` on the same origin.
+Only HA's frontend subscribes to the fake HA's streams. First it must request
+the selected light alone. After the native helper clears the filter and HA
+mounts again, it must request both the light and the sensor. The fake reports
+only which expected requests arrived. No preference values leave the test.
