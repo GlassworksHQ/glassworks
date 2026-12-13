@@ -44,7 +44,11 @@ class AssistCameraTalkTest {
         },
         resolveUrl = { it }, wakeChime = {}, onVoiceEvent = {},
         createInput = { _, _, _ ->
-            object : VoiceInput {
+            object : VoiceInput.Releasable {
+                override fun muteAndAwaitRelease(onReleased: (Boolean) -> Unit) {
+                    setMuted(true)
+                    onReleased(true)
+                }
                 override var controller: VoiceAssistantController? = null
                 override var threshold = 0.5f
                 override var onError: ((String) -> Unit)? = null
@@ -58,6 +62,22 @@ class AssistCameraTalkTest {
             }
         },
     )
+
+    @Test fun runningAssistOnlyMutesForTheDurationOfTalk() {
+        pane.start()
+        try {
+            assertEquals(listOf(false), starts)
+            val answers = mutableListOf<Boolean>()
+            val release = pane.acquireCameraMicrophone { answers += it }
+            assertEquals(listOf(true), changes)
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertEquals(listOf(true), answers)
+            release()
+            assertEquals(listOf(true, false), changes)
+        } finally {
+            pane.stop()
+        }
+    }
 
     @Test fun voiceStartingOrUnmutingDuringTalkStaysMutedUntilRelease() {
         val release = pane.acquireCameraMicrophone { assertTrue(it) }

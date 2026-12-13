@@ -1514,8 +1514,7 @@ open class MainActivity : Activity() {
             if (!resumed || assistMicMuted) return super.acquireCameraMicrophone(ready)
             val pane = assist
             if (pane == null) {
-                // Empty during deferred device startup or teardown. Disabled panes stay in the built list.
-                ready(glassworks.panes.isNotEmpty() && assist == null)
+                ready(AssistLauncher.canTalkWithoutPane(glassworks.paneDefinitions(this@MainActivity)))
                 return {}
             }
             return pane.acquireCameraMicrophone { released -> ready(released && pane === assist && resumed && !assistMicMuted) }

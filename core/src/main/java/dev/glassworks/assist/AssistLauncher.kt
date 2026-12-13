@@ -5,6 +5,8 @@
 package dev.glassworks.assist
 
 import android.app.Activity
+import dev.glassworks.pane.CantRun
+import dev.glassworks.pane.PaneDefinition
 
 /** Optional capability of the frame's Assist pane. False requests HA's own dialog. */
 interface AssistLauncher {
@@ -17,6 +19,10 @@ interface AssistLauncher {
     fun acquireCameraMicrophone(ready: (Boolean) -> Unit): () -> Unit
 
     companion object {
+        /** Definitions outlive a device run. A missing instance alone can mean deferred startup or teardown. */
+        internal fun canTalkWithoutPane(definitions: List<PaneDefinition>): Boolean =
+            definitions.none { it.id == "assist" && it !is CantRun }
+
         // Readable even before the device shell has built its panes.
         const val KEY_MIC_MUTED = "mic_muted"
     }
