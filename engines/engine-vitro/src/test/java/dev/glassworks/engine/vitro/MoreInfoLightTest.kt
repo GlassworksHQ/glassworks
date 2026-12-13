@@ -166,7 +166,10 @@ class MoreInfoLightTest {
 
     private fun RgbColorWheelView.touch(action: Int, x: Float, y: Float) {
         val time = android.os.SystemClock.uptimeMillis()
-        val event = MotionEvent.obtain(time, time, action, x, y, 0)
+        // Advancing the clock can run a layout. Keep the same point on the 200-unit test wheel.
+        val radius = minOf(width, height) / 2f
+        val event = MotionEvent.obtain(time, time, action,
+            width / 2f + (x - 100) * radius / 100, height / 2f + (y - 100) * radius / 100, 0)
         dispatchTouchEvent(event)
         event.recycle()
     }
