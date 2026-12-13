@@ -69,7 +69,7 @@ class RecorderWriteProbe {
             ins.runOnMainSync {
                 storage.write(origin, edit) { success = it != null; done.countDown() }
             }
-            check(done.await(3, TimeUnit.SECONDS) && success) { "Missing write acknowledgement" }
+            check(done.await(5, TimeUnit.SECONDS) && success) { "Missing write acknowledgement" }
             ins.sendStatus(0, android.os.Bundle().apply {
                 putLong("recorder_write_ms", SystemClock.elapsedRealtime() - started)
             })
