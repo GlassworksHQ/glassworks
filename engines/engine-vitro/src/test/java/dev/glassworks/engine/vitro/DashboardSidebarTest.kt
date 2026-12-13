@@ -74,6 +74,33 @@ class DashboardSidebarTest {
         }
     }
 
+    @Test fun kioskWithoutASidebarStopsItsFeedWithoutReadingTheUser() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val owner = VitroView(activity.get(), EntityStore(), 0)
+            var reads = 0
+            var subscriptions = 0
+            owner.useTestSession(testSession(store = owner.store,
+                haUser = { reads++; JSONObject().put("id", "sam") },
+                subscribeWs = { request, _, _ ->
+                    val sidebar = request.optString("key") == "sidebar"
+                    if (sidebar) subscriptions++
+                    val stop: () -> Unit = { if (sidebar) subscriptions-- }
+                    stop
+                }))
+            activity.get().setContentView(owner)
+            owner.sidebar.prepare(960)
+            assertEquals("the default kiosk needs no profile", 0, reads)
+            owner.applyKiosk(JSONObject().put("hideSidebar", false))
+            owner.sidebar.prepare(324)
+            assertEquals("a closed, enabled drawer keeps its feed", 1, subscriptions)
+            owner.applyKiosk(JSONObject().put("hideSidebar", true))
+            val beforeLayout = reads
+            owner.sidebar.prepare(324)
+            assertEquals(0, subscriptions)
+            assertEquals("turning the sidebar off needs no profile", beforeLayout, reads)
+        }
+    }
+
     @Test fun firstFrameOnReopenKeepsTheLiveOrderAndHiddenPanels() {
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
             val owner = VitroView(activity.get(), EntityStore(), 0)
