@@ -13,6 +13,7 @@ import android.widget.FrameLayout
 import android.widget.ListView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.LogbookGlyphNode
+import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.panels.HistoryQuery
@@ -342,15 +343,93 @@ class LogbookPanelViewTest {
         assertTrue(handedOff.isEmpty())
     }
 
+    private val causeCaption = "ui.components.logbook.cause_filter.caption"
+
+    private fun causeRows(v: View) = all(v).filterIsInstance<dev.glassworks.engine.vitro.panels.RecorderFilterView>()
+        .flatMap { all(it) }.filter { it.tag is String && it.createAccessibilityNodeInfo().isCheckable }.toList()
+
     @Test
-    fun missingTypeStatesAndUnportedFiltersGoToHa() {
+    fun causesListLinkedPeopleThenGroupsWithoutSearchAndFollowsPersonChanges() {
+        val store = EntityStore()
+        fun person(id: String, name: String, user: String?) {
+            store.putLocal(EntityState("person.$id", "home", mapOf("friendly_name" to name, "user_id" to user)))
+        }
+        person("sam", "Sam Sample", "sample")
+        person("alex", "Alex Example", "example")
+        person("guest", "Guest", null)
+        val v = panel(wide = true, causes = listOf("user/example", "automation"), store = store)
+        subs.single().event(events(1), true)
+        settle(v)
+        v.saveSources = { _, _ -> error("Opening the list must not write") }
+        val listeners = store.anyListenerCount()
+        tap(v, causeCaption)
+        settle(v)
+        assertTrue(handedOff.isEmpty())
+        assertTrue(all(v).none { it is android.widget.EditText })
+        fun keys() = causeRows(v).map { it.tag }
+        assertEquals(listOf("user/example", "user/sample", "automation", "script", "integration", "other"), keys())
+        val rows = causeRows(v)
+        assertEquals(listOf("Alex Example", "Sam Sample"), rows.take(2).map { it.contentDescription })
+        assertTrue("AE" in texts(rows.first()))
+        assertEquals(listOf(true, false, true, false, false, false), rows.map { it.createAccessibilityNodeInfo().isChecked })
+        person("sam", "Sam Sample", null)
+        settle(v)
+        assertEquals(listOf("user/example", "automation", "script", "integration", "other"), keys())
+        tap(v, causeCaption)
+        settle(v)
+        assertEquals(listeners, store.anyListenerCount())
+    }
+
+    @Test
+    fun causeCommandsKeepTheOtherFiltersAndDropTheLastCauseKey() {
+        typeStates = JSONArray("""[{"entity_id":"light.kitchen","attributes":{}}]""")
+        manifests = JSONArray("""[{"domain":"group","name":"Group"}]""")
+        val v = panel(wide = true)
+        val saved = mutableListOf<JSONObject>()
+        v.saveSources = { edit, done ->
+            assertEquals(setOf("logbookSourceFilters"), edit.patch.keys().asSequence().toSet())
+            saved += JSONObject(edit.patch.getString("logbookSourceFilters"))
+            done(RecorderPreferences.parse(edit.patch))
+        }
+        fun ready() {
+            settle(v)
+            subs.last().event(events(1), true)
+            settle(v)
+        }
+        ready()
+        for ((caption, key) in listOf("ui.components.filter-entity-types.caption" to "light",
+            "ui.panel.config.integrations.caption" to "group")) {
+            tap(v, caption)
+            settle(v)
+            all(v).single { it.tag == key }.performClick()
+            ready()
+        }
+        tap(v, causeCaption)
+        settle(v)
+        assertTrue(handedOff.isEmpty())
+        assertEquals(2, saved.size)
+        for (key in listOf("script", "automation", "script", "automation")) {
+            causeRows(v).single { it.tag == key }.performClick()
+            ready()
+            assertEquals("group", saved.last().getJSONArray("integrations").getString(0))
+            assertEquals("light", saved.last().getJSONArray("types").getString(0))
+            assertEquals(listOf("light.kitchen"), v.shown.entityIds)
+        }
+        assertEquals(6, saved.size)
+        assertEquals("""["script","automation"]""", saved[3].getJSONArray("causes").toString())
+        assertEquals("""["automation"]""", saved[4].getJSONArray("causes").toString())
+        assertFalse(saved.last().has("causes"))
+        assertTrue(moved.isEmpty() && handedOff.isEmpty())
+    }
+
+    @Test
+    fun missingTypeStatesAndIntegrationManifestsGoToHa() {
         val v = panel(wide = true)
         tap(v, "ui.components.filter-entity-types.caption")
         settle(v)
         tap(v, "ui.panel.config.integrations.caption")
         settle(v)
-        tap(v, "ui.components.logbook.cause_filter.caption")
-        assertEquals(List(3) { v.shown.path() }, handedOff)
+        assertEquals(List(2) { v.shown.path() }, handedOff)
     }
 
     @Test
