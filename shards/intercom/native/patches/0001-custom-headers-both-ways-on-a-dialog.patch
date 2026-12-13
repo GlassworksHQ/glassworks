@@ -1,16 +1,18 @@
-Copy the User-Agent's filtered X-headers from an outgoing call's 2xx answer
+Custom headers both ways on a dialog: the 2xx answer carries them, and the caller reads them
 
 Upstream: baresip 4.14.0 (https://github.com/baresip/baresip, tag v4.14.0), BSD-3-Clause.
-Files: src/ua.c (new ua_xhdr_filter_apply), src/call.c (sipsess_estab_handler), src/core.h.
+Functions: src/call.c call_answer() and sipsess_estab_handler(); src/ua.c new ua_xhdr_filter_apply(); src/core.h.
 
-baresip copies the headers named by ua_add_xhdr_filter() from an incoming INVITE into the call's custom
-headers (call_get_custom_hdrs), but not from the answer to an outgoing call: sipsess_estab_handler ignores
-its message. The Glassworks intercom signs both the INVITE and the 200 OK between panels (#2289), so the
-caller needs the answer's header too. This copies the filtered headers from an outgoing call's 2xx the same
-way, and leaves the call's headers alone when the answer has none. Generic, so it could go upstream.
+baresip puts a call's custom headers on the INVITE (call_connect) and copies the headers named by
+ua_add_xhdr_filter() from an incoming INVITE into the call (call_get_custom_hdrs), but neither on the answer:
+call_answer() sends the 2xx with Allow and Supported only, and sipsess_estab_handler() ignores the answer's
+message. The Glassworks intercom signs both the INVITE and the 200 OK between panels (#2289), so the callee must
+put its header on the 200 OK and the caller must read it. This prints the call's custom headers on a 2xx answer,
+as on an INVITE, and copies the filtered headers from an outgoing call's 2xx the same way the incoming INVITE's are
+copied, leaving the call's headers alone when the answer has none. Generic, so it could go upstream.
 
-Carried by Glassworks: shards/intercom/native/patches, applied by native/build.sh after the tarball's
-sha256 check, with this file's own sha256 pinned there.
+Carried by Glassworks: shards/intercom/native/patches, applied by native/build.sh in order after the tarball's
+sha256 check, each patch's own sha256 pinned there, no fuzz.
 
 --- a/src/core.h
 +++ b/src/core.h
@@ -79,7 +81,22 @@ sha256 check, with this file's own sha256 pinned there.
  {
 --- a/src/call.c
 +++ b/src/call.c
-@@ -2093,13 +2093,16 @@
+@@ -1403,10 +1403,12 @@
+ 		return err;
+ 
+ 	if (scode >= 200 && scode < 300) {
++		/* The call's custom headers on the answer, as on an INVITE */
+ 		err = sipsess_answer(call->sess, scode, "Answering", desc,
+ 				"Allow: %H\r\n"
+-				"%H", ua_print_allowed, call->ua,
+-				ua_print_supported, call->ua);
++				"%H%H", ua_print_allowed, call->ua,
++				ua_print_supported, call->ua,
++				custom_hdrs_print, &call->custom_hdrs);
+ 	}
+ 	else {
+ 		err = sipsess_answer(call->sess, scode, "Answering", desc,
+@@ -2093,13 +2095,16 @@
  {
  	struct call *call = arg;
  	uint32_t wait;
