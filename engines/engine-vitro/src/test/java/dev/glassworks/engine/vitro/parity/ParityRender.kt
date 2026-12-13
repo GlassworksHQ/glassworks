@@ -790,7 +790,10 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 }
                 val sheet = view.openSheet ?: error("${case.id}: the More Info sheet didn't open")
                 val surface = sheet.surface
-                if (ref != null) ParityViews.checkToggleButtons(id, ref.json.optJSONArray("slots")?.optJSONObject(0), surface)
+                // Template collection reads the previous ref before HA can replace its measurements.
+                if (ref != null && !ParityFiles.collect) {
+                    ParityViews.checkToggleButtons(id, ref.json.optJSONArray("slots")?.optJSONObject(0), surface)
+                }
                 val bmp = if (drawBitmap) {
                     Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
                         Canvas(it).apply { drawColor(Color.BLACK) }.also { c -> view.draw(c) }
