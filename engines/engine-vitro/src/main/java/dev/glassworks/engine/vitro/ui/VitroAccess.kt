@@ -72,19 +72,20 @@ internal object VitroAccess {
      * Gives [view] the role [role]; with [checked], a checkable state read when TalkBack asks (`aria-checked`, or for
      * [A11yRole.TOGGLE_BUTTON] `aria-pressed`). [label], when given, is its name; [name] is one read when TalkBack
      * asks, for a view with no description of its own (a name that follows a template, say). It also takes keyboard
-     * focus.
+     * focus. [stateDescription] names a state such as a partly selected checkbox on the accessibility node.
      */
     fun role(
         view: View,
         role: A11yRole,
         label: CharSequence? = null,
         name: (() -> CharSequence?)? = null,
+        stateDescription: CharSequence? = null,
         checked: (() -> Boolean)? = null,
     ) {
         if (label != null) view.contentDescription = label
         view.isFocusable = true
         declared += view
-        view.accessibilityDelegate = RoleDelegate(role, checked, name)
+        view.accessibilityDelegate = RoleDelegate(role, checked, name, stateDescription)
     }
 
     /**
@@ -182,12 +183,18 @@ internal object VitroAccess {
         return false
     }
 
+    /** Android 11's call in a class of its own, so Android 10 verifies this one at install (StartPathVerifyTest). */
+    internal object Api30 {
+        fun setStateDescription(info: AccessibilityNodeInfo, text: CharSequence) { info.stateDescription = text }
+    }
+
     private val BUTTON = RoleDelegate(A11yRole.BUTTON, null, null)
 
     private class RoleDelegate(
         val role: A11yRole,
         val checked: (() -> Boolean)?,
         val name: (() -> CharSequence?)?,
+        val stateDescription: CharSequence? = null,
     ) : View.AccessibilityDelegate() {
         override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
             super.onInitializeAccessibilityNodeInfo(host, info)
@@ -196,6 +203,10 @@ internal object VitroAccess {
             val on = checked?.invoke() ?: return
             info.isCheckable = true
             info.isChecked = on
+            stateDescription?.let { text ->
+                if (Platform.hasStateDescription) Api30.setStateDescription(info, text)
+                else info.contentDescription = listOfNotNull(info.contentDescription, text).joinToString(", ")
+            }
         }
     }
 }
@@ -253,12 +264,7 @@ internal class AdjustableAccess(
         if (v < max()) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
         if (v > min()) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD)
         if (Platform.hasSetProgressAction) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS)
-        if (Platform.hasStateDescription) valueText?.let { Api30.setStateDescription(info, it(v)) }
-    }
-
-    /** Android 11's call in a class of its own, so Android 10 verifies this one at install (StartPathVerifyTest). */
-    private object Api30 {
-        fun setStateDescription(info: AccessibilityNodeInfo, text: CharSequence) { info.stateDescription = text }
+        if (Platform.hasStateDescription) valueText?.let { VitroAccess.Api30.setStateDescription(info, it(v)) }
     }
 
     /**
