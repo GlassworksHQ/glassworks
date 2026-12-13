@@ -400,6 +400,23 @@ class DeviceKnownTest {
     }
 
     @Test
+    fun regressionMessageWordsClearBorderlineMixedAndCeilingFailuresAccurately() {
+        val empty = DeviceKnown(file())
+        val clearOnly = card("tile-a", 324, Gates(0.0, 0.25, 0.0, 0.95, null, null, null, null, emptyList(), 0.0))
+        val clearMsg = empty.regressionMessage(clearOnly, empty.judge(clearOnly), "device-known.json")
+        assertTrue(clearMsg, "ink fails by a clear margin, and device-known.json doesn't hold the card" in clearMsg)
+
+        val borderlineOnly = card("tile-a", 324, Gates(0.0, 0.17, 0.0, 0.95, null, null, null, null, emptyList(), 0.0))
+        val nearMsg = empty.regressionMessage(borderlineOnly, empty.judge(borderlineOnly), "device-known.json")
+        assertTrue(nearMsg, "ink fails (borderline; needs an issue in device-known.json)" in nearMsg)
+
+        // Mixed: ink past clear margin (25% > 19.5%) + shape borderline (SSIM 0.45 in [0.35, 0.50)).
+        val mixed = card("tile-a", 324, Gates(0.0, 0.25, 0.0, 0.45, null, null, null, null, emptyList(), 0.0))
+        val mixedMsg = empty.regressionMessage(mixed, empty.judge(mixed), "device-known.json")
+        assertTrue(mixedMsg, "ink, shape fail (ink by a clear margin, shape borderline), and device-known.json doesn't hold the card" in mixedMsg)
+    }
+
+    @Test
     fun theCommittedListIsWellFormed() {
         val corpus = File(RepoFiles.root, "engines/engine-vitro/src/test/parity")
         val cases = File(corpus, "corpus").listFiles().orEmpty().filter { it.name.endsWith(".json") }.map { it.name.removeSuffix(".json") }.toSet()

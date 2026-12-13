@@ -142,8 +142,8 @@ class DeviceParityReportTest {
 
         /**
          * The failing checks by name ([DeviceKnown]'s and report_issues.py's): one per gate, text by kind. With [clear],
-         * only a gate passed by [CLEAR_MARGIN] (a card the known list doesn't hold fails the run only so far past a gate
-         * that the next run can't land on its other side); the text checks are exact either way.
+         * only a gate passed by [CLEAR_MARGIN] (used as the ceiling for `"level": "borderline"` entries in
+         * device-known.json, and to word regression failures); the text checks are exact either way.
          */
         fun checks(clear: Boolean = false): Set<String> = buildSet {
             val m = if (clear) CLEAR_MARGIN else 1.0
@@ -160,12 +160,12 @@ class DeviceParityReportTest {
         }
 
         /**
-         * Whether [check] passes by a clear margin: as far inside its gate as a card the known list doesn't hold must be
-         * past it to fail the run ([CLEAR_MARGIN]: ink at most 11.5%, SSIM at least 0.65, a region under Δ 0.077, weight
-         * and width within their gate over 1.3, size under 1.54 px), so a known entry dropped for it can't fail the next
-         * run by landing on the gate's other side. Text is exact: it passes when the card shows none of that kind. A weight
-         * or width no run measured passes only when the texts match (else the runs weren't compared at all), and never on a
-         * capture that left some of the card's text unweighed ([unmeasured]): it wasn't measured.
+         * Whether [check] passes by a clear margin ([CLEAR_MARGIN]: ink at most 11.5%, SSIM at least 0.65, a region
+         * under Δ 0.077, weight and width within their gate over 1.3, size under 1.54 px, chrome-pos under 1.54 px,
+         * chrome-color under Δ 0.038), so a known entry dropped for it can't fail the next run by landing on the gate's
+         * other side. Text is exact: it passes when the card shows none of that kind. A weight or width no run measured
+         * passes only when the texts match (else the runs weren't compared at all), and never on a capture that left
+         * some of the card's text unweighed ([unmeasured]): it wasn't measured.
          */
         fun clearlyPasses(check: String): Boolean = when (check) {
             "ink" -> ink <= ParityGates.MAX_INK_SHARE / CLEAR_MARGIN
@@ -821,12 +821,22 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         /** Human-readable failure line for a regression verdict, naming the issue when a borderline ceiling was breached. */
         fun regressionMessage(card: Card, verdict: Verdict, listName: String): String {
             val refs = (verdict.issues.values + entry(card.key).values).filter { it.isNotBlank() }.distinct().joinToString()
+            val clear = card.clearChecks
+            val verb = if (verdict.unlisted.size == 1) "fails" else "fail"
             val why = when {
-                isBorderline(card.key) && refs.isNotEmpty() -> " past the borderline ceiling ($refs)"
-                card.clearChecks.isEmpty() -> " (borderline; needs an issue in $listName)"
-                else -> " by a clear margin, and $listName doesn't hold the card"
+                isBorderline(card.key) && refs.isNotEmpty() ->
+                    "past the borderline ceiling ($refs)"
+                clear.isEmpty() ->
+                    "(borderline; needs an issue in $listName)"
+                verdict.unlisted.all { it in clear } ->
+                    "by a clear margin, and $listName doesn't hold the card"
+                else -> {
+                    val clearList = verdict.unlisted.filter { it in clear }.joinToString()
+                    val nearList = verdict.unlisted.filter { it !in clear }.joinToString()
+                    "($clearList by a clear margin, $nearList borderline), and $listName doesn't hold the card"
+                }
             }
-            return "${card.key}: ${verdict.unlisted.joinToString()} fail${if (verdict.unlisted.size == 1) "s" else ""}$why (${card.fails.joinToString("; ")})" +
+            return "${card.key}: ${verdict.unlisted.joinToString()} $verb $why (${card.fails.joinToString("; ")})" +
                 card.islandFrames?.let { " [islands: $it]" }.orEmpty()
         }
 

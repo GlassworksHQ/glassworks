@@ -1424,6 +1424,46 @@ class BorderlineGateTest(unittest.TestCase):
         self.assertRegex(known["w320/tile-a"]["shape"], r"^#\d+$")
         self.assertEqual(known["w320/tile-a"]["level"], "borderline")
 
+    def test_listed_card_flapping_to_another_check_links_by_card_key_without_filing_duplicate(self):
+        # A listed card whose failing check flaps from shape to ink still links to its card-type issue (#2201),
+        # never filing a duplicate issue.
+        fx = Fixture(self.tmp.name,
+                     issues=[
+                         {"number": 2201, "title": "Vitro parity (device): Tile card differs from HA's", "body": "hand-filed", "comments": []},
+                         {"number": 2202, "title": "Vitro parity (device): Glance card differs from HA's", "body": "hand-filed", "comments": []},
+                     ],
+                     device_known={
+                         "w320/tile-a": {"shape": "#2201"},
+                         "w320/glance-a": {"shape": "#2202", "level": "borderline"},
+                     })
+        rd = fx.device_report([
+            device_card("tile-a", ink=0.25, status="open"),
+            device_card("glance-a", ink=0.17, status="regression"),
+        ])
+        _, md = fx.run(rd, "--apply")
+        self.assertEqual(fx.calls("create"), [])
+        self.assertIn("#2201 (open.json)", md)
+        [c] = fx.calls("comment")
+        self.assertEqual(c["args"][2], "2202")
+        self.assertIn("worse than recorded", c["body"])
+
+    def test_escalated_borderline_reports_newly_failing_check_even_after_prior_state_comment(self):
+        # Even after #2201 already carries a state comment recording shape, a newly failing check (ink) on a
+        # borderline-listed card still comments instead of being ignored by worse_than.
+        key = "device · native · tile"
+        state = json.dumps({"key": key, "cases": {"w320/tile-a": {"shape": 0.8}}}, separators=(",", ":"))
+        fx = Fixture(self.tmp.name,
+                     issues=[{"number": 2201, "title": "Vitro parity (device): Tile card differs from HA's",
+                              "body": "hand-filed",
+                              "comments": [{"body": f"<!-- vitro-parity-family: {key} -->\n<!-- vitro-parity-state: {state} -->"}]}],
+                     device_known={"w320/tile-a": {"shape": "#2201", "level": "borderline"}})
+        rd = fx.device_report([device_card("tile-a", ssim=0.20, ink=0.22, status="regression")])
+        fx.run(rd, "--apply")
+        self.assertEqual(fx.calls("create"), [])
+        [c] = fx.calls("comment")
+        self.assertEqual(c["args"][2], "2201")
+        self.assertIn("worse than recorded", c["body"])
+
     def test_viewport_and_dialog_units_close_when_listed_borderline_matches(self):
         for unit in ("dialog", "narrow", "compact", "wide"):
             with self.subTest(unit=unit), tempfile.TemporaryDirectory() as d:

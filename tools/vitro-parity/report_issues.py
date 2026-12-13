@@ -509,9 +509,10 @@ def is_clear_check(check, badness, weight_tol=None):
 
 
 def device_entries(known, findings):
-    """device-known.json's links in open.json's shape, for the device findings: each case's issue for the family's own
-    check (its primary), else for any check the card fails. A borderline-ceiling entry (`"level": "borderline"`) marks
-    the link `escalated` when any failing check is unlisted or past CLEAR_MARGIN, so plan() reports it on the issue."""
+    """device-known.json's links in open.json's shape, for the device findings: links by card key (preferring the
+    primary or a tripped check, then any listed check's issue on that card, since a card-type issue covers all checks).
+    A borderline-ceiling entry (`"level": "borderline"`) marks the link `escalated` when any failing check is unlisted
+    or past CLEAR_MARGIN, so plan() reports it on the issue."""
     out = {}
     for f in findings:
         if f.source != "device":
@@ -521,10 +522,9 @@ def device_entries(known, findings):
         # A check that names no issue yet ("pending", "") links nothing: an entry with it would read as an issue that
         # tracks the case, with no number to compare the case's measures against, and a case that got worse (or is
         # new) would never be news.
-        n = e.get(f.primary) if issue_number(e.get(f.primary)) else \
-            next((v for c, v in sorted(e.items()) if c in f.checks and issue_number(v)), None)
-        if n is None and raw.get("level") == "borderline":
-            n = next((v for _, v in sorted(e.items()) if issue_number(v)), None)
+        n = (e.get(f.primary) if issue_number(e.get(f.primary)) else
+             next((v for c, v in sorted(e.items()) if c in f.checks and issue_number(v)), None) or
+             next((v for _, v in sorted(e.items()) if issue_number(v)), None))
         if n:
             entry = {"issue": n}
             if raw.get("level") == "borderline":
@@ -813,7 +813,8 @@ def plan(fams, open_entries, issues, split=(), max_new=10, this_run=None):
                 # record (a host case) and whatever the reporter recorded for it on that issue before.
                 rec = merge_records(open_record(entry) if f.source == "host" else None,
                                     issues[own].record(f.key) if own in issues else None)
-                if (entry.get("escalated") and rec is None) or worse_than(f, rec):
+                new_check = bool(entry.get("escalated")) and (rec is None or any(c not in rec for c in f.checks if c != "cards"))
+                if new_check or worse_than(f, rec):
                     worse.append((f, own))
             elif f.key not in k:
                 new.append(f)
