@@ -24,6 +24,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ### Fixed
 - **On a small screen, the first-boot Wi-Fi card scrolls instead of squeezing its buttons.** A longer translation or a bigger font size no longer shrinks Allow to a thin bar or cuts off the hint under the card.
+- **Settings sliders keep their names whole on a narrow screen.** When a name and its value don't fit on one row, the value moves under the name instead of breaking a word (German's "Erfassungsbereich").
 
 ## [1.1.4] - 2026-12-12
 
