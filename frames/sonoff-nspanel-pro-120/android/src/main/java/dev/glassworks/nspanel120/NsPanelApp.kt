@@ -14,8 +14,11 @@ import dev.glassworks.frame.DeviceFrame
 import dev.glassworks.frame.Frame
 import dev.glassworks.frame.GenericAndroid
 import dev.glassworks.frame.RadioStatus
+import dev.glassworks.manage.AgentAdbComputers
 import dev.glassworks.manage.AppManage
+import dev.glassworks.nspanel120.frame.NsPanelAgent
 import dev.glassworks.nspanel120.frame.NsPanelFrame
+import java.io.File
 import dev.glassworks.nspanel_pro_120.BuildConfig
 import dev.glassworks.nspanel_pro_120.R
 import dev.glassworks.pane.Pane
@@ -31,7 +34,7 @@ import dev.glassworks.screen.ProximityPresence
 import dev.glassworks.setup.SetupState
 import dev.glassworks.update.ReleaseLine
 
-class NsPanelParts(manage: AppManage.Own = AppManage.Own()) : PanelParts(manage) {
+class NsPanelParts(manage: AppManage.Own = NSPANEL_MANAGE) : PanelParts(manage) {
     override fun paneFile(context: Context, namespace: String): SharedPreferences =
         if (namespace == "radio") PaneFiles.open(context, namespace) else super.paneFile(context, namespace)
 
@@ -57,6 +60,49 @@ class NsPanelParts(manage: AppManage.Own = AppManage.Own()) : PanelParts(manage)
             .map { it.pane(host.paneContext, panelIp = host::ipAddress) }
         return super.devicePanes(runtime, host) + radio
     }
+
+    companion object {
+        /** Manage page extras: USB & Network ADB (port 5556) through the frame agent, Radio/Time zone log labels, and root diagnostics. */
+        internal fun manage(
+            frame: NsPanelFrame? = null,
+            prop: (String) -> String = AppManage::prop,
+            pubDir: File = File(AgentAdbComputers.PUB),
+        ) = AppManage.Own(
+            diagnostics = {
+                if (frame != null) {
+                    appendLine("Frame agent: ${frame.agent.version() ?: "unavailable"}")
+                    if (frame.agent.version() != null) {
+                        appendLine("Time zone: ${frame.agent.status()}")
+                        val rs = frame.agent.radio.status(RadioStatus.MODE)
+                        if (rs.isNotEmpty()) appendLine("Radio: $rs")
+                    }
+                }
+                appendLine()
+                appendLine("Root side:")
+                for (k in NsPanelAgent.DIAGNOSTICS) appendLine("  $k = ${prop(k)}")
+            },
+            logSource = { tag ->
+                when {
+                    tag.startsWith("Glassworks.Radio") -> "Radio"
+                    tag.startsWith("Glassworks.TimeZone") -> "Time zone"
+                    else -> null
+                }
+            },
+            usb = { context, dir, event ->
+                AgentAdbComputers(
+                    pubDir,
+                    File(context.filesDir, AgentAdbComputers.REQUEST),
+                    File(dir, "adb-notes.json"),
+                    event,
+                    authStatus = { prop(AgentAdbComputers.AUTH) },
+                    agentStatus = { prop(AgentAdbComputers.STATUS) },
+                    netStatus = { prop(AgentAdbComputers.NETWORK) },
+                )
+            },
+        )
+
+        internal val NSPANEL_MANAGE = manage()
+    }
 }
 
 class NsPanelApp : Application(), GlassworksApp {
@@ -67,16 +113,7 @@ class NsPanelApp : Application(), GlassworksApp {
 
     override val glassworks: GlassworksRuntime by lazy {
         val frame = frame(this, Build.DEVICE, DeviceFrame.systemProperty("ro.product.version"))
-        val parts = NsPanelParts(AppManage.Own(diagnostics = {
-            if (frame is NsPanelFrame) {
-                appendLine("Frame agent: ${frame.agent.version() ?: "unavailable"}")
-                if (frame.agent.version() != null) {
-                    appendLine("Time zone: ${frame.agent.status()}")
-                    val rs = frame.agent.radio.status(RadioStatus.MODE)
-                    if (rs.isNotEmpty()) appendLine("Radio: $rs")
-                }
-            }
-        }))
+        val parts = if (frame is NsPanelFrame) NsPanelParts(NsPanelParts.manage(frame)) else NsPanelParts(AppManage.Own())
         GlassworksRuntime(frame, build, panelEngine(build, VitroSentinel.vitroAtStart(this)), parts, releases = RELEASES)
     }
 

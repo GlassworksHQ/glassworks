@@ -29,9 +29,10 @@ import java.util.concurrent.TimeUnit
 /**
  * The NSPanel Pro 120's frame agent (docs/frame-agent.md), the root side in its patched boot image and signed frame
  * bundles (frames/sonoff-nspanel-pro-120/tools/root): `glassworks_agent` (time zone, Bluetooth address, the setup
- * hotspot's portal and name, USB ADB hardening, and from contract v2 Zigbee coordinator mode over TCP with its
- * firewall), and the loader's `glassworks_update` and `glassworks_bundle` services (frame bundles from frame 0.2.0 on:
- * the boot image's `glassworks_verify` checks them against the project keyring). SELinux is permissive on stock 3.7.0
+ * hotspot's portal and name, USB & opt-in Network ADB on port 5556 for Manage's Security page over Android 8.1's
+ * `UsbDebuggingManager` / `IUsbManager`, and from contract v2 Zigbee coordinator mode over TCP with its firewall),
+ * and the loader's `glassworks_update` and `glassworks_bundle` services (frame bundles from frame 0.2.0 on: the boot
+ * image's `glassworks_verify` checks them against the project keyring). SELinux is permissive on stock 3.7.0
  * (research/hardware.md), so the app sets the request properties itself; the agent trusts none of them beyond
  * low-stakes desired state.
  *
@@ -119,8 +120,24 @@ class NsPanelAgent(
         const val RADIO_ALLOWED = "sys.glassworks.radio.allowed"
         const val RADIO_PEER = "sys.glassworks.radio.peer"
         const val AGENT_SOURCE = "sys.glassworks.agent.source"
+        const val ADB_STATUS = "sys.glassworks.adb.status"
+        const val ADB_AUTH = "sys.glassworks.adb.auth"
+        const val ADB_NETWORK = "sys.glassworks.adb.network"
+        const val COMPILE_STATUS = "sys.glassworks.compile.status"
         const val RADIO_MODE_PROP = "persist.glassworks.radio_mode"
         const val RADIO_ALLOW_PROP = "persist.glassworks.radio_allow"
+
+        /** Root-side system properties included in Manage's diagnostics export (matching Shelly XL / S1). */
+        val DIAGNOSTICS = listOf(
+            FrameRelease.ID_PROP, FrameRelease.VERSION_PROP,
+            VERSION, AGENT_SOURCE,
+            ADB_STATUS, ADB_AUTH, ADB_NETWORK,
+            "ro.adb.secure", "service.adb.tcp.port",
+            PORTAL_STATUS, HOTSPOT_NAME_STATUS,
+            STATUS, UPDATE_VERSION,
+            BUNDLE_STATE_PROP, COMPILE_STATUS,
+            RADIO_MODE_PROP, RADIO_STATUS,
+        )
 
         val RADIO_NAMES = RadioNames(
             service = "glassworks_agent",

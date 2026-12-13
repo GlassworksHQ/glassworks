@@ -9,6 +9,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Added
+- **Manage → Security now offers opt-in Network ADB (port 5556) across all rooted frames** (off by default, Home Assistant admin only), with selectable durations (30 mins, 1 hr, 8 hrs, 1 day, or Until disabled), live status and remaining time, root-agent lease enforcement, and in-Manage key approval for computers connecting over USB or Network ADB (including Android 8.1 on SONOFF NSPanel Pro 120).
 - **Kiln now installs Glassworks on the NXP lululemon Studio Mirror 1.1** (alpha), with an animated 1.8 V A53_UART wiring guide, RAM-only backup and boot_b patching, and reversible Undo.
 - **Remote Bench and Kiln let owners preview screenshots and share files, APKs and saved partition images with an engineer.**
 - **Kiln owners can review diagnostic requests, reply to an engineer and share live output without leaving the installer.**
@@ -19,6 +20,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **Kiln's recovery drawing can show two pads bridged together.** A frame names the second pad and both labels, so a board that needs a jumper (the NSPanel's UBOOT to GND) draws the connection instead of one button.
 
 ### Fixed
+- **Kiln's Undo on the Shelly Wall Display XL no longer sticks on *Removing Glassworks*.** Shelly's launcher turns USB debugging off as soon as it starts, so Kiln now removes Glassworks first, turns Shelly's apps back on last, and stops waiting if adb goes quiet after that.
 - **NSPanel Pro 120 idle screen-off now works.** Its STK3A5x proximity sensor reports binary `0.0` (near) and `1.0` (far) while declaring a larger `maximumRange`, which kept Android's 5 cm threshold stuck on `near`; `NsPanelFrame` now uses a `0.5 cm` threshold.
 - **Kiln reconnects automatically if USB ADB restarts while sitting on the Settings screen,** and bounds app-setup shell commands so a stale WebUSB handle can no longer hang *Installing Glassworks*.
 - **Kiln verifies a separate NSPanel loader backup before the first write and checks the original two-image backup for Undo.** Android setup now applies language, time zone and clock preferences and checks the frame agent before switching HOME. The flow no longer pins firmware 3.7.0: the app and boot scripts accept any `NSPanel120P_x.y.z`, as the other frames do.

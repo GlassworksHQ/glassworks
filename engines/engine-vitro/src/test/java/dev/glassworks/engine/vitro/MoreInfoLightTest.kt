@@ -5,18 +5,23 @@
 package dev.glassworks.engine.vitro
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.Application
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaControlSelectMenu
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
+import dev.glassworks.engine.vitro.cards.RgbColorWheelView
 import dev.glassworks.engine.vitro.cards.VerticalSliderPillView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -29,6 +34,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAlertDialog
 import org.robolectric.shadows.ShadowLooper
 
 /**
@@ -65,6 +71,192 @@ class MoreInfoLightTest {
         sheet.show(ID)
         ShadowLooper.idleMainLooper()
         return sheet
+    }
+
+    private fun colorButton(mode: String): View {
+        val sheet = open("on", "supported_color_modes" to listOf(mode), "color_mode" to mode,
+            "brightness" to 200, "rgb_color" to listOf(255, 0, 0))
+        fun eyedropper() = all(sheet).filterIsInstance<MdiIconView>().filter { it.isShown && it.icon == "mdi:eyedropper" }
+        assertTrue(eyedropper().isEmpty())
+        named(sheet, "Color").first().performClick()
+        return eyedropper().single().parent as View
+    }
+
+    @Test
+    fun theNativeColorInputValidatesTheHexAndAppliesHueAndSaturationOnlyOnConfirmation() {
+        colorButton("hs").performClick()
+        val dialog = ShadowAlertDialog.getLatestAlertDialog()
+        val field = all(dialog.window!!.decorView).filterIsInstance<EditText>().single()
+        val ok = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        assertEquals("#FF0000", field.text.toString())
+        field.setText("#bad")
+        assertFalse(ok.isEnabled)
+        field.setText("#00ff00")
+        assertTrue(ok.isEnabled)
+        assertTrue(services.isEmpty())
+        ok.performClick()
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("""light.turn_on {"entity_id":"$ID","hs_color":[120,100]}"""), services)
+    }
+
+    @Test
+    fun theNativeColorInputCancelsCleanlyAndAnRgbLightReceivesRgb() {
+        val button = colorButton("rgb")
+        button.performClick()
+        ShadowAlertDialog.getLatestAlertDialog().cancel()
+        ShadowLooper.idleMainLooper()
+        assertTrue(services.isEmpty())
+        button.performClick()
+        val dialog = ShadowAlertDialog.getLatestAlertDialog()
+        all(dialog.window!!.decorView).filterIsInstance<EditText>().single().setText("#0000FF")
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("""light.turn_on {"entity_id":"$ID","rgb_color":[0,0,255]}"""), services)
+    }
+
+    @Test
+    fun anRgbInputKeepsBlackAndDimChannelsInTheCommandAndOptimisticState() {
+        val button = colorButton("rgb")
+        for ((hex, channels) in listOf("#000000" to listOf(0, 0, 0), "#102030" to listOf(16, 32, 48))) {
+            button.performClick()
+            val dialog = ShadowAlertDialog.getLatestAlertDialog()
+            all(dialog.window!!.decorView).filterIsInstance<EditText>().single().setText(hex)
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            ShadowLooper.idleMainLooper()
+            assertEquals("""light.turn_on {"entity_id":"$ID","rgb_color":${JSONArray(channels)}}""", services.last())
+            assertEquals(channels, store[ID]!!.attributes["rgb_color"])
+            button.performClick()
+            val reopened = ShadowAlertDialog.getLatestAlertDialog()
+            assertEquals(hex, all(reopened.window!!.decorView).filterIsInstance<EditText>().single().text.toString())
+            reopened.cancel()
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
+    fun wheelPicksRestoreColorOnWhiteOnlyLightsAndPreserveNonzeroColorBrightness() {
+        for ((mode, channels) in listOf("rgbw" to listOf(0, 0, 0, 42), "rgbww" to listOf(0, 0, 0, 46, 87),
+            "rgbw" to listOf(0, 64, 0, 9))) {
+            val key = "${mode}_color"
+            val sheet = open("on", "supported_color_modes" to listOf(mode), "color_mode" to mode,
+                key to channels, "brightness" to 200)
+            named(sheet, "Color").first().performClick()
+            val wheel = all(sheet).filterIsInstance<RgbColorWheelView>().single { it.isShown }
+            wheel.layout(0, 0, 200, 200)
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val event = MotionEvent.obtain(0L, 1L, action, 200f, 100f, 0)
+                wheel.dispatchTouchEvent(event)
+                event.recycle()
+            }
+            val red = if (channels[1] == 64) 64 else 255
+            val expected = listOf(red, 0, 0) + channels.drop(3)
+            assertEquals("""light.turn_on {"entity_id":"$ID","$key":${JSONArray(expected)}}""", services.last())
+            assertEquals(expected.take(3), store[ID]!!.attributes["rgb_color"])
+            assertEquals(expected, store[ID]!!.attributes[key])
+            sheet.dismiss()
+        }
+    }
+
+    private fun wheel(state: String, mode: String, channels: List<Int>): RgbColorWheelView {
+        val sheet = open(state, "supported_color_modes" to listOf(mode), "color_mode" to mode,
+            "${mode}_color" to channels, "brightness" to 255)
+        named(sheet, "Color").first().performClick()
+        return all(sheet).filterIsInstance<RgbColorWheelView>().single { it.isShown }.apply { layout(0, 0, 200, 200) }
+    }
+
+    private fun RgbColorWheelView.touch(action: Int, x: Float, y: Float) {
+        val time = android.os.SystemClock.uptimeMillis()
+        // Advancing the clock can run a layout. Keep the same point on the 200-unit test wheel.
+        val radius = minOf(width, height) / 2f
+        val event = MotionEvent.obtain(time, time, action,
+            width / 2f + (x - 100) * radius / 100, height / 2f + (y - 100) * radius / 100, 0)
+        dispatchTouchEvent(event)
+        event.recycle()
+    }
+
+    @Test fun draggingAnOffRgbwLightUsesFullColorAndKeepsWhite() {
+        val wheel = wheel("off", "rgbw", listOf(40, 0, 0, 10))
+        wheel.touch(MotionEvent.ACTION_DOWN, 100f, 100f)
+        wheel.touch(MotionEvent.ACTION_MOVE, 50f, 13f)
+        wheel.touch(MotionEvent.ACTION_UP, 50f, 13f)
+        assertEquals("""light.turn_on {"entity_id":"$ID","rgbw_color":[0,0,255,10]}""", services.last())
+    }
+
+    @Test fun anRgbwwPeakThatRoundsToZeroPercentAlsoUsesFullColor() {
+        val wheel = wheel("on", "rgbww", listOf(1, 0, 0, 42, 13))
+        wheel.touch(MotionEvent.ACTION_DOWN, 100f, 100f)
+        wheel.touch(MotionEvent.ACTION_UP, 50f, 13f)
+        assertEquals("""light.turn_on {"entity_id":"$ID","rgbww_color":[0,0,255,42,13]}""", services.single())
+    }
+
+    @Test fun aDimRgbWheelMovesTheOldPeakIntoBrightness() {
+        val wheel = wheel("on", "rgb", listOf(128, 0, 0))
+        wheel.touch(MotionEvent.ACTION_DOWN, 100f, 100f)
+        wheel.touch(MotionEvent.ACTION_MOVE, 50f, 187f)
+        wheel.touch(MotionEvent.ACTION_UP, 50f, 187f)
+        val green = """light.turn_on {"entity_id":"$ID","rgb_color":[0,255,0],"brightness_pct":50}"""
+        assertEquals(green, services.last())
+        assertEquals(listOf(green, green), services)
+        assertEquals(128, store[ID]!!.attributes["brightness"])
+    }
+
+    @Test fun wheelDragSendsTheLatestPreviewEveryHalfSecondAndReleasesOnce() {
+        val wheel = wheel("on", "rgb", listOf(255, 0, 0))
+        val red = """light.turn_on {"entity_id":"$ID","rgb_color":[255,0,0]}"""
+        val green = """light.turn_on {"entity_id":"$ID","rgb_color":[0,255,0]}"""
+        val blue = """light.turn_on {"entity_id":"$ID","rgb_color":[0,0,255]}"""
+        wheel.touch(MotionEvent.ACTION_DOWN, 100f, 100f)
+        assertTrue(services.isEmpty())
+        wheel.touch(MotionEvent.ACTION_MOVE, 50f, 187f)
+        assertEquals(listOf(green), services)
+        wheel.touch(MotionEvent.ACTION_MOVE, 200f, 100f)
+        wheel.touch(MotionEvent.ACTION_MOVE, 50f, 13f)
+        ShadowLooper.idleMainLooper(499, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(listOf(green), services)
+        ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(listOf(green, blue), services)
+        wheel.touch(MotionEvent.ACTION_MOVE, 50f, 187f)
+        wheel.touch(MotionEvent.ACTION_UP, 200f, 100f)
+        ShadowLooper.idleMainLooper(600, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(listOf(green, blue, red), services)
+    }
+
+    @Test fun cancellingTheWheelDropsItsTrailingPreview() {
+        val wheel = wheel("on", "rgb", listOf(255, 0, 0))
+        wheel.touch(MotionEvent.ACTION_DOWN, 100f, 100f)
+        wheel.touch(MotionEvent.ACTION_MOVE, 50f, 187f)
+        wheel.touch(MotionEvent.ACTION_MOVE, 50f, 13f)
+        wheel.touch(MotionEvent.ACTION_CANCEL, 50f, 13f)
+        ShadowLooper.idleMainLooper(600, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(1, services.size)
+        assertFalse(wheel.dragging)
+    }
+
+    @Test
+    fun losingTheLightClosesItsColorInput() {
+        val button = colorButton("hs")
+        button.performClick()
+        val dialog = ShadowAlertDialog.getLatestAlertDialog()
+        assertTrue(dialog.isShowing)
+        store.putLocal(store[ID]!!.copy(state = "unavailable"))
+        ShadowLooper.idleMainLooper()
+        assertFalse(dialog.isShowing)
+        assertFalse(button.isEnabled)
+        assertTrue(services.isEmpty())
+    }
+
+    @Test
+    fun rgbwPreservesTheWhiteChannelWhileApplyingThePickedColor() {
+        val sheet = open("on", "supported_color_modes" to listOf("rgbw"), "color_mode" to "rgbw",
+            "rgbw_color" to listOf(255, 0, 0, 72), "brightness" to 200)
+        named(sheet, "Color").first().performClick()
+        val icon = all(sheet).filterIsInstance<MdiIconView>().single { it.isShown && it.icon == "mdi:eyedropper" }
+        (icon.parent as View).performClick()
+        val dialog = ShadowAlertDialog.getLatestAlertDialog()
+        all(dialog.window!!.decorView).filterIsInstance<EditText>().single().setText("#008000")
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("""light.turn_on {"entity_id":"$ID","rgbw_color":[0,128,0,72]}"""), services)
     }
 
     @Test

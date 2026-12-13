@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.data.HaPanels
 import dev.glassworks.engine.vitro.data.SidebarPanel
 import dev.glassworks.engine.vitro.data.SidebarPreferences
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.HeaderAction
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -132,21 +133,32 @@ class DashboardSidebarTest {
         }
     }
 
-    @Test fun dockKeepsKeyboardFocusOnTheSamePanelWhenRowsChange() {
+    @Test fun dockKeepsKeyboardFocusOnTheSamePanelWhenRowsChange() = checkDockFocus("History")
+
+    @Test fun dockKeepsKeyboardFocusOnTheMenuButtonWhenRowsChange() = checkDockFocus(HeaderAction.SIDEBAR.label)
+
+    private fun checkDockFocus(description: String) {
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
             val owner = VitroView(activity.get(), EntityStore(), 0)
             owner.sidebar.panels = { panels }
             owner.applyKiosk(JSONObject().put("hideSidebar", false))
             activity.get().setContentView(owner)
-            fun history(): View {
+            fun control(): View {
                 owner.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(640, MeasureSpec.EXACTLY))
                 owner.layout(0, 0, 960, 640)
-                return all(owner.sidebar).single { it.contentDescription == "History" }
+                return all(owner.sidebar).single { it.contentDescription == description }
             }
-            val old = history()
+            owner.isFocusable = true
+            val initial = control()
+            assertTrue(owner.requestFocus())
+            owner.sidebar.refresh()
+            val old = control()
+            assertTrue(initial !== old)
+            assertTrue("an unfocused dock must not take focus from the dashboard", owner.isFocused)
+            assertFalse(owner.sidebar.hasFocus())
             assertTrue(old.requestFocus())
             owner.sidebar.refresh()
-            val updated = history()
+            val updated = control()
             assertTrue(old !== updated)
             assertTrue(updated.isFocused)
         }
