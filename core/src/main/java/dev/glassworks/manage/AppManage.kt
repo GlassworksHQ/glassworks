@@ -33,6 +33,7 @@ import dev.glassworks.manage.Tile
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
 import dev.glassworks.pane.shown
+import dev.glassworks.platform.PanelAddress
 import dev.glassworks.platform.Platform
 import dev.glassworks.platform.UsbDebugging
 import dev.glassworks.frame.Input
@@ -118,8 +119,9 @@ open class AppManage(
     private val rootAdb: UsbComputers? = if (adb != null) null else own.usb?.let { make -> orWithout(ADB_CARD, ::partFailed) { make(app, dir, ::adbEvent) } }
 
     /**
-     * On no-touch frames backed by the root frame agent (e.g. Mirror 1.1), watches for a newly asking USB computer
-     * and covers Android's "Allow USB debugging?" dialog with the dashboard right away without dismissing/denying it.
+     * On no-touch frames backed by the root frame agent (e.g. Mirror 1.1), watches for a newly asking ADB computer
+     * (over USB or Network ADB) and covers Android's "Allow USB debugging?" dialog with the dashboard right away
+     * without dismissing or denying the pending connection.
      */
     private val rootAdbWatcher: RootAdbCoverWatcher? =
         if (rootAdb != null && runtime.frame.input == Input.NONE) {
@@ -158,7 +160,7 @@ open class AppManage(
         event = ::event,
         scripts = { name -> runCatching { app.assets.open("manage/$name").use { it.readBytes() } }.getOrNull() },
         // Without its log reader the card could see no computer asking, so it shows only with both.
-        usb = (adb?.takeIf { adbRequests != null } ?: rootAdb)?.let { ManageUsbDebugging(it, ManagePages()::time, ::adbEvent) },
+        usb = (adb?.takeIf { adbRequests != null } ?: rootAdb)?.let { ManageUsbDebugging(it, ManagePages()::time, ::adbEvent, panelAddress = { PanelAddress.now(app) }) },
     )
 
     /**

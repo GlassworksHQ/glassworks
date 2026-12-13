@@ -12,7 +12,7 @@ import java.io.File
 
 /**
  * Google Play build stub: returns [NoAgent] and an empty [AppManage.Own] so zero root-agent,
- * `setprop`, or self-update bytecode is ever compiled into the Play AAB (`dev.glassworks.play`).
+ * Network ADB, `setprop`, or self-update bytecode is ever compiled into the Play AAB (`dev.glassworks.play`).
  */
 internal object FrameAgentFactory {
     fun forFrame(frame: DeviceFrame?, filesDir: File? = null): FrameAgent = NoAgent
