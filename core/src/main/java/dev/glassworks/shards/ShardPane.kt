@@ -278,7 +278,7 @@ class ShardPane(
      */
     private val overlayHost = object : OverlayHost {
         override fun show(view: View, wakeScreen: Boolean, onDismissed: () -> Unit): Overlay {
-            EspHomeLog.i("Shard ${loaded.id} overlay: ${view.javaClass.simpleName} (wakeScreen=$wakeScreen); not drawn until step 5")
+            android.util.Log.i(LOG_TAG, "Shard ${loaded.id} overlay: ${view.javaClass.simpleName} (wakeScreen=$wakeScreen); not drawn until step 5")
             main.post { guard("onDismissed", onDismissed) }
             return object : Overlay {
                 override val isShowing: Boolean get() = false
@@ -306,10 +306,13 @@ class ShardPane(
         }
     }
 
-    private companion object {
-        const val MAIN_WAIT_S = 10L
-        const val QUEUED = 0
-        const val RUNNING = 1
-        const val ABANDONED = 2
+    companion object {
+        private const val MAIN_WAIT_S = 10L
+        private const val QUEUED = 0
+        private const val RUNNING = 1
+        private const val ABANDONED = 2
+
+        /** The logcat tag of what the stub hosts log until step 5 draws them: a shard's overlays. */
+        const val LOG_TAG = "Glassworks.Shards"
     }
 }
