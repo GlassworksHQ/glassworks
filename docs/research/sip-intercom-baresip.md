@@ -8,12 +8,16 @@ evidence: verified
 **Status (2026-12-13): working on an emulator; untested on a panel.** `shards/intercom/native/build.sh` builds baresip
 4.14.0 and re (libre) 4.14.0 with OpenSSL 3.5.10 and Opus 1.5.2 for armeabi-v7a, arm64-v8a and x86_64, from
 downloads pinned by sha256, with nothing GPL or LGPL in them, and two builds from different directories give
-byte-identical libraries. On an API 34 emulator the x86_64 and (translated) arm64-v8a builds registered to Asterisk
-and called a second baresip both ways, Opus and G.711, through AAudio, with 0 packets lost. armeabi-v7a, the S1's
-ABI, is built and measured but hasn't run: the emulator can't run 32-bit code. Video and the microphone claim are
-research only.
+byte-identical libraries. One build at API 26 serves every panel: AAudio's API 28 calls are linked weak, so the
+library loads on Android 8 and uses OpenSL ES there. On emulators it registered to Asterisk and called a second
+baresip both ways, Opus and G.711, with 0 packets lost: through AAudio on API 34 (x86_64, and arm64-v8a under
+translation) and through OpenSL ES on API 26 (x86_64; playing only, since the shell can't record on Android 8).
+armeabi-v7a, the S1's ABI, is built and measured but hasn't run: no emulator here runs 32-bit code. The spike also
+found that baresip has to be told when the panel's network changes. Video and the microphone claim are research
+only.
 
-Device: Android Emulator, API 34 `google_apis` x86_64 image (ARM64 translation on), headless. Build host: METIS's
+Device: Android Emulator, API 34 and API 26 `google_apis` x86_64 images (API 34 with ARM64 translation), headless.
+Build host: METIS's
 WSL Ubuntu 24.04. Tools: NDK r27c (27.2.12479018), CMake 3.28, Ninja, Asterisk 20.6.0 and baresip 1.0.0 from
 Ubuntu's archive as the far end.
 
@@ -82,14 +86,30 @@ Three choices shaped the script:
    into its sysroot. The script now passes `RE_INCLUDE_DIR`, `RE_LIBRARY`, `OPUS_INCLUDE_DIR` and `OPUS_LIBRARY`
    outright. Configure then detected all 22 requested modules (`MODULES_DETECTED=account;contact;menu;…`).
 
-3. **AAudio needs API 28** (2026-12-12, verified). At API 26 the `aaudio` module doesn't compile:
+3. **AAudio needs API 28** (2026-12-12, verified; dead end, then weak linking). At API 26 the `aaudio` module
+   doesn't compile:
    ```
    modules/aaudio/player.c:199:2: error: 'AAudioStreamBuilder_setUsage' is unavailable: introduced in Android 28
    modules/aaudio/recorder.c:229:2: error: 'AAudioStreamBuilder_setInputPreset' is unavailable: introduced in Android 28
    ```
-   (and `setSessionId`/`getSessionId`, 17 errors in all). It calls them without a runtime check, so it can't be
-   weak-linked either. The script takes `API` (default 26) and leaves `aaudio` out below 28, where OpenSL ES plays and
-   records. The S1 runs Android 10 (API 29), so it gets AAudio from an API 28 build.
+   (and `setSessionId`/`getSessionId`, 17 errors in all), and it calls them without a runtime check. The first
+   version of the script left `aaudio` out below API 28. The maintainer's call (2026-12-13) was one build at API 26
+   that uses AAudio where it exists, since generic Android and Shelly panels and Android 8 tablets start at API 26:
+   minSdk 28 would drop them and two variants would double the packaging. So the script compiles with
+   `-D__ANDROID_UNAVAILABLE_SYMBOLS_ARE_WEAK__`, which makes the NDK declare APIs newer than the target weak instead
+   of unavailable. The module then compiles at API 26 with no patch, and its six API 28 calls are weak references
+   (the rest of AAudio is API 26):
+   ```
+   $ llvm-nm -D api26/armeabi-v7a/libbaresip.so | grep ' w AAudio'
+            w AAudioStreamBuilder_setInputPreset
+            w AAudioStreamBuilder_setSessionId
+            w AAudioStreamBuilder_setUsage
+            w AAudioStream_getInputPreset
+            w AAudioStream_getSessionId
+            w AAudioStream_getUsage
+   ```
+   A weak reference that isn't there is a null pointer, so on API 26–27 the shard's config must load `opensles` and
+   not `aaudio`; on 28 and up it loads `aaudio`. Item 13 tests both on one build.
 
 4. **One shared library** (2026-12-12, verified). baresip's `STATIC=ON` build made `libbaresip.a` and the CLI, no
    `.so`. `CMakeLists.txt` here adds `baresip` as a subdirectory and links `$<LINK_LIBRARY:WHOLE_ARCHIVE,baresip>`
@@ -110,13 +130,13 @@ Three choices shaped the script:
    and `--openssldir` paths under `/glassworks-intercom` (not read on Android), and its headers and archives are
    copied into the build prefix by hand. After that, `strings` finds no `/home/` or `/tmp/` path in either library.
 
-6. **Reproducibility** (2026-12-13, verified). The API 28 build, run twice from two directories (`~/.cache/glassworks-intercom` and
+6. **Reproducibility** (2026-12-13, verified). The build, run twice from two directories (`~/.cache/glassworks-intercom` and
    `/tmp/gwi-repro`), compared with `sha256sum`:
    ```
-   $ OUT=~/sip/out API=28 build.sh armeabi-v7a arm64-v8a x86_64
-   $ OUT=~/sip/out2 CACHE=/tmp/gwi-repro API=28 build.sh armeabi-v7a arm64-v8a
+   $ OUT=~/sip/out API=26 build.sh armeabi-v7a arm64-v8a x86_64
+   $ OUT=~/sip/out2 CACHE=/tmp/gwi-repro API=26 build.sh armeabi-v7a arm64-v8a
    $ diff <(grep -v x86_64 hashes-a.txt) hashes-b.txt && echo REPRODUCIBLE
-   REPRODUCIBLE: api28 outputs identical from two build directories
+   REPRODUCIBLE
    ```
    It took two fixes. `libbaresip.so` matched once the paths were gone; `libre.so` didn't, because OpenSSL compiles
    its build time in:
@@ -125,12 +145,13 @@ Three choices shaped the script:
    > built on: Sun Dec 13 08:52:19 2026 UTC
    ```
    The script exports `SOURCE_DATE_EPOCH=0` (unless it's set already), which OpenSSL turns into "built on:
-   reproducible build, date unspecified". The hashes (API 28, the same from both directories):
+   reproducible build, date unspecified". It held at API 28 and again at API 26 with weak linking. The API 26
+   hashes, the same from both directories:
    ```
-   4046d317af9df5c4b4806996c8ea5f4d1b4ab3e8220fa4041980bf88aea436b3  armeabi-v7a/libre.so
-   dfcded9d4829a1af4ff1ad16851c4a2eb326b1b387ee44dd2e7718110617d8b0  armeabi-v7a/libbaresip.so
-   af01ef83dbe9d503041cff4c54f68c2c272ff4d7fafaa96d800c4e49c4f982ef  arm64-v8a/libre.so
-   a32bd3fcfea47ebbb6f4a51d9f451bf3ec5846ba258ea5eb67ed385651a9ec83  arm64-v8a/libbaresip.so
+   a29f67941d06202271e627478068b2f82e84c43d6af7173aa0bdb8e504879f1e  armeabi-v7a/libre.so
+   6d351db2f87dde44fc6779edad8dec7e457e25771f5bd1bf669d6e783f178a22  armeabi-v7a/libbaresip.so
+   1210422c0fbc39d3ebd62e1e599b0554bc1d7a853aade1ca818c24eec484bcb3  arm64-v8a/libre.so
+   49323f442ce81ff03b7b287cac80182c1350819c7ea431070a75c3c5d4054ff4  arm64-v8a/libbaresip.so
    ```
    Same host both times: another host should match with the same NDK (the script warns on any other), but that
    isn't tested.
@@ -139,15 +160,17 @@ Three choices shaped the script:
 
    | ABI | API | `libre.so` (with OpenSSL) | `libbaresip.so` (22 modules, Opus) | Both |
    |---|---|---|---|---|
-   | armeabi-v7a (S1) | 28 | 4,901,724 | 655,452 | **5,557,176** (5.3 MiB) |
-   | arm64-v8a | 28 | 7,088,184 | 925,984 | **8,014,168** (7.6 MiB) |
-   | x86_64 (emulator only) | 28 | 7,513,864 | 1,023,024 | 8,536,888 |
-   | armeabi-v7a | 26 | 4,901,724 | 647,032 | 5,548,756 |
-   | arm64-v8a | 26 | 7,088,184 | 911,680 | 7,999,864 |
+   | armeabi-v7a (S1) | 26, weak AAudio | 4,901,724 | 655,412 | **5,557,136** (5.3 MiB) |
+   | arm64-v8a | 26, weak AAudio | 7,088,184 | 925,896 | **8,014,080** (7.6 MiB) |
+   | x86_64 (emulator only) | 26, weak AAudio | 7,513,864 | 1,022,960 | 8,536,824 |
+   | armeabi-v7a | 28 | 4,901,724 | 655,452 | 5,557,176 |
+   | arm64-v8a | 28 | 7,088,184 | 925,984 | 8,014,168 |
+   | armeabi-v7a | 26, no AAudio (first version) | 4,901,724 | 647,032 | 5,548,756 |
 
    A `.gwp` with both panel ABIs would carry about 13.6 MB of native code before compression.
 
-   `libre.so` is the same size at both API levels; AAudio adds 8–14 KB to `libbaresip.so`. Most of `libre.so` is
+   `libre.so` is the same size at every API level; AAudio adds about 8 KB (armeabi-v7a) to 14 KB (arm64-v8a) to
+   `libbaresip.so`, and weak linking costs nothing measurable. Most of `libre.so` is
    probably OpenSSL (untested: no size breakdown was made); re's shared library exports its symbols by default, so
    whatever of libcrypto and libssl the linker pulls in stays. Not optimised, as asked. The levers, untested: `-Wl,--exclude-libs,ALL` and `--gc-sections` on
    libre, and OpenSSL `no-*` options for ciphers SIP and SRTP don't use. The CLI (`baresip`, about 0.55–0.9 MB) is a
@@ -321,15 +344,70 @@ Three choices shaped the script:
     x86_64), which is what translating a real-time audio thread costs on an emulator and says nothing about a real
     ARM CPU. The S1 run is still the test that counts.
 
+13. **One API 26 build, AAudio on 34 and OpenSL ES on 26** (2026-12-13, verified, two dead ends). The weak-linked
+    API 26 build from item 3, on two fresh emulators with the same isolated adb setup.
+
+    On **API 34** with the AAudio config, the weak calls resolve and AAudio opens as before (`input preset 7, usage
+    2`):
+
+    | ABI | Call | Codec | Panel sent | Panel received | Lost |
+    |---|---|---|---|---|---|
+    | x86_64 | Panel dials door | Opus | 1538 | 1534 | 0 |
+    | x86_64 | Door dials panel | G.711 | 1264 | 1293 | 0 |
+    | arm64-v8a (translated) | Panel dials door | Opus | 1537 | 1532 | 0 |
+    | arm64-v8a (translated) | Door dials panel | G.711 | 1294 | 1290 | 0 |
+
+    The x86_64 G.711 call logged 34 `tx aubuf underrun`s, likely the host (METIS was running another lane's
+    emulator), and sent fewer packets than it got.
+
+    On **API 26** (`google_apis` x86_64, Android 8.0) with the OpenSL ES config, the library loads, registers and
+    plays. Two things went wrong first:
+
+    - **The network changed under baresip.** Calls both ways failed with `ua: no laddr for 10.0.2.2` and
+      `call_alloc: Invalid argument [22]`, though registration had worked. baresip reads its local addresses once,
+      at start (`Local network addresses: radio0: 192.168.200.2`), and the emulator's Wi-Fi only got its address
+      later. A test program that does what re does (bind, `connect()` a UDP socket, `getsockname()`) showed every
+      destination leaving through Wi-Fi:
+      ```
+      dst 10.0.2.2 -> src 192.168.232.2
+      ```
+      So `net_laddr_for()` found no address of its own on that route. Waiting for `wlan0`'s address before starting
+      fixed the test. A panel whose Wi-Fi joins or changes after the shard starts has the same problem; see Next
+      steps.
+    - **The shell can't record on Android 8.** The OpenSL ES recorder failed (`start_source failed (opensles.): No
+      such device [19]`), and logcat says why:
+      ```
+      W ServiceManager: Permission failure: android.permission.RECORD_AUDIO from uid=2000 pid=3909
+      E AudioFlinger: openRecord() permission denied: recording not allowed
+      E libOpenSLES: android_audioRecorder_realize(0x…) error creating AudioRecord object; status -1
+      ```
+      API 34 lets the shell (uid 2000) record and API 26 doesn't. In the app, which holds `RECORD_AUDIO`, this
+      doesn't apply, so recording through OpenSL ES on API 26 is untested here. The calls below use `ausine` as the
+      source and OpenSL ES as the player:
+
+    | Call | Codec | Panel sent | Panel received | Lost | Errors |
+    |---|---|---|---|---|---|
+    | Panel dials door | Opus | 1550 | 1545 | 0 | 0 |
+    | Door dials panel | G.711 | 1301 | 1298 | 0 | 0 |
+
+    ```
+    opensles: opening player 48000Hz, 1channels
+    audio rx pipeline:    opensles <--- aubuf <--- auconv <--- auresamp <--- vumeter <--- opus
+    rtprecv: incoming rtp for 'audio' established, receiving from 10.0.2.2:10036
+    auresamp: resample decoder 48000/1 (S16LE) --> 48000/1 (S16LE)
+           aubuf: wish_sz=1920 cur_sz=3840 fill_sz=0 [overrun=0 underrun=1] (cur 40.00ms, max 160.00ms)
+           player: opensles, S16LE
+    ```
+
 ## Result
 
 | Question | Answer | Confidence |
 |---|---|---|
-| Builds for armeabi-v7a and arm64-v8a, API 26+? | Yes, both, plus x86_64. AAudio needs API 28; below it, OpenSL ES only | verified |
+| Builds for armeabi-v7a and arm64-v8a, API 26+? | Yes, both, plus x86_64, as one API 26 build: AAudio's API 28 calls are weak, used on 28+, OpenSL ES below | verified |
 | Reproducible? | Yes: byte-identical from two build directories on one host, sources and NDK pinned | verified |
 | Licences | BSD-3-Clause (re, baresip, Opus) and Apache-2.0 (OpenSSL); nothing GPL or LGPL compiled in | verified (licence files, and `grep` for GPL/LGPL text in every source the build compiles) |
-| Size per ABI, both libraries, stripped | armeabi-v7a 5.6 MB, arm64-v8a 8.0 MB (API 28) | verified |
-| Registers and calls? | Yes: registration, calls in and out, Opus and G.711, AAudio, RTP both ways on an emulator | verified |
+| Size per ABI, both libraries, stripped | armeabi-v7a 5.6 MB, arm64-v8a 8.0 MB | verified |
+| Registers and calls? | Yes: registration, calls in and out, Opus and G.711, AAudio on API 34 and OpenSL ES on API 26, RTP both ways on emulators | verified |
 | On an S1 (armeabi-v7a, Android 10)? | Not run yet | untested |
 
 ### Licences of what the build ships
@@ -366,7 +444,7 @@ are only here to drive and observe the test.
 
 So the panel needs **H.264 Baseline/Constrained Baseline, packetization mode 1**, and should offer mode 0 too. MJPEG
 over SIP isn't worth supporting; MJPEG over HTTP is the camera pane's business, not the intercom's. Audio-wise all of
-them offer G.711, which is enough; G.722 is common too but needs a codec we can ship (see Open questions).
+them offer G.711, which is enough; G.722 is common too, but stays out (see Next steps).
 
 **How it would decode** (read from baresip's and re's headers; the design is untested):
 
@@ -431,8 +509,8 @@ All of it runs on a build host and an emulator; nothing touches a panel or the r
 
 1. Build (writes only to `~/.cache/glassworks-intercom` and `shards/intercom/native/build/`, which git ignores):
    ```
-   $ ANDROID_NDK_HOME=~/android-sdk/ndk/27.2.12479018 API=28 shards/intercom/native/build.sh
-   $ ANDROID_NDK_HOME=~/android-sdk/ndk/27.2.12479018 shards/intercom/native/build.sh   # API 26, OpenSL ES only
+   $ ANDROID_NDK_HOME=~/android-sdk/ndk/27.2.12479018 shards/intercom/native/build.sh            # API 26
+   $ ANDROID_NDK_HOME=~/android-sdk/ndk/27.2.12479018 shards/intercom/native/build.sh x86_64     # for an emulator
    ```
    Each ABI's `sizes.txt` is next to its libraries. `rm -rf ~/.cache/glassworks-intercom shards/intercom/native/build`
    undoes it.
@@ -482,6 +560,8 @@ All of it runs on a build host and an emulator; nothing touches a panel or the r
    # accounts
    <sip:panel@10.0.2.2>;auth_pass=spike-panel;regint=60;answermode=auto
    ```
+   On an API 26 or 27 image, the three `audio_*` lines say `opensles,` instead of `aaudio,` and the
+   `module aaudio.so` line goes. Start baresip only once `ip -4 addr show wlan0` has an address (item 13).
 4. Far end, on the build host: `baresip -f <dir>` (Ubuntu's `baresip-core` 1.0.0) with these two files. For the
    G.711 call its account line ends `;audio_codecs=PCMU/8000/1;audio_source=aufile,<dir>/tone8k.wav` instead, with
    an 8 kHz mono 16-bit WAV of a 440 Hz tone, since 1.0's `ausine` only runs at 48 kHz.
@@ -516,16 +596,30 @@ All of it runs on a build host and an emulator; nothing touches a panel or the r
    `{"command":"dial","params":"sip:panel@127.0.0.1","token":"1"}` on `ctrl_tcp` (port 4444) and hangs up with
    `{"command":"hangup","params":"","token":"1"}`. The panel's RTP summary prints at hangup.
 
+## Next steps for the shard PR
+
+Decided by the maintainer (2026-12-13), to carry into the shard itself:
+
+- **armeabi-v7a runs on the real S1 before the shard ships.** It's the only 32-bit target and no emulator here runs
+  it. Check the dev panel's version and radio mode first and put it back afterwards. Also check AAudio on its Android
+  10 HAL, the echo canceller with `VOICE_COMMUNICATION`, and CPU during an Opus call next to GeckoView.
+- **Re-measure the playback buffer on native arm64 hardware.** The overruns and underruns in item 12 were measured
+  under translation.
+- **Opus is forced mono** in the shard's config (item 10), and the config loads `aaudio` on SDK 28 and up, `opensles`
+  below (item 3).
+- **`THIRD-PARTY-NOTICES.md` and `LICENSES/` get the components above** when the libraries first ship.
+- **Tell baresip when the network changes.** It reads its local addresses once, so after Wi-Fi joins, changes or
+  comes back, calls fail with `no laddr` while registration still looks fine (item 13). The shard should listen to
+  `ConnectivityManager` and update baresip's addresses (`net_flush_addresses`/`net_add_address`, then
+  re-register), rather than baresip's own `netroam` module, which watches netlink (read, untested).
+- **Record through OpenSL ES in the app on Android 8** once, since the spike couldn't from the shell (item 13).
+- **The microphone claim's contract** (`take()` returns only once voice's `AudioRecord` is released) goes to the
+  step 5 work on voice.
+- **G.722 stays out.** spandsp is LGPL, and every door station offers G.711, so negotiation falls back cleanly. Look
+  again only if a permissively licensed G.722 implementation turns up.
+
 ## Open questions
 
-- **The S1 itself.** Run the armeabi-v7a build on the shared dev panel (after checking its version and radio mode,
-  and putting it back): AAudio on its Android 10 HAL, the echo canceller with `VOICE_COMMUNICATION`, CPU during an
-  Opus call next to GeckoView.
-- **The API floor.** API 28 keeps AAudio and covers the S1 (API 29); generic Android 8.x panels would get OpenSL ES
-  from an API 26 build. Either ship two variants, pick one floor in the shard's `minSdk`, or patch the AAudio module
-  with `__builtin_available` checks so one API 26 build has both. A maintainer's call.
-- **G.722.** Door stations offer it widely (DoorBird's PBX guides list it first), but baresip's `g722` needs spandsp
-  (LGPL-2.1). A permissively licensed G.722 would need finding and checking; until then, G.711 and Opus.
 - **Size.** Measure `--exclude-libs,ALL`, `--gc-sections` and a trimmed OpenSSL before the shard ships.
 - **TLS and SRTP** were built but not exercised: the test used UDP and plain RTP. A door station on SIPS/SRTP is the
   next test. OpenSSL can probably read Android's system CAs as a hashed directory (`/system/etc/security/cacerts`,

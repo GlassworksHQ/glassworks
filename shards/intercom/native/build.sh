@@ -5,8 +5,9 @@
 #   ANDROID_NDK_HOME=~/android-sdk/ndk/27.2.12479018 [API=26] shards/intercom/native/build.sh [abi ...]
 #
 # ABIs default to armeabi-v7a (the S1 Plus) and arm64-v8a; x86_64 builds too, for an emulator. API is the lowest
-# Android version the libraries load on, 26 by default. baresip's AAudio module calls API 28 functions without a
-# runtime check, so below 28 it's left out and OpenSL ES plays and records.
+# Android version the libraries load on, 26 by default. baresip's AAudio module calls API 28 functions
+# (AAudioStreamBuilder_setUsage and others) without a runtime check, so they're linked weak: the library loads on 26
+# and 27, and there the shard's config must load opensles instead of aaudio, so they're never called.
 #
 # Needs cmake, ninja, perl and curl (make comes from the NDK). Sources are downloaded once into $CACHE, each checked
 # against the sha256 pinned below before it's unpacked; nothing is vendored into the repo. Output goes to
@@ -43,7 +44,6 @@ SOURCES=(
 # microphone; rtcpsummary and vumeter: RTP and audio-level logs). No avcodec, gst, spandsp (g722) or other module that
 # links an outside library.
 MODULES="account;contact;menu;cons;stdio;debug_cmd;g711;opus;aaudio;opensles;ausine;aufile;auconv;auresamp;ice;stun;turn;srtp;dtls_srtp;in_band_dtmf;rtcpsummary;vumeter"
-[ "$API" -ge 28 ] || MODULES=${MODULES/aaudio;/}
 
 TC=$NDK/toolchains/llvm/prebuilt/linux-x86_64
 MAKE=$NDK/prebuilt/linux-x86_64/bin/make
@@ -78,9 +78,11 @@ for ABI in "${ABIS[@]}"; do
   # Source paths in assert messages are written relative to /glassworks-intercom, so the libraries carry no path of
   # the machine that built them and come out the same from any build directory.
   MAP="-ffile-prefix-map=$CACHE=/glassworks-intercom"
+  # Android APIs newer than $API are linked weak instead of failing to compile (the AAudio module's API 28 calls).
+  WEAK="-D__ANDROID_UNAVAILABLE_SYMBOLS_ARE_WEAK__"
   CMAKE=(cmake -G Ninja -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" -DANDROID_ABI="$ABI"
     -DANDROID_PLATFORM="android-$API" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$P" -DCMAKE_PREFIX_PATH="$P"
-    -DCMAKE_FIND_ROOT_PATH="$P" -DCMAKE_C_FLAGS="$MAP")
+    -DCMAKE_FIND_ROOT_PATH="$P" -DCMAKE_C_FLAGS="$MAP $WEAK")
 
   # OpenSSL 3: static, linked into libre. Only what TLS and SRTP need. It compiles in its own tree with relative
   # paths, so it needs no prefix map, but it compiles its prefix and flags in as strings: the prefix is a fixed path
