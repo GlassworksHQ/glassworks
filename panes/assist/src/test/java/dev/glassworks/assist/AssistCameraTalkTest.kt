@@ -12,6 +12,7 @@ import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PanelEvent
 import dev.glassworks.platform.AppBuild
 import dev.glassworks.voice.VoiceAssistantController
+import dev.glassworks.voice.VoiceEvent
 import dev.glassworks.voice.VoiceInput
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -20,6 +21,9 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 class AssistCameraTalkTest {
@@ -27,10 +31,14 @@ class AssistCameraTalkTest {
     private val starts = mutableListOf<Boolean>()
     private val changes = mutableListOf<Boolean>()
     private var stopping = {}
+    private var chime = {}
+    private var beforeMute = {}
+    private var broadcast: (PanelEvent) -> Unit = {}
     private val pane = AssistPane(
         ctx = PaneContext(
             app, { app.getSharedPreferences(it, 0) }, DeviceIdentity("test", "Test", "", "x", "x", "x", "x", 0),
-            AppBuild("1.0", 1, debug = false), publishStates = {}, emit = {}, entitiesChanged = {}, sendEvent = { _, _ -> },
+            AppBuild("1.0", 1, debug = false), publishStates = {}, emit = { broadcast(it) },
+            entitiesChanged = {}, sendEvent = { _, _ -> },
         ),
         player = object : UrlPlayer {
             override fun play(urls: List<String>, onDone: (Boolean) -> Unit) {}
@@ -42,10 +50,11 @@ class AssistCameraTalkTest {
             override fun pause() {}
             override fun resume() {}
         },
-        resolveUrl = { it }, wakeChime = {}, onVoiceEvent = {},
+        resolveUrl = { it }, wakeChime = { chime() }, onVoiceEvent = {},
         createInput = { _, _, _ ->
             object : VoiceInput.Releasable {
                 override fun muteAndAwaitRelease(onReleased: (Boolean) -> Unit) {
+                    beforeMute()
                     setMuted(true)
                     onReleased(true)
                 }
@@ -62,6 +71,48 @@ class AssistCameraTalkTest {
             }
         },
     )
+
+    @Test fun wakeDispatchCanFinishWhileMainHoldsTheCameraLock() {
+        val inChime = CountDownLatch(1)
+        val acquiring = CountDownLatch(1)
+        val delivered = CountDownLatch(1)
+        val claims = mutableListOf<PanelEvent.SpeakerClaimed>()
+        chime = {
+            inChime.countDown()
+            assertTrue(acquiring.await(5, TimeUnit.SECONDS))
+        }
+        broadcast = { event ->
+            if (event is PanelEvent.SpeakerClaimed) {
+                pane.onEvent(event) // PanelDevice fans this back to Assist on the mic thread.
+                claims += event
+            }
+        }
+        beforeMute = {
+            // Stand in for waiting on VoiceEngine's wakeAdmission, while still in CameraTalk.acquire.
+            acquiring.countDown()
+            assertTrue("wake dispatch waited on main or CameraTalk", delivered.await(5, TimeUnit.SECONDS))
+        }
+        pane.start()
+        try {
+            val wake = FutureTask {
+                pane.dispatch(VoiceEvent.WakeDetected)
+                delivered.countDown()
+            }
+            Thread(wake, "assist-wake-test").apply { isDaemon = true; start() }
+            assertTrue(inChime.await(5, TimeUnit.SECONDS))
+            val answers = mutableListOf<Boolean>()
+            val release = pane.acquireCameraMicrophone { answers += it }
+            wake.get(5, TimeUnit.SECONDS)
+            assertEquals(listOf(PanelEvent.SpeakerClaimed(true)), claims)
+            assertEquals(listOf(true), changes)
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertEquals(listOf(true), answers)
+            release()
+        } finally {
+            acquiring.countDown()
+            pane.stop()
+        }
+    }
 
     @Test fun runningAssistOnlyMutesForTheDurationOfTalk() {
         pane.start()
