@@ -512,6 +512,43 @@ class WarmStartTest {
     }
 
     @Test
+    fun noProfilePicksTheServerDefaultBeforeRestrictingItsMode() {
+        val vv = VitroView(activity, EntityStore(), Color.BLACK)
+        vv.darkMode = true
+        vv.setThemes(liveThemes())
+        assertEquals("glass_night", vv.headerTheme().name)
+        assertFalse("a theme with no modes forces light", vv.darkMode)
+        vv.setThemes(liveThemes().copy(defaultDarkTheme = "night"))
+        assertEquals("the system still prefers dark", "night", vv.headerTheme().name)
+        assertTrue(vv.darkMode)
+        vv.darkMode = false
+        vv.setThemes(liveThemes().copy(defaultTheme = "night"))
+        assertEquals("night", vv.headerTheme().name)
+        assertTrue("a dark-only default forces dark", vv.darkMode)
+    }
+
+    @Test
+    fun warningModesTemporarilyOverrideTheThemeWithoutReplacingTheProfile() {
+        server.themeUserData = JSONObject("""{"theme":"night","dark":true,"accentColor":"#ffee55"}""")
+        val page = open(engine())
+        val vv = vitroView(page)
+        page.load(dashboardUrl)
+        awaitMain("profile selected") { vv.headerTheme().name == "night" && vv.darkMode && vv.dashboard != null }
+        fun mode(safe: Boolean, recovery: Boolean, name: String, primary: String, accent: String) {
+            server.haConfig.put("safe_mode", safe).put("recovery_mode", recovery)
+            server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+            awaitMain("theme for safe=$safe recovery=$recovery") {
+                val style = vv.headerTheme()
+                style.name == name && style.primaryColor == Color.parseColor(primary) && style.accentColor == Color.parseColor(accent)
+            }
+            assertTrue("warning mode respects the dark setting", vv.darkMode)
+        }
+        mode(true, false, "default", "#e48629", "#db4437")
+        mode(true, true, "default", "#db4437", "#ffca28")
+        mode(false, false, "night", "#123456", "#ffee55")
+    }
+
+    @Test
     fun aProfileThemeWithOnlyOneModeUsesItEvenWhenTheCatalogArrivesLast() {
         val vv = VitroView(activity, EntityStore(), Color.BLACK)
         vv.setUserTheme("night", false)
