@@ -66,6 +66,8 @@ include(":shard-sdk")
 project(":shard-sdk").projectDir = file("libs/shard-sdk")
 include(":shard-format")
 project(":shard-format").projectDir = file("libs/shard-format")
+include(":immich")
+project(":immich").projectDir = file("libs/immich")
 include(":shard-gradle-plugin")
 project(":shard-gradle-plugin").projectDir = file("libs/shard-gradle-plugin")
 

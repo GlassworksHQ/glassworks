@@ -31,6 +31,14 @@ class PrTypes(unittest.TestCase):
         self.assertNotIn('intercom', running('shards/hello/src/main/kotlin/dev/glassworks/shard/hello/HelloShard.kt'))
         self.assertNotIn('intercom', running('core/src/main/java/dev/glassworks/shards/ShardPane.kt'))
 
+    def test_the_immich_contract_runs_only_when_the_client_or_the_photos_shard_changes(self):
+        self.assertIn('immich_contract', running('libs/immich/src/main/kotlin/dev/glassworks/immich/ImmichClient.kt'))
+        self.assertIn('immich_contract', running('libs/immich/contract/setup.py'))
+        self.assertIn('immich_contract', running('shards/photos/src/main/kotlin/dev/glassworks/shard/photos/PhotosShard.kt'))
+        self.assertNotIn('immich_contract', running('libs/immich/README.md'))
+        self.assertNotIn('immich_contract', running('shards/intercom/src/main/kotlin/dev/glassworks/shard/intercom/Calls.kt'))
+        self.assertNotIn('immich_contract', running('libs/shard-sdk/src/main/kotlin/dev/glassworks/shard/ShardContext.kt'))
+
     def test_docs_markdown_runs_the_unit_tests_that_read_docs_and_the_site_only(self):
         # Docs/changelog PRs run only app-tests-others (+ app gate) and site: never Vitro's 6 runners or kiosk.
         self.assertEqual(running('docs/esphome.md'), {'app', 'app_others', 'site'})
