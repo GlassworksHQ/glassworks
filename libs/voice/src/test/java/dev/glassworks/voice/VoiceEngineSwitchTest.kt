@@ -70,6 +70,35 @@ class VoiceEngineSwitchTest {
         assertEquals(null, phraseHeard())
     }
 
+    @Test fun aWakeAlreadyDetectedCannotStartAfterCameraMuteAndCancel() {
+        val e = engine()
+        eventually("the detector is ready") { e.readiness == VoiceReadiness.Ready }
+        val detected = CountDownLatch(1)
+        val proceed = CountDownLatch(1)
+        val events = CopyOnWriteArrayList<VoiceEvent>()
+        val frame = java.util.concurrent.FutureTask<String?> {
+            phraseHeard(emit = { events += it }) {
+                detected.countDown()
+                assertTrue(proceed.await(5, TimeUnit.SECONDS))
+            }
+        }
+        Thread(frame, "wake-admission-test").start()
+        try {
+            assertTrue(detected.await(5, TimeUnit.SECONDS))
+            val released = CountDownLatch(1)
+            e.muteAndAwaitRelease { if (it) released.countDown() }
+            e.controller!!.cancel()
+            assertTrue(released.await(5, TimeUnit.SECONDS))
+        } finally {
+            proceed.countDown()
+        }
+        assertEquals(null, frame.get(5, TimeUnit.SECONDS))
+        assertTrue(events.none { it is VoiceEvent.WakeDetected })
+        assertEquals(VoiceAssistantController.State.IDLE, e.controller!!.currentState)
+        e.setMuted(false)
+        assertEquals("Hey Jarvis", phraseHeard())
+    }
+
     @Test fun anEarlierRecorderStillReadingPreventsHandover() {
         val e = engine()
         val entered = CountDownLatch(1)
@@ -101,7 +130,7 @@ class VoiceEngineSwitchTest {
     }
 
     /** The wake word phrase HA would get for one frame, or null when nothing was sent. */
-    private fun phraseHeard(): String? {
+    private fun phraseHeard(emit: (VoiceEvent) -> Unit = {}, beforeWake: (() -> Unit)? = null): String? {
         val sent = ArrayList<Pair<Int, ProtoMessage>>()
         val c = VoiceAssistantController(
             send = { t, p -> sent += t to ProtoMessage(p.toByteArray()); true },
@@ -114,11 +143,11 @@ class VoiceEngineSwitchTest {
                 override fun activeIds() = emptyList<String>()
                 override fun setActive(ids: List<String>) {}
             },
-            emit = {},
+            emit = emit,
         )
         c.onSubscribe(true)
         engine.controller = c
-        engine.onMicFrame(ShortArray(1280))
+        engine.onMicFrame(ShortArray(1280), beforeWake)
         return sent.firstOrNull { it.first == Msg.VOICE_ASSISTANT_REQUEST }?.second?.string(5)
     }
 

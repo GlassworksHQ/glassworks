@@ -391,7 +391,7 @@ public class VoiceEngine internal constructor(
     }
 
     /** Mic thread. */
-    internal fun onMicFrame(frame: ShortArray) {
+    internal fun onMicFrame(frame: ShortArray, beforeWake: (() -> Unit)? = null) {
         receivedAudio = !muted && running
         micReadFailures = 0
         if (micProblem != null) { micProblem = null; publish() }
@@ -431,6 +431,7 @@ public class VoiceEngine internal constructor(
         val now = nowMs()
         if (now - t0 > 60 && ++slowFrames % 50 == 1) VoiceLog.w("Wake word inference slow: ${now - t0} ms per ${frame.size / 16} ms frame")
         if (!muted && running && score >= threshold && now >= refractoryUntil && state == VoiceAssistantController.State.IDLE) {
+            beforeWake?.invoke()
             refractoryUntil = now + config.refractoryMs
             VoiceLog.i("Wake word '$phrase' detected (score %.3f)".format(score))
             c?.onWakeWord(phrase)
