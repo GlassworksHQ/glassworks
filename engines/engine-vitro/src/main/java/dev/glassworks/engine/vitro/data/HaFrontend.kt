@@ -82,6 +82,14 @@ object HaFrontend {
      */
     private var applied: Pair<String, Long>? = null
 
+    // Only the single read executor fills these maps. Keep one unfinished table in memory,
+    // with each fragment separate so recovery order never changes which translation wins.
+    private class PartialTable(val origin: String, val source: String) {
+        val parts = mutableMapOf<String, Map<String, String>>()
+    }
+
+    @Volatile private var partial: PartialTable? = null
+
     /** Test hook: runs inside the install lock, after the ownership check and before the strings go in. */
     @Volatile internal var beforeInstall: (() -> Unit)? = null
 
@@ -190,6 +198,7 @@ object HaFrontend {
             latest = null
             owner = null
             applied = null
+            partial = null
             knownLanguages = null
         }
         afterResetUnlock?.invoke()
@@ -213,9 +222,10 @@ object HaFrontend {
             store("meta-$app.json", m.toString())
             m
         }
-        val (strings, complete) = stringsFor(origin, meta, language) ?: return null
+        val source = sourceOf(app, meta, language) ?: return null
+        val (strings, complete) = stringsFor(origin, meta, language, source) ?: return null
         store("current-${key(origin)}.json", JSONObject().put("app", app).toString())
-        return Loaded(meta, strings, complete, sourceOf(app, meta, language))
+        return Loaded(meta, strings, complete, source)
     }
 
     /** The cached strings of the frontend [origin] served last; null when there are none. */
@@ -251,35 +261,47 @@ object HaFrontend {
     }
 
     /** [language]'s strings, and whether all the requested fragments arrived. */
-    private fun stringsFor(origin: String, meta: JSONObject, language: String): Pair<Map<String, String>, Boolean>? {
+    private fun stringsFor(origin: String, meta: JSONObject, language: String, source: String): Pair<Map<String, String>, Boolean>? {
         val (lang, hash) = fileOf(meta, language) ?: return null
-        cached("$STRINGS-$lang-$hash.json")?.let { return flatMap(it) to true }
-        val core = fetch("$origin/static/translations/$lang-$hash.json")?.let { JSONObject(it.toString(Charsets.UTF_8)) } ?: return null
-        val out = JSONObject()
-        flatten("", core, out)
-        // getTranslation in common-translation.ts. A panel absent from this build must not
-        // prevent caching. Keep core precedence and only the four config words we display.
+        val file = "$lang-$hash.json"
+        cached("$STRINGS-$file")?.let {
+            partial = null
+            return flatMap(it) to true
+        }
+        val table = partial?.takeIf { it.origin == origin && it.source == source }
+            ?: PartialTable(origin, source).also { partial = it }
+        fun part(name: String): Map<String, String>? {
+            table.parts[name]?.let { return it }
+            val path = if (name.isEmpty()) file else "$name/$file"
+            val bytes = fetch("$origin/static/translations/$path") ?: return null
+            val tree = runCatching { JSONObject(bytes.toString(Charsets.UTF_8)) }.getOrNull() ?: return null
+            val flat = JSONObject()
+            flatten("", tree, flat)
+            val words = if (name == "config") {
+                KEPT_CONFIG_KEYS.filter { flat.has(it) }.associateWith { flat.getString(it) }
+            } else flatMap(flat)
+            table.parts[name] = words
+            return words
+        }
+        val out = part("")?.toMutableMap() ?: return null
         val advertised = meta.optJSONArray("fragments")
         var complete = true
         for (name in FRAGMENTS) {
             if (name == "history" || name == "logbook") {
                 if (advertised == null || (0 until advertised.length()).none { advertised.optString(it) == name }) continue
             }
-            val bytes = fetch("$origin/static/translations/$name/$lang-$hash.json")
-            val tree = bytes?.let { runCatching { JSONObject(it.toString(Charsets.UTF_8)) }.getOrNull() }
-            if (tree == null) {
+            val fragment = part(name)
+            if (fragment == null) {
                 complete = false
                 continue
             }
-            val frag = JSONObject()
-            flatten("", tree, frag)
-            for (k in frag.keys()) {
-                if (name == "config" && k !in KEPT_CONFIG_KEYS) continue
-                if (!out.has(k)) out.put(k, frag.get(k))
-            }
+            for ((key, value) in fragment) if (key !in out) out[key] = value
         }
-        if (complete) store("$STRINGS-$lang-$hash.json", out.toString())
-        return flatMap(out) to complete
+        if (complete) {
+            store("$STRINGS-$file", JSONObject(out).toString())
+            partial = null
+        }
+        return out to complete
     }
 
     /** `translationMetadata` out of the frontend's app bundle: `JSON.parse('{"fragments":[…],"translations":{…}}')`. */

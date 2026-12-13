@@ -323,7 +323,7 @@ class HaFrontendTest {
         assertTrue(HaFrontend.load(origin, "de"))
         assertEquals("Nicht verfügbar", HaText.ui("state.default.unavailable"))
         assertFalse(File(cache, "strings-v4-de-d1.json").exists())
-        // The next load asks for both files again, and keeps the whole table.
+        // The next load retries Lovelace and keeps the complete table.
         served["$origin/static/translations/lovelace/de-d1.json"] = """{"ui":{"panel":{"lovelace":{"cards":{"todo-list":{"add_item":"Eintrag hinzufügen"}}}}}}"""
         asked.clear()
         assertTrue(HaFrontend.load(origin, "de"))
