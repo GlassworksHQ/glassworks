@@ -9,7 +9,8 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Added
-- **Shard SDK (developer preview): developers can build and sign shards, the add-ons coming in 1.2, though panels can't install them yet.** See [Writing a shard](docs/shards-authoring.md).
+- **Shards (beta): install add-ons from people you trust on the Manage page.** Upload a `.gwp` or paste a link, check who published it, their key and what it uses, then type the code the panel shows. Shards install turned off; the panel's settings and Manage both have a Shards page to turn each on or off or remove it, and a shard installed from a link offers its updates there. Installing needs a Home Assistant administrator signed in on Manage.
+- **Shard SDK (developer preview): developers can build and sign shards.** See [Writing a shard](docs/shards-authoring.md).
 - **Kiln warns that it may not be able to flash S1 Plus panels from batch 2023-W16 (marked 1623 on the board).**
 - **The panel, Kiln and the setup page now have draft translations in French, Spanish, Italian and Brazilian Portuguese.**
 - **Camera, Zigbee and Thread, Notifications, Assist, Video, Bluetooth proxy, Diagnostics and Music now follow the panel's language, with a draft German translation.**

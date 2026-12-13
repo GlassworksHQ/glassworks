@@ -170,7 +170,7 @@
   "settings.screen.wakeBlockedDetail": "Auf diesem Gerät darf {product} den Bildschirm nur einschalten, wenn Benachrichtigungen erlaubt sind. Sonst bleibt er bei Annäherung, Sprachbefehlen und Benachrichtigungen aus. Auch Home Assistant kann ihn dann nicht einschalten. Erlaube Benachrichtigungen in den Android-Einstellungen unter Apps → {product} → Benachrichtigungen.",
   "settings.about.star": "Gefällt dir Glassworks?",
   "settings.about.starDetail": "Gib ihm einen Stern auf GitHub, damit andere es leichter finden.",
-  "settings.shards.beta": "Shards sind in der Beta. Das sind Erweiterungen, die in Glassworks laufen, von anderen Leuten.",
+  "settings.shards.beta": "Shards sind in der Beta. Das sind Erweiterungen von anderen Leuten, die in Glassworks laufen.",
   "settings.shards.gone": "Dieser Shard ist nicht mehr installiert.",
   "settings.shards.nameVersion": "{name} {version}",
   "settings.shards.none": "Noch keine Shards installiert. Du kannst einen auf der Verwaltungsseite installieren.",

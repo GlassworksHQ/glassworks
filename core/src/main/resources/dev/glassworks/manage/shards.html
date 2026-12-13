@@ -1,0 +1,13 @@
+<!-- The Shards page's cards on the Manage page (ManageShards). Each fragment starts at its @name line; {{key}} takes an
+     escaped value, {{key_html}} markup made by ManageShards. No words here: every text comes from the catalogs. -->
+<!--@error--><p class="err" role="alert">{{text}}</p>
+<!--@update--><div class="row static"><div><b>{{name}}</b><span>{{available}}</span></div>{{button_html}}</div>
+<!--@updates--><section class="card list"><div class="lh"><b>{{title}}</b></div>{{rows_html}}</section>
+<!--@admin--><div class="row static note"><span class="fix">{{text}}</span></div>
+<!--@forms--><form class="row shu" method="post" action="{{upload}}" enctype="multipart/form-data"><div><b>{{file}}</b><input type="file" name="{{field}}" accept=".gwp" required aria-label="{{file}}"></div><button class="pill sm primary" type="submit">{{uploadLabel}}</button></form><form class="row shu" method="post" action="{{linkAction}}"><input type="hidden" name="csrf" value="{{csrf}}"><div><b>{{link}}</b><input type="url" name="url" inputmode="url" placeholder="https://" maxlength="{{max}}" required aria-label="{{link}}"></div><button class="pill sm" type="submit">{{fetch}}</button></form>
+<!--@install--><section class="card list"><div class="lh"><b>{{title}}</b></div><div class="row static note"><span>{{trust}}</span></div>{{forms_html}}</section>
+<!--@fact--><div class="row static"><div><b>{{label}}</b><span>{{value}}</span></div></div>
+<!--@screen--><section class="card list shi"><div class="lh"><b>{{title}}</b></div>{{facts_html}}<div class="st bad"><i class="dot bad"></i><span>{{trust}}</span></div><div class="row static note"><span>{{after}}</span></div><div class="dbtns">{{buttons_html}}</div></section>
+<!--@button--><form method="post" action="{{action}}"><input type="hidden" name="csrf" value="{{csrf}}">{{fields_html}}<button class="pill sm{{primary}}" type="submit">{{label}}</button></form>
+<!--@field--><input type="hidden" name="{{name}}" value="{{value}}">
+<!--@style--><style>.row.shu{flex-wrap:wrap;row-gap:10px}.row.shu>div{flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:8px}.row.shu input[type=url],.row.shu input[type=file]{font:inherit;font-size:15px;max-width:100%;min-width:0}.row.shu input[type=url]{padding:8px 10px;border:1px solid var(--edge);border-radius:10px;background:var(--field);color:var(--fg)}.shi .dbtns{display:flex;justify-content:flex-end;gap:10px;margin-top:0;padding:14px 0 4px;flex-wrap:wrap}.shi .row span{overflow-wrap:anywhere}</style>

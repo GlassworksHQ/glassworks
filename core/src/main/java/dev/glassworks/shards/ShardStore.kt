@@ -59,28 +59,88 @@ class ShardStore(
     }
 
     /**
-     * Installs the `.gwp` in [source], or updates the shard it is: verified, checked against this [panel], and against
-     * the key the shard was first installed with. An update must be a newer version. A new shard installs off; an
-     * update keeps the shard on or off as it was. Returns the installed shard. Throws [ShardRefusal] for a package
-     * that can't install, or [IOException].
+     * A `.gwp` copied into the store's own folder and verified there ([stage]), waiting for someone to say yes on the
+     * install screen; [install] extracts this same [file]. [current]: the version installed now, for an update.
      */
-    @Synchronized fun install(source: InputStream): Installed {
-        val incoming = File(root, INCOMING).apply { mkdirsPrivate(this) }
+    class Staged internal constructor(
+        internal val file: File,
+        val pkg: ShardPackage,
+        /** The copy's SHA-256, lowercase hex: what the Manage page's code is bound to. */
+        val sha256: String,
+        val current: Installed?,
+    ) {
+        val manifest: ShardManifest get() = pkg.manifest
+        val publisher: ShardKey get() = pkg.publisher
+
+        /** What it uses that the installed version doesn't: for an update, what the install screen asks about again. */
+        val newUses: List<String> get() = current?.let { c -> manifest.uses.filter { it !in c.manifest.uses } } ?: manifest.uses
+    }
+
+    /**
+     * Copies the `.gwp` in [source] into the store's own folder, at most [ShardPackage.MAX_ZIP] bytes, and verifies that
+     * copy: its signatures, this [panel], the key the shard was first installed with, and, for an update, a newer
+     * version. Nothing is installed: [install] does that from the same copy, or [discard] drops it. Throws
+     * [ShardRefusal] for a package that can't install, or [IOException]; either way the copy is gone. The copy, which
+     * can take minutes over a link, is made outside the store's lock, in a file of its own.
+     */
+    fun stage(source: InputStream): Staged {
+        val incoming = File(root, INCOMING)
+        synchronized(this) { mkdirsPrivate(incoming) }
         val copy = File(incoming, "${token()}.gwp")
         try {
-            copyCapped(source, copy)
+            val sha = copyCapped(source, copy)
             // Opened first without a key: the id it names says which pinned key, if any, must match.
             val pkg = ShardPackage.open(copy)
+            return Staged(copy, pkg, sha, synchronized(this) { check(pkg) })
+        } catch (e: IOException) {
+            copy.delete()
+            throw e
+        } catch (e: ShardRefusal) {
+            copy.delete()
+            throw e
+        }
+    }
+
+    /** Drops [staged]'s copy, when nobody installs it. */
+    @Synchronized fun discard(staged: Staged) {
+        staged.file.delete()
+    }
+
+    /**
+     * Whether [pkg] may install now: its key is the one pinned for its id, if any, it suits this [panel], and it's newer
+     * than the installed version. Returns the installed version, or null. Throws [ShardRefusal].
+     */
+    private fun check(pkg: ShardPackage): Installed? {
+        val id = pkg.manifest.id
+        val pinned = state.getString("$id.$KEY", null)?.let(ShardKey::parse)
+        if (pinned != null && pkg.publisher != pinned) {
+            throw refusalError("signed by key ${pkg.publisher.fingerprint}, not ${pinned.fingerprint}, the key ${id} was installed with", ShardRefusal.Kind.WRONG_KEY)
+        }
+        pkg.installableOn(panel)?.let { throw it }
+        val current = installed(id)
+        if (current != null && ShardManifest.compareVersions(pkg.manifest.version, current.manifest.version) <= 0) {
+            throw refusalError("${pkg.manifest.version} isn't newer than the installed ${current.manifest.version}", ShardRefusal.Kind.NOT_NEWER)
+        }
+        return current
+    }
+
+    /** Installs the `.gwp` in [source] at once: [stage], then [install]. The debug hook's way, and the tests'. */
+    fun install(source: InputStream): Installed = install(stage(source))
+
+    /**
+     * Installs [staged], or updates the shard it is, from the copy [stage] verified: checked again first, since another
+     * install may have come between. A new shard installs off; an update keeps the shard on or off as it was. [link]:
+     * where it came from, to check for updates; null keeps the one the shard has. Returns the installed shard. Throws
+     * [ShardRefusal] or [IOException]. The copy is gone after, either way.
+     */
+    @Synchronized fun install(staged: Staged, link: String? = null): Installed {
+        val copy = staged.file
+        try {
+            if (!copy.isFile) throw IOException("the package's copy is gone")
+            val pkg = staged.pkg
             val id = pkg.manifest.id
             val pinned = state.getString("$id.$KEY", null)?.let(ShardKey::parse)
-            if (pinned != null && pkg.publisher != pinned) {
-                throw refusalError("signed by key ${pkg.publisher.fingerprint}, not ${pinned.fingerprint}, the key ${id} was installed with", ShardRefusal.Kind.WRONG_KEY)
-            }
-            pkg.installableOn(panel)?.let { throw it }
-            val current = installed(id)
-            if (current != null && ShardManifest.compareVersions(pkg.manifest.version, current.manifest.version) <= 0) {
-                throw refusalError("${pkg.manifest.version} isn't newer than the installed ${current.manifest.version}", ShardRefusal.Kind.NOT_NEWER)
-            }
+            val current = check(pkg)
 
             val shardDir = File(root, id).apply { mkdirsPrivate(this) }
             val folder = "${pkg.manifest.version}-${token()}"
@@ -109,6 +169,7 @@ class ShardStore(
             }
             if (pinned == null) e.putString("$id.$KEY", pkg.publisher.toString())
             if (current == null) e.putBoolean("$id.$ENABLED", false)
+            if (link != null) e.putString("$id.$LINK", link)
             if (!e.commit()) {
                 // SharedPreferences changed in memory even though the disk write failed: put it back before the new
                 // files go, so the state never names a folder that's gone, and the version that ran stays the one kept.
@@ -125,6 +186,9 @@ class ShardStore(
             copy.delete()
         }
     }
+
+    /** Where shard [id] was installed from, when that was a link: what its update checks fetch. */
+    @Synchronized fun link(id: String): String? = state.getString("$id.$LINK", null)
 
     /** Shard [id]'s current version started: the version before it, kept for a [rollBack], goes. */
     @Synchronized fun markStarted(id: String) {
@@ -165,7 +229,7 @@ class ShardStore(
     /** Removes shard [id]: its files, its preferences, its pinned key and everything [state] knows of it. */
     @Synchronized fun remove(id: String) {
         val e = state.edit().putStringSet(INSTALLED, ids() - id)
-        for (k in listOf(CURRENT, PREVIOUS, STARTED, ENABLED, KEY)) e.remove("$id.$k")
+        for (k in listOf(CURRENT, PREVIOUS, STARTED, ENABLED, KEY, LINK)) e.remove("$id.$k")
         e.commit()
         File(root, id).deleteRecursively()
         deletePrefs(id)
@@ -174,7 +238,7 @@ class ShardStore(
     /** What [state] says of shard [id] now, to put back if a commit fails. */
     private class Snapshot(val installed: Set<String>, val values: Map<String, Any?>)
 
-    private fun snapshot(id: String) = Snapshot(ids(), listOf(CURRENT, PREVIOUS, STARTED, ENABLED, KEY).associate { k -> "$id.$k" to state.all["$id.$k"] })
+    private fun snapshot(id: String) = Snapshot(ids(), listOf(CURRENT, PREVIOUS, STARTED, ENABLED, KEY, LINK).associate { k -> "$id.$k" to state.all["$id.$k"] })
 
     /**
      * Puts [s] back. A failed `commit()` still changed SharedPreferences in memory, and the next commit would write
@@ -191,8 +255,10 @@ class ShardStore(
         e.commit()
     }
 
-    private fun copyCapped(source: InputStream, to: File) {
+    /** Copies [source] into [to], at most [ShardPackage.MAX_ZIP] bytes. Returns the copy's SHA-256, lowercase hex. */
+    private fun copyCapped(source: InputStream, to: File): String {
         var total = 0L
+        val md = java.security.MessageDigest.getInstance("SHA-256")
         to.outputStream().use { out ->
             val buf = ByteArray(64 * 1024)
             while (true) {
@@ -200,11 +266,13 @@ class ShardStore(
                 if (n < 0) break
                 total += n
                 if (total > ShardPackage.MAX_ZIP) throw refusalError("the package is larger than a shard may be", ShardRefusal.Kind.TOO_LARGE)
+                md.update(buf, 0, n)
                 out.write(buf, 0, n)
             }
             out.fd.sync()
         }
         to.setReadable(false, false); to.setReadable(true, true)
+        return md.digest().joinToString("") { "%02x".format(it.toInt() and 0xFF) }
     }
 
     private fun mkdirsPrivate(d: File) {
@@ -228,5 +296,6 @@ class ShardStore(
         private const val STARTED = "started"
         private const val ENABLED = "enabled"
         private const val KEY = "key"
+        private const val LINK = "link"
     }
 }

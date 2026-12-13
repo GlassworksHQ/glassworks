@@ -170,7 +170,7 @@
   "settings.screen.wakeBlockedDetail": "Op dit apparaat mag {product} het scherm alleen inschakelen als meldingen zijn toegestaan. Anders blijft het uit als iemand in de buurt komt, bij opdrachten van Home Assistant, bij spraakopdrachten en bij meldingen. Sta meldingen toe in de Android-instellingen via Apps → {product} → Meldingen.",
   "settings.about.star": "Vind je Glassworks fijn?",
   "settings.about.starDetail": "Geef het een ster op GitHub, zodat anderen het makkelijker vinden.",
-  "settings.shards.beta": "Shards zijn in bèta. Het zijn uitbreidingen die binnen Glassworks draaien, gemaakt door andere mensen.",
+  "settings.shards.beta": "Shards zijn in bèta. Het zijn door anderen gemaakte uitbreidingen die binnen Glassworks draaien.",
   "settings.shards.gone": "Deze shard is niet meer geïnstalleerd.",
   "settings.shards.nameVersion": "{name} {version}",
   "settings.shards.none": "Nog geen shards geïnstalleerd. Je kunt er een installeren op de beheerpagina.",

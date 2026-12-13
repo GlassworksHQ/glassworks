@@ -1,0 +1,311 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.manage
+
+import android.app.Application
+import android.content.Context
+import dev.glassworks.platform.AppBuild
+import dev.glassworks.shard.format.ShardManifest
+import dev.glassworks.shard.format.ShardPackage
+import dev.glassworks.shard.format.ShardPackageWriter
+import dev.glassworks.shard.format.ShardSigningKey
+import dev.glassworks.shards.ShardHost
+import dev.glassworks.shards.ShardLinks
+import dev.glassworks.shards.ShardsPage
+import dev.glassworks.shards.ShardUpdates
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicLong
+
+/**
+ * Installing shards on the Manage page (#940): only a Home Assistant administrator, and only with the code the panel
+ * shows for that very package. An upload is refused before its body is read, cut off past the size cap, and leaves
+ * nothing behind when it fails.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class ManageShardsTest {
+    private val app get() = RuntimeEnvironment.getApplication()
+    private val work = Files.createTempDirectory("manage-shards").toFile()
+    private val host by lazy { ShardHost(app, AppBuild("1.2.0", 10200, debug = false)) }
+    private var free = 4L * 1024 * 1024 * 1024
+    private var restarts = 0
+    private val fetched = ArrayList<String>()
+    private val served = HashMap<String, () -> ByteArray>()
+    private val links = ShardLinks { url, _, _ ->
+        fetched += url
+        val body = served[url]?.invoke() ?: throw IOException("HTTP 404")
+        ShardLinks.Fetched(body.inputStream(), "\"v1\"", null)
+    }
+    private val incoming get() = File(File(app.filesDir, ShardHost.ROOT), ".incoming").list().orEmpty().toList()
+
+    private lateinit var f: ManageFixture
+    private val shards by lazy {
+        val updates = ShardUpdates(host.store, links, { app.getSharedPreferences("updates-test", Context.MODE_PRIVATE) }, background = { it() }, now = { f.now })
+        ManageShards(host, links, updates, freeSpace = { free }, restart = { restarts++ }, now = { f.now })
+    }
+
+    private fun fixture(): ManageFixture = ManageFixture(shards = shards).also { x ->
+        f = x
+        x.statusFn = { x.status.copy(sections = x.status.sections + ShardsPage(host) {}.section()) }
+    }
+
+    private fun gwp(version: String = "1.0.0", uses: List<String> = listOf("network"), key: ShardSigningKey = KEY): ByteArray {
+        val src = File(work, "src-$version-${System.nanoTime()}").apply { mkdirs() }
+        val dex = File(src, "classes.dex").apply { writeText("dex\n035\u0000 hello $version") }
+        val m = ShardManifest("hello", "Hello", version, "Example Labs", "com.example.Hello", 1, "1.2.0", 26, emptyList(), uses)
+        val out = File(work, "hello-$version-${System.nanoTime()}.gwp")
+        ShardPackageWriter.write(out, m, linkedMapOf("classes.dex" to dex, "icon.svg" to File(work, "icon.svg").apply { writeText("<svg/>") }, "words/en.json" to File(work, "words/en.json").apply { parentFile.mkdirs(); writeText("{}") }), key)
+        return out.readBytes()
+    }
+
+    private fun form(file: ByteArray, boundary: String = "----gwtest7MA4YWxkTrZu0gW"): Pair<ByteArray, String> {
+        val head = "--$boundary\r\nContent-Disposition: form-data; name=\"package\"; filename=\"hello.gwp\"\r\nContent-Type: application/octet-stream\r\n\r\n"
+        val tail = "\r\n--$boundary--\r\n"
+        return (head.toByteArray() + file + tail.toByteArray()) to "multipart/form-data; boundary=$boundary"
+    }
+
+    private fun admin(): ManageFixture.Browser = fixture().Browser().also { it.signInWithHa() }
+
+    private fun withCode(x: ManageFixture): ManageFixture.Browser = x.Browser(remote = "192.0.2.78").also { b ->
+        b.get("/")
+        b.post("/manage/code", mapOf("next" to "/"))
+        b.post("/manage/code", mapOf("next" to "/", "code" to x.shown.last()!!.code))
+    }
+
+    private fun token(page: String): String = Regex("""name="t" value="([0-9a-f]+)"""").find(page)!!.groupValues[1]
+
+    @Test fun anUploadWithoutASignInIsRefusedBeforeItsBodyIsRead() {
+        val x = fixture()
+        val (body, type) = form(gwp())
+        val read = AtomicLong()
+        val r = x.Browser().upload(body, type, csrf = "anything", read = read)
+        assertEquals(403, r.status)
+        assertEquals("not a byte of the body", 0L, read.get())
+        assertTrue(incoming.isEmpty())
+    }
+
+    @Test fun anUploadWithAWrongTokenOrOnlyThePanelsCodeIsRefusedBeforeItsBodyIsRead() {
+        val b = admin()
+        val (body, type) = form(gwp())
+        val read = AtomicLong()
+        assertEquals("another site's form", 403, b.upload(body, type, csrf = "forged", read = read).status)
+        assertEquals("no token", 403, b.upload(body, type, csrf = null, read = read).status)
+        val code = withCode(f)
+        val r = code.upload(body, type, csrf = code.csrf(), read = read)
+        assertEquals(403, r.status)
+        assertTrue(r.text().contains("Only a Home Assistant administrator can do this."))
+        assertEquals(0L, read.get())
+        assertTrue(f.events.any { it.contains("tried to upload a shard: refused, that needs a Home Assistant sign-in") })
+    }
+
+    /** A form's head, then [fileBytes] zeros, made as they're read: no 100 MB array. [read] counts what was read. */
+    private fun generated(fileBytes: Long, boundary: String, read: AtomicLong): java.io.InputStream {
+        val head = "--$boundary\r\nContent-Disposition: form-data; name=\"package\"; filename=\"big.gwp\"\r\n\r\n".toByteArray()
+        return object : java.io.InputStream() {
+            var at = 0L
+            val total = head.size + fileBytes
+            override fun read(): Int {
+                if (at >= total) return -1
+                val b = if (at < head.size) head[at.toInt()].toInt() and 0xFF else 0
+                at++; read.incrementAndGet()
+                return b
+            }
+            override fun read(buf: ByteArray, off: Int, len: Int): Int {
+                if (at >= total) return -1
+                val n = minOf(len.toLong(), total - at).toInt()
+                for (i in 0 until n) buf[off + i] = if (at + i < head.size) head[(at + i).toInt()] else 0
+                at += n; read.addAndGet(n.toLong())
+                return n
+            }
+        }
+    }
+
+    private fun streamed(b: ManageFixture.Browser, body: java.io.InputStream, length: Long, boundary: String) =
+        f.server.handle(dev.glassworks.web.HttpRequest("POST", ManageShards.UPLOAD, mapOf("csrf" to b.csrf()),
+            mapOf("host" to b.host, "origin" to "http://${b.host}", "content-type" to "multipart/form-data; boundary=$boundary",
+                "cookie" to b.cookies.entries.joinToString("; ") { (k, v) -> "$k=$v" }), ByteArray(0), "192.0.2.77", null, body, length))
+
+    @Test fun anUploadLongerThanTheCapIsRefusedByItsLengthBeforeItsBodyIsRead() {
+        val b = admin()
+        val read = AtomicLong()
+        val length = ShardPackage.MAX_ZIP + 1024 * 1024
+        val r = streamed(b, generated(length, "gwB", read), length, "gwB")
+        assertEquals(422, r.status)
+        assertTrue(r.text().contains("That file is larger than a shard can be."))
+        assertEquals(0L, read.get())
+        assertTrue(incoming.isEmpty())
+    }
+
+    @Test fun aBodyLargerThanTheCapIsCutOffWhileItStreams() {
+        val b = admin()
+        val read = AtomicLong()
+        // A length under the cap, and a file that runs past it: the copy stops at the cap, not at the body's end.
+        val file = ShardPackage.MAX_ZIP + 8L * 1024 * 1024
+        val r = streamed(b, generated(file, "gwC", read), ShardPackage.MAX_ZIP, "gwC")
+        assertEquals(422, r.status)
+        assertTrue(r.text().contains("That file is larger than a shard can be."))
+        assertTrue("stopped at the cap", read.get() < file)
+        assertTrue(incoming.isEmpty())
+    }
+
+    @Test fun aFailedUploadLeavesNothingBehind() {
+        val b = admin()
+        val (whole, type) = form(gwp())
+        // Cut short: the browser went away mid-upload.
+        assertEquals(422, b.upload(whole.copyOf(whole.size / 2), type, b.csrf()).status)
+        // Not a package at all.
+        assertEquals(422, b.upload(form("not a zip".toByteArray()).first, type, b.csrf()).status)
+        // Not enough room.
+        free = 1024
+        assertTrue(b.upload(whole, type, b.csrf()).text().contains("doesn't have enough free space"))
+        assertTrue(incoming.isEmpty())
+        assertEquals(emptySet<String>(), host.store.ids())
+    }
+
+    @Test fun anUploadShowsTheInstallScreenThenInstallsWithThePanelsCodeForThatPackage() {
+        val b = admin()
+        val (body, type) = form(gwp(uses = listOf("network", "speaker")))
+        assertEquals(303, b.upload(body, type, b.csrf()).status)
+        val screen = b.get("/shards").text()
+        for (t in listOf("Install Hello?", "Example Labs · key ${KEY.publicKey.fingerprint}", "Network, Speaker",
+            "A shard runs with the same access as Glassworks. Only install shards from people you trust.", "It installs turned off.")) {
+            assertTrue(t, screen.contains(t))
+        }
+        assertEquals("nothing installed yet", emptySet<String>(), host.store.ids())
+        val t = token(screen)
+
+        val asked = b.post(ManageShards.INSTALL, mapOf("csrf" to b.csrf(), "t" to t))
+        assertTrue(asked.text().contains("Enter the code shown on the panel"))
+        val shown = f.shown.last()!!
+        assertEquals("Install Hello", shown.label)
+        val wrong = ((shown.code.toInt() + 1) % 1_000_000).toString().padStart(6, '0')
+        assertEquals(401, b.post(ManageShards.INSTALL, mapOf("csrf" to b.csrf(), "t" to t, "code" to wrong)).status)
+        assertEquals(emptySet<String>(), host.store.ids())
+
+        val ok = b.post(ManageShards.INSTALL, mapOf("csrf" to b.csrf(), "t" to t, "code" to shown.code))
+        assertEquals(303, ok.status)
+        assertEquals("/shards?done=installed", ok.headers["Location"])
+        assertEquals(setOf("hello"), host.store.ids())
+        assertEquals("installed off", emptySet<String>(), host.store.enabledIds())
+        assertNull("an upload has no link", host.store.link("hello"))
+        assertTrue(b.get("/shards?done=installed").text().contains("The shard is installed."))
+        assertTrue(incoming.isEmpty())
+        assertTrue(f.events.any { it.contains("installed shard hello 1.0.0, key ${KEY.publicKey.fingerprint}") })
+    }
+
+    @Test fun aCodeShownForOnePackageDoesntInstallAnother() {
+        val b = admin()
+        val (first, type) = form(gwp("1.0.0"))
+        b.upload(first, type, b.csrf())
+        b.post(ManageShards.INSTALL, mapOf("csrf" to b.csrf(), "t" to token(b.get("/shards").text())))
+        val codeForFirst = f.shown.last()!!.code
+        // Another package replaces it on the install screen before the code is typed.
+        f.now += 31_000
+        b.upload(form(gwp("1.0.1")).first, type, b.csrf())
+        val second = token(b.get("/shards").text())
+        val r = b.post(ManageShards.INSTALL, mapOf("csrf" to b.csrf(), "t" to second, "code" to codeForFirst))
+        assertEquals(401, r.status)
+        assertEquals(emptySet<String>(), host.store.ids())
+    }
+
+    @Test fun aBrowserSignedInWithTheCodeSeesWhoCanInstallAndCantPost() {
+        val x = fixture()
+        val b = withCode(x)
+        val page = b.get("/shards").text()
+        assertTrue(page.contains("Install a shard"))
+        assertTrue(page.contains("Only a Home Assistant administrator can do this."))
+        assertFalse("no upload form", page.contains("enctype=\"multipart/form-data\""))
+        assertEquals(403, b.post(ManageShards.LINK, mapOf("csrf" to b.csrf(), "url" to "https://example.com/hello.gwp")).status)
+        assertTrue(fetched.isEmpty())
+    }
+
+    @Test fun aLinkMustBeHttpsAndInstallsLikeAnUploadRememberingTheLink() {
+        val b = admin()
+        assertTrue(b.post(ManageShards.LINK, mapOf("csrf" to b.csrf(), "url" to "http://example.com/hello.gwp")).text().contains("https://"))
+        assertTrue(fetched.isEmpty())
+        val link = "https://example.com/hello.gwp"
+        served[link] = { gwp("1.0.0") }
+        assertEquals(303, b.post(ManageShards.LINK, mapOf("csrf" to b.csrf(), "url" to link)).status)
+        val t = token(b.get("/shards").text())
+        b.post(ManageShards.INSTALL, mapOf("csrf" to b.csrf(), "t" to t))
+        assertEquals(303, b.post(ManageShards.INSTALL, mapOf("csrf" to b.csrf(), "t" to t, "code" to f.shown.last()!!.code)).status)
+        assertEquals(link, host.store.link("hello"))
+    }
+
+    @Test fun anUpdateOnTheLinkShowsWhenManageOpensAndAsksAgainForWhatItNowUses() {
+        val b = admin()
+        val link = "https://example.com/hello.gwp"
+        served[link] = { gwp("1.0.0", uses = listOf("network")) }
+        b.post(ManageShards.LINK, mapOf("csrf" to b.csrf(), "url" to link))
+        val t = token(b.get("/shards").text())
+        b.post(ManageShards.INSTALL, mapOf("csrf" to b.csrf(), "t" to t))
+        b.post(ManageShards.INSTALL, mapOf("csrf" to b.csrf(), "t" to t, "code" to f.shown.last()!!.code))
+        host.turnOn("hello")
+
+        served[link] = { gwp("1.1.0", uses = listOf("network", "camera")) }
+        f.now += ShardUpdates.INTERVAL_MS
+        val page = b.get("/").let { b.get("/shards").text() }
+        assertTrue(page.contains("Version 1.1.0 is available."))
+
+        f.now += 31_000
+        assertEquals(303, b.post(ManageShards.UPDATE, mapOf("csrf" to b.csrf(), "id" to "hello")).status)
+        val screen = b.get("/shards").text()
+        assertTrue(screen.contains("Update Hello to 1.1.0?"))
+        assertTrue(screen.contains("1.1.0, replacing 1.0.0"))
+        assertTrue("what it now also uses", screen.contains("Now also uses") && screen.contains("Camera"))
+        assertTrue(screen.contains("Glassworks restarts to run the new version."))
+        val u = token(screen)
+        b.post(ManageShards.INSTALL, mapOf("csrf" to b.csrf(), "t" to u))
+        assertEquals("the panel says what the code is for", "Update Hello", f.shown.last()!!.label)
+        assertEquals("/shards?done=updated", b.post(ManageShards.INSTALL, mapOf("csrf" to b.csrf(), "t" to u, "code" to f.shown.last()!!.code)).headers["Location"])
+        assertEquals("1.1.0", host.store.installed("hello")!!.manifest.version)
+        assertEquals("it was on: the app restarts", 1, restarts)
+        assertEquals(setOf("hello"), host.store.enabledIds())
+    }
+
+    @Test fun anUpdateWithAnotherKeyIsRefused() {
+        val b = admin()
+        val link = "https://example.com/hello.gwp"
+        served[link] = { gwp("1.0.0") }
+        b.post(ManageShards.LINK, mapOf("csrf" to b.csrf(), "url" to link))
+        val t = token(b.get("/shards").text())
+        b.post(ManageShards.INSTALL, mapOf("csrf" to b.csrf(), "t" to t))
+        b.post(ManageShards.INSTALL, mapOf("csrf" to b.csrf(), "t" to t, "code" to f.shown.last()!!.code))
+        served[link] = { gwp("1.1.0", key = OTHER) }
+        f.now += ShardUpdates.INTERVAL_MS
+        b.get("/")
+        assertNull("no update offered", shards.updates.available("hello"))
+        val r = b.post(ManageShards.UPDATE, mapOf("csrf" to b.csrf(), "id" to "hello"))
+        assertTrue(r.text().contains("signed with a different key"))
+        assertTrue(incoming.isEmpty())
+    }
+
+    @Test fun cancelDropsTheCopy() {
+        val b = admin()
+        val (body, type) = form(gwp())
+        b.upload(body, type, b.csrf())
+        assertEquals(1, incoming.size)
+        b.post(ManageShards.CANCEL, mapOf("csrf" to b.csrf(), "t" to token(b.get("/shards").text())))
+        assertTrue(incoming.isEmpty())
+        assertNotNull(b.get("/shards").text().takeIf { it.contains("Install a shard") })
+    }
+
+    private companion object {
+        val KEY: ShardSigningKey by lazy { ShardSigningKey.generate() }
+        val OTHER: ShardSigningKey by lazy { ShardSigningKey.generate() }
+    }
+}

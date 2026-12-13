@@ -126,6 +126,16 @@ class ShardHost(
         File(File(context.applicationInfo.dataDir, "shared_prefs"), "$name.xml").delete()
     }
 
+    /** Shards' links over HTTPS, saying who asks: the app ([app], its releases' id) and its version. */
+    fun links(app: String): ShardLinks = ShardLinks.https("$app/${build.versionName}")
+
+    /**
+     * Update checks of the shards installed from a link ([ShardUpdates]), running each in [background]. Their
+     * preferences file opens on the first check, never at start.
+     */
+    fun updates(links: ShardLinks, background: (() -> Unit) -> Unit): ShardUpdates =
+        ShardUpdates(store, links, { context.getSharedPreferences(ShardUpdates.PREFS, Context.MODE_PRIVATE) }, background)
+
     /** Shard [id]'s own folder for its files ([dev.glassworks.shard.ShardContext.files]), removed with it. */
     fun dataDir(id: String): File = File(File(context.filesDir, ROOT), "$id/$DATA")
 

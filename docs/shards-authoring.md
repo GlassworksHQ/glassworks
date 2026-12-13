@@ -1,9 +1,8 @@
 # Writing a shard
 
 > **Beta: a developer preview.** Shards are coming in Glassworks 1.2 ([#940](https://github.com/GlassworksHQ/glassworks/issues/940)).
-> You can build and sign a shard today, but panels can't install one yet: that arrives in step 4 of the
-> [plan](design/shards/README.md#how-it-gets-built). The SDK, the plugin and the package format can still change before
-> 1.2 ships, and none of them is on Maven Central yet.
+> Panels on the 1.2 line install shards from the Manage page. The SDK, the plugin and the package format can still
+> change before 1.2 ships, and none of them is on Maven Central yet.
 
 A **shard** is an add-on a panel owner installs: your code, running inside Glassworks, adding something Glassworks
 doesn't have. Think of a SIP intercom, a photo screensaver or a doorbell overlay. The [design](design/shards/README.md)
@@ -158,9 +157,18 @@ both.
 
 ## Install
 
-**Coming in step 4.** Panels will install a shard from the Manage page or the panel's settings: upload the `.gwp` or
-paste a link, enter the code the panel shows, and check what the shard uses, who published it and their key. A shard
-installs turned off. Until then, use the debug install hook on a development build to try a signed `.gwp`.
+Owners install a shard on the panel's **Manage page**, signed in with a Home Assistant administrator: they upload the
+`.gwp` or paste an `https://` link to it. The panel checks the package, then shows the install screen with what the
+shard uses, who published it and their key's fingerprint. Installing takes the 6-digit code the panel shows for that
+package. A shard installs turned off; the Shards page, on Manage and in the panel's settings, turns it on (the app
+restarts to load it).
+
+**Updates come from your link.** A shard installed from a link checks it when Manage opens, at most once an hour, with
+`If-None-Match` and `If-Modified-Since`, so serve your `.gwp` with an `ETag` or `Last-Modified` and keep the same URL
+for new versions. An update must be a newer `version` signed with the same key, and the panel asks again when it uses
+more than the version installed.
+
+To try a signed `.gwp` on a development build without Manage, use the debug install hook.
 
 ## API versions
 

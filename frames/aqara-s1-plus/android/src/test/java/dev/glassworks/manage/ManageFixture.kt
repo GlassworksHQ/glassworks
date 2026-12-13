@@ -26,6 +26,8 @@ class ManageFixture(
     private val qrPages: ((HttpRequest) -> HttpResponse)? = null,
     /** "Allow a new computer" (#435), on a panel whose app may answer adb; none by default. */
     usb: ManageUsbDebugging? = null,
+    /** Installing shards on the Shards page (#940); none by default. */
+    shards: ManageShards? = null,
 ) {
     val dir: File = Files.createTempDirectory("manage").toFile()
     var now = 1_763_000_000_000L
@@ -185,6 +187,7 @@ class ManageFixture(
         sweepMs = 0,
         background = { work -> deferred?.add(work) ?: work() },
         usb = usb,
+        shards = shards,
     )
 
     init {
@@ -235,6 +238,28 @@ class ManageFixture(
             val start = post("/manage/ha", mapOf("next" to next) + if (remember) mapOf("remember" to "1") else emptyMap())
             val state = dev.glassworks.web.HttpServer.parseQuery(start.headers["Location"]!!.substringAfter('?'))["state"]!!
             return get("/manage/callback?code=CODE&state=$state", mapOf("sec-fetch-site" to "cross-site"))
+        }
+
+        /**
+         * A shard's upload, as a browser's form sends it: [body] as the request's stream, unread by the server, as
+         * [dev.glassworks.web.HttpServer] hands over the requests [ManageServer.streams] names. [read] counts what was read.
+         */
+        fun upload(body: ByteArray, contentType: String, csrf: String?, read: java.util.concurrent.atomic.AtomicLong = java.util.concurrent.atomic.AtomicLong()): HttpResponse {
+            val h = HashMap<String, String>()
+            h["host"] = host
+            h["user-agent"] = ua
+            h["origin"] = "http://$host"
+            h["content-type"] = contentType
+            if (cookies.isNotEmpty()) h["cookie"] = cookies.entries.joinToString("; ") { (k, v) -> "$k=$v" }
+            val stream = object : java.io.InputStream() {
+                val inner = body.inputStream()
+                override fun read(): Int = inner.read().also { if (it >= 0) read.incrementAndGet() }
+                override fun read(b: ByteArray, off: Int, len: Int): Int = inner.read(b, off, len).also { if (it > 0) read.addAndGet(it.toLong()) }
+            }
+            val query = csrf?.let { mapOf("csrf" to it) } ?: emptyMap()
+            val req = HttpRequest("POST", ManageShards.UPLOAD, query, h, ByteArray(0), remote, null, stream, body.size.toLong())
+            check(server.streams(req)) { "the server would read this body itself" }
+            return server.handle(req)
         }
 
         fun csrf(): String = Regex("name=\"csrf\" value=\"([^\"]+)\"").find(get("/").text())!!.groupValues[1]

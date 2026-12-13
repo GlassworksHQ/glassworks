@@ -40,7 +40,7 @@ class ShardStoreTest {
     private fun store(p: ShardPanel = panel) =
         ShardStore(root, app.getSharedPreferences("shards-test", Context.MODE_PRIVATE), p) { deleted += it }
 
-    private fun gwp(version: String, key: ShardSigningKey = KEY, abis: List<String> = emptyList(), minSdk: Int = 26, apiVersion: Int = 1): File {
+    private fun gwp(version: String, key: ShardSigningKey = KEY, abis: List<String> = emptyList(), minSdk: Int = 26, apiVersion: Int = 1, uses: List<String> = emptyList()): File {
         val src = File(work, "src-$version-${System.nanoTime()}").apply { mkdirs() }
         fun file(path: String, text: String) = File(src, path).apply { parentFile.mkdirs(); writeText(text) }
         val files = linkedMapOf(
@@ -49,7 +49,7 @@ class ShardStoreTest {
             "words/en.json" to file("words/en.json", """{ "hello.title": "Hello" }"""),
         )
         for (abi in abis) files["lib/$abi/libhello.so"] = file("lib/$abi/libhello.so", "ELF $abi")
-        val m = ShardManifest("hello", "Hello", version, "Example", "com.example.Hello", apiVersion, "1.2.0", minSdk, abis, emptyList())
+        val m = ShardManifest("hello", "Hello", version, "Example", "com.example.Hello", apiVersion, "1.2.0", minSdk, abis, uses)
         return File(work, "hello-$version-${System.nanoTime()}.gwp").also { ShardPackageWriter.write(it, m, files, key) }
     }
 
@@ -204,6 +204,53 @@ class ShardStoreTest {
             }
         }
         refused(ShardRefusal.Kind.TOO_LARGE) { store().install(huge) }
+        assertEquals(emptyList<String>(), File(root, ".incoming").list().orEmpty().toList())
+    }
+
+    @Test fun `stage verifies a copy and installs nothing, and install takes that same copy`() {
+        val s = store()
+        val file = gwp("1.0.0", uses = listOf("network"))
+        val staged = s.stage(file.inputStream())
+        assertEquals("hello", staged.manifest.id)
+        assertEquals(java.security.MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }, staged.sha256)
+        assertNull(staged.current)
+        assertEquals(listOf("network"), staged.newUses)
+        assertEquals("nothing installed yet", emptySet<String>(), s.ids())
+        assertEquals(1, File(root, ".incoming").list()!!.size)
+        // The file it came from changes after the check: the store installs its own copy, never the source.
+        file.writeBytes(byteArrayOf(1, 2, 3))
+        val installed = s.install(staged, link = "https://example.com/hello.gwp")
+        assertEquals("1.0.0", installed.manifest.version)
+        assertEquals("https://example.com/hello.gwp", s.link("hello"))
+        assertEquals(emptyList<String>(), File(root, ".incoming").list().orEmpty().toList())
+    }
+
+    @Test fun `an update staged says what it uses that the installed one doesn't, and keeps the link`() {
+        val s = store()
+        s.install(s.stage(gwp("1.0.0", uses = listOf("network")).inputStream()), link = "https://example.com/a.gwp")
+        val up = s.stage(gwp("1.1.0", uses = listOf("network", "camera")).inputStream())
+        assertEquals("1.0.0", up.current!!.manifest.version)
+        assertEquals(listOf("camera"), up.newUses)
+        s.install(up)
+        assertEquals("an update with no link keeps the one it had", "https://example.com/a.gwp", s.link("hello"))
+        s.remove("hello")
+        assertNull(s.link("hello"))
+    }
+
+    @Test fun `a staged package another install overtook is checked again`() {
+        val s = store()
+        val first = s.stage(gwp("1.0.0").inputStream())
+        val second = s.stage(gwp("1.0.0").inputStream())
+        s.install(first)
+        refused(ShardRefusal.Kind.NOT_NEWER) { s.install(second) }
+        assertEquals(emptyList<String>(), File(root, ".incoming").list().orEmpty().toList())
+    }
+
+    @Test fun `a refused stage and a discard leave nothing`() {
+        val s = store()
+        s.install(gwp("1.0.0").inputStream())
+        refused(ShardRefusal.Kind.WRONG_KEY) { s.stage(gwp("1.1.0", key = OTHER).inputStream()) }
+        s.discard(s.stage(gwp("1.2.0").inputStream()))
         assertEquals(emptyList<String>(), File(root, ".incoming").list().orEmpty().toList())
     }
 

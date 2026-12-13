@@ -1,0 +1,275 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.manage
+
+import dev.glassworks.settings.settingsText
+import dev.glassworks.shard.format.ShardPackage
+import dev.glassworks.shard.format.ShardRefusal
+import dev.glassworks.shards.ShardHost
+import dev.glassworks.shards.ShardLinks
+import dev.glassworks.shards.ShardsPage
+import dev.glassworks.shards.ShardStore
+import dev.glassworks.shards.ShardUpdates
+import dev.glassworks.web.HttpRequest
+import dev.glassworks.web.MultipartFile
+import java.io.IOException
+import java.security.SecureRandom
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Installing and updating shards, the Manage page's alone (#940, docs/design/shards/README.md, "Installing, updating,
+ * removing"): an upload, a link, or an update a link has. Each goes in two steps. First the package is copied into the
+ * panel and verified there ([ShardStore.stage]), and the install screen shows what it is: its publisher and key, what it
+ * uses and the trust sentence. Then, when the person says Install and types the code the panel shows for this package
+ * ([codePurpose], bound to its SHA-256), the same copy installs.
+ *
+ * The server lets only a browser signed in with Home Assistant (an administrator) here; this class trusts it did. One
+ * upload or download at a time; each browser has at most one install waiting, for [PENDING_MS].
+ */
+class ManageShards(
+    private val host: ShardHost,
+    private val links: ShardLinks,
+    val updates: ShardUpdates,
+    /** The free bytes where the shards go. */
+    private val freeSpace: () -> Long,
+    /** Restarts the app once the answer has gone out: an update of a shard that's on runs only after it. */
+    private val restart: () -> Unit,
+    private val now: () -> Long = System::currentTimeMillis,
+) {
+    /** A package verified and waiting for its install screen's answer, for one browser ([session]). */
+    class Pending(val token: String, val staged: ShardStore.Staged, val session: String, val link: String?, val at: Long)
+
+    /** What an upload, a link or an update did: a package waiting at [Staged], or why not. */
+    sealed interface Result {
+        class Staged(val pending: Pending) : Result
+        class Refused(val why: String) : Result
+    }
+
+    private val pending = HashMap<String, Pending>()
+    private val busy = AtomicBoolean(false)
+    private val random = SecureRandom()
+
+    /**
+     * An upload's body ([HttpRequest.bodyStream]), a `multipart/form-data` form with the package as its one field:
+     * refused before a byte is read when it's too large, the panel lacks the space, or another is going on; then
+     * copied in and verified. Nothing of it stays when it fails.
+     */
+    fun upload(req: HttpRequest, session: String): Result {
+        val boundary = MultipartFile.boundary(req.headers["content-type"]) ?: return Result.Refused(manageText("manage.shards.notPackage"))
+        if (req.bodyLength > ShardPackage.MAX_ZIP + FORM_OVERHEAD) return Result.Refused(manageText("manage.shards.tooLarge"))
+        if (freeSpace() < req.bodyLength + SPACE_MARGIN) return Result.Refused(manageText("manage.shards.space"))
+        val body = req.bodyStream ?: return Result.Refused(manageText("manage.shards.cut"))
+        return oneAtATime {
+            try {
+                stage(MultipartFile.open(body, boundary, FIELD), session, link = null)
+            } catch (e: ShardRefusal) {
+                Result.Refused(refusal(e))
+            } catch (e: IOException) {
+                Result.Refused(manageText("manage.shards.cut"))
+            }
+        }
+    }
+
+    /** A link pasted on the page: HTTPS only, fetched and verified as an upload is. */
+    fun fromLink(raw: String, session: String): Result {
+        val link = ShardLinks.checked(raw) ?: return Result.Refused(manageText("manage.shards.https"))
+        return fetch(link, session)
+    }
+
+    /** The update shard [id]'s link has: fetched again, and shown on the install screen like a new install. */
+    fun update(id: String, session: String): Result {
+        val link = host.store.link(id) ?: return Result.Refused(settingsText("settings.shards.gone"))
+        return fetch(link, session)
+    }
+
+    private fun fetch(link: String, session: String): Result {
+        if (freeSpace() < ShardPackage.MAX_ZIP + SPACE_MARGIN) return Result.Refused(manageText("manage.shards.space"))
+        return oneAtATime {
+            try {
+                links.fetch(link, null, null).use { f ->
+                    val body = f.body ?: throw IOException("nothing to fetch")
+                    stage(body, session, link)
+                }
+            } catch (e: ShardRefusal) {
+                Result.Refused(refusal(e))
+            } catch (e: IOException) {
+                Result.Refused(manageText("manage.shards.fetch"))
+            }
+        }
+    }
+
+    private inline fun oneAtATime(f: () -> Result): Result {
+        if (!busy.compareAndSet(false, true)) return Result.Refused(manageText("manage.shards.busy"))
+        try {
+            return f()
+        } finally {
+            busy.set(false)
+        }
+    }
+
+    /** Stages [body] and keeps it for [session], in place of what that browser had waiting. */
+    private fun stage(body: java.io.InputStream, session: String, link: String?): Result {
+        val staged = host.store.stage(body)
+        val p = Pending(token(), staged, session, link, now())
+        synchronized(pending) {
+            expire()
+            pending.values.filter { it.session == session }.forEach { drop(it) }
+            pending[p.token] = p
+        }
+        return Result.Staged(p)
+    }
+
+    /** [session]'s install waiting under [token], or null when there's none (any more). */
+    fun waiting(token: String?, session: String): Pending? = synchronized(pending) {
+        expire()
+        pending[token]?.takeIf { it.session == session }
+    }
+
+    /** [session]'s install waiting, whichever it is. */
+    fun waitingFor(session: String): Pending? = synchronized(pending) {
+        expire()
+        pending.values.firstOrNull { it.session == session }
+    }
+
+    /** Drops [p] without installing it. */
+    fun cancel(p: Pending) = synchronized(pending) { drop(p) }
+
+    /**
+     * Installs [p], once the person said yes and typed the code: from the copy it showed. Returns null when it
+     * installed, else why not. An update of a shard that's on restarts the app.
+     */
+    fun install(p: Pending): String? {
+        synchronized(pending) { if (pending.remove(p.token) == null) return manageText("manage.shards.expired") }
+        val need = p.staged.pkg.files.sumOf { it.size }
+        if (freeSpace() < need + SPACE_MARGIN) {
+            host.store.discard(p.staged)
+            return manageText("manage.shards.space")
+        }
+        val wasOn = p.staged.manifest.id in host.store.enabledIds()
+        return try {
+            host.store.install(p.staged, p.link)
+            if (wasOn) restart()
+            null
+        } catch (e: ShardRefusal) {
+            refusal(e)
+        } catch (e: IOException) {
+            manageText("manage.shards.failed")
+        }
+    }
+
+    /** What the panel shows beside the code for [p], and the code's purpose: this package, by its SHA-256. */
+    fun codeLabel(p: Pending): String =
+        if (p.staged.current == null) manageText("manage.shards.codeLabel", "name" to p.staged.manifest.name)
+        else manageText("manage.shards.codeUpdate", "name" to p.staged.manifest.name)
+
+    fun codePurpose(p: Pending): String = "$PURPOSE:${p.staged.sha256}"
+
+    // ------------------------------------------------------------------ the page
+
+    /**
+     * The Shards page's cards after the shared list: the install screen while [waiting] is, else the shards with a
+     * newer version on their link, then Install a shard. [homeAssistant]: the browser signed in with Home Assistant;
+     * one signed in with the code alone is told who can install. The markup is [HTML]'s; every word, the catalogs'.
+     */
+    fun cards(csrf: String, homeAssistant: Boolean, waiting: Pending?, problem: String?): String {
+        val err = problem?.let { HTML.fill("error", "text" to it) }.orEmpty()
+        // While an install waits, its screen is the page's first card ([lead]) and nothing else is offered.
+        if (waiting != null && homeAssistant) return err
+        val rows = host.store.ids().mapNotNull { id ->
+            val v = updates.available(id) ?: return@mapNotNull null
+            val name = host.store.installed(id)?.manifest?.name ?: return@mapNotNull null
+            HTML.fill("update", "name" to name, "available" to manageText("manage.shards.available", "version" to v),
+                "button_html" to if (homeAssistant) button(UPDATE, csrf, mapOf("id" to id), manageText("manage.shards.update"), primary = true) else "")
+        }
+        val updateCard = if (rows.isEmpty()) "" else HTML.fill("updates", "title" to manageText("manage.shards.updates"), "rows_html" to rows.joinToString(""))
+        val forms = if (!homeAssistant) HTML.fill("admin", "text" to manageText("manage.action.admin"))
+        else HTML.fill("forms",
+            "upload" to "$UPLOAD?csrf=$csrf", "file" to manageText("manage.shards.file"), "field" to FIELD, "uploadLabel" to manageText("manage.shards.upload"),
+            "linkAction" to LINK, "csrf" to csrf, "link" to manageText("manage.shards.link"), "max" to ShardLinks.MAX_LINK.toString(),
+            "fetch" to manageText("manage.shards.fetchIt"))
+        return err + updateCard + HTML.fill("install", "title" to manageText("manage.shards.install"), "trust" to ShardsPage.TRUST, "forms_html" to forms) +
+            HTML.fill("style")
+    }
+
+    /** The install screen above the list while [waiting] is, for an administrator; else nothing. */
+    fun lead(csrf: String, homeAssistant: Boolean, waiting: Pending?): String =
+        if (waiting != null && homeAssistant) screen(csrf, waiting) + HTML.fill("style") else ""
+
+    /** The install screen: what the package is, who signed it, what it uses, and the one sentence. */
+    private fun screen(csrf: String, p: Pending): String {
+        val m = p.staged.manifest
+        val current = p.staged.current
+        val title = if (current == null) manageText("manage.shards.installTitle", "name" to m.name)
+            else manageText("manage.shards.updateTitle", "name" to m.name, "version" to m.version)
+        val facts = listOfNotNull(
+            manageText("manage.shards.version") to (if (current == null) m.version else manageText("manage.shards.replaces", "version" to m.version, "current" to current.manifest.version)),
+            settingsText("settings.shards.publisher") to settingsText("settings.shards.publisherKey", "publisher" to m.publisher, "fingerprint" to p.staged.publisher.fingerprint),
+            settingsText("settings.shards.uses") to ShardsPage.uses(m.uses),
+            p.staged.newUses.takeIf { current != null && it.isNotEmpty() }?.let { manageText("manage.shards.newUses") to ShardsPage.uses(it) },
+        ).joinToString("") { (k, v) -> HTML.fill("fact", "label" to k, "value" to v) }
+        val after = when {
+            current == null -> manageText("manage.shards.installsOff")
+            current.enabled -> manageText("manage.shards.restarts")
+            else -> manageText("manage.shards.staysOff")
+        }
+        val label = if (current == null) manageText("manage.shards.installIt") else manageText("manage.shards.update")
+        val buttons = button(CANCEL, csrf, mapOf("t" to p.token), manageText("manage.cancel"), primary = false) +
+            button(INSTALL, csrf, mapOf("t" to p.token), label, primary = true)
+        return HTML.fill("screen", "title" to title, "facts_html" to facts, "trust" to ShardsPage.TRUST, "after" to after, "buttons_html" to buttons)
+    }
+
+    private fun button(action: String, csrf: String, fields: Map<String, String>, label: String, primary: Boolean): String =
+        HTML.fill("button", "action" to action, "csrf" to csrf, "label" to label, "primary" to if (primary) " primary" else "",
+            "fields_html" to fields.entries.joinToString("") { (k, v) -> HTML.fill("field", "name" to k, "value" to v) })
+
+    private fun expire() {
+        pending.values.filter { now() - it.at > PENDING_MS }.forEach { drop(it) }
+    }
+
+    private fun drop(p: Pending) {
+        pending.remove(p.token)
+        host.store.discard(p.staged)
+    }
+
+    private fun token(): String = ByteArray(16).also(random::nextBytes).joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+
+    companion object {
+        const val UPLOAD = "/shards/upload"
+        const val LINK = "/shards/link"
+        const val INSTALL = "/shards/install"
+        const val CANCEL = "/shards/cancel"
+        const val UPDATE = "/shards/update"
+
+        /** The form's file field. */
+        const val FIELD = "package"
+
+        /** The code's purpose prefix: the code typed is for this package and nothing else. */
+        const val PURPOSE = "shard"
+
+        /** How long an install screen waits for its answer. */
+        const val PENDING_MS = 10 * 60 * 1000L
+
+        /** A form's own bytes around the file: its boundary lines and part headers. */
+        private const val FORM_OVERHEAD = 64 * 1024L
+
+        /** Free space kept beyond what a package needs, so the panel never fills its storage. */
+        private const val SPACE_MARGIN = 64L * 1024 * 1024
+
+        /** Why a package can't install, in words, by its kind ([ShardRefusal.Kind]). */
+        fun refusal(e: ShardRefusal): String = when (e.kind) {
+            ShardRefusal.Kind.TOO_LARGE -> manageText("manage.shards.tooLarge")
+            ShardRefusal.Kind.SIGNATURE -> manageText("manage.shards.signature")
+            ShardRefusal.Kind.WRONG_KEY -> manageText("manage.shards.wrongKey")
+            ShardRefusal.Kind.ABI -> manageText("manage.shards.abi")
+            ShardRefusal.Kind.API_VERSION, ShardRefusal.Kind.APP_VERSION -> manageText("manage.shards.newerApp")
+            ShardRefusal.Kind.ANDROID_VERSION -> manageText("manage.shards.newerAndroid")
+            ShardRefusal.Kind.NOT_NEWER -> manageText("manage.shards.notNewer")
+            else -> manageText("manage.shards.notPackage")
+        }
+
+        /** The page's markup, by fragment ([Fragments]). */
+        private val HTML = Fragments("/dev/glassworks/manage/shards.html")
+    }
+}
