@@ -241,6 +241,31 @@ class DashboardHeaderTest {
     }
 
     @Test
+    fun homeSuppliesItsOwnEditActionAndRecoveryModeSuppressesDashboardEditing() {
+        dashboard("""{"title":"Home","path":"overview"},{"title":"Bedroom","path":"areas-bed","subview":true}""", admin = false) {
+            drawnDashboard = { "home" }
+            fun buttons() = ParityViews.all(this).filterIsInstance<MdiIconView>()
+                .filter { it.isClickable && it.isShown }.map { it.contentDescription }.toList()
+            userChanged()
+            measureAt(960)
+            assertEquals(listOf("Sidebar toggle", "Search Home Assistant", "Edit overview"), buttons())
+            navigateToView("areas-bed")
+            measureAt(960)
+            assertEquals(listOf("Back", "Search Home Assistant", "Edit area"), buttons())
+            hideHeader = true
+            measureAt(960)
+            assertEquals(listOf("Back"), buttons())
+        }
+        dashboard("""{"title":"Room"}""") {
+            useTestSession(haUser = { JSONObject().put("is_admin", true) }, haConfig = { JSONObject().put("recovery_mode", true) })
+            userChanged()
+            measureAt(960)
+            assertFalse(ParityViews.all(this).any { it.isShown && it.contentDescription == "Edit dashboard" })
+            assertTrue(ParityViews.all(this).any { it.isShown && it.contentDescription == "Add to Home Assistant" })
+        }
+    }
+
+    @Test
     fun selectingATabSwitchesTheActiveView() {
         dashboard(tabs) {
             measureAt(324)

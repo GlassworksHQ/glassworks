@@ -118,6 +118,33 @@ class WebFallbackTest {
 
     private val living = """{"title": "Living", "path": "living", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}"""
 
+    @Test fun yamlHeaderFollowsThePanelAndResourceModesAndTheUsersRights() {
+        server.dashboardConfig = views(living)
+        server.yamlPanels = setOf("wall-test")
+        server.yamlResources = true
+        server.currentUser = JSONObject("""{"id":"member","is_admin":false}""")
+        val page = page()
+        page.load("$base/wall-test/living")
+        awaitMain("native") { host.messages("ready").isNotEmpty() }
+        val view = vitroView(page)
+        fun menu(): List<String> {
+            val exact = View.MeasureSpec.EXACTLY
+            view.measure(View.MeasureSpec.makeMeasureSpec(324, exact), View.MeasureSpec.makeMeasureSpec(480, exact))
+            view.layout(0, 0, 324, 480)
+            treeOf(view).single { it.contentDescription == "Open dashboard menu" }.performClick()
+            val rows = treeOf(view).filterIsInstance<TextView>().filter { (it.parent as? View)?.isClickable == true }
+                .map { it.text.toString() }.toList()
+            assertTrue(view.goBack())
+            return rows
+        }
+        assertEquals(listOf("Search Home Assistant", "Refresh", "Unused entities", "Reload resources"), menu())
+        server.yamlPanels = emptySet()
+        server.panelTitles = mapOf("wall-test" to "Updated")
+        server.pushPanelsUpdated()
+        awaitMain("updated panel") { view.panelTitle() == "Updated" }
+        assertEquals(listOf("Search Home Assistant", "Reload resources"), menu())
+    }
+
     @Test fun aHeaderActionGoesOnlyToItsOwnFrontendDocumentAndBackReturnsToTheSameView() {
         server.dashboardConfig = views(living)
         val page = page()
