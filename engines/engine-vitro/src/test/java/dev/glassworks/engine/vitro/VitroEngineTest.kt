@@ -224,10 +224,10 @@ class VitroEngineTest {
     }
 
     @Test
-    @Config(qualifiers = "night") // Vitro follows Android's night mode; the server's default dark theme applies in it
+    @Config(qualifiers = "night")
     fun enabledReportsReadyDashboardsAndTheHaThemeOverThePort() {
         val engine = vitro()
-        readyPage(engine)
+        val page = readyPage(engine)
         awaitMain("dashboards and theme") { host.messages("dashboards").isNotEmpty() && host.messages("haTheme").isNotEmpty() }
 
         val url = "$base/wall-test/living"
@@ -243,7 +243,9 @@ class VitroEngineTest {
         assertEquals(listOf("wall-test", "admin-only"), (0 until dashboards.length()).map { dashboards.getJSONObject(it).getString("url_path") })
         assertEquals("Wall Test", dashboards.getJSONObject(0).getString("title"))
 
-        // The theme of the view, from the server's default dark theme, for the Glassworks overlays.
+        // Android night selects glass_night. It has no modes, so HA sets darkMode=false
+        // (themes-mixin.ts:129-130) even though its background calls for dark overlays.
+        assertFalse(vitroView(page).darkMode)
         val theme = host.messages("haTheme").first()
         assertTrue(theme.getBoolean("dark"))
         assertEquals("#ff5722", theme.getString("primary"))
@@ -258,6 +260,26 @@ class VitroEngineTest {
         assertEquals(1, m.nativeHacsCards)
         assertEquals(0, m.webIslandCards)
         assertEquals(3, m.subscribedEntities)
+    }
+
+    @Test
+    @Config(qualifiers = "night")
+    fun overlayModeFollowsALightModelessBackgroundEvenAtNight() {
+        server.themes.getJSONObject("themes").getJSONObject("glass_night").put("primary-background-color", "#fafafa")
+        val page = readyPage()
+        awaitMain("light ground") { host.messages("haTheme").any { it.optString("background") == "#fafafa" } }
+        assertFalse(vitroView(page).darkMode)
+        assertFalse(host.messages("haTheme").last().getBoolean("dark"))
+    }
+
+    @Test
+    @Config(qualifiers = "night")
+    fun overlayModeRespectsAnExplicitLightModeEvenOnADarkBackground() {
+        server.themes.getJSONObject("themes").getJSONObject("glass_night").put("modes", JSONObject("""{"light":{}}"""))
+        val page = readyPage()
+        awaitMain("dark ground") { host.messages("haTheme").any { it.optString("background") == "#0a0a14" } }
+        assertFalse(vitroView(page).darkMode)
+        assertFalse(host.messages("haTheme").last().getBoolean("dark"))
     }
 
     /** The dashboard's entities (both views'), and nothing else HA has. */
