@@ -515,14 +515,18 @@ internal fun sourcesChip(ctx: VitroCardContext, label: String, active: Boolean, 
     val theme = ctx.theme
     val outline = theme.vars["outline-color"]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, theme.vars, 0)) } ?: theme.dividerColor
     val fill = if (!active) 0 else theme.vars["ha-assist-chip-active-container-color"]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, theme.vars, 0)) }
-        ?: ((theme.primaryColor and 0x00FFFFFF) or (0x33 shl 24))
+        ?: ((theme.primaryColor and 0x00FFFFFF) or (0x26 shl 24))
     val chip = LinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(ctx.px(8f), 0, ctx.px(16f), 0)
+        // HA paints the outline over the active background (15% primary), including at the edge.
         background = GradientDrawable().apply {
             cornerRadius = 10f * ctx.dp
             setColor(fill)
+        }
+        foreground = GradientDrawable().apply {
+            cornerRadius = 10f * ctx.dp
             setStroke(ctx.px(1f).coerceAtLeast(1), outline)
         }
         isClickable = true

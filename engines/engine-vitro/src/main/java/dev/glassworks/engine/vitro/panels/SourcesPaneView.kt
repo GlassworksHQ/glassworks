@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.cssNoOptionalLigatures
 import dev.glassworks.ui.Inter
 
 /**
@@ -176,7 +177,9 @@ internal class SourcesPaneView(
         val row = LinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
+            // Center in the space above the divider, snapping half-pixel tops up as Gecko does.
+            val spare = ctx.px(RecorderPanelView.HEADER) - hairline() - ctx.px(32f)
+            setPadding(ctx.px(16f), spare % 2, ctx.px(16f), 0)
         }
         row.addView(control(sourcesChip(ctx, label, active = true) { if (!disabled) onClose() }, header = true), LayoutParams(WRAP_CONTENT, ctx.px(32f)))
         row.addView(View(ctx.context), LayoutParams(0, 1, 1f))
@@ -286,17 +289,23 @@ internal class SourcesPaneView(
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ctx.px(8f), ctx.px(4f), ctx.px(8f), ctx.px(4f))
-            setBackgroundColor(color("ha-color-surface-low", theme.backgroundColor))
+            // Clip the band inside the rounded border. The outer outline alone clips the stroke too late.
+            val r = 12f * ctx.dp - hairline()
+            val bottom = if (entitiesOpen) 0f else r
+            background = GradientDrawable().apply {
+                cornerRadii = floatArrayOf(r, r, r, r, bottom, bottom, bottom, bottom)
+                setColor(color("ha-color-surface-low", if (theme.dark) 0xFF141414.toInt() else 0xFFF3F3F3.toInt()))
+            }
             isClickable = true
         }
-        val chevron = MdiIconView(ctx.context).apply { setIcon("mdi:chevron-down", theme.primaryTextColor) }
+        val chevron = MdiIconView(ctx.context).apply { setIcon("mdi:chevron-down", theme.secondaryTextColor) }
         chevron.rotation = if (entitiesOpen) 180f else 0f
         summary.addView(chevron, LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = ctx.px(8f) })
         val heading = cssText(ctx, 14f, theme.primaryTextColor, 700).apply {
             text = HaText.ui("ui.components.target-picker.type.entities") +
                 if (entitiesOpen) "" else " (${ids.size})"
         }
-        lineBox(ctx, heading, 14f, 1.5f)
+        lineBox(ctx, heading, 14f, 1.6f, gecko = true)
         summary.addView(heading, LayoutParams(0, WRAP_CONTENT, 1f))
         summary.contentDescription = heading.text
         summary.setOnClickListener {
@@ -331,9 +340,10 @@ internal class SourcesPaneView(
         val texts = LinearLayout(ctx.context).apply { orientation = VERTICAL }
         val name = cssText(ctx, 14f, theme.primaryTextColor).apply {
             text = primary
+            cssNoOptionalLigatures()
             maxLines = 1
         }
-        lineBox(ctx, name, 14f, 1.5f)
+        lineBox(ctx, name, 14f, if (secondary == null) 1.6f else 1.5f, gecko = true)
         texts.addView(name, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         if (secondary != null) {
             val tint = if (notFound) color("ha-color-on-warning-normal", if (theme.dark) 0xFFF36D00.toInt() else 0xFFB45309.toInt()) else theme.secondaryTextColor
@@ -386,7 +396,7 @@ internal class SourcesPaneView(
         row.addView(MdiIconView(ctx.context).apply { setIcon(chevron, theme.primaryTextColor) },
             LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = ctx.px(8f) })
         val text = cssText(ctx, 14f, theme.primaryTextColor, Inter.MEDIUM).apply { this.text = label }
-        lineBox(ctx, text, 14f, 1.5f)
+        lineBox(ctx, text, 14f, 1.6f, gecko = true)
         row.addView(text, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         if (count > 0) {
             row.addView(filterBadge(ctx, count), LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(8f) })
@@ -395,7 +405,7 @@ internal class SourcesPaneView(
             row.addView(control(iconButton("mdi:filter-variant-remove", theme.primaryTextColor, clear, 48f) {
                 if (!disabled) onFilters(cleared)
             }),
-                LayoutParams(ctx.px(48f), ctx.px(48f)))
+                LayoutParams(ctx.px(48f), ctx.px(48f)).apply { marginEnd = ctx.px(8f) })
         }
         return row
     }
