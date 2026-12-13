@@ -24,6 +24,7 @@ import dev.glassworks.frame.RootUpdates
 import dev.glassworks.frame.TimeZoneAgent
 import dev.glassworks.update.UpdateHelper
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /** System-property transport for [DeviceFrameAgent] ([ShellAgentProps] on device, a fake map in tests). */
@@ -48,8 +49,15 @@ object ShellAgentProps : AgentProps {
         val out = p.inputStream.bufferedReader().readText().trim()
         p.waitFor(3, TimeUnit.SECONDS)
         out
-    } catch (e: Exception) {
+    } catch (e: InterruptedException) {
+        Thread.currentThread().interrupt()
+        Log.w(DeviceFrameAgent.TAG, "${cmd.first()} interrupted: ${e.message}")
+        ""
+    } catch (e: IOException) {
         Log.w(DeviceFrameAgent.TAG, "${cmd.first()} failed: ${e.message}")
+        ""
+    } catch (e: SecurityException) {
+        Log.w(DeviceFrameAgent.TAG, "${cmd.first()} denied: ${e.message}")
         ""
     }
 }
@@ -76,7 +84,9 @@ class DeviceFrameAgent(
 
     override val bundle: BundleAgent = DeviceBundle(props, bundleState, ownerUid, ::writeRequest)
 
-    override val appUpdates: RootUpdates = DeviceRootUpdates(props, now, ::writeRequest)
+    override val appUpdates: RootUpdates = DeviceRootUpdates(props, now, ::writeRequest, ::requestPending)
+
+    private fun requestPending(name: String): Boolean = requestDir?.let { File(it, name).exists() } == true
 
     private fun writeRequest(name: String, value: String): Boolean {
         val dir = requestDir ?: return false
@@ -94,7 +104,7 @@ class DeviceFrameAgent(
     }
 
     override fun version(): Int? {
-        if (props.get(Names.SERVICE_STATE).isEmpty()) return null
+        if (props.get(Names.SERVICE_STATE).trim() != "running") return null
         return props.get(Names.VERSION).trim().toIntOrNull() ?: 1
     }
 
@@ -198,6 +208,7 @@ private class DeviceRootUpdates(
     private val props: AgentProps,
     private val now: () -> Long = SystemClock::elapsedRealtime,
     private val writeRequest: (String, String) -> Boolean,
+    private val requestPending: (String) -> Boolean = { false },
 ) : RootUpdates {
     override fun lastFailure(): String? {
         val st = UpdateHelper.parseStatus(props.get(DeviceFrameAgent.Names.UPDATE_STATUS)) ?: return null
@@ -205,21 +216,33 @@ private class DeviceRootUpdates(
     }
 
     override fun install(version: String, installing: (String) -> Unit, over: () -> Boolean): String? {
-        if (!writeRequest("update", "requested")) {
+        val priorStatus = props.get(DeviceFrameAgent.Names.UPDATE_STATUS)
+        val usedFileBridge = writeRequest("update", "requested")
+        if (!usedFileBridge) {
             props.set(DeviceFrameAgent.Names.UPDATE_STATUS, "requested")
             props.set("ctl.start", DeviceFrameAgent.Names.UPDATE_SERVICE)
         }
         installing("Installing $version (root update service)")
         val started = now()
+        var acknowledged = !usedFileBridge
         while (!over()) {
-            val st = UpdateHelper.parseStatus(props.get(DeviceFrameAgent.Names.UPDATE_STATUS))
+            val rawStatus = props.get(DeviceFrameAgent.Names.UPDATE_STATUS)
+            if (!acknowledged && (!requestPending("update") || rawStatus != priorStatus)) {
+                acknowledged = true
+            }
+            val st = if (acknowledged) UpdateHelper.parseStatus(rawStatus) else null
             when (st?.state) {
                 "ok" -> { installing("Installed $version; restarting"); return null }
                 "error" -> return "root update service: ${st.detail}"
                 "running" -> Unit
                 else -> if (now() - started > START_TIMEOUT_MS) return "the root update service did not start (${DeviceFrameAgent.Names.UPDATE_SERVICE})"
             }
-            try { props.sleep(1_000) } catch (_: InterruptedException) { return null }
+            try {
+                props.sleep(1_000)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return null
+            }
         }
         return null
     }

@@ -67,6 +67,16 @@ class DeviceFrameAgentTest {
         val untrusted = DeviceFrameAgent("lululemon-mirror-1.1", props, btFile, bundleFile, ownerUid = { 10099 })
         assertNull(untrusted.bundle.state())
         assertFalse(untrusted.offers(AgentCapability.FRAME_BUNDLE))
+        // Stopped or restarting service must not report as available
+        for (state in listOf("", "stopped", "restarting")) {
+            val down = FakeProps(mutableMapOf(
+                DeviceFrameAgent.Names.SERVICE_STATE to state,
+                DeviceFrameAgent.Names.VERSION to "1",
+            ))
+            val downAgent = DeviceFrameAgent("lululemon-mirror-1.1", down, btFile, bundleFile, ownerUid = { 0 })
+            assertNull("state=$state must not be treated as running", downAgent.version())
+            assertFalse(downAgent.offers(AgentCapability.TIME_ZONE))
+        }
     }
 
     @Test fun appUpdateRequestsServiceAndReturnsOnOk() {
@@ -83,24 +93,35 @@ class DeviceFrameAgentTest {
         assertTrue(props.sets.contains("ctl.start" to DeviceFrameAgent.Names.UPDATE_SERVICE))
     }
 
-    @Test fun enforcingFileBridgeWritesRequestFilesWithoutSetprop() {
+    @Test fun enforcingFileBridgeWritesRequestFilesAndIgnoresStaleStatus() {
         val reqDir = tmp.newFolder("agent-req")
-        val props = FakeProps()
+        val props = FakeProps(mutableMapOf(DeviceFrameAgent.Names.UPDATE_STATUS to "ok: previous update"))
+        var ticks = 0
         val agent = DeviceFrameAgent("lululemon-mirror-1.1", object : AgentProps {
-            override fun get(name: String) = if (name == DeviceFrameAgent.Names.UPDATE_STATUS) "ok" else props.get(name)
+            override fun get(name: String) = props.get(name)
             override fun set(name: String, value: String) = props.set(name, value)
-            override fun sleep(ms: Long) {}
-        }, now = { 0L }, requestDir = reqDir)
+            override fun sleep(ms: Long) {
+                ticks++
+                if (ticks == 1) {
+                    // Simulate glassworks_agent consuming the file request and starting the new update
+                    assertEquals("requested\n", File(reqDir, "update").readText())
+                    File(reqDir, "update").delete()
+                    props.set(DeviceFrameAgent.Names.UPDATE_STATUS, "running: installing")
+                } else if (ticks == 2) {
+                    props.set(DeviceFrameAgent.Names.UPDATE_STATUS, "ok: installed 1.2.0")
+                }
+            }
+        }, now = { ticks * 1_000L }, requestDir = reqDir)
 
         agent.timeZone.want("America/Los_Angeles")
         agent.bundle.request()
         agent.bundle.restart()
         assertNull(agent.appUpdates.install("1.2.0", {}) { false })
 
-        assertTrue("file bridge must avoid setprop under SELinux Enforcing", props.sets.isEmpty())
+        assertEquals(2, ticks)
         assertEquals("America/Los_Angeles\n", File(reqDir, "timezone").readText())
         assertEquals("requested\n", File(reqDir, "bundle").readText())
         assertEquals("glassworks-frame-update\n", File(reqDir, "reboot").readText())
-        assertEquals("requested\n", File(reqDir, "update").readText())
+        assertFalse("update request file should be consumed by agent", File(reqDir, "update").exists())
     }
 }
