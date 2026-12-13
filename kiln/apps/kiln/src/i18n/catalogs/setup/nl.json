@@ -188,5 +188,22 @@
   "wifi.usb.restarting": "Wachten tot {app} klaar is met herstarten…",
   "wifi.usb.slowRestart": "{app} deed er langer over dan verwacht om te herstarten. Klik op Opnieuw proberen om opnieuw te verbinden.",
   "star.body": "Vind je Glassworks fijn? {star}, zodat anderen het vinden.",
-  "star.link": "Geef het een ster op GitHub"
+  "star.link": "Geef het een ster op GitHub",
+  "kit.progress.operation": "Bewerking {at} van {count}",
+  "kit.progress.withAside": "{count}: {label}, {aside}",
+  "kit.hands.working": "Kiln is bezig",
+  "lan.report.copy": "Kopieer je melding. Plak die onder ‘What happened’ op GitHub zodra je online bent. Ingediende meldingen zijn openbaar.",
+  "lan.report.github": "Meldingsformulier op GitHub openen",
+  "lan.report.edit": "Melding bewerken",
+  "lan.report.private": "Je melding blijft op dit apparaat tot je die deelt. Meldingen op GitHub zijn openbaar. Laat privégegevens weg.",
+  "lan.report.what": "Wat is er gebeurd?",
+  "lan.report.preview": "Voorbeeld",
+  "lan.report.close": "Melding sluiten",
+  "lan.report.open": "Een probleem melden",
+  "lan.report.lost": "Verbinding verbroken",
+  "lan.report.connecting": "Verbinding maken",
+  "lan.report.title": "Glassworks-paneel instellen · {where}",
+  "report.previewLabel": "Zo ziet je melding eruit",
+  "report.copy": "Melding kopiëren",
+  "report.manual": "Selecteer de melding en kopieer die handmatig."
 }

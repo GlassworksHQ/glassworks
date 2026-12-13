@@ -15,6 +15,9 @@ line of each version is what Home Assistant shows on the update card. A change o
 - **Camera, Notifications, Assist, Video, Bluetooth proxy, Diagnostics and Music now follow the panel's language, with a draft German translation.**
 - **Panel settings and the Manage page now follow your Home Assistant language, with a draft German translation.**
 
+### Changed
+- **The latest Kiln and setup instructions, the screen wake warning and the GitHub link in About now follow your language.**
+
 ## [1.1.4] - 2026-12-12
 
 **Auto brightness stays on with Android's Adaptive brightness, and the Camera pane wakes phones whose proximity sensor reads "near".**

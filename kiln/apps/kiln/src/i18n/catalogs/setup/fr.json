@@ -188,5 +188,22 @@
   "wifi.usb.restarting": "En attente de la fin du redémarrage de {app}…",
   "wifi.usb.slowRestart": "{app} a mis plus de temps que prévu à redémarrer. Clique sur Réessayer pour te reconnecter.",
   "star.body": "Tu aimes Glassworks ? {star} pour aider les autres à le découvrir.",
-  "star.link": "Donne-lui une étoile sur GitHub"
+  "star.link": "Donne-lui une étoile sur GitHub",
+  "kit.progress.operation": "Opération {at} sur {count}",
+  "kit.progress.withAside": "{count} : {label}, {aside}",
+  "kit.hands.working": "Kiln travaille",
+  "lan.report.copy": "Copie ton rapport. Dès que tu seras en ligne, colle-le dans le champ « What happened » sur GitHub. Les rapports envoyés sont publics.",
+  "lan.report.github": "Ouvrir le formulaire de signalement sur GitHub",
+  "lan.report.edit": "Éditer le rapport",
+  "lan.report.private": "Ton rapport reste sur cet appareil tant que tu ne le partages pas. Les tickets GitHub sont publics. N’y mets aucune information privée.",
+  "lan.report.what": "Que s’est-il passé ?",
+  "lan.report.preview": "Aperçu",
+  "lan.report.close": "Fermer le rapport",
+  "lan.report.open": "Signaler un problème",
+  "lan.report.lost": "Connexion perdue",
+  "lan.report.connecting": "Connexion en cours",
+  "lan.report.title": "Configuration du panneau Glassworks · {where}",
+  "report.previewLabel": "Ton rapport tel qu’il apparaîtra",
+  "report.copy": "Copier le rapport",
+  "report.manual": "Sélectionne le rapport et copie-le manuellement."
 }

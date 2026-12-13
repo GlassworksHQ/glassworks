@@ -163,7 +163,7 @@ describe('the screens', () => {
     render(<KilnI18n><TabletScreens on={demo.on} load={demo.load} /></KilnI18n>);
     expect(screen.getByText('On the tablet, open')).toBeTruthy();
     expect(await screen.findByText('Öffne auf dem Tablet')).toBeTruthy();
-    expect(heading()).toBe('Download the app');
+    expect(heading()).toBe('App herunterladen');
     // The title is set in an effect, which can run after the text is found.
     await waitFor(() => expect(document.title).toBe('Android-Tablet · Kiln'));
   });
