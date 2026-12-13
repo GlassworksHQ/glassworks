@@ -96,6 +96,19 @@ class ThemeResolverTest {
     }
 
     @Test
+    fun profileAlphaStaysOnTheColorsButNotTheDerivedRgbOrHeaderTint() {
+        // getUserColorRules keeps the CSS colors. hex2rgb and hexBlend use culori's opaque formatHex.
+        val profile = ProfileTheme.parse(JSONObject("""{"primaryColor":"#1238","accentColor":"#abcdef04"}"""))
+        val style = ThemeResolver.resolve(ThemeCatalog(profile = profile), true)
+        assertEquals(argb(0x88112233), style.primaryColor)
+        assertEquals(argb(0x04abcdef), style.accentColor)
+        assertEquals("17,34,51", style.vars["rgb-primary-color"])
+        assertEquals("171,205,239", style.vars["rgb-accent-color"])
+        assertEquals("#111314", style.vars["app-header-background-color"])
+        assertEquals(profile, ProfileTheme.parse(profile.json()))
+    }
+
+    @Test
     fun aYamlThemeNamedDefaultDoesNotReplaceStockColors() {
         val catalog = catalog("""{"themes":{"default":{"primary-color":"#112233","accent-color":"#335577"}}}""")
         val stock = ThemeResolver.resolve(catalog.copy(profile = ProfileTheme(primaryColor = "#345678")), false)
