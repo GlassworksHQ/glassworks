@@ -955,6 +955,29 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
     }
 
     /**
+     * Drains every async image, font, graph, color-extraction and sliced-build job started on [view] through the main
+     * looper so none outlives the activity or leaks into the next case's [settle] (#2199).
+     */
+    internal fun drainPending(view: View, timeoutMs: Long = IMAGE_TIMEOUT_MS) {
+        // Images load on a pool and reach their card through the main looper: run it until none is in flight, so a
+        // late image can't leave a card drawn without its picture or spill into the next case's settle.
+        val deadline = System.nanoTime() + timeoutMs * 1_000_000L
+        // Web fonts too: the view draws again in a font once it has arrived, as HA's page swaps it in. And graph
+        // data, which statistics charts build and down-sample off the main thread. And a masonry view's cards, which
+        // a slow build adds a slice per frame (SlicedBuild): the shot is of the finished view.
+        while (hasPendingWork(view)) {
+            if (System.nanoTime() > deadline) {
+                throw IllegalStateException(
+                    "${VitroCardContext.pendingImageLoads.get() - imagesAtStart} image, ${WebFonts.pending.get()} font and ${GraphWork.pending.get()} graph job(s) still pending after $timeoutMs ms" +
+                        (if ((view as? VitroView)?.buildInProgress == true) "; the masonry build still adding cards" else "") +
+                        (if (WebFonts.pending.get() > 0) "; fonts: ${WebFonts.describe()}" else ""),
+                )
+            }
+            step(view, 10L)
+        }
+    }
+
+    /**
      * Runs the case until it has settled, then lays [view] out at [w] x [h] again: the window's own pass, which runs
      * with the looper, sizes it to the activity's content area (the panel less Robolectric's system bars), and drawn
      * at that height the page's bottom would stay black. The kiosk has no system bars.
@@ -963,22 +986,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         // Advance virtual looper time without burning wall-clock sleep when no background task is in flight;
         // real async work (images, web fonts, graphs, sliced builds) is polled below.
         repeat(8) { step(view, if (hasPendingWork(view)) 10L else 0L) }
-        // Images load on a pool and reach their card through the main looper: run it until none is in flight, so a
-        // late image can't leave a card drawn without its picture.
-        val deadline = System.nanoTime() + IMAGE_TIMEOUT_MS * 1_000_000L
-        // Web fonts too: the view draws again in a font once it has arrived, as HA's page swaps it in. And graph
-        // data, which statistics charts build and down-sample off the main thread. And a masonry view's cards, which
-        // a slow build adds a slice per frame (SlicedBuild): the shot is of the finished view.
-        while (hasPendingWork(view)) {
-            if (System.nanoTime() > deadline) {
-                throw IllegalStateException(
-                    "${VitroCardContext.pendingImageLoads.get() - imagesAtStart} image, ${WebFonts.pending.get()} font and ${GraphWork.pending.get()} graph job(s) still pending after $IMAGE_TIMEOUT_MS ms" +
-                        (if ((view as? VitroView)?.buildInProgress == true) "; the masonry build still adding cards" else "") +
-                        (if (WebFonts.pending.get() > 0) "; fonts: ${WebFonts.describe()}" else ""),
-                )
-            }
-            step(view, 10L)
-        }
+        drainPending(view)
         // The clock shows the instant HA's page was frozen at (refs/*.json "now").
         ref?.let { r -> ParityViews.all(view).filterIsInstance<ClockCardView>().forEach { it.renderAt(Date(r.now)) } }
         shadowOf(Looper.getMainLooper()).idle()
