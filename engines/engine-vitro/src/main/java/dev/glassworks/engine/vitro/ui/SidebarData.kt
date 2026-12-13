@@ -24,7 +24,6 @@ internal class SidebarData(
     private val notices = mutableSetOf<String>()
     private var repairs = 0
     private var request = 0
-    private val watched = mutableSetOf<String>()
     val notifications get() = notices.size
     val problems get() = repairs + view.store.all().values.count { state ->
         state.entityId.startsWith("update.") && state.state == "on" && HaDisplay.registry[state.entityId]?.hidden != true &&
@@ -72,9 +71,13 @@ internal class SidebarData(
     private fun interested(id: String) = id.startsWith("person.") || (admin && id.startsWith("update."))
 
     private fun watchEntities() {
-        for (id in HaDisplay.registry.keys) {
-            if (interested(id) && watched.add(id) && view.store[id] == null) session.watchEntity(id)
-        }
+        // A cached state says nothing about the next dashboard's subscriptions.
+        view.sidebar.follow(HaDisplay.registry.keys.filterTo(linkedSetOf(), ::interested))
+    }
+
+    fun connectionRestored() {
+        // subscribe_events only reports future changes. Recover issues opened while disconnected.
+        if (admin) fetchIssues()
     }
 
     private fun fetchIssues() {

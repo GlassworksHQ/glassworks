@@ -710,6 +710,9 @@ class VitroView(
             v.descendantFocusability = mode
             v.importantForAccessibility = a11y
         }
+        val coverDock = block && !sidebar.open
+        sidebar.descendantFocusability = if (coverDock) FOCUS_BLOCK_DESCENDANTS else FOCUS_AFTER_DESCENDANTS
+        sidebar.importantForAccessibility = if (coverDock) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_NO
         backdrop.importantForAccessibility = a11y
         statusLabel.importantForAccessibility = a11y
     }
@@ -719,6 +722,7 @@ class VitroView(
      * (the cards' and the sheet's) try again what failed while it was down.
      */
     fun connectionRestored() {
+        sidebar.connectionRestored()
         header.readResourceMode(reconnected = true)
         moreInfo?.takeIf { !it.isDismissed }?.reconnected()
         LiveCameraFeed.connectionRestored(store)
@@ -1098,7 +1102,7 @@ class VitroView(
 
         val layoutCard = view.layoutCardType
         val container: View = when {
-            view.isSectionsLayout -> buildSectionsView(view, ctx, widthDp - (sidebar.inset / dp).toInt())
+            view.isSectionsLayout -> buildSectionsView(view, ctx)
             view.type == "sidebar" -> buildSidebarLayout(view.cards, ctx, widthDp)
             // layout-card as the view's own layout: the same layouts as the card, with the view's `layout:`.
             layoutCard != null -> LayoutCardView(ctx, layoutViewCard(view), { child ->

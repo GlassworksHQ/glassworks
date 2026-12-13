@@ -20,6 +20,16 @@ import org.json.JSONObject
 /** home-assistant-main.ts and ha-drawer.ts (20261125.1). Narrow is the viewport, before reserving the dock. */
 internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owner.context) {
     var notifications: () -> Unit = {}
+    var onEntitiesChanged: () -> Unit = {}
+    var entityIds: Set<String> = emptySet()
+        private set
+
+    fun follow(ids: Set<String>) {
+        if (ids == entityIds) return
+        entityIds = ids
+        onEntitiesChanged()
+    }
+
     var panels: () -> List<SidebarPanel> = { emptyList() }
     private var storage: JSONObject? = null
     private var pending: String? = null
@@ -42,6 +52,8 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         setOnClickListener { close() }
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
+
+    fun connectionRestored() = feed?.connectionRestored()
 
     fun reset() {
         stop()
@@ -187,9 +199,10 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         setBackgroundColor(if (drawer) 0x52000000 else style.dividerColor)
         val previous = findFocus()?.tag
         controls = rows.controls
-        restoreFocus = if (open && !isInTouchMode) {
-            controls.firstOrNull { it.tag == previous } ?: controls.firstOrNull()
-        } else null
+        // A live update keeps focus on its row. Only the modal drawer takes focus from elsewhere.
+        restoreFocus = if (isInTouchMode) null else {
+            controls.firstOrNull { it.tag == previous } ?: controls.firstOrNull()?.takeIf { open }
+        }
         removeAllViews()
         val w = if (drawer) owner.px(256f).coerceAtMost(width) else size - owner.px(1f).coerceAtLeast(1)
         addView(child, LayoutParams(w, LayoutParams.MATCH_PARENT, Gravity.START))
@@ -197,7 +210,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
-        if (open) restoreFocus?.requestFocus()
+        restoreFocus?.requestFocus()
         restoreFocus = null
     }
 
@@ -215,6 +228,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
     private fun stop() {
         feed?.stop()
         feed = null
+        follow(emptySet())
         panelList = null
         identity = null
     }

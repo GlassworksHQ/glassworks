@@ -136,10 +136,24 @@
     if (s) s.remove();
   }
 
+  function dockSidebar(main, dock) {
+    const clone = globalThis.cloneInto;
+    const detail = typeof clone === "function" ? clone({}, window) : globalThis.createObjectIn(window);
+    detail.dock = dock;
+    main.dispatchEvent(new CustomEvent("hass-dock-sidebar", { detail, bubbles: true, composed: true }));
+  }
+
+  let hideDockWhenReady = false;
   function apply() {
     const ha = document.querySelector("home-assistant");
     if (!ha) return;
     const main = sr(ha) && sr(ha).querySelector("home-assistant-main");
+    // HA can read its stored preference before the app replies. Its sidebar
+    // mixin listens on the running page, including on non-Lovelace panels.
+    if (hideDockWhenReady && main) {
+      hideDockWhenReady = false;
+      dockSidebar(main, "always_hidden");
+    }
     const panel = sr(main) && sr(main).querySelector("ha-panel-lovelace");
     const hui = sr(panel) && sr(panel).querySelector("hui-root");
     const huiRoot = sr(hui);
@@ -150,7 +164,8 @@
   }
 
   function hideSidebar() {
-    if (!cfg.hideSidebar || disabledByUrl) return;
+    hideDockWhenReady = cfg.hideSidebar && !disabledByUrl && window === window.top;
+    if (!hideDockWhenReady) return;
     try {
       // HA stores UI prefs as JSON strings in localStorage; it reads this at startup.
       if (localStorage.getItem("dockedSidebar") !== '"always_hidden"') {
@@ -212,12 +227,7 @@
         // document sidebar-mixin listens for hass-dock-sidebar and persists the change.
         localStorage.setItem("dockedSidebar", JSON.stringify(m.dock));
         const main = mainElement();
-        if (main) {
-          const clone = globalThis.cloneInto;
-          const detail = typeof clone === "function" ? clone({}, window) : globalThis.createObjectIn(window);
-          detail.dock = m.dock;
-          main.dispatchEvent(new CustomEvent("hass-dock-sidebar", { detail, bubbles: true, composed: true }));
-        }
+        if (main) dockSidebar(main, m.dock);
         return;
       }
       if (requested || m?.type !== "headerAction" || typeof m.key !== "string") return;

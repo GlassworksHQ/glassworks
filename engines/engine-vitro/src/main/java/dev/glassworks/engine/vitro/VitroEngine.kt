@@ -654,13 +654,14 @@ class VitroEngine(
          * Above [MAX_DASHBOARD_ENTITIES] each view follows only its own: a view switch replaces the subscription
          * ([additive] only for an island's runtime read, which adds to the view's).
          */
-        private fun subscribeSelectedView(additive: Boolean = false) {
+        private fun subscribeSelectedView(additive: Boolean = false, replace: Boolean = false) {
             val c = client ?: return
             val all = dashboardEntities
+            val extra = runtimeEntities + vitroView.sidebar.entityIds
             when {
                 selectedFollowsAll -> c.followEntities(emptySet())
-                all != null -> c.followEntities(all + runtimeEntities, first = selectedRefs, additive = true)
-                else -> c.followEntities(selectedRefs + runtimeEntities, additive = additive)
+                all != null -> c.followEntities(all + extra, first = selectedRefs, additive = !replace)
+                else -> c.followEntities(selectedRefs + extra, additive = additive)
             }
         }
 
@@ -953,6 +954,10 @@ class VitroEngine(
             // One chronological history for back: a tab tap goes in it like a load does.
             vitroView.onTabNavigation = { currentUrl?.let(::remember) }
             vitroView.pageBack = { backInHistory() }
+            // Sidebar requirements belong to the signed-in user, across dashboard config changes.
+            vitroView.sidebar.onEntitiesChanged = {
+                main.post { if (!disposed && displayedDashboard != null) subscribeSelectedView(replace = true) }
+            }
             vitroView.bindSidebar(
                 client = { client }, displayed = { displayedDashboard?.second },
                 root = { currentDashboardPath?.takeUnless { it == NO_DASHBOARD } },
