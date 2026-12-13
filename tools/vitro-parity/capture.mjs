@@ -457,13 +457,12 @@ const DIALOG_JS = () => {
       const slot = { x: r.x + scrollX, y: r.y + scrollY, w: r.width, h: r.height, type: 'ha-more-info-dialog', mode: host === 'wa-drawer' ? 'bottom-sheet' : 'dialog' };
       // The explicit On/Off pair has no visible text. Capture HA's localized names in command order.
       const toggle = find(mi.shadowRoot, 'ha-state-control-toggle');
-      const commands = toggle?.shadowRoot?.querySelectorAll('ha-control-button');
-      if (commands?.length) {
-        const labels = Array.from(commands, (el) => el.shadowRoot?.querySelector('button')?.getAttribute('aria-label'));
-        if (labels.length !== 2 || labels.some((label) => !label)) return null;
-        slot.toggleButtons = labels;
-      }
-      return slot;
+      if (toggle && !toggle.shadowRoot) return null;
+      const commands = toggle?.shadowRoot.querySelectorAll('ha-control-button') ?? [];
+      const labels = Array.from(commands, (el) => el.shadowRoot?.querySelector('button')?.getAttribute('aria-label'));
+      if (labels.length && (labels.length !== 2 || labels.some((label) => !label))) return null;
+      // [] records a measured absence. An older slot without the key was never checked.
+      return { ...slot, toggleButtons: labels };
     }
   }
   return null;
