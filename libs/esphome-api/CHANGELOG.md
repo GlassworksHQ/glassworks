@@ -7,6 +7,9 @@ publish the matching section below as the release notes.
 
 ## [Unreleased]
 
+### Added
+- **A host can run an action's handler itself.** `ApiAction.invoke(call)` runs it as a call from Home Assistant would, so a host can publish its own action in front of another's (Glassworks does, to keep every shard's action auth-only). Additive: a minor version when it's next released.
+
 ### Changed
 - **Update entities can wait for the first version check.** Return null from the getter to withhold the state. Callers of `UpdateEntity.state()` now need to handle null.
 
