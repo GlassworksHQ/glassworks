@@ -89,6 +89,38 @@ class MoreInfoToggleTest {
         assertEquals("""switch.turn_off {"entity_id":"switch.study"}""", services.last())
     }
 
+    @Test fun aLightWithoutBrightnessUsesTheSameExplicitCommands() =
+        explicitCommands("light", "supported_color_modes" to listOf("onoff"))
+
+    @Test fun aFanWithoutSpeedsUsesTheSameExplicitCommands() =
+        explicitCommands("fan", "supported_features" to 48)
+
+    @Test fun aSwitchAlsoAcceptsUnknownWithoutTheAssumedFlag() = explicitCommands("switch")
+
+    private fun explicitCommands(domain: String, capability: Pair<String, Any?>? = null) {
+        val attrs = listOfNotNull(capability).toTypedArray()
+        open(domain, "unknown", *attrs)
+        assertEquals(listOf("Turn on", "Turn off"), buttons().map { it.contentDescription })
+        assertTrue(visible<HaControlSwitchView>().isEmpty())
+        buttons().forEach { it.performClick() }
+        assertEquals(listOf("$domain.turn_on", "$domain.turn_off"), services.map { it.substringBefore(' ') })
+        update("on", "assumed_state" to true, *attrs)
+        assertEquals(listOf(true, false), buttons().map { it.isSelected })
+        buttons().first().performClick()
+        assertEquals("$domain.turn_on", services.last().substringBefore(' '))
+        val previous = buttons()
+        update("unavailable", "assumed_state" to true, *attrs)
+        assertTrue(buttons().none { it.isEnabled })
+        previous.forEach { it.performClick() }
+        update("off", *attrs)
+        assertTrue(buttons().isEmpty())
+        previous.forEach { it.performClick() }
+        assertEquals(3, services.size)
+        toggle().performClick()
+        assertEquals("$domain.turn_on", services.last().substringBefore(' '))
+        assertEquals(4, services.size)
+    }
+
     @Test fun unknownHelperGetsIndependentCommandsAndBecomesASwitchOnUpdate() {
         open("input_boolean", "unknown")
         assertEquals(listOf("Turn on", "Turn off"), buttons().map { it.contentDescription })

@@ -1,0 +1,82 @@
+{
+ "title": "Switch group More Info with one member on and the other off (#1898)",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "switch.study"
+ },
+ "more_info": "switch.study",
+ "expect": {
+  "switch.study": "on",
+  "switch.desk": "on",
+  "switch.shelf": "off"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "switch.study": {
+    "state": "on",
+    "last_changed": -1500,
+    "attributes": {
+     "friendly_name": "Study",
+     "entity_id": [
+      "switch.desk",
+      "switch.shelf"
+     ]
+    }
+   },
+   "switch.desk": {
+    "state": "on",
+    "last_changed": -1500,
+    "attributes": {
+     "friendly_name": "Desk Outlet",
+     "device_class": "outlet"
+    }
+   },
+   "switch.shelf": {
+    "state": "off",
+    "last_changed": -1500,
+    "attributes": {
+     "friendly_name": "Shelf Outlet",
+     "device_class": "outlet"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "switch.study",
+    "pl": "group",
+    "en": "Study"
+   },
+   {
+    "ei": "switch.desk",
+    "pl": "demo",
+    "di": "dev-desk",
+    "en": "Outlet",
+    "np": "device"
+   },
+   {
+    "ei": "switch.shelf",
+    "pl": "demo",
+    "di": "dev-shelf",
+    "en": "Outlet",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-desk",
+    "name": "Desk"
+   },
+   {
+    "id": "dev-shelf",
+    "name": "Shelf"
+   }
+  ]
+ },
+ "dark": false
+}
