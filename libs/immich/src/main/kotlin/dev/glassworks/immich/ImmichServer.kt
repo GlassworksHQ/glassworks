@@ -55,12 +55,13 @@ public class ImmichServer private constructor(
         }
 
         /**
-         * Whether [host] is on the local network: a `.local` name, or an address (written, or every one [resolve]
+         * Whether [host] is on the local network: a `.local` name, `localhost`, or an address (written, or every one [resolve]
          * gives) that is private, link-local or loopback.
          */
         public fun isLocal(host: String, resolve: (String) -> List<InetAddress> = { emptyList() }): Boolean {
             val h = host.lowercase().trimEnd('.')
-            if (h.endsWith(".local")) return true
+            // `localhost` is loopback by definition (RFC 6761), as `.local` names are local by theirs.
+            if (h.endsWith(".local") || h == "localhost" || h.endsWith(".localhost")) return true
             val written = literal(h)
             if (written != null) return local(written)
             val all = try { resolve(h) } catch (_: Exception) { emptyList() }

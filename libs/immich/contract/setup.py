@@ -92,9 +92,12 @@ def main(base):
     ids = []
     for n, color in enumerate(["#1f6feb", "#d29922"]):
         fields = {"fileCreatedAt": "2026-10-01T08:30:00.000Z", "fileModifiedAt": "2026-10-01T08:30:00.000Z", "metadata": "[]"}
-        if major < 3:  # 2.x requires them; 3.x dropped them and refuses unknown fields
+        if major < 3:
+            # 2.x requires these; 3.x dropped them and refuses unknown fields. 2.0.0 also fails on an empty metadata list
+            # (a SQL syntax error), so it gets the one key it knows.
             fields["deviceAssetId"] = f"contract-{n}"
             fields["deviceId"] = "contract"
+            fields["metadata"] = json.dumps([{"key": "mobile-app", "value": {"iCloudId": f"contract-{n}"}}])
         body, ctype = multipart(fields, f"contract-{n}.jpg", jpeg(color))
         status, asset = call(base, "POST", "/assets", token=token, raw=body, content_type=ctype)
         assert status in (200, 201), f"upload: HTTP {status} {asset}"

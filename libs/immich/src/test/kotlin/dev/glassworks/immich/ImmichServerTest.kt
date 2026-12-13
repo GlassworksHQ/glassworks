@@ -23,7 +23,7 @@ class ImmichServerTest {
 
     @Test fun `plain http only to a local address or a local name`() {
         for (ok in listOf("http://192.168.1.20:2283", "http://10.0.0.5", "http://172.20.1.1", "http://169.254.10.10", "http://100.101.102.103",
-            "http://immich.local:2283", "http://[fd12:3456::1]:2283", "http://[fe80::1]", "http://127.0.0.1:2283")) {
+            "http://immich.local:2283", "http://[fd12:3456::1]:2283", "http://[fe80::1]", "http://127.0.0.1:2283", "http://localhost:2283")) {
             val s = ImmichServer.parse(ok)
             assertTrue(ok, s != null && s.plainHttp)
         }

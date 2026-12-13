@@ -47,7 +47,7 @@ a port, or a path prefix when Immich sits behind a reverse proxy.
 
 - **`https://` anywhere.**
 - **Plain `http://` only on the local network:** a private, link-local, loopback or shared (100.64/10) address, a
-  `.local` name, or a name every address of which is one of those (the caller passes its own lookup). Then
+  `.local` name, `localhost`, or a name every address of which is one of those (the caller passes its own lookup). Then
   `plainHttp` is true, and a settings page should say that the key travels unencrypted on the local network.
 - **No redirects.** A 3xx answer is refused, so a key is never sent on to another host.
 
