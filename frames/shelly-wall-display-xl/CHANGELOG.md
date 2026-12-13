@@ -20,8 +20,8 @@ Home Assistant shows on the update card.
   ones.
 - **Vitro shows the dashboard's title, scrolling view tabs, actions and overflow menu** when Full screen is off, and
   opens Assist from the toolbar.
-- **Light tiles in Vitro can change hue and saturation,** and a group's colour dialog lets you adjust each light in
-  it. Picking a colour keeps a dim light dim, and black or dim RGB values you type stay as typed.
+- **Light tiles in Vitro can change hue and saturation,** and a group's color dialog lets you adjust each light in
+  it. Picking a color keeps a dim light dim, and black or dim RGB values you type stay as typed.
 - **History and Activity in Vitro use the sources and filters you saved in Home Assistant** and save your changes back
   to it. On wide screens you can filter them by entity type and device class.
 
