@@ -9,6 +9,13 @@ Home Assistant shows on the update card.
 
 ## [Unreleased]
 
+### Fixed
+- **Kiln no longer stops after the loader stage on newer Wall Display XL units running Shelly 2.8.6.** Shelly's
+  launcher could make itself device owner again right after Glassworks cleared it, then turn USB debugging off before
+  the app was copied. The Glassworks boot image (frame 0.2.1) now clears every file Android reads the owner from,
+  won't let the launcher re-register itself, and, if it's owner anyway, restarts Android's framework once to get
+  it off. Run Kiln again to get the new boot image.
+
 ## [1.1.5] - 2026-12-13
 
 **Vitro follows your Home Assistant theme and draws the sidebar, dashboard title, tabs and menus natively.**

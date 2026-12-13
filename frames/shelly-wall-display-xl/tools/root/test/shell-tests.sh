@@ -422,7 +422,7 @@ eq "frame_boot: removes Shelly device_policies.xml" "$([ -e "$T/sys/users/0/devi
 has "frame_boot: logs clearing Shelly device owner" "$(cat "$T/say")" "cleared Shelly Stargate device owner"
 
 # frame_firstboot_pre_adb disables both Stargate and placeholder, and cleans up empty placeholders
-mock pm 'printf "%s\n" "$*" >> "$T/pm-calls"'
+mock pm 'printf "%s\n" "$*" >> "$T/pm-calls"; echo "Package $4 new state: disabled-user"'
 mock am 'printf "%s\n" "$*" >> "$T/am-calls"'
 "$SH" -c "log() { printf '%s\n' \"\$*\" >> '$T/fb-log'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_SYSTEM_DIR='$T/sys' frame_firstboot_pre_adb"
 has "firstboot pre_adb: disables cloud.shelly.stargate" "$(cat "$T/pm-calls")" "disable-user --user 0 cloud.shelly.stargate"
@@ -474,6 +474,105 @@ printf '<policies><admin name="cloud.shelly.stargate/.helpers.ShellyDeviceAdminR
 "$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say'; }; . '$ROOT_DIR/glassworks_frame.sh'; GWA_DIR='$T/agent' GW_SYSTEM_DIR='$T/sys' frame_boot"
 eq "frame_boot (policy-only): removes device_policies.xml" "$([ -e "$T/sys/users/0/device_policies.xml" ] && echo yes || echo no)" no
 eq "frame_boot (policy-only): writes pending recovery marker" "$([ -f "$T/agent/stargate_owner_pending" ] && echo yes || echo no)" yes
+rm -rf "$T"
+
+# frame_boot clears every file Owners.load() reads that names Stargate (#2291): the legacy device_owner.xml, AtomicFile's
+# leftover .bak and the profile owner, but leaves one that names Glassworks
+fresh
+mkdir -p "$T/sys/users/0"
+SG='<root><device-owner package="cloud.shelly.stargate" /></root>'
+printf '%s\n' "$SG" > "$T/sys/device_owner.xml"
+printf '%s\n' "$SG" > "$T/sys/device_owner_2.xml.bak"
+printf '<root><profile-owner package="cloud.shelly.stargate" /></root>\n' > "$T/sys/users/0/profile_owner.xml"
+printf '<root><profile-owner package="cloud.shelly.stargate" /></root>\n' > "$T/sys/users/0/profile_owner.xml.bak"
+printf '<root><device-owner package="dev.glassworks.shelly_xl" /></root>\n' > "$T/sys/device_owner_2.xml"
+"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say'; }; . '$ROOT_DIR/glassworks_frame.sh'; GWA_DIR='$T/agent' GW_SYSTEM_DIR='$T/sys' frame_boot"
+eq "frame_boot: removes Stargate's legacy device_owner.xml" "$([ -e "$T/sys/device_owner.xml" ] && echo yes || echo no)" no
+eq "frame_boot: removes Stargate's device_owner_2.xml.bak" "$([ -e "$T/sys/device_owner_2.xml.bak" ] && echo yes || echo no)" no
+eq "frame_boot: removes Stargate's profile_owner.xml" "$([ -e "$T/sys/users/0/profile_owner.xml" ] && echo yes || echo no)" no
+eq "frame_boot: removes Stargate's profile_owner.xml.bak" "$([ -e "$T/sys/users/0/profile_owner.xml.bak" ] && echo yes || echo no)" no
+has "frame_boot: keeps Glassworks' device_owner_2.xml" "$(cat "$T/sys/device_owner_2.xml")" "dev.glassworks.shelly_xl"
+has "frame_boot: says which files it cleared" "$(cat "$T/say")" "(device_owner_2.xml.bak device_owner.xml users/0/profile_owner.xml users/0/profile_owner.xml.bak)"
+rm -rf "$T"
+
+# frame_boot guards dpm: a copy of the stock script that refuses cloud.shelly.stargate is bind-mounted over it (#2291)
+fresh
+mkdir -p "$T/sys" "$T/run"
+STOCK_DPM='#!/system/bin/sh
+# Script to start "dpm" on the device
+#
+base=/system
+export CLASSPATH=$base/framework/dpm.jar
+exec app_process $base/bin com.android.commands.dpm.Dpm "$@"'
+printf '%s\n' "$STOCK_DPM" > "$T/dpm"
+mock mount 'printf "%s\n" "$*" >> "$T/mount-calls"; [ "$1 $2" = "-o bind" ] && cp "$3" "$4"'
+mock app_process 'echo "app_process $CLASSPATH $*"'
+"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_DPM='$T/dpm' GW_RUN='$T/run' GW_SYSTEM_DIR='$T/sys' frame_boot"
+eq "dpm guard: bind-mounts the wrapper over dpm" "$(cat "$T/mount-calls")" "-o bind $T/run/dpm $T/dpm"
+has "dpm guard: logs it" "$(cat "$T/say")" "boot: dpm refuses cloud.shelly.stargate"
+eq "dpm guard: keeps the stock shebang" "$(head -n 1 "$T/dpm")" "#!/system/bin/sh"
+has "dpm guard: keeps the stock script" "$(cat "$T/dpm")" 'exec app_process $base/bin com.android.commands.dpm.Dpm "$@"'
+out=$("$SH" "$T/dpm" set-device-owner cloud.shelly.stargate/cloud.shelly.stargate.helpers.ShellyDeviceAdminReceiver); rc=$?
+eq "dpm guard: refuses set-device-owner for Stargate" "$rc" 1
+has "dpm guard: Stargate sees no success" "$out" "Error: Glassworks keeps cloud.shelly.stargate"
+eq "dpm guard: never starts dpm for Stargate" "$(case "$out" in *app_process*) echo ran ;; *) echo no ;; esac)" no
+"$SH" "$T/dpm" set-active-admin cloud.shelly.stargate/.helpers.ShellyDeviceAdminReceiver >/dev/null; rc=$?
+eq "dpm guard: refuses set-active-admin for Stargate" "$rc" 1
+eq "dpm guard: passes Glassworks' set-device-owner to the stock dpm" \
+  "$(PATH="$T/bin:$PATH" "$SH" "$T/dpm" set-device-owner dev.glassworks.shelly_xl/dev.glassworks.AdminReceiver)" \
+  "app_process /system/framework/dpm.jar /system/bin com.android.commands.dpm.Dpm set-device-owner dev.glassworks.shelly_xl/dev.glassworks.AdminReceiver"
+: > "$T/mount-calls"
+"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say2'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_DPM='$T/dpm' GW_RUN='$T/run' GW_SYSTEM_DIR='$T/sys' frame_boot"
+eq "dpm guard: a guarded dpm isn't wrapped twice" "$(cat "$T/mount-calls")" ""
+rm -rf "$T"
+
+# dpm guard: no dpm script, nothing said; a dpm that isn't a script isn't touched
+fresh
+mkdir -p "$T/sys" "$T/run"
+mock mount 'printf "%s\n" "$*" >> "$T/mount-calls"'
+"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_DPM='$T/none' GW_RUN='$T/run' GW_SYSTEM_DIR='$T/sys' frame_boot"
+eq "dpm guard (no dpm): says nothing" "$(cat "$T/say" 2>/dev/null)" ""
+printf '\177ELF binary' > "$T/dpm"
+"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_DPM='$T/dpm' GW_RUN='$T/run' GW_SYSTEM_DIR='$T/sys' frame_boot"
+eq "dpm guard (not a script): mounts nothing" "$(cat "$T/mount-calls" 2>/dev/null)" ""
+has "dpm guard (not a script): says Stargate can still take over" "$(cat "$T/say")" "cannot guard dpm"
+rm -rf "$T"
+
+# frame_firstboot_pre_adb: Stargate is device owner after all, so it clears the files again, restarts the framework
+# once and disables Stargate on the new system_server (#2291)
+fresh
+mkdir -p "$T/sys" "$T/run"
+printf '<root><device-owner package="cloud.shelly.stargate" /></root>\n' > "$T/sys/device_owner_2.xml"
+mock pm 'case "$1" in
+  disable-user) printf "%s\n" "$*" >> "$T/pm-calls"
+    if [ "$4" = cloud.shelly.stargate ] && [ ! -e "$T/props/ctl.restart" ]; then
+      echo "java.lang.SecurityException: Cannot disable a protected package: $4"; exit 255; fi
+    echo "Package $4 new state: disabled-user" ;;
+  path) echo "package:/system/framework/framework-res.apk" ;;
+esac'
+mock dumpsys '[ -e "$T/props/ctl.restart" ] || printf "  Device Owner:\n    admin=ComponentInfo{cloud.shelly.stargate/cloud.shelly.stargate.helpers.ShellyDeviceAdminReceiver}\n"'
+mock pidof '[ -e "$T/props/ctl.restart" ] && echo 200 || echo 100'
+mock service '[ "$1 $2" = "check device_policy" ] && echo "Service device_policy: found"'
+mock settings 'echo 0'
+mock am ':'
+"$SH" -c "log() { printf '%s\n' \"\$*\" >> '$T/fb-log'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_RUN='$T/run' GWA_DIR='$T/agent' GW_SYSTEM_DIR='$T/sys' frame_firstboot_pre_adb"
+eq "firstboot restart: restarts zygote" "$(prop ctl.restart)" zygote
+has "firstboot restart: says why, with Android's setup state" "$(cat "$T/fb-log")" "Stargate is device owner after boot (Android setup complete: 0); cleared device_owner_2.xml, restarting the framework once"
+eq "firstboot restart: disables Stargate again after the restart" "$(grep -c 'disable-user --user 0 cloud.shelly.stargate' "$T/pm-calls")" 2
+eq "firstboot restart: leaves a once-per-boot marker" "$([ -e "$T/run/stargate-restarted" ] && echo yes || echo no)" yes
+eq "firstboot restart: then removes the placeholder" "$([ -e "$T/sys/device_owner_2.xml" ] && echo yes || echo no)" no
+rm -rf "$T"
+
+# frame_firstboot_pre_adb: only one framework restart per boot
+fresh
+mkdir -p "$T/sys" "$T/run"
+: > "$T/run/stargate-restarted"
+mock pm 'echo "java.lang.SecurityException: Cannot disable a protected package: $4"; exit 255'
+mock dumpsys 'printf "    admin=ComponentInfo{cloud.shelly.stargate/cloud.shelly.stargate.helpers.ShellyDeviceAdminReceiver}\n"'
+mock settings 'echo 0'
+"$SH" -c "log() { printf '%s\n' \"\$*\" >> '$T/fb-log'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_RUN='$T/run' GW_SYSTEM_DIR='$T/sys' frame_firstboot_pre_adb"
+eq "firstboot restart (again): doesn't restart twice" "$(prop ctl.restart)" ""
+has "firstboot restart (again): says it gives up" "$(cat "$T/fb-log")" "still device owner after a framework restart"
 rm -rf "$T"
 
 # --- agent self-healing Stargate Device Owner recovery (boot-patch-only re-flash & OTA bundle) ------------------
