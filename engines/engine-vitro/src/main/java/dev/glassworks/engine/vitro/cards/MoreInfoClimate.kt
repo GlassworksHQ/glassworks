@@ -35,7 +35,7 @@ internal object MoreInfoClimatePresenter : MoreInfoPresenter {
 }
 
 /**
- * `more-info-climate` (frontend 20261125.5, #1906): the current temperature and humidity (`.current`, 40 px over the
+ * `more-info-climate` (frontend 20261125.1, #1906): the current temperature and humidity (`.current`, 40 px over the
  * controls), the main control (`ha-state-control-climate-temperature`, or `-humidity` once the temperature/humidity
  * toggle picks it, a 320 px dial with its − and + in the opening), the toggle for a climate with `TARGET_HUMIDITY`,
  * then `ha-more-info-control-select-container`'s menus: the HVAC mode, and the preset, fan, swing and horizontal swing
@@ -169,16 +169,25 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
         return row
     }
 
+    /**
+     * ha-state-control-climate-temperature requires both the feature and its value. A stale single target must
+     * neither mask a supported range nor enable a write. ClimateTargets already checks the range feature.
+     */
+    private fun EntityState.temperatureControl(): EntityState =
+        if (supports(TARGET_TEMPERATURE) || attributes["temperature"] == null) this
+        else copy(attributes = attributes - "temperature")
+
     private fun wire() {
         temperature.onCommit = commit@{ t ->
-            val s = ctx.store[entityId]
+            val s = ctx.store[entityId]?.temperatureControl()
             // Only while the store still holds a single target (HA's state, not the dial's last bind).
-            if (s == null || ClimateTargets.of(s.attributes).value == null) return@commit
+            if (s == null || s.state == "unavailable" || ClimateTargets.of(s.attributes).value == null) return@commit
             ctx.callOptimistic(ClimateTargets.withValue(s, t), "climate", "set_temperature", JSONObject().put("entity_id", entityId).put("temperature", t))
         }
-        temperature.onRangeCommit = { handle, low, high ->
-            val s = ctx.store[entityId]
-            ClimateTargets.rangeToSend(handle, low, high, s)?.let { (lo, hi) ->
+        temperature.onRangeCommit = commit@{ handle, low, high ->
+            val s = ctx.store[entityId] ?: return@commit
+            if (s.state == "unavailable") return@commit
+            ClimateTargets.rangeToSend(handle, low, high, s.temperatureControl())?.let { (lo, hi) ->
                 ctx.callOptimistic(ClimateTargets.withRange(s, lo, hi), "climate", "set_temperature", ClimateTargets.rangeData(entityId, lo, hi))
             }
         }
@@ -246,7 +255,7 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
 
     private fun bindTemperature(s: EntityState) {
         val attrs = s.attributes
-        val targets = ClimateTargets.of(attrs)
+        val targets = ClimateTargets.of(s.temperatureControl().attributes)
         temperature.bind(
             min = (attrs["min_temp"] as? Number)?.toDouble() ?: 7.0,
             max = (attrs["max_temp"] as? Number)?.toDouble() ?: 35.0,
@@ -262,14 +271,14 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
         )
         // `_renderLabel`: unavailable, the action while it runs (off aside), else the state beside a target.
         val action = attrs["hvac_action"]?.toString()
-        val targetShown = s.supports(TARGET_TEMPERATURE) || s.supports(TARGET_TEMPERATURE_RANGE)
+        val targetShown = targets.value != null || targets.isRange
         temperature.label = when {
             s.state == "unavailable" -> HaStateDisplay.formatEntityState(s)
             action != null && action != "off" -> HaStateDisplay.attributeValue(s, "hvac_action", action, ctx.haConfig())
             targetShown -> HaStateDisplay.formatEntityState(s)
             else -> ""
         }
-        temperatureSteps.visibility = if (s.state != "unavailable" && (targets.value != null || targets.isRange)) VISIBLE else GONE
+        temperatureSteps.visibility = if (s.state != "unavailable" && targetShown) VISIBLE else GONE
         styleTemperatureSteps(s)
     }
 
@@ -341,7 +350,6 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
     private companion object {
         /** HA's `ClimateEntityFeature` (`data/feature/climate_entity_feature.ts`). */
         const val TARGET_TEMPERATURE = 1
-        const val TARGET_TEMPERATURE_RANGE = 2
         const val TARGET_HUMIDITY = 4
         const val PRESET_MODE = 16
 
