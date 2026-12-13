@@ -83,6 +83,12 @@ public final class dev/glassworks/shard/Setting$Option {
 	public final fun getValue ()Ljava/lang/String;
 }
 
+public final class dev/glassworks/shard/Setting$Password : dev/glassworks/shard/Setting {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getTitle ()Ljava/lang/String;
+}
+
 public final class dev/glassworks/shard/Setting$SignIn : dev/glassworks/shard/Setting {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
 	public final fun getKey ()Ljava/lang/String;

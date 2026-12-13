@@ -443,6 +443,43 @@ class ShardPaneTest {
         p.stop()
     }
 
+    @Test fun `a password alone goes to the secrets with no user name, write-only like a sign-in's`() {
+        val key = listOf("fixture", "api", "key", "3c9a").joinToString("-")
+        val s = object : TestShard() {
+            override fun start(context: ShardContext) { super.start(context); ctx.settings.show(listOf(Setting.Password("api_key", "API key"))) }
+        }
+        val p = pane(s, id = "photos")
+        p.start()
+        val section = p.section()!!
+        val item = SettingsChange.find(section, "api_key") as SettingsItem.SignIn
+        assertFalse("no user name to ask", item.askUser)
+        assertFalse(item.isSet())
+        var problem: String? = "not called"
+        SettingsChange.signIn(item, "", "") { problem = it }
+        assertEquals("a first save needs the key", SettingsChange.TYPE_PASSWORD, problem)
+        // Whatever a surface sends as a user name is dropped; nothing goes to the prefs.
+        SettingsChange.signIn(item, "ignored", key) { problem = it }
+        assertEquals(null, problem)
+        assertTrue(item.isSet())
+        assertEquals(key, s.ctx.secrets.get("api_key"))
+        assertTrue(s.ctx.prefs.all.isEmpty())
+        assertTrue(s.events.any { it is ShardEvent.SettingChanged && it.key == "api_key" })
+
+        // Manage's sheet: a password field, no user name, and the key never on the page.
+        val status = PanelStatus("Panel", "Android", "1.2", 0L, null, emptyList(), emptyList(), listOf(section), emptyList())
+        val sheet = ManagePages().section(status, ManagePages.Viewer("Alex", ""), "/shard_photos", section.title, null, section,
+            dialog = ManagePages.Dialog.Edit("api_key"))
+        assertTrue(sheet.contains("""type="password" name="password" value="""""))
+        assertFalse(sheet.contains("""name="user""""))
+        assertFalse(sheet.contains(key))
+
+        SettingsChange.clear(item) { problem = it }
+        assertEquals(null, problem)
+        assertFalse(item.isSet())
+        assertFalse(p.entities().any { "api_key" in it.objectId })
+        p.stop()
+    }
+
     @Test fun `with the key store out, a sign-in saves nothing, not even the user name`() {
         val s = object : TestShard() {
             override fun start(context: ShardContext) { super.start(context); ctx.settings.show(listOf(Setting.SignIn("account", "Account"))) }

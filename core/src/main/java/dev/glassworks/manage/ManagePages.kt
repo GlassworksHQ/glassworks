@@ -448,9 +448,12 @@ ${foot(viewer)}"""
                 // The stored password never comes back: the field starts empty and takes a new one.
                 is SettingsItem.SignIn -> {
                     val set = runCatching { item.isSet() }.getOrDefault(false)
+                    // A secret alone (an API key) has no user name field, and its password field takes the focus.
+                    val user = if (!item.askUser) "" else
+                        """<input class="fld" name="user" value="${esc(safe { item.user() })}" placeholder="${esc(manageText("manage.edit.user"))}" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus aria-label="${esc(manageText("manage.edit.user"))}">"""
                     sheet(item.title, "",
-                        """<div class="flds"><input class="fld" name="user" value="${esc(safe { item.user() })}" placeholder="${esc(manageText("manage.edit.user"))}" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus aria-label="${esc(manageText("manage.edit.user"))}">""" +
-                            """<input class="fld" type="password" name="password" value="" placeholder="${if (set) esc(manageText("manage.edit.newPassword")) else esc(manageText("manage.edit.password"))}" autocomplete="new-password" aria-label="${esc(manageText("manage.edit.password"))}"></div>""",
+                        """<div class="flds">$user""" +
+                            """<input class="fld" type="password" name="password" value="" placeholder="${if (set) esc(manageText("manage.edit.newPassword")) else esc(manageText("manage.edit.password"))}" autocomplete="new-password"${if (item.askUser) "" else " autofocus"} aria-label="${esc(manageText("manage.edit.password"))}"></div>""",
                         manageText("manage.edit.save"), d.problem, more = if (set) """<button class="pill" type="submit" name="clear" value="1">${esc(manageText("manage.edit.clear"))}</button>""" else "")
                 }
                 is SettingsItem.Choice -> item.group?.let { group -> sheet(item.title, "", select(item, group), manageText("manage.edit.save"), d.problem) }

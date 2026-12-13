@@ -159,6 +159,22 @@ public abstract class Setting internal constructor() {
     }
 
     /**
+     * A secret on its own, with no user name: an API key, a token. It's saved in [ShardContext.secrets] under [key],
+     * never in the prefs, and is write-only, as [SignIn]'s password is: the panel and the Manage page say only whether
+     * one is set, and take a new one to change it. No surface shows it again, and it's never an entity, in the
+     * diagnostics or in a log. Manage's API can't change it. Clearing it removes it.
+     *
+     * @property key Its key in [ShardContext.secrets].
+     * @property title What it's called.
+     */
+    public class Password(
+        public val key: String,
+        public val title: String,
+    ) : Setting() {
+        init { checkKey(key) }
+    }
+
+    /**
      * A line of text with no value: an explanation, or a status.
      *
      * @property text What it says.

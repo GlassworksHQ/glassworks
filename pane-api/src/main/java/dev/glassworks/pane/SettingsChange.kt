@@ -172,11 +172,15 @@ object SettingsChange {
      * refused. The password is never in what [done] says.
      */
     fun signIn(item: SettingsItem.SignIn, user: String, password: String, done: (String?) -> Unit) {
-        val u = user.trim()
+        // A secret alone has no user name: whatever a surface sends for one is dropped.
+        val u = if (item.askUser) user.trim() else ""
         val problem = when {
+            !item.askUser -> null
             u.isEmpty() -> T("pane.change.username_empty")
             u.length > USER_MAX -> T("pane.change.username_long", "max" to USER_MAX)
             u.any { it == ':' || it.isWhitespace() || it.code < 0x20 } -> T("pane.change.username_characters")
+            else -> null
+        } ?: when {
             password.isEmpty() && !runCatching { item.isSet() }.getOrDefault(false) -> TYPE_PASSWORD
             password.length > PASSWORD_MAX -> T("pane.change.password_long", "max" to PASSWORD_MAX)
             password.any { it.code < 0x20 || it.code == 0x7f } -> T("pane.change.password_characters")

@@ -17,6 +17,7 @@ internal fun Setting.settingKey(): String? = when (this) {
     is Setting.Choice -> key
     is Setting.Number -> key
     is Setting.SignIn -> key
+    is Setting.Password -> key
     else -> null
 }
 
@@ -76,6 +77,18 @@ internal fun shardSection(
                         val (user, password) = v
                         if (password != null && !secrets.put(s.key, password)) return@SignIn done(SettingsChange.CANT_NOW)
                         prefs.edit().putString(s.key, user).apply()
+                    }
+                    changed(s.key)
+                    done(null)
+                }
+                // A secret alone: written to the secrets, never read back. No user name, no prefs.
+                is Setting.Password -> SettingsItem.SignIn(s.title, isSet = { secrets.has(s.key) }, askUser = false) { v, done ->
+                    if (current(s.key) !is Setting.Password) return@SignIn done(SettingsChange.CANT_NOW)
+                    if (v == null) {
+                        if (!secrets.removed(s.key)) return@SignIn done(SettingsChange.CANT_NOW)
+                    } else {
+                        val password = v.second
+                        if (password != null && !secrets.put(s.key, password)) return@SignIn done(SettingsChange.CANT_NOW)
                     }
                     changed(s.key)
                     done(null)

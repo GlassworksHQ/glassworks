@@ -1228,10 +1228,11 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             val set = i.isSet()
             // open() takes the fields out of the last sheet: add them to this one after it.
             open(i.title, "", fields, settingsText("settings.edit.save"))
-            fields.addView(field, LinearLayout.LayoutParams(-1, -2))
+            // A secret alone (an API key): no user name field.
+            if (i.askUser) fields.addView(field, LinearLayout.LayoutParams(-1, -2))
             passwordRow.addView(password, LinearLayout.LayoutParams(0, -2, 1f))
             password.hint = if (set) settingsText("settings.edit.newPassword") else settingsText("settings.edit.password")
-            fields.addView(passwordRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12f) })
+            fields.addView(passwordRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = if (i.askUser) px(12f) else 0 })
             field.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             field.hint = settingsText("settings.edit.user")
             field.setText(i.user().orEmpty())
@@ -1240,7 +1241,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 clearButton.visibility = View.VISIBLE
                 onClear = { commit(false, after) { done -> SettingsChange.clear(i, done) } }
             }
-            field.requestFocus()
+            if (i.askUser) field.requestFocus() else password.requestFocus()
         }
 
         /** The choices as chips; picking one applies it. */
