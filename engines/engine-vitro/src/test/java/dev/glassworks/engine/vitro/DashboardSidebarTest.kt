@@ -10,6 +10,7 @@ import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaPanels
 import dev.glassworks.engine.vitro.data.SidebarPanel
@@ -35,6 +36,50 @@ class DashboardSidebarTest {
     private fun all(v: View): Sequence<View> = sequence {
         yield(v)
         if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(all(v.getChildAt(i)))
+    }
+
+    @Test fun dockFollowsTheTopPageAndIgnoresStaleReportsWhileSwitching() {
+        val origin = "https://homeassistant.local"
+        val storage = JSONObject().put("dockedSidebar", JSONObject.quote("auto"))
+        val sent = mutableListOf<String>()
+        fun port(address: String, top: Boolean) = object : PagePort {
+            override val url = address
+            override val topLevel = top
+            override fun post(message: JSONObject) { sent += message.getString("dock") }
+        }
+        val page = port("$origin/history", true)
+        val frame = port(origin, false)
+        val other = port("https://192.0.2.12", true)
+        fun report(dock: String) = JSONObject().put("json", JSONObject().put("dockedSidebar", JSONObject.quote(dock)).toString())
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val owner = VitroView(activity.get(), EntityStore(), 0)
+            owner.useTestSession(testSession(haBase = origin, pageStorage = { JSONObject(storage.toString()) }))
+            owner.applyKiosk(JSONObject("""{"hideHeader":false,"hideSidebar":false}"""))
+            with(owner.sidebar) {
+                prepare(960)
+                assertEquals(56, inset)
+                toggle()
+                reported(page, report("auto"))
+                prepare(960)
+                assertEquals(256, inset)
+                listOf(frame, other, page).forEach(::connect)
+                assertEquals(listOf("docked"), sent)
+                reported(page, report("docked"))
+                reported(frame, report("auto"))
+                reported(other, report("auto"))
+                prepare(960)
+                assertEquals(256, inset)
+                reported(page, report("always_hidden"))
+                prepare(960)
+                assertEquals(0, inset)
+                toggle()
+                assertTrue(open)
+                owner.applyKiosk(JSONObject("""{"hideHeader":true,"hideSidebar":true}"""))
+                prepare(960)
+                assertFalse(open)
+                assertEquals(View.GONE, visibility)
+            }
+        }
     }
 
     @Test fun orderVisibilityAndDefaultExceptionsComeFromHa() {
