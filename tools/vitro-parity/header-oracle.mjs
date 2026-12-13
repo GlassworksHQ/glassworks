@@ -116,6 +116,26 @@ try {
             if (views[0].theme) assert.equal(spec.viewBackground, fake.home.themes.themes[views[0].theme]['primary-background-color']);
             expected.push({ name, ...spec });
           }
+          // Run the shipping handoff against both hui-root control trees. Only Gecko's
+          // page wrappers and native messaging port need stand-ins in Chromium.
+          if (name === 'tabs' && !admin) {
+            const width = dark ? 324 : 960;
+            await page.setViewportSize({ width, height: 480 });
+            await hui.locator(width <= 870 ? '.narrow .toolbar' : 'div:not(.narrow) > .header .toolbar').waitFor();
+            await page.evaluate(() => {
+              history.replaceState(null, '', '?kiosk=0');
+              for (const prototype of [Element.prototype, Event.prototype]) {
+                Object.defineProperty(prototype, 'wrappedJSObject', { get() { return this; } });
+              }
+              window.browser = { runtime: { connectNative: () => ({
+                onMessage: { addListener(fn) { window.sendHeaderAction = fn; } },
+                onDisconnect: { addListener() {} }, postMessage() {},
+              }) } };
+            });
+            await page.addScriptTag({ path: join(root, 'engines/engine-gecko/src/main/assets/extension/content.js') });
+            await page.evaluate(() => window.sendHeaderAction({ type: 'headerAction', key: 'ui.panel.lovelace.menu.search_home_assistant' }));
+            await page.locator('ha-quick-bar').first().waitFor({ state: 'attached', timeout: 5000 });
+          }
           await page.close();
         }
       } finally {
