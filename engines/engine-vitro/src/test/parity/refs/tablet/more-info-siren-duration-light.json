@@ -30,7 +30,11 @@
    "w": 580,
    "h": 588.78,
    "type": "ha-more-info-dialog",
-   "mode": "dialog"
+   "mode": "dialog",
+   "toggleButtons": [
+    "Turn on",
+    "Turn off"
+   ]
   }
  ],
  "texts": [
