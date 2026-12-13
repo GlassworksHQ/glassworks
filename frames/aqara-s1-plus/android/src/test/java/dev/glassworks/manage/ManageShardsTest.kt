@@ -270,6 +270,7 @@ class ManageShardsTest {
         assertTrue(screen.contains("Glassworks restarts to run the new version."))
         val u = token(screen)
         b.post(ManageShards.INSTALL, mapOf("csrf" to b.csrf(), "t" to u))
+        assertEquals("the panel says what the code is for", "Update Hello", f.shown.last()!!.label)
         assertEquals("/shards?done=updated", b.post(ManageShards.INSTALL, mapOf("csrf" to b.csrf(), "t" to u, "code" to f.shown.last()!!.code)).headers["Location"])
         assertEquals("1.1.0", host.store.installed("hello")!!.manifest.version)
         assertEquals("it was on: the app restarts", 1, restarts)

@@ -160,7 +160,9 @@ class ManageShards(
     }
 
     /** What the panel shows beside the code for [p], and the code's purpose: this package, by its SHA-256. */
-    fun codeLabel(p: Pending): String = manageText("manage.shards.codeLabel", "name" to p.staged.manifest.name)
+    fun codeLabel(p: Pending): String =
+        if (p.staged.current == null) manageText("manage.shards.codeLabel", "name" to p.staged.manifest.name)
+        else manageText("manage.shards.codeUpdate", "name" to p.staged.manifest.name)
 
     fun codePurpose(p: Pending): String = "$PURPOSE:${p.staged.sha256}"
 

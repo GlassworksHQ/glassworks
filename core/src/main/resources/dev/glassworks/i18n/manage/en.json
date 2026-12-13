@@ -335,6 +335,7 @@
   "manage.shards.available": "Version {version} is available.",
   "manage.shards.busy": "Another shard is uploading or downloading. Try again when it's done.",
   "manage.shards.codeLabel": "Install {name}",
+  "manage.shards.codeUpdate": "Update {name}",
   "manage.shards.cut": "The upload didn't finish. Try again.",
   "manage.shards.expired": "That install screen timed out. Get the package again.",
   "manage.shards.failed": "The shard couldn't be installed. Try again.",
