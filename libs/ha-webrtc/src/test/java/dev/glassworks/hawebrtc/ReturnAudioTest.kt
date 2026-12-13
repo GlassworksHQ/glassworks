@@ -150,7 +150,7 @@ class ReturnAudioTest {
         assertEquals(listOf(0.7f), levels)
     }
 
-    @Test fun meterUsesHasDecibelRangeAndReportsOnlyChangesInStepsOfFivePercent() {
+    @Test fun meterUsesTheFrontendDecibelRangeAndReportsOnlyChangesInStepsOfFivePercent() {
         val levels = mutableListOf<Float>()
         val meter = MicrophoneMeter { levels += it }
         // Signed PCM16, 10 ms blocks. Silence, -40 dB, -20 dB, full scale and the first 50 ms of decay.

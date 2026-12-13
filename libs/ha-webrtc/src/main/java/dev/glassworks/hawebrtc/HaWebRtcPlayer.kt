@@ -97,6 +97,9 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
     /** Return audio changes, including a camera refusing the offer. Main thread. */
     public var onMicrophone: ((MicrophoneState) -> Unit)? = null
 
+    /** Loudness from 0 to 1 in steps of 0.05 while sending audio. Main thread. */
+    public var onMicrophoneLevel: ((Float) -> Unit)? = null
+
     /**
      * Send microphone audio to this camera. Call only from an explicit user action after granting RECORD_AUDIO,
      * with [HaWebRtcStream.Options.audio] enabled and video playing. False cancels a pending request as well.
@@ -172,6 +175,9 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
             }
             s.onMicrophone = { state ->
                 main.post { if (!closed) onMicrophone?.invoke(state) }
+            }
+            s.onLevel = { level ->
+                main.post { if (!closed && active) onMicrophoneLevel?.invoke(level) }
             }
             s.listener = Events()
             s.steadyFrames = steady
@@ -260,6 +266,7 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
         closed = true
         listener = null
         onMicrophone = null
+        onMicrophoneLevel = null
         val w = worker ?: return
         val t = thread
         w.post {
