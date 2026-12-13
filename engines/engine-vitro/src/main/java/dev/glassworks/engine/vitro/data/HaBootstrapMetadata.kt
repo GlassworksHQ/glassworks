@@ -826,10 +826,9 @@ internal class HaBootstrapMetadata(
             }
         }
         transport.subscribe(JSONObject().put("type", "frontend/subscribe_user_data").put("key", "theme")) { ev ->
-            ev.optJSONObject("value")?.let {
-                liveTheme = true
-                listener.onUserTheme(ProfileTheme.parse(it))
-            }
+            // Even a null event supersedes the initial read, while preserving the local choice.
+            liveTheme = true
+            ev.optJSONObject("value")?.let { listener.onUserTheme(ProfileTheme.parse(it)) }
         }
         // The user's panels, which decide what HA's frontend opens for them ([mayOpen]), again whenever HA changes its
         // panels (a dashboard added, removed, or made admin only), as HA's frontend's panel collection does.
