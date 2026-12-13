@@ -157,9 +157,9 @@ class MoreInfoLightTest {
         }
     }
 
-    private fun wheel(state: String, mode: String, channels: List<Int>): RgbColorWheelView {
+    private fun wheel(state: String, mode: String, channels: List<Int>, brightness: Int = 255): RgbColorWheelView {
         val sheet = open(state, "supported_color_modes" to listOf(mode), "color_mode" to mode,
-            "${mode}_color" to channels, "brightness" to 255)
+            "${mode}_color" to channels, "brightness" to brightness)
         named(sheet, "Color").first().performClick()
         return all(sheet).filterIsInstance<RgbColorWheelView>().single { it.isShown }.apply { layout(0, 0, 200, 200) }
     }
@@ -194,9 +194,20 @@ class MoreInfoLightTest {
         wheel.touch(MotionEvent.ACTION_DOWN, 100f, 100f)
         wheel.touch(MotionEvent.ACTION_MOVE, 50f, 13f)
         wheel.touch(MotionEvent.ACTION_UP, 50f, 13f)
-        val blue = """light.turn_on {"entity_id":"$ID","rgb_color":[0,0,255],"brightness_pct":1}"""
+        val blue = """light.turn_on {"entity_id":"$ID","rgb_color":[0,0,1]}"""
         assertEquals(listOf(blue, blue), services)
-        assertEquals(3, store[ID]!!.attributes["brightness"])
+        val light = store[ID]!!
+        assertEquals("on", light.state)
+        assertEquals(255, light.attributes["brightness"])
+        assertEquals(listOf(0, 0, 1), light.attributes["rgb_color"])
+    }
+
+    @Test fun aLowBrightnessThatRoundsToZeroRetainsThePeakAndScalesEachChannel() {
+        val wheel = wheel("on", "rgb", listOf(64, 0, 0), brightness = 2)
+        wheel.touch(MotionEvent.ACTION_DOWN, 100f, 100f)
+        wheel.touch(MotionEvent.ACTION_UP, 13f, 50f)
+        assertEquals("""light.turn_on {"entity_id":"$ID","rgb_color":[0,32,64]}""", services.single())
+        assertEquals(2, store[ID]!!.attributes["brightness"])
     }
 
     @Test fun aDimRgbWheelMovesTheOldPeakIntoBrightness() {
