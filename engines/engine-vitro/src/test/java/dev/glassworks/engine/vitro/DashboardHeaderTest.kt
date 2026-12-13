@@ -202,6 +202,15 @@ class DashboardHeaderTest {
                 fun menuLabels() = ParityViews.all(this).filterIsInstance<TextView>().filter { it.isShown }
                     .map { it.text.toString() }.filter { it != row.getString("title") && it.isNotEmpty() }.toList()
                 assertEquals((0 until items.length()).map { items.getString(it) }, menuLabels())
+                // ha-dropdown-item on the pin has a 24px icon at x=14 and text at x=38.
+                val first = label(items.getString(0))
+                val menuRow = first.parent as View
+                val icon = ParityViews.all(menuRow).filterIsInstance<MdiIconView>().single()
+                assertEquals(14, icon.left)
+                assertEquals(24, icon.width)
+                assertEquals(38, first.left)
+                assertEquals(40, menuRow.height)
+                if (w == 150) assertEquals(120, menuRow.width)
                 assertTrue(goBack())
                 measureAt(w)
                 assertTrue(menuLabels().isEmpty())
@@ -263,6 +272,43 @@ class DashboardHeaderTest {
             assertFalse(ParityViews.all(this).any { it.isShown && it.contentDescription == "Edit dashboard" })
             assertTrue(ParityViews.all(this).any { it.isShown && it.contentDescription == "Add to Home Assistant" })
         }
+    }
+
+    @Test
+    fun theSidebarDotFollowsPersistentNotificationsOnlyWhileTheButtonShows() = dashboard("""{"title":"Hall"}""") {
+        var updates: ((JSONObject, Boolean) -> Unit)? = null
+        var stops = 0
+        useTestSession(testSession(store = store, subscribeWsFresh = { message, receive, _ ->
+            assertEquals("persistent_notification/subscribe", message().getString("type"))
+            updates = receive
+            val stop: () -> Unit = { stops++ }
+            stop
+        }))
+        header.hideSidebar = false
+        userChanged()
+        measureAt(324)
+        fun hasDot() = ParityViews.all(header).any { it.isShown && it.width == 16 && it.height == 16 }
+        fun send(type: String, ids: String, first: Boolean = false) {
+            requireNotNull(updates)(JSONObject("""{"type":"$type","notifications":{$ids}}"""), first)
+            measureAt(324)
+        }
+        assertFalse(hasDot())
+        send("current", """"a":{},"b":{}""", true)
+        assertTrue(hasDot())
+        send("removed", """"a":{}""")
+        assertTrue(hasDot())
+        send("current", "", true)
+        assertFalse(hasDot())
+        send("added", """"c":{}""")
+        assertTrue(hasDot())
+        measureAt(960)
+        assertEquals(1, stops)
+        assertFalse(hasDot())
+        assertFalse(ParityViews.all(header).any { it.isShown && it.contentDescription == "Sidebar toggle" })
+        measureAt(324)
+        hideHeader = true
+        measureAt(324)
+        assertEquals(2, stops)
     }
 
     @Test
