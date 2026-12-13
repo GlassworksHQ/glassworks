@@ -54,7 +54,7 @@ frame_boot() {
 # Leave com.mirror.launcher and persistent co.mirror.elevator/com.mirror.services enabled until Kiln's
 # provision step installs Glassworks and sets it as HOME (disabling the sole HOME / persistent app before
 # Glassworks is installed triggers Android 10 RescueParty on first boot, verified live 2026-12-12).
-MIRROR_PRE_ADB_PACKAGES="com.mirror.watchdog co.mirror.mirrorAp co.mirror.mirrorupdater co.mirror.datacap co.mirror.otaupdater"
+MIRROR_PRE_ADB_PACKAGES="com.mirror.watchdog co.mirror.mirrorAp com.mirror.mirrorupdater co.mirror.datacap co.mirror.otaupdater"
 
 frame_firstboot_pre_adb() {
   for _pkg in $MIRROR_PRE_ADB_PACKAGES; do

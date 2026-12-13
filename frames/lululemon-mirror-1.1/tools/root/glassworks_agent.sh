@@ -54,10 +54,19 @@ ov_apply
 adb_harden
 adb_restore
 adb_start
+mirror11_adb_revoke_sync() {
+  if [ -f "$DIR/adb-revoked" ] || [ "$(getprop persist.glassworks.adb_auth 2>/dev/null)" = off ]; then
+    if grep -q ' /adb_keys ' /proc/mounts 2>/dev/null; then
+      umount /adb_keys 2>/dev/null && setprop ctl.restart adbd 2>/dev/null
+    fi
+  fi
+}
+
 [ -n "$GWA_ONCE" ] && LOOPS=$GWA_ONCE   # tests: run this many loops, then exit
 while true; do
   adb_harden
   adb_request
+  mirror11_adb_revoke_sync
   adb_dialog_close
   adb_list
   bt_publish
