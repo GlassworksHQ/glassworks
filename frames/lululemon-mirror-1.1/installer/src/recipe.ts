@@ -76,6 +76,8 @@ export async function ubootEnvForPatchedBoot(patchedBoot: Uint8Array, vbmetaA: U
   const vars: Record<string, string> = {
     glassworks_frame: 'lululemon-mirror-1.1',
     bootdelay: '2',
+    initrd_high: '0xffffffffffffffff',
+    fdt_high: '0xffffffffffffffff',
     bootcmd,
     stock_bootcmd: 'boota mmc2',
   };
@@ -398,7 +400,7 @@ export function createBenchInstallerLink(_uboot: BenchUboot, panel: BenchPanel):
       try {
         if (name === 'uboot_env') {
           if (data.byteLength !== UBOOT_ENV_SIZE) throw new Error(`uboot_env must be ${UBOOT_ENV_SIZE} bytes`);
-          const w = await panel.run(`su -c "dd if=${tmp} of=/dev/block/mmcblk2 bs=512 seek=${UBOOT_ENV_LBA} count=${UBOOT_ENV_SECTORS} conv=fsync"`);
+          const w = await panel.run(`su -c "dd if=${tmp} of=/dev/block/mmcblk2 bs=512 seek=${UBOOT_ENV_LBA} count=${UBOOT_ENV_SECTORS} conv=notrunc,fsync"`);
           if (w.code !== 0) throw new Error(`Write to uboot_env failed: ${w.out}`);
         } else if (name === 'boot' || name === 'boot_b') {
           // NEVER write boot_a — Mirror 1.1 always writes Glassworks' patched boot into boot_b only.

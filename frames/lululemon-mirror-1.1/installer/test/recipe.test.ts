@@ -117,6 +117,8 @@ describe('Mirror 1.1 U-Boot environment block', () => {
     expect(await isGlassworksUbootEnv(env)).toBe(true);
     const vars = parseUbootEnvImage(env)!;
     expect(vars.bootdelay).toBe('2');
+    expect(vars.initrd_high).toBe('0xffffffffffffffff');
+    expect(vars.fdt_high).toBe('0xffffffffffffffff');
     expect(vars.stock_bootcmd).toBe('boota mmc2');
     expect(vars.a4).toContain('androidboot.vbmeta.size=448');
     expect(vars.bootcmd).toContain('mmc read 0x44800000 0x2800c '); // 0x28000 + (1 + 2)*2048/512 = 0x2800c

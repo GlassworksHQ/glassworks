@@ -1,4 +1,5 @@
 export { ADMIN, ACT, HOME, MIRROR11_APP, PKG, VENDOR_APPS } from './app';
+export { credits } from './credits';
 export {
   BOOT_A_LBA,
   BOOT_B_LBA,
