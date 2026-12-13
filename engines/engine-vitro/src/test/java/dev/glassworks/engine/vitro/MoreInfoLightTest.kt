@@ -5,13 +5,11 @@
 package dev.glassworks.engine.vitro
 
 import android.app.Activity
-import android.app.Application
 import android.app.AlertDialog
-import android.widget.EditText
-import dev.glassworks.engine.vitro.ui.MdiIconView
-import org.robolectric.shadows.ShadowAlertDialog
+import android.app.Application
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaControlSelectMenu
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
@@ -21,6 +19,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -33,6 +32,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAlertDialog
 import org.robolectric.shadows.ShadowLooper
 
 /**
@@ -110,6 +110,33 @@ class MoreInfoLightTest {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         ShadowLooper.idleMainLooper()
         assertEquals(listOf("""light.turn_on {"entity_id":"$ID","rgb_color":[0,0,255]}"""), services)
+    }
+
+    @Test
+    fun losingTheLightClosesItsColorInput() {
+        val button = colorButton("hs")
+        button.performClick()
+        val dialog = ShadowAlertDialog.getLatestAlertDialog()
+        assertTrue(dialog.isShowing)
+        store.putLocal(store[ID]!!.copy(state = "unavailable"))
+        ShadowLooper.idleMainLooper()
+        assertFalse(dialog.isShowing)
+        assertFalse(button.isEnabled)
+        assertTrue(services.isEmpty())
+    }
+
+    @Test
+    fun rgbwPreservesTheWhiteChannelWhileApplyingThePickedColor() {
+        val sheet = open("on", "supported_color_modes" to listOf("rgbw"), "color_mode" to "rgbw",
+            "rgbw_color" to listOf(255, 0, 0, 72), "brightness" to 200)
+        named(sheet, "Color").first().performClick()
+        val icon = all(sheet).filterIsInstance<MdiIconView>().single { it.isShown && it.icon == "mdi:eyedropper" }
+        (icon.parent as View).performClick()
+        val dialog = ShadowAlertDialog.getLatestAlertDialog()
+        all(dialog.window!!.decorView).filterIsInstance<EditText>().single().setText("#008000")
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("""light.turn_on {"entity_id":"$ID","rgbw_color":[0,128,0,72]}"""), services)
     }
 
     @Test
