@@ -9,6 +9,7 @@ import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.DashboardSummary
 import dev.glassworks.engine.vitro.model.LovelaceResource
+import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import org.json.JSONArray
 import org.json.JSONObject
@@ -174,11 +175,8 @@ class HaDashboardClient(
          */
         fun onAccessKnown() {}
 
-        /**
-         * The theme this user picked in HA's profile (`core` user data `selectedTheme`), or `null` to follow the
-         * server default. [dark] is the explicit light/dark choice, `null` for auto.
-         */
-        fun onUserTheme(themeName: String?, dark: Boolean?) {}
+        /** The signed-in user's theme settings, initially and on each profile change. */
+        fun onUserTheme(theme: ProfileTheme) {}
 
         /**
          * The user's language or formats changed ([HaLocale], from `language` user data or HA's time zone), live as

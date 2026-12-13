@@ -141,7 +141,7 @@ internal fun VitroView.themeInputs(catalog: ThemeCatalog, dark: Boolean, userThe
         v.header.card?.let { cardThemes(it.raw) }
     }
     // The HA release too: its base theme changes with it (a cover's active color in 2026.12).
-    return listOf<Any?>(dark, catalog.haVersion) + asked.map { name ->
+    return listOf<Any?>(dark, catalog.haVersion, catalog.profile?.primaryColor, catalog.profile?.accentColor) + asked.map { name ->
         val picked = ThemeResolver.pickedName(catalog, dark, name)
         picked to catalog.themes[picked]
     }

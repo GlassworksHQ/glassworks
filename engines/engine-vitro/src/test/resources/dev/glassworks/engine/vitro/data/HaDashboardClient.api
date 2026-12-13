@@ -33,7 +33,7 @@ method HaDashboardClient$Listener.onResources(java.util.List<dev.glassworks.engi
 method HaDashboardClient$Listener.onSentToHomePanel(java.lang.String): void
 method HaDashboardClient$Listener.onServiceCallFailed(java.lang.String): void
 method HaDashboardClient$Listener.onThemes(dev.glassworks.engine.vitro.theme.ThemeCatalog): void
-method HaDashboardClient$Listener.onUserTheme(java.lang.String, java.lang.Boolean): void
+method HaDashboardClient$Listener.onUserTheme(dev.glassworks.engine.vitro.theme.ProfileTheme): void
 method HaDashboardClient.accessKnown(): boolean
 method HaDashboardClient.callService(java.lang.String, java.lang.String, org.json.JSONObject, org.json.JSONObject, kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>): void
 method HaDashboardClient.callServiceWithOutcome(java.lang.String, java.lang.String, org.json.JSONObject, org.json.JSONObject, kotlin.jvm.functions.Function1<? super dev.glassworks.engine.vitro.data.ServiceCallOutcome, kotlin.Unit>): void
