@@ -12,6 +12,7 @@ line of each version is what Home Assistant shows on the update card. A change o
 ## [Unreleased]
 
 ### Added
+- **Shards (beta) on Android 8 and later.** Sign in to Manage as a Home Assistant administrator to install add-ons from people you trust. Upload a `.gwp` or paste a link, check who published it, their key and what it uses, then type the code the panel shows. Turn it on under Shards on the panel or in Manage. The Photos shard can show a clock over pictures from the panel or Home Assistant while the screen is idle.
 - **Camera, Notifications, Assist, Video, Bluetooth proxy, Diagnostics and Music now follow the panel's language, with a draft German translation.**
 - **Panel settings and the Manage page now follow your Home Assistant language, with a draft German translation.**
 

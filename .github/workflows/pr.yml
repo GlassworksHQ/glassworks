@@ -939,6 +939,8 @@ jobs:
       # will (HelloPackageTest).
       - name: The hello shard builds against them
         run: ./gradlew -p shards/hello --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/hello-shard.key" assemble testDebugUnitTest
+      - name: Build and test the photo screensaver against the published SDK
+        run: ./gradlew -p shards/photos --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/photos-shard.key" assemble testDebugUnitTest
 
   # MicroWakeWordClipTest (#181, #184): each official microWakeWord model, run by LiteRT over a pipe to
   # Python, must fire in its own word only and score within 0.01 of pymicro-wakeword. It skips without

@@ -1,0 +1,11 @@
+{
+  "photos.source": "Origine delle foto",
+  "photos.local": "Questo pannello",
+  "photos.ha": "Home Assistant",
+  "photos.folder": "Cartella",
+  "photos.hint": "Indica una sottocartella di Pictures sul pannello o di «My media» in Home Assistant. Lascia il campo vuoto per le foto nella cartella principale.",
+  "photos.interval": "Cambia foto ogni",
+  "photos.clock": "Mostra orologio",
+  "photos.empty": "Qui non ci sono ancora foto",
+  "photos.missing": "Impossibile caricare le foto da Home Assistant"
+}
