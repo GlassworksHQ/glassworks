@@ -92,13 +92,14 @@ jobs:
           key="$(unzip -p "${gwps[0]}" SIGNATURE | sed -n 's/^key //p')"
           [ -n "$key" ] || { echo "::error::${gwps[0]} has no key line in its SIGNATURE"; exit 1; }
           echo "Signed with: $key"
-          # OfficialShards.KEYS writes each key as key(ed25519 = "<hex>", slhDsa = "<hex>"): both halves must be there.
+          # OfficialShards.KEYS writes each key as key(ed25519 = "<hex>", slhDsa = "<hex>"): both halves must be
+          # there as one entry, so halves of two different keys don't pass as a pair.
           ed="${key%% *}"; slh="${key##* }"
           if [ -z "$ed" ] || [ -z "$slh" ] || [ "$ed" = "$slh" ]; then
             echo "::error::the key line isn't two halves: $key"; exit 1
           fi
           official=core/src/main/java/dev/glassworks/shards/OfficialShards.kt
-          if ! grep -qF "ed25519 = \"$ed\"" "$official" || ! grep -qF "slhDsa = \"$slh\"" "$official"; then
+          if ! tr -s '[:space:]' ' ' < "$official" | grep -qF "ed25519 = \"$ed\", slhDsa = \"$slh\""; then
             echo "::error::that key isn't in OfficialShards.KEYS: panels wouldn't mark this shard as Glassworks'. Add it there first as key(ed25519 = \"…\", slhDsa = \"…\") (docs/releasing.md, 3d)"; exit 1
           fi
           sha256sum "${gwps[0]}"
