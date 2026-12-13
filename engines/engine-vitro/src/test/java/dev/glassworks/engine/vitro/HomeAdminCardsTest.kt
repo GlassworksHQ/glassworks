@@ -504,6 +504,18 @@ class HomeAdminCardsTest {
         assertEquals("16 px inside the border", c.px(17f), bareText.left)
     }
 
+    @Test fun aBoundedStartIconButtonCentersWrappedLines() {
+        val c = ctx()
+        val button = dev.glassworks.engine.vitro.cards.HaButton(c, accent = false, filled = true, wraps = true).apply {
+            setLabel("Add another device")
+            setStartIcon("mdi:plus")
+        }
+        lay(button, c.px(130f))
+        val label = all(button).filterIsInstance<TextView>().single()
+        assertTrue(label.lineCount > 1)
+        assertEquals(android.text.Layout.Alignment.ALIGN_CENTER, label.layout.alignment)
+    }
+
     @Test fun anEmptyStateButtonsIconColorFollowsItsState() {
         val c = ctx()
         val b = dev.glassworks.engine.vitro.cards.HaButton(c, accent = false, filled = true, wraps = true).apply {

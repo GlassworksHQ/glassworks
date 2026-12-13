@@ -625,6 +625,58 @@ class HistoryPanelViewTest {
         return bitmap
     }
 
+    private fun checkboxPixels(
+        checked: Boolean, mixed: Boolean = false, scale: Float = 1f, vars: Map<String, String> = emptyMap(),
+    ): android.graphics.Bitmap {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val theme = testTheme(false).copy(fontScale = scale, vars = vars)
+        val box = dev.glassworks.engine.vitro.panels.SourceCheckbox(testContext(activity, theme = theme), checked, mixed)
+        val spec = View.MeasureSpec.makeMeasureSpec(20, View.MeasureSpec.EXACTLY)
+        box.measure(spec, spec)
+        box.layout(0, 0, 20, 20)
+        return painted(box)
+    }
+
+    @Test
+    @Config(qualifiers = "w1080dp-h1920dp-mdpi")
+    fun checkboxColorsFollowThemeReferencesAndTheNeutralPalette() {
+        val vars = mapOf(
+            "ha-checkbox-border-color" to "var(--ha-color-border-neutral-normal)",
+            "ha-color-border-neutral-normal" to "var(--ha-color-neutral-60)",
+            "ha-color-neutral-60" to "#724511",
+            "ha-checkbox-checked-background-color" to "var(--ha-color-fill-primary-loud-resting)",
+            "ha-color-fill-primary-loud-resting" to "var(--active)",
+            "active" to "#000000",
+            "ha-checkbox-checked-icon-color" to "var(--wa-color-brand-on-loud)",
+            "wa-color-brand-on-loud" to "var(--contrast)",
+            "contrast" to "#00ff00",
+        )
+        val border = 0xFF724511.toInt()
+        assertEquals(border, checkboxPixels(false, vars = vars).getPixel(0, 10))
+        assertEquals(border, checkboxPixels(false, vars = mapOf("ha-color-neutral-60" to "#724511")).getPixel(0, 10))
+        val marked = checkboxPixels(false, mixed = true, vars = vars)
+        assertEquals(android.graphics.Color.BLACK, marked.getPixel(5, 4))
+        val center = marked.getPixel(10, 10)
+        assertTrue(android.graphics.Color.green(center) > 180)
+        assertEquals(0, android.graphics.Color.red(center))
+        assertEquals(0, android.graphics.Color.blue(center))
+    }
+
+    @Test
+    @Config(qualifiers = "w1080dp-h1920dp-mdpi")
+    fun doubleFontScaleKeepsBothMarksInsideTheFixedControl() {
+        val tick = checkboxPixels(true, scale = 2f)
+        val dash = checkboxPixels(false, mixed = true, scale = 2f)
+        fun ink(image: android.graphics.Bitmap, y: Int) = (0 until 20).filter { x ->
+            android.graphics.Color.red(image.getPixel(x, y)) > 128
+        }
+        // The 16-unit SVG grows up to the space inside the 2 px border.
+        assertEquals((4..15).toList(), ink(dash, 10))
+        assertTrue(2 in ink(tick, 12))
+        assertTrue(15 in ink(tick, 5))
+        for (y in 4..16) assertTrue(ink(tick, y).all { it in 2..17 })
+    }
+
     @Test
     @Config(qualifiers = "w1080dp-h1920dp-mdpi")
     fun typeCheckboxesDrawTheNeutralOutlineAndRoundEndedMarks() {
@@ -635,6 +687,7 @@ class HistoryPanelViewTest {
                 val box = row.getChildAt(row.childCount - 1)
                 assertEquals(20, box.width)
                 assertEquals(20, box.height)
+                assertEquals(4f, (box.background as android.graphics.drawable.GradientDrawable).cornerRadius, 0f)
                 return painted(box)
             }
             val empty = box("binary_sensor/window")
@@ -644,6 +697,10 @@ class HistoryPanelViewTest {
             assertEquals(0, empty.getPixel(0, 0))
             // A 2-unit round stroke in the scaled 16-unit icon. Its center falls between pixels.
             val mixed = box("binary_sensor")
+            for (y in 8..11) {
+                val span = (0 until 20).filter { x -> android.graphics.Color.red(mixed.getPixel(x, y)) > 128 }
+                assertEquals(if (y in 9..10) (6..13).toList() else emptyList<Int>(), span)
+            }
             for (y in 9..10) assertTrue(android.graphics.Color.red(mixed.getPixel(10, y)) in 180..220)
             val tick = box("binary_sensor/none")
             assertTrue(android.graphics.Color.red(tick.getPixel(4, 11)) > 190)
