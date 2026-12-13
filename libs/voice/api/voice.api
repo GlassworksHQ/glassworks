@@ -168,6 +168,7 @@ public final class dev/glassworks/voice/VoiceEngine : dev/glassworks/voice/Voice
 	public fun getOnReadiness ()Lkotlin/jvm/functions/Function1;
 	public fun getReadiness ()Ldev/glassworks/voice/VoiceReadiness;
 	public fun getThreshold ()F
+	public final fun muteAndAwaitRelease (Lkotlin/jvm/functions/Function1;)V
 	public fun retryNow ()V
 	public fun setActive (Ljava/util/List;)V
 	public fun setController (Ldev/glassworks/voice/VoiceAssistantController;)V

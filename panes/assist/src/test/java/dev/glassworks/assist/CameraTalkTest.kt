@@ -75,4 +75,18 @@ class CameraTalkTest {
         assertEquals(listOf(false), answers)
         assertEquals(1, resumes)
     }
+
+    @Test fun stoppingAnOldPaneCannotCancelTheNextRequest() {
+        val stop = mic.acquire { answers += it }
+        lateinit var cancel: () -> Unit
+        mic.cancelPending { cancel = it }
+        stop()
+        mic.acquire { answers += it }
+        cancel()
+        assertTrue(answers.isEmpty())
+        mic.cancelPending { it() }
+        pending.last()(true)
+        assertEquals(listOf(false), answers)
+        assertFalse(mic.held)
+    }
 }

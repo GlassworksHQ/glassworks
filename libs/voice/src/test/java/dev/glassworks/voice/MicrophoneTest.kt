@@ -17,6 +17,23 @@ import java.util.concurrent.atomic.AtomicInteger
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class MicrophoneTest {
+    @Test fun theExitCallbackRunsOnlyAfterCaptureReturns() {
+        val entered = CountDownLatch(1)
+        val exited = CountDownLatch(1)
+        val mic = Microphone(
+            gain = 1f, allowed = { true }, onError = {}, onFrame = { entered.countDown() },
+            onExit = { exited.countDown() },
+        )
+        mic.start()
+        try {
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            assertEquals(1L, exited.count)
+        } finally {
+            mic.stop()
+        }
+        assertEquals(0L, exited.count)
+    }
+
     private fun recordersMade(allowed: Boolean): Int {
         val made = AtomicInteger()
         val tried = CountDownLatch(1)
