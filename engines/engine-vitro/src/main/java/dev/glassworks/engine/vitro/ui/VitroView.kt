@@ -794,7 +794,7 @@ class VitroView(
         if (inFrontend != null && entityId.substringBefore('.') == "script") {
             val ctx = cardCtx ?: return
             val request = ++moreInfoRequest
-            dev.glassworks.engine.vitro.cards.EntityRowControls.scriptService(ctx, entityId) { service ->
+            dev.glassworks.engine.vitro.cards.EntityRowControls.scriptService(ctx, entityId) { _, service ->
                 // Another entity's More Info, a close or a new dashboard since: this answer is stale.
                 if (request != moreInfoRequest) return@scriptService
                 val shown = dashboard?.views?.getOrNull(currentViewIndex)

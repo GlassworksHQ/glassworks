@@ -367,7 +367,7 @@ def registry_full():
                     "has_entity_name": bool(e.get("hn")), "hidden_by": None, "icon": e.get("ic"),
                     "id": "reg-" + eid.replace(".", "-"), "labels": [], "modified_at": 0, "name": None,
                     "options": e.get("op") or {}, "original_name": e.get("en"), "platform": e.get("pl"),
-                    "translation_key": e.get("tk"), "unique_id": eid})
+                    "translation_key": e.get("tk"), "unique_id": eid.removeprefix("script.")})
     return out
 
 

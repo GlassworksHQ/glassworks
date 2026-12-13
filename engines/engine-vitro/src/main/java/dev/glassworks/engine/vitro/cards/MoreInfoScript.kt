@@ -60,11 +60,11 @@ internal object MoreInfoScriptPresenter : MoreInfoPresenter {
         run.setOnGuardedClick {
             if (!canRun(ctx.store[entityId])) return@setOnGuardedClick
             // A reload may have added a form since the dialog opened.
-            EntityRowControls.scriptService(ctx, entityId) { service ->
+            EntityRowControls.scriptService(ctx, entityId) { name, service ->
                 if (host.isDismissed || !canRun(ctx.store[entityId])) return@scriptService
                 val reason = handOffReason(service)
                 if (reason != null) host.inFrontend(entityId, "info", reason)
-                else ctx.callService("script", entityId.substringAfter('.'), null, null)
+                else ctx.callService("script", name, null, null)
             }
         }
 
