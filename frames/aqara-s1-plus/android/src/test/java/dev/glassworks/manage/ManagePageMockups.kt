@@ -162,21 +162,36 @@ class ManagePageMockups {
         val asking = key(10, "alex@laptop")
         File(pub, "adb-asking").writeText("${t / 1000} ${asking.fingerprint} ${asking.base64} ${asking.name}\n")
         File(pub, "adb-keys").writeText(line("installer", key(11, "kiln@glassworks")) + line("added", key(12, "sam@desktop")))
+        File(pub, "adb-net").writeText("off 0 none 0 0\n")
         // The agent's adbd key check: on (the list decides), then still off (until the next restart, or not loaded).
         var auth = "on"
         var agent = "ok"
+        var net = "off"
+        var upSec = 1000L
         val s1 = dev.glassworks.s1.manage.S1AdbComputers(pub, File(f.dir, "s1-adb/request"), File(f.dir, "s1-adb/notes.json"), {}, clock = { t },
-            authStatus = { auth }, agentStatus = { agent })
-        val s = ManageFixture(usb = dev.glassworks.manage.ManageUsbDebugging(s1, dev.glassworks.manage.ManagePages(clock = { t })::time, {}))
+            authStatus = { auth }, agentStatus = { agent }, netStatus = { net }, uptimeSec = { upSec })
+        val s = ManageFixture(usb = dev.glassworks.manage.ManageUsbDebugging(s1, dev.glassworks.manage.ManagePages(clock = { t })::time, {}, panelAddress = { "192.0.2.40" }))
         s.now = t
         val sb = s.Browser().apply { signInWithHa() }
         save("13g-security-s1-allow-computer", sb.get("/security"))
+        // Network ADB active (timed: 30 mins remaining)
+        File(pub, "adb-net").writeText("on 5556 timed ${upSec + 1800} ${t / 1000 + 1800}\n")
+        net = "on 5556 until ${t / 1000 + 1800}"
+        save("13k-security-network-adb-active-timed", sb.get("/security?net=enabled"))
+        // Network ADB active (Until disabled)
+        File(pub, "adb-net").writeText("on 5556 forever 0 0\n")
+        net = "on 5556 forever"
+        save("13l-security-network-adb-active-forever", sb.get("/security"))
+        // Network ADB blocked (auth off / after restart)
+        File(pub, "adb-net").writeText("blocked 0 none 0 0 adb key check is not active yet\n")
+        net = "blocked: adb key check is not active yet"
         auth = "on after a restart"
         save("13h-security-s1-check-after-restart", sb.get("/security"))
         auth = "off: Magisk loads no modules here"
         save("13i-security-s1-check-off", sb.get("/security"))
         // A frame bundle whose agent doesn't keep the computers (older), or an agent not started yet.
         agent = ""
+        net = ""
         save("13j-security-s1-no-agent", sb.get("/security"))
     }
 }

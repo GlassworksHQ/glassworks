@@ -9,6 +9,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Added
+- **Manage → Security now offers opt-in Network ADB (port 5556) across all rooted frames** (off by default, Home Assistant admin only), with selectable durations (30 mins, 1 hr, 8 hrs, 1 day, or Until disabled), live status and remaining time, root-agent lease enforcement, and in-Manage key approval for computers connecting over USB or Network ADB (including Android 8.1 on SONOFF NSPanel Pro 120).
 - **Kiln now installs Glassworks on the NXP lululemon Studio Mirror 1.1** (alpha), with an animated 1.8 V A53_UART wiring guide, RAM-only backup and boot_b patching, and reversible Undo.
 - **Remote Bench and Kiln let owners preview screenshots and share files, APKs and saved partition images with an engineer.**
 - **Kiln owners can review diagnostic requests, reply to an engineer and share live output without leaving the installer.**

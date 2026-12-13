@@ -29,12 +29,31 @@ esac
 MOCK
 cat > "$tmp/service" <<'MOCK'
 #!/bin/sh
-[ "$1 $2 $3 $4" = "call alarm 3 s16" ] || exit 1
-echo "$5" >> "$STATE/requests"
-setprop persist.sys.timezone "$5"
+case "$2" in
+  alarm)
+    [ "$1 $2 $3 $4" = "call alarm 3 s16" ] || exit 1
+    echo "$5" >> "$STATE/requests"
+    setprop persist.sys.timezone "$5" ;;
+  usb)
+    printf '%s %s %s\n' "$3" "$5" "$7" >> "$STATE/usb-adb-calls" ;;
+  *) exit 1 ;;
+esac
 MOCK
 printf '#!/bin/sh\nexit 0\n' > "$tmp/log"
-chmod +x "$tmp"/{log,getprop,setprop,service,settings}
+printf '#!/bin/sh\nexit 0\n' > "$tmp/chown"
+printf '#!/bin/sh\nexit 0\n' > "$tmp/chcon"
+printf '#!/bin/sh\nexit 0\n' > "$tmp/restorecon"
+printf '#!/bin/sh\nshift; exec "$@"\n' > "$tmp/timeout"
+printf '#!/bin/sh\n[ "$1" = system_server ] && echo 100 || exit 1\n' > "$tmp/pidof"
+cat > "$tmp/stat" <<'MOCK'
+#!/bin/sh
+f=$2; p=$3
+python3 -c 'import os,sys
+s=os.lstat(sys.argv[2]); u=10999 if s.st_uid==os.getuid() else s.st_uid
+m={"%u":u,"%s":s.st_size,"%h":s.st_nlink,"%Y":int(s.st_mtime),"%Y:%s:%i":f"{int(s.st_mtime)}:{s.st_size}:{s.st_ino}","%u:%g":f"{u}:{s.st_gid}","%a":oct(s.st_mode&0o777)[2:]}
+print(m[sys.argv[1]])' "$f" "$p"
+MOCK
+chmod +x "$tmp"/{log,chown,chcon,restorecon,timeout,pidof,stat,getprop,setprop,service,settings}
 export PATH="$tmp:$PATH"
 loader() { "$GW_SH" "$tmp/glassworks_loader.sh" "$@"; }
 agent() { loader run agent; }
@@ -156,4 +175,32 @@ setprop persist.glassworks.hotspot_name android
 agent
 test ! -e "$mod"
 test "$(getprop sys.glassworks.hotspot_name.status)" = 'android after a restart'
+# Android 8.1 ADB key approval (UsbDebuggingManager + IUsbManager tx 17) & Network ADB (port 5556)
+mkdir -p "$tmp/appdata/files/adb" "$tmp/adb"
+export GWA_APP_DATA="$tmp/appdata" GWA_ADB_KEYS="$tmp/adb/adb_keys" GWA_ADB_SETTLE=0
+K1="$(python3 -c 'import base64; print(base64.b64encode(b"\x40\x00\x00\x00" + bytes(range(256))*2 + b"\x01\x02\x03\x04\x05\x06\x07\x08").decode())') laptop@nspanel"
+F1="$(python3 -c 'import base64,hashlib,sys; h=hashlib.md5(base64.b64decode(sys.argv[1])).hexdigest().upper(); print(":".join(h[i:i+2] for i in range(0,32,2)))' "${K1%% *}")"
+setprop ro.adb.secure 1
+# UsbDebuggingManager line parsed by adb_heard + IUsbManager.allowUsbDebugging (tx 17) called
+NOW=$(date +%s)
+"$GW_SH" -c ". '$tmp/glassworks_agent_lib.sh'; ADB_LOG_TAG=UsbDebuggingManager; ADB_SVC=usb; ADB_ALLOW_TX=17; ADB_HAS_TIMEOUT=0; adb_heard '$NOW.123   100   101 D UsbDebuggingManager: Received public key: $K1'"
+grep -q "$F1 $K1" "$GWA_PUB/adb-asking"
+printf 'ns1 allow %s\n' "$F1" > "$GWA_APP_DATA/files/adb/request"
+GWA_UPTIME=100 GWA_BOOT_ID_VAL=ns-1 GWA_NET_NOW=1800000000 agent
+test "$(cat "$GWA_PUB/adb-result")" = "ns1 ok allowed"
+grep -qxF "17 1 $K1" "$STATE/usb-adb-calls"
+grep -qxF "$K1" "$GWA_ADB_KEYS"
+# Network ADB enable (30m) -> port 5556 -> expiry -> disable
+printf 'ns2 net-on 1800\n' > "$GWA_APP_DATA/files/adb/request"
+GWA_UPTIME=100 GWA_BOOT_ID_VAL=ns-1 GWA_NET_NOW=1800000000 agent
+test "$(cat "$GWA_PUB/adb-result")" = "ns2 ok enabled 5556 1800"
+test "$(getprop service.adb.tcp.port)" = 5556
+GWA_UPTIME=1900 GWA_BOOT_ID_VAL=ns-1 GWA_NET_NOW=1800001800 agent
+test "$(getprop service.adb.tcp.port)" = -1
+# Refused when ro.adb.secure=0
+setprop ro.adb.secure 0
+printf 'ns3 net-on 1800\n' > "$GWA_APP_DATA/files/adb/request"
+GWA_UPTIME=2000 GWA_BOOT_ID_VAL=ns-1 GWA_NET_NOW=1800001900 agent
+case "$(cat "$GWA_PUB/adb-result")" in "ns3 error insecure:"*) ;; *) echo "expected insecure refusal, got: $(cat "$GWA_PUB/adb-result")"; exit 1 ;; esac
+test "$(getprop service.adb.tcp.port)" = -1
 echo 'NSPanel Pro 120 agent and first boot tests passed'

@@ -218,6 +218,106 @@ agent
 eq "adb auth off: reports off after a restart while live is 1" "$(prop sys.glassworks.adb.auth)" "off after a restart"
 rm -rf "$T"
 
+# Network ADB: port 5556 opt-in, port 5555 blocked, ro.adb.secure=1 & auth=on enforced, monotonic + reboot lease semantics
+fresh
+mkdir -p "$T/boot" "$T/adb" "$T/data/files/adb"
+setp ro.adb.secure 1
+setp service.adb.tcp.port 5555
+GWA_UPTIME=100 GWA_BOOT_ID_VAL=boot-1 GWA_NET_NOW=1800000000 agent
+eq "net adb: off by default and closes port 5555" "$(prop service.adb.tcp.port)" -1
+eq "net adb: publishes off state" "$(cat "$T/pub/adb-net")" "off 0 none 0 0"
+eq "net adb: sets network status prop off" "$(prop sys.glassworks.adb.network)" off
+
+# invalid duration refused
+printf 'n1 net-on 999\n' > "$T/data/files/adb/request"
+GWA_UPTIME=100 GWA_BOOT_ID_VAL=boot-1 GWA_NET_NOW=1800000000 agent
+eq "net adb: invalid duration refused" "$(cat "$T/pub/adb-result")" "n1 error invalid duration"
+eq "net adb: port stays closed after invalid duration" "$(prop service.adb.tcp.port)" -1
+
+# refuse enabling when ro.adb.secure=0 (resetprop unavailable)
+setp ro.adb.secure 0
+rm -f "$T/bin/resetprop"
+printf 'n2 net-on 1800\n' > "$T/data/files/adb/request"
+GWA_UPTIME=100 GWA_BOOT_ID_VAL=boot-1 GWA_NET_NOW=1800000000 agent
+has "net adb: refused when ro.adb.secure=0" "$(cat "$T/pub/adb-result")" "n2 error insecure:"
+eq "net adb: port stays closed when insecure" "$(prop service.adb.tcp.port)" -1
+has "net adb: publishes blocked state when insecure" "$(cat "$T/pub/adb-net")" "blocked 0 none 0 0 "
+
+# refuse enabling when persist.glassworks.adb_auth=off even if ro.adb.secure=1
+setp ro.adb.secure 1
+setp persist.glassworks.adb_auth off
+printf 'n3 net-on 1800\n' > "$T/data/files/adb/request"
+GWA_UPTIME=100 GWA_BOOT_ID_VAL=boot-1 GWA_NET_NOW=1800000000 agent
+has "net adb: refused when adb_auth=off" "$(cat "$T/pub/adb-result")" "n3 error insecure:"
+eq "net adb: port stays closed when adb_auth=off" "$(prop service.adb.tcp.port)" -1
+
+# enable timed lease (30 mins = 1800s)
+setp persist.glassworks.adb_auth ""
+setp ctl.restart ""
+printf 'n4 net-on 1800\n' > "$T/data/files/adb/request"
+GWA_UPTIME=100 GWA_BOOT_ID_VAL=boot-1 GWA_NET_NOW=1800000000 agent
+eq "net adb: enables 30m lease on port 5556" "$(cat "$T/pub/adb-result")" "n4 ok enabled 5556 1800"
+eq "net adb: opens service.adb.tcp.port=5556" "$(prop service.adb.tcp.port)" 5556
+eq "net adb: restarts adbd on open" "$(prop ctl.restart)" adbd
+eq "net adb: publishes timed deadline" "$(cat "$T/pub/adb-net")" "on 5556 timed 1900 1800001800"
+eq "net adb: sets network status prop until epoch" "$(prop sys.glassworks.adb.network)" "on 5556 until 1800001800"
+
+# port 5555 override is never left open even while Network ADB is enabled
+setp service.adb.tcp.port 5555
+GWA_UPTIME=200 GWA_BOOT_ID_VAL=boot-1 GWA_NET_NOW=1800000100 agent
+eq "net adb: restores port 5556 if something set 5555" "$(prop service.adb.tcp.port)" 5556
+
+# monotonic lease expiry on same boot (even if wall clock stood still!)
+setp ctl.restart ""
+GWA_UPTIME=1900 GWA_BOOT_ID_VAL=boot-1 GWA_NET_NOW=1800000100 agent
+eq "net adb: timed lease expires monotonically" "$(prop service.adb.tcp.port)" -1
+eq "net adb: restarts adbd on expiry" "$(prop ctl.restart)" adbd
+eq "net adb: publishes off after expiry" "$(cat "$T/pub/adb-net")" "off 0 none 0 0"
+
+# reboot semantics for timed lease: valid RTC preserves remaining time; expired or reset RTC closes
+printf 'n5 net-on 3600\n' > "$T/data/files/adb/request"
+GWA_UPTIME=500 GWA_BOOT_ID_VAL=boot-A GWA_NET_NOW=1800000000 agent
+eq "net adb: 1h lease enabled" "$(cat "$T/pub/adb-result")" "n5 ok enabled 5556 3600"
+setp service.adb.tcp.port -1
+GWA_UPTIME=20 GWA_BOOT_ID_VAL=boot-B GWA_NET_NOW=1800000600 agent
+eq "net adb: timed lease survives reboot with remaining time" "$(prop service.adb.tcp.port)" 5556
+eq "net adb: re-anchors monotonic deadline after reboot (20 + 3000 = 3020)" "$(cat "$T/pub/adb-net")" "on 5556 timed 3020 1800003600"
+# reboot with expired wall clock closes it
+setp service.adb.tcp.port 5556
+GWA_UPTIME=15 GWA_BOOT_ID_VAL=boot-C GWA_NET_NOW=1800004000 agent
+eq "net adb: timed lease expired across reboot closes port" "$(prop service.adb.tcp.port)" -1
+eq "net adb: publishes off after reboot expiry" "$(cat "$T/pub/adb-net")" "off 0 none 0 0"
+# reboot with broken/reset RTC (1970) fails closed
+printf 'n6 net-on 28800\n' > "$T/data/files/adb/request"
+GWA_UPTIME=50 GWA_BOOT_ID_VAL=boot-D GWA_NET_NOW=1800000000 agent
+eq "net adb: 8h lease enabled" "$(cat "$T/pub/adb-result")" "n6 ok enabled 5556 28800"
+setp service.adb.tcp.port 5556
+GWA_UPTIME=10 GWA_BOOT_ID_VAL=boot-E GWA_NET_NOW=100 agent
+eq "net adb: timed lease fails closed on reset RTC across reboot" "$(prop service.adb.tcp.port)" -1
+
+# all remaining durations: 1 day (86400) and Until disabled (0)
+printf 'n7 net-on 86400\n' > "$T/data/files/adb/request"
+GWA_UPTIME=10 GWA_BOOT_ID_VAL=boot-E GWA_NET_NOW=1800000000 agent
+eq "net adb: 1d lease enabled" "$(cat "$T/pub/adb-result")" "n7 ok enabled 5556 86400"
+printf 'n8 net-on 0\n' > "$T/data/files/adb/request"
+GWA_UPTIME=20 GWA_BOOT_ID_VAL=boot-E GWA_NET_NOW=1800000010 agent
+eq "net adb: until-disabled enabled" "$(cat "$T/pub/adb-result")" "n8 ok enabled 5556 0"
+eq "net adb: publishes forever state" "$(cat "$T/pub/adb-net")" "on 5556 forever 0 0"
+eq "net adb: sets network status prop forever" "$(prop sys.glassworks.adb.network)" "on 5556 forever"
+# persists across reboot even with reset RTC
+setp service.adb.tcp.port -1
+GWA_UPTIME=5 GWA_BOOT_ID_VAL=boot-F GWA_NET_NOW=100 agent
+eq "net adb: until-disabled persists across reboot" "$(prop service.adb.tcp.port)" 5556
+# explicit disable closes immediately
+setp ctl.restart ""
+printf 'n9 net-off\n' > "$T/data/files/adb/request"
+GWA_UPTIME=10 GWA_BOOT_ID_VAL=boot-F GWA_NET_NOW=105 agent
+eq "net adb: explicit disable answered ok disabled" "$(cat "$T/pub/adb-result")" "n9 ok disabled"
+eq "net adb: explicit disable closes port" "$(prop service.adb.tcp.port)" -1
+eq "net adb: explicit disable restarts adbd" "$(prop ctl.restart)" adbd
+eq "net adb: publishes off after disable" "$(cat "$T/pub/adb-net")" "off 0 none 0 0"
+rm -rf "$T"
+
 # --- the update service ------------------------------------------------------------------------------------------
 PKG=dev.glassworks.shelly_xl
 update() {

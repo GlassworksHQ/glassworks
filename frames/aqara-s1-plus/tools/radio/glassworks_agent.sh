@@ -1556,8 +1556,9 @@ fw_init
 portal_start
 ov_apply
 aa_apply     # adbd checks keys again (a Magisk module, from the next restart)
+adb_net_apply # enforce Network ADB lease (port 5556) or keep TCP ADB closed
 adb_restore  # the installer's key, if Android dropped it and nobody removed it on Manage
-adb_start    # the computers allowed over USB adb: the follower, and Android's key timeout off
+adb_start    # the computers allowed over ADB: the follower, and Android's key timeout off
 bw_check "$BW_DIR"   # once, on the first boot after the boot writer's restart
 bw_check "$BU_DIR"   # ...and after its keys mode's
 bu_start             # the keys mode itself, when this bundle carries it and boot has no keyring yet
@@ -1567,7 +1568,8 @@ while true; do
   fw_request   # an explicit firmware request runs first (and restarts the agent when done)
   thread_leave # "Leave Thread network", in every mode
   thread_stored
-  adb_request  # Manage's Allow or Remove of a computer over USB adb, in every mode
+  adb_request  # Manage's Allow, Remove, or Network ADB request, in every mode
+  adb_net_apply # enforce Network ADB lease expiry / keep TCP ADB closed when off or insecure
   adb_dialog_close   # Android's own dialog, once Manage answered it
   adb_list
   bt_publish   # the Bluetooth adapter's address for the app (#246), in every mode

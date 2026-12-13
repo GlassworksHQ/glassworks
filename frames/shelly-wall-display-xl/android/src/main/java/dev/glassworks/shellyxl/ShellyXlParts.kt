@@ -34,7 +34,7 @@ class ShellyXlParts : PanelParts(XL_MANAGE) {
                 for (k in listOf(
                     "ro.glassworks.frame.id", "ro.glassworks.frame.version",
                     "sys.glassworks.agent.version", "sys.glassworks.agent.source",
-                    "sys.glassworks.adb.status", "sys.glassworks.adb.auth",
+                    "sys.glassworks.adb.status", "sys.glassworks.adb.auth", "sys.glassworks.adb.network",
                     "ro.adb.secure", "service.adb.tcp.port",
                     "sys.glassworks.portal.status", "sys.glassworks.hotspot_name.status",
                     "sys.glassworks.timezone.status", "sys.glassworks.update.version",

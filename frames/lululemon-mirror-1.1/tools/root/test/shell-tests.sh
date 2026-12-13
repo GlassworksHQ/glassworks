@@ -125,14 +125,22 @@ agent
 eq "overlays: undo removes Magisk module" "$(ls "$T/mods")" ""
 rm -rf "$T"
 
-# 5. ADB lockdown (ro.adb.secure=1, tcp:5555 closed, zero-expiry key timeout)
+# 5. ADB lockdown (ro.adb.secure=1, tcp:5555 closed, zero-expiry key timeout) & opt-in Network ADB (port 5556)
 fresh
+mkdir -p "$T/data/files/adb"
 setp ro.adb.secure 0
 setp service.adb.tcp.port 5555
-agent
+GWA_UPTIME=100 GWA_BOOT_ID_VAL=m11-boot-1 GWA_NET_NOW=1800000000 agent
 eq "adb: enforces ro.adb.secure=1" "$(prop ro.adb.secure)" 1
 eq "adb: closes tcp:5555" "$(prop service.adb.tcp.port)" -1
 eq "adb: disables 7-day key expiry" "$(cat "$T/adb-timeout" 2>/dev/null || true)" 0
+eq "net adb: off by default on Mirror 1.1" "$(cat "$T/pub/adb-net")" "off 0 none 0 0"
+printf 'm1 net-on 1800\n' > "$T/data/files/adb/request"
+GWA_UPTIME=100 GWA_BOOT_ID_VAL=m11-boot-1 GWA_NET_NOW=1800000000 agent
+eq "net adb: Mirror 1.1 opens port 5556" "$(prop service.adb.tcp.port)" 5556
+eq "net adb: Mirror 1.1 answered ok enabled" "$(cat "$T/pub/adb-result")" "m1 ok enabled 5556 1800"
+GWA_UPTIME=1900 GWA_BOOT_ID_VAL=m11-boot-1 GWA_NET_NOW=1800001800 agent
+eq "net adb: Mirror 1.1 expires lease and closes port" "$(prop service.adb.tcp.port)" -1
 rm -rf "$T"
 
 # 6. Mirror 1.1 init.rc uses u:r:magisk:s0 (not u:r:su:s0), disables RescueParty, and frame_firstboot_pre_adb

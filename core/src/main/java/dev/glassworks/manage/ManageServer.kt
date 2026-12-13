@@ -649,7 +649,7 @@ class ManageServer(
                 html(200, pages.log(status, viewer, log.read(level, q), level, q))
             }
             path == "/log/diagnostics.txt" -> diagnostics()
-            path == "/security" -> html(200, securityPage(status, viewer, s.id, notice(req.query["done"]), req.query["usb"]))
+            path == "/security" -> html(200, securityPage(status, viewer, s.id, notice(req.query["done"]), req.query["usb"], req.query["net"]))
             path == "/about" -> html(200, pages.about(status, viewer))
             path == ManagePages.PANELS -> panels(status, viewer, s.id)
             path == "/confirm/reboot" -> html(200, rebootDialog(status, viewer, null))
@@ -664,8 +664,8 @@ class ManageServer(
 
     /** The Security page: the signed-in browsers ([mine] is this one's), the core's Security section, and this frame's cards. */
     private fun securityPage(status: PanelStatus, viewer: ManagePages.Viewer, mine: String, notice: String?, usbQuery: String? = null,
-                             dialog: ManagePages.Dialog? = null, problem: String? = null): String =
-        pages.security(status, viewer, sessions.list(haBase()), mine, notice, more = usb?.cards(viewer, usbQuery).orEmpty(), dialog = dialog, problem = problem)
+                             netQuery: String? = null, dialog: ManagePages.Dialog? = null, problem: String? = null): String =
+        pages.security(status, viewer, sessions.list(haBase()), mine, notice, more = usb?.cards(viewer, usbQuery, netQuery).orEmpty(), dialog = dialog, problem = problem)
 
     /**
      * A pane's or a core section's page by [id], or null when the panel has no such page. The core's Security section
@@ -862,7 +862,7 @@ class ManageServer(
                 Ended.LEFT -> json(200, JSONObject().put("ok", true).put("left", true))
                 Ended.NOT_CONFIRMED -> json(502, JSONObject().put("problem", "Home Assistant didn't confirm it ended the sign-in. Try again."))
             }
-            ManageUsbDebugging.ALLOW, ManageUsbDebugging.REMOVE ->
+            ManageUsbDebugging.ALLOW, ManageUsbDebugging.REMOVE, ManageUsbDebugging.NET_ENABLE, ManageUsbDebugging.NET_DISABLE ->
                 usb?.post(req.path, req.form, who(s), homeAssistant = s.with == SignedInWith.HOME_ASSISTANT) ?: HttpResponse.text(404, "Not found.")
             "/security/signout" -> {
                 val id = req.form["id"].orEmpty()

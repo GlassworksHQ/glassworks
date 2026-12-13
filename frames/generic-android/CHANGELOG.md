@@ -12,6 +12,7 @@ line of each version is what Home Assistant shows on the update card. A change o
 ## [Unreleased]
 
 ### Added
+- **Manage → Security now offers opt-in Network ADB (port 5556) on rooted frames such as the lululemon Studio Mirror 1.1** (direct/Kiln builds only; off by default, Home Assistant admin only), with selectable durations (30 mins, 1 hr, 8 hrs, 1 day, or Until disabled), live status and remaining time, and in-Manage approval for computers connecting over Network ADB.
 - **Recognize the lululemon Studio Mirror 1.1 (`mirror_v1_1`) as its own portrait wall-mounted frame** (fixed portrait, mains-powered).
 - **Root frame agent and Manage → Security USB ADB management on Mirror 1.1** (direct builds only, excluded from Google Play): enables silent app and frame-bundle OTA updates from Home Assistant, time-zone sync, hotspot/Bluetooth address support, auto-covering Android's USB debugging prompt on the non-touch display, and approving or revoking USB ADB computers from the Manage page.
 

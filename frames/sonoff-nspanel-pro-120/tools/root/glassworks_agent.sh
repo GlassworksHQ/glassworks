@@ -5,8 +5,8 @@
 # Zigbee coordinator mode over TCP (glassworks_radio.sh: radio-mode, radio-firewall). It never changes HOME or device
 # policy, and leaves SONOFF's Zigbee stack alone while radio_mode is off.
 #
-# Not here, on purpose: Manage's "allow this computer" (the library follows AdbDebuggingManager and IAdbManager,
-# Android 11; 8.1 has UsbDebuggingManager), so the app doesn't wire AgentAdbComputers on this frame.
+# Manages USB & Network ADB keys for Manage's Security page using Android 8.1's UsbDebuggingManager
+# and IUsbManager.allowUsbDebugging (service call usb 17; no 7-day key timeout on Android 8.1).
 #
 # Runs in the glassworks_agent slot (glassworks.rc: root, u:r:su:s0, started at boot_completed, never exits).
 # glassworks_loader.sh runs this file from the signed frame bundle (services/agent.sh) or the boot image's copy,
@@ -36,6 +36,11 @@ OV_ALLOW_BOOT=1
 HN_PKG=dev.glassworks.overlay.nspanel_pro_120.hotspotname
 HN_OVERLAY_NAME=GlassworksHotspotName
 HN_LIVE_LIST=${GWA_HN_LIVE_LIST:-/data/resource-cache/overlays.list}
+# Android 8.1 ADB framework: UsbDebuggingManager log tag, IUsbManager.allowUsbDebugging (tx 17), no 7-day timeout.
+ADB_LOG_TAG=UsbDebuggingManager
+ADB_SVC=usb
+ADB_ALLOW_TX=17
+ADB_HAS_TIMEOUT=0
 
 if [ -n "${GW_AGENT_LIB:-}" ] && [ -f "$GW_AGENT_LIB" ]; then
   # shellcheck disable=SC1090
@@ -81,6 +86,9 @@ if [ -n "$GWA_ONCE" ]; then
   zr_check
   ov_apply
   adb_harden
+  adb_restore
+  adb_request
+  adb_list
   bt_publish
   exit 0
 fi
@@ -91,8 +99,13 @@ portal_start
 zr_start
 ov_apply
 adb_harden
+adb_restore
+adb_start
 while true; do
   adb_harden
+  adb_request
+  adb_dialog_close
+  adb_list
   bt_publish
   sleep ${GWA_SLEEP:-5}
 done

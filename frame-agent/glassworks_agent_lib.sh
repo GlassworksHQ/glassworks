@@ -534,24 +534,35 @@ bt_publish() {
   BT_DONE=1; say "bluetooth address published for the app"
 }
 
-# --- computers allowed over USB adb (Manage's Security page) & optional ADB hardening ------------
-# Manages /data/misc/adb/adb_keys for Manage's Security page: watches AdbDebuggingManager logcat lines
-# from system_server, publishes $PUB_DIR/adb-asking and $PUB_DIR/adb-keys, handles app allow/once/remove
-# requests via files/adb/request, turns off Android's 7-day adb key timeout, and restores boot-image
+# --- computers allowed over ADB (Manage's Security page) & ADB hardening / Network ADB -----------
+# Manages /data/misc/adb/adb_keys for Manage's Security page: watches AdbDebuggingManager (Android 10+)
+# or UsbDebuggingManager (Android 8.1) logcat lines from system_server, publishes $PUB_DIR/adb-asking,
+# $PUB_DIR/adb-keys, and $PUB_DIR/adb-net, handles app allow/once/remove/net-on/net-off requests via
+# files/adb/request, turns off Android's 7-day adb key timeout (Android 10+), and restores boot-image
 # installer keys unless explicitly revoked. Frames with stock ro.adb.secure=0 or TCP ADB can also call
-# adb_harden to keep TCP ADB closed and ro.adb.secure=1 enforced via resetprop.
+# adb_harden to enforce ro.adb.secure=1 via resetprop and enforce Network ADB leases (port 5556; port
+# 5555 is always kept closed).
 ADB_KEYS=${GWA_ADB_KEYS:-/data/misc/adb/adb_keys}
 ADB_STATUS=sys.glassworks.adb.status
 ADB_AUTH=sys.glassworks.adb.auth
 ADB_AUTH_PROP=persist.glassworks.adb_auth
+ADB_NET_STATUS=sys.glassworks.adb.network
+ADB_NET_PORT=${GWA_ADB_NET_PORT:-5556}
+ADB_LOG_TAG=${ADB_LOG_TAG:-AdbDebuggingManager}
+ADB_SVC=${ADB_SVC:-adb}
+ADB_ALLOW_TX=${ADB_ALLOW_TX:-1}
+ADB_HAS_TIMEOUT=${ADB_HAS_TIMEOUT:-1}
 APP_ADB_REQ=adb/request
 ADB_ASK=$DIR/adb-asking
 ADB_REVOKED=$DIR/adb-revoked
 ADB_ONCE=$DIR/adb-once
+ADB_NET_STATE=$DIR/adb-net
 ADB_DIALOG=com.android.systemui/com.android.systemui.usb.UsbDebuggingActivity
 ADB_DLG=$DIR/adb-dialog
 ADB_TTL=${GWA_ADB_TTL:-600}
-ADB_PID=""; ADB_LISTED=""; ADB_WHY=""; ADB_AUTH_SHOWN=""
+ADB_PROC_UPTIME=${GWA_PROC_UPTIME:-/proc/uptime}
+ADB_BOOT_ID=${GWA_BOOT_ID:-/proc/sys/kernel/random/boot_id}
+ADB_PID=""; ADB_LISTED=""; ADB_WHY=""; ADB_AUTH_SHOWN=""; ADB_NET_PUB_SHOWN=""; ADB_NET_WHY=""
 
 adb_say() { [ "$1" = "$(getprop $ADB_STATUS)" ] && return 0; setp $ADB_STATUS "$1"; say "adb: $1"; }
 adb_auth_say() { [ "$1" = "$ADB_AUTH_SHOWN" ] && return 0; ADB_AUTH_SHOWN=$1; setp $ADB_AUTH "$1"; say "adb auth: $1"; }
@@ -562,10 +573,154 @@ adb_resetprop() {
   elif command -v resetprop >/dev/null 2>&1; then resetprop "$@"
   else return 1; fi
 }
-adb_harden() { # closes TCP ADB and enforces ro.adb.secure=1 unless persist.glassworks.adb_auth=off
-  restart_=""
+adb_uptime() { # monotonic seconds since boot (CLOCK_BOOTTIME, matching Android SystemClock.elapsedRealtime)
+  if [ -n "${GWA_UPTIME:-}" ]; then echo "$GWA_UPTIME"; return 0; fi
+  if [ -r "$ADB_PROC_UPTIME" ]; then
+    read -r up_ rest_ < "$ADB_PROC_UPTIME" 2>/dev/null
+    up_=${up_%%.*}
+    case "$up_" in ''|*[!0-9]*) ;; *) echo "$up_"; return 0 ;; esac
+  fi
+  return 1
+}
+adb_boot_id() {
+  if [ -n "${GWA_BOOT_ID_VAL:-}" ]; then echo "$GWA_BOOT_ID_VAL"; return 0; fi
+  bid_=$(cat "$ADB_BOOT_ID" 2>/dev/null | tr -d ' \r\n')
+  [ -n "$bid_" ] && echo "$bid_" || echo "unknown"
+}
+adb_net_now() { if [ -n "${GWA_NET_NOW:-}" ]; then echo "$GWA_NET_NOW"; else date +%s; fi; }
+adb_net_secure() { # 0 only when adbd enforces RSA key authentication right now
+  [ "$(getprop ro.adb.secure)" = 1 ] || { ADB_NET_WHY="ro.adb.secure is not 1"; return 1; }
+  [ "$(getprop "$ADB_AUTH_PROP")" != off ] || { ADB_NET_WHY="adb key check is turned off"; return 1; }
+  [ "$(getprop "$ADB_AUTH")" = on ] || { ADB_NET_WHY="adb key check is not active yet"; return 1; }
+  ADB_NET_WHY=""
+  return 0
+}
+adb_net_pub() { # file-line prop-status: publishes $PUB_DIR/adb-net and sys.glassworks.adb.network when changed
+  if [ "$1" != "$ADB_NET_PUB_SHOWN" ] || [ ! -f "$PUB_DIR/adb-net" ]; then
+    printf '%s\n' "$1" | adb_put adb-net && ADB_NET_PUB_SHOWN=$1
+    setp "$ADB_NET_STATUS" "$2"
+  fi
+}
+adb_net_apply() { # [force_restart]: enforces Network ADB lease & expiry, keeps port 5555 and unauthorized ports closed
+  restart_=${1:-}
+  want_net_=""
+  net_mode_=""
+  net_mono_dl_=0
+  net_ep_dl_=0
+  if [ -f "$ADB_NET_STATE" ] && [ ! -L "$ADB_NET_STATE" ]; then
+    read -r sm_ sp_ sbid_ smono_ sen_ sep_ sdur_ rest_ < "$ADB_NET_STATE" 2>/dev/null || sm_=""
+    if [ "$sm_" = forever ] && [ "$sp_" = "$ADB_NET_PORT" ]; then
+      want_net_=1; net_mode_=forever
+    elif [ "$sm_" = timed ] && [ "$sp_" = "$ADB_NET_PORT" ]; then
+      case "$smono_$sen_$sep_$sdur_" in
+        ''|*[!0-9]*) rm -f "$ADB_NET_STATE" ;;
+        *)
+          cur_bid_=$(adb_boot_id)
+          cur_up_=$(adb_uptime 2>/dev/null) || cur_up_=""
+          cur_ep_=$(adb_net_now)
+          if [ -n "$cur_up_" ] && [ "$sbid_" = "$cur_bid_" ]; then
+            if [ "$cur_up_" -ge "$smono_" ]; then
+              rm -f "$ADB_NET_STATE"
+              say "adb: network ADB lease expired"
+            else
+              want_net_=1; net_mode_=timed; net_mono_dl_=$smono_; net_ep_dl_=$sep_
+            fi
+          elif [ -n "$cur_up_" ] && [ "$cur_ep_" -ge "$sen_" ] && [ "$cur_ep_" -lt "$sep_" ]; then
+            rem_=$((sep_ - cur_ep_))
+            if [ "$rem_" -gt 0 ] && [ "$rem_" -le "$sdur_" ]; then
+              new_mono_=$((cur_up_ + rem_))
+              if ( umask 077; printf '%s\n' "timed $ADB_NET_PORT $cur_bid_ $new_mono_ $sen_ $sep_ $sdur_" > "$ADB_NET_STATE.tmp" ) &&
+                 mv -f "$ADB_NET_STATE.tmp" "$ADB_NET_STATE"; then
+                want_net_=1; net_mode_=timed; net_mono_dl_=$new_mono_; net_ep_dl_=$sep_
+                say "adb: restored network ADB lease after reboot (${rem_}s remaining)"
+              else
+                rm -f "$ADB_NET_STATE.tmp" "$ADB_NET_STATE"
+              fi
+            else
+              rm -f "$ADB_NET_STATE"
+              say "adb: network ADB timed lease expired across reboot"
+            fi
+          else
+            rm -f "$ADB_NET_STATE"
+            say "adb: network ADB timed lease expired across reboot"
+          fi ;;
+      esac
+    else
+      rm -f "$ADB_NET_STATE"
+    fi
+  fi
+
   tp_=$(getprop service.adb.tcp.port)
-  case "$tp_" in ''|-1|0) ;; *) setprop service.adb.tcp.port -1; restart_=1; say "adb: closed network port $tp_" ;; esac
+  if ! adb_net_secure; then
+    case "$tp_" in ''|-1|0) ;; *) setprop service.adb.tcp.port -1; restart_=1; say "adb: closed network port $tp_" ;; esac
+    [ -n "$restart_" ] && setprop ctl.restart adbd
+    adb_net_pub "blocked 0 none 0 0 $ADB_NET_WHY" "blocked: $ADB_NET_WHY"
+    return 0
+  fi
+
+  if [ -n "$want_net_" ]; then
+    if [ "$tp_" != "$ADB_NET_PORT" ]; then
+      setprop service.adb.tcp.port "$ADB_NET_PORT"
+      restart_=1
+      say "adb: opened network port $ADB_NET_PORT ($net_mode_)"
+    fi
+    [ -n "$restart_" ] && setprop ctl.restart adbd
+    if [ "$net_mode_" = forever ]; then
+      adb_net_pub "on $ADB_NET_PORT forever 0 0" "on $ADB_NET_PORT forever"
+    else
+      adb_net_pub "on $ADB_NET_PORT timed $net_mono_dl_ $net_ep_dl_" "on $ADB_NET_PORT until $net_ep_dl_"
+    fi
+  else
+    case "$tp_" in ''|-1|0) ;; *) setprop service.adb.tcp.port -1; restart_=1; say "adb: closed network port $tp_" ;; esac
+    [ -n "$restart_" ] && setprop ctl.restart adbd
+    adb_net_pub "off 0 none 0 0" "off"
+  fi
+}
+adb_net_enable() { # id duration_s (0=forever | 1800 | 3600 | 28800 | 86400)
+  case "$2" in
+    0|1800|3600|28800|86400) ;;
+    *) adb_answer "$1" error "invalid duration"; return 0 ;;
+  esac
+  if ! adb_net_secure; then
+    adb_net_apply
+    adb_answer "$1" error "insecure: $ADB_NET_WHY"
+    return 0
+  fi
+  now_ep_=$(adb_net_now)
+  if [ "$2" = 0 ]; then
+    line_="forever $ADB_NET_PORT - 0 $now_ep_ 0 0"
+  else
+    now_up_=$(adb_uptime 2>/dev/null) || { adb_answer "$1" error "couldn't read uptime"; return 0; }
+    bid_=$(adb_boot_id)
+    mono_dl_=$((now_up_ + $2))
+    ep_dl_=$((now_ep_ + $2))
+    line_="timed $ADB_NET_PORT $bid_ $mono_dl_ $now_ep_ $ep_dl_ $2"
+  fi
+  if ! { ( umask 077; printf '%s\n' "$line_" > "$ADB_NET_STATE.tmp" ) && mv -f "$ADB_NET_STATE.tmp" "$ADB_NET_STATE"; }; then
+    rm -f "$ADB_NET_STATE.tmp"
+    adb_answer "$1" error "couldn't save network adb state"
+    return 0
+  fi
+  if [ "$(timeout ${GWA_ADB_SETTINGS_TIMEOUT:-10} settings get global adb_enabled 2>/dev/null | tr -d '\r')" != 1 ]; then
+    timeout ${GWA_ADB_SETTINGS_TIMEOUT:-10} settings put global adb_enabled 1 >/dev/null 2>&1 || true
+  fi
+  adb_net_apply
+  if [ "$(getprop service.adb.tcp.port)" = "$ADB_NET_PORT" ]; then
+    adb_answer "$1" ok "enabled $ADB_NET_PORT $2"
+  else
+    adb_answer "$1" error "couldn't open network adb port"
+  fi
+}
+adb_net_disable() { # id
+  rm -f "$ADB_NET_STATE" "$ADB_NET_STATE.tmp"
+  adb_net_apply
+  case "$(getprop service.adb.tcp.port)" in
+    ''|-1|0) adb_answer "$1" ok "disabled" ;;
+    *) adb_answer "$1" error "couldn't close network adb port" ;;
+  esac
+}
+adb_harden() { # enforces ro.adb.secure=1 unless persist.glassworks.adb_auth=off, and enforces Network ADB / TCP port
+  restart_=""
   want_=$(getprop $ADB_AUTH_PROP); [ "$want_" = off ] || want_=on
   live_=$(getprop ro.adb.secure)
   if [ "$want_" = on ] && [ "$live_" != 1 ]; then
@@ -573,12 +728,12 @@ adb_harden() { # closes TCP ADB and enforces ro.adb.secure=1 unless persist.glas
       live_=$(getprop ro.adb.secure); restart_=1
     fi
   fi
-  [ -n "$restart_" ] && setprop ctl.restart adbd
   if [ "$want_" = off ]; then
     if [ "$live_" = 1 ]; then adb_auth_say "off after a restart"; else adb_auth_say off; fi
   else
     if [ "$live_" = 1 ]; then adb_auth_say on; else adb_auth_say "on after a restart"; fi
   fi
+  adb_net_apply "$restart_"
 }
 adb_fp() { # key line -> its fingerprint (AA:BB:..., 16 pairs), or 1 when it isn't a key adb makes (524 bytes)
   b_=${1%% *}
@@ -621,7 +776,7 @@ adb_list() { # publishes $PUB_DIR/adb-keys when $ADB_KEYS changed (or [force])
       case "$sn_" in *" $f_ "*) continue ;; esac; sn_="$sn_$f_ "
       if adb_installer "$f_"; then echo "installer $f_ $lk_"; else echo "added $f_ $lk_"; fi
     done < "$ADB_KEYS"; } | adb_put adb-keys && ADB_LISTED=$s_
-  read -r a_ af_ rest_ < "$ADB_ASK" 2>/dev/null && adb_has "$af_" && { rm -f "$ADB_ASK"; : | adb_put adb-asking; }
+  [ -f "$ADB_ASK" ] && read -r a_ af_ rest_ < "$ADB_ASK" 2>/dev/null && adb_has "$af_" && { rm -f "$ADB_ASK"; : | adb_put adb-asking; }
   return 0
 }
 adb_write() { # file: replaces $ADB_KEYS with it, keeping owner, mode and label
@@ -669,7 +824,7 @@ adb_heard() { # one line of logcat (-v epoch) from AdbDebuggingManager
   case "$1" in
     *"Received connected key message: "*)
       f_=$(adb_fp "$(printf '%s' "${1#*Received connected key message: }" | tr -d '\r')") || return 0
-      read -r a_ af_ rest_ < "$ADB_ASK" 2>/dev/null && [ "$af_" = "$f_" ] && { rm -f "$ADB_ASK"; : | adb_put adb-asking; }
+      [ -f "$ADB_ASK" ] && read -r a_ af_ rest_ < "$ADB_ASK" 2>/dev/null && [ "$af_" = "$f_" ] && { rm -f "$ADB_ASK"; : | adb_put adb-asking; }
       return 0 ;;
   esac
   nk_=$(printf '%s' "${1#*Received public key: }" | tr -d '\r')
@@ -677,14 +832,16 @@ adb_heard() { # one line of logcat (-v epoch) from AdbDebuggingManager
   f_=$(adb_fp "$nk_") || return 0
   [ $(( $(date +%s) - t_ )) -le "$ADB_TTL" ] || return 0
   adb_has "$f_" && return 0
-  while read -r ot_ of_; do
-    [ "$of_" = "$f_" ] || continue
-    case "$ot_" in [0-9]*.[0-9][0-9][0-9]) ;; *) continue ;; esac
-    { [ "$t_" -lt "${ot_%.*}" ] || { [ "$t_" = "${ot_%.*}" ] && [ "1$ms_" -le "1${ot_#*.}" ]; }; } 2>/dev/null && return 0
-  done < "$ADB_ONCE" 2>/dev/null
+  if [ -f "$ADB_ONCE" ]; then
+    while read -r ot_ of_; do
+      [ "$of_" = "$f_" ] || continue
+      case "$ot_" in [0-9]*.[0-9][0-9][0-9]) ;; *) continue ;; esac
+      { [ "$t_" -lt "${ot_%.*}" ] || { [ "$t_" = "${ot_%.*}" ] && [ "1$ms_" -le "1${ot_#*.}" ]; }; } 2>/dev/null && return 0
+    done < "$ADB_ONCE"
+  fi
   ( umask 077; printf '%s %s %s\n' "$t_.$ms_" "$f_" "$nk_" > "$ADB_ASK.tmp" ) && mv -f "$ADB_ASK.tmp" "$ADB_ASK" || return 0
   printf '%s %s %s\n' "$t_" "$f_" "$nk_" | adb_put adb-asking
-  say "adb: a computer is asking to connect over USB"
+  say "adb: a computer is asking to connect"
 }
 adb_timeout() { # turn off Android's 7-day adb authorization timeout
   v_=$(timeout ${GWA_ADB_SETTINGS_TIMEOUT:-10} settings get global adb_allowed_connection_time 2>/dev/null | tr -d '\r') || return 1
@@ -693,21 +850,25 @@ adb_timeout() { # turn off Android's 7-day adb authorization timeout
   [ "$(timeout ${GWA_ADB_SETTINGS_TIMEOUT:-10} settings get global adb_allowed_connection_time 2>/dev/null | tr -d '\r')" = 0 ] || return 1
   say "adb: Android's 7-day adb key timeout turned off (was ${v_:-unset})"
 }
-adb_start() { # background follower: disables 7-day timeout, watches AdbDebuggingManager log lines
+adb_start() { # background follower: disables 7-day timeout (Android 10+), watches $ADB_LOG_TAG log lines
   adb_say starting
   parent_=$$
   ( adb_nap() { n_=$1; while [ $n_ -gt 0 ]; do kill -0 "$parent_" 2>/dev/null || exit 0; sleep 1; n_=$((n_ - 1)); done; }
-    i_=0
-    until adb_timeout; do
-      i_=$((i_ + 1)); [ $i_ -ge ${GWA_ADB_TRIES:-20} ] && { adb_say "error Android's adb key timeout couldn't be turned off"; break; }
-      adb_nap ${GWA_ADB_RETRY:-30}
-    done
-    [ $i_ -lt ${GWA_ADB_TRIES:-20} ] && adb_say ok
+    if [ "${ADB_HAS_TIMEOUT:-1}" = 1 ]; then
+      i_=0
+      until adb_timeout; do
+        i_=$((i_ + 1)); [ $i_ -ge ${GWA_ADB_TRIES:-20} ] && { adb_say "error Android's adb key timeout couldn't be turned off"; break; }
+        adb_nap ${GWA_ADB_RETRY:-30}
+      done
+      [ $i_ -lt ${GWA_ADB_TRIES:-20} ] && adb_say ok
+    else
+      adb_say ok
+    fi
     from_=time
     while kill -0 "$parent_" 2>/dev/null; do
       fs_=$(date +%s)
       if [ $from_ = time ]; then ft_="$((fs_ - ADB_TTL)).000"; else ft_=1; fi
-      logcat -b system -v epoch -T "$ft_" -s AdbDebuggingManager:D 2>/dev/null |
+      logcat -b system -v epoch -T "$ft_" -s "${ADB_LOG_TAG}:D" 2>/dev/null |
         while IFS= read -r l_; do kill -0 "$parent_" 2>/dev/null || exit 0; adb_heard "$l_"; done
       [ $(( $(date +%s) - fs_ )) -lt 5 ] && from_=newest
       adb_nap ${GWA_ADB_RETRY:-30}
@@ -721,20 +882,28 @@ adb_request() { # one request from the app, if present
   [ $r_ = 1 ] && return 0
   [ $r_ = 2 ] && { [ "$WHY" = "$ADB_WHY" ] || say "adb: request refused: $WHY"; ADB_WHY=$WHY; return 0; }
   ADB_WHY=""
-  read -r id_ op_ fp_ rest_ < "$DIR/adb-request"; rm -f "$DIR/adb-request"
+  read -r id_ op_ arg_ rest_ < "$DIR/adb-request"; rm -f "$DIR/adb-request"
   case "$id_" in ''|*[!0-9a-z]*) say "adb: request refused: bad id"; return 0 ;; esac
   [ ${#id_} -le 32 ] || { say "adb: request refused: bad id"; return 0; }
   age_=$(( $(date +%s) - TAKE_MTIME ))
   [ $age_ -le 120 ] || { adb_answer "$id_" error "too old (${age_} s), ignored"; return 0; }
-  case "$fp_" in [0-9A-F][0-9A-F]:*) ;; *) adb_answer "$id_" error "not a fingerprint"; return 0 ;; esac
-  [ ${#fp_} = 47 ] && [ -z "$(printf '%s' "$fp_" | tr -d '0-9A-F:')" ] || { adb_answer "$id_" error "not a fingerprint"; return 0; }
   case "$op_" in
-    allow) adb_allow "$id_" "$fp_" ;;
-    once) adb_allow "$id_" "$fp_" once ;;
-    remove) adb_remove "$id_" "$fp_" ;;
-    *) adb_answer "$id_" error "unknown request" ;;
+    allow|once|remove)
+      case "$arg_" in [0-9A-F][0-9A-F]:*) ;; *) adb_answer "$id_" error "not a fingerprint"; return 0 ;; esac
+      [ ${#arg_} = 47 ] && [ -z "$(printf '%s' "$arg_" | tr -d '0-9A-F:')" ] || { adb_answer "$id_" error "not a fingerprint"; return 0; }
+      case "$op_" in
+        allow) adb_allow "$id_" "$arg_" ;;
+        once) adb_allow "$id_" "$arg_" once ;;
+        remove) adb_remove "$id_" "$arg_" ;;
+      esac
+      adb_list force ;;
+    net-on)
+      adb_net_enable "$id_" "$arg_" ;;
+    net-off)
+      adb_net_disable "$id_" ;;
+    *)
+      adb_answer "$id_" error "unknown request" ;;
   esac
-  adb_list force
 }
 adb_focus() {
   fo_=$(timeout 5 dumpsys window displays 2>/dev/null | grep -m1 'mCurrentFocus=')
@@ -753,7 +922,7 @@ adb_dialog_close() {
   timeout 5 input keyevent 4 >/dev/null 2>&1
   printf '%s %s %s\n' "$dt_" "$df_" $((dn_ + 1)) > "$ADB_DLG"
 }
-adb_allow() { # id fingerprint [once] (IAdbManager.TRANSACTION_allowDebugging = 1)
+adb_allow() { # id fingerprint [once] (IAdbManager tx 1 on Android 10+; IUsbManager tx 17 on Android 8.1)
   if ! read -r atm_ af_ ak_ < "$ADB_ASK" 2>/dev/null; then adb_answer "$1" error "none-asking"; return 0; fi
   case "$atm_" in [0-9]*.[0-9][0-9][0-9]) ;; *) adb_answer "$1" error "none-asking"; return 0 ;; esac
   at_=${atm_%.*}
@@ -765,7 +934,7 @@ adb_allow() { # id fingerprint [once] (IAdbManager.TRANSACTION_allowDebugging = 
     rm -f "$ADB_ASK"; : | adb_put adb-asking; adb_answer "$1" ok "already"; adb_dialog_want "$2"; return 0
   fi
   if [ "$3" = once ]; then
-    timeout 10 service call adb 1 i32 0 s16 "$ak_" >/dev/null 2>&1 || { adb_answer "$1" error "Android's allowDebugging call failed"; return 0; }
+    timeout 10 service call "$ADB_SVC" "$ADB_ALLOW_TX" i32 0 s16 "$ak_" >/dev/null 2>&1 || { adb_answer "$1" error "Android's allowDebugging call failed"; return 0; }
     now_=$(date +%s)
     ( umask 077; { while read -r ot_ of_; do
         case "$ot_" in [0-9]*.[0-9][0-9][0-9]) ;; *) continue ;; esac
@@ -774,7 +943,7 @@ adb_allow() { # id fingerprint [once] (IAdbManager.TRANSACTION_allowDebugging = 
     rm -f "$ADB_ASK"; : | adb_put adb-asking
     adb_answer "$1" ok "once"; adb_dialog_want "$2"; return 0
   fi
-  timeout 10 service call adb 1 i32 1 s16 "$ak_" >/dev/null 2>&1 || say "adb: Android's allowDebugging call failed"
+  timeout 10 service call "$ADB_SVC" "$ADB_ALLOW_TX" i32 1 s16 "$ak_" >/dev/null 2>&1 || say "adb: Android's allowDebugging call failed"
   sleep ${GWA_ADB_SETTLE:-2}
   if ! adb_has "$2"; then
     adb_build "" "$ak_" && adb_write "$ADB_KEYS.gw.tmp" ||

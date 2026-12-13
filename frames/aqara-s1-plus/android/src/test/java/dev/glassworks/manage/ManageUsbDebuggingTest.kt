@@ -198,5 +198,115 @@ class ManageUsbDebuggingTest {
         val br = plain.Browser().apply { signInWithHa() }
         assertFalse(br.get("/security").text().contains("Allow a new computer"))
         assertEquals(404, br.post(ManageUsbDebugging.ALLOW, mapOf("csrf" to br.csrf(), "fingerprint" to a.fingerprint)).status)
+        assertEquals(404, br.post(ManageUsbDebugging.NET_ENABLE, mapOf("csrf" to br.csrf(), "duration" to "30m")).status)
+        assertEquals(404, br.post(ManageUsbDebugging.NET_DISABLE, mapOf("csrf" to br.csrf())).status)
+    }
+
+    @Test fun `a USB-only panel hides Network ADB and rejects its routes`() {
+        val br = ha()
+        val page = br.get("/security").text()
+        assertFalse(page.contains("Network ADB"))
+        assertEquals(404, br.post(ManageUsbDebugging.NET_ENABLE, mapOf("csrf" to br.csrf(), "duration" to "30m")).status)
+        assertEquals(404, br.post(ManageUsbDebugging.NET_DISABLE, mapOf("csrf" to br.csrf())).status)
+    }
+
+    @Test fun `Network ADB card renders all 5 durations, live status, disable action, and enforces HA admin`() {
+        var netState: NetworkAdb.State = NetworkAdb.State.Off
+        val netCalls = Collections.synchronizedList(ArrayList<String>())
+        val netEvents = Collections.synchronizedList(ArrayList<String>())
+        val netController = object : NetworkAdb {
+            override fun state(): NetworkAdb.State = netState
+            override fun enable(duration: NetworkAdb.Duration, who: String): NetworkAdb.Outcome {
+                netCalls += "enable:${duration.key}:$who"
+                netEvents += "$who enabled Network ADB on port 5556 (${duration.label})"
+                netState = if (duration == NetworkAdb.Duration.FOREVER) {
+                    NetworkAdb.State.Active(5556, remainingSec = null, expiresEpochMs = null)
+                } else {
+                    NetworkAdb.State.Active(5556, remainingSec = duration.seconds, expiresEpochMs = 1_800_000_000_000L + duration.seconds * 1000L)
+                }
+                return NetworkAdb.Outcome.ENABLED
+            }
+            override fun disable(who: String): NetworkAdb.Outcome {
+                netCalls += "disable:$who"
+                netEvents += "$who disabled Network ADB"
+                netState = NetworkAdb.State.Off
+                return NetworkAdb.Outcome.DISABLED
+            }
+        }
+        val netComputers = object : UsbComputers by computers {
+            override val networkAdb: NetworkAdb get() = netController
+        }
+        val nf = ManageFixture(usb = ManageUsbDebugging(netComputers, { "10:11" }, { netEvents += it }, panelAddress = { "192.0.2.40" }))
+        val admin = nf.Browser().apply { signInWithHa() }
+
+        // Off state shows all 5 duration options with 30 mins selected by default
+        val offPage = admin.get("/security").text()
+        assertTrue(offPage.contains("Network ADB"))
+        assertTrue(offPage.contains("USB or network ADB"))
+        for (d in NetworkAdb.Duration.entries) {
+            assertTrue("missing duration ${d.label}", offPage.contains("""value="${d.key}"""") && offPage.contains(d.label))
+        }
+        assertTrue(offPage.contains("""value="30m" checked"""))
+
+        // Panel code sign-in cannot see Enable/Disable buttons and POST is refused
+        val codeBrowser = nf.Browser().apply {
+            get("/")
+            post("/manage/code", mapOf("next" to "/"))
+            post("/manage/code", mapOf("next" to "/", "code" to nf.shown.last()!!.code))
+        }
+        val codePage = codeBrowser.get("/security").text()
+        assertFalse(codePage.contains(ManageUsbDebugging.NET_ENABLE))
+        assertTrue(codePage.contains(ManageUsbDebugging.NET_NEEDS_HA))
+        assertEquals("/security?net=signin", codeBrowser.post(ManageUsbDebugging.NET_ENABLE, mapOf("csrf" to codeBrowser.csrf(), "duration" to "30m")).headers["Location"])
+        assertEquals("/security?net=signin", codeBrowser.post(ManageUsbDebugging.NET_DISABLE, mapOf("csrf" to codeBrowser.csrf())).headers["Location"])
+        assertTrue("code sign-in must never reach controller", netCalls.isEmpty())
+
+        // Invalid duration, missing CSRF, and cross-origin POST are refused
+        assertEquals(400, admin.post(ManageUsbDebugging.NET_ENABLE, mapOf("csrf" to admin.csrf(), "duration" to "999d")).status)
+        assertEquals(403, admin.post(ManageUsbDebugging.NET_ENABLE, mapOf("duration" to "30m")).status)
+        assertEquals(403, admin.post(ManageUsbDebugging.NET_ENABLE, mapOf("csrf" to admin.csrf(), "duration" to "30m"),
+            headers = mapOf("origin" to "http://evil.example")).status)
+
+        // Enable 30 mins -> shows live target, remaining time, and Disable button
+        val rOn = admin.post(ManageUsbDebugging.NET_ENABLE, mapOf("csrf" to admin.csrf(), "duration" to "30m"))
+        assertEquals("/security?net=enabled", rOn.headers["Location"])
+        assertEquals(listOf("enable:30m:Alex"), netCalls.toList())
+        val activePage = admin.get("/security?net=enabled").text()
+        assertTrue(activePage.contains("Active on 192.0.2.40:5556"))
+        assertTrue(activePage.contains("adb connect 192.0.2.40:5556"))
+        assertTrue(activePage.contains("30 min remaining · until 10:11"))
+        assertTrue(activePage.contains(ManageUsbDebugging.NET_DISABLE))
+        assertTrue(activePage.contains(">Disable</button>"))
+
+        // Enable Until disabled -> shows Until disabled text
+        admin.post(ManageUsbDebugging.NET_ENABLE, mapOf("csrf" to admin.csrf(), "duration" to "forever"))
+        val foreverPage = admin.get("/security").text()
+        assertTrue(foreverPage.contains("Until disabled"))
+
+        // Disable -> returns to Off
+        val rOff = admin.post(ManageUsbDebugging.NET_DISABLE, mapOf("csrf" to admin.csrf()))
+        assertEquals("/security?net=disabled", rOff.headers["Location"])
+        assertTrue(netEvents.contains("Alex disabled Network ADB"))
+        assertTrue(admin.get("/security?net=disabled").text().contains(ManageUsbDebugging.NetResult.DISABLED.text))
+
+        // Blocked & Unsupported states
+        netState = NetworkAdb.State.Blocked("ro.adb.secure is not 1")
+        val blockedPage = admin.get("/security").text()
+        assertTrue(blockedPage.contains("Blocked"))
+        assertTrue(blockedPage.contains("ro.adb.secure is not 1"))
+
+        netState = NetworkAdb.State.Unsupported
+        val unsupPage = admin.get("/security").text()
+        assertTrue(unsupPage.contains(ManageUsbDebugging.NET_UNSUPPORTED))
+    }
+
+    @Test fun `formatRemaining formats durations cleanly`() {
+        assertEquals("Less than 1 min", ManageUsbDebugging.formatRemaining(30))
+        assertEquals("1 min", ManageUsbDebugging.formatRemaining(60))
+        assertEquals("30 min", ManageUsbDebugging.formatRemaining(1800))
+        assertEquals("1 hr", ManageUsbDebugging.formatRemaining(3600))
+        assertEquals("1 hr 15 min", ManageUsbDebugging.formatRemaining(4500))
+        assertEquals("8 hrs", ManageUsbDebugging.formatRemaining(28800))
+        assertEquals("1 day", ManageUsbDebugging.formatRemaining(86400))
     }
 }

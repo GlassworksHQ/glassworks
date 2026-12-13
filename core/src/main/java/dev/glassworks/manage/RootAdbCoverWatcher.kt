@@ -6,8 +6,8 @@ package dev.glassworks.manage
 
 /**
  * Watches a root-agent [UsbComputers] on no-touch panels ([dev.glassworks.frame.Input.NONE]): whenever a new
- * computer asks to connect over USB, invokes [onAsked] so the dashboard immediately moves back over Android's
- * "Allow USB debugging?" dialog without dismissing or denying the pending connection.
+ * computer asks to connect over USB or Network ADB, invokes [onAsked] so the dashboard immediately moves back
+ * over Android's "Allow USB debugging?" dialog without dismissing or denying the pending connection.
  */
 internal class RootAdbCoverWatcher(
     private val askingToken: () -> String?,

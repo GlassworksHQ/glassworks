@@ -14,7 +14,9 @@ import dev.glassworks.frame.DeviceFrame
 import dev.glassworks.frame.Frame
 import dev.glassworks.frame.GenericAndroid
 import dev.glassworks.frame.RadioStatus
+import dev.glassworks.manage.AgentAdbComputers
 import dev.glassworks.manage.AppManage
+import java.io.File
 import dev.glassworks.nspanel120.frame.NsPanelFrame
 import dev.glassworks.nspanel_pro_120.BuildConfig
 import dev.glassworks.nspanel_pro_120.R
@@ -67,16 +69,33 @@ class NsPanelApp : Application(), GlassworksApp {
 
     override val glassworks: GlassworksRuntime by lazy {
         val frame = frame(this, Build.DEVICE, DeviceFrame.systemProperty("ro.product.version"))
-        val parts = NsPanelParts(AppManage.Own(diagnostics = {
-            if (frame is NsPanelFrame) {
-                appendLine("Frame agent: ${frame.agent.version() ?: "unavailable"}")
-                if (frame.agent.version() != null) {
-                    appendLine("Time zone: ${frame.agent.status()}")
-                    val rs = frame.agent.radio.status(RadioStatus.MODE)
-                    if (rs.isNotEmpty()) appendLine("Radio: $rs")
+        val parts = NsPanelParts(AppManage.Own(
+            diagnostics = {
+                if (frame is NsPanelFrame) {
+                    appendLine("Frame agent: ${frame.agent.version() ?: "unavailable"}")
+                    if (frame.agent.version() != null) {
+                        appendLine("Time zone: ${frame.agent.status()}")
+                        val rs = frame.agent.radio.status(RadioStatus.MODE)
+                        if (rs.isNotEmpty()) appendLine("Radio: $rs")
+                    }
+                    appendLine("Root side:")
+                    for (k in listOf(
+                        "ro.glassworks.frame.id", "ro.glassworks.frame.version",
+                        "sys.glassworks.agent.version", "sys.glassworks.agent.source",
+                        "sys.glassworks.adb.status", "sys.glassworks.adb.auth", "sys.glassworks.adb.network",
+                        "ro.adb.secure", "service.adb.tcp.port",
+                    )) appendLine("  $k = ${AppManage.prop(k)}")
                 }
-            }
-        }))
+            },
+            usb = if (frame is NsPanelFrame) { context, dir, event ->
+                AgentAdbComputers(
+                    File(AgentAdbComputers.PUB),
+                    File(context.filesDir, AgentAdbComputers.REQUEST),
+                    File(dir, "adb-notes.json"),
+                    event,
+                )
+            } else null,
+        ))
         GlassworksRuntime(frame, build, panelEngine(build, VitroSentinel.vitroAtStart(this)), parts, releases = RELEASES)
     }
 

@@ -34,4 +34,7 @@ interface UsbComputers {
 
     /** Why the list doesn't decide who gets in right now (the panel's adb lets every computer in), or null when it does. */
     fun notice(): String? = null
+
+    /** Optional Network ADB controller on frames whose root agent supports opt-in TCP ADB. */
+    val networkAdb: NetworkAdb? get() = null
 }
