@@ -165,8 +165,9 @@ interface PagePort {
 interface PageHost {
     /** The panel's microphone switch applies to both the pane and the browser dialog. */
     val assistMicMuted: Boolean get() = false
-    /** HA selects the satellite's pipeline server-side. Its default is the preferred assistant. */
-    val assistPipelineId: String get() = "preferred"
+    /** Identify this panel in HA's device registry without exposing its local identity to the page. */
+    fun isAssistDevice(device: JSONObject): Boolean = false
+    val hasAssistPane: Boolean get() = false
     fun closeAssistPrompt() {}
 
     /** True when the panel handled an Assist action. Otherwise the engine opens HA's own dialog. */

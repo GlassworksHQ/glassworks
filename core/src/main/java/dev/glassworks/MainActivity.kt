@@ -1484,6 +1484,17 @@ open class MainActivity : Activity() {
 
     private val pageHost = object : PageHost {
         private val assist get() = glassworks.runningPane("assist") as? AssistLauncher
+        override val hasAssistPane: Boolean get() = assist != null
+        override fun isAssistDevice(device: JSONObject): Boolean {
+            val links = device.optJSONArray("connections") ?: return false
+            val own = prefs.deviceMac.replace(":", "")
+            if (own.length != 12) return false
+            return (0 until links.length()).any {
+                val link = links.optJSONArray(it)
+                link?.optString(0) == "mac" && link.optString(1).replace(":", "").equals(own, ignoreCase = true)
+            }
+        }
+
         override val assistMicMuted: Boolean
             get() = glassworks.paneFile(this@MainActivity, "assist").getBoolean(AssistLauncher.KEY_MIC_MUTED, false)
 

@@ -14,6 +14,8 @@ import dev.glassworks.engine.Engine
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.PagePort
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDashboardClient
 import org.json.JSONObject
 
 /**
@@ -29,7 +31,7 @@ internal class AssistDialog(
     private val background: Int,
 ) {
     private var active: DialogHost? = null
-    val showing: Boolean get() = active != null
+    val showing: Boolean get() = active != null || lookup != null
 
     private var visible = true
     private var resumed = true
@@ -52,9 +54,25 @@ internal class AssistDialog(
         return false
     }
 
-    fun open(url: String, listen: Boolean, pipeline: String) {
+    private var lookup: AssistPipelineLookup? = null
+
+    fun open(url: String, listen: Boolean, pipeline: String, client: HaDashboardClient?, store: EntityStore) {
         if (!allowed(url)) return
-        if (pipeline == "last_used" || pipeline == host.assistPipelineId) {
+        if (pipeline == "last_used" || client == null || !host.hasAssistPane) {
+            launch(url, listen, pipeline, pipeline == "last_used")
+            return
+        }
+        val pending = AssistPipelineLookup(host, store)
+        lookup = pending
+        pending.matches(client, pipeline) { matches ->
+            if (lookup !== pending) return@matches
+            lookup = null
+            if (allowed(url)) launch(url, listen, pipeline, matches)
+        }
+    }
+
+    private fun launch(url: String, listen: Boolean, pipeline: String, usePane: Boolean) {
+        if (usePane) {
             val request = generation
             val handled = host.openAssist(listen) {
                 if (request == generation && allowed(url)) openFrontend(url, false, pipeline)
@@ -80,8 +98,11 @@ internal class AssistDialog(
 
     fun close(): Boolean {
         generation++
+        val pending = lookup != null
+        lookup?.cancel()
+        lookup = null
         host.closeAssistPrompt()
-        val dialog = active ?: return false
+        val dialog = active ?: return pending
         active = null
         container.removeView(dialog.page.view)
         dialog.page.close()
@@ -115,11 +136,12 @@ internal class AssistDialog(
             val url = port.url ?: return
             if (active !== this || !port.topLevel || !allowsLoad(url) || !host.trusts(url)) return
             if (host.assistMicMuted) return dismiss()
-            if (connected == null && Uri.parse(url).getQueryParameter("glassworks_assist") == "1") {
+            val first = connected == null
+            connected = port
+            if (first && Uri.parse(url).getQueryParameter("glassworks_assist") == "1") {
                 port.post(JSONObject().put("type", "assist").put("start_listening", listen).put("pipeline_id", pipeline))
             }
-            connected = port
-            host.onConnect(port)
+            if (active === this) host.onConnect(port)
         }
 
         override fun onPortMessage(port: PagePort, message: JSONObject) {

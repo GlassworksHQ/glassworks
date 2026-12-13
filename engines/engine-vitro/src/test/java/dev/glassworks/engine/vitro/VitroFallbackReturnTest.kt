@@ -173,6 +173,7 @@ class VitroFallbackReturnTest {
     }
 
     private fun satellite(selected: String) {
+        host.hasAssistPane = true
         server.deviceRegistry = org.json.JSONArray("""[{"id":"another"},{"id":"panel"}]""")
         server.assistDevices = org.json.JSONArray("""[
             {"device_id":"another","pipeline_entity":"select.other"},
@@ -203,12 +204,14 @@ class VitroFallbackReturnTest {
     @Test fun assistUsesTheMatchingSatellitePipelineAndOffersTypingWithoutListening() {
         val fb = RecordingEngine()
         host.trust = { true }
+        satellite("preferred")
         val page = readyPage(fb)
         val requests = mutableListOf<Boolean>()
         host.assist = { requests.add(it) }
         ask(page, """{"action":"assist","pipeline_id":"preferred"}""")
-        host.assistPipelineId = "office"
-        ask(page, """{"action":"assist","pipeline_id":"office"}""")
+        awaitMain("preferred") { requests.isNotEmpty() || fb.pages.isNotEmpty() }
+        ask(page, """{"action":"assist","pipeline_id":"home"}""")
+        awaitMain("named preferred") { requests.size == 2 || fb.pages.isNotEmpty() }
         assertEquals(listOf(false, false), requests)
         assertTrue(fb.pages.isEmpty())
         host.typeInstead!!()
@@ -221,10 +224,7 @@ class VitroFallbackReturnTest {
         })
         val options = sent.single { it.optString("type") == "assist" }
         assertFalse(options.getBoolean("start_listening"))
-        assertEquals("office", options.getString("pipeline_id"))
-        page.goBack()
-        ask(page, """{"action":"assist","pipeline_id":"preferred"}""")
-        assertEquals(2, fb.pages.size)
+        assertEquals("home", options.getString("pipeline_id"))
     }
 
     @Test fun assistClosesWhenHiddenAndIgnoresStalePromptCallbacks() {
@@ -243,6 +243,20 @@ class VitroFallbackReturnTest {
         page.load(wall)
         stale()
         assertEquals(1, fb.pages.size)
+    }
+
+    @Test fun assistBackCancelsAnUnansweredPipelineLookup() {
+        val fb = RecordingEngine()
+        host.trust = { true }
+        satellite("preferred")
+        server.holdAssistDevices = true
+        val page = readyPage(fb)
+        host.assist = { error("No activation after Back") }
+        ask(page, """{"action":"assist","pipeline_id":"preferred","start_listening":true}""")
+        assertTrue(page.canGoBack)
+        page.goBack()
+        shadowOf(Looper.getMainLooper()).idleFor(5, java.util.concurrent.TimeUnit.SECONDS)
+        assertTrue(fb.pages.isEmpty())
     }
 
     @Test fun assistClosesOnActivityPause() {
@@ -288,7 +302,6 @@ class VitroFallbackReturnTest {
     @Test fun assistForANamedPipelineUsesOnlyTheTemporaryPageAndIgnoresLateMessages() {
         val fb = RecordingEngine()
         host.trust = { true }
-        host.assistPipelineId = "office"
         host.assist = { error("the pane uses the panel's configured pipeline") }
         val page = readyPage(fb)
         ask(page, """{"action":"assist","pipeline_id":"preferred","start_listening":true}""")

@@ -415,6 +415,7 @@ class FakeHaServer {
 
     /** `config/device_registry/list`'s answer; null refuses it. */
     @Volatile var deviceRegistry: org.json.JSONArray? = null
+    @Volatile var holdAssistDevices = false
     @Volatile var assistDevices: org.json.JSONArray? = null
     @Volatile var assistPipelines: JSONObject? = null
 
@@ -725,7 +726,9 @@ class FakeHaServer {
             }
             "config/entity_registry/list_for_display" ->
                 entityRegistryDisplay?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
-            "assist_pipeline/device/list" -> assistDevices?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
+            "assist_pipeline/device/list" -> if (!holdAssistDevices) {
+                assistDevices?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
+            }
             "assist_pipeline/pipeline/list" -> assistPipelines?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
             "config/device_registry/list" -> deviceRegistry?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
             "config/floor_registry/list" -> floorRegistry?.let { ok(sock, id, it) } ?: fail(sock, id, floorRegistryError)
@@ -753,7 +756,8 @@ class FakeHaServer {
 class RecordingHost : PageHost {
     var assist: (Boolean) -> Boolean = { false }
     override var assistMicMuted = false
-    override var assistPipelineId = "preferred"
+    override var hasAssistPane = false
+    override fun isAssistDevice(device: JSONObject) = device.optString("id") == "panel"
     var typeInstead: (() -> Unit)? = null
     override fun openAssist(startListening: Boolean, typeInstead: () -> Unit): Boolean {
         this.typeInstead = typeInstead

@@ -19,7 +19,7 @@ When you say the wake word:
 
 On a Vitro dashboard, a shortcut or button with `action: assist` keeps the dashboard open. With the Voice pane running and connected, tap **Start listening** to use the panel's configured pipeline. Choose **Type instead** to open Home Assistant's text input, or cancel without starting the microphone. Set `start_listening: true` on the action to start listening as soon as you activate it.
 
-The pane handles `last_used` and the default `preferred` pipeline. If the pane is unavailable or the action requests a different pipeline, Vitro opens Home Assistant's own Assist dialog in a temporary browser session. Close the dialog or press Back to return to the same view. Muting the panel microphone blocks both routes.
+The pane handles `last_used`. For `preferred` or a named pipeline, Vitro checks that it matches the panel's selection in Home Assistant. If the pane is unavailable or the action requests a different pipeline, Vitro opens Home Assistant's own Assist dialog in a temporary browser session. Close the dialog or press Back to return to the same view. Muting the panel microphone blocks both routes.
 
 ## Setting up voice
 
