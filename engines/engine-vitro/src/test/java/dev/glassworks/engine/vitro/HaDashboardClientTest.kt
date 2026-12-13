@@ -1216,7 +1216,7 @@ class HaDashboardClientTest {
     @Test
     fun theUserRequestsComeAfterTheFirstElevenStartupRequests() {
         connected(connect = userDataConnect(JSONObject(), null))
-        awaitCondition("user data asked") { server.commands("frontend/subscribe_user_data").any { it.optString("key") == "core" } }
+        awaitCondition("user data asked") { server.commands("frontend/subscribe_user_data").any { it.optString("key") == "theme" } }
         val types = server.received.toList().drop(1).map { it.getString("type") }
         assertEquals(
             listOf("auth/current_user", "frontend/get_user_data", "frontend/subscribe_user_data"),
