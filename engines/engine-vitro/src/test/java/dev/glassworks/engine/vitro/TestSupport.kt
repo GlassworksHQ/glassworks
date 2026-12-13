@@ -415,6 +415,8 @@ class FakeHaServer {
 
     /** `config/device_registry/list`'s answer; null refuses it. */
     @Volatile var deviceRegistry: org.json.JSONArray? = null
+    @Volatile var assistDevices: org.json.JSONArray? = null
+    @Volatile var assistPipelines: JSONObject? = null
 
     /**
      * The frontend's system data (`frontend/get_system_data` and `frontend/subscribe_system_data`, whose first event is
@@ -723,6 +725,8 @@ class FakeHaServer {
             }
             "config/entity_registry/list_for_display" ->
                 entityRegistryDisplay?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
+            "assist_pipeline/device/list" -> assistDevices?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
+            "assist_pipeline/pipeline/list" -> assistPipelines?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
             "config/device_registry/list" -> deviceRegistry?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
             "config/floor_registry/list" -> floorRegistry?.let { ok(sock, id, it) } ?: fail(sock, id, floorRegistryError)
             else -> fail(sock, id, "unknown_command")

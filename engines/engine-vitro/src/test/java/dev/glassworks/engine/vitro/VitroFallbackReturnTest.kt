@@ -172,6 +172,34 @@ class VitroFallbackReturnTest {
         assertTrue(fb.pages.single().closed)
     }
 
+    private fun satellite(selected: String) {
+        server.deviceRegistry = org.json.JSONArray("""[{"id":"another"},{"id":"panel"}]""")
+        server.assistDevices = org.json.JSONArray("""[
+            {"device_id":"another","pipeline_entity":"select.other"},
+            {"device_id":"panel","pipeline_entity":"select.pipeline"}
+        ]""")
+        server.assistPipelines = JSONObject("""{
+            "preferred_pipeline":"home","pipelines":[{"id":"office","name":"Office"},{"id":"home","name":"Home"}]
+        }""")
+        server.initialEntities.put("select.pipeline", JSONObject().put("s", selected).put("a", JSONObject()))
+    }
+
+    @Test fun assistUsesTheSelectedPipelineNameOnThisPanelOnly() {
+        val fb = RecordingEngine()
+        host.trust = { true }
+        satellite("Office")
+        val page = readyPage(fb)
+        var calls = 0
+        host.assist = { calls++; true }
+        ask(page, """{"action":"assist","pipeline_id":"office"}""")
+        awaitMain("resolved the satellite") { calls > 0 || fb.pages.isNotEmpty() }
+        assertEquals(1, calls)
+        ask(page, """{"action":"assist","pipeline_id":"preferred"}""")
+        awaitMain("other pipeline goes to HA") { calls > 1 || fb.pages.isNotEmpty() }
+        assertEquals(1, calls)
+        assertEquals(1, fb.pages.size)
+    }
+
     @Test fun assistUsesTheMatchingSatellitePipelineAndOffersTypingWithoutListening() {
         val fb = RecordingEngine()
         host.trust = { true }
