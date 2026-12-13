@@ -100,6 +100,7 @@ class WebFallbackTest {
         ).also { engines += it }
         return engine.open(activity, host, Color.BLACK).also {
             opened += it
+            vitroView(it).hideHeader = false
             activity.setContentView(it.view)
             idle()
         }
