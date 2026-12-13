@@ -351,40 +351,24 @@ class HaDashboardClientTest {
     }
 
     @Test
-    fun selectedThemeAsAStringReachesTheListener() {
-        connected(connect = userDataConnect(JSONObject(), JSONObject("""{"selectedTheme": "glass_dusk"}""")))
-        awaitCondition("user data subscribed") { server.commands("frontend/subscribe_user_data").isNotEmpty() }
+    fun themeSettingsComeFromTheirOwnKey() {
+        connected(connect = userDataConnect(JSONObject(), JSONObject("""{"theme":"glass_dusk","dark":true}""")))
         awaitCondition("user theme") { listener.userThemes.isNotEmpty() }
-        assertEquals(listOf<Pair<String?, Boolean?>>("glass_dusk" to null), listener.userThemes.toList())
-        assertEquals("core", server.commands("frontend/get_user_data").single().getString("key"))
-    }
-
-    @Test
-    fun selectedThemeAsAnObjectCarriesTheDarkChoice() {
-        connected(connect = userDataConnect(JSONObject(), JSONObject("""{"selectedTheme": {"theme": "glass_dusk", "dark": true, "primaryColor": "#ff0000"}}""")))
-        awaitCondition("user theme") { listener.userThemes.isNotEmpty() }
+        assertEquals("theme", server.commands("frontend/get_user_data").single().getString("key"))
         assertEquals(listOf<Pair<String?, Boolean?>>("glass_dusk" to true), listener.userThemes.toList())
     }
 
     @Test
-    fun noSelectedThemeMeansFollowTheServerDefault() {
+    fun aNullPreferenceKeepsTheCurrentChoiceAndAnEmptyObjectClearsIt() {
         connected(connect = userDataConnect(JSONObject(), null))
-        awaitCondition("user theme") { listener.userThemes.isNotEmpty() }
-        assertEquals(listOf<Pair<String?, Boolean?>>(null to null), listener.userThemes.toList())
-    }
-
-    @Test
-    fun userDataSubscriptionReportsLaterThemeChanges() {
-        connected(connect = userDataConnect(JSONObject(), null))
-        awaitCondition("initial") { listener.userThemes.isNotEmpty() }
-        awaitCondition("user data subscribed") { server.commands("frontend/subscribe_user_data").any { it.optString("key") == "core" } }
-        val sub = server.commands("frontend/subscribe_user_data").single { it.optString("key") == "core" }
-        server.pushEvent(sub.getInt("id"), JSONObject("""{"value": {"selectedTheme": {"theme": "night", "dark": false}}}"""))
-        awaitCondition("change") { listener.userThemes.size == 2 }
-        assertEquals("night" to false, listener.userThemes[1])
-        server.pushEvent(sub.getInt("id"), JSONObject("""{"value": {}}"""))
-        awaitCondition("cleared") { listener.userThemes.size == 3 }
-        assertEquals(null to null, listener.userThemes[2])
+        awaitCondition("theme subscribed") { server.commands("frontend/subscribe_user_data").any { it.optString("key") == "theme" } }
+        val id = server.commands("frontend/subscribe_user_data").single { it.optString("key") == "theme" }.getInt("id")
+        server.pushEvent(id, JSONObject("""{"value":{"theme":"night","dark":false}}"""))
+        server.pushEvent(id, JSONObject("""{"value":null}"""))
+        server.pushEvent(id, JSONObject("""{"value":{"theme":"glass"}}"""))
+        server.pushEvent(id, JSONObject("""{"value":{}}"""))
+        awaitCondition("cleared") { listener.userThemes.size >= 3 && listener.userThemes.last() == (null to null) }
+        assertEquals(listOf("night" to false, "glass" to null, null to null), listener.userThemes.toList())
     }
 
     @Test

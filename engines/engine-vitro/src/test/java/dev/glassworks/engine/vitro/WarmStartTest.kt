@@ -6,9 +6,12 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Looper
+import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
@@ -38,6 +41,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -402,11 +406,100 @@ class WarmStartTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theStockProfileThemeRemovesTheServerGradientOnASectionsView() {
+        server.themes = JSONObject("""{"default_theme":"Ocean","themes":{"Ocean":{
+            "lovelace-background":"linear-gradient(120deg, #037eb6, #073969)",
+            "primary-text-color":"#ffffff","secondary-text-color":"#ccedfa",
+            "card-background-color":"rgba(8, 46, 74, 0.42)","primary-color":"#efcf84"
+        }}}""")
+        server.dashboardConfig = JSONObject("""{"views":[{"title":"Living","path":"living","type":"sections","sections":[
+            {"type":"grid","cards":[{"type":"heading","heading":"Living room"},
+             {"type":"tile","entity":"light.lounge_lamp","grid_options":{"columns":12}},
+             {"type":"tile","entity":"sensor.kitchen_temp","grid_options":{"columns":12}}]}
+        ]}]}""")
+        val page = open(engine())
+        val vv = vitroView(page)
+        page.load(dashboardUrl)
+        awaitMain("server theme before a selection") { vv.dashboard != null && vv.backdrop.visibility == View.VISIBLE &&
+            vv.headerTheme().name == "Ocean" }
+        fun capture(name: String) {
+            val dir = System.getProperty("vitro.mockupDir") ?: return
+            fun exact(n: Int) = View.MeasureSpec.makeMeasureSpec(n, View.MeasureSpec.EXACTLY)
+            vv.measure(exact(498), exact(244))
+            vv.layout(0, 0, 498, 244)
+            val image = Bitmap.createBitmap(498, 244, Bitmap.Config.ARGB_8888)
+            vv.draw(Canvas(image))
+            File(dir, "profile-$name.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        capture("before")
+        val sub = server.commands("frontend/subscribe_user_data").single { it.optString("key") == "theme" }
+        server.pushEvent(sub.getInt("id"), JSONObject("""{"value":{"theme":"default","dark":false}}"""))
+        awaitMain("the stock profile theme replaces the server gradient") {
+            vv.headerTheme().name == "default" && vv.backdrop.visibility == View.GONE
+        }
+        capture("after")
+    }
+
+    @Test
+    fun profileColorsReachTheDashboardAndAColorOnlyChangeRepaintsIt() {
+        server.themes.put("default_theme", "glass_night")
+        server.themeUserData = JSONObject("""{"theme":"default","dark":true,"primaryColor":"#123456","accentColor":"#ffee55"}""")
+        val page = open(engine())
+        val vv = vitroView(page)
+        page.load(dashboardUrl)
+        awaitMain("dashboard and themes") { vv.dashboard != null && vv.themeCatalog.defaultTheme == "glass_night" &&
+            server.answered.contains("frontend/get_user_data") }
+        awaitMain("profile beats both server defaults") { vv.headerTheme().name == "default" && vv.darkMode }
+        // Computed on HA 20261125.1 with this theme user-data payload (apply_themes_on_element.ts).
+        val theme = vv.headerTheme()
+        assertEquals(Color.parseColor("#123456"), theme.primaryColor)
+        assertEquals(Color.parseColor("#ffee55"), theme.accentColor)
+        val expected = mapOf(
+            "light-primary-color" to "#425d83", "dark-primary-color" to "#000d2d", "darker-primary-color" to "#000004",
+            "text-primary-color" to "#fff", "text-light-primary-color" to "#fff", "text-accent-color" to "#212121",
+            "state-icon-color" to "#000d2d", "app-header-background-color" to "#121417",
+            "ha-color-primary-50" to "#123456", "ha-color-text-link" to "#415d7c", "rgb-primary-color" to "18,52,86",
+        )
+        for ((key, value) in expected) assertEquals(key, value, theme.vars[key])
+        val id = server.commands("frontend/subscribe_user_data").single { it.optString("key") == "theme" }.getInt("id")
+        server.pushEvent(id, JSONObject("""{"value":{"theme":"default","dark":true,"primaryColor":"#ffaa00"}}"""))
+        awaitMain("host received the new colors") { host.messages("haTheme").any { it.optString("primary") == "#ffaa00" } }
+        assertNotEquals(theme.accentColor, vv.headerTheme().accentColor)
+        server.pushEvent(id, JSONObject("""{"value":{"theme":"glass_night","dark":false,"primaryColor":"#ff0000","accentColor":"#ffee55"}}"""))
+        awaitMain("later profile choice") { vv.headerTheme().name == "glass_night" && !vv.darkMode }
+        assertEquals(Color.parseColor("#ff5722"), vv.headerTheme().primaryColor)
+        assertEquals(theme.accentColor, vv.headerTheme().accentColor)
+        vv.resetForServer()
+        assertEquals("default", vv.headerTheme().name)
+        assertNotEquals(theme.accentColor, vv.headerTheme().accentColor)
+    }
+
+    @Test
+    fun aNullProfileOnRestartPreservesTheKeptThemeAndBothColors() {
+        server.themeUserData = JSONObject("""{"theme":"default","dark":true,"primaryColor":"#123456","accentColor":"#ffee55"}""")
+        firstStart()
+        server.themeUserData = null
+        val before = server.answered.count { it == "frontend/get_user_data" }
+        val page = open(engine())
+        val vv = vitroView(page)
+        page.load(dashboardUrl)
+        awaitMain("warm dashboard and live null preference") { vv.dashboard != null &&
+            server.answered.count { it == "frontend/get_user_data" } > before }
+        val theme = vv.headerTheme()
+        assertTrue(theme.dark)
+        assertEquals("default", theme.name)
+        assertEquals(Color.parseColor("#123456"), theme.primaryColor)
+        assertEquals(Color.parseColor("#ffee55"), theme.accentColor)
+    }
+
+    @Test
     fun autoAfterAKeptDarkChoiceFollowsAndroid() {
-        server.coreUserData = JSONObject("""{"selectedTheme": {"theme": "night", "dark": true}}""")
+        server.themes.getJSONObject("themes").getJSONObject("night").getJSONObject("modes").put("light", JSONObject())
+        server.themeUserData = JSONObject("""{"theme": "night", "dark": true}""")
         firstStart()
         // Since then the user picked auto for the mode (no `dark`), and Android is light here.
-        server.coreUserData = JSONObject("""{"selectedTheme": {"theme": "night"}}""")
+        server.themeUserData = JSONObject("""{"theme": "night"}""")
         server.holdTypes += "frontend/get_user_data"
         val page = open(engine())
         val vv = vitroView(page)
@@ -416,6 +509,16 @@ class WarmStartTest {
         server.release("frontend/get_user_data")
         awaitMain("auto follows Android's light mode, not the kept dark one", 5_000) { !vv.darkMode }
         assertEquals("night", vv.userThemeName)
+    }
+
+    @Test
+    fun aProfileThemeWithOnlyOneModeUsesItEvenWhenTheCatalogArrivesLast() {
+        val vv = VitroView(activity, EntityStore(), Color.BLACK)
+        vv.setUserTheme("night", false)
+        vv.setThemes(liveThemes())
+        assertTrue("night only offers dark", vv.darkMode)
+        vv.setUserTheme("glass_night", true)
+        assertFalse("no modes means light base variables", vv.darkMode)
     }
 
     @Test
