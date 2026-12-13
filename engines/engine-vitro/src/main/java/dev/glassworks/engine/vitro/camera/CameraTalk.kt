@@ -10,12 +10,18 @@ import dev.glassworks.engine.vitro.camera.CameraMicrophone.State
 internal class CameraTalkPage(private val host: PageHost, private val post: (() -> Unit) -> Unit = { it() }) {
     private var active = true
     private var resumed = true
+    private var screenOn = true
     private var current: CameraTalk? = null
     private var afterResume: (() -> Unit)? = null
 
     fun setActive(active: Boolean) {
         this.active = active
         if (!active) hide()
+    }
+
+    fun setScreenOn(on: Boolean) {
+        screenOn = on
+        if (!on) hide()
     }
 
     fun hide() {
@@ -37,7 +43,7 @@ internal class CameraTalkPage(private val host: PageHost, private val post: (() 
 
     fun open(origin: String, render: (State, Float) -> Unit): CameraTalk {
         current?.close()
-        fun allowed() = active && resumed && host.trusts(origin) && !host.assistMicMuted
+        fun allowed() = active && resumed && screenOn && host.trusts(origin) && !host.assistMicMuted
         return CameraTalk(
             permission = { answer ->
                 if (!allowed()) answer(false)
@@ -47,11 +53,26 @@ internal class CameraTalkPage(private val host: PageHost, private val post: (() 
                 }
             },
             acquire = { answer ->
-                if (allowed()) host.acquireCameraMicrophone(answer)
+                if (allowed() && !held) acquire(answer)
                 else { answer(false); {} }
             },
             watchMute = host::watchAssistMute, render = render, allowed = ::allowed,
         ).also { current = it }
+    }
+
+    // Main thread. Even without an Assist pane, a replacement page or dialog must
+    // wait for the old recorder's stop callback. Never queue a tap for later.
+    private companion object {
+        var held = false
+    }
+
+    private fun acquire(answer: (Boolean) -> Unit): () -> Unit {
+        held = true
+        val release = host.acquireCameraMicrophone(answer)
+        return {
+            release()
+            held = false
+        }
     }
 
     fun dismiss(talk: CameraTalk) {
@@ -107,9 +128,12 @@ internal class CameraTalk(
             if (!granted) return@permission finish(State.DENIED)
             // The host may answer inline (no Assist on this frame). Install the release handle first.
             var immediate: Boolean? = null
-            r.release = acquire { ready ->
+            val release = acquire { ready ->
                 if (r.release == null) immediate = ready else begin(r, ready)
             }
+            // The host may synchronously stop this request while acquiring.
+            if (request !== r) return@permission release()
+            r.release = release
             immediate?.let { begin(r, it) }
         }
     }

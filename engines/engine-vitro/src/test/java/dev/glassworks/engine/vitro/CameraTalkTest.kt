@@ -157,6 +157,25 @@ class CameraTalkTest {
         stopped()
     }
 
+    @Test fun sleepDuringInlineAcquireReturnsTheHandleAndDoesNotStartOnWake() {
+        lateinit var page: CameraTalkPage
+        val inlineHost = object : dev.glassworks.engine.PageHost by host {
+            override fun acquireCameraMicrophone(ready: (Boolean) -> Unit): () -> Unit {
+                ready(true)
+                page.setScreenOn(false)
+                return { log += "release" }
+            }
+        }
+        page = CameraTalkPage(inlineHost)
+        val dialog = page.open(FakeHaServer.BASE) { s, _ -> state = s }
+        dialog.attach(mic)
+        dialog.toggle()
+        permission(true)
+        page.setScreenOn(true)
+        assertEquals(listOf("release"), log)
+        assertEquals(State.OFF, state)
+    }
+
     @Test fun anAndroidPermissionPromptMayPauseTheActivityUntilAfterItsResult() {
         val page = CameraTalkPage(host)
         val dialog = page.open(FakeHaServer.BASE) { s, _ -> state = s }

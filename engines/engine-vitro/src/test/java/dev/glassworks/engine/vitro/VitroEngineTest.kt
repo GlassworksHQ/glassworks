@@ -138,18 +138,24 @@ class VitroEngineTest {
         return page
     }
 
-    @Test fun blackoutStopsTheRecorderBeforeReleasingAssistAndWakeDoesNotResume() = checkSleep("on")
-    @Test fun blackoutCancelsAPendingGrantEvenWhenTheAnswerComesAfterWake() = checkSleep("grant")
-    @Test fun blackoutCancelsAndroidPermissionEvenWhenTheAnswerComesAfterWake() = checkSleep("permission")
+    private enum class TalkStage { PERMISSION, GRANT, ON }
 
-    private fun checkSleep(stage: String) {
+    @Test fun blackoutStopsTheRecorderBeforeReleasingAssistAndWakeDoesNotResume() = checkSleep(TalkStage.ON)
+    @Test fun blackoutCancelsAPendingGrantEvenWhenTheAnswerComesAfterWake() = checkSleep(TalkStage.GRANT)
+    @Test fun blackoutCancelsAndroidPermissionEvenWhenTheAnswerComesAfterWake() = checkSleep(TalkStage.PERMISSION)
+
+    private fun checkSleep(stage: TalkStage) {
         val log = mutableListOf<String>()
+        var prompts = 0
         lateinit var permission: (Boolean) -> Unit
         lateinit var grant: (Boolean) -> Unit
-        lateinit var stopped: () -> Unit
+        lateinit var acknowledgeStop: () -> Unit
         val cameraHost = object : PageHost by host {
             override fun trusts(url: String) = url == base
-            override fun onAndroidPermissions(permissions: List<String>, answer: (Boolean) -> Unit) { permission = answer }
+            override fun onAndroidPermissions(permissions: List<String>, answer: (Boolean) -> Unit) {
+                prompts++
+                permission = answer
+            }
             override fun acquireCameraMicrophone(ready: (Boolean) -> Unit): () -> Unit {
                 grant = ready
                 log += "acquire"
@@ -165,9 +171,9 @@ class VitroEngineTest {
                 log += "record"
                 state(CameraMicrophone.State.ON)
             }
-            override fun stop(stoppedCallback: () -> Unit) {
+            override fun stop(stopped: () -> Unit) {
                 log += "stop"
-                stopped = stoppedCallback
+                acknowledgeStop = stopped
             }
         })
         fun screen(on: Boolean) {
@@ -175,22 +181,25 @@ class VitroEngineTest {
             page.post(JSONObject().put("type", "state").put("state", JSONObject().put("screenOn", on)))
         }
         talk.toggle()
-        if (stage != "permission") permission(true)
-        if (stage == "on") grant(true)
+        if (stage != TalkStage.PERMISSION) permission(true)
+        if (stage == TalkStage.ON) grant(true)
         screen(false)
-        if (stage == "on") {
+        if (stage == TalkStage.ON) {
             assertEquals(listOf("acquire", "record", "stop"), log)
-            stopped()
+            acknowledgeStop()
         }
-        screen(true)
-        if (stage == "permission") permission(true)
-        if (stage == "grant") grant(true)
-        idle()
         val expected = when (stage) {
-            "permission" -> emptyList()
-            "grant" -> listOf("acquire", "release")
-            else -> listOf("acquire", "record", "stop", "release")
+            TalkStage.PERMISSION -> emptyList()
+            TalkStage.GRANT -> listOf("acquire", "release")
+            TalkStage.ON -> listOf("acquire", "record", "stop", "release")
         }
+        assertEquals(expected, log)
+        talk.toggle()
+        assertEquals("blackout blocks a fresh request", 1, prompts)
+        screen(true)
+        if (stage == TalkStage.PERMISSION) permission(true)
+        if (stage == TalkStage.GRANT) grant(true)
+        idle()
         assertEquals(expected, log)
     }
 
