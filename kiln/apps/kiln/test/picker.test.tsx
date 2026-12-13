@@ -47,7 +47,7 @@ describe('the picker', () => {
     // stable: no stage in its name and no pill, and every frame can be picked
     expect(screen.getByRole('radio', { name: 'Aqara S1 Plus' })).toHaveProperty('dataset.state', 'checked');
     expect(screen.getByRole('radio', { name: 'lululemon Studio Mirror' })).toHaveProperty('disabled', false);
-    expect(screen.getByRole('radio', { name: /^lululemon Studio Mirror 1\.1/ })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('radio', { name: /^lululemon Studio Mirror 1\.1/ })).toHaveProperty('disabled', false);
     expect(screen.getByRole('radio', { name: 'Generic Android' })).toHaveProperty('disabled', false);
     expect(screen.queryByRole('radio', { name: 'Google Pixel Tablet' })).toBeNull();
     const pills = (name: string) => screen.getByRole('radio', { name }).textContent ?? '';

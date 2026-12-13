@@ -14,7 +14,7 @@ describe('agentProblems', () => {
   });
 
   it('knows which frames have an agent', () => {
-    const agents = ['aqara-s1-plus', 'shelly-wall-display-xl', 'sonoff-nspanel-pro-120'];
+    const agents = ['aqara-s1-plus', 'lululemon-mirror-1.1', 'shelly-wall-display-xl', 'sonoff-nspanel-pro-120'];
     expect(ids.filter((id) => read(id).agent).sort()).toEqual(agents);
     for (const id of agents) expect(keyProblems(read(id))).toEqual([]);
     expect(read('sonoff-nspanel-pro-120').agent?.capabilities).toEqual([

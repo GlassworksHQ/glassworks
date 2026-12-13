@@ -23,7 +23,7 @@ describe('the frames registry', () => {
       expect(INSTALLERS[id]).not.toHaveProperty('page');
       expect(frame).not.toHaveProperty('sim');
       expect(sim).toBeTruthy();
-      expect(INSTALLERS[id]!.route).toMatch(/^\/[a-z0-9-]+$/);
+      expect(INSTALLERS[id]!.route).toMatch(/^\/[a-z0-9.-]+$/);
     }
   });
 

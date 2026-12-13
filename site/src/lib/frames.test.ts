@@ -24,10 +24,10 @@ describe("heroPanel", () => {
 });
 
 describe("installLink", () => {
-  it("keeps the NXP Mirror research separate from the original Mirror installer", () => {
+  it("keeps the NXP Mirror 1.1 installer separate from the original Qualcomm Mirror installer", () => {
     const nxp = frameById("lululemon-mirror-1.1")!;
-    expect(nxp.status).toBe("planned");
-    expect(installLink(nxp)).toBeUndefined();
+    expect(nxp.status).toBe("alpha");
+    expect(installLink(nxp)?.href).toBe("https://kiln.glassworks.dev/lululemon-mirror-1.1");
     expect(downloadLink(nxp)).toBeUndefined();
     expect(installLink(frameById("lululemon-mirror")!)?.href).toBe("https://kiln.glassworks.dev/lululemon-mirror");
   });

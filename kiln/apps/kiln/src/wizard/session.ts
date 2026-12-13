@@ -43,6 +43,7 @@ export const UNDO_AUTH_MS = 20_000;
 
 export class Session extends StandardSession {
   private flow?: InstallFlow<string, unknown, AppResult, LoaderDevice>;
+  private loader?: LoaderDevice;
   private result?: { meta: BackupMeta; files: BackupFile[] };
   private undoFiles?: Map<string, Uint8Array>;
   /** The backup in this browser, when Undo uses it: Undo offers it as a download. */
@@ -89,6 +90,13 @@ export class Session extends StandardSession {
     return this.s.flow === 'undo' ? 2 : 1;
   }
 
+  override close(): void {
+    super.close();
+    const loader = this.loader;
+    this.loader = undefined;
+    void loader?.close?.().catch(() => {});
+  }
+
   private async afterFel(picked: Promise<LoaderDevice>) {
     const flowKind: Flow = this.s.flow;
     let fel: LoaderDevice;
@@ -98,17 +106,25 @@ export class Session extends StandardSession {
       this.fail(flowKind === 'undo' ? 2 : 1, e);
       return;
     }
+    if (this.closed) {
+      await fel.close?.().catch(() => {});
+      return;
+    }
+    this.loader = fel;
     this.began = true;
     this.savedThisRun = undefined;
     this.dispatch({ type: 'start', flow: flowKind, now: Date.now() });
     try {
       const flow = this.getFlow(await this.keyReady);
       await flow.bootFromFel(fel, { forUndo: flowKind === 'undo' });
+      if (this.loader === fel) this.loader = undefined;
       const fb = await flow.connectFastboot();
       if (flowKind === 'undo') return await this.restore(fb);
       this.result = await flow.install(fb);
       void this.waitForPanel();
     } catch (e) {
+      if (this.loader === fel) this.loader = undefined;
+      await fel.close?.().catch(() => {});
       this.fail(flowKind === 'undo' ? 3 : 2, e);
     }
   }

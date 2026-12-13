@@ -1,7 +1,7 @@
 // The recovery-mode player from docs/design/kiln/recovery/player.js, typed. It draws a frame's device
 // face down at the brand's 30° angle and animates the steps into recovery mode from data alone, so
 // every frame gets this without its own art. Moves: screws (in the back or a side face, and a stand
-// that comes off with its screws), cover, hold, plug, power (a switch in a side face); between them it
+// that comes off with its screws), cover, uart, hold, plug, power (a switch in a side face); between them it
 // adds its own transitions (light over the board, a spotlight on the button, then on the port).
 // Buttons, the plug and the switch are drawn to the device's scale. On a big device that makes them
 // small, so the camera goes in close for them, and pulls back between two close-ups far apart.
@@ -10,7 +10,7 @@ import { MATERIAL as M } from './materials';
 
 export type { RecoveryData, Screw } from '@glassworks/kiln-core';
 
-export const LABELS: Record<string, string> = { screws: 'Take out the screws', cover: 'Remove the back cover', hold: 'Hold the button', plug: 'Plug in the USB cable', cord: 'Plug in the power cord', power: 'Switch the power on' };
+export const LABELS: Record<string, string> = { screws: 'Take out the screws', cover: 'Remove the back cover', uart: 'Connect the UART leads', hold: 'Hold the button', plug: 'Plug in the USB cable', cord: 'Plug in the power cord', power: 'Switch the power on' };
 
 const C = Math.cos(Math.PI / 6);
 const SN = 0.5;
@@ -64,6 +64,7 @@ interface Timeline {
   screws?: { starts: number[]; dur: number };
   stand?: Span;
   cover?: Span; reveal?: Span; focus?: Span; hold?: Span; toPort?: Span; plug?: Span; click?: Span;
+  toUart?: Span; uart?: Span;
   toCord?: Span; cordIn?: Span; cordClick?: Span;
   toSwitch?: Span; flip?: Span; back?: Span;
   ready?: { start: number };
@@ -101,6 +102,11 @@ export function timeline(f: RecoveryData): Timeline {
       tl.cover = { start: t, end: t + 1.6 };
       tl.reveal = { start: t + 1.4, end: t + 2.2 };
       t += 1.8;
+    } else if (step === 'uart') {
+      tl.toUart = { start: t, end: t + pan() };
+      t = tl.toUart.end;
+      tl.uart = { start: t, end: t + 2.1 };
+      t = tl.uart.end + 2;
     } else if (step === 'hold') {
       const d = pan();
       tl.focus = { start: t, end: t + d };
@@ -204,6 +210,7 @@ export function mount(svg: SVGSVGElement, f: RecoveryData, onBeat?: (i: number) 
     if (b.kind === 'window' && 'r' in b) return `<circle cx="${u(b.at[0])}" cy="${u(b.at[1])}" r="${u(b.r)}" fill="${M.dark}" style="stroke:var(--s-fg)" stroke-opacity=".14"/>`;
     const r = b as Rect;
     if (r.kind === 'socket') return rect(r, `fill="${M.pins}" fill-opacity=".65" style="stroke:var(--s-fg)" stroke-opacity=".6"`);
+    if (r.kind === 'pcb') return rect(r, `fill="${M.pcb}"`);
     if (r.kind === 'shield') return rect(r, `style="fill:var(--s-fg);stroke:var(--s-fg)" fill-opacity=".1" stroke-opacity=".15"`);
     if (r.kind === 'speaker') return rect(r, `fill="${M.dark}" style="stroke:var(--s-fg)" stroke-opacity=".1"`);
     return rect(r, `style="fill:var(--s-fg)" fill-opacity=".08"`);
@@ -222,6 +229,41 @@ export function mount(svg: SVGSVGElement, f: RecoveryData, onBeat?: (i: number) 
   const coverHoles = recesses.length
     ? `<mask id="kr-holes" maskUnits="userSpaceOnUse" x="${-Wu}" y="${-Hu}" width="${3 * Wu}" height="${3 * Hu}"><rect x="${-Wu}" y="${-Hu}" width="${3 * Wu}" height="${3 * Hu}" fill="white"/>${recesses.map((c) => rect(c, 'fill="black"')).join('')}</mask>`
     : '';
+
+  // The header lies in the board plane. The jumpers approach vertically, then stay seated.
+  const uart = f.uart;
+  const header = uart && P(u(uart.at[0]), u(uart.at[1]));
+  const pitch = 2.54;
+  const uartPad = (i: number) => `<g transform="translate(${i * pitch * C} ${i * pitch * SN})">
+    <ellipse rx=".95" ry=".55" fill="${M.brass}"/><ellipse rx=".48" ry=".27" fill="${M.dark}"/></g>`;
+  const supply = uart?.supply === 'before' ? -2 : 2;
+  const row = uart?.adjacent;
+  const uartArt = uart && header ? `<g transform="translate(${header.join(' ')}) scale(${k * s})">
+    ${row ? `<g transform="translate(${-row.offset * C} ${row.offset * SN})" opacity=".8">
+      ${[-1, 0, 1, ...(uart.supply ? [supply] : [])].map(uartPad).join('')}
+      <text id="kr-adjacent" x="-6" y="-2.6" text-anchor="end" font-size=".95" fill="${M.sweep}"/>
+    </g>` : ''}
+    ${uart.supply ? `${uartPad(supply)}<text x="${supply * pitch * C}" y="${supply * pitch * SN - 1.1}" font-size=".95" text-anchor="middle" fill="${M.sweep}">VCC</text>` : ''}
+    ${uart.pins.map((pin, i) => {
+      const x = (i - 1) * pitch * C, y = (i - 1) * pitch * SN;
+      const colour = M.lead[pin];
+      return `${uartPad(i - 1)}<g transform="translate(${x} ${y})">
+        <path d="M0 0V-2.6" stroke="${M.brass}" stroke-width=".45"/>
+        <g id="kr-lead${i}" opacity="0">
+          <path d="M0 -4 C0 -10 ${x * 3} -10 ${x * 4} -24" fill="none" stroke="${colour}" stroke-width=".78"/>
+          <rect x="-.77" y="-4.4" width="1.54" height="4.4" rx=".2" fill="${M.caseSide}" stroke="${M.slot}" stroke-width=".08"/>
+          <rect x="-.76" y="-3.9" width="1.52" height=".45" fill="${colour}"/>
+        </g>
+        <text x="0" y="1.95" text-anchor="middle" font-size=".88" font-weight="600" fill="${colour}">${pin}</text>
+      </g>`;
+    }).join('')}
+  </g>` : '';
+  const uartNote = uart ? `<g id="kr-uartNote" opacity="0" text-anchor="middle" font-family="var(--f-sans)">
+    <rect x="100" y="300" width="440" height="82" rx="16" style="fill:var(--night);stroke:var(--ember-a)" stroke-opacity=".5"/>
+    <text id="kr-uartTitle" x="320" y="325" font-size="18" font-weight="600" style="fill:var(--ember-b)"/>
+    <text x="320" y="348" font-size="16" style="fill:var(--s-fg)">Adapter → board · RX → TX · TX → RX · GND → GND</text>
+    <text x="320" y="369" font-size="15" style="fill:var(--s-fg)">Leave the adapter’s VCC disconnected.</text>
+  </g>` : '';
 
   // A plug on its cable, pointing in along +x of its own frame; `id` names its parts (the USB's has none).
   const plugArt = (id: string, [x, y]: Mm, angle: number, scale: number, flip = false) => `<g transform="translate(${x} ${y}) rotate(${angle})${scale !== 1 || flip ? ` scale(${scale}${flip ? ` ${-scale}` : ''})` : ''}"><clipPath id="kr-out${id}"><rect x="0" y="-60" width="400" height="120"/></clipPath>
@@ -323,6 +365,7 @@ export function mount(svg: SVGSVGElement, f: RecoveryData, onBeat?: (i: number) 
     ${pads ? contacts : BTN ? `${[0, 1, 2].map((i) => `<circle id="kr-r${i}" cx="${BTN[0]}" cy="${BTN[1]}" r="${10 * g}" fill="none" style="stroke:var(--ember-b)" stroke-width="${2 * g}"/>`).join('')}
     ${cap(BTN, 'id="kr-btn"')}` : ''}${recessArt}
   </g>
+  ${uartArt}
   ${cordArt}
   ${switchArt}
   ${PORT ? `<ellipse id="kr-portGlow" cx="${PORT.top[0]}" cy="${PORT.top[1]}" rx="${16 * g}" ry="${9 * g}" fill="none" style="stroke:var(--ember-b)" stroke-width="${1.6 * g}"/>
@@ -339,6 +382,7 @@ export function mount(svg: SVGSVGElement, f: RecoveryData, onBeat?: (i: number) 
   <rect id="kr-spotRect" x="${-2 * VB.w}" y="${-2 * VB.h}" width="${5 * VB.w}" height="${5 * VB.h}" fill="url(#kr-spot)"/>
 </g>
 ${callouts}
+${uartNote}
 <g id="kr-hold" opacity="0"><rect x="0" y="-16" width="132" height="32" rx="16" style="fill:var(--night);stroke:var(--ember-a)" fill-opacity=".92" stroke-opacity=".45"/><circle cx="16" cy="0" r="4" style="fill:var(--ember-a)"/><text x="28" y="4.5" font-family="var(--f-sans)" font-size="12.5" style="fill:var(--s-fg)">Keep holding</text></g>
 <g id="kr-ready" opacity="0"><rect x="0" y="-16" width="${36 + 6.6 * says.length}" height="32" rx="16" style="fill:var(--night);stroke:var(--green)" fill-opacity=".92" stroke-opacity=".5"/><circle cx="16" cy="0" r="4" style="fill:var(--green)"/><text x="28" y="4.5" font-family="var(--f-sans)" font-size="12.5" style="fill:var(--s-fg)">${says}</text></g>
 </g>`;
@@ -347,6 +391,10 @@ ${callouts}
   const $ = (id: string) => svg.querySelector('#kr-' + id);
   bridge?.labels.forEach((label, i) => { $('pad' + i)!.querySelector('text')!.textContent = label; });
   const set = (id: string, a: string, v: string | number) => { $(id)?.setAttribute(a, String(v)); };
+  const title = $('uartTitle');
+  if (title && uart) title.textContent = `${uart.label} · ${uart.voltage} V USB-TTL only`;
+  const adjacent = $('adjacent');
+  if (adjacent && row) adjacent.textContent = row.label;
   const never: Span = { start: 1e9, end: 1e9 };
   const beat = (t: number) => tl.beats.findIndex(([a, e]) => t >= a && t < e);
   let lastBeat = -2;
@@ -358,6 +406,7 @@ ${callouts}
   const closeUp = (p: Mm, z: number, r: number): Cam => (g < 1 ? { f: p, a: CEN, z: z * zoom, r: r * g, dim: 1 } : { f: p, a: p, z, r, dim: 1 });
   const cam0: Cam = { f: [bx, by], a: [bx, by], z: 1, r: 700, dim: 0 };
   const moves: { span: Span; to: Cam }[] = [];
+  if (tl.toUart && header) moves.push({ span: tl.toUart, to: { f: header, a: [320, 185], z: 16 / (k * s), r: 20 * k * s, dim: 1 } });
   if (tl.focus) moves.push({ span: tl.focus, to: closeUp([bx, by], pads ? 4.5 : 1.16, 90) });
   if (tl.toCord && CORD) moves.push({ span: tl.toCord, to: closeUp(CORD, 1.1, 190) });
   if (tl.toPort && PORT) {
@@ -415,6 +464,16 @@ ${callouts}
     spot.setAttribute('r', cam.r.toFixed(1));
     set('spotRect', 'opacity', cam.dim.toFixed(3));
     set('zoom', 'transform', `translate(${ax} ${ay}) scale(${z.toFixed(4)}) translate(${-fx} ${-fy})`);
+    if (uart && tl.uart) {
+      const { start, end } = tl.uart;
+      const duration = (end - start) / uart.pins.length;
+      uart.pins.forEach((_, i) => {
+        const progress = seg(t, start + i * duration, start + (i + 1) * duration);
+        set('lead' + i, 'opacity', seg(progress, 0, 0.25));
+        set('lead' + i, 'transform', `translate(0 ${-7 * (1 - ease(progress))})`);
+      });
+      set('uartNote', 'opacity', ease(seg(t, start - 0.3, start)) * (1 - ease(seg(t, end + 2, end + 2.3))));
+    }
     const hd = tl.hold ?? never;
     const holding = t > hd.start && t < hd.end;
     if (pads) {

@@ -64,8 +64,52 @@ object HaPalette {
         if (themeVars.keys.any { it.startsWith("ha-color-primary-") }) return emptyMap()
         val argb = parse(primary.trim()) ?: return emptyMap()
         if ((argb ushr 24) != 0xFF) return emptyMap()
+        return paletteRules(normalizeLuminance(argb and 0xFFFFFF), dark)
+    }
+
+    /** apply_themes_on_element.ts:getUserColorRules. A profile pick uses its original luminance.
+     * A custom theme may define just one color or supply its own primary palette (ws-themes.ts).
+     */
+    internal fun userRules(
+        profile: ProfileTheme, theme: Map<String, String>, dark: Boolean, stock: Boolean,
+    ): Map<String, String> {
         val out = LinkedHashMap<String, String>()
-        out.putAll(primaryRules(normalizeLuminance(argb and 0xFFFFFF)))
+        val primary = profile.primaryColor
+        if (primary != null && "primary-color" !in theme && theme.keys.none { it.startsWith("ha-color-primary-") }) {
+            val rgb = ThemeResolver.parseColor(primary)?.and(0xffffff)
+            if (rgb != null) {
+                out.putAll(paletteRules(rgb, dark))
+                out["primary-color"] = primary
+                out["text-primary-color"] = contrastingText(rgb)
+                ThemeResolver.parseColor(out["light-primary-color"])?.let { out["text-light-primary-color"] = contrastingText(it) }
+                out["dark-primary-color"]?.let { out["state-icon-color"] = it }
+                // hexBlend(primary, "#121212", 8) tints only the default dark header.
+                if (stock && dark) out["app-header-background-color"] = "#" + listOf(16, 8, 0).joinToString("") { shift ->
+                    val channel = (rgb ushr shift) and 255
+                    (18 + (channel - 18) * 0.08).toInt().toString(16).padStart(2, '0')
+                }
+            }
+        }
+        val accent = profile.accentColor
+        if (accent != null && "accent-color" !in theme) {
+            ThemeResolver.parseColor(accent)?.let {
+                out["accent-color"] = accent
+                out["text-accent-color"] = contrastingText(it)
+            }
+        }
+        return out
+    }
+
+    /** HA picks #212121 only at WCAG contrast 6 or higher against that text color. */
+    private fun contrastingText(rgb: Int): String {
+        fun channel(shift: Int) = toLinear(((rgb ushr shift) and 255) / 255.0)
+        val luminance = 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
+        val ratio = (luminance + 0.05) / (toLinear(33 / 255.0) + 0.05)
+        return if (ratio < 6) "#fff" else "#212121"
+    }
+
+    private fun paletteRules(rgb: Int, dark: Boolean): Map<String, String> {
+        val out = LinkedHashMap(primaryRules(rgb))
         for ((name, step) in if (dark) SEMANTIC_DARK else SEMANTIC_LIGHT) out[name] = "var(--ha-color-primary-$step)"
         return out
     }

@@ -265,11 +265,16 @@ data class ThemeCatalog(
      * [dev.glassworks.engine.vitro.data.HaRelease]).
      */
     val haVersion: String? = null,
+    /** Applied on the page, kept separately from the server's catalog on disk. */
+    val profile: ProfileTheme? = null,
 ) {
     data class ThemeDefinition(
         val base: Map<String, String>,
         val light: Map<String, String> = emptyMap(),
         val dark: Map<String, String> = emptyMap(),
+        // Even an empty mode is a choice in HA's themes-mixin.
+        val hasLight: Boolean = light.isNotEmpty(),
+        val hasDark: Boolean = dark.isNotEmpty(),
     )
 
     companion object {
@@ -301,7 +306,8 @@ data class ThemeCatalog(
                         if (v != null && v != JSONObject.NULL) base[k] = v.toString()
                     }
                 }
-                map[name] = ThemeDefinition(base, light, dark)
+                val modes = body.optJSONObject("modes")
+                map[name] = ThemeDefinition(base, light, dark, modes?.has("light") == true, modes?.has("dark") == true)
             }
             return ThemeCatalog(defTheme, defDark, map)
         }
@@ -575,11 +581,17 @@ object ThemeResolver {
         // The theme as HA's applyThemesOnElement sets it: its values for the mode, and an `rgb-<name>` for each `#hex`
         // one it doesn't give an rgb of its own. Those replace Vitro's defaults of the same names.
         val declared = LinkedHashMap<String, String>()
-        catalog.themes[pickedName]?.let { def ->
+        // apply_themes_on_element.ts:64-69 reserves "default" for the stock theme.
+        val definition = if (pickedName == "default") null else catalog.themes[pickedName]
+        val themeVars = definition?.let { it.base + if (dark) it.dark else it.light }.orEmpty()
+        if (pickedName == "default" || definition != null) {
+            catalog.profile?.let { declared.putAll(HaPalette.userRules(it, themeVars, dark, pickedName == "default")) }
+        }
+        definition?.let { def ->
             // HA 2026.12: a custom theme that sets primary-color and no palette gets its own primary palette
             // (HaPalette), set with the theme as HA's applyThemesOnElement sets it; its own keys, applied next, still win.
-            if (pickedName != "default" && HaRelease.has(HaChange.THEME_PRIMARY_PALETTE, catalog.haVersion)) {
-                declared.putAll(HaPalette.rulesFor(def.base + (if (dark) def.dark else def.light), dark, ::parseColor))
+            if (HaRelease.has(HaChange.THEME_PRIMARY_PALETTE, catalog.haVersion)) {
+                declared.putAll(HaPalette.rulesFor(themeVars, dark, ::parseColor))
             }
             declared.putAll(def.base)
             declared.putAll(if (dark) def.dark else def.light)
@@ -590,7 +602,7 @@ object ThemeResolver {
         val themeDeclared: Map<String, String> = release + declared + derived
 
         val themeVarNames = LinkedHashSet<String>()
-        catalog.themes[pickedName]?.let { def ->
+        definition?.let { def ->
             themeVarNames += def.base.keys
             themeVarNames += if (dark) def.dark.keys else def.light.keys
         }
