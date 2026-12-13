@@ -89,10 +89,10 @@ class DashboardSidebarTest {
             activity.get().setContentView(owner)
             fun rows(): List<String> {
                 owner.sidebar.prepare(324)
-                return all(owner.sidebar).map { it.contentDescription.toString() }.filter { it in listOf("One", "Two", "Three") }.toList()
+                return all(owner.sidebar).mapNotNull { it.contentDescription?.toString() }.filter { it in listOf("One", "Two", "Three") }.toList()
             }
             owner.sidebar.toggle()
-            assertTrue("do not flash hidden panels before HA supplies this user's preferences", rows().isEmpty())
+            val beforeSettings = rows()
             events.single()(JSONObject("""{"value":{"panelOrder":["Three","One"],"hiddenPanels":["Two"]}}"""))
             ShadowLooper.idleMainLooper()
             assertEquals(listOf("Three", "One"), rows())
@@ -101,6 +101,7 @@ class DashboardSidebarTest {
             owner.sidebar.toggle()
             assertEquals(listOf("Three", "One"), rows())
             assertEquals(1, events.size)
+            assertTrue("do not flash hidden panels before HA supplies this user's preferences", beforeSettings.isEmpty())
         }
     }
 
@@ -129,31 +130,38 @@ class DashboardSidebarTest {
     @Test @Config(qualifiers = "ldrtl-mdpi")
     fun rtlDockMirrorsItsButtonAndDrawerClosesToTheRight() {
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
-            val owner = VitroView(activity.get(), EntityStore(), 0)
-            owner.layoutDirection = View.LAYOUT_DIRECTION_RTL
-            owner.applyKiosk(JSONObject("""{"hideHeader":false,"hideSidebar":false}"""))
-            activity.get().setContentView(owner)
-            val drawer = owner.sidebar
-            fun draw(width: Int) {
-                owner.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(640, MeasureSpec.EXACTLY))
-                owner.layout(0, 0, width, 640)
+            val info = activity.get().applicationInfo
+            val saved = info.flags
+            info.flags = saved or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+            try {
+                val owner = VitroView(activity.get(), EntityStore(), 0)
+                owner.layoutDirection = View.LAYOUT_DIRECTION_RTL
+                owner.applyKiosk(JSONObject("""{"hideHeader":false,"hideSidebar":false}"""))
+                activity.get().setContentView(owner)
+                val drawer = owner.sidebar
+                fun draw(width: Int) {
+                    owner.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(640, MeasureSpec.EXACTLY))
+                    owner.layout(0, 0, width, 640)
+                }
+                draw(960)
+                assertEquals(960, drawer.right)
+                assertEquals(-1f, all(drawer).first { it.contentDescription == "Sidebar toggle" }.scaleX)
+                draw(324)
+                drawer.toggle()
+                draw(324)
+                assertEquals(324, drawer.getChildAt(0).right)
+                fun send(action: Int, t: Long, x: Float) {
+                    val event = MotionEvent.obtain(0L, t, action, x, 300f, 0)
+                    drawer.dispatchTouchEvent(event)
+                    event.recycle()
+                }
+                send(MotionEvent.ACTION_DOWN, 0, 100f)
+                send(MotionEvent.ACTION_MOVE, 80, 170f)
+                send(MotionEvent.ACTION_UP, 90, 170f)
+                assertFalse(drawer.open)
+            } finally {
+                info.flags = saved
             }
-            draw(960)
-            assertEquals(960, drawer.right)
-            assertEquals(-1f, all(drawer).first { it.contentDescription == "Sidebar toggle" }.scaleX)
-            draw(324)
-            drawer.toggle()
-            draw(324)
-            assertEquals(324, drawer.getChildAt(0).right)
-            fun send(action: Int, t: Long, x: Float) {
-                val event = MotionEvent.obtain(0L, t, action, x, 300f, 0)
-                drawer.dispatchTouchEvent(event)
-                event.recycle()
-            }
-            send(MotionEvent.ACTION_DOWN, 0, 100f)
-            send(MotionEvent.ACTION_MOVE, 80, 170f)
-            send(MotionEvent.ACTION_UP, 90, 170f)
-            assertFalse(drawer.open)
         }
     }
 
