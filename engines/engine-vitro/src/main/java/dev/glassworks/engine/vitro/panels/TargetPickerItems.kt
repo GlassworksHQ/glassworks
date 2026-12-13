@@ -26,6 +26,8 @@ import org.json.JSONObject
  * domains by entry id (`configEntryLookup`).
  */
 object TargetPickerItems {
+    private val INTEGRATION_DOMAIN = Regex("[a-z0-9_]+")
+
     /** `TargetType` without floors, as the section chips have them. */
     enum class Type(val key: String) { ENTITY("entity"), DEVICE("device"), AREA("area"), FLOOR("floor"), LABEL("label") }
 
@@ -49,6 +51,8 @@ object TargetPickerItems {
             val last: Boolean = false,
             internal val searchLabels: Map<String, Any?> = emptyMap(),
             internal val sortingLabel: String = "",
+            /** Only a device's primary config entry supplies a brand, independent of its translated title. */
+            val brandDomain: String? = null,
         ) : Row()
     }
 
@@ -273,6 +277,7 @@ object TargetPickerItems {
             val primary = name.ifEmpty { inputs.localize("ui.components.device-picker.unnamed_device", emptyMap()) }
             itemById[id] = Row.Item(
                 type = Type.DEVICE, target = id, primary = primary, secondary = areaName, domainName = domainName,
+                brandDomain = domain?.takeIf(INTEGRATION_DOMAIN::matches),
                 sortingLabel = listOfNotNull(primary, areaName, domainName).filter { it.isNotEmpty() }.joinToString("_"),
                 searchLabels = mapOf("deviceName" to name, "areaName" to areaName?.ifEmpty { null }, "domain" to domain?.ifEmpty { null },
                     "domainName" to domainName?.ifEmpty { null }, "viaDeviceName" to viaName?.ifEmpty { null },
@@ -307,7 +312,7 @@ object TargetPickerItems {
         deviceName(device)?.ifEmpty { null } ?: inputs.localize(
             "ui.panel.config.devices.unnamed_device",
             // The type goes in as the template's own argument, so a translation places it (compute_device_name.ts).
-            mapOf("type" to inputs.localize("ui.panel.config.devices.type.${str(device, "entry_type") ?: "device"}", emptyMap())),
+            mapOf("type" to inputs.localize("ui.panel.config.devices.type.${str(device, "entry_type")?.ifEmpty { null } ?: "device"}", emptyMap())),
         )
 
     /** `getDeviceAreaId`: its own area, else its parent's. */

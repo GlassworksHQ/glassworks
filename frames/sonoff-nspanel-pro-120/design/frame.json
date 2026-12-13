@@ -1,0 +1,180 @@
+{
+  "id": "sonoff-nspanel-pro-120",
+  "kind": "full",
+  "name": "SONOFF NSPanel Pro 120",
+  "brand": "SONOFF",
+  "status": "alpha",
+  "kiln": "/sonoff-nspanel-pro-120",
+  "summary": "A 4.7-inch portrait wall panel with a built-in Zigbee radio, on Android 8.1 with an unsigned boot chain.",
+  "tagline": "RK3326-S 4.7-inch Zigbee wall panel.",
+  "model": {
+    "body": {
+      "shape": "rect",
+      "width": 74.5,
+      "height": 122.5,
+      "depth": 10,
+      "radius": 3
+    },
+    "bezel": 8,
+    "screen": {
+      "width": 58.5,
+      "height": 104,
+      "left": 8,
+      "top": 9.25,
+      "radius": 1
+    },
+    "sides": {
+      "dark": "#c4c7cc",
+      "light": "#eceef0"
+    },
+    "face": "#f4f4f2",
+    "finish": "glass",
+    "mount": "wall",
+    "dark": {
+      "face": "#2c2d30",
+      "sides": {
+        "dark": "#151618",
+        "light": "#3a3c40"
+      }
+    }
+  },
+  "render": "render.webp",
+  "display": {
+    "width": 750,
+    "height": 1334
+  },
+  "boot": {
+    "androidApi": 27,
+    "splash": "rockchip-rsce-rgb8"
+  },
+  "app": {
+    "id": "dev.glassworks.nspanel_pro_120",
+    "activity": "dev.glassworks.MainActivity",
+    "home": "dev.glassworks.nspanel120.Launcher",
+    "admin": "dev.glassworks.AdminReceiver"
+  },
+  "agent": {
+    "capabilities": ["time-zone", "app-updates", "bluetooth-address", "hotspot-portal", "hotspot-name", "frame-bundle"]
+  },
+  "release": {
+    "lines": {
+      "sonoff-nspanel-pro-120": {
+        "title": "Glassworks for the SONOFF NSPanel Pro 120",
+        "tag": "sonoff-nspanel-pro-120-v{version}",
+        "changelog": "frames/sonoff-nspanel-pro-120/CHANGELOG.md",
+        "build": "gradle",
+        "task": ":nspanel-pro-120:assembleRelease",
+        "apk": "frames/sonoff-nspanel-pro-120/android/build/outputs/apk/release/nspanel-pro-120-release.apk",
+        "package": "dev.glassworks.nspanel_pro_120",
+        "minSdk": 26,
+        "writeSettings": false,
+        "assets": { "*": "glassworks-sonoff-nspanel-pro-120-{abi}-{version}.apk" }
+      }
+    },
+    "app": ["sonoff-nspanel-pro-120"],
+    "frame": {
+      "bundle": "signed",
+      "title": "SONOFF NSPanel Pro 120 frame",
+      "changelog": "frames/sonoff-nspanel-pro-120/FRAME-CHANGELOG.md",
+      "script": "frames/sonoff-nspanel-pro-120/tools/root/frame-bundle.sh",
+      "keyring": "frame-agent/glassworks_bundle.keys",
+      "assets": ["frame-bundle-sonoff-nspanel-pro-120-{version}.zip"],
+      "note": "Panels installed with the hybrid frame loader (frame 0.2.0 or later) install this zip from Home Assistant's Frame update card and restart once. Panels installed before that need a fresh Kiln install first."
+    }
+  },
+  "abis": ["arm64-v8a"],
+  "engines": [
+    { "id": "web", "default": true },
+    { "id": "vitro", "maturity": "labs", "published": false }
+  ],
+  "specs": [
+    {
+      "label": "SoC",
+      "value": "Rockchip RK3326-S (4× Cortex-A35, Mali-G31), 2 GB RAM, 8 GB eMMC"
+    },
+    {
+      "label": "Android",
+      "value": "8.1 (stock software 3.7.0)"
+    },
+    {
+      "label": "Size",
+      "value": "74.5 × 122.5 mm; 39.5 mm deep with the rear power box"
+    },
+    {
+      "label": "Screen",
+      "value": "4.7-inch, 750 × 1334, portrait"
+    },
+    {
+      "label": "Radio",
+      "value": "Zigbee 3.0 (Silicon Labs EFR32MG21 module), Wi-Fi and Bluetooth"
+    },
+    {
+      "label": "Presence",
+      "value": "Light and proximity sensor (STK3A5x)"
+    },
+    {
+      "label": "Audio",
+      "value": "1 W speaker and two microphones"
+    },
+    {
+      "label": "Mount",
+      "value": "120-type wall box"
+    },
+    {
+      "label": "Root",
+      "value": "RockUSB Loader through the board's UBOOT pad (case open); U-Boot's 32 MiB read guard patched in one copy, which restarts back into Loader"
+    }
+  ],
+  "provides": ["microphone", "speaker", "bluetooth-le"],
+  "panes": {
+    "radio": {
+      "support": "planned",
+      "note": "EFR32MG21 EZSP v8 (EmberZNet 6.10.1-216) on /dev/ttyS5 (115200 8N1, XON/XOFF). SONOFF's stock Zigbee stack stays untouched for now; ZHA coordinator mode over TCP will follow as an OTA frame and app update."
+    },
+    "relay": {
+      "support": "no",
+      "note": "No relays fitted: the power board's relay footprints are empty."
+    }
+  },
+  "install": {
+    "how": "In the browser over USB through the RockUSB Loader (case open, UBOOT pad bridged to GND once). Backs up boot, both U-Boot copies and recovery first, then patches and installs. Verified on stock 3.7.0 (alpha)."
+  },
+  "ratings": {
+    "difficulty": {
+      "value": "medium",
+      "detail": "Opening the case to reach the internal micro-USB and the UBOOT pad"
+    },
+    "reversible": {
+      "value": "yes",
+      "detail": "Restore stock U-Boot Copy A and every written partition from the backup"
+    },
+    "modifiesAndroid": {
+      "value": "yes",
+      "detail": "Boot image patched; system and vendor untouched"
+    },
+    "root": {
+      "value": "required",
+      "detail": "Magisk and the frame agent"
+    },
+    "opensDevice": {
+      "value": "yes",
+      "detail": "The only USB socket is inside the case"
+    },
+    "vendorApps": {
+      "value": "kept",
+      "detail": "Keep eWeLink available so the original launcher can be restored"
+    },
+    "wipes": {
+      "value": "no"
+    },
+    "backup": {
+      "value": "automatic",
+      "detail": "The loader before any write, then boot, recovery and the partition table before boot is replaced"
+    },
+    "updates": {
+      "value": "ha"
+    }
+  },
+  "ratingsNote": "Verified on a real NSPanel Pro 120 running stock 3.7.0 (install, warm Undo, frame agent, Bluetooth proxy, touch, SSH closed, Glassworks_NNNN hotspot overlay). Zigbee coordinator mode is planned as an OTA update. The research and bench log are in research/hardware.md.",
+  "recovery": "recovery.json"
+}

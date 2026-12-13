@@ -132,13 +132,17 @@ filters, and raw DEFLATE (RFC 1951) for the APK. The exact encoder settings are 
 
 ### Reading the boot image
 
-Refuse, with the substring in the table, anything that isn't a header v2 image of the shape the
-panel uses. All refusals happen before any output.
+Existing callers require v2. A caller can explicitly select `headerVersion: 0` for a legacy
+three-block image without an AVB footer. Preserve the header page beyond the v0 fields and
+hash only kernel, ramdisk and second, each followed by its size. If gzip decoding fails on a
+v0 ramdisk whose declared size is a multiple of four and ends in two zero bytes, retry without
+those two bytes. The decoder still checks the gzip CRC and length. All refusals happen before
+any output.
 
 | Check | Refuse with (must contain) |
 |---|---|
 | Magic `"ANDROID!"` at 0 | `not an Android boot image` |
-| header_version is 2 | `header version` |
+| header_version matches the selected version (default 2) | `header version` |
 | page_size is 2048, 4096, 8192 or 16384 | `page size` |
 | image at least one page long | `truncated` |
 | image size a multiple of 4096 (a partition dump) | `multiple of 4096` |

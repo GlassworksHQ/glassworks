@@ -19,7 +19,11 @@ import android.util.Log
  * (the Pixel Tablet has none, read 2026-11-15); then [available] is false and the screen follows the idle
  * timeout and touches only.
  */
-class ProximityPresence(private val logTag: String) : PresenceSource {
+class ProximityPresence(
+    private val logTag: String,
+    /** Readings below `minOf(sensor.maximumRange, nearBelowCm)` count as near (default: Android's 5 cm). */
+    private val nearBelowCm: Float = NEAR_CM,
+) : PresenceSource {
     private var registered: SensorEventListener? = null
 
     /**
@@ -35,7 +39,7 @@ class ProximityPresence(private val logTag: String) : PresenceSource {
         // Not a stub's: its far readings would clear the camera pane's near (ScreenPolicy keeps one flag).
         val s = usable(context) ?: return
         Log.i(logTag, "proximity: ${s.name} vendor=${s.vendor} max=${s.maximumRange}")
-        registered = register(context, s) { cm -> onReading(near(cm, s.maximumRange), cm) }
+        registered = register(context, s) { cm -> onReading(near(cm, s.maximumRange, nearBelowCm), cm) }
     }
 
     override fun stop(context: Context) = unregister(context, registered).also { registered = null }
@@ -50,8 +54,8 @@ class ProximityPresence(private val logTag: String) : PresenceSource {
         const val NEAR_CM = 5f
         const val FIXED_RANGE = "This device's proximity sensor has a fixed range: it only sees something right in front of it."
 
-        /** Whether a reading of [cm] is near, for a sensor whose range is [maxRange] cm. */
-        fun near(cm: Float, maxRange: Float): Boolean = cm >= 0f && cm < minOf(maxRange, NEAR_CM)
+        /** Whether a reading of [cm] is near, for a sensor whose range is [maxRange] cm and near threshold [nearBelowCm] cm. */
+        fun near(cm: Float, maxRange: Float, nearBelowCm: Float = NEAR_CM): Boolean = cm >= 0f && cm < minOf(maxRange, nearBelowCm)
     }
 }
 

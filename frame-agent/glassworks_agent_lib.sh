@@ -34,6 +34,10 @@
 #   OV_ALLOW_BOOT            1 (default): allow overlay APKs from $BOOT; 0: only $DEV and $RBUNDLE
 #   HN_PKG                   hotspot-name overlay package name (empty to skip hotspot-name status)
 #   HN_OVERLAY_NAME          directory/APK basename for hotspot-name overlay (default GlassworksHotspotName)
+#   OV_FLAT                  1: each overlay is $OV_PART_DIR/<OverlayName>.apk, not <OverlayName>/<OverlayName>.apk
+#                            (Android 8.x: zygote's idmap --scan reads only the top level of /vendor/overlay)
+#   HN_LIVE_LIST             Android 8.x: zygote's overlays.list (/data/resource-cache/overlays.list), read for
+#                            whether the hotspot-name overlay is on instead of `cmd overlay list`
 
 BOOT=${BOOT:-${GW_BOOT:-${0%/*}}}
 DIR=${DIR:-${GWA_DIR:-/data/glassworks/agent}}
@@ -392,9 +396,18 @@ ov_src() { # overlay file name -> source path, or nothing
   elif [ -n "$RBUNDLE" ] && [ -f "$RBUNDLE/$1" ] && [ ! -L "$RBUNDLE/$1" ]; then echo "$RBUNDLE/$1"
   elif [ "$OV_ALLOW_BOOT" = 1 ] && [ -n "$BOOT" ] && [ -f "$BOOT/$1" ] && [ ! -L "$BOOT/$1" ]; then echo "$BOOT/$1"; fi
 }
-ov_same_set() { # mod-dir wanted-names -> 0 when mod-dir holds exactly those overlay directories
+ov_rel() { # OverlayName -> its APK's path inside the module
+  if [ "${OV_FLAT:-}" = 1 ]; then echo "$OV_PART_DIR/$1.apk"; else echo "$OV_PART_DIR/$1/$1.apk"; fi
+}
+ov_same_set() { # mod-dir wanted-names -> 0 when mod-dir holds exactly those overlays (directories, or APKs if flat)
   [ -f "$1/module.prop" ] && [ -d "$1/$OV_PART_DIR" ] || return 1
   oh_=$(ls -A "$1/$OV_PART_DIR" 2>/dev/null | sort | tr '\n' ' ')
+  if [ "${OV_FLAT:-}" = 1 ]; then
+    ow_=$(for on_ in $2; do echo "$on_.apk"; done | sort | tr '\n' ' ')
+    [ "$oh_" = "$ow_" ] || return 1
+    for on_ in $2; do [ -f "$1/$(ov_rel "$on_")" ] && [ ! -L "$1/$(ov_rel "$on_")" ] || return 1; done
+    return 0
+  fi
   ow_=$(printf '%s\n' $2 | sort | tr '\n' ' ')
   [ "$oh_" = "$ow_" ] || return 1
   for on_ in $2; do [ -d "$1/$OV_PART_DIR/$on_" ] || return 1; done
@@ -405,7 +418,7 @@ ov_apply() {
   stage_=${OV_STAGE:-$DIR/overlays-module.new}
   newapk_=${OV_NEWAPK:-$DIR/overlay.apk.new}
   live_dir_=${GWA_OV_LIVE:-/${OV_PART_DIR#system/}}
-  live_apk_=${GWA_HN_LIVE:-$live_dir_/$HN_OVERLAY_NAME/$HN_OVERLAY_NAME.apk}
+  live_rel_=$(ov_rel "$HN_OVERLAY_NAME"); live_apk_=${GWA_HN_LIVE:-$live_dir_/${live_rel_#"$OV_PART_DIR"/}}
   rm -rf "$stage_" "$newapk_"
   if [ -e "$stage_" ] || [ -e "$newapk_" ]; then hn_say "error: could not clear an earlier run's stage"; return 0; fi
 
@@ -438,7 +451,7 @@ ov_apply() {
   elif ov_same_set "$mod_" "$want_names"; then
     for pair_ in $want_pairs; do
       es_=${pair_%:*}; en_=${pair_#*:}
-      dst_=$mod_/$OV_PART_DIR/$en_/$en_.apk
+      dst_=$mod_/$(ov_rel "$en_")
       if ! cmp -s "$es_" "$dst_"; then
         if ! { cp "$es_" "$newapk_" && chown root:root "$newapk_" && chmod 644 "$newapk_"; }; then
           rm -f "$newapk_"; hn_say "error: could not write the module"; return 0
@@ -457,8 +470,8 @@ ov_apply() {
       rm -rf "$t_"; hn_say "error: could not write the module"; return 0
     fi
     for pair_ in $want_pairs; do
-      es_=${pair_%:*}; en_=${pair_#*:}; p_=$t_/$OV_PART_DIR/$en_
-      if ! { mkdir -p "$p_" && cp "$es_" "$p_/$en_.apk"; }; then
+      es_=${pair_%:*}; en_=${pair_#*:}; p_=$t_/$(ov_rel "$en_")
+      if ! { mkdir -p "${p_%/*}" && cp "$es_" "$p_"; }; then
         rm -rf "$t_"; hn_say "error: could not write the module"; return 0
       fi
     done
@@ -476,10 +489,16 @@ ov_apply() {
   [ -n "$HN_PKG" ] || return 0
   off_=""; if [ "$hn_want" = glassworks ] && [ -e "$mod_/disable" ]; then hn_want=android; off_=1; fi
   noenv_=""; if [ "$hn_want" = glassworks ] && [ ! -f "$OV_MAGISK_BB" ]; then hn_want=android; noenv_=1; fi
-  if ! o_=$(timeout ${GWA_HN_TIMEOUT:-${GWA_OV_TIMEOUT:-20}} cmd overlay list "$HN_PKG" 2>/dev/null); then
-    hn_say "error: Android didn't say whether the overlay is on"; return 0
+  if [ -n "${HN_LIVE_LIST:-}" ]; then
+    # Android 8.x: the overlays zygote applied to framework-res this boot, one "<apk> <idmap>" per line
+    live_=android
+    [ -f "$live_apk_" ] && grep -qF "$live_apk_ " "$HN_LIVE_LIST" 2>/dev/null && live_=glassworks
+  else
+    if ! o_=$(timeout ${GWA_HN_TIMEOUT:-${GWA_OV_TIMEOUT:-20}} cmd overlay list "$HN_PKG" 2>/dev/null); then
+      hn_say "error: Android didn't say whether the overlay is on"; return 0
+    fi
+    case "$o_" in *"[x] $HN_PKG"*) if [ -f "$live_apk_" ]; then live_=glassworks; else live_=android; fi ;; *) live_=android ;; esac
   fi
-  case "$o_" in *"[x] $HN_PKG"*) if [ -f "$live_apk_" ]; then live_=glassworks; else live_=android; fi ;; *) live_=android ;; esac
   if [ "$hn_want" != "$live_" ]; then hn_say "$hn_want after a restart"
   elif [ -n "$off_" ]; then hn_say "android: the module is disabled in Magisk"
   elif [ -n "$noenv_" ]; then hn_say "android: Magisk loads no modules here (no $OV_MAGISK_BB)"

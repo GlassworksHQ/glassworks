@@ -436,7 +436,8 @@ class VitroEngine(
                 // instead of loading into the session that went.
                 fallbackFresh = false
                 main.post {
-                    if (disposed || fallbackInFront()) return@post
+                    // Disconnecting during the final recorder read can already have queued a restart.
+                    if (disposed || fallbackInFront() || fallbackFresh) return@post
                     Log.w(logTag, "The hidden fallback page lost its content process (${if (killed) "killed" else "crashed"}); it starts over, the native dashboard stays")
                     fallbackPage?.restart()
                     fallbackFresh = true
@@ -1404,7 +1405,7 @@ class VitroEngine(
                 if (left) recorder.leave {
                     if (!disposed && !fallbackInFront() && fallbackPage === fp) {
                         fp.view.visibility = View.GONE
-                        fp.restart()
+                        if (!fallbackFresh) fp.restart()
                         fallbackFresh = true
                     }
                 }

@@ -42,6 +42,9 @@ internal abstract class RecorderPanelView(
     private val reroute: (path: String) -> String? = { null },
     protected val worker: java.util.concurrent.Executor,
 ) : LinearLayout(ctx.context) {
+    internal var saveSources: (RecorderEdit, (RecorderPreferences?) -> Unit) -> Unit = { _, done -> done(null) }
+    private var saving = false
+    private var deferredHandoff = false
     private var sourcesGeneration = 0
     private var selection = RecorderSources(query.entityIds, query.filters.types.size)
     protected val sourceIds get() = selection.ids
@@ -51,7 +54,7 @@ internal abstract class RecorderPanelView(
     private val toolbar = LinearLayout(ctx.context)
 
     /** The date range pill, built once: [sources] lays the toolbar out again around it. */
-    private val pill: View by lazy { rangePill() }
+    private val pill: LinearLayout by lazy { rangePill() }
     private val main = LinearLayout(ctx.context)
 
     private var toolbarChip: View? = null
@@ -123,9 +126,10 @@ internal abstract class RecorderPanelView(
         val kept = (main.getChildAt(0) as? SourcesPaneView)?.state ?: SourcesPaneView.State()
         while (main.childCount > 1) main.removeViewAt(0)
         if (wide && sourcesShown) {
-            val pane = SourcesPaneView(ctx, query, sourcesLabel(), onClose = { showSources(false) }, onClear = { if (query.filters.active) toFrontend() else setTargets(emptyMap()) },
+            val pane = SourcesPaneView(ctx, query, sourcesLabel(), onClose = { showSources(false) }, onClear = { save(RecorderEdit.clear(query)) },
                 onRemove = { id -> setTargets(removed(id)) }, onFrontend = { toFrontend() }, onAddTarget = ::openPicker,
-                restored = kept, disabled = loading, typeCount = selection.typeCount)
+                restored = kept, disabled = loading || saving, typeCount = selection.typeCount,
+                onClearFilter = { filters -> save(RecorderEdit.filters(query, filters)) })
             main.addView(pane, 0, LayoutParams(ctx.px(SourcesPaneView.WIDTH) - ctx.px(1f).coerceAtLeast(1), MATCH_PARENT))
             main.addView(divider(), 1, LayoutParams(ctx.px(1f).coerceAtLeast(1), MATCH_PARENT))
         }
@@ -148,20 +152,27 @@ internal abstract class RecorderPanelView(
     private fun removed(id: String): Map<String, List<String>> =
         query.targets.mapValues { (k, v) -> if (k == "entity_id") v - id else v }.filterValues { it.isNotEmpty() }
 
-    /**
-     * `_targetsChanged` / `_clearSources`: the panel's targets are [targets] now, its URL replaced with theirs
-     * (`_updatePath`), and the history asked for again. HA's storage keeps its own (stored on its page only).
-     */
-    private fun setTargets(targets: Map<String, List<String>>) {
-        val next = query.copy(targets = targets, back = false)
-        if (reroute(next.path()) != null) {
-            handedOff = true
-            onFrontend(next.path())
-            return
+    private fun setTargets(targets: Map<String, List<String>>) = save(RecorderEdit.targets(query, targets))
+
+    /** A single edit owns the controls until the helper confirms the stored values or HA takes over. */
+    private fun save(edit: RecorderEdit) {
+        if (saving || handedOff) return
+        saving = true
+        applyLoading()
+        val gen = sourcesGeneration
+        saveSources(edit) { stored ->
+            if (gen != sourcesGeneration || handedOff) return@saveSources
+            saving = false
+            applyLoading()
+            // A lost reply can hide a successful write. URL targets would override HA's stored selection.
+            if (stored == null) return@saveSources handOff(query.copy(targets = emptyMap()))
+            val next = stored.applyTo(edit.next)
+            if (deferredHandoff || reroute(next.path()) != null) return@saveSources handOff(next)
+            val replace = query.targets != next.targets
+            query = next
+            if (replace) onNavigate(next.path())
+            reload(refreshSources = true)
         }
-        query = next
-        onNavigate(query.path())
-        reload()
     }
 
     private fun sourcesLabel(): String =
@@ -186,6 +197,9 @@ internal abstract class RecorderPanelView(
     /** Stops the history subscription, drops answers still on their way, and stops following the targets. */
     fun stop() {
         sourcesGeneration++
+        saving = false
+        deferredHandoff = false
+        applyLoading()
         cancelLoad()
         // A picker still loading is dropped: its answer neither opens it nor hands off ([openPicker]).
         pickerLoad++
@@ -258,8 +272,12 @@ internal abstract class RecorderPanelView(
 
     /** HA's frontend at the panel's URL, for a control the panel leaves to it. */
     protected fun toFrontend() {
+        if (saving) deferredHandoff = true else handOff(query)
+    }
+
+    private fun handOff(next: HistoryQuery) {
         handedOff = true
-        onFrontend(query.path())
+        onFrontend(next.path())
     }
 
     /**
@@ -273,14 +291,14 @@ internal abstract class RecorderPanelView(
         ctx.main.post { (parent as? android.view.ViewGroup)?.removeView(this) }
     }
 
-    private fun reload() {
+    private fun reload(refreshSources: Boolean = false) {
         val gen = ++sourcesGeneration
         cancelLoad()
         val start = query
         RecorderSources.load(ctx, start, wide, worker) { resolved ->
             if (gen != sourcesGeneration || handedOff) return@load
             if (resolved == null) return@load toFrontend()
-            val changed = selection != resolved || start.filters.active
+            val changed = refreshSources || selection != resolved || start.filters.active
             selection = resolved
             if (changed) sources()
             load()
@@ -314,7 +332,8 @@ internal abstract class RecorderPanelView(
             maxLines = 1
         }
         lineBox(ctx, title, 20f, 1.2f)
-        row.addView(title, LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = ctx.px(8f) })
+        // ha-top-app-bar-fixed: .title has 24 px of inline-start padding, 8 px on a narrow panel.
+        row.addView(title, LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = ctx.px(if (wide) 24f else 8f) })
         row.addView(iconButton("mdi:dots-vertical", fg, HaText.ui("ui.common.menu")) { toFrontend() },
             LayoutParams(ctx.px(48f), ctx.px(48f)))
         bar.addView(row, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -352,15 +371,19 @@ internal abstract class RecorderPanelView(
     }
 
     private fun applyLoading() {
-        (main.getChildAt(0) as? SourcesPaneView)?.setDisabled(loading)
+        // Keep date changes available while fetching results, but never navigate mid-edit.
+        pill.alpha = if (saving) SourcesPaneView.DISABLED_ALPHA else 1f
+        for (i in 0 until pill.childCount) pill.getChildAt(i).isEnabled = !saving
+        val disabled = loading || saving
+        (main.getChildAt(0) as? SourcesPaneView)?.setDisabled(disabled, saving)
         toolbarChip?.let {
-            it.isEnabled = !loading
-            it.alpha = if (loading) SourcesPaneView.DISABLED_ALPHA else 1f
+            it.isEnabled = !disabled
+            it.alpha = if (disabled) SourcesPaneView.DISABLED_ALPHA else 1f
         }
     }
 
     /** `ha-date-range-nav`: one pill of previous, the range (its calendar icon) and next, the range's borders between. */
-    private fun rangePill(): View {
+    private fun rangePill(): LinearLayout {
         val pill = LinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -397,13 +420,10 @@ internal abstract class RecorderPanelView(
 
     /** Previous or next: `shiftDateRange`, the URL replaced, the history asked for again. */
     private fun step(forward: Boolean) {
+        if (saving) return
         val (s, e) = HistoryQuery.shift(query.startMs, query.endMs, forward)
         val next = query.copy(startMs = s, endMs = e, back = false)
-        if (query.isLogbook && reroute(next.path()) != null) {
-            handedOff = true
-            onFrontend(next.path())
-            return
-        }
+        if (query.isLogbook && reroute(next.path()) != null) return handOff(next)
         query = next
         showRange()
         onNavigate(query.path())

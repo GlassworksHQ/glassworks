@@ -468,6 +468,29 @@ class VitroFallbackReturnTest {
         assertTrue(fb.recorderReads.isEmpty())
     }
 
+    @Test fun contentLossDuringTheFinalReadHidesAndRestartsTheFallbackOnce() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        page.load("$base/history")
+        idle()
+        val ha = fb.fallbackOpen().host
+        val fp = fb.fallbackPage()
+        val before = fp.restarts
+        var reads = 0
+        ha.onConnect(object : PagePort {
+            override val url = "$base/history"
+            override val topLevel = true
+            override fun post(message: JSONObject) {
+                if (message.optString("type") == "readRecorder" && ++reads == 2) ha.onContentGone(killed = true)
+            }
+        })
+        page.load(living)
+        settleDashboard()
+        assertEquals(2, reads)
+        assertEquals(View.GONE, fp.view.visibility)
+        assertEquals(before + 1, fp.restarts)
+    }
+
     @Test fun missingFinalReplyInvalidatesTheLiveSnapshotAndLateDataCannotWin() {
         val fb = RecordingEngine()
         val page = readyPage(fb)
@@ -774,8 +797,11 @@ class VitroFallbackReturnTest {
         fun removes() = all(panel).filter { it.contentDescription?.toString() == remove }
         // HA disables the pane while the history loads: once it has.
         awaitMain("loaded") { removes().size == 2 && removes()[1].isEnabled }
+        val saved = """{"entity_id":["sensor.living_room_temperature"]}"""
+        fb.recorderResponse = { it(JSONObject().put("historyPickedValue", saved)) }
         removes()[1].performClick()
         idle()
+        assertEquals(saved, fb.recorderWrites.single().getJSONObject("patch").getString("historyPickedValue"))
         assertEquals(listOf("sensor.living_room_temperature"), vitroView(page).nativePanel!!.shown.entityIds)
         assertTrue(host.locations.last().orEmpty().startsWith("$base/history?entity_id=sensor.living_room_temperature&start_date="))
         assertEquals(2, fb.recorderReads.size)

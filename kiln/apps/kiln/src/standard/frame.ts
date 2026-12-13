@@ -24,6 +24,8 @@ export interface StandardFrame {
   appId: AppId;
   /** Its screen takes a tap. Without one, no step offers "do it on the panel", and the App step has no on-screen keyboard. */
   touch: boolean;
+  /** The App step can install an optional on-screen keyboard. */
+  offersKeyboard?: boolean;
   /** The steps it runs: STANDARD_STEPS less what its data leaves out (standardSteps). */
   steps: readonly StandardStep[];
   /** The browser's list when set-up connects to it over adb. */
@@ -66,7 +68,7 @@ export function standardOf(k: KilnFrame): StandardFrame {
     id: k.id, name: k.name, short: k.short, the: k.the ?? `the ${k.short}`, app: k.app, appId: k.appId,
     connect: k.asks.connect, credits: k.credits, silent: k.silent,
     wifiName: (p, signal) => k.wifiName(p, signal), updates: (p, signal) => k.updates(p, signal),
-    ...standardData(k.id),
+    ...standardData(k.id), offersKeyboard: k.offersKeyboard,
   };
 }
 

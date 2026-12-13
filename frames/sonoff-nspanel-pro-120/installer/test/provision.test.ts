@@ -1,0 +1,211 @@
+import { readFileSync } from 'node:fs';
+import { expect, it, vi } from 'vitest';
+import { provision, unprovision } from '../src';
+import { NSPANEL_APP as app, STOCK_HOME } from '../src/app';
+import { code } from '../src/kiln';
+import { SimPanel } from './fakes';
+
+const sleep = async () => {};
+const install = (p: SimPanel) => provision(p, { apk: p.apk, sleep });
+const undo = (p: SimPanel) => unprovision(p, () => {}, sleep);
+
+it('verifies the APK before granting admin, resumes without reinstalling, and restores HOME before removal', async () => {
+  const p = new SimPanel();
+  await install(p);
+  expect(p.home).toBe(app.home);
+  expect(p.admin).toBe(true);
+  expect(p.calls.findIndex(c => c.startsWith('sha256sum '))).toBeLessThan(p.calls.findIndex(c => c.startsWith('dpm ')));
+  await install(p);
+  expect(p.calls.filter(c => c.startsWith('pm install '))).toHaveLength(1);
+  await undo(p);
+  expect(p.home).toBe(STOCK_HOME);
+  expect(p.visible).toBe(STOCK_HOME);
+  expect(p.admin || p.installed).toBe(false);
+  expect(p.calls.indexOf(`cmd package set-home-activity ${STOCK_HOME}`)).toBeLessThan(p.calls.indexOf(`pm uninstall ${app.package}`));
+  expect((await undo(p)).app).toBe('removed');
+  expect(p.calls.join('\n')).not.toMatch(/set-device-owner|disable-user|reboot|vendor_storage|setprop/);
+});
+
+it('grants location and turns Location on for the Bluetooth proxy and hotspot, and Undo turns off only what it turned on', async () => {
+  const p = new SimPanel();
+  await install(p);
+  expect(p.calls).toContain(`pm grant ${app.package} android.permission.ACCESS_FINE_LOCATION`);
+  expect(p.calls).toContain(`pm grant ${app.package} android.permission.ACCESS_COARSE_LOCATION`);
+  expect(p.providers).toBe('network,gps');
+  // the note is written before Location changes, so an interrupted run still leaves Undo what to turn off
+  expect(p.calls.findIndex(c => c.startsWith('echo network,gps > '))).toBeLessThan(p.calls.findIndex(c => c.endsWith('+network')));
+  // a resumed install finds Location on and keeps the first run's note
+  await install(p);
+  expect(p.calls.filter(c => c.startsWith('echo '))).toHaveLength(1);
+  expect(Object.values(p.files)).toEqual(['network,gps\n']);
+  expect((await undo(p)).note).toMatch(/Location is off again/);
+  expect(p.providers).toBe('');
+  expect(p.files).toEqual({});
+});
+
+it('leaves Location alone when the panel already had it on, through install and Undo', async () => {
+  const p = new SimPanel();
+  p.providers = 'network';
+  await install(p);
+  expect(p.calls.filter(c => c.startsWith('settings put secure location_providers_allowed'))).toEqual([]);
+  expect(p.files).toEqual({});
+  expect((await undo(p)).note).not.toMatch(/Location/);
+  expect(p.providers).toBe('network');
+});
+
+it('Undo turns Location back off even when the app never got installed', async () => {
+  const p = new SimPanel();
+  p.files['/data/local/tmp/glassworks-location'] = 'network,gps\n';
+  p.providers = 'network,gps';
+  const r = await undo(p);
+  expect(r.app).toBe('removed');
+  expect(r.note).toMatch(/Location is off again/);
+  expect(p.providers).toBe('');
+});
+
+it.each([['ro.glassworks.frame.id', 'other'], ['init.svc.glassworks_agent', 'stopped'],
+  ['sys.glassworks.agent.version', '2'], ['ro.adb.secure', '0'], ['service.adb.tcp.port', '5555'], ['persist.adb.tcp.port', '1234'],
+  ['sys.boot_completed', '0'], ['ro.product.cpu.abilist', 'armeabi-v7a'], ['ro.product.version', 'NSPanel86P_3.7.0']])(
+  'rejects unsafe or incompatible %s before writing', async (key, value) => {
+    const p = new SimPanel();
+    p.props[key!] = value!;
+    const push = vi.spyOn(p, 'push');
+    await expect(install(p)).rejects.toThrow();
+    expect(push).not.toHaveBeenCalled();
+  });
+
+it('passes wizard preferences to Android and reports setup steps', async () => {
+  const p = new SimPanel();
+  const step = vi.fn();
+  const phase = vi.fn();
+  const options = code.appOptions({ locale: 'en-GB', timezone: 'Europe/London', clock24: false, keyboard: false }, () => true, phase);
+  await code.recipe.setUp(p, { ...options, sleep }, { asset: async () => p.apk, hasAsset: async () => true, step });
+  expect(p.calls).toContain('date +%s');
+  expect(p.calls).toContain("service call alarm 3 s16 'Europe/London'");
+  expect(p.calls).toContain("settings put system system_locales 'en-GB'");
+  expect(p.calls).toContain('settings put system time_12_24 12');
+  expect(p.calls.some(c => c.endsWith("--es set_locale 'en-GB'"))).toBe(true);
+  expect(step.mock.calls.map(([s]) => s)).toContain('Home screen');
+  expect(phase.mock.calls.map(([p]) => p.step).slice(-2)).toEqual(['prefs', 'start']);
+  // the copy says how far it got, once per percent, before Android's install starts
+  const copy = phase.mock.calls.map(([p]) => p).filter((p) => p.step === 'apk');
+  const pcts = copy.filter((p) => p.stage === 'copy' && p.pct !== undefined).map((p) => p.pct as number);
+  expect(pcts).toHaveLength(4);
+  expect(pcts.every((n, i) => i === 0 || n > pcts[i - 1]!)).toBe(true);
+  expect(pcts.at(-1)).toBe(100);
+  expect(copy.map((p) => p.stage)).toEqual(['copy', 'copy', 'copy', 'copy', 'copy', 'install']);
+});
+
+it('keeps eWeLink as HOME and allows Undo if the agent stops during app setup', async () => {
+  const p = new SimPanel();
+  await expect(provision(p, { apk: p.apk, sleep, onPhase: phase => {
+    if (phase.step === 'prefs') p.props['init.svc.glassworks_agent'] = 'stopped';
+  } })).rejects.toThrow(/frame agent/);
+  expect(p.home).toBe(STOCK_HOME);
+  await undo(p);
+  expect(p.installed).toBe(false);
+});
+
+it('waits for Settings\' FallbackHome to hand over to eWeLink after boot, then installs', async () => {
+  const p = new SimPanel();
+  p.home = 'com.android.settings/.FallbackHome';
+  let naps = 0;
+  await provision(p, { apk: p.apk, sleep: async () => { if (++naps === 3) p.home = STOCK_HOME; } });
+  expect(naps).toBeGreaterThanOrEqual(3);
+  expect(p.home).toBe(app.home);
+});
+
+it('retries while Android\'s package service is still starting, then installs; another device fails at once', async () => {
+  const p = new SimPanel();
+  const run = p.run.bind(p);
+  let failures = 2;
+  p.run = async (cmd: string) => (cmd.startsWith('pm list packages') && failures-- > 0 ? { out: '', code: 1 } : run(cmd));
+  let naps = 0;
+  await provision(p, { apk: p.apk, sleep: async () => { naps++; } });
+  expect(naps).toBeGreaterThanOrEqual(2);
+  expect(p.home).toBe(app.home);
+  const other = new SimPanel();
+  other.props['ro.product.version'] = 'NSPanel86P_3.7.0';
+  let otherNaps = 0;
+  await expect(provision(other, { apk: other.apk, sleep: async () => { otherNaps++; } })).rejects.toThrow(/NSPanel Pro 120/);
+  expect(otherNaps).toBe(0);
+});
+
+it('refuses when Android never finishes starting, without changing anything', async () => {
+  const p = new SimPanel();
+  p.home = 'com.android.settings/.FallbackHome';
+  await expect(install(p)).rejects.toThrow(/finish booting/);
+  p.home = STOCK_HOME;
+  p.props['sys.boot_completed'] = '0';
+  await expect(undo(p)).rejects.toThrow(/finish booting/);
+  expect(p.calls.join('\n')).not.toMatch(/pm install|set-home-activity|dpm /);
+});
+
+it('Undo\'s give-back restarts into the Loader once Glassworks is gone, and not while it is still on', async () => {
+  const p = new SimPanel();
+  await install(p);
+  const order: string[] = [];
+  const reboot = vi.fn(async () => { order.push('reboot'); });
+  const panel = Object.assign(p, { rebootToBootloader: reboot });
+  const r = await code.giveBack(panel, (step) => order.push(step));
+  expect(r).toMatchObject({ app: 'removed', inRecovery: true });
+  expect(reboot).toHaveBeenCalledTimes(1);
+  expect(order.at(-2)).toBe('Restart into recovery mode');
+  expect(order.at(-1)).toBe('reboot');
+  expect(p.calls.indexOf(`pm uninstall ${app.package}`)).toBeGreaterThan(-1);
+
+  // a transport that can't restart it: the give-back still works, and the person uses the pad
+  const q = new SimPanel();
+  await install(q);
+  expect(await code.giveBack(q, () => {})).not.toHaveProperty('inRecovery');
+
+  // Android refuses: no restart, nothing past the refusal
+  const other = Object.assign(new SimPanel(), { rebootToBootloader: reboot });
+  other.home = 'other.app/.Home';
+  await expect(code.giveBack(other, () => {})).rejects.toThrow(/unexpected/);
+  expect(reboot).toHaveBeenCalledTimes(1);
+});
+
+it('refuses another HOME on install and undo', async () => {
+  const p = new SimPanel();
+  p.home = 'other.app/.Home';
+  await expect(install(p)).rejects.toThrow(/unexpected \(Android chose other.app\/.Home\)/);
+  await expect(undo(p)).rejects.toThrow(/unexpected/);
+  expect(p.home).toBe('other.app/.Home');
+});
+
+it('stops before granting admin when installed bytes differ', async () => {
+  const p = new SimPanel();
+  p.push = async () => { p.apk = new Uint8Array([0]); };
+  await expect(install(p)).rejects.toThrow(/read-back/);
+  expect(p.admin).toBe(false);
+  expect(p.home).toBe(STOCK_HOME);
+});
+
+it('puts stock back after a failed HOME switch and leaves Undo available', async () => {
+  const p = new SimPanel();
+  const run = p.run.bind(p);
+  p.run = async (cmd) => cmd === `cmd package set-home-activity ${app.home}` ? { out: '', code: 0 } : run(cmd);
+  await expect(install(p)).rejects.toThrow(/eWeLink is back/);
+  expect(p.visible).toBe(STOCK_HOME);
+  await undo(p);
+  expect(p.installed).toBe(false);
+});
+
+it('never removes the app when eWeLink cannot resume', async () => {
+  const p = new SimPanel();
+  await install(p);
+  const run = p.run.bind(p);
+  p.run = async (cmd) => cmd === 'dumpsys activity activities' ? { out: '', code: 0 } : run(cmd);
+  await expect(undo(p)).rejects.toThrow(/launcher/);
+  expect(p.installed).toBe(true);
+});
+
+it.runIf(process.env.NSPANEL_APK)('uses the real local APK in a complete simulated install and undo', async () => {
+  const p = new SimPanel();
+  p.apk = new Uint8Array(readFileSync(process.env.NSPANEL_APK!));
+  await install(p);
+  expect(p.home).toBe(app.home);
+  await undo(p);
+  expect(p.visible).toBe(STOCK_HOME);
+}, 30000);

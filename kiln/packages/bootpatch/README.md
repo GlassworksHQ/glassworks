@@ -24,7 +24,7 @@ by SHA-256 (`kiln/assets.lock.json`). This repo never ships them.
 | File | What |
 |---|---|
 | `src/index.ts` | The public API: `patchBoot`, `patchBootImage`, `isMagiskPatched`, and re-exports |
-| `src/bootimage.ts` | Android boot image header v2 and the AVB footer: read (with every refusal) and repack |
+| `src/bootimage.ts` | Android boot images with header v2 (default, optional AVB footer) or explicit `headerVersion: 0` (no footer) |
 | `src/ramdisk.ts` | cpio "newc": read and write |
 | `src/patch.ts` | The patch: undo an earlier Magisk patch, add Magisk, back up, add the overlay |
 | `src/apk.ts` | A small zip reader that takes the binaries out of the Magisk APK |

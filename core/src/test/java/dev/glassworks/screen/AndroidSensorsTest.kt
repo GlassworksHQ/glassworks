@@ -77,6 +77,18 @@ class AndroidSensorsTest {
         assertEquals("stop unregisters", 0, shadowOf(sm).listeners.size)
     }
 
+    @Test fun binarySensorWithLargerMaxRangeUsesNearBelowCm() {
+        // NSPanel Pro 120 STK3A5x: reports 0.0 (near) and 1.0 (far) while its HAL declares maximumRange > 1.0 cm.
+        val s = add(Sensor.TYPE_PROXIMITY, 9f)
+        val p = ProximityPresence("test", nearBelowCm = 0.5f)
+        val seen = ArrayList<Pair<Boolean, Float>>()
+        p.start(app) { near, raw -> seen += near to raw }
+        send(s, 0f)
+        send(s, 1f)
+        assertEquals(listOf(true to 0f, false to 1f), seen)
+        p.stop(app)
+    }
+
     @Test fun theRangeCantBeSet() {
         assertNull("nothing asked, nothing to say", ProximityPresence("test").setRange(app, 0f))
         assertEquals(ProximityPresence.FIXED_RANGE, ProximityPresence("test").setRange(app, 1.5f))

@@ -16,28 +16,53 @@
 (() => {
   "use strict";
   const APP = "glassworks";
-  // Read on native request. The live page and the warm session both check the top-level origin.
-  function readRecorder(reader, m) {
-    if (window !== window.top || m?.type !== "readRecorder" || m.origin !== location.origin) return;
+  const maxRecorderValueBytes = 64 * 1024;
+  const recorderKeys = ["historySourceFilters", "logbookSourceFilters", "historyPickedValue", "logbookPickedValue"];
+
+  // Only native messages reach this handler. Validate the entire change before touching storage.
+  function recorderPatch(m) {
+    const patch = m.patch;
+    if (!Number.isInteger(m.seq) || !patch || typeof patch !== "object") return null;
+    const keys = Object.keys(patch);
+    if (!keys.length || !keys.every(k => recorderKeys.includes(k))) return null;
+    if (keys.some(k => k.startsWith("history") !== keys[0].startsWith("history"))) return null;
+    for (const k of keys) {
+      const raw = patch[k];
+      if (typeof raw !== "string" || raw.length > maxRecorderValueBytes) return null;
+      if (new TextEncoder().encode(raw).length > maxRecorderValueBytes) return null;
+      const value = JSON.parse(raw);
+      if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    }
+    return keys;
+  }
+
+  function handleRecorder(reader, m) {
+    if (window !== window.top || m?.origin !== location.origin) return;
+    const writing = m.type === "writeRecorder";
+    if (!writing && m.type !== "readRecorder") return;
     const reply = { type: "recorder" };
     if (Number.isInteger(m.seq)) reply.seq = m.seq;
     try {
+      const keys = writing ? recorderPatch(m) : [];
+      if (!keys) return;
+      for (const k of keys) localStorage.setItem(k, m.patch[k]);
       const values = {};
-      for (const k of ["historySourceFilters", "logbookSourceFilters", "historyPickedValue", "logbookPickedValue"]) {
+      for (const k of recorderKeys) {
         const value = localStorage.getItem(k);
         if (value !== null) values[k] = value;
       }
+      if (writing) reply.written = keys.every(k => values[k] === m.patch[k]);
       reply.json = JSON.stringify(values);
     } catch (_) { /* No json means storage was unavailable. */ }
     reader.postMessage(reply);
   }
 
-  // A warm read uses this exact document. Stop before the kiosk code touches sidebar preferences.
+  // A warm session uses this exact document. Stop before the kiosk code touches sidebar preferences.
   if (location.pathname === "/static/icons/favicon-16x16.png" && location.search === "?glassworks_recorder=1") {
     if (window !== window.top) return;
     try {
       const reader = browser.runtime.connectNative(APP);
-      reader.onMessage.addListener((m) => readRecorder(reader, m));
+      reader.onMessage.addListener((m) => handleRecorder(reader, m));
     } catch (_) { /* A missing port times out to the frontend. */ }
     return;
   }
@@ -154,7 +179,9 @@
   const pending = new Map();
   const portListeners = [];
   portListeners.push((m) => {
-    if (port && Number.isInteger(m?.seq)) readRecorder(port, m);
+    // Live requests share a port and can overlap, so each needs a sequence number.
+    // Only a single read on the dedicated favicon port can omit the sequence number.
+    if (port && Number.isInteger(m?.seq)) handleRecorder(port, m);
   });
   try {
     port = browser.runtime.connectNative(APP);

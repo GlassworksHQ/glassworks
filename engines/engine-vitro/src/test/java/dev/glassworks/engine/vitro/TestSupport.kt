@@ -801,6 +801,7 @@ class RecordingEngine(
 
     /** Hidden recorder helper reads are separate from visible fallback pages and web islands. */
     val recorderReads = mutableListOf<String>()
+    val recorderWrites = mutableListOf<JSONObject>()
     var recorderSender: ((String) -> String) = { it }
     var recorderTopLevel = true
     var recorderResponse: ((reply: (JSONObject?) -> Unit) -> Unit) = { it(JSONObject()) }
@@ -811,10 +812,14 @@ class RecordingEngine(
                 override val url: String = recorderSender(url)
                 override val topLevel = recorderTopLevel
                 override fun post(message: JSONObject) {
-                    if (message.optString("type") != "readRecorder") return
-                    recorderReads += url
+                    when (message.optString("type")) {
+                        "writeRecorder" -> recorderWrites += message
+                        "readRecorder" -> recorderReads += url
+                        else -> return
+                    }
                     recorderResponse { values ->
                         val response = JSONObject().put("type", "recorder")
+                        if (message.has("seq")) response.put("seq", message.getInt("seq")).put("written", true)
                         if (values != null) response.put("json", values.toString())
                         host.onPortMessage(this, response)
                     }

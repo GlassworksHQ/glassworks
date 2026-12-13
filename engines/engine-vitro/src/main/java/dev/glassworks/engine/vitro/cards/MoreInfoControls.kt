@@ -129,7 +129,12 @@ internal fun dialogSurface(theme: ResolvedTheme): Int =
  * bottom sheet as tall as the window less 48 px (`--ha-bottom-sheet-height`), whatever its content. [handle] is the
  * sheet's handle, drawn over the header at the top centre.
  */
-internal class DialogSurface(context: Context, private val wide: Boolean, private val dp: Float) : LinearLayout(context) {
+internal class DialogSurface(
+    context: Context,
+    private val wide: Boolean,
+    private val dp: Float,
+    private val hasChildFooter: () -> Boolean,
+) : LinearLayout(context) {
     var handle: android.graphics.drawable.Drawable? = null
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -139,9 +144,12 @@ internal class DialogSurface(context: Context, private val wide: Boolean, privat
             return
         }
         // Dialog: the window less 48 px; its 40 px top margin is already out of what the parent offers.
-        val spec = if (wide) MeasureSpec.makeMeasureSpec((offered - Math.round(8f * dp)).coerceAtLeast(0), MeasureSpec.AT_MOST)
-        else MeasureSpec.makeMeasureSpec((offered - Math.round(48f * dp)).coerceAtLeast(0), MeasureSpec.EXACTLY)
-        super.onMeasure(widthMeasureSpec, spec)
+        val height = (offered - Math.round((if (wide) 8f else 48f) * dp)).coerceAtLeast(0)
+        // HA sticks a child view's footer to that view. Let the column wrap a short list, still shrinking
+        // its weighted scroller for a long one. The sheet surface always extends to the bottom of the window.
+        val mode = if (wide || hasChildFooter()) MeasureSpec.AT_MOST else MeasureSpec.EXACTLY
+        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, mode))
+        if (!wide && measuredHeight < height) setMeasuredDimension(measuredWidthAndState, height)
     }
 
     override fun dispatchDraw(canvas: Canvas) {

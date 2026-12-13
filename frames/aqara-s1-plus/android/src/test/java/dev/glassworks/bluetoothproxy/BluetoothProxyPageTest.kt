@@ -16,6 +16,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import dev.glassworks.esphome.bluetoothproxy.ProxyStatus
 import dev.glassworks.ui.Mockup
+import dev.glassworks.ui.TileGrid
+import dev.glassworks.ui.TileView
 
 /** The page says what the proxy does, and its buttons do what they say. */
 @RunWith(RobolectricTestRunner::class)
@@ -170,6 +172,28 @@ class BluetoothProxyPageTest {
         assertTrue(m.connect)
         assertEquals(null, answer)
         assertEquals(ProxyPage.CONNECT, mode.value())
+    }
+
+    /** The page's tiles laid out [w] px wide: each at least the shared minimum, and how many share the first row. */
+    private fun firstRow(w: Int): Int {
+        val v = page(Model(ProxyPhase.LISTENING, ProxyStatus(true, true, null, 2225, 48)))
+        Mockup.layout(v, w, 2000)
+        val tiles = views(v).filterIsInstance<TileView>().toList()
+        assertEquals(3, tiles.size)
+        val min = TileGrid.TILE_MIN_DP * v.resources.displayMetrics.density
+        tiles.forEach { assertTrue("a tile ${it.width} px wide, under $min", it.width >= min) }
+        return tiles.count { it.top == tiles.first().top }
+    }
+
+    @Test fun theS1KeepsItsTilesThreeToARow() = assertEquals(3, firstRow(1440))
+
+    /** A phone in portrait (360 dp): three to a row clipped "Advertisements" and broke "a minute" a letter to a line. */
+    @Test @Config(qualifiers = "w360dp-h780dp-port-xxhdpi")
+    fun onAPhoneTheTilesTakeTwoToARow() = assertEquals(2, firstRow(1080))
+
+    private fun views(v: View): Sequence<View> = sequence {
+        yield(v)
+        if (v is android.view.ViewGroup) for (i in 0 until v.childCount) yieldAll(views(v.getChildAt(i)))
     }
 
     private fun all(root: View): List<android.widget.TextView> = buildList {

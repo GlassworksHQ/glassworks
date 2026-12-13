@@ -55,6 +55,19 @@ class RockchipSplashTest(unittest.TestCase):
         cls.landscape = img
         cls.bmp = formats.rockchip_bmp(cls.target, img)
 
+    def test_upright_indexed_bmp(self):
+        target = Target("Portrait", 750, 1334, splash="rockchip-rsce-rgb8")
+        img = Image.new("RGB", target.screen, (10, 20, 30))
+        img.putpixel((0, 1333), (250, 240, 230))
+        bmp = formats.rockchip_bmp(target, img)
+        self.assertEqual(len(bmp), 1004248)
+        self.assertEqual(struct.unpack_from("<iiHHII", bmp, 18), (750, 1334, 1, 8, 0, 1003170))
+        self.assertEqual(bmp[1078], 1)
+        self.assertEqual(bmp[1828:1830], bytes(2))
+        self.assertEqual(Image.open(io.BytesIO(bmp)).convert("RGB").tobytes(), img.tobytes())
+        self.assertEqual(formats.check_rockchip_bmp(target, bmp, img), [])
+        self.assertTrue(formats.check_rockchip_bmp(target, bmp[:-1], img))
+
     def test_header_matches_the_stock_layout(self):
         b = self.bmp
         self.assertEqual(b[:2], b"BM")

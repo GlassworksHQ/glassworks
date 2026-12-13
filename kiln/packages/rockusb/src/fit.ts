@@ -191,6 +191,47 @@ const isCmpWn0 = (w: number): boolean => ((w & 0xfffffc1f) >>> 0) === 0x6b00001f
 const isBne = (w: number): boolean => ((w & 0xff00001f) >>> 0) === 0x54000001;
 
 /**
+ * Byte offsets of every 32 MiB read-guard branch in an AArch64 U-Boot payload: `cmp xN, #16, lsl #12`,
+ * then `b.ls #40`, with the `mov w1, #0xcc` fill on the capped (fall-through) path within a few
+ * instructions. Each offset is the `b.ls` word's. Shared by the FIT and legacy loader patches.
+ */
+export function findReadGuards(v: DataView, payloadStart: number, payloadWords: number): number[] {
+  const out: number[] = [];
+  for (let i = 0; i + 1 < payloadWords; i++) {
+    const w0 = rd(v, payloadStart + i * 4);
+    const w1 = rd(v, payloadStart + (i + 1) * 4);
+    if (!(isCmp16Lsl12(w0) && w1 === B_LS_40)) continue;
+    for (let j = 2; j <= 5 && i + j < payloadWords; j++) {
+      if (rd(v, payloadStart + (i + j) * 4) === MOV_W1_CC) { out.push(payloadStart + (i + 1) * 4); break; }
+    }
+  }
+  return out;
+}
+
+/** The unconditional branch a read-guard `b.ls #40` becomes. */
+export const READ_GUARD_PATCHED = B_40;
+
+/**
+ * Byte offsets of every auto-Loader branch in an AArch64 U-Boot payload: the boot-mode read's compare against
+ * `0x5242c301` (BOOT_LOADER), `movz w0, #0xc301; movk w0, #0x5242, lsl #16; cmp wN, w0; b.ne ...`. Each offset is the
+ * `b.ne` word's. Nopping it sends every boot down the Loader path, whatever the reboot flag says. Shared by the FIT
+ * and legacy loader patches.
+ */
+export function findAutoLoaderBranches(v: DataView, payloadStart: number, payloadWords: number): number[] {
+  const out: number[] = [];
+  for (let i = 0; i + 3 < payloadWords; i++) {
+    const at = payloadStart + i * 4;
+    if (rd(v, at) === MOVZ_W0_C301 && rd(v, at + 4) === MOVK_W0_5242_16 && isCmpWn0(rd(v, at + 8)) && isBne(rd(v, at + 12))) {
+      out.push(at + 12);
+    }
+  }
+  return out;
+}
+
+/** What an auto-Loader `b.ne` becomes. */
+export const AUTO_LOADER_PATCHED = NOP;
+
+/**
  * Patches a U-Boot FIT copy to lift the 32 MiB RockUSB read cap, and optionally to re-enter Loader
  * on reset without a second button press. Verifies the copy first (see {@link inspectUbootFit}),
  * works on a fresh buffer, and checks that only the intended words changed.
@@ -207,9 +248,11 @@ const isBne = (w: number): boolean => ((w & 0xff00001f) >>> 0) === 0x54000001;
  * Each pattern must match exactly once; zero or more than one is an error.
  */
 export async function patchUbootReadLimit(copyA: Uint8Array, opts?: { autoLoader?: boolean }): Promise<PatchResult> {
-  const info = await inspectUbootFit(copyA);
-  // Always allocate a fresh Uint8Array (Node Buffer.prototype.slice() returns a shared view!).
-  const patched = new Uint8Array(copyA);
+  // Snapshot first: inspection awaits the digest, so the caller's buffer could change meanwhile. The snapshot is what's
+  // inspected, patched and compared against. Fresh Uint8Arrays: Node's Buffer.prototype.slice() returns a shared view.
+  const original = new Uint8Array(copyA);
+  const info = await inspectUbootFit(original);
+  const patched = new Uint8Array(original);
   const pv = new DataView(patched.buffer, patched.byteOffset, patched.byteLength);
   const changed: number[] = []; // byte offsets of every word we deliberately rewrite
 
@@ -217,18 +260,7 @@ export async function patchUbootReadLimit(copyA: Uint8Array, opts?: { autoLoader
   const payloadWords = info.dataSize >>> 2;
 
   // ---- 1. the 32 MiB read guard ----
-  const guardMatches: number[] = [];
-  for (let i = 0; i + 1 < payloadWords; i++) {
-    const w0 = rd(pv, payloadStart + i * 4);
-    const w1 = rd(pv, payloadStart + (i + 1) * 4);
-    if (!(isCmp16Lsl12(w0) && w1 === B_LS_40)) continue;
-    // Confirm the 0xCC fill is on the capped (fall-through) path, within a few instructions.
-    let sawFill = false;
-    for (let j = 2; j <= 5 && i + j < payloadWords; j++) {
-      if (rd(pv, payloadStart + (i + j) * 4) === MOV_W1_CC) { sawFill = true; break; }
-    }
-    if (sawFill) guardMatches.push(payloadStart + (i + 1) * 4); // offset of the b.ls word
-  }
+  const guardMatches = findReadGuards(pv, payloadStart, payloadWords);
   if (guardMatches.length !== 1) {
     throw new Error(`expected exactly one 32 MiB read-guard pattern, found ${guardMatches.length}`);
   }
@@ -239,16 +271,7 @@ export async function patchUbootReadLimit(copyA: Uint8Array, opts?: { autoLoader
   // ---- 2. optional auto-Loader re-entry ----
   let autoLoaderOffset: number | undefined;
   if (opts?.autoLoader) {
-    const alMatches: number[] = [];
-    for (let i = 0; i + 3 < payloadWords; i++) {
-      const w0 = rd(pv, payloadStart + i * 4);
-      const w1 = rd(pv, payloadStart + (i + 1) * 4);
-      const w2 = rd(pv, payloadStart + (i + 2) * 4);
-      const w3 = rd(pv, payloadStart + (i + 3) * 4);
-      if (w0 === MOVZ_W0_C301 && w1 === MOVK_W0_5242_16 && isCmpWn0(w2) && isBne(w3)) {
-        alMatches.push(payloadStart + (i + 3) * 4); // offset of the b.ne word
-      }
-    }
+    const alMatches = findAutoLoaderBranches(pv, payloadStart, payloadWords);
     if (alMatches.length !== 1) {
       throw new Error(`expected exactly one BOOT_LOADER (0x5242c301) compare pattern, found ${alMatches.length}`);
     }
@@ -266,7 +289,7 @@ export async function patchUbootReadLimit(copyA: Uint8Array, opts?: { autoLoader
     changed.some((c) => off >= c && off < c + 4) ||
     (off >= info.hashValueOffset && off < info.hashValueOffset + 32);
   for (let i = 0; i < patched.length; i++) {
-    if (patched[i] !== copyA[i] && !allowed(i)) {
+    if (patched[i] !== original[i] && !allowed(i)) {
       throw new Error(`patch changed an unexpected byte at offset 0x${i.toString(16)}`);
     }
   }

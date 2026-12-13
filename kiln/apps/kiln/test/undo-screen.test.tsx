@@ -136,6 +136,18 @@ describe('the Undo screens', () => {
     s.close();
   });
 
+  it('Step 3 (Recovery): says the panel restarts into recovery mode by itself only when the give-back did that', async () => {
+    const s = await undo('undo-apps-back');
+    const note = /is restarting into recovery mode by itself/;
+    expect(screen.queryByText(note)).toBeNull(); // the S1's give-back doesn't restart it: the steps stay the way
+    act(() => s.store.dispatch({ type: 'undo', patch: { inRecovery: true } }));
+    expect(screen.getByText(note).textContent).toBe('The panel is restarting into recovery mode by itself');
+    expect(screen.getByText(/No need to open it this time/)).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'Recovery mode, by hand' })).toBeTruthy(); // the fallback steps stay on the screen
+    expect(link(/^Connect$/).disabled).toBe(false);
+    s.close();
+  });
+
   it('Step 3 (Recovery): says Remove Glassworks was skipped only when it was, not when it was tried and stopped short', async () => {
     const s = await undo('undo-connect');
     expect(screen.getByText('Skipped removing Glassworks')).toBeTruthy();
