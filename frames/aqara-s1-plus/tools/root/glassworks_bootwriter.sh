@@ -139,7 +139,10 @@ esac
 free_=$(df -k "$D" 2>/dev/null | awk 'NR == 2 { print $4 }')
 case "$free_" in ''|*[!0-9]*) wait_ checking "cannot read the free space on /data" "GW_BW_FREE_SPACE" ;; esac
 [ "$free_" -ge "$NEED_KB" ] || wait_ waiting "not enough free space on /data: $((free_ / 1024)) MiB, needs $((NEED_KB / 1024)) MiB" "GW_BW_SPACE $((free_ / 1024)) $((NEED_KB / 1024))"
-rm -rf "$W"; mkdir -p "$W/x" "$W/p" && chmod 700 "$W" || fail "cannot make $W" "GW_BW_MAKE_DIR $W"
+rm -rf "$W"
+if ! mkdir -p "$W/x" "$W/p" || ! chmod 700 "$W"; then
+  fail "cannot make $W" "GW_BW_MAKE_DIR $W"
+fi
 uid_=$(stat -c %u "$APP_DATA" 2>/dev/null)
 case "$uid_" in ''|*[!0-9]*) fail "the app isn't installed" "GW_BW_NO_APP" ;; esac
 
@@ -152,7 +155,9 @@ if [ "$MODE" = keys ]; then
   [ -e "${CUR%/*}/next" ] && wait_ waiting "a frame update is staged for the next restart: the upgrade waits for it to load" "GW_BW_STAGED"
   { [ -d "$CUR" ] && [ ! -L "$CUR" ] && [ -f "$CUR/manifest" ] && [ -f "$CUR/manifest.sig" ]; } ||
     refuse "no loaded frame bundle: the upgrade comes with one" "GW_BW_NO_BUNDLE"
-  cp "$FILES/glassworks_verify" "$W/glassworks_verify" && chmod 700 "$W/glassworks_verify" || fail "no space for the work dir" "GW_BW_WORK_SPACE"
+  if ! cp "$FILES/glassworks_verify" "$W/glassworks_verify" || ! chmod 700 "$W/glassworks_verify"; then
+    fail "no space for the work dir" "GW_BW_WORK_SPACE"
+  fi
   r_=0; "$TAKE" --copy "$APP_DATA" "files/$APP_PQSIG" "$uid_" max:16384 "$W/manifest.pqsig" >/dev/null 2>&1 || r_=$?
   case $r_ in
     0) ;;
@@ -186,7 +191,9 @@ MB=$W/p/magiskboot
 
 # --- 2. two exports, the backup ----------------------------------------------------------------------------
 pub checking "exporting boot twice" "GW_BW_EXPORT"
-export_boot "$W/export2.img" && export_boot "$W/export1.img" || fail "cannot read $DEV" "GW_BW_READ $DEV"
+if ! export_boot "$W/export2.img" || ! export_boot "$W/export1.img"; then
+  fail "cannot read $DEV" "GW_BW_READ $DEV"
+fi
 SHA=$(sha "$W/export1.img")
 [ "$SHA" = "$(sha "$W/export2.img")" ] || refuse "two exports of boot differ: nothing written" "GW_BW_EXPORT_MISMATCH"
 rm -f "$W/export2.img"
@@ -202,7 +209,9 @@ else
 fi
 
 # --- 3. an image this writer knows ------------------------------------------------------------------------
-mkdir -p "$W/cur" && cp "$W/export1.img" "$W/cur/boot.img" || fail "no space for the work dir" "GW_BW_WORK_SPACE"
+if ! mkdir -p "$W/cur" || ! cp "$W/export1.img" "$W/cur/boot.img"; then
+  fail "no space for the work dir" "GW_BW_WORK_SPACE"
+fi
 ( cd "$W/cur" && "$MB" unpack -h boot.img ) >/dev/null 2>&1 || refuse "boot is not an image Magisk's tools can read" "GW_BW_UNREADABLE"
 st_=0; ( cd "$W/cur" && "$MB" cpio ramdisk.cpio test ) >/dev/null 2>&1 || st_=$?
 has() { ( cd "$W/cur" && "$MB" cpio ramdisk.cpio "exists $1" ) >/dev/null 2>&1; }

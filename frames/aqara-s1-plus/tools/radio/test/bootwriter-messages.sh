@@ -25,9 +25,10 @@ LC_ALL=C sort "$gold" > "$scratch/expected"
   date() { echo 1; }
   say() { printf '%s\n' "$*" > logged; }
   state_set() { printf '%s\n' "$*" > private; }
-  PUB=pub; PUB_DIR=pub; W=work; BUNDLE_V=1
-  DEV=/example/boot; free_=125952; NEED_KB=262144
-  f=glassworks_verify; b=glassworks_verify; st_=7; r_=7; part=kernel
+  # Inputs to the writer functions and call sites sourced from the scripts under test.
+  export PUB=pub PUB_DIR=pub W=work BUNDLE_V=1
+  export DEV=/example/boot free_=125952 NEED_KB=262144
+  export f=glassworks_verify b=glassworks_verify st_=7 r_=7 part=kernel
   capture() {
     {
       IFS= read -r first
@@ -48,7 +49,7 @@ LC_ALL=C sort "$gold" > "$scratch/expected"
   }
   . ./calls
 
-  BOOT=files; BU_DIR=upgrade; GWA_BOOTDEV=boot; GWA_BW_TRIES=1
+  export BOOT=files BU_DIR=upgrade GWA_BOOTDEV=boot GWA_BW_TRIES=1
   mkdir files upgrade loader
   echo fixture > boot
   digest=$(sha256sum boot | cut -d' ' -f1)
