@@ -66,6 +66,19 @@ fetch() { # name version url sha -> a fresh unpacked tree under $CACHE/src
 declare -A SRC
 for s in "${SOURCES[@]}"; do IFS='|' read -r n v u h <<<"$s"; SRC[$n]=$(fetch "$n" "$v" "$u" "$h"); done
 
+# Our changes to the pinned sources (patches/, each with its upstream and reason in its header), applied to the tree
+# fresh from the checked archive. Each is pinned by its own sha256 and applied with no fuzz: one that doesn't apply
+# cleanly (a newer baresip) stops the build rather than building without it.
+# source|patch|sha256
+PATCHES=(
+  "baresip|0001-copy-filtered-headers-on-200-ok.patch|f07cadf577fd7c57e42342d7490b62f89ac51281c96d7aff2b0a5f89599cf1c4"
+)
+for p in "${PATCHES[@]}"; do
+  IFS='|' read -r n f h <<<"$p"
+  echo "$h  $HERE/patches/$f" | sha256sum -c --quiet - || { echo "sha256 mismatch: patches/$f" >&2; exit 1; }
+  patch -d "${SRC[$n]}" -p1 -F0 -N -s --no-backup-if-mismatch -r - < "$HERE/patches/$f"     || { echo "patches/$f doesn't apply cleanly to $n: update or drop it" >&2; exit 1; }
+done
+
 for ABI in "${ABIS[@]}"; do
   case $ABI in
     armeabi-v7a) SSL_TARGET=android-arm ;;
