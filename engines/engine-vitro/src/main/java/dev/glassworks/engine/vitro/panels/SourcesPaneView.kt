@@ -332,7 +332,7 @@ internal class SourcesPaneView(
             minimumHeight = ctx.px(ROW)
             if (notFound) setBackgroundColor(color("ha-color-fill-warning-quiet-resting", if (theme.dark) 0xFF2A0800.toInt() else 0xFFFFF0E5.toInt()))
         }
-        val iconColor = color("ha-color-on-neutral-normal", theme.secondaryTextColor)
+        val iconColor = color("ha-color-on-neutral-normal", if (theme.dark) 0xFF989898.toInt() else 0xFF5E5E5E.toInt())
         row.addView(MdiIconView(ctx.context).apply { setIcon(MdiIcons.resolveIconName(null, iconState(id)), iconColor) },
             LayoutParams(ctx.px(24f), ctx.px(24f)))
         val (primary, context) = pickerDisplay(id)
