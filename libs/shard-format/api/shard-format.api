@@ -73,6 +73,7 @@ public final class dev/glassworks/shard/format/ShardPackage {
 	public static final field MAX_ZIP J
 	public static final field SIGNATURE Ljava/lang/String;
 	public synthetic fun <init> (Ldev/glassworks/shard/format/ShardManifest;Ldev/glassworks/shard/format/ShardKey;Ljava/util/List;Ljava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun extract (Ljava/io/File;Ljava/io/File;)V
 	public final fun getFiles ()Ljava/util/List;
 	public final fun getLanguages ()Ljava/util/List;
 	public final fun getManifest ()Ldev/glassworks/shard/format/ShardManifest;
@@ -114,6 +115,7 @@ public final class dev/glassworks/shard/format/ShardRefusal$Kind : java/lang/Enu
 	public static final field ICON Ldev/glassworks/shard/format/ShardRefusal$Kind;
 	public static final field LAYOUT Ldev/glassworks/shard/format/ShardRefusal$Kind;
 	public static final field MANIFEST Ldev/glassworks/shard/format/ShardRefusal$Kind;
+	public static final field NOT_NEWER Ldev/glassworks/shard/format/ShardRefusal$Kind;
 	public static final field SIGNATURE Ldev/glassworks/shard/format/ShardRefusal$Kind;
 	public static final field TOO_LARGE Ldev/glassworks/shard/format/ShardRefusal$Kind;
 	public static final field WORDS Ldev/glassworks/shard/format/ShardRefusal$Kind;
