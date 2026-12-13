@@ -56,6 +56,7 @@ class ShardPaneTest {
         name = "panel", friendlyName = "Panel", macAddress = "02:00:00:00:00:01", esphomeVersion = "2026.10.2",
         compilationTime = "test", manufacturer = "Example", model = "Test", voiceFeatures = 0,
     )
+    private val sealer = dev.glassworks.secrets.SecretStore(javax.crypto.KeyGenerator.getInstance("AES").apply { init(256) }.generateKey().let { k -> { k } })
     private val services = ShardServices(
         app, { identity }, publishStates = {}, entitiesChanged = { rebuilds++ },
         sendEvent = { e, t -> sent += e.objectId to t }, emit = { emitted += it }, started = { startedIds += it },
@@ -84,7 +85,8 @@ class ShardPaneTest {
         val words = ShardCatalog(id, mapOf("en" to mapOf("hello.title" to "Hello"), "de" to mapOf("hello.title" to "Hallo")))
         return ShardPane(
             ShardLoader.Loaded(id, shard, javaClass.classLoader!!, null, "Hello", uses), words,
-            app.getSharedPreferences("shard_$id", Context.MODE_PRIVATE), File(files, "data"), panel,
+            app.getSharedPreferences("shard_$id", Context.MODE_PRIVATE), File(files, "data"),
+            ShardSecrets(id, app.getSharedPreferences(ShardHost.secretsName(id), Context.MODE_PRIVATE), sealer), panel,
         )
     }
 
@@ -291,6 +293,72 @@ class ShardPaneTest {
         assertEquals(5, s.events.filterIsInstance<ShardEvent.SettingChanged>().size)
         p.stop()
         assertEquals(404, requests.post(p.id, "greeting", "Later").status)
+    }
+
+    @Test fun `a sign-in's password goes to the sealed secrets, and Manage, the logs and the prefs never show it`() {
+        org.robolectric.shadows.ShadowLog.clear()
+        val password = "spike-door-7d1f"
+        val s = object : TestShard() {
+            override fun start(context: ShardContext) {
+                super.start(context)
+                ctx.settings.show(listOf(Setting.Text("server", "Server", "", "", SettingEntity.NONE), Setting.SignIn("account", "Account")))
+            }
+        }
+        val p = pane(s, id = "intercom")
+        p.start()
+        val requests = SettingsRequests { listOfNotNull(p.section()) }
+        val section = p.section()!!
+        val signIn = SettingsChange.find(section, "account") as SettingsItem.SignIn
+        assertFalse(signIn.isSet())
+
+        // The panel's sheet and Manage's own page save through SettingsChange.signIn.
+        var problem: String? = "not called"
+        SettingsChange.signIn(signIn, "door", password) { problem = it }
+        assertEquals(null, problem)
+        assertTrue(signIn.isSet())
+        assertEquals("door", signIn.user())
+        assertEquals("door", s.ctx.prefs.getString("account", null))
+        assertEquals(password, s.ctx.secrets.get("account"))
+        assertTrue(s.events.any { it is ShardEvent.SettingChanged && it.key == "account" })
+
+        // Manage's JSON says set, never the password, and its API can't change it.
+        val json = String(requests.get().body)
+        assertTrue(json.contains("\"sign-in\""))
+        assertFalse(json.contains(password))
+        assertEquals(422, requests.post(p.id, "account", "door:other").status)
+        assertEquals(password, s.ctx.secrets.get("account"))
+
+        // Manage's page and its edit sheet: the field starts empty.
+        val status = PanelStatus("Panel", "Android", "1.2", 0L, null, emptyList(), emptyList(), listOf(section), emptyList())
+        val pages = ManagePages()
+        val viewer = ManagePages.Viewer("Alex", "")
+        val page = pages.section(status, viewer, "/shard_intercom", section.title, null, section)
+        val sheet = pages.section(status, viewer, "/shard_intercom", section.title, null, section, dialog = ManagePages.Dialog.Edit("account"))
+        assertFalse(page.contains(password))
+        assertFalse(sheet.contains(password))
+        assertTrue(sheet.contains("""type="password" name="password" value="""""))
+
+        // A new user name alone keeps the password; Clear removes both.
+        SettingsChange.signIn(signIn, "door2", "") { problem = it }
+        assertEquals(null, problem)
+        assertEquals(password, s.ctx.secrets.get("account"))
+        SettingsChange.clear(signIn) { problem = it }
+        assertEquals(null, problem)
+        assertFalse(signIn.isSet())
+        assertEquals(null, s.ctx.secrets.get("account"))
+        assertEquals(null, s.ctx.prefs.getString("account", null))
+
+        // Never in the shard's prefs, the secrets file in the clear, or a log line.
+        SettingsChange.signIn(signIn, "door", password) { problem = it }
+        val prefsXml = File(File(app.applicationInfo.dataDir, "shared_prefs"), "shard_intercom.xml").takeIf { it.exists() }?.readText().orEmpty()
+        val secretsXml = File(File(app.applicationInfo.dataDir, "shared_prefs"), "shard_intercom_secrets.xml").readText()
+        assertFalse(prefsXml.contains(password))
+        assertFalse(secretsXml.contains(password))
+        assertFalse(s.ctx.prefs.all.values.any { password in it.toString() })
+        assertFalse(org.robolectric.shadows.ShadowLog.getLogs().any { password in it.msg.orEmpty() || password in it.throwable?.toString().orEmpty() })
+        // Not an entity either.
+        assertFalse(p.entities().any { "account" in it.objectId })
+        p.stop()
     }
 
     @Test fun `a failed start releases both the overlay and the voice claim`() {

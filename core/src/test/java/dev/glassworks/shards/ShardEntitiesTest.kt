@@ -57,6 +57,24 @@ class ShardEntitiesTest {
         ShardEntities.check("hello", primary + SensorEntity("shard_hello_cpu", "CPU", category = EntityCategory.DIAGNOSTIC, get = { 1f }))
     }
 
+    @Test fun `actions don't count toward the cap, and only the panel's Home Assistant may run one`() {
+        val primary = (1..ShardEntities.MAX_PRIMARY).map { button("shard_hello_b$it") }
+        val call = dev.glassworks.esphome.ApiAction("shard_hello_call", listOf(dev.glassworks.esphome.ActionArg("to", dev.glassworks.esphome.ActionArgType.STRING))) { null }
+        val hangUp = dev.glassworks.esphome.ApiAction("shard_hello_hang_up") { null }
+        assertFalse(call.authOnly)
+        ShardEntities.check("hello", primary + call + hangUp)
+        assertTrue("forced auth-only, whatever the shard set", call.authOnly)
+        assertTrue(hangUp.authOnly)
+        // Still in the namespace like any entity.
+        refused("isn't in its namespace") { ShardEntities.check("hello", listOf(dev.glassworks.esphome.ApiAction("call") { null })) }
+    }
+
+    @Test fun `a sign-in is never an entity`() {
+        val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("shard_hello", Context.MODE_PRIVATE)
+        assertEquals(emptyList<String>(), ShardEntities.forSettings("hello", listOf(Setting.SignIn("account", "Account")), prefs) {}.map { it.objectId })
+        assertEquals(emptyList<String>(), ShardEntities.definitions(listOf(Setting.SignIn("account", "Account"))))
+    }
+
     @Test fun `settings that ask for one are CONFIG entities, off unless marked`() {
         val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("shard_hello", Context.MODE_PRIVATE)
         val changed = ArrayList<String>()

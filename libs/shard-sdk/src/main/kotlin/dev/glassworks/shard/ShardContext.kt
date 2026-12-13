@@ -33,6 +33,9 @@ public interface ShardContext {
     /** The shard's own folder in the app's private storage, for its files and caches. Removed with the shard. */
     public val files: File
 
+    /** The shard's secrets, sealed with the panel's key and kept out of [prefs]. Removed with the shard. */
+    public val secrets: SecretStore
+
     /** The shard's words, in the panel's language now ([ShardEvent.LanguageChanged] says when that changes). */
     public val words: Words
 

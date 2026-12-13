@@ -39,6 +39,8 @@ class ShardHost(
             },
         )
     },
+    /** Seals the shards' secrets: the panel's Keystore key, as its own secrets are. Made only when a shard is on. */
+    private val makeSealer: () -> dev.glassworks.secrets.SecretStore = { dev.glassworks.secrets.SecretStore.keystore() },
     /** Makes the loader: only when a shard is on. A test counts the calls. */
     private val makeLoader: () -> ShardLoader = {
         ShardLoader(ShardParentLoader(ShardHost::class.java.classLoader!!, Context::class.java.classLoader), Platform.processAbi)
@@ -50,7 +52,7 @@ class ShardHost(
             File(context.filesDir, ROOT),
             context.getSharedPreferences(STATE, Context.MODE_PRIVATE),
             ShardPanel(ShardSdk.API_VERSION, build.versionName, Platform.apiLevel, Platform.processAbi),
-            deletePrefs = { id -> deletePrefs(prefsName(id)) },
+            deletePrefs = { id -> deletePrefs(prefsName(id)); deletePrefs(secretsName(id)) },
         )
     }
 
@@ -92,6 +94,7 @@ class ShardHost(
         // Watching before any shard code runs: a crash in a shard's constructor is traced to it.
         sentinel.install(android.os.Handler(android.os.Looper.getMainLooper()))
         val loader = makeLoader()
+        val sealer by lazy(makeSealer)
         val panes = on.mapNotNull { id ->
             try {
                 val installed = store.installed(id) ?: run { EspHomeLog.w("Shard $id is on but its files are gone"); return@mapNotNull null }
@@ -101,6 +104,7 @@ class ShardHost(
                     ShardCatalog.load(id, File(installed.dir, "words")),
                     context.getSharedPreferences(prefsName(id), Context.MODE_PRIVATE),
                     dataDir(id),
+                    ShardSecrets(id, context.getSharedPreferences(secretsName(id), Context.MODE_PRIVATE), sealer),
                     services,
                 )
             } catch (e: java.io.IOException) {
@@ -157,5 +161,8 @@ class ShardHost(
 
         /** Shard [id]'s own preferences file. */
         fun prefsName(id: String) = "shard_$id"
+
+        /** Shard [id]'s secrets file ([ShardSecrets]): every value in it sealed. */
+        fun secretsName(id: String) = "shard_${id}_secrets"
     }
 }

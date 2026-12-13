@@ -25,6 +25,12 @@ public final class dev/glassworks/shard/OverlayOptions {
 	public final fun getWakeScreen ()Z
 }
 
+public abstract interface class dev/glassworks/shard/SecretStore {
+	public abstract fun get (Ljava/lang/String;)Ljava/lang/String;
+	public abstract fun put (Ljava/lang/String;Ljava/lang/String;)Z
+	public abstract fun remove (Ljava/lang/String;)V
+}
+
 public abstract class dev/glassworks/shard/Setting {
 }
 
@@ -60,6 +66,12 @@ public final class dev/glassworks/shard/Setting$Option {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
 	public final fun getLabel ()Ljava/lang/String;
 	public final fun getValue ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/shard/Setting$SignIn : dev/glassworks/shard/Setting {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getTitle ()Ljava/lang/String;
 }
 
 public final class dev/glassworks/shard/Setting$Switch : dev/glassworks/shard/Setting {
@@ -110,6 +122,7 @@ public abstract interface class dev/glassworks/shard/ShardContext {
 	public abstract fun getMicrophone ()Ldev/glassworks/shard/Claim;
 	public abstract fun getOverlays ()Ldev/glassworks/shard/OverlayHost;
 	public abstract fun getPrefs ()Landroid/content/SharedPreferences;
+	public abstract fun getSecrets ()Ldev/glassworks/shard/SecretStore;
 	public abstract fun getSettings ()Ldev/glassworks/shard/SettingsHost;
 	public abstract fun getSpeaker ()Ldev/glassworks/shard/Claim;
 	public abstract fun getWords ()Ldev/glassworks/shard/Words;

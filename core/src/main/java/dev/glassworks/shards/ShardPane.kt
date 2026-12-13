@@ -55,6 +55,7 @@ class ShardPane(
     private val words: Words,
     private val prefs: SharedPreferences,
     private val files: File,
+    private val secrets: ShardSecrets,
     private val services: ShardServices,
     private val main: Handler = Handler(Looper.getMainLooper()),
 ) : Pane {
@@ -245,6 +246,7 @@ class ShardPane(
         override val context: android.content.Context get() = services.context.applicationContext
         override val prefs: SharedPreferences get() = this@ShardPane.prefs
         override val files: File get() = this@ShardPane.files.also { it.mkdirs() }
+        override val secrets: dev.glassworks.shard.SecretStore get() = this@ShardPane.secrets
         override val words: Words get() = this@ShardPane.words
         override val device: DeviceIdentity get() = services.device()
         override val speaker: Claim get() = this@ShardPane.speaker
@@ -284,7 +286,7 @@ class ShardPane(
     fun section(): SettingsSection? {
         val items = settingItems
         if (!running || refused != null || items.isEmpty()) return null
-        return shardSection(id, loaded.name, items, prefs, current = { key ->
+        return shardSection(id, loaded.name, items, prefs, secrets, current = { key ->
             if (running) settingItems.firstOrNull { it.settingKey() == key } else null
         }) { key ->
             deliver(ShardEvent.SettingChanged(key))

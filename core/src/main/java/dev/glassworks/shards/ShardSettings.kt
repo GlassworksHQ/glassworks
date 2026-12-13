@@ -16,12 +16,13 @@ internal fun Setting.settingKey(): String? = when (this) {
     is Setting.Text -> key
     is Setting.Choice -> key
     is Setting.Number -> key
+    is Setting.SignIn -> key
     else -> null
 }
 
 /** Both surfaces save the same typed values that the shard and its CONFIG entities read. */
 internal fun shardSection(
-    id: String, name: String, settings: List<Setting>, prefs: SharedPreferences,
+    id: String, name: String, settings: List<Setting>, prefs: SharedPreferences, secrets: ShardSecrets,
     current: (String) -> Setting?,
     changed: (String) -> Unit,
 ): SettingsSection {
@@ -61,6 +62,22 @@ internal fun shardSection(
                 is Setting.Choice -> SettingsItem.Choice(
                     s.title, { prefs.getString(s.key, s.default) ?: s.default }, { s.options.map { it.value to it.label } },
                 ) { v, done -> save(s, v, done) }
+                // The password goes to the secrets, never the prefs, and no surface reads it back: the row only knows
+                // whether one is set. SettingsChange.signIn checks what's typed before this runs.
+                is Setting.SignIn -> SettingsItem.SignIn(s.title, isSet = { secrets.has(s.key) }, user = { prefs.getString(s.key, null) }) { v, done ->
+                    val now = current(s.key)
+                    if (now !is Setting.SignIn) return@SignIn done(SettingsChange.CANT_NOW)
+                    if (v == null) {
+                        secrets.remove(s.key)
+                        prefs.edit().remove(s.key).apply()
+                    } else {
+                        val (user, password) = v
+                        if (password != null && !secrets.put(s.key, password)) return@SignIn done(SettingsChange.CANT_NOW)
+                        prefs.edit().putString(s.key, user).apply()
+                    }
+                    changed(s.key)
+                    done(null)
+                }
                 is Setting.Number -> SettingsItem.Slider(
                     s.title, { prefs.getFloat(s.key, s.default) }, s.min, s.max, s.step,
                     { (SettingsChange.plain(it) + " " + s.unit).trimEnd() },

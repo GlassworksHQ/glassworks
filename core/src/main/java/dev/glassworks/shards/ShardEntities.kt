@@ -5,6 +5,7 @@
 package dev.glassworks.shards
 
 import android.content.SharedPreferences
+import dev.glassworks.esphome.ApiAction
 import dev.glassworks.esphome.ApiEntity
 import dev.glassworks.esphome.EntityCategory
 import dev.glassworks.esphome.NumberEntity
@@ -18,6 +19,9 @@ import dev.glassworks.shard.format.ShardManifest
 /**
  * A shard's entities on the panel's ESPHome device, under the rules panes follow (pane API README, "Entities"):
  * every object id in the shard's namespace `shard_<id>_`, none twice, and at most [MAX_PRIMARY] uncategorised ones.
+ * Actions ([ApiAction]) don't count toward that cap: Home Assistant lists them as actions, not on the device's page. Every
+ * action a shard adds answers only the Home Assistant that holds the panel's API key ([ApiEntity.authOnly]), whatever
+ * the shard set: a shard's action can make the panel do things (place a call), so nobody else on the network may run it.
  * A shard that breaks a rule is refused ([Refused]): it's that shard that stops, never the panel.
  */
 object ShardEntities {
@@ -37,7 +41,8 @@ object ShardEntities {
             }
             if (!seen.add(e.objectId)) throw Refused("$id: two entities share the object id ${e.objectId}")
         }
-        val primary = entities.count { it.category == EntityCategory.NONE }
+        for (e in entities) if (e is ApiAction) e.authOnly = true
+        val primary = entities.count { it.category == EntityCategory.NONE && it !is ApiAction }
         if (primary > MAX_PRIMARY) {
             throw Refused("$id: $primary uncategorised entities, more than $MAX_PRIMARY: put settings under CONFIG and status under DIAGNOSTIC")
         }
