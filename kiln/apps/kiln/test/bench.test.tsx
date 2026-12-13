@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Bench, safeLines, useBench } from '../src/report/Bench';
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
+  sessionStorage.clear();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   history.replaceState(null, '', '/');
@@ -50,4 +52,48 @@ it('does nothing in an ordinary Kiln tab', () => {
   const { container } = render(<Flow phase="backup" />);
   expect(container.childNodes).toHaveLength(0);
   expect(send).not.toHaveBeenCalled();
+});
+
+it('keeps consent on a reload, requires consent for a new invite and forgets it on decline', async () => {
+  vi.stubEnv('NEXT_PUBLIC_KILN_BENCH', '1');
+  const send = vi.fn(async () => new Response('{}'));
+  vi.stubGlobal('fetch', send);
+  history.replaceState(null, '', '/example#bench=' + 'a'.repeat(64));
+  const first = render(<Flow phase="backup" />);
+  fireEvent.click(screen.getByText('Share progress'));
+  await screen.findByText('Sharing Kiln progress with Remote Bench');
+  first.unmount();
+  const second = render(<Flow phase="verify" />);
+  await screen.findByText('Sharing Kiln progress with Remote Bench');
+  second.unmount();
+  history.replaceState(null, '', '/example#bench=' + 'b'.repeat(64));
+  const third = render(<Flow phase="backup" />);
+  fireEvent.click(screen.getByText('No thanks'));
+  third.unmount();
+  const calls = send.mock.calls.length;
+  const last = render(<Flow phase="done" />);
+  expect(last.container.childNodes).toHaveLength(0);
+  expect(send).toHaveBeenCalledTimes(calls);
+});
+
+it('retries failed USB event delivery and does not repeat delivered lines on heartbeat', async () => {
+  vi.stubEnv('NEXT_PUBLIC_KILN_BENCH', '1');
+  vi.useFakeTimers();
+  const events = new EventTarget();
+  vi.stubGlobal('navigator', { usb: events });
+  const batches: string[][] = [];
+  vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+    batches.push(JSON.parse(String(init.body)).lines);
+    return new Response('{}', {status: batches.length === 2 ? 503 : 200});
+  });
+  history.replaceState(null, '', '/example#bench=' + 'a'.repeat(64));
+  render(<Flow phase="backup" />);
+  await act(async () => { fireEvent.click(screen.getByText('Share progress')); });
+  events.dispatchEvent(new Event('disconnect'));
+  await act(async () => { await vi.advanceTimersByTimeAsync(180); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(8000); });
+  expect(batches[0]).toContain('boot saved, 32 MiB');
+  expect(batches.slice(1)).toEqual([['USB device detached'], ['USB device detached'], []]);
+  fireEvent.click(screen.getByText('Stop sharing'));
+  expect(sessionStorage.getItem('kiln:bench-sharing')).toBeNull();
 });

@@ -46,15 +46,39 @@ export function useBench(step: string, state: string, diagnostic?: Diagnostic, d
   }, [step, state, diagnostic, details, at, total]);
 }
 
+const sessionKey = 'kiln:bench-sharing';
+
+function remember(key: string) {
+  try {
+    if (key) sessionStorage.setItem(sessionKey, key);
+    else sessionStorage.removeItem(sessionKey);
+    return true;
+  } catch { return false; }
+}
+
 export function Bench() {
   const [key, setKey] = useState('');
   const [sharing, share] = useState(false);
   const [online, setOnline] = useState(false);
+  const [temporary, setTemporary] = useState(false);
+  const [expired, setExpired] = useState(false);
+  const stop = () => { remember(''); share(false); setKey(''); };
   useEffect(() => {
     const match = /^#bench=([a-f0-9]{64})$/.exec(location.hash);
-    if (!match) return;
-    history.replaceState(history.state, '', location.pathname + location.search);
-    setKey(match[1]!);
+    if (match) {
+      history.replaceState(history.state, '', location.pathname + location.search);
+      remember('');
+      setKey(match[1]!);
+      return;
+    }
+    // A new invite always needs a click. Restore only consent already given in this tab.
+    try {
+      const prior = sessionStorage.getItem(sessionKey);
+      if (prior && /^[a-f0-9]{64}$/.test(prior) && !window.opener) {
+        setKey(prior);
+        share(true);
+      }
+    } catch { /* Storage disabled. Consent lasts only for this page. */ }
   }, []);
   useEffect(() => {
     if (!key || !sharing) return;
@@ -81,6 +105,12 @@ export function Bench() {
       try {
         const res = await post({ ...current, lines: [...events, ...batch.filter(l => !sent.has(l))] });
         if (res.ok) { sent = new Set(batch); pending.splice(0, events.length); }
+        if (!closed && (res.status === 401 || res.status === 403 || res.status === 404)) {
+          setExpired(true);
+          remember('');
+          share(false);
+          setKey('');
+        }
         if (!closed) setOnline(res.ok);
       } catch { if (!closed) setOnline(false); }
       busy = false;
@@ -102,16 +132,18 @@ export function Bench() {
       void post({ stop: true }).catch(() => {});
     };
   }, [sharing, key]);
+  if (expired) return <aside className="bench-sharing" role="status">Sharing ended. Open a new Remote Bench invitation to share again.</aside>;
   if (!key) return null;
   return (
     <aside className="bench-sharing" aria-label="Remote Bench">
       {sharing ? <>
         <span role="status">{online ? 'Sharing Kiln progress with Remote Bench' : 'Connecting to Remote Bench…'}</span>
-        <button className="link" onClick={() => setKey('')}>Stop sharing</button>
+        {temporary && <span>Sharing ends if you reload this page.</span>}
+        <button className="link" onClick={stop}>Stop sharing</button>
       </> : <>
         <span>Share steps, USB connection events and filtered installer logs with the person who sent this link?</span>
-        <button className="link" onClick={() => share(true)}>Share progress</button>
-        <button className="link" onClick={() => setKey('')}>No thanks</button>
+        <button className="link" onClick={() => { setTemporary(!remember(key)); share(true); }}>Share progress</button>
+        <button className="link" onClick={stop}>No thanks</button>
       </>}
     </aside>
   );

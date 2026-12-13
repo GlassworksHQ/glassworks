@@ -16,6 +16,8 @@ export interface Proposal {
   timeoutMs?: number;
   paceMs?: number;
   sizes?: number[];
+  stale?: boolean;
+  backups?: { target: string; size: number }[];
   progress?: Progress;
   status: string;
 }
@@ -138,6 +140,11 @@ export function step(p: Proposal | undefined, count: number) {
     });
     card.append(commands);
   }
+  for (const backup of p.backups ?? []) {
+    card.append(
+      el('div', 'Backup verified · ' + backup.target + ' · ' + backup.size.toLocaleString() + ' bytes · SHA-256 matched', 'handoff'),
+    );
+  }
   const progress = el('div', '', 'stack');
   progress.id = 'progress';
   progress.hidden = true;
@@ -230,6 +237,21 @@ export function admin() {
   $('footer').textContent = 'Private observer · Keep this port on the engineer’s computer.';
   const es = new EventSource('/events');
   es.onerror = () => online(false);
+  const term = $('liveTerm');
+  const follow = input('follow');
+  follow.onchange = () => {
+    if (follow.checked) term.scrollTop = term.scrollHeight;
+  };
+  es.addEventListener('terminal', e => {
+    const { live, reset, text } = JSON.parse(e.data);
+    if (reset) term.textContent = '';
+    term.append(text);
+    if (term.textContent.length > 1048576) term.textContent = term.textContent.slice(-1048576);
+    $('livePanel').hidden = !live && !term.textContent;
+    $('liveState').textContent = live ? 'Live · redacted' : 'Sharing stopped';
+    $('liveState').className = live ? 'pill signal ok' : 'pill';
+    if (follow.checked) term.scrollTop = term.scrollHeight;
+  });
   let last = '';
   es.addEventListener('status', e => {
     online(true);
@@ -250,7 +272,15 @@ export function admin() {
     const p = proposals[0];
     connections(scope, owner.transports, owner.available, p?.transport);
     const card = step(p, proposals.length);
-    if (card && !p?.progress) card.append(el('small', p?.status === 'running' ? 'Running…' : 'Waiting for owner'));
+    if (card && p?.stale)
+      card.append(
+        el(
+          'p',
+          'Outcome unknown. The original operation may still be running. The queue is paused until the result arrives or the engineer checks the device.',
+          'notice',
+        ),
+      );
+    else if (card && !p?.progress) card.append(el('small', p?.status === 'running' ? 'Running…' : 'Waiting for owner'));
     activity(entries);
   });
   fetch('/invite')

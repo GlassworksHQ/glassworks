@@ -12,8 +12,10 @@
 //   - 'undo'   : runs the recipe's backup-verified undo path
 
 import { createHash } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { readTarget, writeTargets } from './backups.mjs';
 import { detectWriteCommand } from './server.mjs';
 
 const BLOB_RE = /->\s*blob:([0-9a-f-]+)\s+(\d+)\s+([0-9a-f]{64})/i;
@@ -23,6 +25,7 @@ export class BenchClient {
     this.controlUrl = controlUrl.replace(/\/+$/, '');
     this.waitTimeoutMs = waitTimeoutMs;
     this.log = log;
+    this.backups = new Map();
   }
 
   async status() {
@@ -59,10 +62,21 @@ export class BenchClient {
   }
 
   async deleteBlob(id) {
+    if ([...this.backups.values()].some(ref => ref.id === id)) return;
     await fetch(`${this.controlUrl}/blobs/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
   }
 
+  async releaseBackups() {
+    const refs = [...this.backups.values()];
+    this.backups.clear();
+    for (const ref of refs) await this.deleteBlob(ref.id);
+  }
+
   async proposeAndWait(spec) {
+    if (spec.impact === 'write' && !spec.backups) {
+      const targets = new Set(spec.commands.flatMap(writeTargets));
+      spec = { ...spec, backups:[...targets].map(target => this.backups.get(target)).filter(Boolean) };
+    }
     const res = await fetch(`${this.controlUrl}/propose`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -72,7 +86,18 @@ export class BenchClient {
     if (!res.ok) throw new Error(`Proposal rejected by relay (${res.status}): ${body.error || JSON.stringify(body)}`);
     this.log(`[bench] queued ${spec.transport} [${spec.impact}]: ${spec.title}`);
 
-    const waitRes = await fetch(`${this.controlUrl}/proposals/${body.id}/wait?timeoutMs=${this.waitTimeoutMs}`);
+    try {
+      return await this.waitForResult(body.id, spec);
+    } catch (e) {
+      if (spec.impact === 'read-only' && spec.commands.some(cmd => readTarget(spec.transport, cmd))) {
+        await fetch(this.controlUrl + '/proposals/' + body.id + '/discard-reads', { method:'POST' }).catch(() => {});
+      }
+      throw e;
+    }
+  }
+
+  async waitForResult(id, spec) {
+    const waitRes = await fetch(`${this.controlUrl}/proposals/${id}/wait?timeoutMs=${this.waitTimeoutMs}`);
     const done = await waitRes.json();
     if (waitRes.status === 408 || done.timedOutWaiting) {
       throw new Error(`Timed out waiting for owner approval on "${spec.title}"`);
@@ -81,8 +106,13 @@ export class BenchClient {
     if (done.status === 'rejected') {
       throw new Error(`Rejected by hardware owner ("${spec.title}"): ${done.reason || 'no reason'}`);
     }
-    if (done.status === 'error' && !(spec.transport === 'adb' && done.results?.[0]?.exitCode != null)) {
-      throw new Error(`Execution error ("${spec.title}"): ${done.error || 'unknown error'}`);
+    if (done.status === 'error' && spec.transport === 'adb' && spec.commands.length === 1 && done.results?.[0]?.exitCode) return done;
+    if (done.status !== 'completed') throw new Error(`Execution error ("${spec.title}"): ${done.error || done.status}`);
+    if (this.retainReads) {
+      for (const {cmd,blob} of done.results ?? []) {
+        const target = readTarget(spec.transport,cmd);
+        if (target && blob && !this.backups.has(target)) this.backups.set(target, {id:blob.id,sha256:blob.sha256});
+      }
     }
     return done;
   }
@@ -102,7 +132,8 @@ export class BenchAdbPanel {
   }
 
   async run(cmd, _signal) {
-    const impact = detectWriteCommand(cmd) ? 'write' : /\b(?:reboot|reset|booti)\b/.test(cmd) ? 'ram-only' : 'read-only';
+    const knownRead = /^(?:getprop(?: [\w.-]+)?|id|uname(?: -[a-z]+)?|(?:cat|ls|stat|blockdev --getsize64) \/[\w./-]+|dumpsys [\w.]+|settings get \w+ [\w.]+)$/;
+    const impact = detectWriteCommand(cmd) ? 'write' : knownRead.test(cmd) ? 'read-only' : 'ram-only';
     const done = await this.client.proposeAndWait({
       transport: 'adb',
       title: `${this.label}: adb shell`,
@@ -326,7 +357,23 @@ export const VALID_UNTIL = new Set(['check', 'backup', 'patch', 'full']);
  *   - 'patch'  : + patchBoot + isPatched verification saved to `outDir` (ZERO flash writes)
  *   - 'full'   : + writesBeforeBoot + flashVerified(boot) + writesAfterBoot + reboot + setUp
  */
-export async function runKilnRecipe({
+export async function runKilnRecipe(options) {
+  if (options.until !== 'full') return runSteps(options);
+  const client = options.link.client ?? options.panel?.client;
+  const outDir = options.outDir ?? await mkdtemp(join(tmpdir(), 'bench-backup-'));
+  (options.log ?? console.log)('[recipe] private backup directory ' + outDir);
+  if (client instanceof BenchClient) client.retainReads = true;
+  try {
+    return await runSteps({...options, outDir});
+  } finally {
+    if (client instanceof BenchClient) {
+      client.retainReads = false;
+      await client.releaseBackups();
+    }
+  }
+}
+
+async function runSteps({
   recipe,
   loader,
   link,
@@ -398,7 +445,12 @@ export async function runKilnRecipe({
     const sha256 = createHash('sha256').update(first).digest('hex');
     backup.set(part, first);
     report.backup[part] = { size: first.byteLength, sha256 };
-    if (outDir) await writeFile(join(outDir, `${part}.img`), first);
+    if (outDir) {
+      const path = join(outDir, part + '.img');
+      await writeFile(path, first, { mode:0o600, flag: until === 'full' ? 'wx' : 'w' });
+      if (until === 'full' && createHash('sha256').update(await readFile(path)).digest('hex') !== sha256)
+        throw new Error('Saved backup verification failed for ' + part);
+    }
   }
   const alreadyPatched = await recipe.backup.isPatched(backup.get('boot'));
   log(`[recipe] backup complete (${backup.size} partitions, boot alreadyPatched=${alreadyPatched})`);
@@ -426,6 +478,11 @@ export async function runKilnRecipe({
 
   // 6. Full flash sequence (writesBeforeBoot -> boot last -> writesAfterBoot -> reboot)
   const before = await recipe.writesBeforeBoot(patchCtx);
+  const after = await recipe.writesAfterBoot?.(patchCtx) ?? [];
+  for (const part of ['boot', ...before.map(s => s.part), ...after.map(s => s.part)]) {
+    if (!backup.has(part) || !recipe.backup.restore.includes(part)) throw new Error('Missing restorable backup of ' + part);
+  }
+  if ([...before,...after].some(step => step.part === 'boot')) throw new Error('The recipe must write boot exactly once.');
   for (const step of before) {
     log(`[recipe] flashing ${step.part} (${step.what})...`);
     await link.flashVerified(step.part, step.data);
@@ -435,8 +492,7 @@ export async function runKilnRecipe({
   await link.flashVerified('boot', patchedBoot);
   report.writes.push({ part: 'boot', size: patchedBoot.byteLength, what: 'Patched boot image' });
 
-  if (recipe.writesAfterBoot) {
-    const after = await recipe.writesAfterBoot(patchCtx);
+  if (after.length) {
     for (const step of after) {
       log(`[recipe] flashing ${step.part} (${step.what})...`);
       await link.flashVerified(step.part, step.data);

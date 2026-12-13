@@ -12,23 +12,29 @@
 // - Defense-in-depth: commands matching storage-write patterns MUST be tagged `write`
 //   or the server rejects the proposal before it ever reaches the owner.
 
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { createTerminal } from './terminal.mjs';
+import { transports, canAutoApprove, grantMs, redact } from './policy.mjs';
+import { readTarget, verifyBackups } from './backups.mjs';
+import { openState } from './state.mjs';
+
 const dir = dirname(fileURLToPath(import.meta.url));
 const builtClientHtmlPath = join(dir, 'build', 'client.html');
-
-import { transports, canAutoApprove, grantMs, redact } from './policy.mjs';
-import { openState } from './state.mjs';
 
 export const VALID_TRANSPORTS = new Set(transports);
 
 export const WRITE_PATTERNS = [
+  /\benv\s+(?:save|erase)\b/i,
+  /\b(?:rm|mv|cp)\s+/i,
+  /\bsetprop\s+persist\./i,
+  /\bcmd\s+package\s+(?:install|uninstall|grant|revoke)\b/i,
   /\b(?:mke2fs|mkfs|wipefs|eraseall)\b/i,
-  /(?:>|\btee\s+)[\s>"']*\/(?:dev|data)\//i,
+  /(?:>|\btee\s+)[\s>"']*\/(?:dev|data|system)\//i,
   /\bpush-blob\b/i,
   /\bsaveenv\b/i,
   /\bmmc\s+write\b/i,
@@ -45,7 +51,7 @@ export const WRITE_PATTERNS = [
   /\bnand\s+(write|erase)\b/i,
   /\bsf\s+(write|erase|update)\b/i,
   /\bwrite\s+0x/i,
-  /\bpm\s+(install|uninstall|disable|hide|clear)\b/i,
+  /\bpm\s+(install|uninstall|disable|hide|clear|grant|revoke)\b/i,
   /\bsettings\s+put\b/i,
   /\bdpm\s+(set|remove)\b/i,
 ];
@@ -199,6 +205,8 @@ const summary = p => ({
   commands: p.commands.map(text),
   progress: p.progress,
   automatic: p.automatic,
+  stale: p.stale,
+  backups: p.backups?.map(({ target, size }) => ({ target: text(target), size })),
 });
 
 export function createBenchRelay({
@@ -225,6 +233,7 @@ export function createBenchRelay({
   const clients = new Set(),
     observers = new Set(),
     waiters = new Set();
+  const terminal = createTerminal(data => emit(observers, 'terminal', data));
   const tabs = new Map();
   let kiln, lastSeen;
   const active = () => Array.from(proposals.values()).filter(p => ['pending', 'running'].includes(p.status));
@@ -242,6 +251,7 @@ export function createBenchRelay({
     return {
       browserConnected: !!live.length || !!kilnConnected,
       benchConnected: !!live.length,
+      terminalLive: terminal.live(),
       lastSeen,
       transports: connected,
       available: any('available'),
@@ -281,14 +291,12 @@ export function createBenchRelay({
     update();
   }
   function leave(tab) {
+    terminal.stop(tab);
     if (!tabs.delete(tab)) return;
     for (const p of active()) {
       if (p.status !== 'running' || p.tab !== tab) continue;
-      p.status = 'error';
-      p.error = 'Owner connection lost. The device operation may still be running. Check before retrying.';
-      p.finishedAt = iso();
-      delete p.tab;
-      record({ kind: 'error', title: text(p.title), error: p.error });
+      p.stale = true;
+      record({ kind: 'stale', title: text(p.title), output: 'Owner offline. Waiting for the original result. Do not retry.' });
     }
     record({ kind: 'presence', title: 'Owner left' });
     emit(clients, 'queue', pending());
@@ -297,16 +305,25 @@ export function createBenchRelay({
   // A separate write-only credential lets a normal Kiln session report progress. It can
   // neither see the queue nor make decisions. Never accept a serialized wizard state.
   async function receiveKiln(req, res) {
-    if (req.headers.authorization !== 'Bearer ' + kilnKey) return missing(res);
+    const supplied = Buffer.from(req.headers.authorization ?? '');
+    const expected = Buffer.from('Bearer ' + kilnKey);
+    if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) return missing(res);
     const b = await readJson(req, 32768);
     if (b.stop) {
       if (kiln) kiln.seen = 0;
       record({ kind: 'kiln', title: 'Sharing stopped' });
     } else {
-      const label = v => (typeof v === 'string' && /^[\w .+’'()–-]{1,100}$/.test(v) ? v : '');
+      const label = v =>
+        typeof v === 'string'
+          ? text(v)
+              .replace(/[^\p{L}\p{N} .+’'()–&:,…!?/-]/gu, ' ')
+              .replace(/\s+/g, ' ')
+              .trim()
+              .slice(0, 100)
+          : '';
       const next = {
         frame: label(b.frame),
-        step: label(b.step),
+        step: label(b.step) || (typeof b.step === 'string' && b.step.trim() ? 'Kiln step' : ''),
         phase: label(b.phase),
         state: label(b.state),
         percent: Number.isInteger(b.percent) && b.percent >= 0 && b.percent <= 100 ? b.percent : undefined,
@@ -341,17 +358,37 @@ export function createBenchRelay({
     sendJson(res, 200, { ok: true });
   }
 
-  async function blob(req, res, path, local) {
+  async function blob(req, res, path, local, tab, params) {
     if (req.method === 'POST' && path === '/blobs') {
       const data = await readRaw(req);
       const id = randomBytes(16).toString('hex');
       const sha256 = createHash('sha256').update(data).digest('hex');
-      store.put(id, data, sha256);
+      let source;
+      if (!local && params.has('proposal')) {
+        const p = proposals.get(params.get('proposal'));
+        const index = Number(params.get('index'));
+        if (
+          !p ||
+          p.status !== 'running' ||
+          p.tab !== tab ||
+          p.discard ||
+          !params.has('index') ||
+          !Number.isInteger(index) ||
+          !p.commands[index] ||
+          !readTarget(p.transport, p.commands[index])
+        )
+          return conflict(res, 'No matching active read');
+        source = { proposal: p.id, index, tab };
+      }
+      store.put(id, data, sha256, source);
       return sendJson(res, 201, { id, size: data.length, sha256 });
     }
     const id = path.match(/^\/blobs\/([a-f0-9]{32})$/)?.[1];
     if (!id) return missing(res);
-    if (local && req.method === 'DELETE') return sendJson(res, 200, { deleted: store.delete(id) });
+    if (local && req.method === 'DELETE') {
+      if (active().some(p => p.backups?.some(b => b.id === id))) return conflict(res, 'Backup in use');
+      return sendJson(res, 200, { deleted: store.delete(id) });
+    }
     const b = store.get(id);
     if (!b || req.method !== 'GET') return missing(res);
     res.writeHead(200, {
@@ -376,7 +413,11 @@ export function createBenchRelay({
       if (b.automatic && !(canAutoApprove(p) && t?.autoUntil > Date.now() && t.transports?.[p.transport])) {
         return conflict(res, 'Manual approval required');
       }
-      if (p.impact === 'write' && b.backupConfirmed !== true) return conflict(res, 'Confirm backups first');
+      if (p.impact === 'write') {
+        if (b.backupConfirmed !== true) return conflict(res, 'Confirm the write first');
+        verifyBackups(store, p, tab);
+      }
+      refresh(tab);
       Object.assign(p, { status: state, startedAt: iso(), automatic: !!b.automatic, tab });
       store.save();
     } else {
@@ -389,9 +430,15 @@ export function createBenchRelay({
         if (!image || image.size > 5_000_000 || image.data[0] !== 255 || image.data[1] !== 216) return conflict(res, 'Invalid photo');
         p.photo = b.photo;
       }
-      p.results = (b.results ?? []).map((r, i) => {
+      const results =
+        p.discard || state === 'error' ? (b.results ?? []).map(({ stdout, exitCode }) => ({ stdout, exitCode })) : (b.results ?? []);
+      p.results = results.map((r, i) => {
         const meta = r.blob && store.info(r.blob.id);
-        if (r.blob && (!meta || meta.sha256 !== r.blob.sha256 || meta.size !== r.blob.size)) throw new Error('Invalid blob reference');
+        if (
+          r.blob &&
+          (!meta || meta.source?.proposal !== p.id || meta.source.index !== i || meta.sha256 !== r.blob.sha256 || meta.size !== r.blob.size)
+        )
+          throw new Error('Invalid blob reference');
         return {
           cmd: p.commands[i],
           stdout: text(r.stdout),
@@ -408,6 +455,8 @@ export function createBenchRelay({
         durationMs: b.durationMs,
       });
       delete p.tab;
+      delete p.stale;
+      store.discardReads(p.id, new Set(p.results.map(r => r.blob?.id)));
       record({
         kind: state,
         id: p.id,
@@ -437,12 +486,13 @@ export function createBenchRelay({
     if (!path.startsWith(prefix + '/')) return missing(res);
     const sub = path.slice(prefix.length);
     const tab = url.searchParams.get('tab') || 'legacy';
-    if (sub.startsWith('/blobs')) return blob(req, res, sub, false);
+    if (sub.startsWith('/blobs')) return blob(req, res, sub, false, tab, url.searchParams);
     if (req.method === 'GET' && sub === '/pending') {
       refresh(tab);
       return sendJson(res, 200, { proposals: pending(), scope });
     }
     if (req.method === 'GET' && sub === '/events') {
+      res.ownerTab = tab;
       stream(res, clients);
       refresh(tab);
       emit([res], 'hello', { scope });
@@ -453,6 +503,12 @@ export function createBenchRelay({
     if (sub === '/leave') {
       leave(tab);
       return sendJson(res, 200, {});
+    }
+    if (sub === '/terminal') {
+      const packet = await readJson(req, 410000);
+      if (!tabs.has(tab) || !terminal.receive(tab, packet)) return conflict(res, 'Terminal stream unavailable');
+      if (packet.action !== 'chunk') update();
+      return sendJson(res, 200, { ok: true });
     }
     const b = await readJson(req);
     if (sub === '/decision') return decision(res, b, tab);
@@ -473,6 +529,8 @@ export function createBenchRelay({
       if (!Number.isInteger(b.seq) || !Number.isInteger(b.index) || b.index < 0 || b.index >= p.commands.length)
         return conflict(res, 'Invalid progress');
       if (tabs.has(tab)) tabs.get(tab).seen = Date.now();
+      else refresh(tab);
+      delete p.stale;
       if (!p.progress || b.seq > p.progress.seq) {
         p.progress = { seq: b.seq, index: b.index, detail: text(b.detail), output: text(b.output).slice(-4000), fraction: b.fraction };
         update();
@@ -528,20 +586,51 @@ export function createBenchRelay({
         impact: b.impact,
         commands,
         waitPrompt: b.waitPrompt ?? 'u-boot=>',
-        timeoutMs: b.timeoutMs ?? 20000,
+        timeoutMs: b.timeoutMs ?? (transport === 'adb' && commands.some(c => /^pull-blob\s/.test(c)) ? 120000 : 20000),
         paceMs: b.paceMs ?? 4,
         sizes: commands.map(c => store.info(c.split(/\s+/)[c.startsWith('flash-blob ') ? 2 : 1])?.size),
         status: 'pending',
         createdAt: iso(),
       };
+      if (p.impact === 'write') p.backups = verifyBackups(store, { ...p, backups: b.backups });
       proposals.set(p.id, p);
       store.save();
       emit(clients, 'queue', pending());
       update();
       return sendJson(res, 201, p);
     }
+    const cleanup = path.match(/^\/proposals\/([^/]+)\/(discard-reads|resolve)$/);
+    if (cleanup && req.method === 'POST') {
+      const p = proposals.get(cleanup[1]);
+      if (!p) return missing(res);
+      if (cleanup[2] === 'discard-reads') {
+        if (p.impact !== 'read-only' || active().some(q => q.backups?.some(b => store.info(b.id)?.source?.proposal === p.id)))
+          return conflict(res, 'Cannot discard this backup');
+        p.discard = true;
+        store.discardReads(p.id);
+        if (p.status === 'pending') {
+          p.status = 'rejected';
+          p.finishedAt = iso();
+        }
+      } else {
+        const confirmation = await readJson(req);
+        if (!p.stale || p.status !== 'running' || confirmation.deviceChecked !== true)
+          return conflict(res, 'Check the device before resolving an unknown result');
+        p.status = 'unknown';
+        p.finishedAt = iso();
+        delete p.stale;
+        delete p.tab;
+        store.discardReads(p.id);
+        record({ kind: 'unknown', title: text(p.title), output: 'Engineer checked the device and released the queue.' });
+      }
+      store.save();
+      emit(clients, 'queue', pending());
+      update();
+      return sendJson(res, 200, { ok: true });
+    }
     if (req.method !== 'GET') return missing(res);
     if (path === '/admin') return html(res);
+    if (path === '/terminal') return terminal.read(res, url.searchParams.get('follow') === '1');
     if (path === '/invite') {
       const kiln = new URL(kilnUrl);
       kiln.hash = 'bench=' + kilnKey;
@@ -554,17 +643,25 @@ export function createBenchRelay({
     if (path === '/events') {
       stream(res, observers);
       emit([res], 'status', status());
+      emit([res], 'terminal', terminal.snapshot());
       return;
     }
     if (path === '/status') return sendJson(res, 200, { ...status(), proposals: [...proposals.values()].map(summary) });
     if (path === '/log') return sendJson(res, 200, { entries });
     if (path === '/wait-for-transport') {
       const name = url.searchParams.get('transport');
-      if (![...scope, 'browser', 'kiln'].includes(name)) return sendJson(res, 400, { error: 'Unknown transport' });
+      if (![...scope, 'browser', 'kiln', 'terminal'].includes(name)) return sendJson(res, 400, { error: 'Unknown transport' });
       return wait(
         res,
         url,
-        () => (name === 'browser' ? owner().browserConnected : name === 'kiln' ? owner().kiln?.connected : owner().transports[name]),
+        () =>
+          name === 'terminal'
+            ? terminal.live()
+            : name === 'browser'
+              ? owner().benchConnected
+              : name === 'kiln'
+                ? owner().kiln?.connected
+                : owner().transports[name],
         owner,
       );
     }
@@ -587,7 +684,8 @@ export function createBenchRelay({
     await new Promise(r => controlServer.listen(controlPort, '127.0.0.1', r));
     timer = setInterval(
       () => {
-        for (const [id, t] of tabs) if (Date.now() - t.seen >= presenceMs) leave(id);
+        const streaming = new Set([...clients].map(res => res.ownerTab));
+        for (const [id, t] of tabs) if (!streaming.has(id) && Date.now() - t.seen >= presenceMs) leave(id);
         if (kiln?.seen && !owner().kiln.connected) {
           kiln.seen = 0;
           record({ kind: 'kiln', title: 'Kiln disconnected' });

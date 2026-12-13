@@ -4,6 +4,7 @@ import { Fastboot } from '@glassworks/fastboot';
 import { FEL_FILTER, FelDevice, hex as felHex } from '@glassworks/fel';
 import { RockUsbDevice, openWebUsbRockUsb, parseGpt, rockUsbFilters } from '@glassworks/rockusb';
 
+import { consoleFeed } from './console';
 import { canAutoApprove, grantMs, redact } from './policy.mjs';
 import {
   $,
@@ -65,8 +66,21 @@ function sanitizeText(raw: string) {
   return redact(raw);
 }
 
+const feed = consoleFeed(
+  packet => post('terminal', packet),
+  sanitizeText,
+  label => {
+    const on = !!label;
+    $('liveIndicator').textContent = label || 'Off';
+    $('liveIndicator').className = 'pill signal ' + (label === 'Sharing live' ? 'ok' : on ? 'warn' : '');
+    btn('shareTerm').textContent = on ? 'Stop sharing terminal' : 'Share live terminal';
+    input('recent').disabled = on;
+  },
+);
+
 function appendTerm(text: string, meta = false) {
   fullTranscript += text;
+  feed.append(text);
   const atBottom = term.scrollHeight - term.scrollTop - term.clientHeight < 40;
   term.textContent = (term.textContent + text).slice(-64000);
   if (atBottom) term.scrollTop = term.scrollHeight;
@@ -112,7 +126,7 @@ async function startSerialReading() {
         if (done) return;
         if (value) {
           const text = decoder.decode(value, { stream: true });
-          rxBuffer += text;
+          if (running) rxBuffer += text;
           appendTerm(text);
           if (current?.transport === 'serial' && Date.now() - lastProgress > 250)
             progress('Receiving', undefined, rxBuffer.slice(0, rxBuffer.lastIndexOf('\n') + 1));
@@ -193,7 +207,8 @@ async function fetchVerifiedBlob(blobId: string, wantSha: string): Promise<Uint8
 async function uploadVerifiedBlob(bytes: Uint8Array): Promise<{ id: string; size: number; sha256: string }> {
   const digestBuf = await crypto.subtle.digest('SHA-256', bytes as BufferSource);
   const localSha = [...new Uint8Array(digestBuf)].map(b => b.toString(16).padStart(2, '0')).join('');
-  const resp = await fetch(`/session/${encodeURIComponent(token())}/blobs`, {
+  const url = endpoint('blobs') + (current ? '&proposal=' + current.id + '&index=' + index : '');
+  const resp = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/octet-stream' },
     body: bytes as BodyInit,
@@ -234,7 +249,7 @@ async function runAdbProposal(p: Proposal, sig: AbortSignal): Promise<string> {
   for (const cmd of p.commands) {
     if (cmd === 'reboot:bootloader' && adbPanel.rebootToBootloader) {
       await adbPanel.rebootToBootloader();
-      await release('adb');
+      await release('adb', false);
       parts.push('$ reboot:bootloader -> OK\n');
       continue;
     }
@@ -278,7 +293,7 @@ async function runAdbProposal(p: Proposal, sig: AbortSignal): Promise<string> {
     const privateProperty = /\bgetprop\s+[^\s]*(?:serial|vbmeta\.digest|macaddr)/i.test(cmd);
     result!.stdout = privateProperty ? '[redacted]' : sanitizeText(r.out);
     const block = `$ ${cmd}\n${r.out}${r.out.endsWith('\n') ? '' : '\n'}[exit ${r.code}]\n`;
-    appendTerm(block);
+    appendTerm(privateProperty ? '[redacted]\n' : block);
     parts.push(privateProperty ? '[redacted]\n' : block);
   }
   return parts.join('');
@@ -348,7 +363,7 @@ async function runFastbootProposal(p: Proposal): Promise<string> {
         appendTerm(`[fastboot] ${line}`);
       } else if (cmd === 'reboot') {
         await fastbootDev.reboot();
-        await release('fastboot');
+        await release('fastboot', false);
         lines.push('reboot: OKAY\n');
       } else {
         throw new Error(
@@ -560,6 +575,7 @@ const keys = new MemoryKeyStorage();
 let opening = false;
 let relayReady = false;
 
+class RelayRefusal extends Error {}
 async function post(path: string, body: unknown) {
   const res = await fetch(endpoint(path), {
     method: 'POST',
@@ -567,7 +583,8 @@ async function post(path: string, body: unknown) {
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(10000),
   });
-  if (!res.ok) throw Error((await res.json()).error || 'Relay unavailable');
+  if (res.status >= 500 || res.status === 408 || res.status === 429) throw Error('Relay unavailable');
+  if (!res.ok) throw new RelayRefusal((await res.json()).error || 'Relay unavailable');
   return res.json();
 }
 function telemetry() {
@@ -586,6 +603,27 @@ function matches(d: USBDevice, id: TransportId) {
 }
 async function scan() {
   const [usb, ports] = await Promise.all([navigator.usb?.getDevices().catch(() => []), serial?.getPorts().catch(() => [])]);
+  // A reboot may replace the WebUSB wrapper. Never send device identity to the relay.
+  if (input('reconnect').checked && !running && !opening) {
+    for (const [id, previous] of chosen) {
+      if (opened.has(id)) continue;
+      const devices = id === 'serial' ? (ports ?? []) : (usb ?? []);
+      const candidates = devices.filter(
+        (d: USBDevice) =>
+          d === previous ||
+          (id !== 'serial' &&
+            previous.serialNumber &&
+            previous.serialNumber === d.serialNumber &&
+            previous.vendorId === d.vendorId &&
+            previous.productId === d.productId &&
+            matches(d, id)),
+      );
+      if (candidates.length === 1) {
+        void toggle(id, candidates[0]);
+        break;
+      }
+    }
+  }
   const next = Object.fromEntries(scope.map(id => [id, id === 'serial' ? !!ports?.length : !!usb?.some(d => matches(d, id))]));
   if (JSON.stringify(next) !== JSON.stringify(available)) {
     available = next;
@@ -689,13 +727,7 @@ async function detached(id: TransportId, device: USBDevice) {
 }
 function watchDevices() {
   for (const api of [navigator.usb, serial]) {
-    api?.addEventListener('connect', (event: USBConnectionEvent) => {
-      void scan();
-      if (!input('reconnect').checked) return;
-      for (const [id, d] of chosen) {
-        if (d === (event.device ?? event.target) && !connectedMap()[id]) void toggle(id, d);
-      }
-    });
+    api?.addEventListener('connect', () => void scan());
     api?.addEventListener('disconnect', (event: USBConnectionEvent) => {
       for (const [id, d] of opened) if (d === (event.device ?? event.target)) void detached(id, d);
       void scan();
@@ -752,7 +784,7 @@ async function execute(p: Proposal, automatic = false, backupConfirmed = false) 
   if (running || opening || !connectedMap()[p.transport] || p.id !== queue[0]?.id) return;
   if (!relayReady) return;
   if (automatic && (!canAutoApprove(p) || Date.now() >= autoUntil)) return;
-  if (p.impact === 'write' && !backupConfirmed) return;
+  if (p.impact === 'write' && (!backupConfirmed || !p.backups?.length)) return;
   current = p;
   running = true;
   abortCtrl = new AbortController();
@@ -765,6 +797,7 @@ async function execute(p: Proposal, automatic = false, backupConfirmed = false) 
   try {
     await post('decision', { id: p.id, decision: 'running', automatic, backupConfirmed });
     queue = queue.filter(q => q.id !== p.id);
+    const heartbeat = setInterval(telemetry, 4000);
     try {
       logInfo((automatic ? 'Automatically approved ' : 'Approved ') + p.title);
       for (const [i, cmd] of p.commands.entries()) {
@@ -789,8 +822,20 @@ async function execute(p: Proposal, automatic = false, backupConfirmed = false) 
       if (p.transport === 'serial') output += sanitizeText(rxBuffer);
       pause();
     }
+    clearInterval(heartbeat);
     const final = { id: p.id, decision: error ? 'error' : 'completed', results, output, error, durationMs: Date.now() - start };
-    await post('decision', final);
+    // Retry only delivery of the outcome. Never replay a command after losing a reply.
+    for (;;) {
+      try {
+        await post('decision', final);
+        break;
+      } catch (e) {
+        if (e instanceof RelayRefusal) throw e;
+        notice('Step finished. Waiting to deliver the result to the relay…');
+        await sleep(3000);
+      }
+    }
+    notice();
     logInfo(error ? 'Stopped · ' + error : 'Finished · ' + p.title);
     if (error) notice(error);
   } catch (e) {
@@ -880,14 +925,19 @@ function renderQueue() {
     card.append(info);
     yes.textContent = 'Connect ' + target;
   } else if (p.impact === 'write') {
-    ack.type = 'checkbox';
-    const label = el('label', '', 'row');
-    label.append(ack, 'I verified the backups and understand this writes to storage.');
-    yes.disabled = true;
-    ack.onchange = () => {
-      yes.disabled = blocked || !ack.checked;
-    };
-    card.append(label);
+    if (!p.backups?.length) {
+      yes.disabled = true;
+      card.append(el('p', 'Missing verified backup. Decline this request and ask the engineer to back up the target.'));
+    } else {
+      ack.type = 'checkbox';
+      const label = el('label', '', 'row');
+      label.append(ack, 'I recognize this device and agree to write to the listed target.');
+      yes.disabled = true;
+      ack.onchange = () => {
+        yes.disabled = blocked || !ack.checked;
+      };
+      card.append(label);
+    }
   }
   const reply = async (accepted: boolean) => {
     yes.disabled = no.disabled = true;
@@ -930,6 +980,8 @@ function updateUi() {
   const busy = running || opening;
   const wanted = current?.transport ?? queue[0]?.transport;
   connections(scope, c, available, wanted, toggle, busy);
+  $('sharing').hidden = !scope.length;
+  btn('shareTerm').disabled = !relayReady && !feed.enabled();
   $('serialOptions').hidden = !scope.includes('serial') || (!c.serial && wanted !== 'serial');
   btn('btn-catch').disabled = !c.serial || (busy && btn('btn-catch').textContent !== 'Stop catch');
   input('baudSel').disabled = c.serial || busy;
@@ -954,7 +1006,12 @@ function ownerPage() {
   btn('btnReconnectRelay').onclick = () => {
     location.search = '?token=' + encodeURIComponent(input('tokenInput').value.trim());
   };
+  btn('shareTerm').onclick = () => {
+    if (feed.enabled()) feed.stop();
+    else feed.start(fullTranscript, input('recent').checked);
+  };
   btn('btnKillAll').onclick = async () => {
+    feed.stop();
     pause();
     chosen.clear();
     opening = true;
@@ -1054,8 +1111,9 @@ function ownerPage() {
     if (e.persisted) location.reload();
   });
   addEventListener('pagehide', () => {
+    feed.stop();
     es.close();
-    pause();
+    autoUntil = 0;
     navigator.sendBeacon(endpoint('leave'));
   });
 }

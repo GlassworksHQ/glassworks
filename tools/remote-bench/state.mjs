@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { redact } from './policy.mjs';
 
 // Explicit opt-in. Never persist a session credential, live device handle or read grant.
 export function openState(dir, token) {
@@ -12,15 +11,8 @@ export function openState(dir, token) {
   const proposals = new Map(saved.proposals);
   const entries = saved.entries ?? [];
   const blobs = new Map(saved.blobs);
-  for (const p of proposals.values()) {
-    if (p.status === 'running') {
-      delete p.tab;
-      p.status = 'error';
-      p.error = 'Relay restarted during execution. Check the device before retrying.';
-      p.finishedAt = new Date().toISOString();
-      entries.push({ at: p.finishedAt, kind: 'error', title: redact(p.title), error: p.error });
-    }
-  }
+  // A restart cannot tell whether an in-flight operation finished on hardware.
+  for (const p of proposals.values()) if (p.status === 'running') p.stale = true;
   function save() {
     if (!file) return;
     writeFileSync(file + '.tmp', JSON.stringify({ proposals: [...proposals], entries, blobs: [...blobs] }), { mode: 0o600 });
@@ -30,15 +22,20 @@ export function openState(dir, token) {
     proposals,
     entries,
     save,
-    put(id, data, sha256) {
+    put(id, data, sha256, source) {
       if (root) writeFileSync(join(root, id), data, { mode: 0o600, flag: 'wx' });
-      blobs.set(id, { size: data.length, sha256, data: root ? undefined : data });
+      blobs.set(id, { size: data.length, sha256, source, data: root ? undefined : data });
       save();
     },
     info: id => blobs.get(id),
     get(id) {
       const b = blobs.get(id);
       return b && { ...b, data: b.data ?? readFileSync(join(root, id)) };
+    },
+    discardReads(proposal, keep = new Set()) {
+      for (const [id, b] of blobs) {
+        if (b.source?.proposal === proposal && !keep.has(id)) this.delete(id);
+      }
     },
     delete(id) {
       if (!blobs.delete(id)) return false;

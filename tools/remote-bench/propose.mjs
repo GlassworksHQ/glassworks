@@ -4,6 +4,8 @@
 //
 // Touches: local control API ONLY (127.0.0.1:8789 by default). The owner may opt into a limited set of automatic probes.
 
+import { writeTargets, readTarget } from './backups.mjs';
+
 const args = process.argv.slice(2);
 const controlUrl = process.env.BENCH_CONTROL_URL || 'http://127.0.0.1:8789';
 
@@ -15,9 +17,10 @@ function usage() {
     --impact read-only|ram-only|write \\
     --explain "Plain-English explanation of what this does and why" \\
     --cmd "command 1" [--cmd "command 2" ...] \\
-    [--prompt "u-boot=>"] [--timeout-ms 20000] [--pace-ms 4] [--wait-ms 300000]
+    [--prompt "u-boot=>"] [--timeout-ms <ms>] [--backup <read-proposal-id>] [--pace-ms 4] [--wait-ms 300000]
   node tools/remote-bench/propose.mjs --action --title "Power cycle" --explain "Disconnect and reconnect power."
-  node tools/remote-bench/propose.mjs --wait-for browser|kiln|serial|adb|fastboot|fel|rockusb
+  node tools/remote-bench/propose.mjs --wait-for browser|kiln|terminal|serial|adb|fastboot|fel|rockusb
+  node tools/remote-bench/propose.mjs --terminal [--follow]
   node tools/remote-bench/propose.mjs --status`);
   process.exit(2);
 }
@@ -28,13 +31,17 @@ let impact = '';
 let explanation = '';
 const commands = [];
 let waitPrompt = 'u-boot=>';
-let timeoutMs = 20000;
+let timeoutMs;
+const backupSteps = [];
 let paceMs = 4;
 let waitMs = 300000;
+let terminal = false, follow = false;
 let statusOnly = false, action = false, json = false, waitFor;
 
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
+  if (a === '--terminal') { terminal = true; continue; }
+  if (a === '--follow') { follow = true; continue; }
   if (a === '--action') { action = true; continue; }
   if (a === '--json') { json = true; continue; }
   if (a === '--wait-for') { waitFor = args[++i]; continue; }
@@ -43,6 +50,7 @@ for (let i = 0; i < args.length; i++) {
   if (a === '--title') { title = args[++i] || ''; continue; }
   if (a === '--impact') { impact = args[++i] || ''; continue; }
   if (a === '--explain') { explanation = args[++i] || ''; continue; }
+  if (a === '--backup') { backupSteps.push(args[++i]); continue; }
   if (a === '--cmd') { commands.push(args[++i] || ''); continue; }
   if (a === '--prompt') { waitPrompt = args[++i] ?? ''; continue; }
   if (a === '--timeout-ms') { timeoutMs = Number(args[++i]); continue; }
@@ -50,6 +58,16 @@ for (let i = 0; i < args.length; i++) {
   if (a === '--wait-ms') { waitMs = Number(args[++i]); continue; }
   usage();
 }
+
+if (terminal) {
+  const res = await fetch(controlUrl + '/terminal' + (follow ? '?follow=1' : ''));
+  if (!res.ok) throw Error('Terminal unavailable');
+  if (res.headers.get('X-Bench-Live') !== 'yes') console.error('[bench] Terminal sharing is off. Showing any recent output.');
+  const { pipeline } = await import('node:stream/promises');
+  await pipeline(res.body,process.stdout);
+  process.exit(0);
+}
+if (follow) usage();
 
 if (statusOnly || waitFor) {
   const res = await fetch(controlUrl + (waitFor ? `/wait-for-transport?transport=${encodeURIComponent(waitFor)}&timeoutMs=${waitMs}` : '/status'));
@@ -59,10 +77,19 @@ if (statusOnly || waitFor) {
 
 if (!title || !explanation || (action ? commands.length || impact : !impact || !commands.length)) usage();
 
+const backups = [];
+const targets = new Set(commands.flatMap(writeTargets));
+for (const id of backupSteps) {
+  const step = await (await fetch(controlUrl + '/proposals/' + encodeURIComponent(id))).json();
+  if (step.status !== 'completed') throw new Error('Backup step did not complete');
+  for (const result of step.results) {
+    if (result.blob && targets.delete(readTarget(step.transport,result.cmd))) backups.push(result.blob);
+  }
+}
 const propRes = await fetch(`${controlUrl}/propose`, {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify(action ? { kind: 'action', title, explanation } : { transport, title, impact, explanation, commands, waitPrompt, timeoutMs, paceMs }),
+  body: JSON.stringify(action ? { kind: 'action', title, explanation } : { transport, title, impact, explanation, commands, backups, waitPrompt, timeoutMs, paceMs }),
 });
 const prop = await propRes.json();
 if (!propRes.ok) {
@@ -94,8 +121,8 @@ if (result.status === 'rejected') {
   console.error(`[bench] Rejected by hardware owner: ${result.reason || 'no reason given'}`);
   process.exit(3);
 }
-if (result.status === 'error') {
-  console.error(`[bench] Execution error: ${result.error}`);
+if (result.status !== 'completed') {
+  console.error(`[bench] Execution error: ${result.error || result.status}`);
   if (!json && result.output) process.stdout.write(result.output + '\n');
   process.exit(4);
 }

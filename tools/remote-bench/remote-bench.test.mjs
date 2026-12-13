@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readdirSync, writeFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { BenchClient, BenchFastbootLink, runKilnRecipe } from './kiln-adapter.mjs';
+import { BenchAdbPanel, BenchClient, BenchFastbootLink, runKilnRecipe } from './kiln-adapter.mjs';
 import { createBenchRelay, detectWriteCommand, validateProposal } from './server.mjs';
 
 const dir = dirname(fileURLToPath(import.meta.url));
@@ -107,16 +107,18 @@ test('end-to-end relay isolates public port, enforces token, and routes multi-tr
     assert.equal(done.status, 'completed');
     assert.equal(done.output, 'mirror_v1_1\n29\n');
 
+    const backup = await backupRead(info.controlUrl, pubBase + '/session/' + info.token, 'env');
     // Storage write rejection flow
     const prop2 = await (await fetch(`${info.controlUrl}/propose`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         transport: 'serial',
-        title: 'Clear misc BCB',
-        explanation: 'Clears boot-recovery flag in misc sector 0.',
+        title: 'Save environment',
+        explanation: 'Saves the boot environment.',
+        backups:[backup],
         impact: 'write',
-        commands: ['mmc write 0x43000000 0x48000 2'],
+        commands: ['saveenv'],
       }),
     })).json();
     const wait2 = fetch(`${info.controlUrl}/proposals/${prop2.id}/wait?timeoutMs=5000`).then(r => r.json());
@@ -151,6 +153,7 @@ test('kiln-adapter drives a Kiln Recipe through --until patch with verified boot
       for (const p of proposals) {
         seenProposals.push(p);
         assert.equal(p.impact, 'read-only', `unexpected non-read-only proposal under --until patch: ${p.title}`);
+        await fetch(`${pubBase}/decision`, { method: 'POST', body: JSON.stringify({ id: p.id, decision: 'running' }) });
         const cmd = p.commands[0];
         let output = '', blob;
         if (cmd.startsWith('getvar partition-size:')) {
@@ -158,7 +161,7 @@ test('kiln-adapter drives a Kiln Recipe through --until patch with verified boot
           output = `partition-size:${name}: 0x${parts[name].byteLength.toString(16)}\n`;
         } else if (cmd.startsWith('read-blob ')) {
           const name = cmd.slice('read-blob '.length);
-          const up = await (await fetch(`${pubBase}/blobs`, {
+          const up = await (await fetch(`${pubBase}/blobs?proposal=${p.id}&index=0`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/octet-stream' },
             body: parts[name],
@@ -166,7 +169,6 @@ test('kiln-adapter drives a Kiln Recipe through --until patch with verified boot
           blob = up;
           output = `read-blob ${name} -> blob:${up.id} ${up.size} ${up.sha256}\n`;
         }
-        await fetch(`${pubBase}/decision`, { method: 'POST', body: JSON.stringify({ id: p.id, decision: 'running' }) });
         await fetch(`${pubBase}/decision`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -306,12 +308,14 @@ test('physical replies resolve the wait without transport and cannot smuggle com
 });
 
 test('writes require confirmation even with a grant and reboots are never reads', async t => {
-  const { send, propose } = await fixture(t);
+  const { send, propose, owner, info } = await fixture(t);
   for (const command of ['mke2fs device', 'echo test > /data/local/test', 'echo test >> /dev/example', 'reboot:bootloader']) {
     assert.equal((await propose({ ...probe, commands: [command] })).status, 400);
   }
   await send('auto', { enabled: true });
-  const { id } = await (await propose({ ...probe, impact:'write', commands:['saveenv'] })).json();
+  const backup = await backupRead(info.controlUrl,owner,'env');
+  const { id } = await (await propose({ ...probe, transport:'serial', impact:'write', commands:['saveenv'],backups:[backup] })).json();
+  assert.ok(id);
   assert.equal((await send('decision', { id, decision: 'completed' })).status, 409);
   assert.equal((await send('decision', { id, decision: 'running' })).status, 409);
   assert.equal((await send('decision', { id, decision: 'running', automatic:true, backupConfirmed:true })).status, 409);
@@ -352,8 +356,10 @@ test('resume preserves blobs and pending steps but never repeats an interrupted 
   const waiting = await (await a.propose(probe)).json();
   await a.relay.stop();
   const b = await fixture(t, { stateDir, token:a.info.token });
-  assert.equal((await b.read('/proposals/'+id)).status,'error');
+  assert.equal((await b.read('/proposals/'+id)).stale,true);
   assert.equal((await b.read('/status')).owner.autoUntil,0);
+  assert.deepEqual((await (await fetch(b.owner+'/pending')).json()).proposals,[]);
+  assert.equal((await b.send('decision',{id,decision:'completed'})).status,200);
   assert.equal((await (await fetch(b.owner+'/pending')).json()).proposals[0].id, waiting.id);
   assert.equal(await (await fetch(b.owner+'/blobs/'+blob.id)).text(),'backup');
 });
@@ -376,4 +382,200 @@ test('one Fastboot backup card preserves both boot reads and refuses mismatches 
     else assert.equal((await run).backup.misc.size,1);
     assert.deepEqual(deleted,[0,1,2]);
   }
+});
+
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+async function backupRead(control, owner, name, tab = 'one') {
+  const post = (url, body) => fetch(url, {method:'POST',body:JSON.stringify(body)});
+  const {id} = await (await post(control+'/propose',{...probe, transport:'fastboot',commands:['read-blob '+name]})).json();
+  const url = owner + '/decision?tab=' + tab;
+  assert.equal((await post(url,{id,decision:'running'})).status,200);
+  const blob = await (await post(owner+'/blobs?tab='+tab+'&index=0&proposal='+id, 'stock image')).json();
+  assert.equal((await post(url,{id,decision:'completed',results:[{blob}]})).status,200);
+  return blob;
+}
+
+test('an open event stream keeps its own tab present, stale work blocks the queue and accepts its original result', async t => {
+  const {owner,send,propose,read} = await fixture(t,{presenceMs:50});
+  const stream = await fetch(owner+'/events?tab=one');
+  const {id} = await (await propose(probe)).json();
+  await send('decision',{id,decision:'running'});
+  const next = await (await propose(probe)).json();
+  await delay(160);
+  assert.equal((await read('/status')).owner.benchConnected,true);
+  await stream.body.cancel();
+  await delay(160);
+  const status = await read('/status');
+  assert.equal(status.owner.benchConnected,false);
+  assert.equal(status.proposals[0].stale,true);
+  assert.equal((await send('decision',{id:next.id,decision:'running'},'two')).status,409);
+  assert.equal((await send('decision',{id,decision:'completed'},'two')).status,409);
+  const done = read('/proposals/'+id+'/wait?timeoutMs=1000');
+  assert.equal((await send('decision',{id,decision:'completed',output:'late result'})).status,200);
+  assert.equal((await done).output,'late result');
+  assert.equal((await read('/status')).proposals.at(-1).id,next.id);
+});
+
+test('only a checked, stale operation can be resolved as unknown', async t => {
+  const {info,send,propose,post,read} = await fixture(t);
+  const {id} = await (await propose(probe)).json();
+  await send('decision',{id,decision:'running'});
+  const url = info.controlUrl+'/proposals/'+id+'/resolve';
+  assert.equal((await post(url,{deviceChecked:true})).status,409);
+  await send('leave',{});
+  assert.equal((await post(url,{})).status,409);
+  assert.equal((await post(url,{deviceChecked:true})).status,200);
+  assert.equal((await read('/proposals/'+id)).status,'unknown');
+});
+
+test('a write needs a live, matching, unmodified owner backup at proposal and claim', async t => {
+  const stateDir = mkdtempSync(join(tmpdir(), 'bench-'));
+  t.after(() => rmSync(stateDir,{recursive:true,force:true}));
+  const {owner,info,propose,send} = await fixture(t,{stateDir});
+  const write = { ...probe, transport:'fastboot',impact:'write',commands:['flash-blob boot image digest'] };
+  const backup = await backupRead(info.controlUrl,owner,'boot');
+  const other = await backupRead(info.controlUrl,owner,'misc');
+  const fake = await (await fetch(info.controlUrl+'/blobs',{method:'POST',body:'stock image'})).json();
+  for (const backups of [[],[other],[fake],[{...backup,sha256:'incorrect'}]]) {
+    assert.equal((await propose({...write,backups})).status,400);
+  }
+  const p = await (await propose({...write,backups:[backup]})).json();
+  assert.equal(p.backups[0].target,'boot');
+  const claim = {id:p.id,decision:'running',backupConfirmed:true};
+  assert.equal((await send('decision',claim,'two')).status,400);
+  assert.equal((await fetch(info.controlUrl+'/blobs/'+backup.id,{method:'DELETE'})).status,409);
+  writeFileSync(join(stateDir,readdirSync(stateDir)[0],backup.id),'changed');
+  assert.equal((await send('decision',claim)).status,400);
+});
+
+test('failed Fastboot batches purge partial reads from memory and disk, including unreported blobs', async t => {
+  const stateDir = mkdtempSync(join(tmpdir(),'bench-'));
+  t.after(()=>rmSync(stateDir,{recursive:true,force:true}));
+  const {info,owner,read,send} = await fixture(t,{stateDir});
+  const client = new BenchClient(info.controlUrl,{waitTimeoutMs:3000,log:()=>{}});
+  const result = assert.rejects(new BenchFastbootLink(client).readPartitions(['boot','misc']),/disconnected/);
+  const id = await nextId(read);
+  await send('decision',{id,decision:'running'});
+  const upload = async index => (await fetch(owner+'/blobs?tab=one&proposal='+id+'&index='+index,{method:'POST',body:'copy'})).json();
+  const first = await upload(0), second = await upload(1);
+  assert.ok(first.id && second.id);
+  await send('decision',{id,decision:'error',error:'disconnected',results:[{blob:first}]});
+  await result;
+  for (const b of [first,second]) {
+    assert.equal((await fetch(info.controlUrl+'/blobs/'+b.id)).status,404);
+    assert.equal(existsSync(join(stateDir,readdirSync(stateDir)[0],b.id)),false);
+  }
+});
+
+async function nextId(read) {
+  for (let n=0;n<100;n++) {
+    const p = (await read('/status')).proposals.find(p=>p.status==='pending');
+    if (p) return p.id;
+    await delay(5);
+  }
+  assert.fail('No pending proposal');
+}
+
+test('storage mutations escalate, arbitrary ADB is manual, and a nonzero shell exit is preserved', async t => {
+  const {info,propose,read,send} = await fixture(t);
+  for (const cmd of ['env save','env erase','rm -f /data/item','mv /tmp/item /system/item','cp a /data/b','setprop persist.a 1','cmd package install test','pm grant app permission']) {
+    for (const impact of ['read-only','ram-only']) assert.equal((await propose({...probe,commands:[cmd],impact})).status,400);
+  }
+  const panel = new BenchAdbPanel(new BenchClient(info.controlUrl,{log:()=>{}}));
+  const result = panel.run('custom-tool --inspect');
+  const id = await nextId(read);
+  assert.equal((await read('/proposals/'+id)).impact,'ram-only');
+  await send('decision',{id,decision:'running'});
+  await send('decision',{id,decision:'error',results:[{exitCode:7,stdout:'unavailable'}]});
+  assert.deepEqual(await result,{out:'unavailable',code:7});
+});
+
+test('Kiln labels tolerate punctuation, presence expires and never satisfies a bench wait', async t => {
+  const {origin,info,post,read} = await fixture(t,{presenceMs:60});
+  const key = new URL((await read('/invite')).kiln).hash.slice(7);
+  const endpoint = origin + '/kiln';
+  const body = {step:'Check & install: Android…',phase:'Sélection'};
+  assert.equal((await post(endpoint,body,{authorization:'Bearer '+key})).status,200);
+  assert.equal((await read('/status')).owner.kiln.step,body.step);
+  assert.equal((await fetch(info.controlUrl+'/wait-for-transport?transport=browser&timeoutMs=10')).status,408);
+  await delay(165);
+  assert.equal((await read('/status')).owner.kiln.connected,false);
+  assert.equal((await read('/log')).entries.at(-1).title,'Kiln disconnected');
+});
+
+test('pull-blob gets a long timeout by default and respects an explicit override', async t => {
+  const {propose} = await fixture(t);
+  for (const timeoutMs of [undefined,5500]) {
+    const p = await (await propose({...probe,commands:['pull-blob /example'],timeoutMs})).json();
+    assert.equal(p.timeoutMs,timeoutMs ?? 120000);
+  }
+});
+
+test('terminal is private, ordered, bounded and independent of the command queue and persisted log', async t => {
+  const stateDir = mkdtempSync(join(tmpdir(),'bench-'));
+  t.after(()=>rmSync(stateDir,{recursive:true,force:true}));
+  const {origin,owner,info,send,read} = await fixture(t,{stateDir});
+  const endpoint = info.controlUrl+'/terminal';
+  const stream = crypto.randomUUID();
+  const packet = {action:'chunk',stream,seq:1,text:'[ 23.200] started\n'};
+  assert.equal((await fetch(origin+'/terminal')).status,404);
+  assert.equal((await fetch(owner+'/terminal')).status,404);
+  await send('telemetry',{});
+  assert.equal((await send('terminal',packet)).status,409);
+  const waiting = read('/wait-for-transport?transport=terminal&timeoutMs=1000');
+  await send('terminal',{action:'start',stream});
+  assert.equal((await waiting).terminalLive,true);
+  assert.equal((await send('terminal',packet,'two')).status,409);
+  assert.equal((await send('terminal',packet)).status,200);
+  const follow = await fetch(endpoint+'?follow=1');
+  await send('terminal',packet);
+  const next = {...packet,seq:2,text:'[ 26.01] reboot\npassword=private\n'};
+  await send('terminal',next);
+  const expected = '[ 23.200] started\n[ 26.01] reboot\npassword=[redacted]\n';
+  assert.equal(await (await fetch(endpoint)).text(),expected);
+  await send('terminal',{action:'stop',stream});
+  assert.equal(await follow.text(),expected);
+  assert.equal((await send('terminal',{...packet,seq:3})).status,409);
+  assert.equal(await (await fetch(endpoint)).text(),expected);
+  assert.doesNotMatch(JSON.stringify(await read('/log')),/23.200|26.01/);
+  assert.doesNotMatch(readFileSync(join(stateDir,readdirSync(stateDir)[0],'session.json'),'utf8'),/23.200|26.01/);
+  await send('terminal',{action:'start',stream:'new'});
+  for(let i=1;i<=22;i++) await send('terminal',{...packet,stream:'new',seq:i,text:('line '+i+'\n').repeat(7000)});
+  const tail = await (await fetch(endpoint)).text();
+  assert.ok(tail.length<=1048576);
+  assert.ok(tail.endsWith('line 22\n'));
+  assert.doesNotMatch(tail,/line 1\n/);
+});
+
+test('a full recipe passes matched backup evidence through both reads, flash approval and cleanup',async t=>{
+  const {info,read,send,owner} = await fixture(t);
+  const outDir = mkdtempSync(join(tmpdir(),'bench-'));
+  t.after(()=>rmSync(outDir,{recursive:true,force:true}));
+  const client = new BenchClient(info.controlUrl,{waitTimeoutMs:5000,log:()=>{}});
+  const recipe = {
+    checkLayout: async ()=>'ok',
+    backup:{parts:['boot'],restore:['boot'],isPatched:bytes=>bytes[0]===2},
+    patchBoot:async()=>new Uint8Array([2]),
+    writesBeforeBoot:async()=>[],
+  };
+  const run = runKilnRecipe({recipe,link:new BenchFastbootLink(client),until:'full',batchReads:true,outDir,log:()=>{}});
+  const id = await nextId(read);
+  await send('decision',{id,decision:'running'});
+  const results = [];
+  for (let index=0;index<2;index++){
+    const blob = await (await fetch(owner+'/blobs?tab=one&proposal='+id+'&index='+index,{method:'POST',body:new Uint8Array([1])})).json();
+    results.push({blob});
+  }
+  await send('decision',{id,decision:'completed',results});
+  const writeId = await nextId(read);
+  const step = await read('/proposals/'+writeId);
+  assert.equal(step.backups[0].id,results[0].blob.id);
+  assert.equal(readFileSync(join(outDir,'boot.img'))[0],1);
+  assert.equal((await send('decision',{id:writeId,decision:'running',backupConfirmed:true})).status,200);
+  await send('decision',{id:writeId,decision:'completed'});
+  const reboot = await nextId(read);
+  await send('decision',{id:reboot,decision:'running'});
+  await send('decision',{id:reboot,decision:'completed'});
+  assert.equal((await run).writes.length,1);
+  for (const {blob} of results) assert.equal((await fetch(info.controlUrl+'/blobs/'+blob.id)).status,404);
 });

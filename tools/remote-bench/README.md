@@ -39,7 +39,8 @@ NEXT_PUBLIC_KILN_BENCH=1 npm run dev -w @glassworks/kiln-app -- --hostname 127.0
    the normal install with Kiln’s simulated panel. Without consent, Kiln sends nothing.
 3. Follow the step, percentage, device prompts and technical milestones in the observer.
    **Export JSON** saves the timestamped history. **Stop sharing** leaves the wizard running.
-   Reopen the invitation to share again after a reload.
+   Sharing survives a reload in the same tab when browser session storage is available.
+   Stop sharing or decline a new invite to clear consent.
 
 For a remote test, [stage Kiln's assets](../../kiln/apps/kiln/README.md) for the frame, then build
 a dedicated production server. Keep the relay on the same machine. Expose only Kiln over HTTPS
@@ -55,7 +56,8 @@ NEXT_PUBLIC_KILN_BENCH=1 npm run start -w @glassworks/kiln-app -- --hostname 127
 The build flag enables one same-origin rewrite from `/__bench` to the local relay's write-only
 `POST /kiln`. Set `PUBLIC_PORT` consistently at build and run time if changing 8788. Ordinary
 Kiln builds omit this integration. The Kiln invite uses a separate credential in a URL fragment.
-The browser removes it, keeps it in memory and never receives bench command access. Kiln sends
+The browser removes the fragment and stores the write-only credential in tab session storage
+only after approval. This credential grants no access to commands. Kiln sends
 step names, selected diagnostic messages, progress and generic USB attach/detach events. It filters
 the technical log against known complete messages before sending. Raw exceptions, network
 settings, backup contents, credentials, identifiers and file hashes stay out of that feed.
@@ -69,16 +71,19 @@ The optional `--transports` list controls both the connections shown and the pro
 
 The owner sees one step at a time. When a device changes mode, the next step names the needed
 connection. Selecting a device and approving a command are separate actions. Detection covers
-devices the browser is permitted to see. Optional reconnection only attempts the same selected
-device object in this tab. A new USB identity needs a new pick. **Release all** before switching
-from the command bench to Kiln.
+devices the browser is permitted to see. Optional reconnection recognizes an existing handle
+or a single USB match with the same vendor, product, nonempty serial and transport. Matching
+happens only inside that tab. A different or ambiguous device needs another pick. Reconnecting
+pauses automatic reads. Use **Release all** to free any devices Kiln needs.
 
 * Automatic reads start off. For ten minutes the owner can allow selected ADB properties,
   Fastboot product/version/slot/partition-size queries, FEL version and RockUSB info/GPT.
   Both sides check every command. The owner can pause immediately. Shell expressions, serial
   commands, file transfers, physical steps and state changes always require review.
-* Storage writes require an explicit backup confirmation. Pattern checks catch common
-  mislabeled writes but cannot interpret arbitrary shell programs. Review the actual commands.
+* A storage write requires a matching backup and a separate owner click. The relay checks
+  the SHA-256 of the stored bytes when queuing the write and again before sending. Pattern
+  checks catch common mislabeled writes but cannot interpret arbitrary shell programs.
+  Review the commands and confirm the same physical device is still connected.
   A batch stops at a transport failure or nonzero ADB exit. UART can only detect a missing prompt,
   not whether a command returning to that prompt succeeded.
 * The observer receives filtered command output. Review exports before sharing. Never enter
@@ -88,8 +93,10 @@ from the command bench to Kiln.
 * By default the relay is in memory. To survive restarts set `BENCH_STATE_DIR` to a private
   directory outside the repo and supply the same high-entropy `BENCH_TOKEN` from your secret
   manager. This stores pending steps, results, logs and blobs unencrypted. Remove the directory
-  when finished. Interrupted commands are marked failed, never replayed. Verify the actual device
-  state before retrying. Automatic approvals and physical connections do not survive a restart.
+  when finished. An interruption pauses the queue. Only the original tab can return a late
+  result. If it cannot return, first check the physical device and make sure work has stopped.
+  Then send `POST /proposals/<id>/resolve` with `{"deviceChecked":true}` on the control port.
+  The outcome stays unknown and the step is never replayed. Restarting the relay drops read grants.
 
 ```sh
 node tools/remote-bench/propose.mjs --wait-for browser
@@ -102,7 +109,48 @@ node tools/remote-bench/propose.mjs --action --title "Check the display" \
 states and the queue. Private `GET /events` streams observer snapshots and `GET /log` returns
 the activity history. Repeat `--cmd` to group commands under one approval. Add `--json` for
 structured results, including exit status when available and verified blob metadata.
-Keep these protocol results private. A wait timeout doesn't cancel the owner's step.
+Keep these protocol results private. A CLI wait timeout doesn't cancel the owner's step. Check its status before proposing more work.
+
+## Capture a reboot across steps
+
+On the owner page choose **Share live terminal**. **Include recent output** starts with up to
+1,048,576 characters from this page's local console. Uncheck it to start with new lines only.
+This works before, during and after a command, including when a capture times out. The serial
+port must remain connected for the browser to receive output. Leave it connected alongside
+Kiln when they use different interfaces. The separate Kiln progress link never shares UART.
+
+The private observer shows the feed and can save it. Run these commands on the engineer's machine.
+
+```sh
+node tools/remote-bench/propose.mjs --wait-for terminal
+node tools/remote-bench/propose.mjs --terminal --follow
+# Get just the recent buffer, including after the owner has stopped sharing
+node tools/remote-bench/propose.mjs --terminal
+```
+
+The browser sends complete redacted lines, including echoed commands. Partial lines wait for
+a newline. Oversized lines are omitted. **Stop sharing terminal**, **Release all** or closing
+the page ends sharing. The last 1,048,576 characters remain in relay memory for late viewers
+until the next stream or restart. The independent terminal feed is excluded from the session
+file and JSON history. Approved command results still follow normal logging rules.
+The same tail is available at private `GET /terminal` or `GET /terminal?follow=1`.
+
+## Authorize a storage write
+
+Use `--backup <read-proposal-id>` for each prior backup step that covers a target. One batch
+can cover several targets. The CLI selects matching blob IDs and SHA-256 values from the
+structured results and sends them as `backups`. A new image uploaded by the engineer cannot
+serve as backup evidence. The original read must have completed in the same owner tab and its
+blob must still be present. A Fastboot `read-blob` covers a named partition, an ADB `pull-blob`
+covers the same path or by-name partition, and a RockUSB range covers corresponding sectors.
+Commands with unidentified targets are refused. The owner card displays the checked target
+and size. Keep a separate private copy for recovery before writing.
+
+Full recipe runs retain temporary read blobs through approval, save and rehash local copies
+before writing, and release the relay copies afterward. Use a fresh `--out` directory. If
+omitted, the runner prints a private temporary directory to preserve for recovery. A failed
+read batch discards even partial uploads. ADB pulls default to 120 seconds, other commands
+to 20 seconds. Use `--timeout-ms` to override.
 
 ## Propose commands from the engineer's machine
 
@@ -157,5 +205,5 @@ node tools/remote-bench/run-recipe.mjs \
 ## Tests
 
 ```sh
-node tools/remote-bench/build.mjs && node --test tools/remote-bench/remote-bench.test.mjs
+node tools/remote-bench/build.mjs && node --test tools/remote-bench/*.test.mjs
 ```

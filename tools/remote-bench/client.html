@@ -78,6 +78,10 @@ pre:empty{display:none}
 .rail .past{background:#9490e5}
 #kiln h1{margin-top:-12px}
 #history .logline{background:none;color:var(--muted);padding:0;margin:4px 0 0;font-size:12px}
+body.admin:has(#livePanel:not([hidden])) #task:has(.idle){display:none}
+#liveTerm{max-height:55vh;min-height:160px}
+#liveTerm:empty{display:block}
+#liveTerm:empty:before{content:"Waiting for terminal output…";color:#bdc6dc}
 progress{display:block;accent-color:var(--brand);width:100%;height:10px}
 .device{padding:16px 0;gap:10px;border-bottom:1px solid #edf0f3}
 .device svg{width:20px;height:20px;stroke:currentColor;color:#737f90;fill:none;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
@@ -110,11 +114,22 @@ footer{margin-top:24px;color:var(--muted);text-align:center}
 <div hidden id="notice" role="alert" class="notice"></div>
 <section class="panel stack" id="kiln" hidden></section>
 <section id="task" class="panel"><div id="queue" aria-live="polite"></div></section>
+<section class="pad panel stack owner-only" id="sharing" hidden>
+<div class="bar"><h2>Share terminal</h2><span id="liveIndicator" class="pill">Off</span></div>
+<p class="small">The engineer can see console output between steps, including boot logs and echoed commands. Redaction can miss private text. The relay keeps recent lines in memory.</p>
+<label class="row"><input type="checkbox" id="recent" checked>Include recent output</label>
+<button id="shareTerm">Share live terminal</button>
+</section>
+<section class="pad panel stack admin-only" hidden id="livePanel">
+<div class="bar"><h2>Live terminal</h2><span class="pill" id="liveState"></span></div>
+<pre id="liveTerm" tabindex="0" aria-label="Redacted terminal output"></pre>
+<div class="bar"><label class="row"><input type="checkbox" id="follow" checked>Follow output</label><a href="/terminal" download="terminal.log">Save redacted log</a></div>
+</section>
 <details class="pad panel owner-only" id="console">
 <summary>Local console <small class="push" id="rxCounter">0 chars</small></summary>
 <div class="stack">
 <pre id="term"></pre>
-<div class="row"><input id="manualCmd" placeholder="Local UART command" disabled><button id="btnSendManual" disabled>Send local</button></div>
+<div class="row"><input id="manualCmd" placeholder="Local UART command" disabled><button id="btnSendManual" disabled>Send UART</button></div>
 <div class="row"><button id="btnSaveSan" disabled>Save redacted</button><button id="btnSaveRaw" disabled>Save raw privately</button><button id="btnClear">Clear</button></div>
 </div></details>
 <section class="panel pad" id="activity" hidden><div class="bar"><h2>Session activity</h2><a class="admin-only" href="/log" download="bench-log.json">Export JSON</a></div><div id="history"></div></section>
@@ -135,7 +150,7 @@ footer{margin-top:24px;color:var(--muted);text-align:center}
 <div class="stack"><label>Session token<input id="tokenInput" type="password" autocomplete="off"></label><button id="btnReconnectRelay">Join session</button>
 <label>Extra text to redact<input id="redactExtra" placeholder="Separate items with commas" autocomplete="off"></label>
 <label class="row"><input type="checkbox" id="reconnect">Reconnect selected devices</label>
-<small>Only reconnects a previously chosen device in this tab. Use Release all before opening Kiln.</small></div>
+<small>Reconnects only a matching device in this tab. Automatic reads pause on disconnect. Use Release all before opening Kiln.</small></div>
 </details>
 <section class="panel pad stack admin-only"><h2>Invite the owner</h2><label>Public bench address<input id="ownerUrl" type="url"></label><button id="copyOwner">Copy bench link</button>
 <label>Kiln address or frame URL<input id="kilnUrl" type="url"></label><button id="copyKiln">Copy Kiln link</button><small>Kiln shares progress only. Use a bench-enabled Kiln build.</small></section>
