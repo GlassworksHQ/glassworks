@@ -73,7 +73,7 @@ fun interface ShardLinks {
                         Fetched(null, etag, lastModified)
                     }
                     HttpURLConnection.HTTP_OK -> {
-                        val length = c.contentLengthLong
+                        val length = c.getHeaderField("content-length")?.toLongOrNull() ?: -1L
                         if (length > ShardPackage.MAX_ZIP) throw IOException("the package is $length bytes")
                         Fetched(c.inputStream, c.getHeaderField("etag"), c.getHeaderField("Last-Modified")) { c.disconnect() }
                     }
