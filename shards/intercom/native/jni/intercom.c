@@ -119,8 +119,7 @@ static bool local_fingerprint(struct call *call, bool offer, char *buf, size_t s
 	if (!sdp || sdp_encode(&mb, sdp, offer)) return false;
 	struct pl text = PL_INIT, fp;
 	pl_set_mbuf(&text, mb);
-	if (!re_regex(text.p, text.l, "a=fingerprint:[^
-]+", &fp)) {
+	if (!re_regex(text.p, text.l, "a=fingerprint:[^\r\n]+", &fp)) {
 		pl_strcpy(&fp, buf, size);
 		found = true;
 	}
@@ -140,7 +139,7 @@ static int find_proof(const struct pl *name, const struct pl *val, void *arg)
 	return 1;
 }
 
-/* A panel call's details for Kotlin: "<source address>	<their fingerprint>	<their X-Glassworks-Id>". */
+/* A panel call's details for Kotlin: "<source address>\t<their fingerprint>\t<their X-Glassworks-Id>". */
 static void panel_details(struct call *call, bool with_source, char *out, size_t size)
 {
 	char src[64] = "", hdr[512] = "";
@@ -149,7 +148,7 @@ static void panel_details(struct call *call, bool with_source, char *out, size_t
 	struct proof p = { hdr, sizeof(hdr), false };
 	(void)custom_hdrs_apply(call_get_custom_hdrs(call), find_proof, &p);
 	const char *fp = remote_fingerprint(call);
-	re_snprintf(out, size, "%s	%s	%s", src, fp ? fp : "", p.found ? hdr : "");
+	re_snprintf(out, size, "%s\t%s\t%s", src, fp ? fp : "", p.found ? hdr : "");
 }
 
 static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)

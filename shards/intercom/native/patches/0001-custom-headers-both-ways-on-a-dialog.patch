@@ -1,19 +1,31 @@
 Custom headers both ways on a dialog: the 2xx answer carries them, and the caller reads them
 
 Upstream: baresip 4.14.0 (https://github.com/baresip/baresip, tag v4.14.0), BSD-3-Clause.
-Functions: src/call.c call_answer() and sipsess_estab_handler(); src/ua.c new ua_xhdr_filter_apply(); src/core.h.
+Functions: src/call.c call_answer() and sipsess_estab_handler(); src/ua.c new ua_xhdr_filter_apply(); src/core.h;
+include/baresip.h (call_set_custom_hdrs, already in baresip, made public).
 
 baresip puts a call's custom headers on the INVITE (call_connect) and copies the headers named by
 ua_add_xhdr_filter() from an incoming INVITE into the call (call_get_custom_hdrs), but neither on the answer:
 call_answer() sends the 2xx with Allow and Supported only, and sipsess_estab_handler() ignores the answer's
-message. The Glassworks intercom signs both the INVITE and the 200 OK between panels (#2289), so the callee must
-put its header on the 200 OK and the caller must read it. This prints the call's custom headers on a 2xx answer,
-as on an INVITE, and copies the filtered headers from an outgoing call's 2xx the same way the incoming INVITE's are
-copied, leaving the call's headers alone when the answer has none. Generic, so it could go upstream.
+message; and an application can't set a call's custom headers, only an account's. The Glassworks intercom signs
+both the INVITE and the 200 OK between panels (#2289), so the callee must put its header on the 200 OK and the
+caller must read it. This prints the call's custom headers on a 2xx answer, as on an INVITE; copies the filtered
+headers from an outgoing call's 2xx the same way the incoming INVITE's are copied, leaving the call's headers alone
+when the answer has none; and declares call_set_custom_hdrs() in baresip.h. Generic, so it could go upstream.
 
 Carried by Glassworks: shards/intercom/native/patches, applied by native/build.sh in order after the tarball's
 sha256 check, each patch's own sha256 pinned there, no fuzz.
 
+--- a/include/baresip.h
++++ b/include/baresip.h
+@@ -288,6 +288,7 @@
+ struct call  *call_find_id_pl(const struct list *calls, const struct pl *id);
+ void call_set_current(struct list *calls, struct call *call);
+ const struct list *call_get_custom_hdrs(const struct call *call);
++void call_set_custom_hdrs(struct call *call, const struct list *hdrs);
+ void call_set_media_direction(struct call *call, enum sdp_dir a,
+ 			     enum sdp_dir v);
+ void call_set_mdir(struct call *call, enum sdp_dir a, enum sdp_dir v);
 --- a/src/core.h
 +++ b/src/core.h
 @@ -374,6 +374,8 @@

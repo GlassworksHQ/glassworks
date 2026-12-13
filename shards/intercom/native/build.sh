@@ -71,7 +71,7 @@ for s in "${SOURCES[@]}"; do IFS='|' read -r n v u h <<<"$s"; SRC[$n]=$(fetch "$
 # cleanly (a newer baresip) stops the build rather than building without it.
 # source|patch|sha256
 PATCHES=(
-  "baresip|0001-custom-headers-both-ways-on-a-dialog.patch|151caecc76750e9e2ce9a0d011f075a8712f6478ed7ca19caf4ee26179d0f833"
+  "baresip|0001-custom-headers-both-ways-on-a-dialog.patch|895da671bdf50e26c09389a7b87d8e9cbd6e5624e54180c5a38a3360d91505ca"
   "baresip|0002-call-sdp-getter.patch|41054ca648adb246775d5b02dc0a2758bafe82a4b365f90fa080b2099dec52c2"
 )
 for p in "${PATCHES[@]}"; do
