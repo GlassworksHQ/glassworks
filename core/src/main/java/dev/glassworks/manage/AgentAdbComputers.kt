@@ -25,6 +25,7 @@ class AgentAdbComputers(
     private val pollMs: Long = 200L,
     private val authStatus: () -> String = { AppManage.prop(AUTH) },
     private val agentStatus: () -> String = { AppManage.prop(STATUS) },
+    private val letIn: () -> Unit = {},
 ) : UsbComputers {
     override val listsInstaller get() = true
 
@@ -34,14 +35,19 @@ class AgentAdbComputers(
         else -> AUTH_OFF
     }
 
-    override fun asking(): AdbKey? {
+    override fun asking(): AdbKey? = askingEntry()?.second
+
+    /** Non-null `<epoch> <fingerprint>` while a computer is asking, so a re-plug of the same computer produces a fresh token. */
+    internal fun askingToken(): String? = askingEntry()?.let { (at, key) -> "$at ${key.fingerprint}" }
+
+    private fun askingEntry(): Pair<Long, AdbKey>? {
         val line = read("adb-asking")?.lineSequence()?.firstOrNull()?.trim().orEmpty()
         val parts = line.split(' ', limit = 3)
         if (parts.size < 3) return null
         val at = parts[0].toLongOrNull() ?: return null
         val key = AdbKey.parse(parts[2]) ?: return null
         if (key.fingerprint != parts[1]) return null
-        return key.takeIf { clock() - at * 1000 in 0..askingMs }
+        return if (clock() - at * 1000 in 0..askingMs) at to key else null
     }
 
     override fun list(): List<Listed> {
@@ -82,10 +88,12 @@ class AgentAdbComputers(
             }
         }
         if (detail == "once") {
+            letIn()
             event("$who allowed ${AdbComputers.label(key)} over USB, for this connection")
             return Allowed.ONCE
         }
         if (detail != "already") note(key.fingerprint, who)
+        letIn()
         event("$who allowed ${AdbComputers.label(key)} over USB, from now on")
         return Allowed.FROM_NOW_ON
     }

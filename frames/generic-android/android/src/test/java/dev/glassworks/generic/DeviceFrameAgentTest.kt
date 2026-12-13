@@ -37,6 +37,14 @@ class DeviceFrameAgentTest {
         val mirror11 = FrameAgentFactory.forFrame(DeviceFrame.LULULEMON_MIRROR_1_1)
         assertTrue(mirror11 is DeviceFrameAgent)
         assertEquals(DeviceFrameAgent.DECLARED, mirror11.declared)
+
+        assertNull(FrameAgentFactory.manageOwn(NoAgent).usb)
+        val own = FrameAgentFactory.manageOwn(mirror11)
+        assertTrue(own.usb != null)
+        val diag = StringBuilder().apply(own.diagnostics).toString()
+        assertTrue(diag.contains("Root side:"))
+        assertTrue(diag.contains("sys.glassworks.adb.status ="))
+        assertTrue(diag.contains("ro.adb.secure ="))
     }
 
     @Test fun reportsCapabilitiesAndTrustsOnlyRootOwnedBundleState() {

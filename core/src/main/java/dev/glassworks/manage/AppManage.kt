@@ -117,6 +117,17 @@ open class AppManage(
     /** The app's own kind ([Own.usb]), where the framework kind isn't available. */
     private val rootAdb: UsbComputers? = if (adb != null) null else own.usb?.let { make -> orWithout(ADB_CARD, ::partFailed) { make(app, dir, ::adbEvent) } }
 
+    /**
+     * On no-touch frames backed by the root frame agent (e.g. Mirror 1.1), watches for a newly asking USB computer
+     * and covers Android's "Allow USB debugging?" dialog with the dashboard right away without dismissing/denying it.
+     */
+    private val rootAdbWatcher: RootAdbCoverWatcher? =
+        if (rootAdb != null && runtime.frame.input == Input.NONE) {
+            val token: () -> String? = (rootAdb as? AgentAdbComputers)?.let { c -> { c.askingToken() } }
+                ?: { rootAdb.asking()?.fingerprint }
+            RootAdbCoverWatcher(token, onAsked = { coverQuestion(log = true) })
+        } else null
+
     private val adbRequests: UsbDebugging.Requests? = adb?.let { c ->
         orWithout(ADB_CARD, ::partFailed) {
             UsbDebugging.Requests(onHeard = { h ->
@@ -207,11 +218,13 @@ open class AppManage(
     override fun startLog() {
         tail.start()
         adbRequests?.start()
+        rootAdbWatcher?.start()
     }
 
     override fun stopLog() {
         tail.stop()
         adbRequests?.stop()
+        rootAdbWatcher?.stop()
     }
 
     override fun stop() {
