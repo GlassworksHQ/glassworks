@@ -30,6 +30,7 @@ class CallsTest {
         override fun mute(id: String, muted: Boolean) = result.also { log += "mute $id $muted" }
         override fun addresses(ips: List<String>) = 0
         override fun sync() { log += "sync" }
+        override fun playbackGain(gain: Float) { log += "gain $gain" }
         fun send(e: SipEvent) { listener(e); settle() }
     }
 
@@ -65,10 +66,14 @@ class CallsTest {
     private val callerAtRing = ArrayList<String?>()
     private var publishedCaller: String? = null
     private lateinit var calls: Calls
+    /** The call's audio opening and closing ([CallStream]), with what the agent did just before. */
+    private val audio = ArrayList<String>()
     init {
         calls = Calls(sip, mic, speaker, screen, ringer, thread,
             changed = { published++; publishedCaller = calls.lastCaller },
-            rang = { rings++; callerAtRing += publishedCaller }, log = {}, clock = { 1_000L })
+            rang = { rings++; callerAtRing += publishedCaller }, log = {},
+            audio = { open -> audio += if (open) "open, after ${log.lastOrNull()}" else "closed, after ${log.lastOrNull()}" },
+            clock = { 1_000L })
     }
 
     /** Waits for what's queued on the calls' thread. */
@@ -101,6 +106,8 @@ class CallsTest {
         // baresip closes the call's audio before voice gets the microphone back.
         val tail = log.dropWhile { it != "hang up c1" }
         assertEquals(listOf("hang up c1", "ringer off", "sync", "release microphone", "release speaker"), tail)
+        // The call stream goes to full once the call is on, and back once baresip has closed its audio.
+        assertEquals(listOf("open, after ringer off", "closed, after sync"), audio)
         assertEquals("dismiss", screenLog.last())
         assertTrue(published >= 3)
     }

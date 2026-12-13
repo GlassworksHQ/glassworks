@@ -178,6 +178,11 @@ app stops.
   For an intercom, take the claim at ring or dial, before opening AAudio with `VOICE_COMMUNICATION`.
   At hang-up or on a failed call, close your recorder before calling `release()` so wake word detection can resume.
   Close it in `stop()` too. Core stops a shard that throws during a callback while holding the microphone.
+- **Volume.** `ShardEvent.VolumeGain` comes after `start` and on every change of the panel's volume. Scale audio you
+  play on Android's media stream by `gain` (1 unless the device's volume is fixed). Audio on another stream, such as a
+  call's `VOICE_COMMUNICATION`, doesn't follow the panel's volume: scale it by `level` yourself, 0 is silence.
+  `context.volume` reads, sets and steps the panel's master volume, for buttons a person presses. A shard that changes
+  the volume changes the panel's volume, for everyone.
 - **Events** (`ShardEvent`) tell you when the language changes, a setting changes, or something else holds the speaker.
   Ignore the ones you don't know.
 

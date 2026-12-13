@@ -112,3 +112,21 @@ class SystemRinger(private val context: Context) : Ringer {
         tone = null
     }
 }
+
+/** [CallStream.Stream] on Android's STREAM_VOICE_CALL. A refusal (Do Not Disturb on some devices) leaves it as it was. */
+class VoiceCallStream(context: Context) : CallStream.Stream {
+    private val audio = context.getSystemService(AudioManager::class.java)
+    override val max: Int get() = runCatching { audio?.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL) ?: 0 }.getOrDefault(0)
+    override var index: Int
+        get() = runCatching { audio?.getStreamVolume(AudioManager.STREAM_VOICE_CALL) ?: 0 }.getOrDefault(0)
+        set(v) { runCatching { audio?.setStreamVolume(AudioManager.STREAM_VOICE_CALL, v, 0) } }
+}
+
+/** [CallStream.Store] in the shard's prefs, committed before the stream moves so a crash right after still finds it. */
+class PrefsCallStreamStore(private val prefs: android.content.SharedPreferences) : CallStream.Store {
+    override var raisedFrom: Int
+        get() = prefs.getInt(KEY, -1)
+        set(v) { prefs.edit().apply { if (v < 0) remove(KEY) else putInt(KEY, v) }.commit() }
+
+    private companion object { const val KEY = "call_stream_raised_from" }
+}

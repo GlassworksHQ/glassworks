@@ -16,11 +16,13 @@ import dev.glassworks.shard.Claim
 import dev.glassworks.esphome.DeviceIdentity
 import dev.glassworks.esphome.EventEntity
 import dev.glassworks.shard.OverlayHost
+import dev.glassworks.shard.PanelVolume
 import dev.glassworks.shard.SecretStore
 import dev.glassworks.shard.SettingsHost
 import dev.glassworks.shard.ShardContext
 import dev.glassworks.shard.Words
 import dev.glassworks.shard.format.ShardWords
+import dev.glassworks.shard.intercom.CallVolume
 import dev.glassworks.shard.intercom.OverlayCallScreen
 import dev.glassworks.ui.Inter
 import org.junit.After
@@ -64,7 +66,14 @@ class IntercomMockups {
         val layer = FrameLayout(app).apply { setBackgroundColor(Color.rgb(0x1B, 0x1F, 0x24)) }
         val overlays = ShardOverlays().apply { attach(layer, { false }, {}) }
         val host = overlays.Host("intercom", "Intercom") { it() }
-        val screen = OverlayCallScreen(Context(host), { it.run() }, { error("no calls in a mock-up") }, {})
+        val screen = OverlayCallScreen(Context(host), { it.run() }, { error("no calls in a mock-up") }, CallVolume(Level, apply = {}), {})
+    }
+
+    /** The panel's volume in the mock-ups: 60%. */
+    private object Level : PanelVolume {
+        override val level = 0.6f
+        override fun set(level: Float) {}
+        override fun step(up: Boolean) {}
     }
 
     private val words: Words by lazy {
@@ -86,6 +95,7 @@ class IntercomMockups {
         override val speaker: Claim get() = error("unused")
         override val microphone: Claim get() = error("unused")
         override val overlays: OverlayHost get() = host
+        override val volume: PanelVolume get() = Level
         override val settings: SettingsHost get() = error("unused")
         override val screensaver: dev.glassworks.shard.ScreensaverHost get() = error("unused")
         override fun entitiesChanged() {}

@@ -15,6 +15,7 @@ import dev.glassworks.shard.MediaPhotos
 import dev.glassworks.shard.Overlay
 import dev.glassworks.shard.OverlayHost
 import dev.glassworks.shard.OverlayOptions
+import dev.glassworks.shard.PanelVolume
 import dev.glassworks.shard.ScreensaverHost
 import dev.glassworks.shard.SecretStore
 import dev.glassworks.shard.Setting
@@ -34,6 +35,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 /** The shard over fakes: the account it registers, the network changes it hands on, its settings, entities and actions. */
 class IntercomShardTest {
     private val sipLog = CopyOnWriteArrayList<String>()
+    private val gains = CopyOnWriteArrayList<Float>()
 
     private inner class FakeSip : Sip {
         override var listener: (SipEvent) -> Unit = {}
@@ -47,6 +49,7 @@ class IntercomShardTest {
         override fun mute(id: String, muted: Boolean) = 0
         override fun addresses(ips: List<String>) = 0.also { sipLog += "addresses ${ips.joinToString()}" }
         override fun sync() {}
+        override fun playbackGain(gain: Float) { gains += gain }
         var lastPassword: String? = null
     }
 
@@ -111,6 +114,11 @@ class IntercomShardTest {
         override val device = DeviceIdentity("panel", "Panel", "02:00:00:00:00:01", "2026.10.2", "test", "Example", "Test", 0)
         override val speaker: Claim = claim
         override val microphone: Claim = claim
+        override val volume = object : PanelVolume {
+            override var level = 0.5f
+            override fun set(level: Float) { this.level = level }
+            override fun step(up: Boolean) {}
+        }
         override val overlays = object : OverlayHost {
             override fun show(view: View, options: OverlayOptions): Overlay = error("no overlay in this test")
             override fun showText(title: String, message: String, options: OverlayOptions): Overlay = error("no overlay in this test")
@@ -129,7 +137,11 @@ class IntercomShardTest {
     private val sip = FakeSip()
     private val network = FakeNetwork()
     private val ringer = object : Ringer { override fun start() {} ; override fun stop() {} }
-    private val shard = IntercomShard({ sip }, { network }, { ringer }, sdk = 34)
+    private class FakeStream(override val max: Int = 5, override var index: Int = 1) : CallStream.Stream
+    private class FakeStore(override var raisedFrom: Int = -1) : CallStream.Store
+    private val callStream = FakeStream()
+    private val callStore = FakeStore()
+    private val shard = IntercomShard({ sip }, { network }, { ringer }, sdk = 34, makeCallStream = { CallStream(callStream, callStore) })
 
     private fun settle() {
         // The shard's own thread runs its work in order: wait for what's queued there.
@@ -217,5 +229,41 @@ class IntercomShardTest {
         assertEquals(listOf("shard_intercom_ring ring"), sent)
         assertEquals("gate", entities[1].shownState())
         shard.stop()
+    }
+
+    @Test fun `the call's volume follows the panel's, the call stream goes to full for a call and always comes back`() {
+        // The app died mid-call last time: the call stream is still at full, and the mark says where it was.
+        callStream.index = 5
+        callStore.raisedFrom = 2
+        shard.start(context)
+        settle()
+        assertEquals("the start put it back", 2, callStream.index)
+        assertEquals(-1, callStore.raisedFrom)
+        assertEquals("the panel's level, squared, before any call", 0.25f, gains.last(), 0.0001f)
+
+        // The overlay is the shard's own; this test has none, so the call's audio comes through the agent's events.
+        sip.listener(SipEvent.Incoming("c1", "sip:door@192.0.2.10", "Front door"))
+        Thread.sleep(200)
+        sip.listener(SipEvent.Established("c1"))
+        Thread.sleep(200)
+        assertEquals("full while the call is on", 5, callStream.index)
+        shard.onEvent(ShardEvent.VolumeGain(1f, level = 0.8f))
+        assertEquals("mid-call", 0.64f, gains.last(), 0.0001f)
+        shard.onEvent(ShardEvent.VolumeGain(1f, level = 0f))
+        assertEquals("muted is silence", 0f, gains.last(), 0f)
+
+        sip.listener(SipEvent.Closed("c1", "Rejected by user"))
+        Thread.sleep(200)
+        assertEquals("back when the call's audio closed", 2, callStream.index)
+
+        // A stop mid-call puts it back too.
+        sip.listener(SipEvent.Incoming("c2", "sip:door@192.0.2.10", null))
+        Thread.sleep(200)
+        sip.listener(SipEvent.Established("c2"))
+        Thread.sleep(200)
+        assertEquals(5, callStream.index)
+        shard.stop()
+        assertEquals(2, callStream.index)
+        assertEquals(-1, callStore.raisedFrom)
     }
 }

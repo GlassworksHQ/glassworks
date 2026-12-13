@@ -51,6 +51,9 @@ public interface ShardContext {
     /** Overlays over the dashboard. They stay below voice, timers and the setup screens. */
     public val overlays: OverlayHost
 
+    /** The panel's master volume. Changing it changes the panel's volume for everyone. */
+    public val volume: PanelVolume
+
     /** Offer an idle screen. The owner chooses whether to use it. */
     public val screensaver: ScreensaverHost
 

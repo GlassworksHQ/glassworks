@@ -36,6 +36,12 @@ public final class dev/glassworks/shard/OverlayOptions {
 	public final fun getWakeScreen ()Z
 }
 
+public abstract interface class dev/glassworks/shard/PanelVolume {
+	public abstract fun getLevel ()F
+	public abstract fun set (F)V
+	public abstract fun step (Z)V
+}
+
 public abstract interface class dev/glassworks/shard/ScreensaverHost {
 	public abstract fun register (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function0;)V
 }
@@ -147,6 +153,7 @@ public abstract interface class dev/glassworks/shard/ShardContext {
 	public abstract fun getSecrets ()Ldev/glassworks/shard/SecretStore;
 	public abstract fun getSettings ()Ldev/glassworks/shard/SettingsHost;
 	public abstract fun getSpeaker ()Ldev/glassworks/shard/Claim;
+	public abstract fun getVolume ()Ldev/glassworks/shard/PanelVolume;
 	public abstract fun getWords ()Ldev/glassworks/shard/Words;
 	public fun objectId (Ljava/lang/String;)Ljava/lang/String;
 	public abstract fun publishStates ()V
@@ -181,8 +188,9 @@ public final class dev/glassworks/shard/ShardEvent$SpeakerHeld : dev/glassworks/
 }
 
 public final class dev/glassworks/shard/ShardEvent$VolumeGain : dev/glassworks/shard/ShardEvent {
-	public fun <init> (F)V
+	public fun <init> (FF)V
 	public final fun getGain ()F
+	public final fun getLevel ()F
 	public fun toString ()Ljava/lang/String;
 }
 

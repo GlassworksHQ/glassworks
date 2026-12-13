@@ -15,8 +15,11 @@ interface CallScreen {
     /** The panel is calling [target]. */
     fun calling(target: String)
 
-    /** A call is on with [peer] since [sinceMs] (the [Calls] clock's): a timer, Mute and Hang up. */
+    /** A call is on with [peer] since [sinceMs] (the [Calls] clock's): a timer, the volume, Mute mic and Hang up. */
     fun inCall(peer: String, sinceMs: Long, muted: Boolean)
+
+    /** The panel's volume is now [level], 0 to 1: the card reads it out. */
+    fun volume(level: Float) {}
 
     /** No call: take it down. */
     fun dismiss()
@@ -51,6 +54,8 @@ class Calls(
     private val log: (String) -> Unit,
     /** The account registered (true) or failed to, with the registrar's words. */
     private val registration: (Boolean, String) -> Unit = { _, _ -> },
+    /** A call's audio opened (true) or closed (false): the call stream goes to full and back ([CallStream]). */
+    private val audio: (Boolean) -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     /** Where the call is. [word] is the state Home Assistant sees. */
@@ -126,6 +131,7 @@ class Calls(
 
     private fun established(id: String, peer: String) {
         ringer.stop()
+        audio(true)
         val since = clock()
         state = State.InCall(id, peer, since, muted = false)
         screen.inCall(peer, since, muted = false)
@@ -136,6 +142,7 @@ class Calls(
     private fun ended(reason: String) {
         ringer.stop()
         sip.sync()
+        audio(false)
         microphone.release()
         speaker.release()
         state = State.Idle

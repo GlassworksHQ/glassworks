@@ -34,13 +34,19 @@ class IntercomShard(
     private val makeNetwork: (Context) -> NetworkWatch = { DefaultNetworkWatch(it) },
     private val makeRinger: (Context) -> Ringer = { SystemRinger(it) },
     private val sdk: Int = Build.VERSION.SDK_INT,
+    private val makeCallStream: (ShardContext) -> CallStream = { c ->
+        CallStream(VoiceCallStream(c.context), PrefsCallStreamStore(c.prefs)) { Log.i(TAG, it) }
+    },
 ) : Shard {
     private lateinit var shard: ShardContext
     private lateinit var thread: ExecutorService
     private lateinit var commands: ExecutorService
     private lateinit var network: NetworkWatch
-    private var sip: Sip? = null
+    @Volatile private var sip: Sip? = null
     private var calls: Calls? = null
+    @Volatile private var screen: OverlayCallScreen? = null
+    private lateinit var callStream: CallStream
+    private lateinit var volume: CallVolume
     /** What the settings page says about the account. */
     @Volatile private var status: Status = Status.NotSetUp
     private var entities: List<ApiEntity> = emptyList()
@@ -60,7 +66,11 @@ class IntercomShard(
         commands = Executors.newSingleThreadExecutor { r -> Thread(r, "intercom-commands") }
         makeEntities()
         showSettings()
-        // Loading and starting baresip take a moment: off the main thread, as start must return quickly.
+        callStream = makeCallStream(context)
+        volume = CallVolume(context.volume, apply = { g -> sip?.playbackGain(g) }, shown = { l -> screen?.volume(l) })
+        // A call stream the app died with at full goes back first. Loading and starting baresip take a moment: off the
+        // main thread, as start must return quickly.
+        thread.execute { callStream.restore() }
         thread.execute(::startSip)
     }
 
@@ -81,7 +91,9 @@ class IntercomShard(
             return
         }
         sip = s
-        val screen = OverlayCallScreen(shard, commands, { calls!! }) { calls?.closedFromFrame() }
+        volume.start()
+        val screen = OverlayCallScreen(shard, commands, { calls!! }, volume) { calls?.closedFromFrame() }
+        this.screen = screen
         calls = Calls(
             s, shard.microphone, shard.speaker, screen, makeRinger(shard.context), thread,
             changed = shard::publishStates,
@@ -91,6 +103,7 @@ class IntercomShard(
                 status = if (ok) Status.Registered else Status.Failed(why)
                 showSettings()
             },
+            audio = { open -> if (open) callStream.raise() else callStream.restore() },
         )
         network = makeNetwork(shard.context)
         network.start { ips -> post { sip?.addresses(ips) } }
@@ -128,6 +141,8 @@ class IntercomShard(
         thread.execute {
             calls?.endNow()
             calls = null
+            screen = null
+            callStream.restore()
             if (::network.isInitialized) network.stop()
             sip?.stop()
             sip = null
@@ -142,6 +157,7 @@ class IntercomShard(
         when (event) {
             is ShardEvent.LanguageChanged -> showSettings()
             is ShardEvent.SettingChanged -> if (event.key in setOf(SERVER, ACCOUNT, DISPLAY_NAME)) post(::applyAccount)
+            is ShardEvent.VolumeGain -> if (::volume.isInitialized) volume.changed(event.level)
             else -> {}
         }
     }

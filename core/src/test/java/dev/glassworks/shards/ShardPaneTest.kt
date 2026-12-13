@@ -214,11 +214,12 @@ class ShardPaneTest {
         val s = TestShard()
         val p = pane(s)
         p.onEvent(PanelEvent.SpeakerClaimed(true, "")) // voice speaking
-        p.onEvent(PanelEvent.VolumeGain(0.4f))
+        p.onEvent(PanelEvent.VolumeGain(1f, level = 0.4f))
         assertEquals("not running yet", emptyList<ShardEvent>(), s.events)
         p.start()
         assertTrue((s.events[0] as ShardEvent.SpeakerHeld).held)
-        assertEquals(0.4f, (s.events[1] as ShardEvent.VolumeGain).gain)
+        assertEquals(1f, (s.events[1] as ShardEvent.VolumeGain).gain)
+        assertEquals("the master level too (#940: a call's volume)", 0.4f, (s.events[1] as ShardEvent.VolumeGain).level)
     }
 
     @Test fun `a setting whose entity changes, with the same id, lists the entities again`() {
@@ -279,14 +280,30 @@ class ShardPaneTest {
         assertEquals(PanelEvent.SpeakerClaimed(false, "shard:hello"), emitted.last())
     }
 
+    @Test fun `the shard's volume is the panel's, and a step reaches it`() {
+        val steps = ArrayList<String>()
+        val master = object : dev.glassworks.shard.PanelVolume {
+            override val level = 0.6f
+            override fun set(level: Float) { steps += "set $level" }
+            override fun step(up: Boolean) { steps += if (up) "up" else "down" }
+        }
+        val s = TestShard()
+        pane(s, panel = ShardServices(app, { identity }, {}, {}, { _, _ -> }, {}, {}, volume = master)).start()
+        assertEquals(0.6f, s.ctx.volume.level)
+        s.ctx.volume.step(up = true)
+        s.ctx.volume.set(0.2f)
+        assertEquals(listOf("up", "set 0.2"), steps)
+    }
+
     @Test fun `panel events arrive as the SDK's own`() {
         val s = TestShard()
         val p = pane(s)
         p.start()
-        p.onEvent(PanelEvent.VolumeGain(0.25f))
+        p.onEvent(PanelEvent.VolumeGain(1f, level = 0.25f))
         p.onEvent(PanelEvent.HomeAssistantSubscribed(null, authenticated = true))
         p.onEvent(PanelEvent.TimerFinished("tea")) // not for shards
-        assertEquals(0.25f, (s.events[0] as ShardEvent.VolumeGain).gain)
+        assertEquals(1f, (s.events[0] as ShardEvent.VolumeGain).gain)
+        assertEquals(0.25f, (s.events[0] as ShardEvent.VolumeGain).level)
         assertTrue((s.events[1] as ShardEvent.HomeAssistantConnected).authenticated)
         assertEquals(2, s.events.size)
         // Language tells its listeners only when it moves from a language it has worked out: as on a panel, where the

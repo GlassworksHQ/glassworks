@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <re.h>
+#include <rem.h>
 #include <baresip.h>
 
 #define TAG "Glassworks.Intercom"
@@ -95,6 +96,76 @@ static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
 	}
 }
 
+/*
+ * The call's playback gain (#940): the panel's master volume, which Android's call stream doesn't follow, applied to
+ * the decoded audio before the player. Decode side only: the microphone's path is untouched, and Android's echo
+ * canceller still hears what is actually played. In Q16 (65536 is unity); 0 writes silence. Kotlin sets it from any
+ * thread (nativeGain), the audio thread reads it.
+ */
+enum { GAIN_UNITY = 65536 };
+static int32_t gain_q16 = GAIN_UNITY;
+
+struct gain_dec {
+	struct aufilt_dec_st af; /* baresip's filter state, first */
+	int32_t logged;          /* the gain this stream last logged, -1 before its first frame */
+};
+
+static void gain_dec_destructor(void *arg)
+{
+	struct gain_dec *st = arg;
+	list_unlink(&st->af.le);
+}
+
+static int gain_decupd(struct aufilt_dec_st **stp, void **ctx, const struct aufilt *af, struct aufilt_prm *prm,
+	const struct audio *au)
+{
+	(void)ctx; (void)au;
+	if (!stp || !af || !prm) return EINVAL;
+	if (*stp) return 0;
+	if (prm->fmt != AUFMT_S16LE && prm->fmt != AUFMT_FLOAT) {
+		__android_log_print(ANDROID_LOG_WARN, TAG, "playback gain: format %d not handled; the call plays at full", prm->fmt);
+		return ENOTSUP;
+	}
+	struct gain_dec *st = mem_zalloc(sizeof(*st), gain_dec_destructor);
+	if (!st) return ENOMEM;
+	st->logged = -1;
+	*stp = (struct aufilt_dec_st *)st;
+	return 0;
+}
+
+static int gain_decode(struct aufilt_dec_st *stp, struct auframe *af)
+{
+	struct gain_dec *st = (struct gain_dec *)stp;
+	if (!st || !af || !af->sampv) return EINVAL;
+	int32_t g = __atomic_load_n(&gain_q16, __ATOMIC_RELAXED);
+	if (g != st->logged) {
+		/* The debug line a check reads: the factor and the decoded level it applies to. */
+		__android_log_print(ANDROID_LOG_INFO, TAG, "playback gain %.3f on decoded audio at %.1f dBov",
+			g / (double)GAIN_UNITY, auframe_level(af));
+		st->logged = g;
+	}
+	if (g >= GAIN_UNITY) return 0;
+	if (af->fmt == AUFMT_S16LE) {
+		int16_t *s = af->sampv;
+		if (g <= 0) { memset(s, 0, af->sampc * sizeof(*s)); return 0; }
+		for (size_t i = 0; i < af->sampc; i++) s[i] = (int16_t)(((int32_t)s[i] * g) >> 16);
+	}
+	else if (af->fmt == AUFMT_FLOAT) {
+		float *s = af->sampv;
+		if (g <= 0) { memset(s, 0, af->sampc * sizeof(*s)); return 0; }
+		float f = g / (float)GAIN_UNITY;
+		for (size_t i = 0; i < af->sampc; i++) s[i] *= f;
+	}
+	return 0;
+}
+
+static struct aufilt gain_filter = {
+	.name = "glassworks_gain",
+	.enabled = true,
+	.decupdh = gain_decupd,
+	.dech = gain_decode,
+};
+
 /* The loop thread: starts baresip, runs re's loop until nativeStop, then closes everything it started. */
 static void *loop_main(void *arg)
 {
@@ -111,6 +182,7 @@ static void *loop_main(void *arg)
 	}
 	if (!err) err = re_thread_async_init(2);
 	if (!err) err = baresip_init(conf_config());
+	if (!err) aufilt_register(baresip_aufiltl(), &gain_filter);
 	if (!err) err = ua_init("Glassworks intercom", true, true, false);
 	if (!err) err = conf_modules();
 	if (!err) err = bevent_register(event_handler, NULL);
@@ -126,6 +198,7 @@ static void *loop_main(void *arg)
 		ua_close();
 		module_app_unload();
 		conf_close();
+		aufilt_unregister(&gain_filter);
 		baresip_close();
 		mod_close();
 		re_thread_async_close();
@@ -254,6 +327,17 @@ Java_dev_glassworks_shard_intercom_NativeBaresip_nativeCall(JNIEnv *env, jobject
 	re_thread_leave();
 	(*env)->ReleaseStringUTFChars(env, id, i);
 	return err;
+}
+
+/* The call's playback gain, 0 to 1 (gain_filter). Any thread, also before a call or a start: the next frame uses it. */
+JNIEXPORT void JNICALL
+Java_dev_glassworks_shard_intercom_NativeBaresip_nativeGain(JNIEnv *env, jobject self, jfloat gain)
+{
+	(void)env; (void)self;
+	float g = gain != gain ? 1.0f : gain; /* NaN plays at full rather than silencing a call */
+	if (g < 0.0f) g = 0.0f;
+	if (g > 1.0f) g = 1.0f;
+	__atomic_store_n(&gain_q16, (int32_t)(g * GAIN_UNITY + 0.5f), __ATOMIC_RELAXED);
 }
 
 /* Waits for the loop thread to finish what it's doing: after a closed call's event, its audio has gone too. */

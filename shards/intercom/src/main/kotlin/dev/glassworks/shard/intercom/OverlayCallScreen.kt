@@ -23,12 +23,15 @@ import dev.glassworks.shard.ShardContext
  * declines or hangs up, [onClosed]). Urgent, so a call gets through Do not disturb, and it wakes the screen.
  *
  * The view is a title, a line, an empty video area (gone until step 7c puts a door station's picture there) and the
- * buttons. Each button's command runs on [commands], off the main thread: [Calls] waits for its own thread.
+ * buttons. Each button's command runs on [commands], off the main thread: [Calls] waits for its own thread. During a
+ * call, − and + under the line step the panel's volume ([CallVolume]), which the line between them reads out; Mute mic
+ * is the microphone's alone.
  */
 class OverlayCallScreen(
     private val shard: ShardContext,
     private val commands: java.util.concurrent.Executor,
     private val calls: () -> Calls,
+    private val volume: CallVolume,
     private val onClosed: () -> Unit,
 ) : CallScreen {
     private val main = Handler(Looper.getMainLooper())
@@ -36,6 +39,8 @@ class OverlayCallScreen(
     /** Set while the shard takes its own overlay down, so that dismissal isn't the owner closing it. */
     private var dismissing = false
     private var timer: Runnable? = null
+    /** The in-call card's volume read-out, while it shows. */
+    private var levelView: TextView? = null
 
     private val words get() = shard.words
     private val ctx: Context get() = shard.context
@@ -56,7 +61,7 @@ class OverlayCallScreen(
         present(peer, "", listOf(
             Button(if (muted) words("intercom.unmute") else words("intercom.mute"), NEUTRAL) { calls().mute(!muted) },
             Button(words("intercom.hang_up"), HANG_UP) { calls().hangUp() },
-        ), line)
+        ), line, volumeRow = true)
         val elapsedAtStart = System.currentTimeMillis() - sinceMs
         val startedAt = SystemClock.elapsedRealtime() - elapsedAtStart
         val tick = object : Runnable {
@@ -70,8 +75,11 @@ class OverlayCallScreen(
         tick.run()
     }.let {}
 
+    override fun volume(level: Float) = main.post { levelView?.let { showLevel(it) } }.let {}
+
     override fun dismiss() = main.post {
         stopTimer()
+        levelView = null
         val o = overlay ?: return@post
         overlay = null
         dismissing = true
@@ -86,13 +94,15 @@ class OverlayCallScreen(
     private class Button(val label: String, val color: Int, val run: () -> Calls.Problem?)
 
     /** On the main thread: shows the call, or updates the overlay already up. */
-    private fun present(title: String, line: String, buttons: List<Button>, lineView: TextView = TextView(ctx)) {
+    private fun present(title: String, line: String, buttons: List<Button>, lineView: TextView = TextView(ctx), volumeRow: Boolean = false) {
         stopTimer()
+        levelView = null
         val view = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             addView(text(title, 26f, bold = true))
             addView(lineView.apply { styled(this, line, 17f, bold = false); alpha = 0.8f })
+            if (volumeRow) addView(volumeRow(), -1, -2)
             // Step 7c's door camera goes here; until then it takes no room.
             addView(FrameLayout(ctx).apply { id = VIDEO_ID; visibility = View.GONE }, LinearLayout.LayoutParams(-1, px(0f)))
             addView(LinearLayout(ctx).apply {
@@ -108,6 +118,34 @@ class OverlayCallScreen(
         })
         val o = overlay
         if (o != null && o.isShowing) o.update(view, options) else overlay = shard.overlays.show(view, options)
+    }
+
+    /** − , the level, + : the panel's volume, for everyone (it's the master, so the Sound page moves too). */
+    private fun volumeRow() = LinearLayout(ctx).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
+        setPadding(0, px(16f), 0, 0)
+        val level = TextView(ctx).also { styled(it, "", 17f, bold = false); it.maxLines = 1; showLevel(it) }
+        levelView = level
+        addView(stepPill("−", words("intercom.volume_down"), up = false), LinearLayout.LayoutParams(px(64f), px(48f)))
+        addView(level, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(16f); marginEnd = px(16f) })
+        addView(stepPill("+", words("intercom.volume_up"), up = true), LinearLayout.LayoutParams(px(64f), px(48f)))
+    }
+
+    private fun showLevel(t: TextView) {
+        t.text = words("intercom.volume", "level" to volume.percent)
+    }
+
+    private fun stepPill(sign: String, label: String, up: Boolean) = TextView(ctx).apply {
+        text = sign
+        gravity = Gravity.CENTER
+        setTextColor(Color.WHITE)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
+        background = GradientDrawable().apply { cornerRadius = px(24f).toFloat(); setColor(NEUTRAL) }
+        isClickable = true
+        isFocusable = true
+        contentDescription = label
+        setOnClickListener { commands.execute { volume.step(up) } }
     }
 
     private fun pill(b: Button) = TextView(ctx).apply {

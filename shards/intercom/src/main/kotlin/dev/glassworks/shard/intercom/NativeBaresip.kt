@@ -19,6 +19,7 @@ class NativeBaresip : Sip {
     override fun mute(id: String, muted: Boolean): Int = nativeCall(id, if (muted) MUTE else UNMUTE)
     override fun addresses(ips: List<String>): Int = nativeAddresses(ips.toTypedArray())
     override fun sync() = nativeSync()
+    override fun playbackGain(gain: Float) = nativeGain(gain)
 
     /** From the native loop thread: intercom.c's event codes. */
     @Suppress("unused") // called from native code
@@ -44,6 +45,7 @@ class NativeBaresip : Sip {
     private external fun nativeCall(id: String, op: Int): Int
     private external fun nativeAddresses(ips: Array<String>): Int
     private external fun nativeSync()
+    private external fun nativeGain(gain: Float)
 
     companion object {
         private const val ANSWER = 1
