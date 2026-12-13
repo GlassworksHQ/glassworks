@@ -559,10 +559,13 @@ internal fun sourceLabelParams(label: TextView): LinearLayout.LayoutParams {
 internal fun filterBadge(ctx: VitroCardContext, count: Int) =
     cssText(ctx, 10f, ThemeResolver.parseColor(ctx.theme.vars["text-primary-color"] ?: "#ffffff") ?: android.graphics.Color.WHITE).apply {
         text = count.toString()
-        gravity = Gravity.CENTER
+        // Center the digits in the 16 px minimum width. Android centers on an even
+        // advance, which moves the single digit to the right at 1x.
         minWidth = ctx.px(16f)
-        setPadding(ctx.px(2f), 0, ctx.px(2f), 0)
-        lineBox(ctx, this, 10f, 1.6f)
+        val digits = kotlin.math.ceil(android.text.Layout.getDesiredWidth(text, paint)).toInt()
+        val side = maxOf(ctx.px(2f), (minWidth - digits) / 2)
+        setPadding(side, 0, side, 0)
+        lineBox(ctx, this, 10f, 1.6f, gecko = true)
         background = GradientDrawable().apply {
             cornerRadius = 16f * ctx.dp
             setColor(ctx.theme.primaryColor)
