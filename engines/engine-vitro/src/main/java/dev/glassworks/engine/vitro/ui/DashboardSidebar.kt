@@ -155,11 +155,13 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         panel?.sidebar(owner, size > 0)
         // HA keeps ha-sidebar mounted even when the drawer is closed. Keep the
         // signed-in user's order and badges live, except in a sidebar-free kiosk.
-        val user = session?.haUser?.invoke()
+        // A card update can request layout even when the kiosk has no sidebar.
+        // Check that the sidebar needs a profile before calling the user provider.
+        val mounted = if (isAttachedToWindow && (!owner.header.hideSidebar || open)) session else null
+        val user = mounted?.haUser?.invoke()
         val admin = user?.optBoolean("is_admin") == true
         val who = (user?.opt("id") as? String).orEmpty()
-        val mounted = isAttachedToWindow && (!owner.header.hideSidebar || open)
-        val key = if (session != null && mounted && who.isNotEmpty()) session to "$who/$admin" else null
+        val key = if (mounted != null && who.isNotEmpty()) mounted to "$who/$admin" else null
         if (identity != key) {
             stop()
             identity = key
