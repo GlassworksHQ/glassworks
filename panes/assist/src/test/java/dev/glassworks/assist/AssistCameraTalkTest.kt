@@ -1,0 +1,96 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.assist
+
+import android.app.Activity
+import dev.glassworks.device.UrlPlayer
+import dev.glassworks.esphome.DeviceIdentity
+import dev.glassworks.esphome.WakeWordInfo
+import dev.glassworks.pane.PaneContext
+import dev.glassworks.pane.PanelEvent
+import dev.glassworks.platform.AppBuild
+import dev.glassworks.voice.VoiceAssistantController
+import dev.glassworks.voice.VoiceInput
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+
+@RunWith(RobolectricTestRunner::class)
+class AssistCameraTalkTest {
+    private val app = RuntimeEnvironment.getApplication()
+    private val starts = mutableListOf<Boolean>()
+    private val changes = mutableListOf<Boolean>()
+    private var stopping = {}
+    private val pane = AssistPane(
+        ctx = PaneContext(
+            app, { app.getSharedPreferences(it, 0) }, DeviceIdentity("test", "Test", "", "x", "x", "x", "x", 0),
+            AppBuild("1.0", 1, debug = false), publishStates = {}, emit = {}, entitiesChanged = {}, sendEvent = { _, _ -> },
+        ),
+        player = object : UrlPlayer {
+            override fun play(urls: List<String>, onDone: (Boolean) -> Unit) {}
+            override fun stop() {}
+        },
+        speaker = object : SpeakerMedia {
+            override val playing = false
+            override val announcing = false
+            override fun pause() {}
+            override fun resume() {}
+        },
+        resolveUrl = { it }, wakeChime = {}, onVoiceEvent = {},
+        createInput = { _, _, _ ->
+            object : VoiceInput {
+                override var controller: VoiceAssistantController? = null
+                override var threshold = 0.5f
+                override var onError: ((String) -> Unit)? = null
+                override fun start(muted: Boolean) { starts += muted }
+                override fun stop() { stopping() }
+                override fun setMuted(m: Boolean) { changes += m }
+                override fun setGain(g: Float) {}
+                override fun available() = emptyList<WakeWordInfo>()
+                override fun activeIds() = emptyList<String>()
+                override fun setActive(ids: List<String>) {}
+            }
+        },
+    )
+
+    @Test fun voiceStartingOrUnmutingDuringTalkStaysMutedUntilRelease() {
+        val release = pane.acquireCameraMicrophone { assertTrue(it) }
+        try {
+            Robolectric.buildActivity(Activity::class.java).setup().use {
+                assertTrue("handle Assist here instead of opening a second microphone", pane.openAssist(it.get(), true) {})
+            }
+            pane.start()
+            assertEquals(listOf(true), starts)
+            pane.onEvent(PanelEvent.SettingChanged(VoicePrefs.KEY_MIC_MUTED))
+            assertEquals(listOf(true), changes)
+            release()
+            assertEquals(listOf(true, false), changes)
+        } finally {
+            pane.stop()
+        }
+    }
+
+    @Test fun shutdownRefusesAcquisitionAndRestartDropsTheOldOwner() {
+        val old = pane.acquireCameraMicrophone { assertTrue(it) }
+        pane.start()
+        val granted = mutableListOf<Boolean>()
+        stopping = { pane.acquireCameraMicrophone { granted += it } }
+        pane.stop()
+        assertEquals(listOf(false), granted)
+        stopping = {}
+        pane.start()
+        try {
+            assertEquals(listOf(true, false), starts)
+            old()
+            assertTrue(changes.isEmpty())
+        } finally {
+            pane.stop()
+        }
+    }
+}
