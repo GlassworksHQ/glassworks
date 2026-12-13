@@ -91,17 +91,15 @@ object FrameBundleZip {
     fun entries(zip: File): List<ZipListing.Entry> = try {
         ZipListing.read(zip, MAX_ZIP, MAX_FILES + 3) // + manifest, manifest.sig, manifest.pqsig
     } catch (e: ZipListing.Refused) {
-        throw Refused(
-            when (e.reason) {
-                ZipListing.Reason.NOT_A_ZIP -> "not a zip"
-                ZipListing.Reason.TOO_LARGE -> "the zip is too large"
-                ZipListing.Reason.SPLIT -> "a split zip"
-                ZipListing.Reason.ZIP64 -> "a Zip64 zip"
-                ZipListing.Reason.TOO_MANY_ENTRIES -> "more entries than a bundle has"
-                ZipListing.Reason.BAD_DIRECTORY -> "the zip's directory doesn't add up"
-                ZipListing.Reason.NAME_NOT_ASCII -> "an entry name that isn't plain ASCII"
-            },
-        )
+        when (e.reason) {
+            ZipListing.Reason.NOT_A_ZIP -> throw Refused("not a zip")
+            ZipListing.Reason.TOO_LARGE -> throw Refused("the zip is too large")
+            ZipListing.Reason.SPLIT -> throw Refused("a split zip")
+            ZipListing.Reason.ZIP64 -> throw Refused("a Zip64 zip")
+            ZipListing.Reason.TOO_MANY_ENTRIES -> throw Refused("more entries than a bundle has")
+            ZipListing.Reason.BAD_DIRECTORY -> throw Refused("the zip's directory doesn't add up")
+            ZipListing.Reason.NAME_NOT_ASCII -> throw Refused("an entry name that isn't plain ASCII")
+        }
     }
 
     /**
