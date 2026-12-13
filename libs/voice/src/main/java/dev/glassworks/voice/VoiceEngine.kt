@@ -74,6 +74,9 @@ public class VoiceEngine internal constructor(
         }
     }
     private val wwLock = Any()
+    // Only detections and a camera handover meet here. Finish an admitted wake (including its
+    // WakeDetected event) before the pane cancels it. Once muted, no later frame can start a run.
+    private val wakeAdmission = Any()
     @Volatile private var loaded: Loaded? = null // written under wwLock
     @Volatile private var activeWord: String = initialWord
     /**
@@ -154,7 +157,7 @@ public class VoiceEngine internal constructor(
      * unmute produces false. Stopping the engine may cancel this callback. Resume with [setMuted] when done.
      */
     override fun muteAndAwaitRelease(onReleased: (Boolean) -> Unit) {
-        setMuted(true)
+        synchronized(wakeAdmission) { setMuted(true) }
         later { onReleased(running && muted && VoiceInput.microphoneReleased) }
     }
 
@@ -432,9 +435,12 @@ public class VoiceEngine internal constructor(
         if (now - t0 > 60 && ++slowFrames % 50 == 1) VoiceLog.w("Wake word inference slow: ${now - t0} ms per ${frame.size / 16} ms frame")
         if (!muted && running && score >= threshold && now >= refractoryUntil && state == VoiceAssistantController.State.IDLE) {
             beforeWake?.invoke()
-            refractoryUntil = now + config.refractoryMs
-            VoiceLog.i("Wake word '$phrase' detected (score %.3f)".format(score))
-            c?.onWakeWord(phrase)
+            synchronized(wakeAdmission) {
+                if (muted || !running) return
+                refractoryUntil = now + config.refractoryMs
+                VoiceLog.i("Wake word '$phrase' detected (score %.3f)".format(score))
+                c?.onWakeWord(phrase)
+            }
         }
     }
 
