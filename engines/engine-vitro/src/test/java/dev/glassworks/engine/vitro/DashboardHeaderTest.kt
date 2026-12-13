@@ -47,7 +47,9 @@ class DashboardHeaderTest {
     private fun dashboard(views: String, dark: Boolean = true, admin: Boolean = true, test: VitroView.() -> Unit) {
         Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
             val view = VitroView(controller.get(), EntityStore(), 0xFF000000.toInt()).apply {
-                useTestSession(haUser = { JSONObject().put("is_admin", admin) })
+                val userId = if (admin) "owner" else "member"
+                currentUserId = { userId }
+                useTestSession(haUser = { JSONObject().put("id", userId).put("is_admin", admin) })
                 holdFirstBuildForStatesMs = 0
                 darkMode = dark
                 hideHeader = false
@@ -85,7 +87,8 @@ class DashboardHeaderTest {
         }
         dashboard("{}") {
             measureAt(498)
-            assertTrue(label("Dashboard").isShown)
+            assertFalse("a config title is never a panel title", ParityViews.all(this)
+                .filterIsInstance<TextView>().any { it.isShown && it.text == "Dashboard" })
         }
     }
 
@@ -114,13 +117,27 @@ class DashboardHeaderTest {
                     assertEquals(box.getInt(2), title.height)
                 } else {
                     val boxes = row.getJSONArray("tabs")
-                    for (k in 0 until boxes.length()) {
+                    val visible = dashboard!!.views.indices.filter { !dashboard!!.views[it].subview && tab(it).isShown }
+                    assertEquals((0 until boxes.length()).map { boxes.getJSONArray(it).getInt(0) }, visible)
+                    // At mdpi every inset and gap here is an integral pixel. Compare them exactly.
+                    // TextView rounds a run up to a whole pixel. Account for that measured difference
+                    // in later positions without giving the tab padding or the icon gap any slack.
+                    var advance = 0
+                    for (k in visible.indices) {
                         val box = boxes.getJSONArray(k)
-                        val item = tab(k)
-                        assertEquals("tab $k at $w", box.getInt(0).toDouble(), left(item).toDouble(), 1.0)
-                        assertEquals("width of tab $k at $w", box.getInt(1).toDouble(), item.width.toDouble(), 1.0)
-                        assertEquals(box.getInt(2), item.height)
+                        val item = tab(visible[k])
+                        val label = ParityViews.all(item).filterIsInstance<TextView>().singleOrNull()
+                        val textWidth = label?.width ?: 0
+                        val haText = box.getInt(4)
+                        assertEquals("tab ${visible[k]} at $w", box.getInt(1) + advance, left(item))
+                        assertEquals("non-text width of tab ${visible[k]} at $w", box.getInt(2) - haText, item.width - textWidth)
+                        assertEquals("text width of tab ${visible[k]} at $w", haText.toDouble(), textWidth.toDouble(), 1.0)
+                        advance += textWidth - haText
+                        assertEquals(box.getInt(3), item.height)
                     }
+                    val indicator = ParityViews.all(tab(0)).single { it.height == 2 && it.isShown }
+                    assertEquals(row.getInt("indicatorY"), indicator.top)
+                    assertEquals(foreground, (indicator.background as ColorDrawable).color)
                     assertEquals(foreground, label("Rooms").currentTextColor)
                     assertEquals(24, ParityViews.all(tab(0)).filterIsInstance<MdiIconView>().single().width)
                     assertEquals(14f, label("Rooms").textSize, 0f)
@@ -161,6 +178,23 @@ class DashboardHeaderTest {
         measureAt(150)
         assertEquals(56, contentHost.top)
         assertTrue(tab(4).isSelected)
+    }
+
+    @Test
+    fun subviewOffersBackWhileWaitingForItsFirstState() {
+        dashboard("""{"title":"Home"},{"title":"Waiting","path":"waiting","subview":true,
+            "cards":[{"type":"tile","entity":"sensor.waiting"}]}""") {
+            holdFirstBuildForStatesMs = 1_000
+            navigateToView("waiting")
+            measureAt(324)
+            assertFalse(currentViewBuilt)
+            assertTrue(label("Waiting").isShown)
+            val back = ParityViews.all(this).filterIsInstance<MdiIconView>().single { it.isShown && it.isClickable }
+            assertTrue(back.performClick())
+            measureAt(324)
+            assertEquals(0, currentViewIndex)
+            assertFalse(back.isShown)
+        }
     }
 
     @Test
