@@ -92,7 +92,7 @@ class DashboardSidebarTest {
                 return all(owner.sidebar).map { it.contentDescription.toString() }.filter { it in listOf("One", "Two", "Three") }.toList()
             }
             owner.sidebar.toggle()
-            rows()
+            assertTrue("do not flash hidden panels before HA supplies this user's preferences", rows().isEmpty())
             events.single()(JSONObject("""{"value":{"panelOrder":["Three","One"],"hiddenPanels":["Two"]}}"""))
             ShadowLooper.idleMainLooper()
             assertEquals(listOf("Three", "One"), rows())
@@ -187,6 +187,11 @@ class DashboardSidebarTest {
             val owner = VitroView(activity.get(), EntityStore(), 0)
             lateinit var notify: (JSONObject, Boolean) -> Unit
             owner.useTestSession(testSession(store = owner.store, haUser = { JSONObject().put("id", "sam") },
+                subscribeWs = { msg, event, _ ->
+                    if (msg.optString("key") == "sidebar") event(JSONObject().put("value", JSONObject.NULL))
+                    val stop: () -> Unit = {}
+                    stop
+                },
                 subscribeWsFresh = { _, receive, _ ->
                     notify = receive
                     val stop: () -> Unit = {}
