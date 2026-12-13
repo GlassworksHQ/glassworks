@@ -120,6 +120,8 @@ internal fun TileCardView.buildFeatures(
     val inlinePairs = ArrayList<InlineFeaturePair>()
     if (!vertical && config.raw.optString("features_position") == "inline" && built.isNotEmpty()) {
         val first = built.first()
+        // ha-tile-container.ts sets --feature-columns: 2 on the inline slot too.
+        if (first is TileLightColor) first.featureColumns = 2
         val rest = built.drop(1)
         val fixedHeight = ctx.cardLayout == "grid" && config.raw.optJSONObject("grid_options")?.opt("rows") != "auto"
         val inlineHeight = ctx.px(if (rest.isNotEmpty() && fixedHeight) 42f else 36f)
