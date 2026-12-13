@@ -168,13 +168,19 @@ internal object GeckoTextCut {
         Bidi.reorderVisually(levels, 0, order, 0, order.size)
         var room = toAppUnits(box, au) - markerWidth(paint, au)
         val kept = BooleanArray(order.size)
-        for (index in order.reversedArray()) {
+        for (visual in order.indices.reversed()) {
+            val index = order[visual]
             room -= widths[clusters[index]]
             if (room < 0) break
             kept[index] = true
         }
         return buildString {
-            for (i in clusters.indices) if (kept[i]) append(text, clusters[i], clusters.getOrNull(i + 1) ?: text.length)
+            for (i in clusters.indices) if (kept[i]) {
+                // Preserve the direction of the remaining suffix, even if the cut
+                // removed its last strong letter ("Turbo 2" becomes " 2").
+                if (i > 0 && !kept[i - 1] && levels[i].toInt() % 2 == 0) append('\u200e')
+                append(text, clusters[i], clusters.getOrNull(i + 1) ?: text.length)
+            }
         }
     }
 

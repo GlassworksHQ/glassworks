@@ -37,6 +37,7 @@ import kotlin.math.min
 open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
     /** Opt in at construction for short lists such as More Info menus. Only overflowing labels pay for app-unit advances. */
     internal var exactEllipsis = false
+    /** HA's paragraph direction for an exact menu cut, independent of its first strong character. */
     internal var rtlEllipsis = false
 
     /** The content box's exact width in device px, when the layout knows it better than whole px; else null. */
@@ -246,7 +247,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
         }
         val android = androidKeep()
         val shown = transformationMethod?.getTransformation(text, this) ?: text
-        if (!(rtlEllipsis && android != GeckoTextCut.WHOLE) &&
+        if ((!rtlEllipsis || android == GeckoTextCut.WHOLE) &&
             keepFor(shown, box, android, l.width, l.getLineWidth(0)) == android && !ellipsisKerns(shown, android)) {
             remember(widthMeasureSpec, -1)
             return

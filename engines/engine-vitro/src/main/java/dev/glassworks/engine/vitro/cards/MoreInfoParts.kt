@@ -268,10 +268,10 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
             addView(valueText, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 14f, 1.4f)))
         }
         addView(content, if (rtl) 0 else 1, LayoutParams(0, MATCH_PARENT, 1f))
-        for (line in listOf(labelText, valueText)) {
-            line.gravity = Gravity.CENTER_VERTICAL or Gravity.LEFT
-            (line as GeckoCutText).rtlEllipsis = rtl
-        }
+        labelText.gravity = Gravity.CENTER_VERTICAL or Gravity.LEFT
+        valueText.gravity = Gravity.CENTER_VERTICAL or Gravity.LEFT
+        (labelText as GeckoCutText).rtlEllipsis = rtl
+        (valueText as GeckoCutText).rtlEllipsis = rtl
         isClickable = true
         isFocusable = true
         applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
