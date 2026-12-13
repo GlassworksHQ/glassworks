@@ -100,6 +100,7 @@ class WebFallbackTest {
         ).also { engines += it }
         return engine.open(activity, host, Color.BLACK).also {
             opened += it
+            vitroView(it).hideHeader = false
             activity.setContentView(it.view)
             idle()
         }
@@ -1118,14 +1119,13 @@ class WebFallbackTest {
         )) {
             assertNull(row, reason(row))
         }
-        // A button row, or a buttons row's chip, with a double-tap action stays native (timed as HA's action handler
-        // times it); one that opens Assist doesn't (Vitro's actions don't).
+        // An action can open Assist without moving the view to HA's frontend.
         assertNull(reason("""{"type": "button", "name": "Go", "double_tap_action": {"action": "toggle"}}"""))
         assertNull(reason("""{"type": "buttons", "entities": [{"entity": "light.a", "double_tap_action": {"action": "more-info"}}]}"""))
-        assertEquals("`entities` `entities[1].tap_action.action: assist` isn't drawn natively",
-            reason("""{"type": "button", "name": "Ask", "tap_action": {"action": "assist"}}"""))
-        assertEquals("`entities` `entities[1].entities[0].hold_action.action: assist` isn't drawn natively",
-            reason("""{"type": "buttons", "entities": [{"entity": "light.a", "hold_action": {"action": "assist"}}]}"""))
+        for (gesture in listOf("tap_action", "hold_action", "double_tap_action")) {
+            assertNull(reason("""{"type":"button","name":"Ask","$gesture":{"action":"assist"}}"""))
+            assertNull(reason("""{"type":"buttons","entities":[{"entity":"light.a","$gesture":{"action":"assist"}}]}"""))
+        }
         // In the cards an entity-filter builds too.
         assertNotNull(WebFallback.viewReason(LovelaceParser.parseView(0, JSONObject(
             """{"cards": [{"type": "entity-filter", "entities": ["light.a"], "card": {"type": "map"}}]}""",
@@ -1361,15 +1361,16 @@ class WebFallbackTest {
         )) {
             assertNull(card, reason(card))
         }
-        // Vitro's actions don't open Assist, on a tap, a hold or a double tap. Any other double tap is drawn natively.
-        assertEquals("a `shortcut` card that opens Assist", reason("""{"type": "shortcut", "label": "Ask", "icon": "mdi:microphone", "tap_action": {"action": "assist"}}"""))
-        assertEquals("a `shortcut` card that opens Assist", reason("""{"type": "shortcut", "label": "Ask", "icon": "mdi:microphone", "double_tap_action": {"action": "assist"}}"""))
+        for (gesture in listOf("tap_action", "hold_action", "double_tap_action")) {
+            assertNull(reason("""{"type":"shortcut","$gesture":{"action":"assist"}}"""))
+            assertNull(reason("""{"type":"shortcut","label":"Ask","icon":"mdi:microphone","$gesture":{"action":"assist","start_listening":true,"pipeline_id":"preferred"}}"""))
+        }
         assertNull(reason("""{"type": "shortcut", "label": "Go", "icon": "mdi:home", "double_tap_action": {"action": "navigate", "navigation_path": "/x"}}"""))
         // HA's own pages can't be framed from a loopback page (HA sends X-Frame-Options: SAMEORIGIN).
         assertEquals("an `iframe` card of a Home Assistant page", reason("""{"type": "iframe", "url": "/local/plan.html"}"""))
         assertEquals("an `iframe` card of a Home Assistant page", reason("""{"type": "iframe", "url": "plan.html"}"""))
         assertNull(reason("""{"type": "iframe", "url": "https://example.com/"}"""))
-        assertEquals("`alert` `tap_action.action: assist` isn't drawn natively", reason("""{"type": "alert", "entity": "binary_sensor.d", "tap_action": {"action": "assist"}}"""))
+        assertNull(reason("""{"type": "alert", "entity": "binary_sensor.d", "tap_action": {"action": "assist"}}"""))
         assertEquals("`statistic` `footer` isn't drawn natively", reason(
             """{"type": "statistic", "entity": "sensor.e", "stat_type": "change", "period": {}, "footer": {"type": "graph", "entity": "sensor.e"}}""",
         ))

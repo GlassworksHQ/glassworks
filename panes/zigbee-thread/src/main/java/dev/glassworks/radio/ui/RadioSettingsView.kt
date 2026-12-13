@@ -13,7 +13,7 @@ class RadioSettingsView(private val host: SettingsItem.NativeHost, private val d
 
     private val dialog = RadioDialog(host.context).also { host.addLayer(it) }
 
-    val section = RadioSectionView(host.context).apply {
+    val section = RadioSectionView(host.context, def.supportedModes).apply {
         onRun = { r, done -> def.run(r, "settings menu", done, ::refresh) }
         // Same path as HA's `Thread dataset` text entity; never logged.
         onDataset = def::setDataset

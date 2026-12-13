@@ -7,3 +7,10 @@ release is tagged `frames/sonoff-nspanel-pro-120/v<version>` and carries a hybri
 Assistant's Frame update card shows. Boot images from frame 0.2.0 on carry the verifier and keyring that install it.
 
 ## [Unreleased]
+
+## [0.2.0] - 2026-12-12
+
+First signed frame bundle for the SONOFF NSPanel Pro 120, adding Zigbee coordinator mode over TCP and the radio firewall.
+
+### Added
+- **Zigbee coordinator mode over TCP (`radio-mode`, `radio-firewall`):** Adds `services/radio.sh` and `bin/glassworks_serial_bridge` (`aarch64`, 115200 8N1 XON/XOFF on `/dev/ttyS5`), pauses SONOFF's `guard_process.sh` and stops `zgateway` only when `zigbee_tcp` is selected, copies `/data/vendor/siliconlabs_host` and holds the bridge on `127.0.0.1:6638` until the app hands over a coordinator backup, then opens `:6638` behind the `GWRADIO` iptables firewall. Switching back to `off` resumes SONOFF's stack.

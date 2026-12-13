@@ -15,6 +15,7 @@ import dev.glassworks.frame.Orientation
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.SettingsSection
+import dev.glassworks.radio.RadioMode
 import dev.glassworks.screen.AmbientLight
 import dev.glassworks.screen.ProximityPresence
 import dev.glassworks.update.AppVersion
@@ -29,8 +30,8 @@ class NsPanelFrame(
     override val namedBy = NamedBy.FRAME
     override val displayName = "SONOFF NSPanel Pro 120"
     override val hardware = Hardware("SONOFF", "NSPanel Pro 120", "Rockchip RK3326-S")
-    // frame.json's `provides`. The EFR32MG21 is on the board, but no silabs-radio until Glassworks drives it.
-    override val provides = setOf(Capability.MICROPHONE, Capability.SPEAKER, Capability.BLUETOOTH_LE)
+    // frame.json's `provides`: on-board EFR32MG21 EZSP v8 radio, microphones, speaker, BLE.
+    override val provides = setOf(Capability.MICROPHONE, Capability.SPEAKER, Capability.BLUETOOTH_LE, Capability.SILABS_RADIO)
     override val orientation = Orientation.PORTRAIT_FIXED
     override val mayHaveBattery = false
     override val mayAutoRotate = false
@@ -51,7 +52,7 @@ class NsPanelFrame(
         FrameRelease(board, stamp, install = if (canOta) null else NEEDS_KILN)
     }
 
-    // Radio hardware is present. Keep the stock owner until the 120's protocol is verified.
+    // Frame-specific panes: RadioPane is built from RadioDefinition in NsPanelParts (so its settings/setup share it).
     override fun panes(ctx: PaneContext, device: ScheduledExecutorService) = emptyList<Pane>()
 
     override fun systemSettingsIntents() = listOf(Intent(Settings.ACTION_SETTINGS))
@@ -69,6 +70,9 @@ class NsPanelFrame(
 
         /** First NSPanel boot image carrying `glassworks_verify` and `glassworks_bundle.keys` (glassworks_frame.sh). */
         val MIN_OTA_FRAME_VERSION = AppVersion(0, 2, 0)
+
+        /** Radio modes offered on the NSPanel Pro 120 (on-chip EFR32MG21 EZSP v8 coordinator over TCP, or Off). */
+        val RADIO_MODES: Set<RadioMode> = setOf(RadioMode.OFF, RadioMode.ZIGBEE_TCP)
 
         // Both the square 86 and portrait 120 use the same Rockchip board name.
         private val product = Regex("""NSPanel120P_[0-9]+\.[0-9]+\.[0-9]+""")

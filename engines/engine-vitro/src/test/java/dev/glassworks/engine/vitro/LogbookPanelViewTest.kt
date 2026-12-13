@@ -45,13 +45,19 @@ class LogbookPanelViewTest {
     }
     private val subs = mutableListOf<Sub>()
 
+    private var typeStates: JSONArray? = null
+
     private fun panel(
         path: String = url, wide: Boolean = false, budget: Long = Long.MAX_VALUE, causes: List<String> = emptyList(),
         store: EntityStore = EntityStore(),
         reroute: (String) -> String? = { null }, worker: java.util.concurrent.Executor = java.util.concurrent.Executor { it.run() },
     ): LogbookPanelView {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        val session = testSession(store = store, now = { now }, subscribeWsFresh = { message, event, error ->
+        val session = testSession(store = store, now = { now }, callWs = { msg, done ->
+            if (msg.optString("type") == "get_states" && typeStates != null) done(true, typeStates, null)
+            else if (msg.optString("type") == "frontend/get_translations") done(true, JSONObject().put("resources", JSONObject()), null)
+            else done(false, null, null)
+        }, subscribeWsFresh = { message, event, error ->
             val sub = Sub(message(), event, error)
             subs += sub
             ({ sub.closed = true })
@@ -251,9 +257,34 @@ class LogbookPanelViewTest {
     }
 
     @Test
-    fun theThreeSourceFiltersStayWithHa() {
+    fun typeSelectionPreservesTheActivityCauseAndTheOriginalTargets() {
+        typeStates = JSONArray("""[{"entity_id":"light.kitchen","attributes":{}},{"entity_id":"sensor.office","attributes":{}}]""")
+        val v = panel(wide = true, causes = listOf("automation"))
+        subs.single().event(events(1), true)
+        settle(v)
+        var write: JSONObject? = null
+        v.saveSources = { edit, done ->
+            write = edit.patch
+            done(dev.glassworks.engine.vitro.panels.RecorderPreferences.parse(edit.patch))
+        }
+        tap(v, "ui.components.filter-entity-types.caption")
+        settle(v)
+        assertTrue(handedOff.isEmpty())
+        all(v).single { it.tag == "sensor" }.performClick()
+        settle(v)
+        val saved = JSONObject(write!!.getString("logbookSourceFilters"))
+        assertEquals("sensor", saved.getJSONArray("types").getString(0))
+        assertEquals("automation", saved.getJSONArray("causes").getString(0))
+        assertEquals(listOf("light.kitchen"), v.shown.entityIds)
+        assertTrue(moved.isEmpty())
+        assertTrue(handedOff.isEmpty())
+    }
+
+    @Test
+    fun missingTypeStatesAndUnportedFiltersGoToHa() {
         val v = panel(wide = true)
         tap(v, "ui.components.filter-entity-types.caption")
+        settle(v)
         tap(v, "ui.panel.config.integrations.caption")
         tap(v, "ui.components.logbook.cause_filter.caption")
         assertEquals(List(3) { v.shown.path() }, handedOff)

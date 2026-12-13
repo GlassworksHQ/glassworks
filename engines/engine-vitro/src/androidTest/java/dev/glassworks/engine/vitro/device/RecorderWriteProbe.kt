@@ -20,6 +20,8 @@ import dev.glassworks.engine.vitro.panels.RecorderEdit
 import dev.glassworks.engine.vitro.panels.RecorderFilters
 import dev.glassworks.engine.vitro.panels.RecorderStorage
 import dev.glassworks.engine.vitro.panels.RecorderStorageHost
+import dev.glassworks.engine.vitro.panels.RecorderTypes
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -101,7 +103,16 @@ class RecorderWriteProbe {
                 save(RecorderEdit.targets(q, mapOf("entity_id" to listOf(light, "sensor.outside"))))
                 save(RecorderEdit.filters(q, RecorderFilters(types = listOf("light"))))
                 mount(name, name)
-                save(RecorderEdit.filters(q, RecorderFilters()))
+                // Select a device class by the key of a filtered row, then deselect it.
+                val types = RecorderTypes(JSONArray("""[
+                    {"entity_id":"sensor.outside","attributes":{}},
+                    {"entity_id":"sensor.spare","attributes":{"device_class":"temperature"}}
+                ]"""))
+                val key = types.rows("none", emptySet()) { it }.single { it.key.contains('/') }.key
+                val selection = types.toggle(emptyList(), key)
+                save(RecorderEdit.filters(q, RecorderFilters(types = selection)))
+                mount(name, "$name-type")
+                save(RecorderEdit.filters(q, RecorderFilters(types = types.toggle(selection, key))))
                 mount(name, "$name-cleared")
             }
         } finally {

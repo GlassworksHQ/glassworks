@@ -19,7 +19,7 @@ class NsPanelAgentContractTest : FrameAgentContract("sonoff-nspanel-pro-120") {
     private fun props() = mutableMapOf(
         FrameRelease.ID_PROP to NsPanelFrame.ID,
         NsPanelAgent.SERVICE to "running",
-        NsPanelAgent.VERSION to "1",
+        NsPanelAgent.VERSION to "2",
         NsPanelAgent.PORTAL_STATUS to "off",
         NsPanelAgent.HOTSPOT_NAME_STATUS to "glassworks",
         NsPanelAgent.UPDATE_VERSION to "1",
@@ -45,6 +45,8 @@ class NsPanelAgentContractTest : FrameAgentContract("sonoff-nspanel-pro-120") {
                 AgentCapability.TIME_ZONE -> remove(NsPanelAgent.VERSION)
                 AgentCapability.HOTSPOT_PORTAL -> remove(NsPanelAgent.PORTAL_STATUS)
                 AgentCapability.HOTSPOT_NAME -> remove(NsPanelAgent.HOTSPOT_NAME_STATUS)
+                AgentCapability.RADIO_MODE -> put(NsPanelAgent.VERSION, "1")
+                AgentCapability.RADIO_FIREWALL -> put(NsPanelAgent.VERSION, "1")
                 AgentCapability.APP_UPDATES -> remove(NsPanelAgent.UPDATE_VERSION)
                 else -> Unit
             }

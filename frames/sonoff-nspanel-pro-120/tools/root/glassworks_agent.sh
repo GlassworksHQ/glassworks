@@ -1,8 +1,9 @@
 #!/system/bin/sh
 # glassworks_agent: the NSPanel Pro 120's frame agent (docs/frame-agent.md, frame-agent/README.md), over the shared
-# frame-agent/glassworks_agent_lib.sh core: time-zone, bluetooth-address, hotspot-portal, hotspot-name and USB ADB
-# hardening (TCP ADB closed, ro.adb.secure=1: stock 3.7.0 opens network ADB on 5555 and doesn't ask for keys). It
-# never changes HOME, device policy or the radio (SONOFF's Zigbee service keeps it until the 120's protocol is verified).
+# frame-agent/glassworks_agent_lib.sh core: time-zone, bluetooth-address, hotspot-portal, hotspot-name, USB ADB
+# hardening (TCP ADB closed, ro.adb.secure=1: stock 3.7.0 opens network ADB on 5555 and doesn't ask for keys), and
+# Zigbee coordinator mode over TCP (glassworks_radio.sh: radio-mode, radio-firewall). It never changes HOME or device
+# policy, and leaves SONOFF's Zigbee stack alone while radio_mode is off.
 #
 # Not here, on purpose: Manage's "allow this computer" (the library follows AdbDebuggingManager and IAdbManager,
 # Android 11; 8.1 has UsbDebuggingManager), so the app doesn't wire AgentAdbComputers on this frame.
@@ -10,12 +11,15 @@
 # Runs in the glassworks_agent slot (glassworks.rc: root, u:r:su:s0, started at boot_completed, never exits).
 # glassworks_loader.sh runs this file from the signed frame bundle (services/agent.sh) or the boot image's copy,
 # passing GW_BOOT, GW_BUNDLE, GW_SOURCE, GW_DEV.
-# shellcheck disable=SC2034  # CONTRACT, DIR, PUB_DIR and APP_DATA are read by glassworks_agent_lib.sh, sourced below
-CONTRACT=1
+# shellcheck disable=SC2034  # CONTRACT, DIR, PUB_DIR, APP_DATA, RBUNDLE, DEV and ZR_VENDOR_DATA are read by sourced libs
+CONTRACT=2
 BOOT=${GW_BOOT:-${0%/*}}
+RBUNDLE=${GW_BUNDLE:-}
+DEV=${GW_DEV:+${0%/*}}
 DIR=${GWA_DIR:-/data/glassworks/agent}
 PUB_DIR=${GWA_PUB:-/data/glassworks-pub}
 APP_DATA=${GWA_APP_DATA:-/data/data/dev.glassworks.nspanel_pro_120}
+GWR_VENDOR_DATA=${GWR_VENDOR_DATA:-/data/vendor/siliconlabs_host}
 
 # hotspot-name (tools/root/overlays): a framework-res overlay, "Glassworks" for Android 8.1's local-only hotspot
 # (Glassworks_NNNN, not AndroidShare_NNNN). 8.1 applies framework overlays only from the top level of /vendor/overlay
@@ -50,6 +54,23 @@ else
   exit 1
 fi
 
+if [ -n "${GW_RADIO_LIB:-}" ] && [ -f "$GW_RADIO_LIB" ]; then
+  # shellcheck disable=SC1090
+  . "$GW_RADIO_LIB"
+elif [ -n "$DEV" ] && [ -f "$DEV/glassworks_radio.sh" ]; then
+  # shellcheck disable=SC1090
+  . "$DEV/glassworks_radio.sh"
+elif [ -n "$RBUNDLE" ] && [ -f "$RBUNDLE/services/radio.sh" ]; then
+  # shellcheck disable=SC1090
+  . "$RBUNDLE/services/radio.sh"
+elif [ -f "$BOOT/glassworks_radio.sh" ]; then
+  # shellcheck disable=SC1090
+  . "$BOOT/glassworks_radio.sh"
+else
+  log -t glassworks_agent "missing glassworks_radio.sh" 2>/dev/null
+  exit 1
+fi
+
 [ "$(getprop ro.glassworks.frame.id)" = sonoff-nspanel-pro-120 ] || exit 1
 gw_prepare_dir
 gw_announce_agent
@@ -57,14 +78,17 @@ gw_announce_agent
 # tests: one pass of each check, then exit (no background loops, no iptables)
 if [ -n "$GWA_ONCE" ]; then
   tz_check
+  zr_check
   ov_apply
   adb_harden
   bt_publish
   exit 0
 fi
 
+trap 'zr_stop; loops_stop; exit 0' TERM INT
 tz_start
 portal_start
+zr_start
 ov_apply
 adb_harden
 while true; do

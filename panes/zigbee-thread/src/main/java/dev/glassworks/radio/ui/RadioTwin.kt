@@ -66,19 +66,19 @@ object RadioTwin {
     private fun role(def: RadioDefinition, send: Send) = SettingsItem.Choice(
         ROLE,
         value = { def.readout.mode().takeIf { it != RadioMode.OFF }?.id.orEmpty() },
-        options = { RadioStep.OPTIONS.filter { it.mode != RadioMode.OFF }.map { it.mode.id to it.title } },
-        line = { id -> RadioMode.fromId(id)?.takeIf { it != RadioMode.OFF }?.let(RadioStep::shortName) ?: PICK },
+        options = { RadioStep.OPTIONS.filter { it.mode != RadioMode.OFF && it.mode in def.supportedModes }.map { it.mode.id to it.title } },
+        line = { id -> RadioMode.fromId(id)?.takeIf { it != RadioMode.OFF && it in def.supportedModes }?.let(RadioStep::shortName) ?: PICK },
         // Only for a role in the list: Off isn't one, so it asks nothing and is refused (#269 verifier).
-        confirm = { id -> roleOf(id)?.let { m -> RadioFollowUp.ask(Request.Mode(m), def.readout.facts())?.confirm() } },
+        confirm = { id -> roleOf(id, def)?.let { m -> RadioFollowUp.ask(Request.Mode(m), def.readout.facts())?.confirm() } },
     ) { id, done ->
-        val m = roleOf(id) ?: return@Choice done("Pick one of the roles.")
+        val m = roleOf(id, def) ?: return@Choice done("Pick one of the roles.")
         if (m == def.readout.mode()) return@Choice done(null)
         val r = Request.Mode(m)
         if (!start(def, r)) return@Choice done(BUSY)
         sending(def, r) { send.send(r) { why -> def.twinGuard.finish(r); if (why == null) def.choosing = false; done(why) } }
     }
 
-    private fun roleOf(id: String) = RadioMode.fromId(id)?.takeIf { it != RadioMode.OFF }
+    private fun roleOf(id: String, def: RadioDefinition) = RadioMode.fromId(id)?.takeIf { it != RadioMode.OFF && it in def.supportedModes }
 
     /** Aqara's stack or Silicon Labs', in Zigbee coordinator mode; a switch asks first. */
     private fun stack(def: RadioDefinition, f: RadioFollowUp.Facts, send: Send) = SettingsItem.Choice(
