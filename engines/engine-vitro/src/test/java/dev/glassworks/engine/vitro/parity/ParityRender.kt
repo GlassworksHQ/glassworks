@@ -750,6 +750,14 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     settle(view, ref, w, h)
                     // With a reference only: without one (collecting templates) the vacuum has no state, and its view
                     // asks for none.
+                    if (ref != null && case.moreInfoLightColor) {
+                        val sheet = view.openSheet ?: error("$id: the light dialog didn't open")
+                        val label = HaText.ui("ui.dialogs.more_info_control.light.color")
+                        ParityViews.all(sheet).filterIsInstance<dev.glassworks.engine.vitro.cards.LightModeButton>()
+                            .single { it.isShown && it.contentDescription == label }.performClick()
+                        settle(view, ref, w, h)
+                        check(ParityViews.all(sheet).any { it.isShown && it.tag == "tile-feature:light-color" })
+                    }
                     if (ref != null) case.moreInfoCleanAreas?.let { picks -> openCleanAreas(view, case.id, picks) { settle(view, ref, w, h) } }
                 } finally {
                     android.provider.Settings.Global.putFloat(resolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, scale)

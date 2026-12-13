@@ -488,6 +488,7 @@ export function screenExtras(c) {
   return {
     ...(c.resources?.length ? { resources: caseResources(c) } : {}),
     ...(c.more_info ? { more_info: c.more_info } : {}),
+    ...(c.more_info && c.more_info_light_color ? { more_info_light_color: true } : {}),
     ...(c.more_info && Array.isArray(c.more_info_clean_areas) ? { more_info_clean_areas: c.more_info_clean_areas } : {}),
     ...(c.panel ? { panel: c.panel } : {}),
     ...(c.panel && c.panel_action ? { panel_action: c.panel_action } : {}),

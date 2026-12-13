@@ -201,6 +201,8 @@ data class ParityCase(
      * areas listed (area ids) are picked in that order; an empty list opens it with none picked.
      */
     val moreInfoCleanAreas: List<String>? = null,
+    /** Switch the light group to color mode and wait for its member scrubbers (#1899). */
+    val moreInfoLightColor: Boolean = false,
     /**
      * `route`: where the strict compat rule sends the case's card ([ParityRoute]): `native` (the default), `island`
      * (a custom card the island draws when its script is a Lovelace resource; without one, the native card is what's
@@ -298,6 +300,9 @@ data class ParityCase(
                 dashboard = o.optString("dashboard").ifBlank { null },
                 viewConfig = o.optJSONObject("view_config"),
                 moreInfo = o.optString("more_info").ifBlank { null }?.also { require(o.has("card")) { "$id: `more_info` opens over a card's view: the case needs a `card`" } },
+                moreInfoLightColor = o.optBoolean("more_info_light_color").also {
+                    require(!it || o.optString("more_info").startsWith("light.")) { "$id: color mode needs a light dialog" }
+                },
                 moreInfoCleanAreas = o.optJSONArray("more_info_clean_areas")?.let { a ->
                     require(o.has("more_info")) { "$id: `more_info_clean_areas` opens a More Info dialog's view: the case needs `more_info`" }
                     (0 until a.length()).map { a.getString(it) }

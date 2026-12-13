@@ -1,0 +1,88 @@
+{
+ "title": "A light group switched to color mode with a member hue scrubber (light)",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "dark": false,
+ "card": {
+  "type": "tile",
+  "entity": "light.living_room"
+ },
+ "more_info": "light.living_room",
+ "expect": {
+  "light.living_room": "on",
+  "light.desk": "on"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "light.living_room": {
+    "state": "on",
+    "last_changed": -1500,
+    "attributes": {
+     "friendly_name": "Living Room",
+     "supported_features": 0,
+     "supported_color_modes": [
+      "color_temp",
+      "hs"
+     ],
+     "color_mode": "hs",
+     "brightness": 180,
+     "hs_color": [
+      30,
+      70
+     ],
+     "rgb_color": [
+      255,
+      166,
+      76
+     ],
+     "min_color_temp_kelvin": 2000,
+     "max_color_temp_kelvin": 6535,
+     "entity_id": [
+      "light.desk"
+     ]
+    }
+   },
+   "light.desk": {
+    "state": "on",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Desk",
+     "supported_color_modes": [
+      "hs"
+     ],
+     "color_mode": "hs",
+     "hs_color": [
+      210,
+      75
+     ],
+     "brightness": 180,
+     "rgb_color": [
+      64,
+      159,
+      255
+     ]
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.living_room",
+    "pl": "hue",
+    "di": "dev-living-room-light",
+    "en": "Ceiling",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room-light",
+    "name": "Living Room"
+   }
+  ]
+ },
+ "more_info_light_color": true
+}
