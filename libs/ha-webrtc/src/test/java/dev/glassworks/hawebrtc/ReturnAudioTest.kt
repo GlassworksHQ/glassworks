@@ -9,7 +9,7 @@ import org.junit.Test
 class ReturnAudioTest {
     private class TalkPeer(config: WebRtcClientConfig, events: WebRtcPeer.Events) :
         FakePeer(config, true, events), MicrophonePeer {
-        var recording = true
+        var recording = false
         var rejectSwap = false
         override fun replaceMicrophone(enabled: Boolean): Boolean {
             if (rejectSwap) return false
@@ -93,6 +93,50 @@ class ReturnAudioTest {
     @Test fun retryKeepsTheActiveMicrophone() = checkReconnect { clock.advance(1000) }
 
     @Test fun channelRestoredDuringBackoffKeepsTheActiveMicrophone() = checkReconnect { stream.connectionRestored() }
+
+    @Test fun aFailedOfferAfterChannelRestorationStillRetriesWithTheMicrophone() {
+        play()
+        val original = talk()
+        answer(original)
+        original.events.onConnectionState(PeerState.FAILED)
+        clock.runAll()
+        stream.connectionRestored()
+        channel.answerConfig()
+        clock.runAll()
+        talks.last().offer()
+        clock.runAll()
+        channel.subs.last().error("offer_failed", "camera still reconnecting")
+        clock.runAll()
+        assertEquals(MicrophoneState.CONNECTING, states.last())
+        clock.advance(1000)
+        channel.answerConfig()
+        clock.runAll()
+        assertEquals(3, talks.size)
+        answer(talks.last())
+        assertEquals(MicrophoneState.ON, states.last())
+        assertTrue(talks.last().recording)
+    }
+
+    @Test fun talkDuringPlaybackBackoffReplacesThePendingReconnect() {
+        play()
+        receive.last.events.onConnectionState(PeerState.FAILED)
+        clock.runAll()
+        val peer = talk()
+        answer(peer)
+        clock.advance(1000)
+        assertEquals(2, channel.callsOf(HaWebRtcSignaling.TYPE_CLIENT_CONFIG).size)
+        assertEquals(MicrophoneState.ON, states.last())
+        assertTrue(peer.recording)
+    }
+
+    @Test fun theRecorderStartsOnAttachmentAndStopsBeforePeerDisposal() {
+        play()
+        val peer = talk()
+        assertTrue(peer.recording)
+        stream.close()
+        assertFalse(peer.recording)
+        assertTrue(peer.closed)
+    }
 
     private fun checkReconnect(reconnect: () -> Unit) {
         play()
