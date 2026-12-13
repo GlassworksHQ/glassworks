@@ -1533,16 +1533,17 @@ TRANSIENT = re.compile(r"something went wrong|secondary rate limit|submitted too
 RETRY_WAITS = (15, 45, 90)
 
 
-def parse_issues(rows):
+def parse_issues(rows, include_closed=False):
     """The issues the reporter matches against, from `gh issue list --json number,title,body,comments,state,stateReason,
-    author,labels` rows: every open one, and every closed one the reporter filed. {number: Issue}."""
+    author,labels` rows: every open one, and every closed one the reporter filed (or any closed one when
+    [include_closed] is set for a direct lookup). {number: Issue}."""
     issues = {}
     for i in rows:
         issue = Issue(i["number"], i.get("title", ""), i.get("body") or "", i.get("comments") or [],
                       is_open=(i.get("state") or "OPEN").upper() == "OPEN", bot=(i.get("author") or {}).get("is_bot", False),
                       state_reason=i.get("stateReason") or "",
                       labels=[l.get("name", "") for l in i.get("labels") or [] if isinstance(l, dict)])
-        if issue.is_open or issue.filed_by_reporter:
+        if include_closed or issue.is_open or issue.filed_by_reporter:
             issues[issue.number] = issue
     return issues
 
@@ -1577,6 +1578,13 @@ class Gh:
         out += [i for i in json.loads(self.run("issue", "list", "--search", '"Vitro parity" in:title', "--state", "all", *fields))
                 if i.get("title", "").lower().startswith("vitro parity")]
         return parse_issues(out)
+
+    def issue(self, number):
+        """Loads one issue by number regardless of state or title, to resolve open.json/device-known.json links
+        absent from [issues] (for example a closed hand-filed issue)."""
+        fields = "number,title,body,comments,state,stateReason,author,labels"
+        raw = json.loads(self.run("issue", "view", str(number), "--repo", self.repo, "--json", fields))
+        return parse_issues([raw], include_closed=True).get(number)
 
     def _with_body(self, args, body, before_retry=None):
         with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as fh:
@@ -1886,6 +1894,21 @@ def main(argv=None):
                 log(f"report_issues.py: can't read the open issues, so nothing is filed: {e}")
                 return 1
             note = f"\n> The open issues couldn't be read ({str(e)[:160]}), so markers and mentions weren't checked.\n"
+        else:
+            # Resolve any issue referenced by open.json / device-known.json for a current finding that wasn't in the
+            # open + "Vitro parity" list (e.g. a closed hand-filed issue), so link() never treats a closed issue as open.
+            missing_nums = sorted({
+                n for f in findings
+                for n in (issue_number((open_entries.get(f.key) or {}).get("issue")),)
+                if n and n not in issues and n not in split
+            })
+            for n in missing_nums:
+                try:
+                    resolved = gh.issue(n)
+                except (RuntimeError, OSError, ValueError):
+                    resolved = None
+                if resolved is not None:
+                    issues[n] = resolved
     # A catch-all being split keeps its cases apart, and so does a holding issue (held_part): read the issues first.
     fams = families(findings, a.corpus, lambda f: (lambda n: n if n in split else held_part(f, open_entries, issues))(
         issue_number((open_entries.get(f.key) or {}).get("issue"))))

@@ -301,3 +301,132 @@ test('probeMatchesBatch checks batch id on /probe/next so /history variants cann
   assert.equal(probeMatchesBatch({ current: { id: 'b001' }, stage: 'web', pageUrl: 'http://127.0.0.1/vitro-harness/b001', probeBatch: '' }), true);
   assert.equal(probeMatchesBatch({ current: { id: 'b001' }, stage: 'web', pageUrl: 'http://127.0.0.1/vitro-harness/b000', probeBatch: '' }), false);
 });
+
+test('ha-panel-history stays pending until delayed _getHistory response and redraw both complete (#2251)', async () => {
+  let resolveFetch;
+  let resolveRedraw;
+  let fetchCalls = 0;
+  const panel = new El('ha-panel-history', {
+    shadow: [],
+    props: {
+      hasUpdated: true,
+      _stateHistory: {
+        timeline: [{ entity_id: 'binary_sensor.front_door', data: [{ state: 'off', state_localize: 'off' }] }],
+      },
+      updateComplete: Promise.resolve(true),
+      _getHistory() {
+        fetchCalls++;
+        return new Promise((res) => { resolveFetch = res; });
+      },
+    },
+  });
+  const ha = new El('home-assistant', {
+    props: {
+      __resources: { en: FULL_RESOURCES },
+      __inflightFragmentTranslations: new Map(),
+      hass: {
+        language: 'en',
+        states: {
+          'binary_sensor.front_door': { entity_id: 'binary_sensor.front_door', state: 'off', attributes: { device_class: 'door' } },
+        },
+        formatEntityState: (s) => (s.state === 'off' ? 'Closed' : 'Open'),
+      },
+    },
+  });
+  globalThis.document = new Node([ha, panel]);
+  globalThis.window = {};
+  globalThis.getComputedStyle = () => ({ visibility: 'visible', display: 'block', opacity: '1' });
+
+  // Probe 1 detects stale "off" vs "Closed", starts _getHistory(), and marks pending.
+  const r1 = panelState({ panel: '/history' });
+  assert.ok(r1.pending > 0, 'stays pending when refresh starts');
+  assert.equal(fetchCalls, 1, 'triggers _getHistory once');
+
+  // Probe 2 while delayed history response is still in flight: MUST stay pending and NOT re-trigger _getHistory.
+  const r2 = panelState({ panel: '/history' });
+  assert.ok(r2.pending > 0, 'must stay pending while delayed history response is still in flight');
+  assert.equal(fetchCalls, 1, 'must not re-trigger _getHistory while in flight');
+
+  // History response lands with updated labels, while Lit redraw (updateComplete) is still pending.
+  panel._stateHistory = {
+    timeline: [{ entity_id: 'binary_sensor.front_door', data: [{ state: 'off', state_localize: 'Closed' }] }],
+  };
+  panel.updateComplete = new Promise((res) => { resolveRedraw = res; });
+  resolveFetch();
+  await new Promise((r) => setImmediate(r));
+
+  const r3 = panelState({ panel: '/history' });
+  assert.ok(r3.pending > 0, 'must stay pending until redraw after history refresh finishes');
+
+  // Redraw finishes -> now settles.
+  resolveRedraw(true);
+  await new Promise((r) => setImmediate(r));
+
+  const r4 = panelState({ panel: '/history' });
+  assert.equal(r4.pending, 0, 'settles once both delayed history refresh and redraw complete');
+});
+
+test('ha-panel-history refreshes again when staggered entity translations arrive later (#2251)', async () => {
+  let doorLocalized = true;
+  let lockLocalized = false;
+  let fetchCalls = 0;
+  const panel = new El('ha-panel-history', {
+    shadow: [],
+    props: {
+      hasUpdated: true,
+      _stateHistory: {
+        timeline: [
+          { entity_id: 'binary_sensor.front_door', data: [{ state: 'off', state_localize: 'off' }] },
+          { entity_id: 'lock.front_door', data: [{ state: 'locked', state_localize: 'locked' }] },
+        ],
+      },
+      updateComplete: Promise.resolve(true),
+      _getHistory() {
+        fetchCalls++;
+        panel._stateHistory = {
+          timeline: [
+            { entity_id: 'binary_sensor.front_door', data: [{ state: 'off', state_localize: doorLocalized ? 'Closed' : 'off' }] },
+            { entity_id: 'lock.front_door', data: [{ state: 'locked', state_localize: lockLocalized ? 'Locked' : 'locked' }] },
+          ],
+        };
+        return Promise.resolve();
+      },
+    },
+  });
+  const ha = new El('home-assistant', {
+    props: {
+      __resources: { en: FULL_RESOURCES },
+      __inflightFragmentTranslations: new Map(),
+      hass: {
+        language: 'en',
+        states: {
+          'binary_sensor.front_door': { entity_id: 'binary_sensor.front_door', state: 'off', attributes: { device_class: 'door' } },
+          'lock.front_door': { entity_id: 'lock.front_door', state: 'locked', attributes: {} },
+        },
+        formatEntityState: (s) => {
+          if (s.entity_id === 'binary_sensor.front_door') return doorLocalized ? 'Closed' : s.state;
+          if (s.entity_id === 'lock.front_door') return lockLocalized ? 'Locked' : s.state;
+          return s.state;
+        },
+      },
+    },
+  });
+  globalThis.document = new Node([ha, panel]);
+  globalThis.window = {};
+  globalThis.getComputedStyle = () => ({ visibility: 'visible', display: 'block', opacity: '1' });
+
+  // Wave 1: door localized first -> triggers refresh #1 and settles after redraw.
+  const r1 = panelState({ panel: '/history' });
+  assert.ok(r1.pending > 0);
+  assert.equal(fetchCalls, 1);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(panelState({ panel: '/history' }).pending, 0, 'settled after wave 1');
+
+  // Wave 2: lock translation arrives later -> must trigger refresh #2 instead of staying permanently suppressed.
+  lockLocalized = true;
+  const r2 = panelState({ panel: '/history' });
+  assert.ok(r2.pending > 0, 'must detect newly localized lock state and stay pending');
+  assert.equal(fetchCalls, 2, 'must refresh again when staggered entity translation arrives');
+  await new Promise((r) => setImmediate(r));
+  assert.equal(panelState({ panel: '/history' }).pending, 0, 'settled after wave 2');
+});

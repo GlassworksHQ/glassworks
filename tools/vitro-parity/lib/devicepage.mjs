@@ -1175,37 +1175,74 @@ export function panelState(opts) {
       } catch (e) { fmtReady = false; }
     }
     if (!fmtReady) pending++;
-    else if (el._stateHistory && Array.isArray(el._stateHistory.timeline) && el._stateHistory.timeline.length > 0 && !el.__gwFormatted) {
+    else if (el._stateHistory && Array.isArray(el._stateHistory.timeline) && el._stateHistory.timeline.length > 0) {
       // ha-panel-history computes timeline state_localize inside _getHistory() when history/stream answers and never
       // re-computes it when entity_component translations arrive later (run 49124257783: narrow/history-panel-stored-dark
-      // kept raw "off" while Vitro drew "Closed"). Refresh once if any timeline point still holds a stale label.
-      const stale = el._stateHistory.timeline.some((tl) => {
+      // kept raw "off" while Vitro drew "Closed"). Track the expected formatted signature across all timeline points so
+      // staggered entity translations trigger another refresh, and stay pending until both the async refresh and the
+      // subsequent redraw finish (#2251).
+      const sigParts = [];
+      let stale = false;
+      for (const tl of el._stateHistory.timeline) {
         const st = tl && hass.states && hass.states[tl.entity_id];
-        if (!st || !Array.isArray(tl.data)) return false;
-        return tl.data.some((pt) => {
-          if (!pt || pt.state == null) return false;
-          try { return pt.state_localize !== String(hass.formatEntityState({ ...st, state: pt.state })); } catch (e) { return false; }
-        });
-      });
-      if (stale) {
-        el.__gwFormatted = true;
-        if (typeof el._getHistory === 'function') {
-          el._getHistory();
-        } else {
-          el._stateHistory = {
-            ...el._stateHistory,
-            timeline: el._stateHistory.timeline.map((tl) => {
-              const st = tl && hass.states && hass.states[tl.entity_id];
-              if (!st || !Array.isArray(tl.data)) return tl;
-              return {
-                ...tl,
-                data: tl.data.map((pt) => {
-                  if (!pt || pt.state == null) return pt;
-                  try { return { ...pt, state_localize: String(hass.formatEntityState({ ...st, state: pt.state })) }; } catch (e) { return pt; }
-                }),
-              };
-            }),
-          };
+        if (!st || !Array.isArray(tl.data)) continue;
+        for (const pt of tl.data) {
+          if (!pt || pt.state == null) continue;
+          let expected = pt.state_localize;
+          try { expected = String(hass.formatEntityState({ ...st, state: pt.state })); } catch (e) { /* keep current */ }
+          sigParts.push(`${tl.entity_id}:${pt.state}=${expected}`);
+          if (pt.state_localize !== expected) stale = true;
+        }
+      }
+      const fmtSig = sigParts.join('|');
+      const state = el.__gwHistoryRefresh;
+      if (state && state.inFlight) {
+        pending++;
+      } else if (stale) {
+        if (!state || state.sig !== fmtSig) {
+          const tracker = { sig: fmtSig, inFlight: false };
+          el.__gwHistoryRefresh = tracker;
+          let ret;
+          if (typeof el._getHistory === 'function') {
+            try { ret = el._getHistory(); } catch (e) { /* keep pending while stale */ }
+          } else {
+            el._stateHistory = {
+              ...el._stateHistory,
+              timeline: el._stateHistory.timeline.map((tl) => {
+                const st = tl && hass.states && hass.states[tl.entity_id];
+                if (!st || !Array.isArray(tl.data)) return tl;
+                return {
+                  ...tl,
+                  data: tl.data.map((pt) => {
+                    if (!pt || pt.state == null) return pt;
+                    try { return { ...pt, state_localize: String(hass.formatEntityState({ ...st, state: pt.state })) }; } catch (e) { return pt; }
+                  }),
+                };
+              }),
+            };
+            if (typeof el.requestUpdate === 'function') el.requestUpdate();
+          }
+          const hasAsync = Boolean(
+            (ret && typeof ret.then === 'function')
+            || (el.updateComplete && typeof el.updateComplete.then === 'function')
+            || typeof requestAnimationFrame === 'function',
+          );
+          if (hasAsync) {
+            tracker.inFlight = true;
+            Promise.resolve(ret)
+              .then(() => el.updateComplete)
+              .then(() => {
+                const charts = el.shadowRoot && find(el.shadowRoot, 'state-history-charts');
+                return charts && charts.updateComplete;
+              })
+              .then(() => (typeof requestAnimationFrame === 'function'
+                ? new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+                : undefined))
+              .catch(() => {})
+              .finally(() => {
+                if (el.__gwHistoryRefresh === tracker) tracker.inFlight = false;
+              });
+          }
         }
         pending++;
       }
