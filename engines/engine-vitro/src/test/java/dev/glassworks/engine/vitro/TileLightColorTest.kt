@@ -7,6 +7,9 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.content.pm.ApplicationInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -30,6 +33,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "mdpi")
@@ -165,6 +169,39 @@ class TileLightColorTest {
         tile(gridColumns = 3).getChildAt(0).tap(270)
         tile(gridColumns = 12).getChildAt(0).tap(270)
         assertEquals(listOf("light.turn_on light.desk [15,63.5]", "light.turn_on light.desk [60,63.5]"), calls)
+    }
+
+    private fun View.trackColor(x: Int): Int {
+        val pixels = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        draw(Canvas(pixels))
+        return pixels.getPixel(x, height / 2).also { pixels.recycle() }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun missingHueEndsAtHalfLightnessAndDrawsNoCursor() {
+        val sat = tile("saturation", hs = null).getChildAt(0)
+        // HA's hsl(0 0% 50%), just inside the inset shadow.
+        val c = sat.trackColor(sat.width - 8)
+        assertTrue("expected the neutral gradient, got " + Color.red(c), Color.red(c) in 129..132)
+        assertEquals(Color.red(c), Color.blue(c))
+        assertEquals(Color.red(c), Color.green(c))
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun panningHueUpdatesTheSaturationPreviewUntilCancelled() {
+        val row = tile("hue_saturation", hs = listOf(0, 100))
+        row.size(414)
+        val hue = row.getChildAt(0)
+        val sat = row.getChildAt(1)
+        val red = sat.trackColor(32)
+        assertTrue(Color.red(red) > 240 && Color.green(red) < 80)
+        hue.send(MotionEvent.ACTION_DOWN, 180)
+        hue.send(MotionEvent.ACTION_MOVE, 60)
+        val green = sat.trackColor(32)
+        assertTrue(Color.green(green) > 240 && Color.red(green) < 80)
+        hue.send(MotionEvent.ACTION_CANCEL, 60)
+        assertEquals(red, sat.trackColor(32))
+        assertTrue(calls.isEmpty())
     }
 
     @Test fun hueKeysWrapAndCommitOnRelease() {
