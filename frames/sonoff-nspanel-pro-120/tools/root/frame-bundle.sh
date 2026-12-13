@@ -2,7 +2,7 @@
 # Builds and hybrid-signs the SONOFF NSPanel Pro 120's frame bundle (frame-agent/README.md), the way the frame release
 # does it (.github/workflows/release.yml, sign-bundle) and off-device tests too:
 #
-#   PQ_KEY=<pq.pem> [KEYRING=<keys>] [OVERLAYS_DIR=<dir>] \
+#   PQ_KEY=<pq.pem> [KEYRING=<keys>] [OVERLAYS_DIR=<dir>] [BRIDGE_BIN=<bin>] \
 #     frames/sonoff-nspanel-pro-120/tools/root/frame-bundle.sh <frame version> <ed25519.pem> <out dir>
 #
 #   PQ_KEY        (required) SLH-DSA-SHA2-128s private key PEM (needs OpenSSL 3.5+); the boot image's loader ships
@@ -10,6 +10,8 @@
 #   KEYRING       keyring checked after signing (default: frame-agent/glassworks_bundle.keys)
 #   OVERLAYS_DIR  optional dir already holding hotspot-name.apk (for tests without the Android SDK); otherwise
 #                 overlays/build.sh builds it from source.
+#   BRIDGE_BIN    optional pre-built aarch64 glassworks_serial_bridge binary (for tests without Docker, or CI);
+#                 otherwise tools/serial-bridge/build.sh builds the static musl aarch64 binary from source.
 #   SOURCE_DATE_EPOCH  (environment) the time written as the manifest's "created"; else "unknown".
 #
 # As the Wall Display XL's, with only the hotspot-name overlay (Android 8.1's, tools/root/overlays), and with this
@@ -37,14 +39,24 @@ else
 fi
 { [ -f "$OV/hotspot-name.apk" ] && [ ! -L "$OV/hotspot-name.apk" ] && [ -s "$OV/hotspot-name.apk" ]; } ||
   { echo "frame-bundle: $OV/hotspot-name.apk is missing (or not a regular file)" >&2; exit 1; }
+if [ -n "${BRIDGE_BIN:-}" ]; then
+  BRIDGE="$BRIDGE_BIN"
+else
+  "$HERE/../serial-bridge/build.sh" --arch aarch64 --out "$W/bridge"
+  BRIDGE="$W/bridge/glassworks_serial_bridge-aarch64"
+fi
+{ [ -f "$BRIDGE" ] && [ ! -L "$BRIDGE" ] && [ -s "$BRIDGE" ]; } ||
+  { echo "frame-bundle: $BRIDGE is missing (or not a regular file)" >&2; exit 1; }
 CREATED=$(python3 -c 'import datetime, os; e = os.environ.get("SOURCE_DATE_EPOCH"); print(datetime.datetime.fromtimestamp(int(e), datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if e else "unknown")')
 python3 "$FRAME_AGENT/make-bundle.py" --frame sonoff-nspanel-pro-120 --frame-version "$V" \
   --key "$KEY" --pq-key "$PQ_KEY" --keyring "$KEYRING" --out "$W" --created "$CREATED" \
   --file "services/frame.sh=$HERE/glassworks_frame.sh:0644" \
   --file "services/agent_lib.sh=$FRAME_AGENT/glassworks_agent_lib.sh:0644" \
+  --file "services/radio.sh=$HERE/glassworks_radio.sh:0644" \
   --file "services/agent.sh=$HERE/glassworks_agent.sh:0700" \
   --file "services/firstboot.sh=$HERE/glassworks_firstboot.sh:0700" \
   --file "services/update.sh=$FRAME_AGENT/glassworks_update.sh:0700" \
+  --file "bin/glassworks_serial_bridge=$BRIDGE:0700" \
   --file "hotspot-name.apk=$OV/hotspot-name.apk:0644" \
   --file "bootanimation.zip=$ANIM"
 ZIP=frame-bundle-sonoff-nspanel-pro-120-$V.zip

@@ -42,7 +42,7 @@ import tempfile
 from datetime import datetime, timezone
 
 PATH_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]*(/[A-Za-z0-9][A-Za-z0-9._+-]*){0,4}$")
-FRAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
+FRAME_RE = re.compile(r"^[a-z0-9][a-z0-9.-]{0,39}$")
 SEMVER_RE = re.compile(r"^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$")
 MODES = {"0600", "0644", "0700", "0755"}
 FW_ID_RE = re.compile(r"^[a-z0-9-]{1,16}$")

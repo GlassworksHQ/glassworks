@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.ui
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -26,6 +27,22 @@ import kotlin.math.roundToInt
 internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner.context) {
     private val dp = owner.dp
     private fun px(value: Int) = (value * dp).roundToInt()
+    val menu = HeaderMenu(owner)
+    var invokeAction: (HeaderAction) -> Unit = {}
+    var yamlDashboard: () -> Boolean = { false }
+    var yamlResources = false
+        private set
+    private var resourceSession: VitroSession? = null
+    private var resourceGeneration = 0
+    var hideSidebar = true
+    // Until #1735 draws a docked sidebar, the frontend handoff is the only way to reach it.
+    var dockedSidebarRendered = false
+        set(value) {
+            field = value
+            requestLayout()
+        }
+    private var actions: HeaderButtons? = null
+    private var navigation: SidebarToggle? = null
     private val rule = Paint()
     private var border = 0
     private var title: TextView? = null
@@ -36,8 +53,35 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
 
     init { visibility = GONE }
 
+    /** hui-root.ts:746. A hidden header doesn't need the separate resource mode request. */
+    fun readResourceMode(reconnected: Boolean = false) {
+        if (reconnected) {
+            resourceSession = null
+            resourceGeneration++
+            yamlResources = false
+        }
+        val session = owner.session ?: return
+        if (owner.hideHeader || owner.dashboard == null || resourceSession === session) return
+        resourceSession = session
+        val generation = ++resourceGeneration
+        yamlResources = false
+        session.callWs(org.json.JSONObject().put("type", "lovelace/info")) { success, result, _ ->
+            if (success && (result as? org.json.JSONObject)?.opt("resource_mode") == "yaml") {
+                owner.post {
+                    if (owner.session === session && generation == resourceGeneration) {
+                        yamlResources = true
+                        owner.refreshHeader()
+                    }
+                }
+            }
+        }
+    }
+
     fun clear() {
+        menu.close()
         removeAllViews()
+        navigation = null
+        actions = null
         config = null
         title = null
         strip = null
@@ -61,20 +105,27 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
             rule.color = color
             val barHeight = owner.px(ThemeResolver.parseDimensionDp(style.vars["header-height"], 56f))
             layoutParams = layoutParams.apply { height = barHeight }
+            navigation = SidebarToggle(owner, style).also {
+                addView(it, LayoutParams(px(48), px(48), Gravity.START or Gravity.CENTER_VERTICAL))
+            }
+            actions = HeaderButtons(owner, style).also {
+                addView(it, LayoutParams(LayoutParams.WRAP_CONTENT, px(48), Gravity.END or Gravity.CENTER_VERTICAL))
+            }
             if (dashboard.views.count { !it.subview } > 1) {
                 val scroll = TabScroll(context)
                 strip = scroll
                 addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, barHeight))
+                scroll.addControls(this, owner.headerBackground(style), style.headerText(), px(21))
                 dashboard.views.forEachIndexed { i, view ->
                     if (!view.subview) scroll.row.addView(tab(i, view, style), LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, barHeight))
                 }
             } else {
-                val label = text(style, 20, 400).apply {
+                val label = text(style, style.headerSize(true), 400).apply {
                     ellipsize = TextUtils.TruncateAt.END
                     gravity = Gravity.CENTER_VERTICAL or Gravity.START
                 }
                 title = label
-                addView(label, LayoutParams(LayoutParams.MATCH_PARENT, px(32), Gravity.CENTER_VERTICAL))
+                addView(label, LayoutParams(LayoutParams.MATCH_PARENT, (label.textSize * 1.6f).roundToInt(), Gravity.CENTER_VERTICAL))
             }
         }
         visibility = VISIBLE
@@ -90,7 +141,18 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
         val narrow = MeasureSpec.getSize(widthMeasureSpec) / dp <= 870f
         val side = px(if (narrow) 4 else 12)
         val margin = if (title == null) 0 else px(if (narrow) 8 else 24)
-        setPaddingRelative(side + margin, 0, side, if (title == null) 0 else border)
+        // ha-menu-button.ts: a wide dashboard with a docked sidebar needs no toggle.
+        val toggle = !dockedSidebarRendered || narrow || hideSidebar || owner.session?.pageStorage?.invoke()?.opt("dockedSidebar") == "\"always_hidden\""
+        navigation?.visibility = if (toggle) VISIBLE else GONE
+        navigation?.follow()
+        val trailing = actions?.bind(narrow) ?: 0
+        ((title ?: strip)?.layoutParams as? LayoutParams)?.apply {
+            marginStart = margin + if (toggle) px(48) else 0
+            marginEnd = trailing
+            resolveLayoutDirection(this@DashboardHeader.layoutDirection)
+        }
+        strip?.placeControls(if (toggle) px(48) else 0, trailing, layoutDirection == LAYOUT_DIRECTION_RTL)
+        setPaddingRelative(side, 0, side, if (title == null) 0 else border)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
@@ -100,11 +162,11 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
         super.dispatchDraw(canvas)
     }
 
-    private fun text(style: ResolvedTheme, size: Int, weight: Int) = TextView(context).apply {
+    private fun text(style: ResolvedTheme, size: Float, weight: Int) = TextView(context).apply {
         isSingleLine = true
         includeFontPadding = false
-        textSize = size.toFloat()
-        cssTypeface = VitroFonts.typeface(context, weight, size.toFloat(), fontFamily = VitroFonts.familyFor(style))
+        textSize = size
+        cssTypeface = VitroFonts.typeface(context, weight, size, fontFamily = VitroFonts.familyFor(style))
         setTextColor(style.headerText())
     }
 
@@ -118,11 +180,14 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
             row.addView(MdiIconView(context).apply { setIcon(name, style.headerText()) },
                 LinearLayout.LayoutParams(px(24), px(24)).apply { if (content.text != null) marginEnd = px(8) })
         }
+        // hui-root.ts gives a text-only tab 18 px of top padding vs 16 with an icon.
+        // The bottom padding is the same, moving the centered label down half the difference.
+        if (content.icon == null) row.translationY = px(1).toFloat()
         content.text?.let {
             // ha-tab-group-tab inherits Web Awesome's action weight (wa.globals.ts).
             val weight = (style.vars["wa-font-weight-action"] ?: style.vars["ha-font-weight-medium"])
                 ?.let(ThemeResolver::parseFontWeight) ?: 500
-            row.addView(text(style, 14, weight).apply { text = it })
+            row.addView(text(style, style.headerSize(false), weight).apply { text = it })
         }
         val indicator = ThemeResolver.parseColor(style.vars["app-header-selection-bar-color"]) ?: style.headerText()
         return FrameLayout(context).apply {
@@ -155,6 +220,49 @@ private class TabScroll(context: Context) : HorizontalScrollView(context) {
         addView(row, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
     }
 
+    // ha-tab-group overlays its scroll buttons on the tab track, without consuming tab space.
+    private val leftButton = FrameLayout(context)
+    private val rightButton = FrameLayout(context)
+
+    fun addControls(header: FrameLayout, backgroundColor: Int, foreground: Int, side: Int) {
+        fun add(button: FrameLayout, right: Boolean) {
+            button.isFocusable = true
+            button.background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(backgroundColor, android.graphics.Color.TRANSPARENT),
+            )
+            button.addView(MdiIconView(context).apply {
+                setIcon(if (right) "mdi:chevron-right" else "mdi:chevron-left", foreground)
+            }, LayoutParams(side, side, Gravity.CENTER))
+            button.setOnClickListener { scrollBy(if (right) width else -width, 0) }
+            header.addView(button, LayoutParams(side, LayoutParams.MATCH_PARENT, if (right) Gravity.RIGHT else Gravity.LEFT))
+        }
+        add(leftButton, false)
+        add(rightButton, true)
+    }
+
+    fun placeControls(start: Int, end: Int, rtl: Boolean) {
+        // Web Awesome keeps the 270° gradient on the end button in either direction.
+        val startFade = GradientDrawable.Orientation.LEFT_RIGHT
+        val endFade = GradientDrawable.Orientation.RIGHT_LEFT
+        (leftButton.background as GradientDrawable).orientation = if (rtl) endFade else startFade
+        (rightButton.background as GradientDrawable).orientation = if (rtl) startFade else endFade
+        (leftButton.layoutParams as LayoutParams).leftMargin = if (rtl) end else start
+        (rightButton.layoutParams as LayoutParams).rightMargin = if (rtl) start else end
+        leftButton.contentDescription = if (rtl) HaText.ui("ui.common.next") else HaText.ui("ui.common.previous")
+        rightButton.contentDescription = if (rtl) HaText.ui("ui.common.previous") else HaText.ui("ui.common.next")
+    }
+
+    private fun updateControls() {
+        leftButton.visibility = if (canScrollHorizontally(-1)) VISIBLE else INVISIBLE
+        rightButton.visibility = if (canScrollHorizontally(1)) VISIBLE else INVISIBLE
+    }
+
+    override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
+        super.onScrollChanged(l, t, oldl, oldt)
+        updateControls()
+    }
+
     fun select(index: Int, hidden: (Int) -> Boolean) {
         for (i in 0 until row.childCount) {
             val tab = row.getChildAt(i) as FrameLayout
@@ -172,10 +280,11 @@ private class TabScroll(context: Context) : HorizontalScrollView(context) {
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
+        updateControls()
         val tab = active ?: return
         if (reveal || changed) {
             reveal = false
-            if (tab.left < scrollX) scrollTo(tab.left, 0)
+            if (tab.left == 0 || tab.left < scrollX) scrollTo(tab.left, 0)
             else if (tab.right > scrollX + width) scrollTo(tab.right - width, 0)
         }
     }

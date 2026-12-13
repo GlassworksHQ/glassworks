@@ -67,6 +67,7 @@ android {
 
 dependencies {
     implementation(project(":panel-app"))
+    implementation(project(":pane-zigbee-thread"))
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")

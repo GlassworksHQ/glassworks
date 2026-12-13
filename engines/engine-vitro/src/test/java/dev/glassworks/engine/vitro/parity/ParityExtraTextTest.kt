@@ -138,9 +138,8 @@ class ParityExtraTextTest {
     }
 
     /**
-     * A vertical scroller inside the slot (a More Info dialog's body): [ParityViews.offsetIn] leaves a ScrollView's
-     * scroll in its content, but the viewport stays where it is laid out, and the views around it (here a 40 px box)
-     * see the content moved up by scrollY. A text below the fold shows once scrolled to, and one at the top no longer does.
+     * A vertical scroller inside the slot keeps its viewport fixed while its content moves up by scrollY.
+     * A text below the fold shows once scrolled to, and one at the top no longer does.
      */
     @Test
     fun aVerticalScrollersViewportFollowsItsScroll() {
@@ -162,6 +161,8 @@ class ParityExtraTextTest {
         val end = column.height - 40
         scroller.scrollTo(0, end)
         assertEquals("the setup: scrolled", end, scroller.scrollY)
+        assertEquals("the line is measured where it appears in the viewport",
+            (below.top - end).toFloat(), ParityViews.offsetIn(content, below).second)
         assertEquals("the setup: the top line is above the viewport", true, top.bottom <= end)
         assertEquals(listOf("Below the fold"), ParityCompare.extraTexts(render, 0, runs, emptyMap()))
     }

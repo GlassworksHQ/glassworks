@@ -185,6 +185,21 @@ export class Session extends StandardSession {
     return this.getFlow(await this.keyReady).setUpApp(bounded, this.d.frame.appOptions(opts, (q) => (this.d.confirm ?? window.confirm)(q), at));
   }
 
+  override get diagnosticImages() {
+    const backup = this.savedThisRun;
+    if (process.env.NEXT_PUBLIC_KILN_BENCH !== '1' || this.closed || !backup || this.s.backup !== backup) return [];
+    return backup.files.map(({ part, size, sha256 }) => ({
+      part, size,
+      read: async () => {
+        const files = this.result?.meta.id === backup.id ? this.result.files : await this.d.backups.files(backup);
+        const file = files.find(f => f.part === part);
+        if (this.closed || this.savedThisRun !== backup || !file || file.data.length !== size || file.sha256 !== sha256)
+          throw Error('Backup unavailable');
+        return file.data;
+      },
+    }));
+  }
+
   /** Done and failed installs download the files from this session's run, or from this browser's store for an earlier session's. */
   override async downloadBackup(): Promise<void> {
     const b = this.s.backup;

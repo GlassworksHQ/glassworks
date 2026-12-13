@@ -356,7 +356,7 @@ internal class TargetPickerView(
         // An unassigned area has JSON null here. optString would turn that into the word "null".
         val indent = r.isChild || (r.type == TargetPickerItems.Type.AREA &&
             !(inputs().areas.optJSONObject(r.target)?.opt("floor_id") as? String).isNullOrEmpty())
-        val row = if (indent) TreeRow(r.last) else LinearLayout(ctx.context)
+        val row = if (indent) TreeRow(ctx, r.last) else LinearLayout(ctx.context)
         row.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -405,35 +405,6 @@ internal class TargetPickerView(
         return row
     }
 
-    /** HA's ha-tree-indicator sits 4 px from inline start. Its 48 px SVG stretches vertically only. */
-    private inner class TreeRow(private val last: Boolean) : LinearLayout(ctx.context) {
-        private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = theme.dividerColor
-            style = Paint.Style.STROKE
-            strokeWidth = 2f * ctx.dp
-            pathEffect = DashPathEffect(floatArrayOf(strokeWidth, strokeWidth), 0f)
-        }
-        private val path = Path()
-
-        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-            super.onSizeChanged(w, h, oldw, oldh)
-            val x = 28f * ctx.dp
-            path.rewind()
-            path.moveTo(x, 0f)
-            path.lineTo(x, if (last) h / 2f else h.toFloat())
-            path.moveTo(x, h / 2f)
-            path.lineTo(40f * ctx.dp, h / 2f)
-        }
-
-        override fun dispatchDraw(canvas: Canvas) {
-            canvas.save()
-            if (layoutDirection == LAYOUT_DIRECTION_RTL) canvas.scale(-1f, 1f, width / 2f, 0f)
-            canvas.drawPath(path, line)
-            canvas.restore()
-            super.dispatchDraw(canvas)
-        }
-    }
-
     /** The row's icon and its color: what `_renderRow` puts in its start slot, or null for none (a device's brand). */
     private fun iconFor(r: TargetPickerItems.Row.Item): Pair<String, Int>? = when (r.type) {
         TargetPickerItems.Type.ENTITY -> {
@@ -460,5 +431,34 @@ internal class TargetPickerView(
             -1 -> "mdi:home-floor-negative-1"
             else -> "mdi:home"
         }
+    }
+}
+
+/** HA's ha-tree-indicator sits 4 px from inline start. Its 48 px SVG stretches vertically only. */
+internal class TreeRow(private val ctx: VitroCardContext, private val last: Boolean) : LinearLayout(ctx.context) {
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = ctx.theme.dividerColor
+        style = Paint.Style.STROKE
+        strokeWidth = 2f * ctx.dp
+        pathEffect = DashPathEffect(floatArrayOf(strokeWidth, strokeWidth), 0f)
+    }
+    private val path = Path()
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        val x = 28f * ctx.dp
+        path.rewind()
+        path.moveTo(x, 0f)
+        path.lineTo(x, if (last) h / 2f else h.toFloat())
+        path.moveTo(x, h / 2f)
+        path.lineTo(40f * ctx.dp, h / 2f)
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        canvas.save()
+        if (layoutDirection == LAYOUT_DIRECTION_RTL) canvas.scale(-1f, 1f, width / 2f, 0f)
+        canvas.drawPath(path, line)
+        canvas.restore()
+        super.dispatchDraw(canvas)
     }
 }

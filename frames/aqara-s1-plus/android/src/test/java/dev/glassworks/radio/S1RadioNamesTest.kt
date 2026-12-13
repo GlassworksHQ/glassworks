@@ -83,6 +83,7 @@ class S1RadioNamesTest {
                 RadioFile.THREAD_LEAVE to "radio/thread-leave",
                 RadioFile.FIRMWARE_REQUEST to "radio/fw-request",
                 RadioFile.ZIGBEED to "radio/zigbeed-8.2.2",
+                RadioFile.ZIGBEE_BACKUP to "radio/zigbee-backup.json",
             ),
             RadioFile.entries.associateWith(agent.radio::file),
         )

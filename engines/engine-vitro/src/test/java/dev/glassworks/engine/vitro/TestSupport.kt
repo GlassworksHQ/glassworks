@@ -268,6 +268,8 @@ class FakeHaServer {
      * url path that is no dashboard.
      */
     @Volatile var otherPanels: Map<String, String> = emptyMap()
+    @Volatile var yamlPanels: Set<String> = emptySet()
+    @Volatile var yamlResources = false
     @Volatile var panelTitles: Map<String, String> = emptyMap()
 
     /**
@@ -339,6 +341,7 @@ class FakeHaServer {
             if (effective && !admin) continue
             out.put(path, JSONObject().put("component_name", "lovelace").put("url_path", path).put("require_admin", effective))
         }
+        for (path in yamlPanels) out.optJSONObject(path)?.put("config", JSONObject().put("mode", "yaml"))
         for ((path, title) in panelTitles) out.optJSONObject(path)?.put("title", title)
         for ((path, component) in otherPanels) out.put(path, JSONObject().put("component_name", component).put("url_path", path).put("require_admin", false))
         return out
@@ -652,6 +655,7 @@ class FakeHaServer {
                 else -> ok(sock, id, panels())
             }
             "auth/current_user" -> if (!holdCurrentUser) currentUser?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
+            "lovelace/info" -> ok(sock, id, JSONObject().put("resource_mode", if (yamlResources) "yaml" else "storage"))
             "lovelace/resources" -> ok(sock, id, resources)
             "lovelace/config" -> {
                 val error = configError ?: configFailures.poll()

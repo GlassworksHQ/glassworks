@@ -133,6 +133,14 @@ export class StandardSession implements SetupSteps, WifiSteps {
     this.panel = undefined;
   }
 
+  /** A support check can borrow the current shell without claiming USB again or closing Kiln's connection. */
+  get diagnosticShell(): Pick<PanelShell, 'run' | 'pull'> | undefined {
+    return process.env.NEXT_PUBLIC_KILN_BENCH === '1' && !this.closed ? this.panel : undefined;
+  }
+
+  /** Only install sessions can offer a partition saved in this run. */
+  get diagnosticImages(): { part: string; size: number; read: () => Promise<Uint8Array> }[] { return []; }
+
   get isClosed(): boolean { return this.closed; }
 
   /** A flow has begun on this session (FEL picked, or a device connected): a new one gets a new session. */

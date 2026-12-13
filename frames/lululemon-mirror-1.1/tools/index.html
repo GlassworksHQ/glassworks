@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-SCRIPT_HASH'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Mirror 1.1 extractor · Glassworks</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f5f2;color:#222526;font:16px/1.5 system-ui,sans-serif}
+main{max-width:820px;margin:auto;padding:36px 22px}header,.row,.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{font-size:19px;letter-spacing:-.5px;font-weight:650;margin-bottom:45px}header svg{width:32px;height:32px}
+small{font-size:13px;letter-spacing:0;font-weight:500}header small{margin-left:auto;color:#675443;background:#ece7da;border-radius:6px;padding:4px 10px}
+h1{font-size:clamp(31px,6vw,46px);line-height:1.1;letter-spacing:-1.7px;margin:0}p{margin:10px 0;color:#53585a}
+h2{font-size:19px;margin:0;letter-spacing:-.45px}section{background:white;border:1px solid #dcdedb;border-radius:17px;padding:24px;margin:20px 0}
+button,select{font:inherit;border-radius:9px;cursor:pointer;padding:10px 16px;font-size:15px;font-weight:600;border:1px solid #cdcfcb;background:white;color:inherit}
+button:hover{background:#f4f4f3}button.primary{background:#222526;color:white;border-color:transparent}button.primary:hover{background:#393b3c}
+button:disabled{opacity:.45;cursor:default}button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #db5367;outline-offset:3px}
+.actions{margin-top:20px}#status{border-left:3px solid #93999c;padding:0 0 0 13px;margin:22px 0 0;white-space:pre-line}
+#status[data-state=error]{border-color:#bd3e2b;color:#9a2f1f}#status[data-state=ok]{border-color:#15765b;color:#13634c}
+pre,output{display:block;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:10px;background:#f3f5f4;padding:15px;font:14px/1.65 ui-monospace,monospace}
+[hidden]{display:none!important}progress{accent-color:#15765b;width:100%;margin-top:20px}summary{cursor:pointer;font-weight:600}
+details{padding:16px 0;border-top:1px solid #d8ddda}code{font-size:.94em}footer{margin-top:26px;color:#6c7273;font-size:13px}#end{margin-left:auto}
+</style>
+<main>
+<header><!-- MARK -->Glassworks <small>Research tool · NXP</small></header>
+<h1>Mirror 1.1 extractor</h1>
+<p>Save the Android system image from your own Mirror or a local backup. Files stay on this computer.</p>
+<section>
+<h2>Choose a source</h2>
+<p>Start the Mirror normally. Use a USB data cable and desktop Chrome or Edge. Select the Mirror and approve USB debugging on its screen if prompted. Leave “Always allow” unchecked.</p>
+<div class="actions">
+<button id="usb" class="primary">Connect via USB</button>
+<button id="disk">Open raw backup</button>
+<input id="file" type="file" hidden>
+<button id="end" hidden>Disconnect</button>
+</div>
+<p id="status" role="status" aria-live="polite">Ready. The tool only requests reads from the Mirror.</p>
+<pre id="report" hidden></pre>
+</section>
+<section id="export" hidden>
+<h2>Save a partition</h2>
+<p><code>super.img</code> contains the Android system and vendor software. <code>boot_a.img</code> contains the slot A kernel and ramdisk. Neither is a complete backup.</p>
+<div class="actions">
+<select id="part" aria-label="Partition"></select>
+<button class="primary" id="save">Save and verify</button>
+<button id="stop" hidden>Cancel</button>
+</div>
+<progress id="progress" hidden max="1" value="0" aria-label="Transfer and verification"></progress>
+<p id="transfer" role="status"></p>
+<output id="receipt" hidden></output>
+</section>
+<details><summary>What if the Mirror doesn't appear or says unauthorized?</summary>
+<p>Check that the cable carries data and close other programs using Android debugging. If Android offers no approval prompt, stop. A browser cannot grant itself permission. Do not reset the Mirror.</p>
+</details>
+<details><summary>Which backup can I open?</summary>
+<p>Select the uncompressed eMMC user-area image from your Mirror, typically about 15 GiB. A ZIP, a single boot image or a mounted folder won't work. The tool checks the partition table and exports only the partition you choose.</p>
+<p>If macOS already sees the Mirror as an unmounted USB disk, use the companion Mac reader. Never initialize or repair a disk at the computer's prompt.</p>
+</details>
+<footer>Read-only on the Mirror · No upload or analytics · Keep images and checksums private.</footer>
+</main>
+<script>/* BUNDLE */</script>
+</html>

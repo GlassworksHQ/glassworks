@@ -166,26 +166,29 @@ class VitroView(
         set(v) {
             if (field == v) return
             field = v
-            // Only the main toolbar follows it: a subview keeps HA's toolbar either way (subviewBackRow, #1001), so no view rebuilds.
+            // A subview keeps its Back button (#1001). Rebind its actions without rebuilding its cards.
             refreshHeader()
         }
+    @Volatile private var loadedResources: List<LovelaceResource> = emptyList()
+
     /**
      * The dashboard's Lovelace resources. Islands load them into their page, and a card-mod-only fallback routes on
      * whether card-mod is among them, so a change rebuilds the cached views and the current one. The island server
      * reads it on its own threads (the folders its proxy forwards).
      */
-    @Volatile var resourcesList: List<LovelaceResource> = emptyList()
+    var resourcesList: List<LovelaceResource>
+        get() = loadedResources
         set(v) {
             val firstAnswer = !resourcesKnown
             resourcesKnown = true
             val held = scheduler.takeResourceHold()
             // A list equals another with the same resources; whether Bubble's modules apply changes the routes too.
-            if (field == v && (field as? LovelaceResourceList)?.bubbleModules == (v as? LovelaceResourceList)?.bubbleModules) {
+            if (loadedResources == v && (loadedResources as? LovelaceResourceList)?.bubbleModules == (v as? LovelaceResourceList)?.bubbleModules) {
                 // The first answer is what a held first build waited for, even when it's the empty list it assumed.
                 if (firstAnswer && held != null && dashboard === held.config) renderView(held.index, forceRebuild = false, pushHistory = false)
                 return
             }
-            field = v
+            loadedResources = v
             // The islands load the resources into their page: new resources need new pages, pooled ones too.
             dropBuiltViews(keepIslands = false)
             closePooledIslands()
@@ -194,6 +197,15 @@ class VitroView(
             val index = held?.takeIf { dashboard === it.config }?.index ?: webViewIndex ?: currentViewIndex
             dashboard?.let { renderView(index, forceRebuild = true, pushHistory = held == null) }
         }
+
+    /** Re-enter the bounded first-build wait. Even a timeout must not reuse the previous scripts. */
+    internal fun awaitFreshResources() {
+        scheduler.dropResourceHold()
+        dropBuiltViews(keepIslands = false)
+        closePooledIslands()
+        loadedResources = emptyList()
+        resourcesKnown = false
+    }
 
     /**
      * Whether Home Assistant has answered for this server's Lovelace resources ([resourcesList] set since
@@ -474,11 +486,11 @@ class VitroView(
     internal val toastMessages: List<String> get() = toasts.messages
 
     /**
-     * Back navigation for the host's back key: closes the More-Info sheet first, then returns to the view the user
+     * Back closes the open menu or More Info sheet first, then returns to the view the user
      * came from. False when there is nothing to go back to.
      */
     fun goBack(): Boolean {
-        if (closeMoreInfo()) return true
+        if (header.menu.close() || closeMoreInfo()) return true
         if (viewBackStack.isEmpty()) return false
         val prev = viewBackStack.removeLast()
         renderView(prev, forceRebuild = false, pushHistory = false)
@@ -506,15 +518,10 @@ class VitroView(
         viewBackStack.clear()
         viewCache.forgetViewState()
         // Another Home Assistant: no island of this one's carries over, nor what its islands' losses decided.
-        dropBuiltViews(keepIslands = false)
-        closePooledIslands()
+        awaitFreshResources()
         islands.forgetServer()
         IslandCardSizes.clear()
-        scheduler.dropResourceHold()
         webViewIndex = null
-        resourcesList = emptyList()
-        // Another server's resources are its own answer's: none is known until it comes.
-        resourcesKnown = false
         // Nothing of the old server stays on screen while the new one connects: not its tabs, not its backdrop, and
         // a backdrop image still loading from it doesn't land afterwards.
         header.clear()
@@ -683,7 +690,7 @@ class VitroView(
      * Makes More Info modal, as HA's dialog is: while it's open, the dashboard (tabs, cards, pinned cards) takes no
      * keyboard focus and is hidden from TalkBack, and both come back when it closes.
      */
-    private fun blockDashboardFocus(block: Boolean) {
+    internal fun blockDashboardFocus(block: Boolean) {
         val mode = if (block) FOCUS_BLOCK_DESCENDANTS else FOCUS_AFTER_DESCENDANTS
         val a11y = if (block) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_AUTO
         for (v in listOf(shell, overlayLayer)) {
@@ -697,6 +704,7 @@ class VitroView(
      * (the cards' and the sheet's) try again what failed while it was down.
      */
     fun connectionRestored() {
+        header.readResourceMode(reconnected = true)
         moreInfo?.takeIf { !it.isDismissed }?.reconnected()
         LiveCameraFeed.connectionRestored(store)
     }
@@ -841,12 +849,25 @@ class VitroView(
     /** get_panels title for hui-root when the first view has no title. */
     internal var panelTitle: () -> String? = { null }
 
+    internal fun applyKiosk(config: org.json.JSONObject) {
+        header.hideSidebar = config.optBoolean("hideSidebar", true)
+        hideHeader = config.optBoolean("hideHeader", true)
+        header.requestLayout()
+    }
+
     internal fun refreshHeader() {
+        header.menu.close()
+        header.requestLayout()
+        contentHost.requestLayout()
+        (viewCache[currentViewIndex] as? SubviewFrame)?.getChildAt(0)?.requestLayout()
+        // During the initial state wait the Back row sits directly in the host.
+        (contentHost.getChildAt(0) as? SubviewToolbar)?.requestLayout()
         val cfg = dashboard
         if (hideHeader || cfg == null) {
             header.visibility = GONE
             return
         }
+        header.readResourceMode()
         header.show(cfg, currentViewIndex, headerTheme())
     }
 

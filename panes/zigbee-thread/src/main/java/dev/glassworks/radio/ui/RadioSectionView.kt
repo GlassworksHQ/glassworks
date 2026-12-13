@@ -38,7 +38,10 @@ import dev.glassworks.ui.Glass
  * Views are made once and updated on every [bind] (every couple of seconds while the menu is open), so
  * the dataset field keeps its focus and text. Main thread only.
  */
-class RadioSectionView(private val context: Context) {
+class RadioSectionView(
+    private val context: Context,
+    supportedModes: Set<RadioMode> = RadioMode.entries.toSet(),
+) {
 
     var onRun: ((Request, (String?) -> Unit) -> Unit)? = null
     /** `Thread dataset` typed or pasted on the panel: null = handed over, else why not. */
@@ -67,7 +70,7 @@ class RadioSectionView(private val context: Context) {
     var choosing = false
 
     /** Design C (#63 round 2), as setup's radio step: Zigbee or Thread, then the role. Tapping another role asks to switch. */
-    val tiles = RadioTechPicker(context).apply { onPick = { m -> tap(m) } }
+    val tiles = RadioTechPicker(context, supportedModes).apply { onPick = { m -> tap(m) } }
 
     private fun bindChips(f: RadioFollowUp.Facts) {
         val running = (flow.running as? Request.Mode)?.mode
@@ -102,8 +105,10 @@ class RadioSectionView(private val context: Context) {
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(legend(RoleStyle.ZIGBEE, "Zigbee"), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = s.px(22f) })
-            addView(legend(RoleStyle.THREAD, "Thread"))
+            val hasZigbee = RadioMode.ZIGBEE_TCP in supportedModes || RadioMode.ZIGBEE_ROUTER in supportedModes
+            val hasThread = RadioMode.THREAD in supportedModes || RadioMode.THREAD_ROUTER in supportedModes
+            if (hasZigbee) addView(legend(RoleStyle.ZIGBEE, "Zigbee"), LinearLayout.LayoutParams(-2, -2).apply { if (hasThread) marginEnd = s.px(22f) })
+            if (hasThread) addView(legend(RoleStyle.THREAD, "Thread"))
         }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = s.px(14f) })
         addView(offNote, LinearLayout.LayoutParams(-2, -2).apply { topMargin = s.px(16f) })
         addView(offLeave, LinearLayout.LayoutParams(-2, -2).apply { topMargin = s.px(10f) })

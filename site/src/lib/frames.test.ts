@@ -24,6 +24,14 @@ describe("heroPanel", () => {
 });
 
 describe("installLink", () => {
+  it("keeps the NXP Mirror research separate from the original Mirror installer", () => {
+    const nxp = frameById("lululemon-mirror-1.1")!;
+    expect(nxp.status).toBe("planned");
+    expect(installLink(nxp)).toBeUndefined();
+    expect(downloadLink(nxp)).toBeUndefined();
+    expect(installLink(frameById("lululemon-mirror")!)?.href).toBe("https://kiln.glassworks.dev/lululemon-mirror");
+  });
+
   it("sends a tested device to its base's Kiln page, as Kiln's picker does", () => {
     const base = fake("base", { kiln: "/base" });
     const tested = fake("tested", { kind: "tested", base: "base" } as Partial<FrameDesign>);

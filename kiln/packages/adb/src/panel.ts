@@ -173,33 +173,43 @@ export class Panel implements PanelShell {
     }
   }
 
-  async pull(path: string, o: { signal?: AbortSignal; maxBytes?: number } = {}): Promise<Uint8Array> {
-    const { signal, maxBytes = Infinity } = o;
+  /** Stream a large adb pull with backpressure. An early return closes the sync socket. */
+  async *pullChunks(path: string, signal?: AbortSignal): AsyncGenerator<Uint8Array> {
     signal?.throwIfAborted();
     const sync = await this.adb.sync();
-    const reader = sync.read(path).getReader();
-    const stop = () => { void reader.cancel(signal?.reason).catch(() => {}); };
+    let closing: Promise<void> | undefined;
+    const stop = () => { closing ??= sync.dispose().catch(() => {}); };
     signal?.addEventListener('abort', stop, { once: true });
     try {
-      const parts: Uint8Array[] = [];
-      let n = 0;
+      const reader = sync.read(path).getReader();
       for (;;) {
         signal?.throwIfAborted();
         const { done, value } = await reader.read();
+        signal?.throwIfAborted();
         if (done) break;
-        parts.push(value);
-        n += value.byteLength;
-        if (n > maxBytes) { stop(); break; }
+        yield value;
       }
-      signal?.throwIfAborted();
-      const out = new Uint8Array(n);
-      let at = 0;
-      for (const x of parts) { out.set(x, at); at += x.byteLength; }
-      return out;
     } finally {
       signal?.removeEventListener('abort', stop);
-      await sync.dispose().catch(() => {});
+      stop();
+      await closing;
     }
+  }
+
+  async pull(path: string, o: { signal?: AbortSignal; maxBytes?: number; onProgress?: (done: number) => void } = {}): Promise<Uint8Array> {
+    const parts: Uint8Array[] = [];
+    let n = 0;
+    for await (const part of this.pullChunks(path, o.signal)) {
+      parts.push(part);
+      n += part.byteLength;
+      o.onProgress?.(n);
+      if (n > (o.maxBytes ?? Infinity)) break;
+    }
+    o.signal?.throwIfAborted();
+    const out = new Uint8Array(n);
+    let at = 0;
+    for (const x of parts) { out.set(x, at); at += x.byteLength; }
+    return out;
   }
 
   openStream(service: string): Promise<ByteStream> {

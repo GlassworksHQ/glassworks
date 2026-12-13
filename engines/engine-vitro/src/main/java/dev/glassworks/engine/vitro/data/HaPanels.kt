@@ -15,6 +15,7 @@ import org.json.JSONObject
 internal class HaPanels private constructor(
     val components: Map<String, String>,
     val titles: Map<String, String>,
+    val yaml: Set<String>,
 ) {
     companion object {
         fun parse(response: JSONObject): HaPanels? {
@@ -22,14 +23,16 @@ internal class HaPanels private constructor(
             val result = response.optJSONObject("result") ?: return null
             val components = mutableMapOf<String, String>()
             val titles = mutableMapOf<String, String>()
+            val yaml = mutableSetOf<String>()
             for (path in result.keys()) {
                 val panel = result.optJSONObject(path)
                 components[path] = panel?.optString("component_name").orEmpty()
+                if (panel?.optJSONObject("config")?.optString("mode") == "yaml") yaml += path
                 if (panel != null && !panel.isNull("title")) {
                     panel.optString("title").takeIf { it.isNotEmpty() }?.let { titles[path] = it }
                 }
             }
-            return HaPanels(components, titles)
+            return HaPanels(components, titles, yaml)
         }
     }
 }

@@ -47,6 +47,7 @@ describe('the picker', () => {
     // stable: no stage in its name and no pill, and every frame can be picked
     expect(screen.getByRole('radio', { name: 'Aqara S1 Plus' })).toHaveProperty('dataset.state', 'checked');
     expect(screen.getByRole('radio', { name: 'lululemon Studio Mirror' })).toHaveProperty('disabled', false);
+    expect(screen.getByRole('radio', { name: /^lululemon Studio Mirror 1\.1/ })).toHaveProperty('disabled', true);
     expect(screen.getByRole('radio', { name: 'Generic Android' })).toHaveProperty('disabled', false);
     expect(screen.queryByRole('radio', { name: 'Google Pixel Tablet' })).toBeNull();
     const pills = (name: string) => screen.getByRole('radio', { name }).textContent ?? '';
@@ -278,7 +279,7 @@ describe('the picker, split 3D catalog + sticky inspector rail', () => {
     expect(screen.getByText('Already installed on Aqara S1 Plus?')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Finish setting up' }).getAttribute('href')).toBe('/aqara-s1-plus/set-up');
     expect(screen.getByRole('link', { name: 'Undo an install' }).getAttribute('href')).toBe('/aqara-s1-plus/undo');
-    fireEvent.click(screen.getByRole('radio', { name: /^lululemon Studio Mirror/ }));
+    fireEvent.click(screen.getByRole('radio', { name: 'lululemon Studio Mirror' }));
     expect(screen.getByRole('link', { name: 'Finish setting up' }).getAttribute('href')).toBe('/lululemon-mirror/set-up');
     // the Mirror's in-place install keeps a restore point, with routes of its own: someone back on another day finds it
     expect(screen.getByRole('link', { name: 'Undo an install' }).getAttribute('href')).toBe('/lululemon-mirror/undo');

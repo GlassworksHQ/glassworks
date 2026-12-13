@@ -36,6 +36,7 @@ class GenericAndroid(
     private val context: Context,
     override val presence: PresenceSource? = null,
     override val light: LightSource? = null,
+    override val agent: FrameAgent = NoAgent,
     private val prop: (String) -> String = DeviceFrame::systemProperty,
 ) : Frame {
     private val deviceFrame = DeviceFrame.of(prop)
@@ -101,10 +102,17 @@ class GenericAndroid(
     override fun panes(ctx: PaneContext, device: ScheduledExecutorService) = emptyList<Pane>()
 
     /**
-     * The Device page, named after the device: the standard rows ([deviceItems]), with no root update service.
+     * The Device page, named after the device: the standard rows ([deviceItems]), reporting the root update service
+     * when this device frame ships a frame agent ([AgentCapability.APP_UPDATES]).
      */
     override fun deviceSection(context: Context, running: (String) -> Pane?): SettingsSection =
-        SettingsSection(DEVICE, friendlyName().ifBlank { "Device" }, deviceItems(context, this) { SilentUpdates.Root.NONE })
+        SettingsSection(DEVICE, friendlyName().ifBlank { "Device" }, deviceItems(context, this) {
+            when {
+                AgentCapability.APP_UPDATES !in agent.declared -> SilentUpdates.Root.NONE
+                agent.offers(AgentCapability.APP_UPDATES) -> SilentUpdates.Root.PRESENT
+                else -> SilentUpdates.Root.MISSING
+            }
+        })
 
     companion object {
         /**
