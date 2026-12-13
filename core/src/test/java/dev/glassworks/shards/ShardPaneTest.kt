@@ -96,6 +96,51 @@ class ShardPaneTest {
         assertEquals(emptyList<ApiEntity>(), p.entities())
     }
 
+    @Test fun `a start that takes the speaker and then throws lets go of it, and its stop runs`() {
+        val s = object : TestShard() {
+            override fun start(context: ShardContext) {
+                ctx = context
+                context.speaker.take()
+                throw IllegalStateException("half started")
+            }
+        }
+        val p = pane(s)
+        p.start()
+        assertEquals(1, s.stopped)
+        assertFalse(s.ctx.speaker.isHeld)
+        assertEquals(listOf(PanelEvent.SpeakerClaimed(true, "shard:hello"), PanelEvent.SpeakerClaimed(false, "shard:hello")), emitted)
+        assertEquals(emptyList<ApiEntity>(), p.entities())
+        assertEquals(emptyList<String>(), startedIds)
+    }
+
+    @Test fun `what the panel said before the start reaches the shard right after it`() {
+        val s = TestShard()
+        val p = pane(s)
+        p.onEvent(PanelEvent.SpeakerClaimed(true, "")) // voice speaking
+        p.onEvent(PanelEvent.VolumeGain(0.4f))
+        assertEquals("not running yet", emptyList<ShardEvent>(), s.events)
+        p.start()
+        assertTrue((s.events[0] as ShardEvent.SpeakerHeld).held)
+        assertEquals(0.4f, (s.events[1] as ShardEvent.VolumeGain).gain)
+    }
+
+    @Test fun `a setting whose entity changes, with the same id, lists the entities again`() {
+        val s = object : TestShard() {
+            override fun start(context: ShardContext) {
+                super.start(context)
+                context.settings.show(listOf(Setting.Switch("chime", "Chime", "", true, SettingEntity.DISABLED_BY_DEFAULT)))
+            }
+        }
+        val p = pane(s)
+        p.start()
+        s.ctx.settings.show(listOf(Setting.Switch("chime", "Doorbell chime", "", true, SettingEntity.DISABLED_BY_DEFAULT)))
+        assertEquals(1, rebuilds)
+        assertEquals("Doorbell chime", p.entities().single { it.objectId == "shard_hello_chime" }.name)
+        // The same definition again: nothing to tell Home Assistant.
+        s.ctx.settings.show(listOf(Setting.Switch("chime", "Doorbell chime", "", true, SettingEntity.DISABLED_BY_DEFAULT)))
+        assertEquals(1, rebuilds)
+    }
+
     @Test fun `a throwing callback is logged and skipped`() {
         val p = pane(object : TestShard() {
             override fun onEvent(event: ShardEvent) = throw RuntimeException("boom")

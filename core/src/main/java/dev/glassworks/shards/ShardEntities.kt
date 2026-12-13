@@ -45,6 +45,22 @@ object ShardEntities {
     }
 
     /**
+     * What [items]' entities say, one line each: their kind, key, title, options or bounds and whether they're on by
+     * default. When it changes, Home Assistant must list the entities again, even if no object id did.
+     */
+    fun definitions(items: List<Setting>): List<String> = items.mapNotNull { s ->
+        when (s) {
+            is Setting.Switch -> s.takeIf { it.entity != SettingEntity.NONE }?.let { "switch ${s.key} ${s.title} ${s.entity}" }
+            is Setting.Text -> s.takeIf { it.entity != SettingEntity.NONE }?.let { "text ${s.key} ${s.title} ${s.entity}" }
+            is Setting.Choice -> s.takeIf { it.entity != SettingEntity.NONE }
+                ?.let { "select ${s.key} ${s.title} ${s.entity} ${s.options.joinToString("|") { o -> "${o.value}=${o.label}" }}" }
+            is Setting.Number -> s.takeIf { it.entity != SettingEntity.NONE }
+                ?.let { "number ${s.key} ${s.title} ${s.entity} ${s.min} ${s.max} ${s.step} ${s.unit}" }
+            else -> null
+        }
+    }
+
+    /**
      * The `CONFIG` entities for shard [id]'s settings that ask for one ([SettingEntity]): object id `shard_<id>_<key>`,
      * disabled in Home Assistant unless marked [SettingEntity.ENABLED], each reading and writing its value in [prefs].
      * [changed] runs after Home Assistant sets one.

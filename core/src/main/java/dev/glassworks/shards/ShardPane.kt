@@ -73,6 +73,8 @@ class ShardPane(
     @Volatile private var settingItems: List<Setting> = emptyList()
     private val speaker = SpeakerClaim()
     private val othersHolding = HashSet<String>()
+    /** The last volume gain the panel sent, before the shard started too: it hears it right after its start. */
+    @Volatile private var lastGain: Float? = null
     private val languageListener: () -> Unit = { deliver(ShardEvent.LanguageChanged(Language.current)) }
 
     /** Why the shard was stopped for breaking an entity rule, or null. */
@@ -82,15 +84,35 @@ class ShardPane(
 
     override fun start() {
         if (running || refused != null) return
-        // A start that throws doesn't count: the shard stays stopped, and an update that never started can roll back.
-        if (!onMain("start") { shard.start(PanelContext()) }) return
+        // A start that throws, or doesn't return in time, doesn't count: the shard stays stopped, what it took is let
+        // go, and an update that never started can roll back.
+        when (onMain("start") { shard.start(PanelContext()) }) {
+            Outcome.DONE -> {}
+            // It ran and threw: its stop runs now, and what it took is let go.
+            Outcome.FAILED -> { onMain("stop") { shard.stop() }; failedStart(); return }
+            // It never ran: nothing to stop.
+            Outcome.ABANDONED -> { failedStart(); return }
+            // Still running when the wait gave up: its stop runs right after it, on the main thread.
+            Outcome.LATE -> { main.post { guard("stop") { shard.stop() } }; failedStart(); return }
+        }
         running = true
         recheck()
         if (refused == null) {
             Language.addListener(languageListener)
             services.started(loaded.id)
             EspHomeLog.i("Shard ${loaded.id} started")
+            // What the panel already told the panes: someone else holding the speaker, and the volume.
+            if (synchronized(othersHolding) { othersHolding.isNotEmpty() }) deliver(ShardEvent.SpeakerHeld(true))
+            lastGain?.let { deliver(ShardEvent.VolumeGain(it)) }
         }
+    }
+
+    /** After a start that failed: what the shard took is let go, its entities with the rest. */
+    private fun failedStart() {
+        speaker.release()
+        checked = emptyList()
+        settingItems = emptyList()
+        services.entitiesChanged()
     }
 
     override fun stop() {
@@ -112,7 +134,7 @@ class ShardPane(
                 } ?: return
                 ShardEvent.SpeakerHeld(held)
             }
-            is PanelEvent.VolumeGain -> ShardEvent.VolumeGain(event.gain)
+            is PanelEvent.VolumeGain -> ShardEvent.VolumeGain(event.gain).also { lastGain = event.gain }
             is PanelEvent.HomeAssistantSubscribed -> ShardEvent.HomeAssistantConnected(event.authenticated)
             else -> return
         }
@@ -138,30 +160,59 @@ class ShardPane(
         }
     }
 
+    /**
+     * [block], a call into the shard's code: what it throws is logged and skipped. Exceptions and linkage errors (a
+     * class that doesn't link against this SDK) are the shard's; the VM's own errors (out of memory, a stack overflow)
+     * aren't caught, so the crash sentinel deals with them.
+     */
     private fun <T> guard(op: String, block: () -> T): T? = try {
         block()
     } catch (e: InterruptedException) {
         Thread.currentThread().interrupt()
         null
-    } catch (t: Throwable) {
-        EspHomeLog.w("shard ${loaded.id} failed in $op", t)
+    } catch (e: Exception) {
+        EspHomeLog.w("shard ${loaded.id} failed in $op", e)
         null
+    } catch (e: LinkageError) {
+        EspHomeLog.w("shard ${loaded.id} failed in $op", e)
+        null
+    }
+
+    /** How a call on the main thread went ([onMain]). */
+    private enum class Outcome {
+        /** It ran to the end. */
+        DONE,
+
+        /** It ran and threw. */
+        FAILED,
+
+        /** The wait gave up before it began: it never runs. */
+        ABANDONED,
+
+        /** The wait gave up while it ran: it finishes later. */
+        LATE,
     }
 
     /**
      * [block] on the main thread, as the SDK promises for start and stop, guarded; waits up to [MAIN_WAIT_S] for it.
-     * Returns whether it ran to the end in time.
+     * A call given up on before it began never runs late.
      */
-    private fun onMain(op: String, block: () -> Unit): Boolean {
-        if (Looper.myLooper() == main.looper) return guard(op) { block(); true } == true
+    private fun onMain(op: String, block: () -> Unit): Outcome {
+        if (Looper.myLooper() == main.looper) return if (guard(op) { block(); true } == true) Outcome.DONE else Outcome.FAILED
         val done = CountDownLatch(1)
         val ok = java.util.concurrent.atomic.AtomicBoolean(false)
-        main.post { try { ok.set(guard(op) { block(); true } == true) } finally { done.countDown() } }
-        if (!done.await(MAIN_WAIT_S, TimeUnit.SECONDS)) {
-            EspHomeLog.w("shard ${loaded.id} took over ${MAIN_WAIT_S}s in $op")
-            return false
+        // QUEUED, then RUNNING when it begins; ABANDONED when the wait gives up first.
+        val state = java.util.concurrent.atomic.AtomicInteger(QUEUED)
+        main.post {
+            if (!state.compareAndSet(QUEUED, RUNNING)) return@post
+            try { ok.set(guard(op) { block(); true } == true) } finally { done.countDown() }
         }
-        return ok.get()
+        if (!done.await(MAIN_WAIT_S, TimeUnit.SECONDS)) {
+            val never = state.compareAndSet(QUEUED, ABANDONED)
+            EspHomeLog.w("shard ${loaded.id} took over ${MAIN_WAIT_S}s in $op; given up")
+            return if (never) Outcome.ABANDONED else Outcome.LATE
+        }
+        return if (ok.get()) Outcome.DONE else Outcome.FAILED
     }
 
     /** What this shard gets from the panel. */
@@ -242,11 +293,12 @@ class ShardPane(
      */
     private val settingsHost = object : SettingsHost {
         override fun show(items: List<Setting>) {
-            val hadEntities = ShardEntities.forSettings(loaded.id, settingItems, prefs) {}.map { it.objectId }
+            val before = ShardEntities.definitions(settingItems)
             settingItems = items.toList()
             EspHomeLog.i("Shard ${loaded.id} settings: ${items.size} items; drawn on the panel from step 5")
-            val now = ShardEntities.forSettings(loaded.id, settingItems, prefs) {}.map { it.objectId }
-            if (now != hadEntities && running) {
+            // Any change to what the entities say (a title, the options, the bounds, on by default), not only their
+            // ids: Home Assistant learns it when the device lists its entities again.
+            if (ShardEntities.definitions(settingItems) != before && running) {
                 recheck()
                 services.entitiesChanged()
             }
@@ -255,5 +307,8 @@ class ShardPane(
 
     private companion object {
         const val MAIN_WAIT_S = 10L
+        const val QUEUED = 0
+        const val RUNNING = 1
+        const val ABANDONED = 2
     }
 }
