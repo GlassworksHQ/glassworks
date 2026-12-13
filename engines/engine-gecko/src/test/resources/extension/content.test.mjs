@@ -705,6 +705,13 @@ test("mobile Add uses Gecko's clone when available and a page object otherwise",
   }
 });
 
+test("a late kiosk setting hides the dock on HA's already running page", () => {
+  const p = page({ hui: true, hass: { dockedSidebar: "docked" } });
+  p.send({ type: "config", config: { hideSidebar: true } });
+  assert.equal(p.items.dockedSidebar, '"always_hidden"');
+  assert.deepEqual(p.events.filter((e) => e.type === "hass-dock-sidebar").map((e) => e.detail.dock), ["always_hidden"]);
+});
+
 test("opening a non-kiosk page keeps the browser's own sidebar preference", async () => {
   for (const value of ['"auto"', '"always_hidden"', '"docked"', undefined]) {
     const p = page({ hui: true, storage: value ? { dockedSidebar: value } : {} });

@@ -129,6 +129,24 @@ class WebFallbackTest {
         return page
     }
 
+    @Test fun sidebarEntitySubscriptionsOutliveTheDashboardConfig() {
+        server.entityRegistryDisplay = JSONObject("""{"entities":[{"ei":"person.sam"},{"ei":"update.bridge"}]}""")
+        val page = openSidebarDashboard()
+        fun followed(): Set<String> {
+            val stopped = server.commands("unsubscribe_events").map { it.getInt("subscription") }
+            return server.commands("subscribe_entities").filter { it.getInt("id") !in stopped }.flatMap { msg ->
+                val ids = msg.optJSONArray("entity_ids") ?: return@flatMap emptyList<String>()
+                (0 until ids.length()).map { ids.getString(it) }
+            }.toSet()
+        }
+        val sidebar = setOf("person.sam", "update.bridge")
+        awaitMain("sidebar follows the profile and updates") { followed().containsAll(sidebar) }
+        server.dashboardConfigs = mapOf("admin-only" to views(living.replace("light.lounge_lamp", "light.desk")))
+        page.load("$base/admin-only/living")
+        awaitMain("another dashboard") { "light.desk" in followed() }
+        assertTrue("active subscriptions after the switch: ${followed()}", followed().containsAll(sidebar))
+    }
+
     @Test fun sidebarTracksAPanelRenameWithoutReopening() {
         server.panelTitles = mapOf("wall-test" to "Family")
         val vv = vitroView(openSidebarDashboard())

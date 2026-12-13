@@ -701,6 +701,44 @@ class SectionsViewChromeTest {
         assertEquals("the badges over the card", badges.bottom + 16, heading.top)
     }
 
+    @Test fun fractionalDockUsesTheSamePixelWidthForBuildAndResize() {
+        // Build without attaching. A mismatched resize listener would keep posting rebuilds forever.
+        val metrics = activity.resources.displayMetrics
+        val original = android.util.DisplayMetrics().apply { setTo(metrics) }
+        try {
+            metrics.widthPixels = 1140
+            metrics.density = 1.15f
+            val vv = VitroView(activity, store, 0)
+            vv.useTestSession()
+            vv.applyKiosk(JSONObject().put("hideSidebar", false))
+            vv.sidebar.prepare(1140)
+            assertEquals(294, vv.sidebar.inset)
+            val view = LovelaceParser.parseDashboard(JSONObject("""{"views":[{"type":"sections","max_columns":3}]}""")).views.single()
+            val ctx = requireNotNull(vv.cardContext(vv.headerTheme(), 0))
+            vv.buildViewTree(view, ctx)
+            // The usable 846 px / 1.15 is below the 736 dp needed for two columns.
+            assertEquals(1, ctx.scope.viewColumns)
+        } finally {
+            metrics.setTo(original)
+        }
+    }
+
+    @Config(qualifiers = "w1000dp-h720dp-land-mdpi")
+    @Test fun responsiveHeaderUsesTheViewportWhileColumnsUseTheSpaceBesideTheDock() {
+        // hui-view-header.ts uses @media (min-width: 768px) even when a 256px dock leaves 744px.
+        val vv = render(headerView("responsive"), w = 1000) {
+            it.applyKiosk(JSONObject().put("hideSidebar", false))
+            it.sidebar.prepare(1000)
+        }
+        repeat(2) {
+            draw(vv, 1000, 720)
+            val (heading, badges) = vv.headingAndBadges()
+            assertEquals(2, vv.grid().columns)
+            assertEquals(heading.right + 8, badges.left)
+            vv.sidebar.toggle()
+        }
+    }
+
     @Test fun aResponsiveHeaderPutsTheCardAndTheBadgesSideBySideFrom768Px() {
         val vv = render(headerView("responsive"))
         val (heading, badges) = vv.headingAndBadges()

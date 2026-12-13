@@ -132,6 +132,64 @@ class DashboardSidebarTest {
         }
     }
 
+    @Test fun dockKeepsKeyboardFocusOnTheSamePanelWhenRowsChange() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val owner = VitroView(activity.get(), EntityStore(), 0)
+            owner.sidebar.panels = { panels }
+            owner.applyKiosk(JSONObject().put("hideSidebar", false))
+            activity.get().setContentView(owner)
+            fun history(): View {
+                owner.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(640, MeasureSpec.EXACTLY))
+                owner.layout(0, 0, 960, 640)
+                return all(owner.sidebar).single { it.contentDescription == "History" }
+            }
+            val old = history()
+            assertTrue(old.requestFocus())
+            owner.sidebar.refresh()
+            val updated = history()
+            assertTrue(old !== updated)
+            assertTrue(updated.isFocused)
+        }
+    }
+
+    @Test fun modalBlocksTheDockButTheDrawerCanTakeFocus() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val owner = VitroView(activity.get(), EntityStore(), 0)
+            owner.applyKiosk(JSONObject().put("hideSidebar", false))
+            activity.get().setContentView(owner)
+            owner.sidebar.prepare(960)
+            owner.blockDashboardFocus(true)
+            assertEquals(ViewGroup.FOCUS_BLOCK_DESCENDANTS, owner.sidebar.descendantFocusability)
+            assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, owner.sidebar.importantForAccessibility)
+            owner.blockDashboardFocus(false)
+            assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, owner.sidebar.importantForAccessibility)
+            owner.sidebar.prepare(324)
+            owner.sidebar.toggle()
+            assertTrue(owner.sidebar.descendantFocusability != ViewGroup.FOCUS_BLOCK_DESCENDANTS)
+            assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, owner.sidebar.importantForAccessibility)
+        }
+    }
+
+    @Test fun reconnectRefreshesTheAdminRepairBadgeAndIgnoresAnOlderReply() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val owner = VitroView(activity.get(), EntityStore(), 0)
+            val replies = mutableListOf<(Boolean, Any?, JSONObject?) -> Unit>()
+            owner.useTestSession(testSession(store = owner.store, haUser = { JSONObject("""{"id":"sam","is_admin":true}""") },
+                callWs = { msg, done -> if (msg.optString("type") == "repairs/list_issues") replies += done }))
+            owner.applyKiosk(JSONObject().put("hideSidebar", false))
+            activity.get().setContentView(owner)
+            owner.sidebar.prepare(960)
+            assertEquals(1, replies.size)
+            owner.connectionRestored()
+            assertEquals(2, replies.size)
+            replies.last()(true, JSONObject("""{"issues":[{"ignored":false},{"ignored":true}]}"""), null)
+            replies.first()(true, JSONObject("""{"issues":[]}"""), null)
+            ShadowLooper.idleMainLooper()
+            owner.sidebar.prepare(960)
+            assertTrue(all(owner.sidebar).any { it.contentDescription == "Settings, 1" })
+        }
+    }
+
     @Test fun drawerTakesFocusAndHidesThePageFromAccessibility() {
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
             val owner = VitroView(activity.get(), EntityStore(), 0)
