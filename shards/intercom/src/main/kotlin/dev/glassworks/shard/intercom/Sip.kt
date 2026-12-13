@@ -24,8 +24,20 @@ interface Sip {
 
     fun answer(id: String): Int
 
+    /**
+     * Answers a panel's call with [header] (`X-Glassworks-Id`, [CallSignature]) on the 200 OK, which proves this panel
+     * to the caller.
+     */
+    fun answer(id: String, header: String): Int = answer(id)
+
     /** Declines an incoming call: 486 Busy Here. */
     fun decline(id: String): Int
+
+    /** Refuses an incoming call that isn't trusted: 403 with [reason] as its phrase ("Clocks disagree"), before it rings. */
+    fun refuse(id: String, reason: String = "Forbidden"): Int = decline(id)
+
+    /** This panel's own SDP `a=fingerprint` on call [id]: what its answer's proof signs. */
+    fun localFingerprint(id: String): String? = null
 
     fun hangUp(id: String): Int
 
@@ -40,6 +52,22 @@ interface Sip {
     /** Registers the account again, on the transports baresip has now ([RegistrationRetry]). */
     fun register(): Int
 
+    /**
+     * The panel-to-panel account (#2289): [aor] like `<sip:gw-<id>@panel>`, with no registrar, DTLS-SRTP required and
+     * the `X-Glassworks-Id` header read off calls; null removes it. It sits beside the server account.
+     */
+    fun local(aor: String?): Int = 0
+
+    /**
+     * Calls another panel at [uri] from the panel-to-panel account. Before the INVITE goes, [sign] gets its Call-ID and
+     * this panel's own SDP fingerprint and returns the header to put on it. The call's id comes with
+     * [SipEvent.Outgoing].
+     */
+    fun dialPanel(uri: String, sign: (callId: String, fingerprint: String) -> String): Int = dial(uri)
+
+    /** Sends a pairing message ([Pairing]) to [uri] from the panel-to-panel account. */
+    fun message(uri: String, body: String): Int = 0
+
     /** The call's playback gain, 0 to 1, applied to decoded audio before it plays ([CallVolume]). Any thread. */
     fun playbackGain(gain: Float)
 }
@@ -48,10 +76,22 @@ interface Sip {
 sealed class SipEvent {
     data class Registered(val text: String) : SipEvent()
     data class RegisterFailed(val text: String) : SipEvent()
-    data class Incoming(val id: String, val peer: String, val name: String?) : SipEvent()
+    /** A call came in; [panel] is set when it came to the panel-to-panel account. */
+    data class Incoming(val id: String, val peer: String, val name: String?, val panel: PanelCall? = null) : SipEvent()
     data class Outgoing(val id: String, val peer: String) : SipEvent()
     data class Ringing(val id: String) : SipEvent()
-    data class Established(val id: String) : SipEvent()
+    /** The call is on; [panel] carries the answer's proof for a call this panel made to another. */
+    data class Established(val id: String, val panel: PanelCall? = null) : SipEvent()
+    /** The call's media is encrypted (DTLS-SRTP done). */
+    data class Secure(val id: String) : SipEvent()
+    /** A pairing message ([Pairing]) from [source], the address it came from. */
+    data class Message(val source: String, val body: String) : SipEvent()
     data class Closed(val id: String, val reason: String) : SipEvent()
     data class AudioError(val id: String, val text: String) : SipEvent()
 }
+
+/**
+ * What a call between panels carries (#2289): where it came from, its `X-Glassworks-Id` header, and the other side's
+ * SDP `a=fingerprint` (for an incoming call, the INVITE's; for an established call this panel made, the answer's).
+ */
+data class PanelCall(val source: String, val header: String?, val fingerprint: String?)
