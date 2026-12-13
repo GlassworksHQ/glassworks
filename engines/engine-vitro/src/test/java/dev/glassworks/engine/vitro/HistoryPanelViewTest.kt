@@ -916,6 +916,47 @@ class HistoryPanelViewTest {
     }
 
     @Test
+    fun switchingFiltersRestoresOnlyTheirOwnSelectionsAndExpandedRows() {
+        pickerAsked = arrayListOf()
+        (pickerAnswers.getValue("get_states") as JSONArray).put(JSONObject().put("entity_id", "binary_sensor.window")
+            .put("attributes", JSONObject().put("device_class", "window")))
+        val view = panel(wide = true)
+        settle()
+        val type = HaText.ui("ui.components.filter-entity-types.caption")
+        val integrations = HaText.ui("ui.panel.config.integrations.caption")
+        fun open(label: String) {
+            tap(view, label)
+            layout(view)
+        }
+        fun row(key: String) = all(pane(view)).single { it.tag == key }
+        fun select(key: String) {
+            row(key).performClick()
+            idle()
+            settle()
+            layout(view)
+        }
+        fun checked(key: String) = row(key).createAccessibilityNodeInfo().isChecked
+
+        open(type)
+        tap(row("binary_sensor"), HaText.ui("ui.components.filter-entity-types.expand"))
+        layout(view)
+        select("binary_sensor/none")
+        open(integrations)
+        assertFalse(checked("hue"))
+        select("hue")
+        open(type)
+        assertTrue(checked("binary_sensor/none"))
+        assertFalse(checked("binary_sensor/window"))
+        assertEquals(setOf("binary_sensor"), pane(view).state.filter!!.expanded)
+        open(integrations)
+        assertTrue(checked("hue"))
+        assertFalse(checked("demo"))
+        assertEquals(listOf("binary_sensor/none"), view.shown.filters.types)
+        assertEquals(listOf("hue"), view.shown.filters.integrations)
+        assertTrue("Integrations restored Type expansion", pane(view).state.filter!!.expanded.isEmpty())
+    }
+
+    @Test
     fun switchingToIntegrationsReplacesTypeAndWritesTheTranslatedResultsDomain() {
         pickerAsked = arrayListOf()
         val view = panel(wide = true, types = listOf("binary_sensor"))
