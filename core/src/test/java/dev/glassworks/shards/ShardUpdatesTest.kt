@@ -27,7 +27,7 @@ import java.nio.file.Files
 class ShardUpdatesTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val work = Files.createTempDirectory("shard-updates").toFile()
-    private val store = ShardStore(File(work, "shards"), app.getSharedPreferences("store-test", Context.MODE_PRIVATE), ShardPanel(1, "1.2.0", 34, "arm64-v8a")) {}
+    private val store = ShardStore(File(work, "shards"), app.getSharedPreferences("store-test", Context.MODE_PRIVATE), ShardPanel(1, "1.2.0", 34, "arm64-v8a"), { true })
     private var now = 1_700_000_000_000L
     private val asked = ArrayList<Pair<String?, String?>>()
     private var answer: () -> ShardLinks.Fetched = { throw IOException("offline") }

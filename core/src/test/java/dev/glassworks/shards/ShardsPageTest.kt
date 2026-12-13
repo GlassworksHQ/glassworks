@@ -182,6 +182,32 @@ class ShardsPageTest {
         assertTrue(app.getSharedPreferences(ShardUpdates.PREFS, Context.MODE_PRIVATE).all.isEmpty())
     }
 
+    private fun secretsFile() = File(File(app.applicationInfo.dataDir, "shared_prefs"), "${ShardHost.secretsName("hello")}.xml")
+
+    @Test fun `a factory reset removes a shard already waiting for removal, with its secrets`() {
+        install()
+        app.getSharedPreferences(ShardHost.secretsName("hello"), Context.MODE_PRIVATE).edit().putString("account", "sealed").commit()
+        assertTrue(secretsFile().isFile)
+        // Removed while it ran, in an earlier process: marked, its code no longer loaded here.
+        assertTrue(host.store.removeAtNextStart("hello"))
+        assertTrue(host.removeAll())
+        assertEquals(emptySet<String>(), host.store.removing())
+        assertEquals(emptySet<String>(), host.store.ids())
+        assertFalse("no secrets file outlives the shard", secretsFile().exists())
+        assertTrue(app.getSharedPreferences(ShardHost.secretsName("hello"), Context.MODE_PRIVATE).all.isEmpty())
+    }
+
+    @Test fun `a shard whose code is loaded here is removed only at a start, even when it's off`() {
+        install()
+        host.loaded += "hello" // turned off since, but its class loader lives until the app ends
+        assertEquals("the app must restart", true, host.remove("hello"))
+        assertEquals(setOf("hello"), host.store.removing())
+        assertTrue("nothing deleted under its code", File(app.filesDir, "${ShardHost.ROOT}/hello").isDirectory)
+        // A factory reset leaves it marked too, for the restart that follows.
+        assertTrue(host.removeAll())
+        assertEquals(setOf("hello"), host.store.removing())
+    }
+
     private companion object {
         val KEY: ShardSigningKey by lazy { ShardSigningKey.generate() }
     }

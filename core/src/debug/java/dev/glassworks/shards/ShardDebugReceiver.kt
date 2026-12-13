@@ -61,7 +61,7 @@ class ShardDebugReceiver : BroadcastReceiver() {
             }
             "enable" -> { store.setEnabled(id, true); logResult("$id on from the next start") }
             "disable" -> { store.setEnabled(id, false); logResult("$id off from the next start") }
-            "remove" -> { store.remove(id); logResult("$id removed") }
+            "remove" -> logResult(if (store.remove(id)) "$id removed" else "$id not all removed: the next start tries again")
             "list" -> logResult(store.ids().joinToString(prefix = "installed: ") { i ->
                 store.installed(i)?.let { "${it.manifest.id} ${it.manifest.version} ${if (it.enabled) "on" else "off"}" } ?: "$i broken"
             })
