@@ -143,6 +143,11 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                 onError = { ctx.showToast(dev.glassworks.engine.vitro.ui.HaToast(it)) }
             }
             host.body.addView(row, host.body.indexOfChild(status), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            feed.onTalkUnavailable = {
+                ctx.main.post {
+                    if (open && !host.isDismissed && host.trace == null) host.inFrontend(entityId, "info", "More Info: $TWO_WAY")
+                }
+            }
             feed.onMicrophone = { mic ->
                 rtc = mic != null
                 talk.attach(mic)

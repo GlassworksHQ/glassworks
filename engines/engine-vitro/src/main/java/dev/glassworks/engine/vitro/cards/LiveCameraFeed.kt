@@ -96,6 +96,7 @@ internal class LiveCameraFeed(
     private val pollMs = if (stream) POLL_MS else SNAPSHOT_MS
     /** Only a two-way More Info dialog opts in. Detach before closing the player so Stop runs on its worker. */
     var onMicrophone: ((CameraMicrophone?) -> Unit)? = null
+    var onTalkUnavailable: (() -> Unit)? = null
 
     /** What the connection knows of its cameras: their capabilities, a WebRTC that failed to connect. */
     private val knowledge = CameraKnowledge.of(ctx.store)
@@ -712,11 +713,11 @@ internal class LiveCameraFeed(
     private fun open(kind: CameraStreamKind): CameraSlot? {
         val players = ctx.cameraPlayers
         val target = host
+        val talk = foreground && onMicrophone != null && kind == CameraStreamKind.WEB_RTC && knowledge.twoWayAudio(entityId) == true
         val created = if (players == null || target == null) null else guard(kind) {
-            if (foreground && onMicrophone != null && kind == CameraStreamKind.WEB_RTC && knowledge.twoWayAudio(entityId) == true)
-                players.createForTalk(entityId)
-            else players.create(entityId, kind)
+            if (talk) players.createForTalk(entityId) else players.create(entityId, kind)
         }
+        if (talk && created?.microphone == null) onTalkUnavailable?.invoke()
         if (created == null) {
             // No player for it here (or it threw): that kind failed, as HA's player reports `hasVideo: false`.
             failed(kind)
