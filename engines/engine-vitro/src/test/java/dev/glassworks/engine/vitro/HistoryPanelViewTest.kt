@@ -535,6 +535,46 @@ class HistoryPanelViewTest {
     }
 
     @Test
+    fun typeRequestsKeepTheFullLanguageTag() {
+        val previous = HaLocale.current
+        try {
+            pickerAsked = arrayListOf()
+            val view = panel(wide = true)
+            settle()
+            HaLocale.set(previous.copy(language = "zh-Hant"), notify = false)
+            tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+            val requests = pickerAsked!!.filter { it.optString("type") == "frontend/get_translations" }
+            assertEquals(setOf("title", "entity_component"), requests.map { it.getString("category") }.toSet())
+            assertTrue(requests.all { it.getString("language") == "zh-Hant" })
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
+    }
+
+    @Test
+    fun aNewClassWhileTypeIsOpenPreventsBroadeningTheSavedFilter() {
+        pickerAsked = arrayListOf()
+        val states = pickerAnswers.getValue("get_states") as JSONArray
+        fun add(dc: String) {
+            states.put(JSONObject().put("entity_id", "binary_sensor.$dc").put("attributes", JSONObject().put("device_class", dc)))
+        }
+        add("door")
+        val view = panel(wide = true, types = listOf("binary_sensor/none"))
+        settle()
+        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+        layout(view)
+        val row = all(pane(view)).single { it.tag == "binary_sensor/door" }
+        add("motion") // Not a watched target. HA now has a third class.
+        row.performClick()
+        idle()
+        settle()
+        layout(view)
+        assertEquals(listOf("binary_sensor/none", "binary_sensor/door"), view.shown.filters.types)
+        assertTrue(all(pane(view)).any { it.tag == "binary_sensor/motion" })
+        assertTrue(frontend.isEmpty())
+    }
+
+    @Test
     fun stoppedTypeReadCannotHandOffThePreviousPage() {
         val view = panel(wide = true)
         settle()
