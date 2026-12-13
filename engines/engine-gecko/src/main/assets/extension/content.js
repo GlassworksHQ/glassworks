@@ -240,7 +240,12 @@
         if (!bar) return false;
         if (m.key === "ui.sidebar.sidebar_toggle") {
           const menu = sr(bar.querySelector("ha-menu-button"))?.querySelector("ha-icon-button");
-          if (!menu) return false;
+          // On wide screens HA already shows the sidebar and renders no button. Keep that
+          // page available for a panel selection or Back instead of timing out the handoff.
+          if (!menu) {
+            const dashboard = hui.wrappedJSObject;
+            return dashboard?.narrow === false && ["auto", "docked"].includes(dashboard.hass?.dockedSidebar);
+          }
           menu.click();
           return true;
         }
@@ -251,7 +256,9 @@
           if (item?.value !== m.key || !item.data) continue;
           if (item.data.subItems) {
             const dropdown = el.closest("ha-dropdown");
-            const detail = cloneInto({}, window);
+            // HA reads the item from the page realm, even without Gecko's cloning helper.
+            const clone = globalThis.cloneInto;
+            const detail = typeof clone === "function" ? clone({}, window) : globalThis.createObjectIn(window);
             detail.item = item;
             dropdown.dispatchEvent(new CustomEvent("wa-select", { detail }));
           } else if (item.data.action) item.data.action();
