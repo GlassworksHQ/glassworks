@@ -58,5 +58,16 @@
   "s1.settings_app": "Impostazioni Aqara",
   "s1.boot.starting": "Avvio in corso",
   "s1.manage.thread_link": "Condividi la rete Thread di Home Assistant (avvia prima la condivisione sul pannello)",
-  "s1.manage.licence": "MIT, con il core Glassworks sotto MPL-2.0"
+  "s1.manage.licence": "MIT, con il core Glassworks sotto MPL-2.0",
+  "s1.device.loader.title": "Programma di caricamento della cornice",
+  "s1.device.loader.dated": "Sì, installato via rete ({date})",
+  "s1.device.loader.yes": "Sì",
+  "s1.device.loader.check_failed": "Sì, ma la verifica dopo il riavvio non è riuscita: {detail}",
+  "s1.device.loader.error": "Errore: {detail}",
+  "s1.device.loader.restarting": "Installazione in corso. Il pannello si riavvia una volta per completarla.",
+  "s1.device.loader.downloading": "Installazione in corso: download degli strumenti della versione ufficiale di Magisk",
+  "s1.device.loader.installing": "Installazione in corso: {detail}",
+  "s1.device.loader.not_installed": "Non installato: {detail}",
+  "s1.device.loader.pending": "Non ancora. Il pacchetto radio dell’app installerà il programma di caricamento.",
+  "s1.device.loader.no_helper": "No. Questa immagine di avvio non include l’helper root. Per installare il programma di caricamento, aggiorna una volta il pannello con Kiln su {kiln}."
 }

@@ -58,5 +58,16 @@
   "s1.settings_app": "Aqara-Einstellungen",
   "s1.boot.starting": "Wird gestartet",
   "s1.manage.thread_link": "Thread-Netzwerk von Home Assistant teilen (zuerst auf dem Panel starten)",
-  "s1.manage.licence": "MIT, der Glassworks-Kern unter MPL-2.0"
+  "s1.manage.licence": "MIT, der Glassworks-Kern unter MPL-2.0",
+  "s1.device.loader.title": "Frame-Loader",
+  "s1.device.loader.dated": "Ja, am {date} über das Netzwerk installiert",
+  "s1.device.loader.yes": "Ja",
+  "s1.device.loader.check_failed": "Ja, aber die Prüfung nach dem Neustart ist fehlgeschlagen: {detail}",
+  "s1.device.loader.error": "Fehler: {detail}",
+  "s1.device.loader.restarting": "Installation läuft: Zum Abschluss startet das Panel einmal neu",
+  "s1.device.loader.downloading": "Installation läuft: Die offiziellen Magisk-Werkzeuge werden heruntergeladen",
+  "s1.device.loader.installing": "Installation läuft: {detail}",
+  "s1.device.loader.not_installed": "Nicht installiert: {detail}",
+  "s1.device.loader.pending": "Noch nicht. Das Funk-Bundle der App installiert den Loader.",
+  "s1.device.loader.no_helper": "Nein. Diesem Boot-Image fehlt der Root-Helfer. Aktualisiere das Panel einmal mit Kiln unter {kiln}, um den Loader zu installieren."
 }

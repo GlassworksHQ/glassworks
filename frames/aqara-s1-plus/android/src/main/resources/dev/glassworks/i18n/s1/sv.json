@@ -58,5 +58,16 @@
   "s1.settings_app": "Aqara-inställningar",
   "s1.boot.starting": "Startar",
   "s1.manage.thread_link": "Dela Home Assistants Thread-nätverk (starta det på panelen först)",
-  "s1.manage.licence": "MIT, med Glassworks-kärnan under MPL-2.0"
+  "s1.manage.licence": "MIT, med Glassworks-kärnan under MPL-2.0",
+  "s1.device.loader.title": "Frame-laddare",
+  "s1.device.loader.dated": "Ja, installerad via nätverket den {date}",
+  "s1.device.loader.yes": "Ja",
+  "s1.device.loader.check_failed": "Ja, men kontrollen efter omstarten misslyckades: {detail}",
+  "s1.device.loader.error": "Fel: {detail}",
+  "s1.device.loader.restarting": "Installerar. Panelen startar om en gång för att slutföra installationen.",
+  "s1.device.loader.downloading": "Installerar: hämtar verktygen från den officiella versionen av Magisk",
+  "s1.device.loader.installing": "Installerar: {detail}",
+  "s1.device.loader.not_installed": "Inte installerad: {detail}",
+  "s1.device.loader.pending": "Inte än. Appens radiopaket installerar laddaren.",
+  "s1.device.loader.no_helper": "Nej. Den här boot-avbilden saknar root-hjälparen. Installera laddaren genom att uppdatera panelen en gång med Kiln på {kiln}."
 }

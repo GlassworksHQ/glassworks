@@ -58,5 +58,16 @@
   "s1.settings_app": "Paramètres Aqara",
   "s1.boot.starting": "Démarrage",
   "s1.manage.thread_link": "Partager le réseau Thread de Home Assistant (lance d’abord le partage sur le panneau)",
-  "s1.manage.licence": "MIT, avec le noyau Glassworks sous MPL-2.0"
+  "s1.manage.licence": "MIT, avec le noyau Glassworks sous MPL-2.0",
+  "s1.device.loader.title": "Chargeur du cadre",
+  "s1.device.loader.dated": "Oui, installé via le réseau le {date}",
+  "s1.device.loader.yes": "Oui",
+  "s1.device.loader.check_failed": "Oui, mais la vérification après le redémarrage a échoué : {detail}",
+  "s1.device.loader.error": "Erreur : {detail}",
+  "s1.device.loader.restarting": "Installation en cours. Le panneau redémarre une fois pour terminer.",
+  "s1.device.loader.downloading": "Installation en cours : téléchargement des outils de la version officielle de Magisk",
+  "s1.device.loader.installing": "Installation en cours : {detail}",
+  "s1.device.loader.not_installed": "Non installé : {detail}",
+  "s1.device.loader.pending": "Pas encore. Le paquet radio de l’application installera le chargeur.",
+  "s1.device.loader.no_helper": "Non. Cette image de démarrage ne contient pas l’assistant root. Pour installer le chargeur, mets le panneau à jour une fois avec Kiln sur {kiln}."
 }

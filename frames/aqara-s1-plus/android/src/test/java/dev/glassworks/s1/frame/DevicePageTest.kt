@@ -6,6 +6,7 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import dev.glassworks.frame.GenericAndroid
+import dev.glassworks.i18n.Language
 import dev.glassworks.manage.ManageFixture
 import dev.glassworks.manage.text
 import dev.glassworks.pane.SettingsItem
@@ -88,6 +89,30 @@ class DevicePageTest {
         assertEquals("init said nothing", "Unknown", s.items.filterIsInstance<SettingsItem.Info>().single { it.title() == "Aqara cloud daemon" }.detail())
         assertEquals("an agent without the block", "Not blocked: this panel's frame agent can't block it yet",
             s.items.filterIsInstance<SettingsItem.Info>().single { it.title() == "Aqara's internet access" }.detail())
+    }
+
+    @Test fun theLoaderFollowsTheMenuAndManageLanguageWithoutReadingTheRecordAgain() {
+        var reads = 0
+        val device = S1Device(AqaraCloud(run = { "" }), props, reader = { it.run() }, clock = { 0L },
+            record = { reads++; BootWriter.Record("error", 1, "helper: A & B") })
+        fun page() = device.section(app) { null }
+        val f = ManageFixture().apply { statusFn = { status.copy(sections = listOf(page())) } }
+        val browser = f.Browser().also { it.signInWithHa() }
+        try {
+            Language.setProfile("en")
+            val row = page().items.filterIsInstance<SettingsItem.Info>().single { it.title() == "Frame loader" }
+            assertEquals("Error: helper: A & B", row.detail())
+            assertTrue(browser.get("/device").text().contains("Error: helper: A &amp; B"))
+            Language.setProfile("de")
+            assertEquals("Frame-Loader", row.title())
+            assertEquals("Fehler: helper: A & B", row.detail())
+            val html = browser.get("/device").text()
+            assertTrue(html.contains("Frame-Loader"))
+            assertTrue(html.contains("Fehler: helper: A &amp; B"))
+            assertEquals(1, reads)
+        } finally {
+            Language.reset()
+        }
     }
 
     @Test fun aqarasInternetAccessSaysWhatTheFrameAgentDoes() {
