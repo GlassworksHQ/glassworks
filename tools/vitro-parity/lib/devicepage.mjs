@@ -1022,6 +1022,29 @@ export function moreInfoDialog(opts) {
     return null;
   };
   const open = surface();
+  if (open && opts?.moreInfoLightColor) {
+    const mi = find(document, 'ha-more-info-dialog');
+    const light = find(mi.shadowRoot, 'more-info-light');
+    const color = [...(light?.shadowRoot?.querySelectorAll('ha-icon-button-toggle') ?? [])]
+      .find((button) => button.control === 'color');
+    if (!color) return null;
+    if (!color.selected) {
+      if (window.__gwColorButton !== color) {
+        window.__gwColorButton = color;
+        color.click();
+      }
+      return null;
+    }
+    // The mode event reaches more-info-content after the toggle. Wait for a member to rebuild.
+    const scrubber = find(mi.shadowRoot, 'ha-control-scrubber');
+    if (!scrubber) return null;
+    if (window.__gwColorMember !== scrubber) {
+      scrubber.scrollIntoView({ block: 'center', behavior: 'instant' });
+      window.__gwColorMember = scrubber;
+      return null;
+    }
+    return open;
+  }
   const picks = opts && Array.isArray(opts.moreInfoCleanAreas) ? opts.moreInfoCleanAreas : null;
   if (open && picks) {
     // `more_info_clean_areas`: "Cleaning · By area", once (again after 5 s if it didn't open), then, once its areas are
