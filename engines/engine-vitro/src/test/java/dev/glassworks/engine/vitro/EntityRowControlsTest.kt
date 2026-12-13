@@ -455,7 +455,8 @@ class EntityRowControlsTest {
         assertEquals("a reload added a field", listOf("script.goodnight"), calls())
     }
 
-    @Test fun theScriptSheetTracksTheQueueAndCancelsEveryRun() {
+    @Test @Config(qualifiers = "hdpi")
+    fun theScriptSheetTracksTheQueueAndCancelsEveryRun() {
         val id = "script.goodnight"
         services = JSONObject("""{"script":{"goodnight":{"fields":{}}}}""")
         fun update(mode: String, current: Int, unavailable: Boolean = false) {
@@ -470,6 +471,7 @@ class EntityRowControlsTest {
         val sheet = requireNotNull(vv.openSheet)
         fun action(label: String) = all(sheet).first { it.contentDescription == label && it.isClickable && shown(it, sheet) }
         assertTrue("Idle" in texts(sheet))
+        assertTrue("Never still toggles absolute time", button(sheet, "Never").isClickable)
         assertFalse(action("Cancel").isEnabled)
         update("single", 1)
         assertTrue("Running…" in texts(sheet))
@@ -480,6 +482,8 @@ class EntityRowControlsTest {
         assertTrue(action("Run").isEnabled)
         update("queued", 2)
         assertTrue("1 queued" in texts(sheet))
+        // GeckoView rounds the 21 CSS px queue row at 1.5x so the controls start at device pixel 339.
+        assertEquals(32, button(sheet, "1 queued").layoutParams.height)
         action("Cancel all").performClick()
         assertEquals(listOf("script.turn_off"), calls())
         assertEquals(id, calls.single().third!!.getString("entity_id"))
