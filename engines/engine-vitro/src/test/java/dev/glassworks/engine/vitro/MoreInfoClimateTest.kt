@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.cards.ThermostatDialView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -180,6 +181,46 @@ class MoreInfoClimateTest {
         val shown = if (line.getEllipsisCount(0) > 0) label.text.take(line.getEllipsisStart(0)).toString() + "…" else line.text.toString()
         assertEquals("Horizontal swi…", shown)
         assertEquals("Horizontal swing mode", menu.contentDescription)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun rtlMenuCutsFromTheVisualLeftEvenInsideAnEnglishRun() {
+        // ha-control-select-menu in GeckoView 20261125.1, 1.5x, dir=rtl on an English device.
+        val previous = HaLocale.current
+        try {
+            HaLocale.set(previous.copy(language = "he"), notify = false)
+            val c = ctx()
+            val label = "מצב מאוורר אוטומטי"
+            val menu = HaControlSelectMenu(c, "mdi:fan", label)
+            val (title, value) = all(menu).filterIsInstance<TextView>()
+            fun cut(view: TextView, expected: String) {
+                val line = view.layout
+                val shown = line.text.toString().replace("\u200f", "")
+                assertEquals(expected, shown)
+                val marker = line.text.indexOf('…')
+                assertTrue("the dots belong at the left edge of $shown", line.isRtlCharAt(marker) &&
+                    line.getPrimaryHorizontal(marker + 1) <= line.getLineLeft(0) + 1)
+            }
+            fun check(width: Float, mode: String, expected: String) {
+                menu.bind(listOf("fan" to mode), "fan", true)
+                menu.measure(View.MeasureSpec.makeMeasureSpec(c.px(width), View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(c.px(48f), View.MeasureSpec.EXACTLY))
+                menu.layout(0, 0, menu.measuredWidth, menu.measuredHeight)
+                cut(value, expected)
+                cut(title, if (width == 120f) "מצב מאוור…" else "מצב מאוורר או…")
+                assertEquals(label, menu.contentDescription)
+                assertEquals(mode, value.text.toString())
+                assertEquals(c.px(10f), (title.parent as View).left)
+            }
+            check(120f, "עוצמה Turbo 2 גבוהה", "עוצמה 2…")
+            check(140f, "עוצמה Turbo 2 גבוהה", "עוצמה rbo 2…")
+            check(120f, "Turbo 2 מהירות גבוהה", "Turbo 2 …")
+            check(140f, "Turbo 2 מהירות גבוהה", "Turbo 2 מהי…")
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
     }
 
     @Test
