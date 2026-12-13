@@ -3,6 +3,7 @@
 package dev.glassworks.shard.photos
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -31,6 +32,13 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
+
+/** Android's explicit clock preference wins. In automatic mode use the panel's locale, even on a US device. */
+internal fun photoTime(context: Context, locale: Locale, now: Date): String {
+    val panel = context.createConfigurationContext(Configuration().apply { setLocale(locale) })
+    val skeleton = if (DateFormat.is24HourFormat(panel)) Skeleton.HOUR24_MINUTE else "hm"
+    return SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, skeleton), locale).format(now)
+}
 
 /** One displayed bitmap and one decode at most. Rotate and crop in the canvas without a third bitmap. */
 internal class PhotoView(context: Context, private val shard: ShardContext, private val media: MediaPhotos) :
@@ -99,9 +107,9 @@ internal class PhotoView(context: Context, private val shard: ShardContext, priv
         override fun run() {
             val now = Date()
             val locale = Locale.forLanguageTag(shard.words.language)
-            fun format(pattern: String) = SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, pattern), locale).format(now)
-            time.text = format(if (DateFormat.is24HourFormat(context)) Skeleton.HOUR24_MINUTE else "hm")
-            date.text = format(Skeleton.MONTH_WEEKDAY_DAY)
+            time.text = photoTime(context, locale, now)
+            val pattern = DateFormat.getBestDateTimePattern(locale, Skeleton.MONTH_WEEKDAY_DAY)
+            date.text = SimpleDateFormat(pattern, locale).format(now)
             main.postDelayed(this, 60_000L - now.time % 60_000L)
         }
     }

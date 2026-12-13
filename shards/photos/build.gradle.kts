@@ -35,6 +35,7 @@ dependencies {
     compileOnly("dev.glassworks:shard-sdk:0.1.0")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.17")
     testImplementation("dev.glassworks:shard-sdk:0.1.0")
     // PhotosPackageTest opens the package the build made and checks it, as a panel will.
     testImplementation("dev.glassworks:shard-format:0.1.0")
@@ -42,6 +43,7 @@ dependencies {
 
 // The package test reads the .gwp, so the package comes first.
 tasks.withType<Test>().configureEach {
+    systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/")
     dependsOn("packageShard")
     val gwp = layout.buildDirectory.file("outputs/shard/photos-1.0.0.gwp")
     inputs.file(gwp).withPropertyName("shardPackage").withPathSensitivity(PathSensitivity.NONE)
