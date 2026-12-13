@@ -205,7 +205,21 @@
   // link. Use the rendered controls: HA decides which ones exist for this user and dashboard.
   if (port && window === window.top) {
     let requested = false;
+    const mainElement = () => sr(document.querySelector("home-assistant"))?.querySelector("home-assistant-main");
     portListeners.push((m) => {
+      if (m?.type === "sidebarDock" && (m.dock === "auto" || m.dock === "docked")) {
+        // Before HA starts, its preference reader picks this up. On an already mounted
+        // document sidebar-mixin listens for hass-dock-sidebar and persists the change.
+        localStorage.setItem("dockedSidebar", JSON.stringify(m.dock));
+        const main = mainElement();
+        if (main) {
+          const clone = globalThis.cloneInto;
+          const detail = typeof clone === "function" ? clone({}, window) : globalThis.createObjectIn(window);
+          detail.dock = m.dock;
+          main.dispatchEvent(new CustomEvent("hass-dock-sidebar", { detail, bubbles: true, composed: true }));
+        }
+        return;
+      }
       if (requested || m?.type !== "headerAction" || typeof m.key !== "string") return;
       requested = true;
       const dialogs = new Set();
@@ -235,6 +249,12 @@
       if (m.key === "ui.sidebar.sidebar_toggle") window.addEventListener("hass-drawer-closed", afterClose, true);
 
       function invoke() {
+        if (m.key === "ui.notification_drawer.title") {
+          const main = mainElement();
+          if (!main) return false;
+          main.dispatchEvent(new CustomEvent("hass-show-notifications"));
+          return true;
+        }
         const hui = root();
         const bar = sr(hui);
         if (!bar) return false;

@@ -73,14 +73,16 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
 
     /** A native dock tap follows the user into HA. Never post to a frame or another origin. */
     fun connect(port: PagePort) {
-        val choice = pending ?: return
-        if (!owner.header.hideSidebar && port.topLevel && OAuth.origin(port.url.orEmpty()) == owner.session?.haBase) {
+        val base = owner.session?.haBase ?: return
+        val choice = dock.takeIf { it == "auto" || it == "docked" } ?: return
+        if (!owner.header.hideSidebar && port.topLevel && OAuth.origin(port.url.orEmpty()) == base) {
             port.post(JSONObject().put("type", "sidebarDock").put("dock", choice))
         }
     }
 
     fun reported(port: PagePort, message: JSONObject) {
-        if (!port.topLevel || OAuth.origin(port.url.orEmpty()) != owner.session?.haBase) return
+        val base = owner.session?.haBase ?: return
+        if (!port.topLevel || OAuth.origin(port.url.orEmpty()) != base) return
         val items = runCatching { JSONObject(message.getString("json")) }.getOrNull() ?: return
         if (pending != null && items.optString("dockedSidebar") != JSONObject.quote(pending)) return
         pending = null
