@@ -1205,7 +1205,7 @@ jobs:
   # pull requests skip the device run (vitro-parity-select, vitro-parity-apk, vitro-parity); marking a PR ready for
   # review triggers a new run that includes it. On a non-draft pull request: the cases its change can affect, picked
   # from what changed (Vitro's code by the card types it reaches, the corpus case by case), plus a fixed smoke set, in
-  # as few shards as they need (about 120 cases a shard); none when nothing drawn changed. The whole corpus in 12 shards
+  # as few shards as they need (about 42 screens a shard); none when nothing drawn changed. The whole corpus in 12 shards
   # when the change reaches every card (Vitro's view, the device harness, the fake HA, the core, the workflow) or the
   # pull request has the `device-full` label (add it, then push or re-run all jobs). Pushes to main and exp/vitro and
   # the nightly always draw the whole corpus: the issue reporter files and closes from those. It fails closed: unless
