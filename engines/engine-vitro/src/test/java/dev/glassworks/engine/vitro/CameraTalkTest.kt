@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro
 import dev.glassworks.engine.vitro.camera.CameraMicrophone
 import dev.glassworks.engine.vitro.camera.CameraMicrophone.State
 import dev.glassworks.engine.vitro.camera.CameraTalk
+import dev.glassworks.engine.vitro.camera.CameraTalkPage
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -116,5 +117,49 @@ class CameraTalkTest {
         sync.toggle()
         assertEquals(State.FAILED, state)
         assertEquals(listOf("release"), log)
+    }
+
+    private val host = object : dev.glassworks.engine.PageHost by RecordingHost() {
+        override fun trusts(url: String) = url == FakeHaServer.BASE
+        override fun onAndroidPermissions(permissions: List<String>, answer: (Boolean) -> Unit) { permission = answer }
+        override fun acquireCameraMicrophone(ready: (Boolean) -> Unit): () -> Unit {
+            log += "pause"
+            ready(true)
+            return { log += "resume" }
+        }
+    }
+
+    @Test fun anAndroidPermissionPromptMayPauseTheActivityUntilAfterItsResult() {
+        val page = CameraTalkPage(host)
+        val dialog = page.open(FakeHaServer.BASE) { s, _ -> state = s }
+        dialog.attach(mic)
+        dialog.toggle()
+        page.setResumed(false)
+        permission(true)
+        assertTrue(log.isEmpty())
+        page.setResumed(true)
+        assertEquals(listOf("pause", "record"), log)
+        page.setResumed(false)
+        stopped()
+        page.setResumed(true)
+        assertEquals(listOf("pause", "record", "stop", "resume"), log)
+    }
+
+    @Test fun losingThePageDuringPermissionOrOpeningAnUntrustedPageCannotStartAudio() {
+        val page = CameraTalkPage(host)
+        val dialog = page.open(FakeHaServer.BASE) { s, _ -> state = s }
+        dialog.attach(mic)
+        dialog.toggle()
+        page.setResumed(false)
+        permission(true)
+        page.setActive(false)
+        page.setActive(true)
+        page.setResumed(true)
+        assertTrue(log.isEmpty())
+        val other = page.open("https://untrusted.invalid") { s, _ -> state = s }
+        other.attach(mic)
+        other.toggle()
+        assertEquals(State.FAILED, state)
+        assertTrue(log.isEmpty())
     }
 }
