@@ -6,6 +6,10 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.app.AlertDialog
+import android.widget.EditText
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import org.robolectric.shadows.ShadowAlertDialog
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -65,6 +69,47 @@ class MoreInfoLightTest {
         sheet.show(ID)
         ShadowLooper.idleMainLooper()
         return sheet
+    }
+
+    private fun colorButton(mode: String): View {
+        val sheet = open("on", "supported_color_modes" to listOf(mode), "color_mode" to mode,
+            "brightness" to 200, "rgb_color" to listOf(255, 0, 0))
+        fun eyedropper() = all(sheet).filterIsInstance<MdiIconView>().filter { it.isShown && it.icon == "mdi:eyedropper" }
+        assertTrue(eyedropper().isEmpty())
+        named(sheet, "Color").first().performClick()
+        return eyedropper().single().parent as View
+    }
+
+    @Test
+    fun theNativeColorInputValidatesTheHexAndAppliesHueAndSaturationOnlyOnConfirmation() {
+        colorButton("hs").performClick()
+        val dialog = ShadowAlertDialog.getLatestAlertDialog()
+        val field = all(dialog.window!!.decorView).filterIsInstance<EditText>().single()
+        val ok = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        assertEquals("#FF0000", field.text.toString())
+        field.setText("#bad")
+        assertFalse(ok.isEnabled)
+        field.setText("#00ff00")
+        assertTrue(ok.isEnabled)
+        assertTrue(services.isEmpty())
+        ok.performClick()
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("""light.turn_on {"entity_id":"$ID","hs_color":[120,100]}"""), services)
+    }
+
+    @Test
+    fun theNativeColorInputCancelsCleanlyAndAnRgbLightReceivesRgb() {
+        val button = colorButton("rgb")
+        button.performClick()
+        ShadowAlertDialog.getLatestAlertDialog().cancel()
+        ShadowLooper.idleMainLooper()
+        assertTrue(services.isEmpty())
+        button.performClick()
+        val dialog = ShadowAlertDialog.getLatestAlertDialog()
+        all(dialog.window!!.decorView).filterIsInstance<EditText>().single().setText("#0000FF")
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("""light.turn_on {"entity_id":"$ID","rgb_color":[0,0,255]}"""), services)
     }
 
     @Test
