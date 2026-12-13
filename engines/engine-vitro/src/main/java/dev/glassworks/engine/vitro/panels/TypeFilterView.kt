@@ -14,6 +14,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.BaseAdapter
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ListView
 import dev.glassworks.engine.vitro.cards.cssText
@@ -22,8 +23,10 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.ui.Inter
@@ -108,6 +111,11 @@ internal class TypeFilterView(
         if (restored.focused) search.requestFocus()
     }
 
+    private var stopped = false
+    fun stop() {
+        stopped = true
+    }
+
     fun load(worker: Executor, done: (Boolean) -> Unit) {
         if (types != null) {
             refresh()
@@ -123,7 +131,7 @@ internal class TypeFilterView(
         requests.forEachIndexed { index, request ->
             ctx.callWs(request) { ok, result, _ ->
                 ctx.main.post {
-                    if (!isAttachedToWindow) return@post
+                    if (stopped || !isAttachedToWindow) return@post
                     if (ok) results[index] = result
                     if (--remaining != 0) return@post
                     val states = results[0] as? JSONArray ?: return@post done(false)
@@ -131,7 +139,7 @@ internal class TypeFilterView(
                         fun resources(i: Int) = (results[i] as? JSONObject)?.optJSONObject("resources")
                         val catalog = RecorderTypes(states, Locale.forLanguageTag(language), resources(1), resources(2))
                         ctx.main.post publish@{
-                            if (!isAttachedToWindow) return@publish
+                            if (stopped || !isAttachedToWindow) return@publish
                             types = catalog
                             refresh()
                             done(true)
@@ -171,10 +179,9 @@ internal class TypeFilterView(
             layoutParams = android.widget.AbsListView.LayoutParams(MATCH_PARENT, ctx.px(48f))
             tag = key
             contentDescription = item.label
-            isSelected = checked
-            isFocusable = true
+            VitroAccess.role(this, A11yRole.CHECKBOX) { checked }
             setOnClickListener {
-                if (!disabled && isAttachedToWindow) types?.let { onChange(it.toggle(selected, key)) }
+                if (!disabled && !stopped && isAttachedToWindow) types?.let { onChange(it.toggle(selected, key)) }
             }
         }
         val symbol = when {
@@ -200,13 +207,20 @@ internal class TypeFilterView(
             }
             row.addView(arrow, LayoutParams(ctx.px(32f), ctx.px(32f)).apply { marginEnd = ctx.px(16f) })
         }
-        val mark = when {
-            checked -> "mdi:checkbox-marked"
-            mixed -> "mdi:minus-box"
-            else -> "mdi:checkbox-blank-outline"
-        }
-        row.addView(icon(mark, if (mixed || checked) theme.primaryColor else theme.secondaryTextColor),
-            LayoutParams(ctx.px(20f), ctx.px(20f)))
+        row.addView(checkbox(checked, mixed), LayoutParams(ctx.px(20f), ctx.px(20f)))
         return row
+    }
+
+    /** ha-list-item-option's ha-checkbox, with the same 20 px box as ha-check-list-item. */
+    private fun checkbox(checked: Boolean, mixed: Boolean) = FrameLayout(context).apply {
+        val fill = 0xFF009AC7.toInt()
+        background = GradientDrawable().apply {
+            cornerRadius = 4f * ctx.dp
+            if (checked || mixed) setColor(fill) else setStroke(ctx.px(2f), 0xFF7A7A7A.toInt())
+        }
+        if (checked || mixed) {
+            addView(icon(if (mixed) "mdi:minus" else "mdi:check-bold", android.graphics.Color.WHITE),
+                FrameLayout.LayoutParams(ctx.px(14f), ctx.px(14f), Gravity.CENTER))
+        }
     }
 }

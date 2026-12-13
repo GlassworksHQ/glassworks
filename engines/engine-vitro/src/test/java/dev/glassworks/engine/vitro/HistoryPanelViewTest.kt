@@ -565,7 +565,7 @@ class HistoryPanelViewTest {
         settle()
         layout(view)
         assertEquals(listOf("binary_sensor/none"), view.shown.filters.types)
-        assertEquals("binary_sensor/none", options().single { it.isSelected }.tag)
+        assertEquals("binary_sensor/none", options().single { it.createAccessibilityNodeInfo().isChecked }.tag)
         val checked = options().last().createAccessibilityNodeInfo()
         assertTrue("HA exposes a checked option", checked.isCheckable && checked.isChecked)
         options().first().performClick()
@@ -573,7 +573,7 @@ class HistoryPanelViewTest {
         settle()
         layout(view)
         assertEquals(listOf("binary_sensor"), view.shown.filters.types)
-        assertEquals(2, options().count { it.isSelected })
+        assertEquals(2, options().count { it.createAccessibilityNodeInfo().isChecked })
         assertTrue(frontend.isEmpty())
     }
 

@@ -205,6 +205,7 @@ internal abstract class RecorderPanelView(
         pickerLoad++
         pickerLoading = false
         closePicker()
+        (main.getChildAt(0) as? SourcesPaneView)?.stopFilterLoad()
     }
 
     /** HA's add-target picker over the panel, while it shows. */

@@ -67,7 +67,6 @@ internal class SourcesPaneView(
     data class State(val entitiesOpen: Boolean = true, val scrollY: Int = 0, val types: TypeFilterView.State? = null)
     private var typeState = restored.types
     private var typeView: TypeFilterView? = null
-    private var typeGeneration = 0
     val state: State get() = State(entitiesOpen, scroll.scrollY, typeView?.state ?: typeState)
 
     /**
@@ -119,8 +118,13 @@ internal class SourcesPaneView(
         }
     }
 
+    /** Navigation can stop the page while its view stays attached under the hand-off curtain. */
+    fun stopFilterLoad() {
+        typeView?.stop()
+    }
+
     override fun onDetachedFromWindow() {
-        typeGeneration++
+        stopFilterLoad()
         follows.values.forEach { it() }
         follows.clear()
         super.onDetachedFromWindow()
@@ -187,7 +191,6 @@ internal class SourcesPaneView(
     private fun build() {
         typeState = typeView?.state ?: typeState
         typeView = null
-        typeGeneration++
         content.removeAllViews()
         builds++
         rowControls.clear()
@@ -250,10 +253,7 @@ internal class SourcesPaneView(
                 }
                 typeView = list
                 column.addView(list, LayoutParams(MATCH_PARENT, 0, 1f))
-                val gen = typeGeneration
-                list.load(worker) { ok ->
-                    if (gen == typeGeneration && isAttachedToWindow && !ok) onFrontend()
-                }
+                list.load(worker) { ok -> if (!ok) onFrontend() }
             }
             column.addView(divider(), LayoutParams(MATCH_PARENT, hairline()))
         }
