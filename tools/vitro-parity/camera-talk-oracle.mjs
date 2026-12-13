@@ -49,10 +49,12 @@ try {
             const box = button.getBoundingClientRect();
             const bar = el.shadowRoot.querySelector('.buttons').getBoundingClientRect();
             const icon = button.querySelector('[slot=start]');
+            const indicator = icon.shadowRoot?.querySelector('.indicator');
+            const stroke = indicator ? parseFloat(getComputedStyle(indicator).strokeWidth) : 0;
             const round = Math.round;
             return { label: button.textContent.trim(), disabled: button.disabled, accent: button.appearance === 'accent',
               waves: !!el.shadowRoot.querySelector('.microphone-waves'), spinner: icon.localName === 'ha-spinner',
-              icon: round(icon.getBoundingClientRect().width), h: round(box.height), top: round(box.top - bar.top),
+              icon: round(icon.getBoundingClientRect().width), stroke, h: round(box.height), top: round(box.top - bar.top),
               end: round(bar.right - box.right), row: round(bar.height) };
           }, state);
           assert.ok(row.label && row.h > 0);

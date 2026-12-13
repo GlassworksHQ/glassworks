@@ -104,6 +104,7 @@ class CameraTwoWayHandOffTest {
             }
             assertEquals(mode, spec.getInt("icon"), icon.width)
             assertEquals(mode, spec.getBoolean("spinner"), icon is HaSpinner)
+            if (icon is HaSpinner) assertEquals(mode, spec.getInt("stroke"), icon.strokeDp.toInt())
         }
     }
 
