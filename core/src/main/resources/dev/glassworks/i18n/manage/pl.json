@@ -355,6 +355,7 @@
   "manage.shards.notNewer": "Nie jest nowszy niż zainstalowana wersja.",
   "manage.shards.notPackage": "To nie jest pakiet shardu (.gwp).",
   "manage.shards.replaces": "{version}, zastępuje {current}",
+  "manage.shards.restartFirst": "Ten shard jest jeszcze usuwany. Uruchom ponownie aplikację, a potem zainstaluj go jeszcze raz.",
   "manage.shards.restarts": "Jest włączony, więc Glassworks uruchomi się ponownie, żeby uruchomić nową wersję.",
   "manage.shards.signature": "Jego podpis się nie zgadza, więc mógł zostać zmieniony po podpisaniu.",
   "manage.shards.space": "Panel nie ma dość wolnego miejsca na ten shard.",

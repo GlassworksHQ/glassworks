@@ -112,7 +112,7 @@
   "settings.overview.uptime": "Glassworks {version} · igång {duration}",
   "settings.reset.action": "Återställ",
   "settings.reset.browsers": "Panelen kunde inte logga ut hanteringssidans webbläsare permanent, så inställningarna återställdes inte. Inloggningen i Home Assistant är redan borttagen. Försök igen.",
-  "settings.reset.confirm": "Det här rensar alla inställningar för appen och dess moduler, svaren från konfigurationen, instrumentpanelens inloggning i Home Assistant och alla webbläsare som är inloggade på hanteringssidan. Wifi, den installerade appen, loggen, radions inställningar (dess Zigbee- eller Thread-nätverk förblir igång) och panelen i Home Assistant med dess entiteter behålls. Appen startar sedan om till konfigurationen.",
+  "settings.reset.confirm": "Det här rensar alla inställningar för appen och dess moduler, svaren från konfigurationen, instrumentpanelens inloggning i Home Assistant och alla webbläsare som är inloggade på hanteringssidan. Wifi, den installerade appen, loggen, radions inställningar (dess Zigbee- eller Thread-nätverk förblir igång) och panelen i Home Assistant med dess entiteter behålls. Installerade shards tas också bort, med sina filer och inställningar. Appen startar sedan om till konfigurationen.",
   "settings.reset.detail": "Rensar appens inställningar och dess inloggning i Home Assistant och startar sedan konfigurationen igen.",
   "settings.reset.failed": "Panelen kunde inte rensa sina inställningar. Inloggningen i Home Assistant är redan borttagen, och alla webbläsare är utloggade. Försök igen.",
   "settings.reset.signIn": "Panelen kunde inte ta bort sin inloggning i Home Assistant, så inget återställdes. Försök igen om en minut.",

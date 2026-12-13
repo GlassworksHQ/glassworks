@@ -68,6 +68,8 @@ class ManageShards(
                 stage(MultipartFile.open(body, boundary, FIELD), session, link = null)
             } catch (e: ShardRefusal) {
                 Result.Refused(refusal(e))
+            } catch (e: ShardStore.RemovalPending) {
+                Result.Refused(manageText("manage.shards.restartFirst"))
             } catch (e: IOException) {
                 Result.Refused(manageText("manage.shards.cut"))
             }
@@ -96,6 +98,8 @@ class ManageShards(
                 }
             } catch (e: ShardRefusal) {
                 Result.Refused(refusal(e))
+            } catch (e: ShardStore.RemovalPending) {
+                Result.Refused(manageText("manage.shards.restartFirst"))
             } catch (e: IOException) {
                 Result.Refused(manageText("manage.shards.fetch"))
             }
@@ -156,6 +160,8 @@ class ManageShards(
             null
         } catch (e: ShardRefusal) {
             refusal(e)
+        } catch (e: ShardStore.RemovalPending) {
+            manageText("manage.shards.restartFirst")
         } catch (e: IOException) {
             manageText("manage.shards.failed")
         }

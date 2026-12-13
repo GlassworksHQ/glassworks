@@ -18,6 +18,12 @@ install an app, so be a publisher worth trusting. Say what your shard uses, and 
 - Kotlin (or Java). The SDK is Kotlin, and Kotlin is easiest.
 - A copy of [`shards/hello`](../shards/hello), the template: one entity, one setting, one overlay, and words in English
   and German.
+- A Glassworks checkout, until the SDK, the package format and the plugin are on Maven Central (below).
+- A panel to try it on: a debug build on a test device or an emulator is easiest. Don't use a panel your household
+  relies on.
+
+The short path: copy `shards/hello`, rename its `id`, `name`, package and `main`, build it, and install the `.gwp` from
+the panel's Manage page ([Install](#install)). Then grow it from there.
 
 ## Build
 
@@ -56,10 +62,18 @@ Then:
 ./gradlew assemble
 ```
 
-Until the libraries are on Maven Central, build them into your Maven local repository first, from a Glassworks
-checkout: `./gradlew :shard-sdk:publishToMavenLocal :shard-format:publishToMavenLocal
-:shard-gradle-plugin:publishToMavenLocal :esphome-api:publishToMavenLocal`. Then build the template with
-`-Pglassworks.mavenLocal`, as CI does.
+Until the libraries are on Maven Central, build against a Glassworks checkout, as CI does:
+
+```sh
+# In the Glassworks checkout, once (and again after you update it):
+./gradlew publishToMavenLocal
+# The template, from the checkout:
+./gradlew -p shards/hello -Pglassworks.mavenLocal assemble
+```
+
+The template has no Gradle wrapper of its own. In your own copy, run `gradle wrapper --gradle-version 9.8.1` once, or
+build it with the checkout's wrapper and `-p <your folder>`. Keep `-Pglassworks.mavenLocal` until the libraries are
+published.
 
 What goes in the package:
 
@@ -95,7 +109,33 @@ in your shard to check it in your own CI.
 ## Code
 
 Implement `Shard`. The panel calls `start` with a `ShardContext` when the owner turns your shard on, reads
-`entities()`, and calls `stop` when it's turned off.
+`entities()`, and calls `stop` when it's turned off. The smallest useful shard, from the template:
+
+```kotlin
+class HelloShard : Shard {
+    private lateinit var shard: ShardContext
+    private lateinit var wave: ButtonEntity
+
+    override fun start(context: ShardContext) {
+        shard = context
+        // A button on the panel's ESPHome device: shard_hello_wave in Home Assistant.
+        wave = ButtonEntity(context.objectId("wave"), context.words("hello.wave"), icon = "mdi:hand-wave") {
+            Handler(Looper.getMainLooper()).post {
+                context.overlays.showText(context.words("hello.greeting.title"), "Hi!", OverlayOptions(timeoutMs = 5_000))
+            }
+        }
+    }
+
+    override fun stop() {} // cancel your work and release what you hold
+
+    override fun entities(): List<ApiEntity> = listOf(wave)
+}
+```
+
+`start` and `stop` run on the panel's main thread, so return quickly and do network and disk work on a thread of your
+own. `onEvent`, `entities()` and your entities' commands can come on any thread, and overlays are shown from the main
+thread, as above. Turning a shard on or off restarts the app, so `start` runs once per app start, and `stop` when the
+app stops.
 
 - **Entities** are esphome-api's (`ButtonEntity`, `SwitchEntity`, `EventEntity` and the rest) on the panel's ESPHome
   device. Their object ids start with `shard_<id>_`: make them with `context.objectId("wave")`. Home Assistant reaches
@@ -177,6 +217,9 @@ both.
   environment variable `GLASSWORKS_SHARD_KEY` to its path. The plugin won't make a key inside your project, and warns
   if it reads one from there.
 - **Post your fingerprint** where your users will find it, so they can check it on the install screen.
+- **"From Glassworks" means Glassworks' key, nothing else.** Shards Glassworks publishes are signed with its own key
+  and marked so. Your `publisher` is shown as you wrote it, and if it names Glassworks without that key, the panel
+  says the shard isn't signed by Glassworks. Use your own name.
 
 ## Install
 
@@ -191,7 +234,43 @@ restarts to load it).
 for new versions. An update must be a newer `version` signed with the same key, and the panel asks again when it uses
 more than the version installed.
 
-To try a signed `.gwp` on a development build without Manage, use the debug install hook.
+What owners see after that:
+
+- **On and off restart the app.** A shard loads only when the app starts, so the Shards page restarts Glassworks
+  after the switch, and says so first.
+- **Remove** deletes the shard with its files, its `prefs`, its `secrets` and its entities. A shard that's running is
+  turned off and removed when the app starts again, before it loads. A factory reset removes every shard.
+
+### Try it without Manage
+
+On a **debug build** of Glassworks, adb can install, turn on and remove a shard, which is handy in a loop. Release
+builds don't have this hook. `<package>` is the app's id (`dev.glassworks.generic_android` for the generic app):
+
+```sh
+adb push build/outputs/shard/hello-1.0.0.gwp /data/local/tmp/
+adb shell run-as <package> sh -c 'mkdir -p files/shard-drop && cp /data/local/tmp/hello-1.0.0.gwp files/shard-drop/'
+adb shell am broadcast -n <package>/dev.glassworks.shards.ShardDebugReceiver -a dev.glassworks.debug.SHARD \
+    --es op install --es file hello-1.0.0.gwp
+adb shell am broadcast -n <package>/dev.glassworks.shards.ShardDebugReceiver -a dev.glassworks.debug.SHARD \
+    --es op enable --es id hello        # also: disable, remove, list
+adb shell am force-stop <package>        # then open the app: the change takes effect at its next start
+```
+
+Each result is logged under `Glassworks.ShardDebug`. The panel's own lines about shards are under `Glassworks.Shards`
+(`adb logcat -s Glassworks.Shards Glassworks.ShardDebug`).
+
+## When your shard crashes
+
+Your shard runs in the panel's process, so a crash in it takes the app down. The panel's crash sentinel keeps one shard
+from crashing every start:
+
+- **A crash in your code** (a Java or Kotlin exception whose stack runs in your classes, or on Android 12 and later a
+  native crash in your `.so`) turns only your shard off at the next start. Its row on the Shards page says it was
+  turned off and why. The owner turns it back on when you've shipped a fix.
+- **A crash no shard can be named for** counts against every shard that was on. Two such failed starts in a row turn
+  them all off, and the Shards page says the shards were paused.
+- **An exception thrown in a callback** (an entity's command, an event) is logged and skipped. It doesn't crash the
+  panel, but don't rely on that: catch what you expect.
 
 ## API versions
 

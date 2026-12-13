@@ -38,7 +38,9 @@ class ShardStoreTest {
     private val deleted = ArrayList<String>()
     private val panel = ShardPanel(apiVersion = 1, appVersion = "1.2.0", sdkInt = 34, abi = "arm64-v8a")
     private fun store(p: ShardPanel = panel) =
-        ShardStore(root, app.getSharedPreferences("shards-test", Context.MODE_PRIVATE), p) { deleted += it }
+        ShardStore(root, app.getSharedPreferences("shards-test", Context.MODE_PRIVATE), p, { deleted += it; prefsGo }) { it in loaded }
+    private var prefsGo = true
+    private val loaded = HashSet<String>()
 
     private fun gwp(version: String, key: ShardSigningKey = KEY, abis: List<String> = emptyList(), minSdk: Int = 26, apiVersion: Int = 1, uses: List<String> = emptyList()): File {
         val src = File(work, "src-$version-${System.nanoTime()}").apply { mkdirs() }
@@ -149,7 +151,7 @@ class ShardStoreTest {
 
     @Test fun `a commit that fails keeps the version that ran, in the state and on disk`() {
         val prefs = FailingPrefs(app.getSharedPreferences("shards-failing", Context.MODE_PRIVATE))
-        val s = ShardStore(root, prefs, panel) {}
+        val s = ShardStore(root, prefs, panel, { true })
         s.install(gwp("1.0.0").inputStream())
         s.markStarted("hello")
         val v1 = s.installed("hello")!!.dir
@@ -255,6 +257,84 @@ class ShardStoreTest {
         refused(ShardRefusal.Kind.WRONG_KEY) { s.stage(gwp("1.1.0", key = OTHER).inputStream()) }
         s.discard(s.stage(gwp("1.2.0").inputStream()))
         assertEquals(emptyList<String>(), File(root, ".incoming").list().orEmpty().toList())
+    }
+
+    @Test fun `a shard removed while it runs is hidden at once and listed for the next start`() {
+        val s = store()
+        s.install(gwp("1.0.0").inputStream())
+        assertFalse("not installed: nothing saved", s.setEnabled("other", true))
+        assertTrue(s.setEnabled("hello", true))
+        assertTrue(s.removeAtNextStart("hello"))
+        assertEquals("gone from the list", emptySet<String>(), s.ids())
+        assertEquals("and off", emptySet<String>(), s.enabledIds())
+        assertEquals(setOf("hello"), s.removing())
+        assertTrue("its files stay until then", File(root, "hello").isDirectory)
+        s.remove("hello")
+        assertEquals(emptySet<String>(), s.removing())
+        assertFalse(File(root, "hello").exists())
+    }
+
+    @Test fun `a copy an install screen left behind goes with the next stage`() {
+        val s = store()
+        val left = s.stage(gwp("1.0.0").inputStream())
+        val old = File(root, ".incoming").listFiles()!!.single()
+        assertTrue(old.setLastModified(System.currentTimeMillis() - 2 * 60 * 60 * 1000L))
+        s.discard(s.stage(gwp("1.0.1").inputStream()))
+        assertFalse("an hour old: dropped", old.exists())
+        assertEquals(emptyList<String>(), File(root, ".incoming").list().orEmpty().toList())
+        assertEquals("hello", left.manifest.id)
+    }
+
+    @Test fun `a switch or a removal mark whose commit fails leaves nothing in memory for a later commit`() {
+        val prefs = FailingPrefs(app.getSharedPreferences("shards-failing-2", Context.MODE_PRIVATE))
+        val s = ShardStore(root, prefs, panel, { true })
+        s.install(gwp("1.0.0").inputStream())
+        prefs.failNext = true
+        assertFalse(s.setEnabled("hello", true))
+        assertEquals("rolled back", emptySet<String>(), s.enabledIds())
+        prefs.failNext = true
+        assertFalse(s.removeAtNextStart("hello"))
+        assertEquals(setOf("hello"), s.ids())
+        assertEquals(emptySet<String>(), s.removing())
+        // A later commit that works writes nothing of the failed ones.
+        s.markStarted("hello")
+        assertEquals(emptySet<String>(), s.enabledIds())
+        assertEquals(emptySet<String>(), s.removing())
+    }
+
+    @Test fun `a removal whose files won't go keeps the shard on record, off and marked for the next start`() {
+        val s = store()
+        s.install(gwp("1.0.0").inputStream())
+        s.setEnabled("hello", true)
+        prefsGo = false
+        assertFalse(s.remove("hello"))
+        assertEquals("not forgotten while its secrets may be left", setOf("hello"), s.removing())
+        assertEquals(emptySet<String>(), s.enabledIds())
+        prefsGo = true
+        assertTrue("the next try finishes it", s.remove("hello"))
+        assertEquals(emptySet<String>(), s.removing())
+    }
+
+    @Test fun `a reinstall waits while the old code is loaded, else finishes the removal first`() {
+        val s = store()
+        s.install(gwp("1.0.0").inputStream())
+        assertTrue(s.removeAtNextStart("hello"))
+        loaded += "hello"
+        try {
+            s.stage(gwp("1.0.0").inputStream())
+            fail("staged while the old code is loaded")
+        } catch (e: ShardStore.RemovalPending) {
+            assertEquals("hello", e.id)
+        }
+        assertEquals(setOf("hello"), s.removing())
+        loaded.clear()
+        deleted.clear()
+        // Same version, other key: a fresh install, not an update of what was being removed.
+        val installed = s.install(gwp("1.0.0", key = OTHER).inputStream())
+        assertEquals(OTHER.publicKey, installed.publisher)
+        assertEquals(emptySet<String>(), s.removing())
+        assertFalse("off, as a new install", installed.enabled)
+        assertTrue("the old one's settings and secrets went first", "hello" in deleted)
     }
 
     private companion object {

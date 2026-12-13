@@ -112,7 +112,7 @@
   "settings.overview.uptime": "Glassworks {version} · al {duration} actief",
   "settings.reset.action": "Resetten",
   "settings.reset.browsers": "Het paneel kon de browsers van de beheerpagina niet definitief afmelden, dus de instellingen zijn niet gereset. De Home Assistant-aanmelding is al verwijderd. Probeer het opnieuw.",
-  "settings.reset.confirm": "Dit wist alle instellingen van de app en zijn modules, de antwoorden uit de installatie, de Home Assistant-aanmelding van het dashboard en elke browser die is aangemeld bij de beheerpagina. Wifi, de geïnstalleerde app, het Logboek, de radio-instellingen (het Zigbee- of Thread-netwerk blijft actief) en het paneel in Home Assistant met zijn entiteiten blijven behouden. Daarna herstart de app in de installatie.",
+  "settings.reset.confirm": "Dit wist alle instellingen van de app en zijn modules, de antwoorden uit de installatie, de Home Assistant-aanmelding van het dashboard en elke browser die is aangemeld bij de beheerpagina. Wifi, de geïnstalleerde app, het Logboek, de radio-instellingen (het Zigbee- of Thread-netwerk blijft actief) en het paneel in Home Assistant met zijn entiteiten blijven behouden. Ook de geïnstalleerde shards worden met hun bestanden en instellingen verwijderd. Daarna herstart de app in de installatie.",
   "settings.reset.detail": "Wist de instellingen van deze app en de Home Assistant-aanmelding, en start de installatie opnieuw.",
   "settings.reset.failed": "Het paneel kon zijn instellingen niet wissen. De Home Assistant-aanmelding is al verwijderd en elke browser is afgemeld. Probeer het opnieuw.",
   "settings.reset.signIn": "Het paneel kon zijn Home Assistant-aanmelding niet verwijderen, dus er is niets gereset. Probeer het over een minuut opnieuw.",

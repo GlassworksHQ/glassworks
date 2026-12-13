@@ -112,7 +112,7 @@
   "settings.overview.uptime": "Glassworks {version} · ativo há {duration}",
   "settings.reset.action": "Redefinir",
   "settings.reset.browsers": "O painel não conseguiu encerrar definitivamente as sessões dos navegadores na página Gerenciar. Por isso, as configurações não foram redefinidas. O login no Home Assistant já foi removido. Tente novamente.",
-  "settings.reset.confirm": "Isso apaga todas as configurações do app e dos módulos, as respostas da configuração inicial e o login do dashboard no Home Assistant. Também encerra as sessões de todos os navegadores na página Gerenciar. Mantém o Wi-Fi, o app instalado, o registro, as configurações do rádio (a rede Zigbee ou Thread continua ativa) e o painel com suas entidades no Home Assistant. O app reinicia na tela de configuração.",
+  "settings.reset.confirm": "Isso apaga todas as configurações do app e dos módulos, as respostas da configuração inicial e o login do dashboard no Home Assistant. Também encerra as sessões de todos os navegadores na página Gerenciar. Mantém o Wi-Fi, o app instalado, o registro, as configurações do rádio (a rede Zigbee ou Thread continua ativa) e o painel com suas entidades no Home Assistant. Também remove os shards instalados, com seus arquivos e configurações. O app reinicia na tela de configuração.",
   "settings.reset.detail": "Limpa as configurações desse app e o login no Home Assistant, depois inicia a configuração novamente.",
   "settings.reset.failed": "O painel não conseguiu apagar as configurações. O login no Home Assistant já foi removido e as sessões de todos os navegadores foram encerradas. Tente novamente.",
   "settings.reset.signIn": "O painel não conseguiu remover seu login no Home Assistant, então nada foi redefinido. Tente novamente em um minuto.",

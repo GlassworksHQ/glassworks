@@ -13,8 +13,8 @@ import dev.glassworks.shard.format.ShardRefusal
 import java.io.File
 
 /**
- * A temporary way to install, turn on, turn off and remove shards on a **debug build** (#940, step 3): the Manage and
- * panel Shards pages come in step 4. It lives in the core's debug source set, so a release build has neither this
+ * A way to install, turn on, turn off and remove shards on a **debug build** from adb (#940), for an author's quick
+ * loop (docs/shards-authoring.md, "Try it without Manage"). Owners use the Shards pages on Manage and the panel. It lives in the core's debug source set, so a release build has neither this
  * class nor its manifest entry (ShardDebugHookTest). Only `adb shell` can send to it: its receiver needs the DUMP
  * permission, which apps don't get.
  *
@@ -61,7 +61,7 @@ class ShardDebugReceiver : BroadcastReceiver() {
             }
             "enable" -> { store.setEnabled(id, true); logResult("$id on from the next start") }
             "disable" -> { store.setEnabled(id, false); logResult("$id off from the next start") }
-            "remove" -> { store.remove(id); logResult("$id removed") }
+            "remove" -> logResult(if (store.remove(id)) "$id removed" else "$id not all removed: the next start tries again")
             "list" -> logResult(store.ids().joinToString(prefix = "installed: ") { i ->
                 store.installed(i)?.let { "${it.manifest.id} ${it.manifest.version} ${if (it.enabled) "on" else "off"}" } ?: "$i broken"
             })

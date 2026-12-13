@@ -7,6 +7,7 @@ package dev.glassworks.shards
 import android.content.SharedPreferences
 import dev.glassworks.esphome.EspHomeLog
 import dev.glassworks.shard.format.ShardManifest
+import dev.glassworks.shard.format.ShardPackage
 import dev.glassworks.shard.format.ShardRefusal
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -28,6 +29,8 @@ class ShardUpdates(
     /** Runs a check off the request's thread. */
     private val background: (() -> Unit) -> Unit,
     private val now: () -> Long = System::currentTimeMillis,
+    /** The free bytes where the shards go: a check downloads nothing when a package wouldn't fit with room to spare. */
+    private val freeSpace: () -> Long = { Long.MAX_VALUE },
 ) {
     private val running = AtomicBoolean(false)
     private val prefs by lazy(openPrefs)
@@ -56,7 +59,9 @@ class ShardUpdates(
 
     /** The newer version shard [id]'s link has, when the last check found one; null otherwise. */
     fun available(id: String): String? {
-        if (store.link(id) == null) return null
+        val link = store.link(id) ?: return null
+        // What a check found belongs to the link it fetched: a shard installed again from another link starts afresh.
+        if (prefs.getString("$id.$URL", null) != link) return null
         val newer = prefs.getString("$id.$NEWER", null) ?: return null
         val installed = store.installed(id)?.manifest?.version ?: return null
         return newer.takeIf { ShardManifest.compareVersions(it, installed) > 0 }
@@ -66,7 +71,17 @@ class ShardUpdates(
     @Suppress("TooGenericExceptionCaught") // a check in the background: whatever fails, the page keeps its last result
     private fun checkOne(id: String) {
         val link = store.link(id) ?: return
-        prefs.edit().putLong("$id.$CHECKED", now()).apply()
+        val start = prefs.edit().putLong("$id.$CHECKED", now())
+        // Validators and a result from another link (the shard was removed and installed again from elsewhere) don't
+        // carry over: a new source never gets an old ETag.
+        if (prefs.getString("$id.$URL", null) != link) {
+            start.putString("$id.$URL", link).remove("$id.$ETAG").remove("$id.$MODIFIED").remove("$id.$NEWER")
+        }
+        start.commit()
+        if (freeSpace() < ShardPackage.MAX_ZIP + SPACE_MARGIN) {
+            EspHomeLog.w("Shard $id's update check skipped: not enough free space for a package")
+            return
+        }
         try {
             links.fetch(link, prefs.getString("$id.$ETAG", null), prefs.getString("$id.$MODIFIED", null)).use { f ->
                 val body = f.body ?: return
@@ -103,5 +118,9 @@ class ShardUpdates(
         private const val ETAG = "etag"
         private const val MODIFIED = "modified"
         private const val NEWER = "newer"
+        private const val URL = "url"
+
+        /** Free space kept beyond a package, as the Manage page's installs keep. */
+        private const val SPACE_MARGIN = 64L * 1024 * 1024
     }
 }

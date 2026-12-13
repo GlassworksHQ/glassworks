@@ -4,6 +4,7 @@
 
 package dev.glassworks.shards
 
+import dev.glassworks.pane.SettingsChange
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
 import dev.glassworks.pane.keyed
@@ -70,11 +71,11 @@ class ShardsPage(
                 },
             ) { on, done ->
                 if (host.store.installed(id) == null) done(settingsText("settings.shards.gone"))
-                else {
-                    if (on) host.turnOn(id) else host.turnOff(id)
+                // Restarts only once the change is saved: a start must find what the switch shows.
+                else if (if (on) host.turnOn(id) else host.turnOff(id)) {
                     done(null)
                     restart()
-                }
+                } else done(SettingsChange.CANT_NOW)
             }.keyed(ENABLED),
             SettingsItem.Action(
                 settingsText("settings.shards.remove"),
@@ -88,11 +89,12 @@ class ShardsPage(
                 needsCode = true,
                 needsHomeAssistant = true,
             ) { done ->
-                val wasOn = id in host.store.enabledIds()
-                host.remove(id)
-                done(null)
-                // A shard that's running stops only with the app.
-                if (wasOn) restart()
+                when (host.remove(id)) {
+                    null -> done(SettingsChange.CANT_NOW)
+                    false -> done(null)
+                    // A running shard goes when the app starts again, before it loads: never from under itself.
+                    true -> { done(null); restart() }
+                }
             }.keyed(REMOVE),
         )).keyed(id)
     }

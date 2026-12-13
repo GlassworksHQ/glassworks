@@ -37,14 +37,43 @@ class ShardStore(
     private val state: SharedPreferences,
     /** What this panel offers a shard: its SDK, Glassworks and Android versions and its process's ABI. */
     private val panel: ShardPanel,
-    /** Deletes shard [id]'s own preferences file ([ShardContext.prefs]), on [remove]. */
-    private val deletePrefs: (id: String) -> Unit,
+    /**
+     * Deletes shard [id]'s own preferences and secrets files ([ShardContext.prefs], [ShardContext.secrets]), on [remove]
+     * and before a first install. Returns whether they're gone.
+     */
+    private val deletePrefs: (id: String) -> Boolean,
+    /** Whether shard [id]'s code is loaded in this process (its class loader exists): then it's removed only at a start. */
+    private val isLoaded: (id: String) -> Boolean = { false },
 ) {
+    /**
+     * Shard [id] is waiting to be removed ([removeAtNextStart]) and its code is still loaded: it can't be installed again
+     * until the app restarts and the removal is done.
+     */
+    class RemovalPending(val id: String) : IOException("$id is still being removed: restart the app first")
+
     /** One installed shard: its [manifest] and the [dir] its current version is extracted in. */
     class Installed(val manifest: ShardManifest, val dir: File, val enabled: Boolean, val publisher: ShardKey)
 
     /** The ids of the installed shards. Reads [state] only. */
-    @Synchronized fun ids(): Set<String> = state.getStringSet(INSTALLED, emptySet()).orEmpty().toSortedSet()
+    @Synchronized fun ids(): Set<String> = allIds().filterTo(sortedSetOf()) { !state.getBoolean("$it.$REMOVING", false) }
+
+    /** Every id [state] lists, the ones waiting for [removing] among them. */
+    private fun allIds(): Set<String> = state.getStringSet(INSTALLED, emptySet()).orEmpty().toSortedSet()
+
+    /**
+     * The shards a person removed while they ran ([removeAtNextStart]): gone from [ids], removed when the app starts
+     * again, before any shard loads ([ShardHost.panes]). Reads [state] only.
+     */
+    @Synchronized fun removing(): Set<String> = allIds().filterTo(sortedSetOf()) { state.getBoolean("$it.$REMOVING", false) }
+
+    /**
+     * Turns shard [id] off and marks it for removal when the app starts again: a running shard's files and preferences
+     * aren't deleted under it. Returns whether that was saved.
+     */
+    @Synchronized fun removeAtNextStart(id: String): Boolean {
+        if (id !in allIds()) return false
+        return commitOrRestore(id) { it.putBoolean("$id.$ENABLED", false).putBoolean("$id.$REMOVING", true) }
+    }
 
     /** The ids of the shards turned on. Reads [state] only, so a panel with none on does nothing more at start. */
     @Synchronized fun enabledIds(): Set<String> = ids().filterTo(sortedSetOf()) { state.getBoolean("$it.$ENABLED", false) }
@@ -86,6 +115,9 @@ class ShardStore(
     fun stage(source: InputStream): Staged {
         val incoming = File(root, INCOMING)
         synchronized(this) { mkdirsPrivate(incoming) }
+        // Copies an install screen left behind, an app restart ago or more: nothing waits for them now.
+        val stale = System.currentTimeMillis() - STALE_MS
+        incoming.listFiles { f -> f.isFile && f.lastModified() < stale }.orEmpty().forEach { it.delete() }
         val copy = File(incoming, "${token()}.gwp")
         try {
             val sha = copyCapped(source, copy)
@@ -112,6 +144,12 @@ class ShardStore(
      */
     private fun check(pkg: ShardPackage): Installed? {
         val id = pkg.manifest.id
+        // A removal still waiting: finished first, so the new install never inherits the old one's data, or refused
+        // while the old code is loaded.
+        if (state.getBoolean("$id.$REMOVING", false)) {
+            if (isLoaded(id)) throw RemovalPending(id)
+            if (!remove(id)) throw IOException("cannot finish removing $id")
+        }
         val pinned = state.getString("$id.$KEY", null)?.let(ShardKey::parse)
         if (pinned != null && pkg.publisher != pinned) {
             throw refusalError("signed by key ${pkg.publisher.fingerprint}, not ${pinned.fingerprint}, the key ${id} was installed with", ShardRefusal.Kind.WRONG_KEY)
@@ -139,8 +177,11 @@ class ShardStore(
             if (!copy.isFile) throw IOException("the package's copy is gone")
             val pkg = staged.pkg
             val id = pkg.manifest.id
-            val pinned = state.getString("$id.$KEY", null)?.let(ShardKey::parse)
+            // Checked first: it may finish a removal that was waiting, and with it the pinned key.
             val current = check(pkg)
+            val pinned = state.getString("$id.$KEY", null)?.let(ShardKey::parse)
+            // A first install starts clean: no settings or secrets an earlier install, maybe under another key, left.
+            if (pinned == null && !deletePrefs(id)) throw IOException("cannot clear what an earlier $id left")
 
             val shardDir = File(root, id).apply { mkdirsPrivate(this) }
             val folder = "${pkg.manifest.version}-${token()}"
@@ -158,7 +199,8 @@ class ShardStore(
             val older = state.getString("$id.$PREVIOUS", null)
             val before = snapshot(id)
             val e = state.edit()
-            e.putStringSet(INSTALLED, ids() + id)
+            e.putStringSet(INSTALLED, allIds() + id)
+            e.remove("$id.$REMOVING")
             e.putString("$id.$CURRENT", folder)
             e.putBoolean("$id.$STARTED", false)
             if (previous != null && state.getBoolean("$id.$STARTED", false)) {
@@ -167,11 +209,7 @@ class ShardStore(
             } else if (previous == null) {
                 e.remove("$id.$PREVIOUS")
             }
-            if (pinned == null) {
-                e.putString("$id.$KEY", pkg.publisher.toString())
-                // A first install starts clean: no settings or secrets an earlier install, maybe under another key, left.
-                deletePrefs(id)
-            }
+            if (pinned == null) e.putString("$id.$KEY", pkg.publisher.toString())
             if (current == null) e.putBoolean("$id.$ENABLED", false)
             if (link != null) e.putString("$id.$LINK", link)
             if (!e.commit()) {
@@ -225,24 +263,45 @@ class ShardStore(
     }
 
     /** Turns shard [id] on or off. A shard that isn't installed stays so. */
-    @Synchronized fun setEnabled(id: String, on: Boolean) {
-        if (id !in ids()) return
-        state.edit().putBoolean("$id.$ENABLED", on).commit()
+    @Synchronized fun setEnabled(id: String, on: Boolean): Boolean {
+        if (id !in ids()) return false
+        return commitOrRestore(id) { it.putBoolean("$id.$ENABLED", on) }
     }
 
-    /** Removes shard [id]: its files, its preferences and secrets, its pinned key and everything [state] knows of it. */
-    @Synchronized fun remove(id: String) {
-        val e = state.edit().putStringSet(INSTALLED, ids() - id)
-        for (k in listOf(CURRENT, PREVIOUS, STARTED, ENABLED, KEY, LINK)) e.remove("$id.$k")
-        e.commit()
-        File(root, id).deleteRecursively()
-        deletePrefs(id)
+    /**
+     * Removes shard [id]: its files, its preferences and secrets, then its pinned key and everything [state] knows of it.
+     * The state forgets the shard last, once nothing of it is left: when a file won't go, the shard stays listed, off and
+     * marked for removal, so the next start tries again ([removing]) and no secrets file outlives the shard's record.
+     * Returns whether it's all gone. Never called for a shard whose code is loaded ([isLoaded]).
+     */
+    @Synchronized fun remove(id: String): Boolean {
+        val dir = File(root, id)
+        val filesGone = dir.deleteRecursively() || !dir.exists()
+        val prefsGone = deletePrefs(id)
+        if (filesGone && prefsGone && commitOrRestore(id) { e ->
+                e.putStringSet(INSTALLED, allIds() - id)
+                for (k in listOf(CURRENT, PREVIOUS, STARTED, ENABLED, KEY, LINK, REMOVING)) e.remove("$id.$k")
+                e
+            }) return true
+        if (id in allIds()) commitOrRestore(id) { it.putBoolean("$id.$ENABLED", false).putBoolean("$id.$REMOVING", true) }
+        return false
+    }
+
+    /**
+     * Commits [change] to [state], or puts back what [state] said of shard [id] before it: a failed `commit()` still
+     * changed SharedPreferences in memory, and the next commit would write that out. Returns whether it was saved.
+     */
+    private fun commitOrRestore(id: String, change: (SharedPreferences.Editor) -> SharedPreferences.Editor): Boolean {
+        val before = snapshot(id)
+        if (change(state.edit()).commit()) return true
+        restore(id, before)
+        return false
     }
 
     /** What [state] says of shard [id] now, to put back if a commit fails. */
     private class Snapshot(val installed: Set<String>, val values: Map<String, Any?>)
 
-    private fun snapshot(id: String) = Snapshot(ids(), listOf(CURRENT, PREVIOUS, STARTED, ENABLED, KEY, LINK).associate { k -> "$id.$k" to state.all["$id.$k"] })
+    private fun snapshot(id: String) = Snapshot(allIds(), listOf(CURRENT, PREVIOUS, STARTED, ENABLED, KEY, LINK, REMOVING).associate { k -> "$id.$k" to state.all["$id.$k"] })
 
     /**
      * Puts [s] back. A failed `commit()` still changed SharedPreferences in memory, and the next commit would write
@@ -301,5 +360,9 @@ class ShardStore(
         private const val ENABLED = "enabled"
         private const val KEY = "key"
         private const val LINK = "link"
+        private const val REMOVING = "removing"
+
+        /** How old a copy in [INCOMING] may be before [stage] drops it: well past an install screen's wait. */
+        private const val STALE_MS = 60 * 60 * 1000L
     }
 }

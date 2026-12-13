@@ -112,7 +112,7 @@
   "settings.overview.uptime": "Glassworks {version} · up {duration}",
   "settings.reset.action": "Reset",
   "settings.reset.browsers": "The panel couldn't sign the Manage page's browsers out for good, so its settings weren't reset. Its Home Assistant sign-in is already removed. Try again.",
-  "settings.reset.confirm": "This clears every setting of the app and its panes, setup's answers, the dashboard's Home Assistant sign-in, and every browser signed in to the Manage page. It keeps Wi-Fi, the installed app, the Log, the radio's settings (its Zigbee or Thread network stays up), and the panel in Home Assistant with its entities. The app then restarts into setup.",
+  "settings.reset.confirm": "This clears every setting of the app and its panes, setup's answers, the dashboard's Home Assistant sign-in, and every browser signed in to the Manage page. It keeps Wi-Fi, the installed app, the Log, the radio's settings (its Zigbee or Thread network stays up), and the panel in Home Assistant with its entities. It also removes the installed shards, with their files and settings. The app then restarts into setup.",
   "settings.reset.detail": "Clears this app's settings and its Home Assistant sign-in, then starts setup again.",
   "settings.reset.failed": "The panel couldn't clear its settings. Its Home Assistant sign-in is already removed, and every browser is signed out. Try again.",
   "settings.reset.signIn": "The panel couldn't remove its Home Assistant sign-in, so nothing was reset. Try again in a minute.",

@@ -134,6 +134,22 @@ class ShardSentinelTest {
         assertNull(sentinel().paused)
     }
 
+    @Test fun `the pause notice stays at the next start while a shard it paused is still off`() {
+        sentinel().start(setOf("a", "b"))
+        nextProcess(ApplicationExitInfo.REASON_CRASH)
+        sentinel().start(setOf("a", "b"))
+        nextProcess(ApplicationExitInfo.REASON_CRASH)
+        sentinel().start(setOf("a", "b"))
+        assertEquals(ShardSentinel.PAUSE_CRASH, sentinel().paused)
+        // a is turned back on; b stays off. The next start runs a, and the notice still speaks for b.
+        sentinel().forget("a")
+        nextProcess()
+        assertEquals(setOf("a"), sentinel().start(setOf("a")))
+        assertEquals(ShardSentinel.PAUSE_CRASH, sentinel().paused)
+        sentinel().forget("b")
+        assertNull(sentinel().paused)
+    }
+
     @Test fun `a start that stays up through the window clears the strikes`() {
         sentinel().start(setOf("a"))
         nextProcess(ApplicationExitInfo.REASON_CRASH)
