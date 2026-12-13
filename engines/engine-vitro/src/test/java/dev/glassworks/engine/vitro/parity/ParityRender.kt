@@ -793,12 +793,17 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     case.panelSearch?.let { picker.type(it); settle(view, ref, w, h) }
                 }
                 // Template collection has no HA snapshot yet. Type has no templates and needs HA's states.
-                if (case.panelAction == "filter_types" && ref != null) {
+                if (case.panelAction in setOf("filter_types", "filter_types_scrolled") && ref != null) {
                     val label = dev.glassworks.engine.vitro.data.HaText.ui("ui.components.filter-entity-types.caption")
                     ParityViews.all(panel).first { it.contentDescription == label }.performClick()
                     settle(view, ref, w, h)
                     val input = ParityViews.all(panel).filterIsInstance<android.widget.EditText>().single()
                     case.panelSearch?.let { input.requestFocus(); input.setText(it); settle(view, ref, w, h) }
+                    if (case.panelAction == "filter_types_scrolled") {
+                        val pane = ParityViews.all(panel).filterIsInstance<dev.glassworks.engine.vitro.panels.SourcesPaneView>().single()
+                        ParityViews.all(pane).filterIsInstance<ScrollView>().single().scrollTo(0, h)
+                        settle(view, ref, w, h)
+                    }
                 }
                 // With the picker over it, the whole view is the slot: the picker isn't inside the panel.
                 val slotView: View = if (case.panelAction == "add_target") view else panel

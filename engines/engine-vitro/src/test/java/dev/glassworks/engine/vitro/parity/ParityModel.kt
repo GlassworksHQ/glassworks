@@ -243,7 +243,7 @@ data class ParityCase(
     val panel: String? = null,
     /**
      * `panel_action` (#1736): a step after the panel's page settles, as a user takes it. `add_target`: the History
-     * panel's sources pane opens its add-target picker. filter_types opens Type. [panelSearch] (`panel_search`) is then typed into its search.
+     * panel's sources pane opens its add-target picker. filter_types opens Type, filter_types_scrolled also scrolls its pane to the bottom. [panelSearch] (`panel_search`) is then typed into its search.
      */
     val panelAction: String? = null,
     val panelSearch: String? = null,
@@ -329,11 +329,11 @@ data class ParityCase(
                 },
                 panelAction = o.optString("panel_action").ifBlank { null }?.also { a ->
                     require(o.has("panel")) { "$id: `panel_action` is a step on a panel's page: the case needs `panel`" }
-                    require(a in setOf("add_target", "filter_types")) { "$id: unknown panel action $a" }
+                    require(a in setOf("add_target", "filter_types", "filter_types_scrolled")) { "$id: unknown panel action $a" }
                 },
                 recorder = o.optJSONObject("recorder"),
                 panelSearch = o.optString("panel_search").ifBlank { null }?.also {
-                    require(o.optString("panel_action") in setOf("add_target", "filter_types")) { "$id: panel search needs a picker or filter" }
+                    require(o.optString("panel_action") in setOf("add_target", "filter_types", "filter_types_scrolled")) { "$id: panel search needs a picker or filter" }
                 },
                 buttonCardTemplates = o.optJSONObject("button_card_templates")?.also {
                     require(o.optString("dashboard").isBlank()) { "$id: `button_card_templates` is for a card or a view_config; a dashboard has its own" }

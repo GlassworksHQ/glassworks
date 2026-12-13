@@ -505,7 +505,7 @@ async function openVacuumCleanAreas(page, picks) {
  * for its list to show what that finds.
  */
 async function panelAction(page, action, search) {
-  if (action === 'filter_types') {
+  if (action === 'filter_types' || action === 'filter_types_scrolled') {
     const filter = page.locator('ha-filter-entity-types');
     await filter.locator('ha-expansion-panel #summary').evaluate((el) => el.click());
     await filter.locator('ha-list-item-option').first().waitFor({ state: 'attached' });
@@ -515,6 +515,9 @@ async function panelAction(page, action, search) {
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       await Promise.all(el.shadowRoot.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => {})));
     });
+    if (action === 'filter_types_scrolled') {
+      await page.locator('ha-filter-pane .content.ha-scrollbar').evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    }
     return;
   }
   if (action !== 'add_target') throw new Error(`unknown panel_action ${action}`);
