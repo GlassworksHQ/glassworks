@@ -8,6 +8,7 @@ import livekit.org.webrtc.MediaStreamTrack
 import livekit.org.webrtc.PeerConnection
 import livekit.org.webrtc.PeerConnectionFactory
 import livekit.org.webrtc.RtpReceiver
+import livekit.org.webrtc.RtpSender
 import livekit.org.webrtc.RtpTransceiver
 import livekit.org.webrtc.SdpObserver
 import livekit.org.webrtc.SessionDescription
@@ -17,22 +18,24 @@ import livekit.org.webrtc.VideoTrack
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * A [WebRtcPeer] on libwebrtc: one `PeerConnection` with recvonly transceivers, as HA's frontend makes it (audio
+ * A [WebRtcPeer] on libwebrtc: one `PeerConnection` with recvonly video and optional audio (audio
  * first when asked, then video), its frames drawn by [view]. A frame counts ([WebRtcPeer.Events.onFrame]) when [view]
  * shows it, not when it is decoded: the renderer drops frames while it has no surface to draw on.
  */
 internal class LibWebRtcPeer(
-    factory: PeerConnectionFactory,
+    private val factory: PeerConnectionFactory,
     config: WebRtcClientConfig,
     audio: Boolean,
     private val view: VideoOutput,
     private val events: WebRtcPeer.Events,
-) : WebRtcPeer {
+    sendAudio: Boolean = false,
+) : MicrophonePeer {
     private val closed = AtomicBoolean(false)
     @Volatile private var receiving = true
     private val pc: PeerConnection
     private val dataChannel: DataChannel?
     private val video: VideoTrack?
+    private var sender: RtpSender? = null
 
     private val frames = object : VideoSink {
         override fun onFrame(frame: VideoFrame) {
@@ -62,7 +65,11 @@ internal class LibWebRtcPeer(
         try {
             channel = config.dataChannel?.let { pc.createDataChannel(it, DataChannel.Init()) }
             val recvonly = RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.RECV_ONLY)
-            if (audio) pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO, recvonly)
+            if (sendAudio) {
+                val both = RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_RECV)
+                sender = pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO, both).sender
+                check(replaceMicrophone(true)) { "Cannot attach microphone" }
+            } else if (audio) pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO, recvonly)
             val transceiver = pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO, recvonly)
             video = transceiver.receiver.track() as? VideoTrack
             video?.addSink(frames)
@@ -110,6 +117,30 @@ internal class LibWebRtcPeer(
         if (closed.get()) return
         this.receiving = receiving
         video?.setEnabled(receiving)
+    }
+
+    override fun replaceMicrophone(enabled: Boolean): Boolean {
+        val out = sender ?: return false
+        if (!enabled) {
+            pc.setAudioRecording(false)
+            return out.setTrack(null, false)
+        }
+        // The sender takes ownership on success. Swapping to null or disposing the peer releases the track.
+        // The native track keeps its own reference to the source.
+        val source = factory.createAudioSource(MediaConstraints())
+        try {
+            val track = factory.createAudioTrack("camera-microphone", source)
+            var attached = false
+            try {
+                attached = out.setTrack(track, true)
+                if (attached) pc.setAudioRecording(true)
+                return attached
+            } finally {
+                if (!attached) track.dispose()
+            }
+        } finally {
+            source.dispose()
+        }
     }
 
     override fun close() {

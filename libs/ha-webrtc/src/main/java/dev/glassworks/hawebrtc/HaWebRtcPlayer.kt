@@ -94,6 +94,25 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
      */
     public var onSurface: ((ready: Boolean) -> Unit)? = null
 
+    /** Return audio changes, including a camera refusing the offer. Main thread. */
+    public var onMicrophone: ((MicrophoneState) -> Unit)? = null
+
+    /**
+     * Send microphone audio to this camera. Call only from an explicit user action after granting RECORD_AUDIO,
+     * with [HaWebRtcStream.Options.audio] enabled and video playing. False cancels a pending request as well.
+     * Pausing stops recording immediately. Resuming never enables it. Watch [onMicrophone] for the result.
+     */
+    @MainThread
+    public fun setMicrophoneEnabled(enabled: Boolean) {
+        if (closed) return
+        if (enabled && (!active || !started || !options.stream.audio ||
+                appContext.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED)) {
+            onMicrophone?.invoke(MicrophoneState.FAILED)
+            return
+        }
+        worker?.post { stream?.setMicrophoneEnabled(enabled) }
+    }
+
     init {
         video.onSurface = { ready -> if (!closed) onSurface?.invoke(ready) }
     }
@@ -148,6 +167,12 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
                 val made = checkNotNull(runtime) { "libwebrtc isn't ready" }
                 LibWebRtcPeer(made.factory, config, audio, video, events)
             }, HandlerScheduler(w), options.stream)
+            s.microphonePeers = WebRtcPeer.Factory { config, audio, events ->
+                LibWebRtcPeer(checkNotNull(runtime).factory, config, audio, video, events, sendAudio = true)
+            }
+            s.onMicrophone = { state ->
+                main.post { if (!closed) onMicrophone?.invoke(state) }
+            }
             s.listener = Events()
             s.steadyFrames = steady
             stream = s
@@ -234,6 +259,7 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
         if (closed) return
         closed = true
         listener = null
+        onMicrophone = null
         val w = worker ?: return
         val t = thread
         w.post {
