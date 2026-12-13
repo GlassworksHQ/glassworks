@@ -29,3 +29,5 @@ until entity names are translated.
 | radio (Zigbee/Thread) | radio |  |
 | light / dark theme | jasny / ciemny motyw |  |
 | undo (Kiln) | cofnij |  |
+| shard | shard (shardu, shardem; shardy, shardów) | a Glassworks add-on, masculine inanimate; the page title stays “Shards” |
+| publisher | wydawca | who signed a shard |

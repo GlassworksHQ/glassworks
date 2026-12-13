@@ -4,6 +4,7 @@
   "manage.about.license": "Licence",
   "manage.about.licenses": "MPL-2.0 et MIT (voir Licences open source)",
   "manage.about.source": "Source",
+  "manage.action.admin": "Seul un administrateur Home Assistant peut faire cela. Déconnecte-toi, puis reconnecte-toi avec Home Assistant.",
   "manage.ago.days": "{count, plural, one {il y a # jour} other {il y a # jours}}",
   "manage.ago.hour": "il y a une heure",
   "manage.ago.hours": "{count, plural, one {il y a # heure} other {il y a # heures}}",
@@ -328,5 +329,6 @@
   "manage.log.source.radio": "Radio",
   "manage.log.source.timeZone": "Fuseau horaire",
   "manage.log.source.wallBase": "Base murale",
-  "manage.log.source.relay": "Relais"
+  "manage.log.source.relay": "Relais",
+  "manage.nav.allShards": "Tous les shards"
 }

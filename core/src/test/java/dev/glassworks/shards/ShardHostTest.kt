@@ -38,6 +38,22 @@ class ShardHostTest {
         assertEquals("no thread started", emptySet<String>(), newThreads.filter { "shard" in it.lowercase() }.toSet())
     }
 
+    @Test fun `the runtime's host costs nothing to make, and one preferences file to ask at start`() {
+        // The runtime makes it on first use (GlassworksRuntime.shardHost), for the device and the Shards pages alike.
+        val opened = ArrayList<String>()
+        val counting = object : android.content.ContextWrapper(app) {
+            override fun getApplicationContext() = this
+            override fun getSharedPreferences(name: String, mode: Int): android.content.SharedPreferences {
+                opened += name
+                return super.getSharedPreferences(name, mode)
+            }
+        }
+        val host = ShardHost(counting, AppBuild("1.2.0", 10200, debug = false)) { error("no loader without a shard on") }
+        assertEquals("making it reads nothing", emptyList<String>(), opened)
+        assertEquals(emptyList<ShardPane>(), host.panes(services))
+        assertEquals("one preferences file, the store's, and not the sentinel's", listOf(ShardHost.STATE), opened)
+    }
+
     @Test fun `a shard that's installed but off still loads nothing`() {
         var loaders = 0
         val host = ShardHost(app, AppBuild("1.2.0", 10200, debug = false)) { loaders++; error("no loader") }

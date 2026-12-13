@@ -41,3 +41,5 @@ use its displayed name, including English labels such as `Radio mode`, `Base rel
 | light / dark theme | tema claro / escuro | appearance |
 | restore point | ponto de restauração | Kiln |
 | undo (Kiln) | desfazer |  |
+| shard | shard (o shard, os shards) | a Glassworks add-on; the page title stays “Shards” |
+| publisher | editor | who signed a shard |

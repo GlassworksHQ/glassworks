@@ -29,3 +29,5 @@ until entity names are translated.
 | radio (Zigbee/Thread) | radio |  |
 | light / dark theme | licht / donker thema |  |
 | undo (Kiln) | ongedaan maken |  |
+| shard | shard (de shard, hem) | a Glassworks add-on; the page title stays “Shards” |
+| publisher | uitgever | who signed a shard |

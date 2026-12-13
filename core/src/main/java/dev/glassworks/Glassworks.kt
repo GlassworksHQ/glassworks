@@ -52,6 +52,12 @@ interface Glassworks {
     fun volume(context: Context): dev.glassworks.audio.MasterVolume
 
     /**
+     * The panel's shards (#940): one host for the process, made on first use, for the device that runs them and the
+     * Shards pages that list them. Making it reads nothing; a panel with none on pays one preferences read at start.
+     */
+    fun shardHost(context: Context): dev.glassworks.shards.ShardHost
+
+    /**
      * Every pane's definition, made once: their on/off, setup steps, settings sections and adb extras.
      * MainActivity and KioskService ask for them first thing, before discovery can save an HA URL in
      * this process (the radio step's one-time check needs that).

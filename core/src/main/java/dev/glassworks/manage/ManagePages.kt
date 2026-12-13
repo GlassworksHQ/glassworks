@@ -280,7 +280,10 @@ ${foot(viewer)}"""
             // A view only the panel draws: its typed twin's rows here (#269).
             is SettingsItem.Native -> items(v, path, section, SettingsChange.twinOf(item), prefix)
             // A button on its row; one that asks first on the panel asks here too (ManageServer).
-            is SettingsItem.Action -> {
+            // One only a Home Assistant administrator may run here says so, without its button, to a browser signed in with the code.
+            is SettingsItem.Action -> if (item.needsHomeAssistant && !v.homeAssistant) {
+                row(item.title, manageText("manage.action.admin"), fix = true)
+            } else {
                 val detail = safe { item.detail() }
                 """<form class="row" method="post" action="/settings">${fields(v, section, key)}<div><b>${esc(item.title)}</b>${if (detail.isNotEmpty()) "<span>${esc(detail)}</span>" else ""}</div>""" +
                     """<button class="pill sm" type="submit" name="value" value="${SettingsItem.Action.RUN}">${esc(item.label)}</button></form>"""

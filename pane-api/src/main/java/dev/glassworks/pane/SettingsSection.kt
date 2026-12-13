@@ -192,12 +192,12 @@ val UNKNOWN: String get() = T("pane.ha.unknown")
 val UNAVAILABLE: String get() = T("pane.ha.unavailable")
 
 /** Where a settings section sits. The core's own come first and last; panes go in between. */
-enum class SettingsPlace { DASHBOARD, SCREEN, SOUND, APPEARANCE, DEVICE, NETWORK, PANES, LOG, SECURITY, LABS, ABOUT }
+enum class SettingsPlace { DASHBOARD, SCREEN, SOUND, APPEARANCE, DEVICE, NETWORK, PANES, LOG, SECURITY, SHARDS, LABS, ABOUT }
 
 /**
  * The sections in the order every settings surface uses: the core's Dashboard, Screen, Sound and Appearance, the frame's
  * Device page ([dev.glassworks.frame.Frame.deviceSection]) and Network,
- * then [panes] in definition order, then Log, Security, Labs and About. Sections without items are left out.
+ * then [panes] in definition order, then Log, Security, Shards, Labs and About. Sections without items are left out.
  */
 fun settingsOrder(core: Map<SettingsPlace, SettingsSection>, panes: List<SettingsSection>): List<SettingsSection> {
     val sections = SettingsPlace.entries.flatMap { p -> if (p == SettingsPlace.PANES) panes else listOfNotNull(core[p]) }
@@ -411,7 +411,9 @@ sealed interface SettingsItem {
      * button's [label] ("Use it"). [confirm]: asked first, as a [Switch] does, for anything that costs
      * something (a reset, the radio's roles). [needsCode]: a surface away from the panel (the Manage page)
      * runs it only after someone types the code the panel shows then, which proves they stand at it; the
-     * panel's own menu doesn't ask. `run` does it and calls `done` with null, or what went wrong.
+     * panel's own menu doesn't ask. [needsHomeAssistant]: the Manage page runs it only for a browser signed in with
+     * Home Assistant, which lets in administrators only, never one signed in with the panel's code alone; the panel's
+     * own menu doesn't ask. `run` does it and calls `done` with null, or what went wrong.
      * A surface sends the word [RUN] for it.
      */
     class Action(
@@ -420,6 +422,7 @@ sealed interface SettingsItem {
         val label: String,
         val confirm: Confirm? = null,
         val needsCode: Boolean = false,
+        val needsHomeAssistant: Boolean = false,
         val run: (done: (String?) -> Unit) -> Unit,
     ) : SettingsItem {
         companion object {

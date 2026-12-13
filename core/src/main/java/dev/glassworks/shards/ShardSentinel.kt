@@ -57,6 +57,20 @@ class ShardSentinel(
     val paused: String? get() = prefs.getString(PAUSED, null)
 
     /**
+     * Why the sentinel turned shard [id] off, as a pause code, or null when it didn't: kept until the shard is turned
+     * on again ([forget]) or removed, so its row can say why it's off.
+     */
+    fun offBecause(id: String): String? = prefs.getString(offKey(id), null)
+
+    /** Shard [id] was turned on again, or removed: its reason goes, and with the last one, the pause notice. */
+    fun forget(id: String) {
+        val e = prefs.edit().remove(offKey(id))
+        val others = prefs.all.keys.any { it.startsWith(OFF) && it != offKey(id) }
+        if (!others) e.remove(PAUSED).remove(PAUSED_AT)
+        e.commit()
+    }
+
+    /**
      * Judges the last start with shards on, then marks this one as begun with [enabled]. Returns the shards that may
      * start now: [enabled], less any the last start's crash turned off.
      */
@@ -83,7 +97,7 @@ class ShardSentinel(
         if (lastPid == pid()) return emptySet()
         // A Java crash the handler traced to one shard, whatever else happened since.
         prefs.getString(CRASHED, null)?.let { id ->
-            off(setOf(id))
+            off(setOf(id), PAUSE_CRASH)
             Log.e(TAG, "Shard $id crashed the app: it's off from this start; the others carry on")
             return setOf(id)
         }
@@ -102,7 +116,7 @@ class ShardSentinel(
         val kind = exit?.let { VitroSentinel.kindOf(it.reason) }
         if (kind == VitroSentinel.Companion.ExitKind.NATIVE_CRASH) {
             tombstoneOf(lastPid)?.let { shardNamedIn(it, lastIds) }?.let { id ->
-                off(setOf(id))
+                off(setOf(id), PAUSE_NATIVE)
                 Log.e(TAG, "Shard $id's native code crashed the app: it's off from this start; the others carry on")
                 return setOf(id)
             }
@@ -133,14 +147,18 @@ class ShardSentinel(
             return emptySet()
         }
         for (id in ids) runCatching { turnOff(id) }
-        prefs.edit().putInt(STRIKES, 0).remove(START_IDS).putString(PAUSED, why).putLong(PAUSED_AT, wallClock()).commit()
+        val e = prefs.edit().putInt(STRIKES, 0).remove(START_IDS).putString(PAUSED, why).putLong(PAUSED_AT, wallClock())
+        for (id in ids) e.putString(offKey(id), why)
+        e.commit()
         Log.e(TAG, "Shards paused after the app crashed ($why, $strikes starts in a row): ${ids.joinToString()} off from this start")
         return ids
     }
 
-    private fun off(ids: Set<String>) {
+    private fun off(ids: Set<String>, why: String) {
         for (id in ids) runCatching { turnOff(id) }
-        prefs.edit().putInt(STRIKES, 0).remove(START_IDS).remove(CRASHED).commit()
+        val e = prefs.edit().putInt(STRIKES, 0).remove(START_IDS).remove(CRASHED)
+        for (id in ids) e.putString(offKey(id), why)
+        e.commit()
     }
 
     private fun settle() {
@@ -273,6 +291,10 @@ class ShardSentinel(
         private const val STRIKES = "strikes"
         private const val PAUSED = "paused"
         private const val PAUSED_AT = "paused.at"
+        private const val OFF = "off."
+
+        /** Where [offBecause] keeps shard [id]'s reason. */
+        private fun offKey(id: String) = "$OFF$id"
 
         /**
          * The shard whose code [error]'s stack runs in, by [owner] of each frame's class, its causes' too: the topmost

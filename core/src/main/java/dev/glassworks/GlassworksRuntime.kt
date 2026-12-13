@@ -84,6 +84,12 @@ class GlassworksRuntime(
         masterVolume ?: dev.glassworks.audio.MasterVolume.of(context).also { masterVolume = it }
     }
 
+    private var host: dev.glassworks.shards.ShardHost? = null
+
+    override fun shardHost(context: Context): dev.glassworks.shards.ShardHost = synchronized(this) {
+        host ?: dev.glassworks.shards.ShardHost(context.applicationContext ?: context, build).also { host = it }
+    }
+
     /**
      * The app's panes in the order the settings list them, with the frame's among them, made once. A pane the
      * frame lacks the hardware for is [CantRun].

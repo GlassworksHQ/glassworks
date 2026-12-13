@@ -4,6 +4,7 @@
   "manage.about.license": "Licenza",
   "manage.about.licenses": "MPL-2.0 e MIT (vedi licenze open source)",
   "manage.about.source": "Codice sorgente",
+  "manage.action.admin": "Solo un amministratore di Home Assistant può farlo. Esci, poi accedi con Home Assistant.",
   "manage.ago.days": "{count, plural, one {# giorno fa} other {# giorni fa}}",
   "manage.ago.hour": "un’ora fa",
   "manage.ago.hours": "{count, plural, one {# ora fa} other {# ore fa}}",
@@ -328,5 +329,6 @@
   "manage.log.source.radio": "Radio",
   "manage.log.source.timeZone": "Fuso orario",
   "manage.log.source.wallBase": "Base a parete",
-  "manage.log.source.relay": "Relè"
+  "manage.log.source.relay": "Relè",
+  "manage.nav.allShards": "Tutti gli shard"
 }
