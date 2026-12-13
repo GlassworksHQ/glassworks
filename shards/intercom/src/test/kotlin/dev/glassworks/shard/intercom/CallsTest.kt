@@ -31,6 +31,7 @@ class CallsTest {
         override fun addresses(ips: List<String>) = 0
         override fun sync() { log += "sync" }
         override fun playbackGain(gain: Float) { log += "gain $gain" }
+        override fun register() = 0.also { log += "register" }
         fun send(e: SipEvent) { listener(e); settle() }
     }
 

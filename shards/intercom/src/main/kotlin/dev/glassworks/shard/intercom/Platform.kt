@@ -21,8 +21,11 @@ import java.net.Inet6Address
  * (docs/research/sip-intercom-baresip.md, item 13); the intercom hands each new set to baresip instead.
  */
 interface NetworkWatch {
-    /** Starts watching: [changed] gets the addresses now, then on each change, on a thread of the system's. */
-    fun start(changed: (List<String>) -> Unit)
+    /**
+     * Starts watching: [changed] gets the addresses now, then on each change, on a thread of the system's;
+     * [validated] runs each time Android finds the default network reaches the internet.
+     */
+    fun start(changed: (List<String>) -> Unit, validated: () -> Unit = {})
 
     fun stop()
 }
@@ -32,15 +35,21 @@ class DefaultNetworkWatch(context: Context) : NetworkWatch {
     private val cm = context.getSystemService(ConnectivityManager::class.java)
     private var callback: ConnectivityManager.NetworkCallback? = null
 
-    override fun start(changed: (List<String>) -> Unit) {
+    override fun start(changed: (List<String>) -> Unit, validated: () -> Unit) {
         val cb = object : ConnectivityManager.NetworkCallback() {
             private var last: List<String>? = null
+            private var valid = false
             private fun send(lp: LinkProperties?) {
                 val now = addresses(lp)
                 if (now != last) { last = now; changed(now) }
             }
             override fun onLinkPropertiesChanged(network: Network, lp: LinkProperties) = send(lp)
-            override fun onLost(network: Network) = send(null)
+            override fun onLost(network: Network) { valid = false; send(null) }
+            override fun onCapabilitiesChanged(network: Network, caps: android.net.NetworkCapabilities) {
+                val now = caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                if (now && !valid) validated()
+                valid = now
+            }
         }
         callback = cb
         cm.registerDefaultNetworkCallback(cb)

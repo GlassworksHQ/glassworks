@@ -20,6 +20,7 @@ class NativeBaresip : Sip {
     override fun addresses(ips: List<String>): Int = nativeAddresses(ips.toTypedArray())
     override fun sync() = nativeSync()
     override fun playbackGain(gain: Float) = nativeGain(gain)
+    override fun register(): Int = nativeRegister()
 
     /** From the native loop thread: intercom.c's event codes. */
     @Suppress("unused") // called from native code
@@ -46,6 +47,7 @@ class NativeBaresip : Sip {
     private external fun nativeAddresses(ips: Array<String>): Int
     private external fun nativeSync()
     private external fun nativeGain(gain: Float)
+    private external fun nativeRegister(): Int
 
     companion object {
         private const val ANSWER = 1

@@ -329,6 +329,21 @@ Java_dev_glassworks_shard_intercom_NativeBaresip_nativeCall(JNIEnv *env, jobject
 	return err;
 }
 
+/*
+ * Registers the account again on the transports baresip has now (RegistrationRetry): after a first registration
+ * that found no way out (the panel booted before its Wi-Fi), or once the network is back.
+ */
+JNIEXPORT jint JNICALL
+Java_dev_glassworks_shard_intercom_NativeBaresip_nativeRegister(JNIEnv *env, jobject self)
+{
+	(void)env; (void)self;
+	if (!running) return EINVAL;
+	re_thread_enter();
+	int err = account ? ua_register(account) : ENOENT;
+	re_thread_leave();
+	return err;
+}
+
 /* The call's playback gain, 0 to 1 (gain_filter). Any thread, also before a call or a start: the next frame uses it. */
 JNIEXPORT void JNICALL
 Java_dev_glassworks_shard_intercom_NativeBaresip_nativeGain(JNIEnv *env, jobject self, jfloat gain)

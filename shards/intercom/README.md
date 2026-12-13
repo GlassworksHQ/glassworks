@@ -60,6 +60,9 @@ PBX are on different networks, turn on NAT support for the extension (in Asteris
 - Audio codecs: Opus and G.711 (µ-law and A-law). Every door station speaks G.711. G.722 isn't supported yet.
 - The panel listens for SIP on port 5060, and registers with the server every minute, so a router between them
   keeps the way in open for calls.
+- If the panel can't reach the server (it started before its Wi-Fi, or the network dropped), the Intercom settings
+  say **Couldn't connect** and it tries again on its own: as soon as the network is back, then every few seconds
+  to every 5 minutes. A wrong password or a server that refuses the panel isn't retried; fix it in the settings.
 - Calls are unencrypted SIP and RTP for now; keep them on your own network.
 - One call at a time: a second caller while you're on a call gets a busy signal.
 - It runs on Android 8 and later, on armeabi-v7a and arm64-v8a panels.

@@ -37,6 +37,9 @@ interface Sip {
     /** Returns once the agent's thread has finished what it was doing: after a closed call, its audio is closed too. */
     fun sync()
 
+    /** Registers the account again, on the transports baresip has now ([RegistrationRetry]). */
+    fun register(): Int
+
     /** The call's playback gain, 0 to 1, applied to decoded audio before it plays ([CallVolume]). Any thread. */
     fun playbackGain(gain: Float)
 }

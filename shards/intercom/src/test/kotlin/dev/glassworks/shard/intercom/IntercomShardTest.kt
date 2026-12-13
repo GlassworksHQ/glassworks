@@ -50,13 +50,17 @@ class IntercomShardTest {
         override fun addresses(ips: List<String>) = 0.also { sipLog += "addresses ${ips.joinToString()}" }
         override fun sync() {}
         override fun playbackGain(gain: Float) { gains += gain }
+        override fun register() = 0.also { sipLog += "register" }
         var lastPassword: String? = null
     }
 
-    private inner class FakeNetwork : NetworkWatch {
+    private inner class FakeNetwork(private val first: List<String> = listOf("192.0.2.30")) : NetworkWatch {
         var changed: ((List<String>) -> Unit)? = null
+        var validated: (() -> Unit)? = null
         var stopped = false
-        override fun start(changed: (List<String>) -> Unit) { this.changed = changed; changed(listOf("192.0.2.30")) }
+        override fun start(changed: (List<String>) -> Unit, validated: () -> Unit) {
+            this.changed = changed; this.validated = validated; changed(first)
+        }
         override fun stop() { stopped = true }
     }
 
@@ -265,5 +269,33 @@ class IntercomShardTest {
         shard.stop()
         assertEquals(2, callStream.index)
         assertEquals(-1, callStore.raisedFrom)
+    }
+
+    @Test fun `a panel that booted before its Wi-Fi registers once when it comes up with the same address`() {
+        val offline = FakeNetwork(first = emptyList())
+        val s = IntercomShard({ sip }, { offline }, { ringer }, sdk = 34, makeCallStream = { CallStream(callStream, callStore) })
+        prefs.values["server"] = "192.0.2.10"
+        prefs.values["account"] = "panel"
+        secrets.values["account"] = "spike-panel"
+        s.start(context)
+        settle()
+        // baresip had no transport yet: the registrar never heard from the panel.
+        sip.listener(SipEvent.RegisterFailed("Protocol not supported [93]"))
+        Thread.sleep(200)
+        sipLog.clear()
+        // Wi-Fi comes up with the address baresip already knew, then Android validates it.
+        offline.changed!!(listOf("192.0.2.30"))
+        offline.validated!!()
+        offline.changed!!(listOf("192.0.2.30"))
+        Thread.sleep(300)
+        assertEquals("one REGISTER", 1, sipLog.count { it == "register" })
+        // Registered now: the next time the network comes back, nothing is sent.
+        sip.listener(SipEvent.Registered("200 OK"))
+        Thread.sleep(200)
+        offline.changed!!(emptyList())
+        offline.changed!!(listOf("192.0.2.30"))
+        Thread.sleep(300)
+        assertEquals(1, sipLog.count { it == "register" })
+        s.stop()
     }
 }

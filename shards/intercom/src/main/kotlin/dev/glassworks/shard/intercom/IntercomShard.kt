@@ -18,6 +18,7 @@ import dev.glassworks.shard.Shard
 import dev.glassworks.shard.ShardContext
 import dev.glassworks.shard.ShardEvent
 import java.util.concurrent.ExecutorService
+import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -39,7 +40,7 @@ class IntercomShard(
     },
 ) : Shard {
     private lateinit var shard: ShardContext
-    private lateinit var thread: ExecutorService
+    private lateinit var thread: ScheduledExecutorService
     private lateinit var commands: ExecutorService
     private lateinit var network: NetworkWatch
     @Volatile private var sip: Sip? = null
@@ -47,6 +48,7 @@ class IntercomShard(
     @Volatile private var screen: OverlayCallScreen? = null
     private lateinit var callStream: CallStream
     private lateinit var volume: CallVolume
+    private lateinit var retry: RegistrationRetry
     /** What the settings page says about the account. */
     @Volatile private var status: Status = Status.NotSetUp
     private var entities: List<ApiEntity> = emptyList()
@@ -62,7 +64,7 @@ class IntercomShard(
 
     override fun start(context: ShardContext) {
         shard = context
-        thread = Executors.newSingleThreadExecutor { r -> Thread(r, "intercom") }
+        thread = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "intercom") }
         commands = Executors.newSingleThreadExecutor { r -> Thread(r, "intercom-commands") }
         makeEntities()
         showSettings()
@@ -70,6 +72,13 @@ class IntercomShard(
         volume = CallVolume(context.volume, apply = { g -> sip?.playbackGain(g) }, shown = { l -> screen?.volume(l) })
         // A call stream the app died with at full goes back first. Loading and starting baresip take a moment: off the
         // main thread, as start must return quickly.
+        retry = RegistrationRetry(
+            schedule = { delay, action ->
+                try { thread.schedule({ action() }, delay, TimeUnit.MILLISECONDS) } catch (e: java.util.concurrent.RejectedExecutionException) { /* stopping */ }
+            },
+            register = { sip?.register() },
+            log = { Log.i(TAG, it) },
+        )
         thread.execute { callStream.restore() }
         thread.execute(::startSip)
     }
@@ -102,11 +111,12 @@ class IntercomShard(
             registration = { ok, why ->
                 status = if (ok) Status.Registered else Status.Failed(why)
                 showSettings()
+                retry.result(ok, why)
             },
             audio = { open -> if (open) callStream.raise() else callStream.restore() },
         )
         network = makeNetwork(shard.context)
-        network.start { ips -> post { sip?.addresses(ips) } }
+        network.start({ ips -> post { sip?.addresses(ips); retry.addresses(ips) } }, { post { retry.validated() } })
         applyAccount()
     }
 
@@ -115,8 +125,11 @@ class IntercomShard(
         val s = sip ?: return
         val aor = SipConfig.aor(account())
         status = if (aor == null) Status.NotSetUp else Status.Registering
+        retry.accountChanged()
         val err = s.account(aor, if (aor == null) null else shard.secrets.get(ACCOUNT))
         if (err != 0) status = Status.Failed("($err)")
+        // No answer comes from the registrar then: the retry hears the outcome here.
+        if (aor == null || err != 0) retry.result(false, if (aor == null) "" else "[$err]")
         showSettings()
     }
 
