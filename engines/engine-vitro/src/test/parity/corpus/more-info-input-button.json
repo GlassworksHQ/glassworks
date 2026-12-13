@@ -52,5 +52,9 @@
    }
   },
   "logbook": []
- }
+ },
+ "device_viewports": [
+  "narrow",
+  "compact"
+ ]
 }

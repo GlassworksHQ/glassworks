@@ -95,5 +95,9 @@
     "when": "-50m"
    }
   ]
- }
+ },
+ "device_viewports": [
+  "narrow",
+  "compact"
+ ]
 }
