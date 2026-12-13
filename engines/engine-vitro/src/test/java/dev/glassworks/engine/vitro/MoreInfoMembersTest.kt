@@ -239,4 +239,13 @@ class MoreInfoMembersTest {
         assertEquals(emptyList<String>(), frontend)
         assertEquals(listOf("light.b" to listOf("light-brightness")), tiles(sheet))
     }
+
+    @Test
+    fun memberTilesUseGridCardLayoutSoInlineSlidersMatchHuiSection() {
+        put("scene.movie", "2026-11-12T10:00:00+00:00", "friendly_name" to "Movie", "entity_id" to listOf("light.a"))
+        light("light.a", "brightness")
+        val sheet = open("scene.movie")
+        val tile = all(sheet).filterIsInstance<TileCardView>().single()
+        assertEquals("grid", tile.cardContext.cardLayout)
+    }
 }

@@ -53,6 +53,7 @@ class PlatformTest {
         Triple("hasFrameMetrics", 26) { it.hasFrameMetrics },
         Triple("hasAccessibilityPaneTitle", 28) { it.hasAccessibilityPaneTitle },
         Triple("hasWindowInsetsController", 30) { it.hasWindowInsetsController },
+        Triple("hasWindowMetrics", 30) { it.hasWindowMetrics },
         Triple("hasStateDescription", 30) { it.hasStateDescription },
         Triple("hasSystemCameraIndicator", 31) { it.hasSystemCameraIndicator },
         Triple("canInstallWithoutUserAction", 31) { it.canInstallWithoutUserAction },

@@ -262,6 +262,43 @@ class DeviceKnownTest {
     }
 
     @Test
+    fun viewportUnitsAndChromeChecksAreAcceptedAndJudged() {
+        val narrow = Card("history-panel-narrow", null, "b000", gates(), null, emptyList(), viewport = "narrow")
+        val compact = Card("history-panel-picker-layout-dark", null, "b001",
+            Gates(0.0, 0.0, 0.0, 0.95, null, null, null, null, emptyList(), 0.0, chromePos = 3.0, chromePosName = "search"),
+            null, emptyList(), viewport = "compact")
+        val recolored = Card("history-panel-picker-layout-dark", null, "b002",
+            Gates(0.0, 0.0, 0.0, 0.95, null, null, null, null, emptyList(), 0.0, chromeColor = 0.19, chromeColorName = "handle"),
+            null, emptyList(), viewport = "compact")
+        val borderlinePos = Card("history-panel-picker-layout-dark", null, "b003",
+            Gates(0.0, 0.0, 0.0, 0.95, null, null, null, null, emptyList(), 0.0, chromePos = 2.3, chromePosName = "search"),
+            null, emptyList(), viewport = "wide")
+        val missingChrome = Card("history-panel-picker-layout-dark", null, "b004",
+            Gates(0.0, 0.0, 0.0, 0.95, null, null, null, null, emptyList(), 0.0, chromeMissing = listOf("handle missing in Vitro")),
+            null, emptyList(), viewport = "compact")
+        assertEquals("narrow/history-panel-narrow", narrow.key)
+        assertEquals("compact/history-panel-picker-layout-dark", compact.key)
+        assertEquals("wide/history-panel-picker-layout-dark", borderlinePos.key)
+        val known = DeviceKnown(file(
+            "narrow/history-panel-narrow" to mapOf("chrome-pos" to "#2122", "chrome-color" to "#2122"),
+            "wide/history-panel-picker-layout-dark" to mapOf("ink" to "#2122"),
+        ))
+        assertEquals(emptyList<String>(), known.problems(setOf("history-panel-narrow", "history-panel-picker-layout-dark")))
+        // Unlisted regressions caught past 1.3x clear margin; nearer is borderline; missing is exact.
+        assertEquals("regression", known.judge(compact).status)
+        assertEquals(listOf("chrome-pos"), known.judge(compact).unlisted)
+        assertEquals("regression", known.judge(recolored).status)
+        assertEquals(listOf("chrome-color"), known.judge(recolored).unlisted)
+        assertEquals("borderline", DeviceKnown(file()).judge(borderlinePos).status)
+        assertEquals("regression", known.judge(missingChrome).status)
+        assertEquals(listOf("chrome-pos"), known.judge(missingChrome).unlisted)
+        // Passing clearly marks listed chrome checks stale.
+        val pass = known.judge(narrow)
+        assertEquals("match", pass.status)
+        assertEquals(listOf("chrome-color", "chrome-pos"), pass.stale)
+    }
+
+    @Test
     fun theCommittedListIsWellFormed() {
         val corpus = File(RepoFiles.root, "engines/engine-vitro/src/test/parity")
         val cases = File(corpus, "corpus").listFiles().orEmpty().filter { it.name.endsWith(".json") }.map { it.name.removeSuffix(".json") }.toSet()

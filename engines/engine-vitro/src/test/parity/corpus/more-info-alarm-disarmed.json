@@ -27,5 +27,9 @@
     }
    }
   }
- }
+ },
+ "device_viewports": [
+  "narrow",
+  "compact"
+ ]
 }

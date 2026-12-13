@@ -59,14 +59,20 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     /** The theme the sheet draws in: the user's, not the view's (HA's dialog sits outside the view). Internal for tests. */
     internal val theme: ResolvedTheme = ctx.theme
 
+    /** Window viewport size in CSS dp: actual window bounds first (matches CSS vw/vh in multi-window frames), else display metrics. */
+    private val viewportDp = viewportDp(ctx.context, ctx.dp)
+
     /** HA's dialog mode: not `(max-width: 870px), (max-height: 500px)`, else its bottom sheet. */
-    private val wide = ctx.context.resources.configuration.let { it.screenWidthDp > SHEET_MAX_WIDTH_DP && it.screenHeightDp > SHEET_MAX_HEIGHT_DP }
+    private val wide = viewportDp.first > SHEET_MAX_WIDTH_DP && viewportDp.second > SHEET_MAX_HEIGHT_DP
+
+    /** HA's `ha-dialog-header`: 8 px side padding when `(min-width: 450px) and (min-height: 500px)`, else 4 px. */
+    private val wideHeader = viewportDp.first >= 450f && viewportDp.second >= 500f
 
     /**
      * Compact landscape wall panels (the S1 Plus at 1440×720 is 480 dp tall): the pills, wheel and dial shrink
      * and the gaps tighten so the header, the control and its dock fit without scrolling.
      */
-    private val compact = ctx.context.resources.displayMetrics.heightPixels / ctx.dp < COMPACT_HEIGHT_DP
+    private val compact = viewportDp.second < COMPACT_HEIGHT_DP
     private val pillW = if (compact) 116f else 132f
     private val pillH = if (compact) 196f else 276f
     private val wheelDp = if (compact) 196f else 248f
@@ -98,6 +104,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /** The sheet's surface: what a screenshot compares with HA's dialog (the parity harness, #885). */
     internal val surface: View get() = panel
+    internal val headerChromeView: View get() = headerBar
+    internal val footerChromeView: View? get() = footerSlot.takeIf { it.visibility == VISIBLE && it.height > 0 }
+    private val headerBar: View
 
     /** The header's Close: where keyboard focus starts when the sheet opens. */
     private var closeButton: View? = null
@@ -198,13 +207,14 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             }
         }
 
-        // ha-dialog-header: 68 px, 8 px sides (4 in the sheet), 48 px icon buttons, the title between them.
+        // ha-dialog-header: 68 px, 8 px sides at (min-width: 450px) and (min-height: 500px) else 4 px, 48 px icon buttons.
         val header = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            val side = ctx.px(if (wide) 8f else 4f)
+            val side = ctx.px(if (wideHeader) 8f else 4f)
             setPadding(side, 0, side, 0)
         }
+        headerBar = header
         val closeButton = iconButton(closeIcon, "mdi:close").apply {
             contentDescription = HaText.ui("ui.common.close")
             setOnGuardedClick { if (child != null) closeChild() else dismiss() }
@@ -240,7 +250,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
         if (wide) {
             // `min(var(--ha-dialog-width-md, 580px), 95vw)`, its top 40 px down (half the 80 px its height leaves).
-            val screenW = ctx.context.resources.displayMetrics.widthPixels
+            val screenW = viewportDp.first * ctx.dp
             val w = minOf(ctx.px(DIALOG_WIDTH), (screenW * 0.95f).toInt())
             addView(panel, LayoutParams(w, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = ctx.px(DIALOG_MARGIN / 2f) })
         } else {
@@ -1022,7 +1032,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         val select = AlarmModesSelect(ctx) { mode, revert -> setAlarmMode(id, mode, revert) }
         val n = AlarmModes.supported(initial).size
         // `height: 45vh` between `max(200px, n * 80px)` and `max(320px, n * 80px)`, 130 px thick.
-        val screenH = ctx.context.resources.configuration.screenHeightDp.toFloat()
+        val screenH = viewportDp.second
         val selectH = (screenH * 0.45f).coerceIn(maxOf(200f, n * 80f), maxOf(320f, n * 80f))
         addCentered(select, widthDp = 130f, heightDp = selectH)
         // `.controls:not(:last-child)`: the Disarm container always follows it (empty unless triggered, arming or
@@ -1238,8 +1248,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
         if (!logbook) return update
         val view = if (stateRow) "info" else "history"
-        val cfg = ctx.context.resources.configuration
-        val activity = MoreInfoLogbookView(ctx, id, MoreInfoLogbookView.capped(cfg.screenWidthDp, cfg.screenHeightDp),
+        val activity = MoreInfoLogbookView(ctx, id, MoreInfoLogbookView.capped(Math.round(viewportDp.first), Math.round(viewportDp.second)),
             onEntry = {
                 // HA's row opens its logbook detail dialog (the entry, its cause, the run's trace), which only HA's
                 // frontend has: its More Info dialog takes over, on the view the entry is in.
@@ -1455,6 +1464,33 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
 
 
+
+        /** Android 11's call in a class of its own, so Android 10 verifies MoreInfoSheet at install (StartPathVerifyTest). */
+        private object Api30 {
+            fun windowBounds(context: android.content.Context): android.graphics.Rect? =
+                (context.getSystemService(android.content.Context.WINDOW_SERVICE) as? android.view.WindowManager)?.currentWindowMetrics?.bounds
+        }
+
+        /**
+         * Actual window viewport in CSS dp (preferring the host Activity's laid-out decorView, then API 30+
+         * WindowMetrics, then displayMetrics), matching CSS `vw`/`vh` in fullscreen and multi-window frames alike.
+         */
+        fun viewportDp(context: android.content.Context, dp: Float): Pair<Float, Float> {
+            var c: android.content.Context? = context
+            while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
+            val decor = (c as? android.app.Activity)?.window?.decorView
+            if (decor != null && decor.width > 0 && decor.height > 0) {
+                return (decor.width / dp) to (decor.height / dp)
+            }
+            if (dev.glassworks.platform.Platform.hasWindowMetrics) {
+                val b = Api30.windowBounds(context)
+                if (b != null && b.width() > 0 && b.height() > 0) {
+                    return (b.width() / dp) to (b.height() / dp)
+                }
+            }
+            val dm = context.resources.displayMetrics
+            return (dm.widthPixels / dp) to (dm.heightPixels / dp)
+        }
 
         /** `<ha-relative-time capitalize>` of the last change ("Now", "5 minutes ago"); empty without a timestamp. */
         fun relativeTime(lastChangedSec: Double, nowMs: Long): String {

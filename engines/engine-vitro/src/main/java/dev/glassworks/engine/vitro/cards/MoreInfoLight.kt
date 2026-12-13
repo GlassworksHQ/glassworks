@@ -169,8 +169,8 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         setBackgroundColor(CardSurface.withAlpha(ctx.theme.primaryTextColor, 0.15f))
     }
 
-    /** The main control's height: `45vh`, within 200–320 px. */
-    private fun controlHeightDp(): Float = (ctx.context.resources.configuration.screenHeightDp * 0.45f).coerceIn(200f, 320f)
+    /** `45vh` uses the fullscreen viewport. Android can exclude the status bar from screenHeightDp. */
+    private fun controlHeightDp(): Float = (resources.displayMetrics.heightPixels / ctx.dp * 0.45f).coerceIn(200f, 320f)
 
     /** Builds `.controls` for the light's capabilities, again only when they change. */
     private fun build(caps: Caps, s: EntityState) {
