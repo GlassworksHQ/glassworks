@@ -282,13 +282,20 @@ object ParityViews {
     }
 
     /** The HA toggle's explicit commands are icon-only. Require named buttons in the same order. */
-    fun toggleButtons(surface: View): List<String> = all(surface).filterIsInstance<HaStateControlToggle>()
+    private fun toggleButtons(surface: View): List<String> = all(surface).filterIsInstance<HaStateControlToggle>()
         .flatMap { all(it) }
         .filter { it.width > 0 && it.height > 0 && it.isClickable && shown(it, surface) }
         .map { it.createAccessibilityNodeInfo() }
         .filter { it.className == "android.widget.Button" }
         .map { it.contentDescription?.toString().orEmpty() }
         .toList()
+
+    fun checkToggleButtons(entityId: String, slot: JSONObject?, surface: View) {
+        val names = slot?.optJSONArray("toggleButtons") ?: return
+        val expected = List(names.length()) { names.getString(it) }
+        val actual = toggleButtons(surface)
+        check(actual == expected) { "$entityId: expected toggle buttons $expected, got $actual" }
+    }
 
     fun textViews(slot: View): List<TextView> = all(slot).filterIsInstance<TextView>()
         .filter { it.text.isNotBlank() && it.width > 0 && it.height > 0 && shown(it, slot) }.toList()
@@ -766,11 +773,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 }
                 val sheet = view.openSheet ?: error("${case.id}: the More Info sheet didn't open")
                 val surface = sheet.surface
-                ref?.json?.optJSONArray("slots")?.optJSONObject(0)?.optJSONArray("toggleButtons")?.let { names ->
-                    val expected = List(names.length()) { names.getString(it) }
-                    val actual = ParityViews.toggleButtons(surface)
-                    check(actual == expected) { "${case.id}: expected toggle buttons $expected, got $actual" }
-                }
+                if (ref != null) ParityViews.checkToggleButtons(id, ref.json.optJSONArray("slots")?.optJSONObject(0), surface)
                 val bmp = if (drawBitmap) {
                     Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
                         Canvas(it).apply { drawColor(Color.BLACK) }.also { c -> view.draw(c) }

@@ -27,6 +27,8 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.parity.ParityViews
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -79,6 +81,29 @@ class MoreInfoToggleTest {
     private fun toggle() = visible<HaControlSwitchView>().single()
     private fun buttons() = visible<HaControlButton>()
     private fun more() = visible<TextView>().singleOrNull { it.text.toString() == "More controls" }
+
+    @Test fun aMissingMeasurementCannotStandInForAnEmptyToggleList() {
+        open("switch", "off")
+        for (domain in listOf("light", "fan", "switch", "input_boolean", "siren", "group")) {
+            val failure = runCatching {
+                ParityViews.checkToggleButtons("$domain.sample", JSONObject(), sheet.surface)
+            }.exceptionOrNull()
+            assertTrue("$domain needs a measured list", failure?.message?.contains("toggleButtons") == true)
+        }
+        ParityViews.checkToggleButtons("vacuum.sample", JSONObject(), sheet.surface)
+    }
+
+    @Test fun anExplicitEmptyListRejectsAnUnexpectedPair() {
+        open("switch", "unknown")
+        sheet.surface.measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+        sheet.surface.layout(0, 0, 600, 800)
+        val slot = JSONObject("""{"toggleButtons":[]}""")
+        val failure = runCatching { ParityViews.checkToggleButtons(id, slot, sheet.surface) }.exceptionOrNull()
+        assertTrue(failure?.message.orEmpty(), failure?.message?.contains("Turn on") == true)
+        update("off")
+        ParityViews.checkToggleButtons(id, slot, sheet.surface)
+    }
 
     @Test fun dimmableLightsKeepTheirBrightnessSliderForUnknownAndAssumedStates() {
         val modes = "supported_color_modes" to listOf("brightness")
