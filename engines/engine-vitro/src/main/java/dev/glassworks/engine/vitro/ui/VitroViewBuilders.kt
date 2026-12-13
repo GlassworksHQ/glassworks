@@ -141,7 +141,7 @@ internal class SubviewToolbar(
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val narrow = MeasureSpec.getSize(widthMeasureSpec) / owner.dp <= 870f
+        val narrow = (MeasureSpec.getSize(widthMeasureSpec) + owner.sidebar.inset) / owner.dp <= 870f
         if (!panel) {
             val side = owner.px(if (narrow) 4f else 12f)
             setPaddingRelative(side, 0, side, border)

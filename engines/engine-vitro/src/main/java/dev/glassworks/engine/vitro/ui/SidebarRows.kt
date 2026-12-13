@@ -1,0 +1,155 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.ui
+
+import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.HaLogbook
+import dev.glassworks.engine.vitro.cards.applyHaRipple
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.data.SidebarPanel
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import org.json.JSONObject
+import kotlin.math.roundToInt
+
+/** ha-sidebar.ts, ha-user-badge.ts. The scrollable list and fixed footer have separate block margins. */
+internal class SidebarRows(
+    private val owner: VitroView, private val theme: ResolvedTheme, private val drawer: Boolean,
+    private val expanded: Boolean, private val selected: String,
+) {
+    private val context = owner.context
+    private fun px(n: Int) = (owner.dp * n).roundToInt()
+    private fun color(name: String, fallback: Int) = ThemeResolver.parseColor(theme.vars[name]) ?: fallback
+    private val iconColor = color("sidebar-icon-color", theme.secondaryTextColor)
+    private val selectedColor = color("sidebar-selected-icon-color", theme.primaryColor)
+    private val radius = ThemeResolver.parseDimensionDp(theme.vars["ha-border-radius-sm"], 8f) * owner.dp
+
+    fun build(panels: List<SidebarPanel>, user: JSONObject?, notices: Int, problems: Int?): View {
+        val list = column()
+        for (panel in panels) list.row(panel.path, panel.label(), panel.icon)
+        val fixed = column()
+        if (problems != null) fixed.row("config", HaText.ui("panel.config"), "mdi:cog", problems)
+        fixed.row("notifications", HaText.ui("ui.notification_drawer.title"), "mdi:bell", notices)
+        fixed.row("profile", user?.optString("name").orEmpty(), null, user = user)
+        return column().apply {
+            isClickable = true
+            setBackgroundColor(color("sidebar-background-color", theme.cardBackgroundColor))
+            addView(menu(), LinearLayout.LayoutParams(MATCH_PARENT, owner.px(ThemeResolver.parseDimensionDp(theme.vars["header-height"], 56f))))
+            val scroll = ScrollView(context).apply {
+                isVerticalScrollBarEnabled = false
+                addView(list, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            }
+            addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = px(8); bottomMargin = px(8) })
+            addView(fixed, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8); bottomMargin = px(8) })
+        }
+    }
+
+    private fun column() = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    private fun frame(w: Int, h: Int, offset: Int, align: Int = Gravity.START) =
+        FrameLayout.LayoutParams(w, h, align or Gravity.CENTER_VERTICAL).apply { marginStart = px(offset) }
+
+    private fun menu() = FrameLayout(context).apply {
+        setBackgroundColor(color("sidebar-menu-button-background-color", 0))
+        val bar = FrameLayout(context)
+        if (!drawer) {
+            val button = owner.headerButton(HeaderAction.SIDEBAR, theme) { owner.sidebar.toggle() }
+            button.setIcon(if (expanded) "mdi:menu-open" else "mdi:menu", iconColor)
+            if (owner.layoutDirection == View.LAYOUT_DIRECTION_RTL) button.scaleX = -1f
+            bar.addView(button, frame(px(48), px(48), 4))
+        }
+        if (expanded) bar.addView(label("Home Assistant", theme.headerSize(true), 400,
+            color("sidebar-menu-button-text-color", theme.primaryTextColor)), frame(MATCH_PARENT, MATCH_PARENT, if (drawer) 20 else 55))
+        val rule = px(1).coerceAtLeast(1)
+        addView(bar, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { bottomMargin = rule })
+        addView(View(context).apply { setBackgroundColor(theme.dividerColor) }, FrameLayout.LayoutParams(MATCH_PARENT, rule, Gravity.BOTTOM))
+    }
+
+    private fun LinearLayout.row(path: String, name: String, icon: String?, count: Int = 0, user: JSONObject? = null) {
+        val active = path == selected
+        val item = FrameLayout(context).apply {
+            isFocusable = true
+            isSelected = active
+            contentDescription = if (count > 0) "$name, $count" else name
+            if (active) background = GradientDrawable().apply {
+                cornerRadius = radius
+                val opacity = theme.vars["dark-divider-opacity"]?.toFloatOrNull()?.coerceIn(0f, 1f) ?: 0.12f
+                setColor((selectedColor and 0xffffff) or ((opacity * 255).roundToInt() shl 24))
+            }
+            applyHaRipple(this, radius, theme.dark)
+            if (user != null) addView(avatar(user), frame(px(32), px(32), 8))
+            else if (icon != null) addView(MdiIconView(context).apply {
+                setIcon(icon, if (active) selectedColor else iconColor)
+            }, frame(px(24), px(24), 12))
+            if (expanded) {
+                val ink = if (active) selectedColor else color("sidebar-text-color", theme.primaryTextColor)
+                addView(label(name, theme.headerSize(false), 500, ink), frame(MATCH_PARENT, MATCH_PARENT, if (user == null) 48 else 52).apply {
+                    marginEnd = px(if (count > 0) 40 else 12)
+                })
+            }
+            if (count > 0) badge(this, count)
+            setOnClickListener {
+                owner.sidebar.close()
+                if (path == "notifications") owner.header.invokeAction(HeaderAction.NOTIFICATIONS)
+                else owner.session?.navigate?.invoke("/$path")
+            }
+        }
+        val width = if (drawer) 240 else if (expanded) 248 else 48
+        addView(item, LinearLayout.LayoutParams(px(width), px(40)).apply { marginStart = px(4); bottomMargin = px(4) })
+    }
+
+    private fun label(value: String, size: Float, weight: Int, ink: Int) = TextView(context).apply {
+        text = value
+        isSingleLine = true
+        ellipsize = TextUtils.TruncateAt.END
+        gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        includeFontPadding = false
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, size)
+        cssTypeface = VitroFonts.typeface(context, weight, size, fontFamily = VitroFonts.familyFor(theme))
+        setTextColor(ink)
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    private fun badge(item: FrameLayout, count: Int) {
+        val size = theme.headerSize(false) * (if (expanded) 1f else 0.65f)
+        val badge = label(count.toString(), size, 400, color("text-accent-color", color("text-primary-color", -1))).apply {
+            background = GradientDrawable().apply { cornerRadius = px(12).toFloat(); setColor(theme.accentColor) }
+            gravity = Gravity.CENTER
+            val pad = px(if (expanded) 6 else 4)
+            setPadding(pad, 0, pad, 0)
+            minWidth = px(if (expanded) 20 else 16)
+        }
+        item.addView(badge, if (expanded) frame(WRAP_CONTENT, px(20), 0, Gravity.END).apply { marginEnd = px(12) }
+            else FrameLayout.LayoutParams(WRAP_CONTENT, px(16), Gravity.TOP or Gravity.LEFT).apply { leftMargin = px(26); topMargin = px(4) })
+    }
+
+    private fun avatar(user: JSONObject): View {
+        val id = user.optString("id")
+        val pic = owner.store.all().values.firstOrNull { it.entityId.startsWith("person.") && it.attributes["user_id"] == id }?.entityPicture
+        val shape = GradientDrawable().apply {
+            cornerRadius = ThemeResolver.parseDimensionDp(theme.vars["ha-picture-border-radius"], 12f) * owner.dp
+            setColor(color("light-primary-color", 0xffb3e5fc.toInt()))
+        }
+        if (pic != null) return ImageView(context).apply {
+            background = shape
+            clipToOutline = true
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            owner.cardContext(theme, -1)?.loadImage(pic, this) { it?.let(::setImageBitmap) }
+        }
+        val letters = HaLogbook.initials(user.optString("name"))
+        return label(letters, if (letters.length > 2) 12f else 14f, 400,
+            color("text-light-primary-color", theme.primaryTextColor)).apply { gravity = Gravity.CENTER; background = shape }
+    }
+}

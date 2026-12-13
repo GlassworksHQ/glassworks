@@ -125,6 +125,8 @@ internal class HaBootstrapMetadata(
 
     fun yamlDashboard(path: String?) = panels?.yaml?.contains(path.orEmpty().ifEmpty { DEFAULT_DASHBOARD_PANEL }) == true
 
+    fun sidebarPanels() = panels?.sidebar.orEmpty()
+
     fun panelTitle(path: String?): String? = panels?.titles?.get(path.orEmpty().ifEmpty { DEFAULT_DASHBOARD_PANEL })
 
     /**

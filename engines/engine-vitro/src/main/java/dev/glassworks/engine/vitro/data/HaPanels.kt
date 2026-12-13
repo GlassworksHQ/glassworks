@@ -16,6 +16,7 @@ internal class HaPanels private constructor(
     val components: Map<String, String>,
     val titles: Map<String, String>,
     val yaml: Set<String>,
+    val sidebar: List<SidebarPanel>,
 ) {
     companion object {
         fun parse(response: JSONObject): HaPanels? {
@@ -24,15 +25,17 @@ internal class HaPanels private constructor(
             val components = mutableMapOf<String, String>()
             val titles = mutableMapOf<String, String>()
             val yaml = mutableSetOf<String>()
+            val sidebar = mutableListOf<SidebarPanel>()
             for (path in result.keys()) {
                 val panel = result.optJSONObject(path)
+                if (panel != null) SidebarPanel.of(path, panel)?.let(sidebar::add)
                 components[path] = panel?.optString("component_name").orEmpty()
                 if (panel?.optJSONObject("config")?.optString("mode") == "yaml") yaml += path
                 if (panel != null && !panel.isNull("title")) {
                     panel.optString("title").takeIf { it.isNotEmpty() }?.let { titles[path] = it }
                 }
             }
-            return HaPanels(components, titles, yaml)
+            return HaPanels(components, titles, yaml, sidebar)
         }
     }
 }

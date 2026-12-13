@@ -456,6 +456,7 @@ class VitroEngine(
                 if (fallbackInFront() && origin != null && fallbackLocation?.let { OAuth.origin(it) } == origin) {
                     recorder.connect(origin, port)
                     toolbarVisit?.connect(port)
+                    vitroView.sidebar.connect(port)
                 }
                 host.onConnect(port)
             }
@@ -469,7 +470,10 @@ class VitroEngine(
                         }
                     }
                     if (message.optString("type") == "headerClosed") return
-                    if (message.optString("type") == "pageStorage") recorder.changed(port)
+                    if (message.optString("type") == "pageStorage") {
+                        recorder.changed(port)
+                        vitroView.sidebar.reported(port, message)
+                    }
                     host.onPortMessage(port, message)
                 }
             }
@@ -945,6 +949,7 @@ class VitroEngine(
             vitroView.pageBack = { backInHistory() }
             vitroView.dashboardRoot = { "/" + (currentDashboardPath?.takeUnless { it == NO_DASHBOARD } ?: "lovelace") }
             vitroView.drawnDashboard = { displayedDashboard?.second }
+            vitroView.sidebar.panels = { client?.sidebarPanels().orEmpty() }
             vitroView.panelTitle = { client?.panelTitle(displayedDashboard?.second) }
             vitroView.header.yamlDashboard = { client?.yamlDashboard(displayedDashboard?.second) == true }
             vitroView.onThemeResolved = { theme -> reportThemeToHost(theme) }
@@ -980,6 +985,7 @@ class VitroEngine(
                 return
             }
             recorder.cancelMount()
+            vitroView.sidebar.close()
             finishToolbarVisit()
             currentUrl?.let { if (it != url) remember(it) }
             currentUrl = url
@@ -1141,7 +1147,7 @@ class VitroEngine(
         // one (subviewBack), and the page on screen is none (backInHistory).
         override val canGoBack: Boolean
             get() = if (fallbackInFront()) toolbarVisit != null || fallbackPage?.canGoBack == true || history.any(::drawsNatively) || returnTarget() != null
-            else assist.showing || vitroView.header.menu.open || vitroView.onSubview || history.any { it != currentUrl }
+            else assist.showing || vitroView.sidebar.open || vitroView.header.menu.open || vitroView.onSubview || history.any { it != currentUrl }
 
         /**
          * Home: the dashboard as a new start. Vitro's history goes, so Back on it doesn't reopen the page Home left (or
@@ -1177,7 +1183,7 @@ class VitroEngine(
                 }
                 return
             }
-            if (vitroView.header.menu.close() || vitroView.closeMoreInfo()) return
+            if (vitroView.sidebar.close() || vitroView.header.menu.close() || vitroView.closeMoreInfo()) return
             // A subview goes back as HA's arrow does, shown or not: a kiosk hides it with the header (#1001).
             // Over the native History panel, Back leaves the panel (its own entry) first, not the subview under it.
             if (!NativePanels.isOpen(vitroView) && vitroView.subviewBack { path -> navigateInPlace(path, replace = true) }) return

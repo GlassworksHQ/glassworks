@@ -79,6 +79,17 @@ internal abstract class RecorderPanelView(
      * URL drops `back` (HA removes it at once); the arrow stays an arrow whatever the range does after.
      */
     private val showBack = query.back
+    private var menuButton: View? = null
+    private var toggle: (() -> Unit)? = null
+    internal val sidebarPath get() = if (query.isLogbook) "logbook" else "history"
+
+    internal fun sidebar(owner: dev.glassworks.engine.vitro.ui.VitroView, docked: Boolean) {
+        if (!showBack) menuButton?.visibility = if (docked) GONE else VISIBLE
+        toggle = owner.sidebar::toggle
+        val lp = layoutParams as FrameLayout.LayoutParams
+        lp.marginStart = owner.sidebar.inset
+        lp.resolveLayoutDirection(owner.layoutDirection)
+    }
 
     /** A control went to HA's frontend: once its page covers the panel ([onVisibilityChanged]), the panel goes. */
     private var handedOff = false
@@ -331,8 +342,9 @@ internal abstract class RecorderPanelView(
         // `ha-menu-button` (the sidebar, HA's frontend's) or, for `back=1`, `ha-icon-button-arrow-prev`.
         val lead = iconButton(if (showBack) "mdi:arrow-left" else "mdi:menu", fg,
             HaText.ui(if (showBack) "ui.common.back" else "ui.sidebar.sidebar_toggle")) {
-            if (showBack) onBack() else toFrontend()
+            if (showBack) onBack() else toggle?.invoke() ?: toFrontend()
         }
+        menuButton = lead
         row.addView(lead, LayoutParams(ctx.px(48f), ctx.px(48f)))
         val title = cssText(ctx, 20f, fg).apply {
             text = HaText.ui(if (query.isLogbook) "panel.logbook" else "panel.history")

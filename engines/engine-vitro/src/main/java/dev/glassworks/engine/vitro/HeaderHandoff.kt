@@ -58,6 +58,7 @@ internal fun VitroView.bindFrontend(refresh: () -> Unit, open: (FrontendVisit) -
         // A dashboard with no views still has hui-root's dashboard-level actions.
         val view = config.views.getOrNull(currentViewIndex)
         when (item) {
+            HeaderAction.SIDEBAR -> sidebar.toggle()
             HeaderAction.REFRESH -> refresh()
             // hui-root's _showVoiceCommandDialog uses the last pipeline without starting the mic.
             HeaderAction.ASSIST -> openAssist()

@@ -97,6 +97,7 @@ class VitroView(
      */
     internal val backdrop = View(context).apply { visibility = GONE }
     internal val header = DashboardHeader(this)
+    internal val sidebar = DashboardSidebar(this)
     /** Internal so VitroViewRouting.kt and VitroIslandHost.kt can reach it; VitroView owns it. */
     internal val contentHost = FrameLayout(context)
 
@@ -423,11 +424,21 @@ class VitroView(
         addView(shell, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(overlayLayer, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(statusLabel, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        addView(sidebar, LayoutParams(MATCH_PARENT, MATCH_PARENT, android.view.Gravity.START))
         addView(toasts, LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 
     /** While Clarity opens a view, its measure passes and their time ([BuildSplit]); one null check otherwise. */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        sidebar.prepare(MeasureSpec.getSize(widthMeasureSpec))
+        for (child in listOf(backdrop, shell, overlayLayer, statusLabel)) {
+            val lp = child.layoutParams as LayoutParams
+            if (lp.marginStart != sidebar.inset) {
+                lp.marginStart = sidebar.inset
+                lp.resolveLayoutDirection(layoutDirection)
+                child.forceLayout()
+            }
+        }
         val split = buildSplit ?: return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         val from = split.now()
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
@@ -500,6 +511,7 @@ class VitroView(
      * rebuilt with the new server's resources before the new dashboard arrives.
      */
     fun resetForServer() {
+        sidebar.reset()
         scheduler.forgetWaits()
         islands.forgetVerdicts()
         closeMoreInfo()
@@ -811,11 +823,13 @@ class VitroView(
 
     internal fun applyKiosk(config: org.json.JSONObject) {
         header.hideSidebar = config.optBoolean("hideSidebar", true)
+        sidebar.refresh()
         hideHeader = config.optBoolean("hideHeader", true)
         header.requestLayout()
     }
 
     internal fun refreshHeader() {
+        sidebar.refresh()
         header.menu.close()
         header.requestLayout()
         contentHost.requestLayout()

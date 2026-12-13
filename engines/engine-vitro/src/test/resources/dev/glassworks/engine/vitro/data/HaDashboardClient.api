@@ -60,6 +60,7 @@ method HaDashboardClient.panelTitle(java.lang.String): java.lang.String
 method HaDashboardClient.pendingCount(): int
 method HaDashboardClient.refreshToken(boolean, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>): void
 method HaDashboardClient.releaseDashboard(): void
+method HaDashboardClient.sidebarPanels(): java.util.List<dev.glassworks.engine.vitro.data.SidebarPanel>
 method HaDashboardClient.start(java.lang.String): void
 method HaDashboardClient.subscribeForecast(java.lang.String, java.lang.String, kotlin.jvm.functions.Function1<? super java.util.List<dev.glassworks.engine.vitro.data.ForecastDay>, kotlin.Unit>): kotlin.jvm.functions.Function0<kotlin.Unit>
 method HaDashboardClient.subscribeTemplate(java.lang.String, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>): kotlin.jvm.functions.Function0<kotlin.Unit>

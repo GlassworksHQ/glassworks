@@ -1,0 +1,113 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.view.View
+import android.view.View.MeasureSpec
+import android.view.ViewGroup
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaPanels
+import dev.glassworks.engine.vitro.data.SidebarPanel
+import dev.glassworks.engine.vitro.data.SidebarPreferences
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.VitroView
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "mdpi")
+class DashboardSidebarTest {
+    private val ref = JSONObject(java.io.File("src/test/resources/dev/glassworks/engine/vitro/dashboard-sidebar.json").readText())
+    private val panels = requireNotNull(HaPanels.parse(JSONObject().put("success", true).put("result", ref.get("panels")))).sidebar
+    private fun all(v: View): Sequence<View> = sequence {
+        yield(v)
+        if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(all(v.getChildAt(i)))
+    }
+
+    @Test fun orderVisibilityAndDefaultExceptionsComeFromHa() {
+        val storage = JSONObject().put("defaultPanel", "\"map\"").put("sidebarPanelOrder", """["work","history"]""")
+            .put("sidebarHiddenPanels", """["map","logbook"]""")
+        fun paths(value: JSONObject?, user: String?, system: String?) =
+            SidebarPanel.visible(panels, false, SidebarPreferences.read(value, user, system, storage)).map { it.path }
+        assertEquals(listOf("work", "history", "map", "weather", "energy", "home"), paths(null, null, null))
+        val explicit = JSONObject("""{"panelOrder":[],"hiddenPanels":["energy","map"]}""")
+        assertEquals(listOf("energy", "weather", "logbook", "history", "home"), paths(explicit, null, "energy"))
+        assertEquals(listOf("home", "weather", "logbook", "history"), paths(explicit, "lovelace", "energy"))
+        val admin = SidebarPanel.of("admin", JSONObject("""{"title":"Private","require_admin":true}"""))!!
+        assertTrue(SidebarPanel.visible(listOf(admin), false, SidebarPreferences.read(null, "admin", null, null)).isEmpty())
+    }
+
+    @Test fun rowsMatchThePinnedSidebarAtEveryWidthAndDockPreference() {
+        val cases = ref.getJSONArray("expected")
+        for (i in 0 until cases.length()) {
+            val spec = cases.getJSONObject(i)
+            val storage = JSONObject().put("dockedSidebar", JSONObject.quote(spec.getString("dock")))
+            val user = JSONObject().put("name", "Sam").put("id", "sam").put("is_admin", spec.getBoolean("admin"))
+            val viewport = spec.getInt("width")
+            val events = mutableMapOf<String, (JSONObject) -> Unit>()
+            val visits = mutableListOf<String>()
+            Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+                val vv = VitroView(activity.get(), EntityStore(), 0).apply {
+                    useTestSession(testSession(store = store, haUser = { user }, pageStorage = { storage }, navigate = { visits += it },
+                        subscribeWs = { msg, callback, _ ->
+                            events[msg.optString("key", msg.getString("type"))] = callback
+                            val stop: () -> Unit = {}
+                            stop
+                        }))
+                    sidebar.panels = { panels }
+                    drawnDashboard = { "home" }
+                    darkMode = spec.getBoolean("dark")
+                    applyKiosk(JSONObject("""{"hideHeader":false,"hideSidebar":false}"""))
+                }
+                activity.get().setContentView(vv)
+                vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"title":"Hall","cards":[]}]}""")), null)
+                vv.layoutParams = vv.layoutParams.apply { width = viewport; height = 640 }
+                fun draw() {
+                    ShadowLooper.idleMainLooper()
+                    vv.measure(MeasureSpec.makeMeasureSpec(viewport, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(640, MeasureSpec.EXACTLY))
+                    vv.layout(0, 0, viewport, 640)
+                }
+                draw()
+                if (spec.getBoolean("drawer")) {
+                    assertFalse(vv.sidebar.isShown)
+                    vv.sidebar.toggle()
+                    draw()
+                }
+                events.getValue("sidebar")(JSONObject().put("value", JSONObject().put("panelOrder", ref.get("order")).put("hiddenPanels", ref.get("hidden"))))
+                events.getValue("persistent_notification/subscribe")(JSONObject("""{"type":"current","notifications":{"a":{},"b":{}}}"""))
+                draw()
+                val box = spec.getJSONArray("box")
+                assertEquals("case $i", box.getInt(2), vv.sidebar.getChildAt(0).width)
+                val rows = spec.getJSONArray("rows")
+                val items = all(vv.sidebar).filter { it.contentDescription != null && it.contentDescription != "Sidebar toggle" }.toList()
+                assertEquals("case $i", rows.length(), items.size)
+                for ((n, item) in items.withIndex()) {
+                    val row = rows.getJSONArray(n)
+                    val path = row.getString(0)
+                    assertEquals(row.getString(1) + if (path == "notifications") ", 2" else "", item.contentDescription)
+                    assertEquals(path == "home", item.isSelected)
+                    val pos = IntArray(2)
+                    item.getLocationInWindow(pos)
+                    val origin = IntArray(2)
+                    vv.getLocationInWindow(origin)
+                    assertEquals("case $i $path", (2..5).map { row.getInt(it) },
+                        listOf(pos[0] - origin[0], pos[1] - origin[1], item.width, item.height))
+                }
+                items.first().performClick()
+                assertEquals(listOf("/work"), visits)
+                assertFalse(vv.sidebar.open)
+            }
+        }
+    }
+}

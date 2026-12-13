@@ -1,0 +1,147 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.ui
+
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import dev.glassworks.auth.OAuth
+import dev.glassworks.engine.PagePort
+import dev.glassworks.engine.vitro.data.SidebarPanel
+import dev.glassworks.engine.vitro.data.SidebarPreferences
+import dev.glassworks.engine.vitro.panels.nativePanel
+import dev.glassworks.web.HaPageStorage
+import org.json.JSONObject
+
+/** home-assistant-main.ts and ha-drawer.ts (20261125.1). Narrow is the viewport, before reserving the dock. */
+internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owner.context) {
+    var panels: () -> List<SidebarPanel> = { emptyList() }
+    private var storage: JSONObject? = null
+    private var pending: String? = null
+    private var feed: SidebarData? = null
+    private var identity: Pair<VitroSession, String>? = null
+    private var expanded = false
+    private var dirty = true
+    var open = false
+        private set
+    var inset = 0
+        private set
+    private val dock get() = pending ?: storage?.optString("dockedSidebar")?.trim('"') ?: "docked"
+
+    init {
+        visibility = GONE
+        setOnClickListener { close() }
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    fun reset() {
+        stop()
+        close()
+        storage = null
+        pending = null
+        refresh()
+    }
+
+    fun refresh() {
+        dirty = true
+        requestLayout()
+    }
+
+    fun toggle() {
+        if (inset > 0) {
+            pending = if (expanded) "auto" else "docked"
+            val base = owner.session?.haBase
+            if (!base.isNullOrBlank()) {
+                val items = owner.session?.pageStorage?.invoke() ?: JSONObject()
+                items.put("dockedSidebar", JSONObject.quote(pending))
+                HaPageStorage.putLater(context, base, items.toString())
+            }
+        } else {
+            open = !open
+        }
+        refresh()
+    }
+
+    fun close(): Boolean {
+        if (!open) return false
+        open = false
+        refresh()
+        return true
+    }
+
+    /** A native dock tap follows the user into HA. Never post to a frame or another origin. */
+    fun connect(port: PagePort) {
+        val choice = pending ?: return
+        if (!owner.header.hideSidebar && port.topLevel && OAuth.origin(port.url.orEmpty()) == owner.session?.haBase) {
+            port.post(JSONObject().put("type", "sidebarDock").put("dock", choice))
+        }
+    }
+
+    fun reported(port: PagePort, message: JSONObject) {
+        if (!port.topLevel || OAuth.origin(port.url.orEmpty()) != owner.session?.haBase) return
+        val items = runCatching { JSONObject(message.getString("json")) }.getOrNull() ?: return
+        if (pending != null && items.optString("dockedSidebar") != JSONObject.quote(pending)) return
+        pending = null
+        storage = items
+        refresh()
+    }
+
+    fun prepare(width: Int) {
+        val session = owner.session
+        if (storage == null && session != null) storage = session.pageStorage() ?: JSONObject()
+        val drawer = width / owner.dp <= 870f || owner.header.hideSidebar || dock == "always_hidden"
+        val next = !drawer && dock != "auto"
+        if (!drawer || (owner.hideHeader && owner.header.hideSidebar)) open = false
+        val size = if (drawer) 0 else owner.px(if (next) 256f else 56f)
+        if (inset != size) {
+            inset = size
+            owner.header.dockedSidebarRendered = size > 0
+            dirty = true
+        }
+        val visible = open || size > 0
+        visibility = if (visible) VISIBLE else GONE
+        val panel = owner.nativePanel
+        panel?.sidebar(owner, size > 0)
+        if (!visible) {
+            stop()
+            return
+        }
+        expanded = drawer || next
+        (layoutParams as LayoutParams).width = if (drawer) LayoutParams.MATCH_PARENT else size
+        val user = session?.haUser?.invoke()
+        val admin = user?.optBoolean("is_admin") == true
+        val who = user?.optString("id").orEmpty()
+        val key = if (session != null && isAttachedToWindow && who.isNotEmpty()) session to "$who/$admin" else null
+        if (identity != key) {
+            stop()
+            identity = key
+            if (key != null) feed = SidebarData(owner, key.first, admin, ::refresh).also { it.start() }
+            dirty = true
+        }
+        if (!dirty && (!drawer || width == measuredWidth)) return
+        dirty = false
+        val prefs = feed?.preferences(storage) ?: SidebarPreferences.read(null, null, null, storage)
+        val items = SidebarPanel.visible(panels(), admin, prefs)
+        val selected = panel?.sidebarPath ?: owner.drawnDashboard().orEmpty().ifEmpty { "lovelace" }
+        val style = owner.headerTheme()
+        val rows = SidebarRows(owner, style, drawer, expanded, selected)
+        val child = rows.build(items, user, feed?.notifications ?: 0, if (admin) feed?.problems ?: 0 else null)
+        setBackgroundColor(if (drawer) 0x52000000 else style.dividerColor)
+        removeAllViews()
+        val w = if (drawer) owner.px(256f).coerceAtMost(width) else size - owner.px(1f).coerceAtLeast(1)
+        addView(child, LayoutParams(w, LayoutParams.MATCH_PARENT, Gravity.START))
+    }
+
+    private fun stop() {
+        feed?.stop()
+        feed = null
+        identity = null
+    }
+
+    override fun onDetachedFromWindow() {
+        stop()
+        super.onDetachedFromWindow()
+    }
+}

@@ -302,6 +302,7 @@ class HaDashboardClient(
     val dashboards: List<DashboardSummary>? get() = metadata.dashboards
     internal fun fetchResources() = metadata.fetchResources()
     internal fun yamlDashboard(path: String?) = metadata.yamlDashboard(path)
+    internal fun sidebarPanels() = metadata.sidebarPanels()
     internal fun panelTitle(path: String?): String? = metadata.panelTitle(path)
 
     /**

@@ -113,7 +113,8 @@ internal fun VitroView.showRecorderPanel(
     val panel = if (query.isLogbook) LogbookPanelView(ctx, query, onFrontend, onNavigate, onBack, wide, reroute, worker = worker)
         else HistoryPanelView(ctx, query, onFrontend, onNavigate, onBack, wide, reroute, worker)
     panel.saveSources = saveSources
-    addView(panel, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    addView(panel, indexOfChild(sidebar), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    sidebar.refresh()
     return true
 }
 
@@ -122,5 +123,6 @@ internal fun VitroView.closeNativePanel(): Boolean {
     val panel = nativePanel ?: return false
     panel.stop()
     removeView(panel as View)
+    sidebar.refresh()
     return true
 }

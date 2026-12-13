@@ -22,6 +22,11 @@ const LIGHTS = 'dev/glassworks/engine/vitro/model/LightPanel.kt';
 const ON = '"on" to "off"';
 const OFF = '"off" to "on"';
 export const BUILT_KEYS = [
+  // data/panel.ts uses the panel's title as a key, with the title itself as fallback.
+  ...['demo', 'apps', 'energy', 'calendar', 'states', 'map', 'logbook', 'history', 'todo', 'media_browser',
+    'light', 'security', 'climate', 'home', 'maintenance'].map((title) => ({
+    key: 'panel.' + title, source: 'dev/glassworks/engine/vitro/data/SidebarPanel.kt', literals: ['"panel.$title"'],
+  })),
   // The climate control's − and + names: `"ui.components.climate-control." + when (handle) { … "temperature_up" … }`.
   ...['temperature', 'lower_temperature', 'upper_temperature'].flatMap((t) => ['down', 'up'].map((d) => ({
     key: `ui.components.climate-control.${t}_${d}`,
