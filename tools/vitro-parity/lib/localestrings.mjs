@@ -20,6 +20,9 @@ export function within(dir, name) {
 /** The languages the tests and the parity corpus read in. */
 export const TEST_LANGUAGES = ['en', 'de', 'fr'];
 
+// Match HaFrontend's merge order. A later fragment can override an earlier translation.
+export const FRAGMENTS = ['lovelace', 'config', 'history', 'logbook'];
+
 /** The frontend's translation files in [dir], by language: `<lang>-<32 hex>.json`. */
 export function translationFiles(dir) {
   const out = {};
@@ -75,7 +78,7 @@ export function testStrings(frontend, keys) {
   const dir = join(frontend, 'static/translations');
   const core = translationFiles(dir);
   const available = new Set(readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name));
-  const fragments = ['lovelace', 'config', 'history', 'logbook'].filter((name) => available.has(name));
+  const fragments = FRAGMENTS.filter((name) => available.has(name));
   const missing = new Set(keys);
   const files = {};
   for (const lang of TEST_LANGUAGES) {

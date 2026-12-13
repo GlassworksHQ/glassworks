@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BUILT_KEYS } from '../lib/localekeys.mjs';
-import { testStrings, usedKeys, within } from '../lib/localestrings.mjs';
+import { FRAGMENTS, testStrings, usedKeys, within } from '../lib/localestrings.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const JAVA = join(ROOT, 'engines/engine-vitro/src/main/java');
@@ -53,6 +53,13 @@ test('a file the generator reads or writes stays inside its directory', () => {
   for (const bad of ['../strings-en.json', '../../x.json', '/etc/passwd', '', '.']) assert.throws(() => within(dir, bad), bad);
 });
 
+test('the generator reads the same fragments in the same order as HaFrontend', () => {
+  const frontend = readFileSync(join(JAVA, 'dev/glassworks/engine/vitro/data/HaFrontend.kt'), 'utf8');
+  const list = frontend.match(/val FRAGMENTS = listOf\(([^)]*)\)/);
+  assert.ok(list, 'expected the Kotlin FRAGMENTS list');
+  assert.deepEqual(FRAGMENTS, JSON.parse('[' + list[1] + ']'));
+});
+
 test('a host fixture cannot supply a label only found in an unrelated panel fragment', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'vitro-words-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -61,13 +68,17 @@ test('a host fixture cannot supply a label only found in an unrelated panel frag
     mkdirSync(join(base, part), { recursive: true });
     for (const lang of ['en', 'de', 'fr']) {
       const file = join(base, part, lang + '-' + 'a'.repeat(32) + '.json');
-      writeFileSync(file, JSON.stringify({ ui: { panel: { [part]: { title: part } } } }));
+      writeFileSync(file, JSON.stringify({ ui: { common: { cancel: part || 'core' }, panel: { [part]: { title: part } } } }));
     }
   }
-  const keys = ['ui.panel.history.title', 'ui.panel.logbook.title', 'ui.panel.map.title'];
+  const keys = ['ui.common.cancel', 'ui.panel.history.title', 'ui.panel.logbook.title', 'ui.panel.map.title'];
   const { files, missing } = testStrings(dir, keys);
   assert.deepEqual(missing, ['ui.panel.map.title']);
   for (const text of Object.values(files)) {
-    assert.deepEqual(JSON.parse(text), { 'ui.panel.history.title': 'history', 'ui.panel.logbook.title': 'logbook' });
+    assert.deepEqual(JSON.parse(text), {
+      'ui.common.cancel': 'logbook',
+      'ui.panel.history.title': 'history',
+      'ui.panel.logbook.title': 'logbook',
+    });
   }
 });
