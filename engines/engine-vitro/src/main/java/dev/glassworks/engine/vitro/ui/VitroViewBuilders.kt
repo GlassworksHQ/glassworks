@@ -134,12 +134,18 @@ internal class SubviewToolbar(
 ) : LinearLayout(owner.context) {
     private val paint = android.graphics.Paint().apply { color = borderColor }
 
-    init { setWillNotDraw(border <= 0) }
+    init {
+        setWillNotDraw(border <= 0)
+        // A strategy panel has fixed insets, even when rebuilt behind another page before layout.
+        if (panel) setPaddingRelative(owner.px(12f), 0, owner.px(12f), border)
+    }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val narrow = MeasureSpec.getSize(widthMeasureSpec) / owner.dp <= 870f
-        val side = owner.px(if (narrow && !panel) 4f else 12f)
-        setPaddingRelative(side, 0, side, border)
+        if (!panel) {
+            val side = owner.px(if (narrow) 4f else 12f)
+            setPaddingRelative(side, 0, side, border)
+        }
         (getChildAt(1).layoutParams as LayoutParams).apply {
             marginStart = owner.px(if (narrow) 8f else 24f)
             resolveLayoutDirection(this@SubviewToolbar.layoutDirection)
