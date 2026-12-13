@@ -163,8 +163,12 @@ interface PagePort {
 
 /** What a [Page] reports. Every call comes on the main thread. */
 interface PageHost {
+    val assistMicMuted: Boolean get() = false
+    val assistPipelineId: String get() = "preferred"
+    fun closeAssistPrompt() {}
+
     /** True when the panel handled an Assist action. Otherwise the engine opens HA's own dialog. */
-    fun openAssist(startListening: Boolean): Boolean = false
+    fun openAssist(startListening: Boolean, typeInstead: () -> Unit): Boolean = false
 
     fun onPageStart(url: String)
     fun onPageStop(success: Boolean)

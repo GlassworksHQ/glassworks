@@ -1483,7 +1483,7 @@ open class MainActivity : Activity() {
     // ---- what the page reports (dev.glassworks.engine)
 
     private val pageHost = object : PageHost {
-        override fun openAssist(startListening: Boolean): Boolean {
+        override fun openAssist(startListening: Boolean, typeInstead: () -> Unit): Boolean {
             if (!resumed) return false
             val pane = glassworks.runningPane("assist") as? AssistLauncher ?: return false
             return pane.openAssist(this@MainActivity, startListening)

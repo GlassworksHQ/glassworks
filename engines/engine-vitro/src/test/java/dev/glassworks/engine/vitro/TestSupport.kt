@@ -748,7 +748,13 @@ class FakeHaServer {
 /** A [PageHost] that records every call. Call it on the main thread, like the real host. */
 class RecordingHost : PageHost {
     var assist: (Boolean) -> Boolean = { false }
-    override fun openAssist(startListening: Boolean): Boolean = assist(startListening)
+    override var assistMicMuted = false
+    override var assistPipelineId = "preferred"
+    var typeInstead: (() -> Unit)? = null
+    override fun openAssist(startListening: Boolean, typeInstead: () -> Unit): Boolean {
+        this.typeInstead = typeInstead
+        return assist(startListening)
+    }
     val pageStarts = CopyOnWriteArrayList<String>()
     val pageStops = CopyOnWriteArrayList<Boolean>()
     val firstPaints = AtomicInteger(0)

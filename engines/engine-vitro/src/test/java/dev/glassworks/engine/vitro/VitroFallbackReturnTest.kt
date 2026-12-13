@@ -64,6 +64,7 @@ class VitroFallbackReturnTest {
     private val overview = "$base/lovelace"
     private val settings = EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = living)
 
+    private val lifecycle = Robolectric.buildActivity(Activity::class.java)
     private lateinit var activity: Activity
     private val host = RecordingHost()
     private val server = FakeHaServer()
@@ -71,7 +72,7 @@ class VitroFallbackReturnTest {
     private val opened = ArrayList<Page>()
 
     @Before fun setUp() {
-        activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        activity = lifecycle.setup().get()
         server.missingDashboards = setOf("lovelace")
         server.dashboards = org.json.JSONArray(server.dashboards.toString()).put(JSONObject().put("url_path", "web-test").put("title", "Web"))
         server.dashboardConfigs = mapOf("web-test" to JSONObject("""{"strategy": {"type": "areas"}}"""))
@@ -147,6 +148,84 @@ class VitroFallbackReturnTest {
         assertTrue(fb.pages.isEmpty())
     }
 
+    @Test fun assistMuteAppliesBeforeEitherRouteAndBeforeTheBrowserConnects() {
+        val fb = RecordingEngine()
+        host.trust = { true }
+        val page = readyPage(fb)
+        host.assistMicMuted = true
+        host.assist = { error("Muted before asking the pane") }
+        ask(page, """{"action":"assist","start_listening":true}""")
+        val named = """{"action":"assist","pipeline_id":"other","start_listening":true}"""
+        ask(page, named)
+        assertTrue(fb.pages.isEmpty())
+        host.assistMicMuted = false
+        ask(page, named)
+        val overlay = fb.opens.single().host
+        val address = fb.pages.single().loads.single()
+        host.assistMicMuted = true
+        assertFalse(overlay.trusts(address))
+        overlay.onConnect(object : PagePort {
+            override val url = address
+            override val topLevel = true
+            override fun post(message: JSONObject) = error("No automatic start after mute")
+        })
+        assertTrue(fb.pages.single().closed)
+    }
+
+    @Test fun assistUsesTheMatchingSatellitePipelineAndOffersTypingWithoutListening() {
+        val fb = RecordingEngine()
+        host.trust = { true }
+        val page = readyPage(fb)
+        val requests = mutableListOf<Boolean>()
+        host.assist = { requests.add(it) }
+        ask(page, """{"action":"assist","pipeline_id":"preferred"}""")
+        host.assistPipelineId = "office"
+        ask(page, """{"action":"assist","pipeline_id":"office"}""")
+        assertEquals(listOf(false, false), requests)
+        assertTrue(fb.pages.isEmpty())
+        host.typeInstead!!()
+        val address = fb.pages.single().loads.single()
+        val sent = mutableListOf<JSONObject>()
+        fb.opens.single().host.onConnect(object : PagePort {
+            override val url = address
+            override val topLevel = true
+            override fun post(message: JSONObject) { sent += message }
+        })
+        val options = sent.single { it.optString("type") == "assist" }
+        assertFalse(options.getBoolean("start_listening"))
+        assertEquals("office", options.getString("pipeline_id"))
+        page.goBack()
+        ask(page, """{"action":"assist","pipeline_id":"preferred"}""")
+        assertEquals(2, fb.pages.size)
+    }
+
+    @Test fun assistClosesWhenHiddenAndIgnoresStalePromptCallbacks() {
+        val fb = RecordingEngine()
+        host.trust = { true }
+        val page = readyPage(fb)
+        ask(page)
+        page.setActive(false)
+        assertTrue(fb.pages.single().closed)
+        ask(page)
+        assertEquals(1, fb.pages.size)
+        page.setActive(true)
+        host.assist = { true }
+        ask(page)
+        val stale = host.typeInstead!!
+        page.load(wall)
+        stale()
+        assertEquals(1, fb.pages.size)
+    }
+
+    @Test fun assistClosesOnActivityPause() {
+        val fb = RecordingEngine()
+        host.trust = { true }
+        val page = readyPage(fb)
+        ask(page)
+        lifecycle.pause()
+        assertTrue(fb.pages.single().closed)
+    }
+
     @Test fun assistNeverStartsFromAnUntrustedPage() {
         val fb = RecordingEngine()
         val page = readyPage(fb)
@@ -165,6 +244,7 @@ class VitroFallbackReturnTest {
         val view = vitroView(page)
         ask(page)
         val dialog = fb.pages.single()
+        assertTrue("Above HandoffCurtain", dialog.view.z > view.z)
         assertEquals(listOf("$living?conversation=1"), dialog.loads.toList())
         assertEquals(View.VISIBLE, view.visibility)
         // hui-root removes the parameter before it opens the dialog.
@@ -180,6 +260,7 @@ class VitroFallbackReturnTest {
     @Test fun assistForANamedPipelineUsesOnlyTheTemporaryPageAndIgnoresLateMessages() {
         val fb = RecordingEngine()
         host.trust = { true }
+        host.assistPipelineId = "office"
         host.assist = { error("the pane uses the panel's configured pipeline") }
         val page = readyPage(fb)
         ask(page, """{"action":"assist","pipeline_id":"preferred","start_listening":true}""")

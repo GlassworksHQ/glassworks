@@ -32,7 +32,7 @@ internal class AssistDialog(
 
     fun open(url: String, listen: Boolean, pipeline: String) {
         if (showing || !host.trusts(url) || !host.allowsLoad(url)) return
-        if (pipeline == "last_used" && host.openAssist(listen)) return
+        if (pipeline == "last_used" && host.openAssist(listen) {}) return
         val address = Uri.parse(url).buildUpon().appendQueryParameter("conversation", "1").build().toString()
         val dialog = DialogHost(address, listen, pipeline)
         val page = engine.open(activity, dialog, background)
