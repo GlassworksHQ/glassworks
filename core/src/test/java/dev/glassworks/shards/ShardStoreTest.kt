@@ -257,6 +257,32 @@ class ShardStoreTest {
         assertEquals(emptyList<String>(), File(root, ".incoming").list().orEmpty().toList())
     }
 
+    @Test fun `a shard removed while it runs is hidden at once and listed for the next start`() {
+        val s = store()
+        s.install(gwp("1.0.0").inputStream())
+        assertFalse("not installed: nothing saved", s.setEnabled("other", true))
+        assertTrue(s.setEnabled("hello", true))
+        assertTrue(s.removeAtNextStart("hello"))
+        assertEquals("gone from the list", emptySet<String>(), s.ids())
+        assertEquals("and off", emptySet<String>(), s.enabledIds())
+        assertEquals(setOf("hello"), s.removing())
+        assertTrue("its files stay until then", File(root, "hello").isDirectory)
+        s.remove("hello")
+        assertEquals(emptySet<String>(), s.removing())
+        assertFalse(File(root, "hello").exists())
+    }
+
+    @Test fun `a copy an install screen left behind goes with the next stage`() {
+        val s = store()
+        val left = s.stage(gwp("1.0.0").inputStream())
+        val old = File(root, ".incoming").listFiles()!!.single()
+        assertTrue(old.setLastModified(System.currentTimeMillis() - 2 * 60 * 60 * 1000L))
+        s.discard(s.stage(gwp("1.0.1").inputStream()))
+        assertFalse("an hour old: dropped", old.exists())
+        assertEquals(emptyList<String>(), File(root, ".incoming").list().orEmpty().toList())
+        assertEquals("hello", left.manifest.id)
+    }
+
     private companion object {
         val KEY: ShardSigningKey by lazy { ShardSigningKey.generate() }
         val OTHER: ShardSigningKey by lazy { ShardSigningKey.generate() }

@@ -82,7 +82,8 @@ class ShardSentinel(
             .putInt(START_PID, pid()).putLong(START_AT, startedAt).putLong(START_AT_WALL, wallClock())
             .putStringSet(START_IDS, now).putBoolean(START_STABLE, false).remove(CRASHED)
         boot()?.let { e.putString(START_BOOT, it) } ?: e.remove(START_BOOT)
-        if (now.isNotEmpty()) e.remove(PAUSED)
+        // The notice stays while a shard it paused is still off: turning one back on doesn't clear the others' reason.
+        if (now.isNotEmpty() && prefs.all.keys.none { it.startsWith(OFF) }) e.remove(PAUSED).remove(PAUSED_AT)
         if (!e.commit()) Log.w(TAG, "This start's marker couldn't be saved: a crash outside Java won't count")
         now
     }.getOrElse {

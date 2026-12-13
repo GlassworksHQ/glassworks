@@ -160,6 +160,28 @@ class ShardsPageTest {
         assertTrue(ShardsPage.offLine(ShardSentinel.PAUSE_NATIVE).contains("native code"))
     }
 
+    @Test fun `a running shard removed goes at the next start, before it loads`() {
+        install()
+        host.turnOn("hello")
+        assertEquals(true, host.remove("hello"))
+        assertEquals("hidden at once", 0, section().items.filterIsInstance<SettingsItem.Group>().size)
+        assertTrue("its files wait for the start", File(app.filesDir, "${ShardHost.ROOT}/hello").isDirectory)
+        val services = ShardServices(app, { error("no identity needed") }, {}, {}, { _, _ -> }, {}, {})
+        assertEquals(emptyList<ShardPane>(), host.panes(services))
+        assertFalse("removed before anything loaded", File(app.filesDir, "${ShardHost.ROOT}/hello").exists())
+        assertEquals(emptySet<String>(), host.store.removing())
+    }
+
+    @Test fun `a factory reset removes every shard and what the sentinel and update checks kept`() {
+        install()
+        sentinelPrefs.edit().putString("paused", ShardSentinel.PAUSE_CRASH).commit()
+        app.getSharedPreferences(ShardUpdates.PREFS, Context.MODE_PRIVATE).edit().putString("hello.newer", "2.0.0").commit()
+        assertTrue(host.removeAll())
+        assertEquals(emptySet<String>(), host.store.ids())
+        assertTrue(sentinelPrefs.all.isEmpty())
+        assertTrue(app.getSharedPreferences(ShardUpdates.PREFS, Context.MODE_PRIVATE).all.isEmpty())
+    }
+
     private companion object {
         val KEY: ShardSigningKey by lazy { ShardSigningKey.generate() }
     }

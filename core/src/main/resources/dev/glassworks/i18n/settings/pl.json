@@ -112,7 +112,7 @@
   "settings.overview.uptime": "Glassworks {version} · działa od {duration}",
   "settings.reset.action": "Resetuj",
   "settings.reset.browsers": "Panel nie mógł trwale wylogować przeglądarek ze strony zarządzania, więc jego ustawienia nie zostały zresetowane. Jego logowanie do Home Assistant jest już usunięte. Spróbuj ponownie.",
-  "settings.reset.confirm": "To czyści wszystkie ustawienia aplikacji i jej modułów, odpowiedzi z konfiguracji, logowanie dashboardu do Home Assistant i każdą przeglądarkę zalogowaną na stronie zarządzania. Zostają: Wi-Fi, zainstalowana aplikacja, Log, ustawienia radia (jego sieć Zigbee lub Thread nadal działa) oraz panel w Home Assistant z jego encjami. Potem aplikacja uruchomi się ponownie w konfiguracji.",
+  "settings.reset.confirm": "To czyści wszystkie ustawienia aplikacji i jej modułów, odpowiedzi z konfiguracji, logowanie dashboardu do Home Assistant i każdą przeglądarkę zalogowaną na stronie zarządzania. Zostają: Wi-Fi, zainstalowana aplikacja, Log, ustawienia radia (jego sieć Zigbee lub Thread nadal działa) oraz panel w Home Assistant z jego encjami. Usuwa też zainstalowane shardy razem z ich plikami i ustawieniami. Potem aplikacja uruchomi się ponownie w konfiguracji.",
   "settings.reset.detail": "Czyści ustawienia tej aplikacji i jej logowanie do Home Assistant, a potem zaczyna konfigurację od nowa.",
   "settings.reset.failed": "Panel nie mógł wyczyścić swoich ustawień. Jego logowanie do Home Assistant jest już usunięte, a wszystkie przeglądarki są wylogowane. Spróbuj ponownie.",
   "settings.reset.signIn": "Panel nie mógł usunąć swojego logowania do Home Assistant, więc nic nie zostało zresetowane. Spróbuj ponownie za minutę.",

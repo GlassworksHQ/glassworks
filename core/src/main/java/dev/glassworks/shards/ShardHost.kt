@@ -71,18 +71,38 @@ class ShardHost(
     fun offBecause(id: String): String? = sentinel.offBecause(id)
 
     /** Turns shard [id] on, from the next start: the sentinel's reason for turning it off goes. */
-    fun turnOn(id: String) {
-        store.setEnabled(id, true)
+    fun turnOn(id: String): Boolean {
+        if (!store.setEnabled(id, true)) return false
         sentinel.forget(id)
+        return true
     }
 
-    /** Turns shard [id] off, from the next start. */
-    fun turnOff(id: String) = store.setEnabled(id, false)
+    /** Turns shard [id] off, from the next start. Returns whether that was saved. */
+    fun turnOff(id: String): Boolean = store.setEnabled(id, false)
 
-    /** Removes shard [id] ([ShardStore.remove]), and what the sentinel knew of it. */
-    fun remove(id: String) {
+    /**
+     * Removes shard [id] ([ShardStore.remove]), and what the sentinel knew of it. One that's on is running: it's turned
+     * off and removed when the app starts again ([ShardStore.removeAtNextStart]), before any shard loads, so its files
+     * and preferences aren't deleted under it. Returns whether the app must restart for that, or null when nothing
+     * could be saved.
+     */
+    fun remove(id: String): Boolean? {
+        if (id in store.enabledIds()) return if (store.removeAtNextStart(id)) true else null
         store.remove(id)
         sentinel.forget(id)
+        return false
+    }
+
+    /**
+     * Every shard, for a factory reset: the ones not running go now, the running ones when the app starts again (it
+     * restarts after a reset). What the sentinel and the update checks kept goes too.
+     */
+    fun removeAll(): Boolean {
+        var saved = true
+        for (id in store.ids()) if (remove(id) == null) saved = false
+        context.getSharedPreferences(SENTINEL, Context.MODE_PRIVATE).edit().clear().commit()
+        context.getSharedPreferences(ShardUpdates.PREFS, Context.MODE_PRIVATE).edit().clear().commit()
+        return saved
     }
 
     /**
@@ -91,6 +111,11 @@ class ShardHost(
      */
     @Suppress("TooGenericExceptionCaught") // the boundary around loading a shard: whatever its package does, the panel carries on
     fun panes(services: ShardServices): List<ShardPane> {
+        // Shards removed while they ran go first, while nothing of theirs is loaded. Same preferences file: no extra read.
+        for (id in store.removing()) {
+            store.remove(id)
+            sentinel.forget(id)
+        }
         val enabled = store.enabledIds()
         if (enabled.isEmpty()) return emptyList()
         // The last start's crash, if a shard caused it, turns that shard off before anything of this one loads.
@@ -143,7 +168,8 @@ class ShardHost(
      * preferences file opens on the first check, never at start.
      */
     fun updates(links: ShardLinks, background: (() -> Unit) -> Unit): ShardUpdates =
-        ShardUpdates(store, links, { context.getSharedPreferences(ShardUpdates.PREFS, Context.MODE_PRIVATE) }, background)
+        ShardUpdates(store, links, { context.getSharedPreferences(ShardUpdates.PREFS, Context.MODE_PRIVATE) }, background,
+            freeSpace = { File(context.filesDir, ROOT).let { if (it.exists()) it.usableSpace else context.filesDir.usableSpace } })
 
     /** Shard [id]'s own folder for its files ([dev.glassworks.shard.ShardContext.files]), removed with it. */
     fun dataDir(id: String): File = File(File(context.filesDir, ROOT), "$id/$DATA")

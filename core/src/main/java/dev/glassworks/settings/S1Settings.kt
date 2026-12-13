@@ -125,7 +125,8 @@ object S1Settings {
         return FactoryReset(
             signOut = { done -> HaAuth.init(app); HaAuth.signOut("factory reset", done) },
             // A sign-in started before the reset doesn't finish after it, nor after the restart (they are saved, StateStore).
-            clearSettings = { clearSettings(prefs, app) },
+            // Shards too, with their files and settings (#940): a reset panel runs only what it shipped with.
+            clearSettings = { clearSettings(prefs, app) && runtime.shardHost(app).removeAll() },
             signOutBrowsers = { HaAuth.manage?.signOutAll() },
             restart = { restartLater(runtime, app) },
             onMain = { main.post(it) },

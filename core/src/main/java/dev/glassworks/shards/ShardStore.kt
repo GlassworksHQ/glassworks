@@ -44,7 +44,23 @@ class ShardStore(
     class Installed(val manifest: ShardManifest, val dir: File, val enabled: Boolean, val publisher: ShardKey)
 
     /** The ids of the installed shards. Reads [state] only. */
-    @Synchronized fun ids(): Set<String> = state.getStringSet(INSTALLED, emptySet()).orEmpty().toSortedSet()
+    @Synchronized fun ids(): Set<String> = allIds().filterTo(sortedSetOf()) { !state.getBoolean("$it.$REMOVING", false) }
+
+    /** Every id [state] lists, the ones waiting for [removing] among them. */
+    private fun allIds(): Set<String> = state.getStringSet(INSTALLED, emptySet()).orEmpty().toSortedSet()
+
+    /**
+     * The shards a person removed while they ran ([removeAtNextStart]): gone from [ids], removed when the app starts
+     * again, before any shard loads ([ShardHost.panes]). Reads [state] only.
+     */
+    @Synchronized fun removing(): Set<String> = allIds().filterTo(sortedSetOf()) { state.getBoolean("$it.$REMOVING", false) }
+
+    /**
+     * Turns shard [id] off and marks it for removal when the app starts again: a running shard's files and preferences
+     * aren't deleted under it. Returns whether that was saved.
+     */
+    @Synchronized fun removeAtNextStart(id: String): Boolean =
+        id in allIds() && state.edit().putBoolean("$id.$ENABLED", false).putBoolean("$id.$REMOVING", true).commit()
 
     /** The ids of the shards turned on. Reads [state] only, so a panel with none on does nothing more at start. */
     @Synchronized fun enabledIds(): Set<String> = ids().filterTo(sortedSetOf()) { state.getBoolean("$it.$ENABLED", false) }
@@ -86,6 +102,9 @@ class ShardStore(
     fun stage(source: InputStream): Staged {
         val incoming = File(root, INCOMING)
         synchronized(this) { mkdirsPrivate(incoming) }
+        // Copies an install screen left behind, an app restart ago or more: nothing waits for them now.
+        val stale = System.currentTimeMillis() - STALE_MS
+        incoming.listFiles { f -> f.isFile && f.lastModified() < stale }.orEmpty().forEach { it.delete() }
         val copy = File(incoming, "${token()}.gwp")
         try {
             val sha = copyCapped(source, copy)
@@ -158,7 +177,8 @@ class ShardStore(
             val older = state.getString("$id.$PREVIOUS", null)
             val before = snapshot(id)
             val e = state.edit()
-            e.putStringSet(INSTALLED, ids() + id)
+            e.putStringSet(INSTALLED, allIds() + id)
+            e.remove("$id.$REMOVING")
             e.putString("$id.$CURRENT", folder)
             e.putBoolean("$id.$STARTED", false)
             if (previous != null && state.getBoolean("$id.$STARTED", false)) {
@@ -225,15 +245,15 @@ class ShardStore(
     }
 
     /** Turns shard [id] on or off. A shard that isn't installed stays so. */
-    @Synchronized fun setEnabled(id: String, on: Boolean) {
-        if (id !in ids()) return
-        state.edit().putBoolean("$id.$ENABLED", on).commit()
+    @Synchronized fun setEnabled(id: String, on: Boolean): Boolean {
+        if (id !in ids()) return false
+        return state.edit().putBoolean("$id.$ENABLED", on).commit()
     }
 
     /** Removes shard [id]: its files, its preferences and secrets, its pinned key and everything [state] knows of it. */
     @Synchronized fun remove(id: String) {
-        val e = state.edit().putStringSet(INSTALLED, ids() - id)
-        for (k in listOf(CURRENT, PREVIOUS, STARTED, ENABLED, KEY, LINK)) e.remove("$id.$k")
+        val e = state.edit().putStringSet(INSTALLED, allIds() - id)
+        for (k in listOf(CURRENT, PREVIOUS, STARTED, ENABLED, KEY, LINK, REMOVING)) e.remove("$id.$k")
         e.commit()
         File(root, id).deleteRecursively()
         deletePrefs(id)
@@ -242,7 +262,7 @@ class ShardStore(
     /** What [state] says of shard [id] now, to put back if a commit fails. */
     private class Snapshot(val installed: Set<String>, val values: Map<String, Any?>)
 
-    private fun snapshot(id: String) = Snapshot(ids(), listOf(CURRENT, PREVIOUS, STARTED, ENABLED, KEY, LINK).associate { k -> "$id.$k" to state.all["$id.$k"] })
+    private fun snapshot(id: String) = Snapshot(allIds(), listOf(CURRENT, PREVIOUS, STARTED, ENABLED, KEY, LINK, REMOVING).associate { k -> "$id.$k" to state.all["$id.$k"] })
 
     /**
      * Puts [s] back. A failed `commit()` still changed SharedPreferences in memory, and the next commit would write
@@ -301,5 +321,9 @@ class ShardStore(
         private const val ENABLED = "enabled"
         private const val KEY = "key"
         private const val LINK = "link"
+        private const val REMOVING = "removing"
+
+        /** How old a copy in [INCOMING] may be before [stage] drops it: well past an install screen's wait. */
+        private const val STALE_MS = 60 * 60 * 1000L
     }
 }

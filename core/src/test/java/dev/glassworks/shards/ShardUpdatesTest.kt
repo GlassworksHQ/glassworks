@@ -33,7 +33,8 @@ class ShardUpdatesTest {
     private var answer: () -> ShardLinks.Fetched = { throw IOException("offline") }
     private val queued = ArrayList<() -> Unit>()
     private val updates = ShardUpdates(store, { _, etag, modified -> asked += etag to modified; answer() },
-        { app.getSharedPreferences("updates-test", Context.MODE_PRIVATE) }, background = { queued += it }, now = { now })
+        { app.getSharedPreferences("updates-test", Context.MODE_PRIVATE) }, background = { queued += it }, now = { now }, freeSpace = { free })
+    private var free = Long.MAX_VALUE
 
     private fun gwp(version: String, key: ShardSigningKey = KEY): ByteArray {
         val dex = File(work, "classes-$version.dex").apply { writeText("dex\n035\u0000 $version") }
@@ -89,6 +90,30 @@ class ShardUpdatesTest {
         for (bad in listOf("http://example.com/a.gwp", "file:///sdcard/a.gwp", "https:///a.gwp", "https://user@example.com/a.gwp", "https://exa mple.com/a", "x".repeat(3000))) {
             assertNull(bad, ShardLinks.checked(bad))
         }
+    }
+
+    @Test fun `without room for a package a check downloads nothing`() {
+        store.install(store.stage(gwp("1.0.0").inputStream()), link = "https://example.com/hello.gwp")
+        answer = { error("no fetch without room") }
+        free = 1024
+        updates.check(); runQueued()
+        assertEquals(emptyList<Pair<String?, String?>>(), asked)
+        assertNull(updates.available("hello"))
+    }
+
+    @Test fun `what a check found stays with its link`() {
+        store.install(store.stage(gwp("1.0.0").inputStream()), link = "https://example.com/a.gwp")
+        answer = { ShardLinks.Fetched(gwp("1.1.0").inputStream(), "\"a1\"", null) }
+        updates.check(); runQueued()
+        assertEquals("1.1.0", updates.available("hello"))
+        // Removed, and installed again from another link: no old result, no old ETag for the new source.
+        store.remove("hello")
+        store.install(store.stage(gwp("1.0.0").inputStream()), link = "https://example.org/b.gwp")
+        assertNull(updates.available("hello"))
+        now += ShardUpdates.INTERVAL_MS
+        answer = { ShardLinks.Fetched(null, null, null) }
+        updates.check(); runQueued()
+        assertEquals(null to null, asked.last())
     }
 
     private companion object {
