@@ -184,11 +184,14 @@ class ShardStoreTest {
     @Test fun `remove deletes the files, the preferences and the pinned key`() {
         val s = store()
         val dir = s.install(gwp("1.0.0").inputStream()).dir
+        assertEquals("a first install starts with no settings or secrets left from before", listOf("hello"), deleted)
+        s.install(gwp("1.1.0").inputStream())
+        assertEquals("an update keeps them", listOf("hello"), deleted)
         s.remove("hello")
         assertNull(s.installed("hello"))
         assertEquals(emptySet<String>(), s.ids())
         assertFalse(dir.exists())
-        assertEquals(listOf("hello"), deleted)
+        assertEquals(listOf("hello", "hello"), deleted)
         // The key went too: another publisher's "hello" installs now.
         assertNotNull(s.install(gwp("0.1.0", key = OTHER).inputStream()))
         assertEquals(OTHER.publicKey, s.installed("hello")!!.publisher)

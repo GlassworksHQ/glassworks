@@ -141,6 +141,24 @@ public abstract class Setting internal constructor() {
     }
 
     /**
+     * A sign-in: a user name and a password, saved together (a SIP account's, a server's). The user name is a String in
+     * [ShardContext.prefs] under [key]; the password is in [ShardContext.secrets] under [key], never in the prefs.
+     *
+     * The password is write-only: the panel and the Manage page say only whether one is set, and take a new one to
+     * change it. No surface shows it again, and it's never an entity, in the diagnostics or in a log. Manage's API
+     * can't change it either: only the panel's own settings and its Manage page can. Clearing the sign-in removes both.
+     *
+     * @property key Its key in [ShardContext.prefs] (the user name) and [ShardContext.secrets] (the password).
+     * @property title What it's called.
+     */
+    public class SignIn(
+        public val key: String,
+        public val title: String,
+    ) : Setting() {
+        init { checkKey(key) }
+    }
+
+    /**
      * A line of text with no value: an explanation, or a status.
      *
      * @property text What it says.

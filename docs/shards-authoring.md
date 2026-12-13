@@ -105,6 +105,14 @@ Implement `Shard`. The panel calls `start` with a `ShardContext` when the owner 
   follow the panes' rule and leave it disabled by default unless people will want to automate it.
   Draw the section again on `ShardEvent.LanguageChanged` with labels from `context.words`. Keep keys and
   option values stable. Home Assistant gets the option values, and both settings pages show the labels.
+- **Secrets** (passwords, tokens, keys) go in `context.secrets`, never in `context.prefs`: the panel seals each one
+  with its Keystore key and removes them with the shard. For an account, use `Setting.SignIn("account", "Account")`:
+  the user name lands in `prefs` under the key and the password in `secrets` under the same key. The panel and Manage
+  only say whether a password is set and take a new one; nobody sees it again, Manage's API can't change it, and it's
+  never an entity. Don't log a secret or put one in an entity's state.
+- **Actions** (esphome-api's `ApiAction`) let Home Assistant ask your shard to do something. Like entities, their
+  names start with `shard_<id>_`. They don't count toward the five uncategorised entities, and the panel makes every
+  one answer only the Home Assistant that holds its API key.
 - **Overlays** sit above the dashboard, below voice, timers and setup. The shard draws its own content. Core
   owns placement, the shard name, dismissal and timing.
 - **The speaker and microphone** are shared. Take the claim before you play or record, and release it when you're done.

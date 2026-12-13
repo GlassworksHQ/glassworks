@@ -57,6 +57,34 @@ class ShardEntitiesTest {
         ShardEntities.check("hello", primary + SensorEntity("shard_hello_cpu", "CPU", category = EntityCategory.DIAGNOSTIC, get = { 1f }))
     }
 
+    @Test fun `actions don't count toward the cap, and only the panel's Home Assistant may run one`() {
+        val primary = (1..ShardEntities.MAX_PRIMARY).map { button("shard_hello_b$it") }
+        val called = ArrayList<String>()
+        val call = dev.glassworks.esphome.ApiAction("shard_hello_call", listOf(dev.glassworks.esphome.ActionArg("to", dev.glassworks.esphome.ActionArgType.STRING))) { c -> called += c.string("to"); null }
+        val hangUp = dev.glassworks.esphome.ApiAction("shard_hello_hang_up") { null }
+        val listed = ShardEntities.check("hello", primary + call + hangUp)
+        val published = listed.filterIsInstance<dev.glassworks.esphome.ApiAction>()
+        assertEquals(listOf("shard_hello_call", "shard_hello_hang_up"), published.map { it.objectId })
+        assertTrue("auth-only, whatever the shard set", published.all { it.authOnly })
+        // Core's own action stands in front of the shard's, so the shard can't turn that off later.
+        assertFalse(published.any { it === call || it === hangUp })
+        call.authOnly = false
+        assertTrue(published.first().authOnly)
+        assertEquals(call.args, published.first().args)
+        assertEquals(call.supportsResponse, published.first().supportsResponse)
+        // And it runs the shard's handler with the same arguments.
+        published.first().invoke(dev.glassworks.esphome.ActionCall(published.first(), mapOf("to" to "101"), false))
+        assertEquals(listOf("101"), called)
+        // Still in the namespace like any entity.
+        refused("isn't in its namespace") { ShardEntities.check("hello", listOf(dev.glassworks.esphome.ApiAction("call") { null })) }
+    }
+
+    @Test fun `a sign-in is never an entity`() {
+        val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("shard_hello", Context.MODE_PRIVATE)
+        assertEquals(emptyList<String>(), ShardEntities.forSettings("hello", listOf(Setting.SignIn("account", "Account")), prefs) {}.map { it.objectId })
+        assertEquals(emptyList<String>(), ShardEntities.definitions(listOf(Setting.SignIn("account", "Account"))))
+    }
+
     @Test fun `settings that ask for one are CONFIG entities, off unless marked`() {
         val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("shard_hello", Context.MODE_PRIVATE)
         val changed = ArrayList<String>()

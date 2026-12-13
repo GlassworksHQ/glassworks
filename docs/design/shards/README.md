@@ -83,6 +83,7 @@ interface Shard {
 interface ShardContext {
     val context: Context               // the app context
     val prefs: SharedPreferences       // this shard's own file
+    val secrets: SecretStore           // its passwords and keys, sealed with the panel's key, never in prefs
     val words: Words                   // this shard's words, in the panel's language
     val device: DeviceIdentity
     fun entitiesChanged()
@@ -161,4 +162,6 @@ Manage has a **Shards** page, and the panel's settings have the same page ([pari
 
 - **Same process.** Shards run in the panel's process for 1.2 (2026-12-12). We revisit it if crash reports show shards taking panels down.
 - **Shard settings as HA entities.** A shard may mark a setting `CONFIG`, under the same rule as panes: disabled by default unless it's worth automating (2026-12-12).
+- **A shard's actions answer only the panel's Home Assistant, and don't count toward its entity cap** (2026-12-13). Core marks every action a shard adds auth-only, whatever the shard set: only the Home Assistant that holds the panel's API key, over the encrypted connection, can run one, since a shard's action can make the panel act (place a call). Home Assistant lists actions as actions, not on the device's page, so they don't count toward the five uncategorised entities a shard may add.
+- **Secrets are sealed and write-only** (2026-12-13). A shard keeps passwords and keys in `ShardContext.secrets`, sealed with the panel's Keystore key, apart from its prefs, and removed with it (a first install also starts with none). A `Setting.SignIn` takes a user name and a password the way the camera's stream sign-in does: the panel and Manage say only whether one is set, Manage's API can't change it, and it's never an entity, in the diagnostics or in a log.
 - **Android 8 and later only.** No shards on the legacy Android 6–7 build for now (2026-12-12). The manifest carries a `minSdk` from day one, so adding the legacy build later doesn't break any shard.

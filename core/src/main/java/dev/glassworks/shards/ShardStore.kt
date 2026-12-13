@@ -167,7 +167,11 @@ class ShardStore(
             } else if (previous == null) {
                 e.remove("$id.$PREVIOUS")
             }
-            if (pinned == null) e.putString("$id.$KEY", pkg.publisher.toString())
+            if (pinned == null) {
+                e.putString("$id.$KEY", pkg.publisher.toString())
+                // A first install starts clean: no settings or secrets an earlier install, maybe under another key, left.
+                deletePrefs(id)
+            }
             if (current == null) e.putBoolean("$id.$ENABLED", false)
             if (link != null) e.putString("$id.$LINK", link)
             if (!e.commit()) {
@@ -226,7 +230,7 @@ class ShardStore(
         state.edit().putBoolean("$id.$ENABLED", on).commit()
     }
 
-    /** Removes shard [id]: its files, its preferences, its pinned key and everything [state] knows of it. */
+    /** Removes shard [id]: its files, its preferences and secrets, its pinned key and everything [state] knows of it. */
     @Synchronized fun remove(id: String) {
         val e = state.edit().putStringSet(INSTALLED, ids() - id)
         for (k in listOf(CURRENT, PREVIOUS, STARTED, ENABLED, KEY, LINK)) e.remove("$id.$k")
