@@ -104,7 +104,7 @@ class CheckNewerTest(Scratch):
 
     def test_a_frame_id_git_refuses_is_refused(self):
         # Git refuses '..' and a '.lock' ending in a tag, so a release line can't have them.
-        for bad in ("frames/a..b", "frames/x.lock", "frames/trailing.", "frames/.hidden"):
+        for bad in ("frames/a..b", "frames/x.lock", "frames/trailing.", "frames/.hidden", "frames/a--b", "frames/a.-b"):
             self.assertEqual(2, self.check(bad, "1.0.0", []).returncode, bad)
 
     def test_semver_betas(self):

@@ -683,7 +683,7 @@ class Outputs(Fixture):
         self.assertEqual(0, r.returncode, r.stderr)
         self.assertEqual('frames/lululemon-mirror-1.1/v1.0.0', json.loads(r.stdout)['tag'])
         for bad in ('line:lululemon.mirror', 'frame:.hidden', 'frame:a/b', 'frame:../x', 'frame:a..b', 'frame:x.lock',
-                    'frame:trailing.'):
+                    'frame:trailing.', 'frame:a--b', 'frame:a.-b'):
             r = subprocess.run(['python3', str(ROOT / 'tools/release/plan.py'), '--root', str(self.root), '--version', '1.0.0',
                                 '--item', bad], capture_output=True, text=True)
             self.assertEqual(1, r.returncode, bad)

@@ -56,7 +56,7 @@ def tag_pattern(line):
     # dot (lululemon-mirror-1.1). The name is escaped below, so a dot only ever matches itself.
     # A dot sits between letters or digits only, and no id ends in .lock: Git refuses '..' and '.lock' in a tag.
     if not (re.fullmatch(r'[a-z0-9-]+', line)
-            or (re.fullmatch(r'frames/[a-z0-9]+(?:[.-]+[a-z0-9]+)*', line) and '..' not in line
+            or (re.fullmatch(r'frames/[a-z0-9]+(?:[.-][a-z0-9]+)*', line) and '..' not in line
                 and not line.endswith('.lock'))):
         raise ValueError(f"release line '{line}' is not lowercase letters, digits and -, or frames/<id>")
     v = r'([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)'

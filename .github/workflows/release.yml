@@ -195,8 +195,8 @@ jobs:
         run: |
           frames="$(jq -r '.[].name' <<< "$BUNDLES")"
           for id in $frames; do
-            # A frame id may hold a dot (lululemon-mirror-1.1), never '..' or a .lock ending (plan.py print_item).
-            [[ "$id" =~ ^[a-z0-9]+([.-]+[a-z0-9]+)*$ && "$id" != *..* && "$id" != *.lock ]] ||
+            # A frame id may hold a dot (lululemon-mirror-1.1), one separator at a time, never a .lock ending (plan.py print_item).
+            [[ "$id" =~ ^[a-z0-9]+([.-][a-z0-9]+)*$ && "$id" != *..* && "$id" != *.lock ]] ||
               { echo "::error::'$id' is not a frame id"; exit 1; }
             item="$(python3 tools/release/plan.py --version "$VERSION" --item "frame:$id")"
             [ "$(jq -r .bundle <<< "$item")" = signed ] || { echo "::error::$id has no signed frame bundle"; exit 1; }

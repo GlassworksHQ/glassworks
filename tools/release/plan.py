@@ -403,7 +403,7 @@ def print_item(root, version, spec):
     """One item of the plan, as the signing jobs read it: they take only its name from the plan job."""
     kind, _, name = spec.partition(':')
     # A frame id may also hold a dot (lululemon-mirror-1.1); neither may hold a slash.
-    frame_ok = (re.fullmatch(r'[a-z0-9]+(?:[.-]+[a-z0-9]+)*', name) is not None and '..' not in name
+    frame_ok = (re.fullmatch(r'[a-z0-9]+(?:[.-][a-z0-9]+)*', name) is not None and '..' not in name
                 and not name.endswith('.lock'))   # Git refuses '..' and '.lock' in a tag
     if kind not in ('line', 'frame') or not (frame_ok if kind == 'frame' else re.match(r'^[a-z0-9][a-z0-9-]*$', name)):
         print(f'::error::--item {spec}: line:<name> or frame:<id>', file=sys.stderr)

@@ -142,7 +142,7 @@ class FrameIdCheckTest(unittest.TestCase):
     def test_a_dotted_frame_id_passes(self):
         for good in ('aqara-s1-plus', 'sonoff-nspanel-pro-120', 'lululemon-mirror-1.1'):
             self.assertEqual(0, self.check(good), good)
-        for bad in ('.hidden', 'a..b', 'x.lock', 'trailing.', 'a/b', '../x', 'UPPER'):
+        for bad in ('.hidden', 'a..b', 'x.lock', 'trailing.', 'a/b', '../x', 'UPPER', 'a--b', 'a.-b'):
             self.assertNotEqual(0, self.check(bad), bad)
 
 if __name__ == '__main__':
