@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
+import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.compat.BubbleFallback
 import dev.glassworks.engine.vitro.compat.CompatChecker
@@ -116,6 +117,57 @@ class WebFallbackTest {
     private fun views(vararg views: String) = JSONObject("""{"views": [${views.joinToString(",")}]}""")
 
     private val living = """{"title": "Living", "path": "living", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}"""
+
+    @Test fun aHeaderActionGoesOnlyToItsOwnFrontendDocumentAndBackReturnsToTheSameView() {
+        server.dashboardConfig = views(living)
+        val page = page()
+        val url = "$base/wall-test/living"
+        page.load(url)
+        awaitMain("native") { host.messages("ready").isNotEmpty() }
+        val view = vitroView(page)
+        fun measure() {
+            val exact = View.MeasureSpec.EXACTLY
+            view.measure(View.MeasureSpec.makeMeasureSpec(324, exact), View.MeasureSpec.makeMeasureSpec(480, exact))
+            view.layout(0, 0, 324, 480)
+        }
+        measure()
+        assertTrue(treeOf(view).single { it.contentDescription == "Open dashboard menu" }.performClick())
+        assertTrue(page.canGoBack)
+        page.goBack()
+        assertTrue(treeOf(view).none { it is TextView && it.text == "Search Home Assistant" })
+        assertTrue(treeOf(view).single { it.contentDescription == "Open dashboard menu" }.performClick())
+        measure()
+        val text = treeOf(view).filterIsInstance<TextView>().single { it.text == "Search Home Assistant" }
+        assertTrue((text.parent as View).performClick())
+        val web = requireNotNull(pageFallback())
+        assertEquals(url, web.loads.single())
+        val ha = pageFallbackHost()
+        ha.onLocationChange(url)
+        idle()
+        val commands = mutableListOf<String>()
+        fun connect(address: String, top: Boolean) = object : PagePort {
+            override val url = address
+            override val topLevel = top
+            override fun post(message: JSONObject) {
+                if (message.optString("type") == "headerAction") commands += message.getString("key")
+            }
+        }.also {
+            ha.onConnect(it)
+            repeat(2) { _ -> ha.onPortMessage(it, JSONObject().put("type", "ready")) }
+        }
+        val other = connect("https://example.com/wall-test/living", true)
+        connect(url, false)
+        assertTrue(commands.isEmpty())
+        val right = connect(url, true)
+        assertEquals(listOf("ui.panel.lovelace.menu.search_home_assistant"), commands)
+        val close = JSONObject().put("type", "headerClosed")
+        ha.onPortMessage(other, close)
+        idle()
+        assertTrue(page.canGoBack)
+        ha.onPortMessage(right, close)
+        awaitMain("dialog closed") { !page.canGoBack }
+        assertEquals(url, host.locations.last())
+    }
 
     // ---- HA's Home panel ----
 

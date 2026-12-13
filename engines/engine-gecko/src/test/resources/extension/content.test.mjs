@@ -96,7 +96,8 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
   vm.runInNewContext(SOURCE, ctx);
 
   return {
-    posted, toPage, window, appended, events, items, gets,
+    posted, toPage, window, appended, events, items, gets, huiRoot,
+    emit(type, detail) { for (const fn of winListeners[type] || []) fn({ wrappedJSObject: { detail } }); },
     /** The styles in hui-root's shadow root, not removed. */
     huiStyles: () => huiStyles.filter((st) => !st.removed),
     /** How often the script looked at localStorage. */
@@ -621,5 +622,39 @@ test("a failed or ignored storage write gets no successful acknowledgement", () 
     const p = page({ origin, pathname: "/history", storage });
     p.send({ type: "writeRecorder", origin, seq: 3, patch: { historySourceFilters: '{"types":["light"]}' } });
     assert.ok(!p.posted.some(m => m.written));
+  }
+});
+
+test("a native header tap invokes HA's matching overflow action once and waits for nested dialogs", () => {
+  const key = "ui.panel.lovelace.menu.search_home_assistant";
+  const p = page({ hui: true, hass: { localize: () => "Search" } });
+  const hits = [];
+  const overflow = (value) => ({ wrappedJSObject: { value, data: { overflowAction: () => hits.push(value) } } });
+  p.huiRoot.querySelectorAll = (sel) => sel.includes("ha-dropdown-item") ? [overflow("wrong"), overflow(key)] : [];
+  p.send({ type: "headerAction", key });
+  p.frame();
+  p.send({ type: "headerAction", key });
+  assert.deepEqual(hits, [key]);
+  p.emit("show-dialog", { dialogTag: "ha-quick-bar" });
+  p.emit("show-dialog", { dialogTag: "ha-more-info-dialog" });
+  p.emit("dialog-closed", { dialog: "ha-quick-bar" });
+  p.frame(); p.frame();
+  const closes = () => p.posted.filter((m) => m.type === "headerClosed");
+  assert.equal(closes().length, 0);
+  p.emit("dialog-closed", { dialog: "ha-more-info-dialog" });
+  p.frame(); p.frame();
+  assert.equal(closes().length, 1);
+});
+
+test("wide dashboard buttons use HA's own translated label, only in the top document", () => {
+  for (const frame of [false, true]) {
+    const p = page({ hui: true, frame, hass: { localize: () => "Rechercher" } });
+    const hits = [];
+    const button = (label) => ({ wrappedJSObject: { label }, click: () => hits.push(label) });
+    p.huiRoot.querySelectorAll = (sel) => sel.includes("ha-icon-button")
+      ? [button("Wrong"), button("Rechercher ")] : [];
+    p.send({ type: "headerAction", key: "ui.panel.lovelace.menu.search_home_assistant" });
+    p.frame();
+    assert.deepEqual(hits, frame ? [] : ["Rechercher "]);
   }
 });
