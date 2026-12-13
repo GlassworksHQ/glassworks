@@ -659,6 +659,11 @@ class HistoryPanelViewTest {
             val bitmap = painted(pane)
             assertEquals(if (dark) 0xFF141414.toInt() else 0xFFF3F3F3.toInt(), bitmap.getPixel(120, 73))
             assertEquals(0, bitmap.getPixel(17, 73))
+            // ha-target-picker-item-row uses on-neutral-normal, distinct from secondary text in dark mode.
+            val name = all(pane).filterIsInstance<TextView>().single { it.text.toString() == "Front Door" }
+            val row = name.parent.parent as ViewGroup
+            val icon = row.getChildAt(0) as dev.glassworks.engine.vitro.ui.MdiIconView
+            assertEquals(if (dark) 0xFF989898.toInt() else 0xFF5E5E5E.toInt(), icon.tintColor)
             fun baseline(text: String): Int {
                 val label = all(pane).filterIsInstance<TextView>().single { it.text.toString() == text }
                 val rect = android.graphics.Rect()
