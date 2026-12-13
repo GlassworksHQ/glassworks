@@ -1723,13 +1723,23 @@ echo 1 > "$T/props/ro.adb.secure"; echo 5555 > "$T/props/service.adb.tcp.port"; 
 adbreq "n1 net-on 1800"; LOOPS=1 helper GWA_PUB="$AP" GWA_ADB_KEYS="$AK" GWA_SLEEP=1 GWA_ADB_RETRY=1 GWA_ADB_SETTLE=0 GWA_UPTIME=100 GWA_BOOT_ID_VAL=s1-b1 GWA_NET_NOW=1800000000
 check "S1 net adb: refused when adbd auth module is not active" has "$(result)" "n1 error insecure:"
 check "S1 net adb: closes port 5555 when off/insecure" test "$(prop service.adb.tcp.port)" = -1
-# Simulate active patched adbd (AA_LIVE matches AA_FIXED -> aa_apply sets sys.glassworks.adb.auth=on)
-echo "patched-adbd" > "$T/aa-fixed-bin"; AA_F_SHA=$(sha256sum "$T/aa-fixed-bin" | cut -d' ' -f1)
-adbreq "n2 net-on 1800"; LOOPS=1 helper GWA_PUB="$AP" GWA_ADB_KEYS="$AK" GWA_SLEEP=1 GWA_ADB_RETRY=1 GWA_ADB_SETTLE=0 GWA_UPTIME=100 GWA_BOOT_ID_VAL=s1-b1 GWA_NET_NOW=1800000000 GWA_AA_LIVE="$T/aa-fixed-bin" GWA_AA_FIXED="$AA_F_SHA"
+# Simulate active patched adbd (both adbd + libadbd.so installed in module and live -> aa_apply sets sys.glassworks.adb.auth=on)
+NAA=$T/net-aa; rm -rf "$NAA"; mkdir -p "$NAA/modules/glassworks_adbd_auth/system/bin" "$NAA/modules/glassworks_adbd_auth/system/lib" "$NAA/magisk"
+: > "$NAA/magisk/busybox"
+echo "patched-adbd" > "$NAA/adbd.fixed"; AA_F_SHA=$(sha256sum "$NAA/adbd.fixed" | cut -d' ' -f1)
+echo "patched-libadbd" > "$NAA/lib.fixed"; AA_LF_SHA=$(sha256sum "$NAA/lib.fixed" | cut -d' ' -f1)
+cp "$NAA/adbd.fixed" "$NAA/modules/glassworks_adbd_auth/system/bin/adbd"
+cp "$NAA/lib.fixed" "$NAA/modules/glassworks_adbd_auth/system/lib/libadbd.so"
+echo adb > "$T/props/sys.usb.config"; echo running > "$T/props/init.svc.adbd"
+adbreq "n2 net-on 1800"; LOOPS=1 helper GWA_PUB="$AP" GWA_ADB_KEYS="$AK" GWA_SLEEP=1 GWA_ADB_RETRY=1 GWA_ADB_SETTLE=0 GWA_UPTIME=100 GWA_BOOT_ID_VAL=s1-b1 GWA_NET_NOW=1800000000 \
+  GWA_MODULES="$NAA/modules" GWA_MAGISK_BB="$NAA/magisk/busybox" GWA_AA_LIVE="$NAA/adbd.fixed" GWA_AA_FIXED="$AA_F_SHA" GWA_AA_LLIVE="$NAA/lib.fixed" GWA_AA_LFIXED="$AA_LF_SHA" \
+  GWA_AA_WAIT=1 GWA_AA_EVERY=1 GWA_AA_STEADY=1 GWA_AA_SETTLE=0
 check "S1 net adb: enables port 5556 when patched adbd auth is on" test "$(result)/$(prop service.adb.tcp.port)" = "n2 ok enabled 5556 1800/5556"
-LOOPS=1 helper GWA_PUB="$AP" GWA_ADB_KEYS="$AK" GWA_SLEEP=1 GWA_ADB_RETRY=1 GWA_ADB_SETTLE=0 GWA_UPTIME=1900 GWA_BOOT_ID_VAL=s1-b1 GWA_NET_NOW=1800001800 GWA_AA_LIVE="$T/aa-fixed-bin" GWA_AA_FIXED="$AA_F_SHA"
+LOOPS=1 helper GWA_PUB="$AP" GWA_ADB_KEYS="$AK" GWA_SLEEP=1 GWA_ADB_RETRY=1 GWA_ADB_SETTLE=0 GWA_UPTIME=1900 GWA_BOOT_ID_VAL=s1-b1 GWA_NET_NOW=1800001800 \
+  GWA_MODULES="$NAA/modules" GWA_MAGISK_BB="$NAA/magisk/busybox" GWA_AA_LIVE="$NAA/adbd.fixed" GWA_AA_FIXED="$AA_F_SHA" GWA_AA_LLIVE="$NAA/lib.fixed" GWA_AA_LFIXED="$AA_LF_SHA" \
+  GWA_AA_WAIT=1 GWA_AA_EVERY=1 GWA_AA_STEADY=1 GWA_AA_SETTLE=0
 check "S1 net adb: expires lease and closes port" test "$(prop service.adb.tcp.port)/$(cat "$AP/adb-net")" = "-1/off 0 none 0 0"
-rm -f "$T/aa-fixed-bin"
+rm -rf "$NAA" /data/s1kiosk/radio/adb-net /data/s1kiosk/radio/adbd-auth-failed "$T/props/sys.usb.config" "$T/props/init.svc.adbd" "$T/props/sys.glassworks.adb.auth"
 pkill -x system_server 2>/dev/null; mv "$T/boot-adb-keys.bak" "$TB/glassworks_adb_keys"
 rm -rf "$AP" "$T/adb" "$APP/files/adb" /t/logcat.out /t/logcat.args /t/adb-calls /t/adb-once-calls "$T/bin/logcat" /data/s1kiosk/radio/adb-once "$T/settings.global.adb_allowed_connection_time"
 rm -f "$T/bin/dumpsys" "$T/bin/input" /t/focus /t/input.calls /t/dialog-stays /t/asleep /data/s1kiosk/radio/adb-dialog
