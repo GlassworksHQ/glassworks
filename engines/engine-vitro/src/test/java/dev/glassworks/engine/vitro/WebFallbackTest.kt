@@ -146,8 +146,15 @@ class WebFallbackTest {
 
     @Test fun headerConfirmingReloadReturnsOnTheNextDocumentWithoutRepeatingTheAction() = reloadResources(confirm = true)
 
-    private fun reloadResources(confirm: Boolean) {
-        server.dashboardConfig = views(living)
+    @Test fun headerReloadHoldsTheIslandUntilTheNewResourcesArrive() =
+        reloadResources(confirm = true, slow = true)
+
+    @Test fun headerReloadTimeoutBuildsWithoutTheOldScriptsAndAcceptsALateAnswer() =
+        reloadResources(confirm = false, slow = true, timeout = true)
+
+    private fun reloadResources(confirm: Boolean, slow: Boolean = false, timeout: Boolean = false) {
+        server.dashboardConfig = if (slow) views("""{"path":"living","cards":[{"type":"custom:acme-a-card"}]}""") else views(living)
+        server.resources = org.json.JSONArray("""[{"url":"/local/old.js","type":"module"}]""")
         server.yamlResources = true
         val page = page()
         val url = "$base/wall-test/living"
@@ -155,6 +162,15 @@ class WebFallbackTest {
         val vv = vitroView(page)
         awaitMain("native dashboard") { host.messages("ready").isNotEmpty() && vv.header.yamlResources }
         val reads = server.commands("lovelace/resources").size
+        val ready = host.messages("ready").size
+        val builds = mutableListOf<List<String>>()
+        if (slow) {
+            assertEquals(1, islandOpens())
+            assertEquals("/local/old.js", vv.resourcesList.single().url)
+            val record = vv.onMetrics
+            vv.onMetrics = { builds.add(vv.resourcesList.map { it.url }); record?.invoke(it) }
+            server.holdTypes += "lovelace/resources"
+        }
         vv.header.invokeAction(HeaderAction.RELOAD)
         val ha = pageFallbackHost()
         var taps = 0
@@ -171,6 +187,23 @@ class WebFallbackTest {
         if (confirm) connect() else ha.onPortMessage(document, JSONObject().put("type", "headerClosed"))
         assertEquals(1, taps)
         awaitMain("back on the native dashboard") { !page.canGoBack }
+        if (slow) {
+            awaitMain("reload requested") { server.commands("lovelace/resources").size > reads }
+            assertFalse("the cached island must not be shown on return", vv.currentViewBuilt)
+            assertTrue(treeOf(vv).none { it is WebIslandCardView })
+            assertEquals(ready, host.messages("ready").size)
+            assertTrue(builds.isEmpty())
+            if (timeout) {
+                shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(vv.holdFirstBuildForResourcesMs + 1))
+                assertEquals("timeout uses no scripts", listOf(emptyList<String>()), builds)
+                assertTrue(vv.currentViewBuilt)
+            }
+            server.release("lovelace/resources")
+            awaitMain("new island built") { vv.currentViewBuilt && builds.lastOrNull() == listOf("/local/new.js") }
+            assertEquals(if (timeout) 2 else 1, builds.size)
+            assertTrue(treeOf(vv).any { it is WebIslandCardView })
+            assertTrue(host.messages("ready").size > ready)
+        }
         awaitMain("refetched resources on the existing client") { vv.resourcesList.map { it.url } == listOf("/local/new.js") }
         assertEquals(reads + 1, server.commands("lovelace/resources").size)
     }
