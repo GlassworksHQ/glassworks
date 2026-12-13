@@ -16,6 +16,8 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
+import dev.glassworks.engine.PageHost
+import dev.glassworks.engine.vitro.camera.CameraMicrophone
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.clarity.ClarityHttp
 import dev.glassworks.engine.vitro.data.EntityState
@@ -134,6 +136,62 @@ class VitroEngineTest {
         page.load("$base/wall-test/living")
         awaitMain("first ready") { host.messages("ready").isNotEmpty() }
         return page
+    }
+
+    @Test fun blackoutStopsTheRecorderBeforeReleasingAssistAndWakeDoesNotResume() = checkSleep("on")
+    @Test fun blackoutCancelsAPendingGrantEvenWhenTheAnswerComesAfterWake() = checkSleep("grant")
+    @Test fun blackoutCancelsAndroidPermissionEvenWhenTheAnswerComesAfterWake() = checkSleep("permission")
+
+    private fun checkSleep(stage: String) {
+        val log = mutableListOf<String>()
+        lateinit var permission: (Boolean) -> Unit
+        lateinit var grant: (Boolean) -> Unit
+        lateinit var stopped: () -> Unit
+        val cameraHost = object : PageHost by host {
+            override fun trusts(url: String) = url == base
+            override fun onAndroidPermissions(permissions: List<String>, answer: (Boolean) -> Unit) { permission = answer }
+            override fun acquireCameraMicrophone(ready: (Boolean) -> Unit): () -> Unit {
+                grant = ready
+                log += "acquire"
+                return { log += "release" }
+            }
+        }
+        val page = vitro().open(activity, cameraHost, Color.BLACK).also { opened += it }
+        page.load("$base/wall-test/living")
+        awaitMain("first ready") { host.messages("ready").isNotEmpty() }
+        val talk = requireNotNull(vitroView(page).session?.cameraTalk).open(base) { _, _ -> }
+        talk.attach(object : CameraMicrophone {
+            override fun start(state: (CameraMicrophone.State) -> Unit, level: (Float) -> Unit) {
+                log += "record"
+                state(CameraMicrophone.State.ON)
+            }
+            override fun stop(stoppedCallback: () -> Unit) {
+                log += "stop"
+                stopped = stoppedCallback
+            }
+        })
+        fun screen(on: Boolean) {
+            // MainActivity.pushState after ScreenPolicy.startBlackout or ACTION_SCREEN_OFF.
+            page.post(JSONObject().put("type", "state").put("state", JSONObject().put("screenOn", on)))
+        }
+        talk.toggle()
+        if (stage != "permission") permission(true)
+        if (stage == "on") grant(true)
+        screen(false)
+        if (stage == "on") {
+            assertEquals(listOf("acquire", "record", "stop"), log)
+            stopped()
+        }
+        screen(true)
+        if (stage == "permission") permission(true)
+        if (stage == "grant") grant(true)
+        idle()
+        val expected = when (stage) {
+            "permission" -> emptyList()
+            "grant" -> listOf("acquire", "release")
+            else -> listOf("acquire", "record", "stop", "release")
+        }
+        assertEquals(expected, log)
     }
 
     // ---- Off: the fallback engine, untouched ----

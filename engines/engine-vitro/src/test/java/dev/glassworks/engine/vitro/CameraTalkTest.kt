@@ -138,6 +138,25 @@ class CameraTalkTest {
         }
     }
 
+    @Test fun aReplacementWithoutAssistCannotRecordBeforeTheOldRecorderStops() {
+        val page = CameraTalkPage(host)
+        fun open() = page.open(FakeHaServer.BASE) { s, _ -> state = s }.apply { attach(mic) }
+        open().toggle()
+        permission(true)
+        reply(State.ON)
+        val next = open()
+        next.toggle()
+        permission(true)
+        assertEquals(listOf("pause", "record", "stop"), log)
+        stopped()
+        assertEquals("resume", log.last())
+        next.toggle()
+        permission(true)
+        assertEquals(listOf("pause", "record"), log.takeLast(2))
+        page.dismiss(next)
+        stopped()
+    }
+
     @Test fun anAndroidPermissionPromptMayPauseTheActivityUntilAfterItsResult() {
         val page = CameraTalkPage(host)
         val dialog = page.open(FakeHaServer.BASE) { s, _ -> state = s }
