@@ -149,9 +149,13 @@ class DashboardSidebarTest {
                 return all(owner.sidebar).single { it.contentDescription == description }
             }
             owner.isFocusable = true
+            val initial = control()
             assertTrue(owner.requestFocus())
+            owner.sidebar.refresh()
             val old = control()
+            assertTrue(initial !== old)
             assertTrue("an unfocused dock must not take focus from the dashboard", owner.isFocused)
+            assertFalse(owner.sidebar.hasFocus())
             assertTrue(old.requestFocus())
             owner.sidebar.refresh()
             val updated = control()
