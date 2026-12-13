@@ -106,6 +106,8 @@ export function connections(
   $('scopeHint').textContent = excluded.length ? 'Outside this session: ' + excluded.join(', ') : '';
   list.replaceChildren();
   for (const id of scope) {
+    // Owners need every Connect button. Observers only need active or requested transports.
+    if (!toggle && !connected[id] && !available[id] && id !== wanted) continue;
     const row = el('div', '', 'device');
     row.dataset.needed = String(id === wanted);
     row.dataset.connected = String(!!connected[id]);
@@ -258,6 +260,12 @@ function showKiln(k: Kiln) {
   if (k.percent != null) box.append(bar);
 }
 
+function fileSize(bytes: number) {
+  if (bytes < 1024) return bytes.toLocaleString() + ' bytes';
+  const mib = bytes >= 1024 * 1024;
+  return (bytes / (mib ? 1024 * 1024 : 1024)).toLocaleString(undefined, { maximumFractionDigits: 1 }) + (mib ? ' MiB' : ' KiB');
+}
+
 function renderArtifacts(files: Artifact[]) {
   $('artifacts').hidden = !files.length;
   $('files').replaceChildren(
@@ -271,7 +279,7 @@ function renderArtifacts(files: Artifact[]) {
           el('small', [file.type, file.name, file.at && new Date(file.at).toLocaleString()].filter(Boolean).join(' · ')),
         );
         if (file.state === 'local') {
-          const request = el('button', 'Request ' + file.name + '.img · ' + file.size.toLocaleString() + ' bytes');
+          const request = el('button', 'Request ' + file.name + '.img · ' + fileSize(file.size));
           request.disabled =
             file.size > 256 * 1024 * 1024 ||
             files.some(other => other.name === file.name && other.type === 'image' && ['pending', 'uploading'].includes(other.state));
@@ -312,7 +320,7 @@ function renderArtifacts(files: Artifact[]) {
           }
           return row;
         }
-        const link = el('a', 'Download · ' + file.size.toLocaleString() + ' bytes');
+        const link = el('a', 'Download · ' + fileSize(file.size));
         link.href = '/blobs/' + encodeURIComponent(file.id);
         const image = file.type === 'screenshot' || file.type === 'photo';
         link.download = file.type + '-' + file.id.slice(0, 8) + (image ? (file.type === 'photo' ? '.jpg' : '.png') : '.bin');
@@ -471,7 +479,8 @@ export function admin() {
         : 'Owner online';
     $('ownerStatus').className = 'pill signal ' + (owner.browserConnected ? 'ok' : '');
     const p = proposals[0];
-    connections(scope, { ...owner.transports, adb: owner.kilnAdb || owner.transports.adb }, owner.available, p?.transport);
+    const wanted = p?.attachment === 'pull' || p?.attachment === 'screenshot' ? 'adb' : p?.transport;
+    connections(scope, { ...owner.transports, adb: owner.kilnAdb || owner.transports.adb }, owner.available, wanted);
     const card = step(p, proposals.length);
     if (card && p?.stale)
       card.append(

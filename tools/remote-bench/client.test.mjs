@@ -214,11 +214,13 @@ test('observer shows scoped transports, requests screenshots and lists active an
   w.eval(w.document.querySelector('script').textContent);
   const get = id => w.document.getElementById(id);
   const show = artifacts => stream.dispatchEvent(new w.MessageEvent('status', { data: JSON.stringify({
-    scope: ['adb', 'rockusb', 'fel'], owner: { kilnRequests: true, browserConnected: true, transports: {}, available: {} },
+    scope: ['adb', 'rockusb', 'fel'], owner: { kilnRequests: true, browserConnected: true, transports: {}, available: { rockusb: true } },
     entries: [], proposals: [], artifacts,
   }) }));
   show([{ type: 'dump', name: 'boot', state: 'running', fraction: 0.5, title: 'Read image' }]);
   assert.match(get('connections').textContent, /RockUSB/);
+  assert.doesNotMatch(get('connections').textContent, /FEL|ADB/);
+  assert.equal(get('requestKind').querySelector('[value=fel]').disabled, false);
   assert.match(get('scopeHint').textContent, /Fastboot/);
   assert.equal(get('files').querySelector('progress').value, 0.5);
   get('requestKind').value = 'screenshot';
