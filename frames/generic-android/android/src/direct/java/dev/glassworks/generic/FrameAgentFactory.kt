@@ -7,12 +7,15 @@ package dev.glassworks.generic
 import dev.glassworks.frame.DeviceFrame
 import dev.glassworks.frame.FrameAgent
 import dev.glassworks.frame.NoAgent
+import dev.glassworks.manage.AgentAdbComputers
+import dev.glassworks.manage.AppManage
 import java.io.File
 
 /**
- * Direct (GitHub / Kiln) build factory: wires [DeviceFrameAgent] on rooted `device` frames whose
- * Kiln boot patch ships the shared `frame-agent/` root helper (e.g. Mirror 1.1), and keeps [NoAgent]
- * on normal tablets, phones, and unrooted frames.
+ * Direct (GitHub / Kiln) build factory: wires [DeviceFrameAgent] and Manage's USB ADB / root-side
+ * diagnostics on rooted `device` frames whose Kiln boot patch ships the shared `frame-agent/` root
+ * helper (e.g. Mirror 1.1), and keeps [NoAgent] / empty [AppManage.Own] on normal tablets, phones,
+ * and unrooted frames.
  */
 internal object FrameAgentFactory {
     fun forFrame(frame: DeviceFrame?, filesDir: File? = null): FrameAgent =
@@ -20,5 +23,33 @@ internal object FrameAgentFactory {
             DeviceFrameAgent(frame.id, requestDir = filesDir?.let { File(it, "agent") })
         } else {
             NoAgent
+        }
+
+    fun manageOwn(agent: FrameAgent): AppManage.Own =
+        if (agent is DeviceFrameAgent) {
+            AppManage.Own(
+                diagnostics = {
+                    appendLine()
+                    appendLine("Root side:")
+                    for (k in listOf(
+                        "ro.glassworks.frame.id", "ro.glassworks.frame.version",
+                        "sys.glassworks.agent.version", "sys.glassworks.agent.source",
+                        "sys.glassworks.adb.status", "sys.glassworks.adb.auth",
+                        "ro.adb.secure", "service.adb.tcp.port",
+                        "sys.glassworks.portal.status", "sys.glassworks.hotspot_name.status",
+                        "sys.glassworks.timezone.status", "sys.glassworks.update.version",
+                    )) appendLine("  $k = ${AppManage.prop(k)}")
+                },
+                usb = { context, dir, event ->
+                    AgentAdbComputers(
+                        File(AgentAdbComputers.PUB),
+                        File(context.filesDir, AgentAdbComputers.REQUEST),
+                        File(dir, "adb-notes.json"),
+                        event,
+                    )
+                },
+            )
+        } else {
+            AppManage.Own()
         }
 }

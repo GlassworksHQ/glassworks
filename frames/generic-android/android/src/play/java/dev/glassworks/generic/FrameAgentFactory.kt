@@ -7,12 +7,14 @@ package dev.glassworks.generic
 import dev.glassworks.frame.DeviceFrame
 import dev.glassworks.frame.FrameAgent
 import dev.glassworks.frame.NoAgent
+import dev.glassworks.manage.AppManage
 import java.io.File
 
 /**
- * Google Play build stub: returns [NoAgent] so zero root-agent, `setprop`, or self-update bytecode
- * is ever compiled into the Play AAB (`dev.glassworks.play`).
+ * Google Play build stub: returns [NoAgent] and an empty [AppManage.Own] so zero root-agent,
+ * `setprop`, or self-update bytecode is ever compiled into the Play AAB (`dev.glassworks.play`).
  */
 internal object FrameAgentFactory {
     fun forFrame(frame: DeviceFrame?, filesDir: File? = null): FrameAgent = NoAgent
+    fun manageOwn(agent: FrameAgent): AppManage.Own = AppManage.Own()
 }
