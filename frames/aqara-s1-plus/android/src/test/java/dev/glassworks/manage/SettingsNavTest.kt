@@ -6,7 +6,7 @@ import dev.glassworks.pane.SettingsSection
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** The sidebar both surfaces draw: Panel, Panes with the off ones folded, System in its order. */
+/** The sidebar both surfaces draw: Panel, Panes with the off ones folded, Shards, System in its order. */
 class SettingsNavTest {
     private fun section(id: String, title: String) = SettingsSection(id, title, listOf(SettingsItem.Note { "" }))
     private fun pane(id: String, kind: PaneState.Kind) = PaneRow(id, id.uppercase(), PaneState(kind, ""), id)
@@ -27,6 +27,17 @@ class SettingsNavTest {
         val n = settingsNav(sections, panes, ManagePages.OWN_PAGES)
         assertEquals(listOf("Log", "Security", "Labs", "About"), n.system.map { it.title })
         assertEquals("the rest is the panel's", settingsNav(sections, panes).panel, n.panel)
+    }
+
+    @Test fun theShardsGroupHasAllShardsFirstThenEachShardsOwnSettings() {
+        val withShards = sections + listOf(section("shards", "Shards"), section("shard_doorbell", "Doorbell"), section("shard_photos", "Photo frame"))
+        for (n in listOf(settingsNav(withShards, panes), settingsNav(withShards, panes, ManagePages.OWN_PAGES))) {
+            assertEquals(listOf("shards", "shard_doorbell", "shard_photos"), n.shards.map { it.id })
+            assertEquals(listOf("All shards", "Doorbell", "Photo frame"), n.shards.map { it.title })
+            assertEquals("not under Panel", listOf("dashboard", "screen"), n.panel.map { it.id })
+            assertEquals("nor under System", false, n.system.any { it.id == "shards" })
+        }
+        assertEquals("the page alone, before any shard runs", listOf("shards"), settingsNav(sections + section("shards", "Shards"), panes).shards.map { it.id })
     }
 
     @Test fun theSummaryCountsOnAndOff() {
