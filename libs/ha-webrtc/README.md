@@ -127,12 +127,14 @@ gets a new one. `close()` ends the subscription, which closes the camera's sessi
 ## Talking to a camera
 
 For cameras reporting `two_way_audio` over WebRTC, create the player with
-`HaWebRtcStream.Options(audio = true)`. That enables **playback only**. To send audio, the app must declare
-and obtain Android's `RECORD_AUDIO` permission, honor its microphone mute setting and release any other
-recorder first. Call `player.setMicrophoneEnabled(true)` from the user's Talk action once video is playing.
-The library never prompts for permission.
+`HaWebRtcStream.Options(audio = true)`. That enables **playback only**. The library declares
+`RECORD_AUDIO` in its manifest. The app must obtain runtime permission, honor its microphone mute setting
+and release any other recorder first. Call `player.setMicrophoneEnabled(true)` from the user's Talk action
+after starting the player, even while video connects. The library never prompts for permission.
+If `microphoneDenied` is true, grant permission and reopen the player before trying again.
 
-Use `onMicrophone` to display `CONNECTING`, `ON`, `OFF` or `FAILED`. Keep Stop available while connecting.
+Use `onMicrophone` to display `CONNECTING`, `ON`, `OFF` or `FAILED`. Show the recording indicator and
+keep Stop available during both `CONNECTING` and `ON`.
 `onMicrophoneLevel` supplies a level from 0 to 1 for a meter. A denied or failed request leaves playback
 available. Only one player can record at a time. Call `setMicrophoneEnabled(false)` on Stop or mute, and
 `setActive(false)` when hidden. Hiding stops recording even while the idle connection stays open. Resuming

@@ -40,6 +40,7 @@ class HaWebRtcPlayerTest {
             val states = mutableListOf<MicrophoneState>()
             player.onMicrophone = { states += it }
             player.setMicrophoneEnabled(true)
+            assertEquals(!granted, player.microphoneDenied)
             if (audio && active && granted) {
                 assertTrue(queue.hasMessages(0))
                 assertTrue(states.isEmpty())

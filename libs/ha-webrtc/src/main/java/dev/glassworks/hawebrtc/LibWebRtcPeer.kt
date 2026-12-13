@@ -171,6 +171,7 @@ internal class LibWebRtcPeer(
 
     private fun disposeConnection() {
         try {
+            if (recorder != null) runCatching { pc.setAudioRecording(false) }
             pc.dispose()
         } finally {
             recorder?.release()

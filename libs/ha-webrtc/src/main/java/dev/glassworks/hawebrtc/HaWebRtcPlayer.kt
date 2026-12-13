@@ -100,18 +100,27 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
     /** Loudness from 0 to 1 in steps of 0.05 while sending audio. Main thread. */
     public var onMicrophoneLevel: ((Float) -> Unit)? = null
 
+    /** Permission was denied for this player. Open a new player after granting it, as in HA. */
+    public var microphoneDenied: Boolean = false
+        private set
+
     /**
      * Send microphone audio to this camera. Call only from an explicit user action after granting RECORD_AUDIO,
-     * with [HaWebRtcStream.Options.audio] enabled and video playing. False cancels a pending request as well.
+     * with [HaWebRtcStream.Options.audio] enabled after [start]. False cancels a pending request as well.
      * Pausing stops recording immediately. Resuming never enables it. Watch [onMicrophone] for the result.
      */
     @MainThread
     public fun setMicrophoneEnabled(enabled: Boolean) {
         if (closed) return
-        if (enabled && (!active || !started || !options.stream.audio ||
-                appContext.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED)) {
-            onMicrophone?.invoke(MicrophoneState.FAILED)
-            return
+        if (enabled) {
+            if (active && started && options.stream.audio && !microphoneDenied) {
+                microphoneDenied = appContext.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
+                    android.content.pm.PackageManager.PERMISSION_GRANTED
+            }
+            if (!active || !started || !options.stream.audio || microphoneDenied) {
+                onMicrophone?.invoke(MicrophoneState.FAILED)
+                return
+            }
         }
         worker?.post { stream?.setMicrophoneEnabled(enabled) }
     }

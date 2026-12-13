@@ -134,7 +134,7 @@ public class HaWebRtcStream(
             return
         }
         if (microphone == MicrophoneState.CONNECTING || microphone == MicrophoneState.ON) return
-        if (!active || a?.playing != true || microphonePeers == null || !options.audio) {
+        if (!active || a == null || microphonePeers == null || !options.audio) {
             reportMicrophone(MicrophoneState.FAILED)
             return
         }
