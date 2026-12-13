@@ -74,15 +74,12 @@ class ShardStore(
             val id = pkg.manifest.id
             val pinned = state.getString("$id.$KEY", null)?.let(ShardKey::parse)
             if (pinned != null && pkg.publisher != pinned) {
-                throw ShardRefusal(ShardRefusal.Kind.WRONG_KEY, "signed by key ${pkg.publisher.fingerprint}, not ${pinned.fingerprint}, the key ${id} was installed with")
+                throw refusalError("signed by key ${pkg.publisher.fingerprint}, not ${pinned.fingerprint}, the key ${id} was installed with", ShardRefusal.Kind.WRONG_KEY)
             }
             pkg.installableOn(panel)?.let { throw it }
             val current = installed(id)
             if (current != null && ShardManifest.compareVersions(pkg.manifest.version, current.manifest.version) <= 0) {
-                throw ShardRefusal(
-                    ShardRefusal.Kind.NOT_NEWER,
-                    "${pkg.manifest.version} isn't newer than the installed ${current.manifest.version}",
-                )
+                throw refusalError("${pkg.manifest.version} isn't newer than the installed ${current.manifest.version}", ShardRefusal.Kind.NOT_NEWER)
             }
 
             val shardDir = File(root, id).apply { mkdirsPrivate(this) }
@@ -166,7 +163,7 @@ class ShardStore(
                 val n = source.read(buf)
                 if (n < 0) break
                 total += n
-                if (total > ShardPackage.MAX_ZIP) throw ShardRefusal(ShardRefusal.Kind.TOO_LARGE, "the package is larger than a shard may be")
+                if (total > ShardPackage.MAX_ZIP) throw refusalError("the package is larger than a shard may be", ShardRefusal.Kind.TOO_LARGE)
                 out.write(buf, 0, n)
             }
             out.fd.sync()
@@ -184,6 +181,9 @@ class ShardStore(
     private fun token(): String = ByteArray(6).also(random::nextBytes).joinToString("") { "%02x".format(it.toInt() and 0xFF) }
 
     companion object {
+        /** A refusal, message first: the store's reasons are exception text, not UI (the i18n ratchet reads them so). */
+        private fun refusalError(message: String, kind: ShardRefusal.Kind) = ShardRefusal(kind, message)
+
         private val random = SecureRandom()
         private const val INCOMING = ".incoming"
         private const val INSTALLED = "installed"
