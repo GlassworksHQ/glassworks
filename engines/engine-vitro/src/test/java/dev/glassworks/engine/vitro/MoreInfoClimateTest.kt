@@ -35,7 +35,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 
 /**
- * The sheet's climate dialog as HA's `more-info-climate` draws it (#1906, frontend 20261125.5): the current values, the
+ * The sheet's climate dialog as HA's `more-info-climate` draws it (#1906, frontend 20261125.1): the current values, the
  * temperature (or humidity) control, the toggle between them, and the menus HA's `render()` shows, in HA's words.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -83,6 +83,20 @@ class MoreInfoClimateTest {
         // "Mode" whole (ui.card.climate.mode), then the fan mode's attribute name.
         assertEquals(listOf("Mode", "Cool"), texts(shown[0]))
         assertEquals(listOf("Fan mode", "auto"), texts(shown[1]))
+        val dial = all(sheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
+        assertEquals(ctx().px(320f), dial.width)
+        assertEquals(dial.width, dial.height)
+        for (menu in shown) {
+            for (line in all(menu).filterIsInstance<TextView>()) assertEquals(0, line.layout.getEllipsisCount(0))
+        }
+    }
+
+    @Test
+    fun aMissingSetPointLeavesTheStateAsThePrimaryReadingWithoutARepeatedLabel() {
+        val sheet = open("supported_features" to 1, "temperature" to null)
+        val dial = all(sheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
+        assertEquals("", dial.label)
+        assertEquals("Cool", dial.contentDescription.toString())
     }
 
     @Test
