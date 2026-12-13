@@ -336,6 +336,70 @@ class DeviceKnownTest {
     }
 
     @Test
+    fun aBorderlineListedEntryExcusesOnlyBorderlineFailuresOfThatCheck() {
+        fun shapeCard(case: String, width: Int, ssim: Double, ink: Double = 0.0) =
+            card(case, width, Gates(0.0, ink, 0.0, ssim, null, null, null, null, emptyList(), 0.0))
+
+        val f = file(
+            "w324/tile-b" to mapOf("shape" to "#2201", "level" to "borderline"),
+            "w324/tile-c" to mapOf("ink" to "#2204", "shape" to "#2204", "level" to "borderline"),
+            "w150/tile-a" to mapOf("shape" to "#1333"),
+        )
+        val known = DeviceKnown(f)
+        // Valid level: "borderline" passes problems(); bad level or check-less borderline entry fails.
+        assertEquals(emptyList<String>(), known.problems(setOf("tile-a", "tile-b", "tile-c")))
+        val bad = DeviceKnown(file(
+            "w324/tile-a" to mapOf("shape" to "#2201", "level" to "bogus"),
+            "w324/tile-b" to mapOf("level" to "borderline"),
+        )).problems(setOf("tile-a", "tile-b"))
+        assertEquals(bad.toString(), 2, bad.size)
+
+        // Borderline-listed card that stays borderline on its listed check: passes as open.
+        val stillBorderline = known.judge(shapeCard("tile-b", 324, ssim = 0.45))
+        assertEquals("open", stillBorderline.status)
+        assertEquals(mapOf("shape" to "#2201"), stillBorderline.issues)
+        assertEquals(emptyList<String>(), stillBorderline.stale)
+
+        // Borderline-listed card whose check escalates past the clear margin (SSIM 0.20 < 0.35): fails as regression, naming the issue.
+        val wentClear = shapeCard("tile-b", 324, ssim = 0.20)
+        val clearVerdict = known.judge(wentClear)
+        assertEquals("regression", clearVerdict.status)
+        assertEquals(listOf("shape"), clearVerdict.unlisted)
+        assertEquals(mapOf("shape" to "#2201"), clearVerdict.issues)
+        val msg = known.regressionMessage(wentClear, clearVerdict, "device-known.json")
+        assertTrue(msg, "#2201" in msg && "borderline ceiling" in msg)
+
+        // Borderline-listed card that trips a different, unlisted check (ink = 17%): fails as regression, naming the issue.
+        val otherCheck = shapeCard("tile-b", 324, ssim = 0.45, ink = 0.17)
+        val otherVerdict = known.judge(otherCheck)
+        assertEquals("regression", otherVerdict.status)
+        assertEquals(listOf("ink"), otherVerdict.unlisted)
+        val otherMsg = known.regressionMessage(otherCheck, otherVerdict, "device-known.json")
+        assertTrue(otherMsg, "#2201" in otherMsg && "borderline ceiling" in otherMsg)
+
+        // Clear-listed card (no "level") keeps "open whatever it fails" behaviour even past the clear margin or on another check.
+        assertEquals("open", known.judge(shapeCard("tile-a", 150, ssim = 0.10)).status)
+        assertEquals("open", known.judge(shapeCard("tile-a", 150, ssim = 0.95, ink = 0.40)).status)
+
+        // Clear pass on a borderline-listed entry marks it stale (never counting "level" as a check), and prune drops/preserves level cleanly.
+        val clearPass = shapeCard("tile-b", 324, ssim = 0.80)
+        val passVerdict = known.judge(clearPass)
+        assertEquals("match", passVerdict.status)
+        assertEquals(listOf("shape"), passVerdict.stale)
+        assertTrue(passVerdict.staleEntry)
+        val halfPass = shapeCard("tile-c", 324, ssim = 0.80, ink = 0.17)
+        val halfVerdict = known.judge(halfPass)
+        assertEquals("open", halfVerdict.status)
+        assertEquals(listOf("shape"), halfVerdict.stale)
+        known.prune(mapOf(clearPass to passVerdict, halfPass to halfVerdict))
+        val pruned = JSONObject(f.readText())
+        assertTrue(!pruned.has("w324/tile-b"))
+        assertEquals("#2204", pruned.getJSONObject("w324/tile-c").getString("ink"))
+        assertEquals("borderline", pruned.getJSONObject("w324/tile-c").getString("level"))
+        assertTrue(!pruned.getJSONObject("w324/tile-c").has("shape"))
+    }
+
+    @Test
     fun theCommittedListIsWellFormed() {
         val corpus = File(RepoFiles.root, "engines/engine-vitro/src/test/parity")
         val cases = File(corpus, "corpus").listFiles().orEmpty().filter { it.name.endsWith(".json") }.map { it.name.removeSuffix(".json") }.toSet()

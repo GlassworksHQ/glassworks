@@ -75,6 +75,8 @@ HOST_THRESHOLD = {"bounds": 2.0, "font": 1.0, "texts": 0, "text-extra": 0}
 # The device run's gates (ParityGates.kt on the device run): ink share, worst square's SSIM, a text's weight and width.
 DEVICE_GATES = {"ink": 0.15, "shape": 0.50, "region": 0.10, "weight": 0.06, "width": 0.03, "size": 2.0,
                 "chrome-pos": 2.0, "chrome-color": 0.05}
+CLEAR_MARGIN = 1.3  # matches DeviceParityReportTest.CLEAR_MARGIN: borderline ceiling for "level": "borderline" entries
+DEVICE_KNOWN_META = ("level",)
 # How much worse (in each check's own unit, larger is worse) a recorded case may get before it's news.
 SLACK = {"pixels": 0.02, "region": 0.02, "bounds": 1.0, "font": 0.5, "texts": 0.5, "cards": 0.5, "ink": 0.02,
          "shape": 0.05, "weight": 0.02, "width": 0.01, "size": 1.0, "chrome-pos": 1.0, "chrome-color": 0.02,
@@ -126,6 +128,7 @@ class Finding:
         self.primary = primary(source, checks)
         self.card = None              # the case's own subject (its card type), set when grouped
         self.slot_delta = 0           # Vitro's card slots minus HA's, signed (the harness's slotDelta)
+        self.weight_tol = DEVICE_GATES["weight"]  # short-run weight tolerance from card["device"]["weightTol"]
 
     @property
     def key(self):
@@ -294,8 +297,10 @@ def load(paths, corpus_dir=PARITY):
             reasons = r.get("reasons") or []
             if source == "host":
                 checks, shown = host_checks(r, case_json(corpus_dir, r["case"]).get("threshold") or {})
+                card = None
             else:
-                checks, shown = device_checks(cards.get((r.get("width") or r.get("frame"), r["case"])), reasons)
+                card = cards.get((r.get("width") or r.get("frame"), r["case"]))
+                checks, shown = device_checks(card, reasons)
             slots = checks.pop("_slots", 0)
             if not checks:
                 continue
@@ -303,6 +308,8 @@ def load(paths, corpus_dir=PARITY):
             f = Finding(source, r.get("width") or r["frame"], r["case"], status, checks, shown,
                         img if img and os.path.isfile(img) else None, reasons, d)
             f.slot_delta = slots
+            if source == "device":
+                f.weight_tol = ((card or {}).get("device") or {}).get("weightTol") or DEVICE_GATES["weight"]
             findings.append(f)
     return findings, seen
 
@@ -488,21 +495,43 @@ def read_open_json(path, failed=None):
         return {} if failed is None else failed
 
 
+def is_clear_check(check, badness, weight_tol=None):
+    """Whether a device check is past its gate by CLEAR_MARGIN (mirrors Gates.checks(clear = true) in Kotlin)."""
+    if check == "cards" or check.startswith("text"):
+        return True
+    if check == "shape":
+        return badness > (1 - DEVICE_GATES["shape"]) * CLEAR_MARGIN
+    if check == "weight":
+        return badness > (weight_tol or DEVICE_GATES["weight"]) * CLEAR_MARGIN
+    if check == "chrome-pos":
+        return badness >= UNBOUNDED or badness > DEVICE_GATES["chrome-pos"] * CLEAR_MARGIN
+    return badness > DEVICE_GATES[check] * CLEAR_MARGIN
+
+
 def device_entries(known, findings):
     """device-known.json's links in open.json's shape, for the device findings: each case's issue for the family's own
-    check (its primary), else for any check the card fails. The device run's file is its own source's, as open.json is
-    the host's, so a device family links through it like a host family through open.json."""
+    check (its primary), else for any check the card fails. A borderline-ceiling entry (`"level": "borderline"`) marks
+    the link `escalated` when any failing check is unlisted or past CLEAR_MARGIN, so plan() reports it on the issue."""
     out = {}
     for f in findings:
         if f.source != "device":
             continue
-        e = known.get(f.key) or {}
+        raw = known.get(f.key) or {}
+        e = {c: v for c, v in raw.items() if c not in DEVICE_KNOWN_META}
         # A check that names no issue yet ("pending", "") links nothing: an entry with it would read as an issue that
         # tracks the case, with no number to compare the case's measures against, and a case that got worse (or is
         # new) would never be news.
-        n = e.get(f.primary) if issue_number(e.get(f.primary)) else             next((v for c, v in sorted(e.items()) if c in f.checks and issue_number(v)), None)
+        n = e.get(f.primary) if issue_number(e.get(f.primary)) else \
+            next((v for c, v in sorted(e.items()) if c in f.checks and issue_number(v)), None)
+        if n is None and raw.get("level") == "borderline":
+            n = next((v for _, v in sorted(e.items()) if issue_number(v)), None)
         if n:
-            out[f.key] = {"issue": n}
+            entry = {"issue": n}
+            if raw.get("level") == "borderline":
+                excused = {c for c, v in e.items() if issue_number(v)}
+                if any(c not in excused or is_clear_check(c, v, f.weight_tol) for c, v in f.checks.items()):
+                    entry["escalated"] = True
+            out[f.key] = entry
     return out
 
 
@@ -784,7 +813,7 @@ def plan(fams, open_entries, issues, split=(), max_new=10, this_run=None):
                 # record (a host case) and whatever the reporter recorded for it on that issue before.
                 rec = merge_records(open_record(entry) if f.source == "host" else None,
                                     issues[own].record(f.key) if own in issues else None)
-                if worse_than(f, rec):
+                if (entry.get("escalated") and rec is None) or worse_than(f, rec):
                     worse.append((f, own))
             elif f.key not in k:
                 new.append(f)
@@ -1712,6 +1741,8 @@ def link_device_known(path, actions, issues=None, corpus_dir=PARITY):
             if not isinstance(e, dict):
                 continue
             for c in e:
+                if c in DEVICE_KNOWN_META:
+                    continue
                 if unlinked(e[c]) and (c in TYPESETTING) == (a.fam.subject == ALL_CARDS):
                     e[c] = f"#{n}"
                     linked += 1
@@ -1752,7 +1783,7 @@ def backfill_device_known(known, issues, corpus_dir=PARITY, failing=None):
         subj, rt = subject(corpus_dir, case), route(corpus_dir, case)
         card_key = " · ".join(("device", rt, subj))
         for c in e:
-            if not unlinked(e[c]):
+            if c in DEVICE_KNOWN_META or not unlinked(e[c]):
                 continue
             if c in TYPESETTING:
                 found = None
