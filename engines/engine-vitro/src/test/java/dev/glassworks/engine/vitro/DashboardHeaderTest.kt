@@ -214,6 +214,9 @@ class DashboardHeaderTest {
                 assertEquals((0 until items.length()).map { items.getString(it) }, menuLabels())
                 // ha-dropdown-item on the pin has a 24px icon at x=14 and text at x=38.
                 val first = label(items.getString(0))
+                val scrim = getChildAt(childCount - 1)
+                assertTrue(scrim.isClickable)
+                assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, scrim.importantForAccessibility)
                 val menuRow = first.parent as View
                 val icon = ParityViews.all(menuRow).filterIsInstance<MdiIconView>().single()
                 assertEquals(14, icon.left)
@@ -347,6 +350,28 @@ class DashboardHeaderTest {
             assertTrue(tab(1).isSelected)
             assertFalse(tab(0).isSelected)
         }
+    }
+
+    @Test
+    fun rtlOverflowStartsOnTheRightWithNextOnTheLeft() = dashboard(tabs) {
+        val info = context.applicationInfo
+        info.flags = info.flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+        header.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        measureAt(324)
+        val scroll = ParityViews.all(header).filterIsInstance<HorizontalScrollView>().single()
+        fun arrow(label: String, edge: Int, icon: String, fade: android.graphics.drawable.GradientDrawable.Orientation) {
+            val button = ParityViews.all(header).single { it.isShown && it.contentDescription == label }
+            assertEquals(edge, button.left)
+            assertEquals(icon, ParityViews.all(button).filterIsInstance<MdiIconView>().single().icon)
+            assertEquals(fade, (button.background as android.graphics.drawable.GradientDrawable).orientation)
+            button.performClick()
+        }
+        val end = scroll.scrollX
+        assertTrue(end > 0)
+        arrow("Next", scroll.left, "mdi:chevron-left", android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT)
+        assertTrue(scroll.scrollX < end)
+        arrow("Previous", scroll.right - 21, "mdi:chevron-right", android.graphics.drawable.GradientDrawable.Orientation.RIGHT_LEFT)
+        assertEquals(end, scroll.scrollX)
     }
 
     @Test
