@@ -18,11 +18,12 @@ data class ProfileTheme(
 
     companion object {
         fun parse(value: JSONObject): ProfileTheme {
-            // HA derives the palette and rgb-* variables from opaque hex colors.
+            // Keep CSS alpha on the color itself. HA drops it only for the palette, tint and rgb-* values.
             fun color(key: String): String? {
                 val argb = ThemeResolver.parseColor(value.opt(key) as? String) ?: return null
-                if (argb ushr 24 != 255) return null
-                return "#" + (argb and 0xffffff).toString(16).padStart(6, '0')
+                val rgb = "#" + (argb and 0xffffff).toString(16).padStart(6, '0')
+                val alpha = argb ushr 24
+                return if (alpha == 255) rgb else rgb + alpha.toString(16).padStart(2, '0')
             }
             return ProfileTheme(
                 (value.opt("theme") as? String)?.trim()?.takeIf { it.isNotEmpty() && it != "Backend-selected" },
