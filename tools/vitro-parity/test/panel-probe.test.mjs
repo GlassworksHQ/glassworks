@@ -132,6 +132,53 @@ test('history panel with a door binary_sensor waits until formatEntityState tran
   assert.equal(panelState({ panel: '/history' }).pending, 0);
 });
 
+test('history panel refreshes stale unlocalized timeline data once formatEntityState is ready', () => {
+  const states = { 'binary_sensor.front_door': { entity_id: 'binary_sensor.front_door', state: 'off', attributes: { device_class: 'door' } } };
+  let formatted = 'off';
+  let fetches = 0;
+  const { ha } = setupPanel({ tag: 'ha-panel-history', states, formatEntityState: () => formatted });
+  const panel = globalThis.document.querySelector('ha-panel-history');
+  panel._stateHistory = {
+    line: [],
+    timeline: [{ entity_id: 'binary_sensor.front_door', data: [{ state: 'off', state_localize: 'off', last_changed: 1000 }] }],
+  };
+  panel._getHistory = () => {
+    fetches++;
+    panel._stateHistory = {
+      line: [],
+      timeline: [{ entity_id: 'binary_sensor.front_door', data: [{ state: 'off', state_localize: ha.hass.formatEntityState({ ...states['binary_sensor.front_door'], state: 'off' }), last_changed: 1000 }] }],
+    };
+  };
+
+  assert.ok(panelState({ panel: '/history' }).pending > 0, 'stays pending while door state is still unlocalized');
+  assert.equal(fetches, 0, 'must not refresh history before formatEntityState is ready');
+
+  formatted = 'Closed';
+  const r2 = panelState({ panel: '/history' });
+  assert.ok(r2.pending > 0, 'triggers one history refresh and stays pending for redraw');
+  assert.equal(fetches, 1, 'calls _getHistory once when timeline has stale unlocalized labels');
+  assert.equal(panel._stateHistory.timeline[0].data[0].state_localize, 'Closed');
+
+  const r3 = panelState({ panel: '/history' });
+  assert.equal(r3.pending, 0, 'settles on the next probe once timeline is localized');
+  assert.equal(fetches, 1, 'must not call _getHistory a second time');
+});
+
+test('history panel does not re-fetch timeline when state_localize is already translated', () => {
+  const states = { 'binary_sensor.front_door': { entity_id: 'binary_sensor.front_door', state: 'off', attributes: { device_class: 'door' } } };
+  let fetches = 0;
+  setupPanel({ tag: 'ha-panel-history', states, formatEntityState: () => 'Closed' });
+  const panel = globalThis.document.querySelector('ha-panel-history');
+  panel._stateHistory = {
+    line: [],
+    timeline: [{ entity_id: 'binary_sensor.front_door', data: [{ state: 'off', state_localize: 'Closed', last_changed: 1000 }] }],
+  };
+  panel._getHistory = () => { fetches++; };
+
+  assert.equal(panelState({ panel: '/history' }).pending, 0);
+  assert.equal(fetches, 0);
+});
+
 test('logbook panel waits for entity_component translations and refreshes lit-virtualizer once formatted', () => {
   const initialItems = [{ entity_id: 'light.kitchen', state: 'on' }];
   const virt = new El('lit-virtualizer', { props: { items: initialItems } });

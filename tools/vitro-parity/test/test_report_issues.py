@@ -1464,6 +1464,40 @@ class BorderlineGateTest(unittest.TestCase):
         self.assertEqual(c["args"][2], "2201")
         self.assertIn("worse than recorded", c["body"])
 
+    def test_closed_family_marker_is_not_reopened_when_open_device_known_issue_tracks_cases(self):
+        # Run 49124257783: closed reporter issues #1305/#1309 carried the family marker while open hand-filed issues
+        # (#2205/#2190/#2201) already tracked every failing case in device-known.json. link() must prefer open issues
+        # over closed markers so the reporter never spuriously reopens closed issues.
+        key = "device · native · tile"
+        closed = reporter_issue(1309, key, ["w320/tile-b"], state="CLOSED", reason="COMPLETED", run=100)
+        opened = {"number": 2201, "title": "Vitro device parity: tile borderline difference",
+                  "body": "hand-filed", "comments": [], "state": "OPEN"}
+        fx = Fixture(self.tmp.name,
+                     issues=[closed, opened],
+                     device_known={"w320/tile-a": {"ink": "#2201", "level": "borderline"}})
+        rd = fx.device_report([device_card("tile-a", ink=0.162, status="open")])
+        _, md = fx.run(rd, "--apply", "--run-id", "200")
+        self.assertEqual(fx.calls("reopen"), [])
+        self.assertEqual(fx.calls("create"), [])
+        self.assertEqual(fx.calls("comment"), [])
+        self.assertIn("#2201 (open.json)", md)
+
+    def test_closed_family_marker_is_not_reopened_when_borderline_escalates_on_open_issue(self):
+        key = "device · native · tile"
+        closed = reporter_issue(1309, key, ["w320/tile-b"], state="CLOSED", reason="COMPLETED", run=100)
+        opened = {"number": 2201, "title": "Vitro device parity: tile borderline difference",
+                  "body": "hand-filed", "comments": [], "state": "OPEN"}
+        fx = Fixture(self.tmp.name,
+                     issues=[closed, opened],
+                     device_known={"w320/tile-a": {"ink": "#2201", "level": "borderline"}})
+        rd = fx.device_report([device_card("tile-a", ink=0.25, status="regression")])
+        fx.run(rd, "--apply", "--run-id", "200")
+        self.assertEqual(fx.calls("reopen"), [])
+        self.assertEqual(fx.calls("create"), [])
+        [c] = fx.calls("comment")
+        self.assertEqual(c["args"][2], "2201")
+        self.assertIn("worse than recorded", c["body"])
+
     def test_viewport_and_dialog_units_close_when_listed_borderline_matches(self):
         for unit in ("dialog", "narrow", "compact", "wide"):
             with self.subTest(unit=unit), tempfile.TemporaryDirectory() as d:

@@ -665,36 +665,47 @@ def link(fam, open_entries, issues, split):
     links by its marker or recorded cases alone, after every open one."""
     if fam.part is not None and fam.part not in split and holds(issues, fam.part):
         return fam.part, "open.json"
-    for i in sorted(issues.values(), key=lambda i: (not i.is_open, i.number)):
-        if fam.key in i.keys and i.number not in split:
+    # Open issues first (marker, recorded cases, open.json / device-known.json, mention); closed reporter issues come
+    # only after every open one so open entries in device-known.json never spuriously reopen a closed family issue.
+    for i in sorted(issues.values(), key=lambda i: i.number):
+        if i.is_open and fam.key in i.keys and i.number not in split:
             return i.number, "marker"
     # A case the reporter filed before whose measure moved to another band of the same check: still that issue's.
-    votes = {}
+    open_votes, closed_votes = {}, {}
     for i in issues.values():
         if i.number in split:
             continue
         hits = sum(1 for f in fam.findings if any(f.key in cases or any(k2 in cases for k2 in legacy_keys(f))
                                                   for k, cases in i.state.items() if same_check(k, fam)))
         if hits:
-            votes[i.number] = [hits, 0]
-    if votes:
-        return max(votes, key=lambda n: (issues[n].is_open, votes[n][0], -n)), "marker"
-    votes = {}
+            (open_votes if i.is_open else closed_votes)[i.number] = hits
+    if open_votes:
+        return max(open_votes, key=lambda n: (open_votes[n], -n)), "marker"
+    votes, closed_open_votes = {}, {}
     # open.json links host cases, device-known.json device cases (device_entries): each family votes with its own.
     for f in fam.findings:
         n = issue_number((open_entries.get(f.key) or {}).get("issue"))
         if n and n not in split:
-            votes.setdefault(n, [0, 0])[0] += 1
+            target = closed_open_votes if (n in issues and not issues[n].is_open) else votes
+            target[n] = target.get(n, 0) + 1
     if votes:
-        return max(votes, key=lambda n: (votes[n][0], -n)), "open.json"
+        return max(votes, key=lambda n: (votes[n], -n)), "open.json"
+    mention_votes = {}
     for i in sorted(issues.values(), key=lambda i: i.number):
         if i.number in split or i.source != fam.source or not i.is_open:
             continue
         hits = sum(1 for f in fam.findings if mentioned(f, i))
         if hits * 2 >= len(fam.findings):  # a hand-filed issue that names at least half of the family
-            votes[i.number] = [hits, 0]
-    if votes:
-        return max(votes, key=lambda n: (votes[n][0], -n)), "mention"
+            mention_votes[i.number] = hits
+    if mention_votes:
+        return max(mention_votes, key=lambda n: (mention_votes[n], -n)), "mention"
+    for i in sorted(issues.values(), key=lambda i: i.number):
+        if not i.is_open and fam.key in i.keys and i.number not in split:
+            return i.number, "marker"
+    if closed_votes:
+        return max(closed_votes, key=lambda n: (closed_votes[n], -n)), "marker"
+    if closed_open_votes:
+        return max(closed_open_votes, key=lambda n: (closed_open_votes[n], -n)), "open.json"
     return None, None
 
 

@@ -1144,11 +1144,48 @@ export function panelState(opts) {
   if (tag === 'ha-panel-history' && hass && typeof hass.formatEntityState === 'function') {
     const states = Object.values(hass.states || {});
     const door = states.find((st) => st && typeof st.entity_id === 'string' && st.entity_id.startsWith('binary_sensor.') && st.attributes && st.attributes.device_class === 'door');
+    let fmtReady = true;
     if (door) {
       try {
         const s = String(hass.formatEntityState({ ...door, state: 'off' }));
-        if (s === 'off') pending++;
-      } catch (e) { pending++; }
+        if (s === 'off') fmtReady = false;
+      } catch (e) { fmtReady = false; }
+    }
+    if (!fmtReady) pending++;
+    else if (el._stateHistory && Array.isArray(el._stateHistory.timeline) && el._stateHistory.timeline.length > 0 && !el.__gwFormatted) {
+      // ha-panel-history computes timeline state_localize inside _getHistory() when history/stream answers and never
+      // re-computes it when entity_component translations arrive later (run 49124257783: narrow/history-panel-stored-dark
+      // kept raw "off" while Vitro drew "Closed"). Refresh once if any timeline point still holds a stale label.
+      const stale = el._stateHistory.timeline.some((tl) => {
+        const st = tl && hass.states && hass.states[tl.entity_id];
+        if (!st || !Array.isArray(tl.data)) return false;
+        return tl.data.some((pt) => {
+          if (!pt || pt.state == null) return false;
+          try { return pt.state_localize !== String(hass.formatEntityState({ ...st, state: pt.state })); } catch (e) { return false; }
+        });
+      });
+      if (stale) {
+        el.__gwFormatted = true;
+        if (typeof el._getHistory === 'function') {
+          el._getHistory();
+        } else {
+          el._stateHistory = {
+            ...el._stateHistory,
+            timeline: el._stateHistory.timeline.map((tl) => {
+              const st = tl && hass.states && hass.states[tl.entity_id];
+              if (!st || !Array.isArray(tl.data)) return tl;
+              return {
+                ...tl,
+                data: tl.data.map((pt) => {
+                  if (!pt || pt.state == null) return pt;
+                  try { return { ...pt, state_localize: String(hass.formatEntityState({ ...st, state: pt.state })) }; } catch (e) { return pt; }
+                }),
+              };
+            }),
+          };
+        }
+        pending++;
+      }
     }
   }
   let pickerOpen = false;
