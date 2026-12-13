@@ -6,11 +6,11 @@ package dev.glassworks.engine.vitro.ui
 
 import android.view.View
 import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.cards.MdCascade
 import dev.glassworks.engine.vitro.cards.applyHaRipple
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 
 /** hui-root.ts, _renderActionItems (frontend 20261125.1). Keys also identify HA's own dropdown items. */
 internal enum class HeaderAction(val icon: String, val key: String) {
@@ -117,6 +117,8 @@ internal fun VitroView.headerButton(action: HeaderAction, theme: ResolvedTheme, 
 // typography.globals.ts:11-33. The scale is in the default size, so an explicit size replaces it.
 internal fun ResolvedTheme.headerSize(title: Boolean): Float {
     val scale = vars["ha-font-size-scale"]?.toFloatOrNull()?.takeIf { it.isFinite() && it > 0f } ?: 1f
-    return if (title) ThemeResolver.parseDimensionDp(vars["ha-font-size-xl"], 20f * scale)
-    else ThemeResolver.parseDimensionDp(vars["ha-font-size-m"], 14f * scale)
+    val size = vars[if (title) "ha-font-size-xl" else "ha-font-size-m"]
+    // ThemeResolver has already substituted var() in the theme's CSS expressions.
+    return size?.let { MdCascade.length(it, 16f, 16f) }?.takeIf { it.isFinite() && it >= 0f }
+        ?: (if (title) 20f else 14f) * scale
 }

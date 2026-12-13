@@ -385,7 +385,7 @@ class VitroEngine(
                     recorder.frontend(url)
                     // HA's dialog opens over the same dashboard. Its initial load isn't a return.
                     if (toolbarVisit?.let { samePage(it.url, url) } == true) return
-                    toolbarVisit = null
+                    finishToolbarVisit()
                 }
                 // HA's router finishing the arrow's move (`/`, then the default panel) keeps it; any other location drops it.
                 if (pendingBack && url != null && FallbackReturn.isRoot(url, proxyOrigin)) return
@@ -493,6 +493,13 @@ class VitroEngine(
          */
         private var moreInfoReturn: String? = null
         private var toolbarVisit: HeaderHandoff? = null
+
+        private fun finishToolbarVisit() {
+            // HA calls reload_resources before offering Refresh. Either choice (or Back)
+            // needs the fresh list, including the normal island and warm-cache updates.
+            if (toolbarVisit?.reloadResources == true) client?.fetchResources()
+            toolbarVisit = null
+        }
 
         /** Dashboards (origin and path) whose config Home Assistant didn't have: its frontend draws them, not Vitro. */
         private val webDashboards = HashSet<Pair<String?, String?>>()
@@ -917,7 +924,8 @@ class VitroEngine(
             vitroView.bindFrontend(::reload) { visit ->
                 if (disposed || !nativeActive || !ownsRoute()) return@bindFrontend
                 val v = visit.view
-                val url = buildViewUrl(currentOrigin, currentDashboardPath, v.path ?: v.index.toString()) ?: return@bindFrontend
+                val path = v?.let { it.path ?: it.index.toString() }.orEmpty()
+                val url = buildViewUrl(currentOrigin, currentDashboardPath, path) ?: return@bindFrontend
                 leaveNativeDashboard()
                 toolbarVisit = visit.action?.let { HeaderHandoff(url, it) }
                 if (visit.dialog != null) {
@@ -926,7 +934,8 @@ class VitroEngine(
                 }
                 val target = visit.target(url)
                 currentUrl = target
-                openInFallback(target, VitroDrawing.frontend(v, visit.reason), v.index)
+                if (v == null) openInFallback(target, wholeDashboard(visit.reason))
+                else openInFallback(target, VitroDrawing.frontend(v, visit.reason), v.index)
             }
             // One chronological history for back: a tab tap goes in it like a load does.
             vitroView.onTabNavigation = { currentUrl?.let(::remember) }
@@ -968,7 +977,7 @@ class VitroEngine(
                 return
             }
             recorder.cancelMount()
-            toolbarVisit = null
+            finishToolbarVisit()
             currentUrl?.let { if (it != url) remember(it) }
             currentUrl = url
 

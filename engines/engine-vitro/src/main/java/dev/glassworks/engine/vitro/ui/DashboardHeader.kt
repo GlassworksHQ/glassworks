@@ -35,6 +35,12 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
     private var resourceSession: VitroSession? = null
     private var resourceGeneration = 0
     var hideSidebar = true
+    // Until #1735 draws a docked sidebar, the frontend handoff is the only way to reach it.
+    var dockedSidebarRendered = false
+        set(value) {
+            field = value
+            requestLayout()
+        }
     private var actions: HeaderButtons? = null
     private var navigation: SidebarToggle? = null
     private val rule = Paint()
@@ -136,7 +142,7 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
         val side = px(if (narrow) 4 else 12)
         val margin = if (title == null) 0 else px(if (narrow) 8 else 24)
         // ha-menu-button.ts: a wide dashboard with a docked sidebar needs no toggle.
-        val toggle = narrow || hideSidebar || owner.session?.pageStorage?.invoke()?.opt("dockedSidebar") == "\"always_hidden\""
+        val toggle = !dockedSidebarRendered || narrow || hideSidebar || owner.session?.pageStorage?.invoke()?.opt("dockedSidebar") == "\"always_hidden\""
         navigation?.visibility = if (toggle) VISIBLE else GONE
         navigation?.follow()
         val trailing = actions?.bind(narrow) ?: 0
@@ -222,7 +228,7 @@ private class TabScroll(context: Context) : HorizontalScrollView(context) {
         fun add(button: FrameLayout, right: Boolean) {
             button.isFocusable = true
             button.background = GradientDrawable(
-                if (right) GradientDrawable.Orientation.RIGHT_LEFT else GradientDrawable.Orientation.LEFT_RIGHT,
+                GradientDrawable.Orientation.LEFT_RIGHT,
                 intArrayOf(backgroundColor, android.graphics.Color.TRANSPARENT),
             )
             button.addView(MdiIconView(context).apply {
@@ -236,6 +242,11 @@ private class TabScroll(context: Context) : HorizontalScrollView(context) {
     }
 
     fun placeControls(start: Int, end: Int, rtl: Boolean) {
+        // Web Awesome keeps the 270° gradient on the end button in either direction.
+        val startFade = GradientDrawable.Orientation.LEFT_RIGHT
+        val endFade = GradientDrawable.Orientation.RIGHT_LEFT
+        (leftButton.background as GradientDrawable).orientation = if (rtl) endFade else startFade
+        (rightButton.background as GradientDrawable).orientation = if (rtl) startFade else endFade
         (leftButton.layoutParams as LayoutParams).leftMargin = if (rtl) end else start
         (rightButton.layoutParams as LayoutParams).rightMargin = if (rtl) start else end
         leftButton.contentDescription = if (rtl) HaText.ui("ui.common.next") else HaText.ui("ui.common.previous")

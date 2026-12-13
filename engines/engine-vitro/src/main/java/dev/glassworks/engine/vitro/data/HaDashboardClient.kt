@@ -300,7 +300,7 @@ class HaDashboardClient(
      * ([Listener.onDashboards]); null until it has, or when it refused. Who may open which is [mayOpen]'s.
      */
     val dashboards: List<DashboardSummary>? get() = metadata.dashboards
-
+    internal fun fetchResources() = metadata.fetchResources()
     internal fun yamlDashboard(path: String?) = metadata.yamlDashboard(path)
     internal fun panelTitle(path: String?): String? = metadata.panelTitle(path)
 

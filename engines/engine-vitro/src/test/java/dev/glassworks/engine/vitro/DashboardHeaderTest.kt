@@ -9,6 +9,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable.Orientation
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
@@ -312,6 +313,7 @@ class DashboardHeaderTest {
         // Keep Activity relayouts during event delivery at the same width as the toolbar.
         layoutParams = layoutParams.apply { width = 324 }
         header.hideSidebar = false
+        header.dockedSidebarRendered = true
         userChanged()
         measureAt(324)
         fun hasDot() = ParityViews.all(header).any { it.isShown && it.width == 16 && it.height == 16 }
@@ -361,7 +363,7 @@ class DashboardHeaderTest {
         // on the end button even when that button moves to the physical left.
         measureAt(150)
         val scroll = ParityViews.all(header).filterIsInstance<HorizontalScrollView>().single()
-        fun arrow(label: String, edge: Int, icon: String, fade: android.graphics.drawable.GradientDrawable.Orientation) {
+        fun arrow(label: String, edge: Int, icon: String, fade: Orientation) {
             val button = ParityViews.all(header).single { it.isShown && it.contentDescription == label }
             assertEquals(edge, button.left)
             assertEquals(icon, ParityViews.all(button).filterIsInstance<MdiIconView>().single().icon)
@@ -370,9 +372,9 @@ class DashboardHeaderTest {
         }
         val end = scroll.scrollX
         assertTrue(end > 0)
-        arrow("Next", scroll.left, "mdi:chevron-left", android.graphics.drawable.GradientDrawable.Orientation.RIGHT_LEFT)
+        arrow("Next", scroll.left, "mdi:chevron-left", Orientation.RIGHT_LEFT)
         assertEquals(end - 46, scroll.scrollX)
-        arrow("Previous", scroll.right - 21, "mdi:chevron-right", android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT)
+        arrow("Previous", scroll.right - 21, "mdi:chevron-right", Orientation.LEFT_RIGHT)
         assertEquals(end, scroll.scrollX)
     }
 
