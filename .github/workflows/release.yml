@@ -256,12 +256,13 @@ jobs:
           frames/aqara-s1-plus/tools/radio/hotspot-name/build.sh "$RUNNER_TEMP/radio-in"
 
       # Built before any signing keys are written to disk: static musl aarch64 serial bridge for the NSPanel Pro 120.
-      # Uses Ubuntu's own qemu-user-static (no third-party Actions in sign-bundle) with the pinned Alpine 3.20 image.
+      # Uses Ubuntu's own qemu-user + qemu-user-binfmt (no third-party Actions in sign-bundle) with the pinned Alpine 3.20 image.
       - name: NSPanel Pro 120 serial bridge (aarch64)
         if: contains(format(' {0} ', env.FRAMES), ' sonoff-nspanel-pro-120 ')
         run: |
           if ! docker run --rm --platform linux/arm64/v8 arm64v8/alpine:3.20@sha256:45e09956dc667c5eff3583c9d94830261fb1ca0be10a0a7db36266edf5de9e1d uname -m >/dev/null 2>&1; then
-            sudo apt-get update -qq && sudo apt-get install -y -qq qemu-user-static >/dev/null
+            sudo apt-get update -qq && sudo apt-get install -y -qq qemu-user qemu-user-binfmt >/dev/null
+            sudo systemctl restart systemd-binfmt 2>/dev/null || true
           fi
           frames/sonoff-nspanel-pro-120/tools/serial-bridge/build.sh --arch aarch64 --out "$RUNNER_TEMP/nspanel-bridge"
 
@@ -568,7 +569,10 @@ jobs:
             [ "$native" = "'$abi'" ] || { echo "::error::$apk has native code for $native, not '$abi'"; exit 1; }
             unzip -l "$apk" | grep -q "lib/$abi/libxul.so" || { echo "::error::$apk has no $abi GeckoView"; exit 1; }
             # A privileged system app's permissions (the Mirror, #198), as generic-test-build.yml checks.
-            for perm in INSTALL_PACKAGES REBOOT WRITE_SECURE_SETTINGS; do
+            # The NSPanel app isn't one: its root side installs updates and restarts (frame agent), so it asks for WRITE_SECURE_SETTINGS alone.
+            perms="INSTALL_PACKAGES REBOOT WRITE_SECURE_SETTINGS"
+            case "$LINE" in sonoff-nspanel-pro-120) perms=WRITE_SECURE_SETTINGS ;; esac
+            for perm in $perms; do
               grep -q "^uses-permission: name='android.permission.$perm'" <<< "$badging" || { echo "::error::$apk doesn't ask for $perm"; exit 1; }
             done
             # WRITE_SETTINGS: the setup hotspot's setWifiApEnabled on Android 6-7, so the legacy build alone asks for it.
