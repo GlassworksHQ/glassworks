@@ -291,7 +291,14 @@ object ParityViews {
         .toList()
 
     fun checkToggleButtons(entityId: String, slot: JSONObject?, surface: View) {
-        val names = slot?.optJSONArray("toggleButtons") ?: return
+        // The five more-info controls that mount ha-state-control-toggle at 20261125.1,
+        // plus group, whose commands the shared control routes through homeassistant.
+        val domain = entityId.substringBefore('.')
+        val required = domain in setOf("light", "fan", "switch", "input_boolean", "siren", "group")
+        if (slot?.has("toggleButtons") != true && !required) return
+        val names = checkNotNull(slot?.optJSONArray("toggleButtons")) {
+            "$domain More Info needs a measured toggleButtons list. Refresh the HA reference."
+        }
         val expected = List(names.length()) { names.getString(it) }
         val actual = toggleButtons(surface)
         check(actual == expected) { "$entityId: expected toggle buttons $expected, got $actual" }
