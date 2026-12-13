@@ -305,8 +305,6 @@ internal class AdjustableAccess(
         // ha-control-slider's `_handleKeyDown`: ArrowRight lowers the value in RTL, ArrowLeft raises it ([mirrored]).
         val right = if (mirrored()) -step() else step()
         val next = when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP -> if (wrap) v + step() else return false
-            KeyEvent.KEYCODE_DPAD_DOWN -> if (wrap) v - step() else return false
             KeyEvent.KEYCODE_DPAD_RIGHT -> v + right
             KeyEvent.KEYCODE_DPAD_LEFT -> v - right
             KeyEvent.KEYCODE_PAGE_UP -> byTenth(v, 1)

@@ -19,6 +19,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.data.LightColor
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -92,11 +93,17 @@ internal class TileLightColor(
             val sat = (hs?.getOrNull(1) as? Number)?.takeIf {
                 it.toDouble() != 0.0 && state.attributes["color_mode"] in LIGHT_COLOR_MODES
             }
-            JSONArray().put(value).put(sat ?: 100)
+            listOf<Number>(value, sat ?: 100)
         } else {
-            JSONArray().put(hs?.getOrNull(0) as? Number ?: 0).put(value)
+            listOf<Number>(hs?.getOrNull(0) as? Number ?: 0, value)
         }
-        ctx.callService("light", "turn_on", JSONObject().put("entity_id", entityId).put("hs_color", color), null)
+        // Use both pending components for the next edit, even before the first state echo.
+        val rgb = LightColor.hsvToArgb(color[0].toFloat(), color[1].toFloat() / 100f, 1f)
+        val mode = state.attributes["color_mode"]?.takeIf { it in LIGHT_COLOR_MODES } ?: "hs"
+        ctx.callOptimistic(
+            ctx.proposed(entityId, "on", "hs_color" to color, "color_mode" to mode, "rgb_color" to rgbList(rgb)),
+            "light", "turn_on", JSONObject().put("entity_id", entityId).put("hs_color", JSONArray(color)),
+        )
     }
 
     private inner class Axis(val isHue: Boolean) : View(ctx.context) {
@@ -264,8 +271,10 @@ internal class TileLightColor(
             if (isHue) {
                 val position = if (preview) reportedHue ?: 0f else value
                 translation.setTranslate(w / 2f - position * span / 360f, 0f)
-                gradient.shader?.setLocalMatrix(translation)
+            } else {
+                translation.setScale(if (mirrored) -1f else 1f, 1f, w / 2f, 0f)
             }
+            gradient.shader?.setLocalMatrix(translation)
             gradient.alpha = when {
                 preview && !isEnabled -> 51
                 inactive -> 102
