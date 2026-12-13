@@ -366,13 +366,21 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
                 "rgb" -> {
                     // _brightnessAdjusted moves a dim RGB peak into brightness, even during a pan.
                     if (cur.attributes["color_mode"] == "rgb" && peak in 1..254) {
-                        val adjusted = rgb.map { Math.round(it * 255.0 / peak).toInt().coerceAtMost(255) }
                         val brightness = (cur.attributes["brightness"] as? Number)?.toDouble() ?: 0.0
-                        // A color pick must not switch off a dim light when the percentage rounds to zero (#2271).
-                        val pct = Math.round(brightness * peak * 100 / (255.0 * 255)).toInt().coerceAtLeast(1)
-                        data.put("rgb_color", JSONArray(adjusted)).put("brightness_pct", pct)
+                        val pct = Math.round(brightness * peak * 100 / (255.0 * 255)).toInt()
+                        // Below the first representable percentage, keep the old RGB peak. Zero
+                        // would switch the light off and 1% at full RGB would brighten it (#2271).
+                        val adjusted = if (pct == 0) {
+                            rgb.map { Math.round(it * peak / 255.0).toInt() }
+                        } else {
+                            rgb.map { Math.round(it * 255.0 / peak).toInt().coerceAtMost(255) }
+                        }
+                        data.put("rgb_color", JSONArray(adjusted))
                         attrs["rgb_color"] = adjusted
-                        attrs["brightness"] = Math.round(pct * 255.0 / 100).toInt()
+                        if (pct > 0) {
+                            data.put("brightness_pct", pct)
+                            attrs["brightness"] = Math.round(pct * 255.0 / 100).toInt()
+                        }
                     } else data.put("rgb_color", JSONArray(rgb))
                 }
                 else -> data.put("hs_color", JSONArray(pair))
