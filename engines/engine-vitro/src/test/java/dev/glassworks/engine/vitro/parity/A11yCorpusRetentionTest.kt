@@ -5,6 +5,10 @@
 package dev.glassworks.engine.vitro.parity
 
 import android.app.Application
+import android.os.Handler
+import android.os.Looper
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -12,6 +16,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * VitroA11yCorpusTest walks every corpus case with TalkBack on, one after another (#1943). A case's views must be
@@ -41,6 +47,45 @@ class A11yCorpusRetentionTest {
             for (case in cases.drop(1)) A11yWalk.case(root, frame, shared, case)
             assertCollected(first, "view", cases.size - 1)
         } finally {
+            Locale.setDefault(locale)
+        }
+    }
+
+    @Test
+    fun aCasesMoreInfoImageLoadsDrainBeforeReturning() {
+        val (root, shared, frame) = A11yWalk.setUp()
+        val case = A11yWalk.corpus(root, frame, selected = false).first {
+            !it.islands && (ParityReference.find(root, frame, it)?.states?.length() ?: 0) > 0
+        }
+        val locale = Locale.getDefault()
+        val before = VitroCardContext.pendingImageLoads.get()
+        val main = Handler(Looper.getMainLooper())
+        val posted = CountDownLatch(1)
+        val delivered = CountDownLatch(1)
+        var simulated = false
+        try {
+            Locale.setDefault(Locale.US)
+            RuntimeEnvironment.setQualifiers(frame.qualifiers)
+            A11yWalk.case(root, frame, shared, case) {
+                if (!simulated) {
+                    simulated = true
+                    VitroCardContext.pendingImageLoads.incrementAndGet()
+                    Thread {
+                        Thread.sleep(150L)
+                        main.post {
+                            VitroCardContext.pendingImageLoads.decrementAndGet()
+                            delivered.countDown()
+                        }
+                        posted.countDown()
+                    }.start()
+                }
+            }
+            assertEquals("More Info image loads must finish before A11yWalk.case returns (#2199)", before, VitroCardContext.pendingImageLoads.get())
+            assertEquals("simulated load callback must have run on the main looper", 0L, delivered.count)
+        } finally {
+            // Ensure the background thread's callback drains even when the assertion fails.
+            posted.await(2, TimeUnit.SECONDS)
+            org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idle()
             Locale.setDefault(locale)
         }
     }
