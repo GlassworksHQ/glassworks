@@ -295,7 +295,11 @@ _SERVICES = {
 
 def services():
     s = {"name": "", "description": "", "fields": {}, "target": {"entity": [{}]}}
-    return {d: {n: s for n in ns} for d, ns in _SERVICES.items()}
+    result = {d: {n: s for n in ns} for d, ns in _SERVICES.items()}
+    for entity_id in fixture().get("states") or {}:
+        if entity_id.startswith("script."):
+            result["script"].setdefault(entity_id.split(".", 1)[1], {"name": "", "description": "", "fields": {}})
+    return result
 
 
 def panels():
