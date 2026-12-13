@@ -264,7 +264,9 @@ The project instrumentation APK also passed on the dedicated AVD at 1024,
 672, 498, 324 and 150 px. The first 150 px run missed the second warm
 acknowledgement. A new run on a fresh data image passed, with the first
 warm write taking 1,897 ms. That left only 103 ms of headroom, so the edit
-limit is now four seconds. S1 timing still needs measurement on hardware.
+limit is now four seconds. On the 1024 × 600 rerun with that limit, warm
+writes took 1,997 and 1,026 ms. The four live writes took 75, 222, 240 and
+165 ms. S1 timing still needs measurement on hardware.
 The probe aborts on a missing acknowledgement without replaying the edit.
 
 HA's `@storage` decorator reads preferences during mount. Replaying a pending
