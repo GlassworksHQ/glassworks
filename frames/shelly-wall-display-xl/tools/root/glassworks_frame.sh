@@ -27,7 +27,7 @@ FIRSTBOOT_USB_BOUNCE=1
 # not trigger a reboot loop if it launches before firstboot disables it.
 #
 # Owners.load() reads more than device_owner_2.xml (services.jar and framework.jar from a Blake panel,
-# read 2026-12-13, #2291): a legacy device_owner.xml wins over it, android.util.AtomicFile puts a
+# read 2026-12-13, #2291): a legacy device_owner.xml wins over it, android.util.AtomicFile (used for both) puts a
 # leftover .bak back over the file it backs up, and a profile owner protects a package just like a
 # device owner. Each of them goes too when it names Stargate. Prints what it cleared; fails if nothing.
 stargate_owner_clear() {
@@ -41,7 +41,7 @@ stargate_owner_clear() {
     stargate_placeholder "$_sys/device_admins.xml" '<admins />'
     _sc_what="$_sc_what device_admins.xml"
   fi
-  for _sc_f in device_owner_2.xml.bak device_owner.xml users/0/profile_owner.xml users/0/profile_owner.xml.bak \
+  for _sc_f in device_owner_2.xml.bak device_owner.xml device_owner.xml.bak users/0/profile_owner.xml users/0/profile_owner.xml.bak \
     users/0/device_policies.xml; do
     if stargate_named "$_sys/$_sc_f"; then rm -f "$_sys/$_sc_f"; _sc_what="$_sc_what $_sc_f"; fi
   done

@@ -483,16 +483,18 @@ mkdir -p "$T/sys/users/0"
 SG='<root><device-owner package="cloud.shelly.stargate" /></root>'
 printf '%s\n' "$SG" > "$T/sys/device_owner.xml"
 printf '%s\n' "$SG" > "$T/sys/device_owner_2.xml.bak"
+printf '%s\n' "$SG" > "$T/sys/device_owner.xml.bak"
 printf '<root><profile-owner package="cloud.shelly.stargate" /></root>\n' > "$T/sys/users/0/profile_owner.xml"
 printf '<root><profile-owner package="cloud.shelly.stargate" /></root>\n' > "$T/sys/users/0/profile_owner.xml.bak"
 printf '<root><device-owner package="dev.glassworks.shelly_xl" /></root>\n' > "$T/sys/device_owner_2.xml"
 "$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say'; }; . '$ROOT_DIR/glassworks_frame.sh'; GWA_DIR='$T/agent' GW_SYSTEM_DIR='$T/sys' frame_boot"
 eq "frame_boot: removes Stargate's legacy device_owner.xml" "$([ -e "$T/sys/device_owner.xml" ] && echo yes || echo no)" no
+eq "frame_boot: removes Stargate's device_owner.xml.bak" "$([ -e "$T/sys/device_owner.xml.bak" ] && echo yes || echo no)" no
 eq "frame_boot: removes Stargate's device_owner_2.xml.bak" "$([ -e "$T/sys/device_owner_2.xml.bak" ] && echo yes || echo no)" no
 eq "frame_boot: removes Stargate's profile_owner.xml" "$([ -e "$T/sys/users/0/profile_owner.xml" ] && echo yes || echo no)" no
 eq "frame_boot: removes Stargate's profile_owner.xml.bak" "$([ -e "$T/sys/users/0/profile_owner.xml.bak" ] && echo yes || echo no)" no
 has "frame_boot: keeps Glassworks' device_owner_2.xml" "$(cat "$T/sys/device_owner_2.xml")" "dev.glassworks.shelly_xl"
-has "frame_boot: says which files it cleared" "$(cat "$T/say")" "(device_owner_2.xml.bak device_owner.xml users/0/profile_owner.xml users/0/profile_owner.xml.bak)"
+has "frame_boot: says which files it cleared" "$(cat "$T/say")" "(device_owner_2.xml.bak device_owner.xml device_owner.xml.bak users/0/profile_owner.xml users/0/profile_owner.xml.bak)"
 rm -rf "$T"
 
 # frame_boot guards dpm: a copy of the stock script that refuses cloud.shelly.stargate is bind-mounted over it (#2291)
