@@ -119,6 +119,51 @@ class VoiceEngineSwitchTest {
         }
     }
 
+    @Test fun anAdmittedWakeFinishesDispatchBeforeCameraMuteAndCancel() {
+        val e = engine()
+        eventually("the detector is ready") { e.readiness == VoiceReadiness.Ready }
+        val dispatching = CountDownLatch(1)
+        val finishWake = CountDownLatch(1)
+        val released = CountDownLatch(1)
+        val order = CopyOnWriteArrayList<String>()
+        val frame = java.util.concurrent.FutureTask<String?> {
+            phraseHeard(emit = { event ->
+                when (event) {
+                    VoiceEvent.WakeDetected -> {
+                        order += "run"
+                        dispatching.countDown()
+                        if (finishWake.await(5, TimeUnit.SECONDS)) order += "wake delivered"
+                    }
+                    VoiceEvent.Idle -> order += "idle"
+                    else -> Unit
+                }
+            })
+        }
+        // The two synchronous calls made by AssistPane's camera acquisition. The release callback
+        // is on the voice executor. Neither the microphone nor the camera should need the UI looper.
+        val acquire = java.util.concurrent.FutureTask<Boolean> {
+            e.muteAndAwaitRelease { if (it) released.countDown() }
+            order += "muted"
+            e.controller!!.cancel()
+        }
+        val camera = Thread(acquire, "camera-acquire-test").apply { isDaemon = true }
+        Thread(frame, "wake-dispatch-test").apply { isDaemon = true; start() }
+        try {
+            assertTrue(dispatching.await(5, TimeUnit.SECONDS))
+            assertEquals(VoiceAssistantController.State.STARTING, e.controller!!.currentState)
+            camera.start()
+            eventually("camera reached wake admission") { acquire.isDone || camera.state == Thread.State.BLOCKED }
+            assertTrue("camera overtook WakeDetected", !acquire.isDone)
+        } finally {
+            finishWake.countDown()
+        }
+        assertEquals("Hey Jarvis", frame.get(5, TimeUnit.SECONDS))
+        assertTrue(acquire.get(5, TimeUnit.SECONDS))
+        assertTrue(released.await(5, TimeUnit.SECONDS))
+        assertEquals(listOf("run", "wake delivered", "muted", "idle"), order)
+        assertEquals(VoiceAssistantController.State.IDLE, e.controller!!.currentState)
+    }
+
     @Test fun theMicrophoneIsNotHandedOverUntilPendingVoiceWorkHasFinished() {
         val e = engine("okay_nabu")
         assertTrue(nabuLoading.await(5, TimeUnit.SECONDS))
@@ -131,7 +176,7 @@ class VoiceEngineSwitchTest {
 
     /** The wake word phrase HA would get for one frame, or null when nothing was sent. */
     private fun phraseHeard(emit: (VoiceEvent) -> Unit = {}, beforeWake: (() -> Unit)? = null): String? {
-        val sent = ArrayList<Pair<Int, ProtoMessage>>()
+        val sent = CopyOnWriteArrayList<Pair<Int, ProtoMessage>>()
         val c = VoiceAssistantController(
             send = { t, p -> sent += t to ProtoMessage(p.toByteArray()); true },
             player = object : UrlPlayer {
