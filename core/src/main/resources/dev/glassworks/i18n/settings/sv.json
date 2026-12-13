@@ -170,7 +170,7 @@
   "settings.screen.wakeBlockedDetail": "På den här enheten får {product} inte tända skärmen när aviseringar är avstängda för appen. Då tänds inte skärmen när någon kommer nära. Inte heller Home Assistant, röstkommandon eller aviseringar kan tända den. Tillåt aviseringar i Androids inställningar under Appar → {product} → Aviseringar.",
   "settings.about.star": "Gillar du Glassworks?",
   "settings.about.starDetail": "Ge det en stjärna på GitHub så att andra hittar det.",
-  "settings.shards.beta": "Shards är i beta. De är tillägg som körs inuti Glassworks, gjorda av andra personer.",
+  "settings.shards.beta": "Shards är i beta. Det är tillägg som andra har gjort och som körs i Glassworks.",
   "settings.shards.gone": "Den här sharden är inte installerad längre.",
   "settings.shards.nameVersion": "{name} {version}",
   "settings.shards.none": "Inga shards installerade än. Du kan installera en på hanteringssidan.",
