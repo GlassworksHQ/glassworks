@@ -45,11 +45,11 @@ If Vitro turned itself off, please [report it](#report-a-card-that-looks-wrong) 
 
 ## What works
 
-Vitro follows the theme, light or dark mode and colors you choose in your Home Assistant profile. Pick **Default** for the stock look, even when the server sets a different theme. A custom theme can supply its own primary or accent color. In automatic mode, Vitro follows Android’s light or dark setting.
-
 With **Full screen** off, Vitro shows the dashboard's title or its view tabs. Swipe the tabs to see more views. A subview keeps its title and Back arrow even in full screen. The dashboard actions and sidebar are still available in Home Assistant's frontend.
 
 Vitro draws 46 of Home Assistant's built-in card types natively (plus the `iframe` card's page in a browser island of its own) and 31 popular HACS cards natively, including most of the Mushroom set, Bubble Card's buttons and separators, button-card (when it doesn't use JavaScript templates), auto-entities, swipe-card, stack-in-card, layout-card, mini-graph-card, mini-media-player, modern-circular-gauge, clock-weather-card and bar-card. It reads your themes, your fonts and the card-mod styles it can draw the way Home Assistant does. Tapping an entity opens a native More Info dialog for lights, climate, covers, fans, locks, timers, automations, weather, media players, vacuums, updates, sensors, scenes and light, switch or cover groups (with their members' tiles) and more.
+
+Vitro follows the theme, light or dark mode and colors you choose in your Home Assistant profile. Pick **Default** for the stock look, even when the server sets a different theme. A custom theme can supply its own primary or accent color. In automatic mode, Vitro follows Android’s light or dark setting.
 
 Vitro follows Home Assistant 2026.12. If your Home Assistant is older, Vitro keeps your version's look wherever the two differ, such as a cover's color or how a sensor's graph draws a quiet stretch, so the panel matches what Home Assistant itself shows you. A cover's More Info, which 2026.12 redesigned, follows your version too: Vitro draws the new design on 2026.12 and the one before it on older releases.
 
