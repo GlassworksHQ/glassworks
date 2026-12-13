@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-SCRIPT_HASH'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>Remote Bench · Glassworks</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f5f2;color:#222526;font:15px/1.5 system-ui,-apple-system,sans-serif}
+main{max-width:960px;margin:auto;padding:32px 22px 48px}
+header,.row,.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{font-size:19px;letter-spacing:-.5px;font-weight:650;margin-bottom:32px}
+header svg{width:32px;height:32px}
+header small{margin-left:auto;font-size:13px;letter-spacing:0;font-weight:500;color:#675443;background:#ece7da;border-radius:6px;padding:4px 10px}
+h1{font-size:clamp(28px,5vw,40px);line-height:1.1;letter-spacing:-1.4px;margin:0}
+h2{font-size:18px;margin:0;letter-spacing:-.4px}
+p{margin:8px 0;color:#53585a}
+section{background:#fff;border:1px solid #dcdedb;border-radius:17px;padding:22px;margin:16px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.transports{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:14px}
+.tcard{border:1px solid #dcdedb;border-radius:12px;padding:12px;background:#fafaf8;display:flex;flex-direction:column;gap:8px}
+.tcard[data-connected=true]{border-color:#15765b;background:#f3faf7}
+.tcard strong{font-size:14px;display:flex;justify-content:space-between;align-items:center;gap:6px}
+label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#53585a;font-weight:500}
+label.inline{flex-direction:row;align-items:center;gap:8px;font-size:13px;color:#222526;font-weight:500}
+input[type=text],select{font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;border:1px solid #cdcfcb;border-radius:8px;padding:7px 9px;background:#fff;color:#222526}
+button{font:inherit;border-radius:9px;cursor:pointer;padding:8px 14px;font-size:14px;font-weight:600;border:1px solid #cdcfcb;background:#fff;color:#222526;transition:background .12s}
+button:hover:not(:disabled){background:#f1f2ef}
+button.primary{background:#222526;color:#fff;border-color:transparent}
+button.primary:hover:not(:disabled){background:#393b3c}
+button.approve{background:#15765b;color:#fff;border-color:transparent}
+button.approve:hover:not(:disabled){background:#11614b}
+button.danger{background:#fff;color:#9a2f1f;border-color:#d9a49c}
+button.danger:hover:not(:disabled){background:#fdf3f1}
+button:disabled{opacity:.42;cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #db5367;outline-offset:2px}
+.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;background:#eceee9;color:#53585a}
+.pill.ok{background:#e2f3ec;color:#13634c}
+.pill.warn{background:#f7edd6;color:#8a5600}
+.pill.err{background:#fae5e2;color:#9a2f1f}
+.notice{border-left:3px solid #93999c;padding:4px 0 4px 12px;margin:12px 0 0;font-size:13px;color:#53585a}
+.notice.err{border-color:#bd3e2b;color:#9a2f1f}
+.proposal{border:1px solid #dcdedb;border-radius:13px;padding:16px;background:#fafaf8;display:grid;gap:10px}
+.proposal.impact-read-only{border-left:4px solid #15765b}
+.proposal.impact-ram-only{border-left:4px solid #b06d00}
+.proposal.impact-write{border-left:4px solid #bd3e2b;background:#fef6f5}
+pre.cmdbox{margin:0;padding:11px 13px;border-radius:9px;background:#222526;color:#f5f5f2;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+pre#term{margin:0;height:330px;overflow:auto;border-radius:10px;background:#1c1f20;color:#e7ecea;padding:14px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.muted{color:#6c7273;font-size:12px}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em}
+footer{margin-top:24px;color:#6c7273;font-size:13px}
+</style>
+<main>
+  <header><!-- MARK -->Glassworks <small>Remote Bench · Owner-Gated</small></header>
+
+  <h1>Remote hardware bench</h1>
+  <p>Collaborate on bring-up without handing over a shell. Nothing transmits to your device until you read the explanation, check the impact badge, and click <strong>Approve &amp; Send</strong>.</p>
+  <div id="supportNotice" class="notice err" hidden></div>
+
+  <section>
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <h2>1. Connect your hardware</h2>
+      <span id="relayPill" class="pill">Relay: connecting…</span>
+    </div>
+    <p class="muted" style="margin-top:0">Connect one or more transports at once (for example, UART serial + USB ADB). Use desktop Chrome or Edge over HTTPS.</p>
+
+    <div class="transports">
+      <div class="tcard" id="card-serial" data-connected="false">
+        <strong>UART Serial <span id="pill-serial" class="pill">Off</span></strong>
+        <select id="baudSel" aria-label="UART baud rate">
+          <option value="115200" selected>115200 baud</option>
+          <option value="1500000">1500000 baud</option>
+          <option value="921600">921600 baud</option>
+          <option value="57600">57600 baud</option>
+          <option value="9600">9600 baud</option>
+        </select>
+        <div class="row">
+          <button id="btn-serial" class="primary">Connect</button>
+          <button id="btn-catch" disabled>Catch U-Boot</button>
+        </div>
+      </div>
+
+      <div class="tcard" id="card-adb" data-connected="false">
+        <strong>ADB (WebUSB) <span id="pill-adb" class="pill">Off</span></strong>
+        <span class="muted">Ephemeral in-memory key; approve on device if prompted.</span>
+        <button id="btn-adb" class="primary">Connect ADB</button>
+      </div>
+
+      <div class="tcard" id="card-fastboot" data-connected="false">
+        <strong>Fastboot <span id="pill-fastboot" class="pill">Off</span></strong>
+        <span class="muted">Any USB fastboot interface (0xff/0x42/0x03).</span>
+        <button id="btn-fastboot" class="primary">Connect Fastboot</button>
+      </div>
+
+      <div class="tcard" id="card-fel" data-connected="false">
+        <strong>Allwinner FEL <span id="pill-fel" class="pill">Off</span></strong>
+        <span class="muted">Boot ROM mode (<code>1f3a:efe8</code>).</span>
+        <button id="btn-fel" class="primary">Connect FEL</button>
+      </div>
+
+      <div class="tcard" id="card-rockusb" data-connected="false">
+        <strong>Rockchip RockUSB <span id="pill-rockusb" class="pill">Off</span></strong>
+        <span class="muted">Loader / MaskROM (<code>2207:*</code>).</span>
+        <button id="btn-rockusb" class="primary">Connect RockUSB</button>
+      </div>
+    </div>
+
+    <div class="grid" style="margin-top:16px">
+      <label>
+        Session token (from shared URL)
+        <input id="tokenInput" type="text" placeholder="paste token if missing" autocomplete="off">
+      </label>
+      <label>
+        Extra private strings to redact (comma-separated)
+        <input id="redactExtra" type="text" placeholder="e.g. Wi-Fi SSID, hostname" autocomplete="off">
+      </label>
+    </div>
+
+    <div class="row" style="margin-top:12px;justify-content:space-between">
+      <label class="inline">
+        <input id="redactToggle" type="checkbox" checked>
+        Auto-redact serials, MACs, GUIDs, and vbmeta hashes in this browser before returning output
+      </label>
+      <div class="row">
+        <button id="btnReconnectRelay">Reconnect relay</button>
+        <button id="btnKillAll" class="danger" disabled>Disconnect all</button>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="row" style="justify-content:space-between;margin-bottom:12px">
+      <h2>2. Pending command approvals</h2>
+      <span id="queueCount" class="muted">Waiting for proposals…</span>
+    </div>
+    <div id="queue" style="display:grid;gap:12px">
+      <div class="muted">No commands waiting. Proposed commands appear here with exact text, explanation, and impact badge.</div>
+    </div>
+  </section>
+
+  <section>
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <h2>3. Live local console</h2>
+      <div class="row">
+        <span id="rxCounter" class="muted">0 chars</span>
+        <button id="btnSaveSan" disabled>Download sanitized log</button>
+        <button id="btnSaveRaw" disabled>Download raw log</button>
+        <button id="btnClear">Clear</button>
+      </div>
+    </div>
+    <pre id="term"></pre>
+    <div class="row" style="margin-top:10px">
+      <input id="manualCmd" type="text" style="flex:1" placeholder="Send your own local UART command (stays local)" disabled>
+      <button id="btnSendManual" disabled>Send local</button>
+    </div>
+  </section>
+
+  <footer>Owner-authorized local bench · No cloud relay or analytics · Keep raw logs and device backups private.</footer>
+</main>
+<script>/* BUNDLE */</script>
+</html>
