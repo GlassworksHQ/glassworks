@@ -183,4 +183,38 @@ class ReturnAudioTest {
         assertEquals(2, receive.made.size)
         assertEquals(MicrophoneState.OFF, states.last())
     }
+
+    @Test fun onlyOnePlayerCanOwnTheSharedRecorder() {
+        val events = object : MicrophoneEvents {
+            override fun onRecordingError() = Unit
+            override fun onLevel(level: Float) = Unit
+        }
+        val first = WebRtcRuntime.Recorder(events)
+        val second = WebRtcRuntime.Recorder(events)
+        try {
+            assertTrue(first.claim())
+            assertFalse(second.claim())
+            first.release()
+            assertTrue(second.claim())
+            first.release()
+            assertFalse(first.claim())
+        } finally {
+            first.release()
+            second.release()
+        }
+    }
+
+    @Test fun aCameraWithAudioDisabledNeverCreatesASendingPeer() {
+        val silent = HaWebRtcStream(channel, "camera.door", receive, clock)
+        silent.microphonePeers = stream.microphonePeers
+        silent.onMicrophone = { states += it }
+        silent.start()
+        channel.answerConfig()
+        clock.runAll()
+        answer(receive.last)
+        silent.setMicrophoneEnabled(true)
+        assertEquals(listOf(MicrophoneState.FAILED), states)
+        assertTrue(talks.isEmpty())
+        assertFalse(receive.last.closed)
+    }
 }
