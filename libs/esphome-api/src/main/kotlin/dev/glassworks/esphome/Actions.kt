@@ -116,6 +116,12 @@ public class ApiAction(
     override val listType: Int = Msg.LIST_ENTITIES_SERVICES
     override val commandType: Int = Msg.EXECUTE_SERVICE_REQUEST
 
+    /**
+     * Runs the handler on [call], as a call from Home Assistant would: for a host that publishes its own action in
+     * front of this one (Glassworks wraps each shard's, so a shard can't change who may run it). Throws what it throws.
+     */
+    public fun invoke(call: ActionCall): String? = run(call)
+
     override fun info(): ProtoWriter {
         val w = ProtoWriter().string(1, name, force = true).fixed32(2, key, force = true)
         for (a in args) w.message(3, ProtoWriter().string(1, a.name).uint32(2, a.type.value))

@@ -162,7 +162,10 @@ class ShardHost(
         /** Shard [id]'s own preferences file. */
         fun prefsName(id: String) = "shard_$id"
 
-        /** Shard [id]'s secrets file ([ShardSecrets]): every value in it sealed. */
-        fun secretsName(id: String) = "shard_${id}_secrets"
+        /**
+         * Shard [id]'s secrets file ([ShardSecrets]): every value in it sealed. A shard id is lowercase letters and
+         * digits only, so a dot keeps this apart from every shard's [prefsName].
+         */
+        fun secretsName(id: String) = "shard_secrets.$id"
     }
 }

@@ -47,9 +47,21 @@ class ShardSecrets(
     }
 
     override fun remove(key: String) {
-        synchronized(this) { raw.edit().remove(key).commit() }
+        removed(key)
     }
 
-    /** Whether a secret is stored under [key], without opening it: a sign-in row's "Set". */
-    fun has(key: String): Boolean = raw.contains(key)
+    /** Removes the secret under [key]; false when the file couldn't be written, so it may still be there. */
+    fun removed(key: String): Boolean = synchronized(this) { raw.edit().remove(key).commit() }
+
+    /**
+     * Whether a secret is stored under [key]: a sign-in row's "Set". One that no longer opens reads as not set (and
+     * goes, as [get] removes it); one that can't be opened now, with the key store out, is still set.
+     */
+    fun has(key: String): Boolean {
+        val sealed = raw.getString(key, null) ?: return false
+        return when (sealer.open(sealed, scope(key))) {
+            is Sealer.Opened.Value, Sealer.Opened.Unavailable -> true
+            Sealer.Opened.Lost -> { get(key); false }
+        }
+    }
 }

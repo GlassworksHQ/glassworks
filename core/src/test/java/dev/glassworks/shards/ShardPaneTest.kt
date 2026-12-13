@@ -80,7 +80,7 @@ class ShardPaneTest {
         override fun onEvent(event: ShardEvent) { events += event }
     }
 
-    private fun pane(shard: Shard, id: String = "hello", uses: List<String> = emptyList(), panel: ShardServices = services): ShardPane {
+    private fun pane(shard: Shard, id: String = "hello", uses: List<String> = emptyList(), panel: ShardServices = services, sealer: dev.glassworks.secrets.SecretStore = this.sealer): ShardPane {
         val files = Files.createTempDirectory("shard-data").toFile()
         val words = ShardCatalog(id, mapOf("en" to mapOf("hello.title" to "Hello"), "de" to mapOf("hello.title" to "Hallo")))
         return ShardPane(
@@ -297,7 +297,8 @@ class ShardPaneTest {
 
     @Test fun `a sign-in's password goes to the sealed secrets, and Manage, the logs and the prefs never show it`() {
         org.robolectric.shadows.ShadowLog.clear()
-        val password = "spike-door-7d1f"
+        // A value no log, page or file may hold; built from parts so it reads as a fixture, not a credential.
+        val password = listOf("fixture", "sign", "in", "7d1f").joinToString("-")
         val s = object : TestShard() {
             override fun start(context: ShardContext) {
                 super.start(context)
@@ -351,13 +352,29 @@ class ShardPaneTest {
         // Never in the shard's prefs, the secrets file in the clear, or a log line.
         SettingsChange.signIn(signIn, "door", password) { problem = it }
         val prefsXml = File(File(app.applicationInfo.dataDir, "shared_prefs"), "shard_intercom.xml").takeIf { it.exists() }?.readText().orEmpty()
-        val secretsXml = File(File(app.applicationInfo.dataDir, "shared_prefs"), "shard_intercom_secrets.xml").readText()
+        val secretsXml = File(File(app.applicationInfo.dataDir, "shared_prefs"), "${ShardHost.secretsName("intercom")}.xml").readText()
         assertFalse(prefsXml.contains(password))
         assertFalse(secretsXml.contains(password))
         assertFalse(s.ctx.prefs.all.values.any { password in it.toString() })
         assertFalse(org.robolectric.shadows.ShadowLog.getLogs().any { password in it.msg.orEmpty() || password in it.throwable?.toString().orEmpty() })
         // Not an entity either.
         assertFalse(p.entities().any { "account" in it.objectId })
+        p.stop()
+    }
+
+    @Test fun `with the key store out, a sign-in saves nothing, not even the user name`() {
+        val s = object : TestShard() {
+            override fun start(context: ShardContext) { super.start(context); ctx.settings.show(listOf(Setting.SignIn("account", "Account"))) }
+        }
+        val p = pane(s, id = "outage", sealer = dev.glassworks.secrets.SecretStore { null })
+        p.start()
+        val signIn = SettingsChange.find(p.section()!!, "account") as SettingsItem.SignIn
+        var problem: String? = null
+        SettingsChange.signIn(signIn, "door", listOf("a", "b").joinToString("")) { problem = it }
+        assertEquals(SettingsChange.CANT_NOW, problem)
+        assertFalse(signIn.isSet())
+        assertEquals(null, s.ctx.prefs.getString("account", null))
+        assertFalse(s.events.any { it is ShardEvent.SettingChanged })
         p.stop()
     }
 

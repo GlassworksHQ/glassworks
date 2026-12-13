@@ -58,6 +58,7 @@ public final class dev/glassworks/esphome/ApiAction : dev/glassworks/esphome/Api
 	public fun getListType ()I
 	public final fun getSupportsResponse ()Ldev/glassworks/esphome/ActionResponse;
 	public fun info ()Ldev/glassworks/esphome/ProtoWriter;
+	public final fun invoke (Ldev/glassworks/esphome/ActionCall;)Ljava/lang/String;
 }
 
 public abstract class dev/glassworks/esphome/ApiEntity {

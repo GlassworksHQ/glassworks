@@ -5,6 +5,7 @@
 package dev.glassworks.shards
 
 import android.content.SharedPreferences
+import dev.glassworks.esphome.ActionCall
 import dev.glassworks.esphome.ApiAction
 import dev.glassworks.esphome.ApiEntity
 import dev.glassworks.esphome.EntityCategory
@@ -22,6 +23,7 @@ import dev.glassworks.shard.format.ShardManifest
  * Actions ([ApiAction]) don't count toward that cap: Home Assistant lists them as actions, not on the device's page. Every
  * action a shard adds answers only the Home Assistant that holds the panel's API key ([ApiEntity.authOnly]), whatever
  * the shard set: a shard's action can make the panel do things (place a call), so nobody else on the network may run it.
+ * The device publishes Core's own action in front of each one, auth-only, so the shard can't change that later.
  * A shard that breaks a rule is refused ([Refused]): it's that shard that stops, never the panel.
  */
 object ShardEntities {
@@ -31,7 +33,7 @@ object ShardEntities {
     /** Why a shard's entities were refused. */
     class Refused(message: String) : IllegalStateException(message)
 
-    /** [entities] of shard [id], checked. Throws [Refused]. */
+    /** [entities] of shard [id], checked, each action behind Core's own auth-only one. Throws [Refused]. */
     fun check(id: String, entities: List<ApiEntity>): List<ApiEntity> {
         val prefix = ShardManifest.entityPrefix(id)
         val seen = HashSet<String>()
@@ -41,13 +43,17 @@ object ShardEntities {
             }
             if (!seen.add(e.objectId)) throw Refused("$id: two entities share the object id ${e.objectId}")
         }
-        for (e in entities) if (e is ApiAction) e.authOnly = true
         val primary = entities.count { it.category == EntityCategory.NONE && it !is ApiAction }
         if (primary > MAX_PRIMARY) {
             throw Refused("$id: $primary uncategorised entities, more than $MAX_PRIMARY: put settings under CONFIG and status under DIAGNOSTIC")
         }
-        return entities
+        return entities.map { e -> if (e is ApiAction) guarded(e) else e }
     }
+
+    /** Core's own action in front of the shard's [action]: the same name and arguments, auth-only for good. */
+    private fun guarded(action: ApiAction): ApiAction =
+        ApiAction(action.objectId, action.args, action.supportsResponse) { call -> action.invoke(ActionCall(action, call.args, call.returnResponse)) }
+            .apply { authOnly = true }
 
     /**
      * What [items]' entities say, one line each: their kind, key, title, options or bounds and whether they're on by

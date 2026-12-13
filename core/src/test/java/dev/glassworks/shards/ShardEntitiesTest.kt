@@ -59,12 +59,22 @@ class ShardEntitiesTest {
 
     @Test fun `actions don't count toward the cap, and only the panel's Home Assistant may run one`() {
         val primary = (1..ShardEntities.MAX_PRIMARY).map { button("shard_hello_b$it") }
-        val call = dev.glassworks.esphome.ApiAction("shard_hello_call", listOf(dev.glassworks.esphome.ActionArg("to", dev.glassworks.esphome.ActionArgType.STRING))) { null }
+        val called = ArrayList<String>()
+        val call = dev.glassworks.esphome.ApiAction("shard_hello_call", listOf(dev.glassworks.esphome.ActionArg("to", dev.glassworks.esphome.ActionArgType.STRING))) { c -> called += c.string("to"); null }
         val hangUp = dev.glassworks.esphome.ApiAction("shard_hello_hang_up") { null }
-        assertFalse(call.authOnly)
-        ShardEntities.check("hello", primary + call + hangUp)
-        assertTrue("forced auth-only, whatever the shard set", call.authOnly)
-        assertTrue(hangUp.authOnly)
+        val listed = ShardEntities.check("hello", primary + call + hangUp)
+        val published = listed.filterIsInstance<dev.glassworks.esphome.ApiAction>()
+        assertEquals(listOf("shard_hello_call", "shard_hello_hang_up"), published.map { it.objectId })
+        assertTrue("auth-only, whatever the shard set", published.all { it.authOnly })
+        // Core's own action stands in front of the shard's, so the shard can't turn that off later.
+        assertFalse(published.any { it === call || it === hangUp })
+        call.authOnly = false
+        assertTrue(published.first().authOnly)
+        assertEquals(call.args, published.first().args)
+        assertEquals(call.supportsResponse, published.first().supportsResponse)
+        // And it runs the shard's handler with the same arguments.
+        published.first().invoke(dev.glassworks.esphome.ActionCall(published.first(), mapOf("to" to "101"), false))
+        assertEquals(listOf("101"), called)
         // Still in the namespace like any entity.
         refused("isn't in its namespace") { ShardEntities.check("hello", listOf(dev.glassworks.esphome.ApiAction("call") { null })) }
     }

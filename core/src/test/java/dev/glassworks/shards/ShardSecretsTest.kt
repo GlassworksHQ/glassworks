@@ -79,6 +79,23 @@ class ShardSecretsTest {
         assertFalse(onDisk("intercom").contains("second"))
     }
 
+    @Test fun `a shard's secrets file is never another shard's settings file`() {
+        // Shard ids are lowercase letters and digits only (ShardManifest): no id can make one name the other.
+        for (id in listOf("intercom", "secrets", "secretsintercom", "intercomsecrets")) {
+            for (other in listOf("intercom", "secrets", "secretsintercom", "intercomsecrets")) {
+                assertFalse("$id / $other", ShardHost.secretsName(id) == ShardHost.prefsName(other))
+            }
+        }
+    }
+
+    @Test fun `a value that no longer opens reads as not set`() {
+        val s = secrets()
+        s.put("account", "door-pass-1")
+        raw("intercom").edit().putString("account", raw("intercom").getString("account", null)!!.dropLast(4) + "AAAA").commit()
+        assertFalse(s.has("account"))
+        assertFalse(raw("intercom").contains("account"))
+    }
+
     @Test fun `remove leaves nothing behind`() {
         val s = secrets()
         s.put("account", "door-pass-1")

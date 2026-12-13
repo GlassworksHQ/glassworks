@@ -68,9 +68,11 @@ internal fun shardSection(
                     val now = current(s.key)
                     if (now !is Setting.SignIn) return@SignIn done(SettingsChange.CANT_NOW)
                     if (v == null) {
-                        secrets.remove(s.key)
+                        // The password goes first: a clear that couldn't remove it says so, and leaves the user name too.
+                        if (!secrets.removed(s.key)) return@SignIn done(SettingsChange.CANT_NOW)
                         prefs.edit().remove(s.key).apply()
                     } else {
+                        // The password first, too: when it can't be sealed now, nothing changes, the user name included.
                         val (user, password) = v
                         if (password != null && !secrets.put(s.key, password)) return@SignIn done(SettingsChange.CANT_NOW)
                         prefs.edit().putString(s.key, user).apply()
