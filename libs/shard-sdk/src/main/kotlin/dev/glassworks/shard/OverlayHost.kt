@@ -20,14 +20,6 @@ public class OverlayOptions(
     public val ownDismiss: Boolean = false,
     public val onDismissed: () -> Unit = {},
 ) {
-    /** Keeps the original constructor and its Kotlin default arguments for compiled shards. */
-    public constructor(
-        timeoutMs: Long? = null,
-        urgent: Boolean = false,
-        wakeScreen: Boolean = false,
-        onDismissed: () -> Unit = {},
-    ) : this(timeoutMs, urgent, wakeScreen, false, onDismissed)
-
     init {
         require(timeoutMs?.let { it > 0 } ?: urgent) { "Give a positive timeout in milliseconds or mark the overlay urgent" }
     }

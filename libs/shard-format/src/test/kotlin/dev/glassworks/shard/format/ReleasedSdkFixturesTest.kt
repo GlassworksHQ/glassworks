@@ -16,7 +16,9 @@ import java.io.File
  *
  * Add one with each SDK release: build `shards/hello` against it, signed with a throwaway key that is deleted
  * afterwards (only its public half is in the package), and save it as `hello-<shard version>-sdk-<sdk version>.gwp`.
- * The first, `hello-1.0.0-sdk-0.1.0.gwp`, is SDK 0.1.0, apiVersion 1.
+ * While SDK 0.1.0 is unpublished, rebuild its preview fixture freely as the API changes. From the first
+ * published SDK onward, freeze each release's fixture. Keep its compiled calls working in the SDK, including
+ * compatibility constructors when signatures change. Rebuilding a published fixture would hide the break.
  *
  * This checks the package. Core's ShardOnDeviceTest loads and starts the preview fixture on Android.
  */

@@ -57,20 +57,6 @@ class ShardSdkTest {
         assertEquals(setOf("entities", "onEvent"), defaulted)
     }
 
-    @Test fun `the original overlay constructors still link and keep Close`() {
-        val old = OverlayOptions::class.java.getConstructor(
-            Long::class.javaObjectType, Boolean::class.javaPrimitiveType, Boolean::class.javaPrimitiveType,
-            Function0::class.java,
-        )
-        val dismissed = {}
-        assertTrue(!old.newInstance(1_000L, false, true, dismissed).ownDismiss)
-        // Kotlin calls this signature when a shard omits any of the original arguments.
-        val defaults = OverlayOptions::class.java.declaredConstructors.single { it.isSynthetic && it.parameterCount == 6 }
-        val options = defaults.newInstance(1_000L, false, false, null, 14, null) as OverlayOptions
-        assertTrue(!options.ownDismiss)
-        options.onDismissed()
-    }
-
     @Test fun `a setting key is an object id part`() {
         Setting.Switch("chime", "Chime", "", true, SettingEntity.NONE)
         for (bad in listOf("", "Chime", "1chime", "chime-volume", "a".repeat(33))) {
