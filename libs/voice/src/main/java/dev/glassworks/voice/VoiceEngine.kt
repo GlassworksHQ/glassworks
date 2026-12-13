@@ -321,6 +321,8 @@ public class VoiceEngine internal constructor(
         TfliteWakeWord.load(modelsDir, file)
     }
 
+    override val microphoneReleased: Boolean get() = mic?.released != false
+
     override fun yieldMicrophone(): Boolean {
         if (controller?.lendMicrophone() == false) return false
         synchronized(micLock) { lent = true }

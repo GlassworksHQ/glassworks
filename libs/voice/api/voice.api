@@ -74,6 +74,7 @@ public final class dev/glassworks/voice/ModelFailure$Storage : dev/glassworks/vo
 }
 
 public abstract interface class dev/glassworks/voice/ShareableVoiceInput : dev/glassworks/voice/VoiceInput {
+	public abstract fun getMicrophoneReleased ()Z
 	public abstract fun resumeMicrophone ()V
 	public abstract fun yieldMicrophone ()Z
 }
@@ -175,6 +176,7 @@ public final class dev/glassworks/voice/VoiceEngine : dev/glassworks/voice/Share
 	public fun activeIds ()Ljava/util/List;
 	public fun available ()Ljava/util/List;
 	public fun getController ()Ldev/glassworks/voice/VoiceAssistantController;
+	public fun getMicrophoneReleased ()Z
 	public fun getOnError ()Lkotlin/jvm/functions/Function1;
 	public fun getOnMicLevel ()Lkotlin/jvm/functions/Function1;
 	public fun getOnReadiness ()Lkotlin/jvm/functions/Function1;

@@ -65,7 +65,13 @@ class AssistPane(
     // A claim can span the owner switching Assist off and on. Keep it across engine instances.
     private var microphoneLent = false
 
+    // Turning Assist off (even off and on again) must not grant a claim while a timed-out
+    // capture thread still has its AudioRecord.
+    private val draining = mutableListOf<ShareableVoiceInput>()
+
     @Synchronized override fun yieldMicrophone(): Boolean {
+        draining.removeAll { it.microphoneReleased }
+        if (draining.isNotEmpty()) return false
         val engine = input
         if (engine != null && (engine !is ShareableVoiceInput || !engine.yieldMicrophone())) return false
         microphoneLent = true
@@ -251,7 +257,10 @@ class AssistPane(
         controller?.close()
         watchdog?.shutdownNow()
         watchdog = null
-        input?.stop()
+        val engine = input
+        engine?.stop()
+        draining.removeAll { it.microphoneReleased }
+        if (engine is ShareableVoiceInput && !engine.microphoneReleased) draining += engine
         synchronized(lifecycle) {
             input = null
             readiness = null

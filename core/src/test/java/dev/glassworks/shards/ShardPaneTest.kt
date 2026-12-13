@@ -39,6 +39,9 @@ import org.robolectric.annotation.Config
 import android.os.Looper
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /** A running shard as the device runs it: guarded calls, checked entities, the speaker claim, events mapped. */
 @RunWith(RobolectricTestRunner::class)
@@ -334,6 +337,39 @@ class ShardPaneTest {
         assertFalse(s.ctx.prefs.contains("mode"))
         assertTrue(s.events.isEmpty())
         p.stop()
+    }
+
+    @Test fun `take waits for voice and a timed out handoff leaves no owner`() {
+        val stopping = CountDownLatch(1)
+        val stopped = CountDownLatch(1)
+        var timedOut = true
+        var resumed = false
+        val voice = object : dev.glassworks.pane.VoiceMicrophone {
+            override fun yieldMicrophone(): Boolean {
+                if (timedOut) return false
+                stopping.countDown()
+                return stopped.await(5, TimeUnit.SECONDS)
+            }
+            override fun resumeMicrophone() { resumed = true }
+        }
+        val claim = ShardMicrophone(voice).Handle(true)
+        assertFalse(claim.take())
+        assertFalse(claim.isHeld)
+        timedOut = false
+        val caller = Executors.newSingleThreadExecutor()
+        try {
+            val taking = caller.submit<Boolean> { claim.take() }
+            assertTrue(stopping.await(5, TimeUnit.SECONDS))
+            assertFalse(taking.isDone)
+            stopped.countDown()
+            assertTrue(taking.get(5, TimeUnit.SECONDS))
+            assertTrue(claim.isHeld)
+            claim.release()
+            assertTrue(resumed)
+        } finally {
+            stopped.countDown()
+            caller.shutdownNow()
+        }
     }
 
     @Test fun `a missing microphone never grants a claim`() {

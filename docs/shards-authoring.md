@@ -109,10 +109,12 @@ Implement `Shard`. The panel calls `start` with a `ShardContext` when the owner 
 - **Overlays** sit above the dashboard, below voice, timers and setup. The shard draws its own content. Core
   owns placement, the shard name, dismissal and timing.
 - **The speaker and microphone** are shared. Take the claim before you play or record, and release it when you're done.
-  Declare `microphone` in `uses`. If `context.microphone.take()` returns false, the panel may lack a shareable
-  microphone, or a conversation or another shard may be using it. Nothing is queued. Close your recorder
-  before releasing the claim so wake word detection can resume. Close it in `stop()` too. Core stops a shard
-  that throws during a callback while holding the microphone.
+  Declare `microphone` in `uses` and call `context.microphone.take()` off the UI thread. A conversation refuses
+  the claim immediately. Otherwise Core waits up to two seconds for voice to release its recorder. Open yours
+  only on `true`. A busy or unavailable microphone or a timeout returns `false`. Nothing is queued.
+  For an intercom, take the claim at ring or dial, before opening AAudio with `VOICE_COMMUNICATION`.
+  At hang-up or on a failed call, close your recorder before calling `release()` so wake word detection can resume.
+  Close it in `stop()` too. Core stops a shard that throws during a callback while holding the microphone.
 - **Events** (`ShardEvent`) tell you when the language changes, a setting changes, or something else holds the speaker.
   Ignore the ones you don't know.
 
