@@ -82,7 +82,7 @@ const CASES: Case[] = [
 interface Refusal { name: string; error: string; boot: () => Uint8Array }
 const withStock = (edit: (e: CpioIn[]) => CpioIn[]) => gzipStored(cpioNewc(edit(STOCK)));
 const REFUSALS: Refusal[] = [
-  ...[0, 1, 3, 4].map((v) => ({ name: `header version ${v}`, error: 'header version', boot: () => bootImage(base({ version: v })) })),
+  ...[0, 3, 4].map((v) => ({ name: `header version ${v}`, error: 'header version', boot: () => bootImage(base({ version: v })) })),
   { name: 'page size 1024', error: 'page size', boot: () => bootImage(base({ pageSize: 1024 })) },
   { name: 'size not a multiple of 4096', error: 'multiple of 4096', boot: () => bootImage(base({ avb: false, size: SIZE + 512 })) },
   { name: 'no ANDROID! magic', error: 'not an Android boot image', boot: () => { const b = bootImage(base()); b[0] = 0x58; return b; } },
@@ -205,11 +205,16 @@ describe('bootpatch vectors', () => {
     }, null, 1)}\n`);
   });
 
+  // Header v1 support was added for the NXP Mirror 1.1 (test/header-v1.test.ts); keep bootpatch.json
+  // unchanged as the frozen v2 contract and skip only its historical v1 refusal entry.
+  const activeRefusals = () => want.refusals.filter((r: { name: string }) => r.name !== 'header version 1');
+
   it.skipIf(WRITE)('the synthetic inputs are the recorded ones', () => {
     expect(Object.fromEntries(Object.entries(MAGISK).map(([k, v]) => [k, sha(v)]))).toEqual(want.inputs.magisk);
     const xz = xzRamdisk();
     CASES.forEach((c, i) => expect(sha(c.boot(xz)), c.name).toBe(want.cases[i].inputSha256));
-    REFUSALS.forEach((r, i) => expect(sha(r.boot()), r.name).toBe(want.refusals[i].inputSha256));
+    const recordedRefusals = activeRefusals();
+    REFUSALS.forEach((r, i) => expect(sha(r.boot()), r.name).toBe(recordedRefusals[i].inputSha256));
   });
 
   for (const [i, c] of CASES.entries()) {
@@ -232,8 +237,9 @@ describe('bootpatch vectors', () => {
 
   for (const [i, r] of REFUSALS.entries()) {
     it.skipIf(WRITE)(`refuses: ${r.name}`, async () => {
-      expect(want.refusals[i].name).toBe(r.name);
-      await expect(patchBootImage({ boot: r.boot(), magisk: MAGISK, overlay: OVERLAY })).rejects.toThrow(want.refusals[i].errorContains);
+      const recorded = activeRefusals()[i];
+      expect(recorded.name).toBe(r.name);
+      await expect(patchBootImage({ boot: r.boot(), magisk: MAGISK, overlay: OVERLAY })).rejects.toThrow(recorded.errorContains);
     });
   }
 
