@@ -560,46 +560,9 @@ class VitroEngine(
         /** True while a native dashboard owns the page; false once the fallback took it over. */
         private var nativeActive = false
 
-        /** Clarity's native harness, while the test hold shows its reference dashboard here; null otherwise. */
-        private var clarity: VitroClarity? = null
-
-        /**
-         * Starts Clarity's harness when the page shows the reference dashboard (`/clarity-ref/…`) on the origin of the
-         * test hold's dashboard, Clarity's fake (loopback or LAN); stops it on anything else. Outside a Clarity run this
-         * is one lookup per load.
-         */
-        private fun followClarity(origin: String, dashPath: String?, viewPath: String?) {
-            val test = runCatching { testDashboard(activity.applicationContext) }.getOrNull()
-            if (test == null || OAuth.origin(test) != origin || dashPath != VitroClarity.DASHBOARD) {
-                stopClarity()
-                return
-            }
-            // One harness per fake: a test hold moved to another loopback port gets a new one, polling that fake.
-            if (clarity?.fake == origin) return
-            stopClarity()
-            Log.i(logTag, "Clarity: measuring Vitro on the test dashboard")
-            clarity = VitroClarity(
-                origin, vitroView, store, viewPath ?: "start", follow = ::watchRuntimeEntity,
-                // A harness that ended by itself goes, unless another has replaced it meanwhile: the next load starts one.
-                onExit = { done -> if (clarity === done) stopClarity() },
-                // The hold ending (or moving) ends it too, whether or not a page load follows.
-                active = {
-                    runCatching { testDashboard(activity.applicationContext) }.getOrNull()
-                        ?.let { OAuth.origin(it) == origin } == true
-                },
-                transport = clarityHttp,
-            ).also {
-                vitroView.attachClarity(it)
-                it.start()
-            }
-        }
-
-        private fun stopClarity() {
-            val c = clarity ?: return
-            clarity = null
-            vitroView.attachClarity(null)
-            c.stop()
-        }
+        private val clarity = PageClarity(
+            vitroView, store, logTag, { testDashboard(activity.applicationContext) }, { clarityHttp }, ::watchRuntimeEntity,
+        )
 
         /** The selected view's own entities, and whether it follows every entity (an empty filter). */
         private var selectedRefs: Set<String> = emptySet()
@@ -708,7 +671,7 @@ class VitroEngine(
             recorder.close()
             assist.close()
             readyOnBuild = null
-            stopClarity()
+            clarity.stop()
             // The islands' pages and the fallback's go with the activity: nothing of this page keeps running.
             // closeIslands() cancels the pending builds too; closeMoreInfo() dismisses the sheet and makes a script-fields
             // lookup still out answer into nothing, so a disposed page opens no sheet.
@@ -1037,7 +1000,7 @@ class VitroEngine(
             }
             nativeActive = true
             val (dashPath, viewPath) = LovelaceParser.parseRoute(url)
-            followClarity(origin, dashPath, viewPath)
+            clarity.follow(origin, dashPath, viewPath)
             pendingViewPath = viewPath
             host.onPageStart(url)
             host.onLocationChange(url)
@@ -1386,7 +1349,7 @@ class VitroEngine(
          */
         private fun leaveNativeDashboard() {
             assist.close()
-            stopClarity()
+            clarity.stop()
             nativeActive = false
             readyOnBuild = null
             currentDashboardPath = NO_DASHBOARD
