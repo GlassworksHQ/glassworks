@@ -86,6 +86,61 @@ class MoreInfoClimateTest {
     }
 
     @Test
+    fun aTemperatureAttributeAloneDoesNotMakeTheDialEditable() {
+        // ha-state-control-climate-temperature._supportsTargetTemperature requires the feature AND a value.
+        val sheet = open("supported_features" to 8, "fan_modes" to listOf("low", "auto"), "fan_mode" to "low")
+        val dial = all(sheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
+        assertEquals("Cool", dial.contentDescription.toString())
+        dial.nudge(1)
+        dial.onCommit(24.0)
+        assertTrue(services.isEmpty())
+        assertEquals(listOf("Fan mode", "low"), texts(menus(sheet).last()))
+    }
+
+    @Test
+    fun aRangeOnlyClimateIgnoresAStraySingleTarget() {
+        val sheet = open("supported_features" to 2, "target_temp_low" to 19, "target_temp_high" to 25, state = "heat_cool")
+        val dial = all(sheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
+        assertTrue(dial.isRange)
+        dial.nudge(1)
+        val data = JSONObject(services.single().substringAfter(' '))
+        assertEquals(19.5, data.getDouble("target_temp_low"), 0.0)
+        assertEquals(25, data.getInt("target_temp_high"))
+        assertFalse(data.has("temperature"))
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun aLongSwingLabelKeepsTheLastLetterThatFitsBeforeTheEllipsis() {
+        // more-info-climate-ac-modes on GeckoView at 1.5x: 140 CSS px, minus 20 for the icon, 10 gap and 20 padding.
+        val ctx = ctx()
+        val menu = HaControlSelectMenu(ctx, "mdi:arrow-oscillating", "Horizontal swing mode")
+        menu.bind(listOf("off" to "Off"), "off", true)
+        menu.measure(View.MeasureSpec.makeMeasureSpec(ctx.px(140f), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(ctx.px(48f), View.MeasureSpec.EXACTLY))
+        menu.layout(0, 0, menu.measuredWidth, menu.measuredHeight)
+        val label = all(menu).filterIsInstance<TextView>().first()
+        assertEquals(ctx.px(90f), label.width)
+        val line = label.layout
+        val shown = if (line.getEllipsisCount(0) > 0) label.text.take(line.getEllipsisStart(0)).toString() + "…" else line.text.toString()
+        assertEquals("Horizontal swi…", shown)
+        assertEquals("Horizontal swing mode", menu.contentDescription)
+    }
+
+    @Test
+    fun aMenuWithoutAValueInheritsTheAnchorTracking() {
+        // ha-control-select-menu .select-no-value .label inherits the anchor's 0.25px spacing.
+        val menu = HaControlSelectMenu(ctx(), "mdi:fan", "Fan mode")
+        val label = all(menu).filterIsInstance<TextView>().first()
+        val modes = listOf("low" to "Low")
+        menu.bind(modes, null, true)
+        assertEquals(0.25f / 14f, label.letterSpacing, 0.0001f)
+        menu.bind(modes, "low", true)
+        assertEquals(0.4f / 12f, label.letterSpacing, 0.0001f)
+    }
+
+    @Test
     fun everyMenuShowsOnlyWithItsFeatureAndItsList() {
         // PRESET 16, FAN 8, SWING 32, SWING_HORIZONTAL 512; a list missing hides its menu.
         val sheet = open("supported_features" to (1 or 8 or 16 or 32 or 512), "preset_modes" to listOf("eco", "comfort"),
