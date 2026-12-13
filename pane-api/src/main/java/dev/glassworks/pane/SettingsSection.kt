@@ -319,13 +319,15 @@ sealed interface SettingsItem {
      * write-only: no surface ever shows it again, so the row says [shown] of [isSet] and the person types a
      * new one to change it. Never in a log, an entity, the diagnostics or a response. `save` gets the user
      * name and the new password, or null for the password to keep the stored one; or null for Clear.
-     * [SettingsChange.signIn] checks it first.
+     * [SettingsChange.signIn] checks it first. [askUser] false: a secret alone (an API key), with no user name
+     * field; `save` then gets "" for the user name.
      */
     class SignIn(
         val title: String,
         val isSet: () -> Boolean,
         val user: () -> String? = { null },
         val shown: (Boolean) -> String = { if (it) T("pane.sign_in.set") else T("pane.sign_in.not_set") },
+        val askUser: Boolean = true,
         val save: (Pair<String, String?>?, done: (String?) -> Unit) -> Unit,
     ) : SettingsItem
 

@@ -140,6 +140,24 @@ class SettingsOverlayTest {
         assertTrue(shown(o, "Not set"))
     }
 
+    /** A secret alone (a shard's API key): the sheet asks for it with no user name field, and saves "" for the user. */
+    @Test
+    fun aPasswordAloneAsksForNoUserName() {
+        var stored: Pair<String, String?>? = null
+        val o = one(listOf(SettingsItem.SignIn("API key", { stored != null }, askUser = false) { v, d -> stored = v; d(null) }))
+        fun views() = generateSequence(listOf<View>(o)) { level ->
+            level.flatMap { v -> (v as? ViewGroup)?.let { g -> List(g.childCount) { g.getChildAt(it) } }.orEmpty() }.ifEmpty { null }
+        }.flatten().toList()
+        row(o, "API key").performClick()
+        Mockup.idle()
+        val fields = views().filterIsInstance<EditText>().filter { it.isShown }
+        assertEquals("the password field only", 1, fields.size)
+        fields[0].setText("made-up-key-9")
+        Mockup.label(o, "Save").performClick()
+        settle()
+        assertEquals("" to "made-up-key-9", stored)
+    }
+
     /** A row whose value and hint are empty still follows: its value view is there, gone until it has words. */
     @Test
     fun anEmptyRowFollowsAValueSetElsewhere() {

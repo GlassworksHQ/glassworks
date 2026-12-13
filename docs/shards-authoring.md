@@ -146,8 +146,9 @@ app stops.
   Draw the section again on `ShardEvent.LanguageChanged` with labels from `context.words`. Keep keys and
   option values stable. Home Assistant gets the option values, and both settings pages show the labels.
 - **Secrets** (passwords, tokens, keys) go in `context.secrets`, never in `context.prefs`: the panel seals each one
-  with its Keystore key and removes them with the shard. For an account, use `Setting.SignIn("account", "Account")`:
-  the user name lands in `prefs` under the key and the password in `secrets` under the same key. The panel and Manage
+  with its Keystore key and removes them with the shard. For a key or a token on its own, use
+  `Setting.Password("api_key", "API key")`: the panel and Manage ask only for the secret and keep it in `secrets` under
+  the key. For an account, use `Setting.SignIn("account", "Account")`: the user name lands in `prefs` under the key and the password in `secrets` under the same key. The panel and Manage
   only say whether a password is set and take a new one; nobody sees it again, Manage's API can't change it, and it's
   never an entity. Don't log a secret or put one in an entity's state.
 - **Actions** (esphome-api's `ApiAction`) let Home Assistant ask your shard to do something. Like entities, their
