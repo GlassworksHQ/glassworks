@@ -120,6 +120,7 @@ class WebFallbackTest {
     private val living = """{"title": "Living", "path": "living", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}"""
 
     @Test fun sidebarOpensHistoryNativelyThenOpensNotificationsInHaOnThatPanel() {
+        fallback.started = settings // a warm frontend can supply History's recorder preferences
         server.dashboardConfig = views(living)
         val page = page()
         val vv = vitroView(page)
@@ -130,7 +131,7 @@ class WebFallbackTest {
             "history", JSONObject("""{"title":"history"}""")))) }
         fun click(label: String) {
             awaitMain(label) { treeOf(vv).any { it.isShown && it.contentDescription == label } }
-            treeOf(vv).first { it.isShown && it.contentDescription == label }.performClick()
+            treeOf(vv).last { it.isShown && it.contentDescription == label }.performClick()
             idle()
         }
         click("Sidebar toggle")
