@@ -1,0 +1,155 @@
+#!/usr/bin/env bash
+# Off-device shell tests for frames/lululemon-mirror-1.1/tools/root/.
+set -uo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT_DIR="$(cd "$HERE/.." && pwd)"
+FRAME_AGENT_DIR="$(cd "$ROOT_DIR/../../../.." && pwd)/frame-agent"
+SH=${SH:-sh}
+PASS=0; FAIL=0
+
+ok() { PASS=$((PASS + 1)); echo "ok   $*"; }
+no() { FAIL=$((FAIL + 1)); echo "FAIL $*"; }
+eq() { if [ "$2" = "$3" ]; then ok "$1"; else no "$1: expected '$3', got '$2'"; fi; }
+has() { case "$2" in *"$3"*) ok "$1" ;; *) no "$1: '$2' lacks '$3'" ;; esac; }
+
+prop() { cat "$T/props/$1" 2>/dev/null || true; }
+setp() { printf '%s' "$2" > "$T/props/$1"; }
+
+mock() {
+  printf '#!/bin/sh\n%s\n' "$2" > "$T/bin/$1"; chmod +x "$T/bin/$1"
+}
+
+fresh() {
+  T=$(mktemp -d); export T
+  mkdir -p "$T/bin" "$T/props" "$T/pm" "$T/mods" "$T/bundle" "$T/pub" "$T/agent" "$T/net" "$T/adb" "$T/boot"
+  # Match Mirror 1.1's real Linux 5.4.47 kernel tables: ip_tables has nat, ip6_tables omits nat.
+  printf 'security\nraw\nnat\nmangle\nfilter\n' > "$T/net/ip_tables_names"
+  printf 'raw\nmangle\nfilter\n' > "$T/net/ip6_tables_names"
+
+  mock getprop 'cat "$T/props/$1" 2>/dev/null; exit 0'
+  mock setprop 'printf "%s" "$2" > "$T/props/$1"'
+  mock log ':'
+  mock chown ':'
+  mock chcon ':'
+  mock restorecon ':'
+  mock am 'echo "$*" >> "$T/am-calls"'
+  mock timeout 'shift; exec "$@"'
+  mock pidof 'case "$1" in system_server) echo 100 ;; *) exit 1 ;; esac'
+  mock ip ':'
+  mock iptables ':'
+  mock ip6tables 'echo "UNEXPECTED ip6tables $*" >> "$T/ip6-calls"; exit 1'
+  mock iptables-save 'printf "*nat\n:PREROUTING ACCEPT [0:0]\nCOMMIT\n"'
+  mock ip6tables-save 'echo "UNEXPECTED ip6tables-save" >> "$T/ip6-calls"; exit 1'
+  mock iptables-restore 'cat >/dev/null'
+  mock ip6tables-restore 'echo "UNEXPECTED ip6tables-restore" >> "$T/ip6-calls"; exit 1'
+  mock settings 'case "$1 $2 $3" in
+    "get secure bluetooth_address") cat "$T/bt" 2>/dev/null ;;
+    "get global auto_time_zone") echo 0 ;;
+    "get global adb_allowed_connection_time") cat "$T/adb-timeout" 2>/dev/null || echo 604800000 ;;
+    "put global adb_allowed_connection_time") printf "%s" "$4" > "$T/adb-timeout" ;;
+    put*) : ;;
+  esac'
+  mock service 'case "$2" in
+    alarm) z=$5; [ "$z" = Bad/Zone ] || printf "%s" "$z" > "$T/props/persist.sys.timezone" ;;
+    adb) printf "%s %s %s\n" "$3" "$5" "$7" >> "$T/adb-calls" ;;
+  esac'
+  mock logcat 'cat "$T/logcat" 2>/dev/null; sleep 1'
+  mock dumpsys 'exit 0'
+  mock pkill ':'
+  mock resetprop 'printf "%s" "$2" > "$T/props/$1"'
+  mock cmd 'cat "$T/overlay-list" 2>/dev/null; exit 0'
+  mock stat 'f=$2; p=$3; python3 -c "import os,sys
+s=os.lstat(sys.argv[2]); u=10999 if s.st_uid==os.getuid() else s.st_uid
+m={\"%u\":u,\"%s\":s.st_size,\"%h\":s.st_nlink,\"%Y\":int(s.st_mtime),\"%Y:%s:%i\":f\"{int(s.st_mtime)}:{s.st_size}:{s.st_ino}\",\"%u:%g\":f\"{u}:{s.st_gid}\",\"%a\":oct(s.st_mode&0o777)[2:]}
+print(m[sys.argv[1]])" "$f" "$p"'
+  mock pm 'case "$1" in
+    disable-user) echo "$4" >> "$T/pm-disabled"; echo "Package $4 new state: disabled-user" ;;
+    list) want=""; for a in "$@"; do case "$a" in list|packages|-U|--show-versioncode) ;; *) want=$a ;; esac; done
+          for f in "$T/pm"/*; do [ -f "$f" ] || continue; n=${f##*/}
+            case "$n" in *"$want"*) echo "package:$n versionCode:$(cat "$f") uid:$(cat "$T/pm-uid.$n" 2>/dev/null || echo 10999)" ;; esac; done ;;
+    *) echo "pm $*" >> "$T/pm-other" ;;
+  esac'
+  export PATH="$T/bin:$PATH"
+}
+
+agent() {
+  GWA_DIR="$T/agent" GWA_PUB="$T/pub" GWA_MODULES="$T/mods" GWA_MAGISK_BB="$T/busybox" GWA_OV_LIVE="$T/live" \
+  GWA_APP_DATA="$T/data" GWA_PROC_NET="$T/net" GWA_ADB_KEYS="$T/adb/adb_keys" GWA_ADB_SETTLE=0 GWA_ADB_RETRY=1 \
+  GWA_ONCE="${GWA_ONCE:-1}" GWA_SLEEP=0 GWA_PORTAL_SLEEP=1 GWA_TZ_SLEEP=1 \
+  GW_AGENT_LIB="$FRAME_AGENT_DIR/glassworks_agent_lib.sh" \
+  GW_BOOT="${GW_BOOT:-$T/boot}" GW_BUNDLE="${BUNDLE-}" GW_SOURCE="${SOURCE:-boot}" "$SH" "$ROOT_DIR/glassworks_agent.sh" >/dev/null 2>&1
+}
+
+echo "# shell: $SH"
+
+# 1. Baseline agent contract & IPv6-no-NAT safety
+fresh
+agent
+eq "agent: reports contract version 1" "$(prop sys.glassworks.agent.version)" 1
+eq "agent: reports boot source" "$(prop sys.glassworks.agent.source)" boot
+eq "time zone: nothing chosen" "$(prop sys.glassworks.timezone.status)" "none: no time zone chosen"
+eq "portal: off without hotspot" "$(prop sys.glassworks.portal.status)" off
+eq "portal: never touches ip6tables when ip6_tables_names omits nat" "$(cat "$T/ip6-calls" 2>/dev/null || true)" ""
+eq "overlays: no APK, no module" "$(ls "$T/mods")" ""
+eq "hotspot name: android without overlay APK" "$(prop sys.glassworks.hotspot_name.status)" android
+rm -rf "$T"
+
+# 2. Time zone validation & rejection
+fresh
+setp persist.sys.timezone UTC; setp persist.glassworks.timezone America/Los_Angeles
+agent
+eq "time zone: applied" "$(prop persist.sys.timezone)" America/Los_Angeles
+eq "time zone: status ok" "$(prop sys.glassworks.timezone.status)" "ok America/Los_Angeles"
+setp persist.glassworks.timezone 'x;rm -rf /'
+agent
+has "time zone: injection refused" "$(prop sys.glassworks.timezone.status)" "error: "
+eq "time zone: refused value not applied" "$(prop persist.sys.timezone)" America/Los_Angeles
+rm -rf "$T"
+
+# 3. Bluetooth placeholder guard
+fresh
+echo "02:00:00:00:00:00" > "$T/bt"
+agent
+eq "bluetooth: placeholder MAC never published" "$(ls "$T/pub/bluetooth-address" 2>/dev/null || true)" ""
+rm -rf "$T"
+
+# 4. Combined /product/overlay RRO staging from boot & undo
+fresh
+: > "$T/busybox"
+printf 'FAKE_RRO_APK' > "$T/boot/hotspot-name.apk"
+agent
+eq "overlays: stages Magisk module under system/product/overlay" "$(cat "$T/mods/glassworks_mirror11_overlays/system/product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk" 2>/dev/null || true)" "FAKE_RRO_APK"
+has "overlays: reports staged pending restart" "$(prop sys.glassworks.hotspot_name.status)" "glassworks after a restart"
+setp persist.glassworks.hotspot_name android
+agent
+eq "overlays: undo removes Magisk module" "$(ls "$T/mods")" ""
+rm -rf "$T"
+
+# 5. ADB lockdown (ro.adb.secure=1, tcp:5555 closed, zero-expiry key timeout)
+fresh
+setp ro.adb.secure 0
+setp service.adb.tcp.port 5555
+agent
+eq "adb: enforces ro.adb.secure=1" "$(prop ro.adb.secure)" 1
+eq "adb: closes tcp:5555" "$(prop service.adb.tcp.port)" -1
+eq "adb: disables 7-day key expiry" "$(cat "$T/adb-timeout" 2>/dev/null || true)" 0
+rm -rf "$T"
+
+# 6. Mirror 1.1 init.rc uses u:r:magisk:s0 (not u:r:su:s0) and frame_firstboot_pre_adb disables all 8 Mirror apps
+fresh
+if grep -Ev '^[[:space:]]*#' "$ROOT_DIR/glassworks.rc" | grep -q 'u:r:su:s0'; then
+  no "glassworks.rc: must use u:r:magisk:s0 (buildvariant=user refuses u:r:su:s0)"
+else
+  ok "glassworks.rc: uses u:r:magisk:s0 (no u:r:su:s0)"
+fi
+"$SH" -c ". \"$ROOT_DIR/glassworks_frame.sh\"; log() { :; }; frame_firstboot_pre_adb"
+eq "firstboot: disables all 8 Mirror packages" "$(wc -l < "$T/pm-disabled" | tr -d ' ')" 8
+has "firstboot: disables co.mirror.elevator" "$(cat "$T/pm-disabled")" "co.mirror.elevator"
+has "firstboot: disables com.mirror.services" "$(cat "$T/pm-disabled")" "com.mirror.services"
+has "firstboot: disables com.mirror.launcher" "$(cat "$T/pm-disabled")" "com.mirror.launcher"
+eq "firstboot: force-stops all 8 Mirror packages" "$(wc -l < "$T/am-calls" | tr -d ' ')" 8
+rm -rf "$T"
+
+echo ""
+echo "Mirror 1.1 root shell tests: $PASS passed, $FAIL failed"
+[ "$FAIL" -eq 0 ]

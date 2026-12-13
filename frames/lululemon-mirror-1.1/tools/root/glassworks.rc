@@ -1,0 +1,68 @@
+# The lululemon Studio Mirror 1.1 frame's init services, injected by Magisk as overlay.d/glassworks.rc
+# (frames/aqara-s1-plus/tools/root/glassworks.rc and frames/shelly-wall-display-xl/tools/root/glassworks.rc
+# document the shared contract). The scripts ship in overlay.d/sbin (${MAGISKTMP}): the shared core from
+# frame-agent/ alongside this frame's config (glassworks_frame.sh) and agent entrypoint (glassworks_agent.sh).
+#
+# Mirror 1.1 runs stock Android 10 with buildvariant=user and SELinux Enforcing. Unlike userdebug frames,
+# stock sepolicy refuses init -> u:r:su:s0 transitions (verified live 2026-12-12, research/hardware.md);
+# every exec and service here uses Magisk's patched u:r:magisk:s0 domain instead.
+#
+# Stock system_a, vendor_a, and product_a remain untouched under dm-verity. The boot animation is bind-mounted
+# over /product/media/bootanimation.zip so restoring stock boot returns Mirror's own animation.
+
+# Magisk's own setup, which the Magisk app would make and our installers don't: busybox in /data/adb/magisk
+# (overlay.d/sbin/magisk-busybox, lib/arm64-v8a/libbusybox.so from the same official Magisk APK). Without it
+# Magisk's post-fs-data loads no module (docs/research/magisk-modules.md), and the agent's overlay module
+# would never mount. On the very first boot /data/adb doesn't exist yet: the copy fails harmlessly and the
+# next boot has it.
+on post-fs-data
+    mkdir /data/adb/magisk 0755 root root
+    copy ${MAGISKTMP}/magisk-busybox /data/adb/magisk/busybox
+    chmod 0755 /data/adb/magisk/busybox
+    exec u:r:magisk:s0 root root -- /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh boot
+
+# Defensive guard: keep TCP ADB closed if anything sets service.adb.tcp.port=5555, leaving USB-only ADB.
+on property:service.adb.tcp.port=5555
+    setprop service.adb.tcp.port -1
+    restart adbd
+
+# The frame agent (docs/frame-agent.md): time zone, Bluetooth address, the setup hotspot's portal and
+# /product RRO overlay (hotspot name + boot strings), and USB ADB key management. Never exits.
+service glassworks_agent /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh run agent
+    user root
+    group root system
+    seclabel u:r:magisk:s0
+    disabled
+
+# First-boot provisioning: disables the stock Mirror kiosk suite, authorizes the installer's adb key, and
+# keeps USB ADB ready. Runs once per panel.
+service glassworks_firstboot /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh run firstboot
+    user root
+    group root system
+    seclabel u:r:magisk:s0
+    oneshot
+    disabled
+
+# App updates: the app stages files/update/pending.apk, sets sys.glassworks.update.status requested, then
+# ctl.start glassworks_update. It installs that one file, only as an update of dev.glassworks.generic_android.
+service glassworks_update /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh run update
+    user root
+    group root system
+    seclabel u:r:magisk:s0
+    oneshot
+    disabled
+
+# Frame bundles: the app stages files/frame/bundle-in, sets sys.glassworks.bundle.status requested, then
+# ctl.start glassworks_bundle. Always the boot image's installer: a bundle can't replace it.
+service glassworks_bundle /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh install
+    user root
+    group root system
+    seclabel u:r:magisk:s0
+    oneshot
+    disabled
+
+# settings(1), pm, and `cmd overlay` need system_server, hence boot_completed.
+on property:sys.boot_completed=1
+    setprop sys.glassworks.update.version 1
+    start glassworks_firstboot
+    start glassworks_agent

@@ -73,6 +73,37 @@ class DeviceFrameTest {
         assertEquals(SleepMode.LOCK, frame.sleepMode)
     }
 
+    /** The props of the NXP i.MX8M Mini Mirror 1.1, as hardware.md read them live on the unit (2026-12-12). */
+    private val mirror11 = mapOf(
+        "ro.board.platform" to "imx",
+        "ro.product.device" to "mirror_v1_1",
+        "ro.build.fingerprint" to "Mirror/mirror_v1_1/mirror_v1_1:10/QQ3A.200805.001/eng.larrys.20210602.221044:user/release-keys",
+        "ro.bootimage.build.fingerprint" to "Mirror/mirror_v1_1/mirror_v1_1:10/QQ3A.200805.001/larrys06022209:user/release-keys",
+    )
+
+    @Test fun theMirror11GoesByItsFrame() {
+        val frame = device("freescale", "mirror_v1_1", mirror11)
+        assertEquals("lululemon-mirror-1-1-a1b2c3", frame.nodeName(mac))
+        assertEquals("lululemon Studio Mirror 1.1", frame.friendlyName())
+        assertEquals("lululemon", frame.hardware.manufacturer)
+        assertEquals("Studio Mirror 1.1", frame.hardware.model)
+        assertEquals("lululemon-mirror-1.1", frame.board)
+        assertEquals(Orientation.PORTRAIT_FIXED, frame.orientation)
+        assertEquals(false, frame.mayHaveBattery)
+        assertEquals(false, frame.mayAutoRotate)
+        assertEquals(false, frame.wakeNeedsNotifications)
+        assertNull("frame release deferred until persistent installer lands", frame.frameRelease)
+    }
+
+    @Test fun anotherImxDeviceIsNotAMirror11() {
+        val otherEvk = mirror11 + ("ro.product.device" to "evk_8mm")
+        assertNull(DeviceFrame.of { otherEvk[it].orEmpty() })
+        val otherFp = mirror11 + ("ro.bootimage.build.fingerprint" to "Freescale/evk_8mm/evk_8mm:10/QQ3A/1:user/release-keys")
+        assertNull(DeviceFrame.of { otherFp[it].orEmpty() })
+        val otherPlatform = mirror11 + ("ro.board.platform" to "msm8916")
+        assertNull(DeviceFrame.of { otherPlatform[it].orEmpty() })
+    }
+
     @Test fun aMirrorBootImageOnAnotherBoardIsNotAMirror() {
         val props = mirror + ("ro.board.platform" to "msm8953")
         assertNull(DeviceFrame.of { props[it].orEmpty() })
