@@ -397,7 +397,7 @@ internal class SourcesPaneView(
             LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = ctx.px(8f) })
         val text = cssText(ctx, 14f, theme.primaryTextColor, Inter.MEDIUM).apply { this.text = label }
         lineBox(ctx, text, 14f, 1.6f, gecko = true)
-        row.addView(text, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        row.addView(text, sourceLabelParams(text))
         if (count > 0) {
             row.addView(filterBadge(ctx, count), LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(8f) })
             row.addView(View(context), LayoutParams(0, 1, 1f))

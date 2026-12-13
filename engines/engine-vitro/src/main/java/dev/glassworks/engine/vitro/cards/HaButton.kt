@@ -102,6 +102,7 @@ internal class HaButton(
         }
         glyph.setIcon(icon, label.currentTextColor)
         // After the icon and its gap: FrameLayout would center the label first and shift it by its margin after.
+        label.gravity = Gravity.START or Gravity.CENTER_VERTICAL
         (label.layoutParams as LayoutParams).apply {
             marginStart = ctx.px(ICON + START_GAP)
             gravity = Gravity.START or Gravity.CENTER_VERTICAL

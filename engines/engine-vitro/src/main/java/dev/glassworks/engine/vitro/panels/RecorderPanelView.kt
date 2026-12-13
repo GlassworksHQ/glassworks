@@ -535,7 +535,7 @@ internal fun sourcesChip(ctx: VitroCardContext, label: String, active: Boolean, 
     chip.addView(MdiIconView(ctx.context).apply { setIcon("mdi:tune-variant", theme.primaryTextColor) }, LinearLayout.LayoutParams(ctx.px(18f), ctx.px(18f)))
     val text = cssText(ctx, RecorderPanelView.CHIP_TEXT, theme.primaryTextColor).apply { this.text = label }
     lineBox(ctx, text, RecorderPanelView.CHIP_TEXT, 20f / RecorderPanelView.CHIP_TEXT)
-    chip.addView(text, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(8f) })
+    chip.addView(text, sourceLabelParams(text).apply { marginStart = ctx.px(8f) })
     if (count == 0) return chip
     return FrameLayout(ctx.context).apply {
         clipChildren = false
@@ -544,6 +544,15 @@ internal fun sourcesChip(ctx: VitroCardContext, label: String, active: Boolean, 
             marginEnd = -ctx.px(4f)
             topMargin = -ctx.px(4f)
         })
+    }
+}
+
+/** Gecko snaps the end of an inline label to the nearest pixel. TextView rounds its
+ * wrap-content width up. Keep that space for drawing and snap the following edge. */
+internal fun sourceLabelParams(label: TextView): LinearLayout.LayoutParams {
+    val advance = android.text.Layout.getDesiredWidth(label.text, label.paint)
+    return LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+        marginEnd = Math.round(advance) - kotlin.math.ceil(advance).toInt()
     }
 }
 

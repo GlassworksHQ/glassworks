@@ -16,7 +16,8 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 /** ha-list-item-option delegates the checkbox semantics and touches to the row. Its ha-checkbox
  * draws a 20 px control with a 2 px outline, and scales Web Awesome's 1em (14 px) icon by 0.9.
  * In the icon's 16-unit square the mixed stroke spans 4/7 of the width. The tick's centerline
- * runs from (32,320) through (160,448) to (416,96) in the centered 448 by 512 check. */
+ * runs from (32,320) through (160,448) to (416,96) in the 448 by 512 check. GeckoView places its left edge at the start
+ * of the 16 by 16 SVG, leaving two units on the right. */
 internal class SourceCheckbox(ctx: VitroCardContext, checked: Boolean, mixed: Boolean) : View(ctx.context) {
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -48,9 +49,9 @@ internal class SourceCheckbox(ctx: VitroCardContext, checked: Boolean, mixed: Bo
             mark.moveTo(-32f / 7, 0f)
             mark.lineTo(32f / 7, 0f)
         } else if (checked) {
-            mark.moveTo(-6f, 2f)
-            mark.lineTo(-2f, 6f)
-            mark.lineTo(6f, -5f)
+            mark.moveTo(-7f, 2f)
+            mark.lineTo(-3f, 6f)
+            mark.lineTo(5f, -5f)
         }
     }
 
