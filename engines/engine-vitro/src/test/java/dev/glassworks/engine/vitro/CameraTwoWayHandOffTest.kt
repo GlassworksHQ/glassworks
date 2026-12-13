@@ -15,6 +15,11 @@ import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.engine.vitro.camera.CameraTalkPage
 import dev.glassworks.engine.vitro.camera.CameraMicrophone
 import dev.glassworks.engine.vitro.cards.HaButton
+import dev.glassworks.engine.vitro.cards.CameraTalkRow
+import dev.glassworks.engine.vitro.cards.HaSpinner
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import android.view.View
+import android.view.View.MeasureSpec
 import dev.glassworks.engine.vitro.camera.CameraStreamChoice
 import dev.glassworks.engine.vitro.cards.MoreInfoRoute
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
@@ -62,15 +67,45 @@ class CameraTwoWayHandOffTest {
     private fun answer(result: JSONObject, ok: Boolean = true, entityId: String = id) =
         CameraKnowledge.of(store).ask(entityId, { reply -> reply(ok, result) }) { _, _ -> }
 
-    private fun ctx(players: CameraPlayers? = null) = VitroCardContext(
+    private fun ctx(players: CameraPlayers? = null, dark: Boolean = true) = VitroCardContext(
         cameraPlayers = players,
         context = activity, haBase = FakeHaServer.BASE, store = store,
-        theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+        theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
         navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
     )
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    @Test @Config(qualifiers = "mdpi")
+    fun microphoneRowMatchesThePinnedPlayerEventsInBothThemes() {
+        val cases = JSONArray(java.io.File("src/test/resources/dev/glassworks/engine/vitro/camera-talk.json").readText())
+        assertEquals(48, cases.length())
+        for (i in 0 until cases.length()) {
+            val spec = cases.getJSONObject(i)
+            val mode = spec.getString("state")
+            val state = if (mode in listOf("unavailable", "hls")) CameraMicrophone.State.OFF
+                else CameraMicrophone.State.valueOf(mode.uppercase())
+            val row = CameraTalkRow(ctx(dark = spec.getBoolean("dark"))) {}
+            row.update(state, .5f, mode != "hls", mode == "unavailable")
+            val width = minOf(560, spec.getInt("width"))
+            row.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            row.layout(0, 0, width, row.measuredHeight)
+            val b = row.button
+            assertEquals(mode, spec.getString("label"), b.contentDescription)
+            assertEquals(mode, spec.getBoolean("disabled"), !b.isEnabled)
+            assertEquals(mode, spec.getBoolean("waves"), row.waves.visibility == View.VISIBLE)
+            assertEquals(mode, spec.getInt("row"), row.height)
+            assertEquals(mode, spec.getInt("h"), b.height)
+            assertEquals(mode, spec.getInt("end"), width - b.right)
+            assertEquals(mode, spec.getInt("top"), b.top)
+            val icon = (0 until b.childCount).map { b.getChildAt(it) }.single {
+                it.visibility == View.VISIBLE && (it is HaSpinner || it is MdiIconView)
+            }
+            assertEquals(mode, spec.getInt("icon"), icon.width)
+            assertEquals(mode, spec.getBoolean("spinner"), icon is HaSpinner)
+        }
+    }
 
     @Test fun anAudioCapableSheetUsesTheDialogPlayerAndStopsBeforeReturningVoice() {
         store.putLocal(camera())
