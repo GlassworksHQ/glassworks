@@ -55,6 +55,7 @@ class EntityRowControlsTest {
     private val moreInfo = ArrayList<String>()
     private val ws = ArrayList<JSONObject>()
     private var services = JSONObject()
+    private var scriptEntry: JSONObject? = null
     private var wsAnswers = true
     private var now = NOW
 
@@ -65,7 +66,15 @@ class EntityRowControlsTest {
         theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN },
         callService = { d, s, data, _ -> calls += Triple(d, s, data) },
-        callWs = { msg, done -> ws += msg; if (wsAnswers) done(true, services, null) else done(false, null, JSONObject().put("code", "disconnected")) },
+        callWs = { msg, done ->
+            ws += msg
+            when {
+                !wsAnswers -> done(false, null, JSONObject().put("code", "disconnected"))
+                msg.optString("type") != "config/entity_registry/get" -> done(true, services, null)
+                scriptEntry != null -> done(true, scriptEntry, null)
+                else -> done(false, null, JSONObject().put("code", "not_found"))
+            }
+        },
         navigate = {}, openMoreInfo = { moreInfo += it },
         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         now = { now },
@@ -502,6 +511,24 @@ class EntityRowControlsTest {
         idle()
         assertEquals(List(3) { "script.goodnight" }, handed)
         assertTrue(calls.isEmpty())
+    }
+
+    @Test fun aRenamedScriptUsesTheRegistryActionEvenIfAnotherScriptHasItsNewName() {
+        val id = "script.goodnight"
+        put(id, "off", "current" to 0)
+        scriptEntry = JSONObject().put("entity_id", id).put("unique_id", "bedtime")
+        services = JSONObject("""{"script":{"goodnight":{},"bedtime":{}}}""")
+        val handed = mutableListOf<String>()
+        val vv = dashboardView { handed += it }
+        vv.openMoreInfo(id)
+        idle()
+        all(vv.openSheet!!).first { it.contentDescription == "Run" && it.isClickable }.performClick()
+        idle()
+        assertEquals(listOf("script.bedtime"), calls())
+        services = JSONObject("""{"script":{"goodnight":{},"bedtime":{"fields":{"who":{}}}}}""")
+        vv.openMoreInfo(id)
+        idle()
+        assertEquals(listOf(id), handed)
     }
 
     @Test fun aPendingScriptRunCannotOutliveItsSheetOrAnAvailableState() {

@@ -64,7 +64,8 @@ class Home(unittest.TestCase):
         H.CASE.update(id="t", fixture=fx)
 
     def test_a_plain_script_exposes_its_action_only_in_its_own_fixture(self):
-        self.case({"states": {"script.goodnight": {"state": "on"}}})
+        self.case({"states": {"script.goodnight": {"state": "on"}}, "entities": [{"ei": "script.goodnight"}]})
+        self.assertEqual(H.registry_full()[0]["unique_id"], "goodnight")
         self.assertEqual(H.services()["script"]["goodnight"]["fields"], {})
         self.assertIn("turn_off", H.services()["script"])
         self.case({})
