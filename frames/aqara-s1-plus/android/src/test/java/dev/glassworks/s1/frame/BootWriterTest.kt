@@ -38,6 +38,66 @@ class BootWriterTest {
         assertNull("no file: nothing read", BootWriter.read(File(tmp.root, "none")))
     }
 
+    @Test fun everyWriterMessageKeepsThe114RecordAndRendersInAllNineCatalogs() {
+        // BootWriter.read and parse at aqara-s1-plus-v1.1.4, before bundles had a second line.
+        fun read114(file: File): BootWriter.Record? {
+            val line = file.readLines().firstOrNull()
+            val p = line?.trim()?.split(' ', limit = 3) ?: return null
+            if (p.size < 2 || p[0].isEmpty()) return null
+            return BootWriter.Record(p[0], p[1].toLongOrNull() ?: return null, p.getOrElse(2) { "" })
+        }
+
+        val file = tmp.newFile()
+        val cases = RepoFiles.file("frames/aqara-s1-plus/tools/radio/test/bootwriter-messages.tsv").readLines().map { row ->
+            val (state, fields, english) = row.split('\t')
+            file.writeText("$state 1 $english\n$fields\n")
+            assertEquals(BootWriter.Record(state, 1, english), read114(file))
+            val record = checkNotNull(BootWriter.read(file))
+            assertEquals(english, record.detail)
+            assertEquals(fields.substringBefore(' '), "GW_BW_${record.code?.name}")
+            record
+        }
+        assertEquals(BootWriter.Code.entries.toSet(), cases.map { it.code }.toSet())
+        try {
+            for (tag in listOf("en", "de", "es", "fr", "it", "nl", "pl", "pt-BR", "sv")) {
+                Language.setProfile(tag)
+                val path = "/dev/glassworks/i18n/s1/$tag.json"
+                val catalog = JSONObject(checkNotNull(javaClass.getResourceAsStream(path)).bufferedReader().use { it.readText() })
+                for (record in cases) {
+                    val code = checkNotNull(record.code)
+                    val key = "s1.writer.${code.name.lowercase()}"
+                    val message = Message.parse(catalog.getString(key))
+                    assertEquals("$tag $key", code.arguments.toSet(), message.arguments)
+                    assertEquals(message.arguments.size, code.arguments.size)
+                    val text = S1Device.writerDetail(record)
+                    assertEquals("$tag $key", message.format(record.arguments, tag), text)
+                    if (tag == "en") assertEquals(key, record.detail, text)
+                }
+            }
+        } finally {
+            Language.reset()
+        }
+    }
+
+    @Test fun unknownMalformedOrOldWriterDetailsAreVerbatimEvenInGerman() {
+        try {
+            Language.setProfile("de")
+            for (meta in listOf(null, "", "GW_BW_FUTURE x", "GW_BW_RECOVER", "GW_BW_SPACE 1", "GW_BW_SPACE 1 2 3", "GW_BW_SPACE  2")) {
+                val record = BootWriter.parse("waiting 1 raw  {detail} & text", meta)!!
+                assertNull(record.code)
+                assertEquals(record.detail, S1Device.writerDetail(record))
+            }
+            val record = BootWriter.parse("error 1 old log", "GW_BW_RECOVER")!!
+            val row = BootWriter.loader(record, loaderRuns = false, helper = true)
+            val text = S1Device.loaderText(row)
+            assertTrue(text, text.contains("Starte das Panel nicht neu. Stelle es mit FEL wieder her."))
+            Language.setProfile("en")
+            assertTrue(S1Device.loaderText(row).endsWith("do not restart; recover with FEL"))
+        } finally {
+            Language.reset()
+        }
+    }
+
     @Test fun theRowSaysHowFarItGot() {
         fun row(line: String?, runs: Boolean = false, helper: Boolean = true) =
             S1Device.loaderText(BootWriter.loader(BootWriter.parse(line), runs, helper))
@@ -64,15 +124,16 @@ class BootWriterTest {
     }
 
     @Test fun everyLoaderStateRendersFromEachCatalogWithoutEnglishFallback() {
+        val raw = BootWriter.Record("error", 1, "raw")
         val states = mapOf(
             Loader.InstalledOverAir(1) to "dated",
             Loader.Installed to "yes",
-            Loader.CheckFailed("raw") to "check_failed",
-            Loader.Error("raw") to "error",
+            Loader.CheckFailed(raw) to "check_failed",
+            Loader.Error(raw) to "error",
             Loader.Restarting to "restarting",
             Loader.Downloading to "downloading",
-            Loader.Installing("raw") to "installing",
-            Loader.NotInstalled("raw") to "not_installed",
+            Loader.Installing(raw) to "installing",
+            Loader.NotInstalled(raw) to "not_installed",
             Loader.Pending to "pending",
             Loader.NoHelper to "no_helper",
         )

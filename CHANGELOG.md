@@ -18,6 +18,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **The panel's own screens can show German (a draft translation): setup, the sign-in and Thread pages, the Device page, updates and overlays, in the Home Assistant profile's language or Android's. What it sends to Home Assistant stays English.**
 
 ### Changed
+- **With the next S1 Plus frame bundle, Frame loader progress, errors and recovery steps follow your panel’s language in Settings and Manage.**
 - **The Frame loader row on the S1 Plus Device page now follows your panel’s language, including in Manage.**
 - **The latest Kiln and setup instructions, the screen wake warning and the GitHub link in About now follow your language.**
 - **Kiln now shows translated recovery steps, USB instructions, timing and undo options for each device.**
