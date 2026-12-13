@@ -125,9 +125,6 @@ internal class HaBootstrapMetadata(
 
     fun yamlDashboard(path: String?) = panels?.yaml?.contains(path.orEmpty().ifEmpty { DEFAULT_DASHBOARD_PANEL }) == true
 
-    @Volatile var yamlResources = false
-        private set
-
     fun panelTitle(path: String?): String? = panels?.titles?.get(path.orEmpty().ifEmpty { DEFAULT_DASHBOARD_PANEL })
 
     /**
@@ -731,7 +728,6 @@ internal class HaBootstrapMetadata(
             heldForAccess.clear()
             userKnown = false
             panels = null
-            yamlResources = false
             panelsAnswered = false
         }
         pathLock.locked { hasDelivered = false }
@@ -778,13 +774,6 @@ internal class HaBootstrapMetadata(
         }
         // 2. Dashboard list (for ESPHome Dashboard select)
         fetchDashboardList()
-        // hui-root.ts:746 reads the resource mode independently of each dashboard's mode.
-        transport.request(JSONObject().put("type", "lovelace/info")) { res ->
-            if (res.optJSONObject("result")?.optString("resource_mode") == "yaml") {
-                yamlResources = true
-                listener.onHeaderChanged()
-            }
-        }
         // 3. Lovelace custom card resources (for Tier 3 Micro-Web Islands)
         transport.request(JSONObject().put("type", "lovelace/resources")) { res ->
             if (res.optBoolean("success", false)) {

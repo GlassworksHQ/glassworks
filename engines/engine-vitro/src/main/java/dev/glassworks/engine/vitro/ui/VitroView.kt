@@ -657,6 +657,7 @@ class VitroView(
      * (the cards' and the sheet's) try again what failed while it was down.
      */
     fun connectionRestored() {
+        header.readResourceMode(reconnected = true)
         moreInfo?.takeIf { !it.isDismissed }?.reconnected()
         LiveCameraFeed.connectionRestored(store)
     }
@@ -817,6 +818,7 @@ class VitroView(
             header.visibility = GONE
             return
         }
+        header.readResourceMode()
         header.show(cfg, currentViewIndex, headerTheme())
     }
 

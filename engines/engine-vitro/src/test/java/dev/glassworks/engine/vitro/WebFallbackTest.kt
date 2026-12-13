@@ -127,6 +127,7 @@ class WebFallbackTest {
         page.load("$base/wall-test/living")
         awaitMain("native") { host.messages("ready").isNotEmpty() }
         val view = vitroView(page)
+        awaitMain("YAML resource mode") { view.header.yamlResources }
         fun menu(): List<String> {
             val exact = View.MeasureSpec.EXACTLY
             view.measure(View.MeasureSpec.makeMeasureSpec(324, exact), View.MeasureSpec.makeMeasureSpec(480, exact))

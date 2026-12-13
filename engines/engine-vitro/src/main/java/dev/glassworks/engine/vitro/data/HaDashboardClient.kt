@@ -173,7 +173,6 @@ class HaDashboardClient(
          * Again when a `panels_updated` brought the panels anew. The socket's thread.
          */
         fun onAccessKnown() {}
-        fun onHeaderChanged() {}
 
         /**
          * The theme this user picked in HA's profile (`core` user data `selectedTheme`), or `null` to follow the
@@ -303,7 +302,6 @@ class HaDashboardClient(
     val dashboards: List<DashboardSummary>? get() = metadata.dashboards
 
     internal fun yamlDashboard(path: String?) = metadata.yamlDashboard(path)
-    internal val yamlResources get() = metadata.yamlResources
     internal fun panelTitle(path: String?): String? = metadata.panelTitle(path)
 
     /**

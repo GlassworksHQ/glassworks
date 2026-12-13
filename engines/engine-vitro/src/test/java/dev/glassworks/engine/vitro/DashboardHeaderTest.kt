@@ -284,6 +284,8 @@ class DashboardHeaderTest {
             val stop: () -> Unit = { stops++ }
             stop
         }))
+        // Keep Activity relayouts during event delivery at the same width as the toolbar.
+        layoutParams = layoutParams.apply { width = 324 }
         header.hideSidebar = false
         userChanged()
         measureAt(324)
@@ -301,10 +303,12 @@ class DashboardHeaderTest {
         assertFalse(hasDot())
         send("added", """"c":{}""")
         assertTrue(hasDot())
+        layoutParams = layoutParams.apply { width = 960 }
         measureAt(960)
         assertEquals(1, stops)
         assertFalse(hasDot())
         assertFalse(ParityViews.all(header).any { it.isShown && it.contentDescription == "Sidebar toggle" })
+        layoutParams = layoutParams.apply { width = 324 }
         measureAt(324)
         hideHeader = true
         measureAt(324)

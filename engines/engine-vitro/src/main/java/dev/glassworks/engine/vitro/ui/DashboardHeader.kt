@@ -29,7 +29,10 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
     val menu = HeaderMenu(owner)
     var invokeAction: (HeaderAction) -> Unit = {}
     var yamlDashboard: () -> Boolean = { false }
-    var yamlResources: () -> Boolean = { false }
+    var yamlResources = false
+        private set
+    private var resourceSession: VitroSession? = null
+    private var resourceGeneration = 0
     var hideSidebar = true
     private var actions: HeaderButtons? = null
     private var navigation: SidebarToggle? = null
@@ -42,6 +45,30 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
     private var words = -1L
 
     init { visibility = GONE }
+
+    /** hui-root.ts:746. A hidden header doesn't need the separate resource mode request. */
+    fun readResourceMode(reconnected: Boolean = false) {
+        if (reconnected) {
+            resourceSession = null
+            resourceGeneration++
+            yamlResources = false
+        }
+        val session = owner.session ?: return
+        if (owner.hideHeader || owner.dashboard == null || resourceSession === session) return
+        resourceSession = session
+        val generation = ++resourceGeneration
+        yamlResources = false
+        session.callWs(org.json.JSONObject().put("type", "lovelace/info")) { success, result, _ ->
+            if (success && (result as? org.json.JSONObject)?.optString("resource_mode") == "yaml") {
+                owner.post {
+                    if (owner.session === session && generation == resourceGeneration) {
+                        yamlResources = true
+                        owner.refreshHeader()
+                    }
+                }
+            }
+        }
+    }
 
     fun clear() {
         menu.close()
