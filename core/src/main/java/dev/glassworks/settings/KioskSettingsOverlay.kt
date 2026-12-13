@@ -47,6 +47,7 @@ import dev.glassworks.ui.StackView
 import dev.glassworks.ui.TileView
 import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Wrap
+import kotlin.math.roundToInt
 
 /**
  * The kiosk settings menu, in the Manage page's layout (approved 2026-11-15). Left: the sidebar
@@ -987,7 +988,11 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             orientation = LinearLayout.VERTICAL
             setPadding(0, px(14f), 0, px(8f))
             addView(NameValueRow(context, g.text(16.5f, TX).apply { text = i.title }, shown, px(16f), px(2f)).apply {
-                widest = { listOf(i.shown(i.min), i.shown(i.max), i.shown(i.value())) }
+                // Every value the slider can take (a middle one, "2,5 m", can be wider than either end), at most ~100 of them.
+                widest = {
+                    val steps = if (i.step > 0f) ((i.max - i.min) / i.step).roundToInt().coerceIn(1, 100) else 1
+                    (0..steps).map { k -> i.shown(i.min + (i.max - i.min) * k / steps) } + i.shown(i.value())
+                }
             }, LinearLayout.LayoutParams(-1, -2))
             addView(slider, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(4f) })
         }

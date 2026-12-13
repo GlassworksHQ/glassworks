@@ -92,4 +92,28 @@ class NameValueRowTest {
         assertTrue(r.stacked)
         wholeWords(r)
     }
+
+    @Test fun aMiddleValueWiderThanBothEndsDecidesToo() {
+        // Room for the name beside "3 m", not beside "2,5 m": the middle value, among the candidates, stacks the row.
+        val room = width("Erfassungsbereich", 16.5f) + gap() + width("3 m", 15f) + 4
+        assertFalse("ends only: side by side", row("Erfassungsbereich", "3 m", room, listOf("0 m", "3 m")).stacked)
+        assertTrue("with the middle value: stacked", row("Erfassungsbereich", "3 m", room, listOf("0 m", "2,5 m", "3 m")).stacked)
+    }
+
+    @Test fun aWordWiderThanTheRowIsDrawnSmallerNotBroken() {
+        // Narrower than the word itself, but within the shrink's reach: one line, the word whole, the name smaller.
+        val word = width("Erfassungsbereich", 16.5f)
+        val r = row("Erfassungsbereich", "Aktuelle Sensoreinstellung", (word * 0.85f).toInt())
+        assertTrue(r.stacked)
+        assertEquals("one line", 1, r.name.layout.lineCount)
+        wholeWords(r)
+        val base = 16.5f * r.resources.displayMetrics.scaledDensity
+        assertTrue("drawn smaller: ${r.name.textSize} < $base", r.name.textSize < base)
+        assertTrue("not below ${NameValueRow.MIN_SCALE}", r.name.textSize >= base * NameValueRow.MIN_SCALE - 0.5f)
+    }
+
+    @Test fun withRoomTheNameKeepsItsSize() {
+        val r = row("Erfassungsbereich", "2,5 m", 1000)
+        assertEquals(16.5f * r.resources.displayMetrics.scaledDensity, r.name.textSize, 0.5f)
+    }
 }
