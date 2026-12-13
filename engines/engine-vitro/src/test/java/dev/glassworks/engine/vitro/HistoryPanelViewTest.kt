@@ -702,6 +702,8 @@ class HistoryPanelViewTest {
         val type = all(pane).filterIsInstance<TextView>().single { it.text.toString() == HaText.ui("ui.components.filter-entity-types.caption") }
         val badge = all(type.parent as View).filterIsInstance<TextView>().single { it.text.toString() == "1" }
         assertEquals(type.left + advance(type) + 8, badge.left)
+        assertEquals(12, badge.baseline)
+        assertEquals(5, badge.paddingLeft + badge.layout.getLineLeft(0).toInt())
 
         // The host font need not have the same fractional advance as the device's for a particular count.
         val ctx = testContext(pane.context, theme = panelTheme)
