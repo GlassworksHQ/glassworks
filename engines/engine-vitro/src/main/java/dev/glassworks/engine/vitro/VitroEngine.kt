@@ -1306,7 +1306,7 @@ class VitroEngine(
         private fun handleFromHost(m: JSONObject) {
             when (m.optString("type")) {
                 // Blackout leaves Android resumed. ScreenPolicy reports it and system sleep here.
-                "state" -> m.optJSONObject("state")?.let { if (it.has("screenOn")) cameraTalk.setScreenOn(it.optBoolean("screenOn")) }
+                "state" -> (m.optJSONObject("state")?.opt("screenOn") as? Boolean)?.let(cameraTalk::setScreenOn)
                 "config" -> {
                     val cfg = m.optJSONObject("config") ?: return
                     main.post { vitroView.applyKiosk(cfg) }

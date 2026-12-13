@@ -165,7 +165,8 @@ class VitroEngineTest {
         val page = vitro().open(activity, cameraHost, Color.BLACK).also { opened += it }
         page.load("$base/wall-test/living")
         awaitMain("first ready") { host.messages("ready").isNotEmpty() }
-        val talk = requireNotNull(vitroView(page).session?.cameraTalk).open(base) { _, _ -> }
+        var shown = CameraMicrophone.State.OFF
+        val talk = requireNotNull(vitroView(page).session?.cameraTalk).open(base) { state, _ -> shown = state }
         talk.attach(object : CameraMicrophone {
             override fun start(state: (CameraMicrophone.State) -> Unit, level: (Float) -> Unit) {
                 log += "record"
@@ -184,6 +185,7 @@ class VitroEngineTest {
         if (stage != TalkStage.PERMISSION) permission(true)
         if (stage == TalkStage.ON) grant(true)
         screen(false)
+        assertEquals(CameraMicrophone.State.OFF, shown)
         if (stage == TalkStage.ON) {
             assertEquals(listOf("acquire", "record", "stop"), log)
             acknowledgeStop()
@@ -194,8 +196,11 @@ class VitroEngineTest {
             TalkStage.ON -> listOf("acquire", "record", "stop", "release")
         }
         assertEquals(expected, log)
-        talk.toggle()
-        assertEquals("blackout blocks a fresh request", 1, prompts)
+        // A second tap would cancel a pending request and mask a missed blackout.
+        if (stage == TalkStage.ON) {
+            talk.toggle()
+            assertEquals("blackout blocks a fresh request", 1, prompts)
+        }
         screen(true)
         if (stage == TalkStage.PERMISSION) permission(true)
         if (stage == TalkStage.GRANT) grant(true)
