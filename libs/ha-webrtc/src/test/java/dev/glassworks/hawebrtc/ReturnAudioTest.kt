@@ -62,6 +62,55 @@ class ReturnAudioTest {
         return talks.single()
     }
 
+    @Test fun talkWhileWaitingForTheFirstFrameSupersedesThePlaybackOffer() {
+        stream.start()
+        channel.answerConfig()
+        clock.runAll()
+        val old = receive.last
+        val peer = talk()
+        assertTrue(old.closed)
+        old.offer()
+        clock.runAll()
+        assertTrue(channel.subs.isEmpty())
+        answer(peer)
+        assertEquals(MicrophoneState.ON, states.last())
+    }
+
+    @Test fun anotherEnableDuringSetupOrRecordingLeavesTheSamePeerAlone() {
+        play()
+        val peer = talk()
+        stream.setMicrophoneEnabled(true)
+        assertFalse(peer.closed)
+        assertEquals(listOf(MicrophoneState.CONNECTING), states)
+        answer(peer)
+        peer.rejectSwap = true
+        stream.setMicrophoneEnabled(true)
+        assertFalse(peer.closed)
+        assertEquals(listOf(MicrophoneState.CONNECTING, MicrophoneState.ON), states)
+        assertEquals(2, channel.callsOf(HaWebRtcSignaling.TYPE_CLIENT_CONFIG).size)
+    }
+
+    @Test fun retryKeepsTheActiveMicrophone() = checkReconnect { clock.advance(1000) }
+
+    @Test fun channelRestoredDuringBackoffKeepsTheActiveMicrophone() = checkReconnect { stream.connectionRestored() }
+
+    private fun checkReconnect(reconnect: () -> Unit) {
+        play()
+        val peer = talk()
+        answer(peer)
+        peer.events.onConnectionState(PeerState.FAILED)
+        clock.runAll()
+        assertFalse(peer.recording)
+        assertEquals(MicrophoneState.CONNECTING, states.last())
+        reconnect()
+        channel.answerConfig()
+        clock.runAll()
+        assertEquals(2, talks.size)
+        answer(talks.last())
+        assertTrue(talks.last().recording)
+        assertEquals(listOf(MicrophoneState.ON, MicrophoneState.CONNECTING, MicrophoneState.ON), states.takeLast(3))
+    }
+
     @Test fun firstTalkStartsANewSessionThenOffAndOnReuseTheSender() {
         play()
         val peer = talk()
