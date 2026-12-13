@@ -43,6 +43,7 @@ class ManageShardsTest {
     private val host by lazy { ShardHost(app, AppBuild("1.2.0", 10200, debug = false)) }
     private var free = 4L * 1024 * 1024 * 1024
     private var restarts = 0
+    private val officialKeys = HashSet<dev.glassworks.shard.format.ShardKey>()
     private val fetched = ArrayList<String>()
     private val served = HashMap<String, () -> ByteArray>()
     private val links = ShardLinks { url, _, _ ->
@@ -55,7 +56,7 @@ class ManageShardsTest {
     private lateinit var f: ManageFixture
     private val shards by lazy {
         val updates = ShardUpdates(host.store, links, { app.getSharedPreferences("updates-test", Context.MODE_PRIVATE) }, background = { it() }, now = { f.now })
-        ManageShards(host, links, updates, freeSpace = { free }, restart = { restarts++ }, now = { f.now })
+        ManageShards(host, links, updates, freeSpace = { free }, restart = { restarts++ }, now = { f.now }, official = { it in officialKeys })
     }
 
     private fun fixture(): ManageFixture = ManageFixture(shards = shards).also { x ->
@@ -292,6 +293,17 @@ class ManageShardsTest {
         val r = b.post(ManageShards.UPDATE, mapOf("csrf" to b.csrf(), "id" to "hello"))
         assertTrue(r.text().contains("signed with a different key"))
         assertTrue(incoming.isEmpty())
+    }
+
+    @Test fun theInstallScreenSaysFromGlassworksOnlyForGlassworksKeys() {
+        val b = admin()
+        val (body, type) = form(gwp())
+        b.upload(body, type, b.csrf())
+        assertTrue(b.get("/shards").text().contains("Example Labs · key ${KEY.publicKey.fingerprint}"))
+        officialKeys += KEY.publicKey
+        val screen = b.get("/shards").text()
+        assertTrue(screen.contains("From Glassworks · key ${KEY.publicKey.fingerprint}"))
+        assertFalse(screen.contains("Example Labs"))
     }
 
     @Test fun cancelDropsTheCopy() {

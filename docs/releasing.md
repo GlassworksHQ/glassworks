@@ -183,6 +183,33 @@ frame-agent/verify/build.sh --pq --arch aarch64      # the Shelly XL's: ab497999
 Until a new pin is uploaded, the hosted installer's build fails at
 `stage-assets.mjs --remote` with a download error; local builds use `frames/aqara-s1-plus/tools/root/out/` directly.
 
+## 3d. The shard signing key (once)
+
+Shards Glassworks publishes itself are signed with **Glassworks' shard key**, and panels mark them "From Glassworks" ([design](design/shards/README.md#publishing-official-shards)). Shard authors use their own keys; this one is Glassworks' alone. It's a hybrid Ed25519 + SLH-DSA-SHA2-128s pair in the shard format's text file (`GLASSWORKS-SHARD-KEY 1`, then one line per private key), the same kind of file the `dev.glassworks.shard` plugin makes for authors. It is separate from the APK and frame bundle keys on purpose.
+
+Done once, on the maintainer's machine. The key never enters the repo or a Gradle cache:
+
+```sh
+# 1. Make the key. The plugin makes a key at GLASSWORKS_SHARD_KEY when nothing is there (outside the project only),
+#    signs the hello shard with it and prints its fingerprint.
+./gradlew publishToMavenLocal
+GLASSWORKS_SHARD_KEY=~/secure/glassworks-shard-signing.key ./gradlew -p shards/hello -Pglassworks.mavenLocal assemble
+chmod 600 ~/secure/glassworks-shard-signing.key
+
+# 2. Its public half: the key line of the package it just signed. Put this line in OfficialShards.KEYS
+#    (core/src/main/java/dev/glassworks/shards/OfficialShards.kt) in a pull request; panels trust it from that release.
+unzip -p shards/hello/build/outputs/shard/hello-1.0.0.gwp SIGNATURE | sed -n 's/^key //p'
+
+# 3. The secret, in its own environment so only shard-sign.yml's job reads it. Create the environment first
+#    (Settings -> Environments -> New environment: shard-signing), with a required reviewer and
+#    "Deployment branches: Selected branches" set to main only. Then:
+gh secret set SHARD_SIGNING_KEY --env shard-signing --repo GlassworksHQ/glassworks < ~/secure/glassworks-shard-signing.key
+```
+
+- **Back it up** like the bundle keys (Bitwarden, "Glassworks shard signing key"). Keep no repository-level `SHARD_SIGNING_KEY`: other jobs would then see it.
+- **Signing** a shard: Actions → *Sign a shard* → the folder under `shards/` (e.g. `hello`), from `main`. The job waits for the environment's reviewer, then builds and signs the shard. It refuses a package whose key isn't in `OfficialShards.KEYS`, and uploads the `.gwp` as an artifact. Until step 3 is done it stops at once with "secret SHARD_SIGNING_KEY is not set".
+- **Losing it** means Glassworks' shards can't be updated in place. Panels pin a shard to its first key, so each panel removes the shard and installs the one signed with a new key. **If it leaks**, someone could publish shards panels mark "From Glassworks". Rotate the key, add the new public half, and say so in the release notes; the old line can't be taken back from panels already released.
+
 ## Release
 
 One button releases everything: **Actions → Release → Run workflow**, on `main`, with a version. That is the only

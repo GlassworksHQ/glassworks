@@ -1,0 +1,109 @@
+# Signs a shard Glassworks publishes with Glassworks' own shard key (#940, docs/design/shards/README.md,
+# "Publishing official shards"), so panels mark it "From Glassworks" and pin it to that key. Every other shard is
+# signed with its author's key on the author's machine.
+#
+# Only from its button (workflow_dispatch), never on a pull request, and only for commits on main. The key is the
+# `SHARD_SIGNING_KEY` secret of the `shard-signing` environment (docs/releasing.md, "3d. The shard signing key"),
+# which only the `sign` job names. Until that secret exists the job stops at once and says so. It signs; it doesn't
+# publish: the signed .gwp is an artifact of the run, for the release to attach.
+name: Sign a shard
+
+on:
+  workflow_dispatch:
+    inputs:
+      shard:
+        description: "The shard to sign: a folder under shards/ (its own Gradle build)"
+        required: true
+        default: hello
+
+permissions:
+  contents: read
+
+# Maven Central's 429s: more tries, further apart (docs/ci.md, Caches).
+env:
+  GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=7 -Dorg.gradle.internal.repository.initial.backoff=2000
+
+concurrency:
+  group: shard-sign
+  cancel-in-progress: false
+
+jobs:
+  sign:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: shard-signing
+    env:
+      SHARD: ${{ inputs.shard }}
+    steps:
+      # First, before anything is checked out or built: no key, no run.
+      - name: The shard key
+        env:
+          SHARD_SIGNING_KEY: ${{ secrets.SHARD_SIGNING_KEY }}
+        run: |
+          [ -n "$SHARD_SIGNING_KEY" ] || { echo "::error::secret SHARD_SIGNING_KEY is not set in the shard-signing environment (docs/releasing.md, 3d)"; exit 1; }
+          umask 077
+          printf '%s\n' "$SHARD_SIGNING_KEY" > "$RUNNER_TEMP/shard-signing.key"
+          head -n 1 "$RUNNER_TEMP/shard-signing.key" | grep -qx 'GLASSWORKS-SHARD-KEY 1' ||
+            { echo "::error::SHARD_SIGNING_KEY isn't a shard signing key (it starts with GLASSWORKS-SHARD-KEY 1)"; exit 1; }
+
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Only commits on main, and a shard that's in the repo
+        run: |
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor HEAD origin/main ||
+            { echo "::error::$GITHUB_REF_NAME ($GITHUB_SHA) is not on main: refusing to sign a shard"; exit 1; }
+          [[ "$SHARD" =~ ^[a-z][a-z0-9-]{0,31}$ ]] || { echo "::error::'$SHARD' is not a shard folder name"; exit 1; }
+          [ -f "shards/$SHARD/build.gradle.kts" ] || { echo "::error::shards/$SHARD has no build.gradle.kts"; exit 1; }
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      # Read-only: a signing job never writes a cache another job reads.
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: true
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: platform-tools
+      - name: Android SDK platform
+        run: sdkmanager --install "platforms;android-37.2"
+
+      # The SDK, the package format and the plugin from this commit, as pr.yml's libs-publish builds the hello shard.
+      - name: The shard libraries, to Maven local
+        run: ./gradlew --no-daemon publishToMavenLocal
+
+      - name: Build and sign
+        env:
+          GLASSWORKS_SHARD_KEY: ${{ runner.temp }}/shard-signing.key
+        run: ./gradlew -p "shards/$SHARD" --no-daemon -Pglassworks.mavenLocal assemble
+
+      # The package names the key it's signed with; it must be one the panel lists as Glassworks' own
+      # (core/.../shards/OfficialShards.kt), or panels won't mark it "From Glassworks".
+      - name: Signed with a key panels trust
+        run: |
+          shopt -s nullglob
+          gwps=(shards/"$SHARD"/build/outputs/shard/*.gwp)
+          [ "${#gwps[@]}" -eq 1 ] || { echo "::error::expected one .gwp, found ${#gwps[@]}"; exit 1; }
+          key="$(unzip -p "${gwps[0]}" SIGNATURE | sed -n 's/^key //p')"
+          [ -n "$key" ] || { echo "::error::${gwps[0]} has no key line in its SIGNATURE"; exit 1; }
+          echo "Signed with: $key"
+          grep -qF "\"$key\"" core/src/main/java/dev/glassworks/shards/OfficialShards.kt ||
+            { echo "::error::that key isn't in OfficialShards.KEYS: panels wouldn't mark this shard as Glassworks'. Add the line above there first (docs/releasing.md, 3d)"; exit 1; }
+          sha256sum "${gwps[0]}"
+          echo "GWP=${gwps[0]}" >> "$GITHUB_ENV"
+
+      - name: Forget the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/shard-signing.key"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: shard-${{ inputs.shard }}
+          path: ${{ env.GWP }}
+          if-no-files-found: error
+          retention-days: 30

@@ -141,6 +141,16 @@ Manage has a **Shards** page, and the panel's settings have the same page ([pari
 4. **Updates:** a shard installed from a link checks that link when Manage opens. An update installs only with the same key, and asks again if what it uses grows.
 5. **Remove** stops the shard and deletes its files, settings and entities.
 
+## Publishing official shards
+
+Glassworks publishes some shards itself, starting with the [first shards](#the-first-shards). Authors sign with their own key on their own machine; Glassworks' shards are signed in a release workflow instead, the way frame bundles are (#1430):
+
+- **One dedicated shard key**, a hybrid Ed25519 + SLH-DSA-SHA2-128s pair like any shard's. It's a separate key from the APK key and the frame bundle keys, so a leak of one doesn't sign the others' code. It lives only in the maintainer's offline backup and in the `SHARD_SIGNING_KEY` secret of a `shard-signing` GitHub environment. That environment admits only `main` and has a required reviewer ([releasing.md, 3d](../../releasing.md#3d-the-shard-signing-key-once)).
+- **The workflow** (`shard-sign.yml`) runs only from its button, never on a pull request, and only for commits on `main`. It builds the shard from the repo with that key and checks that the package names a key panels trust. It publishes nothing: the signed `.gwp` is an artifact for the release. Without the secret it stops at its first step and says why.
+- **Panels carry the public half** in [`OfficialShards`](../../../core/src/main/java/dev/glassworks/shards/OfficialShards.kt). A shard signed with it reads "From Glassworks" on the install screen and on the Shards page, on the panel and on Manage. It's pinned to that key like any shard, so an update from anyone else is refused.
+- **Only the key counts.** A manifest's `publisher` is free text. A shard that names Glassworks without Glassworks' key says "not signed by Glassworks" beside its key, wherever its publisher is shown.
+- **Rotating the key:** add the new public half and keep the old one, so shards the old key signed keep their mark. A shard is pinned to the key it was first installed with, so moving an official shard to a new key takes a remove and a reinstall on each panel. Rotate only if the key leaks.
+
 ## The first shards
 
 1. **SIP intercom**, on [baresip](https://github.com/baresip/baresip) (BSD-3-Clause). It answers and places calls with a door station or another panel, and shows a call overlay with the caller's video. It claims the microphone and the speaker from voice while a call is on. HA starts and ends calls with ESPHome actions. This is the shard that proves the native path: baresip, re and a TLS library are built for both ABIs. We pick codecs with licenses we can ship (no GPL builds of FFmpeg).

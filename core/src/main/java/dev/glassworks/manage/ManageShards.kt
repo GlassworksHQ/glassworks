@@ -37,6 +37,8 @@ class ManageShards(
     /** Restarts the app once the answer has gone out: an update of a shard that's on runs only after it. */
     private val restart: () -> Unit,
     private val now: () -> Long = System::currentTimeMillis,
+    /** Whether a key is one of Glassworks' own ([dev.glassworks.shards.OfficialShards]); a test passes its own. */
+    private val official: (dev.glassworks.shard.format.ShardKey) -> Boolean = dev.glassworks.shards.OfficialShards::isOfficial,
 ) {
     /** A package verified and waiting for its install screen's answer, for one browser ([session]). */
     class Pending(val token: String, val staged: ShardStore.Staged, val session: String, val link: String?, val at: Long)
@@ -205,7 +207,7 @@ class ManageShards(
             else manageText("manage.shards.updateTitle", "name" to m.name, "version" to m.version)
         val facts = listOfNotNull(
             manageText("manage.shards.version") to (if (current == null) m.version else manageText("manage.shards.replaces", "version" to m.version, "current" to current.manifest.version)),
-            settingsText("settings.shards.publisher") to settingsText("settings.shards.publisherKey", "publisher" to m.publisher, "fingerprint" to p.staged.publisher.fingerprint),
+            settingsText("settings.shards.publisher") to ShardsPage.publisherLine(m.publisher, p.staged.publisher, official),
             settingsText("settings.shards.uses") to ShardsPage.uses(m.uses),
             p.staged.newUses.takeIf { current != null && it.isNotEmpty() }?.let { manageText("manage.shards.newUses") to ShardsPage.uses(it) },
         ).joinToString("") { (k, v) -> HTML.fill("fact", "label" to k, "value" to v) }
