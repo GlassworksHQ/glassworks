@@ -299,6 +299,8 @@ Stop the fake server and remove the forward after the test.
 The probe writes two targets and a type filter for each panel, then opens
 the pinned HA frontend at plain `/history` and `/logbook` on the same origin.
 Only HA's frontend subscribes to the fake HA's streams. First it must request
-the selected light alone. After the native helper clears the filter and HA
-mounts again, it must request both the light and the sensor. The fake reports
+the selected light alone. The Type list model then selects the sensor class
+without a device class (`sensor/none`) by its search result key. On the next
+mount HA must request only the sensor. Deselecting that class must restore
+both the light and the sensor on the following mount. The fake reports
 only which expected requests arrived. No preference values leave the test.
