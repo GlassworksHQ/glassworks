@@ -132,7 +132,12 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
     const sub = writes?.sub ?? 'Loading it into memory · nothing is written';
     p(0.01, title, sub);
     // a writing boot reports its progress as a write (`flash`): from its first byte, a failure may have changed the panel
-    await this.recipe.fel.boot(fel, loader, (x) => p(0.01 + 0.04 * x, title, sub, x, writes ? 'flash' : 'boot'));
+    await this.recipe.fel.boot(
+      fel,
+      loader,
+      (x) => p(0.01 + 0.04 * x, title, sub, x, writes ? 'flash' : 'boot'),
+      (kind, action, signal) => this.ui.ask(kind, action, signal),
+    );
     this.log(writes ? 'installer started; waiting for it to reconnect' : 'U-Boot started from RAM; waiting for its fastboot');
   }
 
@@ -344,7 +349,11 @@ export async function checkRestorable(plan: BackupPlan, files: ReadonlyMap<strin
   checkBackupPlan(plan);
   const missing = plan.restore.filter((p) => !files.get(p));
   if (missing.length) throw new BackupRefused(`this backup is missing ${missing.join(' and ')}`);
-  if (await plan.isPatched(files.get('boot')!)) throw new BackupRefused('this backup was taken after an earlier install, so please choose the backup from your first install');
+  const bootPart = plan.restoreBoot ?? 'boot';
+  if (await plan.isPatched(files.get(bootPart)!)) throw new BackupRefused('this backup was taken after an earlier install, so please choose the backup from your first install');
+  if (bootPart !== 'boot' && files.get('boot') && await plan.isPatched(files.get('boot')!)) {
+    throw new BackupRefused('this backup was taken after an earlier install, so please choose the backup from your first install');
+  }
   for (const [part, { what, is }] of Object.entries(plan.ours ?? {})) {
     if (await is(files.get(part)!)) throw new BackupRefused(`this backup's ${what} is already modified, so please choose the backup from your first install`);
   }
@@ -397,9 +406,10 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
 /** Throws unless the plan reads and restores boot, reads every part undo writes, can tell a patched boot, and checks only parts undo writes. */
 function checkBackupPlan(plan: BackupPlan): void {
   const broken = (why: string) => new Error(`this recipe's backup plan is broken: ${why}. Nothing was read.`);
+  const bootPart = plan.restoreBoot ?? 'boot';
   const missing = ['boot', ...plan.restore].find((p) => !plan.parts.includes(p));
   if (missing) throw broken(`it doesn't read ${missing}`);
-  if (!plan.restore.includes('boot')) throw broken('it doesn\'t restore boot');
+  if (!plan.restore.includes(bootPart)) throw broken(`it doesn't restore ${bootPart}`);
   if (typeof plan.isPatched !== 'function') throw broken('it has no isPatched');
   const stray = Object.keys(plan.ours ?? {}).find((p) => !plan.restore.includes(p));
   if (stray) throw broken(`it tells whether ${stray} is ours, but undo doesn't restore ${stray}`);

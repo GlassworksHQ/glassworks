@@ -139,7 +139,7 @@ export interface KilnFrame extends FrameWords, FrameCode {
    * the frame's `releases`), never from the files staged with Kiln's deploy. A file staged under that name (a local
    * `npm run stage`) still wins, for testing a build before its release.
    */
-  apk?: { line: string; asset: string };
+  apk?: { line: string; asset: string; abi?: 'arm64-v8a' | 'armeabi-v7a' };
   /** installer.json `wayBack` for undo (`frameWayBack`). Without it, both depths, factory first, and no wipe. */
   wayBack?: UndoWayBack;
 }
@@ -149,10 +149,13 @@ export type FrameInstallerData = FrameWords & Pick<KilnFrame, 'wayBack' | 'apk'>
 
 /** installer.json's `apk`, checked where it comes in. */
 export function frameApk(a: unknown): NonNullable<KilnFrame['apk']> {
-  const o = a as { line?: unknown; asset?: unknown } | undefined;
+  const o = a as { line?: unknown; asset?: unknown; abi?: unknown } | undefined;
   if (typeof o?.line !== 'string' || !o.line) throw new Error('installer.json apk.line: missing');
   if (typeof o?.asset !== 'string' || !o.asset) throw new Error('installer.json apk.asset: missing');
-  return { line: o.line, asset: o.asset };
+  if (o.abi !== undefined && o.abi !== 'arm64-v8a' && o.abi !== 'armeabi-v7a') {
+    throw new Error(`installer.json apk.abi: unknown ABI ${String(o.abi)}`);
+  }
+  return { line: o.line, asset: o.asset, ...(o.abi ? { abi: o.abi } : {}) };
 }
 
 /**

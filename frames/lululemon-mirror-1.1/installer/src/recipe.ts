@@ -47,7 +47,11 @@ export interface Mirror11Loader extends LoaderDevice {
   /** Reads `mmc part` + env slot header at `u-boot=>` (strictly read-only). */
   inspectUboot(): Promise<{ partitions: string[]; envHex: string }>;
   /** Optional RAM-only boot step (stages RAM helper ramdisk into DRAM and runs `booti`, zero eMMC writes). */
-  bootRamHelper?(onProgress: (x: number) => void): Promise<void>;
+  bootRamHelper?(
+    onProgress: (x: number) => void,
+    ramdisk?: Uint8Array,
+    ask?: <T>(kind: 'fastboot' | 'adb' | 'connect', action: () => Promise<T>, signal: AbortSignal) => Promise<T>,
+  ): Promise<void>;
 }
 
 export interface Mirror11RecipeOptions {
@@ -109,9 +113,10 @@ export function mirror11Recipe(o: Mirror11RecipeOptions = {}): Recipe<AssetName,
       ],
       optionalInstallAssets: MIRROR11_RROS.map((n) => `mirror11-rro-${n}` as const),
       brandingAssets: ['mirror11-bootanimation'],
-      async boot(dev, _loader, onProgress) {
-        if (dev.bootRamHelper) await dev.bootRamHelper(onProgress);
+      async boot(dev, loader, onProgress, ask) {
+        if (dev.bootRamHelper) await dev.bootRamHelper(onProgress, loader[0], ask);
       },
+      reconnectAskAfterMs: 45_000,
     },
 
     async checkLayout(link) {
@@ -126,9 +131,10 @@ export function mirror11Recipe(o: Mirror11RecipeOptions = {}): Recipe<AssetName,
 
     backup: {
       // Read stock boot_a (as 'boot', read twice!) plus boot_b, uboot_env (0x400000), dtbo_a, vbmeta_a, misc.
-      // Undo puts back boot_b and original uboot_env; boot_a, boot0, boot1, dtbo_a, vbmeta_a, super stay untouched.
+      // Undo puts back the saved stock boot_b and original uboot_env; boot_a, boot0, boot1, dtbo_a, vbmeta_a, super stay untouched.
       parts: ['uboot_env', 'dtbo_a', 'vbmeta_a', 'misc', 'boot_b', 'boot'],
-      restore: ['boot', 'uboot_env'],
+      restore: ['boot_b', 'uboot_env'],
+      restoreBoot: 'boot_b',
       idPrefix: 'mirror11-backup',
       db: 'mirror11-backups',
       isPatched,

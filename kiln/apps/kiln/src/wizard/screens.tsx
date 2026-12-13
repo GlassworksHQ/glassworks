@@ -40,6 +40,7 @@ export function Connect({ s, session, frame }: P) {
   const driver = os === 'other' ? undefined : frame.drivers[os];
   const steps = frame.recoverySteps;
   const pads = !!frame.recovery.button?.bridge;
+  const uart = frame.recovery.uart;
   const note = frame.recoveryNote;
   const undo = s.flow === 'undo';
   const depth = undo ? undoDepth(s.undo, frame) : undefined;
@@ -93,11 +94,13 @@ export function Connect({ s, session, frame }: P) {
             <Dialog.Portal>
               <Dialog.Overlay className="overlay" />
               <Dialog.Content className="sheet" style={{ width: 'min(640px, calc(100vw - 32px))' }}>
-                <Dialog.Title asChild><h3>{pads ? 'The recovery pads' : 'The recovery button'}</h3></Dialog.Title>
+                <Dialog.Title asChild><h3>{uart ? `The ${uart.label} header` : pads ? 'The recovery pads' : 'The recovery button'}</h3></Dialog.Title>
                 <img className="photo" src={frame.photo.src} width={frame.photo.width} height={frame.photo.height} alt={frame.photoAlt} />
-                <Dialog.Description>{pads
-                  ? 'The photo shows the pads on the circuit board.'
-                  : `Look for ${frame.recovery.button?.what}${frame.recovery.cover ? ', rather than the reset button on the outside of the case' : ''}.`}</Dialog.Description>
+                <Dialog.Description>{uart
+                  ? uart.what
+                  : pads
+                    ? 'The photo shows the pads on the circuit board.'
+                    : `Look for ${frame.recovery.button?.what}${frame.recovery.cover ? ', rather than the reset button on the outside of the case' : ''}.`}</Dialog.Description>
                 <Dialog.Close className="btn ghost">Close</Dialog.Close>
               </Dialog.Content>
             </Dialog.Portal>

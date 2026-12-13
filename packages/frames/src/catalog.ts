@@ -22,6 +22,7 @@ import mirror from '../../../frames/lululemon-mirror/design/frame.json';
 import mirrorInstaller from '../../../frames/lululemon-mirror/design/installer.json';
 import mirrorRender from '../../../frames/lululemon-mirror/design/render.webp';
 import mirrorV11 from '../../../frames/lululemon-mirror-1.1/design/frame.json';
+import mirrorV11Installer from '../../../frames/lululemon-mirror-1.1/design/installer.json';
 import mirrorV11Render from '../../../frames/lululemon-mirror-1.1/design/render.webp';
 import galaxyTabA2016 from '../../../frames/samsung-galaxy-tab-a-10-1-2016/design/frame.json';
 import galaxyTabA2016Render from '../../../frames/samsung-galaxy-tab-a-10-1-2016/design/render.webp';
@@ -147,7 +148,7 @@ export interface Release { line: string; tag: string; assets: string[] }
  * How a flow step reaches the device. `agent`: the frame's own agent on the running device (an in-place install's
  * bundle). `rockusb`: a Rockchip device's RockUSB Loader, through the frame's own USB (kiln-core `FrameUsb`, rockusb.ts).
  */
-export const FLOW_TRANSPORTS = ['fel', 'fastboot', 'adb', 'usb', 'agent', 'rockusb', 'none'] as const;
+export const FLOW_TRANSPORTS = ['fel', 'fastboot', 'adb', 'usb', 'agent', 'rockusb', 'serial', 'none'] as const;
 export type FlowTransport = (typeof FLOW_TRANSPORTS)[number];
 
 /** Which of the engine's flows runs a flow: whole images, the app alone, or the stock software changed in place. */
@@ -216,13 +217,14 @@ function installer(d: Omit<Installer, 'flows'> & { page?: unknown; flows?: Recor
 export const INSTALLERS: Record<string, Installer> = {
   [s1Plus.id]: installer(s1PlusInstaller),
   [mirror.id]: installer(mirrorInstaller),
+  [mirrorV11.id]: installer(mirrorV11Installer),
   [genericAndroid.id]: installer(genericAndroidInstaller),
   [shellyXl.id]: installer(shellyXlInstaller),
   [nspanelPro120.id]: installer(nspanelPro120Installer),
 };
 
 /** The frames Kiln's shared wizard runs, by id: kiln.ts has a loader for each, and its routes are theirs. */
-export const ENGINE: readonly string[] = [s1Plus.id, mirror.id, genericAndroid.id, shellyXl.id, nspanelPro120.id];
+export const ENGINE: readonly string[] = [s1Plus.id, mirror.id, mirrorV11.id, genericAndroid.id, shellyXl.id, nspanelPro120.id];
 
 /** The frame.json `abis` of each frame, for `{abi}` in its release assets. */
 export const ABIS: Record<string, readonly string[]> = Object.fromEntries(FRAMES.map((f) => [f.id, (f as FrameDesign & { abis?: string[] }).abis ?? []]));

@@ -29,6 +29,7 @@ export function Recovery({ data }: { data: RecoveryData }) {
     };
   }, [data]);
   const labels = data.steps.map((step) => data.labels?.[step] ?? LABELS[step]);
+  const wiring = data.uart ? ` ${data.uart.label}. ${data.uart.voltage} V USB-TTL. ${data.uart.what}` : '';
   function toggle() {
     if (playing) player.current?.stop();
     else player.current?.play();
@@ -36,7 +37,7 @@ export function Recovery({ data }: { data: RecoveryData }) {
   }
   return (
     <div className="recview">
-      <svg ref={svg} role="img" aria-label={`How to put the ${data.name} in recovery mode: ${labels.join(', ')}. ${data.button?.what ?? ''}`} />
+      <svg ref={svg} role="img" aria-label={`How to put the ${data.name} in recovery mode: ${labels.join(', ')}. ${data.button?.what ?? ''}${wiring}`} />
       <div className="guide-controls" role="group" aria-label="Animation controls">
         <div className="guide-track">
           {labels.map((label, i) => (

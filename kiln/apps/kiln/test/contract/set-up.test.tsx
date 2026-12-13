@@ -16,6 +16,8 @@ import { s1Plus } from '@glassworks/aqara-s1-plus-installer';
 import { kilnFrame as nsPanel } from '@glassworks/sonoff-nspanel-pro-120-installer/kiln';
 import { XL_APP } from '@glassworks/shelly-wall-display-xl-installer';
 import { kilnFrame as xlFrame } from '@glassworks/shelly-wall-display-xl-installer/kiln';
+import { MIRROR11_APP } from '@glassworks/lululemon-mirror-1.1-installer';
+import { kilnFrame as mirror11Frame } from '@glassworks/lululemon-mirror-1.1-installer/kiln';
 import { afterEach, describe, expect, it } from 'vitest';
 import { standardOfDevice } from '../../src/standard/frame';
 import { StandardSession } from '../../src/standard/session';
@@ -32,7 +34,14 @@ afterEach(() => cleanup());
 
 const touchOf = (id: string) => INSTALLERS[id]!.touch !== false;
 /** Each engine frame's app package, as its session passes it to set-up. */
-const PACKAGES: Record<string, string> = { [s1Frame.id]: s1Frame.appId.package, [mirrorFrame.id]: mirrorFrame.app.package, [android.id]: android.apps[0]!.package, [xlFrame.id]: XL_APP.package, [nsPanel.id]: nsPanel.appId.package };
+const PACKAGES: Record<string, string> = {
+  [s1Frame.id]: s1Frame.appId.package,
+  [mirrorFrame.id]: mirrorFrame.app.package,
+  [mirror11Frame.id]: MIRROR11_APP.package,
+  [android.id]: android.apps[0]!.package,
+  [xlFrame.id]: XL_APP.package,
+  [nsPanel.id]: nsPanel.appId.package,
+};
 
 /** Set-up as every session builds it, for frame `id`, on `panel`; `shown` is every state it showed, in order. */
 function setUpOn(id: string, panel: PanelShell, simulated = true) {

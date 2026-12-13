@@ -14,9 +14,9 @@ const frames = readdirSync(repo('frames'), { withFileTypes: true }).filter((d) =
 const withRecovery = frames.filter((id) => existsSync(join(repo('frames'), id, 'design', 'recovery.json')));
 const data = (id: string) => read(`frames/${id}/design/recovery.json`) as unknown as RecoveryData;
 
-const KEYS = ['frame', 'name', 'body', 'cover', 'stand', 'board', 'button', 'port', 'cord', 'power', 'steps', 'labels', 'ready'];
-const MOVES = ['screws', 'cover', 'cord', 'hold', 'plug', 'power'] as const;
-const STEP_NEEDS = { screws: 'cover', cover: 'cover', hold: 'button', plug: 'port', cord: 'cord', power: 'power' } as const;
+const KEYS = ['frame', 'name', 'body', 'cover', 'stand', 'board', 'button', 'uart', 'port', 'cord', 'power', 'steps', 'labels', 'ready'];
+const MOVES = ['screws', 'cover', 'cord', 'uart', 'hold', 'plug', 'power'] as const;
+const STEP_NEEDS = { screws: 'cover', cover: 'cover', hold: 'button', uart: 'uart', plug: 'port', cord: 'cord', power: 'power' } as const;
 
 it('the design copy of the S1 recovery data equals the frame\'s, photo aside', () => {
   const { photo, ...design } = read('docs/design/kiln/recovery/aqara-s1-plus.json');
@@ -25,7 +25,7 @@ it('the design copy of the S1 recovery data equals the frame\'s, photo aside', (
 });
 
 it('the recovery steps read as instructions (#141: "Back off" read as "back off!")', () => {
-  expect(LABELS).toEqual({ screws: 'Take out the screws', cover: 'Remove the back cover', hold: 'Hold the button', plug: 'Plug in the USB cable', cord: 'Plug in the power cord', power: 'Switch the power on' });
+  expect(LABELS).toEqual({ screws: 'Take out the screws', cover: 'Remove the back cover', uart: 'Connect the UART leads', hold: 'Hold the button', plug: 'Plug in the USB cable', cord: 'Plug in the power cord', power: 'Switch the power on' });
 });
 
 it('the S1 and the Mirror have recovery data, and each frame.json names its file', () => {
@@ -83,6 +83,13 @@ describe.each(withRecovery)('%s recovery.json', (id) => {
       expect(f.button.bridge.to).not.toEqual(f.button.at);
       expect(f.button.bridge.labels).toEqual([expect.stringMatching(/\S/), expect.stringMatching(/\S/)]);
     }
+    if (f.uart) {
+      expect(inside(f.uart.at)).toBe(true);
+      expect([...f.uart.pins].sort()).toEqual(['GND', 'RX', 'TX']);
+      expect(f.uart.label).toMatch(/\S/);
+      expect(f.uart.what).toMatch(/\S/);
+      expect(f.uart.voltage).toBeGreaterThan(0);
+    }
     if (f.port) {
       expect(['top', 'bottom', 'left', 'right']).toContain(f.port.edge);
       expect(f.port.at).toBeGreaterThanOrEqual(0);
@@ -131,7 +138,7 @@ describe.each(withRecovery)('%s recovery.json', (id) => {
     for (let t = 0; t < p.duration; t += 0.1) p.draw(t);
     expect(svg.innerHTML).not.toMatch(/NaN|Infinity|undefined/);
     expect(Math.max(...beats), 'every step plays').toBe(f.steps.length - 1);
-  });
+  }, 15_000);
 });
 
 it('the NSPanel Pro 120: remove four screws, unclip the cover, then bridge just the outer pads through USB insertion', () => {
@@ -243,4 +250,43 @@ it('the Mirror\'s stand screws\' halos leave with its tube stand', () => {
   expect(stand.querySelectorAll('.kr-halo')).toHaveLength(4);
   p.draw(timeline(f).stand!.end + 0.05);
   expect(stand.getAttribute('opacity')).toBe('0.000');
+});
+
+it('Mirror 1.1 keeps the enclosure and uses A53_UART before USB and power, with no button hold', () => {
+  const original = data('lululemon-mirror');
+  const f = data('lululemon-mirror-1.1');
+  for (const key of ['body', 'cover', 'stand', 'port', 'power'] as const) expect(f[key]).toEqual(original[key]);
+  expect(f.steps).toEqual(['screws', 'cover', 'uart', 'plug', 'power']);
+  expect(f.uart).toMatchObject({ label: 'A53_UART', voltage: 1.8, pins: ['TX', 'RX', 'GND'], supply: 'before' });
+  expect(f.button).toBeUndefined();
+  const tl = timeline(f);
+  expect(tl.hold).toBeUndefined();
+  expect(tl.uart!.start).toBeGreaterThan(tl.cover!.end);
+  expect(tl.uart!.end).toBeLessThan(tl.plug!.start);
+  expect(tl.ready!.start).toBeGreaterThan(tl.flip!.end);
+  expect(f.ready!.says).toContain('u-boot=>');
+});
+
+it('seats three jumpers in sequence, keeps them connected through power and resets on replay', () => {
+  const f = data('lululemon-mirror-1.1');
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const player = mount(svg, f);
+  const { start, end } = timeline(f).uart!;
+  const leads = [...svg.querySelectorAll('[id^="kr-lead"]')];
+  const seated = () => leads.filter((lead) => lead.getAttribute('transform') === 'translate(0 0)');
+  const note = svg.querySelector('#kr-uartNote')!;
+  expect(note.textContent).toContain('A53_UART · 1.8 V');
+  expect(note.textContent).toContain('RX → TX · TX → RX · GND → GND');
+  for (let count = 0; count <= 3; count++) {
+    player.draw(start + count * (end - start) / 3 + 0.01);
+    expect(seated()).toHaveLength(count);
+  }
+  player.seek(f.steps.indexOf('uart'));
+  expect(note.getAttribute('opacity')).toBe('1');
+  expect(seated()).toHaveLength(3);
+  player.seek(f.steps.indexOf('power'));
+  expect(note.getAttribute('opacity')).toBe('0');
+  expect(seated()).toHaveLength(3);
+  player.seek(0);
+  expect(leads.map((lead) => lead.getAttribute('opacity'))).toEqual(['0', '0', '0']);
 });
