@@ -197,3 +197,39 @@ test('live console includes recent output on request and continues between propo
   await until(() => b.get('#liveIndicator.ok'));
   assert.equal(b.terminal.at(-1).action, 'start');
 });
+
+test('observer shows scoped transports, requests screenshots and lists active and downloadable dumps', async t => {
+  const dom = new JSDOM(html, { url: 'http://localhost:8789/admin', runScripts: 'outside-only' });
+  const w = dom.window;
+  t.after(() => w.close());
+  let stream, sent;
+  Object.assign(w, {
+    TextEncoder, TextDecoder, ReadableStream, WritableStream, TransformStream, AbortController, AbortSignal,
+    EventSource: class extends w.EventTarget { constructor() { super(); stream = this; } },
+    fetch: async (url, init) => {
+      if (url === '/propose') sent = JSON.parse(init.body);
+      return Response.json({ kiln: 'http://localhost:5174/', publicUrl: 'http://localhost:8788/' });
+    },
+  });
+  w.eval(w.document.querySelector('script').textContent);
+  const get = id => w.document.getElementById(id);
+  const show = artifacts => stream.dispatchEvent(new w.MessageEvent('status', { data: JSON.stringify({
+    scope: ['adb', 'rockusb', 'fel'], owner: { kilnRequests: true, browserConnected: true, transports: {}, available: {} },
+    entries: [], proposals: [], artifacts,
+  }) }));
+  show([{ type: 'dump', name: 'boot', state: 'running', fraction: 0.5, title: 'Read image' }]);
+  assert.match(get('connections').textContent, /RockUSB/);
+  assert.match(get('scopeHint').textContent, /Fastboot/);
+  assert.equal(get('files').querySelector('progress').value, 0.5);
+  get('requestKind').value = 'screenshot';
+  get('requestKind').dispatchEvent(new w.Event('change'));
+  get('requestTitle').value = 'Screen';
+  get('requestWhy').value = 'Review screen';
+  get('requestSend').click();
+  await until(() => sent);
+  assert.equal(sent.target, 'kiln');
+  assert.equal(sent.attachment, 'screenshot');
+  assert.equal(sent.commands, undefined);
+  show([{ type: 'dump', name: 'boot', state: 'ready', id: 'example', size: 50, title: 'Read image' }]);
+  assert.equal(get('files').querySelector('a').download, 'boot.img');
+});

@@ -4,6 +4,7 @@ import { Fastboot } from '@glassworks/fastboot';
 import { FEL_FILTER, FelDevice, hex as felHex } from '@glassworks/fel';
 import { RockUsbDevice, openWebUsbRockUsb, parseGpt, rockUsbFilters } from '@glassworks/rockusb';
 
+import { capture, selectedFile, shareFile, warning, type Prepared } from './attachment';
 import { consoleFeed } from './console';
 import { canAutoApprove, grantMs, redact } from './policy.mjs';
 import {
@@ -581,7 +582,7 @@ async function post(path: string, body: unknown) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(10000),
+    signal: AbortSignal.timeout(path === 'file' ? 60000 : 10000),
   });
   if (res.status >= 500 || res.status === 408 || res.status === 429) throw Error('Relay unavailable');
   if (!res.ok) throw new RelayRefusal((await res.json()).error || 'Relay unavailable');
@@ -892,7 +893,58 @@ function renderQueue() {
   const blocked = running || opening || !relayReady;
   no.disabled = yes.disabled = blocked;
   const ack = el('input');
-  if (action) {
+  let attachment: Prepared | undefined;
+  if (p.attachment) {
+    yes.disabled = true;
+    yes.textContent = p.attachment === 'screenshot' ? 'Share screenshot' : 'Share file';
+    note.placeholder = 'Optional reason for declining';
+    no.textContent = 'Decline';
+    card.append(el('p', warning));
+    if (p.attachment !== 'artifact') {
+      const size = el('small');
+      if (p.path) card.append(el('pre', p.path));
+      card.append(size);
+      const preview = el('button', adbPanel ? (p.path ? 'Read file from device' : 'Preview screenshot') : 'Connect ADB');
+      preview.disabled = blocked;
+      photo.hidden = true;
+      photo.alt = 'Panel screenshot preview';
+      preview.onclick = async () => {
+        if (!adbPanel) return void toggle('adb');
+        preview.disabled = yes.disabled = photo.hidden = true;
+        size.textContent = '';
+        attachment = undefined;
+        try {
+          attachment = await capture(adbPanel, p.path, AbortSignal.timeout(120000));
+          if (attachment.preview) {
+            photo.src = attachment.preview;
+            photo.hidden = false;
+            preview.textContent = 'Retake screenshot';
+          }
+          size.textContent = attachment.blob.size.toLocaleString() + ' bytes';
+          yes.disabled = false;
+        } catch {
+          notice('Could not read from ADB. Check the device and file size (256 MiB maximum).');
+        }
+        preview.disabled = false;
+      };
+      card.append(preview, photo);
+    } else {
+      const file = el('input');
+      file.type = 'file';
+      file.onchange = async () => {
+        yes.disabled = file.disabled = true;
+        attachment = undefined;
+        try {
+          if (file.files?.[0]) attachment = selectedFile(file.files[0]);
+        } catch {
+          notice('Choose a nonempty file up to 256 MiB.');
+        }
+        file.disabled = false;
+        yes.disabled = !attachment || blocked;
+      };
+      card.append(el('small', 'Select a file up to 256 MiB.'), file);
+    }
+  } else if (action) {
     const file = el('input');
     file.type = 'file';
     file.accept = 'image/*';
@@ -941,25 +993,34 @@ function renderQueue() {
   }
   const reply = async (accepted: boolean) => {
     yes.disabled = no.disabled = true;
+    const controls = card.querySelectorAll<HTMLInputElement | HTMLButtonElement>('input, button');
+    controls.forEach(control => {
+      control.disabled = true;
+    });
     try {
       const uploaded =
-        photo.hidden || !action
+        !accepted || p.attachment || photo.hidden || !action
           ? undefined
           : await uploadVerifiedBlob(Uint8Array.from(atob(photo.src.split(',')[1]!), c => c.charCodeAt(0)));
       const message = sanitizeText(note.value.trim());
-      await post('decision', {
-        id: p.id,
-        decision: accepted ? 'completed' : 'rejected',
-        output: accepted ? message : '',
-        reason: accepted ? '' : message,
-        photo: uploaded?.id,
-      });
+      if (accepted && attachment) await shareFile(p.id, attachment, packet => post('file', packet));
+      else
+        await post('decision', {
+          id: p.id,
+          decision: accepted ? 'completed' : 'rejected',
+          output: accepted ? message : '',
+          reason: accepted ? '' : message,
+          photo: uploaded?.id,
+        });
       logInfo((accepted ? 'Done · ' : 'Declined · ') + p.title);
       queue = queue.filter(item => item.id !== p.id);
       updateUi();
     } catch (e) {
       notice(String(e));
-      yes.disabled = no.disabled = false;
+      controls.forEach(control => {
+        control.disabled = false;
+      });
+      yes.disabled = !!p.attachment && !attachment;
     }
   };
   yes.onclick = () => {
@@ -978,7 +1039,7 @@ let lastView = '';
 function updateUi() {
   const c = connectedMap();
   const busy = running || opening;
-  const wanted = current?.transport ?? queue[0]?.transport;
+  const wanted = current?.transport ?? (queue[0]?.attachment && queue[0].attachment !== 'artifact' ? 'adb' : queue[0]?.transport);
   connections(scope, c, available, wanted, toggle, busy);
   $('sharing').hidden = !scope.length;
   btn('shareTerm').disabled = !relayReady && !feed.enabled();

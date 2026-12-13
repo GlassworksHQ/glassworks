@@ -153,7 +153,7 @@ export function Bench() {
         {temporary && <span>Sharing ends if you reload this page.</span>}
         <button className="link" onClick={stop}>Stop sharing</button>
       </> : <>
-        <span>Share steps, USB events and filtered logs? {requests && 'With support, you can also review diagnostic requests and share their output.'}</span>
+        <span>Share steps, USB events and filtered logs? {requests && 'Support also lists saved partition names and sizes. You review requests before sharing diagnostics, files or screenshots.'}</span>
         {requests && <button className="link" onClick={() => { setTemporary(!remember(key + '&requests=' + requests)); share(true); }}>Share and review requests</button>}
         <button className="link" onClick={() => { setRequests(''); setTemporary(!remember(key)); share(true); }}>{requests ? 'Progress only' : 'Share progress'}</button>
         <button className="link" onClick={stop}>No thanks</button>

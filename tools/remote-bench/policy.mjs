@@ -37,6 +37,8 @@ export function kilnDiagnostic(transport, commands) {
   const allowed = {
     adb: /^(?:getprop (?:sys\.(?:boot_completed|boot.reason)|init\.svc\.[\w.-]+|ro\.(?:boot\.(?:bootreason|slot_suffix|verifiedbootstate)|build\.version\.(?:sdk|release)|product\.(?:model|device)))|uptime|id|getenforce|uname(?: -[rms])?|cat \/proc\/(?:uptime|version|meminfo)|dmesg|logcat -d(?: -b (?:system|crash|main|kernel))?(?: -t [1-9]\d{0,2})?)$/,
     fastboot: probes.fastboot,
+    fel: probes.fel,
+    rockusb: probes.rockusb,
   };
   return Object.hasOwn(allowed, transport) && commands.every(cmd => typeof cmd === 'string' && allowed[transport].test(cmd));
 }

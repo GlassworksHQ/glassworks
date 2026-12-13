@@ -644,3 +644,82 @@ test('Kiln only receives bounded diagnostic batches or physical steps, never wri
     assert.equal((await call({op:'decision',id:p.id,decision:'rejected'})).status,200);
   }
 });
+
+const attachment = { kind: 'action', title: 'Review file', explanation: 'Review before sharing a copy.' };
+const packet = (id, bytes) => ({
+  id, size: bytes.length, offset: 0, file: bytes.toString('base64'), sha256: createHash('sha256').update(bytes).digest('hex'),
+});
+
+test('Kiln shares a saved image only after a complete, verified transfer from the same support tab', async t => {
+  const { info, origin, owner, post, propose, read, send } = await fixture(t);
+  const { kilnSupport, kiln } = await read('/invite');
+  const credential = new URLSearchParams(new URL(kilnSupport).hash.slice(1)).get('requests');
+  const call = (body, tab = 'a', key = credential) => post(origin + '/kiln/support', { tab, ...body }, { authorization: 'Bearer ' + key });
+  const bytes = Buffer.from('sample partition data');
+  const image = { part: 'boot', size: bytes.length };
+  await call({ op: 'poll', images: [image] });
+  const local = (await read('/status')).artifacts[0];
+  assert.equal(local.state, 'local');
+  assert.equal(local.name, 'boot');
+  assert.equal(local.id, undefined);
+  const { id } = await (await propose({ ...attachment, target: 'kiln', attachment: 'image', part: 'boot' })).json();
+  const upload = { op: 'file', ...packet(id, bytes) };
+  assert.equal((await send('file', upload)).status, 409);
+  assert.equal((await call(upload, 'a', new URL(kiln).hash.slice(7))).status, 404);
+  assert.equal((await call({ op: 'decision', id, decision: 'completed' })).status, 409);
+  assert.equal((await call({ ...upload, sha256: '0'.repeat(64) })).status, 409);
+  assert.equal((await call({ ...upload, file: bytes.subarray(0, 5).toString('base64') })).status, 200);
+  const partial = (await read('/status')).artifacts.at(-1);
+  assert.equal(partial.state, 'uploading');
+  assert.equal(partial.id, undefined);
+  await call({ op: 'poll' }, 'b');
+  const rest = { ...upload, offset: 5, file: bytes.subarray(5).toString('base64') };
+  assert.equal((await call(rest, 'b')).status, 409);
+  assert.equal((await call(rest)).status, 200);
+  assert.equal((await call(rest)).status, 409);
+  const ready = (await read('/status')).artifacts.at(-1);
+  assert.equal(ready.state, 'ready');
+  assert.equal((await fetch(owner + '/blobs/' + ready.id)).status, 404);
+  assert.deepEqual(Buffer.from(await (await fetch(info.controlUrl + '/blobs/' + ready.id)).arrayBuffer()), bytes);
+  assert.ok(!JSON.stringify(await read('/log')).includes(upload.file));
+});
+
+test('standalone screenshot and ADB file requests respect scope and reject mixed commands or invalid data', async t => {
+  const { send, read, propose, info } = await fixture(t);
+  const screenshot = { ...attachment, attachment: 'screenshot' };
+  const limited = await fixture(t, { scope: ['fel'] });
+  assert.equal((await limited.propose(screenshot)).status, 400);
+  assert.equal((await propose({ ...screenshot, commands: ['uptime'] })).status, 400);
+  assert.equal((await propose({ ...attachment, attachment: 'pull', path: 'relative' })).status, 400);
+  await send('telemetry', {});
+  const { id } = await (await propose(screenshot)).json();
+  assert.equal((await send('file', packet(id, Buffer.from('wrong type')))).status, 409);
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
+  assert.equal((await send('file', packet(id, png))).status, 200);
+  const file = (await read('/status')).artifacts[0];
+  assert.equal((await fetch(info.controlUrl + '/blobs/' + file.id)).headers.get('content-type'), 'image/png');
+  const pull = await (await propose({ ...attachment, attachment: 'pull', path: '/data/local/tmp/example.apk' })).json();
+  assert.equal((await send('file', packet(pull.id, Buffer.from('sample')))).status, 200);
+  assert.equal((await read('/status')).artifacts.at(-1).name, 'example.apk');
+});
+
+test('partition reads appear as downloadable dumps, then show removal without leaking an expired link', async t => {
+  const { info, owner, read } = await fixture(t);
+  const meta = await backupRead(info.controlUrl, owner, 'boot');
+  const [dump] = (await read('/status')).artifacts;
+  assert.equal(dump.type, 'dump');
+  assert.equal(dump.name, 'boot');
+  assert.equal(dump.id, meta.id);
+  await fetch(info.controlUrl + '/blobs/' + meta.id, { method: 'DELETE' });
+  const [removed] = (await read('/status')).artifacts;
+  assert.equal(removed.state, 'removed');
+  assert.equal(removed.id, undefined);
+});
+
+test('Kiln permits FEL and RockUSB probes without opening up arbitrary reads', () => {
+  for (const [transport, cmd] of [['rockusb', 'info'], ['rockusb', 'gpt'], ['fel', 'version']]) {
+    const check = { ...probe, target: 'kiln', transport, commands: [cmd] };
+    assert.equal(validateProposal(check), null);
+    assert.ok(validateProposal({ ...check, commands: ['read 0 1'] }));
+  }
+});

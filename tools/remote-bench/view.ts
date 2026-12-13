@@ -8,6 +8,8 @@ export interface Proposal {
   id: string;
   kind: 'action' | 'command';
   target?: 'kiln';
+  path?: string;
+  attachment?: import('./attachment').Attachment;
   title: string;
   explanation: string;
   transport: TransportId;
@@ -46,7 +48,19 @@ type Kiln = {
   demo: boolean;
   connected: boolean;
 };
+type Artifact = {
+  state: string;
+  detail?: string;
+  fraction?: number;
+  name?: string;
+  id?: string;
+  type: string;
+  title: string;
+  size: number;
+  at: string;
+};
 type Snapshot = {
+  artifacts: Artifact[];
   owner: {
     kilnRequests: boolean;
     kilnBusy: boolean;
@@ -88,6 +102,8 @@ export function connections(
   busy = false,
 ) {
   const list = $('connections');
+  const excluded = ids.filter(id => !scope.includes(id)).map(id => names[id]);
+  $('scopeHint').textContent = excluded.length ? 'Outside this session: ' + excluded.join(', ') : '';
   list.replaceChildren();
   for (const id of scope) {
     const row = el('div', '', 'device');
@@ -129,7 +145,7 @@ export function step(p: Proposal | undefined, count: number) {
   }
   const card = el('div', '', 'stack');
   const head = el('div', '', 'bar');
-  const what = (p.target === 'kiln' ? 'Kiln · ' : '') + (p.kind === 'action' ? 'Physical step' : names[p.transport]);
+  const what = (p.target === 'kiln' ? 'Kiln · ' : '') + (p.attachment ?? (p.kind === 'action' ? 'Physical step' : names[p.transport]));
   head.append(el('span', what + (count > 1 ? ' · 1 of ' + count : ''), 'label'));
   const [impact, style] =
     p.kind === 'action'
@@ -242,21 +258,131 @@ function showKiln(k: Kiln) {
   if (k.percent != null) box.append(bar);
 }
 
+function renderArtifacts(files: Artifact[]) {
+  $('artifacts').hidden = !files.length;
+  $('files').replaceChildren(
+    ...files
+      .slice()
+      .reverse()
+      .map(file => {
+        const row = el('div', '', 'stack');
+        row.append(
+          el('b', file.title),
+          el('small', [file.type, file.name, file.at && new Date(file.at).toLocaleString()].filter(Boolean).join(' · ')),
+        );
+        if (file.state === 'local') {
+          const request = el('button', 'Request ' + file.name + '.img · ' + file.size.toLocaleString() + ' bytes');
+          request.disabled =
+            file.size > 256 * 1024 * 1024 ||
+            files.some(other => other.name === file.name && other.type === 'image' && ['pending', 'uploading'].includes(other.state));
+          if (file.size > 256 * 1024 * 1024) row.append(el('small', 'Exceeds the 256 MiB transfer limit.'));
+          request.onclick = async () => {
+            request.disabled = true;
+            try {
+              const res = await fetch('/propose', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  target: 'kiln',
+                  kind: 'action',
+                  attachment: 'image',
+                  part: file.name,
+                  title: 'Share ' + file.name + '.img',
+                  explanation: 'Review this saved partition image before sharing a copy with the engineer.',
+                }),
+              });
+              if (!res.ok) throw Error();
+              request.textContent = 'Requested';
+            } catch {
+              request.textContent = 'Check the queue before retrying';
+              request.disabled = false;
+            }
+          };
+          row.append(request);
+          return row;
+        }
+        if (!file.id) {
+          const detail =
+            file.state === 'removed' ? 'Temporary copy removed' : file.state === 'running' ? file.detail || 'Reading' : file.state;
+          row.append(el('span', detail));
+          if (file.state === 'running' || file.state === 'uploading') {
+            const bar = el('progress');
+            if (file.fraction != null) bar.value = file.fraction;
+            row.append(bar);
+          }
+          return row;
+        }
+        const link = el('a', 'Download · ' + file.size.toLocaleString() + ' bytes');
+        link.href = '/blobs/' + encodeURIComponent(file.id);
+        const image = file.type === 'screenshot' || file.type === 'photo';
+        link.download = file.type + '-' + file.id.slice(0, 8) + (image ? (file.type === 'photo' ? '.jpg' : '.png') : '.bin');
+        if (file.type === 'dump' || file.type === 'image') link.download = (file.name || 'dump') + '.img';
+        if (file.type === 'pull' && file.name) link.download = file.name;
+        if (file.type === 'artifact' && file.name) link.download = 'artifact-' + file.id.slice(0, 8) + '.' + file.name;
+        row.append(link);
+        if (image) {
+          const img = el('img');
+          img.loading = 'lazy';
+          img.alt = file.title;
+          img.src = link.href;
+          const full = el('a');
+          full.href = link.href;
+          full.target = '_blank';
+          full.rel = 'noopener';
+          full.append(img);
+          row.append(full);
+        } else if (file.size <= 1024 * 1024) {
+          const preview = el('button', 'View as text');
+          preview.onclick = async () => {
+            try {
+              const res = await fetch(link.href);
+              if (!res.ok) throw Error();
+              preview.replaceWith(el('pre', await res.text()));
+            } catch {
+              preview.textContent = 'Unavailable · retry';
+            }
+          };
+          row.append(preview);
+        }
+        return row;
+      }),
+  );
+}
+
 function requestPanel() {
   const kind = $<HTMLSelectElement>('requestKind');
   const submit = btn('requestSend');
   const status = $('requestStatus');
+  const destination = $<HTMLSelectElement>('destination');
+  let scope: TransportId[] = [];
+  let kilnState = '';
   const describe = () => {
-    $('requestCommands').hidden = kind.value === 'action';
-    $('requestHint').textContent =
-      kind.value === 'action'
-        ? 'The owner can reply without leaving the wizard.'
-        : kind.value === 'adb'
-          ? 'Examples include uptime, getprop sys.boot_completed and logcat -d -t 100.'
-          : 'Examples include getvar product and getvar current-slot.';
+    for (const option of kind.options) {
+      const value = option.value;
+      option.disabled =
+        !['action', 'artifact'].includes(value) &&
+        (!scope.includes((['pull', 'screenshot'].includes(value) ? 'adb' : value) as TransportId) ||
+          (value === 'serial' && destination.value === 'kiln'));
+    }
+    if (kind.selectedOptions[0]?.disabled) kind.value = [...kind.options].find(o => !o.disabled)!.value;
+    $('requestPath').hidden = kind.value !== 'pull';
+    $('requestCommands').hidden = ['pull', 'action', 'screenshot', 'artifact'].includes(kind.value);
+    const standalone = destination.value === 'bench';
+    const hints: Record<string, string> = {
+      screenshot: 'The owner previews the Android screen over ADB before sharing.',
+      pull: 'The owner reviews the exact ADB path and size before sharing. Up to 256 MiB.',
+      artifact: 'The owner chooses a file up to 256 MiB and approves sharing.',
+      fel: 'Use version.',
+      rockusb: standalone ? 'Use info, gpt or read-blob <start LBA> <sector count>.' : 'Use info or gpt.',
+      serial: 'Send a read-only console command for owner review.',
+      action: 'The owner can reply with a note.',
+      adb: 'Examples include uptime, getprop sys.boot_completed and logcat -d -t 100.',
+      fastboot: standalone ? 'Use getvar product or read-blob <partition>.' : 'Use getvar product or getvar current-slot.',
+    };
+    $('requestHint').textContent = hints[kind.value] ?? '';
+    $('supportState').textContent = standalone ? 'Bench' : kilnState;
   };
-  kind.onchange = describe;
-  describe();
+  kind.onchange = destination.onchange = describe;
   submit.onclick = async () => {
     const title = input('requestTitle').value.trim(),
       explanation = input('requestWhy').value.trim();
@@ -264,31 +390,37 @@ function requestPanel() {
       .value.split('\n')
       .map(s => s.trim())
       .filter(Boolean);
-    const spec = kind.value === 'action' ? { kind: 'action' } : { transport: kind.value, commands, impact: 'read-only' };
+    const spec = $('requestCommands').hidden
+      ? {
+          kind: 'action',
+          path: kind.value === 'pull' ? input('androidPath').value : undefined,
+          attachment: kind.value === 'action' ? undefined : kind.value,
+        }
+      : { transport: kind.value, commands, impact: 'read-only' };
     submit.disabled = true;
     try {
       const res = await fetch('/propose', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...spec, target: 'kiln', title, explanation }),
+        body: JSON.stringify({ ...spec, target: destination.value === 'kiln' ? 'kiln' : undefined, title, explanation }),
       });
       const reply = await res.json();
-      status.textContent = res.ok ? 'Sent to Kiln for review.' : reply.error;
-      if (res.ok) for (const id of ['requestTitle', 'requestWhy', 'requestCmd']) input(id).value = '';
+      status.textContent = res.ok ? 'Sent for owner review.' : reply.error;
+      if (res.ok) for (const id of ['requestTitle', 'requestWhy', 'requestCmd', 'androidPath']) input(id).value = '';
     } catch {
       status.textContent = 'Check the queue before retrying.';
     } finally {
       submit.disabled = false;
     }
   };
-  return (owner: Snapshot['owner'], scope: TransportId[]) => {
-    $('requestPanel').hidden = !owner.kilnRequests;
-    $('supportState').textContent = owner.kilnBusy ? 'Busy' : owner.kilnAdb ? 'ADB ready' : 'Ready';
-    for (const option of kind.options) option.disabled = option.value !== 'action' && !scope.includes(option.value as TransportId);
-    if (kind.selectedOptions[0]?.disabled) {
-      kind.value = [...kind.options].find(o => !o.disabled)!.value;
-      describe();
-    }
+  return (owner: Snapshot['owner'], allowed: TransportId[]) => {
+    scope = allowed;
+    $('requestPanel').hidden = !owner.kilnRequests && !owner.benchConnected;
+    destination.options[0]!.disabled = !owner.kilnRequests;
+    destination.options[1]!.disabled = !owner.benchConnected;
+    if (destination.selectedOptions[0]?.disabled) destination.value = owner.kilnRequests ? 'kiln' : 'bench';
+    kilnState = owner.kilnBusy ? 'Busy' : owner.kilnAdb ? 'ADB ready' : 'Ready';
+    describe();
   };
 }
 
@@ -314,18 +446,24 @@ export function admin() {
     $('liveState').className = live ? 'pill signal ok' : 'pill';
     if (follow.checked) term.scrollTop = term.scrollHeight;
   });
-  let last = '';
+  let last = '',
+    lastFiles = '';
   es.addEventListener('status', e => {
     online(true);
     if (last === e.data) return;
     last = e.data;
-    const { scope, owner, proposals, entries }: Snapshot = JSON.parse(e.data);
+    const { scope, owner, proposals, entries, artifacts = [] }: Snapshot = JSON.parse(e.data);
+    const files = JSON.stringify(artifacts);
+    if (lastFiles !== files) {
+      renderArtifacts(artifacts);
+      lastFiles = files;
+    }
     showRequests(owner, scope);
     const k = owner.kiln;
     $('kiln').hidden = !k;
     if (k) showKiln(k);
     $('task').hidden = !!k && !proposals.length;
-    $('connections').hidden = !!k && !owner.benchConnected;
+
     $('ownerStatus').textContent = !owner.browserConnected
       ? 'Owner offline'
       : owner.autoUntil > Date.now()
@@ -333,7 +471,7 @@ export function admin() {
         : 'Owner online';
     $('ownerStatus').className = 'pill signal ' + (owner.browserConnected ? 'ok' : '');
     const p = proposals[0];
-    connections(scope, owner.transports, owner.available, p?.transport);
+    connections(scope, { ...owner.transports, adb: owner.kilnAdb || owner.transports.adb }, owner.available, p?.transport);
     const card = step(p, proposals.length);
     if (card && p?.stale)
       card.append(
