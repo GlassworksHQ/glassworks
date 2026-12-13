@@ -42,6 +42,9 @@ export function wizardNav(s: WizardState, session: Session): RailStep[] {
 export function Wizard({ session, frame, base }: { session: Session; frame: KilnFrame; base: string }) {
   const s = useSyncExternalStore(session.store.subscribe, session.store.get, session.store.get);
   const chip = useBrowserChip();
+  const phase = s.ask ? 'Connect ' + s.ask.kind : s.screen === 'setup' ? s.setup.phase
+    : s.screen === 'firing' ? s.progress.phase : s.screen;
+  const bench = { log: s.log, phase, fraction: s.screen === 'firing' ? s.progress.overall : undefined };
 
   useEffect(() => {
     document.title = s.ask ? `Your turn · ${frame.name} · Kiln` : `${frame.name} · Kiln`;
@@ -54,7 +57,7 @@ export function Wizard({ session, frame, base }: { session: Session; frame: Kiln
     : `The new software is on ${frame.the}`;
   const unsupported = chip?.kind === 'bad';
   return (
-    <Shell diagnostic={wizardDiagnostic(s)} steps={wizardNav(s, session)} lock={lock} level={stackLevel(s)} error={s.screen === 'error'} chip={s.ask ? { kind: 'work', text: 'Your turn' } : chip}
+    <Shell bench={bench} diagnostic={wizardDiagnostic(s)} steps={wizardNav(s, session)} lock={lock} level={stackLevel(s)} error={s.screen === 'error'} chip={s.ask ? { kind: 'work', text: 'Your turn' } : chip}
       href={status(s) === 'idle' ? (r) => base + ROUTES[r] : undefined}>
       {unsupported ? <Browser />
         : s.screen === 'connect' ? <Connect {...p} />
