@@ -360,6 +360,21 @@ class HaDashboardClientTest {
     }
 
     @Test
+    fun aNullLiveThemeSupersedesAnOlderReadWithoutClearingTheLocalChoice() {
+        server.holdTypes += "frontend/get_user_data"
+        server.themeUserData = JSONObject("""{"theme":"stale"}""")
+        connected()
+        awaitCondition("theme subscribed") { server.commands("frontend/subscribe_user_data").any { it.optString("key") == "theme" } }
+        val id = server.commands("frontend/subscribe_user_data").single { it.optString("key") == "theme" }.getInt("id")
+        server.pushEvent(id, JSONObject("""{"value":null}"""))
+        server.release("frontend/get_user_data")
+        // A later event on the same socket proves the held read has been processed.
+        server.pushEvent(id, JSONObject("""{"value":{"theme":"fresh"}}"""))
+        awaitCondition("live theme") { listener.userThemes.lastOrNull()?.first == "fresh" }
+        assertEquals(listOf("fresh" to null), listener.userThemes.toList())
+    }
+
+    @Test
     fun aNullPreferenceKeepsTheCurrentChoiceAndAnEmptyObjectClearsIt() {
         connected(connect = userDataConnect(JSONObject(), null))
         awaitCondition("theme subscribed") { server.commands("frontend/subscribe_user_data").any { it.optString("key") == "theme" } }
