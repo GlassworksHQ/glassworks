@@ -56,6 +56,15 @@ describe('patchUbootReadLimit', () => {
     await expect(inspectUbootFit(res.patched)).resolves.toBeTruthy();
   });
 
+  it('patches the bytes it inspected, even if the caller changes its buffer meanwhile', async () => {
+    const built = await buildUbootFit();
+    const want = await patchUbootReadLimit(built.fit.slice());
+    const pending = patchUbootReadLimit(built.fit);
+    built.fit.fill(0); // while inspection awaits its digest
+    const res = await pending;
+    expect(Buffer.from(res.patched).equals(Buffer.from(want.patched))).toBe(true);
+  });
+
   it('changes only the branch word and the 32-byte hash', async () => {
     const built = await buildUbootFit();
     const res = await patchUbootReadLimit(built.fit);

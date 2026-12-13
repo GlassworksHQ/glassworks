@@ -33,6 +33,15 @@ describe('the set-up forms', () => {
     s.close();
   });
 
+  it('Installing: a copy that reports how far it got shows the percentage on the row and to a screen reader', () => {
+    const s = demoSession(s1Demo, 'connect');
+    render(<Wizard session={s} frame={s1PlusUi} base="/aqara-s1-plus" />);
+    act(() => s.store.dispatch({ type: 'setup', setup: { phase: 'settings', update: false, installing: [{ step: 'apk', apk: 'kiosk', stage: 'copy', pct: 42 }] } }));
+    expect(document.querySelector('.prow.now .pnote')?.textContent).toBe('Copying the app to the panel · 42%');
+    expect(screen.getByRole('status').textContent).toBe('Install Glassworks. Copying the app to the panel · 42%');
+    s.close();
+  });
+
   it('Wi-Fi: a pick that a rescan no longer lists is replaced', () => {
     const s = demoSession(s1Demo, 'connect');
     render(<Wizard session={s} frame={s1PlusUi} base="/aqara-s1-plus" />);

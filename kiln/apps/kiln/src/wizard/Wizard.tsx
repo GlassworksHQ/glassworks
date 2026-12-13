@@ -13,7 +13,7 @@ import { milestones, rail, stackLevel, type RailStep, type WizardState } from '.
 
 function announce(s: WizardState, frame: KilnFrame): string {
   if (s.ask) return `Your turn. ${frame.asks[s.ask.kind].title}. Pick ${frame.asks[s.ask.kind].pick} in the list.`;
-  if (s.screen === 'firing') { const m = milestones(s, frame.short).at(-1); return m ? `${m.text}${m.done ? ', done' : ''}.` : ''; }
+  if (s.screen === 'firing') { const m = milestones(s, frame.short, !!frame.recipe.fel.writes).at(-1); return m ? `${m.text}${m.done ? ', done' : ''}.` : ''; }
   if (s.screen === 'error') return `${s.failure?.title}. ${s.failure?.body}`;
   // the Silent updates read-back lands after Done opens: its word changes the text, so it is read out too
   if (s.screen === 'done') return s.done ? `${s.done.title}.${s.done.updates ? ` Silent updates: ${s.done.updates.word}.` : ''}` : '';
@@ -49,9 +49,12 @@ export function Wizard({ session, frame, base }: { session: Session; frame: Kiln
 
   const p = { s, session, frame };
   const sp = { s, session, frame: session.standard };
+  const lock = s.screen === 'firing' || s.screen === 'error'
+    ? `Kiln has started writing to ${frame.the}`
+    : `The new software is on ${frame.the}`;
   const unsupported = chip?.kind === 'bad';
   return (
-    <Shell diagnostic={wizardDiagnostic(s)} steps={wizardNav(s, session)} lock={`The new software is on ${frame.the}`} level={stackLevel(s)} error={s.screen === 'error'} chip={s.ask ? { kind: 'work', text: 'Your turn' } : chip}
+    <Shell diagnostic={wizardDiagnostic(s)} steps={wizardNav(s, session)} lock={lock} level={stackLevel(s)} error={s.screen === 'error'} chip={s.ask ? { kind: 'work', text: 'Your turn' } : chip}
       href={status(s) === 'idle' ? (r) => base + ROUTES[r] : undefined}>
       {unsupported ? <Browser />
         : s.screen === 'connect' ? <Connect {...p} />

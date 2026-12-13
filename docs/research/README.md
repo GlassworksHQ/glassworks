@@ -325,6 +325,12 @@ This page is the index of every note. Notes about one device live with its frame
 |---|---|
 | [window-layers.md](../../frames/google-pixel-tablet/research/window-layers.md) | Which SurfaceFlinger layer holds an app window's frames on Android 17: the ViewRootImpl's `VRI-<package>/<activity>#n`, not the window's own layer, and how Clarity reads Vitro's frames there (verified on the Pixel Tablet, 2026-11-26) |
 
+### SONOFF NSPanel Pro 120 ([`frames/sonoff-nspanel-pro-120/`](../../frames/sonoff-nspanel-pro-120/README.md#research-notes))
+
+| File | What's in it |
+|---|---|
+| [hardware.md](../../frames/sonoff-nspanel-pro-120/research/hardware.md) | What the NSPanel Pro 120 is (RK3326-S, Android 8.1 `userdebug`, internal micro-USB only, `UBOOT`/`RST` pads, no relays fitted), the entry points ranked to keep Sonoff's updates, and the bench log: Loader through the `UBOOT` pad, the 32 MiB read wall, the legacy `LOADER` U-Boot read offline (unsigned, SHA-256 + Rockchip CRC-32), and the Copy-A-only patch that lifts the wall, verified on the unit |
+
 ### Shelly Wall Display XL ([`frames/shelly-wall-display-xl/`](../../frames/shelly-wall-display-xl/))
 
 | File | What's in it |

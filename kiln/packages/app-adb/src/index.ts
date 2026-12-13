@@ -39,14 +39,17 @@ export class Steps {
   async try(cmd: string): Promise<string> {
     return (await this.p.run(cmd)).out;
   }
-  async install(name: string, apk: Uint8Array, grant: boolean, pushed?: () => void) {
-    const out = await this.tryInstall(name, apk, grant, pushed);
+  async install(name: string, apk: Uint8Array, grant: boolean, pushed?: () => void, copying?: (done: number, total: number) => void) {
+    const out = await this.tryInstall(name, apk, grant, pushed, copying);
     if (!/Success/.test(out)) throw new Error(`installing ${name} failed: ${out.trim()}`);
   }
-  /** pm install -r; returns pm's output either way (the caller decides what a failure means). `pushed`: the APK is on the device. */
-  async tryInstall(name: string, apk: Uint8Array, grant: boolean, pushed?: () => void): Promise<string> {
+  /**
+   * pm install -r; returns pm's output either way (the caller decides what a failure means). `pushed`: the APK is on the
+   * device. `copying`: bytes copied so far, while it goes over.
+   */
+  async tryInstall(name: string, apk: Uint8Array, grant: boolean, pushed?: () => void, copying?: (done: number, total: number) => void): Promise<string> {
     const tmp = `/data/local/tmp/${name}.apk`;
-    await this.p.push(tmp, apk, 0o644);
+    await this.p.push(tmp, apk, 0o644, copying);
     pushed?.();
     try {
       return (await this.p.run(`pm install -r ${grant ? '-g ' : ''}${tmp}`)).out;

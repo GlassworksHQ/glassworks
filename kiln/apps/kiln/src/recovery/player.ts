@@ -168,6 +168,8 @@ export function mount(svg: SVGSVGElement, f: RecoveryData, onBeat?: (i: number) 
   const down = 0.4 * s * k;
 
   const BTN = f.button ? (f.button.at.map(u) as Mm) : null;
+  const bridge = f.button?.bridge;
+  const pads = bridge && BTN ? [BTN, bridge.to.map(u) as Mm] as const : null;
   // Each screw's place on screen, and which way it comes out: up from the back, or out of its side face
   // (a stand's screws from the stand's outer face).
   const SCREWS = (f.cover?.screws ?? []).map((sc) => {
@@ -182,10 +184,11 @@ export function mount(svg: SVGSVGElement, f: RecoveryData, onBeat?: (i: number) 
   let PORT: { top: Mm; at: Mm; angle: number; visible: boolean } | null = null;
   if (f.port) {
     const a = u(f.port.at);
-    const edge = { top: [a, 0, -30, false], bottom: [a, Hu, 150, true], left: [0, a, -150, false], right: [Wu, a, 30, true] }[f.port.edge] as [number, number, number, boolean];
+    const inset = u(f.port.inset ?? 0);
+    const edge = { top: [a, inset, -30, false], bottom: [a, Hu - inset, 150, true], left: [inset, a, -150, false], right: [Wu - inset, a, 30, true] }[f.port.edge] as [number, number, number, boolean];
     const [x, y, angle, visible] = edge;
     const [px, py] = P(x, y);
-    PORT = { top: [px, py], at: [px, py + depth / 2], angle, visible };
+    PORT = { top: [px, py], at: [px, inset ? py : py + depth / 2], angle, visible: visible || inset > 0 };
   }
   const SW = f.power ? (() => {
     const [px, py] = f.power.edge === 'right' ? P(Wu, u(f.power.at)) : P(u(f.power.at), Hu);
@@ -194,10 +197,13 @@ export function mount(svg: SVGSVGElement, f: RecoveryData, onBeat?: (i: number) 
 
   const rect = (r: Rect, extra: string) => `<rect x="${u(r.at[0])}" y="${u(r.at[1])}" width="${u(r.size[0])}" height="${u(r.size[1])}" rx="${u(1)}" ${extra}/>`;
   const cap = ([x, y]: Mm, id = '') => `<rect x="${x - 6 * g}" y="${y - 6 * g}" width="${12 * g}" height="${12 * g}" rx="${2 * g}" fill="${M.buttonCap}"/><circle ${id} cx="${x}" cy="${y}" r="${3.6 * g}" style="fill:${M.button}"/>`;
+  const pad = ([x, y]: Mm) => `<circle cx="${x}" cy="${y}" r="${3.6 * g}" fill="${M.buttonCap}"/>`;
   const board = (f.board ?? []).map((b) => {
+    if (b.kind === 'pad') return pad(b.at.map(u) as Mm);
     if (b.kind === 'button') return cap(b.at.map(u) as Mm);
     if (b.kind === 'window' && 'r' in b) return `<circle cx="${u(b.at[0])}" cy="${u(b.at[1])}" r="${u(b.r)}" fill="${M.dark}" style="stroke:var(--s-fg)" stroke-opacity=".14"/>`;
     const r = b as Rect;
+    if (r.kind === 'socket') return rect(r, `fill="${M.pins}" fill-opacity=".65" style="stroke:var(--s-fg)" stroke-opacity=".6"`);
     if (r.kind === 'shield') return rect(r, `style="fill:var(--s-fg);stroke:var(--s-fg)" fill-opacity=".1" stroke-opacity=".15"`);
     if (r.kind === 'speaker') return rect(r, `fill="${M.dark}" style="stroke:var(--s-fg)" stroke-opacity=".1"`);
     return rect(r, `style="fill:var(--s-fg)" fill-opacity=".08"`);
@@ -280,7 +286,18 @@ export function mount(svg: SVGSVGElement, f: RecoveryData, onBeat?: (i: number) 
     })()
     : '';
 
-  const [bx, by] = BTN ? P(...BTN) : [VB.w / 2, VB.h / 2];
+  const midpoint = (a: Mm, b: Mm): Mm => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const [bx, by] = pads ? P(...midpoint(...pads)) : BTN ? P(...BTN) : [VB.w / 2, VB.h / 2];
+  // Keep the two contact rings tight so a pad between them never looks selected.
+  const contacts = pads ? `${pads.map(pad).join('')}<g id="kr-bridge" opacity="0">
+    ${pads.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${3.6 * g}" style="fill:var(--ember-a)"/>
+      <circle cx="${x}" cy="${y}" r="${5.4 * g}" fill="none" style="stroke:var(--ember-a)" stroke-width="${g}"/>`).join('')}
+  </g>` : '';
+  const callouts = pads?.map((_, i) => `<g id="kr-pad${i}" opacity="0">
+    <path d="M0 0h${i ? 50 : -50}" style="stroke:var(--ember-a)" stroke-width="1.5"/>
+    <rect x="${i ? 50 : -134}" y="-16" width="84" height="32" rx="9" style="fill:var(--night);stroke:var(--ember-a)"/>
+    <text x="${i ? 92 : -92}" y="5" text-anchor="middle" font-family="var(--f-sans)" font-size="16" font-weight="600" style="fill:var(--ember-a)"></text>
+  </g>`).join('') ?? '';
   const says = f.ready?.says ?? 'Ready.';
   svg.setAttribute('viewBox', `0 0 ${VB.w} ${VB.h}`);
   svg.innerHTML = `
@@ -303,7 +320,7 @@ export function mount(svg: SVGSVGElement, f: RecoveryData, onBeat?: (i: number) 
     <rect width="${Wu}" height="${Hu}" rx="${R}" fill="url(#kr-case)" style="stroke:var(--s-fg)" stroke-opacity=".22"/>
     <rect x="${u(3)}" y="${u(3)}" width="${Wu - u(6)}" height="${Hu - u(6)}" rx="${R * 0.6}" fill="${M.boardBed}" style="stroke:var(--s-fg)" stroke-opacity=".08"/>
     <g clip-path="url(#kr-board)">${board}<rect id="kr-sweep" x="-200" y="-60" width="160" height="${Hu + 120}" fill="url(#kr-sweepG)" transform="rotate(20 ${Wu / 2} ${Hu / 2})"/></g>
-    ${BTN ? `${[0, 1, 2].map((i) => `<circle id="kr-r${i}" cx="${BTN[0]}" cy="${BTN[1]}" r="${10 * g}" fill="none" style="stroke:var(--ember-b)" stroke-width="${2 * g}"/>`).join('')}
+    ${pads ? contacts : BTN ? `${[0, 1, 2].map((i) => `<circle id="kr-r${i}" cx="${BTN[0]}" cy="${BTN[1]}" r="${10 * g}" fill="none" style="stroke:var(--ember-b)" stroke-width="${2 * g}"/>`).join('')}
     ${cap(BTN, 'id="kr-btn"')}` : ''}${recessArt}
   </g>
   ${cordArt}
@@ -321,12 +338,14 @@ export function mount(svg: SVGSVGElement, f: RecoveryData, onBeat?: (i: number) 
   <g>${SCREWS.map((x) => x.back || x.stand ? '' : sideHalo(x.at)).join('')}${SCREWS.map(({ at: [X, Y] }, i) => `<g id="kr-s${i}"><ellipse cx="${X}" cy="${Y}" rx="6.5" ry="4" fill="${M.screw}" stroke="${M.screwEdge}"/><path id="kr-slot${i}" d="M${X - 4} ${Y}H${X + 4}" stroke="${M.slot}" stroke-width="1.4"/></g>`).join('')}</g>` : stand}
   <rect id="kr-spotRect" x="${-2 * VB.w}" y="${-2 * VB.h}" width="${5 * VB.w}" height="${5 * VB.h}" fill="url(#kr-spot)"/>
 </g>
+${callouts}
 <g id="kr-hold" opacity="0"><rect x="0" y="-16" width="132" height="32" rx="16" style="fill:var(--night);stroke:var(--ember-a)" fill-opacity=".92" stroke-opacity=".45"/><circle cx="16" cy="0" r="4" style="fill:var(--ember-a)"/><text x="28" y="4.5" font-family="var(--f-sans)" font-size="12.5" style="fill:var(--s-fg)">Keep holding</text></g>
 <g id="kr-ready" opacity="0"><rect x="0" y="-16" width="${36 + 6.6 * says.length}" height="32" rx="16" style="fill:var(--night);stroke:var(--green)" fill-opacity=".92" stroke-opacity=".5"/><circle cx="16" cy="0" r="4" style="fill:var(--green)"/><text x="28" y="4.5" font-family="var(--f-sans)" font-size="12.5" style="fill:var(--s-fg)">${says}</text></g>
 </g>`;
 
   const tl = timeline(f);
   const $ = (id: string) => svg.querySelector('#kr-' + id);
+  bridge?.labels.forEach((label, i) => { $('pad' + i)!.querySelector('text')!.textContent = label; });
   const set = (id: string, a: string, v: string | number) => { $(id)?.setAttribute(a, String(v)); };
   const never: Span = { start: 1e9, end: 1e9 };
   const beat = (t: number) => tl.beats.findIndex(([a, e]) => t >= a && t < e);
@@ -339,9 +358,12 @@ export function mount(svg: SVGSVGElement, f: RecoveryData, onBeat?: (i: number) 
   const closeUp = (p: Mm, z: number, r: number): Cam => (g < 1 ? { f: p, a: CEN, z: z * zoom, r: r * g, dim: 1 } : { f: p, a: p, z, r, dim: 1 });
   const cam0: Cam = { f: [bx, by], a: [bx, by], z: 1, r: 700, dim: 0 };
   const moves: { span: Span; to: Cam }[] = [];
-  if (tl.focus) moves.push({ span: tl.focus, to: closeUp([bx, by], 1.16, 90) });
+  if (tl.focus) moves.push({ span: tl.focus, to: closeUp([bx, by], pads ? 4.5 : 1.16, 90) });
   if (tl.toCord && CORD) moves.push({ span: tl.toCord, to: closeUp(CORD, 1.1, 190) });
-  if (tl.toPort && PORT) moves.push({ span: tl.toPort, to: closeUp(g < 1 || !BTN ? PORT.top : [(bx + PORT.top[0]) / 2, (by + PORT.top[1]) / 2], 1.1, 190) });
+  if (tl.toPort && PORT) {
+    const center = BTN && (pads || g === 1) ? midpoint([bx, by], PORT.top) : PORT.top;
+    moves.push({ span: tl.toPort, to: closeUp(center, pads ? 2.5 : 1.1, 190) });
+  }
   if (tl.toSwitch && SW) moves.push({ span: tl.toSwitch, to: closeUp(SW, 1.1, 150) });
   if (tl.back) moves.push({ span: tl.back, to: closeUp([bx, by], 1.16, 90) });
   moves.sort((a, b) => a.span.start - b.span.start);
@@ -395,12 +417,21 @@ export function mount(svg: SVGSVGElement, f: RecoveryData, onBeat?: (i: number) 
     set('zoom', 'transform', `translate(${ax} ${ay}) scale(${z.toFixed(4)}) translate(${-fx} ${-fy})`);
     const hd = tl.hold ?? never;
     const holding = t > hd.start && t < hd.end;
-    [0, 1, 2].forEach((i) => {
-      const ph = ((((t - hd.start) / 1.5 + i / 3) % 1) + 1) % 1; // also before the hold starts, so r stays positive
-      set('r' + i, 'r', ((8 + 30 * ph) * g).toFixed(1));
-      set('r' + i, 'opacity', holding ? (0.9 * (1 - ph)).toFixed(3) : 0);
-    });
-    ($('btn') as SVGElement | null)?.style.setProperty('fill', holding ? 'var(--ember-b)' : M.button);
+    if (pads) {
+      set('bridge', 'opacity', holding ? 1 : 0);
+      pads.forEach((p, i) => {
+        const [px, py] = P(...p);
+        set('pad' + i, 'transform', `translate(${ax + (px - fx) * z} ${ay + (py - fy) * z})`);
+        set('pad' + i, 'opacity', holding ? 1 : 0);
+      });
+    } else {
+      [0, 1, 2].forEach((i) => {
+        const ph = ((((t - hd.start) / 1.5 + i / 3) % 1) + 1) % 1; // also before the hold starts, so r stays positive
+        set('r' + i, 'r', ((8 + 30 * ph) * g).toFixed(1));
+        set('r' + i, 'opacity', holding ? (0.9 * (1 - ph)).toFixed(3) : 0);
+      });
+      ($('btn') as SVGElement | null)?.style.setProperty('fill', holding ? 'var(--ember-b)' : M.button);
+    }
     // A plug: its guide line while the camera gets there, the glow on its socket, sliding in, the click.
     const plugIn = (id: string, glow: string, click: string, [cx, cy]: Mm, tp: Span, pl: Span, cl: Span) => {
       const gd = ease(seg(t, tp.start + 0.1, tp.end));
@@ -431,7 +462,7 @@ export function mount(svg: SVGSVGElement, f: RecoveryData, onBeat?: (i: number) 
       set('swClick', 'opacity', t > fl.start + 0.1 && t < fl.end ? (1 - kc).toFixed(3) : 0);
     }
     // Beside the button; kept in view while the camera is on something else far away (the switch).
-    const lx = ax + (bx - fx) * z + 46, ly = ay + (by - fy) * z - 56;
+    const lx = ax + (bx - fx) * z + 46, ly = ay + (by - fy) * z - (pads ? 100 : 56);
     const inView = (x: number, y: number, w: number) => `translate(${Math.min(Math.max(x, 8), VB.w - w - 8)} ${Math.min(Math.max(y, 24), VB.h - 24)})`;
     set('hold', 'transform', inView(lx, ly, 132));
     set('ready', 'transform', inView(lx, ly, 36 + 6.6 * says.length));

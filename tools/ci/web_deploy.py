@@ -65,6 +65,7 @@ KILN = (
     'kiln', 'frame-agent', 'frames/*/installer', 'frames/*/design', 'packages', 'branding',
     'frames/lululemon-mirror/overlay', 'tools/mirror/stock-probe-app/prebuilt', 'frames/aqara-s1-plus/tools/root', 'frames/aqara-s1-plus/tools/radio',
     'frames/aqara-s1-plus/tools/install', 'frames/shelly-wall-display-xl/tools/root',
+    'frames/sonoff-nspanel-pro-120/tools/root', 'frames/sonoff-nspanel-pro-120/research/board-recovery.webp',
     'docs/img/fel-button.jpg', 'docs/img/shelly-xl-recovery-button.webp',  # frame recipes import these
     'package.json', 'package-lock.json', 'tsconfig.base.json',
     '.github/workflows/web-deploy.yml', 'tools/ci/web_deploy.py', 'tools/ci/kiln_smoke.py',

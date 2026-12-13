@@ -23,6 +23,7 @@ describe('kindProblems', () => {
       'aqara-s1-plus': 'full', 'generic-android': 'device', 'google-pixel-tablet': 'tested', 'lululemon-mirror': 'device',
       'samsung-galaxy-tab-a-10-1-2016': 'tested',
       'shelly-wall-display-xl': 'full',
+      'sonoff-nspanel-pro-120': 'full',
     });
     expect(read('google-pixel-tablet').base).toBe('generic-android');
   });

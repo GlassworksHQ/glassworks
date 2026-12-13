@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kiln Recovery Preview</title>
 <style>
-:root{--fg:#f4f4f5;--mu:#a1a1aa;--fa:#6b6b74;--edge:rgba(255,255,255,.1);--glow:#fdba74;--ember:#f43f5e}
+:root{--fg:#f4f4f5;--mu:#a1a1aa;--fa:#6b6b74;--edge:rgba(255,255,255,.1);--glow:#fdba74;--ember:#f43f5e;--ember-a:#fdba74;--ember-b:#f43f5e;--night:#0a0b0f;--green:#4ade80;--s-fg:#f4f4f5;--f-sans:Inter,system-ui,sans-serif;--f-mono:ui-monospace,Consolas,monospace}
 body{margin:0;background:#06070a;font:14px/1.5 Inter,system-ui,sans-serif;color:var(--fg);-webkit-font-smoothing:antialiased;padding:24px max(16px,env(safe-area-inset-left))}
 .stage{max-width:760px;margin:0 auto;background:#0a0b0f;border-radius:16px;border:1px solid var(--edge);padding:22px 24px 18px;display:grid;gap:12px}
 h1{margin:0;font-weight:200;font-size:38px;letter-spacing:-.03em}
@@ -34,7 +34,8 @@ fetch(id + '.json').then((r) => r.json()).then((f) => {
   document.getElementById('scene').setAttribute('aria-label', 'How to put the ' + f.name + ' in recovery mode: ' + f.steps.join(', '));
   const p = KilnRecovery.mount(document.getElementById('scene'), document.getElementById('beats'), f);
   window.KILN_DRAW = p.draw;
-  p.play();
+  const still = new URLSearchParams(location.search).get('t');
+  if (still != null) { p.stop(); p.draw(Number(still)); } else p.play();
   document.getElementById('meta').innerHTML = `<code>${id}.json</code> · ${f.steps.length} steps · ${p.duration.toFixed(1)} s loop`;
 }).catch((e) => { document.getElementById('meta').textContent = 'Could not load ' + id + '.json: ' + e.message; });
 </script>

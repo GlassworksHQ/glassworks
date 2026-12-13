@@ -14,7 +14,8 @@ export interface PanelShell {
    * command's stream is closed on the panel and the call rejects with the signal's reason.
    */
   run(cmd: string, signal?: AbortSignal): Promise<{ out: string; code: number }>;
-  push(path: string, data: Uint8Array, mode?: number): Promise<void>;
+  /** `onProgress`: bytes handed to adb so far, as the copy goes (a large APK takes a while over USB). */
+  push(path: string, data: Uint8Array, mode?: number, onProgress?: (done: number, total: number) => void): Promise<void>;
   /** A raw stream to a service on the panel (e.g. 'localabstract:…'), if the transport has one. */
   openStream?(service: string): Promise<ByteStream>;
   /**
@@ -34,6 +35,11 @@ export interface PanelShell {
  */
 /** How long a timed-out connect waits for the device's release before it rejects anyway. */
 const RELEASE_MS = 1000;
+
+/** How much of a pushed file goes to adb at a time: small enough for a smooth count, large enough not to slow it. */
+const PUSH_CHUNK = 256 * 1024;
+/** How long a push may go without adb taking another piece before it counts as stopped. */
+const PUSH_STALL_MS = 30_000;
 
 /** How long a restart into the bootloader waits for adb's reply before it counts as done. */
 const REBOOT_MS = 5000;
@@ -132,16 +138,38 @@ export class Panel implements PanelShell {
     return (await this.adb.getProp(key)).trim();
   }
 
-  async push(path: string, data: Uint8Array, mode = 0o644): Promise<void> {
+  async push(path: string, data: Uint8Array, mode = 0o644, onProgress?: (done: number, total: number) => void): Promise<void> {
     const sync = await this.adb.sync();
+    // In pieces, pulled as adb sends them (highWaterMark 0), so the count follows the USB copy, not the enqueue. A copy
+    // that stops moving (adbd restarted under it, the cable pulled) fails after PUSH_STALL_MS instead of waiting forever.
+    let at = 0;
+    let moved = Date.now();
+    let watch: ReturnType<typeof setInterval> | undefined;
+    const stalled = new Promise<never>((_, reject) => {
+      watch = setInterval(() => {
+        if (Date.now() - moved > PUSH_STALL_MS) {
+          reject(new Error(`the copy to the device stopped at ${Math.floor((at * 100) / Math.max(1, data.length))}%: its USB connection or adb restarted. Try again`));
+        }
+      }, 1000);
+    });
     try {
-      await sync.write({
+      await Promise.race([stalled, sync.write({
         filename: path,
-        file: new ReadableStream<Uint8Array>({ start(c) { c.enqueue(data); c.close(); } }),
+        file: new ReadableStream<Uint8Array>({
+          pull(c) {
+            moved = Date.now();
+            if (at >= data.length) { c.close(); return; }
+            const end = Math.min(at + PUSH_CHUNK, data.length);
+            c.enqueue(data.subarray(at, end));
+            at = end;
+            onProgress?.(at, data.length);
+          },
+        }, { highWaterMark: 0 }),
         permission: mode,
-      });
+      })]);
     } finally {
-      await sync.dispose();
+      clearInterval(watch);
+      await Promise.race([sync.dispose().catch(() => {}), new Promise((r) => setTimeout(r, RELEASE_MS))]);
     }
   }
 
