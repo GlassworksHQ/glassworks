@@ -11,10 +11,13 @@ Home Assistant shows on the update card.
 
 ### Fixed
 - **Kiln no longer stops after the loader stage on newer Wall Display XL units running Shelly 2.8.6.** Shelly's
-  launcher could make itself device owner again right after Glassworks cleared it, then turn USB debugging off before
-  the app was copied. The Glassworks boot image (frame 0.2.1) now clears every file Android reads the owner from,
-  won't let the launcher re-register itself, and, if it's owner anyway, restarts Android's framework once to get
-  it off. Run Kiln again to get the new boot image.
+  launcher could become device owner again right after Glassworks cleared it, then turn USB debugging off before
+  the app was copied. The Glassworks boot image (frame 0.2.1) now clears every owner and policy file Android reads
+  (including backups, legacy files, symlinks, and immutable files), pins empty placeholders read-only before
+  Android starts, sweeps again at `on boot`, and refuses `dpm` calls naming Stargate. On first installs (no active
+  frame bundle) and with an updated frame bundle, first-boot provisioning also stops and restarts Android's
+  framework once if Stargate is still protected, logging diagnostics to `dmesg`. Run Kiln again to get the new
+  boot image.
 
 ## [1.1.5] - 2026-12-13
 

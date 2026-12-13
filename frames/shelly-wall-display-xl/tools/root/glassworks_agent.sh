@@ -53,8 +53,17 @@ stargate_owner_cleanup() {
   _sys=${GW_SYSTEM_DIR:-/data/system}
   _marker="$DIR/stargate_owner_pending"
   _admin="dev.glassworks.shelly_xl/dev.glassworks.AdminReceiver"
-  if [ -f "$_marker" ] \
-    || grep -q 'cloud\.shelly\.stargate' "$_sys/device_owner_2.xml" "$_sys/device_admins.xml" "$_sys/users/0/device_policies.xml" 2>/dev/null \
+  _has_sg=0
+  for _f in "$_sys/device_owner_2.xml" "$_sys/device_admins.xml" "$_sys/device_owner_2.xml.bak" \
+    "$_sys/device_owner.xml" "$_sys/device_owner.xml.bak" "$_sys/users/0/device_policies.xml" \
+    "$_sys"/users/*/profile_owner.xml "$_sys"/users/*/profile_owner.xml.bak; do
+    [ -f "$_f" ] && grep -q 'cloud\.shelly\.stargate' "$_f" 2>/dev/null && _has_sg=1
+  done
+  for _f in "$_sys/device_policies.xml" "$_sys/device_policies.xml.bak"; do
+    [ -f "$_f" ] && grep -q 'cloud\.shelly\.stargate' "$_f" 2>/dev/null \
+      && ! grep -q 'dev\.glassworks\.shelly_xl' "$_f" 2>/dev/null && _has_sg=1
+  done
+  if [ -f "$_marker" ] || [ "$_has_sg" = 1 ] \
     || grep -qx '<root />' "$_sys/device_owner_2.xml" 2>/dev/null \
     || grep -qx '<admins />' "$_sys/device_admins.xml" 2>/dev/null; then
     :
@@ -66,6 +75,8 @@ stargate_owner_cleanup() {
   pm list packages -e --user 0 dev.glassworks.shelly_xl 2>/dev/null | grep -Fxq 'package:dev.glassworks.shelly_xl' || return 0
   _cleared=0
   if [ -f "$_sys/device_owner_2.xml" ] && grep -q 'cloud\.shelly\.stargate' "$_sys/device_owner_2.xml" 2>/dev/null; then
+    umount "$_sys/device_owner_2.xml" 2>/dev/null || true
+    rm -f "$_sys/device_owner_2.xml" 2>/dev/null || true
     printf "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<root />\n" > "$_sys/device_owner_2.xml"
     chown 1000:1000 "$_sys/device_owner_2.xml" 2>/dev/null
     chmod 0600 "$_sys/device_owner_2.xml" 2>/dev/null
@@ -73,17 +84,41 @@ stargate_owner_cleanup() {
     _cleared=1
   fi
   if [ -f "$_sys/device_admins.xml" ] && grep -q 'cloud\.shelly\.stargate' "$_sys/device_admins.xml" 2>/dev/null; then
+    umount "$_sys/device_admins.xml" 2>/dev/null || true
+    rm -f "$_sys/device_admins.xml" 2>/dev/null || true
     printf "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<admins />\n" > "$_sys/device_admins.xml"
     chown 1000:1000 "$_sys/device_admins.xml" 2>/dev/null
     chmod 0600 "$_sys/device_admins.xml" 2>/dev/null
     restorecon "$_sys/device_admins.xml" 2>/dev/null
     _cleared=1
   fi
-  if [ -f "$_sys/users/0/device_policies.xml" ] && grep -q 'cloud\.shelly\.stargate' "$_sys/users/0/device_policies.xml" 2>/dev/null; then
-    rm -f "$_sys/users/0/device_policies.xml"
-    _cleared=1
-  fi
+  for _f in "$_sys/device_owner_2.xml.bak" "$_sys/device_owner.xml" "$_sys/device_owner.xml.bak" \
+    "$_sys/users/0/device_policies.xml" "$_sys"/users/*/profile_owner.xml "$_sys"/users/*/profile_owner.xml.bak; do
+    if [ -f "$_f" ] && grep -q 'cloud\.shelly\.stargate' "$_f" 2>/dev/null; then
+      umount "$_f" 2>/dev/null || true
+      rm -f "$_f"
+      _cleared=1
+    fi
+  done
+  for _f in "$_sys/device_policies.xml" "$_sys/device_policies.xml.bak"; do
+    if [ -f "$_f" ] && grep -q 'cloud\.shelly\.stargate' "$_f" 2>/dev/null \
+      && ! grep -q 'dev\.glassworks\.shelly_xl' "$_f" 2>/dev/null; then
+      umount "$_f" 2>/dev/null || true
+      rm -f "$_f"
+      _cleared=1
+    fi
+  done
   if [ "$_cleared" = 1 ]; then
+    if [ ! -e "$_sys/device_owner_2.xml" ] && [ ! -L "$_sys/device_owner_2.xml" ]; then
+      printf "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<root />\n" > "$_sys/device_owner_2.xml"
+      chown 1000:1000 "$_sys/device_owner_2.xml" 2>/dev/null; chmod 0600 "$_sys/device_owner_2.xml" 2>/dev/null
+      restorecon "$_sys/device_owner_2.xml" 2>/dev/null
+    fi
+    if [ ! -e "$_sys/device_admins.xml" ] && [ ! -L "$_sys/device_admins.xml" ]; then
+      printf "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<admins />\n" > "$_sys/device_admins.xml"
+      chown 1000:1000 "$_sys/device_admins.xml" 2>/dev/null; chmod 0600 "$_sys/device_admins.xml" 2>/dev/null
+      restorecon "$_sys/device_admins.xml" 2>/dev/null
+    fi
     mkdir -p "$DIR" 2>/dev/null && : > "$_marker" 2>/dev/null
     log -t glassworks_agent "cleared Shelly Stargate device owner XML; restart panel to finish handoff" 2>/dev/null
     return 0
@@ -98,6 +133,8 @@ stargate_owner_cleanup() {
     am force-stop "$_pkg" >/dev/null 2>&1
   done
   if [ "$_stargate_disabled" = 1 ]; then
+    umount "$_sys/device_owner_2.xml" 2>/dev/null || true
+    umount "$_sys/device_admins.xml" 2>/dev/null || true
     [ -f "$_sys/device_owner_2.xml" ] && grep -qx '<root />' "$_sys/device_owner_2.xml" 2>/dev/null && rm -f "$_sys/device_owner_2.xml"
     [ -f "$_sys/device_admins.xml" ] && grep -qx '<admins />' "$_sys/device_admins.xml" 2>/dev/null && rm -f "$_sys/device_admins.xml"
   fi
