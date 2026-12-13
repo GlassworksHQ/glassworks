@@ -673,7 +673,7 @@ def link(fam, open_entries, issues, split):
     # A case the reporter filed before whose measure moved to another band of the same check: still that issue's.
     open_votes, closed_votes = {}, {}
     for i in issues.values():
-        if i.number in split:
+        if i.number in split or (not i.is_open and not i.filed_by_reporter):
             continue
         hits = sum(1 for f in fam.findings if any(f.key in cases or any(k2 in cases for k2 in legacy_keys(f))
                                                   for k, cases in i.state.items() if same_check(k, fam)))
@@ -683,11 +683,16 @@ def link(fam, open_entries, issues, split):
         return max(open_votes, key=lambda n: (open_votes[n], -n)), "marker"
     votes, closed_open_votes = {}, {}
     # open.json links host cases, device-known.json device cases (device_entries): each family votes with its own.
+    # A closed hand-filed issue never owns the family (it isn't reopenable and must not swallow untracked cases);
+    # only closed reporter-filed issues fall back to closed_open_votes so plan() can reopen them when needed.
     for f in fam.findings:
         n = issue_number((open_entries.get(f.key) or {}).get("issue"))
         if n and n not in split:
-            target = closed_open_votes if (n in issues and not issues[n].is_open) else votes
-            target[n] = target.get(n, 0) + 1
+            if n in issues and not issues[n].is_open:
+                if issues[n].filed_by_reporter:
+                    closed_open_votes[n] = closed_open_votes.get(n, 0) + 1
+            else:
+                votes[n] = votes.get(n, 0) + 1
     if votes:
         return max(votes, key=lambda n: (votes[n], -n)), "open.json"
     mention_votes = {}
@@ -700,7 +705,7 @@ def link(fam, open_entries, issues, split):
     if mention_votes:
         return max(mention_votes, key=lambda n: (mention_votes[n], -n)), "mention"
     for i in sorted(issues.values(), key=lambda i: i.number):
-        if not i.is_open and fam.key in i.keys and i.number not in split:
+        if not i.is_open and i.filed_by_reporter and fam.key in i.keys and i.number not in split:
             return i.number, "marker"
     if closed_votes:
         return max(closed_votes, key=lambda n: (closed_votes[n], -n)), "marker"

@@ -1522,6 +1522,39 @@ class BorderlineGateTest(unittest.TestCase):
         self.assertEqual(c["args"][2], "2201")
         self.assertIn("#2201", md)
 
+    def test_closed_hand_filed_link_does_not_own_family_or_swallow_untracked_case(self):
+        # A closed hand-filed issue (#1900) linked to tile-a in device-known.json must not own the whole family or
+        # swallow an untracked failing tile-b: tile-b must get an open issue (filed new, or a closed reporter issue
+        # reopened).
+        closed_hand = {"number": 1900, "title": "Vitro: tile padding bug", "body": "hand-filed",
+                       "comments": [], "state": "CLOSED", "stateReason": "COMPLETED"}
+        fx = Fixture(self.tmp.name,
+                     issues=[closed_hand],
+                     device_known={"w320/tile-a": {"ink": "#1900", "level": "borderline"}})
+        rd = fx.device_report([
+            device_card("tile-a", ink=0.162, status="open"),
+            device_card("tile-b", ink=0.25, status="regression"),
+        ])
+        _, md = fx.run(rd, "--apply", "--run-id", "200")
+        self.assertEqual(fx.calls("reopen"), [])
+        [created] = fx.calls("create")
+        self.assertIn("tile-b", created["body"])
+        self.assertNotIn("closed as completed", md)
+
+        # When a closed reopenable reporter issue exists for the family, reopen it instead of letting #1900 swallow tile-b.
+        with tempfile.TemporaryDirectory() as d:
+            key = "device · native · tile"
+            closed_rep = reporter_issue(1309, key, ["w320/tile-b"], state="CLOSED", reason="COMPLETED", run=100)
+            fx2 = Fixture(d,
+                          issues=[closed_rep, closed_hand],
+                          device_known={"w320/tile-a": {"ink": "#1900", "level": "borderline"}})
+            rd2 = fx2.device_report([
+                device_card("tile-a", ink=0.162, status="open"),
+                device_card("tile-b", ink=0.25, status="regression"),
+            ])
+            fx2.run(rd2, "--apply", "--run-id", "200")
+            self.assertEqual([c["args"][2] for c in fx2.calls("reopen")], ["1309"])
+
     def test_viewport_and_dialog_units_close_when_listed_borderline_matches(self):
         for unit in ("dialog", "narrow", "compact", "wide"):
             with self.subTest(unit=unit), tempfile.TemporaryDirectory() as d:

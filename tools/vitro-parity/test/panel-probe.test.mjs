@@ -430,3 +430,160 @@ test('ha-panel-history refreshes again when staggered entity translations arrive
   await new Promise((r) => setImmediate(r));
   assert.equal(panelState({ panel: '/history' }).pending, 0, 'settled after wave 2');
 });
+
+test('ha-panel-history waits for delayed subscription callback data before starting redraw wait (#2251)', async () => {
+  let fetchCalls = 0;
+  let resolveRedraw;
+  const panel = new El('ha-panel-history', {
+    shadow: [],
+    props: {
+      hasUpdated: true,
+      _stateHistory: {
+        timeline: [{ entity_id: 'binary_sensor.front_door', data: [{ state: 'off', state_localize: 'off' }] }],
+      },
+      updateComplete: Promise.resolve(true),
+      _getHistory() {
+        // Mirrors HA frontend: _getHistory() starts a subscription and resolves before the callback delivers data.
+        fetchCalls++;
+        return Promise.resolve();
+      },
+    },
+  });
+  const ha = new El('home-assistant', {
+    props: {
+      __resources: { en: FULL_RESOURCES },
+      __inflightFragmentTranslations: new Map(),
+      hass: {
+        language: 'en',
+        states: {
+          'binary_sensor.front_door': { entity_id: 'binary_sensor.front_door', state: 'off', attributes: { device_class: 'door' } },
+        },
+        formatEntityState: (s) => (s.state === 'off' ? 'Closed' : 'Open'),
+      },
+    },
+  });
+  globalThis.document = new Node([ha, panel]);
+  globalThis.window = {};
+  globalThis.getComputedStyle = () => ({ visibility: 'visible', display: 'block', opacity: '1' });
+
+  // Probe 1 starts _getHistory(); its promise resolves immediately while subscription data has not landed yet.
+  const r1 = panelState({ panel: '/history' });
+  assert.ok(r1.pending > 0, 'stays pending when refresh starts');
+  assert.equal(fetchCalls, 1);
+  await new Promise((r) => setImmediate(r));
+
+  // Probe 2 after _getHistory() resolved, before the subscription callback updates _stateHistory.
+  const r2 = panelState({ panel: '/history' });
+  assert.ok(r2.pending > 0, 'must stay pending while subscription data has not arrived yet');
+  assert.equal(fetchCalls, 1, 'must not re-trigger _getHistory while waiting for subscription data');
+
+  // Subscription callback delivers localized _stateHistory and schedules a Lit redraw (pending updateComplete).
+  panel._stateHistory = {
+    timeline: [{ entity_id: 'binary_sensor.front_door', data: [{ state: 'off', state_localize: 'Closed' }] }],
+  };
+  panel.updateComplete = new Promise((res) => { resolveRedraw = res; });
+
+  // Probe 3 right after data arrives MUST stay pending until the post-data redraw completes.
+  const r3 = panelState({ panel: '/history' });
+  assert.ok(r3.pending > 0, 'must wait for post-data redraw instead of settling immediately');
+  assert.equal(fetchCalls, 1);
+
+  resolveRedraw(true);
+  await new Promise((r) => setImmediate(r));
+  const r4 = panelState({ panel: '/history' });
+  assert.equal(r4.pending, 0, 'settles once subscription data and post-data redraw both complete');
+});
+
+test('ha-panel-history restores populated history when replacement subscription fails (#2251)', async () => {
+  let resolveRedraw;
+  let updates = 0;
+  const panel = new El('ha-panel-history', {
+    shadow: [],
+    props: {
+      hasUpdated: true,
+      _isLoading: false,
+      _error: undefined,
+      _stateHistory: {
+        timeline: [{ entity_id: 'binary_sensor.front_door', data: [{ state: 'off', state_localize: 'off' }] }],
+      },
+      updateComplete: Promise.resolve(true),
+      requestUpdate() { updates++; },
+      _getHistory() {
+        panel._isLoading = true;
+        panel._stateHistory = undefined;
+        return Promise.resolve();
+      },
+    },
+  });
+  const ha = new El('home-assistant', {
+    props: {
+      __resources: { en: FULL_RESOURCES },
+      __inflightFragmentTranslations: new Map(),
+      hass: {
+        language: 'en',
+        states: {
+          'binary_sensor.front_door': { entity_id: 'binary_sensor.front_door', state: 'off', attributes: { device_class: 'door' } },
+        },
+        formatEntityState: (s) => (s.state === 'off' ? 'Closed' : 'Open'),
+      },
+    },
+  });
+  globalThis.document = new Node([ha, panel]);
+  globalThis.window = {};
+  globalThis.getComputedStyle = () => ({ visibility: 'visible', display: 'block', opacity: '1' });
+
+  // Probe 1 triggers replacement subscription; _stateHistory is cleared while loading.
+  const r1 = panelState({ panel: '/history' });
+  assert.ok(r1.pending > 0);
+  await new Promise((r) => setImmediate(r));
+
+  // Probe 2 while replacement subscription is still loading must stay pending (not settle on blank panel).
+  const r2 = panelState({ panel: '/history' });
+  assert.ok(r2.pending > 0, 'must not settle on blank panel while replacement subscription is loading');
+
+  // Replacement subscription fails: loading ends with empty _stateHistory and an error.
+  panel._isLoading = false;
+  panel._error = 'subscription failed';
+  panel.updateComplete = new Promise((res) => { resolveRedraw = res; });
+
+  const r3 = panelState({ panel: '/history' });
+  assert.ok(r3.pending > 0, 'stays pending until restored history redraws');
+  assert.ok(panel._stateHistory && panel._stateHistory.timeline.length === 1, 'restores prior populated history');
+  assert.equal(panel._stateHistory.timeline[0].data[0].state_localize, 'Closed', 'relocalizes restored history');
+  assert.equal(panel._error, undefined, 'clears replacement subscription error');
+  assert.ok(updates > 0, 'requests Lit update for restored history');
+
+  resolveRedraw(true);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(panelState({ panel: '/history' }).pending, 0, 'settles after restored history redraws');
+
+  // Also covers a rejecting _getHistory() promise that leaves _stateHistory empty.
+  let resolveRejectRedraw;
+  const panel2 = new El('ha-panel-history', {
+    shadow: [],
+    props: {
+      hasUpdated: true,
+      _isLoading: false,
+      _stateHistory: {
+        timeline: [{ entity_id: 'binary_sensor.front_door', data: [{ state: 'off', state_localize: 'off' }] }],
+      },
+      updateComplete: Promise.resolve(true),
+      requestUpdate() { updates++; },
+      _getHistory() {
+        panel2._isLoading = true;
+        panel2._stateHistory = undefined;
+        panel2.updateComplete = new Promise((res) => { resolveRejectRedraw = res; });
+        return Promise.reject(new Error('ws closed'));
+      },
+    },
+  });
+  globalThis.document = new Node([ha, panel2]);
+  assert.ok(panelState({ panel: '/history' }).pending > 0);
+  await new Promise((r) => setImmediate(r));
+  assert.ok(panelState({ panel: '/history' }).pending > 0, 'waits for redraw after rejection fallback');
+  assert.equal(panel2._stateHistory.timeline[0].data[0].state_localize, 'Closed');
+  assert.equal(panel2._isLoading, false);
+  resolveRejectRedraw(true);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(panelState({ panel: '/history' }).pending, 0);
+});
