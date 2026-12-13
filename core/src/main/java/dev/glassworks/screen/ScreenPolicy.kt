@@ -63,6 +63,7 @@ class ScreenPolicy(
     private val wakeLockTag: String,
     /** How the frame's screen sleeps ([dev.glassworks.frame.Frame.sleepMode]). */
     private val sleepMode: SleepMode = SleepMode.LOCK,
+    private val screenButton: ScreenButtonSource? = null,
 ) {
     internal companion object {
         const val TICK_MS = 1000L
@@ -201,6 +202,12 @@ class ScreenPolicy(
         }.getOrNull()
     }
 
+    /** Android's own adaptive brightness is on (`Settings.System.SCREEN_BRIGHTNESS_MODE` automatic); false if unreadable. */
+    private fun systemAdaptiveBrightness(): Boolean = runCatching {
+        android.provider.Settings.System.getInt(ctx.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE) ==
+            android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
+    }.getOrDefault(false)
+
     /** The last value [onBrightness] got. */
     private var sentBrightness = Float.NaN
 
@@ -248,6 +255,9 @@ class ScreenPolicy(
         if (windowBrightness != sentBrightness) sendBrightness()
         presence?.start(ctx, ::onPresence)
         light?.start(ctx, ::onLux)
+        screenButton?.start {
+            if (screenOn) sleep("screen button") else wake("screen button")
+        }
         ctx.registerReceiver(screenReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
@@ -268,6 +278,7 @@ class ScreenPolicy(
         handler.removeCallbacks(tick)
         presence?.stop(ctx)
         light?.stop(ctx)
+        screenButton?.stop()
         // start() may have thrown before it registered the receiver.
         runCatching { ctx.unregisterReceiver(screenReceiver) }
         brightnessObserver?.let { ctx.contentResolver.unregisterContentObserver(it) }
@@ -627,6 +638,18 @@ class ScreenPolicy(
         }
     }
 
+    /**
+     * The camera saw someone arrive while the proximity sensor already read near ([PresenceRelay.onArrival], #1922), so
+     * [near] didn't change: the same as an approach. A phone's proximity sensor that reads near while the screen is
+     * off mustn't keep the camera from waking it. Main thread.
+     */
+    fun arrived() {
+        if (!started) return
+        Log.i(logTag, "presence arrived (near already)")
+        lastActivity = SystemClock.elapsedRealtime()
+        if (!screenOn && prefs.approachWakes) wake("approach")
+    }
+
     private fun onPresence(nowNear: Boolean, raw: Float) {
         proximityRaw = raw
         if (nowNear == near) return
@@ -659,8 +682,13 @@ class ScreenPolicy(
     /**
      * The system brightness slider (notification shade) only writes Settings.System.SCREEN_BRIGHTNESS;
      * our own brightness is a window override that beats it. This app never writes that setting, so a
-     * change there is the user moving the slider: switch auto brightness off and follow the system
-     * value. Turning auto brightness back on (Home Assistant or app settings) resumes it.
+     * change there, with Android's adaptive brightness off, is the user moving the slider: switch auto
+     * brightness off and follow the system value. Turning auto brightness back on (Home Assistant or app
+     * settings) resumes it.
+     *
+     * With Android's adaptive brightness on (the default on phones), Android writes that setting itself as
+     * the room's light changes, and those writes look the same as a slider move: they turned our auto
+     * brightness off by itself a little after it was turned on (#1962). They're left alone then.
      */
     private fun watchSystemBrightness() {
         val startedAt = SystemClock.elapsedRealtime()
@@ -671,6 +699,7 @@ class ScreenPolicy(
                 if (visibleFloor != null && windowBrightness != sentBrightness) sendBrightness()
                 if (SystemClock.elapsedRealtime() - startedAt < 30_000) return // boot-time writes by the firmware
                 if (!prefs.autoBrightness && prefs.manualBrightness <= 0f) return // already following the system
+                if (systemAdaptiveBrightness()) return // Android's own writes as the light changes (#1962)
                 Log.i(logTag, "system brightness slider moved: following it (auto brightness off)")
                 prefs.autoBrightness = false
                 prefs.manualBrightness = 0f // <= 0: no window override, i.e. the system value

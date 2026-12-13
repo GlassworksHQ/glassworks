@@ -28,6 +28,7 @@ import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.island.VitroIslandServer
+import dev.glassworks.engine.vitro.panels.NativePanels
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -359,14 +360,13 @@ class VitroEngineTest {
     fun islandsShareOneRegistryFeed() {
         server.floorRegistry = org.json.JSONArray("""[{"floor_id": "ground", "name": "Ground floor"}]""")
         val page = readyPage()
-        val watch = page.javaClass.getDeclaredMethod("watchIslandRegistries", Function1::class.java).apply { isAccessible = true }
+        // The page's feed for its islands (IslandRegistryFeed), as the islands' sessions reach it.
+        val feed = page.javaClass.getDeclaredField("registryFeed").apply { isAccessible = true }.get(page) as IslandRegistryFeed
         val a = CopyOnWriteArrayList<JSONObject>()
         val b = CopyOnWriteArrayList<JSONObject>()
-        @Suppress("UNCHECKED_CAST")
-        val releaseA = watch.invoke(page, { set: JSONObject -> a += set }) as () -> Unit
+        val releaseA = feed.watch { set -> a += set }
         awaitMain("the first island's registries") { a.isNotEmpty() }
-        @Suppress("UNCHECKED_CAST")
-        val releaseB = watch.invoke(page, { set: JSONObject -> b += set }) as () -> Unit
+        val releaseB = feed.watch { set -> b += set }
         awaitMain("the second island's, from the same feed") { b.isNotEmpty() }
         assertEquals("ground", b.single().getJSONObject("floors").getJSONObject("ground").getString("floor_id"))
         assertEquals(1, server.commands("config/floor_registry/list").size)
@@ -646,6 +646,8 @@ class VitroEngineTest {
 
         val signIn = "$base/auth/authorize?client_id=abc&redirect_uri=def"
         page.load(signIn)
+        // Its page paints (the fake's right away): the native view that covered it while it loaded goes (#1892).
+        idle()
         assertEquals(1, fallback.opens.size)
         assertSame(activity, fallback.opens[0].activity)
         val fp = fallback.pages.single()
@@ -664,6 +666,7 @@ class VitroEngineTest {
 
         // Back to the native dashboard view: Vitro's view returns without reloading or opening another fallback.
         page.load("$base/wall-test/living")
+        settleHandoff()
         assertEquals(View.VISIBLE, vv.visibility)
         assertEquals(View.GONE, fp.view.visibility)
         assertEquals(2, fp.loads.size)
@@ -710,8 +713,13 @@ class VitroEngineTest {
             val loopback = engine.islandOrigin()
             assertTrue(loopback, loopback.startsWith("http://127.0.0.1:"))
 
+            // All activity opens natively. Area targets still need HA's registry resolution.
+            legacy.started = settings
+            page.load("$base/logbook")
+            idle()
+            assertTrue(NativePanels.isOpen(vitroView(page)))
             val pages = listOf(
-                "$base/auth/authorize?client_id=abc&redirect_uri=def", "$base/history", "$base/logbook",
+                "$base/auth/authorize?client_id=abc&redirect_uri=def", "$base/todo", "$base/logbook?area_id=kitchen",
                 "$base/profile/general", "$base/config/dashboard", "https://example.com/config/blueprint/import",
             )
             pages.forEach(page::load)
@@ -737,13 +745,17 @@ class VitroEngineTest {
         island.addView(alreadyGone)
         vv.addView(island)
 
-        page.load("$base/history")
+        page.load("$base/todo")
+        idle()
         assertEquals(View.INVISIBLE, surface.visibility)
         assertEquals("one hidden by its own card stays as it was", View.GONE, alreadyGone.visibility)
-        page.load("$base/logbook")
+        page.load("$base/logbook?area_id=kitchen")
+        idle()
         assertEquals(View.INVISIBLE, surface.visibility)
 
         page.load("$base/wall-test/living")
+        // The islands' surfaces come back once the native view has faded in over HA's page (#1892).
+        settleHandoff()
         assertEquals(View.VISIBLE, vv.visibility)
         assertEquals(View.VISIBLE, surface.visibility)
         assertEquals(View.GONE, alreadyGone.visibility)
@@ -765,6 +777,7 @@ class VitroEngineTest {
             "http://192.0.2.10:8124/wall-test/living",
         )) {
             page.load(u)
+            idle()
             assertEquals(u, shown().last())
             assertEquals("$u: the fallback is in front", View.GONE, vv.visibility)
         }
@@ -1032,9 +1045,9 @@ class VitroEngineTest {
     fun disposeForgetsHiddenSurfacesAndClosesACodeDialog() {
         val page = readyPage()
         val root = FrameLayout(activity).apply { addView(android.view.SurfaceView(activity)) }
-        page.javaClass.getDeclaredMethod("hideIslandSurfaces", View::class.java).apply { isAccessible = true }.invoke(page, root)
-        val hidden = page.javaClass.getDeclaredField("hiddenSurfaces").apply { isAccessible = true }.get(page) as List<*>
-        assertEquals(1, hidden.size)
+        val hidden = page.javaClass.getDeclaredField("islandSurfaces").apply { isAccessible = true }.get(page) as IslandSurfaces
+        hidden.hide(root)
+        assertEquals(1, hidden.count)
         dev.glassworks.engine.vitro.cards.HaCodeDialog.ask(vitroView(page).cardContext(testTheme(), viewIndex = 0)!!, "number", "Disarm") {}
         idle()
         val dialog = dev.glassworks.engine.vitro.cards.HaCodeDialog.lastShown!!
@@ -1042,7 +1055,7 @@ class VitroEngineTest {
 
         page.javaClass.getDeclaredMethod("dispose").apply { isAccessible = true }.invoke(page)
         idle()
-        assertTrue("no surface kept: $hidden", hidden.isEmpty())
+        assertEquals("no surface kept", 0, hidden.count)
         assertFalse("the code dialog went with the page", dialog.isShowing)
     }
 
@@ -1304,7 +1317,9 @@ class VitroEngineTest {
      */
     @Test
     fun aPageHandedToTheFallbackIsCapturedAsTheDashboardItLeftUntilItPaints() {
-        val page = readyPage()
+        // A page that hasn't painted (the fake's paint is the test's to send): the native view covers it till then (#1892).
+        val unpainted = RecordingEngine(paints = false)
+        val page = readyPage(vitro(unpainted))
         page.view.measure(
             View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY),
@@ -1312,10 +1327,11 @@ class VitroEngineTest {
         page.view.layout(0, 0, 800, 600)
         idle()
 
-        page.load("$base/history")
+        page.load("$base/todo")
         idle()
-        val fp = fallback.pages.single()
+        val fp = unpainted.pages.single()
         assertEquals("the fallback is in front", View.VISIBLE, fp.view.visibility)
+        assertEquals("under the native view, still covering it", View.VISIBLE, vitroView(page).visibility)
         var asked = 0
         var held: Bitmap? = null
         page.capture { asked++; held = it }
@@ -1328,7 +1344,8 @@ class VitroEngineTest {
         // Once HA's page has painted, its own picture.
         val painted = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
         fp.picture = painted
-        fallback.opens.single().host.onFirstPaint()
+        unpainted.opens.single().host.onFirstPaint()
+        idle()
         var after: Bitmap? = null
         page.capture { after = it }
         idle()
@@ -1344,11 +1361,11 @@ class VitroEngineTest {
             View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY),
         )
         page.view.layout(0, 0, 800, 600)
-        page.load("$base/history")
+        page.load("$base/todo")
         idle()
         page.capture { }
         idle()
-        page.load("$base/logbook")
+        page.load("$base/logbook?area_id=kitchen")
         idle()
         var called = false
         var pic: Bitmap? = null
@@ -1389,6 +1406,8 @@ class VitroEngineTest {
         assertEquals("$base/wall-test/living", buildViewUrl("$base/", "wall-test", "living"))
         assertEquals("$base/lovelace/0", buildViewUrl(base, null, "0"))
         assertEquals("$base/lovelace/0", buildViewUrl(base, "  ", "0"))
+        // The Lights panel's one view has no path: its address is the panel's, with its back arrow.
+        assertEquals("$base/light?historyBack=1", buildViewUrl("$base/", "light", "0"))
         assertNull(buildViewUrl(null, "wall-test", "living"))
         assertNull(buildViewUrl("", "wall-test", "living"))
         // And the parser reads it back.

@@ -164,5 +164,10 @@
   "settings.status.disabled": "Désactivé",
   "settings.status.off": "Désactivé",
   "settings.status.problem": "Problème",
-  "settings.status.unavailable": "Impossible d’exécuter"
+  "settings.status.unavailable": "Impossible d’exécuter",
+  "settings.screen.paneProximity": "Utilise le volet {pane} et le capteur de proximité",
+  "settings.screen.wakeBlocked": "L’écran ne se rallume pas tout seul",
+  "settings.screen.wakeBlockedDetail": "Quand les notifications de {product} sont désactivées, cet appareil empêche l’appli de rallumer l’écran. Il reste donc éteint quand quelqu’un s’approche et ne réagit ni à Home Assistant, ni à la voix, ni aux notifications. Autorise les notifications dans les paramètres Android : Applications → {product} → Notifications.",
+  "settings.about.star": "Tu aimes Glassworks ?",
+  "settings.about.starDetail": "Donne-lui une étoile sur GitHub pour aider les autres à le découvrir."
 }

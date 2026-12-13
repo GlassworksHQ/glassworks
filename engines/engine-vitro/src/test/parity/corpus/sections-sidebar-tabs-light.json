@@ -1,0 +1,124 @@
+{
+ "title": "Sections view: a sidebar that labels both tabs, HA's tab switcher on a single column (the mirror), beside the sections on more, light theme",
+ "dark": false,
+ "expect": {
+  "lock.front_door": "locked",
+  "binary_sensor.back_door": "off",
+  "binary_sensor.hall_smoke": "off",
+  "alarm_control_panel.home": "armed_home"
+ },
+ "view_config": {
+  "type": "sections",
+  "max_columns": 3,
+  "sections": [
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Hall"
+     },
+     {
+      "type": "tile",
+      "entity": "lock.front_door"
+     },
+     {
+      "type": "tile",
+      "entity": "binary_sensor.back_door"
+     },
+     {
+      "type": "tile",
+      "entity": "binary_sensor.hall_smoke"
+     }
+    ]
+   }
+  ],
+  "sidebar": {
+   "sections": [
+    {
+     "type": "grid",
+     "cards": [
+      {
+       "type": "heading",
+       "heading": "Alarm",
+       "heading_style": "title"
+      },
+      {
+       "type": "tile",
+       "entity": "alarm_control_panel.home",
+       "grid_options": {
+        "columns": 12
+       }
+      }
+     ]
+    }
+   ],
+   "content_label": "Devices",
+   "sidebar_label": "Activity"
+  }
+ },
+ "fixture": {
+  "states": {
+   "lock.front_door": {
+    "state": "locked",
+    "last_changed": "-2h",
+    "attributes": {
+     "friendly_name": "Front door",
+     "supported_features": 0
+    }
+   },
+   "binary_sensor.back_door": {
+    "state": "off",
+    "last_changed": "-3h",
+    "attributes": {
+     "device_class": "door",
+     "friendly_name": "Back door"
+    }
+   },
+   "binary_sensor.hall_smoke": {
+    "state": "off",
+    "last_changed": "-5h",
+    "attributes": {
+     "device_class": "smoke",
+     "friendly_name": "Hall smoke"
+    }
+   },
+   "alarm_control_panel.home": {
+    "state": "armed_home",
+    "last_changed": "-1h",
+    "attributes": {
+     "friendly_name": "Home alarm",
+     "code_arm_required": false,
+     "supported_features": 3
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "lock.front_door",
+    "ai": "hall"
+   },
+   {
+    "ei": "binary_sensor.back_door",
+    "ai": "hall"
+   },
+   {
+    "ei": "binary_sensor.hall_smoke",
+    "ai": "hall"
+   },
+   {
+    "ei": "alarm_control_panel.home"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "hall",
+    "name": "Hall",
+    "floor_id": null
+   }
+  ],
+  "floors": []
+ }
+}

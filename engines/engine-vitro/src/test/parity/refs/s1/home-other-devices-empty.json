@@ -1,0 +1,152 @@
+{
+ "case": "home-other-devices-empty",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "d8f594146bf4b01a760d67b867a9e3c1cf05d6b8095ee0a10ee6194ed7b20699",
+ "captureEnv": 2,
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 0,
+  "y": 0,
+  "width": 960,
+  "height": 480
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 0,
+   "y": 0,
+   "w": 960,
+   "h": 480,
+   "type": "hui-empty-state-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "All devices are organized",
+   "x": 368.5,
+   "y": 248.8,
+   "w": 223,
+   "h": 24,
+   "size": 20,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "There are no unassigned devices left. All devices are organized into areas.",
+   "x": 254,
+   "y": 295.8,
+   "w": 452,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.temp": {
+   "s": "23",
+   "a": {
+    "friendly_name": "Temperature",
+    "unit_of_measurement": "°C",
+    "device_class": "temperature"
+   },
+   "lc": 1794498960,
+   "lu": 1794498960
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "sensor.temp",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Temperature"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "  Desk  ",
+    "area_id": "den"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "den",
+    "name": "Den"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "temperature": {
+      "default": "mdi:thermometer"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

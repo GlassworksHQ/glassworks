@@ -12,6 +12,7 @@ import android.graphics.Path
 import android.view.View
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIcons
 
 /** The light sheet's selected fill in a light theme, and its selected icon in a dark one ([MoreInfoSheet]). */
@@ -24,7 +25,7 @@ internal enum class LightMode { BRIGHTNESS, COLOR, TEMP }
 internal class LightModeButton(context: Context, private val kind: LightMode, private val theme: ResolvedTheme) : View(context) {
     private val dp = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2.5f * dp }
+    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2f * dp }
     private val iconPath = Path()
     private val matrix = android.graphics.Matrix()
     private var shaderSize = 0
@@ -34,6 +35,13 @@ internal class LightModeButton(context: Context, private val kind: LightMode, pr
 
     var chosen = false
         set(v) { if (field != v) { field = v; invalidate() } }
+
+    /** HA's `/static/images/color_wheel.png` (`.wheel.color`), once loaded: the color toggle draws it, covered. */
+    var wheelImage: android.graphics.Bitmap? = null
+        set(v) { if (field !== v) { field = v; invalidate() } }
+    private val imagePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val imageClip = Path()
+    private val imageRect = android.graphics.RectF()
 
     /** HA's mode buttons stay pressed (`aria-pressed`) on the mode that shows. */
     override fun onInitializeAccessibilityNodeInfo(info: android.view.accessibility.AccessibilityNodeInfo) {
@@ -48,24 +56,26 @@ internal class LightModeButton(context: Context, private val kind: LightMode, pr
         contentDescription = when (kind) {
             LightMode.BRIGHTNESS -> HaText.ui("ui.card.light.brightness")
             LightMode.COLOR -> HaText.ui("ui.dialogs.more_info_control.light.color")
-            LightMode.TEMP -> HaText.ui("ui.card.light.color_temperature")
+            LightMode.TEMP -> HaText.ui("ui.dialogs.more_info_control.light.color_temp")
         }
     }
 
     override fun onDraw(canvas: Canvas) {
         val cx = width / 2f
         val cy = height / 2f
-        val r = minOf(width, height) / 2f
+        // ha-icon-button-group's thumb: a 40 px circle round the chosen 48 px toggle (more-info-light, #1908).
+        val r = 20f * dp
         if (kind == LightMode.BRIGHTNESS) {
             paint.shader = null
             val iconColor = if (chosen) {
-                paint.color = if (theme.dark) Color.WHITE else SELECTED_DARK
+                // The thumb in `--primary-text-color`, the icon in `--primary-background-color`.
+                paint.color = theme.primaryTextColor
                 canvas.drawCircle(cx, cy, r, paint)
-                if (theme.dark) SELECTED_DARK else Color.WHITE
+                ThemeResolver.parseColor(theme.vars["primary-background-color"]) ?: theme.backgroundColor
             } else {
                 theme.primaryTextColor
             }
-            val size = 22f * dp
+            val size = 24f * dp
             iconPath.set(brightnessGlyph)
             matrix.setScale(size / 24f, size / 24f)
             matrix.postTranslate(cx - size / 2f, cy - size / 2f)
@@ -74,7 +84,8 @@ internal class LightModeButton(context: Context, private val kind: LightMode, pr
             canvas.drawPath(iconPath, paint)
             return
         }
-        val inner = r - 6f * dp
+        // `.wheel`: 28 px; `border-only`: the thumb's 2 px ring round it.
+        val inner = 14f * dp
         // The shader follows the size (and the mode, which fixes its kind): built once per change, not per draw.
         if (shaderSize != width || shaderHeight != height || shaderKind != kind) {
             shaderSize = width
@@ -87,8 +98,20 @@ internal class LightModeButton(context: Context, private val kind: LightMode, pr
                     android.graphics.Shader.TileMode.CLAMP)
             }
         }
-        paint.color = Color.WHITE
-        canvas.drawCircle(cx, cy, inner, paint)
+        val image = wheelImage
+        if (kind == LightMode.COLOR && image != null) {
+            // `background-image: url(color_wheel.png); background-size: cover`, in the 28 px circle.
+            imageClip.reset()
+            imageClip.addCircle(cx, cy, inner, Path.Direction.CW)
+            canvas.save()
+            canvas.clipPath(imageClip)
+            imageRect.set(cx - inner, cy - inner, cx + inner, cy + inner)
+            canvas.drawBitmap(image, null, imageRect, imagePaint)
+            canvas.restore()
+        } else {
+            paint.color = Color.WHITE
+            canvas.drawCircle(cx, cy, inner, paint)
+        }
         if (chosen) {
             ring.color = theme.primaryTextColor
             canvas.drawCircle(cx, cy, r - ring.strokeWidth / 2f, ring)

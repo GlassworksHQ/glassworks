@@ -19,6 +19,47 @@ class HaDisplayTest {
     fun reset() = HaDisplay.reset()
 
     @Test
+    fun areaUsesTheEntityThenItsDeviceThenOnlyTheImmediateParent() {
+        HaDisplay.applyRegistry(JSONObject("""{"entities":[
+            {"ei":"sensor.own","di":"child","ai":"office"},
+            {"ei":"sensor.child","di":"child"},
+            {"ei":"sensor.inherited","di":"probe"},
+            {"ei":"sensor.orphan","di":"orphan"},
+            {"ei":"sensor.grandchild","di":"leaf"}
+        ]}"""))
+        HaDisplay.applyDevices(org.json.JSONArray("""[
+            {"id":"hub","area_id":"hall"},
+            {"id":"child","area_id":"study","parent_device_id":"hub"},
+            {"id":"probe","parent_device_id":"hub","area_id":null},
+            {"id":"orphan","parent_device_id":"absent"},
+            {"id":"leaf","parent_device_id":"probe"}
+        ]"""))
+        assertEquals("office", HaDisplay.areaOf("sensor.own"))
+        assertEquals("study", HaDisplay.areaOf("sensor.child"))
+        assertEquals("hall", HaDisplay.areaOf("sensor.inherited"))
+        assertNull(HaDisplay.areaOf("sensor.orphan"))
+        assertNull(HaDisplay.areaOf("sensor.grandchild"))
+    }
+
+    @Test
+    fun inheritedAreaMembershipKeepsRegistryOrderAndExcludesHiddenAndCategorizedEntities() {
+        HaDisplay.applyRegistry(JSONObject("""{"entities":[
+            {"ei":"sensor.z","di":"probe"},
+            {"ei":"sensor.hidden","di":"probe","hb":true},
+            {"ei":"sensor.diagnostic","di":"probe","ec":0},
+            {"ei":"sensor.config","di":"probe","ec":1},
+            {"ei":"sensor.elsewhere","di":"probe","ai":"office"},
+            {"ei":"sensor.a","ai":"hall"}
+        ],"entity_categories":{"0":"diagnostic","1":"config"}}"""))
+        HaDisplay.applyDevices(org.json.JSONArray("""[
+            {"id":"probe","parent_device_id":"hub"},{"id":"hub","area_id":"hall"}
+        ]"""))
+        assertEquals(listOf("sensor.z", "sensor.a"), HaDisplay.areaEntityIds("hall"))
+        HaDisplay.applyDevices(org.json.JSONArray("""[{"id":"probe","parent_device_id":"hub"}]"""))
+        assertEquals(listOf("sensor.a"), HaDisplay.areaEntityIds("hall"))
+    }
+
+    @Test
     fun numbersFollowHaFormatNumber() {
         // The string's own decimals stay; a whole step and value drop them; the registry's precision wins.
         assertEquals("1.0", HaDisplay.formatState("1.0", null, 0.1))

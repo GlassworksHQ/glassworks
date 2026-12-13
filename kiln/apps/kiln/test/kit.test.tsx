@@ -42,9 +42,9 @@ describe('Progress', () => {
     expect(row('Restart it').textContent).toContain('Now');
     // a step still to come says how long it usually takes
     expect(row('Install it').textContent).toBe('3Install it');
-    expect(screen.getByText('Step 2 of 3')).toBeTruthy();
-    expect(screen.getByRole('progressbar').getAttribute('aria-valuetext')).toBe('Step 2 of 3: Restart it');
-    expect(screen.getByRole('status').textContent).toBe('Step 2 of 3: Restart it. Now.');
+    expect(screen.getByText('Operation 2 of 3')).toBeTruthy();
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuetext')).toBe('Operation 2 of 3: Restart it');
+    expect(screen.getByRole('status').textContent).toBe('Operation 2 of 3: Restart it. Now.');
   });
 
   it('the running step shows its own percent and its note; one waiting on the person says Your turn', () => {
@@ -142,7 +142,8 @@ describe('Problem', () => {
   it('says whether the device is safe first, what to do next, and keeps the raw error for whoever asks', () => {
     render(<Problem title="The copy didn’t finish" safe="The panel’s system hasn’t changed." fix="Try again." details={<pre>ECONNRESET</pre>}><Foot><button type="button" className="btn ember">Try again</button></Foot></Problem>);
     const order = [...document.querySelector('.card.err')!.children].map((x) => x.className || x.tagName);
-    expect(order.slice(0, 4)).toEqual(['err-mark', 'H2', 'note ok', 'fix']);
+    expect(screen.getByRole('heading', { name: 'The copy didn’t finish' })).toBeTruthy();
+    expect(order.slice(0, 3)).toEqual(['outcome stopped', 'note ok', 'fix']);
     expect(screen.queryByText('ECONNRESET')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Details' }));
     expect(screen.getByText('ECONNRESET')).toBeTruthy();

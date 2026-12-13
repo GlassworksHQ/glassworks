@@ -647,16 +647,7 @@ class EntityStore {
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
             val id = o.optString("entity_id", "").ifEmpty { continue }
-            putDelivered(
-                id,
-                EntityState(
-                    entityId = id,
-                    state = o.optString("state", ""),
-                    attributes = toMap(o.optJSONObject("attributes")),
-                    lastChanged = parseTimestamp(o.opt("last_changed")),
-                    lastUpdated = parseTimestamp(o.opt("last_updated")),
-                ),
-            )
+            putDelivered(id, stateOf(id, o))
             changed += id
         }
         if (changed.isNotEmpty()) dispatch(changed)
@@ -766,6 +757,15 @@ class EntityStore {
             }
             return seconds
         }
+
+        /** One state of a `get_states` answer ([o], [id]'s), as the store holds it. */
+        internal fun stateOf(id: String, o: JSONObject) = EntityState(
+            entityId = id,
+            state = o.optString("state", ""),
+            attributes = toMap(o.optJSONObject("attributes")),
+            lastChanged = parseTimestamp(o.opt("last_changed")),
+            lastUpdated = parseTimestamp(o.opt("last_updated")),
+        )
 
         private fun toMap(obj: JSONObject?): Map<String, Any?> {
             if (obj == null) return emptyMap()

@@ -6,3 +6,11 @@
 .tab-model { width: 100%; max-width: 440px; justify-self: center; }
 .addr { font-size: 15px; overflow-wrap: anywhere; }
 .num li > .link { margin-left: 4px; }
+.tab-model {
+  container-type: inline-size;
+  padding-block: 14px;
+  border-radius: 18px;
+  background: radial-gradient(ellipse 80% 75% at 50% 110%, color-mix(in srgb,var(--ember-a) 35%,transparent),transparent),
+    linear-gradient(145deg,color-mix(in srgb,var(--sky) 12%,var(--night)),var(--night));
+}
+.tab-model [data-mount] { --u: 1cqw; }

@@ -360,7 +360,7 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       const updates = (await frame.updates(simulatedPanel(d, false, true, undefined, which === 'done'))).state;
       dispatch({ type: 'done', done: {
         title: t('done.title'), body: cap(t('done.body.onWifi', { the: 'the panel', ssid: 'Home Net' })),
-        backup: { name: `${plan.idPrefix}-20261112-101500.zip`, info: sim.backupInfo, hint: 'Original software, backed up. Keep it.' },
+        backup: { name: `${plan.idPrefix}-20261112-101500.zip`, info: sim.backupInfo, hint: t('backup.demoHint') },
         managePage: `http://${IP}:8099/`,
         updates: frame.silent[updates], updatesState: updates,
       } });
@@ -433,7 +433,10 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
     case 'error-written':
       install();
       dispatch({ type: 'log', line: '10:15:00 vbmeta flashed and verified' });
-      dispatch({ type: 'fail', failure: explain(new Error('boot: read-back does not match what was written'), 2, 'verified') });
+      dispatch({ type: 'fail', failure: {
+        ...explain(new Error('boot: read-back does not match what was written'), 2, 'verified'),
+        backup: { name: `${plan.idPrefix}-20261112-101500.zip`, info: sim.backupInfo, hint: t('backup.demoHint') },
+      } });
       return;
     default: {
       // every other way explain.ts can put a failure, one demo each (ERRORS)

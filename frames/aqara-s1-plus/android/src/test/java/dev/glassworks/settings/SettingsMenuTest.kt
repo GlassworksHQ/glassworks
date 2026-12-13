@@ -141,7 +141,7 @@ class SettingsMenuTest {
         // Experimental features, off by default: what Labs is, then Vitro.
         assertEquals(listOf("note", CoreSettings.VITRO_TITLE), m[CoreSettings.LABS])
         assertEquals(listOf(AqaraS1Plus.SETTINGS_TITLE), m["device"])
-        assertEquals(listOf("info", CoreSettings.LICENCES_TITLE), m["about"])
+        assertEquals(listOf("info", CoreSettings.LICENCES_TITLE, "info"), m["about"])
         assertEquals(listOf("info"), m["log"]) // the screen and sensor line moved here from About
     }
 
@@ -172,6 +172,13 @@ class SettingsMenuTest {
         assertEquals("", about.detail())
         val log = menu().first { it.id == "log" }.items[0] as SettingsItem.Info
         assertEquals("screen on", log.detail())
+    }
+
+    @Test
+    fun aboutAsksForAStarInKilnsWords() {
+        val star = menu().first { it.id == "about" }.items.last() as SettingsItem.Info
+        assertEquals("Enjoying Glassworks? Star it on GitHub to help others find it.", "${star.title()} ${star.detail().lines().first()}")
+        assertEquals("github.com/GlassworksHQ/glassworks", star.detail().lines().last())
     }
 
     @Test

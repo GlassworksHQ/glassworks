@@ -247,6 +247,10 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
 
     var active = false
         set(v) { if (field != v) { field = v; invalidate() } }
+
+    /** `ha-control-slider`'s `min` (a light's brightness: 1); its `max` is 100. */
+    var min = 0f
+        set(v) { if (field != v) { field = v; invalidate() } }
     var dragging = false
         private set
 
@@ -255,9 +259,19 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
     var onChange: ((Int) -> Unit)? = null
     var onRelease: ((Int) -> Unit)? = null
 
-    /** TalkBack and keys: a 0–100 % slider, as HA's `ha-control-slider` is. */
+    /** The value at the last release, unrounded: `ha-control-slider`'s own (a fan sends it stepped, as it is). */
+    var releasedValue = 0f
+        private set
+
+    /** A release at [value]: [releasedValue], then [onRelease] with it rounded. */
+    internal fun release(value: Float) {
+        releasedValue = value
+        onRelease?.invoke(value.roundToInt())
+    }
+
+    /** TalkBack and keys: a [min]–100 % slider, as HA's `ha-control-slider` is (a light's never reaches 0 %). */
     private val access = dev.glassworks.engine.vitro.ui.AdjustableAccess(
-        min = { 0 }, max = { 100 }, step = { 1 },
+        min = { Math.round(this@VerticalSliderPillView.min) }, max = { 100 }, step = { 1 },
         value = { Math.round(targetPct) },
         preview = { v ->
             pctAnimator?.cancel()
@@ -267,7 +281,7 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
             onChange?.invoke(v)
             dev.glassworks.engine.vitro.ui.VitroAccess.valueChanged(this)
         },
-        commit = { v -> onRelease?.invoke(v) },
+        commit = { v -> release(v.toFloat()) },
         // Back to HA's value, caption included (onChange), as a cancelled drag does: nothing is sent.
         restore = { bound?.let { targetPct = -1f; setPercent(it); onChange?.invoke(it) } },
     )
@@ -281,11 +295,12 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
         access.onInitialize(info)
     }
 
+    // `ha-control-slider`'s `disabled` (an unavailable entity): no drag, key or TalkBack edit.
     override fun performAccessibilityAction(action: Int, arguments: android.os.Bundle?): Boolean =
-        access.perform(action, arguments) ?: super.performAccessibilityAction(action, arguments)
+        (if (isEnabled) access.perform(action, arguments) else null) ?: super.performAccessibilityAction(action, arguments)
 
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean =
-        access.keyDown(keyCode) || super.onKeyDown(keyCode, event)
+        isEnabled && access.keyDown(keyCode) || super.onKeyDown(keyCode, event)
 
     override fun onKeyUp(keyCode: Int, event: android.view.KeyEvent): Boolean =
         access.keyUp(event) || super.onKeyUp(keyCode, event)
@@ -344,6 +359,24 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
         clip.addRoundRect(rect, radius, radius, Path.Direction.CW)
     }
 
+    /**
+     * `ha-control-slider`'s `showHandle` (a light's while it's on; a fan's never): its bar travels less, leaving room
+     * for the handle.
+     */
+    var showHandle = false
+        set(v) { if (field != v) { field = v; invalidate() } }
+
+    /**
+     * ha-control-slider (vertical): the track bar, as tall as the slider, moved down by (1 − value) of
+     * `--slider-size`: the whole height, or with [showHandle] the height less two `--handle-margin`s (thickness / 8)
+     * and the 4 px handle; its corners `--ha-border-radius-md`.
+     */
+    internal fun barTop(): Float {
+        val v = ((pct - min) / (100f - min)).coerceIn(0f, 1f)
+        val size = if (showHandle) height - 2f * (width / 8f) - 4f * dp else height.toFloat()
+        return (1f - v) * size
+    }
+
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
@@ -351,20 +384,23 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
         canvas.clipPath(clip)
         trackPaint.color = if (active || dragging) CardSurface.withAlpha(activeColor, 0.20f) else CardSurface.withAlpha(NEUTRAL, 0.10f)
         canvas.drawRect(rect, trackPaint)
-        if (pct > 0f) {
-            val top = h - h * pct / 100f
+        val margin = w / 8f
+        val handle = 4f * dp
+        val top = barTop()
+        if (pct > 0f && top < h) {
             fillPaint.color = activeColor
-            canvas.drawRect(0f, top, w, h, fillPaint)
-            val y = (top + 16f * dp).coerceAtMost(h - 10f * dp)
-            val hw = 22f * dp
-            handleRect.set(w / 2f - hw, y - 2f * dp, w / 2f + hw, y + 2f * dp)
-            canvas.drawRoundRect(handleRect, 2f * dp, 2f * dp, handlePaint)
+            handleRect.set(0f, top, w, top + h)
+            canvas.drawRoundRect(handleRect, 8f * dp, 8f * dp, fillPaint)
+            // `::after`, always on the bar: half the width, centred, 4 px tall, `--handle-margin` under the bar's top.
+            handleRect.set(w / 4f, top + margin, w * 3f / 4f, top + margin + handle)
+            canvas.drawRoundRect(handleRect, handle, handle, handlePaint)
         }
         canvas.restore()
     }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!isEnabled) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
@@ -376,7 +412,7 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
                 track(event.y)
                 dragging = false
                 parent?.requestDisallowInterceptTouchEvent(false)
-                onRelease?.invoke(pct.roundToInt())
+                release(pct)
                 // TalkBack reads the value the drag left (HA's bind that follows matches it, so it says nothing).
                 dev.glassworks.engine.vitro.ui.VitroAccess.valueChanged(this)
                 performClick()
@@ -399,7 +435,7 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
         val h = height.toFloat().coerceAtLeast(1f)
         pctAnimator?.cancel()
         pctAnimator = null
-        pct = ((1f - y / h) * 100f).coerceIn(0f, 100f)
+        pct = (min + (1f - y / h) * (100f - min)).coerceIn(min, 100f)
         targetPct = pct
         invalidate()
         onChange?.invoke(pct.roundToInt())
@@ -581,127 +617,6 @@ internal data class LightCaps(val brightness: Boolean, val color: Boolean, val c
 }
 
 /**
- * HA's hue/saturation wheel: hue around the circle (red at the right, counter-clockwise through yellow, green,
- * cyan, blue and magenta), white at the center. A 24 dp thumb in the chosen color follows the finger; the color
- * is reported on release through [onRelease].
- */
-internal class RgbColorWheelView(context: Context) : View(context) {
-    private val dp = resources.displayMetrics.density
-    private val huePaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val whitePaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val thumbFill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val thumbRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 2.5f * dp
-        color = Color.WHITE
-    }
-    private val thumbShadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 1f * dp
-        color = 0x40000000
-    }
-    private var hue = 0f
-    private var sat = 0f
-
-    var dragging = false
-        private set
-    var onRelease: ((Int) -> Unit)? = null
-
-    val color: Int get() = LightColor.hsvToArgb(hue, sat, 1f)
-
-    /** The color bound last, kept during a drag so a cancelled one goes back to it. */
-    private var bound: Int? = null
-
-    fun setColor(argb: Int) {
-        bound = argb
-        if (dragging) return
-        val (h, s) = LightColor.argbToHueSat(argb)
-        if (h != hue || s != sat) { hue = h; sat = s; invalidate() }
-    }
-
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        val cx = w / 2f
-        val cy = h / 2f
-        val r = radius().coerceAtLeast(1f)
-        huePaint.shader = android.graphics.SweepGradient(cx, cy, WHEEL_COLORS, null)
-        whitePaint.shader = android.graphics.RadialGradient(cx, cy, r, Color.WHITE, Color.TRANSPARENT, android.graphics.Shader.TileMode.CLAMP)
-    }
-
-    private fun radius(): Float = minOf(width, height) / 2f - 2f * dp
-
-    override fun onDraw(canvas: Canvas) {
-        val cx = width / 2f
-        val cy = height / 2f
-        val r = radius()
-        if (r <= 0f) return
-        canvas.drawCircle(cx, cy, r, huePaint)
-        canvas.drawCircle(cx, cy, r, whitePaint)
-        val (dx, dy) = offsetOf(hue, sat, r)
-        val tr = 12f * dp
-        thumbFill.color = color
-        canvas.drawCircle(cx + dx, cy + dy, tr, thumbFill)
-        canvas.drawCircle(cx + dx, cy + dy, tr + thumbShadow.strokeWidth / 2f, thumbShadow)
-        canvas.drawCircle(cx + dx, cy + dy, tr - thumbRing.strokeWidth / 2f, thumbRing)
-    }
-
-    @SuppressLint("ClickableViewAccessibility")
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                parent?.requestDisallowInterceptTouchEvent(true)
-                dragging = true
-                track(event.x, event.y)
-            }
-            MotionEvent.ACTION_MOVE -> track(event.x, event.y)
-            MotionEvent.ACTION_UP -> {
-                track(event.x, event.y)
-                dragging = false
-                parent?.requestDisallowInterceptTouchEvent(false)
-                onRelease?.invoke(color)
-                performClick()
-            }
-            MotionEvent.ACTION_CANCEL -> {
-                dragging = false
-                parent?.requestDisallowInterceptTouchEvent(false)
-                bound?.let { hue = -1f; setColor(it) }
-            }
-        }
-        return true
-    }
-
-    override fun performClick(): Boolean = super.performClick()
-
-    private fun track(x: Float, y: Float) {
-        val (h, s) = hueSatAt(x - width / 2f, y - height / 2f, radius())
-        hue = h
-        sat = s
-        invalidate()
-    }
-
-    companion object {
-        /** Clockwise on screen from the right, so hue climbs counter-clockwise as on HA's wheel. */
-        val WHEEL_COLORS = intArrayOf(
-            Color.RED, Color.MAGENTA, Color.BLUE, Color.CYAN, Color.GREEN, Color.YELLOW, Color.RED,
-        )
-
-        /** The hue (0..360, counter-clockwise from the right) and saturation (0..1, clamped at the rim) at an offset from the center. */
-        fun hueSatAt(dx: Float, dy: Float, radius: Float): Pair<Float, Float> {
-            var deg = Math.toDegrees(kotlin.math.atan2(-dy.toDouble(), dx.toDouble())).toFloat()
-            if (deg < 0f) deg += 360f
-            val sat = (kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat() / radius.coerceAtLeast(1f)).coerceIn(0f, 1f)
-            return deg to sat
-        }
-
-        /** The offset from the center where [hue] and [sat] sit on a wheel of [radius]. */
-        fun offsetOf(hue: Float, sat: Float, radius: Float): Pair<Float, Float> {
-            val rad = Math.toRadians(hue.toDouble())
-            val d = sat.coerceIn(0f, 1f) * radius
-            return (d * kotlin.math.cos(rad)).toFloat() to (-d * kotlin.math.sin(rad)).toFloat()
-        }
-    }
-}
-
-/**
  * HA's color temperature slider: a 36 dp rounded pill running from warm amber at the top (the light's minimum
  * Kelvin) to cool sky blue at the bottom (its maximum), with a white 44×5 dp bar at the current temperature.
  */
@@ -759,11 +674,12 @@ internal class ColorTempSliderView(context: Context, private val minK: Int, priv
         access.onInitialize(info)
     }
 
+    // `ha-control-slider`'s `disabled` (an unavailable entity): no drag, key or TalkBack edit.
     override fun performAccessibilityAction(action: Int, arguments: android.os.Bundle?): Boolean =
-        access.perform(action, arguments) ?: super.performAccessibilityAction(action, arguments)
+        (if (isEnabled) access.perform(action, arguments) else null) ?: super.performAccessibilityAction(action, arguments)
 
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean =
-        access.keyDown(keyCode) || super.onKeyDown(keyCode, event)
+        isEnabled && access.keyDown(keyCode) || super.onKeyDown(keyCode, event)
 
     override fun onKeyUp(keyCode: Int, event: android.view.KeyEvent): Boolean =
         access.keyUp(event) || super.onKeyUp(keyCode, event)
@@ -828,6 +744,7 @@ internal class ColorTempSliderView(context: Context, private val minK: Int, priv
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!isEnabled) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)

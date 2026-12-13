@@ -1,0 +1,13 @@
+{
+ "title": "HA's History panel in its narrow layout (720 px: the sources pane closed), which Vitro draws natively with nothing picked: its start state, \"Start by choosing…\" (#1736)",
+ "frames": [
+  "mirror"
+ ],
+ "route": "native",
+ "device": false,
+ "device_reason": "a whole page (HA's History panel): the device run draws cards at its four widths, not pages, so the host judges it until the device run draws panels (#1736)",
+ "panel": "/history",
+ "fixture": {
+  "states": {}
+ }
+}

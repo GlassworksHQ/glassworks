@@ -77,13 +77,14 @@ class MoreInfoLateStateTest {
         val sheet = MoreInfoSheet(ctx()) {}
         sheet.show(LIGHT)
         idle()
-        assertTrue("no state yet: the plain toggle", all(sheet).any { it is VerticalTogglePillView })
+        // more-info-light renders nothing without a stateObj (#1908).
+        assertTrue("no state yet: no control", all(sheet).none { it is VerticalTogglePillView || it is VerticalSliderPillView })
         assertEquals("no History button without a state", View.GONE, sheet.history().visibility)
         store.putLocal(colourLight())
         idle()
         assertTrue("the brightness slider", all(sheet).any { it is VerticalSliderPillView })
         assertTrue("the colour wheel", all(sheet).any { it is RgbColorWheelView })
-        assertTrue("no toggle left from before", all(sheet).none { it is VerticalTogglePillView })
+        assertTrue("no toggle left from before", all(sheet).none { it is dev.glassworks.engine.vitro.cards.HaControlSwitchView && it.isShown })
         // The History button is what a sheet opened with the state shows.
         val opened = MoreInfoSheet(ctx()) {}.also { it.show(LIGHT); idle() }
         assertEquals(opened.history().visibility, sheet.history().visibility)
@@ -109,13 +110,14 @@ class MoreInfoLateStateTest {
         val sheet = MoreInfoSheet(ctx()) {}
         sheet.show(LIGHT)
         idle()
-        assertTrue("opened unavailable: starts with the plain toggle", all(sheet).any { it is VerticalTogglePillView })
+        // more-info-light: an unavailable light with no color modes has no brightness: ha-state-control-toggle (#1908).
+        assertTrue("opened unavailable: starts with the toggle", all(sheet).any { it is dev.glassworks.engine.vitro.cards.HaControlSwitchView })
         assertTrue("opened unavailable: no colour wheel yet", all(sheet).none { it is RgbColorWheelView })
         store.putLocal(colourLight())
         idle()
         assertTrue("the brightness slider", all(sheet).any { it is VerticalSliderPillView })
         assertTrue("the colour wheel", all(sheet).any { it is RgbColorWheelView })
-        assertTrue("no toggle left from before", all(sheet).none { it is VerticalTogglePillView })
+        assertTrue("no toggle left from before", all(sheet).none { it is dev.glassworks.engine.vitro.cards.HaControlSwitchView && it.isShown })
     }
 
     @Test

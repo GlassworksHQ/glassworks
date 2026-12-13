@@ -1,0 +1,146 @@
+{
+ "states": [
+  {
+   "entity_id": "sensor.cell",
+   "state": "75",
+   "attributes": {
+    "device_class": "battery",
+    "friendly_name": "Level",
+    "unit_of_measurement": "%"
+   }
+  },
+  {
+   "entity_id": "sensor.override",
+   "state": "85",
+   "attributes": {
+    "device_class": "battery",
+    "friendly_name": "Other",
+    "unit_of_measurement": "%"
+   }
+  }
+ ],
+ "entities": {
+  "entities": [
+   {
+    "ei": "sensor.cell",
+    "en": "Level",
+    "di": "child"
+   },
+   {
+    "ei": "sensor.override",
+    "en": "Other",
+    "di": "child",
+    "ai": "office"
+   }
+  ],
+  "entity_categories": {
+   "0": "diagnostic"
+  }
+ },
+ "devices": [
+  {
+   "id": "entry",
+   "name": "Front door",
+   "area_id": "hall"
+  },
+  {
+   "id": "child",
+   "name": "Keypad",
+   "parent_device_id": "entry"
+  }
+ ],
+ "areas": [
+  {
+   "area_id": "hall",
+   "name": "Hall",
+   "floor_id": "ground"
+  },
+  {
+   "area_id": "office",
+   "name": "Office",
+   "floor_id": "upper"
+  }
+ ],
+ "floors": [
+  {
+   "floor_id": "ground",
+   "name": "Ground floor",
+   "level": 0
+  },
+  {
+   "floor_id": "upper",
+   "name": "Upstairs",
+   "level": 1,
+   "icon": "mdi:stairs"
+  }
+ ],
+ "panels": [
+  "home"
+ ],
+ "ui": {
+  "ui.panel.lovelace.strategy.home.areas": "Areas",
+  "ui.panel.lovelace.strategy.maintenance.devices": "Devices",
+  "ui.panel.lovelace.strategy.maintenance.other_devices": "Other devices"
+ },
+ "expected": {
+  "type": "sections",
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Ground floor",
+      "icon": "mdi:home-floor-0"
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Hall",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-hall"
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "sensor.cell",
+      "name": {
+       "type": "device"
+      }
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Upstairs",
+      "icon": "mdi:stairs"
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Office",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-office"
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "sensor.override",
+      "name": {
+       "type": "device"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "frontend": "20261125.1"
+}

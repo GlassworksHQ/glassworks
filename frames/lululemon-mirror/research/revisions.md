@@ -71,3 +71,6 @@ is read in fastboot.
 
 - Which units, by date or serial range, carry the NXP board. Nothing public establishes it.
 - Whether any software-only way in exists on the NXP board. None is reported.
+- Whether the kernel varies within one software version. One stock `1.21.0` unit (board label
+  `MIR63A0-00-P1 / PCA#500240 RevP18`, proto `0.0.29`) ran `3.10.49-perf-ga517f00fb8b`, a build no
+  other unit we know of reports ([community-1-21-0-wifi-module.md](community-1-21-0-wifi-module.md)).

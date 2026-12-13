@@ -1,7 +1,7 @@
 // Done's last line on an install: a quiet ask to star Glassworks on GitHub, in the credit line's look
 // (Credit.tsx). The same on every frame, since every frame runs the same Glassworks.
 import s from './Credit.module.css';
-import { useKilnT } from '../i18n/kiln';
+import { useSetupT } from '../i18n/setup';
 import { rich } from '../i18n/rich';
 
 export const REPO = 'https://github.com/GlassworksHQ/glassworks';
@@ -14,7 +14,7 @@ const Star = () => (
 
 /** "Enjoying Glassworks? Star it on GitHub." */
 export function StarOnGitHub() {
-  const t = useKilnT();
+  const t = useSetupT();
   return (
     <p className={`small ${s.credit}`}>
       <Star />

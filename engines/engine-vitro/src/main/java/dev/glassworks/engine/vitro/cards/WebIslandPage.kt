@@ -6,8 +6,10 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.compat.IslandScripts
+import dev.glassworks.engine.vitro.data.HaFrontend
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.island.IslandStrings
+import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -264,7 +266,7 @@ ${FRONTEND_WATCH_JS.replace(SCRIPT_END, "<\\\\/$1")}
 </script>
 <script>
 ${FORMAT_DURATION_JS.replace(SCRIPT_END, "<\\\\/$1")}
-</script>
+</script>${ingressSocketsScript(ctx.islandServer, base)}
 $resourceScripts
 </head>
 <body>
@@ -277,9 +279,6 @@ ${bridgeJs}</script>
 """.trimIndent()
     }
 
-    /** HA's right-to-left languages (its translationMetadata's `isRTL`). */
-    private val RTL_LANGUAGES = setOf("ar", "he", "fa", "ur", "ckb", "yi", "dv", "ps")
-
     /**
      * `translationMetadata.translations[language]` for an island: the language's own name for itself and whether
      * it reads right to left, as HA's frontend has them.
@@ -290,7 +289,7 @@ ${bridgeJs}</script>
         val own = runCatching { locale.getDisplayLanguage(locale) }.getOrNull()
             ?.takeIf { it.isNotBlank() && !it.equals(base, ignoreCase = true) }
             ?.let { name -> name.substring(0, 1).uppercase(locale) + name.substring(1) }
-        return JSONObject().put("nativeName", own ?: language).put("isRTL", base in RTL_LANGUAGES)
+        return JSONObject().put("nativeName", own ?: language).put("isRTL", HaFrontend.isRtl(language))
     }
 
     /** HA's `hass.panelUrl` for a dashboard at [pageUrl]: its first path segment (`lovelace`, `dashboard-wall`). */
@@ -537,6 +536,20 @@ ${bridgeJs}</script>
      * `performance.now()`, timers and animations are the real ones.
      */
     internal val ISLAND_HELD_CLOCK_JS: String by lazy { "\n" + islandScript("island-held-clock.js") }
+
+    /** A card's WebSocket to HA's ingress opens on the ingress origin (island-ingress.js, #1923). */
+    private val ISLAND_INGRESS_JS: String by lazy { "\n" + islandScript("island-ingress.js") }
+
+    /**
+     * The page's ingress script, naming the ingress origin [server] serves on (started here, so the page can) and the
+     * capability [base], on lines of its own; nothing without a server (the page as it was). Before the card's
+     * scripts: they may keep the page's WebSocket.
+     */
+    internal fun ingressSocketsScript(server: VitroIslandServer?, base: String): String {
+        val ingress = server?.startIngress() ?: return ""
+        fun js(s: String) = JSONObject.quote(s).replace("\\/", "/")
+        return "\n<script>$ISLAND_INGRESS_JS\nvitroIngressSockets(window, ${js(ingress)}, ${js(base)});\n</script>"
+    }
 
     /**
      * [ISLAND_HELD_CLOCK_JS] at [VitroClock]'s held instant ([VitroClock.instant]: where HA's page starts its clock,

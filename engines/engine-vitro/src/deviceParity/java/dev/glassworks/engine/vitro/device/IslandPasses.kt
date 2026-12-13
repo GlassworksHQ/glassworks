@@ -48,8 +48,14 @@ internal class IslandPasses(
         return islands.count { shown(it, now) }
     }
 
-    /** Whether [island] is in at [now]: drawn, or one flat fill (never partly composited) whose page has been done a while. */
-    fun shown(island: Island, now: Long): Boolean = !island.undrawn || !island.partial && emptyDone(island.page, now)
+    /**
+     * Whether [island] is in at [now]: drawn, or one flat fill (never partly composited) whose page has been done a while
+     * and that never drew. One that drew and then went flat lost its surface ([facts]), and is waited for until it draws
+     * again: counted in, it was captured blank (#1945: CI's "6 of 12 drawn, 12 of 12 pages done after 15838 ms: in and
+     * still", then "one flat fill after it had drawn" at the capture).
+     */
+    fun shown(island: Island, now: Long): Boolean =
+        !island.undrawn || !island.partial && island.page?.let { it !in drawnAt } == true && emptyDone(island.page, now)
 
     private fun emptyDone(page: String?, now: Long): Boolean = page != null && doneSince[page]?.let { now - it >= emptyMs } == true
 

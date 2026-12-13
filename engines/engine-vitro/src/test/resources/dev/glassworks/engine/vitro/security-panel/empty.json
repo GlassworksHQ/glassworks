@@ -1,0 +1,50 @@
+{
+ "_comment": "Nothing at all (made up)",
+ "ui": {
+  "ui.panel.lovelace.strategy.home.areas": "Areas",
+  "ui.panel.lovelace.strategy.home.other_areas": "Other areas",
+  "ui.panel.lovelace.strategy.security.devices": "Devices",
+  "ui.panel.lovelace.strategy.security.other_devices": "Other devices",
+  "ui.panel.lovelace.strategy.security.favorites": "Favorites",
+  "ui.panel.lovelace.strategy.security.active_alerts": "Active alerts",
+  "ui.panel.lovelace.strategy.security.activity": "Activity"
+ },
+ "panels": [
+  "home",
+  "light",
+  "climate",
+  "security"
+ ],
+ "components": [
+  "logbook",
+  "history"
+ ],
+ "states": [
+  {
+   "entity_id": "light.x",
+   "state": "on",
+   "attributes": {}
+  }
+ ],
+ "entities": {
+  "entities": [
+   {
+    "ei": "light.x"
+   }
+  ],
+  "entity_categories": {
+   "0": "config",
+   "1": "diagnostic"
+  }
+ },
+ "devices": [],
+ "areas": [],
+ "floors": [],
+ "security": {},
+ "expected": {
+  "type": "sections",
+  "max_columns": 3,
+  "sections": []
+ },
+ "frontend": "20261125.1"
+}

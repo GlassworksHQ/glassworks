@@ -101,3 +101,50 @@ internal fun cutTextView(ctx: VitroCardContext, sp: Float, color: Int, weight: I
         cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)
         includeFontPadding = false
     }
+
+/** Gecko's TextOverflow keeps no character of [tv]'s line in [boxCss]: its first one and the "…" are wider. */
+internal fun noLetterFits(tv: TextView, boxCss: Float, dp: Float): Boolean {
+    val t = tv.text
+    if (t.isEmpty()) return false
+    val first = Character.charCount(Character.codePointAt(t, 0))
+    return (tv.paint.measureText(t, 0, first) + tv.paint.measureText("\u2026")) / dp > boxCss
+}
+
+/**
+ * A name in the logbook or mini-media-player. A [GeckoCutText] that, cut bare at its box ([clipCss]: no letter fits before the "…"), says
+ * where GeckoView lays each char out ([GeckoBareCut]), so a reader decides a letter on the edge as the page's does: the
+ * device run read HA's "Re" of "Reading Lamp" in the 12 px info of a 150 px card, where Android's advances left only "R"
+ * with its middle inside.
+ */
+internal class ClippedNameText(context: Context, private val density: Float) : GeckoCutText(context),
+    dev.glassworks.engine.vitro.ui.ExactTextClip {
+    /** The box the name is cut bare at, CSS px; null while it isn't. */
+    private var clipCss: Float? = null
+        set(v) { if (field != v) { field = v; bare = null } }
+    private var bare: GeckoBareCut? = null
+
+    /** Preserve the CSS edge before the parent rounds the view width to a device pixel. */
+    fun fitName(boxCss: Float) {
+        exactBox = boxCss * density
+        val bareClip = noLetterFits(this, boxCss, density)
+        if (clip != bareClip) {
+            clip = bareClip
+            if (!clip) ellipsize = TextUtils.TruncateAt.END
+        }
+        clipCss = if (bareClip) boxCss else null
+    }
+
+    override val textShiftPx: Float get() = 0f
+    override val clipRightPx: Float? get() = clipCss?.let { it * density }
+
+    override fun drawnX(offset: Int): Float? {
+        val box = clipCss ?: return null
+        val b = bare ?: GeckoBareCut(text, paint, 0, Math.round(box * density), density).also { bare = it }
+        return b.drawnX(offset)
+    }
+
+    override fun onTextChanged(text: CharSequence?, start: Int, lengthBefore: Int, lengthAfter: Int) {
+        super.onTextChanged(text, start, lengthBefore, lengthAfter)
+        bare = null
+    }
+}

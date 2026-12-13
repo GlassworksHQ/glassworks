@@ -164,5 +164,10 @@
   "settings.status.disabled": "Avstängd",
   "settings.status.off": "Av",
   "settings.status.problem": "Problem",
-  "settings.status.unavailable": "Kan inte köras"
+  "settings.status.unavailable": "Kan inte köras",
+  "settings.screen.paneProximity": "Använder modulen {pane} och närhetssensorn",
+  "settings.screen.wakeBlocked": "Skärmen tänds inte automatiskt",
+  "settings.screen.wakeBlockedDetail": "På den här enheten får {product} inte tända skärmen när aviseringar är avstängda för appen. Då tänds inte skärmen när någon kommer nära. Inte heller Home Assistant, röstkommandon eller aviseringar kan tända den. Tillåt aviseringar i Androids inställningar under Appar → {product} → Aviseringar.",
+  "settings.about.star": "Gillar du Glassworks?",
+  "settings.about.starDetail": "Ge det en stjärna på GitHub så att andra hittar det."
 }

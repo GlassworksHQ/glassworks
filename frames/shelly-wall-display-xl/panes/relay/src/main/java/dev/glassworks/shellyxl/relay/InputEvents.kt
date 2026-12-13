@@ -23,6 +23,7 @@ data class InputEvent(val timeUs: Long, val type: Int, val code: Int, val value:
         const val KEY_F4 = 62
         const val KEY_F5 = 63
         const val KEY_F6 = 64
+        const val KEY_F10 = 68
         const val KEY_F11 = 87
         const val KEY_F12 = 88
 

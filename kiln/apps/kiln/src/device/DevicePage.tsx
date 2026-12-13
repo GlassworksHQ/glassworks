@@ -5,6 +5,7 @@
 // until then ?apk=release (its newest release) and ?apk=local (a file from this computer) are test links, or a demo.
 // The screens follow Kiln's (docs/design/kiln): one idea each, one ember button, the log one click away.
 import { useDisplayFrame } from '../i18n/frameNames';
+import { Outcome } from '../components/Outcome';
 import { Panel, adbKeyFromPkcs8, loadOrCreateAdbKey, type AdbKey, type PanelShell } from '@glassworks/adb';
 import { Assets, fmtSize, webUsbDevices, type DeviceEntry, type DeviceFrame, type DevicePhase, type StepCredits } from '@glassworks/kiln-core';
 import * as Collapsible from '@radix-ui/react-collapsible';
@@ -12,6 +13,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { BuiltOn, stepCredits } from '../components/Credit';
+import { imageDiagnostic, appDiagnostic } from '../report/sessionDiagnostic';
 import { Shell, useBrowserChip } from '../components/Shell';
 import { standardOfDevice } from '../standard/frame';
 import { StandardSession } from '../standard/session';
@@ -27,7 +29,7 @@ import { browserStageSecret, idbInPlaceStore } from './inPlace';
 import { IMAGE_DEMOS, imageDemo, type ImageDemo } from './imageDemo';
 import { KEEP_DEMOS, keepDemo, type KeepDemo } from './keepDemo';
 import { ImageOutcome, imageActions, ImageScreens, ImageStartOver, imageLevel, imageLock, imageNav, imageSteps } from './ImageScreens';
-import { Foot } from '../components/Nav';
+import { Foot, TroubleReport } from '../components/Nav';
 import { registry, type Entry } from '../wizard/registry';
 import { keptDevice } from './activity';
 import { ReleaseApk, TestOnly } from './ReleaseApk';
@@ -500,8 +502,7 @@ function Done({ s, session, f }: { s: AppState; session: AppSession; f: DeviceFr
     : previous ? t('app.undo.notRestored', { opened: tx(opened(r.removed.focused)), home: previous }) : t('app.undo.notRestoredPrevious', { opened: tx(opened(r.removed.focused)) });
   return (
     <section className="card" aria-labelledby="h">
-      <span className="okmark" aria-hidden="true">✓</span>
-      <h2 id="h">{title}</h2>
+      <Outcome>{title}</Outcome>
       <p className="lede">{body}</p>
       <BuiltOn credits={stepCredits(f.id, f.credits)} />
       <Foot back={null}>
@@ -535,7 +536,7 @@ function Failed({ s, session }: { s: AppState; session: AppSession }) {
       <h2 id="h">{s.flow === 'undo' ? t('app.failed.undo') : t('app.failed.install')}</h2>
       <p className="lede">{t('app.failed.lede')}</p>
       <pre className="raw">{s.error}</pre>
-      <Foot back={{ run: () => void session.again() }} backLabel={t('app.failed.back')} />
+      <Foot back={{ run: () => void session.again() }} backLabel={t('app.failed.back')}><TroubleReport /></Foot>
       <Log s={s} />
     </section>
   );
@@ -700,7 +701,7 @@ export function ImageFlow({ image, app, toApp, base }: { image: ImageSession; ap
   useEffect(() => { document.title = s.screen === 'adb' || s.screen === 'receive' ? t('wizard.title.ask', { name: f.name }) : t('wizard.title', { name: f.name }); }, [s.screen, f, t]);
   const community = image.recipes.find((x) => x.community);
   return (
-    <Shell steps={imageNav(image, s)} lock={imageLock(image)} actions={imageActions({ f: image, s })} level={imageLevel(s, image.recipe.community)} error={s.screen === 'error' || s.undo?.at === 'error'} chip={chip}>
+    <Shell diagnostic={imageDiagnostic(s)} steps={imageNav(image, s)} lock={imageLock(image)} actions={imageActions({ f: image, s })} level={imageLevel(s, image.recipe.community)} error={s.screen === 'error' || s.undo?.at === 'error'} chip={chip}>
       {/* no WebUSB: stop on the first screen, before a download and a build that only fail at the first USB call */}
       {chip?.kind === 'bad' ? <Browser /> : <ImageScreens d={f} f={image} s={s} m={app} ms={ms} />}
       {toApp && community && chip?.kind !== 'bad' && s.screen === 'image' && !image.inPlace && <p className="small">{rich(t, 'image.toApp', { link: <button type="button" className="link" onClick={toApp}>{t('image.toApp.link')}</button> }, { name: community.name })}</p>}
@@ -721,7 +722,7 @@ export function AppFlow({ session, toImage, base }: { session: AppSession; toIma
   const p = { s, session, f };
   const appNav = appNavOf(session);
   return (
-    <Shell steps={appNav(s)} level={level(s, f)} error={s.screen === 'error'} chip={chip}>
+    <Shell diagnostic={appDiagnostic(s)} steps={appNav(s)} level={level(s, f)} error={s.screen === 'error'} chip={chip}>
       {chip?.kind === 'bad' ? <Browser />
         : s.screen === 'off' ? <Off f={f} />
         : s.screen === 'pick' ? <Pick {...p} />

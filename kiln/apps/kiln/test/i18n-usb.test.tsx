@@ -43,6 +43,7 @@ describe('the tablet\'s own page in German', () => {
     render(german(<TabletScreens on={d.on} start={d.screen} load={d.load} />));
     await act(() => new Promise((r) => setTimeout(r, 0)));
     expect(heading()).toMatch(/Handy/);
-    expect(screen.getByRole('button', { name: 'Weiter' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Installierst du von einem Computer aus?' })).toBeTruthy();
+    expect(document.querySelector('a[download]')?.getAttribute('download')).toMatch(/\.apk$/);
   });
 });

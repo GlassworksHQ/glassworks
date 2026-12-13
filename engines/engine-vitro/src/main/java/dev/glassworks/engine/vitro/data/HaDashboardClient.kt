@@ -17,6 +17,9 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
+/** A lost reply says nothing about whether HA acted on a service request. */
+enum class ServiceCallOutcome { ACCEPTED, REFUSED, UNKNOWN }
+
 /** History point `(timestampEpochSec, numericValue)` for native sparkline/history-graph cards. */
 data class HistoryPoint(val epochSec: Double, val value: Double)
 
@@ -401,31 +404,25 @@ class HaDashboardClient(
      * [Listener.onServiceCallFailed] gets the toast's text.
      */
     fun callService(
-        domain: String,
-        service: String,
-        serviceData: JSONObject? = null,
-        target: JSONObject? = null,
+        domain: String, service: String, serviceData: JSONObject? = null, target: JSONObject? = null,
         done: ((Boolean) -> Unit)? = null,
+    ) = callServiceWithOutcome(domain, service, serviceData, target) { done?.invoke(it == ServiceCallOutcome.ACCEPTED) }
+
+    internal fun callServiceWithOutcome(
+        domain: String, service: String, serviceData: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome) -> Unit,
     ) {
-        val msg = JSONObject()
-            .put("type", "call_service")
-            .put("domain", domain)
-            .put("service", service)
+        val msg = JSONObject().put("type", "call_service").put("domain", domain).put("service", service)
         if (serviceData != null) msg.put("service_data", serviceData)
         if (target != null) msg.put("target", target)
         fun answered(res: JSONObject) {
-            if (res.optBoolean("success", false)) {
-                done?.invoke(true)
-                return
-            }
             val error = res.optJSONObject("error")
             val lost = error == null || isTransportError(res)
-            // HA's frontend: a restart (or a core update) that takes the connection with it did what it was asked.
-            if (lost && ServiceCallFailure.willDisconnect(domain, service, serviceData)) {
-                done?.invoke(true)
+            // HA counts a restart or core update that takes the connection with it as successful.
+            if (res.optBoolean("success", false) || (lost && ServiceCallFailure.willDisconnect(domain, service, serviceData))) {
+                done(ServiceCallOutcome.ACCEPTED)
                 return
             }
-            done?.invoke(false)
+            done(if (lost) ServiceCallOutcome.UNKNOWN else ServiceCallOutcome.REFUSED)
             if (!closed.get()) reportServiceFailure(domain, service, if (lost) null else error)
         }
         // Not queued (no connection): the caller hears it now, so an optimistic write rolls back.

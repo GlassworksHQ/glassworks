@@ -1,0 +1,854 @@
+{
+ "_comment": "As typical-home, the logbook not loaded: the alerts alone in the sidebar, which they hide while none is active (made up)",
+ "ui": {
+  "ui.panel.lovelace.strategy.home.areas": "Areas",
+  "ui.panel.lovelace.strategy.home.other_areas": "Other areas",
+  "ui.panel.lovelace.strategy.security.devices": "Devices",
+  "ui.panel.lovelace.strategy.security.other_devices": "Other devices",
+  "ui.panel.lovelace.strategy.security.favorites": "Favorites",
+  "ui.panel.lovelace.strategy.security.active_alerts": "Active alerts",
+  "ui.panel.lovelace.strategy.security.activity": "Activity"
+ },
+ "panels": [
+  "home",
+  "light",
+  "climate",
+  "security"
+ ],
+ "components": [
+  "history"
+ ],
+ "states": [
+  {
+   "entity_id": "camera.hall",
+   "state": "idle",
+   "attributes": {}
+  },
+  {
+   "entity_id": "lock.front",
+   "state": "locked",
+   "attributes": {}
+  },
+  {
+   "entity_id": "alarm_control_panel.home",
+   "state": "armed_home",
+   "attributes": {
+    "supported_features": 3
+   }
+  },
+  {
+   "entity_id": "cover.garage_door",
+   "state": "closed",
+   "attributes": {
+    "device_class": "garage",
+    "supported_features": 3
+   }
+  },
+  {
+   "entity_id": "cover.gate",
+   "state": "closed",
+   "attributes": {
+    "device_class": "gate"
+   }
+  },
+  {
+   "entity_id": "cover.hall_blind",
+   "state": "open",
+   "attributes": {
+    "device_class": "blind"
+   }
+  },
+  {
+   "entity_id": "cover.hall_window",
+   "state": "closed",
+   "attributes": {
+    "device_class": "window"
+   }
+  },
+  {
+   "entity_id": "binary_sensor.front_door",
+   "state": "off",
+   "attributes": {
+    "device_class": "door"
+   }
+  },
+  {
+   "entity_id": "binary_sensor.hall_smoke",
+   "state": "off",
+   "attributes": {
+    "device_class": "smoke"
+   }
+  },
+  {
+   "entity_id": "binary_sensor.hall_motion",
+   "state": "on",
+   "attributes": {
+    "device_class": "motion"
+   }
+  },
+  {
+   "entity_id": "binary_sensor.leak",
+   "state": "off",
+   "attributes": {
+    "device_class": "moisture"
+   }
+  },
+  {
+   "entity_id": "binary_sensor.tamper_diag",
+   "state": "off",
+   "attributes": {
+    "device_class": "tamper"
+   }
+  },
+  {
+   "entity_id": "binary_sensor.window_config",
+   "state": "off",
+   "attributes": {
+    "device_class": "window"
+   }
+  },
+  {
+   "entity_id": "lock.hidden",
+   "state": "locked",
+   "attributes": {}
+  },
+  {
+   "entity_id": "binary_sensor.co",
+   "state": "off",
+   "attributes": {
+    "device_class": "carbon_monoxide"
+   }
+  },
+  {
+   "entity_id": "binary_sensor.bed_window",
+   "state": "on",
+   "attributes": {
+    "device_class": "window"
+   }
+  },
+  {
+   "entity_id": "lock.porch",
+   "state": "unlocked",
+   "attributes": {}
+  },
+  {
+   "entity_id": "camera.loose",
+   "state": "idle",
+   "attributes": {}
+  },
+  {
+   "entity_id": "lock.loose",
+   "state": "jammed",
+   "attributes": {}
+  },
+  {
+   "entity_id": "binary_sensor.loose_gas",
+   "state": "off",
+   "attributes": {
+    "device_class": "gas"
+   }
+  },
+  {
+   "entity_id": "person.alice",
+   "state": "home",
+   "attributes": {}
+  },
+  {
+   "entity_id": "person.bob",
+   "state": "not_home",
+   "attributes": {}
+  },
+  {
+   "entity_id": "light.hall",
+   "state": "on",
+   "attributes": {}
+  },
+  {
+   "entity_id": "sensor.temp",
+   "state": "20",
+   "attributes": {
+    "device_class": "temperature"
+   }
+  }
+ ],
+ "entities": {
+  "entities": [
+   {
+    "ei": "camera.hall",
+    "ai": "hall"
+   },
+   {
+    "ei": "lock.front",
+    "ai": "hall"
+   },
+   {
+    "ei": "alarm_control_panel.home",
+    "ai": "hall"
+   },
+   {
+    "ei": "cover.garage_door",
+    "ai": "garage"
+   },
+   {
+    "ei": "cover.gate",
+    "ai": "garage"
+   },
+   {
+    "ei": "cover.hall_blind",
+    "ai": "hall"
+   },
+   {
+    "ei": "cover.hall_window",
+    "ai": "hall"
+   },
+   {
+    "ei": "binary_sensor.front_door",
+    "ai": "hall"
+   },
+   {
+    "ei": "binary_sensor.hall_smoke",
+    "ai": "hall"
+   },
+   {
+    "ei": "binary_sensor.hall_motion",
+    "ai": "hall"
+   },
+   {
+    "ei": "binary_sensor.leak",
+    "di": "leak_dev"
+   },
+   {
+    "ei": "binary_sensor.tamper_diag",
+    "ai": "garage",
+    "ec": 1
+   },
+   {
+    "ei": "binary_sensor.window_config",
+    "ai": "hall",
+    "ec": 0
+   },
+   {
+    "ei": "lock.hidden",
+    "ai": "hall",
+    "hb": true
+   },
+   {
+    "ei": "binary_sensor.co",
+    "ai": "bedroom"
+   },
+   {
+    "ei": "binary_sensor.bed_window",
+    "ai": "bedroom"
+   },
+   {
+    "ei": "lock.porch",
+    "ai": "porch"
+   },
+   {
+    "ei": "camera.loose"
+   },
+   {
+    "ei": "lock.loose"
+   },
+   {
+    "ei": "binary_sensor.loose_gas"
+   },
+   {
+    "ei": "person.alice"
+   },
+   {
+    "ei": "person.bob"
+   },
+   {
+    "ei": "light.hall",
+    "ai": "hall"
+   },
+   {
+    "ei": "sensor.temp",
+    "ai": "hall"
+   }
+  ],
+  "entity_categories": {
+   "0": "config",
+   "1": "diagnostic"
+  }
+ },
+ "devices": [
+  {
+   "id": "leak_dev",
+   "area_id": "garage"
+  }
+ ],
+ "areas": [
+  {
+   "area_id": "hall",
+   "name": "Hall",
+   "floor_id": "ground"
+  },
+  {
+   "area_id": "garage",
+   "name": "Garage",
+   "floor_id": "ground"
+  },
+  {
+   "area_id": "bedroom",
+   "name": "Bedroom",
+   "floor_id": "upstairs"
+  },
+  {
+   "area_id": "porch",
+   "name": "Porch",
+   "floor_id": null
+  },
+  {
+   "area_id": "study",
+   "name": "Study",
+   "floor_id": null
+  }
+ ],
+ "floors": [
+  {
+   "floor_id": "ground",
+   "name": "Ground floor",
+   "level": 0,
+   "icon": null
+  },
+  {
+   "floor_id": "upstairs",
+   "name": "Upstairs",
+   "level": 1,
+   "icon": "mdi:stairs-up"
+  },
+  {
+   "floor_id": "empty",
+   "name": "Basement",
+   "level": -1,
+   "icon": null
+  }
+ ],
+ "security": {
+  "alert_entities": [
+   {
+    "entity": "alarm_control_panel.home"
+   },
+   {
+    "entity": "binary_sensor.hall_smoke"
+   },
+   {
+    "entity": "binary_sensor.front_door"
+   },
+   {
+    "entity": "lock.front",
+    "severity": "alert"
+   },
+   {
+    "entity": "cover.garage_door"
+   },
+   {
+    "entity": "light.hall"
+   },
+   {
+    "entity": "binary_sensor.gone"
+   },
+   {
+    "entity": "binary_sensor.co",
+    "severity": "warning"
+   }
+  ],
+  "favorite_entities": [
+   "camera.hall",
+   "lock.front",
+   "light.hall",
+   "binary_sensor.gone",
+   "binary_sensor.window_config",
+   "binary_sensor.tamper_diag"
+  ]
+ },
+ "expected": {
+  "type": "sections",
+  "max_columns": 3,
+  "sections": [
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Favorites",
+      "heading_style": "title"
+     },
+     {
+      "type": "picture-entity",
+      "entity": "camera.hall",
+      "show_name": false,
+      "show_state": false,
+      "grid_options": {
+       "columns": 6,
+       "rows": 2
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "lock.front",
+      "state_content": [
+       "state",
+       "area_name"
+      ],
+      "show_entity_picture": true
+     },
+     {
+      "type": "tile",
+      "entity": "binary_sensor.tamper_diag",
+      "state_content": [
+       "state",
+       "area_name"
+      ],
+      "show_entity_picture": true
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Ground floor",
+      "icon": "mdi:home-floor-0"
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Hall",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-hall"
+      }
+     },
+     {
+      "type": "picture-entity",
+      "entity": "camera.hall",
+      "show_state": false,
+      "show_name": false,
+      "grid_options": {
+       "columns": 6,
+       "rows": 2
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "alarm_control_panel.home"
+     },
+     {
+      "type": "tile",
+      "entity": "lock.front"
+     },
+     {
+      "type": "tile",
+      "entity": "cover.hall_window"
+     },
+     {
+      "type": "tile",
+      "entity": "binary_sensor.front_door"
+     },
+     {
+      "type": "tile",
+      "entity": "binary_sensor.hall_smoke"
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Garage",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-garage"
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "cover.garage_door"
+     },
+     {
+      "type": "tile",
+      "entity": "cover.gate"
+     },
+     {
+      "type": "tile",
+      "entity": "binary_sensor.leak"
+     },
+     {
+      "type": "tile",
+      "entity": "binary_sensor.tamper_diag"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Upstairs",
+      "icon": "mdi:stairs-up"
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Bedroom",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-bedroom"
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "binary_sensor.co"
+     },
+     {
+      "type": "tile",
+      "entity": "binary_sensor.bed_window"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Other areas"
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Porch",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-porch"
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "lock.porch"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Other devices"
+     },
+     {
+      "type": "picture-entity",
+      "entity": "camera.loose",
+      "show_state": false,
+      "show_name": false,
+      "grid_options": {
+       "columns": 6,
+       "rows": 2
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "lock.loose"
+     },
+     {
+      "type": "tile",
+      "entity": "binary_sensor.loose_gas"
+     }
+    ]
+   }
+  ],
+  "sidebar": {
+   "sections": [
+    {
+     "type": "grid",
+     "visibility": [
+      {
+       "condition": "or",
+       "conditions": [
+        {
+         "condition": "and",
+         "conditions": [
+          {
+           "condition": "state",
+           "entity": "alarm_control_panel.home",
+           "state": "triggered"
+          }
+         ]
+        },
+        {
+         "condition": "and",
+         "conditions": [
+          {
+           "condition": "state",
+           "entity": "binary_sensor.hall_smoke",
+           "state": "on"
+          }
+         ]
+        },
+        {
+         "condition": "and",
+         "conditions": [
+          {
+           "condition": "state",
+           "entity": "binary_sensor.front_door",
+           "state": "on"
+          }
+         ]
+        },
+        {
+         "condition": "and",
+         "conditions": [
+          {
+           "condition": "state",
+           "entity": "lock.front",
+           "state": [
+            "jammed",
+            "unlocked",
+            "open"
+           ]
+          }
+         ]
+        },
+        {
+         "condition": "and",
+         "conditions": [
+          {
+           "condition": "state",
+           "entity": "cover.garage_door",
+           "state": "open"
+          }
+         ]
+        },
+        {
+         "condition": "and",
+         "conditions": [
+          {
+           "condition": "state",
+           "entity": "binary_sensor.gone",
+           "state": "on"
+          }
+         ]
+        },
+        {
+         "condition": "and",
+         "conditions": [
+          {
+           "condition": "state",
+           "entity": "binary_sensor.co",
+           "state": "on"
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "cards": [
+      {
+       "type": "heading",
+       "heading": "Active alerts",
+       "heading_style": "title"
+      },
+      {
+       "type": "alert",
+       "entity": "alarm_control_panel.home",
+       "alert_color": "red",
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "alarm_control_panel.home",
+         "state": "triggered"
+        }
+       ],
+       "grid_options": {
+        "columns": 12
+       }
+      },
+      {
+       "type": "alert",
+       "entity": "binary_sensor.hall_smoke",
+       "alert_color": "red",
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "binary_sensor.hall_smoke",
+         "state": "on"
+        }
+       ],
+       "grid_options": {
+        "columns": 12
+       }
+      },
+      {
+       "type": "alert",
+       "entity": "binary_sensor.front_door",
+       "alert_color": "amber",
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "binary_sensor.front_door",
+         "state": "on"
+        }
+       ],
+       "grid_options": {
+        "columns": 12
+       }
+      },
+      {
+       "type": "alert",
+       "entity": "lock.front",
+       "alert_color": "red",
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "lock.front",
+         "state": [
+          "jammed",
+          "unlocked",
+          "open"
+         ]
+        }
+       ],
+       "grid_options": {
+        "columns": 12
+       }
+      },
+      {
+       "type": "alert",
+       "entity": "cover.garage_door",
+       "alert_color": "amber",
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "cover.garage_door",
+         "state": "open"
+        }
+       ],
+       "grid_options": {
+        "columns": 12
+       }
+      },
+      {
+       "type": "alert",
+       "entity": "binary_sensor.gone",
+       "alert_color": "amber",
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "binary_sensor.gone",
+         "state": "on"
+        }
+       ],
+       "grid_options": {
+        "columns": 12
+       }
+      },
+      {
+       "type": "alert",
+       "entity": "binary_sensor.co",
+       "alert_color": "amber",
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "binary_sensor.co",
+         "state": "on"
+        }
+       ],
+       "grid_options": {
+        "columns": 12
+       }
+      }
+     ]
+    }
+   ],
+   "visibility": [
+    {
+     "condition": "or",
+     "conditions": [
+      {
+       "condition": "and",
+       "conditions": [
+        {
+         "condition": "state",
+         "entity": "alarm_control_panel.home",
+         "state": "triggered"
+        }
+       ]
+      },
+      {
+       "condition": "and",
+       "conditions": [
+        {
+         "condition": "state",
+         "entity": "binary_sensor.hall_smoke",
+         "state": "on"
+        }
+       ]
+      },
+      {
+       "condition": "and",
+       "conditions": [
+        {
+         "condition": "state",
+         "entity": "binary_sensor.front_door",
+         "state": "on"
+        }
+       ]
+      },
+      {
+       "condition": "and",
+       "conditions": [
+        {
+         "condition": "state",
+         "entity": "lock.front",
+         "state": [
+          "jammed",
+          "unlocked",
+          "open"
+         ]
+        }
+       ]
+      },
+      {
+       "condition": "and",
+       "conditions": [
+        {
+         "condition": "state",
+         "entity": "cover.garage_door",
+         "state": "open"
+        }
+       ]
+      },
+      {
+       "condition": "and",
+       "conditions": [
+        {
+         "condition": "state",
+         "entity": "binary_sensor.gone",
+         "state": "on"
+        }
+       ]
+      },
+      {
+       "condition": "and",
+       "conditions": [
+        {
+         "condition": "state",
+         "entity": "binary_sensor.co",
+         "state": "on"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "content_label": "Devices",
+   "sidebar_label": "Activity"
+  }
+ },
+ "frontend": "20261125.1"
+}

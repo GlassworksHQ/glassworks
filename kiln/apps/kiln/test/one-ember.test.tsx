@@ -61,8 +61,8 @@ describe('one ember action per screen', () => {
 
   it('Done with a backup: the download is the one ember action', async () => {
     await show('done');
-    expect(embers()).toEqual(['Download']);
-    expect(document.querySelector('.well')!.textContent).toMatch(/^Original software, backed up\. Keep it\.s1-backup-\d{8}-\d{6}\.zip/); // which backup: its name
+    expect(embers()).toEqual(['Download ZIP']);
+    expect(document.querySelector('[aria-labelledby="backup-h"] strong')!.textContent).toMatch(/^s1-backup-\d{8}-\d{6}\.zip/); // which backup: its name
     expect([...document.querySelectorAll('a')].find((a) => a.textContent === 'Back to Kiln')!.className).toMatch(/ghost/);
   });
 

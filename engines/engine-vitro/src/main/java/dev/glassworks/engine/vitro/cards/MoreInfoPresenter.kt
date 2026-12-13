@@ -74,6 +74,12 @@ internal fun interface MoreInfoBinding {
 
 /** What a [MoreInfoPresenter] gets from the sheet: its context, sizes and body, and what it can do to the sheet. */
 internal interface MoreInfoHost {
+    /**
+     * The light dialog's main control changed (`light-main-control-changed`): more-info-content's member tiles take the
+     * matching feature ([MoreInfoMembers]).
+     */
+    fun lightMainControl(mode: LightMode) {}
+
     val ctx: VitroCardContext
 
     /** A compact landscape wall panel (the S1 Plus is 480 dp tall): smaller controls, tighter gaps. */
@@ -142,6 +148,12 @@ internal interface MoreInfoHost {
      * presenter that mounts one of two dialogs (a cover's, by release) pads the one it mounts.
      */
     fun pad(padding: MoreInfoPadding)
+
+    /** HA's `show-child-view`: [child] in the dialog's place until it closes ([closeChild], Back, the header's arrow). */
+    fun showChild(child: MoreInfoChild) {}
+
+    /** HA's `close-child-view`: back to the dialog from the child view showing, if any. */
+    fun closeChild() {}
 }
 
 /**

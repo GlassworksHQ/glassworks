@@ -11,7 +11,7 @@ const read = (lang: string): Record<string, string> => JSON.parse(readFileSync(`
 const de = translator('de', read('de'), read('en')).t;
 
 describe('report problems', () => {
-  it('has a German text for every problem report.ts finds', () => {
+  it('localizes every known validation problem', () => {
     const cases: ReportFields[] = [
       { ...EMPTY },
       { ...EMPTY, osKind: 'x' as never, flow: 'x' as never, step: 'x' as never, clarity: 'Z', appVersion: 'v1', model: '<b>', abi: '!!' },

@@ -1,0 +1,200 @@
+{
+ "case": "more-info-siren-no-tones-light",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "d571fc761374cc0a5d670ca61f3fbff1a40775c1f38ac667152f03f4d219bf5f",
+ "captureEnv": 2,
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 0,
+  "y": 40,
+  "width": 960,
+  "height": 440
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 0,
+   "y": 48,
+   "w": 960,
+   "h": 432,
+   "type": "ha-more-info-dialog",
+   "mode": "bottom-sheet"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Study",
+   "x": 56,
+   "y": 18,
+   "w": 36,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Chime",
+   "x": 56,
+   "y": 34,
+   "w": 57,
+   "h": 24,
+   "size": 20,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "On",
+   "x": 457.5,
+   "y": 92,
+   "w": 45,
+   "h": 42,
+   "size": 36,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "25 minutes ago",
+   "x": 423.8,
+   "y": 142.19,
+   "w": 112.41,
+   "h": 19,
+   "size": 16,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "siren.study": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Study Chime",
+    "supported_features": 7
+   },
+   "lc": 1794498180,
+   "lu": 1794498180
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "siren.study",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Chime",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Study"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "siren"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "siren": {
+     "_": {
+      "default": "mdi:bullhorn"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.siren.entity_component._.state.off": "Off",
+    "component.siren.entity_component._.state.on": "On",
+    "component.siren.entity_component._.state_attributes.available_tones.name": "Available tones"
+   },
+   "entity": {}
+  }
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "siren.study"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": "dev-study",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "siren.study",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-siren-study",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {},
+    "original_name": "Chime",
+    "platform": "demo",
+    "translation_key": null,
+    "unique_id": "siren.study",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  }
+ ]
+}

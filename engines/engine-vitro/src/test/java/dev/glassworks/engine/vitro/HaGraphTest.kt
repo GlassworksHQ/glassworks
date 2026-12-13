@@ -22,6 +22,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -521,5 +522,31 @@ class HaGraphTest {
         } while (System.nanoTime() < deadline)
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
         assertEquals(0, dev.glassworks.engine.vitro.cards.GraphWork.pending.get())
+    }
+
+    @Test fun calcCoordsClosesTheFillOnZero() {
+        // coordinates.ts `calcPoints`' yAxisOrigin, which the tile's trend graph closes its fill on.
+        val positive = HaGraph.calcCoords(listOf(doubleArrayOf(0.0, 10.0), doubleArrayOf(50.0, 20.0)), 100.0, 40.0, 0.0, 100.0, null, null)
+        assertEquals("all positive: the bottom", 40.0, positive.yAxisOrigin, 1e-9)
+        val negative = HaGraph.calcCoords(listOf(doubleArrayOf(0.0, -10.0), doubleArrayOf(50.0, -20.0)), 100.0, 40.0, 0.0, 100.0, null, null)
+        assertEquals("all negative: the top", 0.0, negative.yAxisOrigin, 1e-9)
+        // -2 and 2, 10 % margins: -2.4 to 2.4, so zero is half way down.
+        val mixed = HaGraph.calcCoords(listOf(doubleArrayOf(0.0, -2.0), doubleArrayOf(50.0, 2.0)), 100.0, 40.0, 0.0, 100.0, null, null)
+        assertEquals("both: zero's height", 20.0, mixed.yAxisOrigin, 1e-9)
+        assertEquals("the points as calcPoints gives them", HaGraph.calcPoints(listOf(doubleArrayOf(0.0, -2.0), doubleArrayOf(50.0, 2.0)), 100.0, 40.0, 0.0, 100.0, null, null).map { it.toList() },
+            mixed.points.map { it.toList() })
+        assertEquals("no states: none, at 0", 0.0, HaGraph.graphCoords(emptyList(), 100.0, 40.0, 10.0, null, null, null, null, false).yAxisOrigin, 1e-9)
+    }
+
+    @Test fun theTrendGraphIsForNumericSensorsOnly() {
+        // supportsTrendGraphCardFeatureFromState: a sensor with a unit or a state class.
+        fun s(id: String, vararg a: Pair<String, Any?>) = dev.glassworks.engine.vitro.data.EntityState(id, "1", mapOf(*a))
+        val supports = dev.glassworks.engine.vitro.cards.TrendGraphFeatureView.Companion::supports
+        assertTrue(supports(s("sensor.t", "unit_of_measurement" to "°C")))
+        assertTrue(supports(s("sensor.e", "state_class" to "total_increasing")))
+        assertFalse(supports(s("sensor.mode")))
+        assertFalse(supports(s("sensor.mode", "unit_of_measurement" to "")))
+        assertFalse(supports(s("binary_sensor.door", "unit_of_measurement" to "%")))
+        assertFalse(supports(s("input_number.level", "unit_of_measurement" to "%")))
     }
 }

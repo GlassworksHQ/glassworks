@@ -89,13 +89,16 @@ class CantRun(private val definition: PaneDefinition) : PaneDefinition {
 }
 
 /**
- * The runtime permissions the app asks for when it starts: those the panes that are on need, that the app's manifest
- * [declared] and Android hasn't [granted] yet, each once. None on a screen that takes no tap ([touch] false: the
- * lululemon Mirror), where nobody could answer Android's dialog: the installer grants them there (Kiln's `pm grant`).
+ * The runtime permissions the app asks for when it starts: those the panes that are on need, then the app's own
+ * ([app]: notifications on Android 13+, #1930), that the app's manifest [declared] and Android hasn't [granted] yet, each
+ * once. None on a screen that takes no tap ([touch] false: the lululemon Mirror), where nobody could answer Android's
+ * dialog: the installer grants them there (Kiln's `pm grant`).
  */
-fun List<PaneDefinition>.permissionsToAsk(touch: Boolean, declared: Set<String>, granted: (String) -> Boolean): List<String> =
+fun List<PaneDefinition>.permissionsToAsk(
+    touch: Boolean, declared: Set<String>, app: List<String> = emptyList(), granted: (String) -> Boolean,
+): List<String> =
     if (!touch) emptyList()
-    else filter { it.switch?.on ?: true }.flatMap { it.permissions }.distinct().filter { it in declared && !granted(it) }
+    else (filter { it.switch?.on ?: true }.flatMap { it.permissions } + app).distinct().filter { it in declared && !granted(it) }
 
 /** Every intent extra of [this] panes: each [PaneDefinition.switch]'s (`--ez voice_enabled false`), then the pane's own. */
 fun List<PaneDefinition>.intentExtras(): List<IntentExtra> = flatMap { listOfNotNull(it.switch?.extra()) + it.extras }

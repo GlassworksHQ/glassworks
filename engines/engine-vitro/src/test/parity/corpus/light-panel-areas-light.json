@@ -1,0 +1,338 @@
+{
+ "title": "Lights panel: areas on no floor, a light in no area (HA's generated view, light-panel/parity-areas.json), light theme",
+ "dark": false,
+ "expect": {
+  "light.office_desk": "on",
+  "light.office_ceiling": "off",
+  "light.hall": "off",
+  "light.garden": "on"
+ },
+ "view_config": {
+  "type": "sections",
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Areas"
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Office",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-office"
+      },
+      "badges": [
+       {
+        "type": "button",
+        "icon": "mdi:power",
+        "text": "Off",
+        "label": "Off, turn on all lights in Office",
+        "tap_action": {
+         "action": "perform-action",
+         "perform_action": "light.turn_on",
+         "target": {
+          "area_id": "office"
+         }
+        },
+        "visibility": [
+         {
+          "condition": "view_columns",
+          "max": 1
+         },
+         {
+          "condition": "not",
+          "conditions": [
+           {
+            "condition": "or",
+            "conditions": [
+             {
+              "condition": "state",
+              "entity": "light.office_desk",
+              "state": "on"
+             },
+             {
+              "condition": "state",
+              "entity": "light.office_ceiling",
+              "state": "on"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "button",
+        "icon": "mdi:power",
+        "color": "orange",
+        "text": "On",
+        "label": "On, turn off all lights in Office",
+        "tap_action": {
+         "action": "perform-action",
+         "perform_action": "light.turn_off",
+         "target": {
+          "area_id": "office"
+         }
+        },
+        "visibility": [
+         {
+          "condition": "view_columns",
+          "max": 1
+         },
+         {
+          "condition": "or",
+          "conditions": [
+           {
+            "condition": "state",
+            "entity": "light.office_desk",
+            "state": "on"
+           },
+           {
+            "condition": "state",
+            "entity": "light.office_ceiling",
+            "state": "on"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "toggle-group",
+      "color": "amber",
+      "entities": [
+       "light.office_desk",
+       "light.office_ceiling"
+      ],
+      "visibility": [
+       {
+        "condition": "view_columns",
+        "min": 2
+       }
+      ],
+      "grid_options": {
+       "columns": 6,
+       "rows": 1
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "light.office_desk"
+     },
+     {
+      "type": "tile",
+      "entity": "light.office_ceiling"
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Hall",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-hall"
+      },
+      "badges": [
+       {
+        "type": "button",
+        "icon": "mdi:power",
+        "text": "Off",
+        "label": "Off, turn on all lights in Hall",
+        "tap_action": {
+         "action": "perform-action",
+         "perform_action": "light.turn_on",
+         "target": {
+          "area_id": "hall"
+         }
+        },
+        "visibility": [
+         {
+          "condition": "view_columns",
+          "max": 1
+         },
+         {
+          "condition": "not",
+          "conditions": [
+           {
+            "condition": "or",
+            "conditions": [
+             {
+              "condition": "state",
+              "entity": "light.hall",
+              "state": "on"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "button",
+        "icon": "mdi:power",
+        "color": "orange",
+        "text": "On",
+        "label": "On, turn off all lights in Hall",
+        "tap_action": {
+         "action": "perform-action",
+         "perform_action": "light.turn_off",
+         "target": {
+          "area_id": "hall"
+         }
+        },
+        "visibility": [
+         {
+          "condition": "view_columns",
+          "max": 1
+         },
+         {
+          "condition": "or",
+          "conditions": [
+           {
+            "condition": "state",
+            "entity": "light.hall",
+            "state": "on"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "toggle-group",
+      "color": "amber",
+      "entities": [
+       "light.hall"
+      ],
+      "visibility": [
+       {
+        "condition": "view_columns",
+        "min": 2
+       }
+      ],
+      "grid_options": {
+       "columns": 6,
+       "rows": 1
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Other lights"
+     },
+     {
+      "type": "tile",
+      "entity": "light.garden"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.office_desk": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40,
+     "friendly_name": "Desk Lamp",
+     "color_mode": "brightness",
+     "brightness": 128
+    }
+   },
+   "light.office_ceiling": {
+    "state": "off",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40,
+     "friendly_name": "Office Ceiling"
+    }
+   },
+   "light.hall": {
+    "state": "off",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40,
+     "friendly_name": "Hall"
+    }
+   },
+   "light.garden": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "color_temp",
+      "hs"
+     ],
+     "supported_features": 40,
+     "friendly_name": "Garden",
+     "color_mode": "hs",
+     "brightness": 255,
+     "hs_color": [
+      24,
+      84
+     ],
+     "rgb_color": [
+      255,
+      129,
+      40
+     ]
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.office_desk",
+    "ai": "office"
+   },
+   {
+    "ei": "light.office_ceiling",
+    "ai": "office"
+   },
+   {
+    "ei": "light.hall",
+    "ai": "hall"
+   },
+   {
+    "ei": "light.garden"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "office",
+    "name": "Office"
+   },
+   {
+    "area_id": "hall",
+    "name": "Hall"
+   }
+  ],
+  "floors": []
+ }
+}

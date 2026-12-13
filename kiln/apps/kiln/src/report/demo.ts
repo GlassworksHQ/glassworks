@@ -1,8 +1,9 @@
 // Development and preview only: the report sheet at one stage, on any screen with "Tell us how it goes", without
 // Kiln's server or GitHub. `&report=form` opens it as the person would; `preview`, `sent` and `error` fill in the
 // person's part first; `off` is a deployment with no credentials (the preview offers GitHub's form instead).
-// For example /android?demo=done-untested&report=preview.
+// For example /android?demo=done-untested&report=preview. `&problem=` does the same for the problem sheet, on any step.
 import type { ReportFields } from './report';
+import type { ProblemFields } from './problem';
 import type { ReportTransport } from './ReportDialog';
 
 const demoOn = () => process.env.NODE_ENV === 'development' || process.env.NEXT_PUBLIC_KILN_DEMO === '1';
@@ -32,4 +33,22 @@ export function reportDemo(search = typeof location === 'undefined' ? '' : locat
   const transport = demoTransport(name === 'off');
   if (name === 'form') return { stage: 'form', transport };
   return { stage: name === 'off' ? 'preview' : name, transport, fill: DEMO_FILL };
+}
+
+/** The person's part of a problem report, as a demo fills it in. */
+export const PROBLEM_FILL: Partial<ProblemFields> = {
+  what: 'Kiln asked me to plug the panel in again, but it was already plugged in.',
+  steps: '1. Chose the panel\n2. Pressed Connect\n3. Picked it in the browser\'s list',
+  github: 'octocat',
+};
+
+/** The problem sheet at the stage `&problem=` asks for, in a build with demos; undefined otherwise. */
+export function problemDemo(search = typeof location === 'undefined' ? '' : location.search, on = demoOn()):
+  { stage: 'form' | 'preview' | 'sent' | 'error'; transport: ReportTransport; fill?: Partial<ProblemFields> } | undefined {
+  if (!on) return undefined;
+  const name = new URLSearchParams(search).get('problem') as ReportDemo | null;
+  if (!name || !(REPORT_DEMOS as readonly string[]).includes(name)) return undefined;
+  const transport = demoTransport(name === 'off');
+  if (name === 'form') return { stage: 'form', transport };
+  return { stage: name === 'off' ? 'preview' : name, transport, fill: PROBLEM_FILL };
 }

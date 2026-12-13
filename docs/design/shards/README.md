@@ -1,0 +1,134 @@
+# Shards
+
+**Status: decided** for v1.2 (tracking [#940](https://github.com/GlassworksHQ/glassworks/issues/940)). Nothing here is built yet.
+
+A **shard** is an add-on a panel owner installs from the Manage page: code from someone else that runs inside Glassworks and adds a feature Core doesn't have. Examples are a SIP intercom, a photo screensaver, a doorbell overlay, and a pane for a sensor only one person owns.
+
+Panes stay what they are: features in this repo, reviewed by us, held to [What makes a pane](../../../pane-api/src/main/java/dev/glassworks/README.md#what-makes-a-pane). Shards are for everything else.
+
+## The trust model
+
+**A shard runs with the same access as Glassworks itself.** We can't sandbox native code on Android without a second app, and the features people ask for most (an intercom, a camera doorbell) need native code, the microphone and the network. So we don't pretend to sandbox it. This follows the 2026-12-11 decision that replaced the sandbox-only idea in [#154](https://github.com/GlassworksHQ/glassworks/issues/154).
+
+What the trust model means in practice:
+
+- **You install a shard because you trust its publisher**, the same way you'd install an APK. The install screen says so in plain words, and names the publisher and their key.
+- **The SDK hands a shard less than it could reach.** It gets no Home Assistant token, no frame agent (root), no `ApiServer`, and no other pane's settings. That keeps honest shards simple and stable. It isn't a security boundary, and the docs never call it one.
+- **Updates must come from the same key.** A shard is pinned to the key that signed its first install. A different key means a different shard: remove the old one first.
+- **Official shards** are signed with the Glassworks release key, so they're marked as ours.
+- **No index we vouch for in 1.2.** Installs come from a file or a link. A community list on glassworks.dev can come later, with a mark that doesn't imply we reviewed anything.
+
+## What a shard can and can't do
+
+| A shard can | A shard can't (through the SDK) |
+|---|---|
+| Run Kotlin/Java code and ship native `.so` libraries | Read the Home Assistant token or the panel's sign-in |
+| Add ESPHome entities, events and actions, namespaced `shard_<id>_` | Use the frame agent or root |
+| Show an overlay, and add a settings section on the panel and on Manage | Change another pane's settings or entities |
+| Claim the speaker or the microphone through Core, the way voice does | Open the microphone while voice holds it, without claiming it |
+| Use the network (it declares that it does) | Start at boot when it's turned off |
+| Ship its own words in each language | Draw over voice, timers or the setup screens |
+
+Shards still follow the principles that keep a panel a panel. **Nothing gets installed in HA**: HA reaches a shard through the panel's ESPHome device only. **Off by default**: a shard installs turned off, so an installed but disabled shard costs nothing. **Local first**: a shard that talks to the internet says so on its install screen.
+
+## The package
+
+A shard is one `.gwp` file: a zip with a fixed layout, signed.
+
+```
+manifest.json          id, name, version, publisher, apiVersion, minApp, minSdk, abis, uses (network, microphone, speaker, camera)
+classes.dex            the shard's code (d8 output)
+lib/<abi>/*.so         native libraries, one folder per ABI it supports
+words/<lang>.json      its words, in the catalog format panes use (docs/i18n.md)
+icon.svg               the icon on the Shards list
+SIGNATURE              Ed25519 + SLH-DSA over the other files' hashes, the scheme frame bundles use (#1430)
+```
+
+- **Authors don't build zips by hand.** A Gradle plugin, `dev.glassworks.shard`, turns an Android library module into a `.gwp`: it runs d8, copies the `.so` files and signs.
+- **One ABI or many.** The S1 Plus is `armeabi-v7a`; most other frames are `arm64-v8a`. A shard with no native libraries installs on every ABI. A shard that ships native libraries must include the panel's ABI, or install refuses it and the Shards list says why.
+- **No Android resources.** Shards build their UI in code or from Core's components, and their words come from `words/`. That avoids loading a second APK's resources, which Android only allows for installed apps.
+
+## Loading
+
+The panel copies the shard into app-private storage. Then it marks the dex file read-only, which Android 14 requires, and loads it with a `DexClassLoader`. The loader's native library path points at the shard's ABI folder. Each shard gets its own class loader, whose parent only sees the SDK.
+
+**Same process as the panel (decided 2026-12-12).** The other option is a separate `:shards` process that talks to the panel over a binder. That would keep a native crash in a shard from taking down the dashboard. But it costs an extra Android process on every panel with a shard on, roughly 25–40 MB on the S1 Plus. It would also turn the microphone, the speaker and overlays into cross-process APIs. In the same process, a crash is handled by the sentinel below instead.
+
+## Crashes
+
+A shard can crash the panel app. Glassworks already guards Vitro this way ([`VitroSentinel`](../../../core/src/main/java/dev/glassworks/VitroSentinel.kt)), and shards reuse the same counting:
+
+- **Two failed starts in a row with shards on:** the next start leaves every shard off. The Manage Overview shows "Shards paused after the app crashed", with a button per shard to turn it back on.
+- **A Java or Kotlin crash in a shard:** Glassworks' uncaught-exception handler records which shard's class loader the crashing stack runs in, before the app dies. That works on every Android version. On the next start, only that shard turns off, and the others keep running.
+- **A native crash:** on Android 12 and later, `ApplicationExitInfo` gives the next start the crash's tombstone. If the crashing frame is in one shard's `.so`, only that shard turns off.
+- **When no shard can be named** (a native crash on Android 8–11, a crash with no shard frame, or a missing record): the crash counts against every enabled shard, so the two-failed-starts rule above applies.
+- **A shard that throws in a callback** is logged and skipped, like a pane ([`forEachPane`](../../../pane-api/src/main/java/dev/glassworks/pane/Pane.kt)). It never stops the others.
+
+## The SDK
+
+`dev.glassworks:shard-sdk` is a small, MIT-licensed library of interfaces that Core implements. It's versioned as `apiVersion = 1` from day one.
+
+```kotlin
+interface Shard {
+    fun start(context: ShardContext)
+    fun stop()
+    fun entities(): List<ApiEntity> = emptyList()
+    fun onEvent(event: PanelEvent) {}
+}
+
+interface ShardContext {
+    val context: Context               // the app context
+    val prefs: SharedPreferences       // this shard's own file
+    val words: Words                   // this shard's words, in the panel's language
+    val device: DeviceIdentity
+    fun entitiesChanged()
+    fun publishStates()
+    fun sendEvent(entity: EventEntity, type: String)
+    fun emit(event: PanelEvent)
+    val speaker: Claim                 // the same claim voice and video use
+    val microphone: Claim              // new: voice's wake word lets go while a shard holds it
+    val overlays: OverlayHost          // show, update, dismiss; always below voice and timers
+    val settings: SettingsHost         // a SettingsSection on the panel and on Manage
+}
+```
+
+- **Binary-stable.** The SDK only adds members. A shard declares the `apiVersion` it needs, and a panel with an older one refuses it with a clear message instead of crashing.
+  - Interfaces a shard implements (`Shard`) get new members only with a body. The SDK compiles with Kotlin's `-jvm-default=enable` (all-compatibility), so those bodies are real JVM default methods: a shard built against an older SDK never hits `AbstractMethodError`.
+  - Interfaces Core implements (`ShardContext` and the hosts) can grow freely, since a shard only calls them.
+  - CI keeps the hello shard built against each released SDK and loads every one on the current panel. The SDK's public API is pinned with the binary-compatibility validator, like the libraries.
+- **Not the pane API.** Panes keep `PaneContext`, which can change between releases. Shards only see the SDK, so we can keep changing Core without breaking them.
+- **Vitro cards are separate.** Third-party Vitro cards (#940 part 2) are data and sandboxed JavaScript that HACS authors ship with their cards. They aren't shards, and a shard doesn't need to be installed for one to work.
+
+## Installing, updating, removing
+
+Manage has a **Shards** page, and the panel's settings have the same page ([parity](../../manage.md)):
+
+1. **Upload** a `.gwp`, or paste a link to one. That needs an HA admin signed in on Manage, plus the 6-digit code shown on the panel.
+2. The panel checks the signature, the `apiVersion` and the ABI. Then it shows what the shard **uses**, who **published** it, and their key, with one plain sentence: "A shard runs with the same access as Glassworks. Only install shards from people you trust."
+3. The shard installs **off**. Turning it on starts it, and its entities appear on the panel's ESPHome device.
+4. **Updates:** a shard installed from a link checks that link when Manage opens. An update installs only with the same key, and asks again if what it uses grows.
+5. **Remove** stops the shard and deletes its files, settings and entities.
+
+## The first shards
+
+1. **SIP intercom**, on [baresip](https://github.com/baresip/baresip) (BSD-3-Clause). It answers and places calls with a door station or another panel, and shows a call overlay with the caller's video. It claims the microphone and the speaker from voice while a call is on. HA starts and ends calls with ESPHome actions. This is the shard that proves the native path: baresip, re and a TLS library are built for both ABIs. We pick codecs with licenses we can ship (no GPL builds of FFmpeg).
+2. **Photo screensaver**, showing a clock over photos from a folder, an Immich album or an HA media source. It proves overlays, settings and words, with no native code.
+3. **Hello shard**, the template for authors: one entity, one setting, one overlay, words in two languages.
+
+## How it gets built
+
+| Step | What | Needs |
+|---|---|---|
+| 1 | This page, and the Shards section in [principles.md](../../principles.md) | Maintainer OK |
+| 2 | `shard-sdk` and the `dev.glassworks.shard` Gradle plugin, plus the hello shard | 1 |
+| 3 | Core: the store, signature check, loader, entity namespace, sentinel | 2 |
+| 4 | Manage and panel Shards pages, with install, update, remove and the on-panel code | 3 |
+| 5 | Overlay and settings hosts; microphone claim in voice | 3 |
+| 6 | Photo screensaver shard | 4, 5 |
+| 7 | baresip spike for both ABIs, then the SIP intercom shard; S1 Plus and Shelly runs | 5 |
+
+## Decided
+
+- **Same process.** Shards run in the panel's process for 1.2 (2026-12-12). We revisit it if crash reports show shards taking panels down.
+- **Shard settings as HA entities.** A shard may mark a setting `CONFIG`, under the same rule as panes: disabled by default unless it's worth automating (2026-12-12).
+- **Android 8 and later only.** No shards on the legacy Android 6–7 build for now (2026-12-12). The manifest carries a `minSdk` from day one, so adding the legacy build later doesn't break any shard.

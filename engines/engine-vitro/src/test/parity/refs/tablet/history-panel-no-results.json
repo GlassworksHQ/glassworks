@@ -1,0 +1,267 @@
+{
+ "case": "history-panel-no-results",
+ "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "ea1448368093a97e1e2c541875ddb9fbcbb822ed1c54192efa2dc2da81018230",
+ "captureEnv": 2,
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 1280,
+  "height": 800,
+  "density": 2,
+  "touch": true
+ },
+ "clip": {
+  "x": 0,
+  "y": 0,
+  "width": 1280,
+  "height": 800
+ },
+ "docSize": {
+  "width": 1280,
+  "height": 800
+ },
+ "slots": [
+  {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "type": "ha-panel-history"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "History",
+   "x": 84,
+   "y": 15.5,
+   "w": 63,
+   "h": 24,
+   "size": 20,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Sources: 1",
+   "x": 50,
+   "y": 75.75,
+   "w": 56,
+   "h": 14,
+   "size": 12.25,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Entities",
+   "x": 57,
+   "y": 136.8,
+   "w": 49,
+   "h": 16,
+   "size": 14,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "sensor.missing_meter",
+   "x": 73,
+   "y": 176,
+   "w": 135,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Entity not found",
+   "x": 73,
+   "y": 197.39,
+   "w": 87,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(243, 109, 0)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Add target",
+   "x": 53,
+   "y": 247.58,
+   "w": 67,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(55, 200, 253)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Type",
+   "x": 40,
+   "y": 304.38,
+   "w": 31,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Integrations",
+   "x": 40,
+   "y": 353.38,
+   "w": 78,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Nov 11, 10:00 AM – Nov 12, 10:00 AM",
+   "x": 424,
+   "y": 75.75,
+   "w": 206,
+   "h": 14,
+   "size": 12.25,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "No results found",
+   "x": 736.5,
+   "y": 425.61,
+   "w": 147,
+   "h": 24,
+   "size": 20,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "No history for the current selection. Try changing the targets, filters, or time range.",
+   "x": 579,
+   "y": 468.61,
+   "w": 462,
+   "h": 38.39,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Change sources",
+   "x": 759,
+   "y": 538.39,
+   "w": 102,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(55, 200, 253)",
+   "transform": "none"
+  }
+ ],
+ "states": {},
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {},
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {},
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "history/stream",
+    "entity_ids": [
+     "sensor.missing_meter"
+    ],
+    "start_time": "2026-11-11T16:00:00.000Z",
+    "end_time": "2026-11-12T16:00:00.000Z",
+    "minimal_response": true,
+    "no_attributes": false
+   },
+   "events": [
+    {
+     "states": {},
+     "start_time": 1794412800,
+     "end_time": 1794499200
+    }
+   ],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "recorder/statistics_during_period",
+    "start_time": "2026-11-11T15:00:00.000Z",
+    "end_time": "2026-11-12T16:00:00.000Z",
+    "statistic_ids": [
+     "sensor.missing_meter"
+    ],
+    "period": "hour",
+    "types": [
+     "mean",
+     "state"
+    ]
+   },
+   "events": [],
+   "result": {}
+  }
+ ]
+}

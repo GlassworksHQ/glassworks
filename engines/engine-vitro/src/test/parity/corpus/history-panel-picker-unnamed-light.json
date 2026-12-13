@@ -1,0 +1,27 @@
+{
+ "title": "HA's add-target picker names an unnamed service and an unnamed device in light mode (#1982)",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "dark": false,
+ "route": "native",
+ "device": false,
+ "device_reason": "a whole page (HA's History panel): the device run draws cards at its four widths, not pages, so the host judges it until the device run draws panels (#1736)",
+ "panel": "/history",
+ "panel_action": "add_target",
+ "fixture": {
+  "states": {},
+  "devices": [
+   {
+    "id": "weather-service",
+    "name": null,
+    "entry_type": "service"
+   },
+   {
+    "id": "hall-device",
+    "name": null
+   }
+  ]
+ }
+}

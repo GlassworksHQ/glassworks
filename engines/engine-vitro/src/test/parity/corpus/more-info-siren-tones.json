@@ -1,0 +1,48 @@
+{
+ "title": "HA 2026.12, dark theme, siren More Info (#1908). More controls for tones.",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "siren.study"
+ },
+ "more_info": "siren.study",
+ "expect": {
+  "siren.study": "on"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "siren.study": {
+    "state": "on",
+    "last_changed": -1500,
+    "attributes": {
+     "friendly_name": "Study Chime",
+     "supported_features": 7,
+     "available_tones": [
+      "Bell",
+      "Chime"
+     ]
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "siren.study",
+    "pl": "demo",
+    "di": "dev-study",
+    "en": "Chime",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-study",
+    "name": "Study"
+   }
+  ]
+ }
+}

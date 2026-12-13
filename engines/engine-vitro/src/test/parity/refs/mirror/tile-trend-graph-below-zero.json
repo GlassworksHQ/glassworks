@@ -1,0 +1,430 @@
+{
+ "case": "tile-trend-graph-below-zero",
+ "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "041d7691ff918de3b59266e28a104c95c4fcf6c0ca07187bbfc384c9e1c4a84f",
+ "captureEnv": 2,
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 720,
+  "height": 1280,
+  "density": 1.5
+ },
+ "clip": {
+  "x": 102,
+  "y": 16,
+  "width": 262,
+  "height": 136
+ },
+ "docSize": {
+  "width": 720,
+  "height": 1280
+ },
+ "slots": [
+  {
+   "x": 110,
+   "y": 24,
+   "w": 246,
+   "h": 120,
+   "type": "hui-tile-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Garden Temperature",
+   "x": 56,
+   "y": 17.61,
+   "w": 134.81,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "-3.0 °C",
+   "x": 56,
+   "y": 37,
+   "w": 37.81,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.garden_temperature": {
+   "s": "-3.0",
+   "a": {
+    "unit_of_measurement": "°C",
+    "device_class": "temperature",
+    "state_class": "measurement",
+    "friendly_name": "Garden Temperature"
+   },
+   "lc": 1794499680,
+   "lu": 1794499680
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "sensor.garden_temperature",
+    "pl": "esphome",
+    "dp": 1,
+    "di": "device-1",
+    "en": "Temperature",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Garden"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "temperature": {
+      "default": "mdi:thermometer"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "history/stream",
+    "entity_ids": [
+     "sensor.garden_temperature"
+    ],
+    "start_time": "2026-11-11T16:08:00.000Z",
+    "minimal_response": true,
+    "significant_changes_only": true,
+    "no_attributes": true
+   },
+   "events": [
+    {
+     "states": {
+      "sensor.garden_temperature": [
+       {
+        "s": "-3.0",
+        "lu": 1794413280
+       },
+       {
+        "s": "-2.7",
+        "lu": 1794414480
+       },
+       {
+        "s": "-2.3",
+        "lu": 1794415680
+       },
+       {
+        "s": "-2.0",
+        "lu": 1794416880
+       },
+       {
+        "s": "-1.7",
+        "lu": 1794418080
+       },
+       {
+        "s": "-1.4",
+        "lu": 1794419280
+       },
+       {
+        "s": "-1.1",
+        "lu": 1794420480
+       },
+       {
+        "s": "-0.7",
+        "lu": 1794421680
+       },
+       {
+        "s": "-0.4",
+        "lu": 1794422880
+       },
+       {
+        "s": "-0.1",
+        "lu": 1794424080
+       },
+       {
+        "s": "0.2",
+        "lu": 1794425280
+       },
+       {
+        "s": "0.5",
+        "lu": 1794426480
+       },
+       {
+        "s": "0.7",
+        "lu": 1794427680
+       },
+       {
+        "s": "1.0",
+        "lu": 1794428880
+       },
+       {
+        "s": "1.3",
+        "lu": 1794430080
+       },
+       {
+        "s": "1.6",
+        "lu": 1794431280
+       },
+       {
+        "s": "1.8",
+        "lu": 1794432480
+       },
+       {
+        "s": "2.1",
+        "lu": 1794433680
+       },
+       {
+        "s": "2.3",
+        "lu": 1794434880
+       },
+       {
+        "s": "2.5",
+        "lu": 1794436080
+       },
+       {
+        "s": "2.7",
+        "lu": 1794437280
+       },
+       {
+        "s": "3.0",
+        "lu": 1794438480
+       },
+       {
+        "s": "3.1",
+        "lu": 1794439680
+       },
+       {
+        "s": "3.3",
+        "lu": 1794440880
+       },
+       {
+        "s": "3.5",
+        "lu": 1794442080
+       },
+       {
+        "s": "3.7",
+        "lu": 1794443280
+       },
+       {
+        "s": "3.8",
+        "lu": 1794444480
+       },
+       {
+        "s": "3.9",
+        "lu": 1794445680
+       },
+       {
+        "s": "4.0",
+        "lu": 1794446880
+       },
+       {
+        "s": "4.2",
+        "lu": 1794448080
+       },
+       {
+        "s": "4.3",
+        "lu": 1794450480
+       },
+       {
+        "s": "4.4",
+        "lu": 1794451680
+       },
+       {
+        "s": "4.5",
+        "lu": 1794454080
+       },
+       {
+        "s": "4.4",
+        "lu": 1794460080
+       },
+       {
+        "s": "4.3",
+        "lu": 1794462480
+       },
+       {
+        "s": "4.2",
+        "lu": 1794463680
+       },
+       {
+        "s": "4.0",
+        "lu": 1794466080
+       },
+       {
+        "s": "3.9",
+        "lu": 1794467280
+       },
+       {
+        "s": "3.8",
+        "lu": 1794468480
+       },
+       {
+        "s": "3.7",
+        "lu": 1794469680
+       },
+       {
+        "s": "3.5",
+        "lu": 1794470880
+       },
+       {
+        "s": "3.3",
+        "lu": 1794472080
+       },
+       {
+        "s": "3.1",
+        "lu": 1794473280
+       },
+       {
+        "s": "3.0",
+        "lu": 1794474480
+       },
+       {
+        "s": "2.7",
+        "lu": 1794475680
+       },
+       {
+        "s": "2.5",
+        "lu": 1794476880
+       },
+       {
+        "s": "2.3",
+        "lu": 1794478080
+       },
+       {
+        "s": "2.1",
+        "lu": 1794479280
+       },
+       {
+        "s": "1.8",
+        "lu": 1794480480
+       },
+       {
+        "s": "1.6",
+        "lu": 1794481680
+       },
+       {
+        "s": "1.3",
+        "lu": 1794482880
+       },
+       {
+        "s": "1.0",
+        "lu": 1794484080
+       },
+       {
+        "s": "0.7",
+        "lu": 1794485280
+       },
+       {
+        "s": "0.5",
+        "lu": 1794486480
+       },
+       {
+        "s": "0.2",
+        "lu": 1794487680
+       },
+       {
+        "s": "-0.1",
+        "lu": 1794488880
+       },
+       {
+        "s": "-0.4",
+        "lu": 1794490080
+       },
+       {
+        "s": "-0.7",
+        "lu": 1794491280
+       },
+       {
+        "s": "-1.1",
+        "lu": 1794492480
+       },
+       {
+        "s": "-1.4",
+        "lu": 1794493680
+       },
+       {
+        "s": "-1.7",
+        "lu": 1794494880
+       },
+       {
+        "s": "-2.0",
+        "lu": 1794496080
+       },
+       {
+        "s": "-2.3",
+        "lu": 1794497280
+       },
+       {
+        "s": "-2.7",
+        "lu": 1794498480
+       },
+       {
+        "s": "-3.0",
+        "lu": 1794499680
+       }
+      ]
+     },
+     "start_time": 1794413280,
+     "end_time": 1794499680
+    }
+   ],
+   "result": null
+  }
+ ]
+}

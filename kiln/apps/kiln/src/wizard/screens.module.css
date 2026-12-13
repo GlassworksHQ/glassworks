@@ -1,4 +1,43 @@
-.fix { display: grid; gap: 4px; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--edge); background: var(--well); }
-.fix b { font-weight: 500; }
 .step { display: grid; gap: 10px; }
-.step h3 { font-size: 15px; font-weight: 500; }
+.step h3 { font-size: 17px; font-weight: 500; }
+
+.archive {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  border: 1px solid color-mix(in srgb,var(--sky) 20%,var(--edge));
+  border-radius: 16px;
+  background: linear-gradient(110deg,color-mix(in srgb,var(--sky) 9%,transparent),var(--well));
+}
+.archive > svg { color: var(--ink-sky); }
+.file { display: grid; gap: 4px; overflow-wrap: anywhere; }
+.file strong { font: 500 14px/1.5 var(--f-mono); }
+.file span { font-size: 13px; color: var(--muted); }
+@media (max-width: 900px) {
+  .archive { grid-template-columns: auto minmax(0,1fr); padding: 14px; gap: 12px; }
+  .archive > svg { width: 32px; }
+  .archive button { grid-column: 1 / -1; }
+}
+
+.helpActions, .recoveryActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.helpActions { gap: 18px; }
+.helpActions > button { min-height: 44px; color: var(--muted); }
+.helpActions :global(.trouble-report) { width: auto; }
+.helpActions :global(.trouble-report .report-problem) {
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: 14px;
+}
+@media (max-width: 760px) {
+  .helpActions { justify-content: center; }
+  .recoveryActions > button { flex: 1 1 auto; }
+}

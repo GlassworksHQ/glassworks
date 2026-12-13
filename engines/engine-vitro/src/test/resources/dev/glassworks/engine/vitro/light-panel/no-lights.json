@@ -1,0 +1,52 @@
+{
+ "_comment": "No lights at all: no sections",
+ "ui": {
+  "ui.panel.lovelace.strategy.home.areas": "Areas",
+  "ui.panel.lovelace.strategy.home.other_areas": "Other areas",
+  "ui.panel.lovelace.strategy.light.lights": "Lights",
+  "ui.panel.lovelace.strategy.light.other_lights": "Other lights",
+  "ui.panel.lovelace.strategy.light.on": "On",
+  "ui.panel.lovelace.strategy.light.off": "Off",
+  "ui.panel.lovelace.strategy.light.turn_on_area": "Off, turn on all lights in {area}",
+  "ui.panel.lovelace.strategy.light.turn_off_area": "On, turn off all lights in {area}"
+ },
+ "panels": [
+  "home",
+  "light",
+  "climate",
+  "security"
+ ],
+ "states": [
+  {
+   "entity_id": "switch.a",
+   "state": "off",
+   "attributes": {}
+  }
+ ],
+ "entities": {
+  "entities": [
+   {
+    "ei": "switch.a",
+    "ai": "kitchen"
+   }
+  ],
+  "entity_categories": {
+   "0": "config",
+   "1": "diagnostic"
+  }
+ },
+ "devices": [],
+ "areas": [
+  {
+   "area_id": "kitchen",
+   "name": "Kitchen"
+  }
+ ],
+ "floors": [],
+ "expected": {
+  "type": "sections",
+  "max_columns": 2,
+  "sections": []
+ },
+ "frontend": "20261125.1"
+}

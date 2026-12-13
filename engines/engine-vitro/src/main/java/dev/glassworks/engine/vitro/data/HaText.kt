@@ -90,9 +90,13 @@ object HaText {
     }
 
     /** The string for [key] with [args] filled in: HA's installed strings, else [BUILT_IN], else empty. */
-    fun ui(key: String, vararg args: Pair<String, Any?>, language: String = HaLocale.current.language): String {
+    fun ui(key: String, vararg args: Pair<String, Any?>, language: String = HaLocale.current.language): String =
+        ui(key, args.toMap(), language)
+
+    /** [ui] with its placeholders' values as a map. */
+    fun ui(key: String, args: Map<String, Any?>, language: String = HaLocale.current.language): String {
         val raw = strings[key] ?: classpathEnglish[key] ?: BUILT_IN[key] ?: return ""
-        return if (args.isEmpty() && '{' !in raw) raw else format(raw, args.toMap(), language)
+        return if (args.isEmpty() && '{' !in raw) raw else format(raw, args, language)
     }
 
     /** Fills HA's message-format [pattern]: `{name}` and `{name, plural, … }`. */

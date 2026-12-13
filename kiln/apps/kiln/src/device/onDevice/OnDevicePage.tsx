@@ -9,6 +9,7 @@ import { DeviceModel, KIND_TEXT, STAGE_TEXT, type FrameDesign } from '@glasswork
 import * as RadioGroup from '@radix-ui/react-radio-group';
 import Link from 'next/link';
 import { Fragment, createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { ApkDownload } from '../../components/ApkDownload';
 import { Shell } from '../../components/Shell';
 import { FRAMES, RENDERS } from '../../frames/catalog';
 import { ReportButton } from '../../report/ReportDialog';
@@ -71,11 +72,13 @@ export function lookOf(on: OnDevice, page: string, frames: readonly FrameDesign[
   return on.form === 'tablet' ? frames.find((x) => x.id === page) : undefined;
 }
 
-function Device({ on, go }: P) {
+function Device({ on, go, release }: P & { release?: Release }) {
   const t = useKilnT();
   const { dev, base } = useWhere();
   const f = on.identified.model?.frame ? FRAMES.find((x) => x.id === on.identified.model!.frame) : undefined;
   const look = lookOf(on, dev.id);
+  const checking = on.app !== 'either' && (!release || release.state === 'loading');
+  const file = release && download(release, abiFor(on, FRAMES).abi);
   const facts = f ? (
     <div className="fc tab-fc">
       <div className="spread"><b>{f.name}</b><span className="pill soon">{STAGE_TEXT[f.status]}</span></div>
@@ -104,21 +107,29 @@ function Device({ on, go }: P) {
       {on.app === 'either' && <p className="small">{dev.onDevice.needs.either}</p>}
       <div className="foot">
         <span className="links"><Link className="link" href={base}>{t('onDevice.device.computer')}</Link></span>
-        <button type="button" className="btn ember" onClick={() => go('get')}>{t('common.continue')}</button>
+        {(checking || file) && <button type="button" className="link" onClick={() => { go('get'); }}>{t('onDevice.installSteps')}</button>}
+        {file ? (
+          <a className="btn ember" href={file.href} download={file.name} onClick={() => { go('get'); }}>{t('apk.download')}</a>
+        ) : (
+          <button type="button" className="btn ember" disabled={checking} onClick={() => { go('get'); }}>
+            {checking ? t('apk.checking') : t('common.continue')}
+          </button>
+        )}
       </div>
     </section>
   );
 }
 
-function Elsewhere({ onTablet }: { onTablet: () => void }) {
+function Elsewhere({ onTablet, load }: { onTablet: () => void; load: (line: Line) => Promise<Release> }) {
   const t = useKilnT();
   const { dev, base, here } = useWhere();
   const [shown, setShown] = useState('');
   useEffect(() => setShown(`${location.host}${here}`), [here]);
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{t('onDevice.elsewhere.title', { the: dev.the })}</h2>
-      <p className="lede">{t('onDevice.elsewhere.lede', { short: dev.short })}</p>
+      <h2 id="h">{t('onDevice.downloadApp')}</h2>
+      <ApkDownload lines={dev.onDevice.lines} load={load} />
+      <p className="lede">{t('onDevice.chooseBuild')}</p>
       <div className="well"><span className="grow"><span className="small">{t('onDevice.elsewhere.open', { the: dev.the })}</span><code className="addr">{shown}</code></span></div>
       <div className="foot">
         <span className="links"><button type="button" className="link" onClick={onTablet}>{t('onDevice.elsewhere.already', { the: dev.the })}</button></span>
@@ -230,7 +241,7 @@ function Setup({ go }: Pick<P, 'go'>) {
         </span>
       </div>
       <div className="foot">
-        <span className="links"><button type="button" className="link" onClick={() => go('get')}>{t('common.back')}</button></span>
+        <span className="links"><button type="button" className="link" onClick={() => { go('get'); }}>{t('common.back')}</button></span>
         <button type="button" className="btn ghost" onClick={() => go('kiln')}>{t('onDevice.setup.kiln')}</button>
       </div>
     </section>
@@ -294,7 +305,8 @@ export function TabletScreens({ on: read, start, load }: { on: OnDevice; start?:
     void load(line).then((r) => setReleases((m) => ({ ...m, [line]: r })));
   };
   useEffect(() => {
-    if (screen !== 'get') return;
+    if (screen !== 'get' && screen !== 'device') return;
+    if (screen === 'device' && on.app === 'either') return;
     const lines: Line[] = on.app === 'either' ? [dev.onDevice.lines.generic, dev.onDevice.lines.legacy] : [dev.onDevice.lines[buildFor(on)]];
     for (const l of lines) if (!releases[l]) fetchLine(l);
   }, [screen, on]);
@@ -304,11 +316,13 @@ export function TabletScreens({ on: read, start, load }: { on: OnDevice; start?:
   const steps = rail(screen);
   const level = { device: 0, elsewhere: 0, 'too-old': 0, get: 1, setup: 2, kiln: 2 }[screen];
   const p = { on, go: setScreen };
+  const fetched = Object.values(releases);
+  const releaseFailed = screen === 'get' && fetched.length > 0 && fetched.every((r) => r?.state === 'error');
   return (
-    <Shell steps={steps} level={level} error={screen === 'too-old'}>
-      {screen === 'elsewhere' ? <Elsewhere onTablet={() => { setOn({ ...on, android: true, app: 'either', form: 'tablet' }); setScreen('device'); }} />
+    <Shell diagnostic={releaseFailed ? 'release' : undefined} steps={steps} level={level} error={screen === 'too-old'}>
+      {screen === 'elsewhere' ? <Elsewhere load={load} onTablet={() => { setOn({ ...on, android: true, app: 'either', form: 'tablet' }); setScreen('device'); }} />
         : screen === 'too-old' ? <TooOld on={on} />
-        : screen === 'device' ? <Device {...p} />
+        : screen === 'device' ? <Device {...p} release={on.app === 'either' ? undefined : releases[dev.onDevice.lines[buildFor(on)]]} />
         : screen === 'get' ? <Get {...p} releases={releases} load={fetchLine} />
         : screen === 'setup' ? <Setup go={setScreen} />
         : <Kiln {...p} />}

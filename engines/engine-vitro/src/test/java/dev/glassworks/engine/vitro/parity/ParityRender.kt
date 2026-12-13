@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.parity
 
+import dev.glassworks.engine.vitro.panels.nativePanel
+import dev.glassworks.engine.vitro.panels.showRecorderPanel
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -175,6 +177,31 @@ class VitroRender(
             if (r <= l || b <= t) return false
         }
         return r - slot.x > 1.0 && l - slot.x < slot.w - 1.0 && b - slot.y > 1.0 && t - slot.y < slot.h - 1.0
+    }
+
+    /**
+     * HA measures the physical rectangle of a range. At a bidi boundary the primary caret can be on the other
+     * side of the run. Read only the matched characters' boxes, excluding both adjacent text and line breaks.
+     */
+    fun rangeMetrics(vt: VitroText, start: Int, last: Int): Triple<Double, Double, Double> {
+        val first = textMetrics(vt, start)
+        val layout = vt.layout ?: return first
+        // A line clamp can leave the original text in the view but a shorter string in its layout.
+        val end = minOf(last + 1, layout.text.length, layout.getLineEnd(layout.lineCount - 1))
+        if (end <= start) return first
+        val bounds = FloatArray(4 * (end - start))
+        layout.fillCharacterBounds(start, end, bounds, 0)
+        var left = Float.POSITIVE_INFINITY
+        for (i in start until end) {
+            val at = (i - start) * 4
+            if (bounds[at + 2] > bounds[at]) left = minOf(left, bounds[at])
+        }
+        val (vx, _) = ParityViews.contentOrigin(root, vt.view)
+        val x = if (left.isFinite()) (vx + vt.originX + left) / density.toDouble() else first.first
+        val lastLine = layout.getLineForOffset(end - 1)
+        val center = if (layout.getLineForOffset(start) == lastLine) first.second
+            else (first.second + textMetrics(vt, layout.getLineStart(lastLine)).second) / 2
+        return Triple(x, center, first.third)
     }
 
     /** Where offset [o] of [vt]'s text sits (left, vertical center, CSS px, in the page) and its font size (CSS px). */
@@ -499,6 +526,24 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
     }
 
     /**
+     * A vacuum's clean-areas view (#1907, [ParityCase.moreInfoCleanAreas]), as capture.mjs opens HA's: the sheet's
+     * "Cleaning · By area" button, then the areas [picks] names, in order, each found by its name in the area registry.
+     */
+    private fun openCleanAreas(view: VitroView, id: String, picks: List<String>, settle: () -> Unit) {
+        val sheet = view.openSheet ?: error("$id: the More Info sheet didn't open")
+        val button = ParityViews.all(sheet).filterIsInstance<dev.glassworks.engine.vitro.cards.VacuumCleanAreasButton>().firstOrNull { it.isShown }
+            ?: error("$id: the vacuum's More Info has no clean-areas button")
+        button.performClick()
+        settle()
+        for (area in picks) {
+            val name = HaDisplay.areas[area]?.name ?: error("$id: no area $area in the reference's registry")
+            ParityViews.all(sheet).filterIsInstance<dev.glassworks.engine.vitro.cards.AreaPickCard>()
+                .singleOrNull { it.isShown && it.contentDescription == name }?.performClick() ?: error("$id: the clean-areas view has no area $area")
+        }
+        settle()
+    }
+
+    /**
      * Feeds the reference's `display` block to HaDisplay the way HaDashboardClient feeds it HA's answers: the
      * registry (`list_for_display`), the devices, then the icons and state labels of the requested domains and
      * integrations.
@@ -614,6 +659,10 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                                 serviceCalls += "${msg.optString("domain")}.${msg.optString("service")} ${msg.optJSONObject("service_data") ?: ""}".trim()
                                 main.post { done(true, JSONObject(), null) }
                             }
+                            // Every entity's state, as the add-target picker reads them (#1736): the states HA's page
+                            // held, the reference's (HA's page keeps them from `subscribe_entities`, never asking).
+                            case.panel != null && msg.optString("type") == "get_states" ->
+                                main.post { done(true, statesAnswer(ref?.states), null) }
                             // HA's icon data, which an island's card asks for itself (Bubble Card resolves an entity's
                             // icon from `frontend/get_icons`): what HA gave the page for the case's domains and
                             // integrations (the reference's display icons), as HA answers the card on a panel.
@@ -663,7 +712,9 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             )
             shared?.themes?.let { view.setThemes(ThemeCatalog.parse(it, haConfig.optString("version").takeIf { v -> v.isNotEmpty() })) }
             view.setUserTheme(null, case.dark)
-            val dash = LovelaceParser.parseDashboard(ParityStrategy.expand(case.dashboardJson(root), case, root, ref))
+            // A panel case (#1736) draws over a view with nothing in it, as the panel opens over whatever was on screen.
+            val dash = if (case.panel != null) LovelaceParser.parseDashboard(JSONObject().put("views", org.json.JSONArray().put(JSONObject().put("path", case.id).put("cards", org.json.JSONArray()))))
+                else LovelaceParser.parseDashboard(ParityStrategy.expand(case.dashboardJson(root), case, root, ref))
             view.setDashboard(dash, case.view ?: case.id)
             activity.setContentView(view)
             // A panel's window shows: what waits for it (a live camera's still) starts, as on the panel.
@@ -696,6 +747,9 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 try {
                     view.openMoreInfo(id)
                     settle(view, ref, w, h)
+                    // With a reference only: without one (collecting templates) the vacuum has no state, and its view
+                    // asks for none.
+                    if (ref != null) case.moreInfoCleanAreas?.let { picks -> openCleanAreas(view, case.id, picks) { settle(view, ref, w, h) } }
                 } finally {
                     android.provider.Settings.Global.putFloat(resolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, scale)
                 }
@@ -710,6 +764,38 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 val d = frame.density.toDouble()
                 val slot = CssRect(x / d, y / d, surface.width / d, surface.height / d)
                 return VitroRender(bmp, frame.density, listOf(slot), listOf(surface), view, asked.toList(), missing.toList(), http.missing.toList(), ws.unmatched.toList())
+            }
+            // A panel case (#1736): HA's History panel over the view, at the instant HA's page drew, as tall as HA's page
+            // grew to show all of it (capture.mjs). The panel is the one slot.
+            case.panel?.let { url ->
+                // In HA's wide layout beside its sources pane on a frame wider than HA's narrow breakpoint.
+                val now = ref?.now ?: System.currentTimeMillis()
+                val ok = view.showRecorderPanel(url, now, {}, {}, {},
+                    query = case.recorderQuery(now),
+                    wide = frame.width > dev.glassworks.engine.vitro.panels.NativePanels.NARROW_MAX_CSS,
+                    worker = java.util.concurrent.Executor { it.run() })
+                check(ok) { "${case.id}: the panel needs the view's session" }
+                h = max(h, ref?.json?.optJSONObject("docSize")?.optDouble("height")?.let { Math.round(it * frame.density).toInt() } ?: 0)
+                layout(view, w, h)
+                settle(view, ref, w, h)
+                val panel = view.nativePanel ?: error("${case.id}: the panel didn't open")
+                // The case's step (`panel_action`): Add target in the sources pane opens the picker, then its search.
+                if (case.panelAction == "add_target") {
+                    val add = dev.glassworks.engine.vitro.data.HaText.ui("ui.components.target-picker.add_target")
+                    ParityViews.all(panel).firstOrNull { it.contentDescription?.toString() == add }?.performClick()
+                        ?: error("${case.id}: the sources pane has no Add target")
+                    settle(view, ref, w, h)
+                    val picker = panel.shownPicker ?: error("${case.id}: the add-target picker didn't open")
+                    case.panelSearch?.let { picker.type(it); settle(view, ref, w, h) }
+                }
+                // With the picker over it, the whole view is the slot: the picker isn't inside the panel.
+                val slotView: View = if (case.panelAction != null) view else panel
+                val bmp = if (drawBitmap) Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { Canvas(it).apply { drawColor(Color.BLACK) }.also { c -> view.draw(c) } }
+                    else Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+                val (x, y) = ParityViews.offsetIn(view, slotView)
+                val d = frame.density.toDouble()
+                return VitroRender(bmp, frame.density, listOf(CssRect(x / d, y / d, slotView.width / d, slotView.height / d)), listOf(slotView), view,
+                    asked.toList(), missing.toList(), http.missing.toList(), ws.unmatched.toList())
             }
             // Like a full-page screenshot: as tall as the content.
             val scroll = ParityViews.all(view).filterIsInstance<ScrollView>().firstOrNull { it.isShown && it.childCount > 0 }
@@ -742,7 +828,9 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 drawBitmap -> draw()
                 else -> Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
             }
-            val content = scroll?.getChildAt(0) ?: view.viewCache[view.currentViewIndex] ?: view
+            // panelViewSlots needs the frame around the card, as in VitroDump. Its child is already the card.
+            val content = if (scroll is dev.glassworks.engine.vitro.ui.PanelScrollView) scroll
+                else scroll?.getChildAt(0) ?: view.viewCache[view.currentViewIndex] ?: view
             val overlay = (0 until view.overlayLayer.childCount).map { view.overlayLayer.getChildAt(it) }.firstOrNull { it.visibility == View.VISIBLE }
             val pinned = (overlay as? ViewGroup)?.let { g -> (0 until g.childCount).map { g.getChildAt(it) } }.orEmpty()
             val slotViews = ParityViews.cardSlots(content, pinned)
@@ -882,4 +970,18 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         shadowOf(Looper.getMainLooper()).idle()
         layout(view, w, h)
     }
+}
+
+/**
+ * `get_states`' answer from a reference's states (`subscribe_entities`' compressed `{s, a, lc, lu}` by entity id): each
+ * as HA's state object, `{entity_id, state, attributes}`, in the reference's order.
+ */
+internal fun statesAnswer(states: JSONObject?): org.json.JSONArray {
+    val out = org.json.JSONArray()
+    if (states == null) return out
+    for (id in states.keys()) {
+        val s = states.optJSONObject(id) ?: continue
+        out.put(JSONObject().put("entity_id", id).put("state", s.optString("s")).put("attributes", s.optJSONObject("a") ?: JSONObject()))
+    }
+    return out
 }

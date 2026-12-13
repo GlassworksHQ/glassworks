@@ -17,6 +17,7 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CardSpecs
+import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.MushroomTitleCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
@@ -27,8 +28,10 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaCardSize
 import dev.glassworks.engine.vitro.model.SectionConfig
+import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.badgeIconColor
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.badgeLines
@@ -68,6 +71,10 @@ internal fun VitroView.pinIfFixed(
  * (HA's theme: `1px solid var(--divider-color)`) inside those 56 px (`box-sizing: border-box`); the arrow is a 48 px
  * `ha-icon-button` around a 24 px `mdi:arrow-left`; `.main-title` starts `--ha-space-6` (24 px; narrow `--ha-space-2`,
  * 8 px) after it, in the body font at `--ha-font-size-xl` (20 px), weight 400, on one line with an ellipsis.
+ *
+ * HA's native summary panels ([StrategyPanels]) draw their view as a subview, whose toolbar is the panel's `ha-top-app-bar-fixed`
+ * header: the same geometry, but its `.section` keeps its 12 px (`--ha-space-3`) padding when narrow. Its `.scrolled`
+ * shadow, once the view scrolls, isn't drawn (#1893).
  */
 internal fun VitroView.subviewBackRow(view: ViewConfig, ctx: VitroCardContext): View {
     val theme = ctx.theme
@@ -75,7 +82,7 @@ internal fun VitroView.subviewBackRow(view: ViewConfig, ctx: VitroCardContext): 
     val color = listOf("app-header-text-color", "sidebar-text-color")
         .firstNotNullOfOrNull { ThemeResolver.parseColor(theme.vars[it]) } ?: theme.primaryTextColor
     val height = ThemeResolver.parseDimensionDp(theme.vars["header-height"], 56f)
-    val side = px(if (narrow) 4f else 12f)
+    val side = px(if (narrow && drawnDashboard() !in StrategyPanels.ALL) 4f else 12f)
     val (borderCssPx, borderColor) = headerBorder(theme.vars["app-header-border-bottom"], theme.vars["divider-color"])
     val border = if (borderCssPx > 0f) (borderCssPx * dp).toInt().coerceAtLeast(1) else 0
     val toolbar = SubviewToolbar(context, border, borderColor).apply {
@@ -203,6 +210,7 @@ internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext, fixe
         isClickable = true
     }
     val showIcon = badge.raw.optBoolean("show_icon", true)
+    val sensorColor = if (eid.startsWith("sensor.")) HaStateColor.cssColor(ctx, badge.raw.text("color")) else null
     val icon = MdiIconView(context)
     if (showIcon) pill.addView(icon, LinearLayout.LayoutParams(px(18f), px(18f)).apply { marginEnd = px(8f) })
     fun line(sp: Float, weight: Int, color: Int) = TextView(context).apply {
@@ -232,7 +240,15 @@ internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext, fixe
         texts.visibility = if (name == null && state == null) GONE else VISIBLE
         // An icon-only badge is still a button: named after its entity for TalkBack.
         pill.contentDescription = if (name == null && state == null) s?.displayName ?: eid else null
-        if (showIcon) icon.setIcon(MdiIcons.resolveIconName(badge.icon, s), badgeIconColor(theme, s))
+        if (showIcon) {
+            // hui-entity-badge._computeStateColor and stateActive: even a zero sensor reading is active.
+            val tint = when {
+                sensorColor == null || s == null -> badgeIconColor(theme, s)
+                s.isUnavailable || s.state == "off" -> theme.stateInactiveColor
+                else -> sensorColor
+            }
+            icon.setIcon(MdiIcons.resolveIconName(badge.icon, s), tint)
+        }
     }
     // What it last drew: the state, and HA's display data then (a renotify re-sends the same state object).
     var rendered = store[eid]

@@ -48,14 +48,14 @@ class MoreInfoRouteTest {
 
     @Test
     fun featuresTheSheetLeavesOutGoToHomeAssistant() {
-        // Cleaning by area is a view of its own; the rest of the vacuum's dialog is the sheet's.
+        // A vacuum's whole dialog is the sheet's, cleaning by area included (its child view, #1907).
         native("vacuum.robot", "supported_features" to (4 or 8 or 16 or 8192))
-        web("vacuum.robot", "supported_features" to (8192 or 16384))
+        native("vacuum.robot", "supported_features" to (8192 or 16384))
         // The backup switch reads the Supervisor's settings.
         native("update.fw", "supported_features" to (1 or 4 or 16))
         web("update.fw", "supported_features" to (1 or 8))
-        // A siren's tones, volume or duration ("More controls").
-        web("siren.hall", "supported_features" to (3 or 4))
+        // Only the More controls action hands off.
+        native("siren.hall", "supported_features" to 31, "available_tones" to listOf("Chime"))
         // A group's members, listed under its control: the sheet's own since #1894 (MoreInfoMembers).
         native("light.kitchen", "entity_id" to listOf("light.a", "light.b"))
         native("light.kitchen", "group_entities" to listOf("light.a", "light.b"))

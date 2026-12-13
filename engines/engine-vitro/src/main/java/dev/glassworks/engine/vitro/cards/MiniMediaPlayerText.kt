@@ -92,14 +92,6 @@ internal fun mediaProgressFraction(s: EntityState?, nowMs: Long = VitroClock.now
     return (pos / duration).toFloat().coerceIn(0f, 1f)
 }
 
-/** Gecko's TextOverflow keeps no character of [tv]'s line in [boxCss]: its first one and the "…" are wider. */
-internal fun noLetterFits(tv: android.widget.TextView, boxCss: Float, dp: Float): Boolean {
-    val t = tv.text
-    if (t.isEmpty()) return false
-    val first = Character.charCount(Character.codePointAt(t, 0))
-    return (tv.paint.measureText(t, 0, first) + tv.paint.measureText("\u2026")) / dp > boxCss
-}
-
 /** translations.ts `state.idle` / `state.unavailable` in the user's language, else English. */
 internal fun mmpStateLabel(key: String): String {
     val lang = dev.glassworks.engine.vitro.data.HaLocale.current.language

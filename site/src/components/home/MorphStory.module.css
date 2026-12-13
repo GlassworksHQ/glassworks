@@ -1,196 +1,402 @@
-/* Full-bleed Goldilocks 6-beat scroll stage (730vh: the pacing is HOLDS in MorphStory.tsx) */
-.story {
+.kitchen {
+  --fg: var(--s-fg);
+  --muted: #f1ede8;
+  --edge: #ffffff38;
+  --hover: #ffffff12;
   position: relative;
+  isolation: isolate;
+  color: var(--fg);
   width: 100vw;
   margin-left: calc(50% - 50vw);
   margin-top: -24px;
-  height: 730vh;
+  background: #110c36;
+  overflow: clip;
 }
 
-.sticky {
-  position: sticky;
-  top: 0;
-  height: 100vh;
-  height: 100svh;
-  overflow: hidden;
-  display: grid;
-  place-items: center;
-}
-
-.ambient {
+.room {
   position: absolute;
   inset: 0;
-  pointer-events: none;
-  z-index: 0;
+  z-index: -1;
+  background:
+    radial-gradient(ellipse 36% 72% at 77% 40%, #ff954e, #d04375 40%, transparent 80%),
+    linear-gradient(130deg, #100d2c 25%, #31186b 67%, #702050);
 }
 
-/* Whisper-quiet far-right vertical progress rail (6 tiny 4px dots, active elongates to 18px sky); each dot
-   sits in a 24px button, so it is easy to hit */
-.edgeRail {
+.room::after,
+.arch::after {
+  content: "";
   position: absolute;
-  right: 18px;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 6;
-  display: flex;
-  flex-direction: column;
+  inset: 0;
+  background: linear-gradient(90deg, #0e0b29aa, #100e3230 43%, transparent 58%);
+}
+
+.backdrop {
+  transition: opacity 420ms ease-out;
+}
+
+@media (scripting: enabled) {
+  .backdrop:not([data-ready]) {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .backdrop[data-scene="sunset"][data-ready] {
+    transition: none;
+    animation: sunrise 620ms ease-in-out both;
+  }
+}
+
+@keyframes sunrise {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.backdrop[data-scene="moonlight"] {
+  transition-duration: 650ms;
+}
+
+.kitchen[data-lit="true"] .backdrop[data-scene="moonlight"] {
+  opacity: 0;
+}
+
+.counter {
+  max-width: 1340px;
+  margin: auto;
+  min-height: clamp(610px, 51vw, 820px);
+  padding-inline: 48px;
+  display: grid;
+  grid-template-columns: 46% 54%;
   align-items: center;
 }
 
-.edgeDot {
-  appearance: none;
-  border: 0;
-  padding: 0;
-  width: 24px;
-  height: 24px;
+.intro {
   display: grid;
-  place-items: center;
-  background: transparent;
+  justify-items: start;
+  gap: 22px;
+  z-index: 1;
+}
+
+.intro .lede {
+  max-width: 42ch;
+  font-size: clamp(17px, 1.35vw, 20px);
+}
+
+.compat {
+  font-size: 13px;
+  color: #f1ede8;
+  text-shadow: 0 1px 5px #0008;
+}
+
+.heroDevice {
+  position: relative;
+  align-self: stretch;
+}
+
+.tablet {
+  width: 113%;
+  position: absolute;
+  top: 59%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+/* Match the renderer’s depth unit on the first paint, before ResizeObserver runs. */
+@supports (width: 1cqw) {
+  :is(.tablet, .beatModel, .modelCompact) {
+    container-type: inline-size;
+  }
+
+  :is(.tablet, .beatModel, .modelCompact) [data-mount] {
+    --u: 1cqw;
+  }
+}
+
+.tablet::before {
+  content: "";
+  position: absolute;
+  bottom: 9%;
+  inset-inline: 5% 21%;
+  height: 10%;
+  background: radial-gradient(ellipse, #301602aa, transparent 70%);
+}
+
+.tablet [data-dock] {
+  --undock: 0;
+}
+
+@media (scripting: none) {
+  .heroDevice .tryLight { display: none; }
+}
+
+.tryLight {
+  position: absolute;
+  left: 50%;
+  bottom: 3.5%;
+  translate: -50%;
+  color: #fff;
+  background: #160e35bf;
+  border: 1px solid #ffffff52;
+  border-radius: 999px;
+  padding: 10px 16px;
+  font: 500 13px/1.4 var(--f-sans);
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 9px;
   cursor: pointer;
 }
 
-.edgeDot::before {
+.tryLight:hover {
+  background: #160e35ed;
+}
+
+.tryLight span {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #aebdd2;
+}
+
+.tryLight[aria-pressed="true"] span {
+  background: var(--lit-gradient);
+  box-shadow: 0 0 10px var(--sky);
+}
+
+.benefits {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 28px;
+  padding: 36px 0;
+  border-bottom: 1px solid var(--edge);
+}
+
+.benefits a {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  text-decoration: none;
+}
+
+.benefits a:hover b {
+  color: var(--ink-sky);
+}
+
+.benefits svg {
+  width: 32px;
+  flex: none;
+  color: var(--ink-sky);
+}
+
+.benefits a:last-child svg {
+  color: var(--violet);
+}
+
+.benefits b {
+  display: block;
+  font-size: 16px;
+  font-weight: 580;
+  letter-spacing: -.025em;
+}
+
+.benefits span {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.inlineDemo {
+  display: contents;
+}
+
+@media (min-width: 901px) and (min-height: 621px) and (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+  .inlineDemo[inert] {
+    display: none;
+  }
+}
+
+.chapters {
+  display: grid;
+  grid-template-columns: 42% 58%;
+  overflow-x: clip;
+  align-items: start;
+}
+
+.chapter {
+  grid-column: 1;
+  display: grid;
+  align-items: center;
+  height: clamp(474px, 57svh, 590px);
+}
+
+.chapterCopy {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
+}
+
+.stage {
+  grid-column: 2;
+  position: sticky;
+  top: max(72px, calc(50svh + 36px - 270px));
+  height: 540px;
+  isolation: isolate;
+  display: grid;
+  align-items: center;
+}
+
+/* A second view through the same arch, panning across the rooftops with the demos. */
+.arch {
+  container-type: inline-size;
+  overflow: hidden;
+  background: linear-gradient(#140f44, #432b94 48%, #b45c75 70%, #100d29 88%);
+  position: absolute;
+  z-index: -1;
+  inset: 5% 10%;
+  border-radius: 50% 50% 32px 32px / 54% 54% 32px 32px;
+  border: 1px solid #ffb9944a;
+  box-shadow: inset 0 1px #ffc49a88, 0 0 0 8px #987bff0b, 0 0 80px #8155ef2b;
+}
+
+.arch::after {
+  background: linear-gradient(transparent 26%, #15113942 62%, #100d29ef);
+}
+
+.arch .backdrop {
+  object-fit: cover;
+  object-position: var(--view, 50%) center;
+}
+
+/* Slide one painted panorama inside a fixed frame, in sync with the device. */
+.skyline {
+  position: relative;
+  height: 100%;
+  aspect-ratio: 1860 / 845;
+  min-width: 100%;
+  will-change: transform;
+}
+
+.stage::after {
   content: "";
-  width: 4px;
-  height: 4px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--fg) 24%, transparent);
-  transition:
-    height 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-    background 0.24s ease,
-    opacity 0.24s ease;
-}
-
-.edgeDot:hover::before {
-  background: color-mix(in srgb, var(--fg) 56%, transparent);
-}
-
-.edgeDotActive::before,
-.edgeDotActive:hover::before {
-  height: 18px;
-  background: var(--sky);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--sky) 55%, transparent);
+  position: absolute;
+  z-index: -2;
+  inset: 1% 7%;
+  border-radius: 50% 50% 44px 44px / 54% 54% 44px 44px;
+  border: 1px solid var(--edge);
 }
 
 .canvas {
-  position: relative;
-  z-index: 1;
-  width: 100%;
-  max-width: 1220px;
-  height: 100%;
-  padding: 72px 48px 48px;
   display: grid;
   place-items: center;
-}
-
-/* Copy blocks positioned cleanly opposite the morphing glass */
-.copyBlock {
-  position: absolute;
-  top: 50%;
-  width: min(440px, 39vw);
-  display: grid;
+  position: relative;
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-  margin-top: -116px;
-  z-index: 3;
-}
-
-.copyNarrow {
-  width: min(390px, 34vw);
-}
-
-.copyLeft {
-  left: 48px;
-}
-
-.copyRight {
-  right: 48px;
-}
-
-.copyCenter {
-  position: absolute;
-  left: 50%;
-  bottom: 58px;
-  width: min(560px, 90vw);
-  margin-left: calc(min(560px, 90vw) / -2);
-  text-align: center;
-  display: grid;
-  justify-items: center;
-  gap: 12px;
-  z-index: 3;
-}
-
-.copyCenter .eyebrow {
-  justify-self: center;
 }
 
 .eyebrow {
-  font-family: var(--f-mono);
   font-size: 11.5px;
-  font-weight: 500;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--faint);
-  text-decoration: none;
-  justify-self: start;
+  font-weight: 500;
+  color: var(--ink-sky);
 }
 
-a.eyebrow:hover {
-  color: var(--fg);
+.chapter[id] {
+  scroll-margin-top: max(82px, calc(50svh + 36px - clamp(237px, 28.5svh, 295px)));
 }
 
-.newPill {
+.vitroMark,
+.check {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  justify-self: start;
-  padding: 4px 12px 4px 5px;
-  border-radius: 999px;
-  border: 1px solid var(--edge);
-  background: var(--glass);
-  font-size: 13px;
-  color: var(--muted);
-  text-decoration: none;
-  max-width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-  overflow: hidden;
+  gap: 10px;
 }
 
-.newPill b {
+.check {
+  padding: 12px 18px;
+  font-size: 15px;
+  font-weight: 520;
+  text-decoration: none;
+  border-radius: 999px;
+}
+
+.check:hover {
+  opacity: .9;
+}
+
+.chapterCopy strong {
   font-weight: 500;
   color: var(--fg);
-  min-width: 0;
-  flex: 1 1 auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+.benchmark {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr 1.25fr;
+  width: 100%;
+  row-gap: 10px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.benchmark > span {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  text-wrap: balance;
+}
+
+.benchmark b {
+  font-size: clamp(27px, 2.4vw, 34px);
+  font-weight: 300;
+  color: var(--ink-sky);
+  letter-spacing: -.03em;
+  line-height: 1.1;
+}
+
+.benchmark > span + span {
+  border-left: 1px solid var(--edge);
+  padding-left: clamp(10px, 1.15vw, 18px);
+}
+
+.benchmark small {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.frameName {
   white-space: nowrap;
 }
 
-.newPill:hover {
-  border-color: color-mix(in srgb, var(--sky) 45%, var(--edge));
-}
-
-.newTag {
-  font: 600 10px/1 var(--f-sans);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  padding: 4px 8px;
+.release {
+  display: inline-flex;
+  gap: 9px;
+  align-items: center;
+  justify-self: start;
+  padding: 6px 13px;
   border-radius: 999px;
-  background: var(--lit-gradient);
-  color: var(--night);
-  flex: none;
+  border: 1px solid var(--edge);
+  background: var(--hover);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
 }
 
-.newArrow {
-  flex: none;
+.release svg {
+  width: 16px;
+  height: 16px;
+}
+
+.release:hover {
+  border-color: var(--sky);
 }
 
 .h1 {
-  font-size: clamp(40px, 4.4vw, 60px);
-  line-height: 1.03;
-  letter-spacing: -0.038em;
-  font-weight: 300;
+  font-size: clamp(46px, 5.05vw, 75px);
+  line-height: 0.99;
+  letter-spacing: -0.03em;
+  font-weight: 200;
   color: var(--fg);
   text-wrap: balance;
 }
@@ -198,24 +404,18 @@ a.eyebrow:hover {
 .h2 {
   font-size: clamp(32px, 3.5vw, 46px);
   line-height: 1.07;
-  letter-spacing: -0.032em;
+  letter-spacing: -0.02em;
   font-weight: 300;
   color: var(--fg);
   text-wrap: balance;
 }
 
 .lede {
-  font-size: 16.5px;
+  font-size: clamp(16px, 1.32vw, 19px);
   line-height: 1.58;
   color: var(--muted);
-  max-width: 43ch;
-}
-
-.ledeCenter {
-  font-size: 16px;
-  line-height: 1.56;
-  color: var(--muted);
-  max-width: 50ch;
+  max-width: 44ch;
+  text-wrap: pretty;
 }
 
 .ctas {
@@ -226,28 +426,23 @@ a.eyebrow:hover {
   margin-top: 6px;
 }
 
-.ctasCenter {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  gap: 14px;
-  margin-top: 6px;
-}
-
 .install {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 12px 20px;
+  padding: 14px 22px;
   border-radius: 999px;
-  background: var(--ember-gradient);
-  color: #1a0a0a;
-  font-size: 14.5px;
+  font-size: 15px;
   font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
   transition: opacity 0.18s ease;
+}
+
+.check,
+.install {
+  background: var(--lit-gradient);
+  color: var(--night);
 }
 
 .install:hover {
@@ -261,7 +456,7 @@ a.eyebrow:hover {
 }
 
 .quietLink {
-  font-size: 14.5px;
+  font-size: 15px;
   font-weight: 450;
   color: var(--muted);
   text-decoration: none;
@@ -273,187 +468,64 @@ a.eyebrow:hover {
   color: var(--fg);
 }
 
-/* a blueprint or custom card the beat's example takes (BEAT_NEEDS): a quiet chip, its kind in mono */
-.need {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px 6px 6px;
-  border-radius: 999px;
-  border: 1px solid var(--edge);
-  font-size: 13.5px;
-  font-weight: 450;
-  color: var(--muted);
-  text-decoration: none;
-  transition:
-    color 0.18s ease,
-    border-color 0.18s ease;
-}
-
-.need:hover {
-  color: var(--fg);
-  border-color: color-mix(in srgb, var(--fg) 30%, transparent);
-}
-
-.needKind {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--hover);
-  font-family: var(--f-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-/* Future ghost silhouettes at Beat 5 */
 .ghostLayer {
   position: absolute;
-  inset: 0;
+  top: calc(50% + 146px);
   display: flex;
-  align-items: center;
   justify-content: center;
-  gap: 416px;
-  transform: translateY(-82px);
-  z-index: 2;
-  transition: opacity 0.35s ease;
+  gap: 12px;
+  z-index: 5;
 }
 
 .ghost {
-  appearance: none;
-  border: 1px dashed color-mix(in srgb, var(--fg) 24%, transparent);
-  background: color-mix(in srgb, var(--glass) 60%, transparent);
-  color: var(--muted);
+  background: var(--glass);
+  color: var(--fg);
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  padding: 12px 16px;
   cursor: pointer;
   display: grid;
-  place-content: center;
-  gap: 4px;
-  text-align: center;
-  transition:
-    border-color 0.22s ease,
-    color 0.22s ease,
-    background 0.22s ease,
-    transform 0.22s ease;
+  gap: 3px;
 }
 
-.ghost:hover {
-  border-color: color-mix(in srgb, var(--sky) 55%, var(--edge));
-  color: var(--fg);
-  background: color-mix(in srgb, var(--sky) 8%, var(--glass));
-  transform: translateY(-2px);
-}
-
+.ghost:hover,
 .ghostActive {
-  border-style: solid;
-  border-color: color-mix(in srgb, var(--sky) 55%, var(--edge));
-  color: var(--fg);
+  border-color: var(--ink-sky);
 }
 
 .ghost span {
-  font-family: var(--f-mono);
+  font-family: var(--f-sans);
   font-size: 11px;
   letter-spacing: 0.12em;
   font-weight: 500;
 }
 
-.ghost small {
-  font-size: 11.5px;
-  color: var(--faint);
-}
-
-.ghostRound {
-  width: 156px;
-  height: 156px;
-  border-radius: 50%;
-}
-
-.ghostBedside {
-  width: 190px;
-  height: 114px;
-  border-radius: 26px;
-}
-
-/* The single gliding, morphing piece of precision hardware */
-.hardwareCarrier {
-  grid-area: 1 / 1;
-  position: relative;
-  z-index: 4;
-  width: 100%;
-  display: grid;
-  place-items: center;
-  pointer-events: none;
-  will-change: transform;
-}
-
-/* Shadow strengths: the glass's own (--box-a) and the one the tablet beat casts (--drop-a), lighter on a light page */
-.hardwareCarrier {
-  --box-a: 0.3;
-  --drop-a: 0.2;
-}
-
-@media (prefers-color-scheme: dark) {
-  :global(:root:not([data-theme="light"])) .hardwareCarrier {
-    --box-a: 0.56;
-    --drop-a: 0.55;
-  }
-}
-
-:global(:root[data-theme="dark"]) .hardwareCarrier {
-  --box-a: 0.56;
-  --drop-a: 0.55;
-}
-
-/* the glass and the tablet's model, stacked; the tablet beat's drop shadow is set on this inline */
-.devices {
-  grid-area: 1 / 1;
-  display: grid;
-  place-items: center;
-}
-
-/* Beat 4's lines sit beside the device, outside the glass's 3D pose, so their labels stay flat */
-.raysAnchor {
-  grid-area: 1 / 1;
-  position: relative;
-  height: 0;
-  pointer-events: none;
-}
-
-.hardwareScale {
-  grid-area: 1 / 1;
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  pointer-events: none;
-  will-change: transform;
-}
-
-/* A beat's own 3D model (@glassworks/frame-card), where the glass was. Its width is set inline: the stage
-   that draws its body at the glass's width (modelPose). */
+/* The dock and body are rendered once by the device itself. */
 .beatModel {
   grid-area: 1 / 1;
-  position: relative;
-  z-index: 1;
   transform: scale(var(--bezel-scale, 1));
-  will-change: opacity;
 }
 
-/* a model's floor shadow (the blurred polygon under a standing device) is drawn for a dark page; on a
-   light one it reads as a dark puddle, so it is lighter there */
-.beatModel svg > polygon[filter],
-.modelCompact svg > polygon[filter] {
-  fill-opacity: 0.2;
+/* Fade the dock and controls as the glass turns. */
+.beatModel [data-mount] > svg,
+.canvas :is(.wireRays, .ghostLayer, .mirrorSensor, .presenceLayer, .overlaySlot, .spark) {
+  opacity: var(--detail);
 }
 
-@media (prefers-color-scheme: dark) {
-  :global(:root:not([data-theme="light"])) .beatModel svg > polygon[filter],
-  :global(:root:not([data-theme="light"])) .modelCompact svg > polygon[filter] {
-    fill-opacity: 0.5;
-  }
+.canvas[data-turning] :is(.wireRays, .ghostLayer, .presenceLayer, .overlaySlot, .spark) {
+  visibility: hidden;
 }
 
-:global(:root[data-theme="dark"]) .beatModel svg > polygon[filter],
-:global(:root[data-theme="dark"]) .modelCompact svg > polygon[filter] {
-  fill-opacity: 0.5;
+/* The dock keeps its woven pattern. Avoid rasterizing procedural noise on every resize. */
+.beatModel [data-dock] > svg > g[filter] {
+  filter: none;
+}
+
+/* The story floats in front of the skyline. Switching between the frame
+   renderer’s wall and floor shadows would flash a dark patch mid-morph. */
+.story [data-mount] > div:not([data-body]),
+.story [data-mount] > svg > polygon[filter] {
+  display: none;
 }
 
 /* MorphStory owns undock state so the 3D lift and the Docked wire-ray label never diverge */
@@ -462,26 +534,6 @@ a.eyebrow:hover {
   --undock: var(--story-undock, 0);
 }
 
-/* a dock standing still at its beat (docks), behind the travelling device; its device's body is not drawn */
-.dockCarrier {
-  z-index: 3;
-}
-
-.beatDock [data-dock] > svg {
-  opacity: var(--dock-o, 1);
-}
-
-.beatDock [data-dock] > [data-body] {
-  visibility: hidden;
-}
-
-/* the travelling device: its ground (a floor or wall shadow, or its own copy of a dock) only while it holds */
-.travel [data-mount] > svg,
-.travel [data-mount] > div:not([data-body]) {
-  opacity: var(--ground-o, 1);
-}
-
-/* the model's screen, as the glass's .screen: the cards' @container rules query its height too */
 .modelScreen {
   position: absolute;
   inset: 0;
@@ -495,7 +547,6 @@ a.eyebrow:hover {
 
 /* A mirror's screen sits behind continuous glass: no background or edge of its own, which showed as a
    light outline on a light page once the dashboard tucked away */
-.screen[data-mirror],
 .modelScreen[data-mirror] {
   background: transparent;
   border-color: transparent;
@@ -510,41 +561,6 @@ a.eyebrow:hover {
 .modelCompact .modelScreen {
   zoom: var(--screen-zoom, 1);
 }
-
-.bezelRow {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.bezel {
-  position: relative;
-  pointer-events: auto;
-  /* --face at --face-o: a frame's own front colour fading in over the dark glass */
-  --face-layer: color-mix(in srgb, var(--face, transparent) calc(var(--face-o, 0) * 100%), transparent);
-  background:
-    linear-gradient(var(--face-layer), var(--face-layer)),
-    linear-gradient(155deg, #252832 0%, #11131a 48%, #0a0b0f 100%);
-  border: 1px solid color-mix(in srgb, var(--face, transparent) calc(var(--face-o, 0) * 100%), rgba(255, 255, 255, 0.14));
-  box-shadow:
-    0 34px 78px -28px rgb(0 0 0 / calc(var(--box-a, 0.56) * (1 - var(--drop-o, 0)))),
-    inset 0 1px 0 rgba(255, 255, 255, 0.16);
-  overflow: hidden;
-  will-change: width, height, border-radius;
-}
-
-/* Silvered full-height mirror body surface (forehead + chin stay real reflective glass) */
-.mirrorBodySurface {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  background: linear-gradient(155deg, #2c303a 0%, #171920 46%, #242833 100%);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
-    inset 0 1px 0 rgba(255, 255, 255, 0.24);
-}
-
 
 /* Mirror forehead camera / presence sensor lens + sky-blue pulse ring */
 .mirrorSensor {
@@ -599,192 +615,101 @@ a.eyebrow:hover {
 
 
 /* Beat 4: 3 sleek animated horizontal dashed light lines sweeping from the glass to open-air labels */
-.wireRays {
-  position: absolute;
-  left: 100%;
-  top: 50%;
-  margin-top: -66px;
-  display: grid;
-  gap: 20px;
-  pointer-events: none;
-  z-index: 3;
+.wireRays,
+.ghostLayer {
+  --fg: #fff8ef;
+  --muted: #eee6ff;
+  --faint: #dfd6fa;
+  --ink-sky: #7dd3fc;
+  --glass: #1a133ada;
+  --edge: #ffffff40;
 }
 
-.wireRay {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+.wireRays {
+  position: absolute;
+  top: calc(50% + 116px);
+  left: 50%;
+  translate: -50%;
+  padding: 13px 16px;
+  border-radius: 16px;
+  background: #100d2bea;
+  border: 1px solid var(--edge);
   white-space: nowrap;
 }
 
-.wireRaySvg {
-  width: 82px;
-  height: 12px;
-  flex: none;
-  overflow: visible;
-}
-
-.wireRayDash {
-  animation: rayFlow 1.6s linear infinite;
-}
-
-@keyframes rayFlow {
-  from {
-    stroke-dashoffset: 20;
-  }
-  to {
-    stroke-dashoffset: 0;
-  }
+.wireRays,
+.compactRays {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: center;
 }
 
 .rayText {
   display: grid;
-  line-height: 1.2;
+  gap: 4px;
 }
 
 .rayText b {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 500;
   color: var(--fg);
+  font-variant-numeric: tabular-nums;
 }
 
 .rayText small {
-  font-family: var(--f-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.04em;
+  font-size: 12px;
   color: var(--ink-sky);
 }
 
-/* the Docked line's button: lifts the tablet off its dock, as hovering it does */
 .dockToggle {
-  pointer-events: auto;
-  margin-left: 2px;
-  padding: 4px 10px;
+  padding: 9px 14px;
   border-radius: 999px;
   border: 1px solid var(--edge);
-  background: var(--glass);
-  color: var(--muted);
-  font: inherit;
-  font-size: 11.5px;
+  background: var(--lit-gradient);
+  color: var(--night);
+  font: 500 14px var(--f-sans);
   cursor: pointer;
-  transition:
-    color 0.18s ease,
-    border-color 0.18s ease;
 }
 
-.dockToggle:hover:not(:disabled) {
-  color: var(--fg);
-  border-color: color-mix(in srgb, var(--fg) 30%, transparent);
+.dockToggle:hover {
+  opacity: .9;
 }
 
-.dockToggle:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.morphSmooth {
-  transition:
-    transform 0.52s cubic-bezier(0.22, 1, 0.36, 1),
-    width 0.52s cubic-bezier(0.22, 1, 0.36, 1),
-    height 0.52s cubic-bezier(0.22, 1, 0.36, 1),
-    border-radius 0.52s cubic-bezier(0.22, 1, 0.36, 1),
-    top 0.52s cubic-bezier(0.22, 1, 0.36, 1),
-    bottom 0.52s cubic-bezier(0.22, 1, 0.36, 1),
-    left 0.52s cubic-bezier(0.22, 1, 0.36, 1),
-    right 0.52s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.glare {
+.screenInner::after {
+  content: "";
   position: absolute;
   inset: 0;
-  border-radius: inherit;
+  background: black;
+  z-index: 10;
+  opacity: 0;
   pointer-events: none;
-  z-index: 4;
-  background: linear-gradient(
-    115deg,
-    transparent 32%,
-    rgba(255, 255, 255, calc(var(--glare-a, 0.11) * 0.45)) 43%,
-    rgba(255, 255, 255, var(--glare-a, 0.11)) 49%,
-    rgba(255, 255, 255, calc(var(--glare-a, 0.11) * 0.35)) 55%,
-    transparent 65%
-  );
-  background-size: 260% 100%;
-  background-position: var(--sheen, 34%) 0;
-  transition: background-position 0.45s ease;
 }
 
-/*
- * The dashboard's colours follow the page, as globals.css does: Home Assistant's default light theme,
- * or its dark theme on a dark page. The app's own overlays (Assist, notifications, timers) stay dark
- * glass, as on a panel.
- */
-.screen,
+.screenInner[data-dimmed]::after {
+  opacity: .6;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .screenInner::after { transition: opacity 420ms ease; }
+}
+
+/* Dashboard previews use the panel's night surface in both site themes. */
 .modelScreen {
-  --ha-bg: #fafafa;
-  --ha-card: #ffffff;
-  --ha-card-hover: #f5f5f5;
-  --ha-edge: rgba(0, 0, 0, 0.08);
-  --ha-text: #212121;
-  --ha-muted: #727272;
-  --ha-btn: #f2f2f2;
-  --ha-btn-hover: #e8e8e8;
-  --ha-btn-edge: rgba(0, 0, 0, 0.1);
-  --ha-track: rgba(0, 0, 0, 0.1);
-  --ha-slider: rgba(0, 0, 0, 0.08);
-  --ha-screen-edge: rgba(0, 0, 0, 0.12);
-  /* the thermostat's mode labels, readable on their tints */
-  --ha-heat: #b45309;
-  --ha-cool: #0369a1;
-}
-
-@media (prefers-color-scheme: dark) {
-  :global(:root:not([data-theme="light"])) .screen,
-  :global(:root:not([data-theme="light"])) .modelScreen {
-    --ha-bg: #111111;
-    --ha-card: #1c1c1c;
-    --ha-card-hover: #232323;
-    --ha-edge: rgba(255, 255, 255, 0.07);
-    --ha-text: #e1e1e1;
-    --ha-muted: #9b9b9b;
-    --ha-btn: #262626;
-    --ha-btn-hover: #333333;
-    --ha-btn-edge: rgba(255, 255, 255, 0.1);
-    --ha-track: rgba(255, 255, 255, 0.12);
-    --ha-slider: rgba(255, 255, 255, 0.09);
-    --ha-screen-edge: rgba(255, 255, 255, 0.08);
-    --ha-heat: #ff8100;
-    --ha-cool: #03a9f4;
-  }
-}
-
-:global(:root[data-theme="dark"]) .screen,
-:global(:root[data-theme="dark"]) .modelScreen {
-  --ha-bg: #111111;
-  --ha-card: #1c1c1c;
-  --ha-card-hover: #232323;
-  --ha-edge: rgba(255, 255, 255, 0.07);
-  --ha-text: #e1e1e1;
-  --ha-muted: #9b9b9b;
-  --ha-btn: #262626;
-  --ha-btn-hover: #333333;
-  --ha-btn-edge: rgba(255, 255, 255, 0.1);
-  --ha-track: rgba(255, 255, 255, 0.12);
-  --ha-slider: rgba(255, 255, 255, 0.09);
-  --ha-screen-edge: rgba(255, 255, 255, 0.08);
-  --ha-heat: #ff8100;
-  --ha-cool: #03a9f4;
-}
-
-/* Inner screen positioned by real frame inset percentages; container-type: size lets HA cards reflow */
-.screen {
-  position: absolute;
-  z-index: 2;
-  container-type: size;
-  background: var(--ha-bg);
-  color: var(--ha-text);
-  border: 1px solid var(--ha-screen-edge);
-  overflow: hidden;
-  will-change: top, bottom, left, right, border-radius;
+  --ha-bg: var(--night);
+  --ha-card: #202d49;
+  --ha-card-hover: #2e3e60;
+  --ha-edge: #ffffff18;
+  --ha-text: #f5f7ff;
+  --ha-muted: #bac6df;
+  --ha-btn: #32415f;
+  --ha-btn-hover: #43577e;
+  --ha-btn-edge: #ffffff1a;
+  --ha-track: #ffffff20;
+  --ha-slider: #ffffff18;
+  --ha-screen-edge: #ffffff20;
+  --ha-heat: #ffae71;
+  --ha-cool: #64ceff;
 }
 
 .screenInner {
@@ -900,7 +825,7 @@ a.eyebrow:hover {
 
 .haClock {
   font-size: 26px;
-  font-weight: 300;
+  font-weight: 550;
   letter-spacing: -0.04em;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -1610,21 +1535,18 @@ a.eyebrow:hover {
   display: none;
 }
 
-/* ==================== BEAT 1: ASSIST AS SPARK, THE EDGE GLOW (EdgeGlow.kt + EdgeGlowOverlay.kt) ====================
-   The Glassworks theme's palettes (Themes.GLASSWORKS): its two lights, a and b, and its ground, light or dark with the
-   page (the light one here, the dark one below). On a dark ground the edge glows white-hot; on a light one, the
-   lights' middle shows instead. */
+/* Assist uses the same night palette as the dashboard underneath it. */
 .spark {
-  --sp-a: #0ea5e9;
-  --sp-b: #8b5cf6;
-  --sp-ground: #eceef2;
-  --sp-ink: #0c0e13;
-  --sp-hot: color-mix(in srgb, var(--sp-mid) 80%, black);
-  --sp-lit: #0369a1;
-  /* EdgeGlow's dim, deepening to the bottom: 26, 56 and 140 of 255 on a light ground */
-  --sp-dim-0: 10%;
-  --sp-dim-1: 22%;
-  --sp-dim-2: 55%;
+  --sp-a: #38bdf8;
+  --sp-b: #a78bfa;
+  --sp-ground: #0a0b0f;
+  --sp-ink: #f4f4f5;
+  --sp-hot: #ffffff;
+  --sp-lit: #38bdf8;
+  /* 41, 72 and 153 of 255 on a dark ground */
+  --sp-dim-0: 16%;
+  --sp-dim-1: 28%;
+  --sp-dim-2: 60%;
   --sp-mid: color-mix(in srgb, var(--sp-a), var(--sp-b));
   --sp-edge: conic-gradient(
     from 0deg,
@@ -1645,35 +1567,11 @@ a.eyebrow:hover {
   user-select: none;
 }
 
-@media (prefers-color-scheme: dark) {
-  :global(:root:not([data-theme="light"])) .spark {
-    --sp-a: #38bdf8;
-    --sp-b: #a78bfa;
-    --sp-ground: #0a0b0f;
-    --sp-ink: #f4f4f5;
-    --sp-hot: #ffffff;
-    --sp-lit: #38bdf8;
-    /* 41, 72 and 153 of 255 on a dark ground */
-    --sp-dim-0: 16%;
-    --sp-dim-1: 28%;
-    --sp-dim-2: 60%;
-  }
-}
-
-:global(:root[data-theme="dark"]) .spark {
-  --sp-a: #38bdf8;
-  --sp-b: #a78bfa;
-  --sp-ground: #0a0b0f;
-  --sp-ink: #f4f4f5;
-  --sp-hot: #ffffff;
-  --sp-lit: #38bdf8;
-  /* 41, 72 and 153 of 255 on a dark ground */
-  --sp-dim-0: 16%;
-  --sp-dim-1: 28%;
-  --sp-dim-2: 60%;
-}
-
 /* the overlay is one button over the whole screen: its focus ring is drawn inside it, where the screen doesn't clip it */
+.spark:not([data-playing]) * {
+  animation-play-state: paused !important;
+}
+
 .spark:focus-visible {
   outline: 2px solid var(--sp-a);
   outline-offset: -3px;
@@ -1818,7 +1716,7 @@ a.eyebrow:hover {
 .sparkCaption {
   position: absolute;
   left: 50%;
-  bottom: 6%;
+  bottom: 4%;
   transform: translateX(-50%);
   width: min(72%, 360px);
   padding: 9px 16px 10px;
@@ -1857,8 +1755,10 @@ a.eyebrow:hover {
 
 .sparkMain {
   margin: 0;
-  font-size: 15px;
-  font-weight: 300;
+  font-size: 11.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-weight: 500;
   letter-spacing: -0.02em;
   line-height: 1.2;
   color: var(--sp-ink);
@@ -1996,8 +1896,10 @@ a.eyebrow:hover {
   border: 0;
   background: transparent;
   color: #a1a1aa;
-  font-size: 15px;
-  font-weight: 300;
+  font-size: 11.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-weight: 500;
   line-height: 1;
   padding: 0 0 0 4px;
   cursor: pointer;
@@ -2119,8 +2021,18 @@ a.eyebrow:hover {
   position: absolute;
   inset: 0;
   z-index: 3;
-  pointer-events: none;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
   user-select: none;
+}
+
+.presenceLayer:focus-visible {
+  outline: 2px solid var(--sky);
+  outline-offset: -3px;
 }
 
 /* Deep reflective silvered architectural mirror surface taking over 90%+ of the 40" glass */
@@ -2147,7 +2059,7 @@ a.eyebrow:hover {
   opacity: 1;
 }
 
-/* Subtle top-rim presence micro-chip (binary_sensor.presence) */
+/* Mirror presence indicator */
 .presenceChip {
   appearance: none;
   position: absolute;
@@ -2165,8 +2077,8 @@ a.eyebrow:hover {
   border: 1px solid rgba(255, 255, 255, 0.1);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  font-family: var(--f-mono);
-  font-size: 7px;
+  font-family: var(--f-sans);
+  font-size: 9px;
   letter-spacing: 0.02em;
   max-width: calc(100% - 14px);
   overflow: hidden;
@@ -2231,7 +2143,7 @@ a.eyebrow:hover {
 
 .sidePillTime {
   font-size: 10px;
-  font-weight: 300;
+  font-weight: 550;
   letter-spacing: -0.02em;
   color: #f4f4f5;
   font-variant-numeric: tabular-nums;
@@ -2446,7 +2358,7 @@ a.eyebrow:hover {
   position: relative;
   z-index: 1;
   font-size: 16px;
-  font-weight: 300;
+  font-weight: 550;
   color: #f4f4f5;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -2502,96 +2414,44 @@ a.eyebrow:hover {
   }
 }
 
-@media (max-width: 1180px), (max-height: 820px) {
-  .hardwareCarrier {
-    --bezel-scale: 0.84;
+@media (max-width: 1080px) {
+  .beatModel {
+    --bezel-scale: .84;
   }
-
-  .ghostLayer {
-    gap: 330px;
+  .counter {
+    padding-inline: 28px;
   }
-
-  .wireRaySvg {
-    width: 56px;
+  .intro .ctas {
+    gap: 8px;
   }
-}
-
-/* ==================== COMPACT / MOBILE / REDUCED-MOTION VERTICAL 6-BEAT STACK ==================== */
-.compactStack {
-  /* shown by the media query that hides the scroll story, below */
-  display: none;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 64px;
-  padding: 18px 0 40px;
-}
-
-.compactBeat {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 22px;
-  justify-items: center;
 }
 
 .compactStage {
-  width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  position: relative;
+  isolation: isolate;
+  width: min(100%, 500px);
+  padding-block: 44px 24px;
   display: grid;
   place-items: center;
 }
 
 
-.compactCopy {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  justify-items: center;
-  text-align: center;
-  gap: 12px;
-  width: 100%;
-  max-width: 540px;
-  min-width: 0;
+.compactStage .arch {
+  inset: 0 4%;
 }
 
-.compactCopy .eyebrow,
-.compactCopy .newPill {
-  justify-self: center;
+.chapter:nth-child(even) {
+  --view: 90%;
 }
 
-.compactCopy .h1 {
-  font-size: clamp(32px, 8vw, 44px);
-}
-
-.compactCopy .h2 {
-  font-size: clamp(26px, 7vw, 36px);
-}
-
-.compactCopy .ctas {
-  justify-content: center;
+.chapter:nth-child(odd) {
+  --view: 12%;
 }
 
 .compactRays {
-  display: grid;
-  gap: 10px;
-  width: min(336px, calc(100vw - 32px));
-}
-
-.compactRayRow {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.rayDot {
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--sky);
-  flex: none;
-}
-
-.compactRayDash {
-  width: 28px;
-  height: 1px;
-  border-top: 1.5px dashed color-mix(in srgb, var(--sky) 65%, var(--violet));
-  flex: none;
+  flex-wrap: wrap;
+  text-align: center;
 }
 
 .compactGhosts {
@@ -2606,7 +2466,7 @@ a.eyebrow:hover {
   border: 1px dashed color-mix(in srgb, var(--fg) 26%, transparent);
   background: color-mix(in srgb, var(--glass) 60%, transparent);
   color: var(--muted);
-  font-family: var(--f-mono);
+  font-family: var(--f-sans);
   font-size: 11px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -2615,32 +2475,180 @@ a.eyebrow:hover {
   cursor: pointer;
 }
 
-/* CSS picks the initial desktop vs compact layout before hydration (zero layout shift on mobile / short
-   viewports); one query decides both, so every viewport gets exactly one, as the script's own queries do */
-@media (max-width: 900px), (max-height: 620px), (prefers-reduced-motion: reduce) {
+@media (max-width: 900px), (max-height: 620px), (prefers-reduced-motion: reduce), (scripting: none) {
   .story {
+    display: block;
+    padding-block: 64px 32px;
+  }
+
+  .stage {
     display: none;
   }
 
-  .compactStack {
-    display: grid;
+  .chapters {
+    grid-template-columns: minmax(0, 1fr);
+    overflow: visible;
+    gap: 64px;
+  }
+
+  .chapter {
+    height: auto;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: 22px;
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 560px;
+  }
+
+  .chapterCopy {
+    align-items: center;
+    text-align: center;
+    gap: 12px;
+    max-width: min(540px, 100%);
+  }
+
+  .chapterCopy .h2 {
+    font-size: clamp(26px, 7vw, 36px);
+  }
+
+  .chapter[id] {
+    scroll-margin-top: 82px;
+  }
+
+  .benchmark {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    font-size: 13px;
+  }
+
+  .benchmark > span {
+    padding-inline: 5px;
+  }
+
+  .benchmark small {
+    text-wrap: balance;
+  }
+
+  .chapterCopy .ctas {
+    justify-content: center;
+    gap: 10px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .backdrop,
+  .backdrop[data-scene="moonlight"] {
+    transition: none;
+  }
+
+  .beatModel,
   .sparkRing,
   .sparkMic,
   .sparkRipples i,
   .sparkShuttles i,
   .sparkCaption,
-  .wireRayDash,
   .sensorPulse,
   .sidePillEq i {
     animation: none;
   }
 
-  /* the finale's chosen shape appears at once */
-  .morphSmooth {
-    transition: none;
+}
+
+@media (max-width: 900px) {
+  .intro .release {
+    justify-self: center;
+  }
+
+  .counter {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 38px 16px 0;
+    justify-items: center;
+  }
+
+  .room {
+    top: auto;
+    height: min(105vw, 645px);
+    mask-image: linear-gradient(transparent, #000 16%);
+  }
+
+  .room .backdrop {
+    object-fit: cover;
+    object-position: 92% center;
+  }
+
+  .intro {
+    text-align: center;
+    justify-items: center;
+    gap: 16px;
+  }
+
+  .h1 {
+    font-size: clamp(36px, 10.4vw, 68px);
+  }
+
+  .intro .lede {
+    font-size: 16px;
+  }
+
+  .intro .ctas {
+    justify-content: center;
+    gap: 12px;
+  }
+
+  .intro .install {
+    padding: 12px 16px;
+  }
+
+  .intro .ctas a {
+    font-size: 14px;
+  }
+
+  .compat {
+    max-width: 36ch;
+  }
+
+  .heroDevice {
+    width: min(100%, 580px);
+    height: min(99vw, 606px);
+  }
+
+  .tablet {
+    top: 53%;
+    width: 123%;
+  }
+
+  .tryLight {
+    bottom: 4%;
+  }
+}
+
+@media (max-width: 820px) {
+  .kitchen {
+    margin-top: -16px;
+  }
+}
+
+@media (max-width: 760px) {
+  .benefits {
+    grid-template-columns: 1fr;
+    gap: 22px;
+    padding: 30px 8px;
+  }
+}
+
+@media (min-width: 901px) and (max-width: 1250px), (max-width: 590px) {
+  .tablet .modelScreen {
+    zoom: .8;
+  }
+}
+
+@media (max-width: 450px) {
+  .tablet .modelScreen {
+    zoom: .65;
+  }
+}
+
+@media (max-width: 360px) {
+  .tablet .modelScreen {
+    zoom: .55;
   }
 }

@@ -15,6 +15,68 @@ line of each version is what Home Assistant shows on the update card. A change o
 - **Camera, Notifications, Assist, Video, Bluetooth proxy, Diagnostics and Music now follow the panel's language, with a draft German translation.**
 - **Panel settings and the Manage page now follow your Home Assistant language, with a draft German translation.**
 
+### Changed
+- **The latest Kiln and setup instructions, the screen wake warning and the GitHub link in About now follow your language.**
+
+## [1.1.4] - 2026-12-12
+
+**Auto brightness stays on with Android's Adaptive brightness, and the Camera pane wakes phones whose proximity sensor reads "near".**
+
+### Fixed
+- **Auto brightness stays on when you turn it on,** also with Android's own Adaptive brightness on (#1962).
+- **The Camera pane wakes the screen again on phones whose proximity sensor reads "near" while the screen is off**
+  (#1922).
+- **Home Assistant remembers skipped frame updates when Glassworks restarts.**
+- **Custom camera cards that reach their add-on through Home Assistant's ingress** (like scrypted-camera-card) load in
+  Vitro and keep a live connection.
+- **Vitro matches Home Assistant in smaller details:** parent device names, right-to-left separators, the vacuum's
+  Clean areas spacing, and empty states in panel views.
+
+### Added
+- **Vitro draws History and Activity natively:** History's charts, date range, sources pane and Add target
+  picker, and Activity as a timeline or a list.
+- **More of the Home panel opens natively in Vitro:** the Climate, Security and Maintenance pages, and the Media
+  players, Other devices and area views. Admins still get Home Assistant's Edit area and Assign area dialogs.
+- **Vitro's More Info matches Home Assistant's for more devices:** locks (code prompt and Open door confirmation),
+  fans, media players (artwork, progress, volume, source and sound mode), switches, input booleans and sirens.
+- **Sections views with sidebar tabs open natively in Vitro.**
+- **About asks, once and quietly, for a star on GitHub.**
+
+## [1.1.3] - 2026-12-11
+
+**Setup no longer closes the app, and Samsung screens wake by themselves again; Vitro draws climate and light More Info natively.**
+
+### Fixed
+- **Setting Home Assistant's address during setup no longer closes the app.** Before Glassworks was your Home app, the
+  app closed when it restarted to load your Home Assistant, and you had to open it again. Android blocked the restart's
+  reopening, because the app wasn't on screen by then. It now reopens itself while it's still on screen, so setup goes
+  on by itself. The menu's Restart app and switching engines had the same problem and are fixed too (#1926).
+- **On a phone, the Camera pane wakes the screen when someone walks up.** A phone's proximity sensor only sees a hand
+  a few centimetres away, but the Camera pane treated it as the panel's own presence sensor and kept the camera closed
+  (#1922). The camera now watches for people alongside it, and a hand over the proximity sensor still wakes the screen.
+- **On Samsung phones and tablets with Android 13 or newer, the screen wakes by itself again.** The app never asked for
+  permission to show notifications, so Android kept them off, and Samsung's One UI won't let an app whose notifications
+  are off turn the screen on: not when someone came near, nor for Home Assistant, voice, or notifications (#1930). The
+  app now asks during setup on Android 13 and newer, and Kiln allows them when it installs the app. If they stay off on
+  a Samsung, Screen settings and the Manage page say the screen can't wake itself and how to allow them.
+- **Opening a page in Home Assistant's frontend no longer looks like the app restarting.** With Vitro on, the dashboard
+  stays on screen and says "Opening in Home Assistant" until the page is ready, then fades into it, and back again.
+- **With Vitro on, a notification's view that Home Assistant's frontend draws keeps your dashboard on screen** while it
+  loads, instead of "Connecting to Home Assistant".
+- **A camera with two-way audio opens Home Assistant's own More Info dialog,** so its microphone button is there.
+
+### Added
+- **Vitro draws a climate's More Info as Home Assistant's own dialog:** the fan, swing and preset menus, target
+  humidity, and Home Assistant's sizes and words in your language.
+- **Vitro draws a light's More Info as Home Assistant's own dialog:** the brightness slider, color and color
+  temperature, favorite colors and the effect menu.
+- **With Vitro on, a robot vacuum that cleans by area opens Vitro's own More Info,** with Home Assistant's "Clean areas"
+  view to pick rooms and start cleaning them.
+- **Vitro draws Home Assistant's Lights page natively** when you open it from the Home panel's Lights summary.
+- **Vitro draws the tile card's trend graph feature natively.**
+- **With Vitro on, a custom camera card's talk button can use the panel's microphone,** as it can on Home Assistant's
+  own page.
+
 ## [1.1.2] - 2026-12-10
 
 **Fixes the dashboard stuck on "Unable to connect to Home Assistant", and Vitro's Home summaries open again.**

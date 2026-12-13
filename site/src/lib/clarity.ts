@@ -22,6 +22,8 @@ type FrameRun = { p95_ms?: number | null; jank_pct?: number | null; frozen_pct?:
 type CameraRun = { timed_out?: boolean; lost?: boolean; first_frame_ms?: number | null; shown_pct?: number | null; max_gap_ms?: number | null; stall_total_ms?: number | null };
 /** A page's medians. Since /3 the graded ones (inp_ms, open_ms, blocking_ms) are unrounded: never round before banding. */
 export type Page = {
+  /** Navigation until the dashboard is usable. */
+  usable_ms?: number | null;
   inp_ms?: number | null;
   /** navigation to the first screen drawn (rubric 2) */
   open_ms?: number | null;

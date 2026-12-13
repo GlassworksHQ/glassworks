@@ -302,9 +302,13 @@ describe('every flash demo screen', () => {
     render(<ImageFlow image={failed.image} app={failed.app} />);
     expect(screen.getByText(/Kiln couldn’t download this file\. Nothing was written to the Mirror/)).toBeTruthy();
     expect(embers()).toEqual(['Try again']);
-    const report = new URL(screen.getByText('Report this').closest('a')!.getAttribute('href')!);
-    expect(report.origin + report.pathname).toBe('https://github.com/GlassworksHQ/glassworks/issues/new');
-    expect(report.searchParams.get('body')).toMatch(/Image: glassworks\nFile: system\.img \(1087125540 bytes\)\nWhat Kiln saw: the download proxy answered 502/);
+    fireEvent.click(screen.getByRole('button', { name: 'Report this' }));
+    expect(await screen.findByDisplayValue('Kiln couldn’t download system.img for Glassworks.')).toBeTruthy();
+    const href = screen.getByText('Open it on GitHub instead').getAttribute('href') ?? '';
+    const report = new URL(href);
+    expect(report.searchParams.get('template')).toBe('bug.yml');
+    expect(report.searchParams.get('what')).toContain('system.img for Glassworks');
+    expect(report.searchParams.get('what')).not.toMatch(/proxy|502|Diagnostic summary/);
     expect(document.querySelector('a[href*="releases/download"]')).toBeNull();
     expect(document.querySelector('input[type="file"][accept*=".img"]')).toBeNull();
     expect(screen.queryByText(/yourself|Select the downloaded/)).toBeNull();
