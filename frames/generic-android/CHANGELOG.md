@@ -13,9 +13,11 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 ### Added
 - **Recognize the lululemon Studio Mirror 1.1 (`mirror_v1_1`) as its own portrait wall-mounted frame** (fixed portrait, mains-powered).
+- **Root frame agent and Manage → Security USB ADB management on Mirror 1.1** (direct builds only, excluded from Google Play): enables silent app and frame-bundle OTA updates from Home Assistant, time-zone sync, hotspot/Bluetooth address support, auto-covering Android's USB debugging prompt on the non-touch display, and approving or revoking USB ADB computers from the Manage page.
 
 ### Fixed
 - **The Bluetooth proxy page fits narrow screens:** on phones its tiles go two to a row instead of being cut off.
+- **Dashboards stay native when shortcuts and buttons open Assist in Vitro.**
 
 ## [1.1.4] - 2026-12-12
 
