@@ -91,6 +91,10 @@ On the Manage page, the Overview's **Engine** tile says the same for the view on
 
 While Vitro is off, Labs shows only the switch.
 
+## Updating Vitro for a new Home Assistant release
+
+Use the [frontend pin runbook](vitro-frontend-pin.md) to see which card sources changed and compare the affected dashboards.
+
 ## Report a card that looks wrong
 
 Home Assistant's own look is the goal, so any difference is worth a report. [Open a bug report](https://github.com/GlassworksHQ/glassworks/issues/new?template=bug.yml) with:
