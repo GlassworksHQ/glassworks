@@ -62,10 +62,9 @@ class WifiCardSqueezeTest {
         ))
         Mockup.idle()
         if (link != null) {
+            // Only where the card has the link: with Wi-Fi off, "Turn on Wi-Fi" stands in its place.
             val drawn = dev.glassworks.i18n.Catalog("onboarding")("onboarding.wifi.other_ways")
-            val ways = shown(s).firstOrNull { it.text.toString() == drawn }
-                ?: throw AssertionError("no '$drawn' among ${shown(s).map { it.text.toString() }.toList()}")
-            ways.text = link
+            shown(s).firstOrNull { it.text.toString() == drawn }?.text = link
         }
         Mockup.idle()
         Mockup.layout(s, 720, 1200)
@@ -86,7 +85,9 @@ class WifiCardSqueezeTest {
     @Test fun aLongerLinkScrollsTheCardAndKeepsAllowWhole() {
         Language.setProfile("nl")
         val long = "Andere manieren om te verbinden ›"
-        nothingSqueezed("nl, Bluetooth on, long link", screen(offer(), long))
+        val withLink = screen(offer(), long)
+        assertTrue("the long link is drawn", shown(withLink).any { it.text.toString() == long })
+        nothingSqueezed("nl, Bluetooth on, long link", withLink)
         nothingSqueezed("nl, Wi-Fi off, long link", screen(wifiOff(), long))
     }
 
