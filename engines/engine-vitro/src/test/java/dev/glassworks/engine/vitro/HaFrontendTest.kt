@@ -116,6 +116,58 @@ class HaFrontendTest {
     }
 
     @Test
+    fun alternatingRecorderFailuresConvergeOnOneCompleteOfflineTable() {
+        val history = "$origin/static/translations/history/de-d1.json"
+        val logbook = "$origin/static/translations/logbook/de-d1.json"
+        val activity = served.remove(logbook)!!
+        val client = Any()
+        HaFrontend.claim(client, origin)
+        fun read() {
+            HaFrontend.ensure(client, origin, "de") {}
+            assertTrue(HaFrontend.awaitIdle())
+        }
+        read()
+        assertEquals("Quellen: {count}", HaText.installed()["ui.panel.history.sources_count"])
+        assertFalse(File(cache, "strings-v4-de-d1.json").exists())
+        served.remove(history)
+        served[logbook] = activity
+        asked.clear()
+        read()
+        fun checkBoth() {
+            assertEquals("Quellen: {count}", HaText.installed()["ui.panel.history.sources_count"])
+            assertEquals("Quellen", HaText.installed()["ui.panel.logbook.sources"])
+            assertEquals("Abbrechen", HaText.installed()["ui.common.cancel"])
+        }
+        checkBoth()
+        assertEquals(listOf("$origin/", logbook), asked)
+        asked.clear()
+        read()
+        assertTrue(asked.isEmpty())
+        HaText.reset()
+        assertTrue(HaFrontend.loadCached(origin, "de"))
+        checkBoth()
+    }
+
+    @Test
+    fun partialFragmentsDoNotCrossAnUpgradeOrLanguageChange() {
+        served.remove("$origin/static/translations/logbook/de-d1.json")
+        assertTrue(HaFrontend.load(origin, "de"))
+        assertTrue(HaFrontend.load(origin, "en"))
+        assertNull(HaText.installed()["ui.panel.history.sources_count"])
+        assertTrue(HaFrontend.load(origin, "de"))
+        served["$origin/"] = served.getValue("$origin/").replace("abc123", "abc456")
+        served["$origin/frontend_latest/app.abc456.js"] = served.getValue("$origin/frontend_latest/app.abc123.js")
+            .replace("d1", "d2")
+        served["$origin/static/translations/de-d2.json"] = "{}"
+        served["$origin/static/translations/logbook/de-d2.json"] = served.getValue("$origin/static/translations/history/de-d1.json")
+            .replace("history", "logbook")
+        assertTrue(HaFrontend.load(origin, "de"))
+        assertNull(HaText.installed()["ui.panel.history.sources_count"])
+        assertEquals("Quellen: {count}", HaText.installed()["ui.panel.logbook.sources_count"])
+        assertFalse(File(cache, "strings-v4-de-d2.json").exists())
+    }
+
+    @Test
     fun anUnadvertisedPanelDoesNotPreventCaching() {
         val app = "$origin/frontend_latest/app.abc123.js"
         served[app] = served.getValue(app).replace(""""logbook",""", "")
