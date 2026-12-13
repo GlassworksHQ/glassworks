@@ -25,7 +25,6 @@ import dev.glassworks.frame.TimeZoneAgent
 import dev.glassworks.update.UpdateHelper
 import java.io.File
 import java.io.IOException
-import java.util.concurrent.TimeUnit
 
 /** System-property transport for [DeviceFrameAgent] ([ShellAgentProps] on device, a fake map in tests). */
 interface AgentProps {
@@ -47,7 +46,7 @@ object ShellAgentProps : AgentProps {
     private fun run(vararg cmd: String): String = try {
         val p = ProcessBuilder(*cmd).redirectErrorStream(true).start()
         val out = p.inputStream.bufferedReader().readText().trim()
-        p.waitFor(3, TimeUnit.SECONDS)
+        p.waitFor()
         out
     } catch (e: InterruptedException) {
         Thread.currentThread().interrupt()
