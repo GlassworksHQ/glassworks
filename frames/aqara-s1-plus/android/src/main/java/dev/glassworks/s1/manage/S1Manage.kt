@@ -61,6 +61,7 @@ class S1Manage(
         internal fun usbComputers(prop: (String) -> String, files: File, dir: File, event: (String) -> Unit): S1AdbComputers? =
             if (S1Names.of(prop) !== S1Names.LOADER) null
             else S1AdbComputers(File(S1AdbComputers.PUB), File(files, S1AdbComputers.REQUEST), File(dir, "adb-notes.json"), event,
-                agentStatus = { prop(S1AdbComputers.STATUS) }, authStatus = { prop(S1AdbComputers.AUTH) })
+                agentStatus = { prop(S1AdbComputers.STATUS) }, authStatus = { prop(S1AdbComputers.AUTH) },
+                netStatus = { prop(S1AdbComputers.NETWORK) })
     }
 }

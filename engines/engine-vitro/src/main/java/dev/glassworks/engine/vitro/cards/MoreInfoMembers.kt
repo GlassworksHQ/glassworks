@@ -26,7 +26,6 @@ internal object MoreInfoMembers {
 
     private const val COVER_SET_POSITION = 4
     private val BRIGHTNESS_MODES = setOf("brightness", "color_temp", "hs", "xy", "rgb", "rgbw", "rgbww", "white")
-    private val COLOR_MODES = setOf("hs", "xy", "rgb", "rgbw", "rgbww")
 
     /**
      * HA's `_getEntityMemberIds`: none for a legacy `group.*` (its own dialog lists them), else `computeGroupMemberIds`
@@ -74,21 +73,14 @@ internal object MoreInfoMembers {
         }
     }
 
-    /** A tile feature HA's section gives a member that Vitro's tile doesn't draw yet (#1899). */
-    val UNDRAWN_FEATURES = setOf("light-color")
-
-    /**
-     * The feature HA gives a member's tile: a cover's position, else the light's control for [mainControl]. The tile
-     * doesn't draw `light-color` yet (#1899): the section hands the dialog to HA's frontend instead
-     * ([MoreInfoMembersView.onUndrawn]).
-     */
+    /** The feature HA gives a member's tile for the dialog's current control. */
     fun feature(s: EntityState?, mainControl: String): String? {
         s ?: return null
         val modes = colorModes(s)
         return when {
             s.domain == "cover" && s.supports(COVER_SET_POSITION) -> "cover-position"
             s.domain != "light" -> null
-            mainControl == COLOR && modes.any { it in COLOR_MODES } -> "light-color"
+            mainControl == COLOR && modes.any { it in LIGHT_COLOR_MODES } -> "light-color"
             mainControl == COLOR_TEMP && "color_temp" in modes -> "light-color-temp"
             modes.any { it in BRIGHTNESS_MODES } -> "light-brightness"
             else -> null
@@ -112,7 +104,7 @@ internal object MoreInfoMembers {
 /**
  * [mounted] with more-info-content's members section after it in [body] (#1894): a group's or a scene's members as
  * tiles ([MoreInfoMembers]), inside HA's `.content` (24 px sides, whatever the dialog's own padding), shown while it has
- * members. [onUndrawn] hands the dialog to HA's frontend ([MoreInfoMembersView.onUndrawn]); [showing] is told the
+ * members. [showing] is told the
  * section, then null once it's released.
  */
 internal fun withMembersSection(
@@ -120,11 +112,9 @@ internal fun withMembersSection(
     body: LinearLayout,
     entityId: String,
     mounted: MoreInfoBinding,
-    onUndrawn: (String) -> Unit,
     showing: (MoreInfoMembersView?) -> Unit,
 ): MoreInfoBinding {
     val section = MoreInfoMembersView(ctx, entityId)
-    section.onUndrawn = onUndrawn
     showing(section)
     body.addView(section, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
         topMargin = ctx.px(16f)
@@ -161,13 +151,6 @@ internal class MoreInfoMembersView(private val ctx: VitroCardContext, private va
     /** The listed members' subscriptions, by entity id. */
     private val subs = HashMap<String, () -> Unit>()
 
-    /**
-     * A member's tile would need a feature Vitro's tile doesn't draw ([MoreInfoMembers.UNDRAWN_FEATURES]): called once,
-     * with the reason, so the sheet hands the dialog to HA's frontend rather than show a tile without its control.
-     */
-    var onUndrawn: ((String) -> Unit)? = null
-    private var undrawnReported = false
-
     /** The light dialog's main control ([MoreInfoMembers.BRIGHTNESS] until the dialog switches it). */
     var mainControl: String = MoreInfoMembers.BRIGHTNESS
         set(value) {
@@ -185,12 +168,6 @@ internal class MoreInfoMembersView(private val ctx: VitroCardContext, private va
         val ids = MoreInfoMembers.memberIds(entityId, s).orEmpty()
         follow(ids)
         val tiles = MoreInfoMembers.tiles(ids, mainControl, ctx.store)
-        val undrawn = tiles.flatMap { t -> t.getJSONArray("features").let { f -> (0 until f.length()).map { f.getJSONObject(it).getString("type") } } }
-            .firstOrNull { it in MoreInfoMembers.UNDRAWN_FEATURES }
-        if (undrawn != null && !undrawnReported) {
-            undrawnReported = true
-            onUndrawn?.invoke("a member's $undrawn tile feature")
-        }
         val key = tiles.joinToString("\n")
         if (key == shown) return
         shown = key

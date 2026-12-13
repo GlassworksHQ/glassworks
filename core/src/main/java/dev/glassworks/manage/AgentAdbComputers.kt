@@ -8,11 +8,14 @@ import java.io.File
 import java.security.SecureRandom
 
 /**
- * The computers a frame lets in over USB adb, kept by its frame agent in `adb_keys` (docs/frame-agent.md).
+ * The computers a frame lets in over USB or Network ADB, kept by its frame agent in `adb_keys` (docs/frame-agent.md),
+ * plus opt-in Network ADB (port 5556) control.
  * The app only reads what the agent publishes and hands it requests; it never names a key itself:
  * - [pub]`/adb-asking`: `<epoch> <fingerprint> <key line>`, the computer `system_server` logged asking.
  * - [pub]`/adb-keys`: `<installer|added> <fingerprint> <key line>` per key in `adb_keys`.
- * - [request]: `<id> allow|once|remove <fingerprint>`, answered in [pub]`/adb-result` as `<id> <ok|error> <detail>`.
+ * - [pub]`/adb-net`: `<off|blocked|on> <port> <none|timed|forever> <mono_deadline> <expires_epoch> [reason]`.
+ * - [request]: `<id> allow|once|remove <fingerprint>` or `<id> net-on <seconds>` or `<id> net-off`,
+ *   answered in [pub]`/adb-result` as `<id> <ok|error> <detail>`.
  */
 class AgentAdbComputers(
     private val pub: File,
@@ -25,9 +28,12 @@ class AgentAdbComputers(
     private val pollMs: Long = 200L,
     private val authStatus: () -> String = { AppManage.prop(AUTH) },
     private val agentStatus: () -> String = { AppManage.prop(STATUS) },
+    private val netStatus: () -> String = { AppManage.prop(NETWORK) },
+    private val uptimeSec: () -> Long = ::defaultUptimeSec,
     private val letIn: () -> Unit = {},
-) : UsbComputers {
+) : UsbComputers, NetworkAdb {
     override val listsInstaller get() = true
+    override val networkAdb: NetworkAdb get() = this
 
     override fun notice(): String? = if (agentStatus().isBlank()) AGENT_MISSING else when (authStatus().trim()) {
         "on" -> null
@@ -37,7 +43,7 @@ class AgentAdbComputers(
 
     override fun asking(): AdbKey? = askingEntry()?.second
 
-    /** Non-null `<epoch> <fingerprint>` while a computer is asking, so a re-plug of the same computer produces a fresh token. */
+    /** Non-null `<epoch> <fingerprint>` while a computer is asking, so a reconnect produces a fresh token. */
     internal fun askingToken(): String? = askingEntry()?.let { (at, key) -> "$at ${key.fingerprint}" }
 
     private fun askingEntry(): Pair<Long, AdbKey>? {
@@ -68,19 +74,19 @@ class AgentAdbComputers(
     @Synchronized
     override fun allowAsking(shown: String, remember: Boolean, who: String): Allowed {
         val key = asking() ?: run {
-            event("$who tried to allow adb key $shown over USB: refused, no computer is asking now")
+            event("$who tried to allow adb key $shown over ADB: refused, no computer is asking now")
             return Allowed.NONE
         }
         if (key.fingerprint != shown) {
-            event("$who tried to allow adb key $shown over USB: refused, adb key ${key.fingerprint} asked since")
+            event("$who tried to allow adb key $shown over ADB: refused, adb key ${key.fingerprint} asked since")
             return Allowed.CHANGED
         }
         val (ok, detail) = ask(if (remember) "allow" else "once", shown) ?: run {
-            event("$who tried to allow ${AdbComputers.label(key)} over USB: the panel's root side didn't answer")
+            event("$who tried to allow ${AdbComputers.label(key)} over ADB: the panel's root side didn't answer")
             return Allowed.NO_ANSWER
         }
         if (!ok) {
-            event("$who tried to allow ${AdbComputers.label(key)} over USB: refused, $detail")
+            event("$who tried to allow ${AdbComputers.label(key)} over ADB: refused, $detail")
             return when (detail) {
                 "none-asking" -> Allowed.NONE
                 "changed" -> Allowed.CHANGED
@@ -89,12 +95,12 @@ class AgentAdbComputers(
         }
         if (detail == "once") {
             letIn()
-            event("$who allowed ${AdbComputers.label(key)} over USB, for this connection")
+            event("$who allowed ${AdbComputers.label(key)} over ADB, for this connection")
             return Allowed.ONCE
         }
         if (detail != "already") note(key.fingerprint, who)
         letIn()
-        event("$who allowed ${AdbComputers.label(key)} over USB, from now on")
+        event("$who allowed ${AdbComputers.label(key)} over ADB, from now on")
         return Allowed.FROM_NOW_ON
     }
 
@@ -115,14 +121,84 @@ class AgentAdbComputers(
         return Removed.DONE
     }
 
+    override fun state(): NetworkAdb.State {
+        // Discovery comes from this boot: require the volatile sys.* status property alongside the root-owned file.
+        if (netStatus().isBlank()) return NetworkAdb.State.Unsupported
+        val line = read("adb-net")?.lineSequence()?.firstOrNull()?.trim().orEmpty()
+        if (line.isEmpty()) return NetworkAdb.State.Unsupported
+        val parts = line.split(' ', limit = 6)
+        return when (parts[0]) {
+            "off" -> NetworkAdb.State.Off
+            "blocked" -> NetworkAdb.State.Blocked(
+                parts.getOrNull(5)?.trim().orEmpty().ifEmpty { "ADB key authentication is not active" },
+            )
+            "on" -> {
+                val port = parts.getOrNull(1)?.toIntOrNull()?.takeIf { it in 1..65535 } ?: return NetworkAdb.State.Off
+                when (parts.getOrNull(2)) {
+                    "forever" -> NetworkAdb.State.Active(port, remainingSec = null, expiresEpochMs = null)
+                    "timed" -> {
+                        val monoDeadline = parts.getOrNull(3)?.toLongOrNull() ?: return NetworkAdb.State.Off
+                        val expiresEpoch = parts.getOrNull(4)?.toLongOrNull() ?: 0L
+                        val remaining = (monoDeadline - uptimeSec()).coerceAtLeast(0L)
+                        if (remaining <= 0L) NetworkAdb.State.Off
+                        else NetworkAdb.State.Active(
+                            port = port,
+                            remainingSec = remaining,
+                            expiresEpochMs = if (expiresEpoch > 0L) expiresEpoch * 1000L else clock() + remaining * 1000L,
+                        )
+                    }
+                    else -> NetworkAdb.State.Off
+                }
+            }
+            else -> NetworkAdb.State.Unsupported
+        }
+    }
+
+    @Synchronized
+    override fun enable(duration: NetworkAdb.Duration, who: String): NetworkAdb.Outcome {
+        val (ok, detail) = ask("net-on", duration.seconds.toString()) ?: run {
+            event("$who tried to enable Network ADB (${duration.label}): the panel's root side didn't answer")
+            return NetworkAdb.Outcome.NO_ANSWER
+        }
+        if (!ok) {
+            event("$who tried to enable Network ADB (${duration.label}): refused, $detail")
+            return when {
+                detail.startsWith("insecure") -> NetworkAdb.Outcome.INSECURE
+                detail == "not a fingerprint" || detail == "unknown request" -> NetworkAdb.Outcome.UNSUPPORTED
+                else -> NetworkAdb.Outcome.FAILED
+            }
+        }
+        val port = detail.split(' ').getOrNull(1)?.toIntOrNull() ?: NetworkAdb.PORT
+        event("$who enabled Network ADB on port $port (${duration.label})")
+        return NetworkAdb.Outcome.ENABLED
+    }
+
+    @Synchronized
+    override fun disable(who: String): NetworkAdb.Outcome {
+        val (ok, detail) = ask("net-off", null) ?: run {
+            event("$who tried to disable Network ADB: the panel's root side didn't answer")
+            return NetworkAdb.Outcome.NO_ANSWER
+        }
+        if (!ok) {
+            event("$who tried to disable Network ADB: refused, $detail")
+            return when {
+                detail == "not a fingerprint" || detail == "unknown request" -> NetworkAdb.Outcome.UNSUPPORTED
+                else -> NetworkAdb.Outcome.FAILED
+            }
+        }
+        event("$who disabled Network ADB")
+        return NetworkAdb.Outcome.DISABLED
+    }
+
     private data class Answer(val ok: Boolean, val detail: String)
 
-    private fun ask(op: String, fingerprint: String): Answer? {
+    private fun ask(op: String, arg: String?): Answer? {
         val id = buildString { repeat(12) { append(ID[RANDOM.nextInt(ID.length)]) } }
         try {
             request.parentFile?.mkdirs()
             val tmp = File(request.parentFile, request.name + ".tmp")
-            tmp.writeText("$id $op $fingerprint\n")
+            val line = if (arg.isNullOrEmpty()) "$id $op\n" else "$id $op $arg\n"
+            tmp.writeText(line)
             if (!tmp.renameTo(request)) return null
         } catch (_: Exception) {
             return null
@@ -171,6 +247,7 @@ class AgentAdbComputers(
         const val REQUEST = "adb/request"
         const val STATUS = "sys.glassworks.adb.status"
         const val AUTH = "sys.glassworks.adb.auth"
+        const val NETWORK = "sys.glassworks.adb.network"
         const val AUTH_AFTER_RESTART = "The panel checks computers against this list from its next restart. Until then, any computer can connect over USB."
         const val AGENT_MISSING = "This panel isn't keeping the list yet. If this note stays, update the panel's frame software: until then, any computer can connect over USB."
         const val AUTH_OFF = "Right now any computer can connect over USB: this panel's key check is off. The list below takes effect once it's on."
@@ -178,5 +255,8 @@ class AgentAdbComputers(
         private const val ID = "0123456789abcdefghijklmnopqrstuvwxyz"
         private val RANDOM = SecureRandom()
         private const val MAX_FILE = 64L * 1024
+
+        private fun defaultUptimeSec(): Long =
+            runCatching { android.os.SystemClock.elapsedRealtime() / 1000L }.getOrElse { System.nanoTime() / 1_000_000_000L }
     }
 }

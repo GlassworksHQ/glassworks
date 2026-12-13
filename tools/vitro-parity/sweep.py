@@ -235,6 +235,7 @@ def bases():
         "feature:climate-hvac-modes": ({"type": "climate-hvac-modes"}, ("climate", "heat-cool")),
         "feature:target-temperature": ({"type": "target-temperature"}, ("climate", "heat")),
         "feature:cover-position": ({"type": "cover-position"}, ("cover", "open-position")),
+        "feature:light-color": ({"type": "light-color"}, ("light", "on-color")),
         "feature:light-color-temp": ({"type": "light-color-temp"}, ("light", "on-ct")),
         "feature:alarm-modes": ({"type": "alarm-modes"}, ("alarm_control_panel", "disarmed")),
         "feature:lock-commands": ({"type": "lock-commands"}, ("lock", "unlocked")),
