@@ -197,6 +197,9 @@ class ShardPaneTest {
         assertEquals(0.25f, (s.events[0] as ShardEvent.VolumeGain).gain)
         assertTrue((s.events[1] as ShardEvent.HomeAssistantConnected).authenticated)
         assertEquals(2, s.events.size)
+        // Language tells its listeners only when it moves from a language it has worked out: as on a panel, where the
+        // shell has read it long before.
+        assertEquals("en", Language.current)
         Language.setProfile("de")
         assertEquals("de", (s.events.last() as ShardEvent.LanguageChanged).language)
         assertEquals("Hallo", s.ctx.words("hello.title"))
