@@ -5,26 +5,44 @@ package dev.glassworks.shard
 import android.view.View
 
 /**
- * Overlays: views a shard shows over the dashboard, such as a call screen or a doorbell camera. The panel implements
- * it. An overlay stays below voice, timers and the setup screens, and the panel decides where it sits and how it
- * looks around your view. Call on the main thread.
+ * How the panel presents an overlay.
+ *
+ * @property timeoutMs Positive duration in milliseconds, capped at five minutes. Required unless urgent.
+ * @property urgent A call or doorbell can interrupt Do not disturb and may omit the timeout.
+ * @property wakeScreen Wake the screen when this overlay appears.
+ * @property onDismissed The latest callback runs once on the main thread, including on refusal, replacement and stop.
  */
-public interface OverlayHost {
-    /**
-     * Shows [view] over the dashboard. With [wakeScreen] the panel's screen turns on for it; without, it appears the
-     * next time the screen is on. [onDismissed] runs on the main thread when it goes, whoever dismissed it (you, the
-     * owner, or the panel when the shard stops).
-     */
-    public fun show(view: View, wakeScreen: Boolean, onDismissed: () -> Unit): Overlay
+public class OverlayOptions(
+    public val timeoutMs: Long? = null,
+    public val urgent: Boolean = false,
+    public val wakeScreen: Boolean = false,
+    public val onDismissed: () -> Unit = {},
+) {
+    init {
+        require(timeoutMs?.let { it > 0 } ?: urgent) { "Give a positive timeout in milliseconds or mark the overlay urgent" }
+    }
 }
 
-/** One overlay [OverlayHost.show] put up. Main thread. */
+/**
+ * Call on the main thread. Supply your own view, or let the panel draw text. The panel owns placement,
+ * the shard name, close control and timing. A new overlay replaces this shard's previous one. A refusal
+ * (rate limit or no screen) returns a dismissed handle.
+ */
+public interface OverlayHost {
+    /** Shows [view] above the dashboard and below voice, timers and setup. */
+    public fun show(view: View, options: OverlayOptions): Overlay
+
+    /** Shows a title and message in the panel's style. */
+    public fun showText(title: String, message: String, options: OverlayOptions): Overlay
+}
+
+/** One overlay. Main thread. */
 public interface Overlay {
-    /** Whether it's still up. */
+    /** Whether the panel is showing it now. False while waiting for Do not disturb to end. */
     public val isShowing: Boolean
 
-    /** Replaces its view with [view]. Does nothing once it's dismissed. */
-    public fun update(view: View)
+    /** Replaces content and options without extending a running deadline. Does nothing after dismissal. */
+    public fun update(view: View, options: OverlayOptions)
 
     /** Takes it down. Does nothing once it's dismissed. */
     public fun dismiss()

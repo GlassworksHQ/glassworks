@@ -73,6 +73,20 @@ public final class dev/glassworks/voice/ModelFailure$Storage : dev/glassworks/vo
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class dev/glassworks/voice/ShareableVoiceInput : dev/glassworks/voice/VoiceInput {
+	public abstract fun resumeMicrophone ()V
+	public abstract fun yieldMicrophone ()Z
+}
+
+public final class dev/glassworks/voice/ShareableVoiceInput$DefaultImpls {
+	public static fun getOnMicLevel (Ldev/glassworks/voice/ShareableVoiceInput;)Lkotlin/jvm/functions/Function1;
+	public static fun getOnReadiness (Ldev/glassworks/voice/ShareableVoiceInput;)Lkotlin/jvm/functions/Function1;
+	public static fun getReadiness (Ldev/glassworks/voice/ShareableVoiceInput;)Ldev/glassworks/voice/VoiceReadiness;
+	public static fun retryNow (Ldev/glassworks/voice/ShareableVoiceInput;)V
+	public static fun setOnMicLevel (Ldev/glassworks/voice/ShareableVoiceInput;Lkotlin/jvm/functions/Function1;)V
+	public static fun setOnReadiness (Ldev/glassworks/voice/ShareableVoiceInput;Lkotlin/jvm/functions/Function1;)V
+}
+
 public abstract interface class dev/glassworks/voice/UrlPlayer {
 	public abstract fun play (Ljava/util/List;Lkotlin/jvm/functions/Function1;)V
 	public abstract fun stop ()V
@@ -156,7 +170,7 @@ public final class dev/glassworks/voice/VoiceConfig$Companion {
 	public final fun defaultModelsDir (Landroid/content/Context;)Ljava/io/File;
 }
 
-public final class dev/glassworks/voice/VoiceEngine : dev/glassworks/voice/VoiceInput {
+public final class dev/glassworks/voice/VoiceEngine : dev/glassworks/voice/ShareableVoiceInput {
 	public fun <init> (Landroid/content/Context;Ldev/glassworks/voice/VoiceConfig;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
 	public fun activeIds ()Ljava/util/List;
 	public fun available ()Ljava/util/List;
@@ -166,6 +180,7 @@ public final class dev/glassworks/voice/VoiceEngine : dev/glassworks/voice/Voice
 	public fun getOnReadiness ()Lkotlin/jvm/functions/Function1;
 	public fun getReadiness ()Ldev/glassworks/voice/VoiceReadiness;
 	public fun getThreshold ()F
+	public fun resumeMicrophone ()V
 	public fun retryNow ()V
 	public fun setActive (Ljava/util/List;)V
 	public fun setController (Ldev/glassworks/voice/VoiceAssistantController;)V
@@ -177,6 +192,7 @@ public final class dev/glassworks/voice/VoiceEngine : dev/glassworks/voice/Voice
 	public fun setThreshold (F)V
 	public fun start (Z)V
 	public fun stop ()V
+	public fun yieldMicrophone ()Z
 }
 
 public abstract class dev/glassworks/voice/VoiceEvent {

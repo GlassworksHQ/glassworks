@@ -91,10 +91,34 @@ interface ShardContext {
     fun emit(event: PanelEvent)
     val speaker: Claim                 // the same claim voice and video use
     val microphone: Claim              // new: voice's wake word lets go while a shard holds it
-    val overlays: OverlayHost          // show, update, dismiss; always below voice and timers
+    val overlays: OverlayHost          // below voice, timers and setup
     val settings: SettingsHost         // a SettingsSection on the panel and on Manage
 }
+
+class OverlayOptions(
+    val timeoutMs: Long? = null,
+    val urgent: Boolean = false,
+    val wakeScreen: Boolean = false,
+    val onDismissed: () -> Unit = {},
+)
+
+interface OverlayHost {
+    fun show(view: View, options: OverlayOptions): Overlay
+    fun showText(title: String, message: String, options: OverlayOptions): Overlay
+}
+
+interface Overlay {
+    val isShowing: Boolean
+    fun update(view: View, options: OverlayOptions)
+    fun dismiss()
+}
 ```
+
+The shard draws its own content, including live video and controls, or asks Core to draw text. Core owns
+placement, the shard name, dismissal and timing. It admits six overlays per shard per rolling minute, one at a
+time. Ordinary overlays need a positive timeout, capped at five minutes. Non-urgent shard overlays wait while
+Do not disturb is on (Android's, or the panel's own switch, which Home Assistant can schedule). The timeout
+keeps running while they wait. An urgent call can stay up until dismissed.
 
 - **Binary-stable.** The SDK only adds members. A shard declares the `apiVersion` it needs, and a panel with an older one refuses it with a clear message instead of crashing.
   - Interfaces a shard implements (`Shard`) get new members only with a body. The SDK compiles with Kotlin's `-jvm-default=no-compatibility`, so those bodies are real JVM default methods: a shard built against an older SDK never hits `AbstractMethodError`. Not `enable`: its compatibility bridges would put classes Android 10 verifies again at every start on the panel's start path ([art-start-path.md](../../research/art-start-path.md)). The `dev.glassworks.shard` plugin compiles every shard in the same mode, so no shard needs the `DefaultImpls` that mode leaves out (decided 2026-12-13).

@@ -104,10 +104,37 @@ Implement `Shard`. The panel calls `start` with a `ShardContext` when the owner 
 - **Settings** are data, so the Manage page can show them too: `context.settings.show(listOf(Setting.Text(…)))`. The
   panel saves each value in `context.prefs` under its key. A setting can also be a `CONFIG` entity in Home Assistant;
   follow the panes' rule and leave it disabled by default unless people will want to automate it.
-- **Overlays** show a view over the dashboard, below voice, timers and setup: `context.overlays.show(view, …)`.
+  Draw the section again on `ShardEvent.LanguageChanged` with labels from `context.words`. Keep keys and
+  option values stable. Home Assistant gets the option values, and both settings pages show the labels.
+- **Overlays** sit above the dashboard, below voice, timers and setup. The shard draws its own content. Core
+  owns placement, the shard name, dismissal and timing.
 - **The speaker and microphone** are shared. Take the claim before you play or record, and release it when you're done.
+  Declare `microphone` in `uses`. If `context.microphone.take()` returns false, a conversation or another shard
+  may be using it. Nothing is queued. Close your recorder before releasing the claim so wake word detection
+  can resume.
 - **Events** (`ShardEvent`) tell you when the language changes, a setting changes, or something else holds the speaker.
   Ignore the ones you don't know.
+
+### Show an overlay
+
+On the main thread, use `context.overlays.showText(title, message, OverlayOptions(timeoutMs = 5_000))` for a
+short message. For a custom view, such as live video with Answer and Hang up buttons, use the same host.
+
+```kotlin
+val options = OverlayOptions(urgent = true, wakeScreen = true, onDismissed = { endCall() })
+val call = context.overlays.show(incomingView, options)
+call.update(connectedView, options) // when answered
+call.dismiss()                     // when the other end hangs up
+```
+
+Core accepts six overlays per shard in any minute, including urgent ones. A new one replaces the previous one.
+The latest `onDismissed` runs once on the main thread, even on refusal, replacement or shard shutdown. Treat
+Close on an incoming call as a decline. Release any resources even if the overlay never became visible.
+
+Non-urgent shard overlays wait while Do not disturb is on (Android's, or the panel's own switch, which Home
+Assistant can schedule). Supply a positive timeout in milliseconds. Waiting counts toward that time. Core caps
+timeouts at five minutes, and updates can shorten the deadline. Only urgent overlays can omit the timeout or
+interrupt Do not disturb. Use `wakeScreen` to wake the screen when the overlay appears.
 
 The [SDK's README](../libs/shard-sdk/README.md) has the whole surface.
 

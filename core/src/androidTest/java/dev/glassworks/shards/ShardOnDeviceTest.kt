@@ -4,6 +4,10 @@
 
 package dev.glassworks.shards
 
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.glassworks.esphome.ApiServer
@@ -11,6 +15,9 @@ import dev.glassworks.esphome.DeviceIdentity
 import dev.glassworks.esphome.Msg
 import dev.glassworks.esphome.ProtoMessage
 import dev.glassworks.esphome.ProtoWriter
+import dev.glassworks.i18n.Language
+import dev.glassworks.pane.SettingsChange
+import dev.glassworks.pane.SettingsItem
 import dev.glassworks.platform.AppBuild
 import dev.glassworks.platform.Platform
 import org.junit.Assert.assertEquals
@@ -26,9 +33,8 @@ import java.net.Socket
 /**
  * The hello shard on a real Android, end to end (#940, step 3): installed through the store, loaded by its own
  * DexClassLoader under the filtering parent, started, its entity listed by an ESPHome client as Home Assistant would
- * list it, and its overlay call logged when the entity is pressed. The package is the released-SDK fixture
- * (hello-1.0.0-sdk-0.1.0.gwp, built with SDK 0.1.0 in Kotlin's enable mode), so this also shows a released shard loads
- * against today's no-compatibility SDK. CI runs it at API 26, 29 and 34 (core-emulators.yml); shards are Android 8+.
+ * list it, and its greeting drawn when the entity is pressed. The package is the SDK 0.1.0 preview fixture.
+ * CI runs it at API 26, 29 and 34 (core-emulators.yml); shards are Android 8+.
  */
 @RunWith(AndroidJUnit4::class)
 class ShardOnDeviceTest {
@@ -51,6 +57,12 @@ class ShardOnDeviceTest {
 
             var rebuilds = 0
             val services = ShardServices(app, { identity }, {}, { rebuilds++ }, { _, _ -> }, {}, {})
+            lateinit var layer: FrameLayout
+            instrumentation.runOnMainSync {
+                Language.setProfile("en")
+                layer = FrameLayout(app)
+                services.overlays.attach(layer, { false }, {})
+            }
             val panes = host.panes(services)
             assertEquals("the hello shard loads", 1, panes.size)
             val pane = panes.single()
@@ -75,27 +87,45 @@ class ShardOnDeviceTest {
                         listed += type to msg
                     }
                     val button = listed.single { (type, m) -> type == Msg.LIST_ENTITIES_BUTTON && m.string(1) == "shard_hello_wave" }.second
-                    // Pressed in Home Assistant: the shard shows its greeting, through the overlay host.
+                    // Edit the real setting, then press Wave over the wire. No log or stub can stand in for the view.
+                    val section = requireNotNull(pane.section())
+                    val greeting = SettingsChange.find(section, "greeting") as SettingsItem.Text
+                    assertEquals("Greeting", greeting.title)
+                    assertTrue(entities.any { it.objectId == "shard_hello_greeting" && it.disabledByDefault })
+                    greeting.save("Welcome") { assertEquals(null, it) }
                     client.send(Msg.BUTTON_COMMAND, ProtoWriter().fixed32(1, button.fixed32(2), true))
-                    assertTrue("the shard's overlay call is in the log", waitForLog("Shard hello overlay:"))
+                    assertTrue("the shard's greeting appears", waitForText(layer, "Welcome"))
+                    instrumentation.runOnMainSync {
+                        assertTrue("Core labels the overlay", contains(layer, "Hello"))
+                        Language.setProfile("de")
+                        val translated = SettingsChange.find(requireNotNull(pane.section()), "greeting") as SettingsItem.Text
+                        assertEquals("Gruß", translated.title)
+                        assertEquals("Welcome", translated.value())
+                    }
                 }
             } finally {
                 server.stop()
                 pane.stop()
+                instrumentation.runOnMainSync { assertEquals(0, layer.childCount) }
             }
         } finally {
+            Language.reset()
             store.remove("hello")
         }
     }
 
-    /** Whether this process logged a line with [text] under the shard host's tag, within a few seconds. */
-    private fun waitForLog(text: String): Boolean {
-        repeat(20) {
-            val p = ProcessBuilder("logcat", "-d", "-s", "${ShardPane.LOG_TAG}:I").redirectErrorStream(true).start()
-            val out = p.inputStream.bufferedReader().readText()
-            p.waitFor()
-            if (text in out) return true
-            Thread.sleep(250)
+    private fun contains(view: View, text: String): Boolean = when (view) {
+        is TextView -> view.text.toString() == text
+        is ViewGroup -> (0 until view.childCount).any { contains(view.getChildAt(it), text) }
+        else -> false
+    }
+
+    private fun waitForText(layer: ViewGroup, text: String): Boolean {
+        repeat(50) {
+            var visible = false
+            instrumentation.runOnMainSync { visible = contains(layer, text) }
+            if (visible) return true
+            Thread.sleep(100)
         }
         return false
     }

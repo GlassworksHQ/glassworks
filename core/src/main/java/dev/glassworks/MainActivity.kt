@@ -94,6 +94,7 @@ open class MainActivity : Activity() {
     private lateinit var threadJoinOverlay: dev.glassworks.setup.ThreadJoinOverlay
     private lateinit var setupOverlay: SetupOverlay
     private lateinit var wifiStatus: WifiSetupStatus
+    private val shardLayer by lazy { android.widget.FrameLayout(this).apply { elevation = 8f * resources.displayMetrics.density } }
     private lateinit var root: android.widget.FrameLayout
 
     /**
@@ -341,6 +342,11 @@ open class MainActivity : Activity() {
             // Over the page, under every other layer: the top edge, the full width.
             val barHeight = (LoadingBar.HEIGHT_DP * resources.displayMetrics.density).toInt().coerceAtLeast(2)
             addView(loadingBar, android.widget.FrameLayout.LayoutParams(-1, barHeight, android.view.Gravity.TOP))
+            addView(shardLayer, android.widget.FrameLayout.LayoutParams(-1, -1))
+            runtime.shardOverlays.attach(shardLayer, {
+                dev.glassworks.shards.ShardOverlays.androidQuiet(this@MainActivity) ||
+                    runtime.panes.any { it is dev.glassworks.pane.DoNotDisturb && it.doNotDisturb }
+            }, { runtime.screen.wake("shard") })
             addView(setupOverlay, android.widget.FrameLayout.LayoutParams(-1, -1))
             // Z order (elevation): setup 20 dp > the panes' layers (the S1's: voice 16 dp, notifications 14 dp, timers 12 dp) > page.
             overlays.filterNot { it.aboveMenus }.forEach { addView(it.view, it.layoutParams) }
@@ -1367,6 +1373,7 @@ open class MainActivity : Activity() {
     private val languageListener: () -> Unit = {
         handler.post {
             Log.i(TAG, "Language: ${Language.current}")
+            runtime.shardOverlays.languageChanged()
             if (::settingsOverlay.isInitialized) settingsOverlay.languageChanged()
         }
     }
@@ -1819,6 +1826,7 @@ open class MainActivity : Activity() {
     override fun onDestroy() {
         HaAuth.removeListener(authListener)
         Language.removeListener(languageListener)
+        runtime.shardOverlays.detach(shardLayer)
         overlays.forEach { it.destroy() }
         HaAuth.threadJoin.removeListener(threadJoinListener)
         SetupSignals.removeListener(setupSignalListener)

@@ -49,19 +49,22 @@ internal class Microphone(
 
     private val running = AtomicBoolean(false)
     private var thread: Thread? = null
+    val stopping: Boolean get() = !running.get()
 
     fun start() {
         if (!running.compareAndSet(false, true)) return
         thread = Thread({ loop() }, "voice-mic").apply { start() }
     }
 
-    fun stop() {
-        if (!running.compareAndSet(true, false)) return
-        thread?.let {
-            it.interrupt()
-            it.join(2_000)
-        }
+    /** False while a device read still holds the recorder. Only a finished thread has released it. */
+    fun stop(): Boolean {
+        running.set(false)
+        val reader = thread ?: return true
+        reader.interrupt()
+        if (reader !== Thread.currentThread()) reader.join(2_000)
+        if (reader.isAlive) return false
         thread = null
+        return true
     }
 
     private fun open(): AudioRecord? {

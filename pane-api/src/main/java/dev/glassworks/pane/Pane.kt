@@ -178,3 +178,14 @@ class EntityRegistry(private val panes: List<Pane>) {
         return all
     }
 }
+
+/** The panel's Do not disturb switch, including changes from Home Assistant. */
+interface DoNotDisturb {
+    val doNotDisturb: Boolean
+}
+
+/** The voice pane arbitrates a claim with a pipeline start and releases its recorder before returning true. */
+interface VoiceMicrophone {
+    fun yieldMicrophone(): Boolean
+    fun resumeMicrophone()
+}

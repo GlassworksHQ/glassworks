@@ -9,16 +9,17 @@ import dev.glassworks.pane.SettingsSection
 
 /**
  * The settings sidebar, the same on the panel's menu and on the Manage page: Overview, then Panel (the
- * core's own sections), Panes (each with its state; the ones turned off fold under "Off · N"), then
+ * core's own sections), Panes (each with its state; the ones turned off fold under "Off · N"), then Shards and
  * System (Log, Labs, About). Only its foot differs: Done on the panel, who is signed in on the Manage page.
  */
-data class SettingsNav(val panel: List<Item>, val panes: List<Item>, val off: List<Item>, val system: List<Item>) {
+data class SettingsNav(val panel: List<Item>, val panes: List<Item>, val off: List<Item>, val system: List<Item>, val shards: List<Item> = emptyList()) {
     /** A row: a section's id and title, and a pane's state (null for the core's own). */
     data class Item(val id: String, val title: String, val state: PaneState? = null)
 
     companion object {
         /** The Overview's id, never a section's. */
         const val OVERVIEW = "overview"
+        val shardsTitle: String get() = manageText("manage.nav.shards")
         /** The pages under System, in their order: sections of the core's, or pages of a surface's own. */
         val SYSTEM = listOf("log", "security", "labs", "about")
     }
@@ -30,11 +31,12 @@ data class SettingsNav(val panel: List<Item>, val panes: List<Item>, val off: Li
  */
 fun settingsNav(sections: List<SettingsSection>, panes: List<PaneRow>, systemPages: Map<String, String> = emptyMap()): SettingsNav {
     val paneIds = panes.mapNotNull { it.sectionId }.toSet()
-    val core = sections.filter { it.id !in paneIds }
+    val (shards, core) = sections.filter { it.id !in paneIds }.partition { it.id.startsWith("shard_") }
     val (off, on) = panes.partition { it.state.kind == PaneState.Kind.OFF }
     fun item(p: PaneRow) = SettingsNav.Item(p.sectionId ?: p.id, p.title, p.state)
     return SettingsNav(
         panel = core.filter { it.id !in SettingsNav.SYSTEM }.map { SettingsNav.Item(it.id, it.title) },
+        shards = shards.map { SettingsNav.Item(it.id, it.title) },
         panes = on.map(::item),
         off = off.map(::item),
         system = SettingsNav.SYSTEM.mapNotNull { id -> core.firstOrNull { it.id == id }?.let { SettingsNav.Item(id, it.title) } ?: systemPages[id]?.let { SettingsNav.Item(id, it) } },

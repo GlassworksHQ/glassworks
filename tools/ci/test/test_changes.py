@@ -16,6 +16,13 @@ def running(*files, deleted=()):
 
 
 class PrTypes(unittest.TestCase):
+    def test_shard_hosts_and_hello_run_their_ci_checks(self):
+        self.assertIn('app_others', running('core/src/main/java/dev/glassworks/shards/ShardOverlays.kt'))
+        self.assertIn('libs_publish', running('shards/hello/src/main/kotlin/dev/glassworks/shard/hello/HelloShard.kt'))
+        for library in ('shard-sdk', 'voice'):
+            jobs = running(f'libs/{library}/src/main/kotlin/Example.kt')
+            self.assertTrue({'app_others', 'libs_publish'} <= jobs)
+
     def test_docs_markdown_runs_the_unit_tests_that_read_docs_and_the_site_only(self):
         # Docs/changelog PRs run only app-tests-others (+ app gate) and site: never Vitro's 6 runners or kiosk.
         self.assertEqual(running('docs/esphome.md'), {'app', 'app_others', 'site'})

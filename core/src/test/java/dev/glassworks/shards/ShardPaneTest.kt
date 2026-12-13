@@ -12,6 +12,12 @@ import dev.glassworks.esphome.ButtonEntity
 import dev.glassworks.esphome.DeviceIdentity
 import dev.glassworks.esphome.EventEntity
 import dev.glassworks.i18n.Language
+import dev.glassworks.manage.ManagePages
+import dev.glassworks.manage.PanelStatus
+import dev.glassworks.manage.SettingsRequests
+import dev.glassworks.manage.settingsNav
+import dev.glassworks.pane.SettingsChange
+import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.PanelEvent
 import dev.glassworks.shard.Setting
 import dev.glassworks.shard.SettingEntity
@@ -70,12 +76,12 @@ class ShardPaneTest {
         override fun onEvent(event: ShardEvent) { events += event }
     }
 
-    private fun pane(shard: Shard, id: String = "hello"): ShardPane {
+    private fun pane(shard: Shard, id: String = "hello", uses: List<String> = emptyList(), panel: ShardServices = services): ShardPane {
         val files = Files.createTempDirectory("shard-data").toFile()
         val words = ShardCatalog(id, mapOf("en" to mapOf("hello.title" to "Hello"), "de" to mapOf("hello.title" to "Hallo")))
         return ShardPane(
-            ShardLoader.Loaded(id, shard, javaClass.classLoader!!, null), words,
-            app.getSharedPreferences("shard_$id", Context.MODE_PRIVATE), File(files, "data"), services,
+            ShardLoader.Loaded(id, shard, javaClass.classLoader!!, null, "Hello", uses), words,
+            app.getSharedPreferences("shard_$id", Context.MODE_PRIVATE), File(files, "data"), panel,
         )
     }
 
@@ -221,16 +227,113 @@ class ShardPaneTest {
         assertEquals(1, rebuilds)
     }
 
-    @Test fun `the microphone is refused until step 5, and overlays are logged and dismissed`() {
+    @Test fun `undeclared microphone and overlays without an activity are refused`() {
         val s = TestShard()
         val p = pane(s)
         p.start()
         assertFalse(s.ctx.microphone.take())
         var dismissed = false
-        val o = s.ctx.overlays.show(View(app), wakeScreen = true) { dismissed = true }
+        val o = s.ctx.overlays.show(View(app), dev.glassworks.shard.OverlayOptions(1_000, onDismissed = { dismissed = true }))
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue(dismissed)
         assertFalse(o.isShowing)
+    }
+
+    @Test fun `Manage and the panel share shard keys, values and translated labels`() {
+        val s = object : TestShard() {
+            fun draw() {
+                val none = SettingEntity.NONE
+                ctx.settings.show(listOf(
+                    Setting.Text("greeting", ctx.words("hello.title"), "", "Welcome", SettingEntity.DISABLED_BY_DEFAULT),
+                    Setting.Switch("on", "Chime", "", true, none),
+                    Setting.Number("volume", "Volume", "", 0f, 10f, 1f, "", 4f, none),
+                    Setting.Choice("tone", "Tone", "", listOf(Setting.Option("low", "Tief"), Setting.Option("high", "Hoch")), "low", SettingEntity.ENABLED),
+                    Setting.Note("Status"),
+                ))
+            }
+            override fun start(context: ShardContext) { super.start(context); draw() }
+            override fun onEvent(event: ShardEvent) {
+                super.onEvent(event)
+                if (event is ShardEvent.LanguageChanged) draw()
+            }
+        }
+        Language.setProfile("en")
+        val p = pane(s)
+        p.start()
+        val requests = SettingsRequests { listOfNotNull(p.section()) }
+        val first = p.section()!!
+        assertEquals("Hello", settingsNav(listOf(first), emptyList()).shards.single().title)
+        assertEquals(listOf("greeting", "setting:on", "volume", "tone"), SettingsChange.keyed(first).map { it.key })
+        Language.setProfile("de")
+        val section = p.section()!!
+        val text = SettingsChange.find(section, "greeting") as SettingsItem.Text
+        assertEquals("Hallo", text.title)
+        val status = PanelStatus("Panel", "Android", "1.2", 0L, null, emptyList(), emptyList(), listOf(section), emptyList())
+        val html = ManagePages().section(status, ManagePages.Viewer("Alex", ""), "/shard_hello", section.title, null, section)
+        assertTrue(html.contains("<h3>Shards</h3>"))
+        assertTrue(html.contains("""href="/shard_hello""""))
+        assertTrue(html.contains("Hallo"))
+        assertTrue(html.contains("/shard_hello?edit=greeting"))
+        assertEquals(200, requests.post(p.id, "greeting", "Hey").status)
+        assertEquals("Hey", text.value())
+        assertEquals(200, requests.post(p.id, "setting:on", "off").status)
+        assertEquals(200, requests.post(p.id, "volume", "6").status)
+        assertEquals(200, requests.post(p.id, "tone", "high").status)
+        assertFalse(s.ctx.prefs.getBoolean("on", true))
+        assertEquals(6f, s.ctx.prefs.getFloat("volume", 0f))
+        assertEquals("Hoch", SettingsChange.shown(SettingsChange.find(section, "tone") as SettingsItem.Choice))
+        assertEquals("high", p.entities().single { it.objectId == "shard_hello_tone" }.shownState())
+        text.save("Bye") { assertEquals(null, it) }
+        assertEquals("Bye", p.entities().single { it.objectId == "shard_hello_greeting" }.shownState())
+        assertEquals(5, s.events.filterIsInstance<ShardEvent.SettingChanged>().size)
+        p.stop()
+        assertEquals(404, requests.post(p.id, "greeting", "Later").status)
+    }
+
+    @Test fun `a failed start releases both the overlay and the voice claim`() {
+        var lent = false
+        val voice = object : dev.glassworks.pane.VoiceMicrophone {
+            override fun yieldMicrophone(): Boolean { lent = true; return true }
+            override fun resumeMicrophone() { lent = false }
+        }
+        val layer = android.widget.FrameLayout(app)
+        services.overlays.attach(layer, { false }, {})
+        val shard = object : TestShard() {
+            override fun start(context: ShardContext) {
+                ctx = context
+                assertTrue(ctx.microphone.take())
+                assertTrue(lent)
+                ctx.overlays.showText("Call", "Door", dev.glassworks.shard.OverlayOptions(urgent = true))
+                assertEquals(1, layer.childCount)
+                error("failed")
+            }
+        }
+        val panel = ShardServices(app, { identity }, {}, {}, { _, _ -> }, {}, {}, services.overlays, ShardMicrophone(voice))
+        pane(shard, uses = listOf("microphone"), panel = panel).start()
+        assertFalse(lent)
+        assertFalse(shard.ctx.microphone.take())
+        assertEquals(0, layer.childCount)
+    }
+
+    @Test fun `microphone is exclusive and returned after callbacks throw or a shard stops`() {
+        val a = object : TestShard() {
+            override fun onEvent(event: ShardEvent) = error("broken")
+        }
+        val b = TestShard()
+        val first = pane(a, uses = listOf("microphone"))
+        val second = pane(b, "other", listOf("microphone"))
+        first.start()
+        second.start()
+        assertTrue(a.ctx.microphone.take())
+        assertTrue(a.ctx.microphone.take())
+        assertFalse(b.ctx.microphone.take())
+        first.onEvent(PanelEvent.VolumeGain(1f))
+        assertFalse(a.ctx.microphone.isHeld)
+        assertTrue(b.ctx.microphone.take())
+        second.stop()
+        assertFalse(b.ctx.microphone.take())
+        assertTrue(a.ctx.microphone.take())
+        first.stop()
     }
 
     @Test fun `events go only to the shard's own event entities`() {

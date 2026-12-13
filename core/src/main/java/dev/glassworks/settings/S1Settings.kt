@@ -109,7 +109,8 @@ object S1Settings {
             runCatching { paneSections(listOf(d), blueprints, runtime::runningPane) }.onFailure { Log.w(TAG, "${d.id}'s settings failed", it) }.getOrDefault(emptyList())
         }
         val ha = withHaLink(settingsOrder(core.sections(), sections)) { HaLink.of(connected = runtime.homeAssistantConnected(), added = prefs.haSeen) }
-        return KioskSettingsOverlay.Model(ha, version, sections.map { it.id }.toSet(), frameName(runtime))
+        val shardSections = runtime.shards.mapNotNull { it.section() }
+        return KioskSettingsOverlay.Model(ha + shardSections, version, sections.map { it.id }.toSet(), frameName(runtime))
     }
 
     /** The factory reset's steps on this app: HaAuth's sign-out, the core's settings files, the Manage page's browsers. */

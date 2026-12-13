@@ -8,7 +8,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
-import android.view.View
 import dev.glassworks.esphome.ApiEntity
 import dev.glassworks.esphome.DeviceIdentity
 import dev.glassworks.esphome.EspHomeLog
@@ -16,9 +15,8 @@ import dev.glassworks.esphome.EventEntity
 import dev.glassworks.i18n.Language
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PanelEvent
+import dev.glassworks.pane.SettingsSection
 import dev.glassworks.shard.Claim
-import dev.glassworks.shard.Overlay
-import dev.glassworks.shard.OverlayHost
 import dev.glassworks.shard.Setting
 import dev.glassworks.shard.SettingsHost
 import dev.glassworks.shard.Shard
@@ -42,6 +40,8 @@ class ShardServices(
     val emit: (PanelEvent) -> Unit,
     /** The shard's current version started ([ShardStore.markStarted]). */
     val started: (id: String) -> Unit,
+    val overlays: ShardOverlays = ShardOverlays(),
+    val microphone: ShardMicrophone = ShardMicrophone(null),
 )
 
 /**
@@ -82,11 +82,14 @@ class ShardPane(
 
     override fun entities(): List<ApiEntity> = if (refused == null) checked else emptyList()
 
+    // One ShardPane per start. A retained SDK context cannot acquire another claim after stop.
+    private val session = PanelContext()
+
     override fun start() {
         if (running || refused != null) return
         // A start that throws, or doesn't return in time, doesn't count: the shard stays stopped, what it took is let
         // go, and an update that never started can roll back.
-        when (onMain("start") { shard.start(PanelContext()) }) {
+        when (onMain("start") { shard.start(session) }) {
             Outcome.DONE -> {}
             // It ran and threw: its stop runs now, and what it took is let go.
             Outcome.FAILED -> { onMain("stop") { shard.stop() }; failedStart(); return }
@@ -109,6 +112,8 @@ class ShardPane(
 
     /** After a start that failed: what the shard took is let go, its entities with the rest. */
     private fun failedStart() {
+        session.microphone.stop()
+        session.overlays.stop()
         speaker.release()
         checked = emptyList()
         settingItems = emptyList()
@@ -119,8 +124,13 @@ class ShardPane(
         if (!running) return
         running = false
         Language.removeListener(languageListener)
-        onMain("stop") { shard.stop() }
-        speaker.release()
+        try {
+            onMain("stop") { shard.stop() }
+        } finally {
+            session.microphone.stop()
+            session.overlays.stop()
+            speaker.release()
+        }
     }
 
     override fun onEvent(event: PanelEvent) {
@@ -169,12 +179,15 @@ class ShardPane(
     private fun <T> guard(op: String, block: () -> T): T? = try {
         block()
     } catch (e: InterruptedException) {
+        session.microphone.release()
         Thread.currentThread().interrupt()
         null
     } catch (e: Exception) {
+        session.microphone.release()
         EspHomeLog.w("shard ${loaded.id} failed in $op", e)
         null
     } catch (e: LinkageError) {
+        session.microphone.release()
         EspHomeLog.w("shard ${loaded.id} failed in $op", e)
         null
     }
@@ -218,6 +231,7 @@ class ShardPane(
 
     /** What this shard gets from the panel. */
     private inner class PanelContext : ShardContext {
+        override val overlays = services.overlays.Host(loaded.id, loaded.name) { guard("onDismissed", it) }
         override val apiVersion: Int get() = ShardSdk.API_VERSION
         override val id: String get() = loaded.id
         override val context: android.content.Context get() = services.context.applicationContext
@@ -226,8 +240,7 @@ class ShardPane(
         override val words: Words get() = this@ShardPane.words
         override val device: DeviceIdentity get() = services.device()
         override val speaker: Claim get() = this@ShardPane.speaker
-        override val microphone: Claim get() = MicrophoneClaim
-        override val overlays: OverlayHost get() = overlayHost
+        override val microphone = services.microphone.Handle("microphone" in loaded.uses)
         override val settings: SettingsHost get() = settingsHost
 
         override fun entitiesChanged() {
@@ -259,44 +272,27 @@ class ShardPane(
         }
     }
 
-    /**
-     * The microphone claim, for now always refused: voice's side, letting go of its wake word while a shard holds the
-     * microphone, comes in step 5 of the shard plan. Until then a shard can't take the microphone from the panel.
-     */
-    private object MicrophoneClaim : Claim {
-        override val isHeld: Boolean get() = false
-        override fun take(): Boolean {
-            EspHomeLog.i("A shard asked for the microphone: not yet, voice's side of the claim comes in step 5")
-            return false
-        }
-        override fun release() {}
-    }
-
-    /**
-     * Overlays, for now only logged: the host that draws them over the dashboard, below voice and timers, comes in step
-     * 5. The overlay is dismissed at once, so a shard that waits for [onDismissed] isn't left waiting.
-     */
-    private val overlayHost = object : OverlayHost {
-        override fun show(view: View, wakeScreen: Boolean, onDismissed: () -> Unit): Overlay {
-            android.util.Log.i(LOG_TAG, "Shard ${loaded.id} overlay: ${view.javaClass.simpleName} (wakeScreen=$wakeScreen); not drawn until step 5")
-            main.post { guard("onDismissed", onDismissed) }
-            return object : Overlay {
-                override val isShowing: Boolean get() = false
-                override fun update(view: View) {}
-                override fun dismiss() {}
+    /** The same live section for Manage and the panel. Its source changes when the shard replaces the list. */
+    fun section(): SettingsSection? {
+        val items = settingItems
+        if (!running || refused != null || items.isEmpty()) return null
+        return shardSection(id, loaded.name, items, prefs) { setting, edit ->
+            // A language change or a new status note may have replaced the list during an edit.
+            val key = requireNotNull(setting.settingKey())
+            if (running && settingItems.any { it.settingKey() == key && it.javaClass == setting.javaClass }) {
+                edit.apply()
+                deliver(ShardEvent.SettingChanged(key))
+                services.publishStates()
             }
         }
     }
 
-    /**
-     * The settings section: kept, and its `CONFIG` entities made ([ShardEntities.forSettings]). The panel's and the
-     * Manage page's drawing of it comes in step 5; until then it's logged.
-     */
     private val settingsHost = object : SettingsHost {
         override fun show(items: List<Setting>) {
             val before = ShardEntities.definitions(settingItems)
+            val keys = items.mapNotNull { it.settingKey() }
+            if (keys.distinct().size != keys.size) throw IllegalArgumentException("Duplicate shard setting key")
             settingItems = items.toList()
-            EspHomeLog.i("Shard ${loaded.id} settings: ${items.size} items; drawn on the panel from step 5")
             // Any change to what the entities say (a title, the options, the bounds, on by default), not only their
             // ids: Home Assistant learns it when the device lists its entities again.
             if (ShardEntities.definitions(settingItems) != before && running) {
@@ -306,13 +302,10 @@ class ShardPane(
         }
     }
 
-    companion object {
-        private const val MAIN_WAIT_S = 10L
-        private const val QUEUED = 0
-        private const val RUNNING = 1
-        private const val ABANDONED = 2
-
-        /** The logcat tag of what the stub hosts log until step 5 draws them: a shard's overlays. */
-        const val LOG_TAG = "Glassworks.Shards"
+    private companion object {
+        const val MAIN_WAIT_S = 10L
+        const val QUEUED = 0
+        const val RUNNING = 1
+        const val ABANDONED = 2
     }
 }

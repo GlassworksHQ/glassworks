@@ -59,6 +59,26 @@ class VoiceEngineSwitchTest {
         }
     }
 
+    @Test fun aClaimOutlastsUnmuteAndRetryAndHandsTheRecorderBack() {
+        val e = engine()
+        e.setMuted(false)
+        eventually("mic opens") { e.hasMicrophone }
+        assertTrue(e.yieldMicrophone())
+        assertTrue(!e.hasMicrophone)
+        e.setMuted(true)
+        e.setMuted(false)
+        e.retryNow()
+        e.exec.submit {}.get(5, TimeUnit.SECONDS)
+        assertTrue(!e.hasMicrophone)
+        e.resumeMicrophone()
+        eventually("mic returns") { e.hasMicrophone }
+        assertTrue(e.yieldMicrophone())
+        e.setMuted(true)
+        e.resumeMicrophone()
+        e.exec.submit {}.get(5, TimeUnit.SECONDS)
+        assertTrue(!e.hasMicrophone)
+    }
+
     @After fun stop() = engine.stop()
 
     /** The wake word phrase HA would get for one frame, or null when nothing was sent. */

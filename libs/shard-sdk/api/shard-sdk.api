@@ -7,11 +7,22 @@ public abstract interface class dev/glassworks/shard/Claim {
 public abstract interface class dev/glassworks/shard/Overlay {
 	public abstract fun dismiss ()V
 	public abstract fun isShowing ()Z
-	public abstract fun update (Landroid/view/View;)V
+	public abstract fun update (Landroid/view/View;Ldev/glassworks/shard/OverlayOptions;)V
 }
 
 public abstract interface class dev/glassworks/shard/OverlayHost {
-	public abstract fun show (Landroid/view/View;ZLkotlin/jvm/functions/Function0;)Ldev/glassworks/shard/Overlay;
+	public abstract fun show (Landroid/view/View;Ldev/glassworks/shard/OverlayOptions;)Ldev/glassworks/shard/Overlay;
+	public abstract fun showText (Ljava/lang/String;Ljava/lang/String;Ldev/glassworks/shard/OverlayOptions;)Ldev/glassworks/shard/Overlay;
+}
+
+public final class dev/glassworks/shard/OverlayOptions {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/Long;ZZLkotlin/jvm/functions/Function0;)V
+	public synthetic fun <init> (Ljava/lang/Long;ZZLkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getOnDismissed ()Lkotlin/jvm/functions/Function0;
+	public final fun getTimeoutMs ()Ljava/lang/Long;
+	public final fun getUrgent ()Z
+	public final fun getWakeScreen ()Z
 }
 
 public abstract class dev/glassworks/shard/Setting {
