@@ -165,6 +165,57 @@ class DeviceParityRun {
         }
     }
 
+    /** Drive the same Sources controls as the web probe. A closed filter must never count as ready. */
+    private fun openPanelAction(page: Page, action: String, search: String?, timeoutMs: Long): Boolean {
+        val key = when (action) {
+            "add_target" -> "ui.components.target-picker.add_target"
+            "filter_types", "filter_types_scrolled" -> "ui.components.filter-entity-types.caption"
+            "filter_integrations" -> "ui.panel.config.integrations.caption"
+            else -> error("Unknown panel action $action")
+        }
+        fun current(): RecorderPanelView? {
+            val view = VitroDump.vitroView(page.view) ?: return null
+            return (0 until view.childCount).map(view::getChildAt).filterIsInstance<RecorderPanelView>().lastOrNull()
+        }
+        val until = SystemClock.elapsedRealtime() + timeoutMs / 2
+        var tapped = false
+        while (SystemClock.elapsedRealtime() < until) {
+            val done = onMain {
+                val panel = current() ?: return@onMain false
+                if (panel.isLoading) return@onMain false
+                val pane = panel.sourcesPaneView ?: return@onMain false
+                if (!tapped) {
+                    val label = dev.glassworks.engine.vitro.data.HaText.ui(key)
+                    val button = VitroDump.all(pane).firstOrNull { it.contentDescription == label && it.isEnabled && it.isClickable }
+                    tapped = button?.performClick() == true
+                    return@onMain false
+                }
+                if (action == "add_target") {
+                    val picker = panel.shownPicker ?: return@onMain false
+                    search?.let { picker.type(it) }
+                } else {
+                    val filter = VitroDump.all(pane).filterIsInstance<dev.glassworks.engine.vitro.panels.RecorderFilterView>()
+                        .firstOrNull() ?: return@onMain false
+                    if (filter.state.options == null) return@onMain false
+                    if (search != null) {
+                        val input = VitroDump.all(filter).filterIsInstance<android.widget.EditText>().single()
+                        input.showSoftInputOnFocus = false
+                        input.requestFocus()
+                        input.setText(search)
+                    }
+                    if (action == "filter_types_scrolled") {
+                        VitroDump.all(pane).filterIsInstance<android.widget.ScrollView>().single().scrollTo(0, pane.height)
+                    }
+                }
+                true
+            }
+            if (done) return true
+            SystemClock.sleep(200)
+        }
+        Log.w(TAG, "Panel action $action timed out (tapped=$tapped)")
+        return false
+    }
+
     /** One engine's screen of [batch], posted to the control server; its slot count when it was ready, else null. */
     private fun runOne(control: String, activity: ParityActivity, batch: JSONObject, engine: String, impl: Engine, otherSlots: Int?): Int? {
         val id = batch.getString("id")
@@ -387,44 +438,8 @@ class DeviceParityRun {
                 if (opened) {
                     panelOpen = true
                     since = SystemClock.elapsedRealtime()
-                    if (panelAction == "add_target") {
-                        // Wait for initial panel load, then tap Add target and type optional search.
-                        val loadDeadline = SystemClock.elapsedRealtime() + timeoutMs / 2
-                        while (SystemClock.elapsedRealtime() < loadDeadline) {
-                            val idle = onMain {
-                                val vv = VitroDump.vitroView(page.view)
-                                val np = vv?.let { (0 until it.childCount).map(it::getChildAt).filterIsInstance<dev.glassworks.engine.vitro.panels.RecorderPanelView>().lastOrNull() }
-                                np != null && !np.isLoading
-                            }
-                            if (idle) break
-                            SystemClock.sleep(200)
-                        }
-                        val tapped = onMain {
-                            val vv = VitroDump.vitroView(page.view) ?: return@onMain false
-                            val np = (0 until vv.childCount).map(vv::getChildAt).filterIsInstance<dev.glassworks.engine.vitro.panels.RecorderPanelView>().lastOrNull() ?: return@onMain false
-                            val add = dev.glassworks.engine.vitro.data.HaText.ui("ui.components.target-picker.add_target")
-                            VitroDump.all(np).firstOrNull { it.contentDescription?.toString() == add }?.performClick() ?: false
-                        }
-                        if (!tapped) Log.w(TAG, "$id vitro: could not tap Add target")
-                        val pickerDeadline = SystemClock.elapsedRealtime() + 15_000
-                        while (SystemClock.elapsedRealtime() < pickerDeadline) {
-                            val hasPicker = onMain {
-                                val vv = VitroDump.vitroView(page.view)
-                                val np = vv?.let { (0 until it.childCount).map(it::getChildAt).filterIsInstance<dev.glassworks.engine.vitro.panels.RecorderPanelView>().lastOrNull() }
-                                np?.shownPicker != null
-                            }
-                            if (hasPicker) break
-                            SystemClock.sleep(200)
-                        }
-                        if (panelSearch != null) {
-                            onMain {
-                                val vv = VitroDump.vitroView(page.view)
-                                val np = vv?.let { (0 until it.childCount).map(it::getChildAt).filterIsInstance<dev.glassworks.engine.vitro.panels.RecorderPanelView>().lastOrNull() }
-                                np?.shownPicker?.type(panelSearch)
-                            }
-                        }
-                    }
-                    ready = awaitReady(1, otherSlots = null)
+                    ready = (panelAction == null || openPanelAction(page, panelAction, panelSearch, timeoutMs)) &&
+                        awaitReady(1, otherSlots = null)
                 }
             } else if (!batch.optBoolean("transition")) {
                 ready = awaitReady(expect, otherSlots)

@@ -72,7 +72,47 @@ function setupPanel({
   globalThis.document = new Node([ha, panel]);
   globalThis.window = {};
   globalThis.getComputedStyle = () => ({ visibility: 'visible', display: 'block', opacity: '1' });
-  return { btn, tp, ha };
+  return { btn, tp, ha, filterInt, panel };
+}
+
+for (const action of ['filter_types', 'filter_integrations']) {
+  function setupFilter(expanded = false) {
+    const { filterInt, panel } = setupPanel();
+    const filter = action === 'filter_integrations' ? filterInt : new El('ha-filter-entity-types');
+    if (filter !== filterInt) panel.shadowRoot.children.push(filter);
+    const summary = new El('#summary');
+    filter.expanded = expanded;
+    filter.shadowRoot = new Node([new El('ha-expansion-panel', { shadow: [summary] })]);
+    const poll = (panelSearch) => panelState({ panel: '/history', panelAction: action, panelSearch });
+    return { filter, summary, poll };
+  }
+
+  test(action + ' opens once and waits for the list across polls', () => {
+    const { filter, summary, poll } = setupFilter();
+    assert.ok(poll().pending > 0);
+    assert.ok(poll().pending > 0);
+    assert.equal(summary.clicks, 1);
+    filter.expanded = true;
+    assert.ok(poll().pending > 0);
+    filter.shadowRoot.children.push(new El('ha-list-selectable', { children: [new El('ha-list-item-option')] }));
+    assert.equal(poll().pending, 0);
+    assert.equal(poll().pending, 0);
+    assert.equal(summary.clicks, 1);
+  });
+
+  test(action + ' keeps an already open empty list open and searches only once', () => {
+    const { filter, summary, poll } = setupFilter(true);
+    const input = new El('input');
+    let edits = 0;
+    input.dispatchEvent = () => { edits++; filter._filter = input.value; };
+    filter.shadowRoot.children.push(new El('ha-input-search', { shadow: [input] }), new El('ha-list-selectable'));
+    assert.equal(poll().pending, 0);
+    assert.ok(poll('absent').pending > 0);
+    assert.equal(poll('absent').pending, 0);
+    assert.equal(input.value, 'absent');
+    assert.equal(edits, 1);
+    assert.equal(summary.clicks, 0);
+  });
 }
 
 test('waits for config fragment and backend title translations before clicking Add target', () => {

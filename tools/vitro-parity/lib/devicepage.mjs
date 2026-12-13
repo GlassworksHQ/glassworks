@@ -1153,6 +1153,37 @@ export function panelState(opts) {
   }
   let pickerOpen = false;
   let pickerEl = null;
+  const action = opts.panelAction;
+  if (action === 'filter_integrations' || action === 'filter_types' || action === 'filter_types_scrolled') {
+    const filter = find(el.shadowRoot, action === 'filter_integrations' ? 'ha-filter-integrations' : 'ha-filter-entity-types');
+    const root = filter?.shadowRoot;
+    if (!filter?.expanded) {
+      const summary = find(root, 'ha-expansion-panel')?.shadowRoot?.querySelector('#summary');
+      if (!pending && summary && !summary.disabled && window.__gwOpeningFilter !== filter) {
+        window.__gwOpeningFilter = filter;
+        summary.click();
+      }
+      pending++;
+    } else if (!find(root, 'ha-list-selectable')) {
+      // HA renders the list once its data arrives, even when no options match.
+      pending++;
+    } else if (opts.panelSearch && filter._filter !== opts.panelSearch.toLowerCase()) {
+      const input = find(root, 'input');
+      if (input && input.value !== opts.panelSearch) {
+        input.focus?.();
+        input.value = opts.panelSearch;
+        input.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+      }
+      pending++;
+    } else if (action === 'filter_types_scrolled') {
+      const scroller = find(el.shadowRoot, 'ha-filter-pane')?.shadowRoot?.querySelector('.content.ha-scrollbar');
+      if (!scroller) pending++;
+      else if (scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 1) {
+        scroller.scrollTop = scroller.scrollHeight;
+        pending++;
+      }
+    }
+  }
   if (opts.panelAction === 'add_target') {
     const findAll = (root, name, out = []) => {
       if (!root) return out;
