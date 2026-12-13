@@ -1048,7 +1048,7 @@ class VitroEngine(
 
             currentDashboardPath = dashPath
             if (origin == currentOrigin && client != null) {
-                vitroView.showStatus("Loading dashboard…")
+                // Keep the current view visible. The host shows its delayed loading bar until signalReady.
                 client?.fetchDashboard(dashPath)
                 return
             }
