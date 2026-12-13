@@ -39,6 +39,7 @@ internal class RgbColorWheelView(context: Context) : View(context) {
 
     /** The color bound last, kept during a drag so a cancelled one goes back to it. */
     private var bound: Int? = null
+    val inputColor: Int get() = bound ?: color
 
     fun setColor(argb: Int) {
         bound = argb

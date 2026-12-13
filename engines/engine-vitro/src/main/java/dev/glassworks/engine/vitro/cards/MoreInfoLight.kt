@@ -73,7 +73,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
     private var colorInput: android.app.AlertDialog? = null
     private val eyedropper = iconButton("mdi:eyedropper", HaText.ui("ui.dialogs.more_info_control.light.color") + " (#RRGGBB)") {
         if (!released && mode == LightMode.COLOR && colorInput?.isShowing != true) {
-            colorInput = showLightColorInput(ctx, wheel.color) { c ->
+            colorInput = showLightColorInput(ctx, wheel.inputColor) { c ->
                 if (!released && mode == LightMode.COLOR) setColor(c, null)
             }.apply { setOnDismissListener { if (colorInput === it) colorInput = null } }
         }
@@ -333,7 +333,9 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
             val modes = MoreInfoSheetLists.list(cur, "supported_color_modes")
             val mode = listOf("rgbww", "rgbw", "rgb", "hs", "xy").firstOrNull { it in modes } ?: return
             val (hue, sat) = hs ?: LightColor.argbToHueSat(color)
-            val rgb = channels(LightColor.hsvToArgb(hue, sat, 1f))
+            // A wheel edits hue and saturation. A native RGB input supplies all three channels,
+            // including their intensity (black has no hue or saturation to round-trip).
+            val rgb = channels(color)
             val pair = listOf(hue, sat * 100)
             attrs.remove("color_temp_kelvin")
             attrs["color_mode"] = mode
@@ -343,10 +345,12 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
                 "rgbww", "rgbw" -> {
                     val key = "${mode}_color"
                     val current = cur.attributes[key] as? List<*>
-                    val value = if (hs == null) channels(color) else {
-                        val peak = current?.take(3)?.mapNotNull { (it as? Number)?.toInt() }?.maxOrNull() ?: 255
+                    // HA falls back to full color when only the white channels are lit.
+                    val peak = current?.take(3)?.mapNotNull { (it as? Number)?.toInt() }?.maxOrNull()
+                    val value = if (hs != null && peak != null && peak in 1..254) {
                         channels(LightColor.hsvToArgb(hue, sat, peak / 255f))
-                    }
+                    } else rgb
+                    attrs["rgb_color"] = value
                     val full = value + (3 until mode.length).map { (current?.getOrNull(it) as? Number)?.toInt() ?: 0 }
                     attrs[key] = full
                     data.put(key, JSONArray(full))

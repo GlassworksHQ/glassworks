@@ -125,6 +125,11 @@ class MoreInfoLightTest {
             ShadowLooper.idleMainLooper()
             assertEquals("""light.turn_on {"entity_id":"$ID","rgb_color":${JSONArray(channels)}}""", services.last())
             assertEquals(channels, store[ID]!!.attributes["rgb_color"])
+            button.performClick()
+            val reopened = ShadowAlertDialog.getLatestAlertDialog()
+            assertEquals(hex, all(reopened.window!!.decorView).filterIsInstance<EditText>().single().text.toString())
+            reopened.cancel()
+            ShadowLooper.idleMainLooper()
         }
     }
 
