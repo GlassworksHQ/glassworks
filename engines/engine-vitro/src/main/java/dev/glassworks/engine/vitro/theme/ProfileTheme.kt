@@ -17,10 +17,13 @@ data class ProfileTheme(
         .put("primaryColor", primaryColor).put("accentColor", accentColor)
 
     companion object {
-        private val hex = Regex("#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})")
-
         fun parse(value: JSONObject): ProfileTheme {
-            fun color(key: String) = (value.opt(key) as? String)?.takeIf { hex.matches(it) }
+            // HA derives the palette and rgb-* variables from opaque hex colors.
+            fun color(key: String): String? {
+                val argb = ThemeResolver.parseColor(value.opt(key) as? String) ?: return null
+                if (argb ushr 24 != 255) return null
+                return "#" + (argb and 0xffffff).toString(16).padStart(6, '0')
+            }
             return ProfileTheme(
                 (value.opt("theme") as? String)?.trim()?.takeIf { it.isNotEmpty() && it != "Backend-selected" },
                 value.opt("dark") as? Boolean, color("primaryColor"), color("accentColor"),

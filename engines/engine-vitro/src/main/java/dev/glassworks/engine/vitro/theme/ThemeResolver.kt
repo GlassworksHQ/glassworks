@@ -581,7 +581,8 @@ object ThemeResolver {
         // The theme as HA's applyThemesOnElement sets it: its values for the mode, and an `rgb-<name>` for each `#hex`
         // one it doesn't give an rgb of its own. Those replace Vitro's defaults of the same names.
         val declared = LinkedHashMap<String, String>()
-        val definition = catalog.themes[pickedName]
+        // apply_themes_on_element.ts:64-69 reserves "default" for the stock theme.
+        val definition = if (pickedName == "default") null else catalog.themes[pickedName]
         val themeVars = definition?.let { it.base + if (dark) it.dark else it.light }.orEmpty()
         if (pickedName == "default" || definition != null) {
             catalog.profile?.let { declared.putAll(HaPalette.userRules(it, themeVars, dark, pickedName == "default")) }
@@ -589,7 +590,7 @@ object ThemeResolver {
         definition?.let { def ->
             // HA 2026.12: a custom theme that sets primary-color and no palette gets its own primary palette
             // (HaPalette), set with the theme as HA's applyThemesOnElement sets it; its own keys, applied next, still win.
-            if (pickedName != "default" && HaRelease.has(HaChange.THEME_PRIMARY_PALETTE, catalog.haVersion)) {
+            if (HaRelease.has(HaChange.THEME_PRIMARY_PALETTE, catalog.haVersion)) {
                 declared.putAll(HaPalette.rulesFor(themeVars, dark, ::parseColor))
             }
             declared.putAll(def.base)
@@ -601,7 +602,7 @@ object ThemeResolver {
         val themeDeclared: Map<String, String> = release + declared + derived
 
         val themeVarNames = LinkedHashSet<String>()
-        catalog.themes[pickedName]?.let { def ->
+        definition?.let { def ->
             themeVarNames += def.base.keys
             themeVarNames += if (dark) def.dark.keys else def.light.keys
         }
