@@ -558,6 +558,29 @@ class VitroFallbackReturnTest {
         assertTrue(fb.recorderReads.isEmpty())
     }
 
+    @Test fun contentLossDuringTheFinalReadHidesAndRestartsTheFallbackOnce() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        page.load("$base/history")
+        idle()
+        val ha = fb.fallbackOpen().host
+        val fp = fb.fallbackPage()
+        val before = fp.restarts
+        var reads = 0
+        ha.onConnect(object : PagePort {
+            override val url = "$base/history"
+            override val topLevel = true
+            override fun post(message: JSONObject) {
+                if (message.optString("type") == "readRecorder" && ++reads == 2) ha.onContentGone(killed = true)
+            }
+        })
+        page.load(living)
+        settleDashboard()
+        assertEquals(2, reads)
+        assertEquals(View.GONE, fp.view.visibility)
+        assertEquals(before + 1, fp.restarts)
+    }
+
     @Test fun missingFinalReplyInvalidatesTheLiveSnapshotAndLateDataCannotWin() {
         val fb = RecordingEngine()
         val page = readyPage(fb)

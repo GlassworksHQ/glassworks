@@ -11,6 +11,9 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 ## [Unreleased]
 
+### Fixed
+- **The Bluetooth proxy page fits narrow screens:** on phones its tiles go two to a row instead of being cut off.
+
 ## [1.1.4] - 2026-12-12
 
 **Auto brightness stays on with Android's Adaptive brightness, and the Camera pane wakes phones whose proximity sensor reads "near".**

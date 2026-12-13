@@ -8,6 +8,7 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Shader
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
@@ -21,11 +22,14 @@ import dev.glassworks.pane.SettingsItem
 class TileView(context: Context, big: Float, private val graph: Boolean) : LinearLayout(context) {
     private val g = Glass(context)
     private val name = g.label()
-    private val value = g.heading(big).apply { setSingleLine() }
-    private val unit = g.text(14f, Glass.MU).apply { setPadding(g.px(5f), 0, 0, g.px(4f)) }
-    private val detail = g.text(13.5f, Glass.MU).apply { setSingleLine() }
+    // Narrower than its words, a tile cuts them with an ellipsis: never a unit broken a letter to a line, never a
+    // word sliced at the edge. [TileGrid] keeps tiles wide enough that this is the exception.
+    private val value = g.heading(big).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END }
+    private val unit = g.text(14f, Glass.MU).apply { setPadding(g.px(5f), 0, 0, g.px(4f)); setSingleLine(); ellipsize = TextUtils.TruncateAt.END }
+    private val detail = g.text(13.5f, Glass.MU).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END }
     private val spark = Spark(context)
     private val meter = Meter(context)
+    private val fit = Paint()
 
     init {
         orientation = VERTICAL
@@ -36,13 +40,28 @@ class TileView(context: Context, big: Float, private val graph: Boolean) : Linea
             orientation = HORIZONTAL
             gravity = Gravity.BOTTOM
             addView(value)
-            addView(unit)
+            addView(unit, LayoutParams(0, -2, 1f)) // what the value leaves
         }, LayoutParams(-1, -2).apply { topMargin = g.px(4f) })
         addView(detail, LayoutParams(-1, -2).apply { topMargin = g.px(1f) })
         if (graph) {
             addView(spark, LayoutParams(-1, g.px(22f)).apply { topMargin = g.px(8f) })
             addView(meter, LayoutParams(-1, g.px(22f)).apply { topMargin = g.px(8f) })
         }
+    }
+
+    /**
+     * A name too long for the tile at the label's letter spacing ("Advertisements" on a phone) closes the spacing up
+     * before it would break mid-word; names of more than one word still wrap between words.
+     */
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        val room = MeasureSpec.getSize(widthSpec) - paddingLeft - paddingRight
+        if (MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED && room > 0) {
+            val words = name.text.toString().uppercase().split(' ')
+            fit.set(name.paint); fit.letterSpacing = LABEL_SPACING
+            val spacing = if (words.all { fit.measureText(it) <= room }) LABEL_SPACING else TIGHT_SPACING
+            if (name.letterSpacing != spacing) name.letterSpacing = spacing
+        }
+        super.onMeasure(widthSpec, heightSpec)
     }
 
     fun bind(t: SettingsItem.Tile) {
@@ -109,6 +128,10 @@ class TileView(context: Context, big: Float, private val graph: Boolean) : Linea
     }
 
     private companion object {
+        /** [Glass.label]'s spacing, and the closed-up one for a name that wouldn't fit with it. */
+        const val LABEL_SPACING = 0.2f
+        const val TIGHT_SPACING = 0.04f
+
         fun alpha(c: Int, a: Int) = Color.argb(a, Color.red(c), Color.green(c), Color.blue(c))
     }
 }

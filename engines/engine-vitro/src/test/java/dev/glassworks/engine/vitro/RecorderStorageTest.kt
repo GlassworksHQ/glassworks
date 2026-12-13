@@ -107,6 +107,27 @@ class RecorderStorageTest {
         storage.close()
     }
 
+    @Test fun disconnectSettlesThePendingLeaveAndMountOnce() {
+        val port = object : dev.glassworks.engine.PagePort {
+            override val url = "$first/history"
+            override val topLevel = true
+            override fun post(message: JSONObject) {}
+        }
+        storage.connect(first, port)
+        var restarts = 0
+        var replies = 0
+        storage.leave { restarts++ }
+        storage.mount(first) { assertNull(it); replies++ }
+        storage.disconnect()
+        assertEquals(1, replies)
+        assertEquals("restart outside the port callback", 0, restarts)
+        storage.disconnect()
+        shadowOf(main).idleFor(java.time.Duration.ofMillis(RecorderStorage.MOUNT_MS))
+        assertEquals(1, restarts)
+        assertEquals(1, replies)
+        storage.close()
+    }
+
     @Test fun aNewMountJoinsTheLastReadButIgnoresAnEarlierAnswerAndAnUnrelatedPort() {
         val requests = mutableListOf<Int>()
         fun port() = object : dev.glassworks.engine.PagePort {

@@ -113,6 +113,19 @@ object ProxyPage {
         STATUS_ENTITY to (phase.entityText ?: UNAVAILABLE),
     )
 
+    /** The three tiles, as the panel's page and Manage both show them: advertisements, scanner, connections. */
+    fun readings(model: BluetoothProxyModel): List<SettingsItem.Tile> {
+        val st = model.status()
+        val (n, adsLine) = ads(st)
+        val (on, scanLine) = scanner(model.phase(), st)
+        val c = connections(model.connect, model.connections())
+        return listOf(
+            SettingsItem.Tile(ADS, n, ADS_UNIT, adsLine, history = st?.lastHour?.map { it.toFloat() }),
+            SettingsItem.Tile(SCANNER, on, detail = scanLine),
+            SettingsItem.Tile(CONNECTIONS, c.value, c.unit, c.line, meter = c.meter),
+        )
+    }
+
     /**
      * The page as typed items, read again with the page, for every surface but the panel's own view. The
      * card's button turns Bluetooth or location on, as the panel's does, or says why it couldn't. No device
@@ -130,17 +143,7 @@ object ProxyPage {
                 done(if (ok) null else REFUSED)
             }
         }
-        if (tiles(phase)) items += SettingsItem.Tiles(3) {
-            val st = model.status()
-            val (n, adsLine) = ads(st)
-            val (on, scanLine) = scanner(model.phase(), st)
-            val c = connections(model.connect, model.connections())
-            listOf(
-                SettingsItem.Tile(ADS, n, ADS_UNIT, adsLine, history = st?.lastHour?.map { it.toFloat() }),
-                SettingsItem.Tile(SCANNER, on, detail = scanLine),
-                SettingsItem.Tile(CONNECTIONS, c.value, c.unit, c.line, meter = c.meter),
-            )
-        }
+        if (tiles(phase)) items += SettingsItem.Tiles(3) { readings(model) }
         if (mode(phase)) items += SettingsItem.Choice(
             MODE,
             value = { if (model.connect) CONNECT else LISTEN },

@@ -154,6 +154,8 @@
   const pending = new Map();
   const portListeners = [];
   portListeners.push((m) => {
+    // Live requests share a port and can overlap, so each needs a sequence number.
+    // The favicon reader above gets one request on its own port and needs none.
     if (port && Number.isInteger(m?.seq)) readRecorder(port, m);
   });
   try {

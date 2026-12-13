@@ -67,6 +67,7 @@ CARDS = _cards.load()
 HOME = {"now": 1794500880.0, "config": {}, "themes": {"themes": {}, "default_theme": "default", "default_dark_theme": None},
         "user": {"id": "parity-user", "name": "Parity"}, "fixtures_dir": None, "dashboard": {"views": []}}
 CASE = {"id": None, "fixture": {}, "resources": []}
+FAKE_BRANDS_TOKEN = "fixture"  # nosec B105 - Test-only marker shared with the fake brands proxy, not a credential.
 # The instant (ms) the device run holds the current screen's clocks at (POST /vitro-parity/held), or None.
 HELD = {"now": None}
 NOW = HOME["now"]
@@ -1120,7 +1121,8 @@ HANDLERS = {
     "entity/source": _const(lambda: {e["ei"]: {"domain": e["pl"]} for e in fixture().get("entities") or [] if e.get("pl")}),
     "manifest/list": lambda c, m: c.result(m["id"], [_manifest(d) for d in sorted(
         set(m.get("integrations") or [e["pl"] for e in fixture().get("entities") or [] if e.get("pl")]))]),
-    "config_entries/get": _const(lambda: []),
+    "config_entries/get": _const(lambda: fixture().get("config_entries", [])),
+    "brands/access_token": _const(lambda: {"token": FAKE_BRANDS_TOKEN} if fixture().get("config_entries") else {}),
     "history/stream": _history_stream,
     "history/history_during_period": _history_period,
     "recorder/get_statistics_metadata": lambda c, m: c.result(m["id"], statistics_metadata(m.get("statistic_ids"))),
@@ -1308,6 +1310,14 @@ def http_get(path, query):
             body = f.read()
         ctype = "application/javascript" if p.endswith(".js") else (mimetypes.guess_type(p)[0] or "application/octet-stream")
         return 200, body, ctype
+    if path.startswith("/api/brands/"):
+        icons = {"/api/brands/integration/daylight/icon.png": "images/brand.png",
+                 "/api/brands/integration/daylight/dark_icon.png": "images/brand-dark.png"}
+        full = fixture_file(icons[path]) if path in icons and query.get("token") == [FAKE_BRANDS_TOKEN] else None
+        if not full:
+            return 404, b"", "text/plain"
+        with open(full, "rb") as f:
+            return 200, f.read(), "image/png"
     if path.startswith("/api/camera_proxy/"):
         # A camera's snapshot (HA's poster for a live camera, Vitro's still and its snapshot polling): the camera's
         # one still (camera_still). Without a fixtures folder, Clarity's.

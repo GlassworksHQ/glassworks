@@ -1,0 +1,44 @@
+{
+ "title": "A device with a primary integration and one without in light mode (#1981)",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "dark": false,
+ "route": "native",
+ "device": false,
+ "device_reason": "a whole page (HA's History panel): the device run draws cards at its four widths, not pages, so the host judges it until the device run draws panels (#1736)",
+ "panel": "/history",
+ "panel_action": "add_target",
+ "fixture": {
+  "states": {},
+  "config_entries": [
+   {
+    "entry_id": "entry-daylight",
+    "domain": "daylight",
+    "title": "Daylight"
+   }
+  ],
+  "devices": [
+   {
+    "id": "porch",
+    "name": "Porch",
+    "primary_config_entry": "entry-daylight",
+    "config_entries": [
+     "entry-daylight"
+    ],
+    "area_id": "hall"
+   },
+   {
+    "id": "relay",
+    "name": "Relay"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "hall",
+    "name": "Hall"
+   }
+  ]
+ }
+}
