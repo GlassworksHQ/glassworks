@@ -196,21 +196,23 @@ class DashboardHeaderTest {
         }
     }
 
+    private fun assertButtonTops(bar: View, count: Int) {
+        fun y(v: View) = IntArray(2).also { v.getLocationInWindow(it) }[1]
+        assertEquals(84, bar.height)
+        val icons = ParityViews.all(bar).filterIsInstance<MdiIconView>().filter { it.isShown && it.isClickable }.toList()
+        assertEquals(count, icons.size)
+        // hui-root.ts:1506, 84 px toolbar minus a 1 px rule and a 72 px button.
+        // GeckoView snaps the resulting 5.5 px top to 6, including the leading toggle or Back.
+        for (icon in icons) assertEquals(icon.icon, 6, y(icon) - y(bar))
+    }
+
     @Test
     @Config(qualifiers = "w1080dp-h720dp-land-hdpi")
     fun singleViewButtonsRoundToTheNearestPixelInsideTheDivider() {
         for (dark in listOf(false, true)) dashboard(views("single"), dark, conversation = true) {
             for (w in listOf(1080, 1620)) {
                 measureAt(w)
-                assertEquals(84, header.height)
-                val icons = ParityViews.all(header).filterIsInstance<MdiIconView>().filter { it.isShown && it.isClickable }.toList()
-                assertEquals(if (w == 1080) 2 else 5, icons.size)
-                for (icon in icons) {
-                    fun y(v: View) = IntArray(2).also { v.getLocationInWindow(it) }[1]
-                    // hui-root.ts:1506, 84 px toolbar minus a 1 px rule and a 72 px button.
-                    // GeckoView snaps the resulting 5.5 px top to 6, including the leading toggle.
-                    assertEquals(icon.icon, 6, y(icon) - y(header))
-                }
+                assertButtonTops(header, if (w == 1080) 2 else 5)
             }
         }
     }
@@ -222,16 +224,18 @@ class DashboardHeaderTest {
             navigateToView("home")
             for (w in listOf(1080, 1620)) {
                 measureAt(w)
-                val bar = label("Upstairs bedroom").parent as View
-                assertEquals(84, bar.height)
-                val buttons = ParityViews.all(bar).filterIsInstance<MdiIconView>().filter { it.isShown && it.isClickable }.toList()
-                assertEquals(if (w == 1080) 2 else 5, buttons.size)
-                for (button in buttons) {
-                    fun y(v: View) = IntArray(2).also { v.getLocationInWindow(it) }[1]
-                    assertEquals(button.icon, 6, y(button) - y(bar))
-                }
+                assertButtonTops(label("Upstairs bedroom").parent as View, if (w == 1080) 2 else 5)
             }
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1280dp-port-hdpi")
+    fun strategyPanelBackUsesTheSameVerticalCenterWithFixedInsets() = dashboard(views("subview")) {
+        drawnDashboard = { "light" }
+        navigateToView("home")
+        measureAt(1080)
+        assertButtonTops(label("Upstairs bedroom").parent as View, 1)
     }
 
     @Test
