@@ -42,7 +42,7 @@ internal class TypeFilterView(
     private val selected: List<String>,
     private val restored: State,
     private val resolvedClasses: Map<String, Set<String>>?,
-    var disabled: Boolean,
+    disabled: Boolean,
     private val worker: Executor,
     private val onUnavailable: () -> Unit,
     private val onChange: (List<String>) -> Unit,
@@ -60,6 +60,20 @@ internal class TypeFilterView(
     private val expanded = restored.expanded.toMutableSet()
     private val search = EditText(context)
     private val list = ListView(context)
+
+    var disabled: Boolean = disabled
+        set(value) {
+            if (field == value) return
+            field = value
+            for (i in 0 until list.childCount) (list.getChildAt(i) as? ViewGroup)?.let(::applyEnabled)
+        }
+
+    private fun applyEnabled(row: ViewGroup) {
+        row.isEnabled = !disabled
+        row.alpha = if (disabled) SourcesPaneView.DISABLED_ALPHA else 1f
+        for (i in 0 until row.childCount) row.getChildAt(i).isEnabled = !disabled
+    }
+
     private val progress = HaSpinner(ctx, 32f)
     private var types = restored.types
     private var rows = emptyList<RecorderTypes.Row>()
@@ -68,6 +82,8 @@ internal class TypeFilterView(
 
     private val adapter = object : BaseAdapter() {
         override fun getCount() = rows.size
+        override fun areAllItemsEnabled() = false
+        override fun isEnabled(position: Int) = !this@TypeFilterView.disabled
         override fun getItem(position: Int) = rows[position]
         override fun getItemId(position: Int) = position.toLong()
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View = option(rows[position])
@@ -277,12 +293,14 @@ internal class TypeFilterView(
                 else HaText.ui("ui.components.filter-entity-types.expand")
             arrow.setPadding(ctx.px(4f), ctx.px(4f), ctx.px(4f), ctx.px(4f))
             arrow.setOnClickListener {
+                if (disabled) return@setOnClickListener
                 if (!expanded.remove(domain)) expanded.add(domain)
                 refresh()
             }
             row.addView(arrow, LayoutParams(ctx.px(32f), ctx.px(32f)).apply { marginEnd = ctx.px(16f) })
         }
         row.addView(checkbox(checked, mixed), LayoutParams(ctx.px(20f), ctx.px(20f)))
+        applyEnabled(row)
         return row
     }
 

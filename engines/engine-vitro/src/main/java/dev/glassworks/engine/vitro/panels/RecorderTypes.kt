@@ -39,7 +39,6 @@ internal class RecorderTypes(
                     buckets += dc?.takeIf { it.isNotEmpty() } ?: "none"
                 }
             }
-            classes.values.filter { it.size == 1 }.forEach { it.clear() }
             return classes
         }
     }
@@ -65,7 +64,9 @@ internal class RecorderTypes(
                 val domain = parent.key
                 val reveal = !matches(parent)
                 val open = reveal || domain in expanded
-                val siblings = classes.getValue(domain)
+                // A sole class has no child row, but can still be the surviving target of a tap
+                // made before a sibling disappeared. Keep its membership for hasClass and toggle.
+                val siblings = classes.getValue(domain).takeIf { it.size > 1 }.orEmpty()
                 val children = if (!open) emptyList() else siblings.map { dc ->
                     val key = "$domain/$dc"
                     Row(key, label(key))
@@ -97,7 +98,7 @@ internal class RecorderTypes(
             selected += siblings.filter { it != key }
         } else if (!selected.remove(key)) {
             selected += key
-            if (siblings.isNotEmpty() && selected.containsAll(siblings)) selectDomain()
+            if (siblings.size > 1 && selected.containsAll(siblings)) selectDomain()
         }
         return selected.toList()
     }
