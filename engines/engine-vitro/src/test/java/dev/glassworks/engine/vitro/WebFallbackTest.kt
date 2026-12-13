@@ -30,6 +30,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.HeaderAction
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.junit.After
@@ -117,6 +118,54 @@ class WebFallbackTest {
     private fun views(vararg views: String) = JSONObject("""{"views": [${views.joinToString(",")}]}""")
 
     private val living = """{"title": "Living", "path": "living", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}"""
+
+    @Test fun headerCanEditAnEmptyDashboardAtItsRoot() {
+        server.dashboardConfig = views()
+        val page = page()
+        val root = "$base/wall-test"
+        page.load(root)
+        awaitMain("native empty dashboard") { host.messages("ready").isNotEmpty() }
+        val vv = vitroView(page)
+        assertTrue(vv.dashboard!!.views.isEmpty())
+        vv.header.invokeAction(HeaderAction.EDIT)
+        assertEquals(root, pageFallback()?.loads?.single()?.trimEnd('/'))
+    }
+
+    @Test fun headerUnusedEntitiesStaysInTheFrontendUntilReturningToARealView() {
+        val url = "$base/wall-test/hass-unused-entities"
+        assertFalse(FallbackReturn.handsBack(url, base) { false })
+        assertTrue(FallbackReturn.handsBack("$base/wall-test/living", base) { false })
+        server.dashboardConfig = views(living)
+        server.yamlPanels = setOf("wall-test")
+        val page = page()
+        page.load(url)
+        awaitMain("the special HA view") { pageFallback()?.loads?.contains(url) == true }
+    }
+
+    @Test fun headerReturningFromReloadResourcesReadsTheChangedUrls() {
+        server.dashboardConfig = views(living)
+        server.yamlResources = true
+        val page = page()
+        val url = "$base/wall-test/living"
+        page.load(url)
+        val vv = vitroView(page)
+        awaitMain("native dashboard") { host.messages("ready").isNotEmpty() && vv.header.yamlResources }
+        val reads = server.commands("lovelace/resources").size
+        vv.header.invokeAction(HeaderAction.RELOAD)
+        val ha = pageFallbackHost()
+        val document = object : PagePort {
+            override val url = "$base/wall-test/living"
+            override val topLevel = true
+            override fun post(message: JSONObject) {}
+        }
+        ha.onConnect(document)
+        ha.onPortMessage(document, JSONObject().put("type", "ready"))
+        server.resources = org.json.JSONArray("""[{"url":"/local/new.js","type":"module"}]""")
+        ha.onPortMessage(document, JSONObject().put("type", "headerClosed"))
+        awaitMain("back on the native dashboard") { !page.canGoBack }
+        awaitMain("refetched resources on the existing client") { vv.resourcesList.map { it.url } == listOf("/local/new.js") }
+        assertEquals(reads + 1, server.commands("lovelace/resources").size)
+    }
 
     @Test fun yamlHeaderFollowsThePanelAndResourceModesAndTheUsersRights() {
         server.dashboardConfig = views(living)

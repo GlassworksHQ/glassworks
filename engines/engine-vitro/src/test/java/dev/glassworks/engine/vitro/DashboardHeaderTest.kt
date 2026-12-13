@@ -391,11 +391,40 @@ class DashboardHeaderTest {
             measureAt(324)
             assertFalse(currentViewBuilt)
             assertTrue(label("Waiting").isShown)
+            fun hasMenu() = ParityViews.all(contentHost).any { it.isShown && it.contentDescription == "Open dashboard menu" }
+            assertTrue(hasMenu())
+            hideHeader = true
+            measureAt(324)
+            assertFalse("actions hidden during the state wait", hasMenu())
+            hideHeader = false
+            measureAt(324)
+            assertTrue(hasMenu())
             val back = ParityViews.all(this).filterIsInstance<MdiIconView>().single { it.isShown && it.isClickable && it.icon == "mdi:arrow-left" }
             assertTrue(back.performClick())
             measureAt(324)
             assertEquals(0, currentViewIndex)
             assertFalse(back.isShown)
+        }
+    }
+
+    @Test
+    fun headerEvaluatesResolvedFontSizeExpressionsAndKeepsLiteralOverrides() {
+        val sizes = mapOf("ha-font-size-scale" to "1.25",
+            "ha-font-size-xl" to "calc(20px * var(--ha-font-size-scale))",
+            "ha-font-size-m" to "calc(14px * var(--ha-font-size-scale))")
+        fun VitroView.applySizes(values: Map<String, String>) {
+            setThemes(ThemeCatalog(defaultTheme = "Page", themes = mapOf("Page" to ThemeCatalog.ThemeDefinition(values))))
+            measureAt(498)
+        }
+        dashboard("""{"title":"Hall"}""") {
+            applySizes(sizes)
+            assertEquals(25f, label("Hall").textSize, 0f)
+            applySizes(sizes + ("ha-font-size-xl" to "18px"))
+            assertEquals(18f, label("Hall").textSize, 0f)
+        }
+        dashboard(tabs) {
+            applySizes(sizes)
+            assertEquals(17.5f, label("Rooms").textSize, 0f)
         }
     }
 
