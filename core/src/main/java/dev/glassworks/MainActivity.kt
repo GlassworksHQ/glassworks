@@ -1311,11 +1311,15 @@ open class MainActivity : Activity() {
         return super.dispatchKeyEvent(event)
     }
 
+    private val wakeTouch = dev.glassworks.shards.WakeTouch()
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (wakeTouch.consume(ev.actionMasked) { idleDisplay?.dismiss() == true }) {
+            if (ev.actionMasked == MotionEvent.ACTION_DOWN) glassworks.screen.userActivity()
+            return true
+        }
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
-            val consumed = idleDisplay?.dismiss() == true
             glassworks.screen.userActivity()
-            if (consumed) return true
             val corner = SettingsMenu.CORNER_DP * resources.displayMetrics.density
             if (ev.x < corner && ev.y < corner) {
                 val now = SystemClock.uptimeMillis()

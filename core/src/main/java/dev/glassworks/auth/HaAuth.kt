@@ -117,6 +117,7 @@ object HaAuth {
      * ([movedAway]), although the old sign-in is still stored (#467).
      */
     val signedIn: Boolean get() = stored != null
+    internal val signInGeneration: Long get() = cache.generation()
 
     /** The HA base URL the stored token belongs to, if a sign-in is stored (also after a move). */
     val signedInBase: String? get() = if (::prefs.isInitialized) prefs.auth?.haBase else null

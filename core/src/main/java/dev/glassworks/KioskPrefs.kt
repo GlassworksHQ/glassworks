@@ -499,7 +499,7 @@ class KioskPrefs(
         set(v) = sp.edit().putString(SCREENSAVER, v).apply()
 
     var screensaverSec: Int
-        get() = sp.getInt(SCREENSAVER_SEC, 60)
+        get() = sp.getInt(SCREENSAVER_SEC, 120)
         set(v) = sp.edit().putInt(SCREENSAVER_SEC, v).apply()
 
     override var idleOffSec: Int

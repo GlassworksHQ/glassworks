@@ -216,20 +216,22 @@ class CoreSettings(
     private fun idleScreens(): List<SettingsItem> {
         if (screensavers().isEmpty() && prefs.screensaver.isEmpty()) return emptyList()
         fun choices() = listOf("" to settingsText("settings.screen.none")) + screensavers()
-        return listOf(
+        fun selected() = prefs.screensaver.takeIf { id -> choices().any { it.first == id } }.orEmpty()
+        return listOfNotNull(
             SettingsItem.Choice(
                 settingsText("settings.screen.saver"),
-                value = { prefs.screensaver.takeIf { id -> choices().any { it.first == id } }.orEmpty() },
+                value = ::selected,
                 options = ::choices,
             ) { id, done ->
                 if (choices().none { it.first == id }) return@Choice done(SettingsChange.PICK)
                 prefs.screensaver = id
                 done(null)
             }.keyed("screensaver"),
-            SettingsItem.Duration(
+            if (selected().isEmpty()) null else SettingsItem.Duration(
                 settingsText("settings.screen.saverAfter"), value = { prefs.screensaverSec },
                 choices = IDLE_CHOICES.filter { it > 0 }, shown = ::afterIdle,
             ) { v, done ->
+                if (selected().isEmpty()) return@Duration done(SettingsChange.CANT_NOW)
                 if (v <= 0 || v !in IDLE_CHOICES) return@Duration done(SettingsChange.PICK)
                 prefs.screensaverSec = v
                 done(null)

@@ -54,6 +54,21 @@ class ShardHostTest {
         assertEquals("one preferences file, the store's, and not the sentinel's", listOf(ShardHost.STATE), opened)
     }
 
+    @Test fun `removal clears settings and secrets and only deselects the removed screensaver`() {
+        val host = ShardHost(app, AppBuild("1.2.0", 10200, debug = false))
+        val prefs = dev.glassworks.KioskPrefs(app)
+        prefs.screensaver = "photos"
+        val files = listOf(ShardHost.prefsName("photos"), ShardHost.secretsName("photos"))
+            .map { app.getSharedPreferences(it, 0) }
+        files.forEach { it.edit().putBoolean("marker", true).commit() }
+        host.store.remove("hello")
+        assertEquals("photos", prefs.screensaver)
+        files.forEach { assertEquals(true, it.getBoolean("marker", false)) }
+        host.store.remove("photos")
+        assertEquals("", prefs.screensaver)
+        files.forEach { assertFalse(it.contains("marker")) }
+    }
+
     @Test fun `a shard that's installed but off still loads nothing`() {
         var loaders = 0
         val host = ShardHost(app, AppBuild("1.2.0", 10200, debug = false)) { loaders++; error("no loader") }

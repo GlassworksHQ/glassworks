@@ -98,10 +98,14 @@ class SettingsLanguageTest {
         val requests = SettingsRequests { listOf(screen()) }
         fun selected() = (screen().items.filterIsInstance<SettingsItem.Choice>().first { it.options().any { pair -> pair.first == "photos" } }).value()
         assertEquals("", selected())
+        assertFalse("screensaver_after" in requests.items("screen"))
+        assertEquals(404, requests.post("screen", "screensaver_after", "30").status)
         Language.setProfile("de")
         assertEquals("Bildschirmschoner", requests.items("screen").getValue("screensaver").getString("path"))
         assertEquals(200, requests.post("screen", "screensaver", "photos").status)
         assertEquals("photos", selected())
+        assertEquals(120, prefs.screensaverSec)
+        assertTrue("screensaver_after" in requests.items("screen"))
         assertEquals(422, requests.post("screen", "screensaver", "missing").status)
         assertEquals("photos", selected())
         assertEquals(200, requests.post("screen", "screensaver_after", "30").status)
@@ -109,6 +113,7 @@ class SettingsLanguageTest {
         assertEquals("always", prefs.screenMode)
         assertEquals(200, requests.post("screen", "screensaver", "").status)
         assertEquals("", selected())
+        assertFalse("screensaver_after" in requests.items("screen"))
     }
 
     private fun settings(prefs: KioskPrefs, providers: () -> List<Pair<String, String>> = { emptyList() }) = CoreSettings(

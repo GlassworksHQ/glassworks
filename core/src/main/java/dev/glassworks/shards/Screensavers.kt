@@ -7,12 +7,12 @@ package dev.glassworks.shards
 import android.content.Context
 import android.os.Looper
 import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import dev.glassworks.shard.MediaPhotos
 import dev.glassworks.shard.ScreensaverHost
-import java.io.OutputStream
 
 /** Implemented by pane layers whose container can stay visible even when it has nothing to show. */
 interface IdleInterruption {
@@ -33,6 +33,7 @@ internal class IdleHost(
     private var frame: FrameLayout? = null
     val showing: Boolean get() = frame != null
     @Volatile private var access: MediaPhotos? = null
+    private val rate = PhotoRate()
 
     override fun register(create: (Context, MediaPhotos) -> View, onHidden: () -> Unit) {
         check(Looper.myLooper() == Looper.getMainLooper() && starting() && !registered)
@@ -42,12 +43,7 @@ internal class IdleHost(
 
     fun show(root: FrameLayout) {
         if (frame != null) return
-        val reader = object : MediaPhotos {
-            override fun copy(folder: String, index: Int, destination: OutputStream): Boolean {
-                if (!network || Looper.myLooper() == Looper.getMainLooper()) return false
-                return HaPhotos.copy(folder, index, destination) { access === this }
-            }
-        }
+        val reader = HaPhotos(rate) { reader -> network && access === reader }
         // Keep even an elevated child below the other overlays by nesting it inside Core's layer.
         val layer = FrameLayout(root.context).apply {
             elevation = 6f * resources.displayMetrics.density
@@ -85,9 +81,19 @@ internal class IdleDisplay(
     private var active: IdleHost? = null
     private var earliest = 0L
 
-    /** A zero resets the countdown, including for an overlay that doesn't wake the panel. */
+    private var interrupted = false
+
+    // A long call or notification can cover the entire delay without ever waking the display.
+    // Count from the first uncovered tick, even if there wasn't a view to dismiss.
+    private fun interrupted(): Boolean {
+        val blocked = covered()
+        if (interrupted && !blocked) earliest = now() + delayMs
+        interrupted = blocked
+        return blocked
+    }
+
     fun idle(elapsed: Long) {
-        if (elapsed < delayMs || covered()) {
+        if (interrupted() || elapsed < delayMs) {
             dismiss()
             return
         }
@@ -103,7 +109,7 @@ internal class IdleDisplay(
 
     /** Stop hidden work before the covering overlay draws, even between policy ticks. */
     override fun onPreDraw(): Boolean {
-        if (covered() || active !== selected()) dismiss()
+        if (interrupted() || active !== selected()) dismiss()
         return true
     }
 
@@ -114,5 +120,17 @@ internal class IdleDisplay(
         root.viewTreeObserver.takeIf { it.isAlive }?.removeOnPreDrawListener(this)
         provider.hide()
         return true
+    }
+}
+
+/** Swallow the whole gesture that revealed the dashboard, even if preferences change before UP. */
+internal class WakeTouch {
+    private var consuming = false
+
+    inline fun consume(action: Int, dismiss: () -> Boolean): Boolean {
+        if (action == MotionEvent.ACTION_DOWN) consuming = dismiss()
+        val handled = consuming
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) consuming = false
+        return handled
     }
 }
