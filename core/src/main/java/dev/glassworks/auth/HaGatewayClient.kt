@@ -85,6 +85,30 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
             DashboardOptions.fromJson(list, includeAdmin = isAdmin)
         }
 
+    /** HA media-source identifiers stay in Core. The shard gets a handle scoped to the listing. */
+    internal fun photos(base: String, token: String, folder: String): List<Pair<String, String>>? =
+        signedIn(base, token) { ws, _ ->
+            val request = JSONObject().put("type", "media_source/browse_media").put("media_content_id", folder)
+            val answer = ask(ws, 1, request)?.takeIf { it.optBoolean("success") } ?: return@signedIn null
+            val children = answer.optJSONObject("result")?.optJSONArray("children") ?: return@signedIn null
+            buildList {
+                for (i in 0 until children.length()) {
+                    val item = children.optJSONObject(i) ?: continue
+                    if (item.optString("media_class") == "image") {
+                        add(item.optString("media_content_id") to item.optString("title"))
+                    }
+                }
+            }
+        }
+
+    /** Resolve only a previously listed image. HA's resolve_media has no target size parameter. */
+    internal fun resolvePhoto(base: String, token: String, id: String): String? =
+        signedIn(base, token) { ws, _ ->
+            val request = JSONObject().put("type", "media_source/resolve_media").put("media_content_id", id)
+            val result = ask(ws, 1, request)?.takeIf { it.optBoolean("success") }?.optJSONObject("result")
+            result?.takeIf { it.optString("mime_type").startsWith("image/") }?.optString("url")
+        }
+
     /** The profile's answer to [profileLanguage]: [tag] is null when the profile has no language saved. */
     data class ProfileLanguage(val tag: String?)
 

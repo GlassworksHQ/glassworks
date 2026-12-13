@@ -494,6 +494,14 @@ class KioskPrefs(
         get() = sp.getString("screen_mode", "always") ?: "always"
         set(v) = sp.edit().putString("screen_mode", v).apply()
 
+    var screensaver: String
+        get() = sp.getString(SCREENSAVER, "").orEmpty()
+        set(v) = sp.edit().putString(SCREENSAVER, v).apply()
+
+    var screensaverSec: Int
+        get() = sp.getInt(SCREENSAVER_SEC, 120)
+        set(v) = sp.edit().putInt(SCREENSAVER_SEC, v).apply()
+
     override var idleOffSec: Int
         get() = sp.getInt("idle_off_sec", 120)
         set(v) = sp.edit().putInt("idle_off_sec", v).apply()
@@ -661,6 +669,8 @@ class KioskPrefs(
     }
 
     companion object {
+        internal const val SCREENSAVER = "screensaver"
+        internal const val SCREENSAVER_SEC = "screensaver_sec"
         private const val SETUP_UP_AT_RESTART = "setup_up_at_restart"
         const val AUTO = "auto"
 

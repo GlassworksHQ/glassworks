@@ -85,12 +85,17 @@ class ShardPane(
 
     // One ShardPane per start. A retained SDK context cannot acquire another claim after stop.
     private val session = PanelContext()
+    internal val screensaver: IdleHost? get() = session.screensaver.takeIf { running && it.registered }
+    private var starting = false
 
     override fun start() {
         if (running || refused != null) return
         // A start that throws, or doesn't return in time, doesn't count: the shard stays stopped, what it took is let
         // go, and an update that never started can roll back.
-        when (onMain("start") { shard.start(session) }) {
+        when (onMain("start") {
+            starting = true
+            try { shard.start(session) } finally { starting = false }
+        }) {
             Outcome.DONE -> {}
             // It ran and threw: its stop runs now, and what it took is let go.
             Outcome.FAILED -> { onMain("stop") { shard.stop() }; failedStart(); return }
@@ -126,7 +131,10 @@ class ShardPane(
         running = false
         Language.removeListener(languageListener)
         try {
-            onMain("stop") { shard.stop() }
+            onMain("stop") {
+                session.screensaver.hide()
+                shard.stop()
+            }
         } finally {
             session.microphone.stop()
             session.overlays.stop()
@@ -240,6 +248,8 @@ class ShardPane(
 
     /** What this shard gets from the panel. */
     private inner class PanelContext : ShardContext {
+        override val screensaver = IdleHost(loaded.id, loaded.name, "network" in loaded.uses,
+            starting = { starting }, guard = { block -> guard("screensaver", block) })
         override val overlays = services.overlays.Host(loaded.id, loaded.name) { guard("onDismissed", it) }
         override val apiVersion: Int get() = ShardSdk.API_VERSION
         override val id: String get() = loaded.id

@@ -96,6 +96,49 @@ class ScreenPolicyTest {
         assertEquals(null, button.press)
     }
 
+    @Test fun aSaverNeverChangesThePowerDeadlineAndWakesResetIdleImmediately() {
+        val presence = FakeSource()
+        val screen = policy(presence, sleepMode = SleepMode.BACKLIGHT_OFF)
+        var idle = 0L
+        screen.onIdle = { idle = it }
+        screen.start(context)
+        try {
+            advance(60_000)
+            assertTrue(idle >= 60_000)
+            presence.presence!!(true, 1f)
+            assertEquals(0L, idle)
+            presence.presence!!(false, 0f)
+            advance(60_000)
+            screen.voiceRunning(true)
+            assertEquals(0L, idle)
+            screen.voiceRunning(false)
+            advance(60_000)
+            screen.userActivity()
+            assertEquals(0L, idle)
+            advance(119_000)
+            assertTrue(idle >= 119_000)
+            advance(1_000)
+            assertTrue(screen.blackout)
+            assertEquals(0L, idle)
+        } finally { screen.stop() }
+    }
+
+    @Test fun alwaysOnReportsIdleOnlyToAnInstalledListenerAndExplicitSleepStillWins() {
+        val screen = policy(settings = Settings(screenMode = "always"), sleepMode = SleepMode.BACKLIGHT_OFF)
+        var idle = 0L
+        screen.start(context)
+        try {
+            advance(60_000)
+            screen.onIdle = { idle = it }
+            advance(120_000)
+            assertTrue(idle >= 120_000)
+            assertTrue(screen.screenOn)
+            screen.sleep("manual")
+            assertEquals(0L, idle)
+            assertTrue(screen.blackout)
+        } finally { screen.stop() }
+    }
+
     private fun advance(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
     private val holdFile get() = File(context.noBackupFilesDir, "test_hold")

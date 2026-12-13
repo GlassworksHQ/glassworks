@@ -51,7 +51,7 @@ internal class Microphone(
     private var thread: Thread? = null
     val stopping: Boolean get() = !running.get()
 
-    // A dead thread alone doesn't prove release if a driver threw while closing the recorder.
+    /** If the driver throws on release, refuse handoffs until process restart rather than risk two owners. */
     @Volatile var released = false
         private set
 

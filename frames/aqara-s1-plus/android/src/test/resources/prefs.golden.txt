@@ -63,6 +63,8 @@ kiosk|radio_zigbee_stack|String|null
 kiosk|remote_debug|Boolean|BuildConfig.DEBUG
 kiosk|screen_mode|String|"always"
 kiosk|screen_rotation|String|null
+kiosk|screensaver|String|""
+kiosk|screensaver_sec|Int|120
 kiosk|secure_hosts|String|""
 kiosk|sendspin_enabled|Boolean|true
 kiosk|sendspin_flac|Boolean|true

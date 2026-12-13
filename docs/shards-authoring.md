@@ -115,6 +115,21 @@ Implement `Shard`. The panel calls `start` with a `ShardContext` when the owner 
   one answer only the Home Assistant that holds its API key.
 - **Overlays** sit above the dashboard, below voice, timers and setup. The shard draws its own content. Core
   owns placement, the shard name, dismissal and timing.
+- **Screensavers** are optional. During `start`, call `context.screensaver.register(create, onHidden)` once.
+  The owner picks one under Screen on the panel or Manage. None is the default. Core calls `create` on the
+  main thread with an activity context and a read-only `MediaPhotos` reader. Return a new full-screen view.
+  Core takes the first touch, and presence, voice, a timer, a notification or a shard overlay ends the idle view.
+  Cancel work and release the view in `onHidden`. A screensaver never extends the screen’s power deadline.
+  Always on still allows the screensaver. The delay appears only when a provider is selected and defaults
+  to two minutes. If the panel sleeps sooner or at the same time, sleep wins. The first touch only dismisses
+  the screensaver. The next one reaches the dashboard.
+- **Read-only media for screensavers.** Declare `network`. On a worker thread while visible,
+  call `media.list(folderId)` with a media-source folder from your settings, for example
+  `media-source://media_source/local/Trips` (blank for My media). It returns only opaque IDs and titles.
+  Use `media.copy(photo.id, output)` to fetch one listed image before refreshing the list. Close your
+  output and discard it on false. Core keeps credentials and signed URLs private, follows no redirects,
+  and accepts only downloads from the panel’s own Home Assistant. The limits are 20 MiB per image and
+  12 list or fetch calls per minute per shard. The resolver supplies originals, so downsample on decode.
 - **The speaker and microphone** are shared. Take the claim before you play or record, and release it when you're done.
   Declare `microphone` in `uses` and call `context.microphone.take()` off the UI thread. A conversation refuses
   the claim immediately. Otherwise Core waits up to two seconds for voice to release its recorder. Open yours

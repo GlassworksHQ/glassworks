@@ -6,6 +6,7 @@ package dev.glassworks.shards
 
 import android.app.Application
 import android.content.Context
+import android.view.MotionEvent
 import android.view.View
 import dev.glassworks.esphome.ApiEntity
 import dev.glassworks.esphome.ButtonEntity
@@ -88,6 +89,86 @@ class ShardPaneTest {
             app.getSharedPreferences("shard_$id", Context.MODE_PRIVATE), File(files, "data"),
             ShardSecrets(id, app.getSharedPreferences(ShardHost.secretsName(id), Context.MODE_PRIVATE), sealer), panel,
         )
+    }
+
+    @Test fun `the full idle delay starts when an interruption ends even before the first view`() {
+        val p = pane(object : TestShard() {
+            override fun start(context: ShardContext) {
+                context.screensaver.register({ ctx, _ -> View(ctx) }, {})
+            }
+        })
+        p.start()
+        val root = android.widget.FrameLayout(app)
+        var covered = true
+        var now = 30_000L
+        val display = IdleDisplay(root, { p.screensaver }, 120_000, { covered }, { now })
+        display.idle(now)
+        now += 180_000
+        display.idle(now)
+        covered = false
+        display.idle(now)
+        now += 119_999
+        display.idle(now)
+        assertEquals(0, root.childCount)
+        now++
+        display.idle(now)
+        assertEquals(1, root.childCount)
+        display.dismiss()
+        p.stop()
+    }
+
+    @Test fun `only the chosen idle view runs and interruptions and stop dispose it once`() {
+        var created = 0
+        var hidden = 0
+        val p = pane(object : TestShard() {
+            override fun start(context: ShardContext) {
+                super.start(context)
+                context.screensaver.register({ ctx, _ -> created++; View(ctx) }, { hidden++ })
+            }
+        })
+        p.start()
+        val root = android.widget.FrameLayout(app)
+        var enabled = false
+        var covered = false
+        var clock = 60_000L
+        val display = IdleDisplay(root, { p.screensaver.takeIf { enabled } }, 60_000, { covered }, { clock })
+        display.idle(clock)
+        assertEquals(0, created)
+        enabled = true
+        display.idle(clock - 1)
+        assertEquals(0, created)
+        display.idle(clock)
+        display.idle(clock)
+        assertEquals(1, created)
+        assertEquals(1, root.childCount)
+        covered = true
+        display.onPreDraw()
+        assertEquals(0, root.childCount)
+        assertEquals(1, hidden)
+        covered = false
+        display.idle(clock)
+        assertEquals(1, created)
+        clock += 60_000
+        display.idle(clock)
+        val wakeTouch = WakeTouch()
+        val dashboard = mutableListOf<Int>()
+        fun tap() {
+            for (event in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP)) {
+                if (!wakeTouch.consume(event, display::dismiss)) dashboard += event
+            }
+        }
+        tap()
+        assertEquals(0, root.childCount)
+        assertTrue(dashboard.isEmpty())
+        tap()
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP), dashboard)
+        clock += 60_000
+        display.idle(clock)
+        p.stop()
+        assertEquals(0, root.childCount)
+        assertEquals(3, hidden)
+        display.idle(clock)
+        assertEquals(3, created)
     }
 
     @Test fun `it starts, its entities join, and the store hears it started`() {

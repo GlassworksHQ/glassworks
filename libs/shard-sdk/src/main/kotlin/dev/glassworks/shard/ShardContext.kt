@@ -51,6 +51,9 @@ public interface ShardContext {
     /** Overlays over the dashboard. They stay below voice, timers and the setup screens. */
     public val overlays: OverlayHost
 
+    /** Offer an idle screen. The owner chooses whether to use it. */
+    public val screensaver: ScreensaverHost
+
     /** The shard's section in the panel's settings and on the Manage page. */
     public val settings: SettingsHost
 
