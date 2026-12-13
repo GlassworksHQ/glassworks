@@ -140,7 +140,10 @@ class WebFallbackTest {
             }.toSet()
         }
         val sidebar = setOf("person.sam", "update.bridge")
-        awaitMain("sidebar follows the profile and updates") { followed().containsAll(sidebar) }
+        awaitMain("sidebar follows the profile and updates") {
+            shadowOf(Looper.getMainLooper()).idleFor(200, java.util.concurrent.TimeUnit.MILLISECONDS)
+            followed().containsAll(sidebar)
+        }
         server.dashboardConfigs = mapOf("admin-only" to views(living.replace("light.lounge_lamp", "light.desk")))
         page.load("$base/admin-only/living")
         awaitMain("another dashboard") { "light.desk" in followed() }

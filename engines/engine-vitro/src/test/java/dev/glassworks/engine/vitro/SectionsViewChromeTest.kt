@@ -713,7 +713,7 @@ class SectionsViewChromeTest {
             vv.applyKiosk(JSONObject().put("hideSidebar", false))
             vv.sidebar.prepare(1140)
             assertEquals(294, vv.sidebar.inset)
-            val view = LovelaceParser.parseDashboard(JSONObject("""{"views":[{"type":"sections","max_columns":3}]}""")).views.single()
+            val view = LovelaceParser.parseDashboard(JSONObject("""{"views":[{"type":"sections","max_columns":3,"sections":[{"type":"grid","cards":[]}]}]}""")).views.single()
             val ctx = requireNotNull(vv.cardContext(vv.headerTheme(), 0))
             vv.buildViewTree(view, ctx)
             // The usable 846 px / 1.15 is below the 736 dp needed for two columns.
