@@ -2240,6 +2240,8 @@ printf '#!/bin/sh\nexit 1\n' | w "$T/bin/cmd"; rm -rf "$T/rb" "$T/modules" /t/ov
 # header and cpio entries, padded with zeros to the partition), a fake boot_patch.sh and a busybox that is sh. The
 # real patch-ramdisk.sh (the FEL install's patch) and the real writer run against them. The boot partition is a file.
 echo "--- glassworks_bootwriter.sh"
+check "every boot writer and agent message keeps its English record and log" \
+  /system/bin/sh "$R/frames/aqara-s1-plus/tools/radio/test/bootwriter-messages.sh"
 BW=/tbw; rm -rf "$BW"; mkdir -p "$BW/apk/lib/armeabi-v7a" "$BW/apk/assets"
 bash "$R/frames/aqara-s1-plus/tools/root/bootwriter-files.sh" "$BW/files" >/dev/null
 cp "$TB/otbr-agent" "$TB/ot-ctl" "$BW/" 2>/dev/null || { printf 'otbr' > "$BW/otbr-agent"; printf 'otctl' > "$BW/ot-ctl"; }
@@ -2396,7 +2398,7 @@ bwrun() { # env...: one writer run, as the bundle's helper starts it
     GWB_MAGISK_SHA256="$MAPK_SHA" GWB_MAGISK_SIZE="$MAPK_SIZE" GWB_NEED_KB=1024 GWB_BUNDLE_VERSION=40400 GWB_MAGISK_WAIT=0 \
     GWB_REBOOT="$T/bin/fake-reboot" "$@" /system/bin/sh "$BW/files/glassworks_bootwriter.sh" >/dev/null 2>&1
 }
-bwpub() { cut -d' ' -f1 /data/glassworks-pub/boot-writer 2>/dev/null; }
+bwpub() { head -n 1 /data/glassworks-pub/boot-writer 2>/dev/null | cut -d' ' -f1; }
 same_boot() { cmp -s "$BDEV" "$T/boot-before.img"; }
 
 bw_reset; bwrun
@@ -2620,7 +2622,7 @@ b = open(sys.argv[1], "rb").read().rstrip(b"\0").decode()
 skip = ("overlay.d/sbin/glassworks_verify", "overlay.d/sbin/glassworks_loader.sh", "overlay.d/sbin/glassworks_frame.sh",
         "overlay.d/sbin/glassworks_bundle.keys")
 print("\n".join(l for l in b.split("\n") if not (l.startswith("entry ") and l.split(" ")[1] in skip)))' "$1"; }
-reason() { cut -d' ' -f3- /data/glassworks-pub/boot-writer 2>/dev/null; }
+reason() { head -n 1 /data/glassworks-pub/boot-writer 2>/dev/null | cut -d' ' -f3-; }
 
 bu_reset; burun; rec_=$(reason)
 check "a loader image: written, read back, restarted once" test "$(bwpub)/$(wc -l < /t/reboots 2>/dev/null)" = restarting/1

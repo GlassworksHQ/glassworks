@@ -141,18 +141,23 @@ class S1Device(
         val RADIO_TITLE: String get() = T("s1.device.radio")
         const val STALE_MS = 5_000L
 
+        internal fun writerDetail(record: BootWriter.Record): String {
+            val code = record.code ?: return record.detail
+            return T.text("s1.writer.${code.name.lowercase()}", record.arguments)
+        }
+
         internal fun loaderText(state: Loader): String = when (state) {
             is Loader.InstalledOverAir -> {
                 val date = DateFormat.getDateInstance(DateFormat.MEDIUM, Language.locale).format(Date(state.epoch * 1000))
                 T("s1.device.loader.dated", "date" to date)
             }
             Loader.Installed -> T("s1.device.loader.yes")
-            is Loader.CheckFailed -> T("s1.device.loader.check_failed", "detail" to state.detail)
-            is Loader.Error -> T("s1.device.loader.error", "detail" to state.detail)
+            is Loader.CheckFailed -> T("s1.device.loader.check_failed", "detail" to writerDetail(state.record))
+            is Loader.Error -> T("s1.device.loader.error", "detail" to writerDetail(state.record))
             Loader.Restarting -> T("s1.device.loader.restarting")
             Loader.Downloading -> T("s1.device.loader.downloading")
-            is Loader.Installing -> T("s1.device.loader.installing", "detail" to state.detail)
-            is Loader.NotInstalled -> T("s1.device.loader.not_installed", "detail" to state.detail)
+            is Loader.Installing -> T("s1.device.loader.installing", "detail" to writerDetail(state.record))
+            is Loader.NotInstalled -> T("s1.device.loader.not_installed", "detail" to writerDetail(state.record))
             Loader.Pending -> T("s1.device.loader.pending")
             Loader.NoHelper -> T("s1.device.loader.no_helper", "kiln" to FrameRelease.KILN)
         }
