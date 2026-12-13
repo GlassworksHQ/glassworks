@@ -77,17 +77,31 @@ internal class TypeFilterView(
             background = GradientDrawable().apply {
                 cornerRadius = ctx.dp * 8
                 setColor(theme.cardBackgroundColor)
-                setStroke(ctx.px(1f).coerceAtLeast(1), theme.disabledTextColor)
+                setStroke(ctx.px(1f).coerceAtLeast(1), theme.dividerColor)
             }
         }
         field.addView(icon("mdi:magnify"), LayoutParams(ctx.px(18f), ctx.px(18f)).apply { marginEnd = ctx.px(4f) })
+        val clear = icon("mdi:close", theme.secondaryTextColor).apply {
+            contentDescription = HaText.ui("ui.common.clear")
+            glyphPx = 18f * ctx.dp
+            visibility = if (restored.search.isEmpty()) GONE else VISIBLE
+            setOnClickListener {
+                search.text.clear()
+                search.requestFocus()
+            }
+        }
         search.apply {
             background = null
             setPadding(0, 0, 0, 0)
             isSingleLine = true
             textSize = 14f
             typeface = VitroFonts.typeface(context, Inter.REGULAR, 14f)
-            setHintTextColor(theme.secondaryTextColor)
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            setOnFocusChangeListener { _, focused ->
+                (field.background as GradientDrawable).setStroke(ctx.px(1f).coerceAtLeast(1),
+                    if (focused) theme.primaryColor else theme.dividerColor)
+            }
+            setHintTextColor(theme.disabledTextColor)
             setTextColor(theme.primaryTextColor)
             hint = HaText.ui("ui.common.search")
             setText(restored.search)
@@ -95,10 +109,15 @@ internal class TypeFilterView(
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-                override fun afterTextChanged(s: Editable?) { refresh(); list.setSelection(0) }
+                override fun afterTextChanged(s: Editable?) {
+                    clear.visibility = if (s.isNullOrEmpty()) GONE else VISIBLE
+                    refresh()
+                    list.setSelection(0)
+                }
             })
         }
         field.addView(search, LayoutParams(0, MATCH_PARENT, 1f))
+        field.addView(clear, LayoutParams(ctx.px(24f), MATCH_PARENT))
         addView(field, LayoutParams(MATCH_PARENT, ctx.px(40f)).apply {
             setMargins(ctx.px(8f), ctx.px(4f), ctx.px(8f), 0)
         })
@@ -216,7 +235,7 @@ internal class TypeFilterView(
         val fill = 0xFF009AC7.toInt()
         background = GradientDrawable().apply {
             cornerRadius = 4f * ctx.dp
-            if (checked || mixed) setColor(fill) else setStroke(ctx.px(2f), 0xFF7A7A7A.toInt())
+            if (checked || mixed) setColor(fill) else setStroke(ctx.px(2f), theme.disabledTextColor)
         }
         if (checked || mixed) {
             addView(icon(if (mixed) "mdi:minus" else "mdi:check-bold", android.graphics.Color.WHITE),
