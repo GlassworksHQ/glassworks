@@ -1,0 +1,120 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import dev.glassworks.engine.vitro.camera.CameraMicrophone
+import dev.glassworks.engine.vitro.camera.CameraMicrophone.State
+import dev.glassworks.engine.vitro.camera.CameraTalk
+import org.junit.Assert.*
+import org.junit.Test
+
+class CameraTalkTest {
+    private val log = mutableListOf<String>()
+    private var mute: (() -> Unit)? = null
+    private lateinit var permission: (Boolean) -> Unit
+    private lateinit var grant: (Boolean) -> Unit
+    private lateinit var reply: (State) -> Unit
+    private lateinit var meter: (Float) -> Unit
+    private lateinit var stopped: () -> Unit
+    private var state = State.OFF
+    private var level = 0f
+    private val mic = object : CameraMicrophone {
+        override fun start(state: (State) -> Unit, level: (Float) -> Unit) {
+            log += "record"
+            reply = state
+            meter = level
+        }
+        override fun stop(stopped: () -> Unit) {
+            log += "stop"
+            this@CameraTalkTest.stopped = stopped
+        }
+    }
+    private val talk = CameraTalk(
+        permission = { permission = it },
+        acquire = { grant = it; log += "pause"; { log += "resume" } },
+        watchMute = { mute = it; { mute = null } },
+        render = { s, l -> state = s; level = l },
+    ).apply { attach(mic) }
+
+    private fun start() {
+        talk.toggle()
+        assertEquals(State.CONNECTING, state)
+        assertTrue(log.isEmpty())
+        permission(true)
+        assertEquals(listOf("pause"), log)
+        grant(true)
+        assertEquals(listOf("pause", "record"), log)
+    }
+
+    @Test fun stopWaitsForRecorderAndLateEventsCannotRestartIt() {
+        start()
+        reply(State.ON)
+        meter(.55f)
+        assertEquals(.55f, level)
+        talk.toggle()
+        assertEquals("stop", log.last())
+        reply(State.ON)
+        meter(.9f)
+        assertEquals(State.OFF, state)
+        assertEquals(0f, level)
+        stopped()
+        talk.close()
+        assertEquals(listOf("pause", "record", "stop", "resume"), log)
+        assertNull(mute)
+    }
+
+    @Test fun muteWhileConnectingAndChangingPlayerDuringRetryBothStopCapture() {
+        start()
+        mute!!()
+        assertEquals("stop", log.last())
+        stopped()
+        log.clear()
+        start()
+        reply(State.ON)
+        reply(State.CONNECTING)
+        talk.attach(null)
+        assertEquals("stop", log.last())
+        stopped()
+        assertEquals("resume", log.last())
+    }
+
+    @Test fun permissionDenialSticksAndNeverTouchesAssist() {
+        talk.toggle()
+        permission(false)
+        assertEquals(State.DENIED, state)
+        talk.toggle()
+        assertEquals(State.DENIED, state)
+        assertTrue(log.isEmpty())
+    }
+
+    @Test fun cancellationAndCloseInvalidateBothPendingAnswers() {
+        talk.toggle()
+        talk.toggle()
+        permission(true)
+        assertTrue(log.isEmpty())
+        talk.toggle()
+        permission(true)
+        talk.close()
+        grant(true)
+        assertEquals(listOf("pause", "resume"), log)
+    }
+
+    @Test fun rejectedOfferShowsFailureAndRestoresVoiceAfterStop() {
+        start()
+        reply(State.FAILED)
+        assertEquals(State.FAILED, state)
+        assertEquals("stop", log.last())
+        stopped()
+        assertEquals("resume", log.last())
+    }
+
+    @Test fun synchronousRefusalReleasesTheReturnedHandleWithoutStarting() {
+        val sync = CameraTalk({ it(true) }, { it(false); { log += "release" } }, { {} }, { s, _ -> state = s })
+        sync.attach(mic)
+        sync.toggle()
+        assertEquals(State.FAILED, state)
+        assertEquals(listOf("release"), log)
+    }
+}
