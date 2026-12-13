@@ -71,6 +71,8 @@ class PaneCatalogTest {
             .map { it.removeSuffix(".class").replace('/', '.') }
             .mapNotNull { name -> runCatching { Class.forName(name, false, loader) }.getOrNull() }
             .filter { Pane::class.java.isAssignableFrom(it) && !it.isInterface && !Modifier.isAbstract(it.modifiers) }
+            // ShardPane runs an installed shard as a pane (#940): a runtime adapter, not a pane the app registers.
+            .filter { !it.name.startsWith("dev.glassworks.shards.") }
             .map { idOf(it) }
             .toList()
     }
