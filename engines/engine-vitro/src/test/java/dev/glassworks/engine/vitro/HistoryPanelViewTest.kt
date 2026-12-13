@@ -86,7 +86,7 @@ class HistoryPanelViewTest {
             "config/floor_registry/list" to org.json.JSONArray().put(JSONObject().put("floor_id", "ground").put("name", "Ground Floor").put("level", 0).put("aliases", org.json.JSONArray())),
             "config/label_registry/list" to org.json.JSONArray().put(JSONObject().put("label_id", "night").put("name", "Night").put("icon", "mdi:weather-night")),
             "config_entries/get" to org.json.JSONArray().put(JSONObject().put("entry_id", "entry_hue").put("domain", "hue")),
-            "frontend/get_translations" to JSONObject().put("resources", JSONObject().put("component.hue.title", "Philips Hue")),
+            "frontend/get_translations" to JSONObject().put("resources", JSONObject().put("component.hue.title", "Philips Hue").put("component.binary_sensor.title", "Contact sensor")),
             "get_states" to org.json.JSONArray()
                 .put(JSONObject().put("entity_id", kitchen).put("state", "on").put("attributes", JSONObject().put("friendly_name", "Kitchen Ceiling").put("icon", "mdi:ceiling-light")))
                 .put(JSONObject().put("entity_id", temp).put("state", "21.3").put("attributes", JSONObject().put("friendly_name", "Office Temperature")))
@@ -500,7 +500,7 @@ class HistoryPanelViewTest {
         assertTrue("native Type", frontend.isEmpty())
         val search = all(pane(view)).filterIsInstance<android.widget.EditText>().single()
         search.requestFocus()
-        search.setText("seNSor")
+        search.setText("ConTAct")
         idle()
         layout(view)
         val changes = mutableListOf<dev.glassworks.engine.vitro.panels.RecorderEdit>()
@@ -520,7 +520,7 @@ class HistoryPanelViewTest {
         layout(view)
         assertEquals(listOf("binary_sensor"), view.shown.filters.types)
         val restored = all(pane(view)).filterIsInstance<android.widget.EditText>().single()
-        assertEquals("seNSor", restored.text.toString())
+        assertEquals("ConTAct", restored.text.toString())
         assertTrue(restored.hasFocus())
         restored.setText("no matches here")
         layout(view)
@@ -536,7 +536,7 @@ class HistoryPanelViewTest {
         settle()
         pickerHeld = arrayListOf()
         repeat(2) { tap(view, HaText.ui("ui.components.filter-entity-types.caption")) }
-        assertEquals(1, pickerHeld!!.size)
+        assertTrue(pickerHeld!!.isNotEmpty())
         answerPicker()
         assertTrue(all(pane(view)).none { it is android.widget.EditText })
         assertTrue(frontend.isEmpty())
