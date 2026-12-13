@@ -402,7 +402,8 @@ def github_outputs(p):
 def print_item(root, version, spec):
     """One item of the plan, as the signing jobs read it: they take only its name from the plan job."""
     kind, _, name = spec.partition(':')
-    if kind not in ('line', 'frame') or not re.match(r'^[a-z0-9][a-z0-9-]*$', name):
+    # A frame id may also hold a dot (lululemon-mirror-1.1); neither may hold a slash.
+    if kind not in ('line', 'frame') or not re.match(r'^[a-z0-9][a-z0-9.-]*$' if kind == 'frame' else r'^[a-z0-9][a-z0-9-]*$', name):
         print(f'::error::--item {spec}: line:<name> or frame:<id>', file=sys.stderr)
         return 1
     # A -beta.N version only goes out on the beta channel, so its item is the beta channel's; the jobs don't pass one.

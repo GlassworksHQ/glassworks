@@ -52,8 +52,10 @@ def key(v):
 
 def tag_pattern(line):
     """The tags of one release line, version in group 2 (check-newer-than-released.sh's lines)."""
-    if not re.fullmatch(r'[a-z0-9/-]+', line):
-        raise ValueError(f"release line '{line}' is not lowercase letters, digits, - and /")
+    # An app line is lowercase letters, digits and -. A frame line is frames/<id>, and a frame id may also hold a
+    # dot (lululemon-mirror-1.1). The name is escaped below, so a dot only ever matches itself.
+    if not (re.fullmatch(r'[a-z0-9-]+', line) or re.fullmatch(r'frames/[a-z0-9][a-z0-9.-]*', line)):
+        raise ValueError(f"release line '{line}' is not lowercase letters, digits and -, or frames/<id>")
     v = r'([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)'
     if line == 'aqara-s1-plus':
         return re.compile(rf'^(aqara-s1-plus-)?v{v}$')

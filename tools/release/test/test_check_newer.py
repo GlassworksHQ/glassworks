@@ -89,6 +89,19 @@ class CheckNewerTest(Scratch):
         self.assertNotEqual(0, self.check("frames/lululemon-mirror", "1.9.9", tags).returncode)
         self.assertEqual(0, self.check("frames/google-pixel-tablet", "1.0.0", tags).returncode)
 
+    def test_a_frame_id_may_hold_a_dot(self):
+        # The lululemon Studio Mirror 1.1's frame is frames/lululemon-mirror-1.1 (1.1.5 was its first release).
+        tags = ["frames/lululemon-mirror/v1.1.0", "frames/lululemon-mirror-1.1/v1.1.5"]
+        r = self.check("frames/lululemon-mirror-1.1", "1.1.5", tags[:1])
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertNotEqual(0, self.check("frames/lululemon-mirror-1.1", "1.1.5", tags).returncode)
+        self.assertEqual(0, self.check("frames/lululemon-mirror-1.1", "1.1.6", tags).returncode)
+        # The old Mirror and the Mirror 1.1 read only their own tags.
+        self.assertEqual(0, self.check("frames/lululemon-mirror", "1.1.1", tags).returncode)
+        self.assertNotEqual(0, self.check("frames/lululemon-mirror", "1.1.0", tags).returncode)
+        # A dot still can't stand in for another character.
+        self.assertEqual(0, self.check("frames/lululemon-mirror-1.1", "1.0.0", ["frames/lululemon-mirror-1x1/v9.0.0"]).returncode)
+
     def test_semver_betas(self):
         tags = ["aqara-s1-plus-v1.1.0-beta.2", "aqara-s1-plus-v1.1.0-beta.1", "aqara-s1-plus-v1.0.9"]
         r = self.check("aqara-s1-plus", "1.1.0-beta.10", tags)
