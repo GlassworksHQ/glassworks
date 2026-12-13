@@ -1,0 +1,557 @@
+{
+ "case": "maintenance-panel-floors",
+ "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "65ed7d9261bc285f34a89b233364942a289e5cfef390c5c608524945165c5ac6",
+ "captureEnv": 2,
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 720,
+  "height": 1280,
+  "density": 1.5
+ },
+ "clip": {
+  "x": 0,
+  "y": 0,
+  "width": 720,
+  "height": 1280
+ },
+ "docSize": {
+  "width": 720,
+  "height": 1280
+ },
+ "slots": [
+  {
+   "x": 110,
+   "y": 24,
+   "w": 500,
+   "h": 25.59,
+   "type": "hui-heading-card"
+  },
+  {
+   "x": 110,
+   "y": 57.59,
+   "w": 500,
+   "h": 24,
+   "type": "hui-heading-card"
+  },
+  {
+   "x": 110,
+   "y": 89.59,
+   "w": 246,
+   "h": 56,
+   "type": "hui-tile-card"
+  },
+  {
+   "x": 364,
+   "y": 89.59,
+   "w": 246,
+   "h": 56,
+   "type": "hui-tile-card"
+  },
+  {
+   "x": 110,
+   "y": 169.59,
+   "w": 500,
+   "h": 25.59,
+   "type": "hui-heading-card"
+  },
+  {
+   "x": 110,
+   "y": 203.19,
+   "w": 500,
+   "h": 24,
+   "type": "hui-heading-card"
+  },
+  {
+   "x": 110,
+   "y": 235.19,
+   "w": 246,
+   "h": 56,
+   "type": "hui-tile-card"
+  },
+  {
+   "x": 110,
+   "y": 315.19,
+   "w": 500,
+   "h": 25.59,
+   "type": "hui-heading-card"
+  },
+  {
+   "x": 110,
+   "y": 348.78,
+   "w": 500,
+   "h": 24,
+   "type": "hui-heading-card"
+  },
+  {
+   "x": 110,
+   "y": 380.78,
+   "w": 246,
+   "h": 56,
+   "type": "hui-tile-card"
+  },
+  {
+   "x": 110,
+   "y": 460.78,
+   "w": 500,
+   "h": 25.59,
+   "type": "hui-heading-card"
+  },
+  {
+   "x": 110,
+   "y": 494.38,
+   "w": 246,
+   "h": 56,
+   "type": "hui-tile-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Ground floor",
+   "x": 30,
+   "y": 3,
+   "w": 90.2,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "Hall",
+   "x": 4,
+   "y": 6.59,
+   "w": 26.41,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "Front door",
+   "x": 56,
+   "y": 12.61,
+   "w": 67,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "96%",
+   "x": 56,
+   "y": 32,
+   "w": 24.2,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "Front door Jam",
+   "x": 56,
+   "y": 12.61,
+   "w": 98.41,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "OK",
+   "x": 56,
+   "y": 32,
+   "w": 16.81,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 4,
+   "clipped": false,
+   "text": "Upstairs",
+   "x": 30,
+   "y": 3,
+   "w": 58.81,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 5,
+   "clipped": false,
+   "text": "Office",
+   "x": 4,
+   "y": 6.59,
+   "w": 39.61,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 6,
+   "clipped": false,
+   "text": "Desk remote",
+   "x": 56,
+   "y": 12.61,
+   "w": 81.11,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 6,
+   "clipped": false,
+   "text": "12%",
+   "x": 56,
+   "y": 32,
+   "w": 24.2,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 7,
+   "clipped": false,
+   "text": "Other devices",
+   "x": 4,
+   "y": 3,
+   "w": 96.31,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 8,
+   "clipped": false,
+   "text": "Shed",
+   "x": 4,
+   "y": 6.59,
+   "w": 32.41,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 9,
+   "clipped": false,
+   "text": "Garden pump Filter",
+   "x": 56,
+   "y": 12.61,
+   "w": 124.81,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 9,
+   "clipped": false,
+   "text": "Problem",
+   "x": 56,
+   "y": 32,
+   "w": 48.81,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 10,
+   "clipped": false,
+   "text": "Other devices",
+   "x": 4,
+   "y": 3,
+   "w": 96.31,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 11,
+   "clipped": false,
+   "text": "Spare remote",
+   "x": 56,
+   "y": 12.61,
+   "w": 87.2,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 11,
+   "clipped": false,
+   "text": "Low",
+   "x": 56,
+   "y": 32,
+   "w": 23.2,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "binary_sensor.entry_fault": {
+   "s": "off",
+   "a": {
+    "device_class": "problem",
+    "friendly_name": "Jam"
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "binary_sensor.pump_fault": {
+   "s": "on",
+   "a": {
+    "device_class": "problem",
+    "friendly_name": "Filter"
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "binary_sensor.spare": {
+   "s": "on",
+   "a": {
+    "device_class": "battery",
+    "friendly_name": "Spare remote"
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "sensor.desk_level": {
+   "s": "12",
+   "a": {
+    "device_class": "battery",
+    "friendly_name": "Battery",
+    "unit_of_measurement": "%"
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "sensor.entry_level": {
+   "s": "96",
+   "a": {
+    "device_class": "battery",
+    "friendly_name": "Battery",
+    "unit_of_measurement": "%"
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "binary_sensor.entry_fault",
+    "di": "device-1",
+    "en": "Jam",
+    "np": "device"
+   },
+   {
+    "ei": "binary_sensor.pump_fault",
+    "di": "device-2",
+    "en": "Filter",
+    "np": "device"
+   },
+   {
+    "ei": "binary_sensor.spare",
+    "en": "Spare remote"
+   },
+   {
+    "ei": "sensor.desk_level",
+    "di": "device-3",
+    "en": "Battery",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.entry_level",
+    "di": "device-1",
+    "en": "Battery",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Front door",
+    "area_id": "hall"
+   },
+   {
+    "id": "device-2",
+    "name": "Garden pump",
+    "area_id": "shed"
+   },
+   {
+    "id": "device-3",
+    "name": "Desk remote",
+    "area_id": "office"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "hall",
+    "name": "Hall",
+    "floor_id": "ground"
+   },
+   {
+    "area_id": "office",
+    "name": "Office",
+    "floor_id": "upper"
+   },
+   {
+    "area_id": "shed",
+    "name": "Shed"
+   }
+  ],
+  "floors": [
+   {
+    "floor_id": "ground",
+    "name": "Ground floor",
+    "level": 0
+   },
+   {
+    "floor_id": "upper",
+    "name": "Upstairs",
+    "icon": "mdi:stairs",
+    "level": 1
+   }
+  ],
+  "requested": {
+   "domains": [
+    "binary_sensor",
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "binary_sensor": {
+     "_": {
+      "default": "mdi:radiobox-blank",
+      "state": {
+       "on": "mdi:checkbox-marked-circle"
+      }
+     },
+     "battery": {
+      "default": "mdi:battery",
+      "state": {
+       "on": "mdi:battery-outline"
+      }
+     },
+     "problem": {
+      "default": "mdi:check-circle",
+      "state": {
+       "on": "mdi:alert-circle"
+      }
+     }
+    },
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "battery": {
+      "default": "mdi:battery-unknown",
+      "range": {
+       "0": "mdi:battery-alert",
+       "10": "mdi:battery-10",
+       "20": "mdi:battery-20",
+       "30": "mdi:battery-30",
+       "40": "mdi:battery-40",
+       "50": "mdi:battery-50",
+       "60": "mdi:battery-60",
+       "70": "mdi:battery-70",
+       "80": "mdi:battery-80",
+       "90": "mdi:battery-90",
+       "100": "mdi:battery"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.binary_sensor.entity_component._.state.off": "Off",
+    "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.battery.name": "Battery",
+    "component.binary_sensor.entity_component.battery.state.off": "Normal",
+    "component.binary_sensor.entity_component.battery.state.on": "Low",
+    "component.binary_sensor.entity_component.problem.name": "Problem",
+    "component.binary_sensor.entity_component.problem.state.off": "OK",
+    "component.binary_sensor.entity_component.problem.state.on": "Problem",
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.battery.name": "Battery"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

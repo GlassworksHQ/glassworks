@@ -43,7 +43,7 @@ internal fun VitroView.learnedViewReason(view: ViewConfig, resources: List<Lovel
  * ([IslandCoordinator.islandBudget]). Null: Vitro draws it.
  */
 internal fun VitroView.fallbackReason(view: ViewConfig): String? =
-    view.webFallbackReason ?: entityReason(view) ?: islands.gaveUpReason(view)
+    panelFrontendReason?.invoke(view) ?: view.webFallbackReason ?: entityReason(view) ?: islands.gaveUpReason(view)
         ?: (if (IslandFrontend.isEmpty && SvgFallback.isEmpty && islands.gaveUpIslands.isEmpty()) null else WebFallback.viewReason(view) { islands.learnedReason(it, resourcesList) })
         ?: WebFallback.matchedRowsReason(view, IslandScripts.of(resourcesList), store.ordered(), store::get)
         ?: WebFallback.haIframeReason(view, haOrigin())
@@ -162,7 +162,8 @@ internal fun VitroView.updateIslandsShown() {
     }
     for ((index, frame) in viewCache.overlayFrames) {
         val shown = onScreen && index == currentViewIndex && frame.visibility == VISIBLE
-        islandsIn(frame).forEach { it.setShown(shown) }
+        // A pinned island hidden in its frame (its tab's box) pauses too.
+        islandsIn(frame).forEach { it.setShown(shown && visibleWithin(it as View, frame)) }
     }
 }
 

@@ -15,7 +15,7 @@ const RESOLVER = 'android/com.android.internal.app.ResolverActivity';
 /** A stand-in APK of either build, as its manifest is (frames/generic-android/android/src/main). */
 export function fakeGenericApk(o: { app?: GenericApp; package?: string; minSdk?: number; abis?: string[]; perms?: string[] } = {}): Uint8Array {
   const app = o.app ?? GENERIC;
-  const perms = (o.perms ?? ['android.permission.RECORD_AUDIO', 'android.permission.SYSTEM_ALERT_WINDOW', 'android.permission.WRITE_SECURE_SETTINGS', 'android.permission.INTERNET',
+  const perms = (o.perms ?? ['android.permission.RECORD_AUDIO', 'android.permission.POST_NOTIFICATIONS', 'android.permission.SYSTEM_ALERT_WINDOW', 'android.permission.WRITE_SECURE_SETTINGS', 'android.permission.INTERNET',
     'android.permission.REQUEST_INSTALL_PACKAGES', 'android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION'])
     .map((name): FakeEl => ({ el: 'uses-permission', attrs: { name } }));
   const tree: FakeEl[] = [...perms, { el: 'application', children: [

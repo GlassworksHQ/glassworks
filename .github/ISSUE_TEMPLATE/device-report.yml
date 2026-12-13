@@ -6,11 +6,10 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for trying Glassworks on your device. Reports like this one are how a device becomes a
-        tested device on glassworks.dev and in Kiln. Leave out serial numbers, MAC addresses, Wi-Fi
-        passwords and Home Assistant tokens, in logs and screenshots too.
+        Your report helps us list tested Android tablets and phones on glassworks.dev and in Kiln.
+        For a dedicated panel, smart mirror, or accessory, use [Hardware report](https://github.com/GlassworksHQ/glassworks/issues/new?template=hardware.yml).
 
-        For the Aqara S1 Plus, use the **Hardware report** form instead.
+        Remove serial numbers, MAC addresses, Wi-Fi names, passwords, tokens, and other private details from logs and screenshots.
 
   - type: input
     id: model
@@ -85,12 +84,11 @@ body:
     id: clarity
     attributes:
       label: Clarity grade
-      description: Only if you ran Clarity, the performance test (docs/clarity.md).
+      description: Only if you ran [Clarity](https://github.com/GlassworksHQ/glassworks/blob/main/docs/clarity.md), the performance test.
       placeholder: B
 
   - type: input
     id: app_version
     attributes:
       label: Glassworks version
-      description: From the Device page in Glassworks' settings, or Kiln's Done screen.
-      placeholder: 0.2.0
+      description: Check **Manage → Overview** or Kiln's Done screen.

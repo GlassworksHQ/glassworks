@@ -1,0 +1,44 @@
+{
+ "title": "HA 2026.12: More Info of a fan without speeds (#1908): ha-state-control-toggle with the fan icons",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "fan.bedroom"
+ },
+ "more_info": "fan.bedroom",
+ "expect": {
+  "fan.bedroom": "on"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "fan.bedroom": {
+    "state": "on",
+    "last_changed": -1500,
+    "attributes": {
+     "friendly_name": "Bedroom Fan",
+     "supported_features": 48
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "fan.bedroom",
+    "pl": "demo",
+    "di": "dev-bedroom-fan",
+    "en": "Fan",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-bedroom-fan",
+    "name": "Bedroom"
+   }
+  ]
+ }
+}

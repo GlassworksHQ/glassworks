@@ -88,6 +88,7 @@ dev/glassworks/platform/Platform.kt|android.app.ApplicationExitInfo#getPid
 dev/glassworks/platform/Platform.kt|android.app.ApplicationExitInfo#getProcessName
 dev/glassworks/platform/Platform.kt|android.app.ApplicationExitInfo#getReason
 dev/glassworks/platform/Platform.kt|android.app.ApplicationExitInfo#getTimestamp
+dev/glassworks/platform/Platform.kt|android.app.NotificationManager#areNotificationsEnabled
 dev/glassworks/platform/Platform.kt|android.app.Service#startForeground
 dev/glassworks/platform/Platform.kt|android.content.Context#createDeviceProtectedStorageContext
 dev/glassworks/platform/Platform.kt|android.content.Context#registerReceiver
@@ -100,6 +101,7 @@ dev/glassworks/platform/Platform.kt|android.app.role.RoleManager
 dev/glassworks/platform/Platform.kt|android.app.role.RoleManager#isRoleHeld
 dev/glassworks/platform/Platform.kt|android.app.role.RoleManager#isRoleAvailable
 dev/glassworks/platform/Platform.kt|android.app.role.RoleManager#createRequestRoleIntent
+dev/glassworks/platform/Platform.kt|javax.net.ssl.SSLParameters#setEndpointIdentificationAlgorithm
 dev/glassworks/secrets/SecretPrefs.kt|java.util.concurrent.ConcurrentHashMap#newKeySet
 dev/glassworks/secrets/SecretStore.kt|java.util.Base64#getDecoder
 dev/glassworks/secrets/SecretStore.kt|java.util.Base64#getEncoder
@@ -161,4 +163,5 @@ dev/glassworks/engine/vitro/ui/HaCardDrawable.kt|android.graphics.Canvas#drawDou
 dev/glassworks/engine/vitro/model/JsSort.kt|android.icu.text.Collator#getInstance
 dev/glassworks/engine/vitro/model/JsSort.kt|android.icu.text.RuleBasedCollator
 dev/glassworks/engine/vitro/model/JsSort.kt|android.icu.text.RuleBasedCollator#setNumericCollation
+dev/glassworks/engine/vitro/model/JsSort.kt|android.icu.text.RuleBasedCollator#setStrength
 dev/glassworks/engine/vitro/model/JsSort.kt|android.icu.util.ULocale#forLocale

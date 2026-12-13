@@ -18,8 +18,9 @@ kotlin_min=2.0.21
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 
-# Google's mirror of Maven Central before Central itself, as settings.gradle.kts has it: Central answers CI's bursts
-# with 429, and a dependency that no cache holds yet (ha-webrtc's libwebrtc) is fetched here.
+# Google's mirror of Maven Central before Central itself, as settings.gradle.kts has it, for the dependencies here and
+# the plugins in each pluginManagement below: Central answers CI's bursts with 429 (#1992), and a dependency that no
+# cache holds yet (ha-webrtc's libwebrtc) is fetched here.
 repositories='repositories {
         mavenLocal { content { includeGroup("dev.glassworks") } }
         google()
@@ -30,7 +31,7 @@ repositories='repositories {
 # Android: :latest and :oldest differ only in compileSdk.
 mkdir -p "$dir/android"
 cat > "$dir/android/settings.gradle.kts" <<EOF
-pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+pluginManagement { repositories { google(); maven("https://maven-central.storage-download.googleapis.com/maven2/"); mavenCentral(); gradlePluginPortal() } }
 dependencyResolutionManagement {
     $repositories
 }
@@ -126,7 +127,7 @@ android_app oldest 'compileSdk = 23
 # JVM on the oldest Kotlin the READMEs promise.
 mkdir -p "$dir/jvm/src/main/kotlin"
 cat > "$dir/jvm/settings.gradle.kts" <<EOF
-pluginManagement { repositories { mavenCentral(); gradlePluginPortal() } }
+pluginManagement { repositories { maven("https://maven-central.storage-download.googleapis.com/maven2/"); mavenCentral(); gradlePluginPortal() } }
 dependencyResolutionManagement {
     $repositories
 }

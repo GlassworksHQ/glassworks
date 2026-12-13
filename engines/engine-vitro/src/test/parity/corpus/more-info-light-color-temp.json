@@ -1,0 +1,52 @@
+{
+ "title": "HA 2026.12: More Info of a tunable-white light (#1908): brightness, the power button, the brightness and color temperature toggles, favorites",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "light.living_room"
+ },
+ "more_info": "light.living_room",
+ "expect": {
+  "light.living_room": "on"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "light.living_room": {
+    "state": "on",
+    "last_changed": -1500,
+    "attributes": {
+     "friendly_name": "Living Room",
+     "supported_features": 0,
+     "supported_color_modes": [
+      "color_temp"
+     ],
+     "color_mode": "color_temp",
+     "brightness": 204,
+     "color_temp_kelvin": 3200,
+     "min_color_temp_kelvin": 2200,
+     "max_color_temp_kelvin": 6500
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.living_room",
+    "pl": "hue",
+    "di": "dev-living-room-light",
+    "en": "Ceiling",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room-light",
+    "name": "Living Room"
+   }
+  ]
+ }
+}

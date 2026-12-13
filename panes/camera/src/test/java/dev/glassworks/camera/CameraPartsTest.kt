@@ -18,20 +18,20 @@ class CameraPartsTest {
     private val presenceOnly = CameraPolicy(privacy = false, use = CameraUse.PRESENCE)
 
     @Test fun withoutTheCameraOrWithPrivacyNothingRuns() {
-        assertEquals(CameraPlan.NOTHING, CameraPlan.of(snapshots, permitted = false, ownSensor = false, signedIn = true, streams = true))
-        assertEquals(CameraPlan.NOTHING, CameraPlan.of(snapshots.copy(privacy = true), permitted = true, ownSensor = false, signedIn = true, streams = true))
+        assertEquals(CameraPlan.NOTHING, CameraPlan.of(snapshots, permitted = false, roomSensor = false, signedIn = true, streams = true))
+        assertEquals(CameraPlan.NOTHING, CameraPlan.of(snapshots.copy(privacy = true), permitted = true, roomSensor = false, signedIn = true, streams = true))
     }
 
     @Test fun theScreenUsesTheCameraOnlyWithoutASensorOfItsOwn() {
-        assertEquals(CameraPlan(detect = true, feedScreen = true, stream = false), CameraPlan.of(presenceOnly, true, ownSensor = false, signedIn = true, streams = true))
-        assertEquals(CameraPlan.NOTHING, CameraPlan.of(presenceOnly, true, ownSensor = true, signedIn = true, streams = true))
+        assertEquals(CameraPlan(detect = true, feedScreen = true, stream = false), CameraPlan.of(presenceOnly, true, roomSensor = false, signedIn = true, streams = true))
+        assertEquals(CameraPlan.NOTHING, CameraPlan.of(presenceOnly, true, roomSensor = true, signedIn = true, streams = true))
     }
 
     @Test fun theStreamNeedsItsSwitchSnapshotsAndASignIn() {
-        assertEquals(CameraPlan(true, true, true), CameraPlan.of(snapshots, true, ownSensor = false, signedIn = true, streams = true))
-        assertEquals("no default password", CameraPlan(true, true, false), CameraPlan.of(snapshots, true, ownSensor = false, signedIn = false, streams = true))
+        assertEquals(CameraPlan(true, true, true), CameraPlan.of(snapshots, true, roomSensor = false, signedIn = true, streams = true))
+        assertEquals("no default password", CameraPlan(true, true, false), CameraPlan.of(snapshots, true, roomSensor = false, signedIn = false, streams = true))
         assertEquals("refused in Presence only", CameraPlan(true, true, false), CameraPlan.of(snapshots.copy(use = CameraUse.PRESENCE), true, false, true, streams = true))
-        assertEquals("motion for the ONVIF events even with a sensor of its own", CameraPlan(true, false, true), CameraPlan.of(snapshots, true, ownSensor = true, signedIn = true, streams = true))
+        assertEquals("motion for the ONVIF events even with a sensor of its own", CameraPlan(true, false, true), CameraPlan.of(snapshots, true, roomSensor = true, signedIn = true, streams = true))
     }
 
     @Test fun nv21KeepsLumaRowsAndInterleavesVThenU() {
@@ -261,7 +261,7 @@ class CameraPartsTest {
         val noEncoder = streamFitFor(reader, legacy) { w, h -> w * h <= 320 * 240 }
         assertEquals("The video encoder can't take the camera's 640 × 480 picture", (noEncoder as StreamFit.Refused).why)
         assertEquals("a camera that can't stream runs presence alone", CameraPlan(true, true, false),
-            CameraPlan.of(snapshots, true, ownSensor = false, signedIn = true, streams = false))
+            CameraPlan.of(snapshots, true, roomSensor = false, signedIn = true, streams = false))
     }
 
 }

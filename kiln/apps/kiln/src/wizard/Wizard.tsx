@@ -4,6 +4,7 @@
 // LeaveGuard's (root layout), so they hold on every route.
 import { useDisplayFrame } from '../i18n/frameNames';
 import { useEffect, useSyncExternalStore } from 'react';
+import { wizardDiagnostic } from '../report/sessionDiagnostic';
 import { Shell, useBrowserChip } from '../components/Shell';
 import type { KilnFrame } from '@glassworks/kiln-core';
 import { useText } from '../i18n/I18n';
@@ -69,7 +70,7 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
   const sp = { s, session, frame: useDisplayFrame(session.standard) };
   const unsupported = chip?.kind === 'bad';
   return (
-    <Shell steps={wizardNav(s, session)} lock={t('wizard.lock', { the: frame.the ?? `the ${frame.short}` })} level={stackLevel(s)} error={s.screen === 'error'} chip={s.ask ? { kind: 'work', text: t('wizard.yourTurn') } : chip}
+    <Shell diagnostic={wizardDiagnostic(s)} steps={wizardNav(s, session)} lock={t('wizard.lock', { the: frame.the ?? `the ${frame.short}` })} level={stackLevel(s)} error={s.screen === 'error'} chip={s.ask ? { kind: 'work', text: t('wizard.yourTurn') } : chip}
       href={status(s) === 'idle' ? (r) => base + ROUTES[r] : undefined}>
       {unsupported ? <Browser />
         : s.screen === 'connect' ? <Connect {...p} />

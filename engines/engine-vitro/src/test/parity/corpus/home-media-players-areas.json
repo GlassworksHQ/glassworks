@@ -1,0 +1,103 @@
+{
+ "title": "Home Media players: areas in registry order, a paused speaker and an off TV (HA's generated view)",
+ "expect": {
+  "media_player.radio": "paused",
+  "media_player.tv": "off"
+ },
+ "view_config": {
+  "type": "sections",
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Areas"
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Loft",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-loft"
+      }
+     },
+     {
+      "type": "media-control",
+      "entity": "media_player.tv"
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Den",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-den"
+      }
+     },
+     {
+      "type": "media-control",
+      "entity": "media_player.radio"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "media_player.radio": {
+    "state": "paused",
+    "last_changed": "-12m",
+    "attributes": {
+     "friendly_name": "Radio",
+     "device_class": "speaker",
+     "supported_features": 16389,
+     "media_title": "Evening Tide",
+     "media_artist": "The Trio",
+     "media_content_type": "music",
+     "volume_level": 0.4
+    }
+   },
+   "media_player.tv": {
+    "state": "off",
+    "last_changed": "-12m",
+    "attributes": {
+     "friendly_name": "TV",
+     "device_class": "speaker",
+     "supported_features": 0
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "media_player.radio",
+    "ai": "den"
+   },
+   {
+    "ei": "media_player.tv",
+    "di": "tv"
+   }
+  ],
+  "devices": [
+   {
+    "id": "tv",
+    "name": "TV",
+    "area_id": "loft"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "loft",
+    "name": "Loft"
+   },
+   {
+    "area_id": "den",
+    "name": "Den"
+   }
+  ],
+  "floors": []
+ }
+}

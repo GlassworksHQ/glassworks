@@ -416,10 +416,15 @@ export function planBatches(cases, {
 /**
  * What a screen takes from its first case beyond its fixture (the batch key makes it every case's): its stylesheets
  * (`resources`, which the fake lists as Lovelace resources while it draws) and a More Info case's entity (`more_info`,
- * whose dialog the run opens once the cards have drawn).
+ * whose dialog the run opens once the cards have drawn), with the areas its vacuum's clean-areas view picks
+ * (`more_info_clean_areas`, #1907).
  */
 export function screenExtras(c) {
-  return { ...(c.resources?.length ? { resources: caseResources(c) } : {}), ...(c.more_info ? { more_info: c.more_info } : {}) };
+  return {
+    ...(c.resources?.length ? { resources: caseResources(c) } : {}),
+    ...(c.more_info ? { more_info: c.more_info } : {}),
+    ...(c.more_info && Array.isArray(c.more_info_clean_areas) ? { more_info_clean_areas: c.more_info_clean_areas } : {}),
+  };
 }
 
 function mergeIn(into, fx) {

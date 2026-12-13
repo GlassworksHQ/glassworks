@@ -40,6 +40,8 @@ If you are installing on an Aqara S1 Plus, you will also need a small screwdrive
 3. Complete the setup prompts in Kiln to configure your language, time zone, Wi-Fi, Home Assistant sign-in, and (on the S1 Plus) your radio role.
 4. **Download and save your backup** on the final screen if Kiln created one. On the Aqara S1 Plus, the `.zip` archive from your first install is the only copy of your original Aqara software and lets you undo the install at any time.
 
+Enjoying Glassworks? [Star it on GitHub](https://github.com/GlassworksHQ/glassworks) to help others find it.
+
 ## 2. Finish first-boot setup
 
 If you skipped Wi-Fi or Home Assistant sign-in in Kiln—or installed the app directly on an Android tablet—Glassworks opens a guided setup screen on the panel itself.

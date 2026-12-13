@@ -46,17 +46,12 @@ class HaReleaseTableTest {
         val gates = found(GATE)
         // The scan sees a gate where there is one: the table's own rows.
         assertTrue("the scan finds the table's rows", gates[TABLE].orEmpty().size >= HaChange.values().size)
-        val outside = gates.filterKeys { it != TABLE && it !in GATES_ELSEWHERE }.values.flatten()
+        val outside = gates.filterKeys { it != TABLE }.values.flatten()
         assertTrue(
             "version checks outside HaRelease's table: give each a HaChange row (data/HaRelease.kt) and a line in the engine README's " +
                 "\"Home Assistant releases\" table, and gate with HaRelease.has:\n${outside.joinToString("\n")}",
             outside.isEmpty(),
         )
-        // An allowlisted file keeps exactly the gates it is allowed: one that moved to its row leaves the list with it.
-        for ((path, allowed) in GATES_ELSEWHERE) {
-            val left = gates[path].orEmpty()
-            assertEquals("$path is allowed $allowed old gate(s) and has ${left.size}: lower its GATES_ELSEWHERE entry, or drop it\n${left.joinToString("\n")}", allowed, left.size)
-        }
     }
 
     // A new place that reads which release HA runs is a new gate in the making: read it through HaRelease.has.
@@ -124,12 +119,6 @@ class HaReleaseTableTest {
 
         /** A read of HA's version: `get_config`'s `version`, auth_ok's `ha_version`, the theme catalog's. */
         val VERSION_READ = Regex("""optString\(\s*"(ha_)?version"|\.haVersion\b""")
-
-        /**
-         * Gates in files other work owns today, still on the old helpers, with exactly how many each has. Each moves to its
-         * row when the file is free: MoreInfoSheet's media Stop row is `is202612` today, MEDIA_MORE_INFO_STOP's row.
-         */
-        val GATES_ELSEWHERE = mapOf("dev/glassworks/engine/vitro/cards/MoreInfoSheet.kt" to 1)
 
         /** Where HA's version is read, and why. Each hands it to [HaRelease.has] or keeps it for that. */
         val VERSION_READERS = mapOf(

@@ -1,0 +1,435 @@
+{
+ "case": "home-area-camera",
+ "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "0e255e4b288341a21ef581633600ae27b7ee90bea72d5dbca6736649fed5b310",
+ "captureEnv": 2,
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 720,
+  "height": 1280,
+  "density": 1.5
+ },
+ "clip": {
+  "x": 0,
+  "y": 0,
+  "width": 720,
+  "height": 1280
+ },
+ "docSize": {
+  "width": 720,
+  "height": 1280
+ },
+ "slots": [
+  {
+   "x": 110,
+   "y": 24,
+   "w": 500,
+   "h": 25.59,
+   "type": "hui-heading-card"
+  },
+  {
+   "x": 110,
+   "y": 57.59,
+   "w": 246,
+   "h": 120,
+   "type": "hui-tile-card"
+  },
+  {
+   "x": 110,
+   "y": 201.59,
+   "w": 500,
+   "h": 25.59,
+   "type": "hui-heading-card"
+  },
+  {
+   "x": 110,
+   "y": 235.19,
+   "w": 246,
+   "h": 120,
+   "type": "hui-picture-entity-card"
+  },
+  {
+   "x": 110,
+   "y": 379.19,
+   "w": 500,
+   "h": 25.59,
+   "type": "hui-heading-card"
+  },
+  {
+   "x": 110,
+   "y": 412.78,
+   "w": 246,
+   "h": 56,
+   "type": "hui-tile-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Climate",
+   "x": 30,
+   "y": 3,
+   "w": 54.7,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "Tower fan",
+   "x": 56,
+   "y": 17.61,
+   "w": 63.91,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "50%",
+   "x": 56,
+   "y": 37,
+   "w": 24.2,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "1",
+   "x": 74.61,
+   "y": 78.59,
+   "w": 8,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "2",
+   "x": 119.02,
+   "y": 78.59,
+   "w": 8,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(255, 255, 255)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "3",
+   "x": 163.42,
+   "y": 78.59,
+   "w": 8,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "4",
+   "x": 207.83,
+   "y": 78.59,
+   "w": 8,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "Security",
+   "x": 30,
+   "y": 3,
+   "w": 57.81,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 4,
+   "clipped": false,
+   "text": "Media players",
+   "x": 30,
+   "y": 3,
+   "w": 100.31,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 5,
+   "clipped": false,
+   "text": "Radio",
+   "x": 56,
+   "y": 12.61,
+   "w": 37.5,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 5,
+   "clipped": false,
+   "text": "Idle",
+   "x": 56,
+   "y": 32,
+   "w": 20.61,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "camera.porch": {
+   "s": "idle",
+   "a": {
+    "friendly_name": "Porch camera",
+    "supported_features": 2,
+    "entity_picture": "/local/vitro-harness-fixtures/images/camera.png"
+   },
+   "lc": 1794498960,
+   "lu": 1794498960
+  },
+  "fan.tower": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Tower fan",
+    "percentage": 50,
+    "percentage_step": 25,
+    "supported_features": 1
+   },
+   "lc": 1794498960,
+   "lu": 1794498960
+  },
+  "media_player.radio": {
+   "s": "idle",
+   "a": {
+    "friendly_name": "Radio",
+    "supported_features": 0
+   },
+   "lc": 1794498960,
+   "lu": 1794498960
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "camera.porch",
+    "pl": "demo",
+    "en": "Porch camera",
+    "ai": "den"
+   },
+   {
+    "ei": "fan.tower",
+    "pl": "demo",
+    "en": "Tower fan",
+    "ai": "den"
+   },
+   {
+    "ei": "media_player.radio",
+    "pl": "demo",
+    "en": "Radio",
+    "ai": "den"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "den",
+    "name": "Den"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "camera",
+    "fan",
+    "media_player"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "camera": {
+     "_": {
+      "default": "mdi:video",
+      "state": {
+       "off": "mdi:video-off"
+      }
+     }
+    },
+    "fan": {
+     "_": {
+      "default": "mdi:fan",
+      "state": {
+       "off": "mdi:fan-off"
+      },
+      "state_attributes": {
+       "direction": {
+        "default": "mdi:rotate-right",
+        "state": {
+         "reverse": "mdi:rotate-left"
+        }
+       },
+       "preset_mode": {
+        "default": "mdi:circle-medium",
+        "state": {}
+       }
+      }
+     }
+    },
+    "media_player": {
+     "_": {
+      "default": "mdi:cast",
+      "state": {
+       "off": "mdi:cast-off",
+       "paused": "mdi:cast-connected",
+       "playing": "mdi:cast-connected"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.camera.entity_component._.state.idle": "Idle",
+    "component.camera.entity_component._.state.recording": "Recording",
+    "component.camera.entity_component._.state.streaming": "Streaming",
+    "component.camera.entity_component._.state_attributes.access_token.name": "Access token",
+    "component.camera.entity_component._.state_attributes.brand.name": "Brand",
+    "component.camera.entity_component._.state_attributes.frontend_stream_type.name": "Stream type",
+    "component.camera.entity_component._.state_attributes.frontend_stream_type.state.hls": "HLS",
+    "component.camera.entity_component._.state_attributes.frontend_stream_type.state.webrtc": "WebRTC",
+    "component.camera.entity_component._.state_attributes.model_name.name": "Model",
+    "component.camera.entity_component._.state_attributes.motion_detection.name": "Motion detection",
+    "component.camera.entity_component._.state_attributes.motion_detection.state.false": "Disabled",
+    "component.camera.entity_component._.state_attributes.motion_detection.state.true": "Enabled",
+    "component.fan.entity_component._.state.off": "Off",
+    "component.fan.entity_component._.state.on": "On",
+    "component.fan.entity_component._.state_attributes.direction.name": "Direction",
+    "component.fan.entity_component._.state_attributes.direction.state.forward": "Forward",
+    "component.fan.entity_component._.state_attributes.direction.state.reverse": "Reverse",
+    "component.fan.entity_component._.state_attributes.oscillating.name": "Oscillating",
+    "component.fan.entity_component._.state_attributes.oscillating.state.false": "No",
+    "component.fan.entity_component._.state_attributes.oscillating.state.true": "Yes",
+    "component.fan.entity_component._.state_attributes.percentage.name": "Speed",
+    "component.fan.entity_component._.state_attributes.percentage_step.name": "Speed step",
+    "component.fan.entity_component._.state_attributes.preset_mode.name": "Preset mode",
+    "component.fan.entity_component._.state_attributes.preset_modes.name": "Available preset modes",
+    "component.media_player.entity_component._.state.buffering": "Buffering",
+    "component.media_player.entity_component._.state.idle": "Idle",
+    "component.media_player.entity_component._.state.off": "Off",
+    "component.media_player.entity_component._.state.on": "On",
+    "component.media_player.entity_component._.state.paused": "Paused",
+    "component.media_player.entity_component._.state.playing": "Playing",
+    "component.media_player.entity_component._.state_attributes.app_id.name": "App ID",
+    "component.media_player.entity_component._.state_attributes.app_name.name": "App",
+    "component.media_player.entity_component._.state_attributes.entity_picture_local.name": "Local accessible entity picture",
+    "component.media_player.entity_component._.state_attributes.groups_members.name": "Group members",
+    "component.media_player.entity_component._.state_attributes.is_volume_muted.name": "Muted",
+    "component.media_player.entity_component._.state_attributes.is_volume_muted.state.false": "No",
+    "component.media_player.entity_component._.state_attributes.is_volume_muted.state.true": "Yes",
+    "component.media_player.entity_component._.state_attributes.media_album_artist.name": "Album artist",
+    "component.media_player.entity_component._.state_attributes.media_album_name.name": "Album",
+    "component.media_player.entity_component._.state_attributes.media_artist.name": "Artist",
+    "component.media_player.entity_component._.state_attributes.media_channel.name": "Channel",
+    "component.media_player.entity_component._.state_attributes.media_content_id.name": "Content ID",
+    "component.media_player.entity_component._.state_attributes.media_content_type.name": "Content type",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.album": "Album",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.app": "App",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.artist": "Artist",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.channel": "Channel",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.channels": "Channels",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.composer": "Composer",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.contributing_artist": "Contributing artist",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.episode": "Episode",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.game": "Game",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.genre": "Genre",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.image": "Image",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.movie": "Movie",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.music": "Music",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.playlist": "Playlist",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.podcast": "Podcast",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.season": "Season",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.track": "Track",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.tvshow": "TV show",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.url": "URL",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.video": "Video",
+    "component.media_player.entity_component._.state_attributes.media_duration.name": "Duration",
+    "component.media_player.entity_component._.state_attributes.media_episode.name": "Episode",
+    "component.media_player.entity_component._.state_attributes.media_playlist.name": "Playlist",
+    "component.media_player.entity_component._.state_attributes.media_position.name": "Position",
+    "component.media_player.entity_component._.state_attributes.media_position_updated_at.name": "Position updated",
+    "component.media_player.entity_component._.state_attributes.media_season.name": "Season",
+    "component.media_player.entity_component._.state_attributes.media_series_title.name": "Series",
+    "component.media_player.entity_component._.state_attributes.media_title.name": "Title",
+    "component.media_player.entity_component._.state_attributes.media_track.name": "Track",
+    "component.media_player.entity_component._.state_attributes.repeat.name": "Repeat",
+    "component.media_player.entity_component._.state_attributes.repeat.state.all": "All",
+    "component.media_player.entity_component._.state_attributes.repeat.state.off": "Off",
+    "component.media_player.entity_component._.state_attributes.repeat.state.one": "One",
+    "component.media_player.entity_component._.state_attributes.shuffle.name": "Shuffle",
+    "component.media_player.entity_component._.state_attributes.shuffle.state.false": "Off",
+    "component.media_player.entity_component._.state_attributes.shuffle.state.true": "On",
+    "component.media_player.entity_component._.state_attributes.sound_mode.name": "Sound mode",
+    "component.media_player.entity_component._.state_attributes.sound_mode_list.name": "Available sound modes",
+    "component.media_player.entity_component._.state_attributes.source.name": "Source",
+    "component.media_player.entity_component._.state_attributes.source_list.name": "Available sources",
+    "component.media_player.entity_component._.state_attributes.volume_level.name": "Volume"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

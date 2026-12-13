@@ -124,7 +124,10 @@ class WarmDashboardCacheTest {
         c.putThemes(key, themes)
         c.putDashboard(key, "wall-test", FakeHaServer.DASHBOARD_JSON)
         assertTrue(files().isNotEmpty())
+        val panels = app.getSharedPreferences(HaPageData.PANEL_PREFS, android.content.Context.MODE_PRIVATE)
+        panels.edit().putString("legacy", "sensor.a").commit()
         assertTrue(HaPageData.forget(app))
+        assertTrue("the factory reset forgets legacy History records", panels.all.isEmpty())
         assertFalse("the factory reset and sign-out remove the folder", dir.exists())
         // A cache that held them in memory reads nothing back either: the files were the truth.
         assertNull(load(cache()).config)

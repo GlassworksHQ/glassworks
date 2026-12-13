@@ -144,6 +144,15 @@ class VitroIslandServer(
      */
     private val proxyBudget = java.util.concurrent.Semaphore(PROXY_BUDGET_KIB, true)
 
+    /** HA's ingress, on its own origin (#1923). */
+    private val ingress = IslandIngressServer({ origin }, { runCatching { session().first }.getOrNull() }, log)
+
+    /** [IslandIngressServer]'s origin, once an ingress path started it. */
+    internal val ingressOrigin: String? get() = ingress.origin
+
+    /** Starts the ingress origin, for an island page to name ([IslandIngressServer]); null when it can't listen. */
+    internal fun startIngress(): String? = runCatching { ingress.ensureStarted() }.getOrNull()
+
     /** Guards a slot's removal against a socket of that slot registering at the same time. */
     private val slotLock = Any()
 
@@ -187,6 +196,8 @@ class VitroIslandServer(
                 continue
             }
             server = s
+            // Started again after a stop: so may its ingress origin be (a request in flight during the stop couldn't).
+            ingress.reopen()
             if (memory != null && s.localPort != remembered) {
                 if (remembered != null) log("port $remembered is taken: the islands move to ${s.localPort}, where their storage starts over")
                 runCatching { memory.save(s.localPort) }
@@ -219,6 +230,7 @@ class VitroIslandServer(
     fun stop() {
         for (set in activeSockets.values) set.forEach { runCatching { it.abort() } }
         activeSockets.clear()
+        ingress.stop()
         slots.clear()
         server?.stop()
         server = null
@@ -331,6 +343,14 @@ class VitroIslandServer(
                 runSlotSocket(id, slot, ws)
             }
         }
+        // An add-on's pages never load on this origin, with the capability and the token: on their own (decoded, as HA routes).
+        if (IslandIngressServer.ingressPath(path)) {
+            // The target as the client wrote it (its query as sent), when it is a path: the ingress origin checks it.
+            val target = req.rawTarget?.takeIf { it.startsWith("/") } ?: req.target
+            return ingress.redirect(if (inside) target.removePrefix(capPath) else target)
+        }
+        // No other WebSocket than the bridge's here: none goes to Home Assistant from this origin, with its token.
+        if (WebSocketStreams.key(req) != null) return HttpResponse.text(404, "Not found")
         if (!inside) {
             // Another app on the device must not borrow the panel's Home Assistant session.
             if (!referredFromInside(req)) return refused(req, path)

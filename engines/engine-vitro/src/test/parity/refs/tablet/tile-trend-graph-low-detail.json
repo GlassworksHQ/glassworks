@@ -1,0 +1,231 @@
+{
+ "case": "tile-trend-graph-low-detail",
+ "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "9bfd0e042511d4f11f6fbe799f07a2c269b48885b4e0c5bf026625bd20ec54ad",
+ "captureEnv": 2,
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 1280,
+  "height": 800,
+  "density": 2,
+  "touch": true
+ },
+ "clip": {
+  "x": 382,
+  "y": 16,
+  "width": 262,
+  "height": 136
+ },
+ "docSize": {
+  "width": 1280,
+  "height": 800
+ },
+ "slots": [
+  {
+   "x": 390,
+   "y": 24,
+   "w": 246,
+   "h": 120,
+   "type": "hui-tile-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Lounge Temperature",
+   "x": 56,
+   "y": 17.61,
+   "w": 135.81,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "22.2 °C",
+   "x": 56,
+   "y": 37,
+   "w": 41.81,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.lounge_temperature": {
+   "s": "22.2",
+   "a": {
+    "unit_of_measurement": "°C",
+    "device_class": "temperature",
+    "state_class": "measurement",
+    "friendly_name": "Lounge Temperature"
+   },
+   "lc": 1794499680,
+   "lu": 1794499680
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "sensor.lounge_temperature",
+    "pl": "esphome",
+    "dp": 1,
+    "di": "device-1",
+    "en": "Temperature",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Lounge"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "temperature": {
+      "default": "mdi:thermometer"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "history/stream",
+    "entity_ids": [
+     "sensor.lounge_temperature"
+    ],
+    "start_time": "2026-11-12T10:08:00.000Z",
+    "minimal_response": true,
+    "significant_changes_only": true,
+    "no_attributes": true
+   },
+   "events": [
+    {
+     "states": {
+      "sensor.lounge_temperature": [
+       {
+        "s": "20.2",
+        "lu": 1794478080
+       },
+       {
+        "s": "20.4",
+        "lu": 1794479280
+       },
+       {
+        "s": "20.6",
+        "lu": 1794480480
+       },
+       {
+        "s": "20.8",
+        "lu": 1794481680
+       },
+       {
+        "s": "21.0",
+        "lu": 1794482880
+       },
+       {
+        "s": "21.2",
+        "lu": 1794484080
+       },
+       {
+        "s": "21.4",
+        "lu": 1794485280
+       },
+       {
+        "s": "21.6",
+        "lu": 1794486480
+       },
+       {
+        "s": "21.7",
+        "lu": 1794487680
+       },
+       {
+        "s": "21.9",
+        "lu": 1794488880
+       },
+       {
+        "s": "22.0",
+        "lu": 1794490080
+       },
+       {
+        "s": "22.1",
+        "lu": 1794491280
+       },
+       {
+        "s": "22.2",
+        "lu": 1794492480
+       },
+       {
+        "s": "22.3",
+        "lu": 1794494880
+       },
+       {
+        "s": "22.2",
+        "lu": 1794499680
+       }
+      ]
+     },
+     "start_time": 1794478080,
+     "end_time": 1794499680
+    }
+   ],
+   "result": null
+  }
+ ]
+}

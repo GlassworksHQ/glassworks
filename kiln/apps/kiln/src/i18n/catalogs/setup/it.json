@@ -158,11 +158,9 @@
   "kit.progress.state.now": "Ora",
   "kit.progress.state.turn": "Tocca a te",
   "kit.progress.state.bad": "Fermato",
-  "kit.progress.stepOf": "Passaggio {at} di {count}",
   "kit.progress.allDone": "Fatto tutto",
   "kit.progress.now": "{count}: {label}",
   "kit.progress.said": "{count}: {label}. {state}.",
-  "kit.hands.title": "Devi solo aspettare",
   "kit.hands.body": "Lascia {the} collegato e questa scheda aperta fino al termine dell’operazione.",
   "kit.wait.soFar": "{time} finora",
   "kit.wait.longer": "L’operazione richiede più tempo del solito. Può essere normale e Kiln continua a controllare.",
@@ -188,5 +186,7 @@
   "wifi.usb.unreachable": "Non è stato possibile raggiungere {app} sul pannello.",
   "wifi.usb.alreadyOn": "Il pannello è già connesso al Wi-Fi. Scegli un’altra rete per cambiare connessione oppure salta il passaggio.",
   "wifi.usb.restarting": "In attesa che {app} completi il riavvio…",
-  "wifi.usb.slowRestart": "{app} ha impiegato più del previsto per riavviarsi. Clicca Riprova per riconnetterti."
+  "wifi.usb.slowRestart": "{app} ha impiegato più del previsto per riavviarsi. Clicca Riprova per riconnetterti.",
+  "star.body": "Ti piace Glassworks? {star} per aiutare gli altri a trovarlo.",
+  "star.link": "Dai una stella su GitHub"
 }

@@ -82,6 +82,7 @@ class SectionsSlicesTest {
         sliced: Boolean,
         store: EntityStore = store(),
         metrics: MutableList<VitroMetrics> = ArrayList(),
+        before: (VitroView) -> Unit = {},
     ): VitroView {
         val vv = VitroView(activity, store, 0xFF000000.toInt())
         if (sliced) {
@@ -102,6 +103,7 @@ class SectionsSlicesTest {
             haUser = { JSONObject().put("id", "u1") },
         )
         activity.setContentView(vv)
+        before(vv)
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject(dashboard)), null)
         return vv
     }
@@ -266,6 +268,32 @@ class SectionsSlicesTest {
         assertEquals("under the first screen: every card waits", cards, waiting)
         while (vv.buildInProgress) chunk()
         assertEquals(layoutDump(vitroView(config, sliced = false)), layoutDump(vv))
+    }
+
+    @Test
+    fun aTabbedSidebarShownAtTheBuildIsPlannedFromTheTopOfTheContent() {
+        // Codacy on #1957: with the tabs (one column, both labelled), the sidebar's tab shows the sidebar where the
+        // sections start, not under them: a view built with that tab chosen builds its first screen of sidebar cards
+        // up front, and the finished view is the one a build of every card makes.
+        val view = sectionsView("home", sections(1)).put("max_columns", 1).put("sidebar", JSONObject().put("sections", sections(1, "side"))
+            .put("content_label", "Devices").put("sidebar_label", "Activity"))
+        val config = dashboard(view)
+        val sideTab: (VitroView) -> Unit = { it.viewCache.sidebarTabs += "home" }
+        val vv = vitroView(config, sliced = true, before = sideTab)
+        val (waiting, cards) = sidebarWaiting(vv)
+        assertTrue("the first screen is built: $waiting of $cards wait", waiting < cards)
+        while (vv.buildInProgress) chunk()
+        assertEquals(layoutDump(vitroView(config, sliced = false, before = sideTab)), layoutDump(vv))
+    }
+
+    @Test
+    fun aTabbedSidebarBehindTheContentsTabWaits() {
+        // The content's tab: the sidebar is `display: none`, with no place on the first screen, so its cards all wait.
+        val view = sectionsView("home", sections(1)).put("max_columns", 1).put("sidebar", JSONObject().put("sections", sections(1, "side"))
+            .put("content_label", "Devices").put("sidebar_label", "Activity"))
+        val vv = vitroView(dashboard(view), sliced = true)
+        val (waiting, cards) = sidebarWaiting(vv)
+        assertEquals(cards, waiting)
     }
 
     @Test

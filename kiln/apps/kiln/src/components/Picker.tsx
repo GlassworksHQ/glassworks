@@ -1,14 +1,12 @@
 'use client';
-// Screen 1: pick your panel, with the frames drawn in 3D as on glassworks.dev/frames. Full-width split layout
-// (floating 3D catalog on the left, sticky inspector rail on the right; slide-over / bottom sheet on narrow screens),
-// search + plain-English filters, and derived Clarity grades. All frame data comes from @glassworks/frames/catalog —
-// zero frame names live here.
+import { LanguagePicker } from './LanguagePicker';
 import { useInstaller } from '../i18n/frameNames';
+import { useKilnT } from '../i18n/kiln';
+import { ApkDownload } from './ApkDownload';
 import {
   DeviceModel,
   StatusPill,
   cardCredit,
-  cardTags,
   ships,
   testedText,
   type FrameDesign,
@@ -17,7 +15,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import * as RadioGroup from '@radix-ui/react-radio-group';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react';
 import { INSTALLERS, type Installer } from '@glassworks/frames/catalog';
 import { CLARITY, FRAMES, RENDERS, VITRO_CLARITY, installsAs, kilnRoute, type FrameClarity } from '../frames/catalog';
 import { registry } from '../wizard/registry';
@@ -25,15 +23,17 @@ import { ROUTES, canonical, fromHash, status } from '../wizard/routes';
 import { FrameCard } from './FrameCard';
 import { LastRun } from './LastRun';
 import { Mark } from './Mark';
+import { ReportProblem } from '../report/ProblemDialog';
+import { browserLine } from '../report/problem';
 import p from './Picker.module.css';
 import { useBrowserChip } from './Shell';
-import { LanguagePicker } from './LanguagePicker';
-import { useKilnT } from '../i18n/kiln';
-
-type Filter = 'all' | 'stock' | 'custom' | 'hardware';
 
 // a tested device installs through its base's route (kilnRoute)
 const INSTALLABLE = FRAMES.filter((f) => ships(f.status) && kilnRoute(f));
+// Keep one choice per installer. Model searches can still surface the tested device's notes and grades.
+const CHOICES = INSTALLABLE.filter((f) => f.kind !== 'tested' || !INSTALLABLE.some(
+  (base) => base.id === f.base && kilnRoute(base) === kilnRoute(f),
+));
 const SOON = FRAMES.filter((f) => !INSTALLABLE.includes(f));
 /** The first installer page's old links (/#/wifi, …) belong to the frame it was for (installer.json `legacy.hashLinks`). */
 const OLD_LINKS_FRAME = Object.values(INSTALLERS).find((i) => i.legacy?.hashLinks)?.route;
@@ -42,35 +42,13 @@ const NONE: readonly never[] = [];
 /** `href` is a route of the frame at `base`, its query string included (`<base>?apk=local`). */
 const isUnder = (href: string, base: string) => href === base || href.startsWith(`${base}/`) || href.startsWith(`${base}?`);
 
-/** Capabilities standard tablets share; anything else in `provides` indicates dedicated hardware panes. */
-const TABLET_CAPABILITIES = new Set(['microphone', 'speaker', 'bluetooth-le', 'camera']);
-
-/** Data-driven filter membership, with zero frame names. */
-function filterBuckets(f: FrameDesign): Set<Filter> {
-  const out = new Set<Filter>(['all']);
-  const inst = INSTALLERS[installsAs(f)];
-  const engines = new Set(Object.values(inst?.flows ?? {}).map((fl) => fl.engine).filter(Boolean));
-  const testedCustom = !!f.tested && f.tested.os !== 'stock';
-  const hasImageFlow = engines.has('image');
-  const hasStockPath = !testedCustom && (
-    f.kind === 'full'
-    || f.ratings.modifiesAndroid.value === 'no'
-    || engines.has('in-place')
-    || engines.has('app')
-    || !hasImageFlow
-  );
-  if (hasStockPath) out.add('stock');
-  if (hasImageFlow || testedCustom) out.add('custom');
-  if (f.kind === 'full' || (f.provides ?? []).some((c) => !TABLET_CAPABILITIES.has(c))) out.add('hardware');
-  return out;
+function clarityShortLabel(t: ReturnType<typeof useKilnT>, c: FrameClarity, vitro = false): string {
+  const name = vitro ? t('picker.clarity.withVitro', { clarity: c.name }) : c.name;
+  if (c.state === 'graded') return c.provisional ? t('picker.clarity.provisional', { name, grade: c.grade }) : t('picker.clarity.graded', { name, grade: c.grade });
+  return c.state === 'not-comparable' ? t('picker.clarity.notComparable', { name }) : t('picker.clarity.remeasure', { name });
 }
 
-function clarityShortLabel(c: FrameClarity): string {
-  if (c.state === 'graded') return `${c.name} ${c.grade}${c.provisional ? ' (provisional)' : ''}`;
-  return `${c.name} · ${c.state === 'not-comparable' ? 'not comparable' : 're-measure'}`;
-}
-
-function matchesSearch(f: FrameDesign, q: string): boolean {
+function matchesSearch(t: ReturnType<typeof useKilnT>, f: FrameDesign, q: string): boolean {
   if (!q) return true;
   const c = CLARITY[f.id];
   const v = VITRO_CLARITY[f.id];
@@ -81,7 +59,7 @@ function matchesSearch(f: FrameDesign, q: string): boolean {
     f.summary,
     f.tested ? testedText(f.tested) : '',
     cardCredit(f) ?? '',
-    c ? clarityShortLabel(c) : '',
+    c ? clarityShortLabel(t, c) : '',
     v?.state === 'graded' ? `Vitro ${v.grade}` : '',
   ].join(' ').toLowerCase();
   return hay.includes(q);
@@ -117,120 +95,15 @@ function useRunning(): { href: string; name: string } | undefined {
   return undefined;
 }
 
-/** Compact tested-device radio chip that preserves full screen-reader descriptions (`testedText`, summary, tags). */
-/** A Clarity grade as a person reads it: "Clarity A (provisional)", or why it has none. (Search reads clarityShortLabel's English.) */
-function clarityText(t: ReturnType<typeof useKilnT>, c: FrameClarity): string {
-  if (c.state === 'graded') return c.provisional ? t('picker.clarity.provisional', { name: c.name, grade: c.grade }) : t('picker.clarity.graded', { name: c.name, grade: c.grade });
-  return c.state === 'not-comparable' ? t('picker.clarity.notComparable', { name: c.name }) : t('picker.clarity.remeasure', { name: c.name });
-}
-
-function TestedChip({ f, onActivate }: { f: FrameDesign; onActivate?: (e: MouseEvent<HTMLButtonElement>) => void }) {
-  const t = useKilnT();
-  const id = useId();
-  const clarity = CLARITY[f.id];
-  const osLabel = f.tested ? (f.tested.os === 'stock' ? t('picker.stockAndroid') : f.tested.os) : undefined;
-  const tags = cardTags(f.ratings);
-  return (
-    <>
-      <RadioGroup.Item
-        value={f.id}
-        onClick={onActivate}
-        className={p.tchip}
-        aria-label={f.name}
-        aria-describedby={`${id}-summary${f.tested ? ` ${id}-tested` : ''}${f.legacy ? ` ${id}-legacy` : ''} ${id}-tags`}
-      >
-        <span>{f.name}</span>
-        {osLabel && <small>· {osLabel}</small>}
-        {clarity?.state === 'graded' && (
-          <span className={`${p.tGrade} ${p[`c_${clarity.band}`]}`}>
-            {clarity.provisional ? t('picker.chip.provisional', { grade: clarity.grade }) : clarity.grade}
-          </span>
-        )}
-      </RadioGroup.Item>
-      <span id={`${id}-summary`} className="visually-hidden">{f.summary}</span>
-      {f.tested && <span id={`${id}-tested`} className="visually-hidden">{testedText(f.tested)}</span>}
-      {f.legacy && <span id={`${id}-legacy`} className="visually-hidden">{f.legacy}</span>}
-      <span id={`${id}-tags`} className="visually-hidden">{tags.map((t) => t.text).join(', ')}</span>
-    </>
-  );
-}
-
-/** Compact generic-base radio button for the Android strip. */
-function BasePick({ f, onActivate }: { f: FrameDesign; onActivate?: (e: MouseEvent<HTMLButtonElement>) => void }) {
-  const id = useId();
-  const tags = cardTags(f.ratings);
-  return (
-    <>
-      <RadioGroup.Item
-        value={f.id}
-        onClick={onActivate}
-        className={p.genericPick}
-        aria-label={f.name}
-        aria-describedby={`${id}-summary${f.legacy ? ` ${id}-legacy` : ''} ${id}-tags`}
-      >
-        {f.name}
-      </RadioGroup.Item>
-      <span id={`${id}-summary`} className="visually-hidden">{f.summary}</span>
-      {f.legacy && <span id={`${id}-legacy`} className="visually-hidden">{f.legacy}</span>}
-      <span id={`${id}-tags`} className="visually-hidden">{tags.map((t) => t.text).join(', ')}</span>
-    </>
-  );
-}
-
-/** A frame's Clarity in the inspector. `vitro`: its grade on Vitro, shown under the frame's own where frame.json publishes it. */
 function ClarityBlock({ frameId, clarity, vitro = false }: { frameId: string; clarity?: FrameClarity; vitro?: boolean }) {
   const t = useKilnT();
-  if (!clarity) {
-    return (
-      <div className={p.clarityRow}>
-        <div className={p.claritySealOff} aria-hidden="true">—</div>
-        <div className={p.clarityText}>
-          <div className={p.clarityTop}>
-            <span className={p.clarityLabel}>{t('usb.done.notMeasured')}</span>
-          </div>
-          <span className={p.clarityDesc}>{t('picker.clarity.none')}</span>
-        </div>
-      </div>
-    );
-  }
-  const reportHref = `https://www.glassworks.dev/frames/${frameId}#clarity`;
-  if (clarity.state !== 'graded') {
-    return (
-      <div className={p.clarityRow}>
-        <div className={p.claritySealOff} aria-hidden="true">—</div>
-        <div className={p.clarityText}>
-          <div className={p.clarityTop}>
-            <span className={p.clarityLabel}>{clarityText(t, clarity)}</span>
-            <a className={p.clarityLink} href={reportHref} target="_blank" rel="noreferrer">
-              {t('picker.clarity.report')}
-            </a>
-          </div>
-          {clarity.why && <span className={p.clarityDesc}>{clarity.why}</span>}
-        </div>
-      </div>
-    );
-  }
+  if (!clarity) return <span>{t('usb.done.notMeasured')}</span>;
   return (
-    <div className={p.clarityRow}>
-      <div className={p.claritySeal} aria-label={vitro ? t('picker.clarity.withVitro', { clarity: clarityText(t, clarity) }) : clarityText(t, clarity)}>{clarity.grade}</div>
-      <div className={p.clarityText}>
-        <div className={p.clarityTop}>
-          <span className={p.clarityLabel}>
-            {vitro
-              ? (clarity.provisional ? t('picker.clarity.vitroProvisional', { name: clarity.name, grade: clarity.grade }) : t('picker.clarity.vitro', { name: clarity.name, grade: clarity.grade }))
-              : (clarity.provisional ? t('picker.clarity.lineProvisional', { name: clarity.name, grade: clarity.grade }) : t('picker.clarity.graded', { name: clarity.name, grade: clarity.grade }))}
-          </span>
-          <a className={p.clarityLink} href={reportHref} target="_blank" rel="noreferrer" aria-label={vitro ? t('picker.clarity.vitroReport') : undefined}>
-            {t('picker.clarity.report')}
-          </a>
-        </div>
-        {clarity.meaning && (
-          <span className={p.clarityDesc}>
-            {clarity.meaning.charAt(0).toUpperCase() + clarity.meaning.slice(1)}.
-          </span>
-        )}
-      </div>
-    </div>
+    <span>
+      <b>{clarityShortLabel(t, clarity, vitro)}</b>
+      {' '}
+      <a className="link" href={`https://www.glassworks.dev/frames/${frameId}#clarity`} target="_blank" rel="noreferrer" aria-label={vitro ? t('picker.clarity.vitroReport') : undefined}>{t('picker.clarity.report')}</a>
+    </span>
   );
 }
 
@@ -259,17 +132,19 @@ function Inspector({
   return (
     <div className={p.detail}>
       <div className={`${p.preview} ${isPortrait ? p.previewPortrait : ''}`}>
-        <DeviceModel
-          id={`inspector-${design.id}`}
-          model={design.model}
-          label={t('picker.running', { name: design.name })}
-          screen={RENDERS[design.id]}
-          aspect={isPortrait ? 0.95 : 1.85}
-          priority
-        />
+        <div className={p.model} key={design.id}>
+          <DeviceModel
+            id={`inspector-${design.id}`}
+            model={design.model}
+            label={t('picker.running', { name: design.name })}
+            screen={RENDERS[design.id]}
+            aspect={isPortrait ? 0.95 : 2}
+            priority
+          />
+        </div>
       </div>
 
-      <div className={p.detailHead}>
+      <div>
         <div className={p.detailTitleRow}>
           {inDialog ? <Dialog.Title asChild>{titleEl}</Dialog.Title> : titleEl}
           {design.status !== 'stable' && <StatusPill stage={design.status} />}
@@ -280,23 +155,26 @@ function Inspector({
         {credit && <p className={p.detailNote}>{credit}</p>}
       </div>
 
-      <ClarityBlock frameId={design.id} clarity={clarity} />
-      {VITRO_CLARITY[design.id]?.state === 'graded' && <ClarityBlock frameId={design.id} clarity={VITRO_CLARITY[design.id]} vitro />}
-
       {data?.picker && (
         <div className={p.needs} role="group" aria-labelledby={needsId}>
-          <h3 id={needsId}>{t('picker.needs')}</h3>
-          <ul>
-            <li>{t('picker.needs.browser')}</li>
-            {data.picker.needs.map((x) => <li key={x}>{x}</li>)}
-            {/* the install's time, from the frame's words: the same words its first screen says */}
-            {data.words?.time?.total && <li>{data.words.time.total.charAt(0).toUpperCase() + data.words.time.total.slice(1)}</li>}
-          </ul>
-          <p>{data.picker.wayBack}</p>
+          <div>
+            <h3 id={needsId}>{t('picker.needs')}</h3>
+            <ul>
+              <li>{t('picker.needs.browser')}</li>
+              {data.picker.needs.map((x) => <li key={x}>{x}</li>)}
+              {/* the install's time, from the frame's words: the same words its first screen says */}
+              {data.words?.time?.total && <li>{data.words.time.total.charAt(0).toUpperCase() + data.words.time.total.slice(1)}</li>}
+            </ul>
+          </div>
+          <div>
+            <h3>{t('picker.back')}</h3>
+            <p>{data.picker.wayBack}</p>
+          </div>
         </div>
       )}
 
       <div className={p.railFoot}>
+        {data?.onDevice && <Link className="link" href={`${frame}/${data.onDevice.route}`}>{t('picker.tablet')}</Link>}
         <button type="button" className={`btn ember ${p.cta}`} disabled={!frame} onClick={onContinue}>
           {t('common.continue')}
         </button>
@@ -306,18 +184,23 @@ function Inspector({
           {undo && <><span aria-hidden="true">·</span><Link className="link" href={`${frame}${ROUTES.undo}`}>{t('usb.find.undo')}</Link></>}
         </span>
       </div>
+      <div className={p.clarity}>
+        <ClarityBlock frameId={design.id} clarity={clarity} />
+        {VITRO_CLARITY[design.id]?.state === 'graded' && <ClarityBlock frameId={design.id} clarity={VITRO_CLARITY[design.id]} vitro />}
+      </div>
     </div>
   );
 }
 
+const app = Object.values(INSTALLERS).find((i) => i.onDevice);
+
 export function Picker() {
-  const chip = useBrowserChip();
   const t = useKilnT();
+  const chip = useBrowserChip();
   const router = useRouter();
   const running = useRunning();
   const narrow = useNarrow(980);
-  const [picked, setPicked] = useState(INSTALLABLE[0]?.id ?? '');
-  const [filter, setFilter] = useState<Filter>('all');
+  const [picked, setPicked] = useState<string>();
   const [query, setQuery] = useState('');
   const [sheetOpen, setSheetOpen] = useState(false);
   const returnFocusRef = useRef<HTMLElement | null>(null);
@@ -330,15 +213,16 @@ export function Picker() {
     if (old && OLD_LINKS_FRAME) router.replace(OLD_LINKS_FRAME + ROUTES[old]);
   }, [router]);
 
-  const buckets = useMemo(() => new Map(INSTALLABLE.map((f) => [f.id, filterBuckets(f)])), []);
   const q = query.trim().toLowerCase();
-  const visible = useMemo(
-    () => INSTALLABLE.filter((f) => (filter === 'all' || buckets.get(f.id)?.has(filter)) && matchesSearch(f, q)),
-    [buckets, filter, q],
-  );
-
+  const visible = useMemo(() => {
+    if (!q) return CHOICES;
+    return CHOICES.flatMap((base) => {
+      if (matchesSearch(t, base, q)) return [base];
+      return INSTALLABLE.filter((f) => f.kind === 'tested' && f.base === base.id && kilnRoute(f) === kilnRoute(base) && matchesSearch(t, f, q));
+    });
+  }, [q, t]);
   // Reconcile selection against the filtered catalog so Continue never targets a hidden panel.
-  const design = visible.find((f) => f.id === picked) ?? visible[0];
+  const design = visible.find((f) => f.id === picked) ?? (narrow && !picked ? undefined : visible[0]);
   const frame = (design && kilnRoute(design)) ?? '';
   const data = useInstaller(design ? installsAs(design) : '');
   // undo has routes of its own where the way back restores a backup, or an in-place flow's restore point (restore-blocks:
@@ -355,8 +239,6 @@ export function Picker() {
   const genericBase = visible.find((f) => f.kind === 'device' && !f.display);
   const testedFrames = visible.filter((f) => f.kind === 'tested');
 
-  const countFor = (k: Filter) => INSTALLABLE.filter((f) => k === 'all' || buckets.get(f.id)?.has(k)).length;
-  const clearFilters = () => { setFilter('all'); setQuery(''); };
   const goContinue = () => {
     if (!frame) return;
     router.push(running && isUnder(running.href, frame) ? running.href : frame);
@@ -400,11 +282,6 @@ export function Picker() {
 
       <main>
         <section className="picker" aria-labelledby="pick">
-          <div className={p.head}>
-            <h2 id="pick">{t('picker.title')}</h2>
-            <p className="lede">{t('picker.lede')}</p>
-          </div>
-
           {running && (
             <div className="running" role="status">
               <span>{t('picker.running.working', { name: running.name })}</span>
@@ -413,25 +290,15 @@ export function Picker() {
           )}
           <LastRun />
 
-          <div className={p.toolbar}>
-            <div className={p.filters} role="group" aria-label={t('picker.filter')}>
-              {([
-                ['all', t('picker.filter.all')],
-                ['stock', t('picker.filter.stock')],
-                ['custom', t('picker.filter.custom')],
-                ['hardware', t('picker.filter.hardware')],
-              ] as const).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  className={p.fpill}
-                  aria-pressed={filter === key}
-                  onClick={() => setFilter(key)}
-                >
-                  {label} <span className={p.fcount}>{countFor(key)}</span>
-                </button>
-              ))}
-            </div>
+          {app?.onDevice && (
+            <ApkDownload
+              lines={app.onDevice.lines}
+              primary={narrow && !design}
+              detectHref={`${app.route}/${app.onDevice.route}`}
+            />
+          )}
+          <div className={p.head}>
+            <h1 id="pick">{t('picker.choose')}</h1>
             <div className={p.searchWrap}>
               <span className={p.searchIco} aria-hidden="true">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -441,10 +308,10 @@ export function Picker() {
               <input
                 className={p.search}
                 type="search"
-                aria-label={t('picker.search')}
+                aria-label={t('picker.searchDevices')}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder={t('picker.search.placeholder')}
+                placeholder={t('picker.searchDevicesHint')}
               />
             </div>
           </div>
@@ -452,52 +319,21 @@ export function Picker() {
           <div className={p.split}>
             <div className={p.catalog} ref={catalogRef}>
               <RadioGroup.Root value={design?.id ?? ''} onValueChange={setPicked} aria-label={t('picker.ready')} className={p.catalog}>
-                {fullFrames.length > 0 && (
-                  <>
-                    <div className={p.groupHead}>
-                      <h3 className={p.group} id="full-frames">{t('picker.full')}</h3>
-                      <span className={p.groupHint}>{t('picker.full.hint')}</span>
-                    </div>
-                    <div className="frames" aria-labelledby="full-frames">
-                      {fullFrames.map((f) => <FrameCard key={f.id} f={f} onActivate={activateMobile} />)}
-                    </div>
-                  </>
-                )}
-
-                {deviceFrames.length > 0 && (
-                  <>
-                    <div className={p.groupHead}>
-                      <h3 className={p.group} id="more-frames">{t('picker.more')}</h3>
-                      <span className={p.groupHint}>{t('picker.more.hint')}</span>
-                    </div>
-                    <div className="frames" aria-labelledby="more-frames">
-                      {deviceFrames.map((f) => <FrameCard key={f.id} f={f} onActivate={activateMobile} />)}
-                    </div>
-                  </>
-                )}
-
-                {(genericBase || testedFrames.length > 0) && (
-                  <div className={`glass ${p.testedStrip}`} aria-labelledby="android-group">
-                    <div className={p.testedTop}>
-                      <div className={p.testedMeta}>
-                        <h3 className={p.testedTitle} id="android-group">{t('picker.android')}</h3>
-                        <p className={p.testedSub}>{t('picker.android.hint')}</p>
-                      </div>
-                      {genericBase && <BasePick f={genericBase} onActivate={activateMobile} />}
-                    </div>
-                    {testedFrames.length > 0 && (
-                      <div className={p.testedChips}>
-                        <span className={p.testedLbl}>{t('picker.tested')}</span>
-                        {testedFrames.map((f) => <TestedChip key={f.id} f={f} onActivate={activateMobile} />)}
-                      </div>
-                    )}
+                {[
+                  { id: 'full-frames', label: t('picker.full'), frames: fullFrames },
+                  { id: 'more-frames', label: t('picker.more'), frames: deviceFrames },
+                  { id: 'android-group', label: t('picker.android'), frames: genericBase ? [genericBase, ...testedFrames] : testedFrames },
+                ].map(({ id, label, frames }) => frames.length > 0 && (
+                  <div key={id} className={p.group} aria-labelledby={id}>
+                    <h3 id={id}>{label}</h3>
+                    {frames.map((f) => <FrameCard key={f.id} f={f} onActivate={activateMobile} />)}
                   </div>
-                )}
+                ))}
 
                 {visible.length === 0 && (
                   <div className={p.empty}>
-                    <span>{t('picker.empty')}</span>
-                    <button type="button" className="btn ghost sm" onClick={clearFilters}>{t('picker.clear')}</button>
+                    <span>{t('picker.noMatch')}</span>
+                    <button type="button" className="btn ghost sm" onClick={() => { setQuery(''); }}>{t('picker.clearSearch')}</button>
                   </div>
                 )}
               </RadioGroup.Root>
@@ -505,7 +341,7 @@ export function Picker() {
               {SOON.length > 0 && (
                 <>
                   <h3 className={p.group} id="soon">{t('picker.soon')}</h3>
-                  <RadioGroup.Root className="frames" aria-labelledby="soon" disabled>
+                  <RadioGroup.Root className={p.group} aria-labelledby="soon" disabled>
                     {SOON.map((f) => <FrameCard key={f.id} f={f} />)}
                   </RadioGroup.Root>
                 </>
@@ -525,8 +361,8 @@ export function Picker() {
                   />
                 ) : (
                   <div className={p.emptyRail}>
-                    <h3>{t('picker.none.title')}</h3>
-                    <p>{t('picker.none.body')}</p>
+                    <h3>{t('picker.noDevice')}</h3>
+                    <p>{t('picker.different')}</p>
                     <button type="button" className={`btn ember ${p.cta}`} disabled>{t('common.continue')}</button>
                   </div>
                 )}
@@ -538,7 +374,7 @@ export function Picker() {
             <div className={`glass ${p.mobileBar}`}>
               <div className={p.mobilePicked}>
                 <b>{design.name}</b>
-                {CLARITY[design.id] && <span className="small">{clarityText(t, CLARITY[design.id]!)}</span>}
+                {CLARITY[design.id] && <span className="small">{clarityShortLabel(t, CLARITY[design.id]!)}</span>}
               </div>
               <div className={p.mobileActions}>
                 <button ref={detailsBtnRef} type="button" className="btn ghost sm" onClick={openDetails}>{t('picker.details')}</button>
@@ -561,7 +397,7 @@ export function Picker() {
                 >
                   <div className={p.sheetTop}>
                     <span className={p.sheetKicker}>{t('picker.selected')}</span>
-                    <Dialog.Close className="btn ghost sm">{t('common.close')}</Dialog.Close>
+                    <Dialog.Close className="btn ghost sm">{t('shell.close')}</Dialog.Close>
                   </div>
                   <Dialog.Description className="visually-hidden">{t('picker.sheet.description', { name: design.name })}</Dialog.Description>
                   <Inspector
@@ -577,6 +413,7 @@ export function Picker() {
               </Dialog.Portal>
             </Dialog.Root>
           )}
+          <div className="report-under"><ReportProblem where={() => t('picker.choose')} browser={() => browserLine()} /></div>
         </section>
       </main>
     </div>

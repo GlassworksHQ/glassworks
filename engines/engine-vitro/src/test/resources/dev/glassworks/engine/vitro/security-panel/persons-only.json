@@ -1,0 +1,85 @@
+{
+ "_comment": "No security entity, only people: the activity of the people (made up)",
+ "ui": {
+  "ui.panel.lovelace.strategy.home.areas": "Areas",
+  "ui.panel.lovelace.strategy.home.other_areas": "Other areas",
+  "ui.panel.lovelace.strategy.security.devices": "Devices",
+  "ui.panel.lovelace.strategy.security.other_devices": "Other devices",
+  "ui.panel.lovelace.strategy.security.favorites": "Favorites",
+  "ui.panel.lovelace.strategy.security.active_alerts": "Active alerts",
+  "ui.panel.lovelace.strategy.security.activity": "Activity"
+ },
+ "panels": [
+  "home",
+  "light",
+  "climate",
+  "security"
+ ],
+ "components": [
+  "logbook",
+  "history"
+ ],
+ "states": [
+  {
+   "entity_id": "person.alice",
+   "state": "home",
+   "attributes": {}
+  },
+  {
+   "entity_id": "light.x",
+   "state": "on",
+   "attributes": {}
+  }
+ ],
+ "entities": {
+  "entities": [
+   {
+    "ei": "person.alice"
+   },
+   {
+    "ei": "light.x"
+   }
+  ],
+  "entity_categories": {
+   "0": "config",
+   "1": "diagnostic"
+  }
+ },
+ "devices": [],
+ "areas": [],
+ "floors": [],
+ "expected": {
+  "type": "sections",
+  "max_columns": 3,
+  "sections": [],
+  "sidebar": {
+   "sections": [
+    {
+     "type": "grid",
+     "cards": [
+      {
+       "type": "heading",
+       "heading": "Activity",
+       "heading_style": "title"
+      },
+      {
+       "type": "logbook",
+       "target": {
+        "entity_id": [
+         "person.alice"
+        ]
+       },
+       "hours_to_show": 24,
+       "grid_options": {
+        "columns": 12
+       }
+      }
+     ]
+    }
+   ],
+   "content_label": "Devices",
+   "sidebar_label": "Activity"
+  }
+ },
+ "frontend": "20261125.1"
+}

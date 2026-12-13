@@ -569,6 +569,30 @@ Glassworks for generic Android is also built for Google Play (#1499): the `play`
 ./gradlew :generic-android:bundlePlay     # build/outputs/bundle/play/generic-android-play.aab
 ```
 
+**The bundle to upload.** The Google Play bundle workflow (`play-bundle.yml`) builds it signed from the tag of a published
+stable `generic-android-v<version>` release (the latest unless `version` says another; 1.1.2 is the first with the
+`play` build, and the workflow refuses an older one), checks it with
+`tools/release/check-play-bundle.sh` and keeps it for 7 days. Until `release.yml` uploads through the Play Developer
+API, upload it by hand: Play Console → Test and release → a track → Create new release.
+
+```sh
+gh workflow run play-bundle.yml --ref main
+gh run download <run-id> -n glassworks-play-<version>
+```
+
+A push to `test-build/play-<name>` builds that branch instead, as `glassworks-play-test-<sha>`: a test build, not one
+to upload.
+
+Play takes each versionCode once, across every track: the next upload is the next release's version.
+
+Once Play's production track serves the version (not a test track), add the marker to its release so the app's update
+card offers it (see **The marker** below):
+
+```sh
+touch google-play-<version>.txt
+gh release upload generic-android-v<version> google-play-<version>.txt
+```
+
 **What's different from the GitHub build.**
 
 - **One app bundle with both ABIs.** Play gives each device its own split. A per-ABI GeckoView AAR can't share a
@@ -599,8 +623,8 @@ before Play has the update. A missing marker only costs the card; Play still upd
 
 **Still to do** (the rest of #1499):
 
-1. The release side: a `release.yml` job that builds and uploads the signed bundle through the Play Developer API
-   (a service account's key in the `release-signing` environment), and a scheduled `play-sync.yml` that reads the
+1. The release side: a `release.yml` job that builds and uploads the signed bundle (as `play-bundle.yml` builds it)
+   through the Play Developer API (a service account's key in the `release-signing` environment), and a scheduled `play-sync.yml` that reads the
    production track and uploads the marker to each release Play serves.
 2. The store listing (screenshots, feature graphic; the privacy policy is
    [glassworks.dev/privacy](https://www.glassworks.dev/privacy)) and the Play Console declarations: the foreground

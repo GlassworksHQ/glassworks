@@ -79,6 +79,9 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     /** Live state binders for the inline features added by [addExtraFeatures]. */
     // Internal for TileCardFeatures.kt.
     internal val featureBinders = ArrayList<(EntityState?) -> Unit>()
+
+    /** Features that wait while the card does ([paused]: culled, hidden, the screen off): a trend graph's minute redraw. */
+    internal val featurePausers = ArrayList<(Boolean) -> Unit>()
     /**
      * What a feature that measures itself once (the playback feature's `_measureCard`) forgets while HA's not-found
      * warning stands in for the tile: hui-tile-card renders `hui-warning` alone then and drops its features, so the
@@ -715,6 +718,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
 
     override fun onPausedChanged(paused: Boolean) {
         super.onPausedChanged(paused)
+        featurePausers.forEach { it(paused) }
         if (pulsing || pulseAnimator != null) syncPulse()
         if (!paused) onResumed?.invoke()
     }

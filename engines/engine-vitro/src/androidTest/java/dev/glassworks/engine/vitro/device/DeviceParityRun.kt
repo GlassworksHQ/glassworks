@@ -113,10 +113,11 @@ class DeviceParityRun {
         assumeTrue("no control argument: tools/vitro-parity/device.mjs runs this test", control != null)
         control!!
         // The heap this process got (an emulator's can be far below a panel's), for the run's log.
-        val rt = Runtime.getRuntime()
+        val heapMb = Runtime.getRuntime().maxMemory() / 1048576
         val am = instrumentation.targetContext.getSystemService(android.app.ActivityManager::class.java)
-        Log.i(TAG, "heap: max ${rt.maxMemory() / 1048576} MB, memoryClass ${am?.memoryClass} MB, largeMemoryClass ${am?.largeMemoryClass} MB")
-        val plan = JSONObject(http("GET", "$control/plan"))
+        Log.i(TAG, "heap: max $heapMb MB, memoryClass ${am?.memoryClass} MB, largeMemoryClass ${am?.largeMemoryClass} MB")
+        // The driver can reject this process before either engine starts or /next takes a batch off the queue.
+        val plan = JSONObject(http("GET", "$control/plan?heapMb=$heapMb"))
         val origin = plan.getString("origin")
         haOrigin = origin
 
@@ -333,8 +334,14 @@ class DeviceParityRun {
                     val vv = VitroDump.vitroView(page.view)
                     if (vv == null) Log.w(TAG, "$id: no Vitro view to open $moreInfo's More Info on") else vv.openMoreInfo(moreInfo)
                 }
+                // A vacuum's clean-areas view (#1907): opened in Vitro's sheet and its areas picked, as the web probe does
+                // in HA's dialog.
+                val cleanAreas = batch.optJSONArray("moreInfoCleanAreas")?.let { a -> (0 until a.length()).map { a.getString(it) } }
+                val cleanAreasFailed = if (engine == "vitro" && cleanAreas != null) {
+                    CleanAreasStep.run(page, id, cleanAreas, onMain = { block -> onMain(block) }, main = { block -> onMain(block) })
+                } else null
                 since = SystemClock.elapsedRealtime()
-                ready = awaitReady(1, otherSlots = null)
+                ready = awaitReady(1, otherSlots = null) && cleanAreasFailed == null
                 // A dialog that never opened leaves the screen with no slot: the report then says which side shows none.
                 if ((last?.optJSONArray("slots")?.length() ?: 0) == 0) Log.w(TAG, "$id $engine: $moreInfo's More Info didn't open")
             }
@@ -785,17 +792,16 @@ class DeviceParityRun {
     /**
      * Whether [slot]'s card (a dump slot), or any of its islands (`islandRects`), is only partly composited in [b]
      * ([IslandComposite.slotPartlyComposited]): its bottom [inset] rows or more pure black all across, each rect looked
-     * at [inset] inside its edges. [inset] is the island inset, 8 dp.
+     * at [inset] inside its edges. [inset] is the island inset, 8 dp. Or, where an island's page view reaches past it
+     * (`islandViews`), a column of pure black there all the way down ([IslandComposite.reachSeam], #1945).
      */
     private fun partlyComposited(b: Bitmap, slot: JSONObject?, inset: Int): Boolean {
         if (slot == null) return false
         val r = intArrayOf(slot.optInt("x"), slot.optInt("y"), slot.optInt("w"), slot.optInt("h"))
-        val islands = slot.optJSONArray("islandRects")?.let { a ->
-            (0 until a.length()).mapNotNull { i -> a.optJSONArray(i)?.let { q -> IntArray(4) { q.optInt(it) } } }
-        }.orEmpty()
-        return IslandComposite.slotPartlyComposited(b.width, b.height, r, islands, inset) { x, y, w, h ->
-            IntArray(w * h).also { b.getPixels(it, 0, w, x, y, w, h) }
-        }
+        val islands = IslandComposite.islands(slot)
+        val pixels = { x: Int, y: Int, w: Int, h: Int -> IntArray(w * h).also { b.getPixels(it, 0, w, x, y, w, h) } }
+        if (IslandComposite.slotPartlyComposited(b.width, b.height, r, islands.map { it.rect }, inset, pixels)) return true
+        return islands.any { IslandComposite.reachSeam(b.width, b.height, it.rect, it.reach, inset, pixels) }
     }
 
     private fun screenshot(): Bitmap {

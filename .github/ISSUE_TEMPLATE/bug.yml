@@ -1,32 +1,38 @@
 name: Bug
-description: Something on the panel, the installer or in Home Assistant doesn't work.
+description: Something went wrong with Glassworks, Kiln, or the connection to Home Assistant.
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        If the installer stopped partway, your backup is safe and FEL mode is always there. Don't
-        retry a flash until you've read [Troubleshooting](https://github.com/GlassworksHQ/glassworks/blob/main/frames/aqara-s1-plus/docs/install.md#troubleshooting).
-        Security problems go through [SECURITY.md](https://github.com/GlassworksHQ/glassworks/blob/main/SECURITY.md), not here.
+        If installation stopped partway, check [your device's guide](https://www.glassworks.dev/frames) before retrying. Recovery options vary by model.
+
+        [Report security problems privately](https://github.com/GlassworksHQ/glassworks/blob/main/SECURITY.md).
 
   - type: dropdown
     id: area
     attributes:
       label: Area
+      description: Choose Web installer for Kiln.
       options:
         - Web installer
+        - Android app installation (APK or Obtainium)
         - Command-line installer
         - Undo / restore
         - Dashboard and sign-in
+        - Vitro (native dashboard)
+        - Manage page and settings
         - ESPHome device in Home Assistant
         - Voice assistant
-        - Music Assistant player
+        - Music and video
+        - Notifications
+        - Camera
         - Screen, presence, brightness
-        - Radio: Zigbee (ZHA)
-        - Radio: Zigbee (Zigbee2MQTT)
-        - Radio: Thread
+        - Bluetooth proxy
+        - Radio (Zigbee or Thread)
         - Updates
-        - Wall base
+        - Wall base and accessories
+        - Website or documentation
         - Other
     validations:
       required: true
@@ -35,7 +41,7 @@ body:
     id: what
     attributes:
       label: What happened
-      description: What you did, what you expected, and what you saw instead.
+      description: What did you do, what did you expect, and what happened instead? For installation problems, include the method and the step where it stopped.
     validations:
       required: true
 
@@ -48,34 +54,24 @@ body:
         2.
         3.
 
-  - type: dropdown
+  - type: input
     id: model
     attributes:
-      label: Panel model
-      description: Printed on the back of the panel.
-      options:
-        - MP-K03D (S1 Plus, wall-mounted)
-        - JYMKP01LM (S1 Plus for China)
-        - MP-K05D (S1 Plus Desktop)
-        - Not sure
-    validations:
-      required: true
+      label: Device model
+      description: Include the manufacturer and model code if known. Skip this if the issue doesn't involve a device.
+      placeholder: Google Pixel Tablet
 
   - type: input
     id: app_version
     attributes:
       label: Glassworks version
-      description: The panel's **App version** sensor in Home Assistant. Write "not installed" if the problem is in the installer.
-      placeholder: 0.4.3
-    validations:
-      required: true
+      description: If installed, check **Manage → Overview** or the **App version** sensor in Home Assistant.
 
   - type: input
     id: firmware
     attributes:
-      label: Aqara firmware version
-      description: Shown by the installer, or in Aqara's settings before you installed.
-      placeholder: 4.5.80
+      label: Android or firmware version
+      description: Include the custom OS or image name if you use one.
 
   - type: input
     id: ha_version
@@ -94,10 +90,9 @@ body:
     attributes:
       label: Diagnostics
       description: |
-        Whatever applies: the installer's log, the **Radio status**, **Radio helper** or **Update status**
-        sensors, or `adb logcat -s Glassworks Glassworks.ESPHome Glassworks.Voice Glassworks.Sendspin`
-        (up to 0.4.3: `adb logcat -s S1Kiosk S1ESPHome S1Voice S1Sendspin`). Remove tokens, Wi-Fi
-        passwords and Thread datasets first.
+        Paste the relevant part of Kiln's log, the setup report, or logs from [Manage](https://github.com/GlassworksHQ/glassworks/blob/main/docs/manage.md).
+        For a Vitro rendering issue, include the [card details](https://github.com/GlassworksHQ/glassworks/blob/main/docs/vitro.md#report-a-card-that-looks-wrong) if possible.
+        Remove tokens, passwords, Wi-Fi names, Thread datasets, serial numbers, MAC addresses, and other private details from logs and screenshots.
       render: text
 
   - type: checkboxes
@@ -105,5 +100,5 @@ body:
     attributes:
       label: Checks
       options:
-        - label: I checked [Known issues](https://github.com/GlassworksHQ/glassworks/blob/main/frames/aqara-s1-plus/README.md#known-issues) and existing issues.
+        - label: I searched [existing issues](https://github.com/GlassworksHQ/glassworks/issues) for this problem.
           required: true

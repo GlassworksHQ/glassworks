@@ -19,6 +19,8 @@ import java.util.concurrent.Executors
  * 2. The language's files are `/static/translations/<lang>-<hash>.json` and the Lovelace fragment
  *    `/static/translations/lovelace/<lang>-<hash>.json` (a language the frontend lacks is English's, as there). The
  *    frontend's build already fills a language's missing keys with English.
+ * 3. Of the `config` fragment (`/static/translations/config/<lang>-<hash>.json`), which HA's page loads for its config
+ *    panels and the History panel's filters, keep only the words Vitro draws ([KEPT_CONFIG_KEYS]).
  *
  * Both are public (HA serves them before sign-in) and cached in [cacheDir] by those hashes, so a cache is per HA
  * frontend version and language, and a panel that can't reach HA starts from the last ones it read. [HaText] serves
@@ -28,9 +30,18 @@ object HaFrontend {
     /** Where fetched files are kept (the engine sets it to the app's cache); null keeps nothing. */
     @Volatile var cacheDir: File? = null
 
-    /** The languages HA's frontend has translations for (`translationMetadata`), empty until known. */
-    @Volatile var languages: List<String> = emptyList()
-        private set
+    /** HA's `translationMetadata.translations` names the languages and marks the ones that read right to left. */
+    private class Languages(translations: JSONObject) {
+        val tags = translations.keys().asSequence().toList()
+        val rtl = tags.filterTo(mutableSetOf()) { translations.optJSONObject(it)?.optBoolean("isRTL") == true }
+    }
+
+    @Volatile private var knownLanguages: Languages? = null
+    val languages: List<String> get() = knownLanguages?.tags.orEmpty()
+
+    /** `computeRTL` uses the exact HA language. Until HA answers, use frontend 20261125.1's flags. */
+    private val pinnedRtl = setOf("ar", "fa", "he", "ur")
+    internal fun isRtl(language: String): Boolean = language in (knownLanguages?.rtl ?: pinnedRtl)
 
     /** Fetches one URL; replaced by tests. Null when it fails. */
     @Volatile var fetch: (String) -> ByteArray? = ::httpGet
@@ -166,6 +177,9 @@ object HaFrontend {
         return done.await(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
     }
 
+    /** Test hook to let the next client install as soon as reset releases the lock. */
+    @Volatile internal var afterResetUnlock: (() -> Unit)? = null
+
     /** Forgets what is installed (a new server, or tests). */
     fun reset() {
         synchronized(lock) {
@@ -174,8 +188,9 @@ object HaFrontend {
             latest = null
             owner = null
             applied = null
+            knownLanguages = null
         }
-        languages = emptyList()
+        afterResetUnlock?.invoke()
     }
 
     /** Fetches and installs [language]'s strings from HA; false when HA's files can't be read. Blocking (tests). */
@@ -206,17 +221,21 @@ object HaFrontend {
         val app = cached("current-${key(origin)}.json")?.optString("app")?.takeIf { it.isNotEmpty() } ?: return null
         val meta = cached("meta-$app.json") ?: return null
         val (lang, hash) = fileOf(meta, language) ?: return null
-        val strings = cached("strings-$lang-$hash.json")?.let(::flatMap) ?: return null
-        return Loaded(meta, strings, source = sourceOf(app, meta, language))
+        cached("$STRINGS-$lang-$hash.json")?.let(::flatMap)?.let { return Loaded(meta, it, source = sourceOf(app, meta, language)) }
+        // Older tables still serve offline. Leave them incomplete so the next online read gets the new words.
+        for (prefix in listOf("strings-v2", "strings")) {
+            val old = cached("$prefix-$lang-$hash.json")?.let(::flatMap) ?: continue
+            return Loaded(meta, old, complete = false, source = sourceOf(app, meta, language)?.let { "$it|$prefix" })
+        }
+        return null
     }
 
     /** Where [language]'s strings come from in frontend build [app]: the build and the language file it names. */
     private fun sourceOf(app: String, meta: JSONObject, language: String): String? =
         fileOf(meta, language)?.let { (lang, hash) -> "$app/$lang-$hash" }
 
-    private fun apply(meta: JSONObject, language: String, strings: Map<String, String>) {
-        val t = meta.optJSONObject("translations")
-        languages = t?.keys()?.asSequence()?.toList().orEmpty()
+    private fun apply(meta: JSONObject, language: String, strings: Map<String, String>) = synchronized(lock) {
+        knownLanguages = meta.optJSONObject("translations")?.let(::Languages)
         HaText.install(language, strings)
         HaLocale.languagesKnown()
     }
@@ -229,10 +248,10 @@ object HaFrontend {
         return lang to hash
     }
 
-    /** [language]'s strings, and whether they are whole (the Lovelace fragment came too). */
+    /** [language]'s strings, and whether both the Lovelace and config fragments arrived. */
     private fun stringsFor(origin: String, meta: JSONObject, language: String): Pair<Map<String, String>, Boolean>? {
         val (lang, hash) = fileOf(meta, language) ?: return null
-        cached("strings-$lang-$hash.json")?.let { return flatMap(it) to true }
+        cached("$STRINGS-$lang-$hash.json")?.let { return flatMap(it) to true }
         val core = fetch("$origin/static/translations/$lang-$hash.json")?.let { JSONObject(it.toString(Charsets.UTF_8)) } ?: return null
         val out = JSONObject()
         flatten("", core, out)
@@ -243,9 +262,17 @@ object HaFrontend {
             flatten("", JSONObject(b.toString(Charsets.UTF_8)), frag)
             for (k in frag.keys()) if (!out.has(k)) out.put(k, frag.get(k))
         }
-        // Kept only whole: without the fragment, the core words serve now and the next load asks for both again.
-        if (fragment != null) store("strings-$lang-$hash.json", out.toString())
-        return flatMap(out) to (fragment != null)
+        // The config fragment's few words Vitro draws (KEPT_CONFIG_KEYS); core keys win here too.
+        val config = fetch("$origin/static/translations/config/$lang-$hash.json")
+        config?.let { b ->
+            val frag = JSONObject()
+            flatten("", JSONObject(b.toString(Charsets.UTF_8)), frag)
+            for (k in KEPT_CONFIG_KEYS) if (!out.has(k) && frag.has(k)) out.put(k, frag.get(k))
+        }
+        // Serve a partial table now, but let the next ensure retry either missing fragment.
+        val complete = fragment != null && config != null
+        if (complete) store("$STRINGS-$lang-$hash.json", out.toString())
+        return flatMap(out) to complete
     }
 
     /** `translationMetadata` out of the frontend's app bundle: `JSON.parse('{"fragments":[…],"translations":{…}}')`. */
@@ -289,6 +316,18 @@ object HaFrontend {
     }
 
     private const val MAX_BYTES = 4 * 1024 * 1024
+
+    /** v3 adds the add-target picker's device names to the config words kept in v2. */
+    private const val STRINGS = "strings-v3"
+
+    /** Only the Sources pane's words gate wide History and Activity. */
+    val CONFIG_KEYS = listOf("ui.panel.config.integrations.caption")
+
+    private val KEPT_CONFIG_KEYS = CONFIG_KEYS + listOf(
+        "ui.panel.config.devices.unnamed_device",
+        "ui.panel.config.devices.type.device",
+        "ui.panel.config.devices.type.service",
+    )
 
     private fun httpGet(url: String): ByteArray? = runCatching {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {

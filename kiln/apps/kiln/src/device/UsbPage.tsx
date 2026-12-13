@@ -6,6 +6,8 @@
 // of the frame's line) or ?apk=local (a file from this computer), or a demo, until its frame.json makes it installable
 // (usbOpen). The frame's words, brands and grants come from its data and its code (kiln-core UsbFrame).
 import { useDisplayFrame } from '../i18n/frameNames';
+import { UsbGuide } from './UsbGuide';
+import { Outcome } from '../components/Outcome';
 import { loadOrCreateAdbKey } from '@glassworks/adb';
 import { fmtSize, webUsbDevices, type SilentWords, type UsbApp, type UsbFrame, type UsbGrant, type UsbIdentified, type UsbInstalled, type UsbPhase, type UsbPlace, type UsbSilentUpdates, type UsbSim } from '@glassworks/kiln-core';
 import { KIND_TEXT, STAGE_TEXT, type FrameDesign } from '@glassworks/frame-card';
@@ -23,6 +25,7 @@ import { StandardRoutes } from '../standard/StandardWizard';
 import { status, stepOf, type Step } from '../wizard/routes';
 import { Browser } from '../wizard/screens';
 import type { Entry } from '../wizard/registry';
+import { appDiagnostic } from '../report/sessionDiagnostic';
 import { Shell, useBrowserChip } from '../components/Shell';
 import { Foot } from '../components/Nav';
 import { Hands, Note, Problem, Progress, type ProgressRow } from '../components/Kit';
@@ -36,6 +39,7 @@ import { keptUsb } from './usbActivity';
 import { USB_DEMOS, usbDemo, type UsbDemo } from './usbDemo';
 import { ScreenLockBlock } from './ScreenLockBlock';
 import { ReportButton } from '../report/ReportDialog';
+import { StarOnGitHub } from '../components/StarOnGitHub';
 import { usbPrefill } from '../report/prefill';
 import { OnDevicePage } from './onDevice/OnDevicePage';
 import { UsbSession, usbMode, usbOpen, type Device, type UsbState } from './usbSession';
@@ -181,20 +185,21 @@ function Find({ s, session, base }: { s: UsbState; session: UsbSession; base?: s
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{s.flow === 'undo' ? t('usb.find.undoTitle', { the: dev.the }) : t('usb.find.title', { the: dev.the })}</h2>
-      <p className="lede">{s.flow === 'undo' ? t('usb.find.undoLede', { the: dev.the }) : t('usb.find.lede', { the: dev.the })}</p>
+      <p className="lede">{s.flow === 'undo' ? t('usb.find.undoLede', { the: dev.the }) : t('usb.find.cable', { the: dev.the })}</p>
+      <UsbGuide />
       <ApkField s={s} session={session} />
       {s.flow === 'install' && <p className="small">{t('usb.find.needs', { needs: s.release ? dev.needs.release : dev.needs.local })} {t('usb.whatKilnDoes')}</p>}
-      {s.flow === 'install' && apk && <p className="small">{rich(t, 'usb.find.noCable', { link: <Link className="link" href={apk}>{t('usb.downloadApk')}</Link> })}</p>}
+      <div className="usb-options">
+        {s.flow === 'install' && apk && <Link className="link" href={apk}>{t('usb.downloadApk')}</Link>}
+        <button type="button" className="link" onClick={() => { session.brands(); }}>{t('usb.find.brand')}</button>
+        {s.flow === 'install'
+          ? <button type="button" className="link" onClick={() => { session.setFlow('undo'); }}>{t('usb.find.undo')}</button>
+          : <button type="button" className="link" onClick={() => { session.setFlow('install'); }}>{t('usb.find.install')}</button>}
+      </div>
       {s.changed && <p className="small">{t('usb.find.changed', { the: dev.the })}</p>}
       {s.finding && <p className="status work" role="status">{t('usb.find.picking', { the: dev.the })}</p>}
       {s.findError && <p className="status err" role="alert">{tx(s.findError)}</p>}
       <Foot back={{ href: '/' }} busy={s.finding}>
-        <span className="links">
-          <button type="button" className="btn ghost" onClick={() => session.brands()}>{t('usb.find.brand')}</button>
-          {s.flow === 'install'
-            ? <button type="button" className="btn ghost" onClick={() => session.setFlow('undo')}>{t('usb.find.undo')}</button>
-            : <button type="button" className="btn ghost" onClick={() => session.setFlow('install')}>{t('usb.find.install')}</button>}
-        </span>
         <button type="button" className="btn ember" disabled={s.finding} onClick={() => void session.find()}>{t('usb.find.button')}</button>
       </Foot>
     </section>
@@ -463,8 +468,7 @@ function Done({ s, session }: { s: UsbState; session: UsbSession }) {
   if (r.flow === 'undo') {
     return (
       <section className="card" aria-labelledby="h">
-        <span className="okmark" aria-hidden="true">✓</span>
-        <h2 id="h">{r.removed.length ? t('app.undo.off', { the: dev.the }) : t('app.undo.wasntOn', { the: dev.the })}</h2>
+        <Outcome>{r.removed.length ? t('app.undo.off', { the: dev.the }) : t('app.undo.wasntOn', { the: dev.the })}</Outcome>
         <p className="lede">{r.removed.length ? t('usb.undo.home') : t('usb.undo.nothing')} {t('usb.undo.unplug')}</p>
         <Foot back={null}><Link className="btn ghost" href="/">{t('done.backToKiln')}</Link></Foot>
         <Log s={s} />
@@ -478,8 +482,7 @@ function Done({ s, session }: { s: UsbState; session: UsbSession }) {
   const page = installed.handoff.setupPage;
   return (
     <section className="card" aria-labelledby="h">
-      <span className="okmark" aria-hidden="true">✓</span>
-      <h2 id="h">{t('done.title')}</h2>
+      <Outcome>{t('done.title')}</Outcome>
       <p className="lede">
         {home && f ? t('usb.done.home', { name }) : t('usb.done.installed', { name })}
         {!home && ` ${t('usb.done.noHome', { the: dev.the })}`}
@@ -507,6 +510,7 @@ function Done({ s, session }: { s: UsbState; session: UsbSession }) {
       </> : (
         <p className="small">{tx(installed.handoff.why)}{` ${t('usb.done.onDevice', { the: dev.the })}`}</p>
       )}
+      <StarOnGitHub />
       <Foot back={null}>
         <button type="button" className="btn ghost" onClick={() => void session.undoFromDone()}>{t('done.undo')}</button>
         <span />
@@ -578,7 +582,7 @@ export function Screens({ session, base }: { session: UsbSession; base?: string 
   const p = { s, session };
   return (
     <UsbFrameContext.Provider value={dev}>
-      <Shell steps={rail(s)} level={level(s)} error={s.screen === 'error'} chip={chip}>
+      <Shell diagnostic={appDiagnostic(s)} steps={rail(s)} level={level(s)} error={s.screen === 'error'} chip={chip}>
         {chip?.kind === 'bad' ? <Browser>{onDeviceHref(dev, base) && <Link className="btn ghost" href={onDeviceHref(dev, base)!}>{t('usb.downloadApk')}</Link>}</Browser>
           : s.screen === 'off' ? <Off />
           : s.screen === 'find' ? <Find {...p} base={base} />

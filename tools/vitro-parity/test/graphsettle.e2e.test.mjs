@@ -97,6 +97,33 @@ test('graph footer: one that measured as a fresh mount does is left alone', { sk
   }
 });
 
+test('tile trends keep their fixed feature height while a footer on the same page settles', { skip }, async () => {
+  const { browser, page } = await open();
+  try {
+    await page.evaluate(() => {
+      const footer = window.gwBase();
+      footer._size = { width: 670, height: 136 };
+      footer.requestUpdate();
+      // HA's trend feature shares hui-graph-base with the footer. It sizes it to --feature-height.
+      for (const width of [670, 322, 496, 148]) {
+        const tile = document.createElement('hui-trend-graph-card-feature');
+        tile.style.cssText = 'display:flex;width:' + width + 'px;height:40px';
+        const b = document.createElement('hui-graph-base');
+        tile.attachShadow({ mode: 'open' }).appendChild(b);
+        document.body.appendChild(tile);
+        b.mount(window.gwPointsFor(width));
+      }
+    });
+    const first = await probe(page, {});
+    assert.equal(first.graphsReset, 1, 'only the footer needs a second measure');
+    assert.deepEqual(first.graphs.map((g) => g.now), [[670, 134], [670, 40], [322, 40], [496, 40], [148, 40]]);
+    const next = await probe(page, {});
+    assert.equal(next.graphsPending, 0, 'no repeated resets on the next readiness probe');
+  } finally {
+    await browser.close();
+  }
+});
+
 test('graph footer: a viewBox measured at another moment is measured again from the start, once, and a capture only reads', { skip }, async () => {
   const { browser, page } = await open();
   try {

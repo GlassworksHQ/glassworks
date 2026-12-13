@@ -1,0 +1,86 @@
+// The device run's web probe in a vacuum's clean-areas view (#1907, lib/devicepage.mjs `moreInfoDialog` with
+// `moreInfoCleanAreas`), on a stand-in of HA's page: just the elements and the few DOM calls the probe makes.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { moreInfoDialog } from '../lib/devicepage.mjs';
+
+class Node {
+  constructor(children = []) { this.children = children; }
+  all() { return this.children.flatMap((c) => [c, ...c.all()]); }
+  querySelectorAll(sel) { return sel === '*' ? this.all() : this.all().filter((e) => e.matches(sel)); }
+  querySelector(sel) { return this.all().find((e) => e.matches(sel)) || null; }
+}
+
+class El extends Node {
+  constructor(localName, { classes = [], area = null, shadow = null, children = [] } = {}) {
+    super(children);
+    this.localName = localName;
+    this.classes = [...classes];
+    this.area = area;
+    this.shadowRoot = shadow ? new Node(shadow) : null;
+    this.clicks = 0;
+  }
+  get classList() { return { contains: (c) => this.classes.includes(c) }; }
+  click() { this.clicks++; }
+  getBoundingClientRect() { return { x: 0, y: 0, width: 580, height: 480 }; }
+  // `tag`, `.a.b`, `[data-area-id="x"]`, and lists of them.
+  matches(sel) {
+    return sel.split(',').map((s) => s.trim()).some((s) => {
+      const m = /^([a-z-]*)((?:\.[a-z-]+)*)(?:\[data-area-id="([^"]*)"\])?$/.exec(s);
+      if (!m) return false;
+      const [, tag, cls, area] = m;
+      if (tag && tag !== this.localName) return false;
+      if (cls && !cls.split('.').filter(Boolean).every((c) => this.classes.includes(c))) return false;
+      return area === undefined || area === this.area;
+    });
+  }
+}
+
+/** HA's page with the vacuum's dialog on its clean-areas view: [cards] (area ids, the picked ones `{id, selected}`). */
+function page(cards) {
+  const areaCards = cards.map((c) => (typeof c === 'string' ? { id: c } : c))
+    .map((c) => new El('div', { classes: ['area-card', ...(c.selected ? ['selected'] : [])], area: c.id }));
+  const dialog = new El('ha-more-info-dialog', { shadow: [
+    new El('wa-dialog', { shadow: [new El('dialog')] }),
+    new El('more-info-vacuum', { shadow: [new El('button', { classes: ['clean-areas-button'] })] }),
+    new El('ha-more-info-view-vacuum-clean-areas', { shadow: areaCards }),
+  ] });
+  globalThis.document = new Node([new El('home-assistant'), dialog]);
+  globalThis.window = {};
+  globalThis.CSS = { escape: (s) => s };
+  return Object.fromEntries(areaCards.map((c) => [c.area, c]));
+}
+
+test("a requested area with no card keeps the dialog waiting: nothing tapped, nothing marked picked", () => {
+  const cards = page(['kitchen', 'office']);
+  const opts = { moreInfo: 'vacuum.robot', moreInfoCleanAreas: ['office', 'garage'] };
+  for (let i = 0; i < 3; i++) assert.equal(moreInfoDialog(opts), null);
+  assert.equal(cards.office.clicks, 0);
+  assert.equal(cards.kitchen.clicks, 0);
+  assert.equal(globalThis.window.__gwCleanAreasPicked, undefined);
+});
+
+test('every requested card there: each tapped once, in order, then the dialog is the slot', () => {
+  const cards = page(['kitchen', 'office']);
+  const opts = { moreInfo: 'vacuum.robot', moreInfoCleanAreas: ['office', 'kitchen'] };
+  assert.equal(moreInfoDialog(opts), null, 'the taps land first');
+  assert.equal(cards.office.clicks, 1);
+  assert.equal(cards.kitchen.clicks, 1);
+  const open = moreInfoDialog(opts);
+  assert.equal(open?.mode, 'dialog');
+  assert.equal(cards.office.clicks, 1, 'never tapped again');
+});
+
+test('a card already picked (a probe that ran before) is not tapped again, which would drop it', () => {
+  const cards = page([{ id: 'office', selected: true }, 'kitchen']);
+  moreInfoDialog({ moreInfo: 'vacuum.robot', moreInfoCleanAreas: ['office', 'kitchen'] });
+  assert.equal(cards.office.clicks, 0);
+  assert.equal(cards.kitchen.clicks, 1);
+});
+
+test('an empty selection still waits for the cards, then takes the dialog', () => {
+  page(['kitchen']);
+  const opts = { moreInfo: 'vacuum.robot', moreInfoCleanAreas: [] };
+  assert.equal(moreInfoDialog(opts), null);
+  assert.equal(moreInfoDialog(opts)?.mode, 'dialog');
+});

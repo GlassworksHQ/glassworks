@@ -303,6 +303,12 @@ def panels():
     out[DASHBOARD] = {"component_name": "lovelace", "icon": "mdi:view-dashboard", "title": "Vitro harness",
                       "config": {"mode": "storage"}, "url_path": DASHBOARD, "require_admin": False,
                       "show_in_sidebar": False, "config_panel_domain": None}
+    # HA core's built-in History panel (`frontend.async_register_built_in_panel(hass, "history", "history",
+    # "mdi:chart-box")`): the harness's panel cases open it (`"panel": "/history?…"`, #1736).
+    out["history"] = {"component_name": "history", "icon": "mdi:chart-box", "title": "history", "config": None,
+                      "url_path": "history", "require_admin": False, "config_panel_domain": None}
+    out["logbook"] = {"component_name": "logbook", "icon": "mdi:format-list-bulleted", "title": "logbook", "config": None,
+                      "url_path": "logbook", "require_admin": False, "config_panel_domain": None}
     return out
 
 
@@ -366,6 +372,14 @@ def devices():
 
 def areas():
     return [dict(_AREA, **a) for a in fixture().get("areas") or []]
+
+
+_LABEL = {"color": None, "created_at": 0, "description": None, "icon": None, "modified_at": 0}
+
+
+def labels():
+    """config/label_registry/list: the fixture's labels (`label_id`, `name`, and any of the entry's other fields)."""
+    return [dict(_LABEL, **lb) for lb in fixture().get("labels") or []]
 
 
 def users():
@@ -1042,6 +1056,17 @@ def _unsubscribe(c, m):
     fakeha.HANDLERS["unsubscribe_events"](c, m)
 
 
+# Integrations' names as their manifests give them, for the ones the corpus uses; any other, its domain in title case.
+_MANIFEST_NAMES = {"group": "Group", "esphome": "ESPHome", "template": "Template", "demo": "Demo", "mqtt": "MQTT",
+                   "zha": "Zigbee Home Automation", "hue": "Philips Hue", "met": "Meteorologisk institutt (Met.no)"}
+
+
+def _manifest(domain):
+    """`manifest/list`'s entry for [domain]: what the History panel's integrations filter reads of it."""
+    return {"domain": domain, "name": _MANIFEST_NAMES.get(domain, domain.replace("_", " ").title()), "is_built_in": True,
+            "integration_type": "hub", "config_flow": True, "documentation": f"https://www.home-assistant.io/integrations/{domain}"}
+
+
 def _const(fn):
     return lambda c, m: c.result(m["id"], fn())
 
@@ -1063,7 +1088,7 @@ HANDLERS = {
     "config/device_registry/list": _const(devices),
     "config/area_registry/list": _const(areas),
     "config/floor_registry/list": _const(lambda: fixture().get("floors") or []),
-    "config/label_registry/list": _const(lambda: []),
+    "config/label_registry/list": _const(labels),
     "person/list": _const(lambda: {"storage": fixture().get("persons") or [], "config": []}),
     # HA's admin tiles (the Home dashboard's repairs and discovered-devices cards): the fixture's open repairs issues,
     # and its config flows in progress, sent as HA's first, whole-list event (`type: null`). None in a made-up home.
@@ -1090,6 +1115,12 @@ HANDLERS = {
     # Bubble Card asks for its optional companion integration's modules: not installed, so HA's unknown-command error.
     "bubble_card_tools/list_modules": lambda c, m: c.result(m["id"], None, success=False, error={
         "code": "unknown_command", "message": "Unknown command."}),
+    # The History panel's sources pane (#1736): each entity's integration, the integrations' manifests (their names,
+    # for the integrations filter), and the config entries (none in a made-up home), as HA answers them.
+    "entity/source": _const(lambda: {e["ei"]: {"domain": e["pl"]} for e in fixture().get("entities") or [] if e.get("pl")}),
+    "manifest/list": lambda c, m: c.result(m["id"], [_manifest(d) for d in sorted(
+        set(m.get("integrations") or [e["pl"] for e in fixture().get("entities") or [] if e.get("pl")]))]),
+    "config_entries/get": _const(lambda: []),
     "history/stream": _history_stream,
     "history/history_during_period": _history_period,
     "recorder/get_statistics_metadata": lambda c, m: c.result(m["id"], statistics_metadata(m.get("statistic_ids"))),

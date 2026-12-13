@@ -115,6 +115,40 @@ class HttpServerTest {
         }
     }
 
+    /**
+     * An upgrade the server won't run (no upgrade thread free) is abandoned: its handler hears of it, and closes what it
+     * opened for it (a tunnel's socket to another server), which [HttpResponse.Upgrade.run] would have owned. One that
+     * runs is never abandoned.
+     */
+    @Test fun anUpgradeTheServerWontRunIsAbandoned() {
+        val release = CountDownLatch(1)
+        val running = CountDownLatch(1)
+        val abandoned = java.util.concurrent.CopyOnWriteArrayList<Int>()
+        var n = 0
+        val server = HttpServer(0, { req ->
+            val which = ++n
+            HttpResponse(
+                101,
+                mapOf("Upgrade" to "websocket", "Connection" to "Upgrade", "Sec-WebSocket-Accept" to WebSocketStreams.accept(req.headers["sec-websocket-key"]!!)),
+                ByteArray(0),
+                HttpResponse.Upgrade(5_000, abandoned = { abandoned += which }) { _, _ -> running.countDown(); release.await() },
+            )
+        }, bindAddress = loopback, workers = 1, queued = 1, upgradeThreads = 1)
+        server.start()
+        try {
+            val first = upgrade(server.localPort)
+            assertTrue(statusLine(first).startsWith("HTTP/1.1 101"))
+            assertTrue(running.await(3, TimeUnit.SECONDS))
+            val second = upgrade(server.localPort)
+            assertTrue(statusLine(second).startsWith("HTTP/1.1 503"))
+            assertEquals("the refused one, once", listOf(2), abandoned.toList())
+            listOf(first, second).forEach { it.close() }
+        } finally {
+            release.countDown()
+            server.stop()
+        }
+    }
+
     @Test fun aClientThatTricklesItsRequestIsCutOffAndTheWorkerFreed() {
         var handled = 0
         val server = HttpServer(0, { handled++; HttpResponse.text(200, "ok") }, bindAddress = loopback, workers = 1, queued = 4,

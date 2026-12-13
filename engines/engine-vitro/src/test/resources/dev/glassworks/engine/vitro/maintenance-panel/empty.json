@@ -1,0 +1,26 @@
+{
+ "states": [],
+ "entities": {
+  "entities": [],
+  "entity_categories": {
+   "0": "diagnostic"
+  }
+ },
+ "devices": [],
+ "areas": [],
+ "floors": [],
+ "panels": [
+  "home"
+ ],
+ "ui": {
+  "ui.panel.lovelace.strategy.home.areas": "Areas",
+  "ui.panel.lovelace.strategy.maintenance.devices": "Devices",
+  "ui.panel.lovelace.strategy.maintenance.other_devices": "Other devices"
+ },
+ "expected": {
+  "type": "sections",
+  "max_columns": 2,
+  "sections": []
+ },
+ "frontend": "20261125.1"
+}

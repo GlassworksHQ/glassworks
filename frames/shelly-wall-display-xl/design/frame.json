@@ -62,7 +62,8 @@
   "recovery": "recovery.json",
   "display": {
     "width": 1280,
-    "height": 800
+    "height": 800,
+    "screenButton": true
   },
   "boot": {
     "androidApi": 30,
@@ -80,7 +81,7 @@
     },
     {
       "label": "Android",
-      "value": "11 (stock software 2.5.0)"
+      "value": "11 (tested with Shelly software 2.5.0–2.8.6, expected to work with all current versions)"
     },
     {
       "label": "Size",
@@ -100,7 +101,7 @@
     },
     {
       "label": "Extras",
-      "value": "1 latching mains relay, SW terminal input, and 4 bezel buttons"
+      "value": "1 latching mains relay, SW terminal input, 4 bezel buttons, and a side screen button"
     },
     {
       "label": "Root",

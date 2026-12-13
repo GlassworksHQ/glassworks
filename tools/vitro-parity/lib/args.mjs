@@ -8,7 +8,7 @@ import { assetDestination } from './assets.mjs';
 // Touches: reads the file system for the corpus checks (isCommittedCorpus); writes only through writeCorpusFile(s).
 
 /** The options capture.mjs takes. Every one needs a value. */
-export const OPTIONS = { root: 'dir', frames: 'id,id', cases: 'id,id', templates: 'file', ha: 'release' };
+export const OPTIONS = { root: 'dir', frames: 'id,id', cases: 'id,id', templates: 'file', ha: 'release', 'capture-env': '2|3' };
 /** Its switches, which take none: where the capture's Home Assistant comes from (see capture.mjs). */
 export const FLAGS = { fakeha: 'the fake HA, from each case\'s fixture', 'real-ha': 'the HA in ha.json (a local corpus only)' };
 
@@ -37,6 +37,9 @@ export function parseArgs(argv) {
     i++;
   }
   if (o.fakeha && o['real-ha']) throw new Error('--fakeha and --real-ha: one or the other');
+  if ('capture-env' in o && cmd !== 'capture') throw new Error('--capture-env requires the capture command');
+  if ('capture-env' in o && !['2', '3'].includes(o['capture-env'])) throw new Error('--capture-env needs 2 or 3');
+  if (o['capture-env'] === '3' && !o.cases) throw new Error('--capture-env 3 needs --cases to opt in');
   return o;
 }
 
@@ -243,12 +246,14 @@ export function refSource(fake) {
 
 /** Builds the `refs/shared.json` payload with provenance stamped (#1725, #1770). */
 /**
- * The capture environment's revision, stamped on every reference (`captureEnv`) and on refs/shared.json (#1869).
+ * The capture environment's revision, stamped on every reference (`captureEnv`) (#1869).
  * 1 (or none): taken before the capture checked its browser, so a Linux host may have drawn HA's page with classic
  * scrollbar gutters and without a CJK font. 2: lib/browser.mjs's launchForCapture and checkCaptureEnv, overlay
- * scrollbars and a CJK font, as a panel draws. Bump it when the capture's browser changes how HA's page draws.
+ * scrollbars and a CJK font, as a panel draws. 3: the same checks plus Android Roboto leading on normal lines.
+ * Keep the default at 2 until the other cases have been checked against GeckoView.
  */
-export const CAPTURE_ENV = 2;
+export const CAPTURE_ENV = 3;
+export const DEFAULT_CAPTURE_ENV = 2;
 
 /** The capture environment's revision a reference or refs/shared.json records: 1 if it records none. */
 export function refCaptureEnv(json) {
@@ -260,12 +265,36 @@ export function refCaptureEnv(json) {
  * committed reference's revision ([revisions]); null when none is. Each case's reference stands alone, so the
  * refresh goes ahead (#1870's review).
  */
-export function captureEnvNote(revisions, current = CAPTURE_ENV) {
+export function captureEnvNote(revisions, current = DEFAULT_CAPTURE_ENV) {
   const older = revisions.filter((r) => r < current).length;
   if (!older) return null;
   return `${older} committed reference${older === 1 ? ' is' : 's are'} still capture environment revision `
-    + `${current - 1} or older (no "captureEnv"; revision ${current} is lib/args.mjs CAPTURE_ENV): a full --refresh `
-    + 're-captures them';
+    + `${current - 1} or older. ` + (current === DEFAULT_CAPTURE_ENV
+      ? 'A full --refresh re-captures them.'
+      : `Revision ${current} applies only to the selected cases.`);
+}
+
+/**
+ * Cases sharing a browser context must use the same font metrics. Preserve the existing revision even on a
+ * full refresh. A new frame follows its siblings. Pre-check captures (1) can only be refreshed with the checks
+ * introduced in 2. Changing an existing case requires both --cases and --capture-env.
+ */
+export function captureGroups({ cases, allFrames, revisionOf, args }) {
+  const groups = new Map();
+  const requested = Number(args['capture-env'] ?? DEFAULT_CAPTURE_ENV);
+  for (const c of cases) {
+    let revision = requested;
+    if (!(args.cases && args['capture-env'])) {
+      const recorded = new Set((c.frames ?? allFrames).map((frame) => revisionOf(c.id, frame))
+        .filter((rev) => rev !== null).map((rev) => rev === 1 ? 2 : rev));
+      if (recorded.size > 1) throw new Error(`${c.id} has mixed revisions: select --cases ${c.id} and --capture-env`);
+      if (recorded.size) [revision] = recorded;
+      if (![2, 3].includes(revision)) throw new Error(`${c.id}: unsupported capture environment ${revision}`);
+    }
+    if (!groups.has(revision)) groups.set(revision, []);
+    groups.get(revision).push(c);
+  }
+  return groups;
 }
 
 /**
@@ -273,7 +302,7 @@ export function captureEnvNote(revisions, current = CAPTURE_ENV) {
  * another revision than [current] on a frame outside [selected], beside the ones it writes. [revisionOf](id, frame)
  * is that reference's revision, or null for none. Cases with no frames list are on [allFrames].
  */
-export function frameMixRefusal({ cases, selected, allFrames, revisionOf, current = CAPTURE_ENV }) {
+export function frameMixRefusal({ cases, selected, allFrames, revisionOf, current = DEFAULT_CAPTURE_ENV }) {
   const left = [];
   for (const c of cases) {
     const on = c.frames ?? allFrames;
@@ -292,8 +321,7 @@ export function frameMixRefusal({ cases, selected, allFrames, revisionOf, curren
 
 /**
  * Whether a capture writes refs/shared.json: the default release's full refresh, or the first capture into a corpus
- * without one. A partial refresh leaves it as it was: its HA inputs match (or the capture stopped), and its revision
- * is the last full refresh's, which this one doesn't lift for the references it leaves alone.
+ * without one. The shared HA inputs are independent of the browser environment used for each case.
  */
 export function writesShared({ ownShared, partial, committedExists }) {
   return ownShared && (!partial || !committedExists);
@@ -312,7 +340,6 @@ export function buildSharedRef({ fake, haVersion, haConfig, themes }) {
   return {
     _comment: 'What every reference shares: HA version, the config fields Vitro reads, and the themes (scrubbed). Written by tools/vitro-parity/capture.mjs.',
     source: refSource(fake),
-    captureEnv: CAPTURE_ENV,
     haVersion,
     haConfig,
     themes,
@@ -320,14 +347,14 @@ export function buildSharedRef({ fake, haVersion, haConfig, themes }) {
 }
 
 /** Builds a case reference JSON payload with `source`, `pngSha256` and `captureEnv` stamped (#1725, #1770, #1869). */
-export function buildCaseRef({ fake, png, fields }) {
+export function buildCaseRef({ fake, png, fields, captureEnv = DEFAULT_CAPTURE_ENV }) {
   const { case: caseId, frame, ...rest } = fields;
   return {
     ...(caseId !== undefined ? { case: caseId } : {}),
     ...(frame !== undefined ? { frame } : {}),
     source: refSource(fake),
     pngSha256: sha256Hex(png),
-    captureEnv: CAPTURE_ENV,
+    captureEnv,
     ...rest,
   };
 }

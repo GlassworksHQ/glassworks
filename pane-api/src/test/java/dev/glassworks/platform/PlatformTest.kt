@@ -85,6 +85,14 @@ class PlatformTest {
         }
     }
 
+    /** #1930: from Android 13 notifications are off until the app asks for them, and Samsung's screen wakes need them. */
+    @Test
+    fun `notifications need a grant from Android 13`() {
+        for (level in 21..40) {
+            assertEquals("API $level", if (level >= 33) android.Manifest.permission.POST_NOTIFICATIONS else null, PlatformApi(level).notificationPermission)
+        }
+    }
+
     @Test
     fun `each query flips at its boundary and nowhere else`() {
         for ((name, firstLevel, query) in queries) {

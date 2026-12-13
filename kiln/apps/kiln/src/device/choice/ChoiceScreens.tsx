@@ -4,16 +4,20 @@
 // (docs/design/kiln/community-images.md): Glassworks first and picked with no badge, the community
 // images one quiet click away, who makes a community image on every one of its screens, and a failed
 // download shown as Kiln's bug with Try again and Report this, never as a file to fetch by hand.
+import { Outcome } from '../../components/Outcome';
 import type { ImageRecipe } from '@glassworks/kiln-core';
 import { fmtSize } from '@glassworks/kiln-core';
 import { cap, useText } from '../../i18n/I18n';
-import { useKilnT } from '../../i18n/kiln';
+import { kilnText as t, useKilnT } from '../../i18n/kiln';
 import { rich } from '../../i18n/rich';
 import * as RadioGroup from '@radix-ui/react-radio-group';
 import type { FileCheck, ImageSession, ImageState } from '../imageSession';
+import { ReportProblem } from '../../report/ProblemDialog';
+import { browserLine, whereLine } from '../../report/problem';
 import { TestOnly } from '../ReleaseApk';
 import { Foot } from '../../components/Nav';
 import { Usually } from '../../components/Kit';
+import { StarOnGitHub } from '../../components/StarOnGitHub';
 import { totalTime } from '../words';
 import c from './choice.module.css';
 
@@ -118,6 +122,13 @@ export function Choose({ f, s }: P) {
   );
 }
 
+// The suggested GitHub issue text stays English, just like the diagnostic the route adds.
+function downloadProblem(file: FileCheck, name: string) {
+  return file.state === 'bad'
+    ? t('file.couldNotVerify', { file: file.name, name })
+    : t('file.couldNotDownload', { file: file.name, name });
+}
+
 /** One file's progress, its check, or what went wrong, with the report a failure needs. */
 export function FileRow({ f, file }: { f: ImageSession; file: FileCheck }) {
   const t = useKilnT();
@@ -139,12 +150,19 @@ export function FileRow({ f, file }: { f: ImageSession; file: FileCheck }) {
         {file.state === 'ok' && <span className="status ok">{t('file.verified')}</span>}
         {failed && (
           <span className="status err" role="alert">
-            {/* the error itself goes to the technical log and the report, not on the screen (issue 672) */}
+            {/* the error itself goes to the technical log only, not on the screen (issue 672) */}
             {file.state === 'bad' ? t('file.bad') : t('file.failed')}
             {' '}{f.state.changed ? t('file.failed.earlier', { the: f.frame.the }) : t('file.failed.nothing', { the: f.frame.the })}
           </span>
         )}
-        {failed && <span className="small">{rich(t, 'file.report', { report: <a className="link" href={f.reportUrl(file)} target="_blank" rel="noopener">{t('file.report.link')}</a> })}</span>}
+        {failed && (
+          <ReportProblem
+            label={t('file.reportProblem')} demos={false}
+            where={() => whereLine(document.title, 'Download', true)} browser={() => browserLine()}
+            what={downloadProblem(file, f.recipe.name)}
+            diagnostic={file.state === 'bad' ? 'mismatch' : 'download'}
+          />
+        )}
       </div>
     </div>
   );
@@ -260,8 +278,7 @@ export function DoneCommunity({ f, log }: { f: ImageSession; log: React.ReactNod
   return (
     <section className="card" aria-labelledby="h">
       <Whose r={r} />
-      <span className="okmark" aria-hidden="true">✓</span>
-      <h2 id="h">{t('done.community.title', { name: r.name, the: f.frame.the })}</h2>
+      <Outcome>{t('done.community.title', { name: r.name, the: f.frame.the })}</Outcome>
       <p className="lede">{f.state.communityWifi === 'on' ? cap(t('done.community.wifi', { the: f.frame.the })) : t('done.community.firstStart')}</p>
       {f.state.communityWifi === 'unconfirmed' && <p className="small" role="status">{t('done.community.unconfirmed', { name: r.name })}</p>}
       <div className="well">
@@ -271,6 +288,7 @@ export function DoneCommunity({ f, log }: { f: ImageSession; log: React.ReactNod
         </div>
       </div>
       <WayBack f={f} other={f.recipes[0]!} />
+      <StarOnGitHub />
       {log}
     </section>
   );

@@ -5,6 +5,8 @@
 // person does (usually nothing) and must not do. Instructions numbers a physical procedure and lets the person tick it
 // off. BrowserAsk warns before the browser's own device list opens. Note is the one callout. Problem is every error.
 // Nothing here names a frame: the words come in from the frame's data.
+import { TroubleReport } from './Nav';
+import { Outcome } from './Outcome';
 import * as Collapsible from '@radix-ui/react-collapsible';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useText } from '../i18n/I18n';
@@ -99,13 +101,15 @@ export function useForward(at: number): number {
 
 
 /**
- * The one way Kiln shows work: "Step 2 of 5", a bar, then every step with its mark and its word (Done, Now, Your turn,
+ * The one way Kiln shows work: "Operation 2 of 5", a bar, then every step with its mark and its word (Done, Now, Your turn,
  * or how long it takes). The running step carries its note. A screen reader hears the running step when it changes.
  */
-export function Progress({ rows: given, label: givenLabel, aside: givenAside, live = true }: {
+export function Progress({ rows: given, label: givenLabel, aside: givenAside, overall, live = true }: {
   rows: readonly ProgressRow[];
   label: string;
-  /** Said at the right of "Step n of m": the whole's estimate ("68% · under a minute"). */
+  /** When the installer measures overall work, use its fraction instead of weighting every step equally. */
+  overall?: number;
+  /** Said at the right of the operation count: the whole's estimate ("68% · under a minute"). */
   aside?: string;
   /** `false`: the screen announces its steps in its own words. */
   live?: boolean;
@@ -120,8 +124,10 @@ export function Progress({ rows: given, label: givenLabel, aside: givenAside, li
   const at = rows.findIndex((r) => r.state !== 'done');
   const cur = at >= 0 ? rows[at] : undefined;
   const done = at < 0 ? rows.length : at;
-  const whole = rows.length ? Math.min(100, Math.round(((done + (cur?.state === 'now' ? cur.x ?? 0 : 0)) / rows.length) * 100)) : 100;
-  const count = cur ? t('kit.progress.stepOf', { at: at + 1, count: rows.length }) : t('kit.progress.allDone');
+  const partial = cur?.state === 'now' ? cur.x ?? 0 : 0;
+  const estimated = rows.length ? (done + partial) / rows.length : 1;
+  const whole = overall === undefined ? Math.min(100, Math.round(estimated * 100)) : Math.floor(overall * 100);
+  const count = cur ? t('kit.progress.operation', { at: at + 1, count: rows.length }) : t('kit.progress.allDone');
   return (
     <div className="progress">
       <div className="progress-head">
@@ -129,8 +135,8 @@ export function Progress({ rows: given, label: givenLabel, aside: givenAside, li
         {aside && <span className="progress-time">{aside}</span>}
       </div>
       <div className={`meter${cur?.state === 'bad' ? ' bad' : ''}`} role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={whole}
-        aria-valuetext={cur ? t('kit.progress.now', { count, label: cur.label }) : count}>
-        <i style={{ width: `${Math.max(2, whole)}%` }} />
+        aria-valuetext={cur ? aside ? t('kit.progress.withAside', { count, label: cur.label, aside }) : t('kit.progress.now', { count, label: cur.label }) : count}>
+        <i style={{ width: `${whole}%` }} />
       </div>
       <ol className="plist" aria-label={label}>
         {rows.map((r, i) => {
@@ -164,7 +170,7 @@ export function Hands({ the, children }: { the: string; children?: ReactNode }) 
     <div className="hands" role="note">
       <span className="ico"><PlugGlyph /></span>
       <span className="grow">
-        <b>{t('kit.hands.title')}</b>
+        <b>{t('kit.hands.working')}</b>
         <span>{children ?? t('kit.hands.body', { the })}</span>
       </span>
     </div>
@@ -328,11 +334,11 @@ export function Problem({ title, safe, safeTone = 'ok', fix, children, details }
   const t = useSetupT();
   return (
     <section className="card err" aria-labelledby="h">
-      <span className="err-mark" aria-hidden="true">!</span>
-      <h2 id="h">{title}</h2>
+      <Outcome stopped>{title}</Outcome>
       {safe && <Note tone={safeTone} role="status">{safe}</Note>}
       {fix && <div className="fix"><b>{t('kit.problem.fix')}</b><div>{fix}</div></div>}
       {children}
+      <TroubleReport />
       {details && <Details>{details}</Details>}
     </section>
   );

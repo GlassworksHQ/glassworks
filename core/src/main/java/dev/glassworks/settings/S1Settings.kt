@@ -95,6 +95,7 @@ object S1Settings {
             account = runtime.dashboardAccount::shown,
             product = runtime.build.product,
             screenLock = { dev.glassworks.platform.ScreenLock.secure(context) },
+            wakeBlocked = { frame.wakeNeedsNotifications && !dev.glassworks.platform.Platform.notificationsAllowed(context) },
             panelIp = { dev.glassworks.platform.PanelAddress.now(context) },
             volume = runtime.volume(context),
             dashboards = { Dashboards.latest ?: DashboardOptions.parse(prefs.dashboardsJson).orEmpty() },

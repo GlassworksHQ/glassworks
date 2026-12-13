@@ -1,0 +1,238 @@
+{
+ "states": [
+  {
+   "entity_id": "sensor.blank",
+   "state": "1",
+   "attributes": {
+    "friendly_name": "Level"
+   }
+  },
+  {
+   "entity_id": "sensor.null",
+   "state": "1",
+   "attributes": {
+    "friendly_name": "Level"
+   }
+  },
+  {
+   "entity_id": "sensor.12",
+   "state": "1",
+   "attributes": {
+    "friendly_name": "Level"
+   }
+  },
+  {
+   "entity_id": "sensor.3",
+   "state": "1",
+   "attributes": {
+    "friendly_name": "Level"
+   }
+  },
+  {
+   "entity_id": "sensor.desk",
+   "state": "1",
+   "attributes": {
+    "friendly_name": "Level"
+   }
+  }
+ ],
+ "entities": {
+  "entities": [
+   {
+    "ei": "sensor.blank",
+    "di": "blank",
+    "pl": "demo",
+    "en": "Level"
+   },
+   {
+    "ei": "sensor.null",
+    "di": "null",
+    "pl": "demo",
+    "en": "Level"
+   },
+   {
+    "ei": "sensor.12",
+    "di": "12",
+    "pl": "demo",
+    "en": "Level"
+   },
+   {
+    "ei": "sensor.3",
+    "di": "3",
+    "pl": "demo",
+    "en": "Level"
+   },
+   {
+    "ei": "sensor.desk",
+    "di": "desk",
+    "pl": "demo",
+    "en": "Level"
+   }
+  ],
+  "entity_categories": {
+   "0": "diagnostic",
+   "1": "config"
+  }
+ },
+ "areas": [],
+ "devices": [
+  {
+   "id": "12",
+   "name": "Twelve"
+  },
+  {
+   "id": "3",
+   "name": "Three"
+  },
+  {
+   "id": "blank",
+   "name": "Fallback",
+   "name_by_user": " "
+  },
+  {
+   "id": "null",
+   "name": null
+  },
+  {
+   "id": "desk",
+   "name": "Meter",
+   "name_by_user": "  Desk  "
+  }
+ ],
+ "floors": [],
+ "ui": {
+  "ui.panel.lovelace.strategy.home.unnamed_device": "Unnamed device",
+  "ui.panel.lovelace.strategy.home-other-devices.all_organized_title": "All devices are organized",
+  "ui.panel.lovelace.strategy.home-other-devices.all_organized_content": "There are no unassigned devices left. All devices are organized into areas."
+ },
+ "expected": {
+  "type": "sections",
+  "header": {
+   "badges_position": "bottom"
+  },
+  "max_columns": 3,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Three",
+      "tap_action": {
+       "action": "none"
+      },
+      "badges": []
+     },
+     {
+      "type": "entities",
+      "entities": [
+       {
+        "entity": "sensor.3",
+        "name": {
+         "type": "entity"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Twelve",
+      "tap_action": {
+       "action": "none"
+      },
+      "badges": []
+     },
+     {
+      "type": "entities",
+      "entities": [
+       {
+        "entity": "sensor.12",
+        "name": {
+         "type": "entity"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Unnamed device",
+      "tap_action": {
+       "action": "none"
+      },
+      "badges": []
+     },
+     {
+      "type": "entities",
+      "entities": [
+       {
+        "entity": "sensor.blank",
+        "name": {
+         "type": "entity"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Unnamed device",
+      "tap_action": {
+       "action": "none"
+      },
+      "badges": []
+     },
+     {
+      "type": "entities",
+      "entities": [
+       {
+        "entity": "sensor.null",
+        "name": {
+         "type": "entity"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Desk",
+      "tap_action": {
+       "action": "none"
+      },
+      "badges": []
+     },
+     {
+      "type": "entities",
+      "entities": [
+       {
+        "entity": "sensor.desk",
+        "name": {
+         "type": "entity"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "frontend": "20261125.1"
+}

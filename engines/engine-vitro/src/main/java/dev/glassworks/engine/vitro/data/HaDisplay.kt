@@ -60,12 +60,23 @@ object HaDisplay {
     @Volatile var deviceParents: Map<String, String> = emptyMap()
         private set
 
+    /** Devices whose name includes their parent (`next_name_part` is `parent_device`). */
+    @Volatile var devicesNamingParent: Set<String> = emptySet()
+        private set
+
     /** Area id to the area, from `config/area_registry/list`. */
     @Volatile var areas: Map<String, Area> = emptyMap()
         private set
 
     /** Floor id to its name, from `config/floor_registry/list`. */
     @Volatile var floors: Map<String, String> = emptyMap()
+        private set
+
+    /** One floor of `config/floor_registry/list`: its name, and what `ha-floor-icon` draws (its icon, else its level's). */
+    data class Floor(val name: String, val icon: String?, val level: Int?)
+
+    /** Floor id to the floor, in the registry's order (`hass.floors`', which a vacuum's clean-areas view follows). */
+    @Volatile var floorEntries: Map<String, Floor> = emptyMap()
         private set
 
     /** The registry in HA's order (an area card's sensors and camera follow it). */
@@ -110,8 +121,10 @@ object HaDisplay {
         devices = emptyMap()
         deviceAreas = emptyMap()
         deviceParents = emptyMap()
+        devicesNamingParent = emptySet()
         areas = emptyMap()
         floors = emptyMap()
+        floorEntries = emptyMap()
         componentIcons.clear(); platformIcons.clear(); stateLabels.clear()
         labelRevision++
         translatedDomains.clear(); translatedPlatforms.clear(); iconDomains.clear(); iconPlatforms.clear(); refused.clear()
@@ -167,9 +180,11 @@ object HaDisplay {
         val out = HashMap<String, String>(result.length() * 2)
         val inArea = HashMap<String, String>()
         val parents = HashMap<String, String>()
+        val namingParent = HashSet<String>()
         for (i in 0 until result.length()) {
             val d = result.optJSONObject(i) ?: continue
             if (!d.isNull("area_id")) d.optString("area_id").takeIf { it.isNotEmpty() }?.let { inArea[d.optString("id")] = it }
+            if (d.optString("next_name_part") == "parent_device") namingParent += d.optString("id")
             if (d.has("parent_device_id") && !d.isNull("parent_device_id")) {
                 d.optString("parent_device_id").takeIf { it.isNotEmpty() }?.let { parents[d.optString("id")] = it }
             }
@@ -180,11 +195,12 @@ object HaDisplay {
         devices = out
         deviceAreas = inArea
         deviceParents = parents
+        devicesNamingParent = namingParent
     }
 
-    /** Reads `config/area_registry/list`'s result. */
+    /** Reads `config/area_registry/list`'s result, in its order (`hass.areas`', which a vacuum's areas follow). */
     fun applyAreas(result: org.json.JSONArray) {
-        val out = HashMap<String, Area>(result.length() * 2)
+        val out = LinkedHashMap<String, Area>(result.length() * 2)
         fun JSONObject.str(key: String) = if (isNull(key)) null else optString(key).ifEmpty { null }
         for (i in 0 until result.length()) {
             val a = result.optJSONObject(i) ?: continue
@@ -197,16 +213,22 @@ object HaDisplay {
         areas = out
     }
 
-    /** Reads `config/floor_registry/list`'s result, keeping each floor's name. */
+    /** Reads `config/floor_registry/list`'s result, keeping each floor's name, icon and level, in its order. */
     fun applyFloors(result: org.json.JSONArray) {
         val out = HashMap<String, String>(result.length() * 2)
+        val entries = LinkedHashMap<String, Floor>(result.length() * 2)
         for (i in 0 until result.length()) {
             val f = result.optJSONObject(i) ?: continue
             val id = f.optString("floor_id").ifEmpty { continue }
             if (f.isNull("name")) continue
-            f.optString("name").takeIf { it.isNotEmpty() }?.let { out[id] = it }
+            val name = f.optString("name").takeIf { it.isNotEmpty() } ?: continue
+            out[id] = name
+            val icon = if (f.isNull("icon")) null else f.optString("icon").ifEmpty { null }
+            val level = if (!f.has("level") || f.isNull("level")) null else f.optInt("level")
+            entries[id] = Floor(name, icon, level)
         }
         floors = out
+        floorEntries = entries
     }
 
     /** [areaId]'s name, or null before the area registry is in (or for an unknown area). */
@@ -218,48 +240,58 @@ object HaDisplay {
     /** [deviceId]'s name (`name_by_user`, else `name`), or null. */
     fun deviceName(deviceId: String): String? = devices[deviceId]
 
-    /** The area [entityId] is in: its own, else its device's (HA's `getEntityContext`). */
-    fun areaOf(entityId: String): String? {
-        val e = registry[entityId] ?: return null
-        return e.areaId ?: e.deviceId?.let { deviceAreas[it] }
-    }
+    /** HA's computeDeviceName trims each name before the formatter joins the nonempty parts. */
+    internal fun deviceNamePart(deviceId: String?): String? = deviceId?.let { devices[it] }?.trim()?.takeIf { it.isNotEmpty() }
+
+    fun areaOf(entityId: String): String? = areaOf(registry[entityId])
+
+    /** HA's `getEntityAreaId` and `getDeviceAreaId` stop at the immediate parent, regardless of the name chain. */
+    internal fun areaOf(entry: Entry?): String? =
+        entry?.areaId ?: entry?.deviceId?.let { device ->
+            deviceAreas[device] ?: deviceParents[device]?.let { deviceAreas[it] }
+        }
 
     /**
      * The entities of [areaId] an area card counts, in HA's registry order: not hidden, no entity category
      * (`generateEntityFilter` with `entity_category: "none"`).
      */
     fun areaEntityIds(areaId: String): List<String> =
-        registry.entries.filter { (id, e) -> !e.hidden && !e.categorized && areaOf(id) == areaId }.map { it.key }
+        registry.entries.filter { (_, e) -> !e.hidden && !e.categorized && areaOf(e) == areaId }.map { it.key }
+
+    /** HA keeps context names in order and flips the separator for the current frontend language. */
+    internal val contextSeparator: String
+        get() = if (HaFrontend.isRtl(HaLocale.current.language)) " ◂ " else " ▸ "
 
     /**
      * The name HA's cards give an entity on a device (`hass.formatEntityName`'s default): the device's name, then the
      * entity's own name as it is ("Sunset Lamp Sunset"; "Fridge" + "Fridge temperature" stays "Fridge Fridge
      * temperature", as HA's page draws it), or the device's name alone for its main entity. Null when the entity has
-     * no device (or the registries haven't arrived): callers use the friendly name. [separator] joins the two (HA's
-     * history charts use " ▸ ").
+     * no device (or the registries haven't arrived): callers use the friendly name.
      */
-    fun deviceEntityName(entityId: String, separator: String = " "): String? {
+    fun deviceEntityName(entityId: String): String? {
         val entry = registry[entityId] ?: return null
         val device = entry.deviceId?.let { devices[it] } ?: return null
         val own = entry.name?.trim()
-        return if (own.isNullOrEmpty() || own.equals(device, ignoreCase = true)) device else "$device$separator$own"
+        return if (own.isNullOrEmpty() || own.equals(device, ignoreCase = true)) device else "$device $own"
     }
 
     /** An entity's name in parts, as HA's `computeEntityNameParts` gives them: null where it has none. */
-    data class NameParts(val area: String?, val device: String?, val entity: String?)
+    data class NameParts(val area: String?, val device: String?, val entity: String?, val parentDevice: String? = null)
 
     /**
-     * HA's `computeEntityEntryNameParts` (#885): the entity's area (its own, else its device's), its device's name and
-     * its own name (null for a device's main entity). The device takes part when the entity has no name of its own or
-     * its `next_name_part` is "device", as in HA; otherwise the name stops at the entity. Without a registry entry,
-     * [friendlyName] alone.
+     * HA's `computeEntityEntryNameParts` follows `next_name_part` from entity to device to parent. A device
+     * still names its unnamed main entity. The area can come from the parent even when its name is omitted.
      */
     fun nameParts(entityId: String, friendlyName: String): NameParts {
         val entry = registry[entityId] ?: return NameParts(null, null, friendlyName)
         val ownName = entry.name?.trim()?.takeIf { it.isNotEmpty() }
-        val device = entry.deviceId?.let { devices[it] }?.takeIf { ownName == null || entry.nextNamePart == "device" }
+        val linked = entry.nextNamePart == "device"
+        val deviceId = entry.deviceId
+        val device = if (ownName == null || linked) deviceNamePart(deviceId) else null
         val own = ownName ?: if (device == null) friendlyName else null
-        return NameParts(areaOf(entityId)?.let { areas[it]?.name }, device, own)
+        val parentId = deviceId?.let { deviceParents[it] }
+        val parent = if (linked && deviceId != null && deviceId in devicesNamingParent) deviceNamePart(parentId) else null
+        return NameParts(areaOf(entry)?.let { areas[it]?.name }, device, own, parent)
     }
 
     /** The domains and platforms among [entityIds] whose icons and translations aren't loaded yet. */

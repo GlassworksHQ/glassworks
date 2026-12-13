@@ -1,0 +1,49 @@
+{
+ "title": "HA 2026.12, dark theme, media player More Info (#1908). Play without track buttons, mute alone, missing sound modes and the single-member Join button.",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "media_player.lounge"
+ },
+ "more_info": "media_player.lounge",
+ "expect": {
+  "media_player.lounge": "idle"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "media_player.lounge": {
+    "state": "idle",
+    "last_changed": -1500,
+    "attributes": {
+     "friendly_name": "Lounge speaker",
+     "supported_features": 610361,
+     "group_members": [
+      "media_player.lounge"
+     ],
+     "media_content_type": "channel",
+     "media_channel": "Local news"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "media_player.lounge",
+    "pl": "demo",
+    "di": "dev-lounge",
+    "en": "Speaker",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-lounge",
+    "name": "Lounge"
+   }
+  ]
+ }
+}

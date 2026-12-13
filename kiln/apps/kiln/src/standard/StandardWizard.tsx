@@ -5,6 +5,7 @@
 import { useDisplayFrame } from '../i18n/frameNames';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react';
+import { wizardDiagnostic } from '../report/sessionDiagnostic';
 import { Shell, useBrowserChip } from '../components/Shell';
 import { useText } from '../i18n/I18n';
 import { useKilnT } from '../i18n/kiln';
@@ -31,7 +32,7 @@ export function StandardWizard({ session, base, before, outcome }: { session: St
   }, [s.ask, f, t]);
   const sp = { s, session, frame: f };
   return (
-    <Shell steps={standardRail(s, before, f.steps)} level={stackLevel(s)} error={s.screen === 'error'} chip={s.ask ? { kind: 'work', text: t('wizard.yourTurn') } : chip}
+    <Shell diagnostic={wizardDiagnostic(s)} steps={standardRail(s, before, f.steps)} level={stackLevel(s)} error={s.screen === 'error'} chip={s.ask ? { kind: 'work', text: t('wizard.yourTurn') } : chip}
       href={status(s) === 'idle' ? (r) => base + ROUTES[r] : undefined}>
       {chip?.kind === 'bad' ? <Browser />
         : s.screen === 'setup' ? <SetUp {...sp} />

@@ -67,11 +67,11 @@ These same credits are stored in [`design/frame.json`](design/frame.json) and di
 - **Supported hardware:** Original Qualcomm (MSM8916) Mirror units running stock software 1.x. Later revisions switched to an NXP i.MX8 board where only JTAG hardware access has been reported; those revisions are not supported. Note that screen size alone does not identify which board is inside ([see board revisions](research/revisions.md)).
 - **Android 6 legacy build:** Because the original Mirror runs Android 6.0.1, Kiln installs the dedicated legacy build of [Glassworks for Generic Android](../generic-android/README.md#the-legacy-build-android-6-and-7). It runs a frozen browser engine locked strictly to your Home Assistant address, starts upright in portrait mode, and guides you through Wi-Fi and Home Assistant sign-in from your phone or computer since the Mirror has no touchscreen.
 - **Keeping lululemon's system:** Kiln can also install Glassworks while keeping lululemon's own system in place, with a restore point that puts it back. See [Keeping lululemon's system](#keeping-lululemons-system).
-- **Performance grade:** Clarity v1: **E**. See [Performance](#performance) below.
+- **Performance grade:** Clarity v1: web **E**, Vitro **B** (provisional). See [Performance](#performance) below.
 
 ## Performance
 
-**Clarity v1: E.** The Mirror works best as a panel for light dashboards. On them, views open in about 2 seconds and live updates stay fluid, though a tap takes about half a second to show. Typical dashboards keep the browser busy for several seconds after they appear, and on the heavy test dashboard the Mirror ran out of memory in every run, so Android closed the dashboard page and Glassworks had to load it again. Clarity counts a lost page as failed. See the full report in [clarity/report.md](clarity/report.md) and the summary in [clarity/clarity.json](clarity/clarity.json) ([how Clarity grades](../../docs/clarity.md)).
+**Clarity v1: web E, Vitro B (provisional)** (web measured 2026-11-23, Vitro 2026-12-07). On the web engine, the Mirror works best as a panel for light dashboards. On them, views open in about 2 seconds and live updates stay fluid, though a tap takes about half a second to show. Typical dashboards keep the browser busy for several seconds after they appear, and on the heavy test dashboard the Mirror ran out of memory in every run, so Android closed the dashboard page and Glassworks had to load it again. Clarity counts a lost page as failed. With [Vitro](../../docs/vitro.md) on, it's a good panel for typical dashboards, cameras included: views open in about half a second and taps show in under 0.1 seconds. The heavy dashboard still keeps it busy for about 3 seconds after it's drawn. The Vitro grade is provisional because one of Clarity's clock checks ran slightly over its limit on the Mirror's network connection. See the full reports for [the web engine](clarity/web/report.md) and [Vitro](clarity/vitro/report.md) ([how Clarity grades](../../docs/clarity.md)).
 
 ## Known issues
 
@@ -201,6 +201,7 @@ Deep engineering notes from bringing up the Mirror (see [all research notes](../
 - [camera-stock.md](research/camera-stock.md) — Why the stock camera sent green stills and a stream with no pictures, then upside-down stills and a sideways stream, and what the camera pane does about it
 - [stock-inplace-parity.md](research/stock-inplace-parity.md) — USB debugging, the boot animation and one Home Assistant device on Stock-in-place, within its write-in-place limit
 - [stock-wifi-boot.md](research/stock-wifi-boot.md) — Why stock Wi-Fi switches itself off after a fast boot, and how the app turns it back on
+- [community-1-21-0-wifi-module.md](research/community-1-21-0-wifi-module.md) — A community report from a stock 1.21.0 Mirror: a fourth kernel build, and what its Wi-Fi module needs to load
 
 ## Files
 

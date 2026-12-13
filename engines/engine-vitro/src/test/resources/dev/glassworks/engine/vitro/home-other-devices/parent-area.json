@@ -1,0 +1,103 @@
+{
+ "states": [
+  {
+   "entity_id": "sensor.temp",
+   "state": "23",
+   "attributes": {
+    "friendly_name": "Temperature",
+    "unit_of_measurement": "°C",
+    "device_class": "temperature"
+   }
+  },
+  {
+   "entity_id": "binary_sensor.door",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Door"
+   }
+  }
+ ],
+ "entities": {
+  "entities": [
+   {
+    "ei": "sensor.temp",
+    "di": "desk",
+    "pl": "demo",
+    "en": "Temperature"
+   },
+   {
+    "ei": "binary_sensor.door",
+    "di": "porch",
+    "pl": "demo",
+    "en": "Door"
+   }
+  ],
+  "entity_categories": {
+   "0": "diagnostic",
+   "1": "config"
+  }
+ },
+ "areas": [
+  {
+   "area_id": "den",
+   "name": "Den"
+  }
+ ],
+ "devices": [
+  {
+   "id": "base",
+   "area_id": "den"
+  },
+  {
+   "id": "desk",
+   "name": "Meter",
+   "name_by_user": "  Desk  ",
+   "parent_device_id": "base"
+  },
+  {
+   "id": "porch",
+   "name": "Porch"
+  }
+ ],
+ "floors": [],
+ "ui": {
+  "ui.panel.lovelace.strategy.home.unnamed_device": "Unnamed device",
+  "ui.panel.lovelace.strategy.home-other-devices.all_organized_title": "All devices are organized",
+  "ui.panel.lovelace.strategy.home-other-devices.all_organized_content": "There are no unassigned devices left. All devices are organized into areas."
+ },
+ "expected": {
+  "type": "sections",
+  "header": {
+   "badges_position": "bottom"
+  },
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Porch",
+      "tap_action": {
+       "action": "none"
+      },
+      "badges": []
+     },
+     {
+      "type": "entities",
+      "entities": [
+       {
+        "entity": "binary_sensor.door",
+        "name": {
+         "type": "entity"
+        }
+       }
+      ]
+     }
+    ],
+    "column_span": 2
+   }
+  ]
+ },
+ "frontend": "20261125.1"
+}

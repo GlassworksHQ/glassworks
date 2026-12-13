@@ -10,6 +10,7 @@ import os
 import re
 import sys
 import unittest
+import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -18,6 +19,9 @@ os.environ.setdefault("GW_PERF_FRONTEND", os.path.join(ROOT, "tools", "perf", "t
 import fakehome as H  # noqa: E402
 
 CORPUS = os.path.join(ROOT, "engines", "engine-vitro", "src", "test", "parity")
+# What a recorded device registry keeps (lib/picker-device-keys.json, which lib/scrub.mjs reads too).
+with open(os.path.join(HERE, "..", "lib", "picker-device-keys.json"), encoding="utf-8") as _f:
+    PICKER_DEVICE_KEYS = json.load(_f)["keys"]
 
 
 class Conn:
@@ -61,6 +65,13 @@ class Home(unittest.TestCase):
 
     def test_now_is_local_time_in_the_homes_zone(self):
         self.assertEqual(H.NOW, datetime.datetime(2026, 11, 12, 16, 8, tzinfo=datetime.timezone.utc).timestamp())
+
+    def test_logbook_panel_streams_the_whole_home_or_only_the_picked_entities(self):
+        self.assertEqual(H.panels()["logbook"]["component_name"], "logbook")
+        self.case({"logbook": [{"entity_id": "light.a", "when": "-30m"}, {"entity_id": "light.b", "when": "-1h"}]})
+        msg = {"type": "logbook/event_stream", "start_time": H.iso(H.NOW - 7200), "end_time": H.iso(H.NOW)}
+        self.assertEqual([e["entity_id"] for e in call(msg)[1]["event"]["events"]], ["light.b", "light.a"])
+        self.assertEqual([e["entity_id"] for e in call(dict(msg, entity_ids=["light.a"]))[1]["event"]["events"]], ["light.a"])
 
     def test_fixture_times(self):
         self.assertEqual(H.at(-60), H.NOW - 60)
@@ -387,6 +398,13 @@ class Home(unittest.TestCase):
         self.assertEqual(H.areas()[0]["picture"], None)
         self.assertEqual([u["name"] for u in H.users()], ["Parity", "Alex"])
         self.assertTrue(H.user()["is_admin"])
+
+    def test_labels_are_the_fixtures(self):
+        # The History panel's add-target picker lists them (#1736); none without the fixture's.
+        self.case({})
+        self.assertEqual(H.labels(), [])
+        self.case({"labels": [{"label_id": "night", "name": "Night", "description": "Lights at night"}]})
+        self.assertEqual([(lb["label_id"], lb["name"], lb["icon"], lb["color"]) for lb in H.labels()], [("night", "Night", None, None)])
 
     def test_an_entrys_options_are_the_full_entrys_alone(self):
         # A cover's favorite positions live in its entry's options: `config/entity_registry/get` has them,
@@ -816,6 +834,29 @@ class Cameras(unittest.TestCase):
         self.assertEqual(diffs, [])
 
 
+SERVICE_NAME = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
+
+
+def without_action_names(v):
+    """[v] without its actions' literal service names (`perform_action: light.turn_on`): a service is no entity. A
+    template there (button-card's `[[[ … ]]]`) stays, with the entities it reads."""
+    if isinstance(v, dict):
+        return {k: without_action_names(x) for k, x in v.items()
+                if not (k in ("perform_action", "service") and isinstance(x, str) and SERVICE_NAME.match(x))}
+    if isinstance(v, list):
+        return [without_action_names(x) for x in v]
+    return v
+
+
+class ActionNamesTest(unittest.TestCase):
+    def test_a_literal_service_is_no_entity_and_a_templates_entities_stay(self):
+        card = {"tap_action": {"perform_action": "light.turn_on", "service": "light.toggle"},
+                "hold_action": {"service": "[[[ return states['light.kitchen'].state === 'on' ? 'light.turn_off' : 'light.turn_on'; ]]]"}}
+        named = set(ID.findall(json.dumps(without_action_names(card))))
+        self.assertEqual(without_action_names(card)["tap_action"], {})
+        self.assertIn("light.kitchen", named)
+
+
 class Corpus(unittest.TestCase):
     """The committed corpus: each case's fixture serves what its card shows, and is made up."""
 
@@ -834,7 +875,10 @@ class Corpus(unittest.TestCase):
             if not isinstance(fx, dict):
                 missing.append(f"{cid}: no fixture")
                 continue
-            named = {m for m in ID.findall(json.dumps(doc.get("card") or doc.get("view_config"))) if m.split(".")[0] in DOMAINS and not m.startswith("sun.") and not m.split(".", 1)[1].startswith("missing")}
+            # An action's name (`perform_action: light.turn_on`, the Lights panel's heading badges) is a service, no entity.
+            # A panel case (`panel`, #1736) names its entities in its URL: decoded, as its page reads them.
+            subject = doc.get("card") or doc.get("view_config") or urllib.parse.unquote(doc.get("panel") or "")
+            named = {m for m in ID.findall(json.dumps(without_action_names(subject))) if m.split(".")[0] in DOMAINS and not m.startswith("sun.") and not m.split(".", 1)[1].startswith("missing")}
             named = {m for m in named if not re.match(r"^(todo|calendar|person)\.(item|event)", m)}
             # A transition case (transitions.py): its states before, then its change; what it expects is the state after.
             change = (doc.get("transition") or {}).get("states") or {}
@@ -842,6 +886,11 @@ class Corpus(unittest.TestCase):
             named -= {k for k, v in change.items() if v is None} | {k for k in change if k not in (doc["fixture"].get("states") or {})}
             for e in sorted(named - set(fx.get("states") or {})):
                 missing.append(f"{cid}: {e} has no state")
+            # A panel's charts span the URL's own dates: each entity it names has a series there, fixed at NOW, so its
+            # reference doesn't move with the clock.
+            if (doc.get("panel") or "").split("?")[0] == "/history":
+                for e in sorted(named - set(fx.get("history") or {})):
+                    missing.append(f"{cid}: the panel's {e} has no history series")
             # A glob of a domain the fake serves must match at least one of the case's states.
             card_text = json.dumps(doc.get("card") or doc.get("view_config"))
             for g in sorted({g for g in GLOB.findall(card_text) if g.split(".")[0] in DOMAINS}):
@@ -990,6 +1039,9 @@ class Corpus(unittest.TestCase):
                             stale.append(f"{frame}/{cid}: {req['type']}")
                         continue
                     out = call(dict(req))
+                    if req["type"] == "config/device_registry/list" and out[0].get("success"):
+                        # the capture keeps only what the picker reads of a device (lib/scrub.mjs pickerDeviceKeys)
+                        out[0]["result"] = [{k: d[k] for k in PICKER_DEVICE_KEYS if k in d} for d in out[0]["result"]]
                     if "error" in c:
                         ok = not out[0]["success"]
                     elif not c.get("events"):        # a one-shot command: its result

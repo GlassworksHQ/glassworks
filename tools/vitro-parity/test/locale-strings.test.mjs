@@ -1,0 +1,53 @@
+// locale-data.mjs's key list (#1966): every literal key and every key the code builds (BUILT_KEYS), and a built key
+// whose source no longer builds it reported, key by key, so the list follows the code. Reads two Kotlin sources; no
+// frontend, no browser.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { BUILT_KEYS } from '../lib/localekeys.mjs';
+import { usedKeys, within } from '../lib/localestrings.mjs';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const JAVA = join(ROOT, 'engines/engine-vitro/src/main/java');
+const SOURCES = [...new Set(BUILT_KEYS.map((b) => b.source))];
+
+/** The built keys' real sources, by path, each with [edit] applied to it. */
+function sources(edit = (text) => text) {
+  return Object.fromEntries(SOURCES.map((s) => [join(JAVA, s), edit(readFileSync(join(JAVA, s), 'utf8'), s)]));
+}
+
+test('every built key is used, and current in its source', () => {
+  const { keys, stale } = usedKeys(sources());
+  for (const { key } of BUILT_KEYS) assert.ok(keys.includes(key), key);
+  assert.deepEqual(stale, []);
+});
+
+test('a branch gone from its source makes that key stale, and only that key', () => {
+  const { stale } = usedKeys(sources((t) => t.replace('"temperature_up"', '"temperature_raise"')));
+  assert.equal(stale.length, 1, stale.join('\n'));
+  assert.ok(stale[0].startsWith('ui.components.climate-control.temperature_up ('), stale[0]);
+  // "lower_temperature_up" and "upper_temperature_up" hold "temperature_up" too: only the quoted literal counts.
+  const lights = usedKeys(sources((t) => t.replace('"on" to "off"', 'true to false'))).stale.map((s) => s.split(' ')[0]).sort();
+  assert.deepEqual(lights, ['ui.panel.lovelace.strategy.light.on', 'ui.panel.lovelace.strategy.light.turn_off_area']);
+});
+
+test('a template gone makes every key it built stale, and a source file gone too', () => {
+  const { stale } = usedKeys(sources((t) => t.replace('"ui.components.climate-control." + when', 'climateName(')));
+  assert.equal(stale.length, 6, stale.join('\n'));
+  const none = usedKeys({}).stale;
+  assert.equal(none.length, BUILT_KEYS.length);
+  assert.ok(none.every((s) => s.includes('(no dev/glassworks/')), none.join('\n'));
+});
+
+test('the keys are sorted and each once', () => {
+  const { keys } = usedKeys({ '/a.kt': '"ui.card.lock.lock" "ui.card.lock.lock" "state.default.on"' }, []);
+  assert.deepEqual(keys, ['state.default.on', 'ui.card.lock.lock']);
+});
+
+test('a file the generator reads or writes stays inside its directory', () => {
+  const dir = join(ROOT, 'engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/locale');
+  assert.equal(within(dir, 'strings-en.json'), join(dir, 'strings-en.json'));
+  for (const bad of ['../strings-en.json', '../../x.json', '/etc/passwd', '', '.']) assert.throws(() => within(dir, bad), bad);
+});

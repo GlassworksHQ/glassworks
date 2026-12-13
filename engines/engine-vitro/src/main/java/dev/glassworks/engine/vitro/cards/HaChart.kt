@@ -511,6 +511,9 @@ class ChartView(context: Context, private val density: Float) : View(context) {
 
     private var build: ((Float, Float) -> ChartScene)? = null
     private var scene: ChartScene? = null
+
+    /** The scene last built for this chart's size, or null before its first layout (tests). */
+    internal val builtScene: ChartScene? get() = scene
     private var builtWidth = -1f
     private var builtHeight = Float.NaN
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)

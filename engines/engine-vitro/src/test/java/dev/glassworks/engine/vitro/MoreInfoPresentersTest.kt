@@ -135,6 +135,8 @@ class MoreInfoPresentersTest {
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            // HA's config: formatEntityAttributeValue takes the temperature's unit from its unit system.
+            haConfig = { org.json.JSONObject().put("unit_system", org.json.JSONObject().put("temperature", "°C")) },
         )
         for ((current, shown) in listOf(19 to "19\u00A0°C", 18.25 to "18.25\u00A0°C")) {
             store.putLocal(EntityState("climate.hall", "heat", mapOf("current_temperature" to current, "temperature" to 21.0,
@@ -149,45 +151,43 @@ class MoreInfoPresentersTest {
         }
     }
 
-    /**
-     * HA's more-info-lock has an Open button for a lock that supports `LockEntityFeature.OPEN`, and more-info-fan a
-     * preset mode menu, a direction and an oscillation switch for the features behind them. The sheet draws none of
-     * them, so each goes to HA's dialog, with its reason; a lock or fan without them stays the sheet's.
-     */
     @Test
-    fun aClimateWithAControlTheSheetDoesntDrawGoesToHa() {
-        // #1906: more-info-climate's fan, swing and horizontal swing menus (each with its list) and its target humidity
-        // toggle, which the sheet's climate view doesn't draw yet. The maintainer's AC: 395, with fan_modes.
+    fun aClimatesDialogIsTheSheetsWithEveryControl() {
+        // #1906: more-info-climate ported (MoreInfoClimateView): its fan, swing and horizontal swing menus and its
+        // target humidity toggle are the sheet's, so no climate goes to HA's dialog but for a custom element.
         fun reason(vararg attrs: Pair<String, Any?>) = MoreInfoRoute.handOff("climate.ac", EntityState("climate.ac", "cool", mapOf(*attrs)))
-        val gap = "climate's fan, swing and target humidity controls"
-        assertEquals(gap, reason("supported_features" to 395, "fan_modes" to listOf("low", "medium", "high", "auto")))
-        assertEquals("fan mode without its list: HA shows no menu", null, reason("supported_features" to 395))
-        assertEquals("target temperature, range and preset are the sheet's", null, reason("supported_features" to (1 or 2 or 16), "preset_modes" to listOf("eco")))
-        assertEquals("target humidity: HA's toggle needs only the bit", gap, reason("supported_features" to (1 or 4)))
-        assertEquals(gap, reason("supported_features" to (1 or 32), "swing_modes" to listOf("off", "on")))
-        assertEquals(null, reason("supported_features" to (1 or 32)))
-        assertEquals(gap, reason("supported_features" to (1 or 512), "swing_horizontal_modes" to listOf("off", "on")))
-        assertEquals(null, reason("supported_features" to (1 or 512)))
-        // What every dialog of the sheet's leaves to HA comes first.
+        assertEquals(null, reason("supported_features" to 395, "fan_modes" to listOf("low", "medium", "high", "auto")))
+        assertEquals(null, reason("supported_features" to (1 or 4)))
+        assertEquals(null, reason("supported_features" to (1 or 32 or 512), "swing_modes" to listOf("off", "on"), "swing_horizontal_modes" to listOf("off", "on")))
         assertEquals("a custom more-info element (custom_ui_more_info)", reason("supported_features" to 4, "custom_ui_more_info" to "x"))
         assertEquals(null, MoreInfoRoute.handOff("climate.ac", null))
     }
 
     @Test
-    fun aLockThatOpensAndAFanWithMoreThanSpeedGoToHa() {
+    fun aLightsDialogIsTheSheetsEffectsIncluded() {
+        // #1908: more-info-light ported (MoreInfoLightView): its effect menu is the sheet's, so a light goes to HA's
+        // dialog only for a custom element.
+        fun reason(vararg attrs: Pair<String, Any?>) = MoreInfoRoute.handOff("light.strip", EntityState("light.strip", "on", mapOf(*attrs)))
+        assertEquals(null, reason("supported_features" to (4 or 32), "effect_list" to listOf("rainbow", "none")))
+        assertEquals(null, reason("supported_color_modes" to listOf("hs", "color_temp")))
+        assertEquals("a custom more-info element (custom_ui_more_info)", reason("supported_features" to 4, "effect_list" to listOf("x"), "custom_ui_more_info" to "x"))
+    }
+
+    @Test
+    fun locksWithOpenAndFansWithMenusStayInTheSheet() {
         fun reason(id: String, vararg attrs: Pair<String, Any?>) = MoreInfoRoute.handOff(id, EntityState(id, "on", mapOf(*attrs)))
+        // Since #1908: more-info-lock, ported (MoreInfoLockPresenter), draws its Open button.
         assertEquals(null, reason("lock.door"))
         assertEquals(null, reason("lock.door", "supported_features" to 0))
-        assertEquals("lock's Open button", reason("lock.door", "supported_features" to 1))
-        val fan = "fan's preset mode, direction and oscillation controls"
-        assertEquals("speed alone is the sheet's", null, reason("fan.ceiling", "supported_features" to (1 or 16 or 32), "percentage" to 50))
-        assertEquals("oscillate", fan, reason("fan.ceiling", "supported_features" to 2))
-        assertEquals("direction", fan, reason("fan.ceiling", "supported_features" to 4))
-        assertEquals("preset modes", fan, reason("fan.ceiling", "supported_features" to 8, "preset_modes" to listOf("auto", "sleep")))
-        assertEquals("preset modes without a list: HA shows no menu", null, reason("fan.ceiling", "supported_features" to 8))
+        assertEquals("open", null, reason("lock.door", "supported_features" to 1))
+        // Since #1908: more-info-fan, ported (MoreInfoFanPresenter), draws its preset, direction and oscillation menus.
+        assertEquals("speed", null, reason("fan.ceiling", "supported_features" to (1 or 16 or 32), "percentage" to 50))
+        assertEquals("oscillate", null, reason("fan.ceiling", "supported_features" to 2))
+        assertEquals("direction", null, reason("fan.ceiling", "supported_features" to 4))
+        assertEquals("preset modes", null, reason("fan.ceiling", "supported_features" to 8, "preset_modes" to listOf("auto", "sleep")))
         // What every dialog of the sheet's leaves to HA comes first, as for the siren.
-        // A group's members are the sheet's own (#1894): only the lock's Open button goes.
-        assertEquals("lock's Open button", reason("lock.door", "supported_features" to 1, "entity_id" to listOf("lock.a")))
+        // A group's members are the sheet's own (#1894).
+        assertEquals(null, reason("lock.door", "supported_features" to 1, "entity_id" to listOf("lock.a")))
         assertEquals(null, reason("lock.door", "entity_id" to listOf("lock.a")))
         assertEquals("a custom more-info element (custom_ui_more_info)", reason("fan.ceiling", "supported_features" to 2, "custom_ui_more_info" to "x"))
         // No state yet: nothing to decide on (the first state routes the sheet again).
@@ -236,6 +236,13 @@ class MoreInfoPresentersTest {
             // HA 2026.12's cover dialog sits in HA's `.content` (the older one keeps its control padding, set at mount).
             domain == "cover" -> MoreInfoPadding.CONTENT
             domain == "timer" || domain == "automation" || domain == "weather" -> MoreInfoPadding.CONTENT
+            // Since #1906: more-info-climate, ported, sits in HA's `.content` (MoreInfoClimatePresenter).
+            domain == "climate" -> MoreInfoPadding.CONTENT
+            // Since #1908: more-info-light, ported, sits in HA's `.content` (MoreInfoLightPresenter).
+            domain == "light" -> MoreInfoPadding.CONTENT
+            domain in setOf("switch", "input_boolean", "siren", "media_player") -> MoreInfoPadding.CONTENT
+            domain == "lock" -> MoreInfoPadding.CONTENT
+            domain == "fan" -> MoreInfoPadding.CONTENT
             // Since #1894: a scene's state-card-scene row sits in HA's `.content` (MoreInfoScenePresenter).
             domain == "scene" -> MoreInfoPadding.CONTENT
             domain in OLD_CONTENT -> MoreInfoPadding.CONTENT
@@ -269,18 +276,14 @@ class MoreInfoPresentersTest {
             // Since #1894, a group's members (`entity_id`) are the sheet's own (MoreInfoMembers): no hand-off for them.
             val features = (s?.attributes?.get("supported_features") as? Number)?.toInt() ?: 0
             return when (domain) {
-                "siren" -> if (features and (4 or 8 or 16) != 0) "siren's advanced controls" else null
-                // Since: what HA's lock and fan dialogs have that the sheet doesn't draw goes to HA's frontend.
-                "lock" -> if (features and 1 != 0) "lock's Open button" else null
-                // Since #1906: a climate's controls the sheet doesn't draw (no state here has a mode list).
-                "climate" -> if (features and 4 != 0) "climate's fan, swing and target humidity controls" else null
-                "fan" -> if (features and (2 or 4) != 0 || (features and 8 != 0 && s?.attributes?.get("preset_modes") != null)) {
-                    "fan's preset mode, direction and oscillation controls"
-                } else {
-                    null
-                }
+                "siren" -> null // Only the advanced settings open HA, from More controls.
+                // Since #1908: more-info-lock is the sheet's, Open button and all (MoreInfoLockPresenter).
+                "lock" -> null
+                // Since #1908: more-info-fan is the sheet's, menus and all (MoreInfoFanPresenter).
+                "fan" -> null
                 in OLD_NATIVE -> null
-                "vacuum" -> if (features and 16384 != 0) "vacuum's clean-by-area view" else null
+                // Since #1907: cleaning by area is the sheet's own child view, so a vacuum never hands off.
+                "vacuum" -> null
                 "update" -> when {
                     features and 8 != 0 -> "update's backup option"
                     s?.attributes?.get("auto_update") == true -> "an update that installs itself (Skip asks first)"

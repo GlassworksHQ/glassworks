@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.ForecastDay
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HistoryPoint
+import dev.glassworks.engine.vitro.data.ServiceCallOutcome
 import dev.glassworks.engine.vitro.energy.EnergyCollection
 import dev.glassworks.engine.vitro.energy.EnergyZones
 import dev.glassworks.engine.vitro.island.VitroIslandServer
@@ -212,6 +213,13 @@ class VitroSession(
      * False when there's no page to open it in (tests, no engine): the caller does what it would without HA's frontend.
      */
     val moreInfoInFrontend: (entityId: String, view: String?, reason: String) -> Boolean = { _, _, _ -> false },
+    /** A lock must distinguish a lost response from an explicit refusal. Test sessions may supply just [callServiceThen]. */
+    val callServiceWithOutcome: (String, String, JSONObject?, JSONObject?, (ServiceCallOutcome) -> Unit) -> Unit =
+        { domain, service, data, target, done ->
+            callServiceThen(domain, service, data, target) { ok ->
+                done(if (ok) ServiceCallOutcome.ACCEPTED else ServiceCallOutcome.REFUSED)
+            }
+        },
 ) {
     /** The main thread, for the cards' own updates: one that throws is logged and dropped ([GuardedHandler]). */
     val main: Handler = GuardedHandler(Looper.getMainLooper())

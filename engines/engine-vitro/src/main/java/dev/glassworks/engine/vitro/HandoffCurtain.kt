@@ -1,0 +1,386 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Shader
+import android.os.Handler
+import android.os.SystemClock
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.AnimatorScale
+import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.ui.Inter
+import kotlin.math.abs
+import kotlin.math.max
+
+/**
+ * The hand-off between Vitro's native view and Home Assistant's frontend in the fallback page (#1892), so it reads as a
+ * deliberate step and not as the app starting over.
+ *
+ * The fallback page sits under the native view in the engine's container: the native view is raised over it
+ * ([NATIVE_Z], without a shadow) and the veil over both, whatever their order among the container's children. Going to HA's frontend ([forward]), the native
+ * view stays on screen over the page while it loads, and after [VEIL_DELAY_MS] a veil over it says "Opening in Home
+ * Assistant" with the Glassworks mark's light flowing up its stack. When the page paints its first screen ([painted]),
+ * the native view and the veil fade out over it: there is never a blank frame. A page that paints within
+ * [VEIL_DELAY_MS] gets no veil and no fade, only the cut. Coming back ([back]), the native view fades in over HA's page
+ * before that page goes. Under reduced motion ("Remove animations", [AnimatorScale]) nothing moves: the veil shows
+ * still, and both ways cut. The native view never covers the page for more than [CAP_MS].
+ *
+ * Each [forward] and [back] takes what to do once the native view is fully gone or fully back ([settle]): the engine's
+ * own layer change, which this only times. A new step settles a return under way first; a hand-off replaced before
+ * its page painted is dropped instead, the native view still covering. Main thread.
+ */
+internal class HandoffCurtain(
+    private val container: FrameLayout,
+    private val native: View,
+    private val main: Handler,
+    /** Whether the veil and the mark are drawn for a dark theme. */
+    private val dark: () -> Boolean,
+    private val animating: (Context) -> Boolean = AnimatorScale::animating,
+    private val now: () -> Long = SystemClock::uptimeMillis,
+) {
+    enum class Step { IDLE, OPENING, REVEALING, RETURNING }
+
+    /** Where the hand-off is: idle, waiting for HA's page to paint, fading the native view out, or fading it back in. */
+    var step: Step = Step.IDLE
+        private set
+
+    /** True while the native view still covers HA's page on its way out: the page is loading behind it. */
+    val covering: Boolean get() = step == Step.OPENING || step == Step.REVEALING
+
+    /** The veil, while one is up (tests and mockups). */
+    internal var veil: HandoffVeil? = null
+        private set
+
+    private var settle: (() -> Unit)? = null
+    /** What runs as the native view starts to fade out over HA's page ([forward]'s `beforeFade`). */
+    private var fadeStart: (() -> Unit)? = null
+    /** What undoes [fadeStart] when a fade it began is called off ([forward]'s `fadeCancelled`). */
+    private var fadeUndo: (() -> Unit)? = null
+    private var startedAt = 0L
+
+    /** The fade under way, stepped on the curtain's own clock ([now]) a frame at a time; null when none. */
+    private var fade: Runnable? = null
+
+    init {
+        native.outlineProvider = null
+        native.translationZ = NATIVE_Z
+    }
+
+    private val showVeil = Runnable { if (step == Step.OPENING && veil == null) addVeil() }
+    private val cap = Runnable { if (step == Step.OPENING) painted() }
+
+    /**
+     * HA's frontend takes the page: the native view (shown now when [nativeShown]) stays over it until [painted], and
+     * [settle] runs when it has gone. With the native view not on screen (a page after another of HA's), at once.
+     * [beforeFade] runs as it starts to fade out: what can't fade with it (the islands' surfaces) goes then, and
+     * [fadeCancelled] brings it back when another page calls that fade off and the native view covers again.
+     */
+    fun forward(nativeShown: Boolean, beforeFade: () -> Unit = {}, fadeCancelled: () -> Unit = {}, settle: () -> Unit) {
+        // Another page before this one painted: the native view keeps covering, and the hide is the new step's to run.
+        // A return under way completes first (HA's page goes and starts over), then the native view covers the new one.
+        if (covering) {
+            // Its veil stays up (no flicker), the native view and the veil back at full, and the cap starts over.
+            fade?.let { f -> fade = null; main.removeCallbacks(f) }
+            main.removeCallbacks(cap)
+            // A fade under way is called off: what its start took away comes back with the cover.
+            if (step == Step.REVEALING) fadeUndo?.invoke()
+            this.settle = settle
+            fadeStart = beforeFade
+            fadeUndo = fadeCancelled
+            step = Step.OPENING
+            // The new page's own wait: painted as quickly, it cuts in too.
+            startedAt = now()
+            native.alpha = 1f
+            veil?.let { it.animate().cancel(); it.alpha = 1f }
+            // One whose veil hadn't come yet (and whose wait the paint ended) gets it after the usual wait.
+            if (veil == null) { main.removeCallbacks(showVeil); main.postDelayed(showVeil, VEIL_DELAY_MS) }
+            main.postDelayed(cap, CAP_MS)
+            return
+        }
+        finish()
+        if (!nativeShown) return settle()
+        this.settle = settle
+        fadeStart = beforeFade
+        fadeUndo = fadeCancelled
+        step = Step.OPENING
+        startedAt = now()
+        native.alpha = 1f
+        main.postDelayed(showVeil, VEIL_DELAY_MS)
+        main.postDelayed(cap, CAP_MS)
+    }
+
+    /**
+     * HA's page painted its first screen (or stopped, or went: it never stays hidden behind the native view). A page as
+     * quick as [VEIL_DELAY_MS] cuts in; a slower one fades in from under the native view and the veil.
+     */
+    fun painted() {
+        if (step != Step.OPENING) return
+        main.removeCallbacks(showVeil)
+        main.removeCallbacks(cap)
+        if (now() - startedAt < VEIL_DELAY_MS || !animating(container.context)) return finish()
+        step = Step.REVEALING
+        fadeStart?.invoke()
+        fadeStart = null
+        veil?.animate()?.cancel()
+        animate(from = 1f, to = 0f, FADE_MS) { a ->
+            native.alpha = a
+            veil?.alpha = minOf(veil?.alpha ?: 0f, a)
+        }
+    }
+
+    /**
+     * Back from HA's frontend to the native view, shown now (at its own place under nothing): it fades in over HA's
+     * page ([fallbackShown]), and [settle] (the page goes) runs once it's in. Without the page on screen, or under
+     * reduced motion, at once.
+     */
+    fun back(fallbackShown: Boolean, settle: () -> Unit) {
+        // Back before HA's page painted: the native view never left, so nothing fades, and the hide it was waiting
+        // to run is dropped. A return under way completes first: its page goes and starts over.
+        val wasCovering = covering
+        finish(runSettle = step == Step.RETURNING)
+        if (!fallbackShown || wasCovering || !animating(container.context)) {
+            native.alpha = 1f
+            return settle()
+        }
+        this.settle = settle
+        step = Step.RETURNING
+        native.alpha = 0f
+        animate(from = 0f, to = 1f, FADE_MS) { a -> native.alpha = a }
+    }
+
+    /** Ends what runs now: the native view at full alpha, no veil, and the step's [settle] run unless [runSettle] is false. */
+    fun finish(runSettle: Boolean = true) {
+        main.removeCallbacks(showVeil)
+        main.removeCallbacks(cap)
+        fade?.let { f -> fade = null; main.removeCallbacks(f) }
+        veil?.let { it.animate().cancel(); container.removeView(it) }
+        veil = null
+        val s = settle
+        settle = null
+        fadeStart = null
+        fadeUndo = null
+        step = Step.IDLE
+        native.alpha = 1f
+        if (runSettle) s?.invoke()
+    }
+
+    private fun addVeil() {
+        val v = HandoffVeil(container.context, dark(), animating(container.context))
+        veil = v
+        v.translationZ = NATIVE_Z * 2
+        container.addView(v, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        if (animating(container.context)) {
+            v.alpha = 0f
+            v.animate().alpha(1f).setDuration(VEIL_FADE_IN_MS).start()
+        }
+    }
+
+    /** Steps [each] from [from] to [to] over [ms], a frame at a time, then [finish]es the step. */
+    private fun animate(from: Float, to: Float, ms: Long, each: (Float) -> Unit) {
+        val start = now()
+        val frame = object : Runnable {
+            override fun run() {
+                if (fade !== this) return
+                val t = ((now() - start).toFloat() / ms).coerceIn(0f, 1f)
+                // Decelerating, as Android's fades do.
+                val eased = 1f - (1f - t) * (1f - t)
+                each(from + (to - from) * eased)
+                if (t >= 1f) {
+                    fade = null
+                    finish()
+                } else {
+                    main.postDelayed(this, FRAME_MS)
+                }
+            }
+        }
+        fade = frame
+        each(from)
+        main.postDelayed(frame, FRAME_MS)
+    }
+
+    companion object {
+        /** A page that paints sooner gets no veil: it simply cuts in. */
+        const val VEIL_DELAY_MS = 150L
+        const val VEIL_FADE_IN_MS = 200L
+        /** The native view's fade, out over HA's page or back in over it. */
+        const val FADE_MS = 250L
+        /** The longest the native view covers a page that never paints (HA's page shows its own error then). */
+        const val CAP_MS = 10_000L
+        /** A fade's step: one display frame. */
+        const val FRAME_MS = 16L
+        const val LABEL = "Opening in Home Assistant"
+        /** The native view's Z over the fallback page (px; no outline, so no shadow). */
+        const val NATIVE_Z = 1f
+    }
+}
+
+/**
+ * The veil over the native view while HA's page loads: the brand's ground over it, the Glassworks mark ([GlassMarkView])
+ * and one line. It takes every touch, so nothing on the native view under it can be pressed on the way out.
+ */
+internal class HandoffVeil(context: Context, dark: Boolean, flowing: Boolean) : FrameLayout(context) {
+    val label: TextView
+
+    init {
+        // Night or Daylight (glassworks.dev/brand), most of the way over the native view so it reads through as glass.
+        setBackgroundColor(if (dark) 0xD90A0B0F.toInt() else 0xD9ECEEF2.toInt())
+        val dp = resources.displayMetrics.density
+        val column = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        column.addView(GlassMarkView(context, dark, flowing), LinearLayout.LayoutParams((56 * dp).toInt(), (56 * dp).toInt()))
+        label = TextView(context).apply {
+            text = HandoffCurtain.LABEL
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            // Muted ink (#a1a1aa) on Night, its dark counterpart on Daylight; Inter 400, sentence case.
+            setTextColor(if (dark) 0xFFA1A1AA.toInt() else 0xFF52525B.toInt())
+            cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, 16f)
+            includeFontPadding = false
+            gravity = Gravity.CENTER
+        }
+        column.addView(label, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = (16 * dp).toInt() })
+        addView(column, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+        contentDescription = HandoffCurtain.LABEL
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean = true
+}
+
+/**
+ * The Glassworks mark (glassworks.dev/brand `mark-on-dark.svg`, `mark-on-light.svg`): three panes of glass, the top one
+ * lit sky to violet, the two under it outlined at 45% and 20%. [flowing], the brand's "flow" (2.4 s, a loop): the light
+ * runs up the stack, each pane lit in turn from the bottom. Still, the mark as supplied.
+ */
+internal class GlassMarkView(context: Context, private val dark: Boolean, private val flowing: Boolean) : View(context) {
+    private val panes = PANES.map { parse(it) }
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 5f
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val lit = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        // The lit gradient's 0,0 → 1,1 box over the mark's 120 units.
+        shader = LinearGradient(12.6f, 13.6f, 107.4f, 106.4f, SKY, VIOLET, Shader.TileMode.CLAMP)
+    }
+    private val startedAt = SystemClock.uptimeMillis()
+
+    /** A still point of the flow, 0 to 1, in place of the clock's (mockups). */
+    internal var phase: Float? = null
+
+    override fun onDraw(canvas: Canvas) {
+        val scale = minOf(width, height) / 120f
+        canvas.save()
+        canvas.translate((width - 120f * scale) / 2f, (height - 120f * scale) / 2f)
+        canvas.scale(scale, scale)
+        val ink = if (dark) 0xF4F4F5 else 0x0C0E13
+        // Bottom pane first, top pane last: the order of the SVG's paths.
+        val now = phase ?: if (flowing) ((SystemClock.uptimeMillis() - startedAt) % FLOW_MS) / FLOW_MS.toFloat() else 1f
+        panes.forEachIndexed { i, path ->
+            val light = if (flowing) glow(now, i) else if (i == 2) 1f else 0f
+            val outline = OUTLINE[i]
+            if (light < 1f && outline > 0f) {
+                stroke.color = Color.argb((255 * outline * (1f - light)).toInt(), ink shr 16 and 0xFF, ink shr 8 and 0xFF, ink and 0xFF)
+                canvas.drawPath(path, stroke)
+            }
+            if (light > 0f) {
+                lit.alpha = (255 * light).toInt()
+                canvas.drawPath(path, lit)
+            }
+        }
+        canvas.restore()
+        if (flowing && this.phase == null) postInvalidateOnAnimation()
+    }
+
+    companion object {
+        const val FLOW_MS = 2400L
+        private val SKY = 0xFF38BDF8.toInt()
+        private val VIOLET = 0xFFA78BFA.toInt()
+
+        /** The outlined panes' opacity, bottom to top: the top pane is the lit one and has none. */
+        private val OUTLINE = floatArrayOf(0.2f, 0.45f, 0f)
+
+        /**
+         * How lit pane [i] (0 at the bottom) is at [phase] of the flow: the light climbs the three panes over the
+         * loop's first part and rests on the top one, as the still mark has it, before it starts again.
+         */
+        fun glow(phase: Float, i: Int): Float {
+            val climb = phase / 0.75f * 2f
+            val at = if (phase < 0.75f) climb else 2f
+            val g = max(0f, 1f - abs(at - i))
+            return if (i == 2) max(g, 0.35f) else g
+        }
+
+        /** The mark's three panes, bottom to top, from `mark-on-dark.svg` (only M, L and Z). */
+        private val PANES = listOf(
+            "M104.17 74.50L105.54 75.46L106.56 76.56L107.18 77.76L107.40 79.00L107.18 80.24L106.56 81.44L105.54 82.54L104.17 83.50L67.79 104.50L66.12 105.29L64.22 105.88L62.15 106.24L60.00 106.36L57.85 106.24L55.78 105.88L53.88 105.29L52.21 104.50L15.83 83.50L14.46 82.54L13.44 81.44L12.82 80.24L12.60 79.00L12.82 77.76L13.44 76.56L14.46 75.46L15.83 74.50L52.21 53.50L53.88 52.71L55.78 52.12L57.85 51.76L60.00 51.64L62.15 51.76L64.22 52.12L66.12 52.71L67.79 53.50Z",
+            "M104.17 55.50L105.54 56.46L106.56 57.56L107.18 58.76L107.40 60.00L107.18 61.24L106.56 62.44L105.54 63.54L104.17 64.50L67.79 85.50L66.12 86.29L64.22 86.88L62.15 87.24L60.00 87.36L57.85 87.24L55.78 86.88L53.88 86.29L52.21 85.50L15.83 64.50L14.46 63.54L13.44 62.44L12.82 61.24L12.60 60.00L12.82 58.76L13.44 57.56L14.46 56.46L15.83 55.50L52.21 34.50L53.88 33.71L55.78 33.12L57.85 32.76L60.00 32.64L62.15 32.76L64.22 33.12L66.12 33.71L67.79 34.50Z",
+            "M104.17 36.50L105.54 37.46L106.56 38.56L107.18 39.76L107.40 41.00L107.18 42.24L106.56 43.44L105.54 44.54L104.17 45.50L67.79 66.50L66.12 67.29L64.22 67.88L62.15 68.24L60.00 68.36L57.85 68.24L55.78 67.88L53.88 67.29L52.21 66.50L15.83 45.50L14.46 44.54L13.44 43.44L12.82 42.24L12.60 41.00L12.82 39.76L13.44 38.56L14.46 37.46L15.83 36.50L52.21 15.50L53.88 14.71L55.78 14.12L57.85 13.76L60.00 13.64L62.15 13.76L64.22 14.12L66.12 14.71L67.79 15.50Z",
+        )
+
+        /** An SVG path of straight lines only (M, L, Z) as a [Path]. */
+        internal fun parse(d: String): Path {
+            val path = Path()
+            Regex("([MLZ])\\s*([-\\d.]+)?\\s*([-\\d.]+)?").findAll(d).forEach { m ->
+                when (m.groupValues[1]) {
+                    "M" -> path.moveTo(m.groupValues[2].toFloat(), m.groupValues[3].toFloat())
+                    "L" -> path.lineTo(m.groupValues[2].toFloat(), m.groupValues[3].toFloat())
+                    "Z" -> path.close()
+                }
+            }
+            return path
+        }
+    }
+}
+
+/**
+ * The surfaces under the native view (the islands' GeckoViews), hidden while the fallback shows a page and shown again
+ * with the dashboard. Android 6 hides a SurfaceView only when it, or its window, goes invisible, not an ancestor (API
+ * 24's onVisibilityAggregated does): on the legacy engine an island's card stayed drawn over Home Assistant's pages.
+ */
+internal class IslandSurfaces {
+    private val hidden = ArrayList<android.view.SurfaceView>()
+
+    /** Hides every visible surface under [root]. */
+    fun hide(root: View) {
+        fun walk(v: View) {
+            if (v is android.view.SurfaceView) {
+                if (v.visibility == View.VISIBLE) { v.visibility = View.INVISIBLE; hidden += v }
+            } else if (v is android.view.ViewGroup) {
+                for (i in 0 until v.childCount) walk(v.getChildAt(i))
+            }
+        }
+        walk(root)
+    }
+
+    /** Shows again the surfaces [hide] hid. */
+    fun show() {
+        for (v in hidden) if (v.visibility == View.INVISIBLE) v.visibility = View.VISIBLE
+        hidden.clear()
+    }
+
+    /** Forgets them: another server's, or a page that's gone. */
+    fun forget() = hidden.clear()
+
+    /** How many it hides now (tests). */
+    internal val count: Int get() = hidden.size
+}

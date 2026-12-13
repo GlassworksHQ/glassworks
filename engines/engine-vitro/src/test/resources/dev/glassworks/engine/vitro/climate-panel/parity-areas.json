@@ -1,0 +1,169 @@
+{
+ "_comment": "Climate panel: no floors, an office's temperature with its trend graph, a humidifier and a shutter, a fan in no area (made up; the parity cases' home)",
+ "ui": {
+  "ui.panel.lovelace.strategy.home.areas": "Areas",
+  "ui.panel.lovelace.strategy.home.other_areas": "Other areas",
+  "ui.panel.lovelace.strategy.climate.devices": "Devices",
+  "ui.panel.lovelace.strategy.climate.other_devices": "Other devices",
+  "component.sensor.entity_component.temperature.name": "Temperature",
+  "component.sensor.entity_component.humidity.name": "Humidity"
+ },
+ "panels": [
+  "home",
+  "light",
+  "climate",
+  "security"
+ ],
+ "states": [
+  {
+   "entity_id": "sensor.office_temperature",
+   "state": "22.8",
+   "attributes": {
+    "unit_of_measurement": "°C",
+    "device_class": "temperature",
+    "state_class": "measurement",
+    "friendly_name": "Office Temperature"
+   }
+  },
+  {
+   "entity_id": "humidifier.office",
+   "state": "on",
+   "attributes": {
+    "min_humidity": 30,
+    "max_humidity": 80,
+    "available_modes": [
+     "normal",
+     "eco"
+    ],
+    "current_humidity": 41,
+    "humidity": 45,
+    "mode": "normal",
+    "action": "humidifying",
+    "device_class": "humidifier",
+    "friendly_name": "Office Humidifier",
+    "supported_features": 1
+   }
+  },
+  {
+   "entity_id": "cover.office_shutter",
+   "state": "closed",
+   "attributes": {
+    "current_position": 0,
+    "device_class": "shutter",
+    "supported_features": 15,
+    "friendly_name": "Office Shutter"
+   }
+  },
+  {
+   "entity_id": "fan.attic",
+   "state": "off",
+   "attributes": {
+    "percentage": 0,
+    "percentage_step": 25,
+    "supported_features": 49,
+    "friendly_name": "Attic Fan"
+   }
+  }
+ ],
+ "entities": {
+  "entities": [
+   {
+    "ei": "sensor.office_temperature",
+    "ai": "office"
+   },
+   {
+    "ei": "humidifier.office",
+    "ai": "office"
+   },
+   {
+    "ei": "cover.office_shutter",
+    "ai": "office"
+   },
+   {
+    "ei": "fan.attic"
+   }
+  ],
+  "entity_categories": {
+   "0": "config",
+   "1": "diagnostic"
+  }
+ },
+ "devices": [],
+ "areas": [
+  {
+   "area_id": "office",
+   "name": "Office",
+   "floor_id": null,
+   "temperature_entity_id": "sensor.office_temperature"
+  }
+ ],
+ "floors": [],
+ "expected": {
+  "type": "sections",
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Areas"
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Office",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-office"
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "sensor.office_temperature",
+      "name": "Temperature",
+      "features": [
+       {
+        "type": "trend-graph"
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "entity": "humidifier.office"
+     },
+     {
+      "type": "tile",
+      "entity": "cover.office_shutter",
+      "features": [
+       {
+        "type": "cover-open-close"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Other devices"
+     },
+     {
+      "type": "tile",
+      "entity": "fan.attic",
+      "features": [
+       {
+        "type": "fan-speed"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "frontend": "20261125.1"
+}

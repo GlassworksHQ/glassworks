@@ -1,0 +1,327 @@
+{
+ "_comment": "Areas on no floor, one without lights, and a light in no area: Areas, then Other lights",
+ "ui": {
+  "ui.panel.lovelace.strategy.home.areas": "Areas",
+  "ui.panel.lovelace.strategy.home.other_areas": "Other areas",
+  "ui.panel.lovelace.strategy.light.lights": "Lights",
+  "ui.panel.lovelace.strategy.light.other_lights": "Other lights",
+  "ui.panel.lovelace.strategy.light.on": "On",
+  "ui.panel.lovelace.strategy.light.off": "Off",
+  "ui.panel.lovelace.strategy.light.turn_on_area": "Off, turn on all lights in {area}",
+  "ui.panel.lovelace.strategy.light.turn_off_area": "On, turn off all lights in {area}"
+ },
+ "panels": [
+  "home",
+  "light",
+  "climate",
+  "security"
+ ],
+ "states": [
+  {
+   "entity_id": "light.a",
+   "state": "off",
+   "attributes": {}
+  },
+  {
+   "entity_id": "light.b",
+   "state": "on",
+   "attributes": {}
+  },
+  {
+   "entity_id": "light.c",
+   "state": "off",
+   "attributes": {}
+  },
+  {
+   "entity_id": "light.d",
+   "state": "off",
+   "attributes": {}
+  },
+  {
+   "entity_id": "sensor.t",
+   "state": "off",
+   "attributes": {}
+  }
+ ],
+ "entities": {
+  "entities": [
+   {
+    "ei": "light.a",
+    "ai": "1"
+   },
+   {
+    "ei": "light.b",
+    "ai": "lounge"
+   },
+   {
+    "ei": "light.c",
+    "ai": "lounge"
+   },
+   {
+    "ei": "light.d"
+   },
+   {
+    "ei": "sensor.t",
+    "ai": "empty"
+   }
+  ],
+  "entity_categories": {
+   "0": "config",
+   "1": "diagnostic"
+  }
+ },
+ "devices": [],
+ "areas": [
+  {
+   "area_id": "lounge",
+   "name": "Lounge"
+  },
+  {
+   "area_id": "1",
+   "name": "Den"
+  },
+  {
+   "area_id": "empty",
+   "name": "Hall"
+  }
+ ],
+ "floors": [],
+ "expected": {
+  "type": "sections",
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Areas"
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Den",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-1"
+      },
+      "badges": [
+       {
+        "type": "button",
+        "icon": "mdi:power",
+        "text": "Off",
+        "label": "Off, turn on all lights in Den",
+        "tap_action": {
+         "action": "perform-action",
+         "perform_action": "light.turn_on",
+         "target": {
+          "area_id": "1"
+         }
+        },
+        "visibility": [
+         {
+          "condition": "view_columns",
+          "max": 1
+         },
+         {
+          "condition": "not",
+          "conditions": [
+           {
+            "condition": "or",
+            "conditions": [
+             {
+              "condition": "state",
+              "entity": "light.a",
+              "state": "on"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "button",
+        "icon": "mdi:power",
+        "color": "orange",
+        "text": "On",
+        "label": "On, turn off all lights in Den",
+        "tap_action": {
+         "action": "perform-action",
+         "perform_action": "light.turn_off",
+         "target": {
+          "area_id": "1"
+         }
+        },
+        "visibility": [
+         {
+          "condition": "view_columns",
+          "max": 1
+         },
+         {
+          "condition": "or",
+          "conditions": [
+           {
+            "condition": "state",
+            "entity": "light.a",
+            "state": "on"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "toggle-group",
+      "color": "amber",
+      "entities": [
+       "light.a"
+      ],
+      "visibility": [
+       {
+        "condition": "view_columns",
+        "min": 2
+       }
+      ],
+      "grid_options": {
+       "columns": 6,
+       "rows": 1
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "light.a"
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Lounge",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-lounge"
+      },
+      "badges": [
+       {
+        "type": "button",
+        "icon": "mdi:power",
+        "text": "Off",
+        "label": "Off, turn on all lights in Lounge",
+        "tap_action": {
+         "action": "perform-action",
+         "perform_action": "light.turn_on",
+         "target": {
+          "area_id": "lounge"
+         }
+        },
+        "visibility": [
+         {
+          "condition": "view_columns",
+          "max": 1
+         },
+         {
+          "condition": "not",
+          "conditions": [
+           {
+            "condition": "or",
+            "conditions": [
+             {
+              "condition": "state",
+              "entity": "light.b",
+              "state": "on"
+             },
+             {
+              "condition": "state",
+              "entity": "light.c",
+              "state": "on"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "button",
+        "icon": "mdi:power",
+        "color": "orange",
+        "text": "On",
+        "label": "On, turn off all lights in Lounge",
+        "tap_action": {
+         "action": "perform-action",
+         "perform_action": "light.turn_off",
+         "target": {
+          "area_id": "lounge"
+         }
+        },
+        "visibility": [
+         {
+          "condition": "view_columns",
+          "max": 1
+         },
+         {
+          "condition": "or",
+          "conditions": [
+           {
+            "condition": "state",
+            "entity": "light.b",
+            "state": "on"
+           },
+           {
+            "condition": "state",
+            "entity": "light.c",
+            "state": "on"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "toggle-group",
+      "color": "amber",
+      "entities": [
+       "light.b",
+       "light.c"
+      ],
+      "visibility": [
+       {
+        "condition": "view_columns",
+        "min": 2
+       }
+      ],
+      "grid_options": {
+       "columns": 6,
+       "rows": 1
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "light.b"
+     },
+     {
+      "type": "tile",
+      "entity": "light.c"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Other lights"
+     },
+     {
+      "type": "tile",
+      "entity": "light.d"
+     }
+    ]
+   }
+  ]
+ },
+ "frontend": "20261125.1"
+}
