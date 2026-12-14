@@ -42,7 +42,7 @@ const descriptions: Record<FrameKind, string> = {
   tested: "Community members have reported running the standard Android app on these devices. No model-specific setup is needed.",
 };
 
-const filters = { all: "All devices", easy: "Easy setup", noRoot: "No root needed" };
+const filters = { all: "All devices", easy: "Easy setup", noRoot: "App install only" };
 type Filter = keyof typeof filters;
 
 export function Catalog({ items, children }: {

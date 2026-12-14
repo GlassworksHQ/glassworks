@@ -200,6 +200,70 @@ class HistoryPanelViewTest {
     }
 
     @Test
+    @Config(qualifiers = "w960dp-h480dp-hdpi")
+    fun theRangeUsesTheStepIconSizeAndTwoWholePixelBorders() {
+        val view = panel(wide = true)
+        layout(view)
+        val next = all(view).first { it.contentDescription == HaText.ui("ui.common.next") }
+        val pill = next.parent as ViewGroup
+        // ha-date-range-nav: 32 CSS px plus two snapped 1 px strokes, not 34 scaled together.
+        assertEquals(50, pill.height)
+        for (button in listOf(pill.getChildAt(0), next)) {
+            assertEquals(48, button.height)
+            val glyph = (button as ViewGroup).getChildAt(0)
+            assertEquals(30, glyph.width)
+            assertEquals(30, glyph.height)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-hdpi")
+    fun theRangeEndsAtTheNearestPixelAndBothArrowsKeepTheirHitBoxes() {
+        val zone = HaLocale.deviceTimeZone
+        val locale = HaLocale.current
+        try {
+            HaLocale.deviceTimeZone = { java.util.TimeZone.getTimeZone("UTC") }
+            HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(), notify = false)
+            checkRangeSteps()
+        } finally {
+            HaLocale.deviceTimeZone = zone
+            HaLocale.set(locale, notify = false)
+        }
+    }
+
+    private fun checkRangeSteps() {
+        val dates = "start_date=2025-11-11T10%3A00%3A00.000Z&end_date=2025-11-12T10%3A00%3A00.000Z"
+        val view = panel("/history?entity_id=$door&$dates", wide = true)
+        val next = all(view).first { it.contentDescription == HaText.ui("ui.common.next") }
+        val previous = all(view).first { it.contentDescription == HaText.ui("ui.common.previous") }
+        val pill = next.parent as ViewGroup
+        val label = all(pill).filterIsInstance<TextView>().single()
+        assertEquals("Nov 11, 10:00\u202fAM – Nov 12, 10:00\u202fAM", label.text.toString())
+        layout(view)
+        assertEquals(1, label.lineCount)
+        assertEquals(1, previous.left)
+        assertEquals(49, previous.right)
+        // GeckoView: the label begins at 635 and spans 309.25 device px. The 16 CSS px
+        // end inset puts the divider at 968, relative to the pill's left edge at 534.
+        // Use the host's advance for its installed font.
+        val divider = 635 - 534 + Math.round(android.text.Layout.getDesiredWidth(label.text, label.paint)) + 24
+        assertEquals(divider, pill.getChildAt(3).left)
+        assertEquals(divider + 1, next.left)
+        assertEquals(divider + 49, next.right)
+        for (x in listOf(next.left + 1, previous.right - 2)) {
+            for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+                val event = android.view.MotionEvent.obtain(0, 0, action, x.toFloat(), pill.height / 2f, 0)
+                assertTrue(pill.dispatchTouchEvent(event))
+                event.recycle()
+            }
+            idle()
+        }
+        assertEquals(2, navigated.size)
+        assertTrue(navigated.first().contains("start_date=2025-11-12T10%3A00"))
+        assertTrue(navigated.last().contains("start_date=2025-11-11T10%3A00"))
+    }
+
+    @Test
     fun aRangeMovedWhileTheFirstLoadsDropsTheFirstsAnswer() {
         putDoor()
         val view = panel()
