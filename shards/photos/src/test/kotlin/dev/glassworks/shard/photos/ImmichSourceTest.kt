@@ -22,6 +22,7 @@ class ImmichSourceTest {
     private var clock = 1_000_000L
     private val slept = ArrayList<Long>()
     private val asked = ArrayList<String>()
+    private val previews = ArrayList<String>()
     private var version = """{"major":3,"minor":4,"patch":2}"""
     private var status = 200
 
@@ -34,7 +35,7 @@ class ImmichSourceTest {
                 path == "/server/version" -> json(version)
                 path == "/albums" -> json("""[{"id":"$album","albumName":"Trips","assetCount":2,"albumThumbnailAssetId":null}]""")
                 path == "/search/metadata" -> json("""{"assets":{"items":[{"id":"$a","type":"IMAGE"},{"id":"$b","type":"IMAGE"}],"nextPage":null}}""")
-                path.startsWith("/assets/") -> ImmichHttp.Response(status, emptyMap(), ByteArrayInputStream(path.toByteArray()))
+                path.startsWith("/assets/") -> { previews += path; ImmichHttp.Response(status, emptyMap(), ByteArrayInputStream(path.substringBefore('?').toByteArray())) }
                 else -> json("{}")
             }
         } },
@@ -75,7 +76,7 @@ class ImmichSourceTest {
         clock += ImmichSource.LIST_EVERY_MS
         photo(3)
         assertEquals("listed again after 15 minutes", 2, asked.count { it == "POST /search/metadata" })
-        assertTrue("previews only", asked.filter { it.startsWith("GET /assets/") }.all { it.endsWith("/thumbnail") })
+        assertTrue("previews only", previews.isNotEmpty() && previews.all { it.endsWith("/thumbnail?size=preview") })
         assertEquals("no temp file left", 0, temp.root.listFiles()!!.size)
     }
 
