@@ -27,7 +27,7 @@ def unpackaged(lines):
     """Classes R8 put in no package. R8$$REMOVED$$CLASS$$<n> lines name classes it removed, for retracing: not classes."""
     found = []
     for line in lines:
-        if line.startswith(("#", " ", "	")) or " -> " not in line:
+        if line.startswith(("#", " ", "\t")) or " -> " not in line:
             continue
         original, renamed = line.rstrip().rstrip(":").split(" -> ", 1)
         if "." not in renamed and not renamed.startswith("R8$$REMOVED$$CLASS$$"):
