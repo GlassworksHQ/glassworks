@@ -117,10 +117,11 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
             }
             clipToOutline = true
         }
+        val live = liveBadge(ctx).apply { if (host.canOpenFrontend) visibility = View.GONE }
         val frame = FrameLayout(ctx.context).apply {
             addView(image, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(streamHost, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            addView(liveBadge(ctx), FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.END).apply {
+            addView(live, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.END).apply {
                 topMargin = ctx.px(10f); marginEnd = ctx.px(10f)
             })
         }
@@ -174,8 +175,13 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                 if (!open || host.isDismissed || host.trace != null) return@post
                 val state = ctx.store[entityId] ?: return@post
                 val reason = playerGap(entityId, state, ctx.store, talk != null)
-                val nativeTalk = reason == null && talk != null && knowledge.twoWayAudio(entityId) == true
+                // Reconnect can invalidate a reply before this post runs. Keep the snapshot until HA
+                // answers on the current connection. Only an explicit failure warrants fallback.
+                val twoWay = knowledge.twoWayAudio(entityId)
+                if (reason == null && twoWay == null && !feed.capabilitiesFailed) return@post
+                val nativeTalk = reason == null && talk != null && twoWay == true
                 if (!nativeTalk) talk?.stop()
+                if (nativeTalk) live.visibility = View.VISIBLE
                 row?.visibility = if (nativeTalk) View.VISIBLE else View.GONE
                 if (!nativeTalk) host.inFrontend(entityId, "info", "More Info: ${reason ?: PLAYER}")
             }

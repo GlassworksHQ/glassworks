@@ -171,7 +171,8 @@ internal class LiveCameraFeed(
     private var capabilitiesAsked = false
 
     /** The last `camera/capabilities` request failed: MJPEG plays until a later one answers. */
-    private var capabilitiesFailed = false
+    var capabilitiesFailed = false
+        private set
 
     /** The wait before asking again after a failed request: doubled each time, up to [CAPABILITIES_RETRY_MAX_MS]. */
     private var capabilitiesRetryMs = CAPABILITIES_RETRY_MS
@@ -468,6 +469,7 @@ internal class LiveCameraFeed(
         // or when the camera shows.
         capabilities = null
         capabilitiesAsked = false
+        capabilitiesFailed = false
         if (capabilities == null && !capabilitiesAsked && active) {
             ctx.main.removeCallbacks(askAgain)
             capabilitiesRetryMs = CAPABILITIES_RETRY_MS
