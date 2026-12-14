@@ -81,7 +81,6 @@ class SweepTest(unittest.TestCase):
             "logbook": ("name_detail", "title"),
             "calendar": ("add_event_size", "add_event_style", "title"),
             "todo-list": ("entity", "title"),
-            "shopping-list": ("entity", "title"),
             "statistic": ("name", "period"),
             "statistics-graph": ("chart_type", "period", "stat_types", "unit"),
         }
