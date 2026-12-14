@@ -53,7 +53,10 @@ internal object MoreInfoScriptPresenter : MoreInfoPresenter {
         group.addView(cancel, LayoutParams(0, MATCH_PARENT, 1f).apply { marginEnd = ctx.px(12f) })
         group.addView(run, LayoutParams(0, MATCH_PARENT, 1f))
         host.body.addView(group, LayoutParams(MATCH_PARENT, ctx.px(40f)))
+        // Lookups complete on main. Cancel invalidates all earlier taps, but independent Run taps may queue together.
+        var runEpoch = 0
         cancel.setOnGuardedClick {
+            runEpoch++
             if (current(ctx.store[entityId]) > 0) {
                 ctx.callService("script", "turn_off", JSONObject().put("entity_id", entityId), null)
             }
@@ -61,29 +64,36 @@ internal object MoreInfoScriptPresenter : MoreInfoPresenter {
         run.setOnGuardedClick {
             if (!canRun(ctx.store[entityId])) return@setOnGuardedClick
             // A reload may have added a form since the dialog opened.
+            val epoch = runEpoch
             EntityRowControls.scriptService(ctx, entityId) { name, service ->
-                if (host.isDismissed || !canRun(ctx.store[entityId])) return@scriptService
+                if (epoch != runEpoch || host.isDismissed || !canRun(ctx.store[entityId])) return@scriptService
                 val reason = handOffReason(service)
                 if (reason != null) host.inFrontend(entityId, "info", reason)
                 else ctx.callService("script", name, null, null)
             }
         }
 
-        return MoreInfoBinding { s ->
-            val count = current(s)
-            val mode = s?.attributes?.get("mode")
-            val parallel = mode == "parallel" && count > 1
-            val queued = mode == "queued" && count > 1
-            val state = when {
-                parallel -> HaText.ui("ui.card.script.running_parallel", "active" to count)
-                count > 0 -> HaText.ui("ui.card.script.running_single")
-                else -> HaText.ui("ui.card.script.idle")
+        return object : MoreInfoBinding {
+            override fun release() {
+                runEpoch++
             }
-            val at = (s?.attributes?.get("last_triggered") as? String)?.let { EntityStore.parseIsoEpochSeconds(it) }
-            header.bind(s, state, changedOverrideMs = at?.let { (it * 1000).toLong() } ?: 0L)
-            queue.text = if (queued) HaText.ui("ui.card.script.running_queued", "queued" to count - 1) else ""
-            cancel.bind(if (queued || parallel) HaText.ui("ui.card.script.cancel_all") else HaText.ui("ui.card.script.cancel"), count > 0)
-            run.bind(HaText.ui("ui.card.script.run"), canRun(s))
+
+            override fun bind(state: EntityState?) {
+                val count = current(state)
+                val mode = state?.attributes?.get("mode")
+                val parallel = mode == "parallel" && count > 1
+                val queued = mode == "queued" && count > 1
+                val label = when {
+                    parallel -> HaText.ui("ui.card.script.running_parallel", "active" to count)
+                    count > 0 -> HaText.ui("ui.card.script.running_single")
+                    else -> HaText.ui("ui.card.script.idle")
+                }
+                val at = (state?.attributes?.get("last_triggered") as? String)?.let { EntityStore.parseIsoEpochSeconds(it) }
+                header.bind(state, label, changedOverrideMs = at?.let { (it * 1000).toLong() } ?: 0L)
+                queue.text = if (queued) HaText.ui("ui.card.script.running_queued", "queued" to count - 1) else ""
+                cancel.bind(if (queued || parallel) HaText.ui("ui.card.script.cancel_all") else HaText.ui("ui.card.script.cancel"), count > 0)
+                run.bind(HaText.ui("ui.card.script.run"), canRun(state))
+            }
         }
     }
 }
