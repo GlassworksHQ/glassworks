@@ -141,7 +141,8 @@ internal class CameraPlayerOverlay(
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean = fullscreen.alpha == 0f
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (zoom.scale > 1 || event.pointerCount > 1) parent?.requestDisallowInterceptTouchEvent(true)
+        // Keep the first finger on the picture even if it moves before the second lands.
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) parent?.requestDisallowInterceptTouchEvent(true)
         return touch.handle(event)
     }
 
@@ -166,9 +167,10 @@ internal class CameraPlayerOverlay(
         return true
     }
 
-    fun release() {
+    fun release(dismissing: Boolean) {
         removeCallbacks(hideHint)
-        if (full) expand(false)
+        // A replacement body needs the header back. Keep it hidden through a fullscreen exit animation.
+        if (full && !dismissing) expand(false)
     }
 }
 

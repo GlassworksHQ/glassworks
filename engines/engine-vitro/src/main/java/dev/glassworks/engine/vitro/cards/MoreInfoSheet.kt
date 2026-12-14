@@ -542,6 +542,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     private fun release() {
         header.setCamera(null)
+        leaveCamera = null
         clockTick.cancel()
         words.release()
         unsub?.invoke()

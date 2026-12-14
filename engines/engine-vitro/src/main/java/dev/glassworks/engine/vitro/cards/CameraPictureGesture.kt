@@ -62,12 +62,13 @@ internal class CameraPictureGesture(
                 if (!multi && quick && hypot(event.x - startX, event.y - startY) < 10 * density) {
                     val again = lastTap >= 0 && event.eventTime - lastTap <= ViewConfiguration.getDoubleTapTimeout() &&
                         hypot(event.x - tapX, event.y - tapY) < 10 * density
+                    // HA's pointer-up toggles on both taps before the double-click zooms.
+                    tap()
                     if (again) {
                         zoom.zoomAt(if (zoom.scale > 1f) 1f else 2f, event.x, event.y)
                         redraw()
                         lastTap = -1L
                     } else {
-                        tap()
                         lastTap = event.eventTime
                         tapX = event.x
                         tapY = event.y

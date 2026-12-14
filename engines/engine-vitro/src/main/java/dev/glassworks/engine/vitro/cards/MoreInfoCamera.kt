@@ -282,7 +282,7 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
             override fun release() {
                 open = false
                 frame.keepScreenOn = false
-                overlay.release()
+                overlay.release(dismissing = host.isDismissed)
                 badge.release()
                 stopListening()
                 if (talk != null) page.dismiss(talk)
