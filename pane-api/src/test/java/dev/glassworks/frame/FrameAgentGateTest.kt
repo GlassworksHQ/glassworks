@@ -84,8 +84,9 @@ class FrameAgentGateTest {
                 .orEmpty()
             // not RepoFiles.file, which fails on a missing path: a full frame may share :generic-android (checked by
             // DeviceFrameTest) or not have its own app yet
-            val javaDir = File(RepoFiles.root, "frames/$id/android/src/main/java")
-            if (!javaDir.isDirectory && "generic-android" in apps) continue
+            val androidDir = File(RepoFiles.root, "frames/$id/android")
+            if (!androidDir.isDirectory && "generic-android" in apps) continue
+            val javaDir = File(androidDir, "src/main/java")
             val ktFiles = if (javaDir.isDirectory) {
                 javaDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
             } else {
