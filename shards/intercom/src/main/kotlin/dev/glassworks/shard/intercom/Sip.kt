@@ -46,6 +46,9 @@ interface Sip {
 
     fun mute(id: String, muted: Boolean): Int
 
+    /** Attach the card's video surface to this call, or detach it when the card goes away. */
+    fun display(id: String, surface: android.view.Surface?) {}
+
     /** The panel's addresses now: the agent forgets the old ones, binds these and registers again. */
     fun addresses(ips: List<String>): Int
 
@@ -84,7 +87,7 @@ sealed class SipEvent {
     data class Outgoing(val id: String, val peer: String) : SipEvent()
     data class Ringing(val id: String) : SipEvent()
     /** The call is on; [panel] carries the answer's proof for a call this panel made to another. */
-    data class Established(val id: String, val panel: PanelCall? = null) : SipEvent()
+    data class Established(val id: String, val panel: PanelCall? = null, val video: Boolean = false) : SipEvent()
     /** The call's media is encrypted (DTLS-SRTP done). */
     data class Secure(val id: String) : SipEvent()
     /** A pairing message ([Pairing]) from [source], the address it came from. */

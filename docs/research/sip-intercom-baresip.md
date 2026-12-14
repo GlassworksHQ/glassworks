@@ -480,7 +480,7 @@ So the panel needs **H.264 Baseline/Constrained Baseline, packetization mode 1**
 over SIP isn't worth supporting; MJPEG over HTTP is the camera pane's business, not the intercom's. Audio-wise all of
 them offer G.711, which is enough; G.722 is common too, but stays out (see Next steps).
 
-**How it would decode** (read from baresip's and re's headers; the design is untested):
+**How it receives video** ([#2358](https://github.com/GlassworksHQ/glassworks/issues/2358)):
 
 - baresip's video path is `vidsrc → vidcodec → (RTP) → vidcodec → vidisp`. A decoder is a `struct vidcodec` with
   `decupdh` and `dech`; `dech` is `int (*)(struct viddec_state *, struct vidframe *frame, struct viddec_packet *pkt)`,
@@ -488,12 +488,12 @@ them offer G.711, which is enough; G.722 is common too, but stays out (see Next 
 - re already has the H.264 pieces a decoder needs short of decoding: `re_h264.h` parses NAL headers and FU-A
   fragments (`h264_fu_hdr_decode`), finds start codes and decodes the SPS for the resolution
   (`h264_sps_decode`, `h264_sps_resolution`).
-- So the shard would add one small module of our own, say `mediacodec`: it reassembles RTP payloads (single NAL,
+- The shard's `mediacodec` receiver reassembles RTP payloads (single NAL,
   STAP-A, FU-A) into access units with start codes, and queues each into an NDK `AMediaCodec` H.264 decoder
   (`video/avc`, API 21+), configured with the SPS/PPS from the stream or from `sprop-parameter-sets` in the SDP.
-- The decoder renders straight to an `ANativeWindow` from the call overlay's `SurfaceView`, so frames never come back
-  through baresip as YUV. `dech` returns without a frame, and there's no `vidisp` module. The overlay keeps the
-  surface; the module only needs it while a call shows video.
+- The decoder renders straight to an `ANativeWindow` from the call overlay's `TextureView`. `dech` returns without
+  a frame. We register a no-op `vidisp` because baresip otherwise disables reception. There is no `vidsrc` or
+  encoder. Both the offer and the answer restrict video to `recvonly`.
 - It needs a keyframe to start: on loss, send RTCP PLI/FIR and wait for the next IDR. baresip's video stream already
   sends one whenever the decoder's `dech` returns an error (`request_picture_update` in `src/video.c`).
 - No H.264 code ships with the shard: Android's decoder is the device's (hardware on most SoCs, or Google's
@@ -501,8 +501,21 @@ them offer G.711, which is enough; G.722 is common too, but stays out (see Next 
 - Sending video (a panel camera to the door) is out of scope for the first shard; the same module could later wrap
   an `AMediaCodec` encoder.
 
-Open points: whether the S1's decoder handles 720p30 Baseline next to GeckoView (`MediaCodecList` on the panel, then
-a test stream), and how it behaves with packetization mode 0's large single NALs.
+**Verified on Linux** with baresip and re 4.14.0. The intercom CI job runs
+[`video_loopback.py`](../../shards/intercom/native/test/video_loopback.py) against the same receiver as Android,
+with a byte sink in place of MediaCodec. FFmpeg generates a 720p Baseline picture on the host. A real SIP call
+delivered the 19,043-byte IDR intact as a single mode 0 packet with parameter sets in SDP. Mode 1 delivered the
+same bytes with in-band STAP-A and FU-A. An orphan fragment triggered an RTCP PLI. The test also checks the
+outgoing offer and audio fallback. The separate account for encrypted panel calls disables video even if the
+caller offers H.264. No generated stream or host codec goes into the shard.
+
+The default receive size in baresip's `stream.c` is 8,192 bytes. Raising the kernel socket buffer alone would
+still truncate a large NAL. We call `udp_rxsz_set` on the video RTP socket before reception. The getter
+`stream_rtp_sock` is exported but declared in baresip's internal `src/core.h`. A compile-time signature check,
+the Android link and the large-packet loopback guard that dependency when the pin changes. Neither the display
+nor the receive size needs a baresip patch.
+
+**Still to verify on hardware.** Check 720p alongside GeckoView on the S1 and the same stream on the Pixel Tablet.
 
 ### Microphone and speaker: what the shard needs from Core
 
@@ -661,4 +674,4 @@ Decided by the maintainer (2026-12-13), to carry into the shard itself:
   or the Conscrypt APEX's on Android 14+), but not CAs a user added; untested. A door station's own certificate is
   often self-signed, so pinning one per door may be the real answer (untested).
 - **NAT keepalive and re-registration** over hours, and what the panel does when HA restarts or Wi-Fi drops mid-call.
-- **Video** per the section above: `MediaCodecList` on the S1, then a test H.264 stream into a prototype module.
+- **Video** on the S1 and Pixel Tablet, as described in the H.264 section above.

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The intercom's baresip patches on a real call (#2289): builds re and the patched baresip for this machine (Linux, with
-# the system OpenSSL, three modules), then runs patches_test.c. Fails if a patch doesn't apply, doesn't link, or doesn't work.
+# the system OpenSSL, three modules), then tests the patches and receive-only video. Needs FFmpeg on the host
+# to generate a 720p picture. The shard never links it.
 #
 #   shards/intercom/native/test/run.sh
 #
@@ -52,3 +53,11 @@ cc ${CFLAGS:-} -O1 -DHAVE_PTHREAD -I"$B/src/baresip/include" -I"$P/include/re" -
 cc ${CFLAGS:-} -O1 -DHAVE_PTHREAD -I"$B/src/baresip/include" -I"$P/include/re" -o "$B/outgoing_test" "$HERE/outgoing_test.c" \
   "$B/baresip/libbaresip.a" "$P/lib/libre.a" ${LDFLAGS:-} -lssl -lcrypto -lpthread -lm -lz
 "$B/outgoing_test"
+
+# Run the receiver against the same patched library as the panel-call tests.
+# shellcheck disable=SC2086
+cc ${CFLAGS:-} -O1 -UNDEBUG -DHAVE_PTHREAD -Wall -Wextra -Werror \
+  -I"$B/src/baresip/include" -I"$B/src/baresip/src" -I"$P/include/re" -I"$NATIVE/jni" \
+  "$HERE/video_test.c" "$NATIVE/jni/avc.c" "$NATIVE/jni/video.c" \
+  "$B/baresip/libbaresip.a" "$P/lib/libre.a" ${LDFLAGS:-} -lssl -lcrypto -lpthread -lm -lz -o "$B/video_test"
+python3 "$HERE/video_loopback.py" "$B/video_test"

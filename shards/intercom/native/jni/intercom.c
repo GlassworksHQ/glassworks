@@ -13,6 +13,7 @@
  */
 #include <jni.h>
 #include <android/log.h>
+#include <android/native_window_jni.h>
 #include <pthread.h>
 #include <errno.h>
 #include <semaphore.h>
@@ -21,6 +22,7 @@
 #include <re.h>
 #include <rem.h>
 #include <baresip.h>
+#include "video.h"
 
 #define TAG "Glassworks.Intercom"
 
@@ -199,6 +201,10 @@ static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
 		emit(EV_OUTGOING, call, text);
 		break;
 	case BEVENT_CALL_RINGING:      emit(EV_RINGING, call, text); break;
+	case BEVENT_CALL_REMOTE_SDP:
+	case BEVENT_CALL_LOCAL_SDP:
+		if (!panel) intercom_recvonly(call);
+		break;
 	case BEVENT_CALL_ESTABLISHED:
 		/*
 		 * A panel this one called: the answer's proof and fingerprint, for Kotlin to check. The microphone stays muted
@@ -210,13 +216,16 @@ static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
 			panel_details(call, false, details, sizeof(details));
 			emit_extra(EV_ESTABLISHED, call, text, details);
 		}
-		else emit(EV_ESTABLISHED, call, text);
+		else emit(EV_ESTABLISHED, call, !panel && intercom_receiving(call) ? "video" : NULL);
 		break;
 	case BEVENT_CALL_MENC:
 		/* "<menc_event>,<param>": MENC_EVENT_SECURE (0) on audio means DTLS-SRTP is done for the call's sound. */
 		if (text && text[0] == '0' && text[1] == ',' && strstr(text, "audio")) emit(EV_SECURE, call, text);
 		break;
-	case BEVENT_CALL_CLOSED:       emit(EV_CLOSED, call, text); break;
+	case BEVENT_CALL_CLOSED:
+		intercom_display(call_video(call), NULL);
+		emit(EV_CLOSED, call, text);
+		break;
 	case BEVENT_AUDIO_ERROR:       emit(EV_AUDIO_ERROR, call, text); break;
 	default: break;
 	}
@@ -399,6 +408,7 @@ static void *loop_main(void *arg)
 	if (!err) err = conf_modules();
 	if (!err) err = bevent_register(event_handler, NULL);
 	if (!err) err = sip_listen(&message_lsnr, uag_sip(), true, message_handler, NULL);
+	if (!err) err = intercom_video_init();
 	start_err = err;
 	transp_failed = false;
 	running = !err;
@@ -413,6 +423,7 @@ static void *loop_main(void *arg)
 		account = NULL;
 		panel_ua = NULL;
 		ua_close();
+		intercom_video_close();
 		module_app_unload();
 		conf_close();
 		aufilt_unregister(&gain_filter);
@@ -521,7 +532,7 @@ Java_dev_glassworks_shard_intercom_NativeBaresip_nativeDial(JNIEnv *env, jobject
 	const char *u = (*env)->GetStringUTFChars(env, uri, NULL);
 	int err;
 	re_thread_enter();
-	err = account ? ua_connect(account, NULL, NULL, u, VIDMODE_OFF) : ENOENT;
+	err = account ? intercom_dial(account, u) : ENOENT;
 	re_thread_leave();
 	(*env)->ReleaseStringUTFChars(env, uri, u);
 	return err;
@@ -545,7 +556,7 @@ Java_dev_glassworks_shard_intercom_NativeBaresip_nativeCall(JNIEnv *env, jobject
 		/* An incoming call's headers are the caller's (the filter copied them): none of them goes back on the answer. */
 		struct list none = LIST_INIT;
 		call_set_custom_hdrs(call, &none);
-		err = ua_answer(ua, call, VIDMODE_OFF);
+		err = ua == account ? intercom_answer(ua, call) : ua_answer(ua, call, VIDMODE_OFF);
 		break;
 	}
 	case 2: ua_hangup(ua, call, 486, "Busy Here"); break;
@@ -557,6 +568,28 @@ Java_dev_glassworks_shard_intercom_NativeBaresip_nativeCall(JNIEnv *env, jobject
 	re_thread_leave();
 	(*env)->ReleaseStringUTFChars(env, id, i);
 	return err;
+}
+
+/* Runs on the serialized call executor. A Surface may have been destroyed
+ * or its call ended while the attachment was queued. */
+JNIEXPORT void JNICALL
+Java_dev_glassworks_shard_intercom_NativeBaresip_nativeDisplay(JNIEnv *env, jobject self,
+	jstring id, jobject surface)
+{
+	(void)self;
+	if (!running || !id) return;
+	const char *i = (*env)->GetStringUTFChars(env, id, NULL);
+	if (!i) return;
+	ANativeWindow *window = surface ? ANativeWindow_fromSurface(env, surface) : NULL;
+	if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+	re_thread_enter();
+	struct call *call = uag_call_find(i);
+	if (call && call_get_ua(call) == account && (!surface || (window && intercom_receiving(call)))) {
+		intercom_display(call_video(call), renderer_open(window));
+	}
+	re_thread_leave();
+	if (window) ANativeWindow_release(window);
+	(*env)->ReleaseStringUTFChars(env, id, i);
 }
 
 /*
@@ -600,6 +633,7 @@ Java_dev_glassworks_shard_intercom_NativeBaresip_nativeLocal(JNIEnv *env, jobjec
 	if (panel_ua) { ua_destroy(panel_ua); panel_ua = NULL; }
 	if (a) {
 		err = ua_alloc(&panel_ua, a);
+		if (!err) err = intercom_audio_only(panel_ua);
 		if (!err) err = ua_add_xhdr_filter(panel_ua, PROOF_HEADER);
 		if (err && panel_ua) { ua_destroy(panel_ua); panel_ua = NULL; }
 	}

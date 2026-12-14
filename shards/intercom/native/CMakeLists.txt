@@ -18,7 +18,7 @@ target_link_options(baresip_exe PRIVATE "LINKER:-rpath,$ORIGIN")
 # The JNI bridge, against libbaresip.so and libre.so, with the compile definitions re's headers expect (baresip's
 # directory has them).
 get_directory_property(BARESIP_DEFS DIRECTORY ${BARESIP_SRC} COMPILE_DEFINITIONS)
-add_library(intercom SHARED jni/intercom.c)
+add_library(intercom SHARED jni/intercom.c jni/video.c jni/avc.c jni/mediacodec.c)
 target_compile_definitions(intercom PRIVATE ${BARESIP_DEFS})
-target_include_directories(intercom PRIVATE ${BARESIP_SRC}/include ${RE_INCLUDE_DIR})
-target_link_libraries(intercom PRIVATE baresip_shared ${RE_LIBRARY} log)
+target_include_directories(intercom PRIVATE ${BARESIP_SRC}/include ${BARESIP_SRC}/src ${RE_INCLUDE_DIR})
+target_link_libraries(intercom PRIVATE baresip_shared ${RE_LIBRARY} log android mediandk)

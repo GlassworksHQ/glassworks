@@ -3,7 +3,7 @@
 **Beta.** The Intercom shard turns your Glassworks panel into an intercom. Panels call each other out of the box, with
 no server to set up, and with a SIP account a panel also rings when your door station calls. You answer on the
 panel's screen. Home Assistant can place calls too, and sees who rang.
-Audio only for now; video from door stations is coming in a later version. Official builds are signed with
+On a video call you can see who's at the door. The panel sends sound only. Official builds are signed with
 Glassworks' shard key and read **From Glassworks**; the builds this repo makes for testing are signed with each
 developer's own key.
 
@@ -105,6 +105,8 @@ PBX are on different networks, turn on NAT support for the extension (in Asteris
 ## Good to know
 
 - Audio codecs: Opus and G.711 (µ-law and A-law). Every door station speaks G.711. G.722 isn't supported yet.
+- For video, set the door station to H.264 Baseline or Constrained Baseline, packetization mode 1 or 0.
+  Try 720p first. The panel uses Android's decoder. Calls without a compatible video offer still work by voice.
 - The panel listens for SIP on UDP port 5060, and sends and receives audio on UDP ports 10000 to 10100. If a firewall
   sits between your panels (separate VLANs, say), allow both, both ways, between them. A call the firewall blocks says
   so on the card: the panel couldn't reach the other one.
