@@ -22,7 +22,7 @@ import { readUndoBackup } from './backup';
 import { LAYOUT } from './stock';
 import { nspanelOverlay } from './overlay';
 import { provision, type ProvisionOptions } from './provision';
-import { loaderFrom, isTemporaryLoader, STOCK_LOADER_SHA256 } from './uboot';
+import { loaderFrom, isTemporaryLoader, STOCK_LOADER_SHA256S } from './uboot';
 
 /** The blobs the install takes (kiln/assets.lock.json once the frame's root side is staged). `ns-apk`: Glassworks. */
 export type AssetName =
@@ -37,8 +37,8 @@ export type SetUpOptions = Omit<ProvisionOptions, 'apk'>;
 /** What a test or the simulated device swaps for the real thing. Every default is the real install's. */
 export interface NspanelRecipeOptions {
   layout?: RockUsbLayout;
-  /** The stock U-Boot's header SHA-256 to pin; null in the tests' synthetic panel, where there is no real stock bytes. */
-  loaderPin?: string | null;
+  /** Stock U-Boot header SHA-256 hash(es) to pin; null in the tests' synthetic panel, where there are no real stock bytes. */
+  loaderPin?: string | readonly string[] | null;
   /** bootpatch's Magisk patch, by default. */
   patch?: (input: PatchInput) => Promise<PatchResult>;
   /** Magisk's arm64 busybox out of its APK, by default. */
@@ -57,7 +57,7 @@ const replaceSplash = (boot: Uint8Array, bmp: Uint8Array) => replaceBootRsceEntr
 export function nspanelRecipe(o: NspanelRecipeOptions = {}): Recipe<AssetName, SetUpOptions, AppResult, Loader> {
   const layout = o.layout ?? LAYOUT;
   const copyA = copyAName(layout);
-  const make: MakeLoader = loaderFrom(o.loaderPin === undefined ? STOCK_LOADER_SHA256 : o.loaderPin);
+  const make: MakeLoader = loaderFrom(o.loaderPin === undefined ? STOCK_LOADER_SHA256S : o.loaderPin);
   const isPatched = o.isPatched ?? ((boot: Uint8Array) => isMagiskPatched(boot, 0));
   return {
     fel: {

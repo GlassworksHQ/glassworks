@@ -88,6 +88,33 @@ describe('read-only Kiln preflight', () => {
     expect(dev.readLba).toHaveBeenCalledTimes(2);
   });
 
+  it('accepts userdata lengths from both 7456 MB and 7296 MB Samsung eMMC variants (#2410)', async () => {
+    const { checkRockUsbLayout } = await import('@glassworks/kiln-core');
+    const { parseGpt } = await import('@glassworks/rockusb');
+    for (const sectors of [7_288_768, 6_961_119]) {
+      const table = parseGpt(buildGpt(parts.map(p => p.name === 'userdata' ? { ...p, sectors } : p)));
+      expect(checkRockUsbLayout(table, LAYOUT)).toContain('partition layout OK');
+    }
+    const tooSmall = parseGpt(buildGpt(parts.map(p => p.name === 'userdata' ? { ...p, sectors: 1000 } : p)));
+    expect(() => checkRockUsbLayout(tooSmall, LAYOUT)).toThrow(/userdata.*at least 4000000/);
+    const shifted = parseGpt(buildGpt(parts.map(p => p.name === 'userdata' ? { ...p, startLba: p.startLba + 1, sectors: 6_961_119 } : p)));
+    expect(() => checkRockUsbLayout(shifted, LAYOUT)).toThrow(/userdata is at LBA/);
+  });
+
+  it('pins verified stock U-Boot header hashes (3.7.0 and 4.5.3) and rejects unverified ones', async () => {
+    const { buildLoaderImage } = await import('@glassworks/rockusb/fakes');
+    const { inspectLoaderImage } = await import('@glassworks/rockusb');
+    const { checkStockLoader, STOCK_LOADER_SHA256, STOCK_LOADER_SHA256S } = await import('../src/uboot');
+    expect(STOCK_LOADER_SHA256S).toContain(STOCK_LOADER_SHA256);
+    expect(STOCK_LOADER_SHA256S).toContain('d2871ef6f3d506bbac788074ed2e7c2d6ccd78b3f4630a41f16d6c58ad98accc');
+    const { copy } = await buildLoaderImage({ autoLoader: true });
+    const { hash } = await inspectLoaderImage(copy);
+    await expect(checkStockLoader(copy, [STOCK_LOADER_SHA256, hash])).resolves.toBeUndefined();
+    await expect(checkStockLoader(copy, hash)).resolves.toBeUndefined();
+    await expect(checkStockLoader(copy, null)).resolves.toBeUndefined();
+    await expect(checkStockLoader(copy, STOCK_LOADER_SHA256S)).rejects.toThrow(/not a verified stock U-Boot/);
+  });
+
   it('rejects disagreement on the second boot read', async () => {
     const dev = reader();
     dev.readLba.mockResolvedValueOnce(gpt).mockResolvedValueOnce(loader).mockResolvedValueOnce(loader)

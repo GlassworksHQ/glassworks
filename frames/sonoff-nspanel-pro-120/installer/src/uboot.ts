@@ -12,31 +12,43 @@
 import { inspectLoaderImage, patchLoaderReadLimit } from '@glassworks/rockusb';
 import type { MakeLoader } from '@glassworks/kiln-core';
 
-/** Header SHA-256 of the stock U-Boot this patch was worked out on (NSPanel120P 3.7.0, 2024-12-09). */
+/** Header SHA-256 of the stock 3.7.0 U-Boot this patch was first worked out on (NSPanel120P 3.7.0, 2024-12-09). */
 export const STOCK_LOADER_SHA256 = '38b96a1b8173c1e2fe0901b690aaec9305fa69552fe40bb7e98fb1ba9245f539';
 
+/**
+ * Verified stock U-Boot header SHA-256 hashes (unsigned legacy `LOADER  `, ver=0, load=0x200000,
+ * read-guard at 0xf1b4, BOOT_LOADER auto-Loader branch at 0x3188):
+ * - 3.7.0 (2024-12-09)
+ * - 4.5.3 (2026-06-22, #2410)
+ */
+export const STOCK_LOADER_SHA256S: readonly string[] = [
+  STOCK_LOADER_SHA256,
+  'd2871ef6f3d506bbac788074ed2e7c2d6ccd78b3f4630a41f16d6c58ad98accc',
+];
+
 /** Why a stock copy was refused, or its seal and pin checks pass: nothing here writes. */
-export async function checkStockLoader(stock: Uint8Array, pin: string | null): Promise<void> {
+export async function checkStockLoader(stock: Uint8Array, pin: string | readonly string[] | null): Promise<void> {
   const info = await inspectLoaderImage(stock);
-  if (pin !== null && info.hash !== pin) {
-    throw new Error(`the stock loader is not the 3.7.0 U-Boot this installer pins (header SHA-256 ${info.hash.slice(0, 16)}…, expected ${pin.slice(0, 16)}…)`);
+  const pins = pin === null ? null : typeof pin === 'string' ? [pin] : pin;
+  if (pins !== null && !pins.includes(info.hash)) {
+    throw new Error(`the stock loader is not a verified stock U-Boot this installer pins (header SHA-256 ${info.hash.slice(0, 16)}…)`);
   }
 }
 
 /**
  * The temporary loader, made from the stock Copy A (Copy B's bytes) with the read wall lifted and Loader on every
- * reset. `pin`: the stock
- * header hash the image must be, or null in the tests' synthetic panel. No device access.
+ * reset. `pin`: the stock header hash (or list of verified hashes) the image must match, or null in the tests'
+ * synthetic panel. No device access.
  */
-export function loaderFrom(pin: string | null): MakeLoader {
+export function loaderFrom(pin: string | readonly string[] | null): MakeLoader {
   return async (stock) => {
     await checkStockLoader(stock, pin);
     return (await patchLoaderReadLimit(stock, { autoLoader: true })).patched;
   };
 }
 
-/** The real install's temporary loader: only the stock 3.7.0 U-Boot may be patched. */
-export const temporaryLoader: MakeLoader = loaderFrom(STOCK_LOADER_SHA256);
+/** The real install's temporary loader: only verified stock U-Boot builds may be patched. */
+export const temporaryLoader: MakeLoader = loaderFrom(STOCK_LOADER_SHA256S);
 
 /**
  * Whether a loader copy is already Kiln's temporary one: its seal verifies and its read guard is gone, so the patch
