@@ -2,7 +2,8 @@
  "case": "locale-fr-clock",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "054072a01d4bfb399a693b6ae93b1d55b5d034c4a60493b9ed83141235a05a25",
+ "pngSha256": "6d1b4a2d2549dd0ea487a2c3ee88ef8f665ac0f9bdf20ea9f6c477eaa8f897ae",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": false,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "10",
-   "x": 39.77,
+   "x": 40.5,
    "y": 6.48,
-   "w": 72.75,
+   "w": 72,
    "h": 75,
    "size": 64,
    "weight": 500,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "08",
-   "x": 133.48,
+   "x": 133.5,
    "y": 6.48,
-   "w": 72.75,
+   "w": 72,
    "h": 75,
    "size": 64,
    "weight": 500,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": true,
    "text": "jeudi 12 novembre 2026",
-   "x": -27,
+   "x": -26,
    "y": 74.13,
-   "w": 255.78,
+   "w": 255,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -93,5 +94,24 @@
  "locale": {
   "language": "fr",
   "number_format": "space_comma"
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

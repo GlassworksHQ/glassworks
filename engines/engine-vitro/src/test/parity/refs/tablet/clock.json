@@ -2,7 +2,8 @@
  "case": "clock",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "8e165bdaaa7595d5ea2e37dc71fdafa2311ad4e69732c5682cd659b02245c8c0",
+ "pngSha256": "9cbb5913110d4bd24ee0617bdf2da8fff795e0fbf3fcd84d0ebf4fcb9894b286",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "10",
-   "x": 39.77,
+   "x": 40.5,
    "y": 22.41,
-   "w": 72.75,
+   "w": 72,
    "h": 75,
    "size": 64,
    "weight": 500,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "08",
-   "x": 133.48,
+   "x": 133.5,
    "y": 22.41,
-   "w": 72.75,
+   "w": 72,
    "h": 75,
    "size": 64,
    "weight": 500,
@@ -76,5 +77,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
