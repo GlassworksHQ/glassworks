@@ -205,6 +205,8 @@ class ShardOverlaysTest {
                 root.dispatchTouchEvent(e)
                 e.recycle()
             }
+            // A view's click runs posted after the touch's up.
+            loop.idle()
         }
     }
 
