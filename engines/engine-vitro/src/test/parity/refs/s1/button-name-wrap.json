@@ -2,7 +2,8 @@
  "case": "button-name-wrap",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "101361e0713b96d58f6617a0b10781d111bca9c800ad3241eb567e54e1cf4d0e",
+ "pngSha256": "8486cf34efdc562e59b6bbeb3d2d93e319d8f9c1e16ae92c3abdc8d7fcf0ba6e",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -43,9 +44,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Kitchen Island Pendant",
-   "x": 5.17,
+   "x": 5.5,
    "y": 57.03,
-   "w": 100.64,
+   "w": 100,
    "h": 38.19,
    "size": 16,
    "weight": 400,
@@ -56,9 +57,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Hall",
-   "x": 160.56,
+   "x": 160.5,
    "y": 66.63,
-   "w": 27.88,
+   "w": 28,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -69,9 +70,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Porch",
-   "x": 272.7,
+   "x": 273,
    "y": 59.06,
-   "w": 41.58,
+   "w": 41,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -82,9 +83,9 @@
    "slot": 0,
    "clipped": false,
    "text": "On",
-   "x": 285.69,
+   "x": 285.5,
    "y": 78.25,
-   "w": 15.63,
+   "w": 16,
    "h": 15,
    "size": 12.6,
    "weight": 400,
@@ -95,9 +96,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Desk",
-   "x": 394.83,
+   "x": 395,
    "y": 66.63,
-   "w": 35.33,
+   "w": 35,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -110,7 +111,7 @@
    "text": "Kitchen Island Pendant",
    "x": 73,
    "y": 28.8,
-   "w": 143.22,
+   "w": 144,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -123,7 +124,7 @@
    "text": "Hall",
    "x": 73,
    "y": 76.8,
-   "w": 24.39,
+   "w": 24,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -136,7 +137,7 @@
    "text": "Porch",
    "x": 73,
    "y": 124.8,
-   "w": 36.38,
+   "w": 37,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -269,5 +270,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

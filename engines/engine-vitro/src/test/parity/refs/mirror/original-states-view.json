@@ -3,6 +3,7 @@
  "frame": "mirror",
  "source": "fakeha",
  "pngSha256": "7f3304d49d4ba0dabb5688c3d05e38aa8f788b540686af616ef92e168d748a9e",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -608,7 +609,8 @@
     "ei": "sensor.desk_plug_signal",
     "pl": "tplink",
     "di": "device-2",
-    "en": "Signal"
+    "en": "Signal",
+    "ec": 1
    },
    {
     "ei": "sensor.living_temperature",
@@ -646,12 +648,12 @@
   ],
   "areas": [
    {
-    "area_id": "kitchen",
-    "name": "Kitchen"
-   },
-   {
     "area_id": "living_room",
     "name": "Living Room"
+   },
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen"
    }
   ],
   "requested": {
@@ -791,6 +793,7 @@
     "component.automation.entity_component._.state_attributes.mode.state.single": "Single",
     "component.binary_sensor.entity_component._.state.off": "Off",
     "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.window.name": "Window",
     "component.binary_sensor.entity_component.window.state.off": "Closed",
     "component.binary_sensor.entity_component.window.state.on": "Open",
     "component.input_boolean.entity_component._.state.off": "Off",
@@ -847,6 +850,9 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
     "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.power.name": "Power",
+    "component.sensor.entity_component.signal_strength.name": "Signal strength",
+    "component.sensor.entity_component.temperature.name": "Temperature",
     "component.sun.entity_component._.state.above_horizon": "Above horizon",
     "component.sun.entity_component._.state.below_horizon": "Below horizon",
     "component.switch.entity_component._.state.off": "Off",
@@ -895,13 +901,6 @@
     "state": "above_horizon",
     "attributes": {
      "friendly_name": "Sun"
-    },
-    "last_changed": "2026-11-12T11:08:00+00:00",
-    "last_updated": "2026-11-12T11:08:00+00:00",
-    "context": {
-     "id": "01JPAR1TYF8EE69A01FDD70E38",
-     "parent_id": null,
-     "user_id": null
     }
    },
    {
@@ -921,13 +920,6 @@
      "color_mode": "color_temp",
      "brightness": 180,
      "color_temp_kelvin": 2700
-    },
-    "last_changed": "2026-11-12T13:08:00+00:00",
-    "last_updated": "2026-11-12T13:08:00+00:00",
-    "context": {
-     "id": "01JPAR1TYE5C37D7CD89D3301D",
-     "parent_id": null,
-     "user_id": null
     }
    },
    {
@@ -938,13 +930,6 @@
      "unit_of_measurement": "°C",
      "device_class": "temperature",
      "friendly_name": "Temperature"
-    },
-    "last_changed": "2026-11-12T16:06:00+00:00",
-    "last_updated": "2026-11-12T16:06:00+00:00",
-    "context": {
-     "id": "01JPAR1TYFFF142B1CA6903B2B",
-     "parent_id": null,
-     "user_id": null
     }
    },
    {
@@ -952,13 +937,6 @@
     "state": "off",
     "attributes": {
      "friendly_name": "Kettle"
-    },
-    "last_changed": "2026-11-12T15:28:00+00:00",
-    "last_updated": "2026-11-12T15:28:00+00:00",
-    "context": {
-     "id": "01JPAR1TY59B66DAA88DA39B2F",
-     "parent_id": null,
-     "user_id": null
     }
    },
    {
@@ -967,13 +945,6 @@
     "attributes": {
      "device_class": "window",
      "friendly_name": "Window"
-    },
-    "last_changed": "2026-11-12T16:04:00+00:00",
-    "last_updated": "2026-11-12T16:04:00+00:00",
-    "context": {
-     "id": "01JPAR1TY501D5492117457B7A",
-     "parent_id": null,
-     "user_id": null
     }
    },
    {
@@ -981,13 +952,6 @@
     "state": "on",
     "attributes": {
      "friendly_name": "Desk plug"
-    },
-    "last_changed": "2026-11-12T15:28:00+00:00",
-    "last_updated": "2026-11-12T15:28:00+00:00",
-    "context": {
-     "id": "01JPAR1TYAE6F3D5DE752CF342",
-     "parent_id": null,
-     "user_id": null
     }
    },
    {
@@ -998,13 +962,6 @@
      "unit_of_measurement": "W",
      "device_class": "power",
      "friendly_name": "Desk plug Power"
-    },
-    "last_changed": "2026-11-12T16:05:00+00:00",
-    "last_updated": "2026-11-12T16:05:00+00:00",
-    "context": {
-     "id": "01JPAR1TY0629B7E7032749FC7",
-     "parent_id": null,
-     "user_id": null
     }
    },
    {
@@ -1014,13 +971,6 @@
      "unit_of_measurement": "dBm",
      "device_class": "signal_strength",
      "friendly_name": "Desk plug Signal"
-    },
-    "last_changed": "2026-11-12T16:05:00+00:00",
-    "last_updated": "2026-11-12T16:05:00+00:00",
-    "context": {
-     "id": "01JPAR1TY2E024685A04189E10",
-     "parent_id": null,
-     "user_id": null
     }
    },
    {
@@ -1029,13 +979,6 @@
     "attributes": {
      "supported_features": 0,
      "friendly_name": "Front door"
-    },
-    "last_changed": "2026-11-12T14:08:00+00:00",
-    "last_updated": "2026-11-12T14:08:00+00:00",
-    "context": {
-     "id": "01JPAR1TY6D453B9D487A91FD7",
-     "parent_id": null,
-     "user_id": null
     }
    },
    {
@@ -1052,13 +995,6 @@
      "max_mireds": 500,
      "supported_features": 40,
      "friendly_name": "Porch"
-    },
-    "last_changed": "2026-11-12T13:08:00+00:00",
-    "last_updated": "2026-11-12T13:08:00+00:00",
-    "context": {
-     "id": "01JPAR1TYF85F8BBC9F8EEB058",
-     "parent_id": null,
-     "user_id": null
     }
    },
    {
@@ -1075,13 +1011,6 @@
      "max_mireds": 500,
      "supported_features": 40,
      "friendly_name": "Garden"
-    },
-    "last_changed": "2026-11-12T13:08:00+00:00",
-    "last_updated": "2026-11-12T13:08:00+00:00",
-    "context": {
-     "id": "01JPAR1TYF52C955EC3CBC4E86",
-     "parent_id": null,
-     "user_id": null
     }
    },
    {
@@ -1091,13 +1020,6 @@
      "editable": true,
      "icon": "mdi:account-multiple",
      "friendly_name": "Guest mode"
-    },
-    "last_changed": "2026-11-11T16:08:00+00:00",
-    "last_updated": "2026-11-11T16:08:00+00:00",
-    "context": {
-     "id": "01JPAR1TY461391C8BBDFFF90B",
-     "parent_id": null,
-     "user_id": null
     }
    },
    {
@@ -1120,13 +1042,6 @@
      "attribution": "Weather forecast from met.no, delivered by the Norwegian Meteorological Institute.",
      "temperature": 14.2,
      "friendly_name": "Home"
-    },
-    "last_changed": "2026-11-12T15:28:00+00:00",
-    "last_updated": "2026-11-12T15:28:00+00:00",
-    "context": {
-     "id": "01JPAR1TYAF9D4B385B7B3387F",
-     "parent_id": null,
-     "user_id": null
     }
    },
    {
@@ -1134,13 +1049,6 @@
     "state": "on",
     "attributes": {
      "friendly_name": "Morning lights"
-    },
-    "last_changed": "2026-11-11T16:08:00+00:00",
-    "last_updated": "2026-11-11T16:08:00+00:00",
-    "context": {
-     "id": "01JPAR1TYC7371F7475BD51D84",
-     "parent_id": null,
-     "user_id": null
     }
    }
   ],
@@ -1295,5 +1203,24 @@
    "component.water_heater.title": "Water heater",
    "component.weather.title": "Weather"
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
