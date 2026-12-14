@@ -2,7 +2,8 @@
  "case": "m-gauge-sensor-temperature",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "064745f228155213b21dcf4691ce67bd247b91abc336d63f4335fbf73996a45b",
+ "pngSha256": "95d14477bfd81dcf6532bbf6de3bf7a041d7375afcc6a98f17665c922f816d80",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -34,12 +35,12 @@
  "texts": [
   {
    "slot": 0,
-   "clipped": false,
+   "clipped": true,
    "text": "21.4 °C",
-   "x": 187.53,
-   "y": 96.79,
-   "w": 124.94,
-   "h": 45,
+   "x": 187,
+   "y": 96.7,
+   "w": 126,
+   "h": 46,
    "size": 16,
    "weight": 400,
    "color": "rgb(225, 225, 225)",
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Living Room Temperature",
-   "x": 170.38,
+   "x": 170.5,
    "y": 162.89,
-   "w": 159.25,
+   "w": 159,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -119,9 +120,29 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
