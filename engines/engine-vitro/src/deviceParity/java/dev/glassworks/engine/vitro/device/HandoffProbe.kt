@@ -25,7 +25,7 @@ internal class HandoffProbe(private val batch: JSONObject, private val control: 
     }
 
     companion object {
-        /** The report expects the Vitro side's slot and text boxes in screen pixels, including web-backed dialogs. */
+        /** The report expects the Vitro side's slot, text and named region boxes in screen pixels, including web-backed dialogs. */
         fun toScreenPixels(dump: JSONObject) {
             val scale = dump.getDouble("dpr")
             fun convert(rect: JSONObject) {
@@ -36,11 +36,13 @@ internal class HandoffProbe(private val batch: JSONObject, private val control: 
             }
             val slots = dump.getJSONArray("slots")
             for (i in 0 until slots.length()) convert(slots.getJSONObject(i))
-            val texts = dump.getJSONArray("texts")
-            for (i in 0 until texts.length()) {
-                val run = texts.getJSONObject(i)
-                run.optJSONObject("box")?.let(::convert)
-                run.optJSONObject("weighBox")?.let(::convert)
+            for (key in listOf("texts", "regions", "textMasks")) {
+                val entries = dump.optJSONArray(key) ?: continue
+                for (i in 0 until entries.length()) {
+                    val entry = entries.getJSONObject(i)
+                    entry.optJSONObject("box")?.let(::convert)
+                    entry.optJSONObject("weighBox")?.let(::convert)
+                }
             }
         }
     }
