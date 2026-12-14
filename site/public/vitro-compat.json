@@ -3382,7 +3382,8 @@
                   "state",
                   "name",
                   "last-changed",
-                  "none"
+                  "none",
+                  ""
                 ]
               },
               "icon": "text",

@@ -2,7 +2,8 @@
  "case": "s-chip-entity-name-empty-list",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "1ba5574aad4b7e049da137b350423d6a82f1310c96e5171c9a3ddca8b8524193",
+ "pngSha256": "38e2c92aa4376d7eca851d9f9b1583148a85e7ec0c52e725dc873fd75a0c2e1e",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -31,21 +32,7 @@
    "type": "mushroom-chips-card"
   }
  ],
- "texts": [
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "On",
-   "x": 33.39,
-   "y": 11.59,
-   "w": 13.52,
-   "h": 13,
-   "size": 10.8,
-   "weight": 700,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  }
- ],
+ "texts": [],
  "states": {
   "light.light_on_dimmed": {
    "s": "on",
@@ -142,5 +129,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

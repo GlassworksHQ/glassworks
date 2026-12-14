@@ -1,5 +1,5 @@
 {
- "title": "chip:entity: name = null (branch sweep)",
+ "title": "chip:entity: name = null, with content_info = \"name\" (branch sweep)",
  "generated": "tools/vitro-parity/sweep.py",
  "frames": [
   "s1"
@@ -19,6 +19,7 @@
    {
     "type": "entity",
     "entity": "light.light_on_dimmed",
+    "content_info": "name",
     "name": null
    }
   ]
@@ -34,8 +35,7 @@
      ],
      "supported_features": 40,
      "color_mode": "brightness",
-     "brightness": 166,
-     "friendly_name": "Kitchen Pendant"
+     "brightness": 166
     }
    }
   },

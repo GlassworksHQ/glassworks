@@ -1,5 +1,5 @@
 {
- "title": "chip:entity: name = [] (branch sweep)",
+ "title": "chip:entity: name = [], with content_info = \"name\" (branch sweep)",
  "generated": "tools/vitro-parity/sweep.py",
  "frames": [
   "s1"
@@ -21,6 +21,7 @@
    {
     "type": "entity",
     "entity": "light.light_on_dimmed",
+    "content_info": "name",
     "name": []
    }
   ]
