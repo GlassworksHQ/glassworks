@@ -1,0 +1,215 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.parity
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.view.View
+import dev.glassworks.engine.vitro.cards.HaCodeDialog
+import dev.glassworks.engine.vitro.cards.HaConfirmDialog
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.device.VitroDump
+import dev.glassworks.engine.vitro.model.ActionConfig
+import dev.glassworks.engine.vitro.model.ActionConfirmation
+import dev.glassworks.engine.vitro.theme.HaTheme
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroView
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.nio.file.Files
+
+/**
+ * Unit and synthetic report tests for action dialogs on the device runner (#2212):
+ * verifies [VitroDump.dump] emits [HaConfirmDialog] and [HaCodeDialog] (numeric & text) as the single dialog slot with
+ * chrome regions, and [DeviceParityReportTest] catches shifted, recolored, or unopened dialogs.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class DeviceActionDialogReportTest {
+
+    @After
+    fun cleanup() {
+        HaConfirmDialog.forget()
+        HaCodeDialog.lastShown?.let { runCatching { if (it.isShowing) it.dismiss() } }
+        HaCodeDialog.lastShown = null
+        HaCodeDialog.lastView = null
+    }
+
+    private fun testCardContext(activity: Activity): Pair<VitroView, VitroCardContext> {
+        val vv = VitroView(activity, EntityStore(), 0xFF111111.toInt())
+        activity.setContentView(vv)
+        val ctx = VitroCardContext(
+            context = activity,
+            theme = HaTheme.dark(),
+            store = EntityStore(),
+            callService = { _, _, _, _ -> },
+            onNavigate = {},
+            onMoreInfo = {},
+            onAssist = {},
+        )
+        return vv to ctx
+    }
+
+    private fun layoutDialog(root: View, w: Int = 900, h: Int = 600) {
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY),
+        )
+        root.layout(0, 0, w, h)
+    }
+
+    @Test
+    fun vitroDumpEmitsConfirmDialogSlotRegionsAndTexts() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val (vv, ctx) = testCardContext(activity)
+        HaConfirmDialog.ask(
+            ctx,
+            ActionConfig(action = "toggle"),
+            ActionConfirmation(text = "Turn the hall lamp off?"),
+        ) {}
+        val view = HaConfirmDialog.lastView!!
+        layoutDialog(view)
+
+        val dump = VitroDump.dump(vv, density = 1f, dialog = true, dialogKind = "confirm")
+        val slots = dump.getJSONArray("slots")
+        assertEquals(1, slots.length())
+        assertEquals("HaConfirmDialog", slots.getJSONObject(0).getString("type"))
+        assertEquals("dialog", slots.getJSONObject(0).getString("mode"))
+        val regions = dump.getJSONArray("regions")
+        val regNames = (0 until regions.length()).map { regions.getJSONObject(it).getString("name") }.toSet()
+        assertTrue("expected header region: $regNames", "header" in regNames)
+        assertTrue("expected footer region: $regNames", "footer" in regNames)
+        val texts = dump.getJSONArray("texts")
+        val visible = (0 until texts.length()).map { texts.getJSONObject(it).getString("visible") }
+        assertTrue("expected confirmation body text in dump: $visible", visible.any { it.contains("Turn the hall lamp off?") })
+    }
+
+    @Test
+    fun vitroDumpEmitsCodeDialogSlotAndChromeRegions() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val (vv, ctx) = testCardContext(activity)
+        HaCodeDialog.ask(ctx, codeFormat = "text", title = "Unlock", submitText = "Unlock") {}
+        val view = HaCodeDialog.lastView!!
+        layoutDialog(view, w = 480, h = 800)
+
+        val dump = VitroDump.dump(vv, density = 1f, dialog = true, dialogKind = "code-text")
+        val slots = dump.getJSONArray("slots")
+        assertEquals(1, slots.length())
+        assertEquals("HaCodeDialog", slots.getJSONObject(0).getString("type"))
+        val regions = dump.getJSONArray("regions")
+        val regNames = (0 until regions.length()).map { regions.getJSONObject(it).getString("name") }.toSet()
+        assertTrue("expected header region: $regNames", "header" in regNames)
+        assertTrue("expected footer region for text code dialog: $regNames", "footer" in regNames)
+        if (!view.wide) {
+            assertTrue("expected bottom-sheet handle region: $regNames", "handle" in regNames)
+        }
+    }
+
+    private fun runSyntheticDialogReport(
+        webRect: IntArray?,
+        vitroRect: IntArray?,
+        vitroHeaderColor: Int = 0xff222222.toInt(),
+    ): JSONObject {
+        val tmp = Files.createTempDirectory("vitro-action-dialog-report").toFile()
+        val out = File(tmp, "report").apply { mkdirs() }
+        val bDir = File(tmp, "b000").apply { mkdirs() }
+        val w = 360; val h = 240; val d = 1f
+        val bg = 0xff111111.toInt()
+        val okColor = 0xff222222.toInt()
+
+        fun draw(path: File, rect: IntArray?, color: Int) {
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val c = Canvas(bmp)
+            c.drawColor(bg)
+            if (rect != null) {
+                val p = Paint().apply { this.color = color; style = Paint.Style.FILL }
+                c.drawRect(rect[0].toFloat(), rect[1].toFloat(), (rect[0] + rect[2]).toFloat(), (rect[1] + rect[3]).toFloat(), p)
+            }
+            path.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            bmp.recycle()
+        }
+        draw(File(bDir, "web.png"), webRect, okColor)
+        draw(File(bDir, "vitro.png"), vitroRect, vitroHeaderColor)
+
+        fun boxJson(r: IntArray) = JSONObject().put("x", r[0]).put("y", r[1]).put("w", r[2]).put("h", r[3])
+        fun slotJson(r: IntArray, type: String) = boxJson(r).put("type", type).put("mode", "dialog").put("section", -1).put("island", false).put("islandIds", JSONArray())
+        fun regJson(name: String, r: IntArray) = JSONObject().put("name", name).put("box", boxJson(r)).put("color", false)
+
+        val webSlots = JSONArray().apply { if (webRect != null) put(slotJson(webRect, "dialog-box")) }
+        val vitroSlots = JSONArray().apply { if (vitroRect != null) put(slotJson(vitroRect, "HaConfirmDialog")) }
+        val webRegs = JSONArray().apply { if (webRect != null) put(regJson("header", intArrayOf(webRect[0], webRect[1], webRect[2], 32))) }
+        val vitroRegs = JSONArray().apply { if (vitroRect != null) put(regJson("header", intArrayOf(vitroRect[0], vitroRect[1], vitroRect[2], 32))) }
+
+        File(bDir, "batch.json").writeText(JSONObject()
+            .put("id", "b000")
+            .put("cases", JSONArray().put("dialog-confirm-dark"))
+            .put("dialog", "confirm").toString())
+        File(bDir, "web.json").writeText(JSONObject()
+            .put("ready", true).put("stable", true).put("ms", 100)
+            .put("screen", JSONObject().put("w", w).put("h", h).put("density", d))
+            .put("dump", JSONObject().put("dpr", d).put("slots", webSlots).put("texts", JSONArray()).put("regions", webRegs)).toString())
+        File(bDir, "vitro.json").writeText(JSONObject()
+            .put("ready", true).put("stable", true).put("framed", true).put("ms", 100)
+            .put("screen", JSONObject().put("w", w).put("h", h).put("density", d))
+            .put("dump", JSONObject().put("slots", vitroSlots).put("texts", JSONArray()).put("described", JSONArray()).put("regions", vitroRegs)).toString())
+        File(tmp, "run-0-of-1.json").writeText(JSONObject().put("screenMs", JSONObject().put("b000", 200)).toString())
+        val knownFile = File(tmp, "device-known.json").apply { writeText("{}") }
+
+        val prevDir = System.getProperty("vitro.device.dir")
+        val prevOut = System.getProperty("vitro.device.report")
+        val prevKnown = System.getProperty("vitro.device.known")
+        try {
+            System.setProperty("vitro.device.dir", tmp.path)
+            System.setProperty("vitro.device.report", out.path)
+            System.setProperty("vitro.device.known", knownFile.path)
+            try {
+                DeviceParityReportTest().report()
+            } catch (_: AssertionError) {
+                // Report writes report.json before asserting zero regressions.
+            }
+            return JSONObject(File(out, "report.json").readText())
+        } finally {
+            if (prevDir == null) System.clearProperty("vitro.device.dir") else System.setProperty("vitro.device.dir", prevDir)
+            if (prevOut == null) System.clearProperty("vitro.device.report") else System.setProperty("vitro.device.report", prevOut)
+            if (prevKnown == null) System.clearProperty("vitro.device.known") else System.setProperty("vitro.device.known", prevKnown)
+            tmp.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun reportPassesMatchingDialogAndFailsShiftedOrUnopenedDialog() {
+        val okRect = intArrayOf(60, 40, 240, 140)
+        val match = runSyntheticDialogReport(okRect, okRect).getJSONArray("results").getJSONObject(0)
+        assertEquals("match", match.getString("status"))
+
+        // Mutant 1: shifted whole dialog (+12 px right) must fail dialog origin check.
+        val shifted = runSyntheticDialogReport(okRect, intArrayOf(72, 40, 240, 140)).getJSONArray("results").getJSONObject(0)
+        assertEquals("regression", shifted.getString("status"))
+
+        // Mutant 2: neither side opens the dialog must fail as an error, never pass silently.
+        val neither = runSyntheticDialogReport(null, null).getJSONArray("results").getJSONObject(0)
+        assertEquals("error", neither.getString("status"))
+        assertTrue("expected unopened dialog error: $neither", neither.optString("error").contains("neither side opened the dialog"))
+
+        // Mutant 3: only web opens the dialog must fail as a finding.
+        val missingVitro = runSyntheticDialogReport(okRect, null).getJSONArray("results").getJSONObject(0)
+        assertEquals("regression", missingVitro.getString("status"))
+        assertTrue("expected missing Vitro dialog finding: $missingVitro", missingVitro.optString("finding").contains("Vitro's dialog didn't open"))
+    }
+}

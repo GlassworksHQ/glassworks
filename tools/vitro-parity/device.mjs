@@ -232,7 +232,7 @@ async function main() {
   mkdirSync(out, { recursive: true });
   // A manifest of another shard count is an earlier run's: the report reads only the screens the manifests list.
   for (const f of readdirSync(out)) if (/^run-\d+-of-\d+\.json$/.test(f) && !f.endsWith(`-of-${sn}.json`)) rmSync(join(out, f));
-  console.log(`device parity: ${CANVAS.width}x${CANVAS.height} CSS px at ${CANVAS.density}, widths ${WIDTHS.map((w) => w.css).join('/')} (islands ${ISLAND_WIDTHS.map((w) => w.css).join('/')}), ${cases.length} cases (${Object.keys(skipped).length} not run on the device), ${all.length} screens, shard ${si}/${sn}: ${mine.length} screens, ${mine.reduce((s, b) => s + b.cases.length, 0)} cases (${batchSections(mine.flatMap((b) => b.cases.map((id) => byId.get(id))).filter((c) => !c.view_config && !c.panel && !c.more_info)).length} cards, ${mine.filter((b) => byId.get(b.cases[0])?.view_config).length} views, ${mine.filter((b) => b.panel).length} panels)`);
+  console.log(`device parity: ${CANVAS.width}x${CANVAS.height} CSS px at ${CANVAS.density}, widths ${WIDTHS.map((w) => w.css).join('/')} (islands ${ISLAND_WIDTHS.map((w) => w.css).join('/')}), ${cases.length} cases (${Object.keys(skipped).length} not run on the device), ${all.length} screens, shard ${si}/${sn}: ${mine.length} screens, ${mine.reduce((s, b) => s + b.cases.length, 0)} cases (${batchSections(mine.flatMap((b) => b.cases.map((id) => byId.get(id))).filter((c) => !c.view_config && !c.panel && !c.more_info && !c.dialog)).length} cards, ${mine.filter((b) => byId.get(b.cases[0])?.view_config).length} views, ${mine.filter((b) => b.panel).length} panels)`);
 
   // The emulator, checked before anything touches it.
   const qemu = await shell('getprop ro.kernel.qemu; getprop ro.boot.qemu');
@@ -406,11 +406,12 @@ async function main() {
         // Info screen, once its cards have drawn, the test asks for the entity's dialog (`moreInfo`): the probe opens HA's
         // More Info for it and reads the dialog as the screen's one slot.
         const moreInfo = typeof b.moreInfo === 'string' && current?.more_info === b.moreInfo ? b.moreInfo : null;
+        const dialogKind = typeof b.dialogKind === 'string' && current?.dialog === b.dialogKind ? b.dialogKind : null;
         // A vacuum's clean-areas view (#1907): the probe opens it in HA's dialog and picks the areas, in order.
         const dialogOpts = moreInfo ? {
           ...(Array.isArray(current.more_info_clean_areas) ? { moreInfoCleanAreas: current.more_info_clean_areas } : {}),
           ...(current.more_info_light_color ? { moreInfoLightColor: true } : {}),
-        } : {};
+        } : (dialogKind ? { dialogKind } : {});
         const panelOpts = current?.panel ? {
           panel: current.panel,
           ...(current.panel_action ? { panelAction: current.panel_action } : {}),
@@ -486,6 +487,7 @@ async function main() {
           // A More Info screen: the entity whose More Info the test opens on each side once the cards have drawn, and
           // whose dialog is then the screen's one slot (lib/batches.mjs).
           ...(current.more_info ? { moreInfo: current.more_info } : {}),
+          ...(current.dialog ? { dialog: current.dialog } : {}),
           ...(current.more_info && current.more_info_light_color ? { moreInfoLightColor: true } : {}),
           // And the vacuum's clean-areas view with its picks, which DeviceParityRun opens in Vitro's sheet (#1907).
           ...(current.more_info && Array.isArray(current.more_info_clean_areas) ? { moreInfoCleanAreas: current.more_info_clean_areas } : {}),
@@ -703,6 +705,7 @@ async function main() {
             ...(batch.viewport ? { viewport: batch.viewport } : {}),
             // A More Info screen: its slots are the dialog's surface, compared as the case's one `dialog` (DeviceParityReportTest).
             ...(batch.more_info ? { more_info: batch.more_info } : {}),
+            ...(batch.dialog ? { dialog: batch.dialog } : {}),
             ...(batch.panel ? { panel: batch.panel } : {}),
             ...(batch.panel_action ? { panel_action: batch.panel_action } : {}),
             ...(batch.resources ? { resources: batch.resources } : {}),

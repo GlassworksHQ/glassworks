@@ -200,20 +200,20 @@ class KotlinTest(unittest.TestCase):
         return A.card_types((m, m), set(changed))
 
     def test_a_tap_only_dialog_is_never_on_a_device_screen(self):
-        # #1565, on the real sources: HaButton → ConfirmView → HaConfirmDialog → VitroEngine, which nothing names, made
-        # every button change an "entry point" and drew the whole corpus. The confirmation opens only on a tap, which the
-        # device run never makes: a button change reaches the cards that draw buttons, and a change to the dialog
-        # reaches nothing.
+        # #1565 + #2212, on the real sources: HaButton → ConfirmView → HaConfirmDialog → VitroEngine must not force the
+        # whole corpus; HaConfirmDialog and HaCodeDialog now run on the device via `dialog` cases (A.DIALOG), while
+        # HaToast stays TAP_ONLY until #2213.
         m = real_module()
         types, why = self.climb((CARDS + "HaButton.kt", "HaButton"), m=m)
         self.assertIsNone(why)
         self.assertTrue(types)
-        self.assertEqual(self.climb((CARDS + "HaConfirmDialog.kt", "HaConfirmDialog"), m=m), (set(), None))
-        # The other dialogs and the toast too: nothing the device run draws. Clarity's hooks aren't TAP_ONLY: code that
-        # draws names them, and a change to one climbs on as before.
+        self.assertIn(A.DIALOG, types)
+        self.assertEqual(self.climb((CARDS + "HaConfirmDialog.kt", "HaConfirmDialog"), m=m), ({A.DIALOG}, None))
+        self.assertEqual(self.climb((CARDS + "HaCodeDialog.kt", "HaCodeDialog"), m=m), ({A.DIALOG}, None))
         self.assertFalse(A.tap_only(A.VITRO_SRC + "dev/glassworks/engine/vitro/clarity/VitroClarity.kt"))
-        for path, name in ((CARDS + "HaCodeDialog.kt", "HaCodeDialog"), (A.VITRO_SRC + "dev/glassworks/engine/vitro/ui/HaToast.kt", "HaToast")):
-            self.assertEqual(self.climb((path, name), m=m), (set(), None), name)
+        self.assertEqual(self.climb((A.VITRO_SRC + "dev/glassworks/engine/vitro/ui/HaToast.kt", "HaToast"), m=m), (set(), None))
+        dialog_cases = {"dialog-confirm-dark": {"dialog": "confirm"}, "tile-a": {"card": {"type": "tile"}}}
+        self.assertEqual(A.cases_for_types(dialog_cases, {A.DIALOG}), {"dialog-confirm-dark": ["its dialog"]})
 
     def test_a_native_page_reaches_the_panel_cases(self):
         # #2122: native panels (History, Activity, Add target picker) run on the device, so a change under panels/
@@ -251,7 +251,7 @@ class KotlinTest(unittest.TestCase):
         m = real_module()
         found = {}
         for path, ds in m.decls.items():
-            if not A.tap_only(path):
+            if not (A.tap_only(path) or A.dialog_code(path)):
                 continue
             for name, _, _, _ in ds:
                 users = {f"{k[0].split('/')[-1]}:{k[1]}" for k, names in m.uses.items()
@@ -259,7 +259,7 @@ class KotlinTest(unittest.TestCase):
                 if users:
                     found[(path.split("/")[-1], name)] = users
         self.assertEqual(found, self.TAP_ONLY_USERS,
-                         "a TAP_ONLY declaration has another user: if it draws with it, take its file out of TAP_ONLY")
+                         "a TAP_ONLY/DIALOG_FILES declaration has another user: if it draws with it, take its file out")
 
     def test_a_card_reaches_its_types(self):
         self.assertEqual(self.climb((CARDS + "TileCard.kt", "TileCardView")),
@@ -760,7 +760,7 @@ class CorpusTest(unittest.TestCase):
                   "const ids = JSON.parse(readFileSync(0, 'utf8')); const dir = process.argv[1]; const out = {};"
                   "for (const id of ids) { const c = { id, ...JSON.parse(readFileSync(`${dir}/${id}.json`, 'utf8')) };"
                   "if (c.panel) out[id] = caseViewports(c).length;"
-                  "else if (c.more_info) out[id] = 1 + caseViewports(c).length;"
+                  "else if (c.more_info || c.dialog) out[id] = 1 + caseViewports(c).length;"
                   "else if (c.view_config) out[id] = 1; }"
                   "console.log(JSON.stringify(out));")
         corpus = os.path.join(A.ROOT, A.PARITY, "corpus")

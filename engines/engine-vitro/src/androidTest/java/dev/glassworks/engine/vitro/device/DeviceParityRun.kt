@@ -219,6 +219,43 @@ class DeviceParityRun {
         return false
     }
 
+    /** Trigger an action dialog (`confirm`, `code-number`, `code-text`) through the real card tap path (#2212). */
+    private fun triggerVitroActionDialog(page: Page, kind: String): Boolean = onMain {
+        val vv = VitroDump.vitroView(page.view) ?: return@onMain false
+        val card = VitroDump.slots(vv).firstOrNull()?.first ?: return@onMain false
+        val target: android.view.View? = when (kind) {
+            "confirm" -> VitroDump.all(card).firstOrNull { it.isShown && it.isClickable }
+            "code-number" -> {
+                val feat = VitroDump.all(card).firstOrNull { it.tag == "tile-feature:alarm-modes" && it.isShown } ?: card
+                val armHome = dev.glassworks.engine.vitro.data.HaText.ui("component.alarm_control_panel.entity_component._.state.armed_home")
+                VitroDump.all(feat).firstOrNull { it.isShown && it.isClickable && it.contentDescription?.toString() == armHome }
+                    ?: VitroDump.all(feat).firstOrNull { it.isShown && it.isClickable && !it.isSelected }
+            }
+            "code-text" -> {
+                val feat = VitroDump.all(card).firstOrNull { it.tag == "tile-feature:lock-commands" && it.isShown } ?: card
+                VitroDump.all(feat).firstOrNull { it.isShown && it.isClickable && it.isEnabled }
+            }
+            else -> null
+        }
+        target?.performClick() == true
+    }
+
+    /** Hide soft keyboard and blinking cursor on an open [HaCodeDialog] without clearing focus so focused field styles stay intact. */
+    private fun stabilizeCodeDialogInput(activity: ParityActivity) = onMain {
+        val codeView = dev.glassworks.engine.vitro.cards.HaCodeDialog.lastView ?: return@onMain
+        codeView.codeInput.isCursorVisible = false
+        codeView.codeInput.showSoftInputOnFocus = false
+        val imm = activity.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+        imm?.hideSoftInputFromWindow(codeView.windowToken, 0)
+    }
+
+    /** The active action dialog window's decor view when showing, so [awaitFrame] waits on its own window commit. */
+    private fun actionDialogRoot(kind: String?): android.view.View? = when (kind) {
+        "confirm" -> dev.glassworks.engine.vitro.cards.HaConfirmDialog.lastShown?.takeIf { it.isShowing }?.window?.decorView
+        "code-number", "code-text" -> dev.glassworks.engine.vitro.cards.HaCodeDialog.lastShown?.takeIf { it.isShowing }?.window?.decorView
+        else -> null
+    }
+
     /** One engine's screen of [batch], posted to the control server; its slot count when it was ready, else null. */
     private fun runOne(control: String, activity: ParityActivity, batch: JSONObject, engine: String, impl: Engine, otherSlots: Int?): Int? {
         val id = batch.getString("id")
@@ -327,13 +364,14 @@ class DeviceParityRun {
             // on ([dialogOpen]) each side's dump reads the dialog as the one slot: HA's `ha-more-info-dialog` (the web
             // probe opens it as a card's tap does) and Vitro's sheet.
             val moreInfo = batch.optString("moreInfo").takeIf { batch.has("moreInfo") && !batch.isNull("moreInfo") && it.isNotEmpty() }
+            val actionDialog = batch.optString("dialog").takeIf { batch.has("dialog") && !batch.isNull("dialog") && it.isNotEmpty() }
             var dialogOpen = false
             var panelOpen = engine == "web" && panel != null
             // What the island wait found (Vitro only): how many islands drew, and which pages draw nothing (IslandMiss).
             var islandWait: IslandWait? = null
 
             fun dump(freeze: Boolean): JSONObject? = when (engine) {
-                "web" -> webProbe(control, freeze, if (dialogOpen) moreInfo else null)?.also { d ->
+                "web" -> webProbe(control, freeze, if (dialogOpen) moreInfo else null, if (dialogOpen) actionDialog else null)?.also { d ->
                     // Web rects are CSS px in the page: on screen, they sit where the page's view does.
                     val at = onMain { IntArray(2).also { page.view.getLocationOnScreen(it) } }
                     d.put("viewX", at[0]).put("viewY", at[1])
@@ -342,7 +380,15 @@ class DeviceParityRun {
                 // the ones on HA's page (HoldsStill): a marquee caught at another point of its loop each time never settles.
                 else -> onMain {
                     if (freeze) holdStill(page.view)
-                    VitroDump.dump(page.view, density, dialog = dialogOpen, panel = panelOpen, wantPicker = panelAction == "add_target", regionSpecs = regionSpecs)
+                    VitroDump.dump(
+                        page.view,
+                        density,
+                        dialog = dialogOpen,
+                        panel = panelOpen,
+                        wantPicker = panelAction == "add_target",
+                        regionSpecs = regionSpecs,
+                        dialogKind = if (dialogOpen) actionDialog else null,
+                    )
                 }
             }
             // Vitro's screenshot is the frame its window last handed to the screen, and its dump the views' layout now.
@@ -351,7 +397,7 @@ class DeviceParityRun {
             // one another (CI: every card under the islands 930 px off its crop, drawn at their placeholder height).
             // So each Vitro screenshot waits for a frame drawn after the dump before it. The web's page draws in
             // Gecko's own compositor, which the probe's readiness covers.
-            fun fresh(): Boolean = engine != "vitro" || awaitFrame(page.view)
+            fun fresh(): Boolean = engine != "vitro" || awaitFrame(if (dialogOpen && actionDialog != null) (onMain { actionDialogRoot(actionDialog) } ?: page.view) else page.view)
 
             var last: JSONObject? = null
             var lastFlags: List<Int>? = null
@@ -513,6 +559,22 @@ class DeviceParityRun {
                 ready = awaitReady(1, otherSlots = null) && cleanAreasFailed == null
                 // A dialog that never opened leaves the screen with no slot: the report then says which side shows none.
                 if ((last?.optJSONArray("slots")?.length() ?: 0) == 0) Log.w(TAG, "$id $engine: $moreInfo's More Info didn't open")
+            }
+            // An action dialog screen (`confirm`, `code-number`, `code-text`, #2212): trigger the card's real action on
+            // each side once the cards are in, then wait for the dialog as the screen's single slot.
+            if (ready && actionDialog != null) {
+                dialogOpen = true
+                if (engine == "vitro") {
+                    if (!triggerVitroActionDialog(page, actionDialog)) {
+                        Log.w(TAG, "$id: could not trigger Vitro action dialog '$actionDialog'")
+                    }
+                }
+                since = SystemClock.elapsedRealtime()
+                ready = awaitReady(1, otherSlots = null)
+                if (engine == "vitro" && ready && (actionDialog == "code-number" || actionDialog == "code-text")) {
+                    stabilizeCodeDialogInput(activity)
+                }
+                if ((last?.optJSONArray("slots")?.length() ?: 0) == 0) Log.w(TAG, "$id $engine: action dialog '$actionDialog' didn't open")
             }
             // A calendar whose weeks don't fit stops where a race inside HA's page leaves it, at one of two places
             // (CalendarCard.kt's MonthScroll, #1453), and both are what HA draws. Where the web side's grid stopped at
@@ -710,6 +772,8 @@ class DeviceParityRun {
             return if (ready) finalDump.optJSONArray("slots")?.length() ?: 0 else null
         } finally {
             onMain {
+                dev.glassworks.engine.vitro.cards.HaConfirmDialog.closeFor(activity)
+                dev.glassworks.engine.vitro.cards.HaCodeDialog.closeFor(activity)
                 activity.root.removeAllViews()
                 page.close()
             }
@@ -982,8 +1046,11 @@ class DeviceParityRun {
      * Has HA's page run the probe (it polls the control server, parity-extension's content.js); waits up to 10 s. With
      * [moreInfo], the probe opens that entity's More Info if it isn't open yet and reads its dialog (lib/devicepage.mjs).
      */
-    private fun webProbe(control: String, freeze: Boolean, moreInfo: String? = null): JSONObject? {
-        val ask = JSONObject().put("freeze", freeze).apply { if (moreInfo != null) put("moreInfo", moreInfo) }
+    private fun webProbe(control: String, freeze: Boolean, moreInfo: String? = null, dialogKind: String? = null): JSONObject? {
+        val ask = JSONObject().put("freeze", freeze).apply {
+            if (moreInfo != null) put("moreInfo", moreInfo)
+            if (dialogKind != null) put("dialogKind", dialogKind)
+        }
         val id = JSONObject(http("POST", "$control/probe/request", ask.toString().toByteArray())).getString("id")
         val t0 = SystemClock.elapsedRealtime()
         while (SystemClock.elapsedRealtime() - t0 < 10_000) {

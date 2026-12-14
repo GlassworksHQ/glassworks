@@ -56,25 +56,31 @@ ISLAND_RES = "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitr
 # card's entry moves that card between native and island or HA's frontend, nothing else.
 NATIVE_OPTIONS = "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/native-options.json"
 ISLAND = "(island)"  # the card type WebIslandCardView stands for: every case Vitro draws in islands
-# The dialogs and the toast (#1565): each runs only when a tap opens it (`HaCodeDialog.ask`, `HaConfirmDialog.ask` in an
-# action's handler) or an error shows it, and the engine only closes it or clears its caches. A change to one reaches
-# nothing the device draws, whoever names it: the climb stops at it. test_affected.py pins who names each declaration in
-# them today (TAP_ONLY_USERS there), so a card that starts drawing with one (HaCodeDialog's KeypadGrid, say) fails it.
-# (Clarity's hooks are named by code that draws, so a change to them climbs on.)
-TAP_ONLY = (VITRO_SRC + "dev/glassworks/engine/vitro/cards/HaCodeDialog.kt",
-            VITRO_SRC + "dev/glassworks/engine/vitro/cards/HaConfirmDialog.kt",
-            VITRO_SRC + "dev/glassworks/engine/vitro/ui/HaToast.kt")
+# The toast (#1565): runs only when an error/notification shows it, and the engine only closes it. A change to it
+# reaches nothing the device draws yet (until #2213), whoever names it: the climb stops at it. test_affected.py pins
+# who names each declaration in TAP_ONLY (and DIALOG_FILES), so a card that starts drawing with one fails it.
+TAP_ONLY = (VITRO_SRC + "dev/glassworks/engine/vitro/ui/HaToast.kt",)
 
 
 def tap_only(path):
     return matches(path, TAP_ONLY)
 
 
-# Code that runs only once a tap opens a sheet or a dialog (More Info, TAP_ONLY's dialogs and toast), Clarity's
+# Action dialogs (HaConfirmDialog, HaCodeDialog): the device run opens them on a dialog case's screen (#2212).
+DIALOG_FILES = (VITRO_SRC + "dev/glassworks/engine/vitro/cards/HaCodeDialog.kt",
+                VITRO_SRC + "dev/glassworks/engine/vitro/cards/HaConfirmDialog.kt")
+DIALOG = "(dialog)"
+
+
+def dialog_code(path):
+    return matches(path, DIALOG_FILES)
+
+
+# Code that runs only once a tap opens a sheet or a dialog (More Info, DIALOG_FILES, TAP_ONLY's toast), Clarity's
 # hooks, and the native pages (`panels`: HA's History and Activity panels, #1736, #2122): a change there reaches the
-# device run only through a card that uses it to draw, through the More Info cases (MORE_INFO_FILES), or through the
-# panel cases (PANEL_FILES).
-NEVER_DRAWN = (VITRO_SRC + "dev/glassworks/engine/vitro/cards/MoreInfo*.kt",) + TAP_ONLY + (
+# device run only through a card that uses it to draw, through the More Info cases (MORE_INFO_FILES), through the
+# action dialog cases (DIALOG_FILES), or through the panel cases (PANEL_FILES).
+NEVER_DRAWN = (VITRO_SRC + "dev/glassworks/engine/vitro/cards/MoreInfo*.kt",) + DIALOG_FILES + TAP_ONLY + (
                # Clarity's hooks: they time and count what Vitro draws for the perf harness, and draw nothing.
                VITRO_SRC + "dev/glassworks/engine/vitro/clarity",
                # Native panels (History, Activity, Add target picker): reach their `panel` cases via PANEL_FILES.
@@ -132,7 +138,7 @@ def case_screens(c):
     """Dedicated screen count for one case (panels, More Info dialogs/bottom sheets, whole views), or None for packed cards."""
     if c.get("panel"):
         return len(panel_viewports(c))
-    if c.get("more_info"):
+    if c.get("more_info") or c.get("dialog"):
         vps = c.get("device_viewports")
         extra = len(set(vps)) if isinstance(vps, list) else 0
         return 1 + extra
@@ -672,7 +678,10 @@ def card_types(module_pairs, changed):
             nested = nested_types(code.get(key, ""))
             who = {u for u in who if kind.get(u) == "typealias" or not names_as_type_only(code.get(u, ""), name, nested)}
         if tap_only(path):
-            continue  # a dialog's or the toast's own code (TAP_ONLY): whoever names it, it's never on a device screen
+            continue  # the toast's own code (TAP_ONLY): whoever names it, it's never on a device screen
+        if dialog_code(path):
+            types.add(DIALOG)  # confirm/code dialog code (#2212): reaches the dialog cases, never card-wide
+            continue
         if not who:
             if key in private:
                 continue  # private, and its file no longer names it: nothing runs it
@@ -701,9 +710,11 @@ def card_types(module_pairs, changed):
             if never_drawn(u[0]) and not never_drawn(path):
                 if more_info_code(u[0]):
                     types.add(MORE_INFO)  # the More Info sheet draws it: the More Info cases' screens
+                if dialog_code(u[0]):
+                    types.add(DIALOG)  # an action dialog draws it: the dialog cases' screens
                 if panel_code(u[0]):
                     types.add(PANEL)  # a native panel draws it: the panel cases' screens
-                continue  # only a sheet or panel uses it from here
+                continue  # only a sheet, dialog or panel uses it from here
             if u[0] == ENGINE_FILE and never_drawn(path):
                 if more_info_code(path):
                     types.add(MORE_INFO)
@@ -812,6 +823,8 @@ def cases_for_types(cases, types):
             hit = hit + ["an island"]
         if MORE_INFO in types and c.get("more_info"):
             hit = hit + ["its More Info sheet"]
+        if DIALOG in types and c.get("dialog"):
+            hit = hit + ["its dialog"]
         if PANEL in types and c.get("panel"):
             hit = hit + ["its native panel"]
         if hit:

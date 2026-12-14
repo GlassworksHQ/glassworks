@@ -240,7 +240,7 @@ class DeviceParityReportTest {
         assumeTrue("no -PvitroDeviceParity: tools/vitro-parity/device.sh runs this after the emulator", dirName != null)
         val dir = File(dirName!!)
         val outDir = (System.getProperty("vitro.device.report")?.let(::File) ?: File(RepoFiles.root, "engines/engine-vitro/build/reports/vitro-parity-device")).apply { mkdirs() }
-        val knownFile = File(corpus, "device-known.json")
+        val knownFile = System.getProperty("vitro.device.known")?.let(::File) ?: File(corpus, "device-known.json")
         val known = DeviceKnown(knownFile)
         val caseIds = File(corpus, "corpus").listFiles().orEmpty().filter { it.name.endsWith(".json") }.map { it.name.removeSuffix(".json") }.toSet()
         // The list itself first: an entry without an issue, for a retired case or a width the run doesn't draw would
@@ -286,7 +286,8 @@ class DeviceParityReportTest {
             val islandStates = File(b, "islands.json").takeIf { it.isFile }?.let { JSONObject(it.readText()) }
             val wb = File(b, "web.png").takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.path) }
             val vb = File(b, "vitro.png").takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.path) }
-            val dialog = batch.has("more_info")
+            val dialog = batch.has("more_info") || batch.has("dialog")
+            val isActionDialog = batch.has("dialog") && !batch.has("more_info")
             val panel = batch.has("panel")
             val viewport = batch.optString("viewport").ifBlank { null }
             val sections = if (dialog || panel) null else batch.optJSONArray("sections")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
@@ -358,16 +359,18 @@ class DeviceParityReportTest {
                 // score those pairs (CI: ink 99%, SSIM −0.44 for one card a column over). The columns are the finding.
                 val columnFinding = masonryColumns(ws, wIdx, vs, vIdx)
                 if (wIdx.isEmpty() && vIdx.isEmpty()) {
-                    // A More Info dialog neither side opened: nothing compared, which the run can't let pass.
-                    if (dialog) cards += card(null, null, notes, "neither side opened the More Info dialog")
+                    // A More Info or action dialog neither side opened: nothing compared, which the run can't let pass.
+                    if (dialog) cards += card(null, null, notes, if (isActionDialog) "neither side opened the dialog" else "neither side opened the More Info dialog")
                     else cards += card(null, null, notes + "no card on either side")
                     continue
                 }
                 // A card one side draws and the other doesn't (HA's "Configuration error" card for a config it refuses,
                 // where Vitro draws nothing): a difference to report, not a card the run couldn't compare.
                 if (wIdx.isEmpty() || vIdx.isEmpty()) {
-                    val only = if (dialog) (if (wIdx.isEmpty()) "Vitro opens a More Info sheet where HA's dialog didn't open" else "HA opens its More Info dialog and Vitro's sheet didn't open")
-                        else if (wIdx.isEmpty()) "Vitro draws a card the web doesn't" else "the web draws a card Vitro doesn't"
+                    val only = if (dialog) {
+                        if (isActionDialog) (if (wIdx.isEmpty()) "Vitro opens a dialog where HA's dialog didn't open" else "HA opens its dialog and Vitro's dialog didn't open")
+                        else (if (wIdx.isEmpty()) "Vitro opens a More Info sheet where HA's dialog didn't open" else "HA opens its More Info dialog and Vitro's sheet didn't open")
+                    } else if (wIdx.isEmpty()) "Vitro draws a card the web doesn't" else "the web draws a card Vitro doesn't"
                     cards += card(null, null, notes, finding = only)
                     continue
                 }
