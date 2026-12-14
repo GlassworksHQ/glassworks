@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.cards.ShoppingListCardView
 import dev.glassworks.engine.vitro.cards.ShortcutCardView
 import dev.glassworks.engine.vitro.cards.SmallCardConfigs
 import dev.glassworks.engine.vitro.cards.StatisticCardView
+import dev.glassworks.engine.vitro.cards.StatisticsGraphCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.cards.ToggleGroupCardView
 import dev.glassworks.engine.vitro.cards.featureCssColor
@@ -648,6 +649,31 @@ class NativeCardsAndRowsTest {
         assertEquals(listOf(5f, 10f), shrink(listOf(10f, 20f), listOf(0f, 0f), 15f))
         assertEquals(listOf(9f, 11f), shrink(listOf(10f, 30f), listOf(9f, 0f), 20f))
         assertEquals(listOf(10f, 30f), shrink(listOf(10f, 30f), listOf(0f, 0f), 50f))
+    }
+
+    @Test fun aNullToggleGroupTitleLeavesTheStateAsTheOnlyLine() {
+        put("light.a", "off")
+        val v = ToggleGroupCardView(ctx(), card("""{"type":"toggle-group","entities":["light.a"],"title":null}"""))
+        assertEquals(listOf("All off"), texts(v))
+        assertTrue(all(v).any { it.contentDescription == "Turn all on" })
+        put("light.a", "on")
+        idle()
+        assertEquals(listOf("All on"), texts(v))
+        assertTrue(all(v).any { it.contentDescription == "Turn all off" })
+    }
+
+    @Test fun aNullStatisticsGraphPeriodReachesTheRecorderAsJsonNull() {
+        fun sentPeriod(option: String): Any {
+            ws.clear()
+            val config = card("""{"type":"statistics-graph","entities":["sensor.temperature"]$option}""")
+            activity.setContentView(StatisticsGraphCardView(ctx(), config))
+            idle()
+            return ws.single { it.getString("type") == "recorder/statistics_during_period" }.get("period")
+        }
+        assertTrue(sentPeriod(""","period":null""") === JSONObject.NULL)
+        assertEquals("hour", sentPeriod(""))
+        assertEquals("hour", sentPeriod(""","period":"auto""""))
+        assertEquals("day", sentPeriod(""","period":"day""""))
     }
 
     @Test fun aToggleGroupTurnsItsEntitiesOnOrOffTogether() {
