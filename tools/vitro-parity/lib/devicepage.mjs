@@ -181,18 +181,24 @@ export async function pageProbe(opts, topLevelViewCards) {
   // `ha-more-info-dialog` holding it, its shadow trees and the content slotted into them), shown, and drawn inside its
   // box. A card's spinner on the page under the dialog can't hold the dialog's readiness.
   let dialogPending = 0;
+  const upComposed = (n) => (n && (n instanceof ShadowRoot || n.nodeType === 11) ? n.host : n && n.parentNode);
+  const dialogHost = dialogMode ? all.find((e) => e.localName === 'ha-more-info-dialog') || null : null;
+  const dialogPresent = !!(dialogMode && (opts.dialog || dialogHost));
+  const inHost = (e, host) => { for (let n = e; n; n = upComposed(n)) if (n === host) return true; return false; };
   if (dialogMode && opts.dialog) {
     const r = opts.dialog.el.getBoundingClientRect();
     owners.set(opts.dialog.el, 0);
-    slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: 'ha-more-info-dialog', mode: opts.dialog.mode, ...(opts.dialog.tab ? { tab: opts.dialog.tab } : {}), section: -1 });
-    // The composed parent: a shadow root's host, else the parent (slotted content's is its light-DOM parent).
-    const up = (n) => (n instanceof ShadowRoot ? n.host : n.parentNode);
+    slots.push({
+      x: r.x, y: r.y, w: r.width, h: r.height, type: 'ha-more-info-dialog', mode: opts.dialog.mode,
+      ...(opts.dialog.tab ? { tab: opts.dialog.tab } : {}),
+      ...(opts.dialog.historyEmpty ? { historyEmpty: true } : {}),
+      section: -1,
+    });
     let owner = opts.dialog.el;
-    for (let n = opts.dialog.el; n; n = up(n)) if (n.localName === 'ha-more-info-dialog') { owner = n; break; }
-    const inDialog = (e) => { for (let n = e; n; n = up(n)) if (n === owner) return true; return false; };
+    for (let n = opts.dialog.el; n; n = upComposed(n)) if (n.localName === 'ha-more-info-dialog') { owner = n; break; }
     dialogPending = all.filter((e) => {
-      if (e.localName !== 'ha-spinner' && e.localName !== 'ha-circular-progress' && e.localName !== 'mwc-linear-progress') return false;
-      if (!inDialog(e)) return false;
+      if (e.localName !== 'ha-spinner' && e.localName !== 'ha-circular-progress') return false;
+      if (!inHost(e, owner)) return false;
       const b = e.getBoundingClientRect();
       if (!(b.width > 0 && b.height > 0)) return false;
       const st = getComputedStyle(e);
@@ -200,11 +206,10 @@ export async function pageProbe(opts, topLevelViewCards) {
       return b.x < r.x + r.width && b.x + b.width > r.x && b.y < r.y + r.height && b.y + b.height > r.y;
     }).length;
     if (opts.moreInfoTab && opts.dialog.tab !== opts.moreInfoTab) dialogPending = Math.max(dialogPending, 1);
-  } else if (dialogMode && opts.moreInfoTab) {
-    // A requested More Info tab (e.g. History) is still opening or loading (moreInfoDialog returned null while waiting
-    // for ha-more-info-history-and-logbook's chart canvas and spinners to settle): keep dialogPending >= 1 so
-    // DeviceParityRun waits out the full budget instead of settling early on 0 slots at ScreenReadiness.LATE_MS
-    // (mirroring VitroDump's dialogPending for wantHistoryTab, #2226).
+  } else if (dialogMode && opts.moreInfoTab === 'history' && dialogHost && all.some((e) => e.localName === 'ha-more-info-history-and-logbook' && inHost(e, dialogHost))) {
+    // Only hold dialogPending while ha-more-info-dialog exists AND is on the History tab still loading (spinner,
+    // "Loading history…", or no canvas/empty state yet). Missing dialogs or failed switches keep dialogPending = 0
+    // so DeviceParityRun aborts early with the specific cause instead of burning the full budget (#2226).
     dialogPending = 1;
   }
   if (panelMode && opts.panelInfo && opts.panelInfo.el) {
@@ -1074,7 +1079,7 @@ export async function pageProbe(opts, topLevelViewCards) {
     addReg('view-header', viewHeaderRect, true);
   }
   return {
-    loaded, slots, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, panelPending, chromePending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, slots, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, dialogPresent, panelPending, chromePending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
   };
 }
@@ -1128,29 +1133,45 @@ export function moreInfoDialog(opts) {
       }
       return null;
     }
-    // Wait for a real drawn chart/timeline canvas inside ha-more-info-history-and-logbook with no visible spinner (#2226).
+    // Wait for a drawn chart/timeline canvas or a settled empty-history state inside ha-more-info-history-and-logbook
+    // with no visible spinner or loading indicator (#2226).
     const isShown = (e) => {
       const r = e.getBoundingClientRect();
       if (!(r.width >= 1 && r.height >= 1)) return false;
       const st = typeof getComputedStyle === 'function' ? getComputedStyle(e) : null;
       return !st || (st.display !== 'none' && st.visibility !== 'hidden' && st.opacity !== '0');
     };
+    const norm = (s) => String(s || '').replace(/[\s\u00A0]+/g, ' ').trim().toLowerCase().replace(/[.…]+$/, '');
+    const loc = (k, fallback) => norm((mi && mi.hass && typeof mi.hass.localize === 'function' && mi.hass.localize(k)) || fallback);
+    const loadingText = loc('ui.components.history_charts.loading_history', 'Loading history');
+    const emptyTexts = new Set([
+      loc('ui.components.history_charts.no_history_found', 'No history found'),
+      loc('ui.components.statistics_charts.no_statistics_found', 'No statistics found'),
+    ]);
     let hasCanvas = false;
+    let hasEmpty = false;
+    let hasLoading = false;
     let hasSpinner = false;
     const scan = (root) => {
       if (!root) return;
       for (const e of root.querySelectorAll('*')) {
-        if ((e.localName === 'ha-spinner' || e.localName === 'ha-circular-progress' || e.localName === 'mwc-linear-progress') && isShown(e)) {
+        if ((e.localName === 'ha-spinner' || e.localName === 'ha-circular-progress') && isShown(e)) {
           hasSpinner = true;
+        } else if (e.localName === 'state-history-charts' && e.isLoadingData === true) {
+          hasLoading = true;
         } else if (e.localName === 'canvas' && e.width > 0 && e.height > 0 && isShown(e)) {
           hasCanvas = true;
+        } else if (isShown(e) && !(e.children && e.children.length) && !e.shadowRoot) {
+          const t = norm(e.textContent);
+          if (t && t === loadingText) hasLoading = true;
+          else if (t && emptyTexts.has(t)) hasEmpty = true;
         }
         if (e.shadowRoot) scan(e.shadowRoot);
       }
     };
     scan(hv.shadowRoot || hv);
-    if (!hasCanvas || hasSpinner) return null;
-    return { ...open, tab: 'history' };
+    if (hasSpinner || hasLoading || (!hasCanvas && !hasEmpty)) return null;
+    return { ...open, tab: 'history', ...(hasEmpty && !hasCanvas ? { historyEmpty: true } : {}) };
   }
   if (open && opts?.moreInfoLightColor) {
     const mi = find(document, 'ha-more-info-dialog');

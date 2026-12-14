@@ -345,14 +345,29 @@ test('pageProbe keeps dialogPending >= 1 while More Info history tab is loading 
       return { out, ready };
     };
 
-    // 1. Controls view while History click is in flight: 0 slots, dialogPending >= 1, not ready past 15 s.
-    const stage1 = await probeAndCheckReady(15_500);
-    assert.equal(stage1.out.loaded, true, 'underlying dashboard is loaded');
-    assert.equal(stage1.out.slots.length, 0);
-    assert.ok(stage1.out.dialogPending >= 1, `expected dialogPending >= 1 while switching to history, got ${stage1.out.dialogPending}`);
-    assert.equal(stage1.ready, false, 'must not settle on 0 slots past 15 s while switching to history');
+    // 0. No ha-more-info-dialog in DOM at all: must NOT raise dialogPending (fast error, not a 60 s timeout).
+    body.children = [viewEl];
+    body.childNodes = [viewEl];
+    const noDialog = await probeAndCheckReady(10_500);
+    assert.equal(noDialog.out.loaded, true, 'underlying dashboard is loaded');
+    assert.equal(noDialog.out.dialogPresent, false, 'dialogPresent must be false when no ha-more-info-dialog exists');
+    assert.equal(noDialog.out.slots.length, 0);
+    assert.equal(noDialog.out.dialogPending, 0, 'must NOT hold dialogPending when no dialog opened');
 
-    // 2. History tab mounted showing "Loading history…" (no canvas yet): still pending past 15 s and past 30 s half-budget.
+    // 1. Dialog open on Controls (History tab not mounted yet): dialogPresent is true, dialogPending stays 0.
+    body.children = [viewEl, mi];
+    body.childNodes = [viewEl, mi];
+    const stage1 = await probeAndCheckReady(10_500);
+    assert.equal(stage1.out.dialogPresent, true);
+    assert.equal(stage1.out.slots.length, 0);
+    assert.equal(stage1.out.dialogPending, 0, 'must NOT hold dialogPending while still on Controls');
+
+    // 2. History tab mounted showing "Loading history…" (no canvas yet): dialogPending >= 1 past 15 s and past 30 s.
+    const loadingText = makeEl('div', { attrs: { class: 'info' }, rect: { x: 274, y: 156, width: 532, height: 60 }, props: { textContent: 'Loading history…' } });
+    loadingText.parentNode = histShadow;
+    histShadow.children = [loadingText];
+    histShadow.childNodes = [loadingText];
+    histEl.parentNode = miShadow;
     miShadow.children = [waDialog, histEl];
     miShadow.childNodes = [waDialog, histEl];
     const stage2 = await probeAndCheckReady(15_500);
@@ -381,6 +396,87 @@ test('pageProbe keeps dialogPending >= 1 while More Info history tab is loading 
     assert.equal(stage4.out.slots.length, 1);
     assert.equal(stage4.out.slots[0].tab, 'history');
     assert.equal(stage4.ready, true, 'ready once history tab canvas is drawn and spinner is gone');
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.getComputedStyle = prevCS;
+    globalThis.ShadowRoot = prevShadowRoot;
+    globalThis.innerWidth = prevInnerW;
+    globalThis.innerHeight = prevInnerH;
+    globalThis.scrollX = prevScrollX;
+    globalThis.scrollY = prevScrollY;
+    globalThis.customElements = prevCE;
+  }
+});
+
+test('moreInfoDialog and pageProbe treat settled empty History ("No history found.") as loaded (#2226)', async () => {
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevCS = globalThis.getComputedStyle;
+  const prevShadowRoot = globalThis.ShadowRoot;
+  const prevInnerW = globalThis.innerWidth;
+  const prevInnerH = globalThis.innerHeight;
+  const prevScrollX = globalThis.scrollX;
+  const prevScrollY = globalThis.scrollY;
+  const prevCE = globalThis.customElements;
+  try {
+    globalThis.ShadowRoot = class FakeShadowRoot {};
+    const dialogEl = makeEl('dialog', { rect: { x: 250, y: 40, width: 580, height: 600 } });
+    const waDialog = makeEl('wa-dialog', { shadow: makeShadow([dialogEl]) });
+    const emptyInfo = makeEl('div', { rect: { x: 274, y: 156, width: 532, height: 60 }, props: { textContent: 'No history found.' } });
+    const chartWrap = makeEl('state-history-charts', { shadow: makeShadow([emptyInfo]) });
+    const histEl = makeEl('ha-more-info-history-and-logbook', { shadow: makeShadow([chartWrap]) });
+    const mi = makeEl('ha-more-info-dialog', {
+      shadow: makeShadow([waDialog, histEl]),
+      props: {
+        hass: {
+          localize: (k) => ({
+            'ui.components.history_charts.loading_history': 'Loading history…',
+            'ui.components.history_charts.no_history_found': 'No history found.',
+            'ui.components.statistics_charts.no_statistics_found': 'No statistics found.',
+          }[k] || k),
+        },
+      },
+    });
+    const viewEl = makeEl('hui-sections-view', { rect: { x: 0, y: 0, width: 1080, height: 720 }, shadow: makeShadow([]) });
+    const body = makeEl('body', { children: [viewEl, mi] });
+    globalThis.window = { devicePixelRatio: 1.5, innerWidth: 1080, innerHeight: 720 };
+    globalThis.innerWidth = 1080;
+    globalThis.innerHeight = 720;
+    globalThis.scrollX = 0;
+    globalThis.scrollY = 0;
+    globalThis.getComputedStyle = () => ({ visibility: 'visible', display: 'block', opacity: '1', overflowX: 'visible', overflowY: 'visible', color: 'rgb(255, 255, 255)', fontSize: '14px', fontWeight: '400' });
+    globalThis.customElements = { get: () => true };
+    globalThis.document = {
+      body,
+      documentElement: { scrollWidth: 1080, scrollHeight: 720 },
+      querySelector: (sel) => (sel === 'ha-more-info-dialog' ? mi : null),
+      querySelectorAll: (sel) => body.querySelectorAll(sel),
+      createTreeWalker: () => ({ nextNode: () => null }),
+      createRange: () => ({ selectNodeContents() {}, getClientRects: () => [] }),
+    };
+
+    const opts = { moreInfo: 'light.kitchen_ceiling', moreInfoTab: 'history' };
+    // While logbook spinner is still visible alongside "No history found.", remain pending.
+    const spinner = makeEl('ha-spinner', { rect: { x: 500, y: 260, width: 32, height: 32 } });
+    histEl.shadowRoot.children = [chartWrap, spinner];
+    histEl.shadowRoot.childNodes = [chartWrap, spinner];
+    const whileSpinning = await pageProbe({ ...opts, dialog: moreInfoDialog(opts) });
+    assert.equal(whileSpinning.slots.length, 0);
+    assert.ok(whileSpinning.dialogPending >= 1, 'spinner alongside empty history keeps dialogPending >= 1');
+
+    // Spinner clears: settled "No history found." is loaded and ready with historyEmpty = true.
+    histEl.shadowRoot.children = [chartWrap];
+    histEl.shadowRoot.childNodes = [chartWrap];
+    const dialog = moreInfoDialog(opts);
+    assert.ok(dialog, 'settled empty history returns open dialog');
+    assert.equal(dialog.tab, 'history');
+    assert.equal(dialog.historyEmpty, true);
+    const settled = await pageProbe({ ...opts, dialog });
+    assert.equal(settled.dialogPending, 0);
+    assert.equal(settled.slots.length, 1);
+    assert.equal(settled.slots[0].tab, 'history');
+    assert.equal(settled.slots[0].historyEmpty, true);
   } finally {
     globalThis.document = prevDoc;
     globalThis.window = prevWin;

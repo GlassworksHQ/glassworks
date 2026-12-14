@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.cards.CalendarCardView
 import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.LayoutCardView
+import dev.glassworks.engine.vitro.cards.MoreInfoHistoryView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.ui.CssLineHeight
 import dev.glassworks.engine.vitro.ui.ExactTextClip
@@ -387,13 +388,18 @@ object VitroDump {
                 val ca = screen(c)
                 charts.put(JSONObject().put("section", -1).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height))
             }
-            // A More Info History tab stays pending while "Loading history…" is showing (before ChartView draws, #2226).
-            dialogPending = DialogPending.count(spinners, vv?.openSheet) + if (wantHistoryTab && charts.length() == 0) 1 else 0
+            // A More Info History tab stays pending while "Loading history…" is showing (before ChartView draws or
+            // MoreInfoHistoryView settles on an empty-history message, #2226).
+            val historyEmpty = wantHistoryTab && charts.length() == 0 && all(sheet).filterIsInstance<MoreInfoHistoryView>().any { it.settledEmpty }
+            dialogPending = DialogPending.count(spinners, vv?.openSheet) + if (wantHistoryTab && charts.length() == 0 && !historyEmpty) 1 else 0
             val at = screen(sheet)
             val wide = sheet.layoutParams.let { it != null && it.width != ViewGroup.LayoutParams.MATCH_PARENT }
             slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", sheet.width).put("h", sheet.height)
                 .put("type", "MoreInfoSheet").put("mode", if (wide) "dialog" else "bottom-sheet").put("section", -1)
-                .apply { if (openSheet.isShowingHistory) put("tab", "history") }
+                .apply {
+                    if (openSheet.isShowingHistory) put("tab", "history")
+                    if (historyEmpty) put("historyEmpty", true)
+                }
                 .put("island", false).put("islandIds", JSONArray()))
             if (!wide) {
                 val ds = sheet as? dev.glassworks.engine.vitro.cards.DialogSurface
@@ -408,8 +414,6 @@ object VitroDump {
             runs.forEachIndexed { k, r -> if (k !in under) texts.put(r.second) }
             all(sheet).filter { it !is TextView && it !is ViewGroup && !it.contentDescription.isNullOrBlank() && it.width > 0 && it.height > 0 && shown(it, sheet) }
                 .forEach { d -> described.put(JSONObject().put("slot", 0).put("text", d.contentDescription.toString().replace(Regex("[\\s\\u00A0]+"), " ").trim())) }
-        } else if (dialog && wantHistoryTab) {
-            dialogPending = 1
         }
         if (panel && vv != null) {
             val nativePanel = (0 until vv.childCount).map { vv.getChildAt(it) }
@@ -564,7 +568,8 @@ object VitroDump {
         }
         return JSONObject().put("engine", "vitro").put("native", vv != null).put("density", density.toDouble())
             .put("slots", slots).put("texts", texts).put("described", described).put("regions", regions)
-            .put("charts", charts).put("calendars", calendars).put("dialogPending", dialogPending).put("panelPending", panelPending).put("chromePending", chromePending)
+            .put("charts", charts).put("calendars", calendars).put("dialogPending", dialogPending).put("dialogPresent", openSheet != null)
+            .put("panelPending", panelPending).put("chromePending", chromePending)
     }
 
     /**

@@ -56,6 +56,8 @@ internal class MoreInfoHistoryView(
     private var generation = 0
     private var prepareGeneration = 0
     private var started = false
+    /** True once the history/statistics query settled with an explicit empty message ("No history found."). */
+    internal var settledEmpty = false
 
     /** This shows the state history (not statistics), whether or not its subscription is up now: [reconnected]. */
     private var historyMode = false
@@ -171,6 +173,7 @@ internal class MoreInfoHistoryView(
     /** `_getStateHistory`: statistics for a sensor with a state class that has them, else the state history. */
     private fun start() {
         started = true
+        settledEmpty = false
         val gen = ++generation
         val state = ctx.store[entityId]
         val stateClass = state?.attributes?.get("state_class")
@@ -325,10 +328,12 @@ internal class MoreInfoHistoryView(
             if (gen != prepareGeneration) return@run
             charts.removeAllViews()
             if (out.lines.isEmpty()) {
+                settledEmpty = true
                 line(info, HaText.ui("ui.components.statistics_charts.no_statistics_found"), 14f, 1.6f)
                 info.visibility = VISIBLE
                 return@run
             }
+            settledEmpty = false
             info.visibility = GONE
             val spec = out.spec(defaultHistoryChartHeight(w.toDouble()))
             val chart = ChartView(ctx.context, ctx.dp).apply { heightCss = spec.heightCss }
@@ -343,10 +348,12 @@ internal class MoreInfoHistoryView(
         val history = stateHistory ?: return
         charts.removeAllViews()
         if (history.line.isEmpty() && history.timeline.isEmpty()) {
+            settledEmpty = true
             line(info, HaText.ui("ui.components.history_charts.no_history_found"), 14f, 1.6f)
             info.visibility = VISIBLE
             return
         }
+        settledEmpty = false
         info.visibility = GONE
         // up-to-now: the window ends now, or at the newest state when the server is ahead of the clock.
         val newest = max(

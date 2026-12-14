@@ -378,6 +378,7 @@ class DeviceParityRun {
             var flagsSince = 0L
             var ready = false
             var loaded = false
+            var dialogError: String? = null
             // Where this side's budget starts: the screen's opening, or, on a transition screen, the change.
             var since = t0
             // Wait for the cards (ScreenReadiness): as many slots as the batch's cases draw (expect), whatever there is after
@@ -428,6 +429,19 @@ class DeviceParityRun {
                     // budget (lib/devicepage.mjs and VitroDump: `dialogPending`, #1691). For a History tab case (#2226),
                     // never settle while the chart/timeline hasn't drawn yet.
                     if (ScreenReadiness.dialogStillPending(dialogOpen, d.optInt("dialogPending"), moreInfoTab, waited, timeoutMs)) continue
+                    ScreenReadiness.dialogAbortReason(
+                        engine = engine,
+                        dialogOpen = dialogOpen,
+                        moreInfoTab = moreInfoTab,
+                        slots = n,
+                        dialogPresent = d.optBoolean("dialogPresent", n > 0),
+                        dialogPending = d.optInt("dialogPending"),
+                        waitedMs = waited,
+                    )?.let { reason ->
+                        Log.w(TAG, "$id $engine: $reason")
+                        dialogError = reason
+                        return false
+                    }
                     if (panelOpen && d.optInt("panelPending") > 0 && waited < timeoutMs / 2) continue
                     // Requested chrome surfaces (header, overflow menu, docked/overlay sidebar, underlying cards) are
                     // required for a valid comparison: never accept a capture while chromePending > 0 (#2211).
@@ -575,9 +589,8 @@ class DeviceParityRun {
                     CleanAreasStep.run(page, id, cleanAreas, onMain = { block -> onMain(block) }, main = { block -> onMain(block) })
                 } else null
                 // A More Info History/Activity tab switch (#2226): tap the header History button once it is shown.
-                var historyTabFailed = false
                 if (engine == "vitro" && moreInfoTab == "history") {
-                    val deadline = SystemClock.elapsedRealtime() + 10_000
+                    val deadline = SystemClock.elapsedRealtime() + ScreenReadiness.DIALOG_OPEN_MS
                     var switched = false
                     while (!switched && SystemClock.elapsedRealtime() < deadline) {
                         switched = onMain {
@@ -591,12 +604,13 @@ class DeviceParityRun {
                         if (!switched) SystemClock.sleep(100)
                     }
                     if (!switched) {
-                        Log.w(TAG, "$id vitro: could not switch $moreInfo's More Info sheet to history tab")
-                        historyTabFailed = true
+                        val sheetOpened = onMain { VitroDump.vitroView(page.view)?.openSheet != null }
+                        dialogError = if (sheetOpened) "Vitro couldn't switch to the History tab" else "Vitro's More Info sheet never opened"
+                        Log.w(TAG, "$id vitro: $dialogError for $moreInfo")
                     }
                 }
                 since = SystemClock.elapsedRealtime()
-                ready = awaitReady(1, otherSlots = null) && cleanAreasFailed == null && !historyTabFailed
+                ready = if (dialogError != null) false else awaitReady(1, otherSlots = null) && cleanAreasFailed == null
                 // A dialog that never opened leaves the screen with no slot: the report then says which side shows none.
                 if ((last?.optJSONArray("slots")?.length() ?: 0) == 0) Log.w(TAG, "$id $engine: $moreInfo's More Info didn't open")
             }
@@ -792,7 +806,10 @@ class DeviceParityRun {
                 .put("dump", finalDump)
                 .put("blank", blank).put("moving", org.json.JSONArray(moving)).put("undrawnIslands", org.json.JSONArray(undrawn))
                 .put("missedIslands", org.json.JSONArray(missed)).put("missedWhy", org.json.JSONArray(missedWhy))
-                .apply { islandWait?.let { put("islands", it.json()) } }
+                .apply {
+                    islandWait?.let { put("islands", it.json()) }
+                    dialogError?.let { put("dialogError", it) }
+                }
                 .put("framed", !ready || framed || engine != "vitro")
             http("POST", "$control/result", result.toString().toByteArray())
             return if (ready) finalDump.optJSONArray("slots")?.length() ?: 0 else null

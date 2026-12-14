@@ -15,6 +15,9 @@ object ScreenReadiness {
     /** After this, an empty screen of a batch HA's reference draws nothing for is captured as it is. */
     const val EMPTY_MS = 5_000L
 
+    /** After this, a requested More Info dialog/tab that never opened or switched aborts with a specific error (#2226). */
+    const val DIALOG_OPEN_MS = 10_000L
+
     /**
      * Whether a screen is ready to capture: [slots] card slots on it [waitedMs] after it opened, [expect] the slots
      * HA's reference draws for the batch (-1: a whole view's case, no count), [loaded] whether the page has finished
@@ -50,4 +53,27 @@ object ScreenReadiness {
         waitedMs: Long,
         timeoutMs: Long,
     ): Boolean = dialogOpen && dialogPending > 0 && (moreInfoTab != null || waitedMs < timeoutMs / 2)
+
+    /**
+     * Specific abort reason when a requested More Info tab's dialog never opened or never switched to the tab within
+     * [DIALOG_OPEN_MS] (with [dialogPending] == 0 so a slow-loading tab keeps waiting): returns the specific error
+     * instead of burning the full screen budget (#2226).
+     */
+    fun dialogAbortReason(
+        engine: String,
+        dialogOpen: Boolean,
+        moreInfoTab: String?,
+        slots: Int,
+        dialogPresent: Boolean,
+        dialogPending: Int,
+        waitedMs: Long,
+    ): String? {
+        if (!dialogOpen || moreInfoTab == null || slots > 0 || dialogPending > 0 || waitedMs < DIALOG_OPEN_MS) return null
+        val tabName = moreInfoTab.replaceFirstChar { it.uppercaseChar() }
+        return if (!dialogPresent) {
+            if (engine == "web") "HA's More Info dialog never opened" else "Vitro's More Info sheet never opened"
+        } else {
+            if (engine == "web") "HA couldn't switch to the $tabName tab" else "Vitro couldn't switch to the $tabName tab"
+        }
+    }
 }

@@ -335,6 +335,16 @@ class DeviceParityReportTest {
                         (if (ParityCaseRoute.declared(corpus, id) == "native") " (the case says `route: native`)" else "")
                     continue
                 }
+                // A specific More Info dialog/tab failure (dialog never opened or tab switch failed, #2226) is
+                // reported before the generic readiness message so the real cause is never hidden behind a timeout.
+                val dialogErrors = listOfNotNull(
+                    web.optString("dialogError").takeIf { it.isNotEmpty() },
+                    vit.optString("dialogError").takeIf { it.isNotEmpty() },
+                )
+                if (dialogErrors.isNotEmpty()) {
+                    cards += card(null, null, notes, dialogErrors.joinToString("; "))
+                    continue
+                }
                 // A side that never became ready (its budget ran out first) shows nothing to score: its cards couldn't
                 // be compared, which fails the run (a card Vitro hands to HA's frontend is the exception, above).
                 val unready = listOf("web" to web, "Vitro" to vit).filter { !it.second.optBoolean("ready", true) }
@@ -397,8 +407,8 @@ class DeviceParityReportTest {
                         continue
                     }
                     if (wantTab == "history") {
-                        val wChart = (wd.optJSONArray("charts")?.length() ?: 0) > 0
-                        val vChart = (vd.optJSONArray("charts")?.length() ?: 0) > 0
+                        val wChart = (wd.optJSONArray("charts")?.length() ?: 0) > 0 || ws[wIdx[0]].optBoolean("historyEmpty")
+                        val vChart = (vd.optJSONArray("charts")?.length() ?: 0) > 0 || vs[vIdx[0]].optBoolean("historyEmpty")
                         if (!wChart || !vChart) {
                             val sides = listOfNotNull("web".takeIf { !wChart }, "Vitro".takeIf { !vChart }).joinToString(" and ")
                             cards += card(null, null, notes, "More Info history chart didn't load on $sides")

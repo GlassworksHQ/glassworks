@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.device
 
 import dev.glassworks.engine.vitro.device.ScreenReadiness.ready
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -72,5 +73,33 @@ class ScreenReadinessTest {
         // A regular More Info dialog (no moreInfoTab) still yields at half the budget.
         assertTrue(ScreenReadiness.dialogStillPending(dialogOpen = true, dialogPending = 1, moreInfoTab = null, waitedMs = 15_500, timeoutMs = 60_000))
         assertFalse(ScreenReadiness.dialogStillPending(dialogOpen = true, dialogPending = 1, moreInfoTab = null, waitedMs = 35_000, timeoutMs = 60_000))
+    }
+
+    @Test
+    fun missingDialogOrFailedSwitchAbortsEarlyInsteadOfBurningBudget() {
+        // Before DIALOG_OPEN_MS (10 s): still give HA time to open the dialog and switch tabs.
+        assertEquals(
+            null,
+            ScreenReadiness.dialogAbortReason("web", dialogOpen = true, moreInfoTab = "history", slots = 0, dialogPresent = false, dialogPending = 0, waitedMs = 2_000),
+        )
+        // At 10 s with no dialog present: abort with the specific missing-dialog cause instead of burning 60 s.
+        assertEquals(
+            "HA's More Info dialog never opened",
+            ScreenReadiness.dialogAbortReason("web", dialogOpen = true, moreInfoTab = "history", slots = 0, dialogPresent = false, dialogPending = 0, waitedMs = 10_000),
+        )
+        // At 10 s with dialog open on Controls (never switched to History, dialogPending == 0): abort with switch error.
+        assertEquals(
+            "HA couldn't switch to the History tab",
+            ScreenReadiness.dialogAbortReason("web", dialogOpen = true, moreInfoTab = "history", slots = 0, dialogPresent = true, dialogPending = 0, waitedMs = 10_000),
+        )
+        // While History tab is mounted and loading (dialogPending == 1): NEVER abort early (waits past 10 s and 45 s).
+        assertEquals(
+            null,
+            ScreenReadiness.dialogAbortReason("web", dialogOpen = true, moreInfoTab = "history", slots = 0, dialogPresent = true, dialogPending = 1, waitedMs = 10_000),
+        )
+        assertEquals(
+            null,
+            ScreenReadiness.dialogAbortReason("web", dialogOpen = true, moreInfoTab = "history", slots = 0, dialogPresent = true, dialogPending = 1, waitedMs = 45_000),
+        )
     }
 }

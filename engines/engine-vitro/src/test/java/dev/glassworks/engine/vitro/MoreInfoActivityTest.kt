@@ -208,8 +208,18 @@ class MoreInfoActivityTest {
         history.performClick()
         idle()
         assertTrue("sheet switched to history", sheet.isShowingHistory)
-        assertFalse("sheet open before Escape", sheet.isDismissed)
 
+        // KEYCODE_BACK returns to Controls without dismissing.
+        sheet.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_BACK))
+        sheet.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_BACK))
+        idle()
+        assertFalse("Back on History tab returns to Controls", sheet.isShowingHistory)
+        assertFalse("Back on History tab must not dismiss the sheet", sheet.isDismissed)
+
+        // KEYCODE_ESCAPE on History dismisses the sheet instead of returning to Controls.
+        history.performClick()
+        idle()
+        assertTrue("sheet switched back to history", sheet.isShowingHistory)
         sheet.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ESCAPE))
         sheet.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_ESCAPE))
         idle()

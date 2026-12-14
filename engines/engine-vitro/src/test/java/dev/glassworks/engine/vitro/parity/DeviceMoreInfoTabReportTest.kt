@@ -59,6 +59,12 @@ class DeviceMoreInfoTabReportTest {
         dropVitroSlot: Boolean = false,
         dropWebChart: Boolean = false,
         dropVitroChart: Boolean = false,
+        webHistoryEmpty: Boolean = false,
+        vitroHistoryEmpty: Boolean = false,
+        webReady: Boolean = true,
+        vitroReady: Boolean = true,
+        webDialogError: String? = null,
+        vitroDialogError: String? = null,
         vitroHeaderShiftY: Int = 0,
         knownJson: String? = null,
     ) {
@@ -104,7 +110,10 @@ class DeviceMoreInfoTabReportTest {
         if (!dropWebSlot) {
             webSlots.put(JSONObject().put("x", sxCss).put("y", syCss).put("w", swCss).put("h", shCss)
                 .put("type", "ha-more-info-dialog").put("mode", "dialog").put("section", -1)
-                .apply { if (webTab != null) put("tab", webTab) })
+                .apply {
+                    if (webTab != null) put("tab", webTab)
+                    if (webHistoryEmpty) put("historyEmpty", true)
+                })
             webRegs.put(JSONObject().put("name", "header").put("box", JSONObject().put("x", sxCss).put("y", syCss).put("w", swCss).put("h", 68.0)).put("color", false))
         }
         val vitSlots = JSONArray()
@@ -112,7 +121,10 @@ class DeviceMoreInfoTabReportTest {
         if (!dropVitroSlot) {
             vitSlots.put(JSONObject().put("x", sx).put("y", sy).put("w", sw).put("h", sh)
                 .put("type", "MoreInfoSheet").put("mode", "dialog").put("section", -1)
-                .apply { if (vitroTab != null) put("tab", vitroTab) })
+                .apply {
+                    if (vitroTab != null) put("tab", vitroTab)
+                    if (vitroHistoryEmpty) put("historyEmpty", true)
+                })
             vitRegs.put(JSONObject().put("name", "header").put("box", JSONObject().put("x", sx).put("y", sy + vitroHeaderShiftY).put("w", sw).put("h", hh)).put("color", false))
         }
 
@@ -127,13 +139,15 @@ class DeviceMoreInfoTabReportTest {
             }
         }
         val webJson = JSONObject()
-            .put("batch", "b000").put("engine", "web").put("ready", true).put("stable", true).put("ms", 100)
+            .put("batch", "b000").put("engine", "web").put("ready", webReady).put("stable", true).put("ms", 100)
+            .apply { webDialogError?.let { put("dialogError", it) } }
             .put("screen", JSONObject().put("w", w).put("h", h).put("density", d))
             .put("dump", JSONObject()
                 .put("dpr", d).put("viewX", 0).put("viewY", 0).put("innerWidth", cssW).put("innerHeight", cssH)
                 .put("slots", webSlots).put("texts", JSONArray()).put("regions", webRegs).put("charts", webCharts))
         val vitJson = JSONObject()
-            .put("batch", "b000").put("engine", "vitro").put("ready", true).put("stable", true).put("framed", true).put("ms", 100)
+            .put("batch", "b000").put("engine", "vitro").put("ready", vitroReady).put("stable", true).put("framed", true).put("ms", 100)
+            .apply { vitroDialogError?.let { put("dialogError", it) } }
             .put("screen", JSONObject().put("w", w).put("h", h).put("density", d))
             .put("dump", JSONObject()
                 .put("native", true)
@@ -239,5 +253,30 @@ class DeviceMoreInfoTabReportTest {
             val msg = e.message.orEmpty()
             assertTrue("expected Vitro history chart error, got: $msg", msg.contains("chart") && msg.contains("Vitro"))
         }
+    }
+
+    @Test
+    fun dialogErrorIsReportedBeforeGenericReadinessFailure() {
+        try {
+            runReport(dropWebSlot = true, webReady = false, webDialogError = "HA's More Info dialog never opened")
+            fail("missing web dialog must fail with specific dialogError")
+        } catch (e: AssertionError) {
+            val msg = e.message.orEmpty()
+            assertTrue("expected specific missing-dialog error, got: $msg", msg.contains("HA's More Info dialog never opened"))
+            assertTrue("must not hide specific cause behind generic readiness failure: $msg", !msg.contains("never became ready"))
+        }
+        try {
+            runReport(dropVitroSlot = true, vitroReady = false, vitroDialogError = "Vitro couldn't switch to the History tab")
+            fail("failed Vitro switch must fail with specific dialogError")
+        } catch (e: AssertionError) {
+            val msg = e.message.orEmpty()
+            assertTrue("expected specific switch error, got: $msg", msg.contains("Vitro couldn't switch to the History tab"))
+            assertTrue("must not hide specific cause behind generic readiness failure: $msg", !msg.contains("never became ready"))
+        }
+    }
+
+    @Test
+    fun settledEmptyHistoryPassesWithoutChartCanvas() {
+        runReport(dropWebChart = true, dropVitroChart = true, webHistoryEmpty = true, vitroHistoryEmpty = true)
     }
 }
