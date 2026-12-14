@@ -17,7 +17,7 @@ case "$tool" in
     [[ "$BOOT" != failed ]] || exit 3
     touch started
     # Bound the stand-in's lifetime even if a broken launcher omits cleanup.
-    for i in {1..200}; do
+    for _ in {1..200}; do
       [[ ! -e stopped ]] || exit 0
       /bin/sleep 0.02
     done
