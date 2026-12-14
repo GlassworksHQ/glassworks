@@ -274,6 +274,50 @@ class HaToastTest {
         assertEquals(listOf("Update failed"), view.toastMessages)
     }
 
+    @Test
+    fun parityToastIdentitySurvivesLaterConnectionBannerToast() {
+        val view = VitroView(activity, EntityStore(), Color.BLACK)
+        activity.setContentView(view)
+        val layout = {
+            view.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY),
+            )
+            view.layout(0, 0, 1080, 720)
+        }
+        val expectedMsg = "Saved dashboard configuration"
+        view.showToast(HaToast(expectedMsg, durationMs = -1L, id = dev.glassworks.engine.vitro.device.VitroDump.PARITY_TOAST_ID))
+        after(300)
+        layout()
+        val parityView = dev.glassworks.engine.vitro.device.VitroDump.activeReadyToast(view, dev.glassworks.engine.vitro.device.VitroDump.PARITY_TOAST_ID)
+        assertTrue("configured parity toast is ready", parityView != null)
+        // Single-toast default (toastId = null) stays unchanged.
+        assertEquals(parityView, dev.glassworks.engine.vitro.device.VitroDump.activeReadyToast(view))
+
+        // A later unrelated connection-lost toast appended via setConnectionBanner must NOT replace our parity capture.
+        view.setConnectionBanner("Connection lost. Reconnecting…")
+        after(1_500)
+        layout()
+        assertEquals(listOf(expectedMsg, "Connection lost. Reconnecting…"), view.toastMessages)
+        val newestView = dev.glassworks.engine.vitro.device.VitroDump.activeReadyToast(view)
+        assertTrue("connection-lost toast became the newest active toast", newestView != null && newestView !== parityView)
+        assertEquals(
+            "activeReadyToast with parity id still selects the configured toast",
+            parityView,
+            dev.glassworks.engine.vitro.device.VitroDump.activeReadyToast(view, dev.glassworks.engine.vitro.device.VitroDump.PARITY_TOAST_ID),
+        )
+        val dump = dev.glassworks.engine.vitro.device.VitroDump.dump(
+            view,
+            1f,
+            toast = true,
+            toastId = dev.glassworks.engine.vitro.device.VitroDump.PARITY_TOAST_ID,
+        )
+        val texts = dump.getJSONArray("texts")
+        val captured = (0 until texts.length()).map { texts.getJSONObject(it).getString("text") }
+        assertTrue("dump captured configured toast message, got $captured", expectedMsg in captured)
+        assertTrue("dump must not capture connection-lost toast, got $captured", "Connection lost. Reconnecting…" !in captured)
+    }
+
     private companion object {
         const val UPDATE = "update.hallway_display_firmware"
     }

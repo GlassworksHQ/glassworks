@@ -303,3 +303,35 @@ test('pageProbe emits open ha-toast as slot 0 with toast color region and omits 
     assert.equal(reg.box.y, 656);
   });
 });
+
+test('pageProbe omits unowned background card text under the toast rect while keeping owned toast texts (#2213)', async () => {
+  const bgSpan = makeEl('span', { text: 'Background card label', rect: makeBox(375, 666, 180, 20) });
+  const bgCard = makeEl('ha-card', { rect: makeBox(350, 620, 400, 100), children: [bgSpan] });
+  const msg = makeEl('span', { attrs: { class: 'message' }, text: 'Saved dashboard configuration', rect: makeBox(381, 668, 200, 20) });
+  const action = makeEl('ha-button', { text: 'Undo', rect: makeBox(600, 664, 60, 28) });
+  const toastDiv = makeEl('div', { attrs: { class: 'toast active visible' }, rect: makeBox(365, 656, 350, 48), children: [msg, action] });
+  const haToast = makeEl('ha-toast', { shadow: [toastDiv] });
+  const mgr = makeEl('notification-manager', { shadow: [haToast] });
+  await withFakeDom([bgCard, mgr], async () => {
+    globalThis.document.createRange = () => {
+      let target = null;
+      return {
+        selectNodeContents(n) { target = n; },
+        setStart(n) { target = n; },
+        setEnd(n) { target = n; },
+        getBoundingClientRect() {
+          const el = target && (target.parentElement || target.parentNode);
+          return el && typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : makeBox(0, 0, 0, 0);
+        },
+        getClientRects() { return [this.getBoundingClientRect()]; },
+      };
+    };
+    const origCS = globalThis.getComputedStyle;
+    globalThis.getComputedStyle = (el) => ({ getPropertyValue: () => '', ...origCS(el) });
+    const out = await pageProbe({ toast: { message: 'Saved dashboard configuration', action: 'Undo' }, toastInfo: { el: toastDiv, host: 'ha-toast' } });
+    const texts = out.texts.map((t) => t.text);
+    assert.ok(texts.includes('Saved dashboard configuration'), `expected toast message in ${JSON.stringify(texts)}`);
+    assert.ok(texts.includes('Undo'), `expected toast action in ${JSON.stringify(texts)}`);
+    assert.ok(!texts.includes('Background card label'), `background text under toast rect must be excluded, got ${JSON.stringify(texts)}`);
+  });
+});

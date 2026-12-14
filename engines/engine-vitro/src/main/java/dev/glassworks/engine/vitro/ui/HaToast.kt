@@ -84,7 +84,12 @@ class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : Fr
     val messages: List<String> get() = shown.filter { !it.closing }.map { it.params.message }
 
     /** The newest non-closing toast view on screen, for device parity dumps (#2213). */
-    internal val activeToastView: View? get() = shown.lastOrNull { !it.closing }?.view
+    internal val activeToastView: View? get() = activeToastView(null)
+
+    /** The non-closing toast view matching [id], or the newest non-closing toast when [id] is null (#2213). */
+    internal fun activeToastView(id: String?): View? =
+        if (id != null) shown.lastOrNull { !it.closing && it.params.id == id }?.view
+        else shown.lastOrNull { !it.closing }?.view
 
     /** `showDialog`: shows [toast], replaces the one with its [HaToast.id], or (duration 0) closes one. */
     fun show(toast: HaToast) {

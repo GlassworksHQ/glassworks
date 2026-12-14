@@ -364,6 +364,7 @@ class DeviceParityRun {
                         dialog = dialogOpen, panel = panelOpen, wantPicker = panelAction == "add_target", regionSpecs = regionSpecs,
                         chrome = chromeOpen, wantOverflow = chromeAction == "overflow", wantSidebar = wantSidebar,
                         toast = toastOpen,
+                        toastId = if (toastOpen) VitroDump.PARITY_TOAST_ID else null,
                     )
                 }
             }
@@ -599,15 +600,16 @@ class DeviceParityRun {
                                     message = msg,
                                     action = actionText?.let { dev.glassworks.engine.vitro.ui.HaToast.Action(it) {} },
                                     durationMs = -1L,
+                                    id = VitroDump.PARITY_TOAST_ID,
                                     dismissable = dismissable,
                                 ),
                             )
                         }
                     }
-                    // Wait for the active toast view itself to attach, lay out, and settle at full opacity (#2213).
+                    // Wait for the runner's configured toast view itself to attach, lay out, and settle at full opacity (#2213).
                     val toastDeadline = SystemClock.elapsedRealtime() + 5_000
                     while (SystemClock.elapsedRealtime() < toastDeadline) {
-                        if (onMain { VitroDump.activeReadyToast(page.view) != null }) break
+                        if (onMain { VitroDump.activeReadyToast(page.view, VitroDump.PARITY_TOAST_ID) != null }) break
                         SystemClock.sleep(50)
                     }
                 }
