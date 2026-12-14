@@ -1393,28 +1393,35 @@ export function panelState(opts) {
       // items reference changes. Refresh once after formatEntityState is ready.
       const renderer = find(el.shadowRoot, 'ha-logbook-renderer');
       const virt = renderer && renderer.shadowRoot && find(renderer.shadowRoot, 'lit-virtualizer');
-      if (virt && Array.isArray(virt.items) && virt.items.length > 0 && !virt.__gwFormatted) {
-        virt.__gwFormatted = true;
-        virt.items = [...virt.items];
-        pending++;
-      }
-      // A recycled ha-logbook-entry can still hold the pre-translation hass after that refresh (#2381).
-      // Check the actual list value or the trailing state in the timeline, using the historical state.
-      // Let HA render the replacement. Never substitute expected text in the capture.
       const entries = inside.filter((e) => e.localName === 'ha-logbook-entry');
-      if (virt?.items?.length && !entries.length) pending++;
+      if (virt?.items?.length) {
+        const { x, y, width, height } = virt.getBoundingClientRect();
+        const visible = width > 0 && height > 0 && x + width > 0 && y + height > 0
+          && x < window.innerWidth && y < window.innerHeight;
+        if (visible && !entries.length) pending++;
+        if ((visible || entries.length) && !virt.__gwFormatted) {
+          virt.__gwFormatted = true;
+          virt.items = [...virt.items];
+          pending++;
+        }
+      }
+      // A recycled entry can still have an earlier hass snapshot (#2381). The list has a dedicated value.
+      // In the timeline the state is direct text, alongside the subject and arrow spans (ha-logbook-entry).
       for (const row of entries) {
         const item = row.item;
-        const current = hass?.states?.[item?.entity_id];
-        if (!item?.state || !current || typeof hass.formatEntityState !== 'function') continue;
-        const value = row.shadowRoot?.querySelector('.value') || row.shadowRoot?.querySelector('.primary-text');
-        const text = value?.textContent?.trimEnd();
-        if (!text) { pending++; continue; }
-        if (!text.endsWith(item.state)) continue;
-        let expected;
-        try { expected = hass.formatEntityState({ ...current, state: item.state }, item.state); }
-        catch { pending++; continue; }
-        if (text.endsWith(expected)) continue;
+        if (!item?.state || !item.entity_id) continue;
+        const current = hass?.states?.[item.entity_id];
+        let expected = item.state;
+        if (current) {
+          try { expected = hass.formatEntityState({ ...current, state: item.state }, item.state); }
+          catch { pending++; continue; }
+        }
+        const value = row.shadowRoot?.querySelector('.value');
+        const timeline = !value && row.shadowRoot?.querySelector('.primary-text');
+        const text = value ? value.textContent : Array.from(timeline?.childNodes ?? [])
+          .filter((node) => node.nodeType === 3).map((node) => node.textContent).join('');
+        if (text.trim() === expected) continue;
+        // Let HA render the replacement. Never substitute expected text in the capture.
         if (row.hass !== hass) row.hass = hass;
         else if (!row.isUpdatePending) row.requestUpdate?.();
         pending++;

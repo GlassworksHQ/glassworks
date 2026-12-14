@@ -70,7 +70,7 @@ function setupPanel({
     },
   });
   globalThis.document = new Node([ha, panel]);
-  globalThis.window = {};
+  globalThis.window = { innerWidth: 800, innerHeight: 600 };
   globalThis.getComputedStyle = () => ({ visibility: 'visible', display: 'block', opacity: '1' });
   return { btn, tp, ha, filterInt, panel };
 }
@@ -262,7 +262,7 @@ test('logbook panel waits for entity_component translations and refreshes lit-vi
     },
   });
   globalThis.document = new Node([ha, panel]);
-  globalThis.window = {};
+  globalThis.window = { innerWidth: 800, innerHeight: 600 };
   globalThis.getComputedStyle = () => ({ visibility: 'visible', display: 'block', opacity: '1' });
 
   // state.default.on alone is not enough while entity_component door/light translations are still loading.
@@ -278,8 +278,52 @@ test('logbook panel waits for entity_component translations and refreshes lit-vi
   assert.deepEqual(virt.items, initialItems);
 
   assert.ok(panelState({ panel: '/logbook' }).pending > 0, 'a populated virtualizer must mount its rows');
-  virt.children.push(new El('ha-logbook-entry', { props: { item: initialItems[0] } }));
+  const raw = new El('span', { classes: ['value'], props: { textContent: 'on' } });
+  virt.children.push(new El('ha-logbook-entry', { shadow: [raw], props: { item: initialItems[0] } }));
   assert.equal(panelState({ panel: '/logbook' }).pending, 0, 'the row has no state object to translate');
+});
+
+test('an off-screen Activity list needs no mounted rows until it enters the viewport', () => {
+  const { panel } = setupPanel({ tag: 'ha-panel-logbook', formatEntityState: () => 'On' });
+  const virt = new El('lit-virtualizer', { props: { items: [{ entity_id: 'light.kitchen', state: 'on' }] } });
+  panel.shadowRoot.children.push(new El('ha-logbook-renderer', { shadow: [virt] }));
+  const probe = () => panelState({ panel: '/logbook' }).pending;
+  const bounds = { x: 0, y: window.innerHeight, width: 200, height: 40 };
+  virt.getBoundingClientRect = () => bounds;
+  assert.equal(probe(), 0);
+  bounds.y = 0;
+  assert.ok(probe() > 0);
+  assert.ok(probe() > 0);
+  bounds.x = -bounds.width;
+  assert.equal(probe(), 0);
+});
+
+test('Activity checks every mounted value for equality, including translated, numeric and missing states', () => {
+  const light = { entity_id: 'light.kitchen', state: 'on', attributes: {} };
+  const door = { entity_id: 'binary_sensor.entry', state: 'off', attributes: { device_class: 'door' } };
+  const count = { entity_id: 'sensor.count', state: '2', attributes: {} };
+  const states = Object.fromEntries([light, door, count].map((s) => [s.entity_id, s]));
+  const { panel, ha } = setupPanel({
+    tag: 'ha-panel-logbook', states,
+    formatEntityState: (s) => ({ on: 'On', off: 'Closed' })[s.state] ?? s.state,
+  });
+  const probe = () => panelState({ panel: '/logbook' }).pending;
+  const first = new El('span', { classes: ['value'], props: { textContent: 'On' } });
+  panel.shadowRoot.children.push(new El('ha-logbook-entry', { shadow: [first], props: { item: light } }));
+  for (const [item, stale, expected] of [
+    [light, 'Off', 'On'], [light, 'Still On', 'On'], [door, 'Open', 'Closed'],
+    [count, '12', '2'], [{ entity_id: 'light.removed', state: 'on' }, 'On', 'on'],
+  ]) {
+    const value = new El('span', { classes: ['value'], props: { textContent: stale } });
+    const row = new El('ha-logbook-entry', { shadow: [value], props: { item, hass: {} } });
+    panel.shadowRoot.children.push(row);
+    assert.ok(probe() > 0, `second row still says ${stale}, expected ${expected}`);
+    assert.equal(row.hass, ha.hass);
+    assert.equal(value.textContent, stale);
+    value.textContent = expected;
+    assert.equal(probe(), 0);
+    panel.shadowRoot.children.pop();
+  }
 });
 
 for (const layout of ['list', 'timeline']) {
@@ -302,7 +346,11 @@ for (const layout of ['list', 'timeline']) {
     // The recycled row arrives late with an earlier hass snapshot. Only HA's own render may change the text.
     const value = new El('span', { classes: [layout === 'list' ? 'value' : 'primary-text'] });
     const prefix = layout === 'list' ? '' : 'Kitchen → ';
-    value.textContent = prefix + 'on';
+    const state = { nodeType: 3, textContent: 'on' };
+    if (prefix) {
+      value.childNodes = [{ nodeType: 1, textContent: 'Kitchen' }, { nodeType: 1, textContent: ' → ' }, state];
+      Object.defineProperty(value, 'textContent', { get: () => prefix + state.textContent });
+    } else value.textContent = 'on';
     const entry = new El('ha-logbook-entry', { shadow: [value], props: {
       item, hass: { ...ha.hass, formatEntityState: (s) => s.state },
     } });
@@ -312,7 +360,10 @@ for (const layout of ['list', 'timeline']) {
     assert.equal(entry.hass, ha.hass, 'refresh through the entry’s reactive hass property');
     assert.equal(value.textContent, prefix + 'on');
     assert.ok(probe() > 0, 'wait for Lit to render');
-    value.textContent = prefix + entry.hass.formatEntityState({ ...states[item.entity_id], state: item.state });
+    const word = prefix ? state : value;
+    word.textContent = 'Off';
+    assert.ok(probe() > 0, 'a translated but stale word must still wait');
+    word.textContent = entry.hass.formatEntityState({ ...states[item.entity_id], state: item.state });
     assert.equal(probe(), 0);
     assert.equal(probe(), 0);
   });
