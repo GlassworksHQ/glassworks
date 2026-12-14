@@ -65,8 +65,11 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     // The fullscreen 45vh controls include the status bar area even when Android excludes it from configuration.
     private var controlHeightDp = ctx.context.resources.displayMetrics.heightPixels / ctx.dp
 
-    /** HA's dialog mode: not `(max-width: 870px), (max-height: 500px)`, else its bottom sheet. */
-    private val wide get() = viewportDp.first > SHEET_MAX_WIDTH_DP && viewportDp.second > SHEET_MAX_HEIGHT_DP
+    // ha-adaptive-dialog chooses once. More Info omits allow-mode-change, so a sheet stays a sheet.
+    private val wide = viewportDp.first > SHEET_MAX_WIDTH_DP && viewportDp.second > SHEET_MAX_HEIGHT_DP
+
+    // ha-dialog.ts: a standard dialog fills a small window, with no radius or top margin.
+    private val fillWindow get() = wide && (viewportDp.first <= 450f || viewportDp.second <= 500f)
 
     /** HA's `ha-dialog-header`: 8 px side padding when `(min-width: 450px) and (min-height: 500px)`, else 4 px. */
     private val wideHeader get() = viewportDp.first >= 450f && viewportDp.second >= 500f
@@ -197,6 +200,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     private fun panelParams(): LayoutParams {
         if (!wide) return LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM)
+        if (fillWindow) return LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.TOP)
         val width = minOf(ctx.px(DIALOG_WIDTH), (viewportDp.first * ctx.dp * 0.95f).toInt())
         return LayoutParams(width, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
             topMargin = ctx.px(DIALOG_MARGIN / 2f)
@@ -214,16 +218,14 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             val h = height / ctx.dp
             if (w > 0 && h > 0 && (w != viewportDp.first || h != viewportDp.second)) {
                 // MainActivity handles rotation in place. Keep controls, the camera peer and the mic mounted.
-                val wasWide = wide
+                val filled = fillWindow
                 val wasCompact = compact
                 viewportDp = w to h
                 controlHeightDp = h
                 header.resize(wideHeader)
-                if (wide != wasWide) {
-                    resetSheetMotion()
-                    panel.style(theme, wide, (if (wide) DIALOG_RADIUS else SHEET_RADIUS) * ctx.dp)
-                    panel.layoutParams = panelParams()
-                }
+                if (!wide) resetSheetMotion()
+                if (filled != fillWindow) panel.style(theme, wide, if (fillWindow) 0f else DIALOG_RADIUS * ctx.dp)
+                if (wide) panel.layoutParams = panelParams()
                 camera?.resize()
                 if (compact != wasCompact && controlPadding) pad(MoreInfoPadding.CONTROL)
                 resizers.forEach { it() }
@@ -465,7 +467,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private val drag = SheetDrag(this, panel, ctx.dp, ::dismiss)
     internal val swipeDragging get() = drag.swipeDragging
 
-    /** A drag or snap-back belongs to the old sheet. Its release must not dismiss the new dialog. */
+    /** A drag or snap-back belongs to the old viewport. A late release must not dismiss the resized sheet. */
     private fun resetSheetMotion() {
         cancelMotion()
         drag.reset()
@@ -488,7 +490,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private val dialogShadow by lazy { DialogShadow(theme.dark, ctx.dp, DIALOG_RADIUS * ctx.dp, dialogSurface(theme)) }
 
     override fun dispatchDraw(canvas: Canvas) {
-        if (wide) dialogShadow.draw(canvas, panel)
+        if (wide && !fillWindow) dialogShadow.draw(canvas, panel)
         super.dispatchDraw(canvas)
     }
 
@@ -586,7 +588,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private var members: MoreInfoMembersView? = null
 
     private fun setDialogWidth(widthDp: Float) {
-        if (!wide) return
+        if (!wide || fillWindow) return
         val width = minOf(ctx.px(widthDp), (viewportDp.first * ctx.dp * 0.95f).toInt())
         val lp = panel.layoutParams
         if (lp.width != width) {
@@ -609,7 +611,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         override val ctx: VitroCardContext get() = this@MoreInfoSheet.ctx
         override val controlHeightPx get() = ctx.px((controlHeightDp * 0.45f).coerceIn(200f, 320f))
         override val contentWidthPx: Int get() {
-            val width = if (wide) panel.layoutParams.width else ctx.px(viewportDp.first)
+            val width = if (wide && !fillWindow) panel.layoutParams.width else ctx.px(viewportDp.first)
             return (width - body.paddingLeft - body.paddingRight).coerceAtLeast(0)
         }
         override fun onResize(resize: () -> Unit) { resizers += resize }

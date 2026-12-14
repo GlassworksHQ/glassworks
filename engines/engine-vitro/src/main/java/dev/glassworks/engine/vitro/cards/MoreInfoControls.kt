@@ -159,6 +159,11 @@ internal class DialogSurface(
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             return
         }
+        // ha-dialog's small-window rule gives the standard dialog the entire window.
+        if (wide && layoutParams?.height == LayoutParams.MATCH_PARENT) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            return
+        }
         // Dialog: the window less 48 px; its 40 px top margin is already out of what the parent offers.
         val height = (offered - Math.round((if (wide) 8f else 48f) * dp)).coerceAtLeast(0)
         // HA sticks a child view's footer to that view. Let the column wrap a short list, still shrinking
