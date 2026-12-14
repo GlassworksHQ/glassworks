@@ -2,28 +2,13 @@
 
 package dev.glassworks.shard.intercom
 
-import android.content.Context
 import android.content.ContextWrapper
-import android.content.SharedPreferences
-import android.view.View
 import dev.glassworks.esphome.ActionCall
 import dev.glassworks.esphome.ApiAction
-import dev.glassworks.esphome.DeviceIdentity
-import dev.glassworks.esphome.EventEntity
-import dev.glassworks.shard.Claim
-import dev.glassworks.shard.Overlay
-import dev.glassworks.shard.OverlayHost
-import dev.glassworks.shard.OverlayOptions
-import dev.glassworks.shard.PanelVolume
-import dev.glassworks.shard.Screensaver
-import dev.glassworks.shard.ScreensaverHost
-import dev.glassworks.shard.SecretStore
 import dev.glassworks.shard.Setting
 import dev.glassworks.shard.SettingEntity
-import dev.glassworks.shard.SettingsHost
-import dev.glassworks.shard.ShardContext
 import dev.glassworks.shard.ShardEvent
-import dev.glassworks.shard.Words
+import dev.glassworks.shard.testing.FakeShardContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -89,84 +74,15 @@ class IntercomShardTest {
         override fun stop() { stopped = true }
     }
 
-    private class Prefs : SharedPreferences {
-        val values = HashMap<String, Any?>()
-        override fun getAll(): Map<String, *> = values.toMap()
-        override fun getString(key: String, defValue: String?) = values[key] as String? ?: defValue
-        override fun getStringSet(key: String, defValues: Set<String>?) = defValues
-        override fun getInt(key: String, defValue: Int) = defValue
-        override fun getLong(key: String, defValue: Long) = defValue
-        override fun getFloat(key: String, defValue: Float) = defValue
-        override fun getBoolean(key: String, defValue: Boolean) = defValue
-        override fun contains(key: String) = key in values
-        override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor {
-            override fun putString(key: String, value: String?) = apply { values[key] = value }
-            override fun putStringSet(key: String, values: Set<String>?) = this
-            override fun putInt(key: String, value: Int) = this
-            override fun putLong(key: String, value: Long) = this
-            override fun putFloat(key: String, value: Float) = this
-            override fun putBoolean(key: String, value: Boolean) = this
-            override fun remove(key: String) = apply { values.remove(key) }
-            override fun clear() = apply { values.clear() }
-            override fun commit() = true
-            override fun apply() {}
-        }
-        override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) {}
-        override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) {}
-    }
-
-    private val prefs = Prefs()
-    private val secrets = object : SecretStore {
-        val values = HashMap<String, String>()
-        override fun get(key: String) = values[key]
-        override fun put(key: String, value: String) = true.also { values[key] = value }
-        override fun remove(key: String) { values.remove(key) }
-    }
-    private var sections = CopyOnWriteArrayList<List<Setting>>()
-    private val sent = CopyOnWriteArrayList<String>()
-    private val claim = object : Claim {
-        override var isHeld = false
-        override fun take() = true.also { isHeld = true }
-        override fun release() { isHeld = false }
-    }
-    private val context = object : ShardContext {
-        override val apiVersion = 1
-        override val id = "intercom"
-        override val appContext: Context = ContextWrapper(null)
-        override val prefs: SharedPreferences = this@IntercomShardTest.prefs
-        override val files = File("build/tmp/intercom-test")
-        override val secrets: SecretStore = this@IntercomShardTest.secrets
-        override val words = object : Words {
-            override val language = "en"
-            override fun invoke(key: String, vararg args: Pair<String, Any?>) = key + args.joinToString("") { " ${it.first}=${it.second}" }
-        }
-        override val device = DeviceIdentity("panel", "Panel", "02:00:00:00:00:01", "2026.10.2", "test", "Example", "Test", 0)
-        override val speaker: Claim = claim
-        override val microphone: Claim = claim
-        override val peers = object : dev.glassworks.shard.PeerDirectory {
-            override val prefix = "intercom-peer/"
-            override fun list() = if (haFails) throw java.io.IOException("Home Assistant didn't answer") else haPeers.map { dev.glassworks.shard.Peer(it) }
-        }
-        override val volume = object : PanelVolume {
-            override var level = 0.5f
-            override fun set(level: Float) { this.level = level }
-            override fun stepUp() {}
-            override fun stepDown() {}
-        }
-        override val overlays = object : OverlayHost {
-            override fun show(view: View, options: OverlayOptions): Overlay = error("no overlay in this test")
-            override fun showText(title: String, message: String, options: OverlayOptions): Overlay = error("no overlay in this test")
-        }
-        override val screensaver = object : ScreensaverHost {
-            override fun register(screensaver: Screensaver) {}
-        }
-        override val settings = object : SettingsHost {
-            override fun show(items: List<Setting>) { sections += items }
-        }
-        override fun entitiesChanged() {}
-        override fun publishStates() {}
-        override fun sendEvent(entity: EventEntity, type: String) { sent += "${entity.objectId} $type" }
-    }
+    // The panel, faked: shard-sdk-testing's FakeShardContext, kept in step with the SDK. The names below are the ones
+    // this test has always used.
+    private val context = FakeShardContext(ContextWrapper(null), id = "intercom", files = File("build/tmp/intercom-test"))
+    private val prefs = context.prefs
+    private val secrets = context.secrets
+    private val sections get() = context.settings.sections
+    private val sent get() = context.sentEvents.map { (objectId, type) -> "$objectId $type" }
+    /** Home Assistant's peer entities: what [dev.glassworks.shard.PeerDirectory.list] answers. */
+    private val haPeers get() = context.peers.values
 
     private val sip = FakeSip()
     private val network = FakeNetwork()
@@ -179,9 +95,6 @@ class IntercomShardTest {
     private val me = TestIdentity("a000000000000001")
     private val kitchen = TestIdentity("b000000000000002")
     private val kitchenRecord = PeerRecord(kitchen.id, "Kitchen", listOf("10.0.0.40"), 5060, kitchen.fingerprint)
-    private val haPeers = CopyOnWriteArrayList<String>()
-    /** Home Assistant can't be asked just now ([dev.glassworks.shard.PeerDirectory.list] throws). */
-    @Volatile private var haFails = false
     private val networkPanels = FakeNetworkPanels()
     private var clock = System.currentTimeMillis()
     private val pairingUi = object : Pairing.Ui {
@@ -517,7 +430,7 @@ class IntercomShardTest {
         shard.start(context)
         settle()
         waitFor("Kitchen found") { sections.last().any { it is Setting.Button && it.title == "Kitchen" } }
-        haFails = true
+        context.peers.reachable = false // Home Assistant can't be asked just now
         clock += 11_000
         shard.onEvent(ShardEvent.HomeAssistantConnected(true))
         Thread.sleep(500)
@@ -562,14 +475,14 @@ class IntercomShardTest {
         synchronized(kitchenPairing) { kitchenPairing.start("10.0.0.30", 5060) }
 
         waitFor("Confirm in the settings") { sections.last().any { it is Setting.Button && it.key == "pair_confirm" } }
-        assertTrue(sections.last().any { it is Setting.Note && it.text.startsWith("intercom.pair.here name=Kitchen") })
+        assertTrue(sections.last().any { it is Setting.Note && it.text.startsWith("intercom.pair.here(name=Kitchen") })
         shard.onEvent(ShardEvent.ButtonPressed("pair_confirm"))
 
         waitFor("Kitchen paired here") { sections.last().any { it is Setting.Button && it.key.startsWith("remove_") } }
         waitFor("this panel paired there") { kitchenPinned.isNotEmpty() }
         assertEquals(me.id, kitchenPinned.single().id)
         assertTrue("Confirm goes once answered", sections.last().none { it is Setting.Button && it.key == "pair_confirm" })
-        assertTrue(sections.last().any { it is Setting.Note && it.text.startsWith("intercom.pair.paired name=Kitchen") })
+        assertTrue(sections.last().any { it is Setting.Note && it.text.startsWith("intercom.pair.paired(name=Kitchen") })
         shard.stop()
     }
 

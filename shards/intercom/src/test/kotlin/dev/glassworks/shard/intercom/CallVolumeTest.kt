@@ -2,19 +2,13 @@
 
 package dev.glassworks.shard.intercom
 
-import dev.glassworks.shard.PanelVolume
+import dev.glassworks.shard.testing.FakePanelVolume
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /** The call's volume is the panel's: its level as the call's gain, its steps from the card's − and +. */
 class CallVolumeTest {
-    private val steps = ArrayList<String>()
-    private val panel = object : PanelVolume {
-        override var level = 0.5f
-        override fun set(level: Float) { this.level = level }
-        override fun stepUp() { steps += "up" }
-        override fun stepDown() { steps += "down" }
-    }
+    private val panel = FakePanelVolume()
     private val gains = ArrayList<Float>()
     private val shown = ArrayList<Float>()
     private val volume = CallVolume(panel, apply = { gains += it }, shown = { shown += it })
@@ -41,6 +35,6 @@ class CallVolumeTest {
     @Test fun `the card's minus and plus step the panel's volume itself`() {
         volume.step(up = true)
         volume.step(up = false)
-        assertEquals(listOf("up", "down"), steps)
+        assertEquals(listOf("up", "down"), panel.changes)
     }
 }

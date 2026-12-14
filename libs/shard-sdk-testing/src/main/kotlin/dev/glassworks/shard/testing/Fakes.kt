@@ -11,12 +11,15 @@ import dev.glassworks.shard.Overlay
 import dev.glassworks.shard.OverlayHost
 import dev.glassworks.shard.OverlayOptions
 import dev.glassworks.shard.PanelVolume
+import dev.glassworks.shard.Peer
+import dev.glassworks.shard.PeerDirectory
 import dev.glassworks.shard.Screensaver
 import dev.glassworks.shard.ScreensaverHost
 import dev.glassworks.shard.SecretStore
 import dev.glassworks.shard.Setting
 import dev.glassworks.shard.SettingsHost
 import dev.glassworks.shard.Words
+import java.io.IOException
 import java.io.OutputStream
 
 /** A [SecretStore] in memory. */
@@ -257,14 +260,40 @@ public class FakeHomeAssistantMedia : HomeAssistantMedia {
 
 /** A [SettingsHost] that keeps each section the shard showed. */
 public class FakeSettingsHost : SettingsHost {
-    /** Every section, in order. */
-    public val sections: MutableList<List<Setting>> = ArrayList()
+    /** Every section, in order. Safe to read while the shard shows another from its own thread. */
+    public val sections: MutableList<List<Setting>> = java.util.concurrent.CopyOnWriteArrayList()
 
     /** The section showing now: the last one. */
-    public val current: List<Setting> get() = synchronized(sections) { sections.lastOrNull().orEmpty() }
+    public val current: List<Setting> get() = sections.lastOrNull().orEmpty()
 
     /** Keeps [items]. */
     override fun show(items: List<Setting>) {
-        synchronized(sections) { sections += items }
+        sections += items
+    }
+}
+
+/**
+ * A [PeerDirectory] for tests: [values] are the peer values other panels running the same shard publish, as Home
+ * Assistant would list them.
+ *
+ * @property prefix What a published value starts with: `<shard id>-peer/`.
+ */
+public class FakePeerDirectory(override val prefix: String) : PeerDirectory {
+    /** The published values, each starting with [prefix], in the order [list] gives them. */
+    public val values: MutableList<String> = java.util.concurrent.CopyOnWriteArrayList()
+
+    /** While false, [list] throws an [IOException], as when Home Assistant can't be asked just now. */
+    @Volatile public var reachable: Boolean = true
+
+    /** How many times the shard asked. */
+    public val asks: Int get() = askCount.get()
+
+    private val askCount = java.util.concurrent.atomic.AtomicInteger()
+
+    /** The [values], or an [IOException] while not [reachable]. */
+    override fun list(): List<Peer> {
+        askCount.incrementAndGet()
+        if (!reachable) throw IOException("Home Assistant didn't answer")
+        return values.map { Peer(it) }
     }
 }

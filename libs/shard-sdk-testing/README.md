@@ -44,7 +44,7 @@ What each fake records or lets a test set:
 
 | Fake | |
 |---|---|
-| `FakePreferences` (`prefs`) | Shared preferences in memory; listeners hear each change |
+| `FakePreferences` (`prefs`) | Shared preferences in memory; listeners hear each change; `values` to set or read straight |
 | `FakeSecretStore` (`secrets`) | `values`; `canSeal = false` makes `put` refuse, as a panel whose key store is out does |
 | `FakeWords` (`words`) | `messages` by key, `{name}` arguments filled in; any other key comes back as itself and its arguments |
 | `FakeClaim` (`speaker`, `microphone`) | `isHeld`, `takes`; `available = false` makes `take` refuse |
@@ -53,10 +53,12 @@ What each fake records or lets a test set:
 | `FakeScreensaverHost` (`screensaver`) | `registered`; `show(context, media)` and `hide()` as the panel does when it's idle |
 | `FakeHomeAssistantMedia` | Images a test `add`s, by folder; `calls`; `reachable = false` makes `copy` fail |
 | `FakeSettingsHost` (`settings`) | `sections` and `current` |
+| `FakePeerDirectory` (`peers`) | `values`, the peer values other panels publish; `reachable = false` makes `list` throw; `asks` |
 | `FakeShardTheme` (`theme`) | The panel's dark palette with system fonts |
 | `FakeShardContext` | `sentEvents`, `entitiesChangedCount`, `publishStatesCount`; `apiVersion` and `device` to set |
 
-Events: `send`, `languageChanged`, `settingChanged`, `claimHeld`, `volumeChanged` and `homeAssistantConnected`.
+Events: `send`, `languageChanged`, `settingChanged`, `pressSettingsButton`, `claimHeld`, `volumeChanged` and
+`homeAssistantConnected`; and `press` for a button entity, as Home Assistant presses it.
 
 ## In step with the SDK
 

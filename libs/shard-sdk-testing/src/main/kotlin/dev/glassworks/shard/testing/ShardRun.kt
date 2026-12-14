@@ -5,6 +5,7 @@ package dev.glassworks.shard.testing
 import dev.glassworks.esphome.ButtonEntity
 import dev.glassworks.esphome.ProtoMessage
 import dev.glassworks.shard.Claim
+import dev.glassworks.shard.Setting
 import dev.glassworks.shard.Shard
 import dev.glassworks.shard.ShardEvent
 
@@ -82,4 +83,15 @@ public fun FakeShardContext.homeAssistantConnected(shard: Shard, authenticated: 
 /** Home Assistant presses [button], one of the shard's entities, as it does from the device's page or an automation. */
 public fun FakeShardContext.press(button: ButtonEntity) {
     button.command(ProtoMessage(ByteArray(0)))
+}
+
+/**
+ * The owner presses the settings button [key] ([dev.glassworks.shard.Setting.Button]) on the panel or the Manage page:
+ * tells [shard], as the panel does. Fails if the section showing now has no button with that key.
+ */
+public fun FakeShardContext.pressSettingsButton(shard: Shard, key: String) {
+    if (settings.current.none { it is Setting.Button && it.key == key }) {
+        throw AssertionError("no settings button \"$key\" in the section showing now")
+    }
+    shard.onEvent(ShardEvent.ButtonPressed(key))
 }

@@ -9,7 +9,11 @@ import android.content.SharedPreferences
  * listeners hear each change, as with the panel's real preferences file.
  */
 public class FakePreferences : SharedPreferences {
-    private val values = LinkedHashMap<String, Any?>()
+    /**
+     * Every value, by key, to read or set straight from a test: what the shard's settings page would have saved. A write
+     * here doesn't tell listeners; [edit] does. Safe from any thread.
+     */
+    public val values: MutableMap<String, Any?> = java.util.Collections.synchronizedMap(LinkedHashMap())
     private val listeners = LinkedHashSet<SharedPreferences.OnSharedPreferenceChangeListener>()
 
     /** Every value, by key. */

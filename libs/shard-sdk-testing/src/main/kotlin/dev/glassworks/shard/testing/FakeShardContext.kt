@@ -72,6 +72,9 @@ public class FakeShardContext(
     /** The settings sections the shard showed. */
     override val settings: FakeSettingsHost = FakeSettingsHost()
 
+    /** The peer values other panels publish, by default none ([FakePeerDirectory.values]). */
+    override val peers: FakePeerDirectory = FakePeerDirectory("$id-peer/")
+
     /** How many times the shard said its entities changed. */
     public var entitiesChangedCount: Int = 0
         private set
@@ -80,8 +83,8 @@ public class FakeShardContext(
     public var publishStatesCount: Int = 0
         private set
 
-    /** The events the shard fired, as (object id, type), in order. */
-    public val sentEvents: MutableList<Pair<String, String>> = ArrayList()
+    /** The events the shard fired, as (object id, type), in order. Safe to read while the shard fires another. */
+    public val sentEvents: MutableList<Pair<String, String>> = java.util.concurrent.CopyOnWriteArrayList()
 
     /** Counts the call ([entitiesChangedCount]). */
     override fun entitiesChanged() {
@@ -95,7 +98,7 @@ public class FakeShardContext(
 
     /** Records the event ([sentEvents]). */
     override fun sendEvent(entity: EventEntity, type: String) {
-        synchronized(sentEvents) { sentEvents += entity.objectId to type }
+        sentEvents += entity.objectId to type
     }
 
     /** `shard_<id>_<name>`, checked as the panel checks it. */

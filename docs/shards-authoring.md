@@ -273,7 +273,7 @@ The [SDK's README](../libs/shard-sdk/README.md) has the whole surface.
 
 Test your shard's code on your computer with [`shard-sdk-testing`](../libs/shard-sdk-testing/README.md), released with
 the SDK at the same version. Its `FakeShardContext` is a whole panel in memory: preferences, secrets, words, the
-speaker and microphone claims, volume, overlays, the screensaver, Home Assistant media, settings and the theme. Each fake
+speaker and microphone claims, volume, overlays, the screensaver, Home Assistant media, settings, peers and the theme. Each fake
 records what your shard did, so a test can check it. Don't write your own `ShardContext`: the panel's side of the SDK
 gains members with each release, which would break it, while this one is updated with the SDK.
 
@@ -286,8 +286,9 @@ dependencies {
 ```
 
 `runShard` starts your shard, runs the test, stops it, and fails if the shard kept the speaker, the microphone or an
-overlay. Helpers act as the panel and Home Assistant do: `settingChanged`, `languageChanged`, `claimHeld`,
-`volumeChanged`, `homeAssistantConnected` and `press` (a button entity). From the template's
+overlay. Helpers act as the panel and Home Assistant do: `settingChanged`, `pressSettingsButton`, `languageChanged`,
+`claimHeld`, `volumeChanged`, `homeAssistantConnected` and `press` (a button entity). `peers.values` are what other
+panels running your shard publish. From the template's
 [`HelloShardTest`](../shards/hello/src/test/kotlin/dev/glassworks/shard/hello/HelloShardTest.kt):
 
 ```kotlin

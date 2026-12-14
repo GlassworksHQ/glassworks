@@ -149,4 +149,40 @@ class FakeShardContextTest {
         assertNull(context.prefs.getString("missing", null))
         assertTrue(context.theme.buttonHeightPx > 0)
     }
+
+    @Test fun `peers list what other panels publish, and fail while Home Assistant can't be asked`() {
+        val context = FakeShardContext(app, id = "intercom")
+        assertEquals("intercom-peer/", context.peers.prefix)
+        context.peers.values += "intercom-peer/v1 kitchen"
+        assertEquals(listOf("intercom-peer/v1 kitchen"), context.peers.list().map { it.value })
+        context.peers.reachable = false
+        try {
+            context.peers.list()
+            fail("Home Assistant is out")
+        } catch (_: java.io.IOException) {
+        }
+        assertEquals(2, context.peers.asks)
+    }
+
+    @Test fun `a settings button press reaches the shard only for a button the section shows`() {
+        val context = FakeShardContext(app)
+        val shard = object : Shard {
+            val pressed = ArrayList<String>()
+            override fun start(context: ShardContext) {
+                context.settings.show(listOf(Setting.Button("pair", "Pair a panel", "", "Pair")))
+            }
+            override fun stop() {}
+            override fun onEvent(event: ShardEvent) { if (event is ShardEvent.ButtonPressed) pressed += event.key }
+        }
+        context.runShard(shard) {
+            context.pressSettingsButton(shard, "pair")
+            try {
+                context.pressSettingsButton(shard, "unpair")
+                fail("no such button")
+            } catch (e: AssertionError) {
+                assertEquals("no settings button \"unpair\" in the section showing now", e.message)
+            }
+        }
+        assertEquals(listOf("pair"), shard.pressed)
+    }
 }
