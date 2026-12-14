@@ -13,6 +13,7 @@ import io
 import os
 import sys
 import tempfile
+import threading
 import unittest
 import urllib.error
 import zipfile
@@ -166,6 +167,65 @@ class WheelPathTests(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(root_dir, "index.html")))
         with open(os.path.join(out, ".unpacked")) as f:
             self.assertEqual(f.read().strip(), self.digest)
+
+    def test_download_to_allows_http_and_https_and_rejects_other_schemes(self):
+        dest = os.path.join(self.cache, "out.whl")
+        for scheme in ("http://example.invalid/a.whl", "https://example.invalid/a.whl"):
+            with mock.patch.object(hafrontend.urllib.request, "urlopen",
+                                   return_value=_FakeResponse(b"ok", 2)) as open_mock:
+                hafrontend._download_to(scheme, dest)
+            open_mock.assert_called_once()
+        for bad in ("file:///etc/passwd", "ftp://example.invalid/a.whl", "data:text/plain,hi", ""):
+            with mock.patch.object(hafrontend.urllib.request, "urlopen",
+                                   side_effect=AssertionError("must not call urlopen")):
+                with self.assertRaises(ValueError):
+                    hafrontend._download_to(bad, dest)
+
+    def test_concurrent_corrupt_cache_recovery_synchronizes_and_uses_unique_temp_files(self):
+        os.makedirs(os.path.dirname(self.dl_path), exist_ok=True)
+        with open(self.dl_path, "wb") as f:
+            f.write(b"poisoned-wheel")
+        calls = []
+        seen_tmps = []
+        orig_dl = hafrontend._download_to
+
+        def tracked_dl(url, tmp, timeout=300):
+            calls.append(url)
+            seen_tmps.append(tmp)
+            threading.Event().wait(0.05)
+            return orig_dl(url, tmp, timeout=timeout)
+
+        barrier = threading.Barrier(4)
+        results = []
+        errors = []
+
+        def worker():
+            try:
+                barrier.wait()
+                results.append(hafrontend.wheel_path(self.version, self.digest))
+            except BaseException as exc:
+                errors.append(exc)
+
+        with mock.patch.object(hafrontend, "CACHE", self.cache), \
+             mock.patch.object(hafrontend, "_download_to", side_effect=tracked_dl), \
+             mock.patch.object(hafrontend.urllib.request, "urlopen",
+                               side_effect=lambda u, timeout=None: _FakeResponse(self.wheel_bytes, len(self.wheel_bytes))), \
+             mock.patch("time.sleep"):
+            threads = [threading.Thread(target=worker) for _ in range(4)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+
+        self.assertEqual(errors, [])
+        self.assertEqual(results, [self.dl_path] * 4)
+        # Synchronized recovery downloads once; the remaining callers reuse the freshly verified wheel.
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(hafrontend.sha256(self.dl_path), self.digest)
+        # Temp files come from NamedTemporaryFile (not a deterministic pid/attempt path) and are cleaned up.
+        self.assertNotEqual(seen_tmps[0], f"{self.dl_path}.part.{os.getpid()}.1")
+        leftover = [f for f in os.listdir(os.path.dirname(self.dl_path)) if f.endswith(".part")]
+        self.assertEqual(leftover, [])
 
 
 if __name__ == "__main__":

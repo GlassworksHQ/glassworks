@@ -12,6 +12,7 @@ them runs on this computer; the fake only hands them to the browser, as HACS's `
 
 Touches: the network (GitHub releases and raw files), the cache folder, and, for `pin`, cards.json.
 """
+import contextlib
 import hashlib
 import http.client
 import json
@@ -19,15 +20,67 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
+import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
+
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PINS = os.path.join(HERE, "cards.json")
 CACHE = os.path.join(os.environ.get("GW_PERF_CACHE") or os.path.join(os.path.expanduser("~"), ".cache", "glassworks-perf"), "cards")
 ATTEMPTS = 3
 RETRY_DELAY_S = 2.0
+
+_LOCKS_GUARD = threading.Lock()
+_PATH_LOCKS = {}
+
+
+@contextlib.contextmanager
+def _path_lock(target):
+    """Synchronize card validation, deletion, and download across threads (and processes on POSIX)."""
+    key = os.path.abspath(target)
+    with _LOCKS_GUARD:
+        tlock = _PATH_LOCKS.get(key)
+        if tlock is None:
+            tlock = threading.Lock()
+            _PATH_LOCKS[key] = tlock
+    with tlock:
+        if fcntl is None:
+            yield
+            return
+        lock_dir = os.path.join(CACHE, ".locks")
+        os.makedirs(lock_dir, exist_ok=True)
+        lock_path = os.path.join(lock_dir, hashlib.sha256(key.encode("utf-8")).hexdigest()[:16] + ".lock")
+        with open(lock_path, "a+") as lf:
+            fcntl.flock(lf.fileno(), fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(lf.fileno(), fcntl.LOCK_UN)
+
+
+def _require_http_url(url):
+    scheme = urllib.parse.urlsplit(url).scheme.lower()
+    if scheme not in ("http", "https"):
+        raise ValueError(f"unsupported URL scheme: {url!r}")
+
+
+def _new_part_file(dest):
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    with tempfile.NamedTemporaryFile(
+        dir=os.path.dirname(dest),
+        prefix=f".{os.path.basename(dest)}.",
+        suffix=".part",
+        delete=False,
+    ) as tf:
+        return tf.name
 
 # name: the folder HACS would install it to (/hacsfiles/<name>/); main: the module the resource points at; files:
 # the release's assets to keep (every asset whose name ends with one of `assets`), or `raw` files from the repo at
@@ -86,6 +139,7 @@ CARDS = [
 
 
 def _download_to(url, tmp):
+    _require_http_url(url)
     os.makedirs(os.path.dirname(tmp), exist_ok=True)
     req = urllib.request.Request(url, headers={"User-Agent": "glassworks-vitro-parity"})
     expected_len = None
@@ -115,7 +169,7 @@ def _download_to(url, tmp):
 
 
 def _download(url, dest):
-    tmp = dest + ".part"
+    tmp = _new_part_file(dest)
     try:
         _download_to(url, tmp)
         os.replace(tmp, dest)
@@ -157,35 +211,39 @@ def path(name, file, pins=None, *, attempts=ATTEMPTS, retry_delay=RETRY_DELAY_S)
         return None
     dest = os.path.join(CACHE, f"{name}-{card['version']}", file)
     os.makedirs(os.path.dirname(dest), exist_ok=True)
-    if os.path.exists(dest):
-        got = _sha256(dest)
-        if got == pin["sha256"]:
-            return dest
-        print(f"{name}/{file}: cached SHA-256 {got}, expected {pin['sha256']}; deleting and re-downloading",
-              file=sys.stderr)
-        os.remove(dest)
-    last_err = None
-    tries = max(1, attempts)
-    for attempt in range(1, tries + 1):
-        tmp = f"{dest}.part.{os.getpid()}.{attempt}"
-        try:
-            _download_to(pin["url"], tmp)
-            got = _sha256(tmp)
-            if got != pin["sha256"]:
-                raise ValueError(f"SHA-256 {got}, expected {pin['sha256']}")
-            os.replace(tmp, dest)
-            return dest
-        except (urllib.error.URLError, http.client.HTTPException, subprocess.CalledProcessError, OSError, ValueError) as e:
-            last_err = e
+    with _path_lock(dest):
+        if os.path.exists(dest):
+            got = _sha256(dest)
+            if got == pin["sha256"]:
+                return dest
+            print(f"{name}/{file}: cached SHA-256 {got}, expected {pin['sha256']}; deleting and re-downloading",
+                  file=sys.stderr)
             try:
-                os.remove(tmp)
+                os.remove(dest)
             except FileNotFoundError:
                 pass
-            if attempt < tries:
-                print(f"{name}/{file}: attempt {attempt}/{tries} failed ({e}); retrying", file=sys.stderr)
-                if retry_delay > 0:
-                    time.sleep(retry_delay * attempt)
-    raise RuntimeError(f"{name}/{file}: {last_err}; not cached")
+        last_err = None
+        tries = max(1, attempts)
+        for attempt in range(1, tries + 1):
+            tmp = _new_part_file(dest)
+            try:
+                _download_to(pin["url"], tmp)
+                got = _sha256(tmp)
+                if got != pin["sha256"]:
+                    raise ValueError(f"SHA-256 {got}, expected {pin['sha256']}")
+                os.replace(tmp, dest)
+                return dest
+            except (urllib.error.URLError, http.client.HTTPException, subprocess.CalledProcessError, OSError, ValueError) as e:
+                last_err = e
+                try:
+                    os.remove(tmp)
+                except FileNotFoundError:
+                    pass
+                if attempt < tries:
+                    print(f"{name}/{file}: attempt {attempt}/{tries} failed ({e}); retrying", file=sys.stderr)
+                    if retry_delay > 0:
+                        time.sleep(retry_delay * attempt)
+        raise RuntimeError(f"{name}/{file}: {last_err}; not cached")
 
 
 def _release_assets(repo, tag):
