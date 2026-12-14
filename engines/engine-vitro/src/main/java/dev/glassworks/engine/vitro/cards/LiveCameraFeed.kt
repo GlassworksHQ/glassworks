@@ -97,6 +97,7 @@ internal class LiveCameraFeed(
     /** Only a two-way More Info dialog opts in. Detach before closing the player so Stop runs on its worker. */
     var onMicrophone: ((CameraMicrophone?) -> Unit)? = null
     var onTalkUnavailable: (() -> Unit)? = null
+    var onStreamStatus: ((CameraStatus) -> Unit)? = null
 
     /** More Info can give playback to HA before opening a decoder, including on a failed capabilities request. */
     var deferToFrontend: (() -> Boolean)? = null
@@ -247,14 +248,11 @@ internal class LiveCameraFeed(
     /** The kinds of player running now, in start order (tests, Clarity). */
     val runningKinds: List<CameraStreamKind> get() = slots.keys.toList()
 
-    /** The kind on screen (the visible player that has drawn a frame), or null while only the still shows. */
+    /** Selected player with a frame on record. A retained slot can be waiting to draw again after resume. */
     val shownKind: CameraStreamKind?
         get() = slots.entries.firstOrNull { (_, s) -> s.hasFrame && s.frame.alpha > 0f }?.key
 
-    /**
-     * A live camera whose capabilities this connection already knows (another picture of it asked, on this view or
-     * another): it can start before its card is on screen, its players getting ready while the view builds.
-     */
+    /** A camera with known capabilities can prepare its players while the view builds. */
     val capabilitiesKnown: Boolean get() = stream && knowledge.capabilities(entityId) != null
 
     /** Whether it runs, plays (shown) and is on screen now. Tests. */
@@ -327,7 +325,7 @@ internal class LiveCameraFeed(
             offScreenOut = false
             // Its slot went while it was still active (the pause was posted): it asks for one again.
             if (active) scheduleRecompute() else applyActive()
-        }
+        } else if (onStreamStatus != null) scheduleRecompute()
     }
 
     private fun schedulePark() {
@@ -686,6 +684,7 @@ internal class LiveCameraFeed(
             if (p.visible && slot.hasFrame) sizeFrom(slot, force = true)
         }
         updateStill()
+        onStreamStatus?.invoke(CameraStatus.of(plan, slots, shownKind))
         onMicrophone?.invoke(slots[CameraStreamKind.WEB_RTC]?.takeIf { it.frame.alpha > 0f }?.stream?.microphone)
         // The still polls only while nothing streams: once MJPEG (or video) draws, its frames are the picture.
         if (slots.values.any { it.hasFrame && it.frame.alpha > 0f }) stopPolling()
@@ -780,9 +779,10 @@ internal class LiveCameraFeed(
             streamFrames++
             // Its size is read when it changes, not every frame (a player that skips frames says so: onVideoSize).
             sizeFrom(slot)
-            if (!slot.drawing && onScreen) {
+            if (!slot.drawing && active && onScreen) {
                 slot.drawing = true
                 updateStill()
+                if (onStreamStatus != null) scheduleRecompute()
             }
         }
 

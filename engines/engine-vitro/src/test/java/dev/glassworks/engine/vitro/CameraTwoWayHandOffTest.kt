@@ -15,6 +15,9 @@ import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.engine.vitro.camera.CameraTalkPage
 import dev.glassworks.engine.vitro.camera.CameraMicrophone
 import dev.glassworks.engine.vitro.cards.HaButton
+import dev.glassworks.engine.vitro.cards.AnimatorScale
+import dev.glassworks.engine.vitro.cards.CameraStreamBadge
+import dev.glassworks.engine.vitro.cards.CameraStatus
 import dev.glassworks.engine.vitro.cards.CameraTalkRow
 import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.cards.LiveCameraFeed
@@ -70,8 +73,10 @@ class CameraTwoWayHandOffTest {
     private fun ctx(
         players: CameraPlayers? = null,
         dark: Boolean = true,
+        cloud: Boolean = false,
         callWs: (JSONObject, (Boolean, Any?, JSONObject?) -> Unit) -> Unit = { _, done -> done(false, null, null) },
     ) = VitroCardContext(
+        haConfig = { JSONObject().put("components", JSONArray().apply { if (cloud) put("cloud") }) },
         callWs = callWs,
         cameraPlayers = players,
         context = activity, haBase = FakeHaServer.BASE, store = store,
@@ -82,10 +87,242 @@ class CameraTwoWayHandOffTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
-    private fun showsLive(sheet: MoreInfoSheet): Boolean {
+    private fun badge(sheet: MoreInfoSheet, aria: String): View? {
         val views = ArrayList<View>()
-        sheet.findViewsWithText(views, "LIVE", View.FIND_VIEWS_WITH_TEXT)
-        return views.any { it.isShown }
+        sheet.findViewsWithText(views, aria, View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+        return views.singleOrNull { it.isShown && it.contentDescription == aria }
+    }
+
+    private fun showsLive(sheet: MoreInfoSheet) =
+        badge(sheet, "Streaming with WebRTC. Show connection details") != null
+
+    @Test @Config(qualifiers = "mdpi")
+    fun streamBadgeFollowsTheVisiblePlayerAndOpensConnectionDetails() {
+        val rows = JSONArray(java.io.File("src/test/resources/dev/glassworks/engine/vitro/camera-badge.json").readText())
+        assertEquals(10, rows.length())
+        for (i in 0 until rows.length()) {
+            val row = rows.getJSONObject(i)
+            val kinds = JSONArray()
+            if (!row.isNull("type") && row.getString("type") != "mjpeg") kinds.put(row.getString("type"))
+            if (row.has("upgrading")) kinds.put(row.getString("upgrading"))
+            store.putLocal(camera())
+            CameraKnowledge.of(store).forget()
+            if (!row.isNull("type")) answer(capabilities(false).put("frontend_stream_types", kinds))
+            val factory = object : CameraStreamFactory {
+                override fun create(entityId: String, kind: CameraStreamKind) = object : CameraStream {
+                    override val view = View(activity)
+                    override var listener: CameraStream.Listener? = null
+                    override fun start() {
+                        if (!row.has("upgrading") || kind == CameraStreamKind.HLS) listener?.onFirstFrame(1)
+                    }
+                    override fun setActive(active: Boolean) {}
+                    override fun close() {}
+                }
+            }
+            val context = ctx(CameraPlayers(CameraStreamKind.entries.associateWith { factory }), row.getBoolean("dark")) { _, _ -> }
+            val sheet = MoreInfoSheet(context) {}
+            activity.setContentView(sheet)
+            showWindow(activity.window.decorView)
+            sheet.show(id)
+            idle()
+            val clock = shadowOf(Looper.getMainLooper())
+            if (row.has("upgrading")) clock.idleFor(java.time.Duration.ofMillis(LiveCameraFeed.EXTRA_DELAY_MS))
+            val aria = row.getString("aria")
+            val button = requireNotNull(badge(sheet, aria)) { "missing $aria" }
+            assertTrue(button.isClickable && button.isFocusable)
+            assertEquals(android.widget.Button::class.java.name, button.accessibilityClassName)
+            button.measure(0, 0)
+            assertEquals(row.getInt("height"), button.measuredHeight)
+            val children = button as android.widget.LinearLayout
+            val label = children.getChildAt(1) as android.widget.TextView
+            assertEquals(row.getString("label"), label.text.toString())
+            assertEquals(row.getInt("size"), label.textSize.toInt())
+            val dot = children.getChildAt(0)
+            assertEquals(row.getInt("dot"), dot.measuredWidth)
+            val fill = dot.background as android.graphics.drawable.GradientDrawable
+            assertEquals(requireNotNull(ThemeResolver.parseColor(row.getString("color"))), fill.color?.defaultColor)
+            assertEquals(row.getBoolean("spinner"), children.getChildAt(2).isShown)
+            val lp = button.layoutParams as android.view.ViewGroup.MarginLayoutParams
+            assertEquals(row.getInt("x"), lp.marginStart)
+            assertEquals(row.getInt("y"), lp.topMargin)
+            button.performClick()
+            idle()
+            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+            assertTrue(dialog.isShowing)
+            fun hasText(label: String): Boolean {
+                val matches = ArrayList<View>()
+                dialog.window!!.decorView.findViewsWithText(matches, label, View.FIND_VIEWS_WITH_TEXT)
+                return matches.any { it.isShown }
+            }
+            assertTrue(hasText("Stream connection"))
+            assertEquals(!row.isNull("type"), hasText("In use"))
+            assertEquals(row.has("upgrading"), hasText("Connecting"))
+            if (row.has("upgrading")) {
+                fun protocolWithTag(tag: String): String {
+                    val matches = ArrayList<View>()
+                    dialog.window!!.decorView.findViewsWithText(matches, tag, View.FIND_VIEWS_WITH_TEXT)
+                    val chip = matches.filterIsInstance<android.widget.TextView>().single { it.isShown && it.text == tag }
+                    val column = (chip.parent as android.view.ViewGroup).getChildAt(1) as android.view.ViewGroup
+                    return (column.getChildAt(0) as android.widget.TextView).text.toString()
+                }
+                assertEquals("HLS", protocolWithTag("In use"))
+                assertEquals("WebRTC", protocolWithTag("Connecting"))
+            }
+            assertEquals(row.optString("type") == "mjpeg", hasText("series of still images"))
+            dialog.dismiss()
+            idle()
+            clock.idleFor(java.time.Duration.ofSeconds(4))
+            assertTrue(button.isShown)
+            assertEquals(if (row.isNull("type") || row.has("upgrading")) 1f else 0f, button.alpha, 0f)
+            sheet.dismiss()
+            idle()
+        }
+    }
+
+    private fun fadedBadge(): CameraStreamBadge {
+        val button = CameraStreamBadge(ctx()) { listOf(CameraStreamKind.WEB_RTC) }
+        val root = android.widget.FrameLayout(activity)
+        val owner = View(activity).apply { isFocusableInTouchMode = true }
+        root.addView(owner)
+        root.addView(button)
+        activity.setContentView(root)
+        showWindow(activity.window.decorView)
+        owner.requestFocus()
+        button.update(CameraStatus(CameraStreamKind.WEB_RTC, connecting = false))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(4))
+        assertTrue(button.isShown && button.isFocusable)
+        assertEquals(0f, button.alpha, 0f)
+        val down = android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, 1f, 1f, 0)
+        try {
+            assertFalse("a tap should reach the picture while the badge is transparent", button.dispatchTouchEvent(down))
+        } finally {
+            down.recycle()
+        }
+        return button
+    }
+
+    @Test fun fadedBadgeReappearsWhenAccessibilityStartsAndOpensDetails() {
+        val button = fadedBadge()
+        val manager = activity.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+        shadowOf(manager).setEnabled(true)
+        idle()
+        assertEquals(1f, button.alpha, 0f)
+        button.toggle()
+        assertEquals(0f, button.alpha, 0f)
+        button.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+        assertEquals(1f, button.alpha, 0f)
+        assertTrue(button.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, null))
+        idle()
+        val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        assertTrue(dialog.isShowing)
+        dialog.dismiss()
+    }
+
+    @Test fun fadedBadgeReappearsOnKeyboardFocus() {
+        val button = fadedBadge()
+        assertTrue(button.requestFocusFromTouch())
+        assertEquals(1f, button.alpha, 0f)
+    }
+
+    @Test fun cloudTagRequiresAnActiveSubscriptionAndEnabledIceServers() {
+        for ((subscribed, enabled) in listOf(false to true, true to false)) {
+            val context = ctx(cloud = true) { _, done ->
+                done(true, JSONObject().put("logged_in", true).put("active_subscription", subscribed)
+                    .put("prefs", JSONObject().put("cloud_ice_servers_enabled", enabled)), null)
+            }
+            val button = CameraStreamBadge(context) { listOf(CameraStreamKind.WEB_RTC) }
+            activity.setContentView(button)
+            button.performClick()
+            idle()
+            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+            val views = ArrayList<View>()
+            dialog.window!!.decorView.findViewsWithText(views, "Enhanced by Home Assistant Link", View.FIND_VIEWS_WITH_TEXT)
+            assertFalse(views.any { it.isShown })
+            dialog.dismiss()
+        }
+    }
+
+    @Test fun connectingPulsesUnlessMotionIsReducedAndStopsAtTheFirstFrame() {
+        val original = AnimatorScale.reader
+        // Robolectric caps an infinite animator at two iterations. Seek to the low point before idling.
+        fun pulse(button: View) = org.robolectric.util.ReflectionHelpers.getField<android.animation.ObjectAnimator?>(button, "pulse")
+        try {
+            for (scale in listOf(0f, 1f)) {
+                AnimatorScale.reader = { scale }
+                val button = CameraStreamBadge(ctx()) { null }
+                activity.setContentView(button)
+                showWindow(activity.window.decorView)
+                val dot = button.getChildAt(0)
+                if (scale == 0f) {
+                    assertNull(pulse(button))
+                    assertEquals(1f, dot.alpha, 0f)
+                } else {
+                    requireNotNull(pulse(button)).currentPlayTime = 600L
+                    assertEquals(.3f, dot.alpha, .01f)
+                }
+                button.update(CameraStatus(CameraStreamKind.HLS, connecting = false))
+                assertNull(pulse(button))
+                assertEquals(1f, dot.alpha, 0f)
+            }
+        } finally {
+            AnimatorScale.reader = original
+        }
+    }
+
+    @Test @Config(qualifiers = "w720dp-h1280dp-mdpi")
+    fun streamDetailsSheetWrapsItsContentAndGrowsWhenExpanded() {
+        val button = CameraStreamBadge(ctx()) { listOf(CameraStreamKind.WEB_RTC) }
+        activity.setContentView(button)
+        button.performClick()
+        idle()
+        val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        val root = dialog.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as android.view.ViewGroup
+        fun sheetHeight(): Int {
+            root.measure(MeasureSpec.makeMeasureSpec(720, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(1280, MeasureSpec.EXACTLY))
+            root.layout(0, 0, 720, 1280)
+            val sheet = root.getChildAt(0)
+            assertEquals("bottom sheet", 1280, sheet.bottom)
+            return sheet.height
+        }
+        val collapsed = sheetHeight()
+        val rows = ArrayList<View>()
+        root.findViewsWithText(rows, "Not supported by this camera", View.FIND_VIEWS_WITH_TEXT)
+        (rows.single().parent as View).performClick()
+        assertTrue("the sheet must grow with HLS details, collapsed height was $collapsed", sheetHeight() > collapsed)
+        dialog.dismiss()
+    }
+
+    @Test fun expandingOtherConnectionsKeepsTheSheetMountedAndDismissClosesTheDetails() {
+        val requests = mutableListOf<String>()
+        store.putLocal(camera())
+        answer(capabilities(true))
+        val context = ctx(cloud = true) { msg, done ->
+            requests += msg.getString("type")
+            done(true, JSONObject().put("logged_in", true).put("active_subscription", true)
+                .put("prefs", JSONObject().put("cloud_ice_servers_enabled", true)), null)
+        }
+        val sheet = MoreInfoSheet(context) {}
+        activity.setContentView(sheet)
+        showWindow(activity.window.decorView)
+        sheet.show(id)
+        idle()
+        requireNotNull(badge(sheet, "Connecting to the camera. Show connection details")).performClick()
+        idle()
+        val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        fun visible(label: String): View? {
+            val views = ArrayList<View>()
+            dialog.window!!.decorView.findViewsWithText(views, label, View.FIND_VIEWS_WITH_TEXT)
+            return views.firstOrNull { it.isShown }
+        }
+        assertEquals(1, requests.count { it == "cloud/status" })
+        assertTrue(visible("Enhanced by Home Assistant Link") != null)
+        assertNull(visible("HLS"))
+        (requireNotNull(visible("Not supported by this camera (1)")).parent as View).performClick()
+        idle()
+        assertTrue(visible("HLS") != null)
+        assertFalse(sheet.isDismissed)
+        sheet.dismiss()
+        assertFalse(dialog.isShowing)
     }
 
     @Test @Config(qualifiers = "mdpi")
