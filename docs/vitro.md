@@ -55,7 +55,7 @@ Vitro draws 46 of Home Assistant's built-in card types natively (plus the `ifram
 
 Vitro follows the theme, light or dark mode and colors you choose in your Home Assistant profile. Pick **Default** for the stock look, even when the server sets a different theme. A custom theme can supply its own primary or accent color. In automatic mode, Vitro follows Android’s light or dark setting.
 
-Vitro follows Home Assistant 2026.12. If your Home Assistant is older, Vitro keeps your version's look wherever the two differ, such as a cover's color or how a sensor's graph draws a quiet stretch, so the panel matches what Home Assistant itself shows you. A cover's More Info, which 2026.12 redesigned, follows your version too: Vitro draws the new design on 2026.12 and the one before it on older releases.
+Vitro follows Home Assistant 2026.12. If your Home Assistant is older, Vitro keeps your version's look wherever the two differ, such as a cover's color or how a sensor's graph draws a quiet stretch, so the panel matches what Home Assistant itself shows you. Vitro draws the redesigned cover dialog on 2026.12 and later. On older releases, it shows your saved lift positions and opens Home Assistant’s own dialog for covers that tilt, so you can use both sets of controls and favorites.
 
 Vitro only draws what it can draw exactly the way Home Assistant does, and anything else still shows:
 

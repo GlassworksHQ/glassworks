@@ -44,8 +44,8 @@ import dev.glassworks.engine.vitro.ui.guardedRunnable
 
 /**
  * A cover's More Info: HA 2026.12's dialog ([MoreInfoCoverView]) on that release and later, in HA's `.content`, and
- * the older one before it, the sheet's own ([MoreInfoSheet.Presenters.COVER], in its control padding). Neither goes
- * to HA's frontend, but for what every dialog leaves there (a custom more-info element).
+ * the older lift controls before it ([MoreInfoSheet.Presenters.COVER]). On older versions [MoreInfoRoute] leaves
+ * covers with tilt to HA so both sets of controls and favorites are available.
  */
 internal object MoreInfoCoverPresenter : MoreInfoPresenter {
     override val domains = setOf("cover")
@@ -1023,7 +1023,7 @@ internal class CoverFavoritesView(private val ctx: VitroCardContext) : ViewGroup
     private val gap get() = ctx.px(16f)
 
     /** The rows: as many 72 px items as fit with 16 px gaps. */
-    private fun perRow(width: Int): Int = maxOf(1, (width + gap) / (itemW + gap))
+    private fun perRow(width: Int): Int = maxOf(1, (min(width, ctx.px(384f)) + gap) / (itemW + gap))
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)

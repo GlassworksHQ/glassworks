@@ -92,9 +92,8 @@ class MoreInfoRouteTest {
     }
 
     @Test
-    fun aCoversDialogIsTheSheetsInEveryRelease() {
-        // HA 2026.12's redrawn cover dialog is the sheet's own (MoreInfoCoverView), and the one before it too: no
-        // feature, device class or state hands a cover to HA's frontend.
+    fun aCoversRedesignedDialogIsTheSheetsForEveryFeatureSet() {
+        // Unknown versions use HA 2026.12's dialog (MoreInfoCoverView). MoreInfoCoverTest covers older releases.
         for (features in listOf(3, 11, 15, 240, 255, 4)) {
             for (deviceClass in listOf(null, "shade", "blind", "curtain", "garage", "gate", "awning", "shutter", "door", "window")) {
                 for (state in listOf("open", "closed", "opening", "closing", "unavailable", "unknown")) {

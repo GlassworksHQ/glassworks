@@ -6,6 +6,9 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
+import org.json.JSONObject
 
 /**
  * Which More Info dialogs Vitro's sheet ([MoreInfoSheet]) draws, and which go to Home Assistant's frontend instead.
@@ -25,8 +28,12 @@ internal object MoreInfoRoute {
      * default dialog unless HA has a dialog of its own for them. [store]'s connection tells what HA has answered about
      * the entity so far (a camera's capabilities).
      */
-    fun handOff(entityId: String, s: EntityState?, store: EntityStore? = null): String? {
+    fun handOff(entityId: String, s: EntityState?, store: EntityStore? = null, haConfig: (() -> JSONObject)? = null): String? {
         val domain = entityId.substringBefore('.')
+        // Frontend 20261028.5, more-info-cover: the old dialog can show both sliders and both sets of favorites.
+        if (domain == "cover" && CoverLogic.hasTiltControls(s) && !HaRelease.has(HaChange.COVER_MORE_INFO, haConfig?.invoke())) {
+            return customUi(s) ?: "legacy cover tilt controls"
+        }
         MoreInfoPresenters[domain]?.let { return it.handOff(entityId, s, store) }
         customUi(s)?.let { return it }
         return if (domain in HA_DIALOGS || domain in HA_ROW_CONTROLS) "$domain's dialog" else null
