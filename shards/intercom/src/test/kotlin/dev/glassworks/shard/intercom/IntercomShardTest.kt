@@ -5,6 +5,7 @@ package dev.glassworks.shard.intercom
 import android.content.ContextWrapper
 import dev.glassworks.esphome.ActionCall
 import dev.glassworks.esphome.ApiAction
+import dev.glassworks.esphome.DeviceIdentity
 import dev.glassworks.shard.Setting
 import dev.glassworks.shard.SettingEntity
 import dev.glassworks.shard.ShardEvent
@@ -76,7 +77,10 @@ class IntercomShardTest {
 
     // The panel, faked: shard-sdk-testing's FakeShardContext, kept in step with the SDK. The names below are the ones
     // this test has always used.
-    private val context = FakeShardContext(ContextWrapper(null), id = "intercom", files = File("build/tmp/intercom-test"))
+    private val context = FakeShardContext(ContextWrapper(null), id = "intercom", files = File("build/tmp/intercom-test")).apply {
+        // The panel's name, as these tests expect it in peer records and SIP identities.
+        device = DeviceIdentity("panel", "Panel", "02:00:00:00:00:01", "2026.10.2", "test", "Example", "Test", 0)
+    }
     private val prefs = context.prefs
     private val secrets = context.secrets
     private val sections get() = context.settings.sections

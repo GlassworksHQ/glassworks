@@ -45,6 +45,16 @@ public final class dev/glassworks/shard/testing/FakePanelVolume : dev/glassworks
 	public fun stepUp ()V
 }
 
+public final class dev/glassworks/shard/testing/FakePeerDirectory : dev/glassworks/shard/PeerDirectory {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getAsks ()I
+	public fun getPrefix ()Ljava/lang/String;
+	public final fun getReachable ()Z
+	public final fun getValues ()Ljava/util/List;
+	public fun list ()Ljava/util/List;
+	public final fun setReachable (Z)V
+}
+
 public final class dev/glassworks/shard/testing/FakePreferences : android/content/SharedPreferences {
 	public fun <init> ()V
 	public fun contains (Ljava/lang/String;)Z
@@ -56,6 +66,7 @@ public final class dev/glassworks/shard/testing/FakePreferences : android/conten
 	public fun getLong (Ljava/lang/String;J)J
 	public fun getString (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 	public fun getStringSet (Ljava/lang/String;Ljava/util/Set;)Ljava/util/Set;
+	public final fun getValues ()Ljava/util/Map;
 	public fun registerOnSharedPreferenceChangeListener (Landroid/content/SharedPreferences$OnSharedPreferenceChangeListener;)V
 	public fun unregisterOnSharedPreferenceChangeListener (Landroid/content/SharedPreferences$OnSharedPreferenceChangeListener;)V
 }
@@ -101,6 +112,8 @@ public final class dev/glassworks/shard/testing/FakeShardContext : dev/glasswork
 	public fun getMicrophone ()Ldev/glassworks/shard/testing/FakeClaim;
 	public synthetic fun getOverlays ()Ldev/glassworks/shard/OverlayHost;
 	public fun getOverlays ()Ldev/glassworks/shard/testing/FakeOverlayHost;
+	public synthetic fun getPeers ()Ldev/glassworks/shard/PeerDirectory;
+	public fun getPeers ()Ldev/glassworks/shard/testing/FakePeerDirectory;
 	public synthetic fun getPrefs ()Landroid/content/SharedPreferences;
 	public fun getPrefs ()Ldev/glassworks/shard/testing/FakePreferences;
 	public final fun getPublishStatesCount ()I
@@ -158,6 +171,7 @@ public final class dev/glassworks/shard/testing/ShardRunKt {
 	public static synthetic fun homeAssistantConnected$default (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;ZILjava/lang/Object;)V
 	public static final fun languageChanged (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Ljava/lang/String;)V
 	public static final fun press (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/esphome/ButtonEntity;)V
+	public static final fun pressSettingsButton (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Ljava/lang/String;)V
 	public static final fun runShard (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Lkotlin/jvm/functions/Function1;)V
 	public static synthetic fun runShard$default (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 	public static final fun send (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Ldev/glassworks/shard/ShardEvent;)V
