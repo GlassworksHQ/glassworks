@@ -2,8 +2,9 @@
 
 **Beta.** The Intercom shard turns your Glassworks panel into a SIP intercom: it rings when your door station or
 another panel calls, and you answer on the panel's screen. Home Assistant can place calls too, and sees who rang.
-Audio only for now; video from door stations is coming in a later version. Official builds will be signed with the
-Glassworks release key; the builds this repo makes for testing are signed with each developer's own key.
+Audio only for now; video from door stations is coming in a later version. Official builds are signed with
+Glassworks' shard key and read **From Glassworks**; the builds this repo makes for testing are signed with each
+developer's own key.
 
 It's a shard, an add-on for the panel ([shards](../../docs/design/shards/README.md)). Install it on the panel's Manage
 page (upload the `.gwp` or paste its link; a Home Assistant administrator has to be signed in), then turn it on under

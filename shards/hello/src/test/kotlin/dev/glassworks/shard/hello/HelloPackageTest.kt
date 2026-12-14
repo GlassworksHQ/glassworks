@@ -13,16 +13,18 @@ import java.util.zip.ZipFile
 
 /**
  * Opens the package this build made, as a panel will: its signature, layout, manifest and words must all check out.
- * Keep a test like this in your own shard.
+ * Keep a test like this in your own shard. build.gradle.kts passes the package's path and what shard { } says it is.
  */
 class HelloPackageTest {
-    private val file = File(System.getProperty("hello.package") ?: "build/outputs/shard/hello-1.0.0.gwp")
+    private fun property(name: String) = requireNotNull(System.getProperty(name)) { "run it with Gradle, which sets $name" }
+    private val file = File(property("shard.package"))
+    private val main = property("shard.main")
 
     @Test fun `the package opens and checks out`() {
         val shard = ShardPackage.open(file)
-        assertEquals("hello", shard.manifest.id)
-        assertEquals("1.0.0", shard.manifest.version)
-        assertEquals("dev.glassworks.shard.hello.HelloShard", shard.manifest.main)
+        assertEquals(property("shard.id"), shard.manifest.id)
+        assertEquals(property("shard.version"), shard.manifest.version)
+        assertEquals(main, shard.manifest.main)
         assertEquals(26, shard.manifest.minSdk)
         assertEquals(listOf("de", "en"), shard.languages)
         // No native code, so every panel can install it.
@@ -35,8 +37,12 @@ class HelloPackageTest {
 
     @Test fun `the dex has the shard's classes and none of what the panel provides`() {
         val classes = ZipFile(file).use { z -> Dex.classes(z.getInputStream(z.getEntry("classes.dex")).readBytes()) }
-        assertTrue(classes.toString(), "Ldev/glassworks/shard/hello/HelloShard;" in classes)
-        val provided = classes.filter { it.startsWith("Lkotlin/") || it.startsWith("Ldev/glassworks/shard/") && !it.startsWith("Ldev/glassworks/shard/hello/") || it.startsWith("Ldev/glassworks/esphome/") }
+        assertTrue(classes.toString(), "L${main.replace('.', '/')};" in classes)
+        // The shard's own package may sit under dev.glassworks.shard, as the template's does; the SDK's classes may not.
+        val own = "L" + main.substringBeforeLast('.').replace('.', '/') + "/"
+        val provided = classes.filter {
+            !it.startsWith(own) && (it.startsWith("Lkotlin/") || it.startsWith("Ldev/glassworks/shard/") || it.startsWith("Ldev/glassworks/esphome/"))
+        }
         assertEquals("the panel provides these", emptyList<String>(), provided)
     }
 }

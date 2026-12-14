@@ -26,8 +26,10 @@ install an app, so be a publisher worth trusting. Say what your shard uses, and 
 - A panel to try it on: a debug build on a test device or an emulator is easiest. Don't use a panel your household
   relies on.
 
-The short path: copy `shards/hello`, rename its `id`, `name`, package and `main`, build it, and install the `.gwp` from
-the panel's Manage page ([Install](#install)). Then grow it from there.
+The short path: copy `shards/hello` (without a `build` folder, if it has one), rename its `id`, `name`, `publisher`,
+`namespace` and `main`, move its Kotlin files to your package and change their `package` lines, build it, and install
+the `.gwp` from the panel's Manage page ([Install](#install)). Its package test follows `shard { }`, so it checks your
+package, not the template's. Then grow it from there.
 
 ## Build
 
@@ -43,6 +45,9 @@ plugins {
 
 android {
     namespace = "com.example.hello"
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
     defaultConfig.minSdk = 26
 }
 
@@ -57,6 +62,26 @@ shard {
 
 dependencies {
     compileOnly("dev.glassworks:shard-sdk:0.1.0")
+}
+```
+
+The plugin, the SDK and D8 come from Maven Central and Google's repository, so `settings.gradle.kts` lists them for
+plugins and for dependencies alike, as the template's does:
+
+```kotlin
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositories {
+        google()   // D8, which the shard plugin runs
+        mavenCentral()
+    }
 }
 ```
 
@@ -76,8 +101,15 @@ Until the libraries are on Maven Central, build against a Glassworks checkout, a
 ```
 
 The template has no Gradle wrapper of its own. In your own copy, run `gradle wrapper --gradle-version 9.8.1` once, or
-build it with the checkout's wrapper and `-p <your folder>`. Keep `-Pglassworks.mavenLocal` until the libraries are
-published.
+build it with the checkout's wrapper and `-p <your folder>`:
+
+```sh
+# From the checkout, for a copy at ~/my-shard:
+./gradlew -p ~/my-shard -Pglassworks.mavenLocal assemble
+```
+
+Keep `-Pglassworks.mavenLocal` until the libraries are published: the template's `settings.gradle.kts` then adds Maven
+local for `dev.glassworks` only.
 
 What goes in the package:
 

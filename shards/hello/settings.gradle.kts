@@ -2,8 +2,9 @@
 // The hello shard: the template for shard authors (docs/shards-authoring.md). Copy this folder to start your own.
 pluginManagement {
     repositories {
-        // In the Glassworks repo, CI publishes the SDK, the package format and the plugin to Maven local first and builds
-        // this against them (pr.yml, libs-publish): -Pglassworks.mavenLocal. A copy of this folder doesn't need it.
+        // Until the SDK, the package format and the plugin are on Maven Central, publish them to Maven local from a
+        // Glassworks checkout first (./gradlew publishToMavenLocal) and build with -Pglassworks.mavenLocal, as CI does
+        // (pr.yml, libs-publish). Once they're published, a copy of this folder doesn't need it.
         if (providers.gradleProperty("glassworks.mavenLocal").isPresent) {
             mavenLocal { content { includeGroupByRegex("dev\\.glassworks(\\..*)?") } }
         }

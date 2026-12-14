@@ -976,7 +976,20 @@ check skips any other tag (`Releases.tagVersion`). So a library tag never makes 
    `releases/latest`, which must stay the S1 app's release.
 
 Release `esphome-api` before `esphome-api-android`, `sendspin` and `voice`: the workflow refuses a library whose
-`dev.glassworks` dependency isn't on Maven Central yet. Once a few releases have gone out cleanly,
+`dev.glassworks` dependency isn't on Maven Central yet, or isn't the code it was built against: a dependency's sources
+or API dump that changed since its tag (`tools/release/check-lib-deps.py`) means release that dependency again first.
+
+**The shard libraries, at 1.2** (#2366), go out in this order, each tag after the one before is on Central:
+
+1. `esphome-api`, a new minor version: `shard-sdk` exposes its entities, and it has changed since 0.2.0.
+2. `zip-listing`, which `shard-format` reads packages with.
+3. `shard-format`.
+4. `shard-sdk`, whose public API is then binary-stable for good. Review it first (`libs/shard-sdk/api/shard-sdk.api`).
+5. `shard-gradle-plugin`. Its tag also publishes the `dev.glassworks.shard` plugin marker
+   (`dev.glassworks.shard:dev.glassworks.shard.gradle.plugin`), which `check-lib-artifact.sh` checks.
+
+Then drop "nothing is on Maven Central yet" from the shard READMEs and `docs/shards-authoring.md`, and the
+`-Pglassworks.mavenLocal` steps there. Once a few releases have gone out cleanly,
 set `MANUAL_PUBLISH: 'false'`. The workflow then publishes the deployment itself and makes the
 GitHub release public.
 
@@ -989,8 +1002,9 @@ The job runs in the `maven-central` environment, which deploys only from `libs/*
    or if `CHANGELOG.md` has no section for it.
 2. Runs the library's tests (`./gradlew :<name>:test`).
 3. Publishes it to mavenLocal unsigned and checks the files with
-   `tools/release/check-lib-artifact.sh`: the jar or AAR, sources, KDoc, POM and licence, and no
-   class under the old `sh.edm` packages.
+   `tools/release/check-lib-artifact.sh`: the jar or AAR, sources, KDoc, POM and licence, a Gradle plugin's marker,
+   and no class under the old `sh.edm` packages. It also checks that each `dev.glassworks` dependency in the POM is
+   released, as the code this library was built against (`tools/release/check-lib-deps.py`), and is on Central.
 4. Signs it and uploads it to the Central Portal (`publishToMavenCentral`). It then polls the Portal
    for up to 60 minutes until the deployment is validated, and fails if the Portal refuses it. (The
    plugin validates only deployments it publishes itself.)

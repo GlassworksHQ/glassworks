@@ -6,7 +6,8 @@
 </p>
 
 > **Developer preview.** Shards are beta and coming in Glassworks 1.2 ([#940](https://github.com/GlassworksHQ/glassworks/issues/940)).
-> Panels can't load shards yet (that's the next step), and nothing is on Maven Central yet.
+> Panels on the 1.2 line install and run shards from the Manage page. The SDK can still change before 1.2 ships, and
+> nothing is on Maven Central yet.
 
 A [shard](../../docs/design/shards/README.md) is an add-on a panel owner installs: code from someone else that runs
 inside Glassworks and adds a feature Glassworks doesn't have, such as an intercom or a photo screensaver. This is the
