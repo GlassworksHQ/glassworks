@@ -1250,9 +1250,20 @@ class VitroFallbackReturnTest {
         assertEquals(listOf("$living?more-info-entity-id=person.alex"), fp.loads.toList())
         assertEquals("no sheet of Vitro's", null, vv.openSheet)
 
-        // HA's page reports the dialog's URL: no hand-back while it's open.
+        // A fresh GeckoSession reports its initial document before loading the deep link.
         val fpHost = fb.fallbackOpen().host
+        fpHost.onLocationChange("about:blank")
         fpHost.onLocationChange("$living?more-info-entity-id=person.alex")
+        fpHost.onLocationChange("$living?more-info-entity-id=person.alex")
+        idle()
+        assertFallback(page, fp)
+
+        // HA 20261125.1 more-info-mixin.ts removes the parameters while showDialog imports the dialog.
+        fpHost.onLocationChange(living)
+        fpHost.onLocationChange(living)
+        idle()
+        assertFallback(page, fp)
+        fpHost.onLocationChange("$living?more-info-entity-id=person.alex&more-info-view=info")
         idle()
         assertFallback(page, fp)
 
@@ -1262,6 +1273,292 @@ class VitroFallbackReturnTest {
         assertNative(page, fp)
         assertEquals(living, host.locations.last())
         assertFalse("Back doesn't open the dialog again", page.canGoBack)
+    }
+
+    @Test fun restoringAHistoryDialogCanReportTheSameDialogUrlTwice() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        val vv = vitroView(page)
+        assertTrue(vv.moreInfoInFrontend("light.lounge_lamp", "history", "Activity entry"))
+        val fp = fb.fallbackPage()
+        val location = fb.fallbackOpen().host
+        val dialog = "$living?more-info-entity-id=light.lounge_lamp&more-info-view=history"
+        assertEquals(dialog, fp.loads.single())
+        location.onLocationChange(dialog)
+        location.onLocationChange(living)
+        settleDashboard()
+        assertFallback(page, fp)
+        location.onLocationChange(dialog)
+        // No deferred return from the intermediate URL can take over the open dialog.
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(1))
+        assertFallback(page, fp)
+        location.onLocationChange(living)
+        idle()
+        assertNative(page, fp)
+        assertFalse(page.canGoBack)
+    }
+
+    @Test fun onlyTheRestoredDialogQueryConfirmsMoreInfoHasOpened() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        vitroView(page).openMoreInfo("person.alex")
+        val fp = fb.fallbackPage()
+        val location = fb.fallbackOpen().host
+        location.onLocationChange(fp.loads.single())
+        location.onLocationChange("$living?historyBack=1")
+        idle()
+        assertFallback(page, fp)
+        location.onLocationChange(living)
+        idle()
+        assertFallback(page, fp)
+        location.onLocationChange("${fp.loads.single()}&more-info-view=info")
+        location.onLocationChange(living)
+        idle()
+        assertNative(page, fp)
+    }
+
+    @Test fun aSlowDialogImportOutlivesTheDocumentLoadAndTheIdleCheck() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        vitroView(page).openMoreInfo("person.alex")
+        val fp = fb.fallbackPage()
+        val ha = fb.fallbackOpen().host
+        val target = fp.loads.single()
+        ha.onPageStart(target)
+        ha.onLocationChange(target)
+        ha.onLocationChange(living)
+        val clock = shadowOf(Looper.getMainLooper())
+        clock.idleFor(java.time.Duration.ofSeconds(70))
+        assertFallback(page, fp)
+        // make-dialog-manager.ts pushes the dialog history entry before awaiting its import.
+        fp.canGoBack = true
+        ha.onPageStop(true)
+        clock.idleFor(java.time.Duration.ofSeconds(19))
+        assertFallback(page, fp)
+        ha.onLocationChange("$target&more-info-view=info")
+        fp.canGoBack = false
+        clock.idleFor(java.time.Duration.ofMinutes(2))
+        assertFallback(page, fp)
+        ha.onLocationChange(living)
+        idle()
+        assertNative(page, fp)
+    }
+
+    @Test fun coalescedHistoryDialogReturnsOnTheCurrentTopDocumentsClose() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        assertTrue(vitroView(page).moreInfoInFrontend("light.lounge_lamp", "history", "Activity entry"))
+        val fp = fb.fallbackPage()
+        val ha = fb.fallbackOpen().host
+        val target = fp.loads.single()
+        val commands = mutableListOf<String>()
+        fun document(address: String, top: Boolean = true) = object : PagePort {
+            override val topLevel = top
+            override val url = address
+            override fun post(message: JSONObject) {
+                commands.add(message.getString("type"))
+                // The production helper answers the final recorder read before the web surface is hidden.
+                if (message.optString("type") == "readRecorder") {
+                    ha.onPortMessage(this, JSONObject().put("type", "recorder").put("seq", message.getInt("seq")).put("json", "{}"))
+                }
+            }
+        }
+        ha.onLocationChange(target)
+        val frame = document(target, false)
+        val other = document("$base/energy")
+        val doc = document(target.replace("?", "/?"))
+        ha.onConnect(frame)
+        ha.onConnect(other)
+        ha.onConnect(document(target.replace("light.lounge_lamp", "light.other")))
+        ha.onConnect(document(target.replace("history", "info")))
+        ha.onConnect(doc)
+        // Gecko coalesced the temporary bare location. History restores the identical query.
+        ha.onLocationChange(target)
+        ha.onLocationChange(living)
+        val close = JSONObject().put("type", "moreInfoClosed")
+        ha.onPortMessage(frame, close)
+        ha.onPortMessage(other, close)
+        idle()
+        assertFallback(page, fp)
+        ha.onPortMessage(doc, close)
+        idle()
+        assertNative(page, fp)
+        assertFalse(page.canGoBack)
+        assertEquals(1, commands.count { it == "watchMoreInfo" })
+    }
+
+    @Test fun leavingAnOpeningDialogForAnotherFrontendPagePreservesThatPageOnBack() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        vitroView(page).openMoreInfo("person.alex")
+        val fp = fb.fallbackPage()
+        val ha = fb.fallbackOpen().host
+        ha.onLocationChange(fp.loads.single())
+        ha.onLocationChange(living)
+        ha.onLocationChange("$base/energy")
+        idle()
+        assertFallback(page, fp)
+        ha.onLocationChange(living)
+        idle()
+        assertNative(page, fp)
+        assertTrue(page.canGoBack)
+        page.goBack()
+        idle()
+        assertFallback(page, fp)
+        assertEquals("$base/energy", fp.loads.last())
+    }
+
+    @Test fun nullLocationAfterTheBareViewKeepsTheIdleRecovery() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        vitroView(page).openMoreInfo("person.alex")
+        val fp = fb.fallbackPage()
+        val ha = fb.fallbackOpen().host
+        ha.onLocationChange(fp.loads.single())
+        ha.onLocationChange(living)
+        ha.onLocationChange(null)
+        idle()
+        assertFallback(page, fp)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(65))
+        assertNative(page, fp)
+        assertFalse(page.canGoBack)
+    }
+
+    @Test fun blankDocumentAfterTheBareViewEndsTheDialogVisit() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        vitroView(page).openMoreInfo("person.alex")
+        val fp = fb.fallbackPage()
+        val ha = fb.fallbackOpen().host
+        ha.onLocationChange(fp.loads.single())
+        ha.onLocationChange(living)
+        ha.onLocationChange("about:blank")
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(2))
+        assertFallback(page, fp)
+        ha.onLocationChange(living)
+        idle()
+        assertNative(page, fp)
+    }
+
+    @Test fun historyWithAnExtraSlashStillWaitsForTheDialog() =
+        checkHistorySpelling { it.replace("?", "/?") }
+
+    @Test fun historyWithAnEscapedSpaceStillWaitsForTheDialog() =
+        checkHistorySpelling { it.replace("+", "%20") }
+
+    private fun checkHistorySpelling(rewrite: (String) -> String) {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        assertTrue(vitroView(page).moreInfoInFrontend("light.lounge lamp", "history", "Activity entry"))
+        val fp = fb.fallbackPage()
+        val ha = fb.fallbackOpen().host
+        val original = fp.loads.single()
+        val initial = rewrite(original)
+        assertTrue(original != initial)
+        ha.onLocationChange(initial)
+        ha.onLocationChange(living)
+        idle()
+        assertFallback(page, fp)
+        ha.onLocationChange(original)
+        ha.onLocationChange(living)
+        idle()
+        assertNative(page, fp)
+    }
+
+    @Test fun aFailedDialogImportWithHistoryReturnsNinetySecondsAfterTheFirstStrip() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        vitroView(page).openMoreInfo("person.alex")
+        val fp = fb.fallbackPage()
+        val ha = fb.fallbackOpen().host
+        val clock = shadowOf(Looper.getMainLooper())
+        ha.onLocationChange(fp.loads.single())
+        clock.idleFor(java.time.Duration.ofSeconds(10))
+        ha.onLocationChange(living)
+        // HA pushes an entry even when importing the dialog fails. A repeated location
+        // must neither confirm the dialog nor restart the recovery budget.
+        fp.canGoBack = true
+        clock.idleFor(java.time.Duration.ofSeconds(65))
+        ha.onLocationChange(living)
+        clock.idleFor(java.time.Duration.ofSeconds(24))
+        assertFallback(page, fp)
+        clock.idleFor(java.time.Duration.ofSeconds(1))
+        assertNative(page, fp)
+        assertFalse(page.canGoBack)
+    }
+
+    @Test fun oneBackPopsTheEmptyDialogEntryAndReturnsToTheNativeView() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        page.load(wall)
+        idle()
+        vitroView(page).openMoreInfo("person.alex")
+        val fp = fb.fallbackPage()
+        val ha = fb.fallbackOpen().host
+        ha.onLocationChange(fp.loads.single())
+        ha.onLocationChange(wall)
+        fp.canGoBack = true
+        assertTrue(page.canGoBack)
+        page.goBack()
+        idle()
+        assertEquals(1, fp.backs)
+        assertNative(page, fp)
+        assertEquals(wall, host.locations.last())
+        page.goBack()
+        idle()
+        assertEquals(living, host.locations.last())
+    }
+
+    @Test fun backWithinAShownDialogStillUsesTheFrontendsHistory() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        vitroView(page).openMoreInfo("person.alex")
+        val fp = fb.fallbackPage()
+        val ha = fb.fallbackOpen().host
+        val target = fp.loads.single()
+        ha.onLocationChange(target)
+        ha.onLocationChange(living)
+        ha.onLocationChange("$target&more-info-view=info")
+        fp.canGoBack = true
+        page.goBack()
+        idle()
+        assertEquals(1, fp.backs)
+        assertFallback(page, fp)
+        ha.onLocationChange(living)
+        idle()
+        assertNative(page, fp)
+    }
+
+    @Test fun aDialogThatNeverOpensDoesNotStrandTheDashboardInTheFrontend() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        vitroView(page).openMoreInfo("person.alex")
+        val fp = fb.fallbackPage()
+        val location = fb.fallbackOpen().host
+        location.onLocationChange(fp.loads.single())
+        location.onLocationChange(living)
+        settleDashboard()
+        assertFallback(page, fp)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(1))
+        assertNative(page, fp)
+        assertFalse(page.canGoBack)
+    }
+
+    @Test fun navigatingElsewhereWhileMoreInfoOpensCancelsTheReturn() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        vitroView(page).openMoreInfo("person.alex")
+        val fp = fb.fallbackPage()
+        val location = fb.fallbackOpen().host
+        location.onLocationChange(fp.loads.single())
+        location.onLocationChange(living)
+        idle()
+        assertFallback(page, fp)
+        location.onLocationChange(wall)
+        idle()
+        assertNative(page, fp)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(1))
+        assertEquals(wall, host.locations.last())
     }
 
     @Test fun backFromHomeAssistantsDialogReturnsToTheViewItOpenedOver() {

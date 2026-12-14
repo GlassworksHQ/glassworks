@@ -388,6 +388,12 @@ internal class ConfirmView(
     val dismissButton = HaButton(ctx, accent = false).apply { setLabel(words.dismiss) }
     val confirmButton = HaButton(ctx, accent = true).apply { setLabel(words.confirm) }
 
+    /** The dialog's header bar (`ha-dialog-header`), for device-parity chrome checks (#2212). */
+    internal val headerChromeView: android.view.View
+
+    /** The dialog's footer bar (`ha-dialog-footer`), for device-parity chrome checks (#2212). */
+    internal val footerChromeView: android.view.View
+
     /** The dialog, without the scrim. */
     val panel: LinearLayout = object : LinearLayout(ctx.context) {
         // `max-height: calc(var(--safe-height) - var(--ha-space-20))`.
@@ -429,6 +435,7 @@ internal class ConfirmView(
             setPadding(ctx.px(24f), ctx.px(10f), ctx.px(24f), ctx.px(10f))
             addView(titleView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL))
         }
+        headerChromeView = header
         panel.addView(header, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
         val body = FrameLayout(ctx.context).apply {
@@ -446,6 +453,7 @@ internal class ConfirmView(
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             setPadding(ctx.px(16f), ctx.px(12f), ctx.px(16f), ctx.px(16f))
         }
+        footerChromeView = footer
         dismissButton.setOnClickListener { onDismiss() }
         confirmButton.setOnClickListener { onConfirm() }
         footer.addView(dismissButton, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, ctx.px(40f)))
