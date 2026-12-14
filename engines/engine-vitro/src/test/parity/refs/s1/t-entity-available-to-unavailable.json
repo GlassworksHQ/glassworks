@@ -2,7 +2,8 @@
  "case": "t-entity-available-to-unavailable",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "749bad1769518a3286801fbe615ead02974222983a6cd6d31b4bb8056566aee6",
+ "pngSha256": "42e0e1818db4f82b06873792a2c497e30fd8da43eb8af7d2254238397a2df881",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Living Room Temperature",
    "x": 17,
    "y": 19,
-   "w": 183.78,
+   "w": 187,
    "h": 19,
    "size": 16,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "Unavailable",
    "x": 17,
    "y": 57.2,
-   "w": 143.39,
+   "w": 144,
    "h": 33,
    "size": 28,
    "weight": 400,
@@ -119,7 +120,8 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
@@ -140,5 +142,24 @@
  "controls": {
   "total": 0,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

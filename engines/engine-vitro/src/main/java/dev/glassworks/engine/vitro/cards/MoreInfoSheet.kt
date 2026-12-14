@@ -81,35 +81,26 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private val dockGap = if (compact) 10f else 20f
     private val dialGap = if (compact) 6f else 12f
     private val panel = DialogSurface(ctx.context, wide, ctx.dp) { child?.footer != null }
-
-    /** The header's two lines: `.breadcrumb` (area ▸ device) over `.main` (the entity's own name). */
-    private val breadcrumbView = cssText(ctx, 14f, theme.secondaryTextColor).apply {
-        maxLines = 1
-        ellipsize = TextUtils.TruncateAt.END
-        gravity = Gravity.CENTER_VERTICAL
-    }
-    /** The breadcrumb's weight now ([setTitle]): 400 as [cssText] makes it. */
-    private var breadcrumbWeight = Inter.REGULAR
-
-    private val titleView = cssText(ctx, 20f, theme.primaryTextColor, Inter.MEDIUM).apply {
-        maxLines = 1
-        ellipsize = TextUtils.TruncateAt.END
-        gravity = Gravity.CENTER_VERTICAL
-    }
-    private val historyIcon = MdiIconView(ctx.context)
-    private val historyButton = iconButton(historyIcon, "mdi:chart-box-outline").apply {
-        // HA's header button between the controls and the history: pressed while the history shows.
-        dev.glassworks.engine.vitro.ui.VitroAccess.role(this, dev.glassworks.engine.vitro.ui.A11yRole.TOGGLE_BUTTON, "History") { showingHistory }
-    }
+    private val header = MoreInfoSheetHeader(
+        ctx = ctx,
+        wideHeader = wideHeader,
+        isShowingHistory = { showingHistory },
+        onClose = {
+            when {
+                child != null -> closeChild()
+                showingHistory -> closeHistory()
+                else -> dismiss()
+            }
+        },
+        onHistory = { if (!showingHistory) openHistory() },
+    )
 
     /** The sheet's surface: what a screenshot compares with HA's dialog (the parity harness, #885). */
     internal val surface: View get() = panel
-    internal val headerChromeView: View get() = headerBar
+    internal val headerChromeView: View get() = header.bar
     internal val footerChromeView: View? get() = footerSlot.takeIf { it.visibility == VISIBLE && it.height > 0 }
-    private val headerBar: View
-
-    /** The header's Close: where keyboard focus starts when the sheet opens. */
-    private var closeButton: View? = null
+    internal val historyTabButton: View get() = header.historyButton
+    internal val isShowingHistory: Boolean get() = showingHistory
     private val footerSlot = FrameLayout(ctx.context).apply { visibility = GONE }
     private val body = LinearLayout(ctx.context).apply {
         orientation = LinearLayout.VERTICAL
@@ -143,13 +134,11 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private var updater: ((EntityState?) -> Unit)? = null
     private val releasers = ArrayList<() -> Unit>()
     private var showingHistory = false
+    /** Mirrors [MoreInfoSheetHeader.breadcrumbWeight] for existing reflection tests ([MoreInfoUpdateTest]). */
+    private var breadcrumbWeight = Inter.REGULAR
 
     /** The child view in the dialog's place ([showChild]), or null for the dialog itself. */
     private var child: MoreInfoChild? = null
-    private val closeIcon = MdiIconView(ctx.context)
-
-    /** The header's place for a child view's action (HA's `viewHeaderTag`), where the History button was. */
-    private val headerActions = FrameLayout(ctx.context)
     private var dismissed = false
 
     /** Closed, or closing: its exit may still be running (VitroView tidies one a detach cut short). */
@@ -207,37 +196,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             }
         }
 
-        // ha-dialog-header: 68 px, 8 px sides at (min-width: 450px) and (min-height: 500px) else 4 px, 48 px icon buttons.
-        val header = LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            val side = ctx.px(if (wideHeader) 8f else 4f)
-            setPadding(side, 0, side, 0)
-        }
-        headerBar = header
-        val closeButton = iconButton(closeIcon, "mdi:close").apply {
-            contentDescription = HaText.ui("ui.common.close")
-            setOnGuardedClick { if (child != null) closeChild() else dismiss() }
-        }
-        this.closeButton = closeButton
-        header.addView(closeButton, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)))
-        // .title: the breadcrumb's 16 px line 18 px down, the name's 24 px line under it (22 px down without one).
-        val titles = FrameLayout(ctx.context)
-        titles.addView(breadcrumbView, LayoutParams(MATCH_PARENT, ctx.px(16f)).apply { topMargin = ctx.px(18f) })
-        titles.addView(titleView, LayoutParams(MATCH_PARENT, ctx.px(24f)).apply { topMargin = ctx.px(34f) })
-        header.addView(titles, LinearLayout.LayoutParams(0, ctx.px(HEADER_HEIGHT), 1f).apply {
-            marginStart = ctx.px(4f)
-            marginEnd = ctx.px(4f)
-        })
-        historyButton.setOnGuardedClick {
-            showingHistory = !showingHistory
-            buildBody()
-            fadeIn(body)
-        }
-        header.addView(historyButton, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)))
-        // A child view's action: never beside History, which a child view hides.
-        header.addView(headerActions, LinearLayout.LayoutParams(WRAP_CONTENT, ctx.px(48f)))
-        panel.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(HEADER_HEIGHT)))
+        panel.addView(header.bar, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(MoreInfoSheetHeader.HEIGHT_DP)))
 
         val scroll = ScrollView(ctx.context).apply {
             isVerticalScrollBarEnabled = false
@@ -270,6 +229,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         this.entityId = entityId
         showingHistory = false
         leaveChild()
+        showCloseHeader()
         dismissed = false
         dismissReported = false
         // Followed before its state is read: a state that arrives or changes while the body is built is then told to
@@ -284,7 +244,14 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // The user's record can arrive after the sheet opens (`auth/current_user` answers after the dashboard): the
         // breadcrumb's weight is set again then, rather than waiting for the entity's next state.
         unwatchUser?.invoke()
-        unwatchUser = ctx.watchToken { ctx.main.post { if (!dismissed) guarded("update") { applyBreadcrumbWeight() } } }
+        unwatchUser = ctx.watchToken {
+            ctx.main.post {
+                if (!dismissed) guarded("update") {
+                    header.applyBreadcrumbWeight()
+                    breadcrumbWeight = header.breadcrumbWeight
+                }
+            }
+        }
         // HA's frontend holds every state and every domain's state words; Vitro follows the dashboard's entities. One
         // outside them (a markdown's tap, a logbook entry, a view of a big dashboard) is followed from now on, which
         // also loads its domain's words and icons: an update's "Update available", not "On"; a tracker's "Away", not
@@ -294,13 +261,17 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
         playEnter()
         // A keyboard lands in the sheet, as in HA's dialog, and TalkBack announces it by the entity's name.
-        closeButton?.requestFocus()
+        header.closeButton.requestFocus()
     }
 
     /** `_shouldShowHistory`: a dialog of its own, and HA's history or its logbook (the tab shows either). */
     private fun showHistoryButton(id: String) {
+        if (showingHistory || child != null) {
+            header.setHistoryVisible(false)
+            return
+        }
         val tab = historyLoaded() || HaLogbook.shows(id, ctx.store[id], ctx.haConfig())
-        historyButton.visibility = if (MoreInfoPresenters.forDomain(id.substringBefore('.')).hasHistoryTab && tab) VISIBLE else GONE
+        header.setHistoryVisible(MoreInfoPresenters.forDomain(id.substringBefore('.')).hasHistoryTab && tab)
     }
 
     /**
@@ -312,38 +283,37 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private var builtStateless = false // built with no state: its first, unknown too, builds it again (for its Activity)
 
     /**
-     * A state for the entity showing: the first available state of a sheet opened without one (or unavailable) decides
-     * the route again, and any available update whose [MoreInfoControlShape] changed (unavailable -> available, or
-     * changed features or colour modes) rebuilds the dialog and History button so newly available controls appear
-     * without reopening the sheet (#1711). Clarity's harness ([trace]) times the sheet whatever the route.
+     * The first state and newly reported features can change the route even while the entity is unavailable.
+     * Keep mounted controls during an outage, then rebuild if the available shape changed (#1711).
      */
     private fun onState(id: String, s: EntityState?) {
         // A child view stays as it is (its own view of the entity); only the header's name follows.
         if (child != null) return run { updater?.invoke(s) }
-        val available = s != null && !s.isUnavailable
-        // Going available -> unavailable deliberately keeps mounted controls and only re-binds (HA keeps supported_* on unavailable entities).
-        if (available && !showingHistory && (!routed || MoreInfoControlShape.of(id.substringBefore('.'), s) != controlShape)) {
-            routed = true
-            val handOff = inFrontend
-            if (trace == null && handOff != null) {
-                MoreInfoRoute.handOff(id, s, ctx.store, id.startsWith("camera.") && ctx.session.canTalk)?.let { reason ->
-                    handOff(id, "info", "More Info: $reason")
-                    return
-                }
+        if (s != null && !showingHistory) {
+            val shape = MoreInfoControlShape.of(id.substringBefore('.'), s)
+            val rebuild = builtStateless || (!s.isUnavailable && (!routed || shape != controlShape))
+            if ((rebuild || shape.features != controlShape?.features) && handOffControls(id, s)) return
+            if (rebuild) {
+                routed = !s.isUnavailable
+                showHistoryButton(id)
+                buildBody()
+                return
             }
-            showHistoryButton(id)
-            buildBody()
-            return
         }
-        if (builtStateless && s != null && !showingHistory) return run { showHistoryButton(id); buildBody() }
         if (!routed && s != null) showHistoryButton(id)
         updater?.invoke(s)
     }
 
-    /** Back and Escape close the sheet, as Escape closes HA's dialog. */
+    /** Back leaves History or a child view; Escape leaves a child view, else closes the sheet, as HA's dialog does. */
     override fun dispatchGuardedKey(event: android.view.KeyEvent): Boolean {
         if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK || event.keyCode == android.view.KeyEvent.KEYCODE_ESCAPE) {
-            if (event.action == android.view.KeyEvent.ACTION_UP && !dismissed) { if (child != null) closeChild() else dismiss() }
+            if (event.action == android.view.KeyEvent.ACTION_UP && !dismissed) {
+                when {
+                    child != null -> closeChild()
+                    showingHistory && event.keyCode == android.view.KeyEvent.KEYCODE_BACK -> closeHistory()
+                    else -> dismiss()
+                }
+            }
             return true
         }
         return super.dispatchGuardedKey(event)
@@ -611,7 +581,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         fillHeight(false)
         val s = ctx.store[id].also { builtStateless = it == null }
         setTitle(id, s)
-        historyIcon.setIcon("mdi:chart-box-outline", if (showingHistory) theme.primaryColor else theme.primaryTextColor)
+        header.resetHistoryIcon()
         val presenter = MoreInfoPresenters.forDomain(id.substringBefore('.'))
         footerSlot.removeAllViews()
         footerSlot.visibility = GONE
@@ -677,6 +647,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
         override fun dismiss() = this@MoreInfoSheet.dismiss()
 
+        override val canOpenFrontend: Boolean get() = this@MoreInfoSheet.inFrontend != null && trace == null
+
         override fun inFrontend(entityId: String, view: String, reason: String) {
             this@MoreInfoSheet.inFrontend?.invoke(entityId, view, reason)
         }
@@ -719,14 +691,48 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         footerSlot.removeAllViews()
         footerSlot.visibility = GONE
         c.footer?.let { host.setFooter(it) }
-        headerActions.removeAllViews()
-        c.headerAction?.let { headerActions.addView(it, FrameLayout.LayoutParams(ctx.px(48f), ctx.px(48f))) }
-        historyButton.visibility = GONE
-        // `ha-icon-button-prev`: a chevron pointing back (right in a right-to-left layout).
-        closeIcon.setIcon(if (layoutDirection == LAYOUT_DIRECTION_RTL) "mdi:chevron-right" else "mdi:chevron-left", theme.primaryTextColor)
-        closeButton?.contentDescription = HaText.ui("ui.dialogs.more_info_control.back_to_info")
+        header.setAction(c.headerAction)
+        showBackHeader()
         updater = { st -> setTitle(id, st); c.bind(st) }
         setTitle(id, ctx.store[id])
+        fadeIn(body)
+    }
+
+    /** Header bar for a sub-view (History tab or child view): HA's `ha-icon-button-prev` back chevron, no History (#2338). */
+    private fun showBackHeader() = header.showBack(layoutDirection == LAYOUT_DIRECTION_RTL)
+
+    /** Header bar for the main dialog view: Close (`×`). */
+    private fun showCloseHeader() = header.showClose()
+
+    /** Switch to the History/Activity tab: HA's back arrow, History button hidden (#2338). */
+    private fun openHistory() {
+        if (showingHistory) return
+        showingHistory = true
+        showBackHeader()
+        buildBody()
+        fadeIn(body)
+    }
+
+    private fun handOffControls(id: String, state: EntityState): Boolean {
+        val handOff = inFrontend ?: return false
+        if (trace != null) return false
+        val talk = id.startsWith("camera.") && ctx.session.canTalk
+        val reason = MoreInfoRoute.handOff(id, state, ctx.store, talk, ctx.haConfig) ?: return false
+        handOff(id, "info", "More Info: $reason")
+        return true
+    }
+
+    /** Back from the History/Activity tab to the main Controls view (#2338). */
+    private fun closeHistory() {
+        val id = entityId ?: return
+        if (!showingHistory) return
+        // A cover may have gained tilt while History was open. Route before buildBody records that shape.
+        val state = ctx.store[id]
+        if (state != null && handOffControls(id, state)) return
+        showingHistory = false
+        showCloseHeader()
+        showHistoryButton(id)
+        buildBody()
         fadeIn(body)
     }
 
@@ -743,9 +749,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private fun leaveChild(): Boolean {
         if (child == null) return false
         child = null
-        headerActions.removeAllViews()
-        closeIcon.setIcon("mdi:close", theme.primaryTextColor)
-        closeButton?.contentDescription = HaText.ui("ui.common.close")
+        header.setAction(null)
+        showCloseHeader()
         return true
     }
 
@@ -795,8 +800,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         /** Drawn from HA's own parts (the state header, the modes select) inside its 24 px `.content`. */
         val ALARM: MoreInfoPresenter = Adapter(setOf("alarm_control_panel"), MoreInfoPadding.CONTENT) { id, _, s -> buildAlarm(id, s) }
 
-        val ACTION: MoreInfoPresenter = Adapter(setOf("script")) { id, _, _ -> buildScript(id) }
-
         /**
          * HA's default dialog with the domain's state row: a select's menu, a button's Press ([MoreInfoStateCard]). Its
          * own presenter, as these are dialogs the sheet draws.
@@ -812,44 +815,14 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
     }
 
-    /**
-     * HA's dialog names an entity (`computeEntityNameParts`) by its area, parent device, device and own name, the
-     * last one present on the `.main` line and the rest over it, joined by [HaDisplay.contextSeparator]. Without a registry entry, the
-     * friendly name alone.
-     */
     private fun setTitle(id: String, s: EntityState?) {
-        val parts = HaDisplay.nameParts(id, s?.friendlyName ?: id)
-        val crumbs = listOfNotNull(parts.area, parts.parentDevice, parts.device, parts.entity)
-        // A child view's title is its own (`_computeViewTitle`), over the whole name (HA pops none off the breadcrumb).
-        val viewTitle = child?.title
-        val main = viewTitle ?: crumbs.lastOrNull() ?: id
-        val crumb = (if (viewTitle != null) crumbs else crumbs.dropLast(1)).joinToString(HaDisplay.contextSeparator)
-        if (titleView.text?.toString() != main) titleView.text = main
-        if (breadcrumbView.text?.toString() != crumb) breadcrumbView.text = crumb
-        breadcrumbView.visibility = if (crumb.isEmpty()) GONE else VISIBLE
-        applyBreadcrumbWeight()
-        (titleView.layoutParams as? LayoutParams)?.let { lp ->
-            val top = ctx.px(if (crumb.isEmpty()) 22f else 34f)
-            if (lp.topMargin != top) {
-                lp.topMargin = top
-                titleView.layoutParams = lp
-            }
-        }
         // TalkBack names the sheet by the whole name, as HA's dialog is labelled by its title.
-        val full = crumbs.joinToString(" ")
+        val full = header.setTitle(id, s, child?.title)
+        breadcrumbWeight = header.breadcrumbWeight
         // The title last set is kept here: View's getter is API 28, and the setter runs only where it exists.
         if (full != paneTitle) {
             paneTitle = full
             if (dev.glassworks.platform.Platform.hasAccessibilityPaneTitle) panel.accessibilityPaneTitle = full
-        }
-    }
-
-    /** The breadcrumb's weight for the signed-in user as known now ([moreInfoBreadcrumbWeight]). */
-    private fun applyBreadcrumbWeight() {
-        val crumbWeight = moreInfoBreadcrumbWeight(runCatching { ctx.haUser() }.getOrNull())
-        if (crumbWeight != breadcrumbWeight) {
-            breadcrumbWeight = crumbWeight
-            breadcrumbView.cssTypeface = VitroFonts.typeface(ctx.context, crumbWeight, 14f)
         }
     }
 
@@ -890,10 +863,11 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         else initial?.attributes?.get("current_position") != null
         val actions = COVER_ACTIONS.filter { (_, service) -> features == null || features and (COVER_ACTION_BITS[service] ?: 0) != 0 }
 
-        fun setPosition(pos: Int) {
-            val next = ctx.store[id]?.let { cur ->
-                cur.copy(state = if (pos > 0) "open" else "closed", attributes = cur.attributes + ("current_position" to pos))
-            }
+        fun setPosition(value: Double) {
+            val cur = ctx.store[id] ?: return
+            if (dismissed || cur.state == "unavailable") return
+            val pos = MoreInfoCoverView.jsNumber(value)
+            val next = cur.copy(state = if (value > 0) "open" else "closed", attributes = cur.attributes + ("current_position" to pos))
             ctx.callOptimistic(next, "cover", "set_cover_position", JSONObject().put("entity_id", id).put("position", pos))
         }
 
@@ -933,7 +907,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             // Named for TalkBack, as HA names the slider (the attribute it sets).
             contentDescription = HaText.ui("ui.card.cover.position")
             onChange = { pct -> stateLabel.text = VerticalCoverSliderView.stateText(pct) }
-            onRelease = { pct -> setPosition(pct) }
+            onRelease = { pct -> setPosition(pct.toDouble()) }
         }
         center.addView(slider, LayoutParams(ctx.px(pillW), ctx.px(pillH), Gravity.CENTER))
         center.addView(buttons, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
@@ -989,16 +963,33 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // Nothing to switch to: a cover that only sets a position.
         if (actions.isEmpty()) switcher.visibility = GONE
 
-        val presets = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL }
-        COVER_PRESETS.forEachIndexed { i, p ->
-            presets.addView(pillLabel("$p%", false) { setPosition(p) },
-                LinearLayout.LayoutParams(0, ctx.px(44f), 1f).apply { if (i > 0) marginStart = ctx.px(8f) })
+        // HA 2026.11's ha-more-info-cover-favorite-positions needs a registry entry. Only lift reaches this view.
+        val presets = CoverFavoritesView(ctx).apply {
+            visibility = GONE
+            onApply = ::setPosition
+            onHold = {
+                if (ctx.haUser().optBoolean("is_admin", false)) inFrontend?.invoke(id, "info", "a cover's favorite positions (edit mode)")
+                else null
+            }
         }
         body.addView(presets, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(20f) })
         controlsGap()
 
+        fun bindFavorites(s: EntityState?, values: List<Double>) {
+            presets.bind(values, CoverLogic.currentValue(s, CoverMode.POSITION), s == null || s.state == "unavailable", CoverMode.POSITION)
+            presets.visibility = if (values.isEmpty()) GONE else VISIBLE
+        }
+        ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", id)) { ok, result, _ ->
+            ctx.main.post {
+                if (ok && result is JSONObject && !dismissed && presets.parent === body) {
+                    bindFavorites(ctx.store[id], MoreInfoCoverView.favoritesOf(result, CoverMode.POSITION))
+                }
+            }
+        }
+
         return { s ->
-            val pos = (s?.attributes?.get("current_position") as? Number)?.toInt()
+            bindFavorites(s, presets.values)
+            val pos = CoverLogic.number(s, "current_position")
             if (!slider.adjusting) {
                 stateLabel.text = when {
                     s == null -> HaText.ui("state.default.unknown")
@@ -1007,7 +998,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                     else -> s.formattedState()
                 }
             }
-            slider.setPercent(pos ?: 0)
+            slider.setPercent(pos?.let(CoverLogic::jsRound) ?: 0)
             timeLabel.text = relativeTime(s)
         }
     }
@@ -1126,27 +1117,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 HaCodeDialog.ask(ctx, s.attributes["code_format"]?.toString(), title, title, onCancel = revert) { send(it) }
             }
         }
-    }
-
-    private fun buildScript(id: String): (EntityState?) -> Unit {
-        val timeLabel = timeLabel()
-        val button = text(16f, Color.WHITE, Inter.MEDIUM).apply {
-            this.text = HaText.ui("ui.card.script.run")
-            gravity = Gravity.CENTER
-            setPadding(ctx.px(36f), 0, ctx.px(36f), 0)
-            background = GradientDrawable().apply {
-                cornerRadius = 999f
-                setColor(theme.primaryColor)
-            }
-            isClickable = true
-            ripple(this)
-            // A script with fields never runs from here without them: HA's own dialog, with their form, takes More
-            // Info for such a script (VitroView.openMoreInfo), and this sheet doesn't start it.
-            setOnGuardedClick { EntityRowControls.runScript(ctx, id, onFields = {}) }
-        }
-        addCentered(button, topDp = 24f, heightDp = 52f)
-        addCentered(timeLabel, topDp = 12f)
-        return { s -> timeLabel.text = relativeTime(s) }
     }
 
     /**
@@ -1360,18 +1330,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         fillHeight()
     }
 
-    private fun iconButton(icon: MdiIconView, name: String): FrameLayout = FrameLayout(ctx.context).apply {
-        icon.setIcon(name, theme.primaryTextColor)
-        // ha-icon-button: a 24 px icon in its 48 px circle.
-        addView(icon, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
-        background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(Color.TRANSPARENT)
-        }
-        isClickable = true
-        ripple(this)
-    }
-
     /** HA's ripple on a sheet control, clipped to [radiusPx] (a pill or circle by default). */
     private fun ripple(v: View, radiusPx: Float = 999f) = applyHaRipple(v, radiusPx, theme.dark)
 
@@ -1386,20 +1344,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         ripple(this, 16f * ctx.dp)
         setOnGuardedClick { onClick() }
     }
-
-    private fun pillLabel(caption: String, selected: Boolean, onClick: () -> Unit): TextView =
-        text(14f, if (selected) Color.WHITE else theme.primaryTextColor, Inter.MEDIUM).apply {
-            this.text = caption
-            gravity = Gravity.CENTER
-            setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
-            background = GradientDrawable().apply {
-                cornerRadius = 999f
-                setColor(if (selected) theme.primaryColor else BUTTON_SURFACE)
-            }
-            isClickable = true
-            ripple(this)
-            setOnGuardedClick { onClick() }
-        }
 
     private companion object {
 
@@ -1416,9 +1360,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
         /** The bottom sheet's top gap: `100vh - max(var(--safe-area-inset-top), 48px)`. */
         const val SHEET_TOP = 48f
-
-        /** ha-dialog-header's height. */
-        const val HEADER_HEIGHT = 68f
 
         /** The domains whose state row is a slider or a box (`state-card-number`, `state-card-input_number`). */
         val NUMBER_DOMAINS = setOf("number", "input_number")
@@ -1447,7 +1388,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         /** HA's `CoverEntityFeature` bits for the buttons, and for setting a position. */
         val COVER_ACTION_BITS = mapOf("open_cover" to 1, "close_cover" to 2, "stop_cover" to 8)
         const val COVER_SET_POSITION = 4
-        val COVER_PRESETS = listOf(0, 25, 75, 100)
 
         fun alarmIcon(state: String): String = when (state) {
             "disarmed" -> "mdi:shield-off"

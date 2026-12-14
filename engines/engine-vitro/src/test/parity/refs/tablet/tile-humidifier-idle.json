@@ -3,7 +3,7 @@
  "frame": "tablet",
  "source": "fakeha",
  "pngSha256": "03d43c83629fb0c2a5f9bed887f34b19499ffe2c96dccd96613231b2ebbc833d",
- "captureEnv": 2,
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,

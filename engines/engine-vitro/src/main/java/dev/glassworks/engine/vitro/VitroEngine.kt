@@ -370,12 +370,17 @@ class VitroEngine(
         private val fallbackHost = object : PageHost {
             override fun onPageStart(url: String) {
                 if (fallbackInFront()) {
+                    handBack.loading = true
                     recorder.frontend(url, newDocument = true)
                     host.onPageStart(url)
                 }
             }
             // A load that stopped isn't a page painted: only a failed one uncovers HA's page (its error).
-            override fun onPageStop(success: Boolean) { if (!success) curtain.painted(); if (fallbackInFront()) host.onPageStop(success) }
+            override fun onPageStop(success: Boolean) {
+                handBack.loading = false
+                if (!success) curtain.painted()
+                if (fallbackInFront()) host.onPageStop(success)
+            }
             override fun onFirstPaint() {
                 fallbackPainted = true
                 curtain.painted()
@@ -383,6 +388,7 @@ class VitroEngine(
             }
             override fun onLocationChange(url: String?) {
                 if (!fallbackInFront()) return
+                if (handBack.location(url)) currentUrl = url?.takeIf { OAuth.origin(it) == currentOrigin && !FallbackReturn.inFrontendWorkflow(it) }
                 val from = fallbackLocation
                 if (url != null) {
                     fallbackLocation = url
@@ -396,34 +402,23 @@ class VitroEngine(
                 pendingBack = false
                 if (url != null && FallbackReturn.haBackArrow(currentUrl, from, url, proxyOrigin, history, ::drawsNatively)) {
                     Log.i(logTag, "Home Assistant's back arrow left the page Vitro opened: back to the view it came from")
-                    pendingHandBack = null
                     pendingBack = true
                     main.post { if (pendingBack && !disposed && fallbackInFront()) { pendingBack = false; backToNative() } }
                     return
                 }
                 if (url != null && FallbackReturn.handsBack(url, proxyOrigin, ::isWebDashboard)) {
-                    Log.i(logTag, "Home Assistant's frontend went to a dashboard Vitro draws: ${forLog(url)}")
-                    pendingHandBack = url
-                    // HA's More Info dialog closed (its URL lost `more-info-entity-id`): back to the view it opened
-                    // over, as if it had never left, so Back doesn't open the dialog again.
-                    val closedDialog = moreInfoReturn?.let { samePage(it, url) } == true
-                    main.post {
-                        // Only if the page is still there: a newer location (edit mode, a sign-in) supersedes it.
-                        if (pendingHandBack != url) return@post
-                        pendingHandBack = null
-                        if (disposed || !fallbackInFront()) return@post
-                        if (closedDialog) {
+                    handBack.schedule(url) { closedView ->
+                        if (disposed || !fallbackInFront()) return@schedule
+                        Log.i(logTag, "Home Assistant's frontend went to a dashboard Vitro draws: ${forLog(url)}")
+                        // A dialog closed over this view. Back must not open the dialog again.
+                        if (closedView != null) {
                             currentUrl = null
-                            if (history.lastOrNull() == moreInfoReturn) history.removeLast()
+                            if (history.lastOrNull() == closedView) history.removeLast()
                         }
-                        moreInfoReturn = null
                         load(url)
                     }
                     return
                 }
-                // HA's page moved on from the view the dialog opened over: closing the dialog is no way back now.
-                if (url != null && moreInfoReturn?.let { samePage(it, url) } != true) moreInfoReturn = null
-                pendingHandBack = null
                 url?.let { followFrontend(it) }
                 host.onLocationChange(url)
             }
@@ -457,6 +452,7 @@ class VitroEngine(
                 host.onAndroidPermissions(permissions, answer)
             override fun onConnect(port: PagePort) {
                 val origin = currentOrigin
+                if (fallbackInFront()) handBack.connect(port)
                 if (fallbackInFront() && origin != null && fallbackLocation?.let { OAuth.origin(it) } == origin) {
                     recorder.connect(origin, port)
                     toolbarVisit?.connect(port)
@@ -465,6 +461,10 @@ class VitroEngine(
                 host.onConnect(port)
             }
             override fun onPortMessage(port: PagePort, message: JSONObject) {
+                if (message.optString("type") == "moreInfoClosed") {
+                    if (fallbackInFront()) handBack.closed(port)
+                    return
+                }
                 // The final reply can arrive after the native view has covered HA.
                 if (message.optString("type") == "recorder") return recorder.message(port, message)
                 if (!disposed && message.optString("type") == "pageStorage") {
@@ -491,17 +491,11 @@ class VitroEngine(
          */
         private var lastNativeUrl: String? = null
 
-        /** A dashboard HA's frontend went to, queued to load natively; null once a newer location supersedes it. */
-        private var pendingHandBack: String? = null
+        private val handBack = DashboardHandBack(main) { fallbackPage?.canGoBack == true }
 
         /** HA's back arrow ([FallbackReturn.haBackArrow]), queued as Back; false once a location other than a root supersedes it. */
         private var pendingBack = false
 
-        /**
-         * The native view HA's More Info dialog was opened over ([VitroView.onMoreInfoInFrontend]), while HA's page shows it:
-         * the dialog closing goes back there in place, without a step in the history.
-         */
-        private var moreInfoReturn: String? = null
         private var toolbarVisit: HeaderHandoff? = null
 
         private fun finishToolbarVisit() {
@@ -703,6 +697,7 @@ class VitroEngine(
             cameraTalk.setActive(false)
             if (disposed) return
             disposed = true
+            handBack.clear()
             recorder.close()
             assist.close()
             readyOnBuild = null
@@ -949,11 +944,11 @@ class VitroEngine(
                 val url = buildViewUrl(currentOrigin, currentDashboardPath, path) ?: return@bindFrontend
                 leaveNativeDashboard()
                 toolbarVisit = visit.action?.let { HeaderHandoff(url, it) }
+                val target = visit.target(url)
                 if (visit.dialog != null) {
                     currentUrl?.let(::remember)
-                    moreInfoReturn = url
+                    handBack.openDialog(url, target)
                 }
-                val target = visit.target(url)
                 currentUrl = target
                 if (v == null) openInFallback(target, wholeDashboard(visit.reason))
                 else openInFallback(target, VitroDrawing.frontend(v, visit.reason), v.index)
@@ -1010,6 +1005,7 @@ class VitroEngine(
                 load(redirected)
                 return
             }
+            handBack.clear()
             recorder.cancelMount()
             vitroView.sidebar.close()
             finishToolbarVisit()
@@ -1182,7 +1178,6 @@ class VitroEngine(
         override fun loadHome(url: String) {
             if (disposed) return
             history.clear()
-            moreInfoReturn = null
             currentUrl = null
             load(url)
         }
@@ -1197,7 +1192,8 @@ class VitroEngine(
                 // or the native dashboard when there is none (the panel started on that page).
                 if (activeFallback.canGoBack) {
                     activeFallback.goBack()
-                    return
+                    // HA can have an empty history entry while importing More Info. Leave it in one press.
+                    if (!handBack.opening) return
                 }
                 toolbarVisit?.let { load(it.url); return }
                 // Then the view Vitro drew before it: a page HA's frontend drew on the way (another page opened, a
@@ -1245,7 +1241,6 @@ class VitroEngine(
             while (history.isNotEmpty()) {
                 val prev = history.removeLast()
                 if (!drawsNatively(prev)) continue
-                moreInfoReturn = null
                 currentUrl = null // don't push onto history again
                 load(prev)
                 return true
@@ -1258,8 +1253,6 @@ class VitroEngine(
             // The page on screen is no step back (a subview's `back_path` replaced the subview with the view before it).
             while (history.isNotEmpty() && history.last() == currentUrl) history.removeLast()
             if (history.isEmpty()) return false
-            // Back leaves a fallback dialog's visit: a later return to that view (a sidebar tap) isn't the dialog closing.
-            moreInfoReturn = null
             val prev = history.removeLast()
             currentUrl = null // don't push onto history again
             load(prev)

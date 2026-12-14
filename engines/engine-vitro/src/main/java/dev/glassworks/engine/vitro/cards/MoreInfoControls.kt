@@ -126,13 +126,14 @@ internal fun dialogSurface(theme: ResolvedTheme): Int =
  * HA's dialog surface: in dialog mode ([wide]) as tall as its content, at most the window's height less 48 px (its 40 px
  * top and 8 below: `haStyleDialogFixedTop`'s `--ha-dialog-max-height`, `100svh - --dialog-surface-margin-top -
  * --ha-space-2`, not ha-dialog's default 80 px); as a
- * bottom sheet as tall as the window less 48 px (`--ha-bottom-sheet-height`), whatever its content. [handle] is the
- * sheet's handle, drawn over the header at the top centre.
+ * bottom sheet as tall as the window less 48 px (`--ha-bottom-sheet-height`) unless [wrapSheet] fits it to
+ * its content. [handle] is drawn over the header at the top centre.
  */
 internal class DialogSurface(
     context: Context,
     private val wide: Boolean,
     private val dp: Float,
+    private val wrapSheet: Boolean = false,
     private val hasChildFooter: () -> Boolean,
 ) : LinearLayout(context) {
     var handle: android.graphics.drawable.Drawable? = null
@@ -147,10 +148,10 @@ internal class DialogSurface(
         // Dialog: the window less 48 px; its 40 px top margin is already out of what the parent offers.
         val height = (offered - Math.round((if (wide) 8f else 48f) * dp)).coerceAtLeast(0)
         // HA sticks a child view's footer to that view. Let the column wrap a short list, still shrinking
-        // its weighted scroller for a long one. The sheet surface always extends to the bottom of the window.
-        val mode = if (wide || hasChildFooter()) MeasureSpec.AT_MOST else MeasureSpec.EXACTLY
+        // its weighted scroller for a long one. A standard adaptive sheet wraps, More Info takes the full height.
+        val mode = if (wide || wrapSheet || hasChildFooter()) MeasureSpec.AT_MOST else MeasureSpec.EXACTLY
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, mode))
-        if (!wide && measuredHeight < height) setMeasuredDimension(measuredWidthAndState, height)
+        if (!wide && !wrapSheet && measuredHeight < height) setMeasuredDimension(measuredWidthAndState, height)
     }
 
     private fun computeHandleBounds(out: android.graphics.Rect): Boolean {
@@ -993,12 +994,14 @@ internal class VerticalCoverSliderView(context: Context) : View(context) {
         const val PURPLE = 0xFF8E63C9.toInt()
 
         /** The cover header for a position: "Closed", "Open · 70%", "Open". */
-        fun stateText(pct: Int): String {
+        fun stateText(value: Number): String {
+            // computeCoverPositionStateDisplay checks the raw endpoints before rounding the percentage.
+            val pct = value.toDouble()
             fun word(state: String) = HaDisplay.domainStateLabel("cover", state) ?: state.replaceFirstChar { it.titlecase(java.util.Locale.ROOT) }
             return when {
-                pct <= 0 -> word("closed")
-                pct >= 100 -> word("open")
-                else -> "${word("open")} · ${HaFormat.formatNumber(pct)}${HaFormat.blankBeforePercent(HaLocale.current)}%"
+                pct <= 0.0 -> word("closed")
+                pct >= 100.0 -> word("open")
+                else -> "${word("open")} · ${HaFormat.formatNumber(CoverLogic.jsRound(pct))}${HaFormat.blankBeforePercent(HaLocale.current)}%"
             }
         }
 

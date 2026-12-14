@@ -8,6 +8,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string; children: ReactNode }) => <a href={href} {...p}>{children}</a> }));
 
+import { kilnFrame as xlFrame } from '@glassworks/shelly-wall-display-xl-installer/kiln';
+import { kilnSim as xlSim } from '@glassworks/shelly-wall-display-xl-installer/sim';
 import { frame as s1PlusUi, demoFrame as s1Demo } from './s1-frame';
 import { demoSession, enterDemo, type Demo } from '../src/wizard/demo';
 import { Wizard } from '../src/wizard/Wizard';
@@ -162,6 +164,48 @@ describe('the Undo screens', () => {
     act(() => s.store.dispatch({ type: 'undo', patch: { source: 'file', ready: true, file: 'b · 1 file · verified', note: { kind: 'err', title: 'Couldn\'t open the browser backup', sub: 'Kiln will keep using the backup you chose.', usable: true } } }));
     expect(screen.getByText('Couldn\'t open the browser backup')).toBeTruthy();
     expect(link(/^Continue$/).disabled).toBe(false);
+    s.close();
+  });
+});
+
+describe('the Undo screens on a non-wiping single-depth frame (Shelly Wall Display XL)', () => {
+  const xlDemo = {
+    frame: xlFrame,
+    sim: { ...xlSim, recipe: { ...xlSim.recipe, backup: { ...xlSim.recipe.backup, isPatched: async () => false } } },
+  };
+  async function undoXl(which: Demo) {
+    const s = demoSession(xlDemo, which);
+    render(<Wizard session={s} frame={xlFrame} base="/shelly-wall-display-xl" />);
+    await act(() => enterDemo(s, xlDemo, which));
+    return s;
+  }
+
+  it('Step 1 (Backup): hides the radio group and describes the single restore flow', async () => {
+    const s = await undoXl('undo');
+    expect(screen.queryAllByRole('radio')).toHaveLength(0);
+    expect(screen.getByText(new RegExp(xlFrame.undo.keep.detail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))).toBeTruthy();
+    expect(link(/^Continue$/).disabled).toBe(false);
+    s.close();
+  });
+
+  it('Step 2 (Remove Glassworks): offers a boot-only rescue skip that explains app data is left intact', async () => {
+    const s = await undoXl('undo-remove');
+    expect(screen.getByText(/restore the boot image alone/i)).toBeTruthy();
+    expect(screen.getByText(/App data is left as it is/i)).toBeTruthy();
+    fireEvent.click(link(/Panel won’t start\? Restore boot only/));
+    await vi.waitFor(() => expect(s.store.state.screen).toBe('connect'));
+    expect(s.store.state.undo).toMatchObject({ skipped: true, tried: true, appsBack: false });
+    expect(screen.getByText('Skipped removing Glassworks')).toBeTruthy();
+    expect(screen.getByText(/without touching app data/i)).toBeTruthy();
+    s.close();
+  });
+
+  it('Step 2 (Remove Glassworks): when Glassworks stayed active, never offers Switch to factory reset', async () => {
+    const s = await undoXl('undo-still-on');
+    expect(screen.queryByRole('button', { name: /Switch to factory reset/ })).toBeNull();
+    expect(screen.queryByText(/switch to a factory reset/i)).toBeNull();
+    expect(link(/^Restore boot only$/).disabled).toBe(false);
+    expect(link(/^Try again$/).disabled).toBe(false);
     s.close();
   });
 });

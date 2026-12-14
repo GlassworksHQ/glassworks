@@ -2,7 +2,8 @@
  "case": "s-chip-entity-content_info-name",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "fe058892148010e45fa4b5ab2698833d8de2d76e13bb3ad46d01abb76f445cee",
+ "pngSha256": "c429de4a2a3e8d96afeab2ab1e034fe2011ad46f3863a8505c00d43ff8b867db",
+ "captureEnv": 2,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Kitchen Pendant",
    "x": 33.39,
    "y": 11.59,
-   "w": 79.98,
+   "w": 82,
    "h": 13,
    "size": 10.8,
    "weight": 700,
@@ -55,8 +56,7 @@
     ],
     "supported_features": 40,
     "color_mode": "brightness",
-    "brightness": 166,
-    "friendly_name": "Kitchen Pendant"
+    "brightness": 166
    },
    "lc": 1794497580,
    "lu": 1794497580
@@ -142,5 +142,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

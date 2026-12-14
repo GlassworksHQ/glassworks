@@ -125,6 +125,9 @@ internal interface MoreInfoHost {
     /** Closes the sheet. */
     fun dismiss()
 
+    /** False for a standalone sheet or a Clarity measurement of the native player. */
+    val canOpenFrontend: Boolean get() = false
+
     /** HA's own More Info dialog for [entityId] on its view [view] (`info`, `history`), in HA's frontend ([reason]). */
     fun inFrontend(entityId: String, view: String, reason: String)
 

@@ -9,6 +9,9 @@ Home Assistant shows on the update card.
 
 ## [Unreleased]
 
+### Changed
+- **Kiln's Undo now uses a single restore flow on the Shelly Wall Display XL** instead of showing a second *recovery only* radio option that doesn't wipe `/data`; if Android won't start, *Panel won't start? Restore boot only* is available directly on the *Remove Glassworks* step.
+
 ### Fixed
 - **Kiln's Undo (*Keep your settings*) on the Shelly Wall Display XL no longer leaves Shelly's apps disabled or stuck
   in a reboot loop on Shelly 2.8.5 and 2.8.6.** Kiln no longer starts Shelly's launcher while Glassworks' boot image is

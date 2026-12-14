@@ -286,11 +286,14 @@ class DeviceParityReportTest {
             val islandStates = File(b, "islands.json").takeIf { it.isFile }?.let { JSONObject(it.readText()) }
             val wb = File(b, "web.png").takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.path) }
             val vb = File(b, "vitro.png").takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.path) }
-            val dialog = batch.has("more_info")
+            val dialog = batch.has("more_info") || batch.has("dialog")
+            val isActionDialog = batch.has("dialog") && !batch.has("more_info")
+            val wantTab = batch.optString("more_info_tab").ifBlank { null }
             val panel = batch.has("panel")
             val chromeMode = batch.has("chrome")
+            val toast = batch.has("toast")
             val viewport = batch.optString("viewport").ifBlank { null }
-            val sections = if (dialog || panel || chromeMode) null else batch.optJSONArray("sections")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+            val sections = if (dialog || panel || chromeMode || toast) null else batch.optJSONArray("sections")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
             val units: List<Triple<String, Int?, Int?>> = sections?.mapIndexed { si, s -> Triple(s.getString("case"), s.getInt("width"), si) }
                 ?: listOf(Triple(batch.getJSONArray("cases").getString(0), null, null))
             // A viewport screen drawn at the wrong wm size (dropped wm size or resize timeout) must never pass silently (#2122).
@@ -334,6 +337,16 @@ class DeviceParityReportTest {
                         (if (ParityCaseRoute.declared(corpus, id) == "native") " (the case says `route: native`)" else "")
                     continue
                 }
+                // A specific More Info dialog/tab failure (dialog never opened or tab switch failed, #2226) is
+                // reported before the generic readiness message so the real cause is never hidden behind a timeout.
+                val dialogErrors = listOfNotNull(
+                    web.optString("dialogError").takeIf { it.isNotEmpty() },
+                    vit.optString("dialogError").takeIf { it.isNotEmpty() },
+                )
+                if (dialogErrors.isNotEmpty()) {
+                    cards += card(null, null, notes, dialogErrors.joinToString("; "))
+                    continue
+                }
                 // A side that never became ready (its budget ran out first) shows nothing to score: its cards couldn't
                 // be compared, which fails the run (a card Vitro hands to HA's frontend is the exception, above).
                 val unready = listOf("web" to web, "Vitro" to vit).filter { !it.second.optBoolean("ready", true) }
@@ -366,18 +379,51 @@ class DeviceParityReportTest {
                 // score those pairs (CI: ink 99%, SSIM −0.44 for one card a column over). The columns are the finding.
                 val columnFinding = masonryColumns(ws, wIdx, vs, vIdx)
                 if (wIdx.isEmpty() && vIdx.isEmpty()) {
-                    // A More Info dialog neither side opened: nothing compared, which the run can't let pass.
-                    if (dialog) cards += card(null, null, notes, "neither side opened the More Info dialog")
+                    // A More Info dialog, action dialog, or toast neither side showed: nothing compared, which the run can't let pass.
+                    if (dialog) cards += card(null, null, notes, when {
+                        isActionDialog -> "neither side opened the dialog"
+                        wantTab != null -> "neither side opened the More Info $wantTab tab"
+                        else -> "neither side opened the More Info dialog"
+                    })
+                    else if (toast) cards += card(null, null, notes, "neither side showed the toast")
                     else cards += card(null, null, notes + "no card on either side")
                     continue
                 }
                 // A card one side draws and the other doesn't (HA's "Configuration error" card for a config it refuses,
                 // where Vitro draws nothing): a difference to report, not a card the run couldn't compare.
                 if (wIdx.isEmpty() || vIdx.isEmpty()) {
-                    val only = if (dialog) (if (wIdx.isEmpty()) "Vitro opens a More Info sheet where HA's dialog didn't open" else "HA opens its More Info dialog and Vitro's sheet didn't open")
-                        else if (wIdx.isEmpty()) "Vitro draws a card the web doesn't" else "the web draws a card Vitro doesn't"
-                    cards += card(null, null, notes, finding = only)
+                    val only = if (dialog) {
+                        when {
+                            isActionDialog -> if (wIdx.isEmpty()) "Vitro opens a dialog where HA's dialog didn't open" else "HA opens its dialog and Vitro's dialog didn't open"
+                            wantTab != null -> if (wIdx.isEmpty()) "Vitro opens the More Info $wantTab tab where HA's didn't open" else "HA opens the More Info $wantTab tab and Vitro's didn't open"
+                            else -> if (wIdx.isEmpty()) "Vitro opens a More Info sheet where HA's dialog didn't open" else "HA opens its More Info dialog and Vitro's sheet didn't open"
+                        }
+                    } else if (toast) {
+                        if (wIdx.isEmpty()) "Vitro shows a toast where HA's toast didn't show" else "HA shows a toast and Vitro's toast didn't show"
+                    } else if (wIdx.isEmpty()) "Vitro draws a card the web doesn't" else "the web draws a card Vitro doesn't"
+                    if (isActionDialog || toast || (dialog && wantTab != null)) cards += card(null, null, notes, error = only)
+                    else cards += card(null, null, notes, finding = only)
                     continue
+                }
+                // A More Info tab case (`more_info_tab`, #2226) must confirm BOTH sides switched to that tab and loaded
+                // a real chart/timeline: two unswitched Controls sheets or "Loading history…" placeholders must never match.
+                if (dialog && wantTab != null) {
+                    val wOk = ws[wIdx[0]].optString("tab") == wantTab
+                    val vOk = vs[vIdx[0]].optString("tab") == wantTab
+                    if (!wOk || !vOk) {
+                        val sides = listOfNotNull("web".takeIf { !wOk }, "Vitro".takeIf { !vOk }).joinToString(" and ")
+                        cards += card(null, null, notes, "More Info $wantTab tab didn't open on $sides")
+                        continue
+                    }
+                    if (wantTab == "history") {
+                        val wChart = (wd.optJSONArray("charts")?.length() ?: 0) > 0 || ws[wIdx[0]].optBoolean("historyEmpty")
+                        val vChart = (vd.optJSONArray("charts")?.length() ?: 0) > 0 || vs[vIdx[0]].optBoolean("historyEmpty")
+                        if (!wChart || !vChart) {
+                            val sides = listOfNotNull("web".takeIf { !wChart }, "Vitro".takeIf { !vChart }).joinToString(" and ")
+                            cards += card(null, null, notes, "More Info history chart didn't load on $sides")
+                            continue
+                        }
+                    }
                 }
                 // One row per case and width: its slots, worst over them. Save the worst slot's comparison strip
                 // (never blindly slot 0 on a multi-slot view) and list any failing slots with their card types.
@@ -465,10 +511,10 @@ class DeviceParityReportTest {
                     val size = max(abs(wr[2] - vr[2]), abs(wr[3] - vr[3])) / density.toDouble()
                     val webRegs = if (n == 0) chromeRegions(wd, ::webPx) else emptyList()
                     val vitroRegs = if (n == 0) chromeRegions(vd, ::vitroPx) else emptyList()
-                    val chrome = if (webRegs.isNotEmpty() || vitroRegs.isNotEmpty() || (dialog && n == 0)) {
+                    val chrome = if (webRegs.isNotEmpty() || vitroRegs.isNotEmpty() || ((dialog || toast) && n == 0)) {
                         ParityGates.compareChromeRegions(
                             webRegs, vitroRegs, wr, vr, wpx, wb.width, wb.height, vpx, vb.width, vb.height, density,
-                            checkSlotOrigin = dialog && n == 0,
+                            checkSlotOrigin = (dialog || toast) && n == 0,
                         )
                     } else null
                     val g = Gates(pixel.tolerant, ink.share, pixel.region, shape.ssim, wt?.first, wt?.second, wd2?.first, wd2?.second,
@@ -759,8 +805,17 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         fun entry(key: String): Map<String, String> =
             json.optJSONObject(key)?.let { o -> o.keys().asSequence().filter { it != LEVEL }.associateWith { o.optString(it) } }.orEmpty()
 
+        /** The raw `"level"` metadata string when the key is present on [key] (even if blank or invalid), or null when omitted. */
+        fun level(key: String): String? = json.optJSONObject(key)?.takeIf { it.has(LEVEL) }?.optString(LEVEL)
+
         /** Whether [key] is a borderline-ceiling entry (`"level": "borderline"`), excusing only borderline failures of its listed check(s). */
-        fun isBorderline(key: String): Boolean = json.optJSONObject(key)?.optString(LEVEL) == BORDERLINE
+        fun isBorderline(key: String): Boolean = level(key) == BORDERLINE
+
+        /** Whether [key] is a scoped entry (`"level": "scoped"`), excusing clear or borderline failures of its listed check(s) only. */
+        fun isScoped(key: String): Boolean = level(key) == SCOPED
+
+        /** Whether [key] carries a `"level"` value outside [LEVELS] (e.g. a typo like `"scope"`): excuses nothing. */
+        fun hasUnknownLevel(key: String): Boolean = level(key)?.let { it !in LEVELS } == true
 
         /** What's wrong with the list itself: an entry without an issue, an unknown check, case or width, or a bad level. */
         fun problems(cases: Set<String>): List<String> = keys.flatMap { k ->
@@ -773,8 +828,8 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
                 if (case !in cases) add("device-known.json lists $k: no case `$case` in the corpus")
                 if (raw != null && raw.has(LEVEL)) {
                     val lv = raw.optString(LEVEL)
-                    if (lv != BORDERLINE) add("device-known.json $k: `$LEVEL` must be \"$BORDERLINE\", not \"$lv\"")
-                    else if (checks.isEmpty()) add("device-known.json $k: borderline entry must name at least one check")
+                    if (lv !in LEVELS) add("device-known.json $k: `$LEVEL` must be \"$BORDERLINE\" or \"$SCOPED\", not \"$lv\"")
+                    else if (checks.isEmpty()) add("device-known.json $k: $lv entry must name at least one check")
                 }
                 for ((check, issue) in checks) {
                     if (check !in CHECKS) add("device-known.json $k: `$check` isn't a check (${CHECKS.joinToString()})")
@@ -791,11 +846,13 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         data class Verdict(val status: String, val issues: Map<String, String>, val unlisted: List<String>, val stale: List<String>, val staleEntry: Boolean = false)
 
         /**
-         * A clear entry in the list is known whatever it fails today (its issue is its card type's, one for all its
-         * checks, and which checks a differing card trips moves from run to run near the gates): open, or match once it
-         * passes. A borderline entry (`"level": "borderline"`) excuses only borderline failures of its listed check(s):
-         * going past the clear margin ([Card.clearChecks]) or failing another check fails as a regression naming its
-         * issue. An unlisted card fails whenever any gate fails. An unsettled card is reported and not judged.
+         * A legacy clear entry (no `"level"`) is known whatever it fails today (its issue is its card type's, one for
+         * all its checks, and which checks a differing card trips moves from run to run near the gates): open, or match
+         * once it passes. A scoped entry (`"level": "scoped"`) excuses clear or borderline failures of its listed
+         * check(s) only: failing any unlisted check fails as a regression naming its issue (#2340). A borderline entry
+         * (`"level": "borderline"`) excuses only borderline failures of its listed check(s): going past the clear
+         * margin ([Card.clearChecks]) or failing another check fails as a regression naming its issue. An unlisted card
+         * fails whenever any gate fails. An unsettled card is reported and not judged.
          */
         fun judge(card: Card): Verdict {
             val listed = entry(card.key)
@@ -806,6 +863,8 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
             // check; a listed check nearer its gate stays (the next run can land on its other side).
             val stale = listed.keys.filter { card.clearlyPasses(it) }.sorted()
             if (checks.isEmpty()) return Verdict("match", emptyMap(), emptyList(), stale, stale.isNotEmpty() && stale.size == listed.size)
+            // An entry with an unknown/typo "level" value must never fall through to legacy blanket-clear handling.
+            if (hasUnknownLevel(card.key)) return Verdict("regression", emptyMap(), checks.sorted(), emptyList())
             val issue = listed.values.firstOrNull { it.isNotBlank() }
             if (issue != null && isBorderline(card.key)) {
                 val excused = listed.filterValues { it.isNotBlank() }.keys
@@ -819,6 +878,17 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
                 return Verdict("open", checks.associateWith { listed.getValue(it) }, emptyList(),
                     stale.takeIf { it.size < listed.size }.orEmpty())
             }
+            if (issue != null && isScoped(card.key)) {
+                val excused = listed.filterValues { it.isNotBlank() }.keys
+                val unlisted = checks.filter { it !in excused }.sorted()
+                if (unlisted.isNotEmpty()) {
+                    val refs = checks.mapNotNull { c -> listed[c]?.takeIf { it.isNotBlank() }?.let { c to it } }
+                        .toMap().ifEmpty { listed.filterValues { it.isNotBlank() } }
+                    return Verdict("regression", refs, unlisted, emptyList())
+                }
+                return Verdict("open", checks.associateWith { listed.getValue(it) }, emptyList(),
+                    stale.takeIf { it.size < listed.size }.orEmpty())
+            }
             // A card that still fails must keep its entry: when every check it lists passes clearly but it fails one the
             // list doesn't name, nothing is stale (dropping them all would turn the card into a regression).
             if (issue != null) return Verdict("open", checks.associateWith { listed[it]?.takeIf { v -> v.isNotBlank() } ?: issue }, emptyList(),
@@ -826,14 +896,18 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
             return Verdict("regression", emptyMap(), checks.sorted(), emptyList())
         }
 
-        /** Human-readable failure line for a regression verdict, naming the issue when a borderline ceiling was breached. */
+        /** Human-readable failure line for a regression verdict, naming the issue when a borderline or scoped ceiling was breached. */
         fun regressionMessage(card: Card, verdict: Verdict, listName: String): String {
             val refs = (verdict.issues.values + entry(card.key).values).filter { it.isNotBlank() }.distinct().joinToString()
             val clear = card.clearChecks
             val verb = if (verdict.unlisted.size == 1) "fails" else "fail"
             val why = when {
+                hasUnknownLevel(card.key) ->
+                    "because $listName has invalid level \"${level(card.key)}\""
                 isBorderline(card.key) && refs.isNotEmpty() ->
                     "past the borderline ceiling ($refs)"
+                isScoped(card.key) && refs.isNotEmpty() ->
+                    "outside its scoped entry ($refs)"
                 clear.isEmpty() ->
                     "(borderline; needs an issue in $listName)"
                 verdict.unlisted.all { it in clear } ->
@@ -851,16 +925,19 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         /**
          * Rewrites the list from [cards]: each card's failing checks, with the issue the list had for that check on that
          * card, else at another width of the same case, else none yet (the gate fails until report_issues.py links it).
-         * Cards that matched lose their entry; cards this run didn't draw, or drew unsettled, keep theirs.
+         * New clear entries are written as `"level": "scoped"`, new borderline-only entries as `"level": "borderline"`,
+         * unknown/typo levels are preserved verbatim so [problems] keeps rejecting them, and legacy clear entries stay
+         * blanket excuses until their `"level"` is set by hand (#2340). Cards that matched lose their entry; cards this
+         * run didn't draw, or drew unsettled, keep theirs.
          */
         fun write(cards: List<Card>) {
             // An unsettled capture says nothing either way: such a card keeps its entry as it was.
             val drawn = cards.filter { it.error == null && it.unsettled == null }.associateBy { it.key }
             val out = TreeMap<String, Map<String, String>>()
-            val borderlines = HashSet<String>()
+            val levels = HashMap<String, String>()
             for (k in keys) if (k !in drawn) {
                 out[k] = entry(k)
-                if (isBorderline(k)) borderlines += k
+                level(k)?.let { levels[k] = it }
             }
             for ((k, c) in drawn) {
                 val mine = entry(k)
@@ -869,38 +946,44 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
                 if (checks.isEmpty()) continue
                 val sibling = keys.filter { it.substringAfter('/') == c.case }.flatMap { entry(it).entries }.associate { it.key to it.value }
                 out[k] = checks.sorted().associateWith { mine[it] ?: sibling[it] ?: "" }
-                if (c.clearChecks.isEmpty() && (mine.isEmpty() || isBorderline(k))) borderlines += k
+                val existingLevel = level(k)
+                when {
+                    existingLevel != null && existingLevel !in LEVELS -> levels[k] = existingLevel
+                    c.clearChecks.isEmpty() && (mine.isEmpty() || existingLevel == BORDERLINE) -> levels[k] = BORDERLINE
+                    mine.isEmpty() || existingLevel == SCOPED || existingLevel == BORDERLINE -> levels[k] = SCOPED
+                }
             }
-            writeEntries(out, borderlines)
+            writeEntries(out, levels)
         }
 
         /**
          * Drops each card's stale checks ([Verdict.stale]) from the list, and an entry once none is left; everything else
-         * stays as it is, issues included (unlike [write], it adds nothing). Returns (checks, entries) dropped.
+         * stays as it is, issues and `"level"` included (unlike [write], it adds nothing). Returns (checks, entries) dropped.
          */
         fun prune(verdicts: Map<Card, Verdict>): Pair<Int, Int> {
             val drop = verdicts.entries.filter { it.value.stale.isNotEmpty() }.associate { it.key.key to it.value.stale.toSet() }
             var checks = 0; var entries = 0
             val out = TreeMap<String, Map<String, String>>()
-            val borderlines = HashSet<String>()
+            val levels = HashMap<String, String>()
             for (k in keys) {
                 val gone = drop[k].orEmpty()
                 val left = entry(k).filterKeys { it !in gone }
                 checks += entry(k).size - left.size
                 if (left.isEmpty()) entries++ else {
                     out[k] = left
-                    if (isBorderline(k)) borderlines += k
+                    level(k)?.let { levels[k] = it }
                 }
             }
-            writeEntries(out, borderlines)
+            writeEntries(out, levels)
             return checks to entries
         }
 
-        private fun writeEntries(out: Map<String, Map<String, String>>, borderlines: Set<String> = emptySet()) {
+        private fun writeEntries(out: Map<String, Map<String, String>>, levels: Map<String, String> = emptyMap()) {
             // One line per card: a short diff when a fix or a new bug changes one.
             val body = out.entries.joinToString(",\n") { (k, v) ->
+                val lv = levels[k]
                 val pairs = v.toSortedMap().entries.map { JSONObject.quote(it.key) + ": " + JSONObject.quote(it.value) } +
-                    (if (k in borderlines) listOf(JSONObject.quote(LEVEL) + ": " + JSONObject.quote(BORDERLINE)) else emptyList())
+                    (if (lv != null) listOf(JSONObject.quote(LEVEL) + ": " + JSONObject.quote(lv)) else emptyList())
                 " " + JSONObject.quote(k) + ": {" + pairs.joinToString(", ") + "}"
             }
             // Android's JSONObject.quote writes "/" as "\/" (a key's "w150/…"), which every key would then differ by.
@@ -912,9 +995,11 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         val pending: Int get() = keys.sumOf { k -> entry(k).values.count { it == PENDING } }
 
         companion object {
-            /** Entry metadata key marking a borderline ceiling (`"level": "borderline"`): never a check name. */
+            /** Entry metadata key marking a check ceiling (`"level": "borderline"` or `"level": "scoped"`): never a check name. */
             const val LEVEL = "level"
             const val BORDERLINE = "borderline"
+            const val SCOPED = "scoped"
+            val LEVELS = setOf(BORDERLINE, SCOPED)
             /**
              * A check whose issue CI's reporter files after this list lands (`vitro-parity-issues`, which files only from
              * `main` and `exp/vitro`): known meanwhile, and replaced by the issue's number with `--write-device-known`.

@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.cards.CalendarCardView
 import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.LayoutCardView
+import dev.glassworks.engine.vitro.cards.MoreInfoHistoryView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.ui.CssLineHeight
 import dev.glassworks.engine.vitro.ui.ExactTextClip
@@ -348,22 +349,35 @@ object VitroDump {
         addViewRegion(out, "$prefix-label", label, false)
     }
 
+    private fun emitSurfaceContent(surface: View, density: Float, texts: JSONArray, charts: JSONArray, described: JSONArray) {
+        appendTextsAndDescribed(surface, 0, density, texts, described)
+        all(surface).filter { it is ChartView && it.width > 0 && it.height > 0 && shown(it, surface) }.forEach { c ->
+            val ca = screen(c)
+            charts.put(JSONObject().put("section", -1).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height))
+        }
+    }
+
     /**
      * The whole dump: {slots: [{x, y, w, h, type, section, island, column?}], texts: [...], regions: [...], px: true},
-     * screen px. With [dialog] (a More Info screen once its sheet was asked for), the one slot is the open More Info
-     * sheet's surface; with [panel] (a native panel screen, #2122), the one slot is the native panel (or the whole
-     * VitroView while the Add target picker is open over it).
+     * screen px. With [dialog] (a More Info screen once its sheet was asked for, or an action dialog screen with
+     * [dialogKind] `"confirm"`, `"code-number"`, or `"code-text"`, #2212), the one slot is the open dialog surface;
+     * with [panel] (a native panel screen, #2122), the one slot is the native panel (or the whole VitroView while the
+     * Add target picker is open over it).
      */
     fun dump(
         root: View,
         density: Float,
         dialog: Boolean = false,
+        wantHistoryTab: Boolean = false,
         panel: Boolean = false,
         wantPicker: Boolean = false,
         regionSpecs: List<Pair<String, String>> = emptyList(),
+        dialogKind: String? = null,
         chrome: Boolean = false,
         wantOverflow: Boolean = false,
         wantSidebar: Boolean = false,
+        toast: Boolean = false,
+        toastId: String? = null,
     ): JSONObject {
         val vv = vitroView(root)
         val slots = JSONArray()
@@ -372,7 +386,9 @@ object VitroDump {
         val charts = JSONArray()
         val calendars = JSONArray()
         val regions = JSONArray()
-        val sheet = if (dialog) vv?.openSheet?.surface?.takeIf { it.isShown && it.width > 0 && it.height > 0 } else null
+        val openSheet = if (dialog && dialogKind == null) vv?.openSheet else null
+        val sheet = openSheet?.takeIf { !wantHistoryTab || it.isShowingHistory }
+            ?.surface?.takeIf { it.isShown && it.width > 0 && it.height > 0 }
         // A sheet still loading what it shows (its spinner, or its entity's state words: DialogPending), as the web
         // probe counts HA's dialog's (lib/devicepage.mjs `dialogPending`): DeviceParityRun waits for none.
         var dialogPending = 0
@@ -380,11 +396,22 @@ object VitroDump {
         var chromePending = 0
         if (sheet != null) {
             val spinners = all(sheet).count { it.javaClass.simpleName == "HaSpinner" && it.width > 0 && it.height > 0 && it.alpha > 0f && shown(it, sheet) }
-            dialogPending = DialogPending.count(spinners, vv?.openSheet)
+            all(sheet).filter { it is ChartView && it.width > 0 && it.height > 0 && shown(it, sheet) }.forEach { c ->
+                val ca = screen(c)
+                charts.put(JSONObject().put("section", -1).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height))
+            }
+            // A More Info History tab stays pending while "Loading history…" is showing (before ChartView draws or
+            // MoreInfoHistoryView settles on an empty-history message, #2226).
+            val historyEmpty = wantHistoryTab && charts.length() == 0 && all(sheet).filterIsInstance<MoreInfoHistoryView>().any { it.settledEmpty }
+            dialogPending = DialogPending.count(spinners, vv?.openSheet) + if (wantHistoryTab && charts.length() == 0 && !historyEmpty) 1 else 0
             val at = screen(sheet)
             val wide = sheet.layoutParams.let { it != null && it.width != ViewGroup.LayoutParams.MATCH_PARENT }
             slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", sheet.width).put("h", sheet.height)
                 .put("type", "MoreInfoSheet").put("mode", if (wide) "dialog" else "bottom-sheet").put("section", -1)
+                .apply {
+                    if (openSheet.isShowingHistory) put("tab", "history")
+                    if (historyEmpty) put("historyEmpty", true)
+                }
                 .put("island", false).put("islandIds", JSONArray()))
             if (!wide) {
                 val ds = sheet as? dev.glassworks.engine.vitro.cards.DialogSurface
@@ -394,15 +421,38 @@ object VitroDump {
             }
             addViewRegion(regions, "header", vv?.openSheet?.headerChromeView, false)
             addViewRegion(regions, "footer", vv?.openSheet?.footerChromeView, false)
-            val runs = drawnTexts(sheet).mapNotNull { d -> run(d, sheet, 0, density)?.let { d.view to it } }
-            val under = covered(runs)
-            runs.forEachIndexed { k, r -> if (k !in under) texts.put(r.second) }
-            all(sheet).filter { it is ChartView && it.width > 0 && it.height > 0 && shown(it, sheet) }.forEach { c ->
-                val ca = screen(c)
-                charts.put(JSONObject().put("section", -1).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height))
+            appendTextsAndDescribed(sheet, 0, density, texts, described)
+        } else if (dialog && dialogKind == "confirm") {
+            val confirm = dev.glassworks.engine.vitro.cards.HaConfirmDialog.lastView
+                ?.takeIf { dev.glassworks.engine.vitro.cards.HaConfirmDialog.lastShown?.isShowing == true && it.panel.isShown && it.panel.width > 0 && it.panel.height > 0 }
+            if (confirm != null) {
+                val p = confirm.panel
+                val at = screen(p)
+                slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", p.width).put("h", p.height)
+                    .put("type", "HaConfirmDialog").put("mode", "dialog").put("section", -1)
+                    .put("island", false).put("islandIds", JSONArray()))
+                addViewRegion(regions, "header", confirm.headerChromeView, false)
+                addViewRegion(regions, "footer", confirm.footerChromeView, false)
+                emitSurfaceContent(p, density, texts, charts, described)
             }
-            all(sheet).filter { it !is TextView && it !is ViewGroup && !it.contentDescription.isNullOrBlank() && it.width > 0 && it.height > 0 && shown(it, sheet) }
-                .forEach { d -> described.put(JSONObject().put("slot", 0).put("text", d.contentDescription.toString().replace(Regex("[\\s\\u00A0]+"), " ").trim())) }
+        } else if (dialog && (dialogKind == "code-number" || dialogKind == "code-text")) {
+            val code = dev.glassworks.engine.vitro.cards.HaCodeDialog.lastView
+                ?.takeIf { dev.glassworks.engine.vitro.cards.HaCodeDialog.lastShown?.isShowing == true && it.panel.isShown && it.panel.width > 0 && it.panel.height > 0 }
+            if (code != null) {
+                val p = code.panel
+                val at = screen(p)
+                slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", p.width).put("h", p.height)
+                    .put("type", "HaCodeDialog").put("mode", if (code.wide) "dialog" else "bottom-sheet").put("section", -1)
+                    .put("island", false).put("islandIds", JSONArray()))
+                if (!code.wide) {
+                    code.handleBounds()?.let { hb ->
+                        addRegion(regions, "handle", Rect(at[0] + hb.left, at[1] + hb.top, at[0] + hb.right, at[1] + hb.bottom), color = true)
+                    }
+                }
+                addViewRegion(regions, "header", code.headerChromeView, false)
+                addViewRegion(regions, "footer", code.footerChromeView, false)
+                emitSurfaceContent(p, density, texts, charts, described)
+            }
         }
         if (panel && vv != null) {
             val nativePanel = (0 until vv.childCount).map { vv.getChildAt(it) }
@@ -503,7 +553,18 @@ object VitroDump {
             }
             appendTextsAndDescribed(vv, 0, density, texts, described, overlayHost, overlayRect)
         }
-        if (vv != null && !dialog && !panel && !chrome) {
+        if (toast && vv != null) {
+            val t = activeReadyToast(vv, toastId)
+            if (t != null) {
+                val at = screen(t)
+                slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", t.width).put("h", t.height)
+                    .put("type", "HaToast").put("section", -1)
+                    .put("island", false).put("islandIds", JSONArray()))
+                addViewRegion(regions, "toast", t, true)
+                appendTextsAndDescribed(t, 0, density, texts, described)
+            }
+        }
+        if (vv != null && !dialog && !panel && !chrome && !toast) {
             val columns = masonryColumns(vv)
             viewHeaderCard(vv)?.let { addViewRegion(regions, "view-header", it, color = true) }
             for ((i, pair) in slots(vv).withIndex()) {
@@ -557,7 +618,8 @@ object VitroDump {
         }
         return JSONObject().put("engine", "vitro").put("native", vv != null).put("density", density.toDouble())
             .put("slots", slots).put("texts", texts).put("described", described).put("regions", regions)
-            .put("charts", charts).put("calendars", calendars).put("dialogPending", dialogPending).put("panelPending", panelPending).put("chromePending", chromePending)
+            .put("charts", charts).put("calendars", calendars).put("dialogPending", dialogPending).put("dialogPresent", openSheet != null)
+            .put("panelPending", panelPending).put("chromePending", chromePending)
     }
 
     /**
@@ -591,6 +653,70 @@ object VitroDump {
         // with nothing to measure, as the host harness reads it (ParityViews.describedViews).
         all(root).filter { it !is TextView && it !is ViewGroup && !it.contentDescription.isNullOrBlank() && it.width > 0 && it.height > 0 && shown(it, root) }
             .forEach { d -> described.put(JSONObject().put("slot", slotIndex).put("text", d.contentDescription.toString().replace(Regex("[\\s\\u00A0]+"), " ").trim())) }
+    }
+
+    /** Stable toast id the device parity runner assigns to its configured notification (#2213). */
+    const val PARITY_TOAST_ID = "vitro-device-parity-toast"
+
+    /**
+     * The active toast view inside [root] (matching [toastId] when specified, else newest) once it is attached,
+     * visible, laid out, and settled at full opacity (#2213), or `null` while hidden or mid-fade.
+     */
+    fun activeReadyToast(root: View, toastId: String? = null): View? {
+        val vv = vitroView(root) ?: return null
+        return vv.toastsHost.activeToastView(toastId)?.takeIf {
+            it.isAttachedToWindow && it.isShown && it.width > 0 && it.height > 0 && it.alpha >= 0.99f
+        }
+    }
+
+    /**
+     * Locates the clickable view inside [card] that triggers an action dialog (`confirm`, `code-number`, or
+     * `code-text`, #2212). For feature-backed code dialogs, returns `null` until the requested feature view is
+     * attached and shown rather than falling back to an unrelated clickable control on the card.
+     */
+    fun findActionDialogTarget(card: View, kind: String): View? = when (kind) {
+        "confirm" -> all(card).firstOrNull { it.isShown && it.isClickable }
+        "code-number" -> {
+            val feat = all(card).firstOrNull { it.tag == "tile-feature:alarm-modes" && it.isShown } ?: return null
+            val armHome = dev.glassworks.engine.vitro.data.HaText.ui("component.alarm_control_panel.entity_component._.state.armed_home")
+            all(feat).firstOrNull { it.isShown && it.isClickable && it.contentDescription?.toString() == armHome }
+                ?: all(feat).firstOrNull { it.isShown && it.isClickable && !it.isSelected }
+        }
+        "code-text" -> {
+            val feat = all(card).firstOrNull { it.tag == "tile-feature:lock-commands" && it.isShown } ?: return null
+            all(feat).firstOrNull { it.isShown && it.isClickable && it.isEnabled }
+        }
+        else -> null
+    }
+
+    /**
+     * Waits for an action dialog trigger to become available and retries clicking it until [isOpen] reports true or
+     * [timeoutMs] elapses (#2212). Keeps polling every [pollMs] while [tryTrigger] returns false (delayed feature),
+     * and paces repeated clicks by [retryClickMs] once a click succeeds so an opening dialog is not double-clicked.
+     */
+    fun openActionDialogUntil(
+        timeoutMs: Long,
+        pollMs: Long = 150L,
+        retryClickMs: Long = 1_000L,
+        nowMs: () -> Long,
+        sleepMs: (Long) -> Unit,
+        isOpen: () -> Boolean,
+        tryTrigger: () -> Boolean,
+    ): Boolean {
+        val start = nowMs()
+        var lastClickAt = Long.MIN_VALUE
+        while (true) {
+            if (isOpen()) return true
+            val now = nowMs()
+            if (now - start >= timeoutMs) return false
+            if (lastClickAt == Long.MIN_VALUE || now - lastClickAt >= retryClickMs) {
+                if (tryTrigger()) {
+                    lastClickAt = nowMs()
+                    if (isOpen()) return true
+                }
+            }
+            sleepMs(pollMs)
+        }
     }
 
     /**

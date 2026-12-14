@@ -2,7 +2,8 @@
  "case": "view-sections-sidebar-header",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "462bb22f3b0b925999dc47e20d7b0c1c443ba05b96466febf7836a2a7a20037f",
+ "pngSha256": "ef06405e74b3e86130f0a4a7bc33ee8a45cf38123d5020bd78f2a9fe415b44bb",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -24,35 +25,35 @@
  "slots": [
   {
    "x": 110,
-   "y": 128,
+   "y": 131,
    "w": 500,
    "h": 25.59,
    "type": "hui-heading-card"
   },
   {
    "x": 110,
-   "y": 161.59,
+   "y": 164.59,
    "w": 246,
    "h": 56,
    "type": "hui-tile-card"
   },
   {
    "x": 364,
-   "y": 161.59,
+   "y": 164.59,
    "w": 246,
    "h": 56,
    "type": "hui-tile-card"
   },
   {
    "x": 110,
-   "y": 241.59,
+   "y": 244.59,
    "w": 500,
    "h": 25.59,
    "type": "hui-heading-card"
   },
   {
    "x": 110,
-   "y": 275.19,
+   "y": 278.19,
    "w": 246,
    "h": 56,
    "type": "hui-tile-card"
@@ -275,5 +276,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

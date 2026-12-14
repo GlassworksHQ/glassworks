@@ -2,7 +2,8 @@
  "case": "history-graph-timeline",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "97c76c40695ffd4bedac436668d2ab8c86ff1b40ad41a77b2da200e34a2af15d",
+ "pngSha256": "5faa0718889945b9cf7d6b4bdf5ee21535037a54a8e96accf97dd7d6a352c142",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -80,6 +81,23 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "history/stream",

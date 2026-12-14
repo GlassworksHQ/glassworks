@@ -26,10 +26,6 @@
    "arm": "unset"
   },
   {
-   "field": "name",
-   "arm": "unset"
-  },
-  {
    "field": "use_entity_picture",
    "arm": "unset"
   }

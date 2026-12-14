@@ -2,7 +2,8 @@
  "case": "calendar-day",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "e9886752d69223d318b48562303f95444e0a5f4fef46aaa48dcdd994c2e42fe4",
+ "pngSha256": "f756b84b3bf7f1790d3bb36d9fbd08287ee32b34cd6e13ddfd4a04f0deff7574",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -37,7 +38,7 @@
    "text": "November 12, 2026",
    "x": 17,
    "y": 17.08,
-   "w": 207.61,
+   "w": 206,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -50,7 +51,7 @@
    "text": "Today",
    "x": 30,
    "y": 69.95,
-   "w": 37.25,
+   "w": 39,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -61,9 +62,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Thursday 12",
-   "x": 217.55,
+   "x": 217.5,
    "y": 110.95,
-   "w": 64.91,
+   "w": 65,
    "h": 11,
    "size": 10,
    "weight": 700,
@@ -76,7 +77,7 @@
    "text": "Recycling pickup",
    "x": 14,
    "y": 135.23,
-   "w": 89.42,
+   "w": 90,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -147,6 +148,23 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "calendar/event/subscribe",

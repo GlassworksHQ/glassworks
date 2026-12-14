@@ -2,7 +2,8 @@
  "case": "markdown-card-size",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "2db3c4e0b8ebeda478224fca29a9959e395f1704904805b74f25ae7de573726d",
+ "pngSha256": "cc8b86abd4d8ac4b14f931f06b3247141ed83844cd1252c4ad8369f5b9b0d3d6",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -27,7 +28,7 @@
    "x": 8,
    "y": 8,
    "w": 468,
-   "h": 96.98,
+   "h": 99.98,
    "type": "hui-markdown-card"
   },
   {
@@ -58,7 +59,7 @@
    "clipped": false,
    "text": "Notes",
    "x": 17,
-   "y": 17,
+   "y": 18,
    "w": 53,
    "h": 24,
    "size": 20,
@@ -71,7 +72,7 @@
    "clipped": false,
    "text": "The lights dim at",
    "x": 17,
-   "y": 60.59,
+   "y": 63.59,
    "w": 102,
    "h": 16,
    "size": 14,
@@ -84,7 +85,7 @@
    "clipped": false,
    "text": "sunset",
    "x": 122,
-   "y": 60.59,
+   "y": 63.59,
    "w": 43,
    "h": 16,
    "size": 14,
@@ -97,7 +98,7 @@
    "clipped": false,
    "text": ".",
    "x": 165,
-   "y": 60.59,
+   "y": 63.59,
    "w": 4,
    "h": 16,
    "size": 14,
@@ -162,5 +163,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

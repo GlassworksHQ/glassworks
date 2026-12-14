@@ -169,7 +169,7 @@ describe('the install', async () => {
 
 describe('undo leaves the panel\'s key and data partitions alone', () => {
   it('declares no wipe partition and refuses writing anything but boot', () => {
-    expect(kilnFrame.wayBack).toEqual({ depths: ['keep', 'factory'] });
+    expect(kilnFrame.wayBack).toEqual({ depths: ['keep'] });
     expect(kilnFrame.wayBack?.wipe).toBeUndefined();
     expect(SIM_LAYOUT.writable).toEqual(['boot']);
   });

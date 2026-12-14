@@ -21,19 +21,19 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
-import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.ui.Inter
 
 /**
  * A camera's dialog: the live picture (HA's `ha-camera-stream`: WebRTC, HLS, then MJPEG, snapshots every 1.5 s if none
- * plays) with its LIVE pill, and the state and how long ago it changed under it. It has no history (HA's
+ * plays) with its stream connection button, and the state and how long ago it changed under it. It has no history (HA's
  * `_shouldShowHistory`).
  *
- * HA 2026.12's dialog adds a microphone button for a camera whose capabilities say `two_way_audio`
- * (`more-info-camera.ts`, frontend 20261125.1). Builds without a return-audio player leave that dialog to HA.
+ * HA 20261125.1 more-info-camera.ts mounts ha-camera-player even for a still. HA handles its zoom,
+ * fullscreen, stream badge and audio controls. Keep the native Talk session on two-way cameras.
  */
 internal object MoreInfoCameraPresenter : MoreInfoPresenter {
     override val domains: Set<String> = setOf("camera")
@@ -42,14 +42,23 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
     /** The hand-off's reason for a two-way camera. */
     const val TWO_WAY = "camera's two-way audio"
 
-    override fun handOff(entityId: String, state: EntityState?, store: EntityStore?): String? =
-        handOff(entityId, state) ?: twoWayGap(entityId, state, store)
+    private const val PLAYER = "camera player controls"
 
-    /** Why HA shows the camera's dialog: its microphone button, by what [store]'s connection knows of [entityId] now. */
-    fun twoWayGap(entityId: String, state: EntityState?, store: EntityStore?): String? {
-        // HA's player asks only a camera with the STREAM feature; without it, `two_way_audio: false` (ha-camera-stream).
-        if (store == null || !state.supports(CameraStreamChoice.FEATURE_STREAM)) return null
-        return if (CameraKnowledge.of(store).twoWayAudio(entityId) == true) TWO_WAY else null
+    // ha-camera-stream never requests capabilities for a still, even if this camera used to stream.
+    override fun handOff(entityId: String, state: EntityState?): String? =
+        MoreInfoRoute.entityGap(state) ?: if (state != null && !state.supports(CameraStreamChoice.FEATURE_STREAM)) PLAYER else null
+
+    override fun handOff(entityId: String, state: EntityState?, store: EntityStore?): String? =
+        playerGap(entityId, state, store, canTalk = false)
+
+    fun playerGap(entityId: String, state: EntityState?, store: EntityStore?, canTalk: Boolean): String? {
+        handOff(entityId, state)?.let { return it }
+        if (state == null || store == null) return null
+        return when (CameraKnowledge.of(store).twoWayAudio(entityId)) {
+            true -> if (canTalk) null else TWO_WAY
+            false -> PLAYER
+            null -> null // The open sheet follows the answer.
+        }
     }
 
     override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
@@ -108,11 +117,15 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
             }
             clipToOutline = true
         }
+        val knowledge = CameraKnowledge.of(ctx.store)
+        val badge = CameraStreamBadge(ctx) { knowledge.capabilities(entityId) }
+        streamHost.setOnGuardedClick { badge.toggle() }
+        VitroAccess.notAControl(streamHost)
         val frame = FrameLayout(ctx.context).apply {
             addView(image, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(streamHost, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            addView(liveBadge(ctx), FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.END).apply {
-                topMargin = ctx.px(10f); marginEnd = ctx.px(10f)
+            addView(badge, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START).apply {
+                topMargin = ctx.px(8f); marginStart = ctx.px(8f)
             })
         }
         host.body.addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(8f) })
@@ -125,6 +138,7 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
             image.setImageBitmap(bmp)
         }
         feedRef = feed
+        feed.onStreamStatus = badge::update
         val page = ctx.session.cameraTalk?.takeIf { ctx.session.canTalk }
         var rtc = false
         var unavailable = initial?.state == "unavailable"
@@ -154,15 +168,39 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                 refresh()
             }
         }
-        // Posted: an answer already in when the body builds hands off after the build, not inside it.
-        val stopListening = CameraKnowledge.of(ctx.store).whenAnswered(entityId) {
+        // A cached answer can arrive during mount. Post once for both the feed and the connection listener.
+        var talkConfirmed = false
+        var pending = false
+        fun routePlayer() {
+            if (pending) return
+            pending = true
             ctx.main.post {
-                if (open && !host.isDismissed && host.trace == null) {
-                    val reason = twoWayGap(entityId, ctx.store[entityId], ctx.store)
-                    if (reason != null && talk == null) host.inFrontend(entityId, "info", "More Info: $reason")
-                    if (reason == null) talk?.stop()
-                    row?.visibility = if (reason == null) View.GONE else View.VISIBLE
+                pending = false
+                if (!open || host.isDismissed || host.trace != null) return@post
+                val state = ctx.store[entityId] ?: return@post
+                // Re-read after the post. A reconnect may have invalidated the answer, or the first
+                // state may now offer a stream. Keep the still (or the existing peer) while waiting.
+                val reason = playerGap(entityId, state, ctx.store, talk != null) ?: when {
+                    knowledge.twoWayAudio(entityId) == true -> null
+                    feed.capabilitiesFailed && !talkConfirmed -> PLAYER
+                    else -> return@post
                 }
+                // Remember only the route we take. A reply discarded on reconnect leaves Talk intact.
+                talkConfirmed = reason == null
+                if (reason != null) {
+                    talk?.stop()
+                    host.inFrontend(entityId, "info", "More Info: $reason")
+                } else {
+                    row?.visibility = View.VISIBLE
+                }
+            }
+        }
+        val stopListening = knowledge.whenAnswered(entityId, ::routePlayer)
+        if (host.canOpenFrontend) {
+            feed.deferToFrontend = {
+                val defer = talk == null || knowledge.twoWayAudio(entityId) != true
+                if (defer) routePlayer()
+                defer
             }
         }
         ctx.main.post {
@@ -170,7 +208,15 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
             follow()
         }
         return object : MoreInfoBinding {
+            private var stream = initial.supports(CameraStreamChoice.FEATURE_STREAM)
+
             override fun bind(state: EntityState?) {
+                // Watch only STREAM. Toggling unrelated camera features must not rebuild a talking peer.
+                val offersStream = state.supports(CameraStreamChoice.FEATURE_STREAM)
+                if (state != null && stream != offersStream) {
+                    stream = offersStream
+                    routePlayer()
+                }
                 picture = state?.entityPicture
                 unavailable = state == null || state.state == "unavailable"
                 refresh()
@@ -186,32 +232,12 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
 
             override fun release() {
                 open = false
+                badge.release()
                 stopListening()
                 if (talk != null) page.dismiss(talk)
                 feed.stop()
             }
         }
-    }
-
-    /** The green `LIVE` pill over the camera picture. */
-    private fun liveBadge(ctx: VitroCardContext): LinearLayout = LinearLayout(ctx.context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(ctx.px(8f), ctx.px(4f), ctx.px(10f), ctx.px(4f))
-        background = GradientDrawable().apply {
-            cornerRadius = 999f
-            setColor(0xE62E7D32.toInt())
-        }
-        addView(View(ctx.context).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.WHITE)
-            }
-        }, LinearLayout.LayoutParams(ctx.px(6f), ctx.px(6f)).apply { marginEnd = ctx.px(6f) })
-        addView(text(ctx, 11f, Color.WHITE, Inter.MEDIUM).apply {
-            this.text = "LIVE"
-            setCssLetterSpacing(0.08f)
-        })
     }
 
     /** The sheet's text: [sp] in Inter at [weight], without font padding. */

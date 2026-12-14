@@ -2,7 +2,8 @@
  "case": "thermostat",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "48dc84da891d4b0c5b9fb02ff60a5380306a0507e5d78563a060e9016ef79146",
+ "pngSha256": "eeaff78df4844aa3e6fd7458bbeba1e48924b6d5b867621602cf38c352e76a72",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -35,9 +36,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Heat Pump",
-   "x": 210.16,
+   "x": 210.5,
    "y": 15,
-   "w": 79.69,
+   "w": 79,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -48,9 +49,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Off",
-   "x": 224.97,
+   "x": 224.34,
    "y": 157.41,
-   "w": 50.05,
+   "w": 51.31,
    "h": 42,
    "size": 36,
    "weight": 400,
@@ -61,9 +62,9 @@
    "slot": 0,
    "clipped": false,
    "text": "17.5 °C",
-   "x": 233.56,
+   "x": 234.2,
    "y": 219,
-   "w": 52.97,
+   "w": 51.7,
    "h": 19,
    "size": 16,
    "weight": 500,
@@ -261,5 +262,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

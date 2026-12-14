@@ -18,6 +18,7 @@ import org.json.JSONObject
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaEntityName
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
@@ -296,8 +297,8 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
     }
 
     /** An icon-only chip's name: its entity's, else its type's ("Back", "Menu"). */
-    private fun chipName(c: JSONObject, type: String): String =
-        c.optString("entity", "").ifEmpty { null }?.let { ctx.store[it]?.displayName ?: it }
+    private fun chipName(c: JSONObject, type: String, eid: String?): String =
+        eid?.let { ctx.store[it]?.displayName ?: it }
             ?: c.text("name")
             ?: type.replaceFirstChar { it.titlecase(Locale.ROOT) }
 
@@ -453,6 +454,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
 
     private fun buildChip(c: JSONObject): LinearLayout {
         val type = c.optString("type", "entity")
+        val eid = c.truthyText("entity")
         val st = chipStyle(c)
         // GeckoView snaps a border width down to whole device pixels, never under one ([ChipView]).
         val border = if (st.borderWidth > 0f) (st.borderWidth * ctx.dp).toInt().coerceAtLeast(1) else 0
@@ -486,11 +488,10 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             label.text = text
             label.visibility = if (text.isEmpty()) GONE else VISIBLE
             // A chip with an icon alone is named for TalkBack after its entity, or what it does.
-            chip.contentDescription = if (text.isEmpty()) chipName(c, type) else null
+            chip.contentDescription = if (text.isEmpty()) chipName(c, type, eid) else null
             syncGap()
         }
 
-        val eid = c.optString("entity", "").ifEmpty { null }
         val defaultTap = when {
             type == "back" || type == "menu" || type == "action" -> "none"
             eid != null -> "more-info"
@@ -524,48 +525,50 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
                 setLabel("")
             }
             else -> if (eid != null) {
+                // entity-chip.ts uses content_info ?? "state". An explicit "" selects no label.
+                val info = c.nullishText("content_info") ?: "state"
                 val render: (EntityState?) -> Unit = render@{ s ->
-                    // Mushroom's entity, light, alarm and weather chips render `nothing` while their entity doesn't
-                    // exist: an empty flex item until it does ([syncChipVisibility]).
-                    if (s == null && ctx.store.isMissing(eid)) missingChips += chip else missingChips -= chip
+                    // Mushroom renders an empty flex item whenever hass.states[eid] is absent, even before
+                    // the first snapshot. Keep the subscription so the chip appears when its state arrives.
+                    if (s == null) missingChips += chip else missingChips -= chip
                     syncChipVisibility(chip)
-                    if (chip in missingChips) return@render
+                    if (s == null) return@render
                     if (type == "weather") {
                         // Mushroom's weather chip: its copy of HA's weather picture (night variant), then the
                         // conditions and the temperature, each only when asked for, joined by " ⸱ ".
-                        icon.setIcon(MdiIcons.weatherIcon(s?.state.orEmpty()), staticColor ?: ctx.theme.stateIconColor)
-                        val picture = s?.let { HaWeatherSvg.forCondition(it.state, night = true, vars = ctx.theme.vars, mushroom = true) }
+                        icon.setIcon(MdiIcons.weatherIcon(s.state), staticColor ?: ctx.theme.stateIconColor)
+                        val picture = HaWeatherSvg.forCondition(s.state, night = true, vars = ctx.theme.vars, mushroom = true)
                         icon.picture = picture
                         // weather-chip.ts draws `getWeatherStateSVG(state)` alone: for a state with no picture
                         // (unavailable, unknown) that's an empty <svg>, which keeps its box but draws nothing.
-                        icon.visibility = if (picture == null && s != null) INVISIBLE else VISIBLE
+                        icon.visibility = if (picture == null) INVISIBLE else VISIBLE
                         setLabel(weatherChipLabel(c, s))
                     } else {
                         // Mushroom's entity chip: `ha-state-icon.active { color: var(--color) }`, where `--color` is
                         // only its `icon_color`; otherwise the icon takes the chip's text color (--primary-text-color),
                         // whatever the state (a person at home, a light that is on: parity case mushroom-chips-person).
-                        val tint = staticColor?.takeIf { s != null && mushroomActive(s) } ?: ctx.theme.primaryTextColor
+                        val tint = staticColor?.takeIf { mushroomActive(s) } ?: ctx.theme.primaryTextColor
                         icon.setIcon(MdiIcons.resolveIconName(c.text("icon"), s), tint)
                         setLabel(
-                            when (c.optString("content_info", "state")) {
-                                "name" -> c.text("name") ?: s?.friendlyName ?: eid
-                                "last-changed" -> s?.relativeLastChanged(ctx.now() / 1000.0).orEmpty()
-                                "last-updated" -> s?.let { it.copy(lastChanged = it.lastUpdated.takeIf { u -> u > 0.0 } ?: it.lastChanged) }
-                                    ?.relativeLastChanged(ctx.now() / 1000.0).orEmpty()
-                                "none" -> ""
-                                // Mushroom's entity chip: HA's formatEntityState, without the tile's extras.
-                                else -> s?.plainState() ?: "…"
+                            when (info) {
+                                "name" -> HaEntityName.format(c.opt("name"), eid, s.friendlyName) ?: s.displayName
+                                "last-changed" -> s.relativeLastChanged(ctx.now() / 1000.0).orEmpty()
+                                "last-updated" -> s.copy(lastChanged = s.lastUpdated.takeIf { it > 0.0 } ?: s.lastChanged)
+                                    .relativeLastChanged(ctx.now() / 1000.0).orEmpty()
+                                "state" -> s.plainState()
+                                else -> ""
                             },
                         )
                         // Its `state` info draws a timestamp sensor's, a scene's or a button's state relative.
-                        if (c.optString("content_info", "state") !in setOf("name", "last-changed", "last-updated", "none")) {
+                        if (info == "state") {
                             ctx.showRelativeOr(label, s, label.text.toString(), TimestampText.MUSHROOM)
                         }
                     }
                 }
                 bind {
                     render(ctx.store[eid])
-                    ctx.store.subscribe(eid) { s -> ctx.main.post { render(s) } }
+                    // A queued update can outlive this subscription and run after the chip reattaches.
+                    ctx.store.subscribe(eid) { ctx.main.post { render(ctx.store[eid]) } }
                 }
             } else if (type in ENTITY_CHIPS) {
                 // The same chips with no `entity` at all: `render()` returns `nothing` before it reads one (entity-chip.ts

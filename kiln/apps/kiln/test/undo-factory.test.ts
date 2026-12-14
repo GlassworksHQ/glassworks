@@ -194,3 +194,54 @@ describe('switching between the two choices', () => {
     expect(session.store.state.screen).toBe('undo-remove');
   });
 });
+
+describe('non-wiping single-depth undo (boot-only rescue skip)', () => {
+  async function setupNoWipe() {
+    const files = await Promise.all(Object.entries(restorable()).map(([p, d]) => backupFile(p, d)));
+    const meta: BackupMeta = { id: 'xl-backup-20261214-090000', created: '', bootWasPatched: false, files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })) };
+    const panel = { run: vi.fn(async (_cmd: string) => ({ out: '', code: 0 })), push: vi.fn(async () => {}), close: vi.fn(async () => {}) };
+    const requestAdb = vi.fn(async () => panel);
+    const frame = { ...s1PlusUi, wayBack: { depths: ['keep'] as const } };
+    const session = new Session({
+      recipe: s1Plus, frame, requestFel: () => new Promise(() => {}),
+      asset: async () => new Uint8Array(0), hasAsset: async () => false,
+      backups: { save: async () => {}, original: async () => meta, files: async () => files },
+      loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+      devices: { knownFastboot: async () => undefined, requestFastboot: () => new Promise(() => {}), knownAdb: async () => undefined, requestAdb },
+    }, initial('undo'));
+    await session.openUndo();
+    await new Promise((r) => setTimeout(r));
+    return { session, panel, requestAdb };
+  }
+
+  it('allows skipping Remove Glassworks for boot-only rescue without touching ADB, and ignores undoSwitchToFactory', async () => {
+    const { session, panel, requestAdb } = await setupNoWipe();
+    await session.undoContinue();
+    expect(session.store.state.screen).toBe('undo-remove');
+    await session.undoSwitchToFactory();
+    expect(session.store.state.screen).toBe('undo-remove');
+    await session.undoSkipRemove();
+    expect(requestAdb).not.toHaveBeenCalled();
+    expect(panel.run).not.toHaveBeenCalled();
+    expect(session.store.state.undo).toMatchObject({ appsBack: false, tried: true, skipped: true });
+    expect(session.store.state.screen).toBe('connect');
+    // Returning to Remove Glassworks and clicking Continue goes straight back to Recovery
+    session.undoBackToRemove();
+    expect(session.store.state.screen).toBe('undo-remove');
+    await session.undoContinue();
+    expect(session.store.state.screen).toBe('connect');
+  });
+
+  it('does not mention switching to a factory reset when Glassworks stays active', async () => {
+    const { session, panel } = await setupNoWipe();
+    panel.run.mockImplementation(async (cmd: string) => (
+      cmd.startsWith('cmd package resolve-activity') ? { out: 'android/com.android.internal.app.ResolverActivity\n', code: 0 }
+      : cmd === 'pm uninstall sh.edm.s1kiosk' ? { out: 'Failure [DELETE_FAILED_INTERNAL_ERROR]\n', code: 1 }
+      : cmd === 'pm disable-user --user 0 sh.edm.s1kiosk' ? { out: 'Error: java.lang.SecurityException\n', code: 255 }
+      : cmd === 'pm list packages sh.edm.s1kiosk' ? { out: 'package:sh.edm.s1kiosk\n', code: 0 }
+      : { out: '', code: 0 }));
+    await session.undoContinue();
+    await session.undoRemove();
+    expect(session.store.state.undo.note?.sub).not.toMatch(/factory reset/i);
+  });
+});

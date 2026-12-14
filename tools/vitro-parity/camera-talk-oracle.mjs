@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // HA 20261125.1 more-info-camera.ts, with the same events a WebRTC player sends.
 // This exercises the real dialog without opening a microphone. Redirect stdout to camera-talk.json.
+// With --badge, capture ha-camera-player's stream status button into camera-badge.json instead.
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,6 +31,30 @@ try {
         new CustomEvent('hass-more-info', { detail: { entityId }, bubbles: true, composed: true })), entity);
       const camera = page.locator('more-info-camera').first();
       await camera.locator('ha-camera-player').waitFor();
+      if (process.argv.includes('--badge')) {
+        const player = camera.locator('ha-camera-player');
+        await player.locator('ha-camera-stream-badge').waitFor({ state: 'attached' });
+        for (const [type, upgrading] of [[null], ['web_rtc'], ['hls'], ['mjpeg'], ['hls', 'web_rtc']]) {
+          const row = await player.evaluate(async (el, status) => {
+            const badge = el.shadowRoot.querySelector('ha-camera-stream-badge');
+            badge.status = status;
+            await badge.updateComplete;
+            await document.fonts.ready;
+            const button = badge.shadowRoot.querySelector('button');
+            const dot = button.querySelector('.dot');
+            const box = button.getBoundingClientRect();
+            const origin = el.getBoundingClientRect();
+            return { label: button.querySelector('.label').textContent.trim(), aria: button.getAttribute('aria-label'),
+              color: getComputedStyle(dot).backgroundColor, width: box.width, height: box.height,
+              x: box.x - origin.x, y: box.y - origin.y, size: parseFloat(getComputedStyle(button).fontSize),
+              dot: dot.getBoundingClientRect().width, spinner: !!button.querySelector('ha-spinner') };
+          }, { connecting: !type, type, upgrading });
+          assert.ok(row.aria && row.width > 0);
+          cases.push({ dark, type, upgrading, ...row });
+        }
+        await page.close();
+        continue;
+      }
       for (const [width, height] of [[960, 800], [395, 800], [640, 360], [1280, 720]]) {
         await page.setViewportSize({ width, height });
         for (const state of ['off', 'connecting', 'on', 'denied', 'hls', 'unavailable']) {

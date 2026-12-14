@@ -1154,7 +1154,7 @@
             "type": "any",
             "entity": {"entity": ["*"]},
             "name": "text",
-            "content_info": {"values": ["state", "name", "last-changed", "none"]},
+            "content_info": {"values": ["state", "name", "last-changed", "none", ""]},
             "icon": "text",
             "use_entity_picture": {"values": [false]},
             "card_mod": "@mushroomChipCardMod",

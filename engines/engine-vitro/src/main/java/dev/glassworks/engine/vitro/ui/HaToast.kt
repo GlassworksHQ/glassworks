@@ -83,6 +83,14 @@ class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : Fr
     /** The toasts showing, oldest first: their messages (tests, Clarity). */
     val messages: List<String> get() = shown.filter { !it.closing }.map { it.params.message }
 
+    /** The newest non-closing toast view on screen, for device parity dumps (#2213). */
+    internal val activeToastView: View? get() = activeToastView(null)
+
+    /** The non-closing toast view matching [id], or the newest non-closing toast when [id] is null (#2213). */
+    internal fun activeToastView(id: String?): View? =
+        if (id != null) shown.lastOrNull { !it.closing && it.params.id == id }?.view
+        else shown.lastOrNull { !it.closing }?.view
+
     /** `showDialog`: shows [toast], replaces the one with its [HaToast.id], or (duration 0) closes one. */
     fun show(toast: HaToast) {
         if (toast.durationMs == 0L) {
@@ -202,6 +210,11 @@ class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : Fr
         fun bind(toast: HaToast) {
             val t = theme()
             val narrow = narrowWindow()
+            // HA's `::slotted(ha-icon-button) { margin-inline: -4px }` pulls the dismiss button 4 px toward both its
+            // trailing toast edge (16 -> 12 px) and whatever precedes it (8 -> 4 px), giving the message 8 px more room
+            // while keeping the close button's full 48x48 dp touch target inside its parent (#2334).
+            setPaddingRelative(px(16f), px(12f), px(if (toast.dismissable) 12f else 16f), px(12f))
+            (actions.layoutParams as LayoutParams).marginStart = px(if (toast.action == null && toast.dismissable) 4f else 8f)
             background = GradientDrawable().apply {
                 setColor(ThemeResolver.parseColor(t.vars["ha-color-neutral-10"]) ?: NEUTRAL_10)
                 cornerRadius = if (narrow) 0f else 4f * dp
@@ -238,7 +251,7 @@ class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : Fr
                 }
                 dev.glassworks.engine.vitro.cards.applyHaRipple(close, 999f, true)
                 VitroAccess.role(close, A11yRole.BUTTON, HaText.ui("ui.common.close"))
-                actions.addView(close, LayoutParams(px(48f), px(48f)).apply { if (actions.childCount > 0) marginStart = px(8f) })
+                actions.addView(close, LayoutParams(px(48f), px(48f)).apply { if (actions.childCount > 0) marginStart = px(4f) })
             }
             actions.visibility = if (actions.childCount > 0) VISIBLE else GONE
         }

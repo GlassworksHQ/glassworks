@@ -2,7 +2,8 @@
  "case": "history-graph-climate",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "fa82a715662b167124a4d8dfcd950e2c4bf9be06eee5c368793b72e9f99cfe85",
+ "pngSha256": "dc176dd0273d6123ab53b6ea583a589a08c59b20c4851d023392092cd45cec7c",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Heat pump",
    "x": 17,
    "y": 21,
-   "w": 115.27,
+   "w": 114.42,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Heat pump current temperature",
-   "x": 161.3,
+   "x": 159.5,
    "y": 315.59,
-   "w": 167.77,
+   "w": 171,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "17.5 °C",
-   "x": 333.06,
+   "x": 334.5,
    "y": 315.8,
-   "w": 38.64,
+   "w": 39,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Heat pump target temperature",
-   "x": 159.02,
+   "x": 156.5,
    "y": 355.59,
-   "w": 161.36,
+   "w": 165,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -88,9 +89,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Unknown",
-   "x": 324.38,
+   "x": 325.5,
    "y": 355.8,
-   "w": 49.59,
+   "w": 51,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -290,6 +291,23 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "history/stream",

@@ -249,8 +249,10 @@ export function caseResources(c) {
 export function batchKey(c) {
   if (c.panel) return `panel:${c.id}`;
   if (c.view_config) return `view:${c.id}`;
-  // A More Info case's dialog opens over its whole screen: a screen of its own.
+  // A More Info case's dialog or an action dialog (confirm / code entry) opens over its whole screen: a screen of its own.
   if (c.more_info) return `more-info:${c.id}`;
+  if (c.dialog) return `dialog:${c.id}`;
+  if (c.toast) return `toast:${c.id}`;
   const fx = c.fixture || {};
   return JSON.stringify({
     dark: c.dark !== false, theme: c.theme || null,
@@ -431,7 +433,14 @@ export function planBatches(cases, {
       }
       continue;
     }
-    if (c.view_config || c.more_info) {
+    if (c.toast) {
+      const vps = caseViewports(c);
+      for (const vp of (vps.length ? vps : ['wide'])) {
+        out.push({ key: `${key}:${vp}`, cases: [c], fixture: mergeIn({}, c.fixture), height: VIEWPORTS[vp].height, islands: islandCards(c), area, transition: null, viewport: vp });
+      }
+      continue;
+    }
+    if (c.view_config || c.more_info || c.dialog) {
       out.push({ key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, islands: islandCards(c), area, transition: c.transition ? { ...c.transition.states } : null, viewport: null });
       for (const vp of caseViewports(c)) {
         out.push({ key: `${key}:${vp}`, cases: [c], fixture: mergeIn({}, c.fixture), height: VIEWPORTS[vp].height, islands: islandCards(c), area, transition: c.transition ? { ...c.transition.states } : null, viewport: vp });
@@ -498,9 +507,18 @@ export function planBatches(cases, {
  * (`more_info_clean_areas`, #1907).
  */
 export function screenExtras(c) {
+  if (c.more_info && c.more_info_handoff === true) {
+    const subview = c.more_info_tab ? 'more_info_tab'
+      : Array.isArray(c.more_info_clean_areas) ? 'more_info_clean_areas'
+      : c.more_info_light_color ? 'more_info_light_color' : null;
+    if (subview) throw new Error(`more_info_handoff cannot be combined with ${subview} on ${c.more_info}`);
+  }
   return {
     ...(c.resources?.length ? { resources: caseResources(c) } : {}),
     ...(c.more_info ? { more_info: c.more_info } : {}),
+    ...(c.more_info && c.more_info_handoff === true ? { more_info_handoff: true } : {}),
+    ...(c.more_info && c.more_info_tab ? { more_info_tab: c.more_info_tab } : {}),
+    ...(c.dialog ? { dialog: c.dialog } : {}),
     ...(c.more_info && c.more_info_light_color ? { more_info_light_color: true } : {}),
     ...(c.more_info && Array.isArray(c.more_info_clean_areas) ? { more_info_clean_areas: c.more_info_clean_areas } : {}),
     ...(c.panel ? { panel: c.panel } : {}),
@@ -508,6 +526,7 @@ export function screenExtras(c) {
     ...(c.panel && c.panel_search ? { panel_search: c.panel_search } : {}),
     ...(c.panel && c.recorder ? { recorder: c.recorder } : {}),
     ...(c.chrome ? { chrome: c.chrome } : {}),
+    ...(c.toast ? { toast: c.toast } : {}),
     ...(Array.isArray(c.regions) && c.regions.length ? { regions: c.regions } : {}),
   };
 }
@@ -526,9 +545,12 @@ export function batchManifest(batch, cases, { adb = null } = {}) {
     canvas: batch.canvas || CANVAS,
     ...(batch.viewport ? { viewport: batch.viewport } : {}),
     ...(batch.more_info ? { more_info: batch.more_info } : {}),
+    ...(batch.more_info_tab ? { more_info_tab: batch.more_info_tab } : {}),
+    ...(batch.dialog ? { dialog: batch.dialog } : {}),
     ...(batch.panel ? { panel: batch.panel } : {}),
     ...(batch.panel_action ? { panel_action: batch.panel_action } : {}),
     ...(batch.chrome ? { chrome: batch.chrome } : {}),
+    ...(batch.toast ? { toast: batch.toast } : {}),
     ...(batch.resources ? { resources: batch.resources } : {}),
     ...(batch.redrawn ? { redrawn: batch.redrawn } : {}),
     ...(batch.loads !== undefined ? { load: batch.loads } : {}),
@@ -697,7 +719,7 @@ export function batchView(id, cases) {
  * DeviceParityReportTest pairs each side's slots by it.
  */
 export function batchSections(cases) {
-  if (cases.length === 1 && (cases[0].view_config || cases[0].panel)) return null;
+  if (cases.length === 1 && (cases[0].view_config || cases[0].panel || cases[0].dialog || cases[0].toast)) return null;
   return sectionOrder(cases).map(({ case: id, width }) => ({ case: id, width }));
 }
 
@@ -707,7 +729,44 @@ export function halves(cases) {
   return [cases.slice(0, m), cases.slice(m)].filter((h) => h.length);
 }
 
-/** Shard [i] of [n] (0-based): every n-th batch, so each shard gets a mix of light and heavy screens. */
+// Per planned screen, in seconds, rounded from #2328's web + Vitro times. Count split retries against
+// their original batch: a packed card screen is more expensive than a single card. Each viewport pays
+// its own cost, so a dialog with two bottom sheets costs 32 + 2 * 25. See README, "On a pull request".
+export function screenCost(batch) {
+  if (batch.more_info) return batch.viewport ? 25 : 32;
+  if (batch.dialog) return 32;
+  if (batch.panel || batch.chrome || batch.toast) return 20;
+  if (batch.transition) return 53;
+  if (batch.key?.startsWith('view:')) return 48;
+  return batch.cases.length > 1 ? 70 : 32;
+}
+
+export const SCREENS_PER_SHARD = 36;
+const TYPICAL_SECONDS = 40; // 37–41 observed across four full runs. Allow extra shards for costly selections.
+
+/** Deal the heaviest screens first, reversing each round so a shard that took a heavy screen gets a
+ * lighter one next. Counts differ by at most one. Keep the original order within each shard. */
+export function shardPlan(batches, count) {
+  const costs = batches.map(screenCost);
+  const total = costs.reduce((sum, seconds) => sum + seconds, 0);
+  const target = Math.ceil(Math.max(batches.length, total / TYPICAL_SECONDS) / SCREENS_PER_SHARD);
+  const n = count ?? Math.max(1, target);
+  const sizes = Array(n).fill(0);
+  const seconds = Array(n).fill(0);
+  const assignment = [];
+  const order = batches.map((_, i) => i).sort((a, b) => costs[b] - costs[a]);
+  for (const [rank, index] of order.entries()) {
+    const slot = rank % n;
+    const i = Math.floor(rank / n) % 2 ? n - 1 - slot : slot;
+    assignment[index] = i;
+    sizes[i]++;
+    seconds[i] += costs[index];
+  }
+  return { assignment, sizes, seconds };
+}
+
+/** Shard [i] of [n] (0-based), also used for an explicit local --shard i/n. */
 export function shard(batches, i, n) {
-  return batches.filter((_, k) => k % n === i);
+  const { assignment } = shardPlan(batches, n);
+  return batches.filter((_, k) => assignment[k] === i);
 }
