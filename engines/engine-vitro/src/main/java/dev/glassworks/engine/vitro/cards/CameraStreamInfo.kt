@@ -4,6 +4,9 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.app.Dialog
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
@@ -79,11 +82,31 @@ internal class CameraStreamInfo(
                 val root = surface.parent as? View ?: return super.cancel()
                 if (!surface.isLaidOut || !AnimatorScale.animating(context)) return super.cancel()
                 closing = true
-                val motion = surface.animate().setDuration(180L).setInterpolator(HaMotion.accelerate())
-                if (wide) motion.scaleX(0.94f).scaleY(0.94f) else motion.translationY(surface.height.toFloat())
-                motion.start()
-                root.animate().alpha(0f).setDuration(180L).setInterpolator(HaMotion.accelerate())
-                    .withEndAction { super.cancel() }.start()
+                surface.animate().cancel()
+                val from = surface.translationY
+                val end = surface.height.toFloat().coerceAtLeast(from)
+                ValueAnimator.ofFloat(0f, 1f).apply {
+                    duration = 180L
+                    interpolator = HaMotion.accelerate()
+                    addUpdateListener {
+                        val t = it.animatedFraction
+                        root.alpha = 1f - t
+                        if (wide) {
+                            surface.scaleX = 1f - 0.06f * t
+                            surface.scaleY = surface.scaleX
+                        } else {
+                            surface.translationY = HaMotion.lerp(from, end, t)
+                        }
+                    }
+                    addListener(object : AnimatorListenerAdapter() {
+                        override fun onAnimationEnd(animation: Animator) = finishExit()
+                    })
+                    start()
+                }
+            }
+
+            private fun finishExit() {
+                if (isShowing) super.cancel()
             }
         }
         val root = object : FrameLayout(context) {
