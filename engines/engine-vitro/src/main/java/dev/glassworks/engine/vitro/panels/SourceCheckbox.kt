@@ -66,11 +66,9 @@ internal class SourceCheckbox(ctx: VitroCardContext, checked: Boolean, mixed: Bo
         if (inside <= 0) return
         val scale = minOf(em * 0.9f, inside.toFloat()) / 16f
         canvas.save()
-        // At 1.5x the centered 1em SVG starts at a half pixel. GeckoView snaps the origin
-        // up and centers the 448-wide tick within its 512-high box. Keep the measured 1x
-        // placement and the centered square dash when the icon fits on whole pixels.
-        val icon = Math.round(em)
-        val snap = tick && em * 0.9f <= inside && (height - icon) % 2 != 0
+        // Snap a half-pixel origin (e.g. 21 px inside 30 px), centering the 448-wide tick
+        // within its 512-high box. Rounding em first would also move nearby fractional sizes.
+        val snap = tick && em * 0.9f <= inside && (height - em) % 2f == 1f
         val center = if (snap) 0.5f else 0f
         val inset = if (snap) scale else 0f
         canvas.translate(width / 2f + center + inset, height / 2f + center)

@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.headerSurface
 import dev.glassworks.engine.vitro.ui.headerText
+import dev.glassworks.engine.vitro.ui.toolbarBottomPadding
 import dev.glassworks.ui.Inter
 
 /** Shared navigation, date toolbar, source picker and empty state of ha-panel-history and ha-panel-logbook. */
@@ -353,10 +354,12 @@ internal abstract class RecorderPanelView(
     private fun topBar(): View {
         val fg = theme.headerText(panel = true)
         val bar = FrameLayout(ctx.context).apply { setBackgroundColor(theme.headerSurface()) }
+        val border = ctx.px(1f).coerceAtLeast(1)
         val row = LinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(ctx.px(12f), 0, ctx.px(12f), 0)
+            // The divider is inside the row. Gecko snaps a half-pixel top up.
+            setPadding(ctx.px(12f), 0, ctx.px(12f), toolbarBottomPadding(border))
         }
         // `ha-menu-button` (the sidebar, HA's frontend's) or, for `back=1`, `ha-icon-button-arrow-prev`.
         val lead = iconButton(if (showBack) "mdi:arrow-left" else "mdi:menu", fg,
@@ -372,12 +375,12 @@ internal abstract class RecorderPanelView(
         // ha-top-app-bar-fixed .title uses the fixed header height as its line height.
         lineBox(ctx, title, 20f, HEADER / (20f * theme.fontScale), gecko = true)
         // ha-top-app-bar-fixed: .title has 24 px of inline-start padding, 8 px on a narrow panel.
-        row.addView(title, LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = ctx.px(if (wide) 24f else 8f) })
+        row.addView(title, LayoutParams(0, ctx.px(HEADER), 1f).apply { marginStart = ctx.px(if (wide) 24f else 8f) })
         row.addView(iconButton("mdi:dots-vertical", fg, HaText.ui("ui.common.menu")) { toFrontend() },
             LayoutParams(ctx.px(48f), ctx.px(48f)))
         bar.addView(row, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         // `--app-header-border-bottom`: the divider along its bottom edge.
-        bar.addView(divider(), FrameLayout.LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1), Gravity.BOTTOM))
+        bar.addView(divider(), FrameLayout.LayoutParams(MATCH_PARENT, border, Gravity.BOTTOM))
         return bar
     }
 
@@ -591,6 +594,7 @@ internal fun sourceLabelParams(label: TextView): LinearLayout.LayoutParams {
 internal fun filterBadge(ctx: VitroCardContext, count: Int) =
     cssText(ctx, 10f, ThemeResolver.parseColor(ctx.theme.vars["text-primary-color"] ?: "#ffffff") ?: android.graphics.Color.WHITE).apply {
         text = count.toString()
+        gravity = Gravity.CENTER
         // Center the run before rounding its advance. Give Android the remaining whole pixels
         // on the right so the text plus padding still fits in the 16 CSS px minimum width.
         minWidth = ctx.px(16f)
