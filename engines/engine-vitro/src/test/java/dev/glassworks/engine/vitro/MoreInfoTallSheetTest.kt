@@ -143,6 +143,7 @@ class MoreInfoTallSheetTest {
         } else {
             view.height
         }
+        assertEquals("the buttons move with the robot", Math.round(24 * dp), buttons.top - robot.bottom)
         return room(header.bottom, robot.top, buttons.bottom + Math.round(12 * dp), end)
     }
 
@@ -151,7 +152,18 @@ class MoreInfoTallSheetTest {
     fun theVacuumsRobotAndButtonsAreCentredOnTheMirror() {
         val (over, under) = vacuumRoom(vacuum("cleaning", fanSpeed = false), fanSpeed = false)
         assertTrue("room over the robot ($over px)", over > 100 * dp)
-        assertEquals(over.toFloat(), under.toFloat(), 1f)
+        assertEquals("Gecko rounds the controls' top to the nearest pixel", (over + under + 1) / 2, over)
+    }
+
+    @Test
+    @Config(qualifiers = MIRROR)
+    fun theVacuumSplitsAnEvenNumberOfPixelsEqually() {
+        val s = vacuum("cleaning", fanSpeed = false)
+        // One device pixel shorter than the Mirror, so neither gap needs the extra pixel.
+        s.measure(MeasureSpec.makeMeasureSpec(s.width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(s.height - 1, MeasureSpec.EXACTLY))
+        s.layout(0, 0, s.measuredWidth, s.measuredHeight)
+        val (over, under) = vacuumRoom(s, fanSpeed = false)
+        assertEquals(over, under)
     }
 
     @Test
@@ -160,7 +172,7 @@ class MoreInfoTallSheetTest {
         val s = vacuum("docked", fanSpeed = true)
         val (over, under) = vacuumRoom(s, fanSpeed = true)
         assertTrue("room over the robot ($over px)", over > 100 * dp)
-        assertEquals(over.toFloat(), under.toFloat(), 1f)
+        assertEquals("Gecko rounds the controls' top to the nearest pixel", (over + under + 1) / 2, over)
         // The fan speed at the bottom of `.content`, as HA's 'Fan speed' sits at the sheet's foot.
         val body = s.body()
         val menu = s.one<HaControlSelectMenu>()
