@@ -15,6 +15,9 @@ import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.engine.vitro.camera.CameraTalkPage
 import dev.glassworks.engine.vitro.camera.CameraMicrophone
 import dev.glassworks.engine.vitro.cards.HaButton
+import dev.glassworks.engine.vitro.cards.AnimatorScale
+import dev.glassworks.engine.vitro.cards.CameraStreamBadge
+import dev.glassworks.engine.vitro.cards.CameraStatus
 import dev.glassworks.engine.vitro.cards.CameraTalkRow
 import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.cards.LiveCameraFeed
@@ -160,7 +163,29 @@ class CameraTwoWayHandOffTest {
         }
     }
 
-    @Test fun expandingOtherConnectionsKeepsTalkMountedAndDismissClosesTheDetails() {
+    @Test fun connectingPulsesUnlessMotionIsReducedAndStopsAtTheFirstFrame() {
+        val original = AnimatorScale.reader
+        val clock = shadowOf(Looper.getMainLooper())
+        try {
+            for (scale in listOf(0f, 1f)) {
+                AnimatorScale.reader = { scale }
+                val button = CameraStreamBadge(ctx()) { null }
+                activity.setContentView(button)
+                showWindow(activity.window.decorView)
+                val dot = button.getChildAt(0)
+                clock.idleFor(java.time.Duration.ofMillis(540))
+                if (scale == 0f) assertEquals(1f, dot.alpha, 0f)
+                else assertTrue("dot should be near its dimmest at 600 ms", dot.alpha in .29f.. .55f)
+                button.update(CameraStatus(CameraStreamKind.HLS, connecting = false))
+                clock.idleFor(java.time.Duration.ofMillis(600))
+                assertEquals(1f, dot.alpha, 0f)
+            }
+        } finally {
+            AnimatorScale.reader = original
+        }
+    }
+
+    @Test fun expandingOtherConnectionsKeepsTheSheetMountedAndDismissClosesTheDetails() {
         val requests = mutableListOf<String>()
         store.putLocal(camera())
         answer(capabilities(true))
