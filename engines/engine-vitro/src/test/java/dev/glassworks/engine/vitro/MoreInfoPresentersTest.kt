@@ -245,6 +245,8 @@ class MoreInfoPresentersTest {
             domain == "fan" -> MoreInfoPadding.CONTENT
             // Since #1894: a scene's state-card-scene row sits in HA's `.content` (MoreInfoScenePresenter).
             domain == "scene" -> MoreInfoPadding.CONTENT
+            // more-info-script's state header, queue and button group sit inside the same 24 px content inset.
+            domain == "script" -> MoreInfoPadding.CONTENT
             domain in OLD_CONTENT -> MoreInfoPadding.CONTENT
             domain !in OLD_CONTROL -> MoreInfoPadding.SENSOR
             else -> MoreInfoPadding.CONTROL

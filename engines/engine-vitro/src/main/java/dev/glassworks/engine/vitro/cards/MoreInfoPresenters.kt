@@ -24,7 +24,7 @@ internal object MoreInfoPresenters {
         MoreInfoLockPresenter,
         MoreInfoMediaPresenter,
         MoreInfoSheet.Presenters.ALARM,
-        MoreInfoSheet.Presenters.ACTION,
+        MoreInfoScriptPresenter,
         MoreInfoScenePresenter,
         MoreInfoSheet.Presenters.STATE_ROW,
         MoreInfoVacuumPresenter,
