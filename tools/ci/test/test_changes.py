@@ -475,6 +475,13 @@ class PrYmlSpeedUps(unittest.TestCase):
             self.assertIn(f"'{f}'", key, f)
         fake = job.split('      - name: The fake Home Assistant\n', 1)[1].split('\n      - ', 1)[0]
         self.assertIn('python3 tools/vitro-parity/frontend_pin.py\n', fake)
+        # The locale-string check caches the same frontend dir and must also key on both pin files.
+        loc_key = re.search(
+            r"(?m)^          key: vitro-locale-frontend-\$\{\{ hashFiles\(([^)]*)\) \}\}$",
+            self.jobs['scripts'],
+        ).group(1)
+        for f in ('tools/perf/hafrontend.py', 'tools/vitro-parity/frontend_pin.py'):
+            self.assertIn(f"'{f}'", loc_key, f)
 
     def test_ffmpeg_comes_from_the_cached_apt_packages(self):
         self.assertNotIn('apt-get -qq install -y --no-install-recommends ffmpeg', self.yml)

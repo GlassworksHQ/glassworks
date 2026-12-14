@@ -13,17 +13,21 @@ them runs on this computer; the fake only hands them to the browser, as HACS's `
 Touches: the network (GitHub releases and raw files), the cache folder, and, for `pin`, cards.json.
 """
 import hashlib
+import http.client
 import json
 import os
 import shutil
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PINS = os.path.join(HERE, "cards.json")
 CACHE = os.path.join(os.environ.get("GW_PERF_CACHE") or os.path.join(os.path.expanduser("~"), ".cache", "glassworks-perf"), "cards")
+ATTEMPTS = 3
+RETRY_DELAY_S = 2.0
 
 # name: the folder HACS would install it to (/hacsfiles/<name>/); main: the module the resource points at; files:
 # the release's assets to keep (every asset whose name ends with one of `assets`), or `raw` files from the repo at
@@ -81,19 +85,46 @@ CARDS = [
 ]
 
 
-def _download(url, dest):
-    tmp = dest + ".part"
-    os.makedirs(os.path.dirname(dest), exist_ok=True)
+def _download_to(url, tmp):
+    os.makedirs(os.path.dirname(tmp), exist_ok=True)
     req = urllib.request.Request(url, headers={"User-Agent": "glassworks-vitro-parity"})
+    expected_len = None
+    written = 0
     try:
         with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
-            shutil.copyfileobj(r, f)
+            cl = r.headers.get("Content-Length") if r.headers else None
+            if cl is not None:
+                try:
+                    expected_len = int(cl)
+                except ValueError:
+                    expected_len = None
+            while True:
+                block = r.read(1 << 20)
+                if not block:
+                    break
+                f.write(block)
+                written += len(block)
     except urllib.error.URLError as e:
         # A Python without a CA store (python.org's macOS build before "Install Certificates"): curl has the system's.
         if "CERTIFICATE_VERIFY_FAILED" not in str(e) or not shutil.which("curl"):
             raise
         subprocess.run(["curl", "-fsSL", "--max-time", "300", "-o", tmp, url], check=True)
-    os.replace(tmp, dest)
+        return
+    if expected_len is not None and written != expected_len:
+        raise OSError(f"truncated download: got {written} of {expected_len} bytes")
+
+
+def _download(url, dest):
+    tmp = dest + ".part"
+    try:
+        _download_to(url, tmp)
+        os.replace(tmp, dest)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except FileNotFoundError:
+            pass
+        raise
 
 
 def _sha256(path):
@@ -117,7 +148,7 @@ def resources(pins=None):
             for c in pins if not c.get("on_demand")]
 
 
-def path(name, file, pins=None):
+def path(name, file, pins=None, *, attempts=ATTEMPTS, retry_delay=RETRY_DELAY_S):
     """The cached, checked file `file` of card `name` (downloaded on first use), or None if it isn't pinned."""
     pins = pins or load()
     card = next((c for c in pins if c["name"] == name), None)
@@ -125,13 +156,36 @@ def path(name, file, pins=None):
     if not pin:
         return None
     dest = os.path.join(CACHE, f"{name}-{card['version']}", file)
-    if not os.path.exists(dest):
-        _download(pin["url"], dest)
-    got = _sha256(dest)
-    if got != pin["sha256"]:
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    if os.path.exists(dest):
+        got = _sha256(dest)
+        if got == pin["sha256"]:
+            return dest
+        print(f"{name}/{file}: cached SHA-256 {got}, expected {pin['sha256']}; deleting and re-downloading",
+              file=sys.stderr)
         os.remove(dest)
-        raise RuntimeError(f"{name}/{file}: SHA-256 {got}, expected {pin['sha256']}; deleted")
-    return dest
+    last_err = None
+    tries = max(1, attempts)
+    for attempt in range(1, tries + 1):
+        tmp = f"{dest}.part.{os.getpid()}.{attempt}"
+        try:
+            _download_to(pin["url"], tmp)
+            got = _sha256(tmp)
+            if got != pin["sha256"]:
+                raise ValueError(f"SHA-256 {got}, expected {pin['sha256']}")
+            os.replace(tmp, dest)
+            return dest
+        except (urllib.error.URLError, http.client.HTTPException, subprocess.CalledProcessError, OSError, ValueError) as e:
+            last_err = e
+            try:
+                os.remove(tmp)
+            except FileNotFoundError:
+                pass
+            if attempt < tries:
+                print(f"{name}/{file}: attempt {attempt}/{tries} failed ({e}); retrying", file=sys.stderr)
+                if retry_delay > 0:
+                    time.sleep(retry_delay * attempt)
+    raise RuntimeError(f"{name}/{file}: {last_err}; not cached")
 
 
 def _release_assets(repo, tag):

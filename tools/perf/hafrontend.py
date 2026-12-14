@@ -11,9 +11,12 @@ The Vitro parity harness pins its own build (tools/vitro-parity/frontend_pin.py)
 the same code: `root(version, sha256)`. Clarity's pin is VERSION and SHA256 here, and only Clarity's.
 """
 import hashlib
+import http.client
 import os
 import shutil
 import sys
+import time
+import urllib.error
 import urllib.request
 import zipfile
 
@@ -22,6 +25,8 @@ SHA256 = "df2af7a45296c6701de41b1d7e8582179c48ccf942ca17df0bea99aab4258730"
 LICENSE = "Apache-2.0"
 
 CACHE = os.environ.get("GW_PERF_CACHE") or os.path.join(os.path.expanduser("~"), ".cache", "glassworks-perf")
+ATTEMPTS = 3
+RETRY_DELAY_S = 2.0
 
 
 def sha256(path):
@@ -32,21 +37,62 @@ def sha256(path):
     return h.hexdigest()
 
 
-def wheel_path(version=VERSION, digest=SHA256):
-    """The wheel, fetched if it isn't cached; refused if its hash isn't the pinned one."""
+def _download_to(url, tmp, timeout=300):
+    expected_len = None
+    written = 0
+    with urllib.request.urlopen(url, timeout=timeout) as r, open(tmp, "wb") as f:
+        cl = r.headers.get("Content-Length") if r.headers else None
+        if cl is not None:
+            try:
+                expected_len = int(cl)
+            except ValueError:
+                expected_len = None
+        while True:
+            block = r.read(1 << 20)
+            if not block:
+                break
+            f.write(block)
+            written += len(block)
+    if expected_len is not None and written != expected_len:
+        raise OSError(f"truncated download: got {written} of {expected_len} bytes")
+
+
+def wheel_path(version=VERSION, digest=SHA256, *, attempts=ATTEMPTS, retry_delay=RETRY_DELAY_S):
+    """The wheel, fetched if it isn't cached; a bad cached copy is deleted and re-downloaded, and a
+    download is moved into the cache only after its SHA-256 matches the pinned one."""
     wheel = f"home_assistant_frontend-{version}-py3-none-any.whl"
-    os.makedirs(os.path.join(CACHE, "dl"), exist_ok=True)
-    path = os.path.join(CACHE, "dl", wheel)
-    if not os.path.exists(path):
-        tmp = path + ".part"
-        url = "https://files.pythonhosted.org/packages/py3/h/home-assistant-frontend/" + wheel
-        with urllib.request.urlopen(url, timeout=300) as r, open(tmp, "wb") as f:
-            shutil.copyfileobj(r, f)
-        os.replace(tmp, path)
-    got = sha256(path)
-    if got != digest:
-        raise SystemExit(f"{wheel}: SHA-256 {got}, expected {digest}; not used (delete it to fetch again)")
-    return path
+    dl = os.path.join(CACHE, "dl")
+    os.makedirs(dl, exist_ok=True)
+    path = os.path.join(dl, wheel)
+    if os.path.exists(path):
+        got = sha256(path)
+        if got == digest:
+            return path
+        print(f"{wheel}: cached SHA-256 {got}, expected {digest}; deleting and re-downloading", file=sys.stderr)
+        os.remove(path)
+    url = "https://files.pythonhosted.org/packages/py3/h/home-assistant-frontend/" + wheel
+    last_err = None
+    tries = max(1, attempts)
+    for attempt in range(1, tries + 1):
+        tmp = f"{path}.part.{os.getpid()}.{attempt}"
+        try:
+            _download_to(url, tmp)
+            got = sha256(tmp)
+            if got != digest:
+                raise ValueError(f"SHA-256 {got}, expected {digest}")
+            os.replace(tmp, path)
+            return path
+        except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as e:
+            last_err = e
+            try:
+                os.remove(tmp)
+            except FileNotFoundError:
+                pass
+            if attempt < tries:
+                print(f"{wheel}: attempt {attempt}/{tries} failed ({e}); retrying", file=sys.stderr)
+                if retry_delay > 0:
+                    time.sleep(retry_delay * attempt)
+    raise SystemExit(f"{wheel}: {last_err}; not used")
 
 
 def root(version=VERSION, digest=SHA256):
@@ -57,7 +103,14 @@ def root(version=VERSION, digest=SHA256):
         return os.environ["GW_PERF_FRONTEND"]
     out = os.path.join(CACHE, f"hass_frontend-{version}")
     done = os.path.join(out, ".unpacked")
-    if not os.path.exists(done):
+    unpacked = False
+    if os.path.exists(done) and os.path.isdir(os.path.join(out, "hass_frontend")):
+        try:
+            with open(done) as f:
+                unpacked = f.read().strip() == digest
+        except OSError:
+            unpacked = False
+    if not unpacked:
         shutil.rmtree(out, ignore_errors=True)
         with zipfile.ZipFile(wheel_path(version, digest)) as z:
             for name in z.namelist():
