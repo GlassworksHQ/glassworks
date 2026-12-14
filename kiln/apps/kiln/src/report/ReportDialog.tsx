@@ -234,7 +234,7 @@ export function SentSheet({ sent, contact }: { sent: Sent; contact: string }) {
     <>
       <Dialog.Title asChild><h3>Thanks, it&apos;s on GitHub</h3></Dialog.Title>
       {contact
-        ? <Dialog.Description>Your report is issue #{sent.number}. Anyone can read it there, and we may ask a question under it.</Dialog.Description>
+        ? <Dialog.Description>Your report is issue #{sent.number}. Anyone can read it there, and we may ask a question under it. With a GitHub account, press Subscribe on the issue to get replies by email.</Dialog.Description>
         : (
           <>
             <Dialog.Description>Your report is issue #{sent.number}. You didn&apos;t leave a way to reach you, so we can&apos;t tell you when there&apos;s news. Keep this link to check on it: <a className="link" href={sent.url} target="_blank" rel="noreferrer">{at}</a></Dialog.Description>
@@ -255,7 +255,7 @@ export function SentSheet({ sent, contact }: { sent: Sent; contact: string }) {
 
 /**
  * The optional "How can we reach you?", on both reports: free-form, so we can follow up. It shows on GitHub as typed, in
- * a code span (GitHub neither links, mails nor notifies it), and Kiln doesn't check it. It's public, so the line under it
+ * a code block (GitHub neither links, mails nor notifies it), and Kiln doesn't check it. It's public, so the line under it
  * gives the private way: copy the report and email it.
  */
 export function ContactField({ value, onChange, error }: { value: string; onChange: (e: { target: { value: string } }) => void; error?: string }) {

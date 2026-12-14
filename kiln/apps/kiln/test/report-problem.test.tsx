@@ -81,7 +81,7 @@ describe('Report a problem', () => {
     expect(body).toContain('### Area\n\nWeb installer');
     expect(body).toContain('(removed)');
     expect(body).not.toContain('192.168.1.20');
-    expect(body).toContain('`name@example.com`');
+    expect(body).toContain('```\nname@example.com\n```');
     fireEvent.click(screen.getByText('Send report'));
     await screen.findByText('Thanks, it\'s on GitHub');
     expect(sent).toHaveLength(1);
@@ -107,7 +107,7 @@ describe('Report a problem', () => {
       expect(screen.getByRole('link', { name: 'github.com/GlassworksHQ/glassworks/issues/91' }).getAttribute('href')).toBe('https://github.com/GlassworksHQ/glassworks/issues/91');
       expect(screen.getByRole('link', { name: 'hi@glassworks.dev' }).getAttribute('href')).toMatch(/^mailto:hi@glassworks\.dev\?subject=Issue%20%23\d+$/);
     } else {
-      expect(screen.getByText(/we may ask a question under it/)).toBeTruthy();
+      expect(screen.getByText(/we may ask a question under it\. With a GitHub account, press Subscribe/)).toBeTruthy();
     }
   });
 
@@ -183,7 +183,7 @@ describe('the device report', () => {
     type('How can we reach you? (optional)', 'octocat on GitHub');
     fireEvent.click(screen.getByText('Preview'));
     await screen.findByText('This goes on GitHub, in public');
-    expect(document.querySelector('.report-preview pre')!.textContent).toContain('they left this contact: `octocat on GitHub`');
+    expect(document.querySelector('.report-preview pre')!.textContent).toContain('They left the following contact info on Kiln:\n\n```\noctocat on GitHub\n```');
     fireEvent.click(screen.getByText('Send report'));
     await screen.findByText('Thanks, it\'s on GitHub');
     expect(sent[0]!.kind).toBeUndefined();
