@@ -232,7 +232,7 @@ async function main() {
   mkdirSync(out, { recursive: true });
   // A manifest of another shard count is an earlier run's: the report reads only the screens the manifests list.
   for (const f of readdirSync(out)) if (/^run-\d+-of-\d+\.json$/.test(f) && !f.endsWith(`-of-${sn}.json`)) rmSync(join(out, f));
-  console.log(`device parity: ${CANVAS.width}x${CANVAS.height} CSS px at ${CANVAS.density}, widths ${WIDTHS.map((w) => w.css).join('/')} (islands ${ISLAND_WIDTHS.map((w) => w.css).join('/')}), ${cases.length} cases (${Object.keys(skipped).length} not run on the device), ${all.length} screens, shard ${si}/${sn}: ${mine.length} screens, ${mine.reduce((s, b) => s + b.cases.length, 0)} cases (${batchSections(mine.flatMap((b) => b.cases.map((id) => byId.get(id))).filter((c) => !c.view_config && !c.panel && !c.more_info)).length} cards, ${mine.filter((b) => byId.get(b.cases[0])?.view_config).length} views, ${mine.filter((b) => b.panel).length} panels)`);
+  console.log(`device parity: ${CANVAS.width}x${CANVAS.height} CSS px at ${CANVAS.density}, widths ${WIDTHS.map((w) => w.css).join('/')} (islands ${ISLAND_WIDTHS.map((w) => w.css).join('/')}), ${cases.length} cases (${Object.keys(skipped).length} not run on the device), ${all.length} screens, shard ${si}/${sn}: ${mine.length} screens, ${mine.reduce((s, b) => s + b.cases.length, 0)} cases (${batchSections(mine.flatMap((b) => b.cases.map((id) => byId.get(id))).filter((c) => !c.view_config && !c.panel && !c.more_info && !c.toast)).length} cards, ${mine.filter((b) => byId.get(b.cases[0])?.view_config).length} views, ${mine.filter((b) => b.panel).length} panels)`);
 
   // The emulator, checked before anything touches it.
   const qemu = await shell('getprop ro.kernel.qemu; getprop ro.boot.qemu');

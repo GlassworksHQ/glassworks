@@ -193,24 +193,94 @@ test('toastState dispatches hass-notification with duration -1 once and waits fo
     assert.equal(events.length, 1);
   });
 
-  // Still animating in (opacity < 1): must wait.
+  // Still animating in (opacity < 1): must wait even after our notification is dispatched.
   const fadingDiv = makeEl('div', { attrs: { class: 'toast active visible' }, rect: makeBox(365, 656, 350, 48), style: { opacity: '0.5' } });
   const fadingToast = makeEl('ha-toast', { shadow: [fadingDiv] });
+  fadingToast.labelText = toastCfg.message;
   const mgrFading = makeEl('notification-manager', { shadow: [fadingToast] });
   await withFakeDom([ha, mgrFading], () => {
     assert.equal(toastState({ toast: toastCfg }), null);
+    assert.equal(toastState({ toast: toastCfg }), null);
   });
 
-  // Settled (opacity 1): returns the toast element.
-  const visibleDiv = makeEl('div', { attrs: { class: 'toast active visible' }, rect: makeBox(365, 656, 350, 48), style: { opacity: '1' } });
+  // Settled (opacity 1): returns the toast element once it matches the dispatched message.
+  const msgSpan = makeEl('span', { attrs: { class: 'message' }, text: toastCfg.message });
+  const visibleDiv = makeEl('div', { attrs: { class: 'toast active visible' }, rect: makeBox(365, 656, 350, 48), style: { opacity: '1' }, children: [msgSpan] });
   const settledToast = makeEl('ha-toast', { shadow: [visibleDiv] });
+  settledToast.labelText = toastCfg.message;
   const mgr = makeEl('notification-manager', { shadow: [settledToast] });
   await withFakeDom([ha, mgr], () => {
+    const before = events.length;
+    assert.equal(toastState({ toast: toastCfg }), null);
+    assert.equal(events.length, before + 1);
     const open = toastState({ toast: toastCfg });
     assert.ok(open);
     assert.equal(open.el, visibleDiv);
     assert.equal(open.host, 'ha-toast');
   });
+});
+
+test('toastState ignores unrelated pre-existing toasts and waits for the dispatched notification (#2213)', async () => {
+  const events = [];
+  const ha = makeEl('home-assistant');
+  ha.addEventListener('hass-notification', (ev) => events.push(ev.detail));
+  const toastCfg = { message: 'Automation reloaded', dismissable: false };
+
+  const staleMsg = makeEl('span', { attrs: { class: 'message' }, text: 'Connection lost. Reconnecting…' });
+  const staleDiv = makeEl('div', { attrs: { class: 'toast active visible' }, rect: makeBox(365, 656, 350, 48), style: { opacity: '1' }, children: [staleMsg] });
+  const staleToast = makeEl('ha-toast', { shadow: [staleDiv] });
+  staleToast.labelText = 'Connection lost. Reconnecting…';
+
+  const ourMsg = makeEl('span', { attrs: { class: 'message' }, text: toastCfg.message });
+  const ourDiv = makeEl('div', { attrs: { class: 'toast active visible' }, rect: makeBox(365, 600, 350, 48), style: { opacity: '1' }, children: [ourMsg] });
+  const ourToast = makeEl('ha-toast', { shadow: [ourDiv] });
+  ourToast.labelText = toastCfg.message;
+
+  const mgr = makeEl('notification-manager', { shadow: [staleToast] });
+  await withFakeDom([ha, mgr], () => {
+    // Pre-existing unrelated toast must NOT be returned; our toast must be dispatched.
+    assert.equal(toastState({ toast: toastCfg }), null);
+    assert.equal(events.length, 1);
+    assert.equal(events[0].message, toastCfg.message);
+    // Still only the unrelated toast visible: still null.
+    assert.equal(toastState({ toast: toastCfg }), null);
+    // Once our matching toast appears alongside the stale one, only ours is returned.
+    mgr.shadowRoot.children.push(ourToast);
+    mgr.shadowRoot.childNodes.push(ourToast);
+    const open = toastState({ toast: toastCfg });
+    assert.ok(open);
+    assert.equal(open.el, ourDiv);
+    assert.equal(open.host, 'ha-toast');
+  });
+});
+
+test('toastState retries after 5 s using unfrozen monotonic clock even when Date.now is frozen (#2213)', async () => {
+  const events = [];
+  const ha = makeEl('home-assistant');
+  ha.addEventListener('hass-notification', (ev) => events.push(ev.detail));
+  const toastCfg = { message: 'Retry under frozen Date', dismissable: false };
+  const origDateNow = Date.now;
+  const origPerf = globalThis.performance;
+  let monoMs = 1000;
+  try {
+    Date.now = () => 1_700_000_000_000; // frozen wall clock, matching content.js holdClock
+    Object.defineProperty(globalThis, 'performance', { configurable: true, writable: true, value: { now: () => monoMs } });
+    await withFakeDom([ha], () => {
+      assert.equal(toastState({ toast: toastCfg }), null);
+      assert.equal(events.length, 1);
+      // Within 5 s on the monotonic clock: no retry yet.
+      monoMs = 5500;
+      assert.equal(toastState({ toast: toastCfg }), null);
+      assert.equal(events.length, 1);
+      // Past 5 s on the monotonic clock while Date.now is still frozen: must retry.
+      monoMs = 6200;
+      assert.equal(toastState({ toast: toastCfg }), null);
+      assert.equal(events.length, 2);
+    });
+  } finally {
+    Date.now = origDateNow;
+    Object.defineProperty(globalThis, 'performance', { configurable: true, writable: true, value: origPerf });
+  }
 });
 
 test('pageProbe emits open ha-toast as slot 0 with toast color region and omits sibling assistive-message (#2213)', async () => {

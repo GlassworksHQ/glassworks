@@ -1193,20 +1193,44 @@ export function toastState(opts) {
     }
     return null;
   };
-  const mgr = find(document, 'notification-manager');
-  const toastEl = mgr && mgr.shadowRoot && find(mgr.shadowRoot, 'ha-toast');
-  const surface = toastEl && toastEl.shadowRoot && toastEl.shadowRoot.querySelector('.toast.active.visible');
-  if (surface) {
-    const r = surface.getBoundingClientRect();
-    const op = parseFloat(getComputedStyle(surface).opacity);
-    if (r.width >= 1 && r.height >= 1 && (Number.isNaN(op) || op >= 0.99)) {
-      return { el: surface, host: 'ha-toast' };
+  const findAll = (root, name, out = []) => {
+    if (!root) return out;
+    for (const e of root.querySelectorAll('*')) {
+      if (e.localName === name) out.push(e);
+      if (e.shadowRoot) findAll(e.shadowRoot, name, out);
     }
-    return null;
-  }
+    return out;
+  };
+  const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+  const textOf = (el) => {
+    if (!el) return '';
+    if (typeof el.textContent === 'string' && el.textContent) return el.textContent;
+    return (el.childNodes || []).map((c) => (c.nodeType === 3 ? (c.data || c.nodeValue || '') : textOf(c))).join('');
+  };
   const key = JSON.stringify(cfg);
   const asked = window.__gwToastSent;
-  if (!asked || asked.key !== key || Date.now() - asked.at > 5000) {
+  // Timed by performance.now() because holdClock freezes Date.now() during parity runs.
+  const now = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+  const wantMsg = norm(cfg.message);
+  if (asked && asked.key === key) {
+    const mgr = find(document, 'notification-manager');
+    const toastEls = mgr && mgr.shadowRoot ? findAll(mgr.shadowRoot, 'ha-toast') : [];
+    for (let i = toastEls.length - 1; i >= 0; i--) {
+      const toastEl = toastEls[i];
+      const surface = toastEl && toastEl.shadowRoot && toastEl.shadowRoot.querySelector('.toast.active.visible');
+      if (!surface) continue;
+      const msgEl = surface.querySelector && surface.querySelector('.message');
+      const shownMsg = norm((typeof toastEl.labelText === 'string' && toastEl.labelText) || textOf(msgEl));
+      if (shownMsg !== wantMsg) continue;
+      const r = surface.getBoundingClientRect();
+      const op = parseFloat(getComputedStyle(surface).opacity);
+      if (r.width >= 1 && r.height >= 1 && (Number.isNaN(op) || op >= 0.99)) {
+        return { el: surface, host: 'ha-toast' };
+      }
+      return null;
+    }
+  }
+  if (!asked || asked.key !== key || now - asked.at > 5000) {
     const ha = document.querySelector('home-assistant');
     if (ha) {
       const detail = {
@@ -1216,7 +1240,7 @@ export function toastState(opts) {
         ...(cfg.action ? { action: { text: cfg.action, action: () => {} } } : {}),
       };
       ha.dispatchEvent(new CustomEvent('hass-notification', { detail, bubbles: true, composed: true }));
-      window.__gwToastSent = { key, at: Date.now() };
+      window.__gwToastSent = { key, at: now };
     }
   }
   return null;

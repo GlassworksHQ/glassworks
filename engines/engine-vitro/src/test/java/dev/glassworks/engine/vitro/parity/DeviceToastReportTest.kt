@@ -97,8 +97,9 @@ class DeviceToastReportTest {
         )
         relayout(host)
         val tv = vv.toastsHost.activeToastView!!
-        // Mid-fade (alpha 0) must not emit yet so captures never race the 150 ms entrance animation.
+        // Mid-fade (alpha 0.5) must not emit yet so captures never race the 150 ms entrance animation.
         tv.alpha = 0.5f
+        assertEquals(null, VitroDump.activeReadyToast(host))
         val midFade = VitroDump.dump(host, density = 1f, toast = true)
         assertEquals(0, midFade.getJSONArray("slots").length())
 
@@ -106,6 +107,7 @@ class DeviceToastReportTest {
         tv.alpha = 1f
         tv.translationY = 0f
         relayout(host)
+        assertEquals(tv, VitroDump.activeReadyToast(host))
 
         val dump = VitroDump.dump(host, density = 1f, toast = true)
         val slots = dump.getJSONArray("slots")
@@ -153,11 +155,12 @@ class DeviceToastReportTest {
         vitroRecolor: Boolean = false,
         dropVitroToast: Boolean = false,
         dropWebToast: Boolean = false,
+        knownJson: String? = null,
     ) {
         val dir = tmp.newFolder()
         val outDir = tmp.newFolder()
         val knownFile = File(tmp.newFolder(), "device-known.json").apply {
-            writeText(JSONObject().put("_comment", "synthetic toast test known list").toString(1))
+            writeText(knownJson ?: JSONObject().put("_comment", "synthetic toast test known list").toString(1))
         }
         val bDir = File(dir, "b000").apply { mkdirs() }
         val d = 1.5
@@ -288,6 +291,35 @@ class DeviceToastReportTest {
         } catch (e: AssertionError) {
             val msg = e.message.orEmpty()
             assertTrue("expected neither side showed the toast error, got: $msg", msg.contains("neither side showed the toast"))
+        }
+    }
+
+    @Test
+    fun oneSidedToastStillFailsAsErrorEvenWithKnownInkEntry() {
+        val knownWithInk = """{"narrow/toast-action-dark": {"ink": "#2337"}}"""
+        try {
+            runReport(
+                caseId = "toast-action-dark",
+                viewport = "narrow",
+                dropVitroToast = true,
+                knownJson = knownWithInk,
+            )
+            fail("one-sided missing Vitro toast must fail as error even when device-known.json names an ink issue")
+        } catch (e: AssertionError) {
+            val msg = e.message.orEmpty()
+            assertTrue("expected Vitro toast missing error, got: $msg", msg.contains("Vitro's toast didn't show"))
+        }
+        try {
+            runReport(
+                caseId = "toast-action-dark",
+                viewport = "narrow",
+                dropWebToast = true,
+                knownJson = knownWithInk,
+            )
+            fail("one-sided missing web toast must fail as error even when device-known.json names an ink issue")
+        } catch (e: AssertionError) {
+            val msg = e.message.orEmpty()
+            assertTrue("expected HA toast missing error, got: $msg", msg.contains("HA's toast didn't show"))
         }
     }
 }

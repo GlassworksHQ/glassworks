@@ -585,11 +585,6 @@ class DeviceParityRun {
             if (ready && toast != null) {
                 toastOpen = true
                 if (engine == "vitro") {
-                    val trDeadline = SystemClock.elapsedRealtime() + 5_000
-                    while (SystemClock.elapsedRealtime() < trDeadline) {
-                        if (onMain { dev.glassworks.engine.vitro.data.HaText.ui("ui.common.close").isNotEmpty() }) break
-                        SystemClock.sleep(100)
-                    }
                     onMain {
                         val vv = VitroDump.vitroView(page.view)
                         if (vv == null) {
@@ -607,6 +602,12 @@ class DeviceParityRun {
                                 ),
                             )
                         }
+                    }
+                    // Wait for the active toast view itself to attach, lay out, and settle at full opacity (#2213).
+                    val toastDeadline = SystemClock.elapsedRealtime() + 5_000
+                    while (SystemClock.elapsedRealtime() < toastDeadline) {
+                        if (onMain { VitroDump.activeReadyToast(page.view) != null }) break
+                        SystemClock.sleep(50)
                     }
                 }
                 since = SystemClock.elapsedRealtime()

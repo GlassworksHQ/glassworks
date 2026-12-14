@@ -505,7 +505,7 @@ object VitroDump {
             appendTextsAndDescribed(vv, 0, density, texts, described, overlayHost, overlayRect)
         }
         if (toast && vv != null) {
-            val t = vv.toastsHost.activeToastView?.takeIf { it.isShown && it.width > 0 && it.height > 0 && it.alpha >= 0.99f }
+            val t = activeReadyToast(vv)
             if (t != null) {
                 val at = screen(t)
                 slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", t.width).put("h", t.height)
@@ -603,6 +603,17 @@ object VitroDump {
         // with nothing to measure, as the host harness reads it (ParityViews.describedViews).
         all(root).filter { it !is TextView && it !is ViewGroup && !it.contentDescription.isNullOrBlank() && it.width > 0 && it.height > 0 && shown(it, root) }
             .forEach { d -> described.put(JSONObject().put("slot", slotIndex).put("text", d.contentDescription.toString().replace(Regex("[\\s\\u00A0]+"), " ").trim())) }
+    }
+
+    /**
+     * The active toast view inside [root] once it is attached, visible, laid out, and settled at full opacity (#2213),
+     * or `null` while hidden or mid-fade.
+     */
+    fun activeReadyToast(root: View): View? {
+        val vv = vitroView(root) ?: return null
+        return vv.toastsHost.activeToastView?.takeIf {
+            it.isAttachedToWindow && it.isShown && it.width > 0 && it.height > 0 && it.alpha >= 0.99f
+        }
     }
 
     /**

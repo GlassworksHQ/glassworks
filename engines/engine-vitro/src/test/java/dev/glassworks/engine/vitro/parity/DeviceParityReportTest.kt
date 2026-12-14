@@ -379,7 +379,8 @@ class DeviceParityReportTest {
                     val only = if (dialog) (if (wIdx.isEmpty()) "Vitro opens a More Info sheet where HA's dialog didn't open" else "HA opens its More Info dialog and Vitro's sheet didn't open")
                         else if (toast) (if (wIdx.isEmpty()) "Vitro shows a toast where HA's toast didn't show" else "HA shows a toast and Vitro's toast didn't show")
                         else if (wIdx.isEmpty()) "Vitro draws a card the web doesn't" else "the web draws a card Vitro doesn't"
-                    cards += card(null, null, notes, finding = only)
+                    if (toast) cards += card(null, null, notes, error = only)
+                    else cards += card(null, null, notes, finding = only)
                     continue
                 }
                 // One row per case and width: its slots, worst over them. Save the worst slot's comparison strip
