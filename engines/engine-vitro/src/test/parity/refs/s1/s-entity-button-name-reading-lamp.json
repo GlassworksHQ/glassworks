@@ -2,7 +2,8 @@
  "case": "s-entity-button-name-reading-lamp",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "10b3bf7a01c2fe2909f74e7888ce39236a0d0d5f880d7c74708c495ca92666d6",
+ "pngSha256": "a6e673100b9638e3b832a8c544ab7bc4cdfc5b819d20576c93aae54a443e22b9",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Reading Lamp",
-   "x": 71.98,
+   "x": 71.5,
    "y": 93.75,
-   "w": 102.02,
+   "w": 103,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -142,5 +143,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
