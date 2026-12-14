@@ -106,6 +106,30 @@ numeric comparison (commit, then reveal) covers networks where neither works.
    [baresip note](sip-intercom-baresip.md) found for the shard, so the test sets `call_accept yes` like the shard
    does.
 
+7. **One panel on the S1** (2026-12-13, verified). Aqara S1 Plus, Android 10, Glassworks 1.1.4 with the radio as a
+   Thread router. A signed test build of this branch went over it as 1.1.4 (`test-build.yml`'s version input; the
+   branch-name form is refused by the signing environment), and the shard was installed through Manage. Its
+   `minApp` was set to 1.1.4 for this run only, never committed.
+   - **DNS-SD:** NsdService registered `_glassworks-intercom._udp` on port 5060 with the TXT record, and the panel's
+     own browse found and resolved it. The shard leaves its own id out of the list.
+   - **Home Assistant:** a new entity, *Aqara S1 Plus Intercom peer*, platform `esphome`, `entity_category:
+     diagnostic`, enabled, with the value `intercom-peer/v1 <id> Aqara%20S1%20Plus <one IPv4> 5060 <fingerprint>`.
+     The panel has no global IPv6, so it published only its IPv4 address.
+   - **Settings › Intercom:** "This panel: Aqara S1 Plus · <address>:5060", "No other panels found yet…", Add a
+     panel, then "With a door station or phone system" with "Ready for calls with other panels. No door station or
+     phone system set up."
+   - **Add a panel**, typed on Manage:
+     - `not-an-address` → the card "That isn't a local network address."
+     - an RFC 1918 address with nothing behind it → the card "Pairing ran out of time. Try again." 120 s later, gone
+       after 6 s.
+
+     Both cards stayed hidden while the panel's own settings were open: shard cards sit below them. That's why the
+     settings now repeat where a pairing stands, with Confirm and Decline there when this panel is asked.
+   - **Stop time:** not measurable here. Turning the shard off, and Restart app (on the panel and from Manage), both
+     end the process. `KioskService.onDestroy` never runs, so `IntercomShard.stop()` doesn't either, and
+     `am stopservice` is refused to the shell. The 5 s wait stays until a path that stops the service in-process can be
+     timed.
+
 ## Result
 
 | Question | Answer | Confidence |
