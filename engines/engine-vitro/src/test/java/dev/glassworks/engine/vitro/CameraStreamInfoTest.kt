@@ -32,6 +32,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowChoreographer
 import java.time.Duration
 
 /** HA 20261125.1 dialog-camera-stream-info, measured with WebRTC in use and HLS unsupported. */
@@ -139,15 +140,16 @@ class CameraStreamInfoTest {
     }
 
     @Test fun draggingDownOnTheHandleDismissesTheDetails() {
-        // Robolectric normally runs animators at scale zero. Sample a real intermediate frame.
-        val animator = android.animation.ValueAnimator::class.java
-        val setter = animator.getMethod("setDurationScale", Float::class.javaPrimitiveType)
-        val old = android.animation.ValueAnimator.getDurationScale()
+        // Advance vsync with the test clock so 110 ms samples the exit before its final frame.
+        val paused = ShadowChoreographer.isPaused()
+        val delay = ShadowChoreographer.getFrameDelay()
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         try {
-            setter.invoke(null, 1f)
             checkSwipe()
         } finally {
-            setter.invoke(null, old)
+            ShadowChoreographer.setFrameDelay(delay)
+            ShadowChoreographer.setPaused(paused)
         }
     }
 
