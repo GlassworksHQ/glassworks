@@ -626,5 +626,23 @@ t1=$(date +%s)
 ok "adb_sleep: wakes immediately when request exists" test $((t1 - t0)) -le 1
 rm -rf "$T"
 
+# 4f. SELinux labeling of $PUB_DIR (Android 10+ Enforcing: untrusted_app can open system_file, not system_data_file)
+fresh
+mock chcon 'printf "%s\n" "$*" >> "$T/chcon.log"'
+printf 'none - 0 -\n' > "$T/pub/frame-bundle"
+ln -s /etc/hosts "$T/pub/sneaky"
+"$SH" -c '
+  DIR="$T/agent"; PUB_DIR="$T/pub"
+  . "'"$FA_DIR"'/glassworks_agent_lib.sh"
+  gw_prepare_dir
+  printf "hello\n" | adb_put adb-asking
+'
+chcon_out=$(cat "$T/chcon.log" 2>/dev/null || true)
+has "pub label: gw_prepare_dir labels PUB_DIR as system_file" "$chcon_out" "u:object_r:system_file:s0 $T/pub"
+has "pub label: gw_prepare_dir relabels existing frame-bundle" "$chcon_out" "u:object_r:system_file:s0 $T/pub/frame-bundle"
+eq "pub label: gw_prepare_dir skips symlinks in PUB_DIR" "$(grep -c sneaky "$T/chcon.log" 2>/dev/null || true)" "0"
+has "pub label: adb_put labels staged file before rename" "$chcon_out" "u:object_r:system_file:s0 $T/pub/.adb-asking.tmp"
+rm -rf "$T"
+
 echo "# $PASS passed, $FAIL failed"
 [ "$FAIL" = 0 ]

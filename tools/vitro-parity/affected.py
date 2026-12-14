@@ -114,6 +114,9 @@ CARD_CASES_PER_SCREEN = 3
 
 def panel_viewports(c):
     """The viewport profiles a panel case draws on the device (mirrors lib/batches.mjs caseViewports)."""
+    profiles = c.get("device_viewports")
+    if isinstance(profiles, list) and profiles:
+        return list(dict.fromkeys(profiles))
     frames = c.get("frames") if isinstance(c.get("frames"), list) and c.get("frames") else ["s1", "tablet", "mirror"]
     out = []
     if "mirror" in frames:

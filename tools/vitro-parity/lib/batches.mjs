@@ -55,12 +55,18 @@ const VIEWPORT_ORDER = [null, 'wide', 'compact', 'narrow'];
 
 /**
  * Which viewport profiles [c] runs at on the device (#2122):
- *   - a panel case (`panel`): mapped from its frames and whether it opens a picker (`panel_action`: bottom sheet at
+ *   - a panel case (`panel`): uses explicit profiles for the Sources filters, otherwise mapped from its frames and whether it opens a picker (`panel_action`: bottom sheet at
  *     `compact` and popover at `wide`; narrow panels at `narrow`);
  *   - a More Info case with `device_viewports`: those bottom-sheet viewports in addition to its centered `dialog` on [CANVAS];
  *   - any other case: [] (runs on [CANVAS]).
  */
 export function caseViewports(c) {
+  if (Array.isArray(c.device_viewports) && c.device_viewports.length) {
+    for (const v of c.device_viewports) {
+      if (!(v in VIEWPORTS)) throw new Error(`${c.id}: unknown device_viewport ${v}`);
+    }
+    return [...new Set(c.device_viewports)];
+  }
   if (c.panel) {
     const frames = Array.isArray(c.frames) && c.frames.length ? c.frames : ['s1', 'tablet', 'mirror'];
     const out = [];
@@ -68,12 +74,6 @@ export function caseViewports(c) {
     if (c.panel_action && frames.includes('s1')) out.push('compact');
     if (frames.includes('tablet') || (!c.panel_action && frames.includes('s1'))) out.push('wide');
     return out.length ? out : ['wide'];
-  }
-  if (Array.isArray(c.device_viewports) && c.device_viewports.length) {
-    for (const v of c.device_viewports) {
-      if (!(v in VIEWPORTS)) throw new Error(`${c.id}: unknown device_viewport ${v}`);
-    }
-    return [...new Set(c.device_viewports)];
   }
   return [];
 }

@@ -181,6 +181,31 @@ class TileLightColorTest {
         assertEquals(listOf("light.turn_on light.desk [15,63.5]", "light.turn_on light.desk [60,63.5]"), calls)
     }
 
+    @Test @Config(qualifiers = "hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun memberHueStartsAtTheGridTrackAndItsWindowIsCenteredBetweenTheSnappedEnds() {
+        val feature = tile(gridColumns = 12, inline = true, hs = listOf(210, 100))
+        val card = generateSequence<View>(feature) { it.parent as? View }.filterIsInstance<TileCardView>().single()
+        // The 532 CSS px member spans x=411..1209 in the 1.5x dialog. The fractional border gives
+        // its container another half pixel on each side. HA draws the hue track from 834 to 1192.
+        card.measure(View.MeasureSpec.makeMeasureSpec(798, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(84, View.MeasureSpec.EXACTLY))
+        card.layout(0, 0, 798, 84)
+        val hue = feature.getChildAt(0)
+        val bounds = android.graphics.Rect(0, 0, hue.width, hue.height)
+        card.offsetDescendantRectToMyCoords(hue, bounds)
+        assertEquals(1192 - 411, bounds.right)
+        assertEquals(834 - 411, bounds.left)
+        assertEquals(358, hue.width)
+        assertEquals(54, hue.height)
+        // Two 2 CSS px white borders straddle the center of a 36 / 2.5 CSS px window.
+        val pixels = Bitmap.createBitmap(hue.width, hue.height, Bitmap.Config.ARGB_8888)
+        hue.draw(Canvas(pixels))
+        val white = (hue.width / 2 - 14..hue.width / 2 + 14).filter {
+            Color.red(pixels.getPixel(it, hue.height / 2)) > 228
+        }
+        assertEquals(listOf(168, 169, 170, 187, 188, 189), white)
+    }
+
     @Test fun inlineMemberUsesTwoFeatureColumnsOnAFullWidthTile() {
         val hue = tile(gridColumns = 12, inline = true).getChildAt(0)
         hue.tap(270)
