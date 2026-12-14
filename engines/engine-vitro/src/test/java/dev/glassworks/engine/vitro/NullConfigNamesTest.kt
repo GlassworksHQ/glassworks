@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Application
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.BubbleCardView
 import dev.glassworks.engine.vitro.cards.ClockCardView
@@ -120,6 +121,30 @@ class NullConfigNamesTest : NullConfigFixture() {
         ShadowLooper.idleMainLooper()
         assertEquals(View.INVISIBLE, entity.visibility)
         assertEquals(View.INVISIBLE, weather.visibility)
+    }
+
+    @Test fun queuedClearCannotHideAReattachedChipWithFreshState() {
+        put("light.desk", "off", "friendly_name" to "Old")
+        val chips = MushroomChipsCardView(ctx(), card(
+            """{"type":"custom:mushroom-chips-card","chips":[
+                {"type":"entity","entity":"light.desk","content_info":"name"}]}""",
+        ))
+        val host = FrameLayout(activity)
+        host.addView(chips)
+        lay(host)
+        val chip = chips.getChildAt(0)
+        assertTrue("text Old" in drawn(chip))
+
+        store.clear() // Queues a null state on the old subscription. Leave the main looper paused.
+        host.removeView(chips)
+        put("light.desk", "on", "friendly_name" to "New")
+        host.addView(chips)
+        assertEquals(View.VISIBLE, chip.visibility)
+        assertTrue("text New" in drawn(chip))
+
+        ShadowLooper.idleMainLooper()
+        assertEquals(View.VISIBLE, chip.visibility)
+        assertTrue("text New" in drawn(chip))
     }
 
     private fun entityChip(content: String?, name: Any? = null): List<String> {
