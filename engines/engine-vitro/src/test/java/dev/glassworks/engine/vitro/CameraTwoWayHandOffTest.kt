@@ -70,8 +70,10 @@ class CameraTwoWayHandOffTest {
     private fun ctx(
         players: CameraPlayers? = null,
         dark: Boolean = true,
+        cloud: Boolean = false,
         callWs: (JSONObject, (Boolean, Any?, JSONObject?) -> Unit) -> Unit = { _, done -> done(false, null, null) },
     ) = VitroCardContext(
+        haConfig = { JSONObject().put("components", JSONArray().apply { if (cloud) put("cloud") }) },
         callWs = callWs,
         cameraPlayers = players,
         context = activity, haBase = FakeHaServer.BASE, store = store,
@@ -127,6 +129,12 @@ class CameraTwoWayHandOffTest {
             assertTrue(button.isClickable && button.isFocusable)
             button.measure(0, 0)
             assertEquals(row.getInt("height"), button.measuredHeight)
+            val children = button as android.widget.LinearLayout
+            val label = children.getChildAt(1) as android.widget.TextView
+            assertEquals(row.getString("label"), label.text.toString())
+            assertEquals(row.getInt("size"), label.textSize.toInt())
+            assertEquals(row.getInt("dot"), children.getChildAt(0).measuredWidth)
+            assertEquals(row.getBoolean("spinner"), children.getChildAt(2).isShown)
             val lp = button.layoutParams as android.view.ViewGroup.MarginLayoutParams
             assertEquals(row.getInt("x"), lp.marginStart)
             assertEquals(row.getInt("y"), lp.topMargin)
@@ -150,6 +158,39 @@ class CameraTwoWayHandOffTest {
             sheet.dismiss()
             idle()
         }
+    }
+
+    @Test fun expandingOtherConnectionsKeepsTalkMountedAndDismissClosesTheDetails() {
+        val requests = mutableListOf<String>()
+        store.putLocal(camera())
+        answer(capabilities(true))
+        val context = ctx(cloud = true) { msg, done ->
+            requests += msg.getString("type")
+            done(true, JSONObject().put("logged_in", true).put("active_subscription", true)
+                .put("prefs", JSONObject().put("cloud_ice_servers_enabled", true)), null)
+        }
+        val sheet = MoreInfoSheet(context) {}
+        activity.setContentView(sheet)
+        showWindow(activity.window.decorView)
+        sheet.show(id)
+        idle()
+        requireNotNull(badge(sheet, "Connecting to the camera. Show connection details")).performClick()
+        idle()
+        val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        fun visible(label: String): View? {
+            val views = ArrayList<View>()
+            dialog.window!!.decorView.findViewsWithText(views, label, View.FIND_VIEWS_WITH_TEXT)
+            return views.firstOrNull { it.isShown }
+        }
+        assertEquals(1, requests.count { it == "cloud/status" })
+        assertTrue(visible("Enhanced by Home Assistant Link") != null)
+        assertNull(visible("HLS"))
+        (requireNotNull(visible("Not supported by this camera (1)")).parent as View).performClick()
+        idle()
+        assertTrue(visible("HLS") != null)
+        assertFalse(sheet.isDismissed)
+        sheet.dismiss()
+        assertFalse(dialog.isShowing)
     }
 
     @Test @Config(qualifiers = "mdpi")
