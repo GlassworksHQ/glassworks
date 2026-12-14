@@ -3,7 +3,7 @@
  "frame": "tablet",
  "source": "fakeha",
  "pngSha256": "e23982b064ab5876144b95c7a9b1403b9f4eb764a6ad257f28519244b538f9ae",
- "captureEnv": 2,
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -1463,6 +1463,20 @@
      "component.valve.title": "Valve",
      "component.water_heater.title": "Water heater",
      "component.weather.title": "Weather"
+    }
+   }
+  },
+  {
+   "request": {
+    "type": "entity/source"
+   },
+   "events": [],
+   "result": {
+    "binary_sensor.front_door": {
+     "domain": "group"
+    },
+    "light.kitchen": {
+     "domain": "group"
     }
    }
   },

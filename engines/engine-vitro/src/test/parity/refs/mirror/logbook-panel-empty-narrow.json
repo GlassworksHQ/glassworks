@@ -3,7 +3,7 @@
  "frame": "mirror",
  "source": "fakeha",
  "pngSha256": "a5554a30b5f0f537e00f681eff45dcea3ed60fe3024f05b10dca90af15510ac3",
- "captureEnv": 2,
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -1169,6 +1169,13 @@
      "component.weather.title": "Weather"
     }
    }
+  },
+  {
+   "request": {
+    "type": "entity/source"
+   },
+   "events": [],
+   "result": {}
   },
   {
    "request": {

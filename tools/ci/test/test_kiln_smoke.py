@@ -37,15 +37,18 @@ class CollectExpectations(unittest.TestCase):
             self.assertIn(s1_root, manifest_assets)
         for xl_rro in ('xl-rro-hotspot-name', 'xl-rro-boot-strings'):
             self.assertIn(xl_rro, manifest_assets)
+        self.assertIn('mirror11-rro-hotspot-name', manifest_assets)
         self.assertTrue(all(' ' not in name for name in manifest_assets), sorted(manifest_assets))
         # Dynamic APKs are checked via release routes, never required in manifest.json
         self.assertNotIn('xl-apk', manifest_assets)
         self.assertNotIn('kiosk-apk', manifest_assets)
+        self.assertNotIn('mirror11-apk', manifest_assets)
         # Image-worker downloads (e.g. glass-panes-system) live on Refract's allowlist, not manifest.json
         self.assertNotIn('glass-panes-system', manifest_assets)
         lines = {(fid, line, abi) for fid, line, abi in releases}
         self.assertIn(('shelly-wall-display-xl', 'shelly-wall-display-xl', None), lines)
         self.assertIn(('aqara-s1-plus', 'aqara-s1-plus', None), lines)
+        self.assertIn(('lululemon-mirror-1.1', 'generic-android', 'arm64-v8a'), lines)
         self.assertIn(('lululemon-mirror', 'generic-android-legacy', 'arm64-v8a'), lines)
         self.assertIn(('generic-android', 'generic-android', 'arm64-v8a'), lines)
 
@@ -153,6 +156,17 @@ class CheckOnce(unittest.TestCase):
         )
         self.assertTrue(any('no valid SHA-256 digest' in p for p in problems), problems)
         self.assertTrue(any('HTTP 404' in p for p in problems), problems)
+
+    def test_wizard_frame_with_abi_picks_matching_apk_from_multi_abi_release(self):
+        write_frame(self.frames, 'demo-mirror11', 'alpha', {
+            'apk': {'line': 'demo-generic', 'abi': 'arm64-v8a', 'asset': 'demo-m11-apk'},
+            'flows': {'install': {'steps': [{'id': 'a', 'downloads': ['magisk', 'demo-m11-apk']}]}},
+        })
+        problems = ks.check_once(
+            'https://kiln.example', 'https://refract.example',
+            frames_dir=self.frames, fetch_json=self._ok_fetch, head_status=lambda _: 200,
+        )
+        self.assertEqual(problems, [])
 
 
 if __name__ == '__main__':

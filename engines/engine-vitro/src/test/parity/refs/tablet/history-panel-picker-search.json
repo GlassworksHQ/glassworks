@@ -3,7 +3,7 @@
  "frame": "tablet",
  "source": "fakeha",
  "pngSha256": "647a9623f099cfecbc58aa8acaa2993c39f8ff9def909161bc362931f1d5e4a0",
- "captureEnv": 2,
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -191,7 +191,7 @@
   },
   {
    "slot": 0,
-   "clipped": true,
+   "clipped": false,
    "text": "Light",
    "x": 372,
    "y": 445.78,
@@ -230,7 +230,7 @@
   },
   {
    "slot": 0,
-   "clipped": true,
+   "clipped": false,
    "text": "Light",
    "x": 372,
    "y": 511.36,
@@ -269,7 +269,7 @@
   },
   {
    "slot": 0,
-   "clipped": true,
+   "clipped": false,
    "text": "Switch",
    "x": 363,
    "y": 576.94,
@@ -2450,6 +2450,32 @@
      "component.zha.entity.switch.window_open.name": "Window open",
      "component.zha.entity.update.release_notes_messages.battery_powered": "Battery powered devices can sometimes take multiple hours to update and you may need to wake the device for the update to begin.",
      "component.zha.entity.update.release_notes_messages.network_reliability": "If you are having issues updating a specific device, make sure that you've eliminated [common environmental issues]({docs_url}) that could be affecting network reliability. OTA updates require a reliable network."
+    }
+   }
+  },
+  {
+   "request": {
+    "type": "entity/source"
+   },
+   "events": [],
+   "result": {
+    "light.kitchen_ceiling": {
+     "domain": "hue"
+    },
+    "light.kitchen_island": {
+     "domain": "hue"
+    },
+    "sensor.living_room_temperature": {
+     "domain": "zha"
+    },
+    "binary_sensor.front_door": {
+     "domain": "zha"
+    },
+    "switch.coffee_maker": {
+     "domain": "shelly"
+    },
+    "sensor.phone_battery": {
+     "domain": "mobile_app"
     }
    }
   },
