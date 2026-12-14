@@ -166,6 +166,7 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
         }
         // A cached answer can arrive during mount. Post once for both the feed and the connection listener.
         val knowledge = CameraKnowledge.of(ctx.store)
+        var talkConfirmed = false
         var pending = false
         fun routePlayer() {
             if (pending) return
@@ -174,19 +175,27 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                 pending = false
                 if (!open || host.isDismissed || host.trace != null) return@post
                 val state = ctx.store[entityId] ?: return@post
-                val reason = playerGap(entityId, state, ctx.store, talk != null)
-                // Reconnect can invalidate a reply before this post runs. Keep the snapshot until HA
-                // answers on the current connection. Only an explicit failure warrants fallback.
-                val twoWay = knowledge.twoWayAudio(entityId)
-                if (reason == null && twoWay == null && !feed.capabilitiesFailed) return@post
-                val nativeTalk = reason == null && talk != null && twoWay == true
-                if (!nativeTalk) talk?.stop()
-                if (nativeTalk) live.visibility = View.VISIBLE
-                row?.visibility = if (nativeTalk) View.VISIBLE else View.GONE
-                if (!nativeTalk) host.inFrontend(entityId, "info", "More Info: ${reason ?: PLAYER}")
+                // Re-read after the post. A reconnect may have invalidated the answer, or the first
+                // state may now offer a stream. Keep the still (or the existing peer) while waiting.
+                val reason = playerGap(entityId, state, ctx.store, talk != null) ?: when {
+                    knowledge.twoWayAudio(entityId) == true -> null
+                    feed.capabilitiesFailed && !talkConfirmed -> PLAYER
+                    else -> return@post
+                }
+                if (reason != null) {
+                    talk?.stop()
+                    host.inFrontend(entityId, "info", "More Info: $reason")
+                } else {
+                    live.visibility = View.VISIBLE
+                    row?.visibility = View.VISIBLE
+                }
             }
         }
-        val stopListening = knowledge.whenAnswered(entityId, ::routePlayer)
+        val stopListening = knowledge.whenAnswered(entityId) {
+            // A failed refresh retries in the feed. Only a new answer can displace native Talk.
+            talkConfirmed = talk != null && knowledge.twoWayAudio(entityId) == true
+            routePlayer()
+        }
         if (host.canOpenFrontend) {
             feed.deferToFrontend = {
                 val defer = talk == null || knowledge.twoWayAudio(entityId) != true
@@ -199,7 +208,15 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
             follow()
         }
         return object : MoreInfoBinding {
+            private var stream = initial.supports(CameraStreamChoice.FEATURE_STREAM)
+
             override fun bind(state: EntityState?) {
+                // Watch only STREAM. Toggling unrelated camera features must not rebuild a talking peer.
+                val offersStream = state.supports(CameraStreamChoice.FEATURE_STREAM)
+                if (state != null && stream != offersStream) {
+                    stream = offersStream
+                    routePlayer()
+                }
                 picture = state?.entityPicture
                 unavailable = state == null || state.state == "unavailable"
                 refresh()

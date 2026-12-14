@@ -232,6 +232,9 @@ class CameraTwoWayHandOffTest {
         button().performClick()
         assertEquals(listOf("pause", "talk"), actions)
         if (reconnect) {
+            store.putLocal(camera(features = CameraStreamChoice.FEATURE_STREAM or 1))
+            idle()
+            assertEquals("unrelated features keep Talk", listOf("pause", "talk"), actions)
             reply = null
             LiveCameraFeed.connectionRestored(store)
             requireNotNull(reply)(false, null, null)
@@ -325,10 +328,14 @@ class CameraTwoWayHandOffTest {
         for (kind in listOf("web_rtc", "hls", "mjpeg")) {
             CameraKnowledge.of(store).forget()
             val entity = "camera.$kind"
+            val created = mutableListOf<CameraStreamKind>()
             val factory = object : CameraStreamFactory {
                 override val supportsTalk = true
-                override fun create(entityId: String, kind: CameraStreamKind): CameraStream? =
-                    error("one-way $kind opened behind HA")
+                override fun createForTalk(entityId: String) = create(entityId, CameraStreamKind.WEB_RTC)
+                override fun create(entityId: String, kind: CameraStreamKind): CameraStream? {
+                    created += kind
+                    return null
+                }
             }
             val replies = mutableListOf<(Boolean, Any?, JSONObject?) -> Unit>()
             val context = ctx(CameraPlayers(CameraStreamKind.entries.associateWith { factory })) { msg, done ->
@@ -348,6 +355,7 @@ class CameraTwoWayHandOffTest {
             replies.single()(true, capabilities(false).put("frontend_stream_types", types), null)
             idle()
             assertEquals(kind, listOf("More Info: $PLAYER"), routes)
+            assertTrue("one-way $kind opened $created behind HA", created.isEmpty())
             sheet.dismiss()
         }
     }
