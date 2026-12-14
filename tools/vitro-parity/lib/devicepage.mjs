@@ -130,11 +130,22 @@ export async function pageProbe(opts, topLevelViewCards) {
   // move the card's paint and nothing else's layout (HA's grid `.card` is relative already). Each call takes the cell
   // from where it is now, so a layout that changed is aligned again (the run probes before and after every
   // screenshot, and keeps one only when they agree).
+  const findViewHeaderHeading = () => {
+    const vh = all.find((e) => e.localName === 'hui-view-header');
+    const heading = vh && vh.shadowRoot && vh.shadowRoot.querySelector('.heading');
+    if (!heading) return null;
+    const card = heading.querySelector('hui-card') || heading.firstElementChild;
+    if (!card || card.hidden) return null;
+    const inner = card.localName === 'hui-card' ? [...card.children].find((c) => c.localName !== 'style') : card;
+    return { heading, inner };
+  };
   let alignedCards = 0;
   if (opts && opts.align) {
     const dpr = window.devicePixelRatio || 1;
     const moved = window.__gwAligned || (window.__gwAligned = new WeakMap());
     const cells = [];
+    const vh = findViewHeaderHeading();
+    if (vh) cells.push(vh.heading);
     for (const sec of all) if (sec.localName === 'hui-grid-section' && sec.shadowRoot) cells.push(...sec.shadowRoot.querySelectorAll('.container > .card'));
     if (!cells.length && topLevelViewCards) cells.push(...topLevelViewCards(document));
     for (const el of cells) {
@@ -205,6 +216,23 @@ export async function pageProbe(opts, topLevelViewCards) {
   if (chromeMode && opts.chromeInfo && opts.chromeInfo.loaded) {
     owners.set(document.body || document.documentElement, 0);
     slots.push({ x: 0, y: 0, w: innerWidth, h: innerHeight, type: 'chrome', section: -1 });
+  }
+  let viewHeaderRect = null;
+  if (!dialogMode && !panelMode && !chromeMode) {
+    const vh = findViewHeaderHeading();
+    if (vh) {
+      let r = vh.heading.getBoundingClientRect();
+      if ((r.width < 1 || r.height < 1) && vh.inner) {
+        const ir = vh.inner.getBoundingClientRect();
+        const ha = vh.inner.shadowRoot && vh.inner.shadowRoot.querySelector('ha-card');
+        r = ir.width >= 1 && ir.height >= 1 ? ir : (ha ? ha.getBoundingClientRect() : ir);
+      }
+      if (r.width >= 1 && r.height >= 1) {
+        viewHeaderRect = r;
+        owners.set(vh.heading, slots.length);
+        slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: vh.inner ? vh.inner.localName : null, section: -1 });
+      }
+    }
   }
   if (!dialogMode && !panelMode && !chromeMode) sections.forEach((sec, si) => {
     if (!sec.shadowRoot) return;
@@ -1035,6 +1063,8 @@ export async function pageProbe(opts, topLevelViewCards) {
         }
       }
     }
+  } else if (viewHeaderRect) {
+    addReg('view-header', viewHeaderRect, true);
   }
   return {
     loaded, slots, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, panelPending, chromePending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
