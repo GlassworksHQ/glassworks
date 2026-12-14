@@ -1774,7 +1774,6 @@ def link_device_known(path, actions, issues=None, corpus_dir=PARITY):
         if not k.startswith("_") and isinstance(e, dict)
     }
     linked = 0
-    linked_from_run = set()
     for a in actions:
         n = a.filed if a.kind == "file" else a.issue
         if not n or a.fam.source != "device":
@@ -1789,15 +1788,13 @@ def link_device_known(path, actions, issues=None, corpus_dir=PARITY):
                 if unlinked(e[c]) and (c in TYPESETTING) == (a.fam.subject == ALL_CARDS):
                     e[c] = f"#{n}"
                     linked += 1
-                    linked_from_run.add(f.key)
     if issues:
         failing = {f.key: f.checks for a in actions if a.fam.source == "device" for f in a.fam.findings}
         linked += len(backfill_device_known(known, issues, corpus_dir, failing)[0])
-    # Newly linked entries from the current capture default to `"level": "scoped"` so they excuse only their listed
-    # checks (#2340); entries linked only via backfill (not in this capture), already-linked legacy clear entries, and
-    # explicit `"level": "borderline"` entries keep their existing level.
+    # Newly linked entries default to `"level": "scoped"` so they excuse only their listed checks (#2340);
+    # existing already-linked clear entries and explicit `"level": "borderline"` entries stay as they are.
     for k, e in known.items():
-        if not was_unlinked.get(k) or "level" in e or k not in linked_from_run:
+        if not was_unlinked.get(k) or "level" in e:
             continue
         if any(not unlinked(v) for c, v in e.items() if c not in DEVICE_KNOWN_META):
             e["level"] = "scoped"

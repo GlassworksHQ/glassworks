@@ -1684,9 +1684,10 @@ class ScopedEntryTest(unittest.TestCase):
             fx2.run(rd2, "--apply")
             self.assertEqual(fx2.calls("comment"), [])
 
-    def test_backfilled_entry_not_in_current_capture_stays_unscoped_legacy(self):
-        # An unlinked entry that was NOT drawn in the current capture and is linked only via backfill_device_known
-        # must stay unscoped legacy (not converted to `"level": "scoped"` without rechecking).
+    def test_backfilled_entry_not_in_current_capture_gets_scoped_and_escalates_later_ink(self):
+        # An unlinked entry linked via backfill_device_known (even when not drawn in the current capture) gets
+        # `"level": "scoped"` so it never becomes a blanket clear excuse (#2340); a later unlisted `ink` failure
+        # escalates and comments once.
         fx = Fixture(
             self.tmp.name,
             issues=[reporter_issue(1303, "device · native · glance", ["w320/glance-a"])],
@@ -1700,19 +1701,36 @@ class ScopedEntryTest(unittest.TestCase):
         fx.run(rd, "--apply", "--write-device-known")
         known = json.loads(read(fx.device_known))
         self.assertEqual(known["w320/tile-a"]["level"], "scoped")
-        self.assertEqual(known["w320/glance-a"], {"shape": "#1303"})
-        self.assertNotIn("level", known["w320/glance-a"])
+        self.assertEqual(known["w320/glance-a"], {"shape": "#1303", "level": "scoped"})
 
-        # Because glance-a stayed unscoped legacy, a later failure on another check (ink) is tracked without escalation.
+        # Because glance-a is scoped to `shape`, a later failure on an unlisted check (`ink`) comments once and
+        # does not repeat on a second run with the updated state.
         with tempfile.TemporaryDirectory() as d:
             fx2 = Fixture(
                 d,
                 issues=[{"number": 1303, "title": "Vitro parity (device): Glance card differs from HA's", "body": "hand-filed", "comments": []}],
                 device_known={"w320/glance-a": known["w320/glance-a"]},
             )
-            rd2 = fx2.device_report([device_card("glance-a", ink=0.25, status="open")])
+            rd2 = fx2.device_report([device_card("glance-a", ink=0.25, status="regression")])
             fx2.run(rd2, "--apply")
-            self.assertEqual(fx2.calls("comment"), [])
+            [c] = fx2.calls("comment")
+            self.assertEqual(c["args"][2], "1303")
+            self.assertIn("ink", c["body"])
+            # Second identical run with that comment recorded on #1303: does not comment a second time.
+            with tempfile.TemporaryDirectory() as d2:
+                fx3 = Fixture(
+                    d2,
+                    issues=[{
+                        "number": 1303,
+                        "title": "Vitro parity (device): Glance card differs from HA's",
+                        "body": "hand-filed",
+                        "comments": [{"body": c["body"], "author": {"login": "github-actions"}}],
+                    }],
+                    device_known={"w320/glance-a": known["w320/glance-a"]},
+                )
+                rd3 = fx3.device_report([device_card("glance-a", ink=0.25, status="regression")])
+                fx3.run(rd3, "--apply")
+                self.assertEqual(fx3.calls("comment"), [])
 
 
 if __name__ == "__main__":
