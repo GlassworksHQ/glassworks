@@ -240,7 +240,7 @@ class DeviceParityReportTest {
         assumeTrue("no -PvitroDeviceParity: tools/vitro-parity/device.sh runs this after the emulator", dirName != null)
         val dir = File(dirName!!)
         val outDir = (System.getProperty("vitro.device.report")?.let(::File) ?: File(RepoFiles.root, "engines/engine-vitro/build/reports/vitro-parity-device")).apply { mkdirs() }
-        val knownFile = File(corpus, "device-known.json")
+        val knownFile = System.getProperty("vitro.device.known")?.let(::File) ?: File(corpus, "device-known.json")
         val known = DeviceKnown(knownFile)
         val caseIds = File(corpus, "corpus").listFiles().orEmpty().filter { it.name.endsWith(".json") }.map { it.name.removeSuffix(".json") }.toSet()
         // The list itself first: an entry without an issue, for a retired case or a width the run doesn't draw would
