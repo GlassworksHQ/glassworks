@@ -265,6 +265,25 @@ class MoreInfoCoverTest {
         assertEquals(listOf(ID), frontend)
     }
 
+    @Test fun legacyTiltLearnedInHistoryHandsOffWhenReturningToControls() {
+        val owner = dashboard("2026.11.3")
+        store.putLocal(cover("open", 15, "current_position" to 60))
+        owner.openMoreInfo(ID)
+        val clock = shadowOf(android.os.Looper.getMainLooper())
+        clock.idle()
+        val sheet = requireNotNull(owner.openSheet)
+        sheet.historyTabButton.performClick()
+        clock.idle()
+        store.putLocal(cover("open", 143, "current_position" to 60, "current_tilt_position" to 20))
+        clock.idle()
+        assertTrue(sheet.isShowingHistory)
+        assertTrue(frontend.isEmpty())
+        all(sheet).single { it.contentDescription == "Back to info" }.performClick()
+        clock.idle()
+        assertEquals(listOf(ID), frontend)
+        assertNull(owner.openSheet)
+    }
+
     @Test fun legacyTiltInTheFirstUnknownStateOpensHaImmediately() {
         val owner = dashboard("2026.11.3")
         assertNull(store[ID])
