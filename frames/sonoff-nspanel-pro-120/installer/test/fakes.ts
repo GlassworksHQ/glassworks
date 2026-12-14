@@ -72,6 +72,9 @@ export const ROOT_FILES = {
   rc: encText('service glassworks_agent /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh run agent\n    disabled\nservice glassworks_firstboot /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh run firstboot\n    oneshot\n    disabled\n'),
   frameSh: encText('FRAME_ID=sonoff-nspanel-pro-120\nBOOT_FRAME_VERSION=0.1.0\nPKG=dev.glassworks.nspanel_pro_120\n'),
   agentSh: encText('#!/system/bin/sh\necho agent\n'),
+  radioSh: encText('# radio helper\n'),
+  /** A made-up arm64 ELF standing in for glassworks_serial_bridge-aarch64 (the overlay checks the machine only). */
+  serialBridge: elf(EM_AARCH64, encText('serial-bridge')),
   loaderSh: encText('#!/system/bin/sh\necho loader\n'),
   agentLibSh: encText('# shared agent lib\n'),
   updateSh: encText('#!/system/bin/sh\necho update\n'),
