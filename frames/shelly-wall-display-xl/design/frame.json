@@ -167,7 +167,7 @@
     },
     "opensDevice": {
       "value": "no",
-      "detail": "Hold the top front bezel button while plugging in USB. No screwdriver or disassembly needed"
+      "detail": "Hold the top front bezel button while plugging in USB. No opening the case or disassembly needed"
     },
     "vendorApps": {
       "value": "disabled",
@@ -207,7 +207,7 @@
   "facts": {
     "install": [],
     "silentUpdates": "Yes: the boot image's root update service installs them",
-    "hardware": [],
+    "hardware": ["wired wall switch polarity (open vs closed on event5)"],
     "kiosk": { "onlyHome": true, "noVendorUi": true, "survivesReboot": true, "sleepsAndWakes": true },
     "setup": ["screen", "bluetooth", "computer"],
     "branding": { "bootAnimation": true, "vendorLogo": false },

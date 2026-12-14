@@ -75,10 +75,9 @@ describe("frame install copy and specs", () => {
     expect(ratingText("root", "none")).toBe("Not needed");
   });
 
-  it("highlights the Shelly Wall Display XL's bezel buttons, LEDs, and complete hardware support", () => {
+  it("highlights the Shelly Wall Display XL's bezel buttons and LEDs", () => {
     const shelly = frameById("shelly-wall-display-xl")!;
     const buttons = shelly.specs.find((sp) => sp.label === "Buttons");
     expect(buttons?.value).toMatch(/4 physical bezel buttons.*LEDs/i);
-    expect(shelly.facts?.hardware).toEqual([]);
   });
 });

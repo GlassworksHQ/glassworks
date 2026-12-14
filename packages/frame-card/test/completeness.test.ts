@@ -244,7 +244,7 @@ describe('the frames', () => {
       'aqara-s1-plus': 'good', 'generic-android': 'good', 'google-pixel-tablet': 'good', 'lululemon-mirror': 'good',
       'lululemon-mirror-1.1': 'good',
       'samsung-galaxy-tab-a-10-1-2016': 'good',
-      'shelly-wall-display-xl': 'full',
+      'shelly-wall-display-xl': 'good',
       'sonoff-nspanel-pro-120': 'good',
     });
     expect(of('aqara-s1-plus').items.filter((i) => i.state !== 'yes').map((i) => i.key)).toEqual(['hardware']);
