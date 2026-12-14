@@ -19,8 +19,6 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.ViewGroup
 import android.view.Window
-import android.view.WindowInsets
-import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -154,11 +152,7 @@ internal class CameraStreamInfo(
         dialog.setContentView(root)
         dialog.window?.apply {
             // Opening connection details must preserve the panel's immersive window.
-            if (Platform.hasWindowInsetsController) {
-                Api30.hideSystemBars(this)
-            } else {
-                copyLegacyFlags(this)
-            }
+            if (!Platform.hideSystemBarsWithInsets(this)) copyLegacyFlags(this)
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             setLayout(MATCH_PARENT, MATCH_PARENT)
@@ -182,17 +176,6 @@ internal class CameraStreamInfo(
         (host as? android.app.Activity)?.window?.let { owner ->
             window.setFlags(owner.attributes.flags, WindowManager.LayoutParams.FLAG_FULLSCREEN)
             window.decorView.systemUiVisibility = owner.decorView.systemUiVisibility
-        }
-    }
-
-    // MainActivity.hideSystemUi uses the insets controller on Android 11 and later.
-    private object Api30 {
-        fun hideSystemBars(window: Window) {
-            window.setDecorFitsSystemWindows(false)
-            window.insetsController?.let {
-                it.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
-                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            }
         }
     }
 
