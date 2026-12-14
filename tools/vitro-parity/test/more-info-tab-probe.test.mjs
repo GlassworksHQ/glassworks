@@ -1,0 +1,820 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { batchManifest, planBatches } from '../lib/batches.mjs';
+import { moreInfoDialog, pageProbe } from '../lib/devicepage.mjs';
+
+function makeEl(tag, { attrs = {}, props = {}, rect = { x: 0, y: 0, width: 580, height: 640 }, children = [], shadow = null } = {}) {
+  const el = {
+    localName: tag,
+    tagName: tag.toUpperCase(),
+    nodeType: 1,
+    childNodes: children,
+    children,
+    parentNode: null,
+    style: {},
+    classList: { contains: () => false },
+    getBoundingClientRect: () => ({ left: rect.x, top: rect.y, right: rect.x + rect.width, bottom: rect.y + rect.height, ...rect }),
+    getAttribute: (k) => (k in attrs ? attrs[k] : null),
+    hasAttribute: (k) => k in attrs,
+    matches: (sel) => sel === tag,
+    querySelectorAll(sel) {
+      const out = [];
+      const walk = (node) => {
+        for (const c of node.children || []) {
+          if (sel === '*' || c.localName === sel
+            || (sel === 'ha-icon-button[slot="headerActionItems"]' && c.localName === 'ha-icon-button' && c.getAttribute('slot') === 'headerActionItems')) {
+            out.push(c);
+          }
+          walk(c);
+        }
+      };
+      walk(this);
+      return out;
+    },
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; },
+    ...props,
+  };
+  for (const c of children) c.parentNode = el;
+  if (shadow) {
+    shadow.host = el;
+    el.shadowRoot = shadow;
+  }
+  return el;
+}
+
+function makeShadow(children = []) {
+  const sr = {
+    nodeType: 11,
+    children,
+    childNodes: children,
+    host: null,
+    querySelectorAll(sel) {
+      const out = [];
+      const walk = (node) => {
+        for (const c of node.children || []) {
+          if (sel === '*' || c.localName === sel
+            || (sel === 'ha-icon-button[slot="headerActionItems"]' && c.localName === 'ha-icon-button' && c.getAttribute('slot') === 'headerActionItems')) {
+            out.push(c);
+          }
+          walk(c);
+        }
+      };
+      walk(this);
+      return out;
+    },
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; },
+  };
+  for (const c of children) c.parentNode = sr;
+  return sr;
+}
+
+test('batches.mjs carries more_info_tab through planBatches and batchManifest (#2226)', () => {
+  const c = {
+    id: 'more-info-light-history-tab-dark',
+    dark: true,
+    more_info: 'light.kitchen_ceiling',
+    more_info_tab: 'history',
+    device_viewports: ['narrow'],
+    card: { type: 'tile', entity: 'light.kitchen_ceiling' },
+    fixture: { states: { 'light.kitchen_ceiling': { state: 'on', attributes: { friendly_name: 'Kitchen' } } } },
+  };
+  const batches = planBatches([c], { refs: new Map(), heightOf: () => 200 });
+  assert.equal(batches.length, 2);
+  assert.equal(batches[0].more_info_tab, 'history');
+  assert.equal(batches[1].more_info_tab, 'history');
+  assert.equal(batches[1].viewport, 'narrow');
+
+  const manifest = batchManifest(batches[0], [c]);
+  assert.equal(manifest.more_info, 'light.kitchen_ceiling');
+  assert.equal(manifest.more_info_tab, 'history');
+});
+
+test('moreInfoDialog clicks History header button once and waits for ha-more-info-history-and-logbook (#2226)', () => {
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  try {
+    let historyClicks = 0;
+    let settingsClicks = 0;
+    let showHistory = false;
+    const dialogEl = makeEl('dialog', { rect: { x: 250, y: 40, width: 580, height: 600 } });
+    const waDialog = makeEl('wa-dialog', { shadow: makeShadow([dialogEl]) });
+    const settingsBtn = makeEl('ha-icon-button', {
+      attrs: { slot: 'headerActionItems' },
+      props: { label: 'Settings', click: () => { settingsClicks++; } },
+    });
+    const historyBtn = makeEl('ha-icon-button', {
+      attrs: { slot: 'headerActionItems' },
+      props: { label: 'History', click: () => { historyClicks++; showHistory = true; } },
+    });
+    const infoEl = makeEl('ha-more-info-info');
+    const histShadow = makeShadow([]);
+    const histEl = makeEl('ha-more-info-history-and-logbook', { shadow: histShadow });
+    const miShadow = makeShadow([waDialog, settingsBtn, historyBtn, infoEl]);
+    const mi = makeEl('ha-more-info-dialog', {
+      shadow: miShadow,
+      props: {
+        hass: { localize: (k) => (k === 'ui.dialogs.more_info_control.history' ? 'History' : k) },
+      },
+    });
+    const body = makeEl('body', { children: [mi] });
+    globalThis.window = { devicePixelRatio: 1.5 };
+    globalThis.getComputedStyle = () => ({ visibility: 'visible', display: 'block', opacity: '1' });
+    globalThis.document = {
+      body,
+      querySelector: (sel) => (sel === 'ha-more-info-dialog' ? mi : null),
+      querySelectorAll: (sel) => body.querySelectorAll(sel),
+    };
+
+    // First poll: on Controls view -> clicks History button, returns null (never returns Controls as ready).
+    const first = moreInfoDialog({ moreInfo: 'light.kitchen_ceiling', moreInfoTab: 'history' });
+    assert.equal(first, null);
+    assert.equal(historyClicks, 1);
+    assert.equal(settingsClicks, 0);
+
+    // Second poll while still transitioning (ha-more-info-history-and-logbook not mounted yet): must NOT click again.
+    const second = moreInfoDialog({ moreInfo: 'light.kitchen_ceiling', moreInfoTab: 'history' });
+    assert.equal(second, null);
+    assert.equal(historyClicks, 1);
+
+    // Mount ha-more-info-history-and-logbook while still loading (no chart/timeline canvas yet): must wait (return null).
+    assert.equal(showHistory, true);
+    miShadow.children = [waDialog, histEl];
+    miShadow.childNodes = [waDialog, histEl];
+    assert.equal(moreInfoDialog({ moreInfo: 'light.kitchen_ceiling', moreInfoTab: 'history' }), null,
+      'must wait until a real chart/timeline canvas is drawn inside ha-more-info-history-and-logbook');
+    assert.equal(historyClicks, 1);
+
+    // Spinner alongside canvas: still loading, must wait.
+    const canvasEl = makeEl('canvas', { rect: { x: 274, y: 156, width: 532, height: 60 }, props: { width: 798, height: 90 } });
+    const spinnerEl = makeEl('ha-spinner', { rect: { x: 500, y: 180, width: 32, height: 32 } });
+    const chartWrap = makeEl('state-history-charts', { shadow: makeShadow([canvasEl, spinnerEl]) });
+    histShadow.children = [chartWrap];
+    histShadow.childNodes = [chartWrap];
+    assert.equal(moreInfoDialog({ moreInfo: 'light.kitchen_ceiling', moreInfoTab: 'history' }), null,
+      'must wait while a spinner is still visible inside the History tab');
+
+    // Spinner gone and canvas drawn with non-zero buffer + rect: ready.
+    chartWrap.shadowRoot.children = [canvasEl];
+    chartWrap.shadowRoot.childNodes = [canvasEl];
+    const third = moreInfoDialog({ moreInfo: 'light.kitchen_ceiling', moreInfoTab: 'history' });
+    assert.ok(third, 'returns open dialog once ha-more-info-history-and-logbook has a drawn chart/timeline');
+    assert.equal(third.mode, 'dialog');
+    assert.equal(third.tab, 'history');
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+  }
+});
+
+test('moreInfoDialog retries clicking History after 5 s on unfrozen monotonic clock when Date.now is frozen (#2226)', () => {
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const origDateNow = Date.now;
+  const origPerf = globalThis.performance;
+  let monoMs = 1000;
+  try {
+    let historyClicks = 0;
+    const dialogEl = makeEl('dialog', { rect: { x: 250, y: 40, width: 580, height: 600 } });
+    const waDialog = makeEl('wa-dialog', { shadow: makeShadow([dialogEl]) });
+    const historyBtn = makeEl('ha-icon-button', {
+      attrs: { slot: 'headerActionItems' },
+      props: { label: 'History', click: () => { historyClicks++; } },
+    });
+    const infoEl = makeEl('ha-more-info-info');
+    const mi = makeEl('ha-more-info-dialog', {
+      shadow: makeShadow([waDialog, historyBtn, infoEl]),
+      props: { hass: { localize: () => 'History' } },
+    });
+    const body = makeEl('body', { children: [mi] });
+    globalThis.window = { devicePixelRatio: 1.5 };
+    globalThis.document = {
+      body,
+      querySelector: (sel) => (sel === 'ha-more-info-dialog' ? mi : null),
+      querySelectorAll: (sel) => body.querySelectorAll(sel),
+    };
+    Date.now = () => 1_700_000_000_000;
+    Object.defineProperty(globalThis, 'performance', { configurable: true, writable: true, value: { now: () => monoMs } });
+
+    assert.equal(moreInfoDialog({ moreInfo: 'light.kitchen_ceiling', moreInfoTab: 'history' }), null);
+    assert.equal(historyClicks, 1);
+    monoMs = 5500;
+    assert.equal(moreInfoDialog({ moreInfo: 'light.kitchen_ceiling', moreInfoTab: 'history' }), null);
+    assert.equal(historyClicks, 1);
+    monoMs = 6200;
+    assert.equal(moreInfoDialog({ moreInfo: 'light.kitchen_ceiling', moreInfoTab: 'history' }), null);
+    assert.equal(historyClicks, 2);
+  } finally {
+    Date.now = origDateNow;
+    Object.defineProperty(globalThis, 'performance', { configurable: true, writable: true, value: origPerf });
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+  }
+});
+
+test('moreInfoDialog refuses to click Settings when History button is absent (#2226)', () => {
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  try {
+    let settingsClicks = 0;
+    const dialogEl = makeEl('dialog', { rect: { x: 250, y: 40, width: 580, height: 600 } });
+    const waDialog = makeEl('wa-dialog', { shadow: makeShadow([dialogEl]) });
+    const settingsBtn = makeEl('ha-icon-button', {
+      attrs: { slot: 'headerActionItems' },
+      props: { label: 'Settings', click: () => { settingsClicks++; } },
+    });
+    const infoEl = makeEl('ha-more-info-info');
+    const mi = makeEl('ha-more-info-dialog', {
+      shadow: makeShadow([waDialog, settingsBtn, infoEl]),
+      props: { hass: { localize: () => 'History' } },
+    });
+    const body = makeEl('body', { children: [mi] });
+    globalThis.window = { devicePixelRatio: 1.5 };
+    globalThis.document = {
+      body,
+      querySelector: () => null,
+      querySelectorAll: (sel) => body.querySelectorAll(sel),
+    };
+
+    const res = moreInfoDialog({ moreInfo: 'sensor.temp', moreInfoTab: 'history' });
+    assert.equal(res, null);
+    assert.equal(settingsClicks, 0);
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+  }
+});
+
+test('pageProbe propagates dialog.tab onto slot 0 (#2226)', async () => {
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevCS = globalThis.getComputedStyle;
+  const prevShadowRoot = globalThis.ShadowRoot;
+  const prevInnerW = globalThis.innerWidth;
+  const prevInnerH = globalThis.innerHeight;
+  const prevScrollX = globalThis.scrollX;
+  const prevScrollY = globalThis.scrollY;
+  const prevCE = globalThis.customElements;
+  try {
+    globalThis.ShadowRoot = class FakeShadowRoot {};
+    const dialogEl = makeEl('dialog', { rect: { x: 250, y: 40, width: 580, height: 600 } });
+    const body = makeEl('body', { children: [dialogEl] });
+    globalThis.window = { devicePixelRatio: 1.5, innerWidth: 1080, innerHeight: 720 };
+    globalThis.innerWidth = 1080;
+    globalThis.innerHeight = 720;
+    globalThis.scrollX = 0;
+    globalThis.scrollY = 0;
+    globalThis.getComputedStyle = () => ({ visibility: 'visible', display: 'block', opacity: '1', overflowX: 'visible', overflowY: 'visible', color: 'rgb(255, 255, 255)', fontSize: '14px', fontWeight: '400' });
+    globalThis.customElements = { get: () => true };
+    globalThis.document = {
+      body,
+      documentElement: { scrollWidth: 1080, scrollHeight: 720 },
+      querySelector: () => null,
+      querySelectorAll: (sel) => body.querySelectorAll(sel),
+      createTreeWalker: () => ({ nextNode: () => null }),
+      createRange: () => ({ selectNodeContents() {}, getClientRects: () => [] }),
+    };
+
+    const out = await pageProbe({ moreInfo: 'light.kitchen_ceiling', moreInfoTab: 'history', dialog: { el: dialogEl, mode: 'dialog', tab: 'history' } });
+    assert.equal(out.slots.length, 1);
+    assert.equal(out.slots[0].tab, 'history');
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.getComputedStyle = prevCS;
+    globalThis.ShadowRoot = prevShadowRoot;
+    globalThis.innerWidth = prevInnerW;
+    globalThis.innerHeight = prevInnerH;
+    globalThis.scrollX = prevScrollX;
+    globalThis.scrollY = prevScrollY;
+    globalThis.customElements = prevCE;
+  }
+});
+
+test('pageProbe keeps dialogPending >= 1 while More Info history tab is loading so readiness waits past 15 s (#2226)', async () => {
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevCS = globalThis.getComputedStyle;
+  const prevShadowRoot = globalThis.ShadowRoot;
+  const prevInnerW = globalThis.innerWidth;
+  const prevInnerH = globalThis.innerHeight;
+  const prevScrollX = globalThis.scrollX;
+  const prevScrollY = globalThis.scrollY;
+  const prevCE = globalThis.customElements;
+  try {
+    globalThis.ShadowRoot = class FakeShadowRoot {};
+    const dialogEl = makeEl('dialog', { rect: { x: 250, y: 40, width: 580, height: 600 } });
+    const waDialog = makeEl('wa-dialog', { shadow: makeShadow([dialogEl]) });
+    const historyBtn = makeEl('ha-icon-button', {
+      attrs: { slot: 'headerActionItems' },
+      props: { label: 'History', click: () => {} },
+    });
+    const infoEl = makeEl('ha-more-info-info');
+    const histShadow = makeShadow([]);
+    const histEl = makeEl('ha-more-info-history-and-logbook', { shadow: histShadow });
+    const miShadow = makeShadow([waDialog, historyBtn, infoEl]);
+    const mi = makeEl('ha-more-info-dialog', {
+      shadow: miShadow,
+      props: { hass: { localize: (k) => (k === 'ui.dialogs.more_info_control.history' ? 'History' : k) } },
+    });
+    const viewEl = makeEl('hui-sections-view', { rect: { x: 0, y: 0, width: 1080, height: 720 }, shadow: makeShadow([]) });
+    const body = makeEl('body', { children: [viewEl, mi] });
+    globalThis.window = { devicePixelRatio: 1.5, innerWidth: 1080, innerHeight: 720 };
+    globalThis.innerWidth = 1080;
+    globalThis.innerHeight = 720;
+    globalThis.scrollX = 0;
+    globalThis.scrollY = 0;
+    globalThis.getComputedStyle = () => ({ visibility: 'visible', display: 'block', opacity: '1', overflowX: 'visible', overflowY: 'visible', color: 'rgb(255, 255, 255)', fontSize: '14px', fontWeight: '400' });
+    globalThis.customElements = { get: () => true };
+    globalThis.document = {
+      body,
+      documentElement: { scrollWidth: 1080, scrollHeight: 720 },
+      querySelector: (sel) => (sel === 'ha-more-info-dialog' ? mi : null),
+      querySelectorAll: (sel) => body.querySelectorAll(sel),
+      createTreeWalker: () => ({ nextNode: () => null }),
+      createRange: () => ({ selectNodeContents() {}, getClientRects: () => [] }),
+    };
+
+    const opts = { moreInfo: 'light.kitchen_ceiling', moreInfoTab: 'history' };
+    // Mirrors probeSource + DeviceParityRun.awaitReady + ScreenReadiness.ready (LATE_MS = 15_000):
+    // a loaded dashboard with 0 dialog slots would settle at 15 s unless dialogPending > 0 holds it.
+    const probeAndCheckReady = async (waitedMs) => {
+      const dialog = moreInfoDialog(opts);
+      const out = await pageProbe({ ...opts, dialog });
+      const held = (out.dialogPending || 0) > 0;
+      const ready = !held && (out.slots.length > 0 ? (out.slots.length >= 1 || waitedMs > 15_000) : (out.loaded && waitedMs > 15_000));
+      return { out, ready };
+    };
+
+    // 0. No ha-more-info-dialog in DOM at all: must NOT raise dialogPending (fast error, not a 60 s timeout).
+    body.children = [viewEl];
+    body.childNodes = [viewEl];
+    const noDialog = await probeAndCheckReady(10_500);
+    assert.equal(noDialog.out.loaded, true, 'underlying dashboard is loaded');
+    assert.equal(noDialog.out.dialogPresent, false, 'dialogPresent must be false when no ha-more-info-dialog exists');
+    assert.equal(noDialog.out.slots.length, 0);
+    assert.equal(noDialog.out.dialogPending, 0, 'must NOT hold dialogPending when no dialog opened');
+
+    // 1. Dialog open on Controls with no History button: while within grace window it stays pending; once exhausted,
+    // dialogPending drops to 0 and dialogSwitchExhausted flips true.
+    body.children = [viewEl, mi];
+    body.childNodes = [viewEl, mi];
+    const stage1 = await probeAndCheckReady(10_500);
+    assert.equal(stage1.out.dialogPresent, true);
+    assert.equal(stage1.out.slots.length, 0);
+    assert.ok(stage1.out.dialogPending >= 1, 'History switch in progress with retries left must keep dialogPending >= 1');
+    assert.equal(stage1.out.dialogSwitchExhausted, false);
+
+    // 2. History tab mounted showing "Loading history…" (no canvas yet): dialogPending >= 1 past 15 s and past 30 s.
+    const loadingText = makeEl('div', { attrs: { class: 'info' }, rect: { x: 274, y: 156, width: 532, height: 60 }, props: { textContent: 'Loading history…' } });
+    loadingText.parentNode = histShadow;
+    histShadow.children = [loadingText];
+    histShadow.childNodes = [loadingText];
+    histEl.parentNode = miShadow;
+    miShadow.children = [waDialog, histEl];
+    miShadow.childNodes = [waDialog, histEl];
+    const stage2 = await probeAndCheckReady(15_500);
+    assert.equal(stage2.out.slots.length, 0);
+    assert.ok(stage2.out.dialogPending >= 1, `expected dialogPending >= 1 while history chart is loading, got ${stage2.out.dialogPending}`);
+    assert.equal(stage2.ready, false, 'must not settle at 15.5 s before chart draws');
+    const stage2Late = await probeAndCheckReady(45_000);
+    assert.equal(stage2Late.ready, false, 'a never-loading chart must never settle as ready');
+
+    // 3. Canvas drawn while logbook still shows ha-spinner: still pending.
+    const canvasEl = makeEl('canvas', { rect: { x: 274, y: 156, width: 532, height: 60 }, props: { width: 798, height: 90 } });
+    const spinnerEl = makeEl('ha-spinner', { rect: { x: 500, y: 260, width: 32, height: 32 } });
+    const chartWrap = makeEl('state-history-charts', { shadow: makeShadow([canvasEl, spinnerEl]) });
+    histShadow.children = [chartWrap];
+    histShadow.childNodes = [chartWrap];
+    const stage3 = await probeAndCheckReady(18_000);
+    assert.equal(stage3.out.slots.length, 0);
+    assert.ok(stage3.out.dialogPending >= 1, `expected dialogPending >= 1 while logbook spinner is visible, got ${stage3.out.dialogPending}`);
+    assert.equal(stage3.ready, false);
+
+    // 4. At 20 s, spinner clears and canvas is drawn: dialogPending drops to 0 and readiness becomes true.
+    chartWrap.shadowRoot.children = [canvasEl];
+    chartWrap.shadowRoot.childNodes = [canvasEl];
+    const stage4 = await probeAndCheckReady(20_000);
+    assert.equal(stage4.out.dialogPending, 0);
+    assert.equal(stage4.out.slots.length, 1);
+    assert.equal(stage4.out.slots[0].tab, 'history');
+    assert.equal(stage4.ready, true, 'ready once history tab canvas is drawn and spinner is gone');
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.getComputedStyle = prevCS;
+    globalThis.ShadowRoot = prevShadowRoot;
+    globalThis.innerWidth = prevInnerW;
+    globalThis.innerHeight = prevInnerH;
+    globalThis.scrollX = prevScrollX;
+    globalThis.scrollY = prevScrollY;
+    globalThis.customElements = prevCE;
+  }
+});
+
+test('cold emulator: dialog opens at 7 s and History click sticks on 12 s retry (#2226)', async () => {
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevCS = globalThis.getComputedStyle;
+  const prevShadowRoot = globalThis.ShadowRoot;
+  const prevInnerW = globalThis.innerWidth;
+  const prevInnerH = globalThis.innerHeight;
+  const prevScrollX = globalThis.scrollX;
+  const prevScrollY = globalThis.scrollY;
+  const prevCE = globalThis.customElements;
+  const origDateNow = Date.now;
+  const origPerf = globalThis.performance;
+  let monoMs = 2000;
+  try {
+    globalThis.ShadowRoot = class FakeShadowRoot {};
+    Date.now = () => 1_700_000_000_000;
+    Object.defineProperty(globalThis, 'performance', { configurable: true, writable: true, value: { now: () => monoMs } });
+
+    let historyClicks = 0;
+    let dispatches = 0;
+    const haEl = makeEl('home-assistant', { props: { dispatchEvent: () => { dispatches++; } } });
+    const dialogEl = makeEl('dialog', { rect: { x: 250, y: 40, width: 580, height: 600 } });
+    const waDialog = makeEl('wa-dialog', { shadow: makeShadow([dialogEl]) });
+    const canvasEl = makeEl('canvas', { rect: { x: 274, y: 156, width: 532, height: 60 }, props: { width: 798, height: 90 } });
+    const chartWrap = makeEl('state-history-charts', { shadow: makeShadow([canvasEl]) });
+    const histEl = makeEl('ha-more-info-history-and-logbook', { shadow: makeShadow([chartWrap]) });
+    const infoEl = makeEl('ha-more-info-info');
+    let miShadow;
+    const historyBtn = makeEl('ha-icon-button', {
+      attrs: { slot: 'headerActionItems' },
+      props: {
+        label: 'History',
+        click: () => {
+          historyClicks++;
+          // First click at 7 s doesn't stick; second click (12 s retry) mounts the History view.
+          if (historyClicks >= 2) {
+            histEl.parentNode = miShadow;
+            miShadow.children = [waDialog, histEl];
+            miShadow.childNodes = [waDialog, histEl];
+          }
+        },
+      },
+    });
+    miShadow = makeShadow([waDialog, historyBtn, infoEl]);
+    const mi = makeEl('ha-more-info-dialog', {
+      shadow: miShadow,
+      props: { hass: { localize: (k) => (k === 'ui.dialogs.more_info_control.history' ? 'History' : k) } },
+    });
+    const viewEl = makeEl('hui-sections-view', { rect: { x: 0, y: 0, width: 1080, height: 720 }, shadow: makeShadow([]) });
+    const body = makeEl('body', { children: [haEl, viewEl] });
+    globalThis.window = { devicePixelRatio: 1.5, innerWidth: 1080, innerHeight: 720 };
+    globalThis.innerWidth = 1080;
+    globalThis.innerHeight = 720;
+    globalThis.scrollX = 0;
+    globalThis.scrollY = 0;
+    globalThis.getComputedStyle = () => ({ visibility: 'visible', display: 'block', opacity: '1', overflowX: 'visible', overflowY: 'visible', color: 'rgb(255, 255, 255)', fontSize: '14px', fontWeight: '400' });
+    globalThis.customElements = { get: () => true };
+    globalThis.document = {
+      body,
+      documentElement: { scrollWidth: 1080, scrollHeight: 720 },
+      querySelector: (sel) => (sel === 'home-assistant' ? haEl : (sel === 'ha-more-info-dialog' && body.children.includes(mi) ? mi : null)),
+      querySelectorAll: (sel) => body.querySelectorAll(sel),
+      createTreeWalker: () => ({ nextNode: () => null }),
+      createRange: () => ({ selectNodeContents() {}, getClientRects: () => [] }),
+    };
+    const opts = { moreInfo: 'light.kitchen_ceiling', moreInfoTab: 'history' };
+
+    // t = 0 s (monoMs = 2000): hass-more-info dispatched; dialog not open yet.
+    let out = await pageProbe({ ...opts, dialog: moreInfoDialog(opts) });
+    assert.equal(dispatches, 1);
+    assert.equal(out.dialogPresent, false);
+    assert.equal(out.dialogPending, 0);
+    assert.equal(out.dialogOpenElapsedMs, 0);
+
+    // t = 7 s (monoMs = 9000): dialog surface opens on Controls; first History click fires and doesn't stick.
+    monoMs = 9000;
+    body.children = [haEl, viewEl, mi];
+    body.childNodes = [haEl, viewEl, mi];
+    out = await pageProbe({ ...opts, dialog: moreInfoDialog(opts) });
+    assert.equal(historyClicks, 1);
+    assert.equal(out.dialogPresent, true);
+    assert.equal(out.slots.length, 0);
+    assert.ok(out.dialogPending >= 1, 'dialog switching with retries left must report dialogPending >= 1');
+    assert.equal(out.dialogSwitchExhausted, false);
+
+    // t = 10 s (monoMs = 12000): still before the 5 s retry (at 14000); must keep pending and NOT exhaust/abort.
+    monoMs = 12000;
+    out = await pageProbe({ ...opts, dialog: moreInfoDialog(opts) });
+    assert.equal(historyClicks, 1);
+    assert.ok(out.dialogPending >= 1, 'must stay pending at 10 s while retry at 12 s is still pending');
+    assert.equal(out.dialogSwitchExhausted, false);
+
+    // t = 12.1 s (monoMs = 14100): retry fires, sticks, mounts History view with canvas -> captured on next poll!
+    monoMs = 14100;
+    out = await pageProbe({ ...opts, dialog: moreInfoDialog(opts) });
+    assert.equal(historyClicks, 2);
+    assert.equal(out.slots.length, 0);
+    assert.ok(out.dialogPending >= 1);
+
+    monoMs = 14600;
+    out = await pageProbe({ ...opts, dialog: moreInfoDialog(opts) });
+    assert.equal(out.dialogPending, 0);
+    assert.equal(out.slots.length, 1);
+    assert.equal(out.slots[0].tab, 'history');
+  } finally {
+    Date.now = origDateNow;
+    Object.defineProperty(globalThis, 'performance', { configurable: true, writable: true, value: origPerf });
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.getComputedStyle = prevCS;
+    globalThis.ShadowRoot = prevShadowRoot;
+    globalThis.innerWidth = prevInnerW;
+    globalThis.innerHeight = prevInnerH;
+    globalThis.scrollX = prevScrollX;
+    globalThis.scrollY = prevScrollY;
+    globalThis.customElements = prevCE;
+  }
+});
+
+test('moreInfoDialog exhausts History retries and marks dialogSwitchExhausted only after all attempts fail (#2226)', async () => {
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevCS = globalThis.getComputedStyle;
+  const prevShadowRoot = globalThis.ShadowRoot;
+  const prevInnerW = globalThis.innerWidth;
+  const prevInnerH = globalThis.innerHeight;
+  const prevScrollX = globalThis.scrollX;
+  const prevScrollY = globalThis.scrollY;
+  const prevCE = globalThis.customElements;
+  const origPerf = globalThis.performance;
+  let monoMs = 1000;
+  try {
+    globalThis.ShadowRoot = class FakeShadowRoot {};
+    Object.defineProperty(globalThis, 'performance', { configurable: true, writable: true, value: { now: () => monoMs } });
+    let clicks = 0;
+    const dialogEl = makeEl('dialog', { rect: { x: 250, y: 40, width: 580, height: 600 } });
+    const waDialog = makeEl('wa-dialog', { shadow: makeShadow([dialogEl]) });
+    const historyBtn = makeEl('ha-icon-button', {
+      attrs: { slot: 'headerActionItems' },
+      props: { label: 'History', click: () => { clicks++; } },
+    });
+    const mi = makeEl('ha-more-info-dialog', {
+      shadow: makeShadow([waDialog, historyBtn, makeEl('ha-more-info-info')]),
+      props: { hass: { localize: () => 'History' } },
+    });
+    const viewEl = makeEl('hui-sections-view', { rect: { x: 0, y: 0, width: 1080, height: 720 }, shadow: makeShadow([]) });
+    const body = makeEl('body', { children: [viewEl, mi] });
+    globalThis.window = { devicePixelRatio: 1.5, innerWidth: 1080, innerHeight: 720 };
+    globalThis.innerWidth = 1080;
+    globalThis.innerHeight = 720;
+    globalThis.scrollX = 0;
+    globalThis.scrollY = 0;
+    globalThis.getComputedStyle = () => ({ visibility: 'visible', display: 'block', opacity: '1', overflowX: 'visible', overflowY: 'visible', color: 'rgb(255, 255, 255)', fontSize: '14px', fontWeight: '400' });
+    globalThis.customElements = { get: () => true };
+    globalThis.document = {
+      body,
+      documentElement: { scrollWidth: 1080, scrollHeight: 720 },
+      querySelector: (sel) => (sel === 'ha-more-info-dialog' ? mi : null),
+      querySelectorAll: (sel) => body.querySelectorAll(sel),
+      createTreeWalker: () => ({ nextNode: () => null }),
+      createRange: () => ({ selectNodeContents() {}, getClientRects: () => [] }),
+    };
+    const opts = { moreInfo: 'light.kitchen_ceiling', moreInfoTab: 'history' };
+
+    // Attempt 1 (t = 1 s), Attempt 2 (t = 6.1 s), Attempt 3 (t = 11.2 s) -> all still pending.
+    for (const t of [1000, 6100, 11200, 15000]) {
+      monoMs = t;
+      const out = await pageProbe({ ...opts, dialog: moreInfoDialog(opts) });
+      assert.ok(out.dialogPending >= 1, `expected pending at t=${t}`);
+      assert.equal(out.dialogSwitchExhausted, false);
+    }
+    assert.equal(clicks, 3);
+    // Past final attempt's 5 s settle window (t = 16.3 s): retries exhausted -> dialogPending = 0, dialogSwitchExhausted = true.
+    monoMs = 16300;
+    const exhausted = await pageProbe({ ...opts, dialog: moreInfoDialog(opts) });
+    assert.equal(clicks, 3, 'must not click past max retry attempts');
+    assert.equal(exhausted.dialogPending, 0);
+    assert.equal(exhausted.dialogSwitchExhausted, true);
+  } finally {
+    Object.defineProperty(globalThis, 'performance', { configurable: true, writable: true, value: origPerf });
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.getComputedStyle = prevCS;
+    globalThis.ShadowRoot = prevShadowRoot;
+    globalThis.innerWidth = prevInnerW;
+    globalThis.innerHeight = prevInnerH;
+    globalThis.scrollX = prevScrollX;
+    globalThis.scrollY = prevScrollY;
+    globalThis.customElements = prevCE;
+  }
+});
+
+test('moreInfoDialog and pageProbe treat settled empty History ("No state history found." / localized) as loaded (#2226)', async () => {
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevCS = globalThis.getComputedStyle;
+  const prevShadowRoot = globalThis.ShadowRoot;
+  const prevInnerW = globalThis.innerWidth;
+  const prevInnerH = globalThis.innerHeight;
+  const prevScrollX = globalThis.scrollX;
+  const prevScrollY = globalThis.scrollY;
+  const prevCE = globalThis.customElements;
+  try {
+    globalThis.ShadowRoot = class FakeShadowRoot {};
+    const dialogEl = makeEl('dialog', { rect: { x: 250, y: 40, width: 580, height: 600 } });
+    const waDialog = makeEl('wa-dialog', { shadow: makeShadow([dialogEl]) });
+    const emptyInfo = makeEl('div', { rect: { x: 274, y: 156, width: 532, height: 60 }, props: { textContent: 'No state history found.' } });
+    const chartWrap = makeEl('state-history-charts', { shadow: makeShadow([emptyInfo]) });
+    const histEl = makeEl('ha-more-info-history-and-logbook', { shadow: makeShadow([chartWrap]) });
+    const mi = makeEl('ha-more-info-dialog', {
+      shadow: makeShadow([waDialog, histEl]),
+      props: {
+        hass: {
+          localize: (k) => ({
+            'ui.components.history_charts.loading_history': 'Loading state history…',
+            'ui.components.history_charts.no_history_found': 'No state history found.',
+            'ui.components.statistics_charts.no_statistics_found': 'No statistics found.',
+          }[k] || k),
+        },
+      },
+    });
+    const viewEl = makeEl('hui-sections-view', { rect: { x: 0, y: 0, width: 1080, height: 720 }, shadow: makeShadow([]) });
+    const body = makeEl('body', { children: [viewEl, mi] });
+    globalThis.window = { devicePixelRatio: 1.5, innerWidth: 1080, innerHeight: 720 };
+    globalThis.innerWidth = 1080;
+    globalThis.innerHeight = 720;
+    globalThis.scrollX = 0;
+    globalThis.scrollY = 0;
+    globalThis.getComputedStyle = () => ({ visibility: 'visible', display: 'block', opacity: '1', overflowX: 'visible', overflowY: 'visible', color: 'rgb(255, 255, 255)', fontSize: '14px', fontWeight: '400' });
+    globalThis.customElements = { get: () => true };
+    globalThis.document = {
+      body,
+      documentElement: { scrollWidth: 1080, scrollHeight: 720 },
+      querySelector: (sel) => (sel === 'ha-more-info-dialog' ? mi : null),
+      querySelectorAll: (sel) => body.querySelectorAll(sel),
+      createTreeWalker: () => ({ nextNode: () => null }),
+      createRange: () => ({ selectNodeContents() {}, getClientRects: () => [] }),
+    };
+
+    const opts = { moreInfo: 'light.kitchen_ceiling', moreInfoTab: 'history' };
+    // While logbook spinner is still visible alongside "No history found.", remain pending.
+    const spinner = makeEl('ha-spinner', { rect: { x: 500, y: 260, width: 32, height: 32 } });
+    histEl.shadowRoot.children = [chartWrap, spinner];
+    histEl.shadowRoot.childNodes = [chartWrap, spinner];
+    const whileSpinning = await pageProbe({ ...opts, dialog: moreInfoDialog(opts) });
+    assert.equal(whileSpinning.slots.length, 0);
+    assert.ok(whileSpinning.dialogPending >= 1, 'spinner alongside empty history keeps dialogPending >= 1');
+
+    // Spinner clears: settled "No state history found." is loaded and ready with historyEmpty = true.
+    histEl.shadowRoot.children = [chartWrap];
+    histEl.shadowRoot.childNodes = [chartWrap];
+    const dialog = moreInfoDialog(opts);
+    assert.ok(dialog, 'settled empty history returns open dialog');
+    assert.equal(dialog.tab, 'history');
+    assert.equal(dialog.historyEmpty, true);
+    const settled = await pageProbe({ ...opts, dialog });
+    assert.equal(settled.dialogPending, 0);
+    assert.equal(settled.slots.length, 1);
+    assert.equal(settled.slots[0].tab, 'history');
+    assert.equal(settled.slots[0].historyEmpty, true);
+
+    // Localized empty string (e.g. German): matched via hass.localize, never hardcoded English.
+    emptyInfo.textContent = 'Keine Verlaufsdaten gefunden.';
+    mi.hass = {
+      localize: (k) => ({
+        'ui.components.history_charts.loading_history': 'Verlauf wird geladen…',
+        'ui.components.history_charts.no_history_found': 'Keine Verlaufsdaten gefunden.',
+        'ui.components.statistics_charts.no_statistics_found': 'Keine Statistiken gefunden.',
+      }[k] || k),
+    };
+    const localized = moreInfoDialog(opts);
+    assert.ok(localized, 'localized empty history must also settle via hass.localize');
+    assert.equal(localized.historyEmpty, true);
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.getComputedStyle = prevCS;
+    globalThis.ShadowRoot = prevShadowRoot;
+    globalThis.innerWidth = prevInnerW;
+    globalThis.innerHeight = prevInnerH;
+    globalThis.scrollX = prevScrollX;
+    globalThis.scrollY = prevScrollY;
+    globalThis.customElements = prevCE;
+  }
+});
+
+test('pageProbe time-bounds dialogPending when dialog never sizes, History button disappears, or entity changes (#2226)', async () => {
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevCS = globalThis.getComputedStyle;
+  const prevShadowRoot = globalThis.ShadowRoot;
+  const prevInnerW = globalThis.innerWidth;
+  const prevInnerH = globalThis.innerHeight;
+  const prevScrollX = globalThis.scrollX;
+  const prevScrollY = globalThis.scrollY;
+  const prevCE = globalThis.customElements;
+  const origPerf = globalThis.performance;
+  let monoMs = 1000;
+  try {
+    globalThis.ShadowRoot = class FakeShadowRoot {};
+    Object.defineProperty(globalThis, 'performance', { configurable: true, writable: true, value: { now: () => monoMs } });
+    globalThis.window = { devicePixelRatio: 1.5, innerWidth: 1080, innerHeight: 720 };
+    globalThis.innerWidth = 1080;
+    globalThis.innerHeight = 720;
+    globalThis.scrollX = 0;
+    globalThis.scrollY = 0;
+    globalThis.getComputedStyle = () => ({ visibility: 'visible', display: 'block', opacity: '1', overflowX: 'visible', overflowY: 'visible', color: 'rgb(255, 255, 255)', fontSize: '14px', fontWeight: '400' });
+    globalThis.customElements = { get: () => true };
+
+    const viewEl = makeEl('hui-sections-view', { rect: { x: 0, y: 0, width: 1080, height: 720 }, shadow: makeShadow([]) });
+
+    // (a) ha-more-info-dialog node exists with a 0x0 unsized surface (never writes __gwMoreInfoTab):
+    // holds within 10 s grace, then exhausts to dialogPending = 0 and dialogSwitchExhausted = true.
+    const emptyMi = makeEl('ha-more-info-dialog', { shadow: makeShadow([]) });
+    const bodyA = makeEl('body', { children: [viewEl, emptyMi] });
+    globalThis.document = {
+      body: bodyA,
+      documentElement: { scrollWidth: 1080, scrollHeight: 720 },
+      querySelector: (sel) => (sel === 'ha-more-info-dialog' ? emptyMi : null),
+      querySelectorAll: (sel) => bodyA.querySelectorAll(sel),
+      createTreeWalker: () => ({ nextNode: () => null }),
+      createRange: () => ({ selectNodeContents() {}, getClientRects: () => [] }),
+    };
+    const optsA = { moreInfo: 'light.unsized', moreInfoTab: 'history' };
+    let out = await pageProbe({ ...optsA, dialog: moreInfoDialog(optsA) });
+    assert.equal(out.dialogPending, 1, 'unsized dialogHost holds within initial grace window');
+    assert.equal(out.dialogSwitchExhausted, false);
+    monoMs = 11_100;
+    out = await pageProbe({ ...optsA, dialog: moreInfoDialog(optsA) });
+    assert.equal(out.dialogPending, 0, 'unsized dialogHost must not hold pending past 10 s grace');
+    assert.equal(out.dialogSwitchExhausted, true, 'unsized dialogHost must exhaust into specific switch error');
+
+    // (b) First History click is recorded (attempts = 1), then History button disappears without History view mounting:
+    // holds for 5 s after click, then exhausts instead of waiting until the 60 s screen budget.
+    let clicksB = 0;
+    const dialogEl = makeEl('dialog', { rect: { x: 250, y: 40, width: 580, height: 600 } });
+    const waDialog = makeEl('wa-dialog', { shadow: makeShadow([dialogEl]) });
+    const infoEl = makeEl('ha-more-info-info');
+    let miShadowB;
+    const histBtnB = makeEl('ha-icon-button', {
+      attrs: { slot: 'headerActionItems' },
+      props: {
+        label: 'History',
+        click: () => {
+          clicksB++;
+          // Button disappears after the click without mounting ha-more-info-history-and-logbook.
+          miShadowB.children = [waDialog, infoEl];
+          miShadowB.childNodes = [waDialog, infoEl];
+        },
+      },
+    });
+    miShadowB = makeShadow([waDialog, histBtnB, infoEl]);
+    const miB = makeEl('ha-more-info-dialog', {
+      shadow: miShadowB,
+      props: { hass: { localize: () => 'History' } },
+    });
+    const bodyB = makeEl('body', { children: [viewEl, miB] });
+    globalThis.document = {
+      body: bodyB,
+      documentElement: { scrollWidth: 1080, scrollHeight: 720 },
+      querySelector: (sel) => (sel === 'ha-more-info-dialog' ? miB : null),
+      querySelectorAll: (sel) => bodyB.querySelectorAll(sel),
+      createTreeWalker: () => ({ nextNode: () => null }),
+      createRange: () => ({ selectNodeContents() {}, getClientRects: () => [] }),
+    };
+    const optsB = { moreInfo: 'light.vanishing_btn', moreInfoTab: 'history' };
+    monoMs = 20_000;
+    out = await pageProbe({ ...optsB, dialog: moreInfoDialog(optsB) });
+    assert.equal(clicksB, 1);
+    assert.equal(out.dialogPending, 1, 'holds during 5 s settle window after click');
+    assert.equal(out.dialogSwitchExhausted, false);
+
+    monoMs = 25_100;
+    out = await pageProbe({ ...optsB, dialog: moreInfoDialog(optsB) });
+    assert.equal(clicksB, 1);
+    assert.equal(out.dialogPending, 0, 'must stop holding pending 5 s after click when button disappeared');
+    assert.equal(out.dialogSwitchExhausted, true, 'disappeared button must exhaust into specific switch error');
+
+    // (c) Entity-keyed __gwMoreInfoTab: a second entity in the same document starts fresh (does not inherit exhausted
+    // attempts from the first entity, even when attempts reached MAX_SWITCH_ATTEMPTS).
+    globalThis.window.__gwMoreInfoTab = { id: 'light.vanishing_btn', tab: 'history', firstAt: 20_000, at: 25_000, attempts: 3, buttonSeen: true };
+    let clicksC = 0;
+    const histBtnC = makeEl('ha-icon-button', {
+      attrs: { slot: 'headerActionItems' },
+      props: { label: 'History', click: () => { clicksC++; } },
+    });
+    miShadowB.children = [waDialog, histBtnC, infoEl];
+    miShadowB.childNodes = [waDialog, histBtnC, infoEl];
+    const optsC = { moreInfo: 'light.second_entity', moreInfoTab: 'history' };
+    monoMs = 26_000;
+    out = await pageProbe({ ...optsC, dialog: moreInfoDialog(optsC) });
+    assert.equal(clicksC, 1, 'second entity must click History freshly instead of inheriting prior entity attempts');
+    assert.equal(out.dialogPending, 1);
+    assert.equal(out.dialogSwitchExhausted, false);
+  } finally {
+    Object.defineProperty(globalThis, 'performance', { configurable: true, writable: true, value: origPerf });
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.getComputedStyle = prevCS;
+    globalThis.ShadowRoot = prevShadowRoot;
+    globalThis.innerWidth = prevInnerW;
+    globalThis.innerHeight = prevInnerH;
+    globalThis.scrollX = prevScrollX;
+    globalThis.scrollY = prevScrollY;
+    globalThis.customElements = prevCE;
+  }
+});

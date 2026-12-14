@@ -51,8 +51,8 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
             "end" -> Gravity.END
             else -> Gravity.START
         }
-        val title = config.raw.optString("title", "")
-        val subtitle = config.raw.optString("subtitle", "")
+        val title = config.raw.truthyText("title").orEmpty()
+        val subtitle = config.raw.truthyText("subtitle").orEmpty()
         val lines = listOf(
             Line(title, "title_tap_action", dp("mush-title-font-size", 24f), weightOf(vars["mush-title-font-weight"]),
                 dp("mush-title-line-height", 32f), colorOf(vars["mush-title-color"]) ?: ctx.theme.primaryTextColor,

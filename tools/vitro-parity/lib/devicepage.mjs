@@ -182,25 +182,75 @@ export async function pageProbe(opts, topLevelViewCards) {
   // dialog host holding it, its shadow trees and the content slotted into them), shown, and drawn inside its
   // box. A card's spinner on the page under the dialog can't hold the dialog's readiness.
   let dialogPending = 0;
+  let dialogSwitchExhausted = false;
+  const nowMono = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+  const askedDialog = dialogMode && typeof window !== 'undefined' && window.__gwMoreInfo && window.__gwMoreInfo.id === opts.moreInfo ? window.__gwMoreInfo : null;
+  const dialogOpenElapsedMs = askedDialog && typeof askedDialog.firstAt === 'number' ? Math.max(0, Math.round(nowMono - askedDialog.firstAt)) : 0;
+  const upComposed = (n) => (n && (n instanceof ShadowRoot || n.nodeType === 11) ? n.host : n && n.parentNode);
+  const dialogHost = dialogMode ? all.find((e) => e.localName === 'ha-more-info-dialog') || null : null;
+  const dialogPresent = !!(dialogMode && (opts.dialog || dialogHost));
+  const inHost = (e, host) => { for (let n = e; n; n = upComposed(n)) if (n === host) return true; return false; };
   if (dialogMode && opts.dialog) {
     const r = opts.dialog.el.getBoundingClientRect();
     const hostTag = opts.dialog.host || 'ha-more-info-dialog';
     owners.set(opts.dialog.el, 0);
-    slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: hostTag, mode: opts.dialog.mode, section: -1 });
-    // The composed parent: a shadow root's host, else the parent (slotted content's is its light-DOM parent).
-    const up = (n) => (n instanceof ShadowRoot ? n.host : n.parentNode);
+    slots.push({
+      x: r.x, y: r.y, w: r.width, h: r.height, type: hostTag, mode: opts.dialog.mode,
+      ...(opts.dialog.tab ? { tab: opts.dialog.tab } : {}),
+      ...(opts.dialog.historyEmpty ? { historyEmpty: true } : {}),
+      section: -1,
+    });
     let owner = opts.dialog.el;
-    for (let n = opts.dialog.el; n; n = up(n)) if (n.localName === hostTag) { owner = n; break; }
-    const inDialog = (e) => { for (let n = e; n; n = up(n)) if (n === owner) return true; return false; };
+    for (let n = opts.dialog.el; n; n = upComposed(n)) if (n.localName === hostTag) { owner = n; break; }
     dialogPending = all.filter((e) => {
       if (e.localName !== 'ha-spinner' && e.localName !== 'ha-circular-progress') return false;
-      if (!inDialog(e)) return false;
+      if (!inHost(e, owner)) return false;
       const b = e.getBoundingClientRect();
       if (!(b.width > 0 && b.height > 0)) return false;
       const st = getComputedStyle(e);
       if (st.visibility === 'hidden' || st.display === 'none' || st.opacity === '0') return false;
       return b.x < r.x + r.width && b.x + b.width > r.x && b.y < r.y + r.height && b.y + b.height > r.y;
     }).length;
+    if (opts.moreInfoTab && opts.dialog.tab !== opts.moreInfoTab) dialogPending = Math.max(dialogPending, 1);
+  } else if (dialogMode && opts.moreInfoTab === 'history' && dialogHost) {
+    if (all.some((e) => e.localName === 'ha-more-info-history-and-logbook' && inHost(e, dialogHost))) {
+      // Dialog is on the History tab and still loading (spinner, "Loading state history…", or no canvas/empty state).
+      dialogPending = 1;
+    } else {
+      // Dialog is open on Controls (or unsized) while switching to History: hold pending while retries (or the 10 s
+      // host/no-button grace window, or 5 s post-click window if the button disappeared) are still in progress; once
+      // exhausted, drop dialogPending to 0 and set dialogSwitchExhausted so DeviceParityRun aborts with the specific
+      // switch error instead of waiting out the 60 s screen budget (#2226).
+      const MAX_SWITCH_ATTEMPTS = 3;
+      const RETRY_MS = 5000;
+      const NO_BUTTON_GRACE_MS = 10000;
+      const askedTab = typeof window !== 'undefined' && window.__gwMoreInfoTab && window.__gwMoreInfoTab.id === opts.moreInfo && window.__gwMoreInfoTab.tab === 'history'
+        ? window.__gwMoreInfoTab : null;
+      if (!askedTab) {
+        if (typeof window !== 'undefined') {
+          if (!window.__gwMoreInfoHostSeen || window.__gwMoreInfoHostSeen.id !== opts.moreInfo) {
+            window.__gwMoreInfoHostSeen = { id: opts.moreInfo, at: nowMono };
+          }
+          if (nowMono - window.__gwMoreInfoHostSeen.at < NO_BUTTON_GRACE_MS) dialogPending = 1;
+          else dialogSwitchExhausted = true;
+        } else {
+          dialogPending = 1;
+        }
+      } else if (askedTab.attempts > 0) {
+        if (askedTab.buttonSeen === false) {
+          if (nowMono - askedTab.at <= RETRY_MS) dialogPending = 1;
+          else dialogSwitchExhausted = true;
+        } else if (askedTab.attempts < MAX_SWITCH_ATTEMPTS || nowMono - askedTab.at <= RETRY_MS) {
+          dialogPending = 1;
+        } else {
+          dialogSwitchExhausted = true;
+        }
+      } else if (nowMono - askedTab.firstAt < NO_BUTTON_GRACE_MS) {
+        dialogPending = 1;
+      } else {
+        dialogSwitchExhausted = true;
+      }
+    }
   }
   if (panelMode && opts.panelInfo && opts.panelInfo.el) {
     const pe = opts.panelInfo.el;
@@ -1079,7 +1129,7 @@ export async function pageProbe(opts, topLevelViewCards) {
     addReg('view-header', viewHeaderRect, true);
   }
   return {
-    loaded, slots, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, panelPending, chromePending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, slots, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, chromePending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
   };
 }
@@ -1099,13 +1149,14 @@ export function moreInfoDialog(opts) {
     }
     return null;
   };
-  // The vacuum's clean-areas view (#1907), a child view of the dialog: its content then isn't `ha-more-info-info`.
+  // The vacuum's clean-areas view (#1907) and the switched History/Activity tab (#2226) replace `ha-more-info-info`.
   const areasView = (mi) => find(mi.shadowRoot, 'ha-more-info-view-vacuum-clean-areas');
+  const historyView = (mi) => find(mi.shadowRoot, 'ha-more-info-history-and-logbook');
   const surface = () => {
     const mi = find(document, 'ha-more-info-dialog');
     // ha-more-info-dialog.ts sets _entityId on show and clears it on close. The URL can be bare during import.
     if (opts?.passive && mi?._entityId !== opts.moreInfo) return null;
-    if (!mi || !mi.shadowRoot || !(find(mi.shadowRoot, 'ha-more-info-info') || areasView(mi))) return null;
+    if (!mi || !mi.shadowRoot || !(find(mi.shadowRoot, 'ha-more-info-info') || areasView(mi) || historyView(mi))) return null;
     for (const host of ['wa-dialog', 'wa-drawer']) {
       const w = find(mi.shadowRoot, host);
       const d = w && w.shadowRoot && w.shadowRoot.querySelector('dialog');
@@ -1115,9 +1166,86 @@ export function moreInfoDialog(opts) {
     }
     return null;
   };
+  // Timed by performance.now() because holdClock freezes Date.now() during parity runs.
+  const nowMs = () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
   const open = surface();
   // A fresh Gecko tab must show the requested dialog on its own. Even a child-view tap could conceal a broken route.
   if (opts?.passive) return open;
+  if (open && opts?.moreInfoTab === 'history') {
+    const mi = find(document, 'ha-more-info-dialog');
+    const hv = mi && mi.shadowRoot ? historyView(mi) : null;
+    if (!hv) {
+      const MAX_SWITCH_ATTEMPTS = 3;
+      const RETRY_MS = 5000;
+      const now = nowMs();
+      const asked = window.__gwMoreInfoTab && window.__gwMoreInfoTab.id === opts.moreInfo && window.__gwMoreInfoTab.tab === 'history'
+        ? window.__gwMoreInfoTab : null;
+      const label = (mi && mi.hass && typeof mi.hass.localize === 'function' && mi.hass.localize('ui.dialogs.more_info_control.history')) || 'History';
+      const btns = mi && mi.shadowRoot ? [...mi.shadowRoot.querySelectorAll('ha-icon-button[slot="headerActionItems"]')] : [];
+      const btn = btns.find((b) => b.label === label || (typeof b.getAttribute === 'function' && b.getAttribute('aria-label') === label));
+      if (!asked) {
+        if (btn) {
+          btn.click();
+          window.__gwMoreInfoTab = { id: opts.moreInfo, tab: 'history', firstAt: now, at: now, attempts: 1, buttonSeen: true };
+        } else {
+          window.__gwMoreInfoTab = { id: opts.moreInfo, tab: 'history', firstAt: now, at: now, attempts: 0, buttonSeen: false };
+        }
+      } else if (btn && asked.attempts < MAX_SWITCH_ATTEMPTS && (asked.attempts === 0 || now - asked.at > RETRY_MS)) {
+        btn.click();
+        window.__gwMoreInfoTab = {
+          id: opts.moreInfo,
+          tab: 'history',
+          firstAt: asked.attempts === 0 ? now : asked.firstAt,
+          at: now,
+          attempts: asked.attempts + 1,
+          buttonSeen: true,
+        };
+      } else {
+        // Track whether the History button is still present between retries so a disappeared button times out cleanly.
+        window.__gwMoreInfoTab = { ...asked, buttonSeen: !!btn };
+      }
+      return null;
+    }
+    // Wait for a drawn chart/timeline canvas or a settled empty-history state inside ha-more-info-history-and-logbook
+    // with no visible spinner or loading indicator (#2226).
+    const isShown = (e) => {
+      const r = e.getBoundingClientRect();
+      if (!(r.width >= 1 && r.height >= 1)) return false;
+      const st = typeof getComputedStyle === 'function' ? getComputedStyle(e) : null;
+      return !st || (st.display !== 'none' && st.visibility !== 'hidden' && st.opacity !== '0');
+    };
+    const norm = (s) => String(s || '').replace(/[\s\u00A0]+/g, ' ').trim().toLowerCase().replace(/[.…]+$/, '');
+    const loc = (k, fallback) => norm((mi && mi.hass && typeof mi.hass.localize === 'function' && mi.hass.localize(k)) || fallback);
+    const loadingText = loc('ui.components.history_charts.loading_history', 'Loading state history…');
+    const emptyTexts = new Set([
+      loc('ui.components.history_charts.no_history_found', 'No state history found.'),
+      loc('ui.components.statistics_charts.no_statistics_found', 'No statistics found.'),
+    ]);
+    let hasCanvas = false;
+    let hasEmpty = false;
+    let hasLoading = false;
+    let hasSpinner = false;
+    const scan = (root) => {
+      if (!root) return;
+      for (const e of root.querySelectorAll('*')) {
+        if ((e.localName === 'ha-spinner' || e.localName === 'ha-circular-progress') && isShown(e)) {
+          hasSpinner = true;
+        } else if (e.localName === 'state-history-charts' && e.isLoadingData === true) {
+          hasLoading = true;
+        } else if (e.localName === 'canvas' && e.width > 0 && e.height > 0 && isShown(e)) {
+          hasCanvas = true;
+        } else if (isShown(e) && !(e.children && e.children.length) && !e.shadowRoot) {
+          const t = norm(e.textContent);
+          if (t && t === loadingText) hasLoading = true;
+          else if (t && emptyTexts.has(t)) hasEmpty = true;
+        }
+        if (e.shadowRoot) scan(e.shadowRoot);
+      }
+    };
+    scan(hv.shadowRoot || hv);
+    if (hasSpinner || hasLoading || (!hasCanvas && !hasEmpty)) return null;
+    return { ...open, tab: 'history', ...(hasEmpty && !hasCanvas ? { historyEmpty: true } : {}) };
+  }
   if (open && opts?.moreInfoLightColor) {
     const mi = find(document, 'ha-more-info-dialog');
     const light = find(mi.shadowRoot, 'more-info-light');
@@ -1172,12 +1300,21 @@ export function moreInfoDialog(opts) {
     return open;
   }
   if (open || !opts || !opts.moreInfo) return open;
+  const now = nowMs();
   const asked = window.__gwMoreInfo;
-  if (!asked || asked.id !== opts.moreInfo || Date.now() - asked.at > 5000) {
+  if (!asked || asked.id !== opts.moreInfo || now - asked.at > 5000) {
     const ha = document.querySelector('home-assistant');
     if (ha) {
+      if (!asked || asked.id !== opts.moreInfo) {
+        delete window.__gwMoreInfoTab;
+        delete window.__gwMoreInfoHostSeen;
+      }
       ha.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: opts.moreInfo }, bubbles: true, composed: true }));
-      window.__gwMoreInfo = { id: opts.moreInfo, at: Date.now() };
+      window.__gwMoreInfo = {
+        id: opts.moreInfo,
+        firstAt: asked && asked.id === opts.moreInfo && typeof asked.firstAt === 'number' ? asked.firstAt : now,
+        at: now,
+      };
     }
   }
   return null;
@@ -1397,10 +1534,34 @@ export function panelState(opts) {
       // items reference changes. Refresh once after formatEntityState is ready.
       const renderer = find(el.shadowRoot, 'ha-logbook-renderer');
       const virt = renderer && renderer.shadowRoot && find(renderer.shadowRoot, 'lit-virtualizer');
-      if (virt && Array.isArray(virt.items) && virt.items.length > 0 && !virt.__gwFormatted) {
-        virt.__gwFormatted = true;
-        virt.items = [...virt.items];
-        pending++;
+      const entries = inside.filter((e) => e.localName === 'ha-logbook-entry');
+      if (virt?.items?.length) {
+        const { x, y, width, height } = virt.getBoundingClientRect();
+        const visible = width > 0 && height > 0 && x + width > 0 && y + height > 0
+          && x < window.innerWidth && y < window.innerHeight;
+        if (visible && !entries.length) pending++;
+        if ((visible || entries.length) && !virt.__gwFormatted) {
+          virt.__gwFormatted = true;
+          virt.items = [...virt.items];
+          pending++;
+        }
+      }
+      // Recycled entries can still have an earlier hass snapshot (#2381). Let ha-logbook-entry
+      // compute its own labels, including events and triggers without a state. Each assignment
+      // gets its own tracker so an older Lit update cannot settle a newer one.
+      for (const row of entries) {
+        if (row.hass !== hass) {
+          if (typeof row.requestUpdate !== 'function') { pending++; continue; }
+          row.hass = hass;
+          row.requestUpdate();
+          const render = { pending: true };
+          row.__gwLogbookRender = render;
+          row.updateComplete.then(
+            () => { render.pending = false; },
+            () => { /* A failed render stays pending until the panel wait budget expires. */ },
+          );
+        }
+        if (row.__gwLogbookRender?.pending || row.isUpdatePending) pending++;
       }
     }
   }

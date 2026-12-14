@@ -407,6 +407,7 @@ async function main() {
         const dialogKind = typeof b.dialogKind === 'string' && current?.dialog === b.dialogKind ? b.dialogKind : null;
         // A vacuum's clean-areas view (#1907): the probe opens it in HA's dialog and picks the areas, in order.
         const dialogOpts = stage === 'vitro' && current?.more_info_handoff ? { passive: true } : moreInfo ? {
+          ...(current.more_info_tab ? { moreInfoTab: current.more_info_tab } : {}),
           ...(Array.isArray(current.more_info_clean_areas) ? { moreInfoCleanAreas: current.more_info_clean_areas } : {}),
           ...(current.more_info_light_color ? { moreInfoLightColor: true } : {}),
         } : (dialogKind ? { dialogKind } : {});
@@ -487,6 +488,7 @@ async function main() {
           // whose dialog is then the screen's one slot (lib/batches.mjs).
           ...(current.more_info ? { moreInfo: current.more_info } : {}),
           ...(current.more_info_handoff ? { moreInfoHandoff: true } : {}),
+          ...(current.more_info && current.more_info_tab ? { moreInfoTab: current.more_info_tab } : {}),
           ...(current.dialog ? { dialog: current.dialog } : {}),
           ...(current.more_info && current.more_info_light_color ? { moreInfoLightColor: true } : {}),
           // And the vacuum's clean-areas view with its picks, which DeviceParityRun opens in Vitro's sheet (#1907).

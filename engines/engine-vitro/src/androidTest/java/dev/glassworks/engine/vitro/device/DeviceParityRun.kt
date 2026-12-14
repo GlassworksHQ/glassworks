@@ -376,6 +376,7 @@ class DeviceParityRun {
             // on ([dialogOpen]) each side's dump reads the dialog as the one slot: HA's `ha-more-info-dialog` (the web
             // probe opens it as a card's tap does) and Vitro's sheet.
             val moreInfo = batch.optString("moreInfo").takeIf { batch.has("moreInfo") && !batch.isNull("moreInfo") && it.isNotEmpty() }
+            val moreInfoTab = batch.optString("moreInfoTab").takeIf { batch.has("moreInfoTab") && !batch.isNull("moreInfoTab") && it.isNotEmpty() }
             val actionDialog = batch.optString("dialog").takeIf { batch.has("dialog") && !batch.isNull("dialog") && it.isNotEmpty() }
             var dialogOpen = false
             var panelOpen = engine == "web" && panel != null
@@ -399,7 +400,8 @@ class DeviceParityRun {
                     val wantSidebar = chrome != null && (chromeAction == "drawer" || ((activity.root.width / density) > NativePanels.NARROW_MAX_CSS && (chromeSidebar == "docked" || chromeSidebar == "auto")))
                     VitroDump.dump(
                         page.view, density,
-                        dialog = dialogOpen, panel = panelOpen, wantPicker = panelAction == "add_target", regionSpecs = regionSpecs,
+                        dialog = dialogOpen, wantHistoryTab = dialogOpen && moreInfoTab == "history",
+                        panel = panelOpen, wantPicker = panelAction == "add_target", regionSpecs = regionSpecs,
                         dialogKind = if (dialogOpen) actionDialog else null,
                         chrome = chromeOpen, wantOverflow = chromeAction == "overflow", wantSidebar = wantSidebar,
                         toast = toastOpen,
@@ -420,6 +422,7 @@ class DeviceParityRun {
             var flagsSince = 0L
             var ready = false
             var loaded = false
+            var dialogError: String? = null
             // Where this side's budget starts: the screen's opening, or, on a transition screen, the change.
             var since = t0
             // Wait for the cards (ScreenReadiness): as many slots as the batch's cases draw (expect), whatever there is after
@@ -468,8 +471,26 @@ class DeviceParityRun {
                     if (engine == "vitro" && dev.glassworks.engine.vitro.ui.VitroCardContext.pendingImageLoads.get() > 0 && waited < timeoutMs / 2) continue
                     // A More Info dialog still loading what it shows (a spinner in it: an update's release notes, fetched
                     // after it opens) can hold still meanwhile: not ready while either side shows one, up to half the
-                    // budget (lib/devicepage.mjs and VitroDump: `dialogPending`, #1691).
-                    if (dialogOpen && d.optInt("dialogPending") > 0 && waited < timeoutMs / 2) continue
+                    // budget (lib/devicepage.mjs and VitroDump: `dialogPending`, #1691). For a History tab case (#2226),
+                    // never settle while the chart/timeline hasn't drawn yet.
+                    if (ScreenReadiness.dialogStillPending(dialogOpen, d.optInt("dialogPending"), moreInfoTab, waited, timeoutMs)) continue
+                    ScreenReadiness.dialogAbortReason(
+                        engine = engine,
+                        dialogOpen = dialogOpen,
+                        moreInfoTab = moreInfoTab,
+                        slots = n,
+                        dialogPresent = d.optBoolean("dialogPresent", n > 0),
+                        dialogPending = d.optInt("dialogPending"),
+                        dialogOpenElapsedMs = d.optLong("dialogOpenElapsedMs", waited),
+                        dialogSwitchExhausted = d.optBoolean("dialogSwitchExhausted", false),
+                    )?.let { reason ->
+                        Log.w(TAG, "$id $engine: $reason")
+                        dialogError = reason
+                        return false
+                    }
+                    // A requested More Info tab with 0 slots is never ready at LATE_MS; wait until it opens,
+                    // aborts via dialogAbortReason, or exhausts the budget (#2226).
+                    if (dialogOpen && moreInfoTab != null && n == 0) continue
                     if (panelOpen && d.optInt("panelPending") > 0 && waited < timeoutMs / 2) continue
                     // Requested chrome surfaces (header, overflow menu, docked/overlay sidebar, underlying cards) are
                     // required for a valid comparison: never accept a capture while chromePending > 0 (#2211).
@@ -578,6 +599,7 @@ class DeviceParityRun {
             // the host harness turns them off while its sheet draws, so the sheet stands where it ends.
             if (ready && moreInfo != null) {
                 dialogOpen = true
+                val dialogOpenedAt = SystemClock.elapsedRealtime()
                 if (engine == "vitro") onMain {
                     val vv = VitroDump.vitroView(page.view)
                     if (vv == null) Log.w(TAG, "$id: no Vitro view to open $moreInfo's More Info on") else vv.openMoreInfo(moreInfo)
@@ -616,8 +638,43 @@ class DeviceParityRun {
                 val cleanAreasFailed = if (engine == "vitro" && cleanAreas != null) {
                     CleanAreasStep.run(page, id, cleanAreas, onMain = { block -> onMain(block) }, main = { block -> onMain(block) })
                 } else null
+                // A More Info History/Activity tab switch (#2226): measured from openMoreInfo, tapping the header
+                // History button once shown and extending the deadline past any in-flight retry click so the abort
+                // cannot beat a retry.
+                if (engine == "vitro" && moreInfoTab == "history") {
+                    var deadline = dialogOpenedAt + ScreenReadiness.DIALOG_OPEN_MS
+                    var lastClickAt = 0L
+                    var switched = false
+                    while (!switched && SystemClock.elapsedRealtime() < deadline) {
+                        val now = SystemClock.elapsedRealtime()
+                        val outcome = onMain {
+                            val sheet = VitroDump.vitroView(page.view)?.openSheet ?: return@onMain 0
+                            if (sheet.isShowingHistory) return@onMain 2
+                            val btn = sheet.historyTabButton
+                            if (!btn.isShown || !btn.isEnabled) return@onMain 0
+                            if (lastClickAt == 0L || now - lastClickAt >= 2_000L) {
+                                btn.performClick()
+                                if (sheet.isShowingHistory) 2 else 1
+                            } else 0
+                        }
+                        if (outcome == 2) {
+                            switched = true
+                        } else {
+                            if (outcome == 1) {
+                                lastClickAt = now
+                                deadline = maxOf(deadline, now + 3_000L)
+                            }
+                            SystemClock.sleep(100)
+                        }
+                    }
+                    if (!switched) {
+                        val sheetOpened = onMain { VitroDump.vitroView(page.view)?.openSheet != null }
+                        dialogError = if (sheetOpened) "Vitro couldn't switch to the History tab" else "Vitro's More Info sheet never opened"
+                        Log.w(TAG, "$id vitro: $dialogError for $moreInfo")
+                    }
+                }
                 since = SystemClock.elapsedRealtime()
-                ready = awaitReady(1, otherSlots = null) && cleanAreasFailed == null
+                ready = if (dialogError != null) false else awaitReady(1, otherSlots = null) && cleanAreasFailed == null
                 // A dialog that never opened leaves the screen with no slot: the report then says which side shows none.
                 if ((last?.optJSONArray("slots")?.length() ?: 0) == 0) Log.w(TAG, "$id $engine: $moreInfo's More Info didn't open")
             }
@@ -873,7 +930,10 @@ class DeviceParityRun {
                 .put("dump", finalDump)
                 .put("blank", blank).put("moving", org.json.JSONArray(moving)).put("undrawnIslands", org.json.JSONArray(undrawn))
                 .put("missedIslands", org.json.JSONArray(missed)).put("missedWhy", org.json.JSONArray(missedWhy))
-                .apply { islandWait?.let { put("islands", it.json()) } }
+                .apply {
+                    islandWait?.let { put("islands", it.json()) }
+                    dialogError?.let { put("dialogError", it) }
+                }
                 .put("framed", !ready || framed || engine != "vitro")
             http("POST", "$control/result", result.toString().toByteArray())
             return if (ready) finalDump.optJSONArray("slots")?.length() ?: 0 else null
