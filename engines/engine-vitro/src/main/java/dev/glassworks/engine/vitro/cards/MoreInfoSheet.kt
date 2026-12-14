@@ -60,13 +60,13 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     internal val theme: ResolvedTheme = ctx.theme
 
     /** Window viewport size in CSS dp: actual window bounds first (matches CSS vw/vh in multi-window frames), else display metrics. */
-    private val viewportDp = viewportDp(ctx.context, ctx.dp)
+    private var viewportDp = viewportDp(ctx.context, ctx.dp)
 
     /** HA's dialog mode: not `(max-width: 870px), (max-height: 500px)`, else its bottom sheet. */
-    private val wide = viewportDp.first > SHEET_MAX_WIDTH_DP && viewportDp.second > SHEET_MAX_HEIGHT_DP
+    private val wide get() = viewportDp.first > SHEET_MAX_WIDTH_DP && viewportDp.second > SHEET_MAX_HEIGHT_DP
 
     /** HA's `ha-dialog-header`: 8 px side padding when `(min-width: 450px) and (min-height: 500px)`, else 4 px. */
-    private val wideHeader = viewportDp.first >= 450f && viewportDp.second >= 500f
+    private val wideHeader get() = viewportDp.first >= 450f && viewportDp.second >= 500f
 
     /**
      * Compact landscape wall panels (the S1 Plus at 1440×720 is 480 dp tall): the pills, wheel and dial shrink
@@ -174,28 +174,10 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // keys, which close it with Close, Back or Escape as HA's dialog does.
         dev.glassworks.engine.vitro.ui.VitroAccess.notAControl(this)
 
-        // The dialog's corners (`--ha-border-radius-3xl`) or the sheet's top ones (`--ha-border-radius-2xl`).
-        val radius = (if (wide) DIALOG_RADIUS else SHEET_RADIUS) * ctx.dp
-        panel.apply {
-            orientation = LinearLayout.VERTICAL
-            isClickable = true // swallows taps so only the scrim dismisses
-            dev.glassworks.engine.vitro.ui.VitroAccess.notAControl(this)
-            background = GradientDrawable().apply {
-                setColor(dialogSurface(theme))
-                // The dialog's four corners as one radius, not an array: GradientDrawable's outline is then a round rect,
-                // which the panel clips its children to (an array gives a path, which no Android before 13 clips to), so
-                // a sticky footer's square fill doesn't cover the bottom corners (device parity run `more-info-update-*`).
-                if (wide) cornerRadius = radius
-                else cornerRadii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
-            }
-            clipToOutline = true
-            // ha-bottom-sheet's handle: 40 × 4 px in the divider color, centred on the sheet's top 16 px, over the header.
-            if (!wide) handle = GradientDrawable().apply {
-                cornerRadius = 8f * ctx.dp
-                setColor(theme.dividerColor)
-            }
-        }
-
+        panel.orientation = LinearLayout.VERTICAL
+        panel.isClickable = true // swallows taps so only the scrim dismisses
+        dev.glassworks.engine.vitro.ui.VitroAccess.notAControl(panel)
+        panel.style(theme, wide, (if (wide) DIALOG_RADIUS else SHEET_RADIUS) * ctx.dp)
         panel.addView(header.bar, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(MoreInfoSheetHeader.HEIGHT_DP)))
 
         val scroll = ScrollView(ctx.context).apply {
@@ -207,14 +189,35 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // A child view's sticky footer follows its content until it scrolls. The main dialog owns the full sheet.
         panel.addView(footerSlot, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
-        if (wide) {
-            // `min(var(--ha-dialog-width-md, 580px), 95vw)`, its top 40 px down (half the 80 px its height leaves).
-            val screenW = viewportDp.first * ctx.dp
-            val w = minOf(ctx.px(DIALOG_WIDTH), (screenW * 0.95f).toInt())
-            addView(panel, LayoutParams(w, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = ctx.px(DIALOG_MARGIN / 2f) })
-        } else {
-            addView(panel, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
+        addView(panel, panelParams())
+    }
+
+    private fun panelParams(): LayoutParams {
+        if (!wide) return LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM)
+        val width = minOf(ctx.px(DIALOG_WIDTH), (viewportDp.first * ctx.dp * 0.95f).toInt())
+        return LayoutParams(width, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+            topMargin = ctx.px(DIALOG_MARGIN / 2f)
         }
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val camera = body.getChildAt(0) as? CameraViewport
+        if (camera != null) guarded("measure") {
+            val w = MeasureSpec.getSize(widthMeasureSpec) / ctx.dp
+            val h = MeasureSpec.getSize(heightMeasureSpec) / ctx.dp
+            if (w > 0 && h > 0 && (w != viewportDp.first || h != viewportDp.second)) {
+                // MainActivity handles rotation in place. Keep the peer and mic attached across the breakpoint.
+                val wasWide = wide
+                viewportDp = w to h
+                header.resize(wideHeader)
+                if (wide != wasWide) {
+                    panel.style(theme, wide, (if (wide) DIALOG_RADIUS else SHEET_RADIUS) * ctx.dp)
+                    panel.layoutParams = panelParams()
+                }
+                camera.resize()
+            }
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     /** Its entity's state words, which its body and footer wait for (#1744), and the device parity run (#1723). */
@@ -527,10 +530,10 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     /** HA's shadow under the centred dialog (`--ha-box-shadow-l`), drawn behind it ([DialogShadow]). */
-    private val dialogShadow = if (wide) DialogShadow(theme.dark, ctx.dp, DIALOG_RADIUS * ctx.dp, dialogSurface(theme)) else null
+    private val dialogShadow by lazy { DialogShadow(theme.dark, ctx.dp, DIALOG_RADIUS * ctx.dp, dialogSurface(theme)) }
 
     override fun dispatchDraw(canvas: Canvas) {
-        dialogShadow?.draw(canvas, panel)
+        if (wide) dialogShadow.draw(canvas, panel)
         super.dispatchDraw(canvas)
     }
 

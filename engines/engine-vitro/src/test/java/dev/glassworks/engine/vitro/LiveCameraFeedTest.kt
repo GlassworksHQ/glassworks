@@ -501,7 +501,7 @@ class LiveCameraFeedTest {
     }
 
     @Test
-    fun aFailedCapabilitiesRequestIsAskedAgainNotKept() {
+    fun aCardRetriesFailedCapabilitiesAndKeepsMjpegUntilVideoDraws() {
         capabilitiesOk = false
         val f = feed(context(store(), kinds = setOf(HLS, MJPEG)))
         var badge: CameraStatus? = null

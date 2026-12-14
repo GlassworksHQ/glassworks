@@ -130,12 +130,27 @@ internal fun dialogSurface(theme: ResolvedTheme): Int =
  */
 internal class DialogSurface(
     context: Context,
-    private val wide: Boolean,
+    private var wide: Boolean,
     private val dp: Float,
     private val wrapSheet: Boolean = false,
     private val hasChildFooter: () -> Boolean,
 ) : LinearLayout(context) {
     var handle: android.graphics.drawable.Drawable? = null
+    fun style(theme: ResolvedTheme, dialog: Boolean, radius: Float) {
+        wide = dialog
+        background = GradientDrawable().apply {
+            setColor(dialogSurface(theme))
+            // A single radius gives a round-rect outline that clips sticky footers even before Android 13.
+            if (wide) cornerRadius = radius
+            else cornerRadii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
+        }
+        clipToOutline = true
+        handle = if (wide) null else GradientDrawable().apply {
+            cornerRadius = 8f * dp
+            setColor(theme.dividerColor)
+        }
+    }
+
     private val handleRect = android.graphics.Rect()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

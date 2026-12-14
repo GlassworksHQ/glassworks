@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.content.Context
 import android.graphics.Color
 import android.view.Gravity
 import android.view.View
@@ -12,6 +13,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import dev.glassworks.auth.OAuth
 import dev.glassworks.engine.vitro.camera.CameraKnowledge
 import dev.glassworks.engine.vitro.camera.CameraMicrophone
 import dev.glassworks.engine.vitro.camera.CameraStreamChoice
@@ -19,6 +21,10 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import org.json.JSONObject
+
+internal interface CameraViewport {
+    fun resize()
+}
 
 /**
  * A camera's dialog: the live picture (HA's `ha-camera-stream`: WebRTC, HLS, then MJPEG, snapshots every 1.5 s if none
@@ -101,9 +107,12 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
         val badge = CameraStreamBadge(ctx) { knowledge.capabilities(entityId) }
         streamHost.setOnGuardedClick { badge.toggle() }
         VitroAccess.notAControl(streamHost)
-        val frame = object : FrameLayout(ctx.context) {
+        val ratios = ctx.context.getSharedPreferences("vitro-camera-ratios", Context.MODE_PRIVATE)
+        val ratioKey = OAuth.origin(ctx.haBase)?.let { "$it/$entityId" }
+        val frame = object : FrameLayout(ctx.context), CameraViewport {
             // ha-camera-player._aspectRatio: prefer the last stream over a poster until the new stream draws.
-            private val previous = knowledge.pictureRatios[entityId] ?: (ctx.pageStorage()?.opt("cameraAspectRatios") as? String)
+            private val previous = ratioKey?.let { ratios.getFloat(it, 0f) }?.takeIf { it.isFinite() && it > 0f }
+                ?: (ctx.pageStorage()?.opt("cameraAspectRatios") as? String)
                 ?.takeIf { it.isNotBlank() }?.let {
                     runCatching { JSONObject(it).optDouble(entityId).toFloat() }.getOrNull()
                 }?.takeIf { it.isFinite() && it > 0f }
@@ -116,7 +125,9 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                 if (width <= 0 || height <= 0 || (!video && hasVideo)) return
                 hasVideo = video
                 val ratio = width.toFloat() / height
-                if (video) knowledge.pictureRatios[entityId] = ratio
+                if (video && ratioKey != null && ratios.getFloat(ratioKey, 0f) != ratio) {
+                    ratios.edit().putFloat(ratioKey, ratio).apply()
+                }
                 if (aspect == ratio) return
                 aspect = ratio
                 resize()
@@ -128,7 +139,7 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                 resize()
             }
 
-            private fun resize() {
+            override fun resize() {
                 limit = host.cameraBounds(aspect, microphone)
                 requestLayout()
             }

@@ -30,9 +30,6 @@ class CameraKnowledge internal constructor(private val now: () -> Long = SystemC
     private val asking = HashMap<String, MutableList<(ok: Boolean, kinds: List<CameraStreamKind>?) -> Unit>>()
     private val webRtcFailedAt = HashMap<String, Long>()
 
-    /** Last picture in each camera dialog. A reconnect alone doesn't change its shape. */
-    internal val pictureRatios = HashMap<String, Float>()
-
     /** The [entityId]'s capabilities HA gave on this connection, or null when not known yet. */
     fun capabilities(entityId: String): List<CameraStreamKind>? = capabilities[entityId]
 

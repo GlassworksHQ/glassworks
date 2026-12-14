@@ -71,12 +71,18 @@ internal class MoreInfoSheetHeader(
     /** The header's place for a child view's action (HA's `viewHeaderTag`), where the History button was. */
     private val headerActions = FrameLayout(ctx.context)
 
+    fun resize(wide: Boolean) = bar.applySides(wide)
+
+    private fun View.applySides(wide: Boolean) {
+        val side = ctx.px(if (wide) 8f else 4f)
+        setPadding(side, 0, side, 0)
+    }
+
     /** ha-dialog-header: 68 px, 8 px sides at (min-width: 450px) and (min-height: 500px) else 4 px, 48 px icon buttons. */
     val bar: LinearLayout = LinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        val side = ctx.px(if (wideHeader) 8f else 4f)
-        setPadding(side, 0, side, 0)
+        applySides(wideHeader)
         addView(closeButton, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)))
         // .title: the breadcrumb's 16 px line 18 px down, the name's 24 px line under it (22 px down without one).
         val titles = FrameLayout(ctx.context).apply {

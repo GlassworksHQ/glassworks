@@ -47,8 +47,8 @@ import org.json.JSONObject
  * What failed is tried again later, as HA's `ha-camera-stream` forgets what its players reported when Home Assistant
  * comes back: when HA's connection is back after a drop ([connectionRestored]; a camera fails all the way down to
  * stills while HA restarts), when the camera shows after a hide of [LONG_HIDE_MS] or more (the screen woke up), and
- * every [VIDEO_RETRY_MS] while a camera that offers video plays MJPEG because its video failed. MJPEG stays on screen
- * until the video that replaces it draws.
+ * every [VIDEO_RETRY_MS] while a camera that offers video plays MJPEG because its video failed. Cards keep MJPEG on screen
+ * until the replacement video draws. More Info returns to the poster while the video connects.
  *
  * Where a wall panel departs from HA's frontend, it changes only how soon a camera plays, never what it shows:
  * - HA's `camera/capabilities` answer is shared by every picture of the camera on the connection ([CameraKnowledge]),
