@@ -65,6 +65,10 @@ dependencies {
 }
 ```
 
+**Today, before 1.2:** the SDK, the package format and the plugin aren't on Maven Central yet. Publish them from a
+Glassworks checkout and build with `-Pglassworks.mavenLocal` first, as described just below, after the settings. Once
+they're published, the setup here is all you need.
+
 The plugin, the SDK and D8 come from Maven Central and Google's repository, so `settings.gradle.kts` lists them for
 plugins and for dependencies alike, as the template's does:
 
