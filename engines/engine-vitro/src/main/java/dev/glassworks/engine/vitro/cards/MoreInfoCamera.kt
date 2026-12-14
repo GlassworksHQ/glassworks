@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
@@ -119,6 +120,7 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
         val knowledge = CameraKnowledge.of(ctx.store)
         val badge = CameraStreamBadge(ctx) { knowledge.capabilities(entityId) }
         streamHost.setOnGuardedClick { badge.toggle() }
+        VitroAccess.notAControl(streamHost)
         val frame = FrameLayout(ctx.context).apply {
             addView(image, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(streamHost, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -230,13 +232,13 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
 
             override fun release() {
                 open = false
+                badge.release()
                 stopListening()
                 if (talk != null) page.dismiss(talk)
                 feed.stop()
             }
         }
     }
-
 
     /** The sheet's text: [sp] in Inter at [weight], without font padding. */
     private fun text(ctx: VitroCardContext, sp: Float, color: Int, weight: Int): TextView = TextView(ctx.context).apply {

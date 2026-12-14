@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.engine.vitro.camera.PlannedStream
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
@@ -62,7 +63,7 @@ internal class CameraStreamBadge(
     private var status = CameraStatus()
     private var controls = true
     private val hide = Runnable {
-        if (hasFocus() || isHovered) reveal() else {
+        if (hasFocus() || isHovered || VitroAccess.wanted(context)) reveal() else {
             controls = false
             updateVisibility()
         }
@@ -187,12 +188,16 @@ internal class CameraStreamBadge(
         reveal()
     }
 
-    override fun onDetachedFromWindow() {
+    fun release() {
         removeCallbacks(hide)
         pulse?.cancel()
         pulse = null
         dialog?.dismiss()
         dialog = null
+    }
+
+    override fun onDetachedFromWindow() {
+        release()
         super.onDetachedFromWindow()
     }
 }
