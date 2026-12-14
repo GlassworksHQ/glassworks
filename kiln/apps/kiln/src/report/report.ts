@@ -67,18 +67,18 @@ export const EMPTY: ReportFields = { model: '', android: '', osKind: '', customO
 export const CONTACT_MAX = 120;
 
 /**
- * How to reach the person, as typed, cleaned: one line, with its backticks as apostrophes so it stays in one code span.
+ * How to reach the person, as typed, cleaned: one line, with its backticks as apostrophes so it stays in its code block.
  * Free-form (a GitHub username, an email, a Discord name…) and not scrubbed: the person chose to share it, and the
  * field says it's public.
  */
 export const cleanContact = (s: string): string => line(s).replace(/`/g, '\'');
 
 /**
- * The follow-up line under a report: the contact in a code span, so GitHub neither links, mails nor notifies it. Kiln
- * never checks it, and the line says so: anyone can type anything.
+ * The contact under a report, as typed, in a fenced code block: GitHub neither links, mails nor notifies anything in it
+ * (an @name, an email or a URL), and cleanContact has turned backticks into apostrophes, so it can't close the fence.
  */
-export const followUp = (contact: string) =>
-  contact ? ` To follow up, they left this contact: \`${contact}\` (Kiln doesn't check it).` : '';
+export const contactBlock = (contact: string) =>
+  contact ? `\nThey left the following contact info on Kiln:\n\n\`\`\`\n${contact}\n\`\`\`\n` : '';
 
 /** Each field's longest value, in characters. */
 export const LIMITS: Record<keyof ReportFields, number> = {
@@ -253,8 +253,8 @@ export function issueOf(f: ReportFields): { title: string; body: string } {
     ['Clarity grade', val(f.clarity)],
     ['Glassworks version', val(f.appVersion)],
   ];
-  const from = `Sent from Kiln, without a GitHub account${f.step ? `. Kiln had reached: ${STEPS[f.step]}` : ''}.${followUp(f.contact)}`;
-  const body = `${sections.map(([h, v]) => `### ${h}\n\n${v}`).join('\n\n')}\n\n---\n\n_${from}_\n`;
+  const from = `Sent from Kiln, without a GitHub account${f.step ? `. Kiln had reached: ${STEPS[f.step]}` : ''}.`;
+  const body = `${sections.map(([h, v]) => `### ${h}\n\n${v}`).join('\n\n')}\n\n---\n\n_${from}_\n${contactBlock(f.contact)}`;
   // the title is plain text on GitHub: the model as cleaned, nothing escaped
   return { title: `Tested: ${f.model || 'an Android device'}`.slice(0, 120), body };
 }

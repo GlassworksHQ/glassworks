@@ -13,6 +13,8 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **Kiln's reports ask "How can we reach you?" instead of for a GitHub username:** leave an email, a Discord name or
   anything else, or nothing. It's public with the report; to stay anonymous, copy the report and email it to
   hi@glassworks.dev.
+- **A Kiln report sent without a contact says how to follow it:** keep the issue link, where we post questions and
+  updates; done means resolved, with what to do next in the last comment; and email hi@glassworks.dev to add more.
 - **Vitro's camera More Info fits the picture to the sheet and keeps Start talking on screen:** the picture follows
   the video's shape, fits above Start talking on short screens, and the state and timestamp row under it is gone.
 

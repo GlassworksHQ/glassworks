@@ -6,7 +6,7 @@
 // Nothing is sent or kept unless the person presses Send.
 import * as Dialog from '@radix-ui/react-dialog';
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { clean, CONTACT_MAX, FLOWS, githubForm, GRADES, issueOf, OS_KINDS, prefilled, problems, STEPS, type Problems, type ReportFields, type ReportPrefill } from './report';
+import { clean, cleanContact, CONTACT_MAX, FLOWS, githubForm, GRADES, issueOf, OS_KINDS, prefilled, problems, STEPS, type Problems, type ReportFields, type ReportPrefill } from './report';
 import type { ProblemFields, ReportKind } from './problem';
 import { reportDemo } from './demo';
 import { CopyReport, ReportPreview } from './CopyReport';
@@ -130,16 +130,7 @@ export function ReportSheet({ prefill, transport = routeTransport, start = 'form
   }
 
   if (stage === 'sent' && sent) {
-    return (
-      <>
-        <Dialog.Title asChild><h3>Thanks, it&apos;s on GitHub</h3></Dialog.Title>
-        <Dialog.Description>Your report is issue #{sent.number}. Anyone can read it there, and we may ask a question under it.</Dialog.Description>
-        <div className="report-foot">
-          <a className="btn ember" href={sent.url} target="_blank" rel="noreferrer">See it on GitHub</a>
-          <Dialog.Close className="link">Close</Dialog.Close>
-        </div>
-      </>
-    );
+    return <SentSheet sent={sent} contact={cleanContact(f.contact)} />;
   }
   if (stage === 'error') {
     return (
@@ -236,9 +227,35 @@ export function ReportSheet({ prefill, transport = routeTransport, start = 'form
   );
 }
 
+/** "Thanks, it's on GitHub", on both reports. Without a contact, how to follow the issue: we can't reach them. */
+export function SentSheet({ sent, contact }: { sent: Sent; contact: string }) {
+  const at = sent.url.replace(/^https:\/\//, '');
+  return (
+    <>
+      <Dialog.Title asChild><h3>Thanks, it&apos;s on GitHub</h3></Dialog.Title>
+      {contact
+        ? <Dialog.Description>Your report is issue #{sent.number}. Anyone can read it there, and we may ask a question under it. With a GitHub account, press Subscribe on the issue to get replies by email.</Dialog.Description>
+        : (
+          <>
+            <Dialog.Description>Your report is issue #{sent.number}. You didn&apos;t leave a way to reach you, so we can&apos;t tell you when there&apos;s news. Keep this link to check on it: <a className="link" href={sent.url} target="_blank" rel="noreferrer">{at}</a></Dialog.Description>
+            <ul className="report-next">
+              <li>We&apos;ll post questions and updates under the issue. With a GitHub account, press Subscribe there to get them by email.</li>
+              <li>When we mark it done, it&apos;s resolved. The last comment says what to do next on your side.</li>
+              <li>Anything to add? Email <a className="link" href={`mailto:hi@glassworks.dev?subject=${encodeURIComponent(`Issue #${sent.number}`)}`}>hi@glassworks.dev</a> with the issue number.</li>
+            </ul>
+          </>
+        )}
+      <div className="report-foot">
+        <a className="btn ember" href={sent.url} target="_blank" rel="noreferrer">See it on GitHub</a>
+        <Dialog.Close className="link">Close</Dialog.Close>
+      </div>
+    </>
+  );
+}
+
 /**
  * The optional "How can we reach you?", on both reports: free-form, so we can follow up. It shows on GitHub as typed, in
- * a code span (GitHub neither links, mails nor notifies it), and Kiln doesn't check it. It's public, so the line under it
+ * a code block (GitHub neither links, mails nor notifies it), and Kiln doesn't check it. It's public, so the line under it
  * gives the private way: copy the report and email it.
  */
 export function ContactField({ value, onChange, error }: { value: string; onChange: (e: { target: { value: string } }) => void; error?: string }) {

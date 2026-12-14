@@ -3,7 +3,7 @@
 // (./report.ts): the privacy pass, the escaping, the time token, the honeypot and the rate limit. As there, the route
 // rebuilds the title and body from these fields alone, so what the preview shows is what GitHub gets.
 import { DIAGNOSTICS, isDiagnostic, type Diagnostic } from './diagnostics';
-import { cleanContact, encoded, escapeMarkdown, fit, followUp, FORM_URL_MAX, LIMITS as DEVICE_LIMITS, oneLine, REPO, textBlock } from './report';
+import { cleanContact, contactBlock, encoded, escapeMarkdown, fit, FORM_URL_MAX, LIMITS as DEVICE_LIMITS, oneLine, REPO, textBlock } from './report';
 
 /** A report's kind: a device report (the default) or a problem report from any step. */
 export type ReportKind = 'device' | 'problem';
@@ -101,8 +101,8 @@ export function problemIssueOf(f: ProblemFields): { title: string; body: string 
     ['Where in Kiln', val(f.where)],
     ['Browser and OS (installer problems only)', val(f.browser)],
   );
-  const from = `Sent from Kiln, without a GitHub account.${followUp(f.contact)}`;
-  return { title: titleOf(f), body: `${sections.map(([h, v]) => `### ${h}\n\n${v}`).join('\n\n')}\n\n---\n\n_${from}_\n` };
+  const from = 'Sent from Kiln, without a GitHub account.';
+  return { title: titleOf(f), body: `${sections.map(([h, v]) => `### ${h}\n\n${v}`).join('\n\n')}\n\n---\n\n_${from}_\n${contactBlock(f.contact)}` };
 }
 
 /**
