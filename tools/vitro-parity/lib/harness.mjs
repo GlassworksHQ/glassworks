@@ -1,12 +1,42 @@
 // Whether the `vitro-harness` dashboard is this tool's to overwrite.
 //
-// Touches: nothing (pure functions over HA's dashboard list entry and config).
+// Touches: the test page's history for cases entering a view from a warm-up card.
 
 export const HARNESS = 'vitro-harness';
 export const HARNESS_TITLE = 'Vitro harness';
 /** The key every config capture.mjs saves carries, so a later run knows the dashboard is its own. */
 export const MARKER_KEY = 'glassworks_vitro_harness';
 export const MARKER_VALUE = 'tools/vitro-parity/capture.mjs';
+
+/**
+ * The element HA's page shows for a card: its `hui-<type>-card`, a custom card's own tag, or HA's error card for a type
+ * HA always loads but has no element for (`section`: `setConfig` on a plain element throws).
+ */
+const ERROR_CARD_TYPES = new Set(['section']);
+export const cardElement = (card) => (card.type.startsWith('custom:') ? card.type.slice(7)
+  : ERROR_CARD_TYPES.has(card.type) ? 'hui-error-card' : `hui-${card.type}-card`);
+
+/**
+ * A separate view of the fake dashboard loads the card's code before HA builds the measured view.
+ * The stack keeps the warm-up card out of the target's top-level slots, even when both cards have the same type.
+ */
+export function warmup(id, card) {
+  if (!card) return null;
+  const path = `warmup-${id}`;
+  return {
+    view: { title: path, path, type: 'panel', visible: false, cards: [{ type: 'vertical-stack', cards: [card] }] },
+    navigation: { from: `/${HARNESS}/${path}`, to: `/${HARNESS}/${id}`, element: cardElement(card) },
+  };
+}
+
+/** Self-contained for Chromium and GeckoView. Poll again after navigation, before measuring the target. */
+export function enterCase({ from, to, element }, page = window) {
+  if (page.location.pathname === to) return true;
+  if (page.location.pathname !== from || !page.customElements.get(element)) return false;
+  page.history.pushState(null, '', to + page.location.search);
+  page.dispatchEvent(new CustomEvent('location-changed', { detail: { replace: false } }));
+  return false;
+}
 
 /** What capture.mjs creates the dashboard with. */
 export const HARNESS_META = { url_path: HARNESS, title: HARNESS_TITLE, icon: 'mdi:test-tube', show_in_sidebar: false, require_admin: true, mode: 'storage' };
