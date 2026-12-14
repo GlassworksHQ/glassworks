@@ -36,16 +36,8 @@ class PairingCards(
     }.let {}
 
     override fun done(name: String?, outcome: Pairing.Outcome) = main.post {
-        val n = name ?: "?"
-        val text = when (outcome) {
-            Pairing.Outcome.PAIRED -> words("intercom.pair.paired", "name" to n)
-            Pairing.Outcome.DECLINED -> words("intercom.pair.declined", "name" to n)
-            Pairing.Outcome.EXPIRED -> words("intercom.pair.expired")
-            Pairing.Outcome.BUSY -> words("intercom.pair.busy")
-            Pairing.Outcome.FAILED -> words("intercom.pair.failed")
-        }
         card?.dismiss()
-        card = shard.overlays.showText(words("intercom.pair.title"), text, OverlayOptions(timeoutMs = DONE_MS))
+        card = shard.overlays.showText(words("intercom.pair.title"), doneText(words, name, outcome), OverlayOptions(timeoutMs = DONE_MS))
     }.let {}
 
     private fun show(title: String, text: String, buttons: List<Pair<String, Boolean>>?) {
@@ -80,10 +72,22 @@ class PairingCards(
 
     private fun px(dp: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, dp, ctx.resources.displayMetrics).toInt()
 
-    private companion object {
-        const val DONE_MS = 6_000L
+    internal companion object {
+        private const val DONE_MS = 6_000L
 
         /** "123456" as "123 456", as the Manage code shows. */
         fun spaced(code: String) = if (code.length == 6) code.substring(0, 3) + " " + code.substring(3) else code
+
+        /** How a pairing ended, as the card and the settings say it. */
+        fun doneText(words: dev.glassworks.shard.Words, name: String?, outcome: Pairing.Outcome): String {
+            val n = name ?: "?"
+            return when (outcome) {
+                Pairing.Outcome.PAIRED -> words("intercom.pair.paired", "name" to n)
+                Pairing.Outcome.DECLINED -> words("intercom.pair.declined", "name" to n)
+                Pairing.Outcome.EXPIRED -> words("intercom.pair.expired")
+                Pairing.Outcome.BUSY -> words("intercom.pair.busy")
+                Pairing.Outcome.FAILED -> words("intercom.pair.failed")
+            }
+        }
     }
 }

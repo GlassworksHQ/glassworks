@@ -59,6 +59,9 @@ class IntercomShardTest {
         }
         override fun answer(id: String, header: String) = 0.also { sipLog += "answer $id with a proof" }
         override fun localFingerprint(id: String) = "sha-256 BB"
+        override fun message(uri: String, body: String) = 0.also { messages(uri, body) }
+        /** Where the shard's SIP MESSAGEs go: nowhere, unless a test wires another panel to it. */
+        var messages: (String, String) -> Unit = { _, _ -> }
         var lastPassword: String? = null
         var lastProof: String? = null
     }
@@ -505,6 +508,33 @@ class IntercomShardTest {
         clock += 11_000
         shard.onEvent(ShardEvent.HomeAssistantConnected(true))
         waitFor("asked once it may") { sections.last().any { it is Setting.Button && it.title == "Kitchen" } }
+        shard.stop()
+    }
+
+    @Test fun `a pairing request shows in the settings too, and Confirm there pairs both panels`() {
+        shard.start(context)
+        settle()
+        // Kitchen adds this panel by hand: its messages arrive as SIP MESSAGEs, this panel's go back to it.
+        val kitchenPinned = CopyOnWriteArrayList<PanelDirectory.Paired>()
+        val kitchenUi = object : Pairing.Ui {
+            override fun confirmThere(name: String, code: String) {}
+            override fun askHere(name: String, code: String) {}
+            override fun done(name: String?, outcome: Pairing.Outcome) {}
+        }
+        val kitchenPairing = Pairing(kitchen, { "Kitchen" }, 5060, { clock },
+            send = { _, _, body -> sip.listener(SipEvent.Message("10.0.0.40", body)) }, ui = kitchenUi, pin = { kitchenPinned += it })
+        sip.messages = { _, body -> synchronized(kitchenPairing) { kitchenPairing.received("10.0.0.30", body) } }
+        synchronized(kitchenPairing) { kitchenPairing.start("10.0.0.30", 5060) }
+
+        waitFor("Confirm in the settings") { sections.last().any { it is Setting.Button && it.key == "pair_confirm" } }
+        assertTrue(sections.last().any { it is Setting.Note && it.text.startsWith("intercom.pair.here name=Kitchen") })
+        shard.onEvent(ShardEvent.ButtonPressed("pair_confirm"))
+
+        waitFor("Kitchen paired here") { sections.last().any { it is Setting.Button && it.key.startsWith("remove_") } }
+        waitFor("this panel paired there") { kitchenPinned.isNotEmpty() }
+        assertEquals(me.id, kitchenPinned.single().id)
+        assertTrue("Confirm goes once answered", sections.last().none { it is Setting.Button && it.key == "pair_confirm" })
+        assertTrue(sections.last().any { it is Setting.Note && it.text.startsWith("intercom.pair.paired name=Kitchen") })
         shard.stop()
     }
 }

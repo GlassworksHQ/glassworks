@@ -59,6 +59,9 @@ class IntercomShard(
     /** Calls between panels; null until baresip runs, or if this panel's key couldn't be made. */
     @Volatile private var panels: Panels? = null
     private var networkPanels: NetworkPanels? = null
+    /** Where a pairing stands, for the settings, and whether this panel's person is asked to confirm. */
+    private class PairingLine(val text: String, val askingHere: Boolean)
+    @Volatile private var pairingLine: PairingLine? = null
     /** When Home Assistant was last asked for the other panels ([nowMs]); on [thread]. */
     private var askedHa = 0L
     @Volatile private var screen: OverlayCallScreen? = null
@@ -168,7 +171,23 @@ class IntercomShard(
             Log.w(TAG, "no key for calls between panels", e)
             return null
         }
-        val ui = makePairingUi(shard) { yes -> post { panels?.pairing?.answer(yes); showSettings() } }
+        val cards = makePairingUi(shard) { yes -> post { answerPairing(yes) } }
+        // The cards, and the same in the settings: a card stays below them while they're open.
+        val w = shard.words
+        val ui = object : Pairing.Ui {
+            override fun confirmThere(name: String, code: String) {
+                pairing(PairingLine(w("intercom.pair.there", "name" to name, "code" to PairingCards.spaced(code)), askingHere = false))
+                cards.confirmThere(name, code)
+            }
+            override fun askHere(name: String, code: String) {
+                pairing(PairingLine(w("intercom.pair.here", "name" to name, "code" to PairingCards.spaced(code)), askingHere = true))
+                cards.askHere(name, code)
+            }
+            override fun done(name: String?, outcome: Pairing.Outcome) {
+                pairing(PairingLine(PairingCards.doneText(w, name, outcome), askingHere = false))
+                cards.done(name, outcome)
+            }
+        }
         val p = Panels(identity, shard.prefs, { shard.words }, ::myName, { sip }, { nowMs() / 1000 }, nowMs, ui) { Log.i(TAG, it) }
         val err = s.local(SipConfig.panelAor(myName()))
         if (err != 0) {
@@ -178,6 +197,18 @@ class IntercomShard(
         panels = p
         publish(p)
         return p
+    }
+
+    private fun pairing(line: PairingLine) {
+        pairingLine = line
+        showSettings()
+    }
+
+    /** On [thread]: this panel's person confirmed or declined, on the card or in the settings. */
+    private fun answerPairing(yes: Boolean) {
+        if (pairingLine?.askingHere == true) pairingLine = null
+        panels?.pairing?.answer(yes)
+        showSettings()
     }
 
     /** The name other panels show for this one: the panel's own, as Home Assistant knows it. */
@@ -288,6 +319,7 @@ class IntercomShard(
 
     /** A Panels row's button: Call runs off [thread] (it waits for the call to be placed), Remove on it. */
     private fun pressed(key: String) {
+        if (key == Panels.PAIR_YES || key == Panels.PAIR_NO) return post { answerPairing(key == Panels.PAIR_YES) }
         val p = panels ?: return
         val (kind, entry) = p.button(key) ?: return
         entry ?: return
@@ -359,7 +391,8 @@ class IntercomShard(
             is Status.Failed -> w("intercom.status.failed", "why" to s.why.take(80))
             Status.Unavailable -> w("intercom.status.unavailable")
         }
-        shard.settings.show(p?.rows().orEmpty() + listOf(
+        val pairingNow = pairingLine
+        shard.settings.show(p?.rows(pairingNow?.text, pairingNow?.askingHere == true).orEmpty() + listOf(
             Setting.Note(w("intercom.server.heading")),
             Setting.Note(line),
             Setting.Text(SERVER, w("intercom.server.title"), w("intercom.server.detail"), "", SettingEntity.DISABLED_BY_DEFAULT),

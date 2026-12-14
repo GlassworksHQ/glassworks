@@ -119,8 +119,12 @@ class Panels(
 
     // Settings
 
-    /** The Panels rows: this panel, every other with Call, Remove for the paired ones, and Add a panel. */
-    fun rows(): List<Setting> {
+    /**
+     * The Panels rows: this panel, every other with Call, Remove for the paired ones, and Add a panel. [pairing] is
+     * where a pairing stands, said under Add a panel, with Confirm and Decline when [askingHere]: a card can't show
+     * above the settings, so the person who added a panel from them still sees how it went.
+     */
+    fun rows(pairing: String? = null, askingHere: Boolean = false): List<Setting> {
         val w = words()
         val here = PeerRecord.publishable(addresses).firstOrNull()?.let { "$it:$PORT" } ?: w("intercom.panels.no_address")
         val items = ArrayList<Setting>()
@@ -140,6 +144,11 @@ class Panels(
             }
         }
         items += Setting.Text(ADD, w("intercom.panels.add_title"), w("intercom.panels.add_detail"), "", dev.glassworks.shard.SettingEntity.NONE)
+        if (pairing != null) items += Setting.Note(pairing)
+        if (pairing != null && askingHere) {
+            items += Setting.Button(PAIR_YES, w("intercom.pair.confirm"), "", w("intercom.pair.confirm"))
+            items += Setting.Button(PAIR_NO, w("intercom.pair.decline"), "", w("intercom.pair.decline"))
+        }
         return items
     }
 
@@ -197,6 +206,8 @@ class Panels(
         const val CALL = "call_"
         const val REMOVE = "remove_"
         const val ADD = "add_panel"
+        const val PAIR_YES = "pair_confirm"
+        const val PAIR_NO = "pair_decline"
         private const val PAIRED = "paired_panels"
 
         /** A setting key's part for a panel: the first 12 of its id, within the 32-character key limit. */
