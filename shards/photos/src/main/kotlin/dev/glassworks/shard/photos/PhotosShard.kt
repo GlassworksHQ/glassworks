@@ -4,26 +4,48 @@ package dev.glassworks.shard.photos
 
 import android.os.Handler
 import android.os.Looper
-import dev.glassworks.shard.Setting
-import dev.glassworks.shard.SettingEntity
+import dev.glassworks.immich.ImmichException
 import dev.glassworks.shard.Shard
 import dev.glassworks.shard.ShardContext
 import dev.glassworks.shard.ShardEvent
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
-/** Loading a shard doesn't list any pictures, start a clock or open a connection. */
+/**
+ * Photos from Home Assistant's My media or an Immich album, under a clock, while the panel is idle. Loading the shard
+ * lists no pictures and starts no clock. With Immich chosen it connects in the background to fill the album choice,
+ * again when the address or the key changes, and at most every [ImmichSource.LIST_EVERY_MS] after that. A failed
+ * connection is tried again after a minute, then less often, up to the same quarter hour.
+ */
 class PhotosShard : Shard {
     private lateinit var shard: ShardContext
     private val main = Handler(Looper.getMainLooper())
     private var showing: PhotoView? = null
     @Volatile private var stopped = false
+    private val immich = ImmichSource()
+    private var connection: ExecutorService? = null
+    /** What the last connection said; null while one runs. */
+    @Volatile private var status: ImmichSource.Status? = null
+    /** Counts connections, so an answer for an address or key changed since is dropped. Main thread only. */
+    private var attempt = 0
+    /** The wait before trying a failed connection again: doubles from [RETRY_FIRST_MS] up to [ImmichSource.LIST_EVERY_MS]. */
+    private var retryMs = RETRY_FIRST_MS
+
+    private val refresh = Runnable { connect() }
 
     override fun start(context: ShardContext) {
         shard = context
+        // 1.0 had "This panel", which read photos pushed into the app's own folder; it reads as Home Assistant now.
+        val saved = context.prefs.getString(PhotoKeys.SOURCE, null)
+        if (saved != null && saved != PhotoKeys.source(saved)) context.prefs.edit().putString(PhotoKeys.SOURCE, PhotoKeys.HA).apply()
         settings()
+        if (source() == PhotoKeys.IMMICH) connect()
         context.screensaver.register({ activity, media ->
-            PhotoView(activity, context, media).also { showing = it }
+            PhotoView(activity, context, media, immich).also { showing = it }
         }, ::hide)
     }
+
+    private fun source() = PhotoKeys.source(shard.prefs.getString(PhotoKeys.SOURCE, null))
 
     private fun hide() {
         showing?.close()
@@ -33,29 +55,64 @@ class PhotosShard : Shard {
     override fun stop() {
         stopped = true
         main.removeCallbacksAndMessages(null)
+        connection?.shutdownNow()
         hide()
     }
 
     override fun onEvent(event: ShardEvent) {
-        if (event is ShardEvent.LanguageChanged || event is ShardEvent.SettingChanged) main.post {
-            if (!stopped) {
-                if (event is ShardEvent.LanguageChanged) settings()
-                showing?.refresh()
+        if (event !is ShardEvent.LanguageChanged && event !is ShardEvent.SettingChanged) return
+        main.post {
+            if (stopped) return@post
+            val key = (event as? ShardEvent.SettingChanged)?.key
+            if (key == PhotoKeys.SOURCE || key == PhotoKeys.IMMICH_URL || key == PhotoKeys.IMMICH_KEY) {
+                retryMs = RETRY_FIRST_MS
+                if (source() == PhotoKeys.IMMICH) connect() else { attempt++; main.removeCallbacks(refresh); settings() }
+            } else if (event is ShardEvent.LanguageChanged) {
+                settings()
+            }
+            showing?.refresh()
+        }
+    }
+
+    /** On the main thread: connects in the background, then draws the section with what it said. */
+    private fun connect() {
+        main.removeCallbacks(refresh)
+        status = null
+        settings()
+        val url = shard.prefs.getString(PhotoKeys.IMMICH_URL, "").orEmpty()
+        val key = shard.secrets.get(PhotoKeys.IMMICH_KEY)
+        val mine = ++attempt
+        val worker = connection ?: Executors.newSingleThreadExecutor().also { connection = it }
+        worker.execute {
+            val said = runCatching { immich.connect(url, key) }
+                .getOrElse { ImmichSource.Status.Failed(ImmichException.Reason.UNREACHABLE, null) }
+            main.post {
+                if (stopped || mine != attempt || source() != PhotoKeys.IMMICH) return@post
+                status = said
+                settings()
+                when (said) {
+                    is ImmichSource.Status.Connected -> {
+                        retryMs = RETRY_FIRST_MS
+                        main.postDelayed(refresh, ImmichSource.LIST_EVERY_MS)
+                    }
+                    // An outage, or a key given its permissions in Immich, shows up without touching the settings.
+                    is ImmichSource.Status.Failed -> {
+                        main.postDelayed(refresh, retryMs)
+                        retryMs = (retryMs * 2).coerceAtMost(ImmichSource.LIST_EVERY_MS)
+                    }
+                    // Nothing set, or an address Photos doesn't use: only a settings change helps.
+                    else -> Unit
+                }
             }
         }
     }
 
     private fun settings() {
-        val words = shard.words
-        shard.settings.show(listOf(
-            Setting.Choice("source", words("photos.source"), "", listOf(
-                Setting.Option("local", words("photos.local")),
-                Setting.Option("ha", words("photos.ha")),
-            ), "local", SettingEntity.NONE),
-            Setting.Text("folder", words("photos.folder"), "", "", SettingEntity.NONE),
-            Setting.Note(words("photos.hint")),
-            Setting.Number("interval", words("photos.interval"), "", 10f, 600f, 10f, "s", 60f, SettingEntity.NONE),
-            Setting.Switch("clock", words("photos.clock"), "", true, SettingEntity.NONE),
-        ))
+        shard.settings.show(photoSettings(shard.words, source(), status))
+    }
+
+    private companion object {
+        /** The first wait before a failed connection is tried again. */
+        const val RETRY_FIRST_MS = 60 * 1000L
     }
 }

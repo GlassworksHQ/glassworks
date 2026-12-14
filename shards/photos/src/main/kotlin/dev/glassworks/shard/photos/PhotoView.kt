@@ -15,7 +15,6 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.icu.text.DateFormat as Skeleton
 import android.media.ExifInterface
-import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.text.format.DateFormat
@@ -41,8 +40,12 @@ internal fun photoTime(context: Context, locale: Locale, now: Date): String {
 }
 
 /** One displayed bitmap and one decode at most. Rotate and crop in the canvas without a third bitmap. */
-internal class PhotoView(context: Context, private val shard: ShardContext, private val media: MediaPhotos) :
-    FrameLayout(context) {
+internal class PhotoView(
+    context: Context,
+    private val shard: ShardContext,
+    private val media: MediaPhotos,
+    private val immich: ImmichSource,
+) : FrameLayout(context) {
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
     private var pending: Future<*>? = null
@@ -116,7 +119,7 @@ internal class PhotoView(context: Context, private val shard: ShardContext, priv
 
     private fun updateClock() {
         main.removeCallbacks(tick)
-        clock.visibility = if (shard.prefs.getBoolean("clock", true)) VISIBLE else GONE
+        clock.visibility = if (shard.prefs.getBoolean(PhotoKeys.CLOCK, true)) VISIBLE else GONE
         if (clock.visibility == VISIBLE) tick.run()
     }
 
@@ -133,18 +136,23 @@ internal class PhotoView(context: Context, private val shard: ShardContext, priv
         val w = width
         val h = height
         val request = generation
-        val remote = shard.prefs.getString("source", "local") == "ha"
-        val folder = shard.prefs.getString("folder", "").orEmpty().trim()
+        val fromImmich = PhotoKeys.source(shard.prefs.getString(PhotoKeys.SOURCE, null)) == PhotoKeys.IMMICH
+        val folder = shard.prefs.getString(PhotoKeys.FOLDER, "").orEmpty().trim()
+        val url = shard.prefs.getString(PhotoKeys.IMMICH_URL, "").orEmpty()
+        val album = shard.prefs.getString(PhotoKeys.IMMICH_ALBUM, "").orEmpty()
         val position = index++
         pending = worker.submit {
             val image = runCatching {
-                if (remote) {
-                    PhotoFiles.remote(media, shard.files, folder, position) { file ->
+                if (fromImmich) {
+                    // The key is read here, on the worker, and goes no further than the client.
+                    val closed = { request != generation || Thread.currentThread().isInterrupted }
+                    immich.photo(url, shard.secrets.get(PhotoKeys.IMMICH_KEY), album, shard.files, position, closed) { file ->
                         if (request == generation) decode(file, w, h) else null
                     }
                 } else {
-                    val root = context.getExternalFilesDir(Environment.DIRECTORY_PICTURES)
-                    root?.let { PhotoFiles.local(it, folder, position) }?.let { decode(it, w, h) }
+                    PhotoFiles.remote(media, shard.files, folder, position) { file ->
+                        if (request == generation) decode(file, w, h) else null
+                    }
                 }
             }.getOrNull()
             main.post {
@@ -175,9 +183,9 @@ internal class PhotoView(context: Context, private val shard: ShardContext, priv
                     message.text = ""
                     invalidate()
                 } else if (photo == null) {
-                    message.text = shard.words(if (remote) "photos.missing" else "photos.empty")
+                    message.text = shard.words(if (fromImmich) "photos.missingImmich" else "photos.missing")
                 }
-                val seconds = shard.prefs.getFloat("interval", 60f).toLong().coerceIn(10, 600)
+                val seconds = shard.prefs.getFloat(PhotoKeys.INTERVAL, 60f).toLong().coerceIn(10, 600)
                 main.postDelayed(::load, seconds * 1000L)
             }
         }

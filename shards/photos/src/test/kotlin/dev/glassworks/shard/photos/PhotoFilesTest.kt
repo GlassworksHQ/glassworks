@@ -12,25 +12,9 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.OutputStream
-import java.nio.file.Files
 
 class PhotoFilesTest {
     @get:Rule val temp = TemporaryFolder()
-
-    @Test fun onlyImagesInTheSelectedDirectoryInOrderAndWrapping() {
-        val root = temp.newFolder("Pictures")
-        val album = File(root, "Trips").apply { mkdir() }
-        val first = File(album, "a.JPG").apply { createNewFile() }
-        val last = File(album, "b.webp").apply { createNewFile() }
-        File(album, "video.mp4").createNewFile()
-        val other = temp.newFile("outside.jpg")
-        Files.createSymbolicLink(File(album, "other.jpg").toPath(), other.toPath())
-        assertNull(PhotoFiles.local(root, "", 0))
-        assertNull(PhotoFiles.local(root, "..", 0))
-        assertEquals(first, PhotoFiles.local(root, "Trips", 0))
-        assertEquals(last, PhotoFiles.local(root, "Trips", 1))
-        assertEquals(first, PhotoFiles.local(root, "Trips", 2))
-    }
 
     @Test fun usesOnlyTheListedHandleAndDiscardsFailedAndCompletedCopies() {
         val cache = temp.newFolder()
