@@ -4,8 +4,8 @@
 
 package dev.glassworks.shards
 
-import dev.glassworks.shard.MediaPhoto
-import dev.glassworks.shard.MediaPhotos
+import dev.glassworks.shard.HomeAssistantImage
+import dev.glassworks.shard.HomeAssistantMedia
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.ByteArrayOutputStream
@@ -15,16 +15,16 @@ import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
-class MediaPhotosTest {
+class HomeAssistantMediaTest {
     @Test fun sdkExposesOnlyLabelsHandlesAndTheCallersOutput() {
-        assertEquals(setOf("list", "copy"), MediaPhotos::class.java.declaredMethods.map { it.name }.toSet())
-        val list = MediaPhotos::class.java.getMethod("list", String::class.java)
+        assertEquals(setOf("list", "copy"), HomeAssistantMedia::class.java.declaredMethods.map { it.name }.toSet())
+        val list = HomeAssistantMedia::class.java.getMethod("list", String::class.java)
         assertEquals(List::class.java, list.returnType)
-        assertTrue(list.genericReturnType.typeName.contains(MediaPhoto::class.java.name))
-        val copy = MediaPhotos::class.java.getMethod("copy", String::class.java, OutputStream::class.java)
+        assertTrue(list.genericReturnType.typeName.contains(HomeAssistantImage::class.java.name))
+        val copy = HomeAssistantMedia::class.java.getMethod("copy", String::class.java, OutputStream::class.java)
         assertEquals(Boolean::class.javaPrimitiveType, copy.returnType)
         assertEquals(mapOf("id" to String::class.java, "title" to String::class.java),
-            MediaPhoto::class.java.declaredFields.associate { it.name to it.type })
+            HomeAssistantImage::class.java.declaredFields.associate { it.name to it.type })
     }
 
     @Test fun exposesNeitherUrlsNorQueryParametersAndOnlyFetchesDirectChildren() {

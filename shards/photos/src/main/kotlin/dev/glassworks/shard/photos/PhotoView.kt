@@ -23,7 +23,7 @@ import android.view.Gravity
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import dev.glassworks.shard.MediaPhotos
+import dev.glassworks.shard.HomeAssistantMedia
 import dev.glassworks.shard.ShardContext
 import java.io.File
 import java.text.SimpleDateFormat
@@ -43,7 +43,7 @@ internal fun photoTime(context: Context, locale: Locale, now: Date): String {
 internal class PhotoView(
     context: Context,
     private val shard: ShardContext,
-    private val media: MediaPhotos,
+    private val media: HomeAssistantMedia,
     private val immich: ImmichSource,
 ) : FrameLayout(context) {
     private val main = Handler(Looper.getMainLooper())

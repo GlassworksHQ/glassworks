@@ -17,6 +17,9 @@ public interface PanelVolume {
     /** Sets the level, 0 to 1. */
     public fun set(level: Float)
 
-    /** One step up or down, as Home Assistant's volume buttons: a step of Android's media volume, or a tenth. */
-    public fun step(up: Boolean)
+    /** One step up, as Home Assistant's volume button: a step of Android's media volume, or a tenth. */
+    public fun stepUp()
+
+    /** One step down, as Home Assistant's volume button: a step of Android's media volume, or a tenth. */
+    public fun stepDown()
 }

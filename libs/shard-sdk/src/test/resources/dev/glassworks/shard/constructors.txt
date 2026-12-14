@@ -1,0 +1,21 @@
+# Every public constructor the SDK has had, as the API dump writes it (ConstructorsTest). Never remove a line.
+dev/glassworks/shard/HomeAssistantImage (Ljava/lang/String;Ljava/lang/String;)V
+dev/glassworks/shard/OverlayOptions ()V
+dev/glassworks/shard/OverlayOptions (Ljava/lang/Long;ZZZLkotlin/jvm/functions/Function0;)V
+dev/glassworks/shard/OverlayOptions (Ljava/lang/Long;ZZZLkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+dev/glassworks/shard/Peer (Ljava/lang/String;)V
+dev/glassworks/shard/Setting$Button (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+dev/glassworks/shard/Setting$Choice (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;Ldev/glassworks/shard/SettingEntity;)V
+dev/glassworks/shard/Setting$Note (Ljava/lang/String;)V
+dev/glassworks/shard/Setting$Number (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;FFFLjava/lang/String;FLdev/glassworks/shard/SettingEntity;)V
+dev/glassworks/shard/Setting$Option (Ljava/lang/String;Ljava/lang/String;)V
+dev/glassworks/shard/Setting$Password (Ljava/lang/String;Ljava/lang/String;)V
+dev/glassworks/shard/Setting$SignIn (Ljava/lang/String;Ljava/lang/String;)V
+dev/glassworks/shard/Setting$Switch (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLdev/glassworks/shard/SettingEntity;)V
+dev/glassworks/shard/Setting$Text (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/glassworks/shard/SettingEntity;)V
+dev/glassworks/shard/ShardEvent$ButtonPressed (Ljava/lang/String;)V
+dev/glassworks/shard/ShardEvent$ClaimHeld (Ldev/glassworks/shard/Claim$Kind;Z)V
+dev/glassworks/shard/ShardEvent$HomeAssistantConnected (Z)V
+dev/glassworks/shard/ShardEvent$LanguageChanged (Ljava/lang/String;)V
+dev/glassworks/shard/ShardEvent$SettingChanged (Ljava/lang/String;)V
+dev/glassworks/shard/ShardEvent$VolumeGain (FF)V

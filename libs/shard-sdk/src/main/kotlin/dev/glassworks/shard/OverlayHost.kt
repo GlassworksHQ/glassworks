@@ -7,6 +7,9 @@ import android.view.View
 /**
  * How the panel presents an overlay.
  *
+ * Its constructor keeps its parameters, in their order, for good: a later SDK adds a parameter only at the end, in a new
+ * constructor, and keeps this one as an explicit secondary constructor (the SDK's README, API versions).
+ *
  * @property timeoutMs Positive duration in milliseconds, capped at five minutes. Required unless urgent.
  * @property urgent A call or doorbell can interrupt Do not disturb and may omit the timeout.
  * @property wakeScreen Wake the screen when this overlay appears.

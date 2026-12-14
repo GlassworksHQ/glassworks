@@ -2,9 +2,13 @@
 
 package dev.glassworks.shard.photos
 
+import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import dev.glassworks.immich.ImmichException
+import dev.glassworks.shard.HomeAssistantMedia
+import dev.glassworks.shard.Screensaver
 import dev.glassworks.shard.Shard
 import dev.glassworks.shard.ShardContext
 import dev.glassworks.shard.ShardEvent
@@ -46,9 +50,12 @@ class PhotosShard internal constructor(
         if (saved != null && saved != PhotoKeys.source(saved)) context.prefs.edit().putString(PhotoKeys.SOURCE, PhotoKeys.HA).apply()
         settings()
         if (source() == PhotoKeys.IMMICH) connect()
-        context.screensaver.register({ activity, media ->
-            PhotoView(activity, context, media, immich).also { showing = it }
-        }, ::hide)
+        context.screensaver.register(object : Screensaver {
+            override fun create(context: Context, media: HomeAssistantMedia): View =
+                PhotoView(context, shard, media, immich).also { showing = it }
+
+            override fun onHidden() = hide()
+        })
     }
 
     private fun source() = PhotoKeys.source(shard.prefs.getString(PhotoKeys.SOURCE, null))

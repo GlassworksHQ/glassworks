@@ -2,12 +2,12 @@
 
 package dev.glassworks.shard.photos
 
-import dev.glassworks.shard.MediaPhotos
+import dev.glassworks.shard.HomeAssistantMedia
 import java.io.File
 
 internal object PhotoFiles {
     /** Re-list so additions and removals take effect on the next slide. Never decode a partial file. */
-    fun <T> remote(media: MediaPhotos, cache: File, folder: String, index: Int, decode: (File) -> T?): T? {
+    fun <T> remote(media: HomeAssistantMedia, cache: File, folder: String, index: Int, decode: (File) -> T?): T? {
         val items = media.list(folder).sortedBy { it.title }
         if (items.isEmpty()) return null
         val photo = items[index % items.size]

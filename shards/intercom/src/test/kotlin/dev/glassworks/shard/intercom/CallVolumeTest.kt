@@ -12,7 +12,8 @@ class CallVolumeTest {
     private val panel = object : PanelVolume {
         override var level = 0.5f
         override fun set(level: Float) { this.level = level }
-        override fun step(up: Boolean) { steps += if (up) "up" else "down" }
+        override fun stepUp() { steps += "up" }
+        override fun stepDown() { steps += "down" }
     }
     private val gains = ArrayList<Float>()
     private val shown = ArrayList<Float>()

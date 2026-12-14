@@ -196,9 +196,10 @@ app stops.
   one answer only the Home Assistant that holds its API key.
 - **Overlays** sit above the dashboard, below voice, timers and setup. The shard draws its own content. Core
   owns placement, the shard name, dismissal and timing.
-- **Screensavers** are optional. During `start`, call `context.screensaver.register(create, onHidden)` once.
-  The owner picks one under Screen on the panel or Manage. None is the default. Core calls `create` on the
-  main thread with an activity context and a read-only `MediaPhotos` reader. Return a new full-screen view.
+- **Screensavers** are optional. During `start`, call `context.screensaver.register(screensaver)` once, with a
+  `Screensaver`: its `create(context, media)` makes the view, and its `onHidden()` (empty unless you override it)
+  cleans up. The owner picks one under Screen on the panel or Manage. None is the default. Core calls `create` on the
+  main thread with an activity context and a read-only `HomeAssistantMedia` reader. Return a new full-screen view.
   Core takes the first touch, and presence, voice, a timer, a notification or a shard overlay ends the idle view.
   Cancel work and release the view in `onHidden`. A screensaver never extends the screen’s power deadline.
   Always on still allows the screensaver. The delay appears only when a provider is selected and defaults
@@ -207,7 +208,7 @@ app stops.
 - **Read-only media for screensavers.** Declare `network`. On a worker thread while visible,
   call `media.list(folderId)` with a media-source folder from your settings, for example
   `media-source://media_source/local/Trips` (blank for My media). It returns only opaque IDs and titles.
-  Use `media.copy(photo.id, output)` to fetch one listed image before refreshing the list. Close your
+  Use `media.copy(image.id, output)` to fetch one listed `HomeAssistantImage` before refreshing the list. Close your
   output and discard it on false. Core keeps credentials and signed URLs private, follows no redirects,
   and accepts only downloads from the panel’s own Home Assistant. The limits are 20 MiB per image and
   12 list or fetch calls per minute per shard. The resolver supplies originals, so downsample on decode.
@@ -218,12 +219,16 @@ app stops.
   For an intercom, take the claim at ring or dial, before opening AAudio with `VOICE_COMMUNICATION`.
   At hang-up or on a failed call, close your recorder before calling `release()` so wake word detection can resume.
   Close it in `stop()` too. Core stops a shard that throws during a callback while holding the microphone.
+  `ShardEvent.ClaimHeld` says when something else holds the speaker or the microphone, or lets it go: go quiet while
+  another holds the speaker, and don't try for the microphone while another shard holds it.
 - **Volume.** `ShardEvent.VolumeGain` comes after `start` and on every change of the panel's volume. Scale audio you
   play on Android's media stream by `gain` (1 unless the device's volume is fixed). Audio on another stream, such as a
   call's `VOICE_COMMUNICATION`, doesn't follow the panel's volume: scale it by `level` yourself, 0 is silence.
-  `context.volume` reads, sets and steps the panel's master volume, for buttons a person presses. A shard that changes
+  `context.volume` reads and sets the panel's master volume, and `stepUp()` and `stepDown()` move it a step, for
+  buttons a person presses. A shard that changes
   the volume changes the panel's volume, for everyone.
-- **Events** (`ShardEvent`) tell you when the language changes, a setting changes, or something else holds the speaker.
+- **Events** (`ShardEvent`) tell you when the language changes, a setting changes, or something else holds the speaker
+  or the microphone (`ClaimHeld`).
   Ignore the ones you don't know.
 
 ### Show an overlay
@@ -239,7 +244,7 @@ Test hosts can inherit a neutral dark theme with system fonts. The panel always 
 
 ```kotlin
 val theme = context.theme
-val app = context.context
+val app = context.appContext
 val decline = theme.button(app, context.words("call.decline"), ButtonKind.NEGATIVE)
 incomingView.addView(decline)
 val options = OverlayOptions(urgent = true, wakeScreen = true, ownDismiss = true) { endCall() }
@@ -335,7 +340,8 @@ from crashing every start:
 
 ## API versions
 
-The SDK has an **`apiVersion`**, 1 today (`ShardSdk.API_VERSION`). Your manifest names the one your shard needs:
+The SDK has an **`apiVersion`**, 1 today. In a running shard, `context.apiVersion` is the panel's (and so is
+`ShardSdk.API_VERSION`, which isn't a constant). Your manifest names the one your shard needs:
 `shard { apiVersion }`, by default the newest the plugin knows.
 
 - **A panel with an older SDK refuses your shard** with a clear message ("needs shard SDK apiVersion 2"), instead of

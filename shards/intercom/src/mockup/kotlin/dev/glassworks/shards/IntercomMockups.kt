@@ -77,7 +77,8 @@ class IntercomMockups {
     private object Level : PanelVolume {
         override val level = 0.6f
         override fun set(level: Float) {}
-        override fun step(up: Boolean) {}
+        override fun stepUp() {}
+        override fun stepDown() {}
     }
 
     private val words: Words by lazy {
@@ -90,7 +91,7 @@ class IntercomMockups {
     private inner class Context(private val host: OverlayHost) : ShardContext {
         override val apiVersion = 1
         override val id = "intercom"
-        override val context: android.content.Context get() = app
+        override val appContext: android.content.Context get() = app
         override val prefs: SharedPreferences get() = app.getSharedPreferences("intercom-mockup", 0)
         override val files: File get() = app.filesDir
         override val secrets: SecretStore get() = error("unused")

@@ -22,8 +22,8 @@ internal class TestHostTheme(private val host: ShardContext) : ShardTheme {
     override val accent = 0xff38bdf8.toInt()
     override val positive = 0xff34d399.toInt()
     override val negative = 0xfffb7185.toInt()
-    override val cornerRadiusPx get() = 24f * host.context.resources.displayMetrics.density
-    override val buttonHeightPx get() = button(host.context, "", ButtonKind.PRIMARY).apply { measure(0, 0) }.measuredHeight
+    override val cornerRadiusPx get() = 24f * host.appContext.resources.displayMetrics.density
+    override val buttonHeightPx get() = button(host.appContext, "", ButtonKind.PRIMARY).apply { measure(0, 0) }.measuredHeight
 
     override fun title(context: Context, text: String) = label(context, text, 26f, textPrimary)
     override fun body(context: Context, text: String) = label(context, text, 19f, textSecondary)

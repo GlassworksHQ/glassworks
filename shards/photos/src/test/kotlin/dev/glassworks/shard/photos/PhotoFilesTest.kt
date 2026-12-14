@@ -2,8 +2,8 @@
 
 package dev.glassworks.shard.photos
 
-import dev.glassworks.shard.MediaPhoto
-import dev.glassworks.shard.MediaPhotos
+import dev.glassworks.shard.HomeAssistantImage
+import dev.glassworks.shard.HomeAssistantMedia
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -19,10 +19,10 @@ class PhotoFilesTest {
     @Test fun usesOnlyTheListedHandleAndDiscardsFailedAndCompletedCopies() {
         val cache = temp.newFolder()
         val folder = "media-source://media_source/local/Trips"
-        val media = object : MediaPhotos {
-            var items = listOf(MediaPhoto("first", "Sunset"), MediaPhoto("second", "Beach"))
+        val media = object : HomeAssistantMedia {
+            var items = listOf(HomeAssistantImage("first", "Sunset"), HomeAssistantImage("second", "Beach"))
             var complete = true
-            override fun list(folderId: String): List<MediaPhoto> {
+            override fun list(folderId: String): List<HomeAssistantImage> {
                 assertEquals(folder, folderId)
                 return items
             }

@@ -20,6 +20,9 @@ import dev.glassworks.manage.settingsNav
 import dev.glassworks.pane.SettingsChange
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.PanelEvent
+import dev.glassworks.shard.Claim
+import dev.glassworks.shard.HomeAssistantMedia
+import dev.glassworks.shard.Screensaver
 import dev.glassworks.shard.Setting
 import dev.glassworks.shard.SettingEntity
 import dev.glassworks.shard.Shard
@@ -96,7 +99,7 @@ class ShardPaneTest {
     @Test fun `the full idle delay starts when an interruption ends even before the first view`() {
         val p = pane(object : TestShard() {
             override fun start(context: ShardContext) {
-                context.screensaver.register({ ctx, _ -> View(ctx) }, {})
+                context.screensaver.register { ctx, _ -> View(ctx) }
             }
         })
         p.start()
@@ -125,7 +128,10 @@ class ShardPaneTest {
         val p = pane(object : TestShard() {
             override fun start(context: ShardContext) {
                 super.start(context)
-                context.screensaver.register({ ctx, _ -> created++; View(ctx) }, { hidden++ })
+                context.screensaver.register(object : Screensaver {
+                    override fun create(context: Context, media: HomeAssistantMedia): View { created++; return View(context) }
+                    override fun onHidden() { hidden++ }
+                })
             }
         })
         p.start()
@@ -230,7 +236,8 @@ class ShardPaneTest {
         p.onEvent(PanelEvent.VolumeGain(1f, level = 0.4f))
         assertEquals("not running yet", emptyList<ShardEvent>(), s.events)
         p.start()
-        assertTrue((s.events[0] as ShardEvent.SpeakerHeld).held)
+        assertEquals(Claim.Kind.SPEAKER, (s.events[0] as ShardEvent.ClaimHeld).claim)
+        assertTrue((s.events[0] as ShardEvent.ClaimHeld).held)
         assertEquals(1f, (s.events[1] as ShardEvent.VolumeGain).gain)
         assertEquals("the master level too (#940: a call's volume)", 0.4f, (s.events[1] as ShardEvent.VolumeGain).level)
     }
@@ -273,7 +280,7 @@ class ShardPaneTest {
         assertEquals("stopped when refused", 1, s.stopped)
     }
 
-    @Test fun `the speaker claim is the panel's, and others' claims reach the shard as SpeakerHeld`() {
+    @Test fun `the speaker claim is the panel's, and others' claims reach the shard as ClaimHeld`() {
         val s = TestShard()
         val p = pane(s)
         p.start()
@@ -287,7 +294,8 @@ class ShardPaneTest {
         p.onEvent(PanelEvent.SpeakerClaimed(true, "video"))
         p.onEvent(PanelEvent.SpeakerClaimed(false, ""))
         p.onEvent(PanelEvent.SpeakerClaimed(false, "video"))
-        assertEquals(listOf(true, false), s.events.map { (it as ShardEvent.SpeakerHeld).held })
+        assertEquals(listOf(true, false), s.events.map { (it as ShardEvent.ClaimHeld).held })
+        assertTrue(s.events.all { (it as ShardEvent.ClaimHeld).claim == Claim.Kind.SPEAKER })
         // Stopping lets go.
         p.stop()
         assertEquals(PanelEvent.SpeakerClaimed(false, "shard:hello"), emitted.last())
@@ -331,14 +339,16 @@ class ShardPaneTest {
         val master = object : dev.glassworks.shard.PanelVolume {
             override val level = 0.6f
             override fun set(level: Float) { steps += "set $level" }
-            override fun step(up: Boolean) { steps += if (up) "up" else "down" }
+            override fun stepUp() { steps += "up" }
+            override fun stepDown() { steps += "down" }
         }
         val s = TestShard()
         pane(s, panel = ShardServices(app, { identity }, {}, {}, { _, _ -> }, {}, {}, volume = master)).start()
         assertEquals(0.6f, s.ctx.volume.level)
-        s.ctx.volume.step(up = true)
+        s.ctx.volume.stepUp()
+        s.ctx.volume.stepDown()
         s.ctx.volume.set(0.2f)
-        assertEquals(listOf("up", "set 0.2"), steps)
+        assertEquals(listOf("up", "down", "set 0.2"), steps)
     }
 
     @Test fun `panel events arrive as the SDK's own`() {
@@ -678,6 +688,74 @@ class ShardPaneTest {
         assertFalse(a.ctx.microphone.take())
         assertEquals(listOf("close recorder", "resume", "resume"), order)
         first.stop()
+    }
+
+    @Test fun `another shard taking the microphone reaches a shard as ClaimHeld, its own claim doesn't`() {
+        val voice = object : dev.glassworks.pane.VoiceMicrophone {
+            override fun yieldMicrophone() = true
+            override fun resumeMicrophone() {}
+        }
+        val panel = ShardServices(app, { identity }, {}, {}, { _, _ -> }, {}, {}, services.overlays, ShardMicrophone(voice))
+        val a = TestShard()
+        val b = TestShard()
+        val first = pane(a, uses = listOf("microphone"), panel = panel)
+        val second = pane(b, "other", listOf("microphone"), panel)
+        first.start()
+        second.start()
+        // The microphone's events come on the main thread, in order: run what's posted before reading them.
+        fun heard(s: TestShard): List<String> {
+            shadowOf(Looper.getMainLooper()).idle()
+            return s.events.filterIsInstance<ShardEvent.ClaimHeld>().map { "${it.claim} ${it.held}" }
+        }
+        assertTrue(a.ctx.microphone.take())
+        assertEquals(emptyList<String>(), heard(a))
+        assertEquals(listOf("MICROPHONE true"), heard(b))
+        a.ctx.microphone.release()
+        assertEquals(listOf("MICROPHONE true", "MICROPHONE false"), heard(b))
+        // A shard that starts while another holds it hears so right after its start.
+        assertTrue(b.ctx.microphone.take())
+        val c = TestShard()
+        val third = pane(c, "third", listOf("microphone"), panel)
+        third.start()
+        assertEquals(listOf("MICROPHONE true"), heard(c))
+        // A stopped shard hears nothing more; stopping the holder lets go, and the others hear it.
+        third.stop()
+        second.stop()
+        assertEquals(listOf("MICROPHONE true"), heard(c))
+        assertEquals(listOf("MICROPHONE true", "MICROPHONE false"), heard(a))
+        first.stop()
+    }
+
+    @Test fun `microphone changes heard out of order, or a listener that throws, can't leave a shard wrong`() {
+        val voice = object : dev.glassworks.pane.VoiceMicrophone {
+            override fun yieldMicrophone() = true
+            override fun resumeMicrophone() {}
+        }
+        val mic = ShardMicrophone(voice)
+        mic.addListener { error("a broken listener") }
+        val panel = ShardServices(app, { identity }, {}, {}, { _, _ -> }, {}, {}, services.overlays, mic)
+        val a = TestShard()
+        val b = TestShard()
+        val first = pane(a, uses = listOf("microphone"), panel = panel)
+        val second = pane(b, "other", listOf("microphone"), panel)
+        first.start()
+        second.start()
+        // The broken listener runs first: the claim still changes hands, and the panes still hear it.
+        assertTrue(a.ctx.microphone.take())
+        assertTrue(a.ctx.microphone.isHeld)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(true), b.events.filterIsInstance<ShardEvent.ClaimHeld>().map { it.held })
+        // A late, older notification (the snapshot from before a's take) changes nothing.
+        val method = ShardPane::class.java.getDeclaredMethod("microphoneChanged", ShardMicrophone.Holding::class.java)
+        method.isAccessible = true
+        method.invoke(second, ShardMicrophone.Holding(null, 0))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(true), b.events.filterIsInstance<ShardEvent.ClaimHeld>().map { it.held })
+        a.ctx.microphone.release()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(true, false), b.events.filterIsInstance<ShardEvent.ClaimHeld>().map { it.held })
+        first.stop()
+        second.stop()
     }
 
     @Test fun `events go only to the shard's own event entities`() {

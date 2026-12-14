@@ -11,11 +11,11 @@ import dev.glassworks.esphome.ApiAction
 import dev.glassworks.esphome.DeviceIdentity
 import dev.glassworks.esphome.EventEntity
 import dev.glassworks.shard.Claim
-import dev.glassworks.shard.MediaPhotos
 import dev.glassworks.shard.Overlay
 import dev.glassworks.shard.OverlayHost
 import dev.glassworks.shard.OverlayOptions
 import dev.glassworks.shard.PanelVolume
+import dev.glassworks.shard.Screensaver
 import dev.glassworks.shard.ScreensaverHost
 import dev.glassworks.shard.SecretStore
 import dev.glassworks.shard.Setting
@@ -132,7 +132,7 @@ class IntercomShardTest {
     private val context = object : ShardContext {
         override val apiVersion = 1
         override val id = "intercom"
-        override val context: Context = ContextWrapper(null)
+        override val appContext: Context = ContextWrapper(null)
         override val prefs: SharedPreferences = this@IntercomShardTest.prefs
         override val files = File("build/tmp/intercom-test")
         override val secrets: SecretStore = this@IntercomShardTest.secrets
@@ -150,14 +150,15 @@ class IntercomShardTest {
         override val volume = object : PanelVolume {
             override var level = 0.5f
             override fun set(level: Float) { this.level = level }
-            override fun step(up: Boolean) {}
+            override fun stepUp() {}
+            override fun stepDown() {}
         }
         override val overlays = object : OverlayHost {
             override fun show(view: View, options: OverlayOptions): Overlay = error("no overlay in this test")
             override fun showText(title: String, message: String, options: OverlayOptions): Overlay = error("no overlay in this test")
         }
         override val screensaver = object : ScreensaverHost {
-            override fun register(create: (Context, MediaPhotos) -> android.view.View, onHidden: () -> Unit) {}
+            override fun register(screensaver: Screensaver) {}
         }
         override val settings = object : SettingsHost {
             override fun show(items: List<Setting>) { sections += items }

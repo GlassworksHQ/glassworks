@@ -24,8 +24,8 @@ public interface ShardContext {
     /** The shard's id, from its manifest. */
     public val id: String
 
-    /** The application context. */
-    public val context: Context
+    /** The application context. Views a shard shows get an activity context of their own ([OverlayHost], [Screensaver]). */
+    public val appContext: Context
 
     /** The shard's own preferences file. Its settings' values live here too ([SettingsHost]). Removed with the shard. */
     public val prefs: SharedPreferences
