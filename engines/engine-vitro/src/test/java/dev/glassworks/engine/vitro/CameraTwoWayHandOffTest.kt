@@ -74,11 +74,12 @@ class CameraTwoWayHandOffTest {
         players: CameraPlayers? = null,
         dark: Boolean = true,
         cloud: Boolean = false,
+        pageStorage: () -> JSONObject? = { null },
         callWs: (JSONObject, (Boolean, Any?, JSONObject?) -> Unit) -> Unit = { _, done -> done(false, null, null) },
     ) = VitroCardContext(
         haConfig = { JSONObject().put("components", JSONArray().apply { if (cloud) put("cloud") }) },
         callWs = callWs,
-        cameraPlayers = players,
+        cameraPlayers = players, pageStorage = pageStorage,
         context = activity, haBase = FakeHaServer.BASE, store = store,
         theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
@@ -588,18 +589,25 @@ class CameraTwoWayHandOffTest {
         checkViewport(1280, 800, 1031 to 580, 773 to 580, 1216 to 304)
     }
 
-    private fun checkViewport(w: Int, h: Int, start: Pair<Int, Int>, first: Pair<Int, Int>, next: Pair<Int, Int>) {
+    @Test @Config(qualifiers = "w720dp-h1280dp-port-mdpi")
+    fun theFirstNativeOpenRespectsTheRatioStoredByHomeAssistant() {
+        checkViewport(720, 1280, 720 to 360, 720 to 540, 720 to 180, JSONObject().put(id, 2).toString())
+    }
+
+    private fun checkViewport(w: Int, h: Int, start: Pair<Int, Int>, first: Pair<Int, Int>, next: Pair<Int, Int>, stored: String? = null) {
         store.putLocal(camera())
         answer(capabilities(true))
-        val stream = LiveCameraFeedTest.FakeStream(CameraStreamKind.WEB_RTC, activity)
+        var stream = LiveCameraFeedTest.FakeStream(CameraStreamKind.WEB_RTC, activity)
         val factory = object : CameraStreamFactory {
             override val supportsTalk = true
             override fun createForTalk(entityId: String) = stream
             override fun create(entityId: String, kind: CameraStreamKind) = error("expected the Talk player")
         }
-        val context = ctx(CameraPlayers(mapOf(CameraStreamKind.WEB_RTC to factory)))
+        val context = ctx(CameraPlayers(mapOf(CameraStreamKind.WEB_RTC to factory)), pageStorage = {
+            JSONObject().put("cameraAspectRatios", stored)
+        })
         context.session.cameraTalk = CameraTalkPage(RecordingHost())
-        val sheet = MoreInfoSheet(context) {}
+        var sheet = MoreInfoSheet(context) {}
         activity.setContentView(sheet)
         showWindow(activity.window.decorView)
         sheet.show(id)
@@ -627,6 +635,15 @@ class CameraTwoWayHandOffTest {
         stream.resize(1200, 300)
         checkFrame(next)
         assertFalse(stream.closed)
+        sheet.dismiss()
+
+        // Reopening starts at the last stream's ratio, even before a new peer has a picture.
+        stream = LiveCameraFeedTest.FakeStream(CameraStreamKind.WEB_RTC, activity)
+        sheet = MoreInfoSheet(context) {}
+        activity.setContentView(sheet)
+        showWindow(activity.window.decorView)
+        sheet.show(id)
+        checkFrame(next)
         sheet.dismiss()
     }
 
