@@ -55,7 +55,7 @@ class SweepTest(unittest.TestCase):
     def test_empty_chip_options_exercise_the_label_they_control(self):
         content = self.cases["s-chip-entity-content_info-empty"]["card"]["chips"][0]
         self.assertEqual(content["content_info"], "")
-        for arm in ("empty", "empty-list", "reading-lamp"):
+        for arm in ("empty", "empty-list", "reading-lamp", "null"):
             chip = self.cases["s-chip-entity-name-" + arm]["card"]["chips"][0]
             self.assertEqual(chip["content_info"], "name")
 
