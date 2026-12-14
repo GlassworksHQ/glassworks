@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { frames, installLink } from "../frames";
 import { render, type Resolver } from "./render";
 
@@ -11,6 +11,12 @@ const identity: Resolver = {
 };
 
 describe("docs render header extraction", () => {
+  // The first render loads shiki's highlighter, which takes over 5 s cold on CI runners.
+  // Pay that once here so the tests below are timed on rendering alone.
+  beforeAll(async () => {
+    await render("```ts\nconst warm = true;\n```", identity);
+  }, 30_000);
+
   it("keeps a centered CTA link bar below badges in the body instead of merging it into tagline", async () => {
     const md = [
       `<h1 align="center">Aqara S1 Plus</h1>`,
