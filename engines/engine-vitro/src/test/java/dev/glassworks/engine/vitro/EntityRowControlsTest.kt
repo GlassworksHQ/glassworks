@@ -483,6 +483,11 @@ class EntityRowControlsTest {
         assertTrue(action("Run").isEnabled)
         update("queued", 2)
         assertTrue("1 queued" in texts(sheet))
+        for (label in listOf("Run", "Cancel all")) {
+            val node = action(label).createAccessibilityNodeInfo()
+            assertEquals("android.widget.Button", node.className)
+            assertEquals(label, node.contentDescription)
+        }
         // GeckoView rounds the 21 CSS px queue row at 1.5x so the controls start at device pixel 339.
         assertEquals(32, button(sheet, "1 queued").layoutParams.height)
         action("Cancel all").performClick()
