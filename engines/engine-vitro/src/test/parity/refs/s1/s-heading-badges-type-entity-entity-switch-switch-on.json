@@ -2,7 +2,8 @@
  "case": "s-heading-badges-type-entity-entity-switch-switch-on",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "e057f50773fcf5ebd9ef15a8c97505f0e3d617771a5bdedfd277a8bef1599337",
+ "pngSha256": "27b51c2ba2b8ff49419b625a55271c7887b5cfecc5277bb4d91dc778713aa0af",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Living Room",
    "x": 4,
    "y": 3,
-   "w": 89.13,
+   "w": 90.11,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "On",
-   "x": 478.44,
+   "x": 477.8,
    "y": 4.8,
-   "w": 17.56,
+   "w": 18.2,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -112,5 +113,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

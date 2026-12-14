@@ -2,7 +2,8 @@
  "case": "s-heading-badges-empty-list",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "642a4d952cd5d2833d7be44c77ae3aa89c5e28876f3db7bfa84815babff269dc",
+ "pngSha256": "c586a775061c67cf92b9c291898b53161d4b2a972fb445a4442ce922aa433fa1",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Living Room",
    "x": 4,
    "y": 3,
-   "w": 89.13,
+   "w": 90.11,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -63,5 +64,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

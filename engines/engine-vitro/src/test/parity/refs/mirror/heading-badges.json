@@ -2,7 +2,8 @@
  "case": "heading-badges",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "d75628b4005ec014ecdd3377bbaabe9e1581f9e7fe5b9994704aa57daee8357e",
+ "pngSha256": "6077caa21214bae828a6841a88f471e7fe86469c666ec22ad938d8c200b5cc71",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -37,7 +38,7 @@
    "text": "Office",
    "x": 4,
    "y": 3,
-   "w": 43.45,
+   "w": 43.61,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -48,9 +49,9 @@
    "slot": 0,
    "clipped": false,
    "text": "5%",
-   "x": 319.22,
+   "x": 319.36,
    "y": 4.8,
-   "w": 18.33,
+   "w": 18.2,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -61,9 +62,9 @@
    "slot": 0,
    "clipped": false,
    "text": "20%",
-   "x": 364.55,
+   "x": 364.56,
    "y": 4.8,
-   "w": 26.28,
+   "w": 26.31,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -74,9 +75,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Open",
-   "x": 417.83,
+   "x": 417.88,
    "y": 4.8,
-   "w": 33.03,
+   "w": 33.41,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -87,9 +88,9 @@
    "slot": 0,
    "clipped": false,
    "text": "·",
-   "x": 454.42,
+   "x": 454.38,
    "y": 4.8,
-   "w": 3.77,
+   "w": 4.11,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -100,9 +101,9 @@
    "slot": 0,
    "clipped": false,
    "text": "100%",
-   "x": 461.75,
+   "x": 461.59,
    "y": 4.8,
-   "w": 34.25,
+   "w": 34.41,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -356,5 +357,24 @@
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

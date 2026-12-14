@@ -2,7 +2,8 @@
  "case": "s-area-base",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "2f8ace71f284b27262da1be90808952cb7ea1c11e342be07b0d977b4e46e13b6",
+ "pngSha256": "76b9408cf02320c7f7abc2fcd33f0439bdeaded3191f6b22d6e30c47619d38ee",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Kitchen",
    "x": 56,
    "y": 147.8,
-   "w": 48.16,
+   "w": 49.7,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -70,5 +71,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
