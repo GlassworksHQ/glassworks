@@ -56,7 +56,7 @@ class IntercomShardTest {
         override fun sync() {}
         override fun playbackGain(gain: Float) { gains += gain }
         override fun register() = 0.also { sipLog += "register" }
-        override fun refuse(id: String, reason: String) = 0.also { sipLog += "refuse $id $reason" }
+        override fun refuse(id: String, clocksDisagree: Boolean) = 0.also { sipLog += "refuse $id ${if (clocksDisagree) "Clocks disagree" else "Forbidden"}" }
         override fun local(aor: String?) = 0.also { sipLog += "local $aor" }
         override fun dialPanel(uri: String, sign: (callId: String, fingerprint: String) -> String) = 0.also {
             sipLog += "dialPanel $uri"
@@ -447,7 +447,7 @@ class IntercomShardTest {
         val stale = CallSignature.header(kitchen, me.id, "in4", now - 300, "sha-256 FF")
         sip.listener(SipEvent.Incoming("in4", "sip:gw-panel@10.0.0.40", "Kitchen", PanelCall("10.0.0.40", stale, "sha-256 FF")))
         waitFor("the stale proof refused") { sipLog.last().startsWith("refuse in4") }
-        assertEquals("refuse in4 ${Calls.CLOCKS_DISAGREE}", sipLog.last())
+        assertEquals("refuse in4 Clocks disagree", sipLog.last())
         shard.stop()
     }
 

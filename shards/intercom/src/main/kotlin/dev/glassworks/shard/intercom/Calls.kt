@@ -124,7 +124,7 @@ class Calls(
                 is PanelGate.Check.Refused -> {
                     log("refused a call to the panel account (${check.why.name.lowercase()})")
                     // The caller's card says the clocks disagree, not just "refused", when that's why.
-                    sip.refuse(e.id, if (check.why == CallSignature.Verdict.CLOCKS_DISAGREE) CLOCKS_DISAGREE else "Forbidden")
+                    sip.refuse(e.id, clocksDisagree = check.why == CallSignature.Verdict.CLOCKS_DISAGREE)
                     return
                 }
                 is PanelGate.Check.Trusted -> { panel = check.panelId; caller = check.name }
@@ -340,8 +340,6 @@ class Calls(
     }
 
     companion object {
-        /** The 403's phrase a panel sends when a call's time is too far from its own. */
-        const val CLOCKS_DISAGREE = "Clocks disagree"
         val BUSY = Problem("busy")
         val MICROPHONE_BUSY = Problem("microphone_busy")
         val SPEAKER_BUSY = Problem("speaker_busy")

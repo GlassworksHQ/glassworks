@@ -23,7 +23,7 @@ class NativeBaresip : Sip {
     override fun register(): Int = nativeRegister()
     override fun local(aor: String?): Int = nativeLocal(aor)
     override fun answer(id: String, header: String): Int = nativeAnswerWith(id, header)
-    override fun refuse(id: String, reason: String): Int = nativeRefuse(id, reason)
+    override fun refuse(id: String, clocksDisagree: Boolean): Int = nativeRefuse(id, clocksDisagree)
     override fun localFingerprint(id: String): String? = nativeLocalFingerprint(id)
     override fun message(uri: String, body: String): Int = nativeMessage(uri, body)
 
@@ -72,7 +72,7 @@ class NativeBaresip : Sip {
     private external fun nativeRegister(): Int
     private external fun nativeLocal(aor: String?): Int
     private external fun nativeAnswerWith(id: String, header: String): Int
-    private external fun nativeRefuse(id: String, reason: String): Int
+    private external fun nativeRefuse(id: String, clocksDisagree: Boolean): Int
     private external fun nativePanelPrepare(): String?
     private external fun nativePanelConnect(uri: String): Int
     private external fun nativeLocalFingerprint(id: String): String?

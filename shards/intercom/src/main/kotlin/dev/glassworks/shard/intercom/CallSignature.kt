@@ -20,7 +20,10 @@ object CallSignature {
 
     /** The header's value for a call this panel ([me]) makes or answers. */
     fun header(me: PanelIdentity, other: String, callId: String, ts: Long, fingerprint: String): String =
-        "v=1;id=${me.id};to=$other;ts=$ts;pk=${Identity.b64(me.publicKey)};sig=${Identity.b64(me.sign(signed(me.id, other, callId, ts, fingerprint)))}"
+        listOf(
+            "v" to "1", "id" to me.id, "to" to other, "ts" to ts.toString(), "pk" to Identity.b64(me.publicKey),
+            "sig" to Identity.b64(me.sign(signed(me.id, other, callId, ts, fingerprint))),
+        ).joinToString(";") { (k, v) -> "$k=$v" }
 
     /** A header read off a message: who says they signed it, for whom, when, their public key and the signature. */
     class Parsed(val id: String, val to: String, val ts: Long, val pk: ByteArray, val sig: ByteArray)

@@ -36,7 +36,7 @@ internal class HaPeers(
      * for (#2289 review).
      */
     override fun list(): List<Peer> {
-        check(Looper.myLooper() != Looper.getMainLooper()) { "PeerDirectory.list asks Home Assistant: not on the main thread" }
+        if (Looper.myLooper() == Looper.getMainLooper()) throw IllegalStateException("PeerDirectory.list asks Home Assistant: not on the main thread")
         if (!rate.admit()) throw IOException("asked Home Assistant too often")
         val auth = HaAuth.stored ?: return emptyList()
         val ready = CountDownLatch(1)

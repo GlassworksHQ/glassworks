@@ -170,7 +170,7 @@ class Pairing(
         } else {
             Sextet(s.otherId!!, s.otherPk!!, s.otherNonce!!, me.id, me.publicKey, s.myNonce)
         }
-        return ("glassworks-pair/v1\n$aId\n$bId\n" + listOf(aPk, bPk, aN, bN).joinToString("\n", transform = Identity::b64)).toByteArray()
+        return (listOf(TRANSCRIPT, aId, bId) + listOf(aPk, bPk, aN, bN).map(Identity::b64)).joinToString("\n").toByteArray()
     }
 
     private data class Sextet(val a: String, val b: ByteArray, val c: ByteArray, val d: String, val e: ByteArray, val f: ByteArray)
@@ -197,6 +197,8 @@ class Pairing(
     private fun port(m: JSONObject) = m.optInt("port", DEFAULT_PORT).takeIf { it in 1..65535 } ?: DEFAULT_PORT
 
     companion object {
+        /** The first line of what the other panel signs on Confirm. */
+        private const val TRANSCRIPT = "glassworks-pair/v1"
         const val EXPIRES_MS = 120_000L
         const val PER_MINUTE = 3
         const val PER_HOUR = 10

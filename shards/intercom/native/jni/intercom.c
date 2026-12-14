@@ -636,20 +636,19 @@ Java_dev_glassworks_shard_intercom_NativeBaresip_nativeAnswerWith(JNIEnv *env, j
 
 /* Refuses a call that isn't trusted, before it rings: 403 with [reason] as the phrase. */
 JNIEXPORT jint JNICALL
-Java_dev_glassworks_shard_intercom_NativeBaresip_nativeRefuse(JNIEnv *env, jobject self, jstring id, jstring reason)
+Java_dev_glassworks_shard_intercom_NativeBaresip_nativeRefuse(JNIEnv *env, jobject self, jstring id, jboolean clocks_disagree)
 {
 	(void)self;
 	if (!running || !id) return EINVAL;
 	const char *i = (*env)->GetStringUTFChars(env, id, NULL);
-	const char *r = reason ? (*env)->GetStringUTFChars(env, reason, NULL) : NULL;
 	int err = 0;
 	re_thread_enter();
 	struct call *call = uag_call_find(i);
 	struct ua *ua = call ? call_get_ua(call) : NULL;
-	if (ua) ua_hangup(ua, call, 403, r && *r ? r : "Forbidden"); else err = ENOENT;
+	/* The caller's card reads the phrase: a stale proof says why (Panels.failed matches "clocks"). */
+	if (ua) ua_hangup(ua, call, 403, clocks_disagree ? "Clocks disagree" : "Forbidden"); else err = ENOENT;
 	re_thread_leave();
 	(*env)->ReleaseStringUTFChars(env, id, i);
-	if (r) (*env)->ReleaseStringUTFChars(env, reason, r);
 	return err;
 }
 

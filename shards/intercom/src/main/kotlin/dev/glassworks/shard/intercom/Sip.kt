@@ -33,8 +33,11 @@ interface Sip {
     /** Declines an incoming call: 486 Busy Here. */
     fun decline(id: String): Int
 
-    /** Refuses an incoming call that isn't trusted: 403 with [reason] as its phrase ("Clocks disagree"), before it rings. */
-    fun refuse(id: String, reason: String = "Forbidden"): Int = decline(id)
+    /**
+     * Refuses an incoming call that isn't trusted, before it rings: 403, its phrase "Clocks disagree" when
+     * [clocksDisagree] (the caller's card says so), "Forbidden" otherwise. The phrases are the bridge's (intercom.c).
+     */
+    fun refuse(id: String, clocksDisagree: Boolean = false): Int = decline(id)
 
     /** This panel's own SDP `a=fingerprint` on call [id]: what its answer's proof signs. */
     fun localFingerprint(id: String): String? = null

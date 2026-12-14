@@ -122,12 +122,13 @@ class Panels(
         val w = words()
         val r = reason.lowercase()
         return when {
-            why == CallSignature.Verdict.CLOCKS_DISAGREE || r.contains(Calls.CLOCKS_DISAGREE.lowercase()) -> w("intercom.panel.clocks", "name" to name)
+            // The other panel's 403 says "Clocks disagree" (intercom.c's nativeRefuse).
+            why == CallSignature.Verdict.CLOCKS_DISAGREE || r.contains("clocks") -> w("intercom.panel.clocks", "name" to name)
             why != null -> w("intercom.panel.unverified", "name" to name)
             r.contains("403") || r.contains("forbidden") -> w("intercom.panel.refused", "name" to name)
             // Declined on the other panel, or it's on a call already: baresip says 486 Busy Here (603 from others).
             r.contains("486") || r.contains("603") || r.contains("busy") || r.contains("decline") -> w("intercom.panel.declined", "name" to name)
-            r.contains("timeout") || r.contains("timed out") || r.contains("408") || r.contains("unreachable") ->
+            r.contains("timeout") || r.contains("timed") || r.contains("408") || r.contains("unreachable") ->
                 w("intercom.panel.unreachable", "name" to name, "port" to PORT)
             else -> w("intercom.panel.failed", "name" to name, "why" to reason.take(60))
         }
@@ -251,7 +252,7 @@ class Panels(
 
         fun uri(address: String, port: Int): String {
             val host = if (':' in address) "[$address]" else address
-            return "sip:${SipConfig.PANEL_USER}@$host:$port"
+            return "sip:" + SipConfig.PANEL_USER + "@" + host + ":" + port
         }
     }
 }
