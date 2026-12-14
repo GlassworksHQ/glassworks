@@ -39,7 +39,7 @@ class ShardMicrophone(private val voice: VoiceMicrophone?) {
     private fun changed(holding: Holding) = listeners.forEach {
         try {
             it(holding)
-        } catch (e: Exception) {
+        } catch (e: RuntimeException) {
             EspHomeLog.w("a microphone listener failed", e)
         }
     }
