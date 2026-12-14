@@ -20,6 +20,8 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.panels.HistoryQuery
 import dev.glassworks.engine.vitro.panels.LogbookPanelView
+import dev.glassworks.engine.vitro.panels.RecorderFilterView
+import dev.glassworks.engine.vitro.panels.RecorderIntegrations
 import dev.glassworks.engine.vitro.panels.SourceCheckbox
 import dev.glassworks.engine.vitro.panels.filterBadge
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -166,6 +168,34 @@ class RecorderChromeTest {
         val (x, y) = inkCenter(box)
         assertEquals(15.28f, x, 0.3f)
         assertEquals(16.59f, y, 0.3f)
+    }
+
+    @Test fun integrationRowsDrawTheSelectedDomainWithTheSnappedTick() {
+        val options = RecorderIntegrations(
+            org.json.JSONArray("""[{"domain":"demo","name":"Demo"},{"domain":"hue","name":"Hue"}]"""),
+            null, java.util.Locale.ENGLISH,
+        )
+        val state = RecorderFilterView.State(RecorderFilterView.Kind.INTEGRATIONS, emptySet(), options = options)
+        val filter = RecorderFilterView(testContext(activity), listOf("hue"), state, null, false,
+            java.util.concurrent.Executor { it.run() }, { error("Unexpected handoff") }, {})
+        activity.setContentView(filter)
+        filter.measure(View.MeasureSpec.makeMeasureSpec(509, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY))
+        filter.layout(0, 0, 509, 360)
+
+        fun checkbox(domain: String): SourceCheckbox {
+            val row = descendants(filter).single { it.tag == domain }
+            return descendants(row).filterIsInstance<SourceCheckbox>().single()
+        }
+        val selected = checkbox("hue")
+        assertEquals(30, selected.width)
+        assertEquals(30, selected.height)
+        val (x, y) = inkCenter(selected)
+        assertEquals(15.28f, x, 0.3f)
+        assertEquals(16.59f, y, 0.3f)
+        val empty = Bitmap.createBitmap(30, 30, Bitmap.Config.ARGB_8888)
+        checkbox("demo").draw(Canvas(empty))
+        assertEquals(Color.TRANSPARENT, empty.getPixel(15, 15))
     }
 
     @Test fun fractionalIconSizesDoNotSnapLikeOddWholePixels() {
