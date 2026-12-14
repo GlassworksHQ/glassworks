@@ -508,7 +508,7 @@ class VitroView(
      * came from. False when there is nothing to go back to.
      */
     fun goBack(): Boolean {
-        if (header.menu.close() || closeMoreInfo()) return true
+        if (header.menu.close() || backFromMoreInfo()) return true
         if (viewBackStack.isEmpty()) return false
         val prev = viewBackStack.removeLast()
         renderView(prev, forceRebuild = false, pushHistory = false)
@@ -738,6 +738,8 @@ class VitroView(
      * close or a new dashboard, meanwhile.
      */
     private var moreInfoRequest = 0
+
+    internal fun backFromMoreInfo() = moreInfo?.exitCameraFullscreen() == true || closeMoreInfo()
 
     fun closeMoreInfo(): Boolean {
         moreInfoRequest++

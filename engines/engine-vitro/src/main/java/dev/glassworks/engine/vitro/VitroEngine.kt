@@ -1213,7 +1213,7 @@ class VitroEngine(
                 }
                 return
             }
-            if (vitroView.sidebar.close() || vitroView.header.menu.close() || vitroView.closeMoreInfo()) return
+            if (vitroView.sidebar.close() || vitroView.header.menu.close() || vitroView.backFromMoreInfo()) return
             // A subview goes back as HA's arrow does, shown or not: a kiosk hides it with the header (#1001).
             // Over the native History panel, Back leaves the panel (its own entry) first, not the subview under it.
             if (!NativePanels.isOpen(vitroView) && vitroView.subviewBack { path -> navigateInPlace(path, replace = true) }) return

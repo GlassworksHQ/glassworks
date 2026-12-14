@@ -350,6 +350,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK || event.keyCode == android.view.KeyEvent.KEYCODE_ESCAPE) {
             if (event.action == android.view.KeyEvent.ACTION_UP && !dismissed) {
                 when {
+                    exitCameraFullscreen() -> Unit
                     child != null -> closeChild()
                     showingHistory && event.keyCode == android.view.KeyEvent.KEYCODE_BACK -> closeHistory()
                     else -> dismiss()
@@ -473,7 +474,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /** Swallows touches while the sheet is closing so nothing under the fading panel reacts; takes a sheet's drag. */
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean =
-        dismissed || (!wide && drag.trackSwipe(ev)) || super.onInterceptTouchEvent(ev)
+        dismissed || (!panel.fullscreen && !wide && drag.trackSwipe(ev)) || super.onInterceptTouchEvent(ev)
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean = when {
@@ -615,6 +616,14 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     /** The members section under the dialog's control ([withMembersSection]), while the info view shows. */
     private var members: MoreInfoMembersView? = null
 
+    private var leaveCamera: (() -> Unit)? = null
+
+    internal fun exitCameraFullscreen(): Boolean {
+        val leave = leaveCamera ?: return false
+        leave()
+        return true
+    }
+
     private fun setDialogWidth(widthDp: Float) {
         if (!wide || fillWindow) return
         val width = minOf(ctx.px(widthDp), (viewportDp.first * ctx.dp * 0.95f).toInt())
@@ -627,7 +636,21 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /** What the sheet gives a [MoreInfoPresenter]. */
     private inner class SheetHost : MoreInfoHost {
+        override fun cameraFullscreen(exit: (() -> Unit)?) {
+            val full = exit != null
+            leaveCamera = exit
+            panel.fullscreen = full
+            panel.clipToOutline = !full
+            header.bar.visibility = if (full) GONE else VISIBLE
+            val lp = panel.layoutParams as LayoutParams
+            lp.topMargin = if (wide && !full) ctx.px(DIALOG_MARGIN / 2f) else 0
+            lp.width = MATCH_PARENT
+            lp.height = if (full) MATCH_PARENT else WRAP_CONTENT
+            panel.layoutParams = lp
+        }
+
         override fun cameraBounds(aspect: Float, microphone: Boolean): Int {
+            if (panel.fullscreen) return ctx.px(viewportDp.second) - (if (microphone) ctx.px(CameraTalkRow.HEIGHT_DP) else 0)
             // ha-more-info-dialog.ts: --video-max-height reserves the dialog margin, header and Talk row.
             val height = (viewportDp.second - DIALOG_MARGIN - MoreInfoSheetHeader.HEIGHT_DP -
                 (if (microphone) CameraTalkRow.HEIGHT_DP else 0f)).coerceAtLeast(0f)

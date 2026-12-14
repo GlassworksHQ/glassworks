@@ -107,6 +107,10 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
         val badge = CameraStreamBadge(ctx) { knowledge.capabilities(entityId) }
         streamHost.setOnGuardedClick { badge.toggle() }
         VitroAccess.notAControl(streamHost)
+        var row: CameraTalkRow? = null
+        var micState = CameraMicrophone.State.OFF
+        var fullscreen = false
+        lateinit var overlay: CameraPlayerOverlay
         val ratios = ctx.context.getSharedPreferences("vitro-camera-ratios", Context.MODE_PRIVATE)
         // Android also accepts hosts such as home_assistant. Never keep URL credentials in a preference key.
         val origin = OAuth.origin(ctx.haBase) ?: OAuth.authority(ctx.haBase)?.takeUnless { '@' in it }
@@ -120,11 +124,13 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                 }?.takeIf { it.isFinite() && it > 0f }
             private var aspect = previous ?: 16f / 9f
             private var hasVideo = previous != null
+            private var supportsTalk = false
             private var microphone = false
             private var limit = host.cameraBounds(aspect, microphone)
 
             fun picture(width: Int, height: Int, video: Boolean) {
                 if (width <= 0 || height <= 0 || (!video && hasVideo)) return
+                overlay.picture(width, height)
                 hasVideo = video
                 val ratio = width.toFloat() / height
                 if (video && ratioKey != null && ratios.getFloat(ratioKey, 0f) != ratio) {
@@ -136,9 +142,19 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
             }
 
             fun showMicrophone() {
-                if (microphone) return
-                microphone = true
-                resize()
+                supportsTalk = true
+                updateRow()
+            }
+
+            fun updateRow() {
+                // Keep Stop and the recording indicator reachable even in player-only fullscreen.
+                val live = micState == CameraMicrophone.State.CONNECTING || micState == CameraMicrophone.State.ON
+                val show = supportsTalk && (!fullscreen || live)
+                if (show != microphone) {
+                    microphone = show
+                    row?.visibility = if (show) VISIBLE else GONE
+                    resize()
+                }
             }
 
             override fun resize() {
@@ -147,10 +163,11 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
             }
 
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                val height = minOf(limit, Math.round(MeasureSpec.getSize(widthMeasureSpec) / aspect))
+                val height = if (fullscreen) limit else minOf(limit, Math.round(MeasureSpec.getSize(widthMeasureSpec) / aspect))
                 super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
             }
         }.apply {
+            keepScreenOn = true
             setBackgroundColor(Color.BLACK)
             addView(image, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(streamHost, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -158,6 +175,13 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                 topMargin = ctx.px(8f); marginStart = ctx.px(8f)
             })
         }
+        overlay = CameraPlayerOverlay(ctx, badge, image, streamHost) { full ->
+            fullscreen = full
+            host.cameraFullscreen(if (full) ({ overlay.setFullscreen(false) }) else null)
+            frame.updateRow()
+            frame.resize()
+        }
+        frame.addView(overlay, 2, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         host.body.addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         var picture: String? = ctx.store[entityId]?.entityPicture
@@ -173,12 +197,11 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
         val page = ctx.session.cameraTalk?.takeIf { ctx.session.canTalk }
         var rtc = false
         var unavailable = initial?.state == "unavailable"
-        var micState = CameraMicrophone.State.OFF
         var micLevel = 0f
-        var row: CameraTalkRow? = null
         fun refresh() { row?.update(micState, micLevel, rtc, unavailable) }
         val talk = page?.open(ctx.haBase) { state, level ->
             micState = state
+            frame.updateRow()
             micLevel = level
             refresh()
         }
@@ -223,7 +246,6 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                     host.inFrontend(entityId, "info", "More Info: $reason")
                 } else {
                     frame.showMicrophone()
-                    row?.visibility = View.VISIBLE
                 }
             }
         }
@@ -256,6 +278,8 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
 
             override fun release() {
                 open = false
+                frame.keepScreenOn = false
+                overlay.release()
                 badge.release()
                 stopListening()
                 if (talk != null) page.dismiss(talk)

@@ -152,6 +152,8 @@ internal class DialogSurface(
     private val hasChildFooter: () -> Boolean,
 ) : LinearLayout(context) {
     var handle: android.graphics.drawable.Drawable? = null
+    var fullscreen = false
+
     fun style(theme: ResolvedTheme, dialog: Boolean, radius: Float) {
         wide = dialog
         background = GradientDrawable().apply {
@@ -171,7 +173,7 @@ internal class DialogSurface(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val offered = MeasureSpec.getSize(heightMeasureSpec)
-        if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED || offered <= 0) {
+        if (fullscreen || MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED || offered <= 0) {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             return
         }
@@ -190,7 +192,7 @@ internal class DialogSurface(
     }
 
     private fun computeHandleBounds(out: android.graphics.Rect): Boolean {
-        if (handle == null || width <= 0) return false
+        if (fullscreen || handle == null || width <= 0) return false
         val w = Math.round(40f * dp)
         val left = (width - w) / 2
         val top = Math.round(6f * dp)
