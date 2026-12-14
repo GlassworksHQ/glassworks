@@ -6,7 +6,6 @@
  "compact/history-panel-picker-nested-light": {"shape": "#2188", "level": "borderline"},
  "compact/history-panel-picker-unnamed-light": {"shape": "#2188", "level": "borderline"},
  "compact/history-panel-stored-integrations-light": {"shape": "#2214", "level": "borderline"},
- "compact/history-panel-stored-type-children-dark": {"shape": "#2215", "level": "borderline"},
  "compact/history-panel-stored-type-children-light": {"shape": "#2214", "level": "borderline"},
  "compact/history-panel-stored-type-light": {"shape": "#2214", "level": "borderline"},
  "compact/history-panel-stored-type-sensor-light": {"shape": "#2214", "level": "borderline"},
