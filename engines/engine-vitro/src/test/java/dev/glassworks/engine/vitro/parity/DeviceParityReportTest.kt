@@ -289,8 +289,9 @@ class DeviceParityReportTest {
             val dialog = batch.has("more_info")
             val panel = batch.has("panel")
             val chromeMode = batch.has("chrome")
+            val toast = batch.has("toast")
             val viewport = batch.optString("viewport").ifBlank { null }
-            val sections = if (dialog || panel || chromeMode) null else batch.optJSONArray("sections")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+            val sections = if (dialog || panel || chromeMode || toast) null else batch.optJSONArray("sections")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
             val units: List<Triple<String, Int?, Int?>> = sections?.mapIndexed { si, s -> Triple(s.getString("case"), s.getInt("width"), si) }
                 ?: listOf(Triple(batch.getJSONArray("cases").getString(0), null, null))
             // A viewport screen drawn at the wrong wm size (dropped wm size or resize timeout) must never pass silently (#2122).
@@ -366,8 +367,9 @@ class DeviceParityReportTest {
                 // score those pairs (CI: ink 99%, SSIM −0.44 for one card a column over). The columns are the finding.
                 val columnFinding = masonryColumns(ws, wIdx, vs, vIdx)
                 if (wIdx.isEmpty() && vIdx.isEmpty()) {
-                    // A More Info dialog neither side opened: nothing compared, which the run can't let pass.
+                    // A More Info dialog or toast neither side showed: nothing compared, which the run can't let pass.
                     if (dialog) cards += card(null, null, notes, "neither side opened the More Info dialog")
+                    else if (toast) cards += card(null, null, notes, "neither side showed the toast")
                     else cards += card(null, null, notes + "no card on either side")
                     continue
                 }
@@ -375,6 +377,7 @@ class DeviceParityReportTest {
                 // where Vitro draws nothing): a difference to report, not a card the run couldn't compare.
                 if (wIdx.isEmpty() || vIdx.isEmpty()) {
                     val only = if (dialog) (if (wIdx.isEmpty()) "Vitro opens a More Info sheet where HA's dialog didn't open" else "HA opens its More Info dialog and Vitro's sheet didn't open")
+                        else if (toast) (if (wIdx.isEmpty()) "Vitro shows a toast where HA's toast didn't show" else "HA shows a toast and Vitro's toast didn't show")
                         else if (wIdx.isEmpty()) "Vitro draws a card the web doesn't" else "the web draws a card Vitro doesn't"
                     cards += card(null, null, notes, finding = only)
                     continue
@@ -465,10 +468,10 @@ class DeviceParityReportTest {
                     val size = max(abs(wr[2] - vr[2]), abs(wr[3] - vr[3])) / density.toDouble()
                     val webRegs = if (n == 0) chromeRegions(wd, ::webPx) else emptyList()
                     val vitroRegs = if (n == 0) chromeRegions(vd, ::vitroPx) else emptyList()
-                    val chrome = if (webRegs.isNotEmpty() || vitroRegs.isNotEmpty() || (dialog && n == 0)) {
+                    val chrome = if (webRegs.isNotEmpty() || vitroRegs.isNotEmpty() || ((dialog || toast) && n == 0)) {
                         ParityGates.compareChromeRegions(
                             webRegs, vitroRegs, wr, vr, wpx, wb.width, wb.height, vpx, vb.width, vb.height, density,
-                            checkSlotOrigin = dialog && n == 0,
+                            checkSlotOrigin = (dialog || toast) && n == 0,
                         )
                     } else null
                     val g = Gates(pixel.tolerant, ink.share, pixel.region, shape.ssim, wt?.first, wt?.second, wd2?.first, wd2?.second,

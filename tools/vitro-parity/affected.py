@@ -62,19 +62,27 @@ ISLAND = "(island)"  # the card type WebIslandCardView stands for: every case Vi
 # them today (TAP_ONLY_USERS there), so a card that starts drawing with one (HaCodeDialog's KeypadGrid, say) fails it.
 # (Clarity's hooks are named by code that draws, so a change to them climbs on.)
 TAP_ONLY = (VITRO_SRC + "dev/glassworks/engine/vitro/cards/HaCodeDialog.kt",
-            VITRO_SRC + "dev/glassworks/engine/vitro/cards/HaConfirmDialog.kt",
-            VITRO_SRC + "dev/glassworks/engine/vitro/ui/HaToast.kt")
+            VITRO_SRC + "dev/glassworks/engine/vitro/cards/HaConfirmDialog.kt")
 
 
 def tap_only(path):
     return matches(path, TAP_ONLY)
 
 
-# Code that runs only once a tap opens a sheet or a dialog (More Info, TAP_ONLY's dialogs and toast), Clarity's
-# hooks, and the native pages (`panels`: HA's History and Activity panels, #1736, #2122): a change there reaches the
-# device run only through a card that uses it to draw, through the More Info cases (MORE_INFO_FILES), or through the
-# panel cases (PANEL_FILES).
-NEVER_DRAWN = (VITRO_SRC + "dev/glassworks/engine/vitro/cards/MoreInfo*.kt",) + TAP_ONLY + (
+# Native toast notifications (`HaToast`, `HaToastHost`): the device run triggers them on toast cases (#2213).
+TOAST_FILES = (VITRO_SRC + "dev/glassworks/engine/vitro/ui/HaToast.kt",)
+TOAST = "(toast)"
+
+
+def toast_code(path):
+    return matches(path, TOAST_FILES)
+
+
+# Code that runs only once a tap opens a sheet or a dialog (More Info, TAP_ONLY's dialogs), toast notifications
+# (TOAST_FILES, #2213), Clarity's hooks, and the native pages (`panels`: HA's History and Activity panels, #1736, #2122):
+# a change there reaches the device run only through a card that uses it to draw, through the More Info cases
+# (MORE_INFO_FILES), through the panel cases (PANEL_FILES), or through the toast cases (TOAST_FILES).
+NEVER_DRAWN = (VITRO_SRC + "dev/glassworks/engine/vitro/cards/MoreInfo*.kt",) + TAP_ONLY + TOAST_FILES + (
                # Clarity's hooks: they time and count what Vitro draws for the perf harness, and draw nothing.
                VITRO_SRC + "dev/glassworks/engine/vitro/clarity",
                # Native panels (History, Activity, Add target picker): reach their `panel` cases via PANEL_FILES.
@@ -132,7 +140,7 @@ def case_screens(c):
     """Dedicated screen count for one case (panels, chrome, More Info dialogs/bottom sheets, whole views), or None for packed cards."""
     if c.get("panel"):
         return len(panel_viewports(c))
-    if c.get("chrome"):
+    if c.get("chrome") or c.get("toast"):
         vps = c.get("device_viewports")
         return len(set(vps)) if isinstance(vps, list) and vps else 1
     if c.get("more_info"):
@@ -675,7 +683,10 @@ def card_types(module_pairs, changed):
             nested = nested_types(code.get(key, ""))
             who = {u for u in who if kind.get(u) == "typealias" or not names_as_type_only(code.get(u, ""), name, nested)}
         if tap_only(path):
-            continue  # a dialog's or the toast's own code (TAP_ONLY): whoever names it, it's never on a device screen
+            continue  # a dialog's own code (TAP_ONLY): whoever names it, it's never on a device screen
+        if toast_code(path):
+            types.add(TOAST)  # HaToast / HaToastHost: the toast notification cases' screens (#2213)
+            continue
         if not who:
             if key in private:
                 continue  # private, and its file no longer names it: nothing runs it
@@ -706,7 +717,9 @@ def card_types(module_pairs, changed):
                     types.add(MORE_INFO)  # the More Info sheet draws it: the More Info cases' screens
                 if panel_code(u[0]):
                     types.add(PANEL)  # a native panel draws it: the panel cases' screens
-                continue  # only a sheet or panel uses it from here
+                if toast_code(u[0]):
+                    types.add(TOAST)  # a toast notification draws it: the toast cases' screens
+                continue  # only a sheet, panel or toast uses it from here
             if u[0] == ENGINE_FILE and never_drawn(path):
                 if more_info_code(path):
                     types.add(MORE_INFO)
@@ -817,6 +830,8 @@ def cases_for_types(cases, types):
             hit = hit + ["its More Info sheet"]
         if PANEL in types and c.get("panel"):
             hit = hit + ["its native panel"]
+        if TOAST in types and c.get("toast"):
+            hit = hit + ["its toast notification"]
         if hit:
             out[cid] = hit
     return out
@@ -946,7 +961,7 @@ def choose(changes, cases, kotlin=None, device_known=None, native_options=None, 
             sel.everything(why)
         else:
             names = ", ".join(sorted(f"`{n}`" for _, n in changed)) or "nothing"
-            shown = ", ".join(sorted({ISLAND: "every island", MORE_INFO: "every More Info case"}.get(t, t) for t in types)) or "no card type"
+            shown = ", ".join(sorted({ISLAND: "every island", MORE_INFO: "every More Info case", PANEL: "every native panel case", TOAST: "every toast case"}.get(t, t) for t in types)) or "no card type"
             hit = cases_for_types(cases, types)
             sel.reasons.append(f"Vitro's code: {names} reach {shown}: {len(hit)} case(s)")
             for cid, ts in hit.items():

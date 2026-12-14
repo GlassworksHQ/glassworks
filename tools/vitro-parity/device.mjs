@@ -417,8 +417,9 @@ async function main() {
           ...(current.panel_search ? { panelSearch: current.panel_search } : {}),
         } : {};
         const chromeOpts = current?.chrome ? { chrome: current.chrome } : {};
+        const toastOpts = b.toast && current?.toast ? { toast: current.toast } : {};
         const regionsOpt = Array.isArray(current?.regions) && current.regions.length ? { regions: current.regions } : {};
-        probeWanted = { id, src: `(${probe})(${JSON.stringify({ freeze: !!b.freeze, align: !!b.freeze && !current?.panel && !current?.chrome, ...(moreInfo ? { moreInfo } : {}), ...dialogOpts, ...panelOpts, ...chromeOpts, ...regionsOpt })})` };
+        probeWanted = { id, src: `(${probe})(${JSON.stringify({ freeze: !!b.freeze, align: !!b.freeze && !current?.panel && !current?.chrome && !b.toast, ...(moreInfo ? { moreInfo } : {}), ...dialogOpts, ...panelOpts, ...chromeOpts, ...toastOpts, ...regionsOpt })})` };
         return send(res, 200, { id });
       }
       if (req.method === 'GET' && u.pathname === '/probe/next') {
@@ -475,7 +476,7 @@ async function main() {
           url: current.panel ? `${fake.origin}${current.panel}` : `${fake.origin}/vitro-harness/${current.id}`,
           harnessUrl: `${fake.origin}/vitro-harness/${current.id}`,
           dark: c0.dark !== false,
-          expect: c0.panel || c0.chrome ? 1 : (c0.view_config ? -1 : expect), timeoutMs,
+          expect: c0.panel || c0.chrome || c0.toast ? 1 : (c0.view_config ? -1 : expect), timeoutMs,
           canvasW: Math.round(canvas.width * canvas.density),
           canvasH: Math.round(canvas.height * canvas.density),
           ...(current.viewport ? { viewport: current.viewport } : {}),
@@ -497,6 +498,8 @@ async function main() {
           ...(current.recorder ? { recorder: current.recorder } : {}),
           // Dashboard header, overflow menu, and docked/overlay sidebar chrome screens (#2211).
           ...(current.chrome ? { chrome: current.chrome } : {}),
+          // Toast notification screens (#2213).
+          ...(current.toast ? { toast: current.toast } : {}),
           ...(Array.isArray(current.regions) && current.regions.length ? { regions: current.regions } : {}),
           // A transition screen: the slots its states before draw (expectBefore), then POST /transition, then [expect].
           ...(current.transition ? { transition: true, expectBefore: c0.view_config ? -1 : current.cases.filter((id) => slotsBefore(id) > 0).length * WIDTHS.length } : {}),

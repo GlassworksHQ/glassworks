@@ -212,8 +212,13 @@ class KotlinTest(unittest.TestCase):
         # The other dialogs and the toast too: nothing the device run draws. Clarity's hooks aren't TAP_ONLY: code that
         # draws names them, and a change to one climbs on as before.
         self.assertFalse(A.tap_only(A.VITRO_SRC + "dev/glassworks/engine/vitro/clarity/VitroClarity.kt"))
-        for path, name in ((CARDS + "HaCodeDialog.kt", "HaCodeDialog"), (A.VITRO_SRC + "dev/glassworks/engine/vitro/ui/HaToast.kt", "HaToast")):
-            self.assertEqual(self.climb((path, name), m=m), (set(), None), name)
+        self.assertEqual(self.climb((CARDS + "HaCodeDialog.kt", "HaCodeDialog"), m=m), (set(), None), "HaCodeDialog")
+        # #2213: HaToast / HaToastHost run on toast cases (A.TOAST), rather than being skipped or forcing full corpus.
+        self.assertTrue(A.toast_code(A.VITRO_SRC + "dev/glassworks/engine/vitro/ui/HaToast.kt"))
+        for name in ("HaToast", "HaToastHost"):
+            self.assertEqual(self.climb((A.VITRO_SRC + "dev/glassworks/engine/vitro/ui/HaToast.kt", name), m=m), ({A.TOAST}, None), name)
+        toast_cases = {"toast-single-dark": {"toast": {"message": "Saved"}}, "tile-a": {"card": {"type": "tile"}}}
+        self.assertEqual(A.cases_for_types(toast_cases, {A.TOAST}), {"toast-single-dark": ["its toast notification"]})
 
     def test_a_native_page_reaches_the_panel_cases(self):
         # #2122: native panels (History, Activity, Add target picker) run on the device, so a change under panels/
@@ -242,9 +247,6 @@ class KotlinTest(unittest.TestCase):
                                                "TileCardModeFeatures.kt:buildAlarmModesFeature",
                                                "TileCardModeFeatures.kt:buildLockCommandsFeature", "VitroEngine.kt:VitroEngine"},
         ("HaConfirmDialog.kt", "HaConfirmDialog"): {"VitroCardContext.kt:VitroCardContext", "VitroEngine.kt:VitroEngine"},
-        ("HaToast.kt", "HaToast"): {"VitroCardContext.kt:VitroCardContext", "VitroEngine.kt:VitroEngine",
-                                     "VitroSession.kt:VitroSession", "VitroView.kt:VitroView"},
-        ("HaToast.kt", "HaToastHost"): {"VitroView.kt:VitroView"},
     }
 
     def test_who_names_a_tap_only_declaration_is_pinned(self):
@@ -760,7 +762,7 @@ class CorpusTest(unittest.TestCase):
                   "const ids = JSON.parse(readFileSync(0, 'utf8')); const dir = process.argv[1]; const out = {};"
                   "for (const id of ids) { const c = { id, ...JSON.parse(readFileSync(`${dir}/${id}.json`, 'utf8')) };"
                   "if (c.panel) out[id] = caseViewports(c).length;"
-                  "else if (c.chrome) out[id] = caseViewports(c).length || 1;"
+                  "else if (c.chrome || c.toast) out[id] = caseViewports(c).length || 1;"
                   "else if (c.more_info) out[id] = 1 + caseViewports(c).length;"
                   "else if (c.view_config) out[id] = 1; }"
                   "console.log(JSON.stringify(out));")

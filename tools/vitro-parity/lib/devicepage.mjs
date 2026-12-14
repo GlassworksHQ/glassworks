@@ -72,6 +72,7 @@ export async function pageProbe(opts, topLevelViewCards) {
   const LAYOUTS = ['hui-masonry-view', 'hui-sections-view', 'hui-panel-view', 'hui-sidebar-view'];
   const panelMode = !!(opts && opts.panel);
   const chromeMode = !!(opts && opts.chrome);
+  const toastMode = !!(opts && opts.toast);
   const loaded = panelMode
     ? !!(opts.panelInfo && opts.panelInfo.el)
     : chromeMode
@@ -206,7 +207,14 @@ export async function pageProbe(opts, topLevelViewCards) {
     owners.set(document.body || document.documentElement, 0);
     slots.push({ x: 0, y: 0, w: innerWidth, h: innerHeight, type: 'chrome', section: -1 });
   }
-  if (!dialogMode && !panelMode && !chromeMode) sections.forEach((sec, si) => {
+  if (toastMode && opts.toastInfo && opts.toastInfo.el) {
+    const r = opts.toastInfo.el.getBoundingClientRect();
+    if (r.width >= 1 && r.height >= 1) {
+      owners.set(opts.toastInfo.el, 0);
+      slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: opts.toastInfo.host || 'ha-toast', section: -1 });
+    }
+  }
+  if (!dialogMode && !panelMode && !chromeMode && !toastMode) sections.forEach((sec, si) => {
     if (!sec.shadowRoot) return;
     for (const cell of sec.shadowRoot.querySelectorAll('.container > .card')) {
       if (cell.classList.contains('hidden')) continue;
@@ -226,7 +234,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: inner ? inner.localName : null, section: si });
     }
   });
-  if (!dialogMode && !panelMode && !chromeMode && !sections.length && topLevelViewCards) {
+  if (!dialogMode && !panelMode && !chromeMode && !toastMode && !sections.length && topLevelViewCards) {
     for (const card of topLevelViewCards(document)) {
       const inner = [...card.children].find((c) => c.localName !== 'style');
       const r = card.getBoundingClientRect();
@@ -1007,6 +1015,8 @@ export async function pageProbe(opts, topLevelViewCards) {
         if (inSidebar(holders[i])) { texts.splice(i, 1); holders.splice(i, 1); }
       }
     }
+  } else if (toastMode && opts.toastInfo && opts.toastInfo.el) {
+    addReg('toast', opts.toastInfo.el.getBoundingClientRect(), true);
   } else if (dialogMode && opts.dialog) {
     const mi = findIn(document, 'ha-more-info-dialog');
     if (mi && mi.shadowRoot) {
@@ -1132,6 +1142,51 @@ export function moreInfoDialog(opts) {
     if (ha) {
       ha.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: opts.moreInfo }, bubbles: true, composed: true }));
       window.__gwMoreInfo = { id: opts.moreInfo, at: Date.now() };
+    }
+  }
+  return null;
+}
+
+/**
+ * HA's toast notification (`notification-manager` -> `ha-toast`, #2213): dispatches `hass-notification` with
+ * `duration: -1` (held until closed) once every 5 s until `.toast.active.visible` is drawn at full opacity, then
+ * returns `{el, host: 'ha-toast'}`. Runs inside HA's page: self-contained, as [pageProbe].
+ */
+export function toastState(opts) {
+  const cfg = opts && opts.toast;
+  if (!cfg || !cfg.message) return null;
+  const find = (root, name) => {
+    if (!root) return null;
+    for (const e of root.querySelectorAll('*')) {
+      if (e.localName === name) return e;
+      if (e.shadowRoot) { const f = find(e.shadowRoot, name); if (f) return f; }
+    }
+    return null;
+  };
+  const mgr = find(document, 'notification-manager');
+  const toastEl = mgr && mgr.shadowRoot && find(mgr.shadowRoot, 'ha-toast');
+  const surface = toastEl && toastEl.shadowRoot && toastEl.shadowRoot.querySelector('.toast.active.visible');
+  if (surface) {
+    const r = surface.getBoundingClientRect();
+    const op = parseFloat(getComputedStyle(surface).opacity);
+    if (r.width >= 1 && r.height >= 1 && (Number.isNaN(op) || op >= 0.99)) {
+      return { el: surface, host: 'ha-toast' };
+    }
+    return null;
+  }
+  const key = JSON.stringify(cfg);
+  const asked = window.__gwToastSent;
+  if (!asked || asked.key !== key || Date.now() - asked.at > 5000) {
+    const ha = document.querySelector('home-assistant');
+    if (ha) {
+      const detail = {
+        message: cfg.message,
+        duration: -1,
+        dismissable: Boolean(cfg.dismissable),
+        ...(cfg.action ? { action: { text: cfg.action, action: () => {} } } : {}),
+      };
+      ha.dispatchEvent(new CustomEvent('hass-notification', { detail, bubbles: true, composed: true }));
+      window.__gwToastSent = { key, at: Date.now() };
     }
   }
   return null;
@@ -1964,6 +2019,7 @@ export function probeSource(topLevelViewCards) {
       ...(opts && opts.moreInfo ? { dialog: (${moreInfoDialog})(opts) } : {}),
       ...(opts && opts.panel ? { panelInfo: (${panelState})(opts) } : {}),
       ...(opts && opts.chrome ? { chromeInfo: (${chromeState})(opts) } : {}),
+      ...(opts && opts.toast ? { toastInfo: (${toastState})(opts) } : {}),
     };
     const r = await (${pageProbe})({ ...(opts || {}), ...extra }, ${topLevelViewCards});
     if (m.columnOf.size && r.slots.every((s) => s.section === -1)) {

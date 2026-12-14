@@ -251,6 +251,7 @@ export function batchKey(c) {
   if (c.view_config) return `view:${c.id}`;
   // A More Info case's dialog opens over its whole screen: a screen of its own.
   if (c.more_info) return `more-info:${c.id}`;
+  if (c.toast) return `toast:${c.id}`;
   const fx = c.fixture || {};
   return JSON.stringify({
     dark: c.dark !== false, theme: c.theme || null,
@@ -431,6 +432,13 @@ export function planBatches(cases, {
       }
       continue;
     }
+    if (c.toast) {
+      const vps = caseViewports(c);
+      for (const vp of (vps.length ? vps : ['wide'])) {
+        out.push({ key: `${key}:${vp}`, cases: [c], fixture: mergeIn({}, c.fixture), height: VIEWPORTS[vp].height, islands: islandCards(c), area, transition: null, viewport: vp });
+      }
+      continue;
+    }
     if (c.view_config || c.more_info) {
       out.push({ key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, islands: islandCards(c), area, transition: c.transition ? { ...c.transition.states } : null, viewport: null });
       if (c.more_info) {
@@ -510,6 +518,7 @@ export function screenExtras(c) {
     ...(c.panel && c.panel_search ? { panel_search: c.panel_search } : {}),
     ...(c.panel && c.recorder ? { recorder: c.recorder } : {}),
     ...(c.chrome ? { chrome: c.chrome } : {}),
+    ...(c.toast ? { toast: c.toast } : {}),
     ...(Array.isArray(c.regions) && c.regions.length ? { regions: c.regions } : {}),
   };
 }
@@ -531,6 +540,7 @@ export function batchManifest(batch, cases, { adb = null } = {}) {
     ...(batch.panel ? { panel: batch.panel } : {}),
     ...(batch.panel_action ? { panel_action: batch.panel_action } : {}),
     ...(batch.chrome ? { chrome: batch.chrome } : {}),
+    ...(batch.toast ? { toast: batch.toast } : {}),
     ...(batch.resources ? { resources: batch.resources } : {}),
     ...(batch.redrawn ? { redrawn: batch.redrawn } : {}),
     ...(batch.loads !== undefined ? { load: batch.loads } : {}),
@@ -699,7 +709,7 @@ export function batchView(id, cases) {
  * DeviceParityReportTest pairs each side's slots by it.
  */
 export function batchSections(cases) {
-  if (cases.length === 1 && (cases[0].view_config || cases[0].panel)) return null;
+  if (cases.length === 1 && (cases[0].view_config || cases[0].panel || cases[0].toast)) return null;
   return sectionOrder(cases).map(({ case: id, width }) => ({ case: id, width }));
 }
 

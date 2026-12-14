@@ -1,0 +1,235 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { planBatches, batchSections, batchKey, batchManifest, screenExtras } from '../lib/batches.mjs';
+import { toastState, pageProbe } from '../lib/devicepage.mjs';
+
+function makeBox(x, y, w, h) {
+  return { x, y, left: x, top: y, width: w, height: h, right: x + w, bottom: y + h };
+}
+
+function makeEl(tag, { attrs = {}, rect = makeBox(0, 0, 100, 40), text = '', style = {}, children = [], shadow = null } = {}) {
+  const listeners = new Map();
+  const el = {
+    nodeType: 1,
+    localName: tag,
+    tagName: tag.toUpperCase(),
+    _attrs: { ...attrs },
+    _rect: rect,
+    _style: {
+      display: 'flex', visibility: 'visible', opacity: '1', position: 'static',
+      color: 'rgb(255, 255, 255)', fontSize: '14px', fontWeight: '400', fontFamily: 'Roboto',
+      overflowX: 'visible', overflowY: 'visible', textOverflow: 'clip', whiteSpace: 'normal',
+      lineClamp: 'none', webkitLineClamp: 'none', ...style,
+    },
+    style: {},
+    children: [],
+    childNodes: [],
+    shadowRoot: null,
+    parentElement: null,
+    parentNode: null,
+    classList: { contains: (c) => (attrs.class || '').split(/\s+/).includes(c) },
+    getAttribute(k) { return k in this._attrs ? this._attrs[k] : null; },
+    hasAttribute(k) { return k in this._attrs; },
+    getBoundingClientRect() { return this._rect; },
+    getRootNode() {
+      let cur = this;
+      while (cur.parentNode) cur = cur.parentNode;
+      return cur;
+    },
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
+    dispatchEvent(ev) {
+      for (const fn of listeners.get(ev.type) || []) fn(ev);
+      return true;
+    },
+    querySelectorAll(sel) {
+      const out = [];
+      const match = (n) => {
+        if (sel === '*') return true;
+        return sel.split(',').some((s) => {
+          s = s.trim();
+          if (s.startsWith('.')) {
+            return s.split('.').filter(Boolean).every((c) => n.classList.contains(c));
+          }
+          return n.localName === s;
+        });
+      };
+      const walk = (node) => {
+        for (const c of node.children || []) {
+          if (match(c)) out.push(c);
+          walk(c);
+        }
+      };
+      walk(this);
+      return out;
+    },
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; },
+  };
+  for (const c of children) {
+    c.parentElement = el;
+    c.parentNode = el;
+    el.children.push(c);
+    el.childNodes.push(c);
+  }
+  if (text) {
+    el.childNodes.push({ nodeType: 3, data: text, nodeValue: text, textContent: text, parentElement: el, parentNode: el });
+  }
+  if (shadow) {
+    const sr = {
+      nodeType: 11,
+      host: el,
+      children: shadow,
+      childNodes: shadow,
+      querySelectorAll: el.querySelectorAll,
+      querySelector: el.querySelector,
+    };
+    for (const c of shadow) { c.parentElement = null; c.parentNode = sr; }
+    el.shadowRoot = sr;
+  }
+  return el;
+}
+
+async function withFakeDom(rootChildren, fn) {
+  const prev = {
+    document: globalThis.document,
+    window: globalThis.window,
+    getComputedStyle: globalThis.getComputedStyle,
+    ShadowRoot: globalThis.ShadowRoot,
+    NodeFilter: globalThis.NodeFilter,
+    customElements: globalThis.customElements,
+  };
+  const body = makeEl('body', { children: rootChildren, rect: makeBox(0, 0, 1080, 720) });
+  const docEl = makeEl('html', { children: [body], rect: makeBox(0, 0, 1080, 720) });
+  docEl.scrollWidth = 1080;
+  docEl.scrollHeight = 720;
+  const doc = {
+    nodeType: 9,
+    documentElement: docEl,
+    body,
+    fonts: { ready: Promise.resolve() },
+    querySelector: (s) => docEl.querySelector(s),
+    querySelectorAll: (s) => docEl.querySelectorAll(s),
+    createRange() {
+      return {
+        selectNodeContents() {},
+        getBoundingClientRect() { return makeBox(0, 0, 0, 0); },
+        getClientRects() { return []; },
+      };
+    },
+    createTreeWalker(root) {
+      const nodes = [];
+      const walk = (n) => {
+        for (const c of n.childNodes || []) {
+          if (c.nodeType === 3) nodes.push(c);
+          else if (c.nodeType === 1) walk(c);
+        }
+      };
+      walk(root);
+      let idx = -1;
+      return { nextNode: () => (++idx < nodes.length ? nodes[idx] : null) };
+    },
+  };
+  globalThis.document = doc;
+  globalThis.window = { devicePixelRatio: 1.5, innerWidth: 1080, innerHeight: 720, scrollX: 0, scrollY: 0 };
+  globalThis.innerWidth = 1080;
+  globalThis.innerHeight = 720;
+  globalThis.scrollX = 0;
+  globalThis.scrollY = 0;
+  globalThis.getComputedStyle = (el) => el._style || { display: 'block', visibility: 'visible', opacity: '1' };
+  globalThis.ShadowRoot = class FakeShadowRoot {};
+  globalThis.NodeFilter = { SHOW_TEXT: 4 };
+  globalThis.customElements = { get: () => true };
+  try {
+    return await fn();
+  } finally {
+    globalThis.document = prev.document;
+    globalThis.window = prev.window;
+    globalThis.getComputedStyle = prev.getComputedStyle;
+    globalThis.ShadowRoot = prev.ShadowRoot;
+    globalThis.NodeFilter = prev.NodeFilter;
+    globalThis.customElements = prev.customElements;
+  }
+}
+
+test('batches.mjs expands toast cases across device_viewports without canvas screen and preserves toast in manifest (#2213)', () => {
+  const cases = [
+    {
+      id: 'toast-action-dark',
+      frames: [],
+      toast: { message: 'Hall lamp turned off', action: 'Undo', dismissable: true },
+      device_viewports: ['wide', 'narrow'],
+      card: { type: 'tile', entity: 'light.hall_lamp' },
+      fixture: { states: { 'light.hall_lamp': { state: 'off', attributes: {} } } },
+    },
+  ];
+  assert.equal(batchKey(cases[0]), 'toast:toast-action-dark');
+  assert.equal(batchSections(cases), null);
+  assert.deepEqual(screenExtras(cases[0]), { toast: cases[0].toast });
+  const planned = planBatches(cases, { heightOf: () => 200 });
+  assert.equal(planned.length, 2);
+  assert.deepEqual(planned.map((b) => b.viewport), ['wide', 'narrow']);
+  assert.deepEqual(planned[0].toast, cases[0].toast);
+  const manifest = batchManifest({ id: 'b000', cases: ['toast-action-dark'], view: 'b000', viewport: 'wide', toast: cases[0].toast }, cases);
+  assert.deepEqual(manifest.toast, cases[0].toast);
+});
+
+test('toastState dispatches hass-notification with duration -1 once and waits for visible opacity 1 (#2213)', async () => {
+  const events = [];
+  const ha = makeEl('home-assistant');
+  ha.addEventListener('hass-notification', (ev) => events.push(ev.detail));
+  const toastCfg = { message: 'Saved dashboard configuration', action: 'Undo', dismissable: true };
+  await withFakeDom([ha], () => {
+    assert.equal(toastState({ toast: toastCfg }), null);
+    assert.equal(events.length, 1);
+    assert.equal(events[0].message, toastCfg.message);
+    assert.equal(events[0].duration, -1);
+    assert.equal(events[0].dismissable, true);
+    assert.equal(events[0].action.text, 'Undo');
+    assert.equal(typeof events[0].action.action, 'function');
+    // Second poll within 5 s must not re-dispatch.
+    assert.equal(toastState({ toast: toastCfg }), null);
+    assert.equal(events.length, 1);
+  });
+
+  // Still animating in (opacity < 1): must wait.
+  const fadingDiv = makeEl('div', { attrs: { class: 'toast active visible' }, rect: makeBox(365, 656, 350, 48), style: { opacity: '0.5' } });
+  const fadingToast = makeEl('ha-toast', { shadow: [fadingDiv] });
+  const mgrFading = makeEl('notification-manager', { shadow: [fadingToast] });
+  await withFakeDom([ha, mgrFading], () => {
+    assert.equal(toastState({ toast: toastCfg }), null);
+  });
+
+  // Settled (opacity 1): returns the toast element.
+  const visibleDiv = makeEl('div', { attrs: { class: 'toast active visible' }, rect: makeBox(365, 656, 350, 48), style: { opacity: '1' } });
+  const settledToast = makeEl('ha-toast', { shadow: [visibleDiv] });
+  const mgr = makeEl('notification-manager', { shadow: [settledToast] });
+  await withFakeDom([ha, mgr], () => {
+    const open = toastState({ toast: toastCfg });
+    assert.ok(open);
+    assert.equal(open.el, visibleDiv);
+    assert.equal(open.host, 'ha-toast');
+  });
+});
+
+test('pageProbe emits open ha-toast as slot 0 with toast color region and omits sibling assistive-message (#2213)', async () => {
+  const msg = makeEl('span', { attrs: { class: 'message' }, text: 'Saved dashboard configuration', rect: makeBox(381, 668, 220, 20) });
+  const toastDiv = makeEl('div', { attrs: { class: 'toast active visible' }, rect: makeBox(365, 656, 350, 48), children: [msg] });
+  const assistive = makeEl('span', { attrs: { class: 'assistive-message' }, text: 'Saved dashboard configuration', rect: makeBox(0, 0, 1, 1) });
+  const haToast = makeEl('ha-toast', { shadow: [toastDiv, assistive] });
+  const mgr = makeEl('notification-manager', { shadow: [haToast] });
+  await withFakeDom([mgr], async () => {
+    const out = await pageProbe({ toast: { message: 'Saved dashboard configuration' }, toastInfo: { el: toastDiv, host: 'ha-toast' } });
+    assert.equal(out.slots.length, 1);
+    assert.equal(out.slots[0].type, 'ha-toast');
+    assert.equal(out.slots[0].section, -1);
+    assert.equal(out.slots[0].w, 350);
+    assert.equal(out.slots[0].h, 48);
+    const reg = out.regions.find((r) => r.name === 'toast');
+    assert.ok(reg, `expected toast chrome region, got ${JSON.stringify(out.regions)}`);
+    assert.equal(reg.color, true);
+    assert.equal(reg.box.x, 365);
+    assert.equal(reg.box.y, 656);
+  });
+});

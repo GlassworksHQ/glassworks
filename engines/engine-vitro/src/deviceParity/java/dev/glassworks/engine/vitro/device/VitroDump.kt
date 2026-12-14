@@ -357,6 +357,7 @@ object VitroDump {
         chrome: Boolean = false,
         wantOverflow: Boolean = false,
         wantSidebar: Boolean = false,
+        toast: Boolean = false,
     ): JSONObject {
         val vv = vitroView(root)
         val slots = JSONArray()
@@ -496,7 +497,18 @@ object VitroDump {
             }
             appendTextsAndDescribed(vv, 0, density, texts, described, overlayHost, overlayRect)
         }
-        if (vv != null && !dialog && !panel && !chrome) {
+        if (toast && vv != null) {
+            val t = vv.toastsHost.activeToastView?.takeIf { it.isShown && it.width > 0 && it.height > 0 && it.alpha >= 0.99f }
+            if (t != null) {
+                val at = screen(t)
+                slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", t.width).put("h", t.height)
+                    .put("type", "HaToast").put("section", -1)
+                    .put("island", false).put("islandIds", JSONArray()))
+                addViewRegion(regions, "toast", t, true)
+                appendTextsAndDescribed(t, 0, density, texts, described)
+            }
+        }
+        if (vv != null && !dialog && !panel && !chrome && !toast) {
             val columns = masonryColumns(vv)
             for ((i, pair) in slots(vv).withIndex()) {
                 val (v, section) = pair

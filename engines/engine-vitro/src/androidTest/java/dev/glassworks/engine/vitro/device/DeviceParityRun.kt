@@ -232,6 +232,7 @@ class DeviceParityRun {
         val chrome = batch.optJSONObject("chrome")
         val chromeSidebar = chrome?.optString("sidebar", "always_hidden")?.ifBlank { "always_hidden" } ?: "always_hidden"
         val chromeAction = chrome?.optString("action")?.ifBlank { null }
+        val toast = batch.optJSONObject("toast")
         val regionSpecs = batch.optJSONArray("regions")?.let { a ->
             (0 until a.length()).mapNotNull { i ->
                 val o = a.optJSONObject(i) ?: return@mapNotNull null
@@ -342,11 +343,12 @@ class DeviceParityRun {
             var dialogOpen = false
             var panelOpen = engine == "web" && panel != null
             var chromeOpen = engine == "web" && chrome != null
+            var toastOpen = false
             // What the island wait found (Vitro only): how many islands drew, and which pages draw nothing (IslandMiss).
             var islandWait: IslandWait? = null
 
             fun dump(freeze: Boolean): JSONObject? = when (engine) {
-                "web" -> webProbe(control, freeze, if (dialogOpen) moreInfo else null)?.also { d ->
+                "web" -> webProbe(control, freeze, if (dialogOpen) moreInfo else null, toast = toastOpen)?.also { d ->
                     // Web rects are CSS px in the page: on screen, they sit where the page's view does.
                     val at = onMain { IntArray(2).also { page.view.getLocationOnScreen(it) } }
                     d.put("viewX", at[0]).put("viewY", at[1])
@@ -360,6 +362,7 @@ class DeviceParityRun {
                         page.view, density,
                         dialog = dialogOpen, panel = panelOpen, wantPicker = panelAction == "add_target", regionSpecs = regionSpecs,
                         chrome = chromeOpen, wantOverflow = chromeAction == "overflow", wantSidebar = wantSidebar,
+                        toast = toastOpen,
                     )
                 }
             }
@@ -576,10 +579,44 @@ class DeviceParityRun {
                 // A dialog that never opened leaves the screen with no slot: the report then says which side shows none.
                 if ((last?.optJSONArray("slots")?.length() ?: 0) == 0) Log.w(TAG, "$id $engine: $moreInfo's More Info didn't open")
             }
+            // A toast screen (#2213), once the dashboard has drawn: dispatch the same notification with duration -1
+            // on both sides (HA's `hass-notification` via the web probe, Vitro's `VitroView.showToast`) and capture the
+            // toast surface as the screen's single slot.
+            if (ready && toast != null) {
+                toastOpen = true
+                if (engine == "vitro") {
+                    val trDeadline = SystemClock.elapsedRealtime() + 5_000
+                    while (SystemClock.elapsedRealtime() < trDeadline) {
+                        if (onMain { dev.glassworks.engine.vitro.data.HaText.ui("ui.common.close").isNotEmpty() }) break
+                        SystemClock.sleep(100)
+                    }
+                    onMain {
+                        val vv = VitroDump.vitroView(page.view)
+                        if (vv == null) {
+                            Log.w(TAG, "$id: no Vitro view to show toast on")
+                        } else {
+                            val msg = toast.getString("message")
+                            val actionText = toast.optString("action").takeIf { toast.has("action") && !toast.isNull("action") && it.isNotEmpty() }
+                            val dismissable = toast.optBoolean("dismissable", false)
+                            vv.showToast(
+                                dev.glassworks.engine.vitro.ui.HaToast(
+                                    message = msg,
+                                    action = actionText?.let { dev.glassworks.engine.vitro.ui.HaToast.Action(it) {} },
+                                    durationMs = -1L,
+                                    dismissable = dismissable,
+                                ),
+                            )
+                        }
+                    }
+                }
+                since = SystemClock.elapsedRealtime()
+                ready = awaitReady(1, otherSlots = null)
+                if ((last?.optJSONArray("slots")?.length() ?: 0) == 0) Log.w(TAG, "$id $engine: toast didn't show")
+            }
             // A calendar whose weeks don't fit stops where a race inside HA's page leaves it, at one of two places
             // (CalendarCard.kt's MonthScroll, #1453), and both are what HA draws. Where the web side's grid stopped at
             // the outcome Vitro doesn't take, Vitro's is drawn there too before the capture below, which waits for it.
-            if (ready && engine == "vitro" && !dialogOpen && webCalendarScrolls.isNotEmpty()) {
+            if (ready && engine == "vitro" && !dialogOpen && !toastOpen && webCalendarScrolls.isNotEmpty()) {
                 val held = onMain { VitroDump.holdCalendarScrolls(page.view, webCalendarScrolls) }
                 for (h in held) Log.i(TAG, "$id: calendar held at HA's scroll, $h")
             }
@@ -687,7 +724,7 @@ class DeviceParityRun {
             val finalDump = (if (ready) pairDump ?: dump(freeze = true) else last) ?: JSONObject().put("slots", org.json.JSONArray()).put("texts", org.json.JSONArray())
             // If a requested chrome surface closed or disappeared before the final settled capture, fail readiness (#2211).
             if (chromeOpen && finalDump.optInt("chromePending") > 0) ready = false
-            if (engine == "web" && !dialogOpen) webCalendarScrolls = CalendarScrollPick.webScrolls(finalDump)
+            if (engine == "web" && !dialogOpen && !toastOpen) webCalendarScrolls = CalendarScrollPick.webScrolls(finalDump)
             var cap: Bitmap = repinned ?: shot ?: prev ?: screenshot()
             val slotRects = screenSlots(finalDump, engine, dpr = finalDump.optDouble("dpr", density.toDouble()))
             // A capture of one flat fill in the color the page was opened with (pure black, or white for a light
@@ -774,6 +811,7 @@ class DeviceParityRun {
             return if (ready) finalDump.optJSONArray("slots")?.length() ?: 0 else null
         } finally {
             onMain {
+                VitroDump.vitroView(page.view)?.toastsHost?.clear()
                 activity.root.removeAllViews()
                 page.close()
             }
@@ -1046,8 +1084,11 @@ class DeviceParityRun {
      * Has HA's page run the probe (it polls the control server, parity-extension's content.js); waits up to 10 s. With
      * [moreInfo], the probe opens that entity's More Info if it isn't open yet and reads its dialog (lib/devicepage.mjs).
      */
-    private fun webProbe(control: String, freeze: Boolean, moreInfo: String? = null): JSONObject? {
-        val ask = JSONObject().put("freeze", freeze).apply { if (moreInfo != null) put("moreInfo", moreInfo) }
+    private fun webProbe(control: String, freeze: Boolean, moreInfo: String? = null, toast: Boolean = false): JSONObject? {
+        val ask = JSONObject().put("freeze", freeze).apply {
+            if (moreInfo != null) put("moreInfo", moreInfo)
+            if (toast) put("toast", true)
+        }
         val id = JSONObject(http("POST", "$control/probe/request", ask.toString().toByteArray())).getString("id")
         val t0 = SystemClock.elapsedRealtime()
         while (SystemClock.elapsedRealtime() - t0 < 10_000) {
