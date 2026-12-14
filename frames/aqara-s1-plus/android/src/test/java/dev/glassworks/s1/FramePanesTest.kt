@@ -145,6 +145,28 @@ class FramePanesTest {
         }
     }
 
+    /** VoiceRunScreenTest exercises the S1's views. Check the connections in every frame that ships them. */
+    @Test
+    fun everyFrameWiresTimerAndAssistRevealsToTheSettingsMenu() {
+        val frameApp = Regex("frames/[^/]+/android")
+        val frames = RepoFiles.appModules.filter { frameApp.matches(RepoFiles.rel(it)) }
+        val hooks = mapOf(
+            "timers" to Regex("""\bonDoneShown\s*=\s*\w+::hideMenu\b"""),
+            "assist" to Regex("""\bVoiceShowing\s*\(\s*onReveal\s*=\s*\w+::hideMenu\b"""),
+        )
+        for ((pane, hook) in hooks) {
+            val apps = frames.filter { "\":pane-$pane\"" in it.resolve("build.gradle.kts").readText() }
+            assertTrue("expected at least the three current frames with $pane", apps.size >= 3)
+            for (app in apps) {
+                val sources = RepoFiles.code(atLeast = 1, inModules = listOf(app))
+                val wired = sources.any { file ->
+                    hook.containsMatchIn(file.readLines().joinToString("\n") { it.substringBefore("//") })
+                }
+                assertTrue("${RepoFiles.rel(app)} must connect the $pane overlay to hideMenu", wired)
+            }
+        }
+    }
+
     /**
      * Only GlassworksRuntime reads PaneDefinition.setupSteps. Everything else (MainActivity's setup
      * screen and `--es setup_step`, SetupChannelServer) calls GlassworksRuntime.setupSteps(...), so a
