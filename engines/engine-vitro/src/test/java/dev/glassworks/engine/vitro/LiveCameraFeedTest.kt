@@ -1569,9 +1569,53 @@ class LiveCameraFeedTest {
     // ---- Hidden and off-screen cameras (#799 C6, C7; G L4)
 
     @Test
+    fun badgeWaitsForANewHlsFrameAfterResumingAFallback() {
+        val f = feed(context(store()))
+        var badge: CameraStatus? = null
+        f.onStreamStatus = { badge = it }
+        f.start()
+        idle()
+        live(WEB_RTC).fail()
+        idle()
+        val hls = live(HLS)
+        hls.frame()
+        idle()
+        assertEquals(CameraStatus(HLS, connecting = false), badge)
+        f.setActive(false)
+        f.setActive(true)
+        idle()
+        assertTrue(live(HLS) === hls)
+        assertEquals(CameraStatus(HLS, connecting = true), badge)
+        hls.frame()
+        idle()
+        assertEquals(CameraStatus(HLS, connecting = false), badge)
+    }
+
+    @Test
+    fun badgeUpdatesWhenAResumedPlayerReportsARenderedFrame() {
+        val f = feed(context(store(), kinds = setOf(HLS)))
+        var badge: CameraStatus? = null
+        f.onStreamStatus = { badge = it }
+        f.start()
+        idle()
+        val hls = live(HLS)
+        hls.frame()
+        idle()
+        f.setActive(false)
+        f.setActive(true)
+        idle()
+        assertEquals(CameraStatus(HLS, connecting = true), badge)
+        hls.rendered()
+        idle()
+        assertEquals(CameraStatus(HLS, connecting = false), badge)
+    }
+
+    @Test
     fun aPlayerThatKeepsNothingWorthKeepingIsClosedWhenHiddenAndOpenedAgainOnShow() {
         closesWhenHiddenFor += WEB_RTC
         val f = feed(context(store()))
+        var badge: CameraStatus? = null
+        f.onStreamStatus = { badge = it }
         f.start()
         idle()
         val rtc = live(WEB_RTC)
@@ -1586,6 +1630,10 @@ class LiveCameraFeedTest {
         // A new one, straight to WebRTC (it had video): no HLS beside it.
         assertEquals(listOf(WEB_RTC), f.runningKinds)
         assertTrue(live(WEB_RTC) !== rtc)
+        assertEquals(CameraStatus(WEB_RTC, connecting = true), badge)
+        live(WEB_RTC).frame()
+        idle()
+        assertEquals(CameraStatus(WEB_RTC, connecting = false), badge)
         assertEquals(1, CameraVideoBudget.inUse)
     }
 
