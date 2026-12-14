@@ -140,6 +140,58 @@ class HaToastTest {
         assertTrue(bar.minimumHeight >= Math.round(48 * activity.resources.displayMetrics.density))
     }
 
+    @Test
+    @Config(qualifiers = "w1080dp-h720dp-mdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun dismissButtonMatchesHaNegativeInlineMargin() {
+        val host = host()
+        val measureAndLayout = {
+            host.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY),
+            )
+            host.layout(0, 0, 1080, 720)
+        }
+        // 1. Wrapped dismissable toast (no action): HA's ::slotted(ha-icon-button) { margin-inline: -4px } gives
+        // the close button 12 px inset from the toast's right edge and leaves 570 px for the message inside a 650 px bar.
+        host.show(
+            HaToast(
+                "Failed to perform the action climate.set_temperature. Entity climate.living_room is currently unavailable and did not respond before the timeout.",
+                durationMs = -1L,
+                dismissable = true,
+            ),
+        )
+        measureAndLayout()
+        val wrappedBar = host.activeToastView as ViewGroup
+        assertEquals(650, wrappedBar.width)
+        val wrappedMsg = all(wrappedBar).filterIsInstance<TextView>().first()
+        val wrappedClose = all(wrappedBar).single { it.contentDescription == "Close" }
+        val closeLoc = IntArray(2).also { wrappedClose.getLocationInWindow(it) }
+        val barLoc = IntArray(2).also { wrappedBar.getLocationInWindow(it) }
+        assertEquals("dismissable message width must match HA (570 dp)", 570, wrappedMsg.width)
+        assertEquals("close button right inset must match HA (12 dp)", 12, (barLoc[0] + wrappedBar.width) - (closeLoc[0] + wrappedClose.width))
+
+        // 2. Action + dismissable toast: 4 px between action button and close button, 12 px right inset.
+        host.clear()
+        host.show(
+            HaToast(
+                "Dashboard changes saved",
+                action = HaToast.Action("Undo") {},
+                durationMs = -1L,
+                dismissable = true,
+            ),
+        )
+        measureAndLayout()
+        val actionBar = host.activeToastView as ViewGroup
+        val actionBtn = all(actionBar).filterIsInstance<TextView>().single { it.text.toString() == "Undo" }
+        val actionClose = all(actionBar).single { it.contentDescription == "Close" }
+        val aBarLoc = IntArray(2).also { actionBar.getLocationInWindow(it) }
+        val aBtnLoc = IntArray(2).also { actionBtn.getLocationInWindow(it) }
+        val aCloseLoc = IntArray(2).also { actionClose.getLocationInWindow(it) }
+        assertEquals("close button right inset with action must match HA (12 dp)", 12, (aBarLoc[0] + actionBar.width) - (aCloseLoc[0] + actionClose.width))
+        assertEquals("gap between action button and close button must match HA (4 dp)", 4, aCloseLoc[0] - (aBtnLoc[0] + actionBtn.width))
+    }
+
     // ---- Where Vitro shows one ----
 
     private fun context(store: EntityStore, toasts: MutableList<HaToast>, ws: MutableList<Pair<JSONObject, (Boolean, Any?, JSONObject?) -> Unit>>) = VitroCardContext(

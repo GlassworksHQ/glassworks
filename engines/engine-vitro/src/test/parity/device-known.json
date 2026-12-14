@@ -12,10 +12,8 @@
  "dialog/more-info-vacuum-clean-areas-some-light": {"shape": "#2202", "level": "borderline"},
  "narrow/logbook-panel-no-results-narrow": {"ink": "#2250", "level": "borderline"},
  "narrow/more-info-timer-active": {"shape": "#2190", "level": "borderline"},
- "narrow/toast-action-dark": {"ink": "#2334", "shape": "#2334"},
- "narrow/toast-action-light": {"shape": "#2334"},
- "narrow/toast-wrapped-dark": {"ink": "#2334", "region": "#2334", "shape": "#2334", "weight": "#2334", "width": "#2334"},
- "narrow/toast-wrapped-light": {"region": "#2334", "shape": "#2334", "weight": "#2334", "width": "#2334"},
+ "narrow/toast-action-dark": {"ink": "#2337"},
+ "narrow/toast-wrapped-dark": {"ink": "#2337"},
  "view/d-masonry-home": {"shape": "#1413"},
  "view/r-tablet-home": {"shape": "#2203", "level": "borderline"},
  "w150/entities-special-rows-theme-primary": {"region": "#1305"},
@@ -66,8 +64,6 @@
  "wide/history-panel-picker-unnamed-dark": {"shape": "#2189", "level": "borderline"},
  "wide/history-panel-picker-unnamed-light": {"shape": "#2188", "level": "borderline"},
  "wide/logbook-panel-picker": {"shape": "#2188", "level": "borderline"},
- "wide/toast-action-dark": {"ink": "#2334", "shape": "#2334"},
- "wide/toast-action-light": {"shape": "#2334"},
- "wide/toast-wrapped-dark": {"ink": "#2334", "region": "#2334", "shape": "#2334", "weight": "#2334", "width": "#2334"},
- "wide/toast-wrapped-light": {"region": "#2334", "shape": "#2334", "weight": "#2334", "width": "#2334"}
+ "wide/toast-action-dark": {"ink": "#2337"},
+ "wide/toast-wrapped-dark": {"ink": "#2337"}
 }
