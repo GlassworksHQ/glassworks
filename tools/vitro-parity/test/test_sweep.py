@@ -72,7 +72,10 @@ class SweepTest(unittest.TestCase):
             self.assertTrue(any(fnmatch.fnmatchcase(a["target"], g) for g in S.NULL_AXIS), a)
         # a boolean field gets none, nor does a target off the axis
         self.assertNotIn("s-tile-hide_state-null", self.cases)
-        self.assertFalse([cid for cid in self.cases if cid.startswith("s-mushroom-") and cid.endswith("-null")])
+        self.assertNotIn("s-light-name-null", self.cases)
+        # #1880: the Mushroom cards and chips are on it, the template card's own fields too
+        self.assertIsNone(self.cases["s-mushroom-template-primary-null"]["card"]["primary"])
+        self.assertIsNone(self.cases["s-chip-entity-content_info-null"]["card"]["chips"][0]["content_info"])
 
     def test_a_committed_route_holds_only_for_the_same_inputs(self):
         # A case whose config or fixture changed under the same id needs a fresh route (ParityRoutesDumpTest).

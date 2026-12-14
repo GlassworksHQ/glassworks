@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.device
 
 import dev.glassworks.engine.vitro.device.ScreenReadiness.ready
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -51,5 +52,68 @@ class ScreenReadinessTest {
         assertTrue(ready(slots = 0, expect = 0, waitedMs = 5_500, loaded = false, otherSlots = null))
         // A slot there anyway: ready, and the report says the web draws a card HA's reference doesn't.
         assertTrue(ready(slots = 1, expect = 0, waitedMs = 500, loaded = false, otherSlots = null))
+    }
+
+    @Test
+    fun aLoadingHistoryTabHoldsReadinessPastLateAndHalfBudget() {
+        // Without dialogPending >= 1, a loaded dashboard with 0 dialog slots would pass ScreenReadiness.ready at 15.5 s
+        // and capture the still-loading History dialog prematurely (#2226).
+        assertTrue(ready(slots = 0, expect = 1, waitedMs = 15_500, loaded = true, otherSlots = null))
+        assertTrue(
+            "History tab with dialogPending=1 must hold past LATE_MS (15 s)",
+            ScreenReadiness.dialogStillPending(dialogOpen = true, dialogPending = 1, moreInfoTab = "history", waitedMs = 15_500, timeoutMs = 60_000),
+        )
+        assertTrue(
+            "History tab with dialogPending=1 must also hold past half-budget (30 s) so a never-loading chart times out",
+            ScreenReadiness.dialogStillPending(dialogOpen = true, dialogPending = 1, moreInfoTab = "history", waitedMs = 45_000, timeoutMs = 60_000),
+        )
+        // Once the chart renders at 20 s, dialogPending drops to 0 and readiness completes.
+        assertFalse(ScreenReadiness.dialogStillPending(dialogOpen = true, dialogPending = 0, moreInfoTab = "history", waitedMs = 20_000, timeoutMs = 60_000))
+        assertTrue(ready(slots = 1, expect = 1, waitedMs = 20_000, loaded = true, otherSlots = null))
+        // A regular More Info dialog (no moreInfoTab) still yields at half the budget.
+        assertTrue(ScreenReadiness.dialogStillPending(dialogOpen = true, dialogPending = 1, moreInfoTab = null, waitedMs = 15_500, timeoutMs = 60_000))
+        assertFalse(ScreenReadiness.dialogStillPending(dialogOpen = true, dialogPending = 1, moreInfoTab = null, waitedMs = 35_000, timeoutMs = 60_000))
+    }
+
+    @Test
+    fun missingDialogOrFailedSwitchAbortsEarlyInsteadOfBurningBudget() {
+        // Regular More Info dialogs (moreInfoTab == null) NEVER take the abort path.
+        assertEquals(
+            null,
+            ScreenReadiness.dialogAbortReason("web", dialogOpen = true, moreInfoTab = null, slots = 0, dialogPresent = false, dialogPending = 0, dialogOpenElapsedMs = 45_000, dialogSwitchExhausted = true),
+        )
+        // Missing dialog stays waiting past 10 s and 29 s from hass-more-info, aborting only at >= 30 s (DIALOG_MISSING_MS).
+        assertEquals(
+            null,
+            ScreenReadiness.dialogAbortReason("web", dialogOpen = true, moreInfoTab = "history", slots = 0, dialogPresent = false, dialogPending = 0, dialogOpenElapsedMs = 10_000, dialogSwitchExhausted = false),
+        )
+        assertEquals(
+            null,
+            ScreenReadiness.dialogAbortReason("web", dialogOpen = true, moreInfoTab = "history", slots = 0, dialogPresent = false, dialogPending = 0, dialogOpenElapsedMs = 29_999, dialogSwitchExhausted = false),
+        )
+        assertEquals(
+            "HA's More Info dialog never opened",
+            ScreenReadiness.dialogAbortReason("web", dialogOpen = true, moreInfoTab = "history", slots = 0, dialogPresent = false, dialogPending = 0, dialogOpenElapsedMs = 30_000, dialogSwitchExhausted = false),
+        )
+        // Cold emulator: dialog ready at 7 s, first History click didn't stick, retry due at 12 s -> dialogPending = 1,
+        // dialogSwitchExhausted = false -> MUST NOT abort at 10 s or 12 s.
+        assertEquals(
+            null,
+            ScreenReadiness.dialogAbortReason("web", dialogOpen = true, moreInfoTab = "history", slots = 0, dialogPresent = true, dialogPending = 1, dialogOpenElapsedMs = 10_000, dialogSwitchExhausted = false),
+        )
+        assertEquals(
+            null,
+            ScreenReadiness.dialogAbortReason("web", dialogOpen = true, moreInfoTab = "history", slots = 0, dialogPresent = true, dialogPending = 0, dialogOpenElapsedMs = 12_000, dialogSwitchExhausted = false),
+        )
+        // Once History switch retries are exhausted (dialogPending = 0, dialogSwitchExhausted = true): abort immediately.
+        assertEquals(
+            "HA couldn't switch to the History tab",
+            ScreenReadiness.dialogAbortReason("web", dialogOpen = true, moreInfoTab = "history", slots = 0, dialogPresent = true, dialogPending = 0, dialogOpenElapsedMs = 22_000, dialogSwitchExhausted = true),
+        )
+        // While History tab is mounted and loading (dialogPending == 1): NEVER abort early (waits past 45 s).
+        assertEquals(
+            null,
+            ScreenReadiness.dialogAbortReason("web", dialogOpen = true, moreInfoTab = "history", slots = 0, dialogPresent = true, dialogPending = 1, dialogOpenElapsedMs = 45_000, dialogSwitchExhausted = false),
+        )
     }
 }

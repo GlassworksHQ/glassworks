@@ -296,8 +296,8 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
     }
 
     /** An icon-only chip's name: its entity's, else its type's ("Back", "Menu"). */
-    private fun chipName(c: JSONObject, type: String): String =
-        c.optString("entity", "").ifEmpty { null }?.let { ctx.store[it]?.displayName ?: it }
+    private fun chipName(c: JSONObject, type: String, eid: String?): String =
+        eid?.let { ctx.store[it]?.displayName ?: it }
             ?: c.text("name")
             ?: type.replaceFirstChar { it.titlecase(Locale.ROOT) }
 
@@ -453,6 +453,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
 
     private fun buildChip(c: JSONObject): LinearLayout {
         val type = c.optString("type", "entity")
+        val eid = c.truthyText("entity")
         val st = chipStyle(c)
         // GeckoView snaps a border width down to whole device pixels, never under one ([ChipView]).
         val border = if (st.borderWidth > 0f) (st.borderWidth * ctx.dp).toInt().coerceAtLeast(1) else 0
@@ -486,11 +487,10 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             label.text = text
             label.visibility = if (text.isEmpty()) GONE else VISIBLE
             // A chip with an icon alone is named for TalkBack after its entity, or what it does.
-            chip.contentDescription = if (text.isEmpty()) chipName(c, type) else null
+            chip.contentDescription = if (text.isEmpty()) chipName(c, type, eid) else null
             syncGap()
         }
 
-        val eid = c.optString("entity", "").ifEmpty { null }
         val defaultTap = when {
             type == "back" || type == "menu" || type == "action" -> "none"
             eid != null -> "more-info"
