@@ -17,7 +17,7 @@ CI = {"GITHUB_ACTIONS": "true", "EMULATOR_PORT": PORT, "ANDROID_SERIAL": f"emula
 
 
 class WorkflowTest(unittest.IsolatedAsyncioTestCase):
-    def test_one_port_for_runner_recovery_and_shutdown(self):
+    def test_one_port_for_launch_recovery_and_shutdown(self):
         workflow = (HERE.parents[1] / ".github/workflows/pr.yml").read_text(encoding="utf8")
         job = workflow.split("  vitro-parity:\n", 1)[1].split("      - name: Compare", 1)[0]
         self.assertIn("timeout-minutes: 60", job)
@@ -88,9 +88,11 @@ class LaunchTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("emulator -port", (tmp / "calls").read_text())
 
     async def test_wrong_port_cannot_start_or_stop_an_emulator(self):
-        tmp, status, _ = await self.run_shard(ANDROID_SERIAL="emulator-5556")
-        self.assertNotEqual(status, 0)
-        self.assertFalse((tmp / "calls").exists())
+        for port in (PORT, "5555", "5684"):
+            serial = "5556" if port == PORT else port
+            tmp, status, _ = await self.run_shard(EMULATOR_PORT=port, ANDROID_SERIAL=f"emulator-{serial}")
+            self.assertNotEqual(status, 0)
+            self.assertFalse((tmp / "calls").exists())
 
 
 class ShutdownTest(unittest.TestCase):

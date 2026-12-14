@@ -150,7 +150,7 @@ const withTimeout = (p, ms) => {
 
 /**
  * The last way back from an emulator whose GPU emulation wedged (its screen grabber stuck, `adb reboot` unanswered):
- * stop its process and start the same AVD again with EMULATOR_CMD (CI passes the emulator runner's own command). The
+ * stop its process and start the same AVD again with EMULATOR_CMD (draw-ci.sh passes its launch command). The
  * AVD keeps its data, so the app stays installed.
  */
 async function restartEmulator() {

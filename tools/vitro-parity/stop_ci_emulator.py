@@ -1,4 +1,4 @@
-"""Stop the Linux parity job's test AVD before android-emulator-runner waits on its output pipes.
+"""Stop the Linux parity job's test AVD on draw exit or before a recovery boot.
 
 An OK from "emu kill" can precede a stuck QEMU process (#2219). Hold a pidfd across the
 grace period so a recycled PID can never redirect the signal. No local device.sh usage.
@@ -11,7 +11,7 @@ import signal
 
 
 def owned(argv, port):
-    """Match the exact launch arguments of the runner and of device.mjs's recovery command."""
+    """Match the exact launch arguments of draw-ci.sh and of device.mjs's recovery command."""
     return (bool(argv) and Path(argv[0]).name.startswith("qemu-system-")
             and ("-avd", "test") in zip(argv, argv[1:])
             and ("-port", port) in zip(argv, argv[1:]))
