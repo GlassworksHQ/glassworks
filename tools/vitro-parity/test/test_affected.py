@@ -709,16 +709,17 @@ class SelectionWorkflowTest(unittest.IsolatedAsyncioTestCase):
     async def test_bad_plans_warn_and_publish_nothing(self):
         # Run the workflow's own jq filters. The planner can exit zero with a truncated or empty result.
         with tempfile.TemporaryDirectory() as tmp:
-            def stub(name, script):
-                path = os.path.join(tmp, name)
-                with open(path, "w", encoding="utf-8") as f:
-                    f.write("#!/bin/sh\n" + script + "\n")
-                os.chmod(path, 0o700)
-
-            stub("gh", "exit 1")
-            stub("node", 'cat >/dev/null; echo "$PLAN"')
+            # Bash sources the gh and planner stubs from a regular file. The jq pipeline runs unchanged.
+            stubs = os.path.join(tmp, "stubs.bash")
+            with open(stubs, "w", encoding="utf-8") as f:
+                f.write('gh() { return 1; }\n'
+                        'timeout() {\n'
+                        '  [[ "$*" == "60s node tools/vitro-parity/plan-screens.mjs --matrix" ]] || return 1\n'
+                        '  cat >/dev/null\n'
+                        '  printf "%s\\n" "$PLAN"\n'
+                        '}\n')
             output = os.path.join(tmp, "outputs")
-            env = dict(os.environ, PATH=tmp + os.pathsep + os.environ["PATH"], BEFORE="",
+            env = dict(os.environ, BASH_ENV=stubs, BEFORE="",
                        GITHUB_OUTPUT=output, GITHUB_STEP_SUMMARY=os.path.join(tmp, "summary"), RUNNER_TEMP=tmp)
 
             async def run(event, plan):
