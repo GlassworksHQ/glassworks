@@ -1,6 +1,6 @@
 import type { FrameDesign } from "@glassworks/frame-card";
 import { describe, expect, it } from "vitest";
-import { hardwareTier, tierLabel } from "./frameText";
+import { hardwareTier, ratingFields, ratingText, tierLabel } from "./frameText";
 import { downloadLink, frameById, frames, heroPanel, installLink } from "./frames";
 
 const fake = (id: string, extra: Partial<FrameDesign>) => ({ id, name: id, install: {}, ...extra }) as FrameDesign;
@@ -61,5 +61,24 @@ describe("public device tiers", () => {
     expect(tierLabel(frameById("google-pixel-tablet")!)).toBe("Frame");
     expect(tierLabel(frameById("samsung-galaxy-tab-a-10-1-2016")!)).toBe("Tested");
     expect(tierLabel(frameById("aqara-s1-plus")!)).toBe("Full device frame");
+  });
+});
+
+describe("frame install copy and specs", () => {
+  it("omits a Root row from every frame's hardware specs and softens the system access rating", () => {
+    for (const f of frames) {
+      expect(f.specs.map((sp) => sp.label), f.id).not.toContain("Root");
+    }
+    expect(ratingFields.root.label).toBe("System access");
+    expect(ratingText("root", "required")).toBe("Handled by Kiln");
+    expect(ratingText("root", "yes")).toBe("Handled by Kiln");
+    expect(ratingText("root", "none")).toBe("Not needed");
+  });
+
+  it("highlights the Shelly Wall Display XL's bezel buttons, LEDs, and complete hardware support", () => {
+    const shelly = frameById("shelly-wall-display-xl")!;
+    const buttons = shelly.specs.find((sp) => sp.label === "Buttons");
+    expect(buttons?.value).toMatch(/4 physical bezel buttons.*LEDs/i);
+    expect(shelly.facts?.hardware).toEqual([]);
   });
 });

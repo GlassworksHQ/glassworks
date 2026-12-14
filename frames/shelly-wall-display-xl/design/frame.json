@@ -4,7 +4,7 @@
   "name": "Shelly Wall Display XL",
   "brand": "Shelly",
   "status": "beta",
-  "summary": "A 10.1-inch wall panel with a built-in mains relay, four bezel buttons, and radar presence. Installs over USB without opening the case.",
+  "summary": "A 10.1-inch wall panel with a built-in mains relay, four physical bezel buttons with LEDs, and radar presence. Installs automatically in Chrome or Edge over USB without opening the case.",
   "tagline": "RK3566 10.1-inch wall panel, no disassembly.",
   "kiln": "/shelly-wall-display-xl",
   "model": {
@@ -100,12 +100,12 @@
       "value": "4-microphone array and stereo speakers (2× AW88399)"
     },
     {
-      "label": "Extras",
-      "value": "1 latching mains relay, SW terminal input, 4 bezel buttons, and a side screen button"
+      "label": "Buttons",
+      "value": "4 physical bezel buttons with individual LEDs (configurable per button as HA press/long-press events, switches, or local relay toggles) plus a side screen button"
     },
     {
-      "label": "Root",
-      "value": "RockUSB Loader via top bezel button, patched boot image"
+      "label": "Extras",
+      "value": "1 latching mains relay and wired wall switch (SW) input"
     }
   ],
   "provides": ["microphone", "speaker", "bluetooth-le", "relay"],
@@ -134,7 +134,7 @@
     },
     "relay": {
       "support": "beta",
-      "note": "Latching mains relay, wall switch input, and four bezel buttons with LEDs."
+      "note": "Latching mains relay, wired wall switch input, and all 4 physical bezel buttons with LEDs (configure each as HA press/long-press events, switches, or local relay toggles)."
     },
     "radio": {
       "support": "no",
@@ -146,39 +146,39 @@
     }
   },
   "install": {
-    "how": "In the browser over USB via RockUSB Loader (hold the top bezel button). Backs up stock boot and recovery first, then patches and installs."
+    "how": "Automatic browser install in Chrome or Edge over USB (about 3–5 minutes, no command line, no opening the case). Hold the top bezel button as you plug it in, and Kiln backs up your stock software first, installs Glassworks, and gives you one-click Undo back to Shelly anytime. Tested through Shelly 2.8.6 firmware."
   },
   "ratings": {
     "difficulty": {
       "value": "easy",
-      "detail": "Browser install over USB; hold the top bezel button to enter Loader"
+      "detail": "Automatic browser install in Chrome or Edge over USB; hold the top bezel button to connect, no CLI"
     },
     "reversible": {
       "value": "yes",
-      "detail": "Restores the stock boot and bootloader partitions from the backup"
+      "detail": "One-click Undo in Kiln restores your stock Shelly software from the automatic backup"
     },
     "modifiesAndroid": {
       "value": "yes",
-      "detail": "Boot image patched, stock vbmeta already disables verification"
+      "detail": "Kiln updates the boot image automatically; Shelly's system software stays intact"
     },
     "root": {
       "value": "required",
-      "detail": "Magisk and a root helper"
+      "detail": "Added automatically during the browser install for hardware controls and background updates"
     },
     "opensDevice": {
       "value": "no",
-      "detail": "Top front bezel button enters RockUSB Loader without disassembly"
+      "detail": "Hold the top front bezel button while plugging in USB. No screwdriver or disassembly needed"
     },
     "vendorApps": {
       "value": "disabled",
-      "detail": "Shelly Stargate stays installed and can be re-enabled"
+      "detail": "Shelly's app stays installed so Undo can re-enable it cleanly"
     },
     "wipes": {
       "value": "no"
     },
     "backup": {
       "value": "automatic",
-      "detail": "Full stock bootloader, boot, and recovery backed up before patching"
+      "detail": "Kiln backs up your stock software before changing anything"
     },
     "updates": {
       "value": "ha"
@@ -207,7 +207,7 @@
   "facts": {
     "install": [],
     "silentUpdates": "Yes: the boot image's root update service installs them",
-    "hardware": ["wired wall switch polarity (open vs closed on event5)"],
+    "hardware": [],
     "kiosk": { "onlyHome": true, "noVendorUi": true, "survivesReboot": true, "sleepsAndWakes": true },
     "setup": ["screen", "bluetooth", "computer"],
     "branding": { "bootAnimation": true, "vendorLogo": false },

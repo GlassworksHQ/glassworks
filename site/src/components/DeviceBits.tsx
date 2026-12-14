@@ -116,9 +116,9 @@ const specIcon: Record<string, typeof UndoGlyph> = {
   Radio: RadioGlyph,
   Presence: SensorGlyph,
   Audio: SpeakerGlyph,
+  Buttons: DeviceGlyph,
   Extras: BaseGlyph,
   Mount: BaseGlyph,
-  Root: KeyGlyph,
 };
 
 export function SpecLabel({ label }: { label: string }) {

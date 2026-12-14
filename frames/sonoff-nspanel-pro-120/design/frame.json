@@ -119,10 +119,6 @@
     {
       "label": "Mount",
       "value": "120-type wall box"
-    },
-    {
-      "label": "Root",
-      "value": "RockUSB Loader through the board's UBOOT pad (case open); U-Boot's 32 MiB read guard patched in one copy, which restarts back into Loader"
     }
   ],
   "provides": ["microphone", "speaker", "bluetooth-le", "silabs-radio"],
@@ -137,24 +133,24 @@
     }
   },
   "install": {
-    "how": "In the browser over USB through the RockUSB Loader (case open, UBOOT pad bridged to GND once). Backs up boot, both U-Boot copies and recovery first, then patches and installs. Verified on stock 3.7.0 (alpha)."
+    "how": "Automatic browser install in Chrome or Edge over USB (no command line). Open the case to reach the internal micro-USB port and bridge UBOOT to GND once; Kiln backs up your stock software first, installs Glassworks, and supports one-click Undo. Verified on stock 3.7.0 (alpha)."
   },
   "ratings": {
     "difficulty": {
       "value": "medium",
-      "detail": "Opening the case to reach the internal micro-USB and the UBOOT pad"
+      "detail": "Automatic browser install in Chrome or Edge; open the case to reach internal micro-USB and the UBOOT pad"
     },
     "reversible": {
       "value": "yes",
-      "detail": "Restore stock U-Boot Copy A and every written partition from the backup"
+      "detail": "One-click Undo in Kiln restores SONOFF's stock software from the automatic backup"
     },
     "modifiesAndroid": {
       "value": "yes",
-      "detail": "Boot image patched; system and vendor untouched"
+      "detail": "Kiln updates the boot image automatically; Android system and vendor partitions stay untouched"
     },
     "root": {
       "value": "required",
-      "detail": "Magisk and the frame agent"
+      "detail": "Added automatically during the browser install for radio controls and background updates"
     },
     "opensDevice": {
       "value": "yes",
@@ -162,14 +158,14 @@
     },
     "vendorApps": {
       "value": "kept",
-      "detail": "Keep eWeLink available so the original launcher can be restored"
+      "detail": "Keeps eWeLink available so Undo can restore the original launcher"
     },
     "wipes": {
       "value": "no"
     },
     "backup": {
       "value": "automatic",
-      "detail": "The loader before any write, then boot, recovery and the partition table before boot is replaced"
+      "detail": "Kiln backs up your stock loader, boot, and recovery before changing anything"
     },
     "updates": {
       "value": "ha"

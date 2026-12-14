@@ -588,9 +588,15 @@
   background: linear-gradient(135deg, color-mix(in srgb, var(--sky) 24%, transparent), color-mix(in srgb, var(--violet) 24%, transparent));
 }
 
+.ctas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 4px;
+}
+
 .cta {
   justify-self: start;
-  margin-top: 4px;
   font-size: 14px;
   font-weight: 500;
   color: var(--ink-sky);
