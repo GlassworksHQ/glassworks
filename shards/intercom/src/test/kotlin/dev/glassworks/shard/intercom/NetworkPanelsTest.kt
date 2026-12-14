@@ -49,7 +49,7 @@ class NetworkPanelsTest {
         // And what another panel reads back from it.
         val back = NsdNetworkPanels.record(txt, "fe80::1", 5060)!!
         assertEquals(listOf("10.0.1.200", "10.0.2.200", "fd12:3456:789a:bcde:1234:5678:9abc:de01"), back.addresses)
-        assertTrue("its name cut to whole emoji", back.name.isNotEmpty() && back.name.all { it == '😀'[0] || it == '😀'[1] } && back.name.length % 2 == 0)
+        assertTrue("its name cut to whole emoji", back.name.isNotEmpty() && back.name.codePoints().allMatch { it == 0x1F600 })
     }
 
     @Test fun `an IPv6-only LAN with global addresses still finds and calls its panels`() {
