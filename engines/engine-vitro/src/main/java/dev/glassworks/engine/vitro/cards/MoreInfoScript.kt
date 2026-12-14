@@ -15,8 +15,10 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
@@ -97,7 +99,8 @@ private class ScriptButton(private val ctx: VitroCardContext, name: String) : Li
 
     init {
         gravity = Gravity.CENTER
-        isFocusable = true
+        VitroAccess.role(this, A11yRole.BUTTON)
+        label.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         addView(icon, LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginEnd = ctx.px(4f) })
         addView(label, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         applyHaRipple(this, ctx.px(8f).toFloat(), ctx.theme.dark)
