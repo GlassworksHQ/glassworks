@@ -182,6 +182,8 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                     feed.capabilitiesFailed && !talkConfirmed -> PLAYER
                     else -> return@post
                 }
+                // Remember only the route we take. A reply discarded on reconnect leaves Talk intact.
+                talkConfirmed = reason == null
                 if (reason != null) {
                     talk?.stop()
                     host.inFrontend(entityId, "info", "More Info: $reason")
@@ -191,11 +193,7 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                 }
             }
         }
-        val stopListening = knowledge.whenAnswered(entityId) {
-            // A failed refresh retries in the feed. Only a new answer can displace native Talk.
-            talkConfirmed = talk != null && knowledge.twoWayAudio(entityId) == true
-            routePlayer()
-        }
+        val stopListening = knowledge.whenAnswered(entityId, ::routePlayer)
         if (host.canOpenFrontend) {
             feed.deferToFrontend = {
                 val defer = talk == null || knowledge.twoWayAudio(entityId) != true
