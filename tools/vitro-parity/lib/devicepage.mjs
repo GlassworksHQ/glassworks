@@ -215,18 +215,34 @@ export async function pageProbe(opts, topLevelViewCards) {
       // Dialog is on the History tab and still loading (spinner, "Loading state history…", or no canvas/empty state).
       dialogPending = 1;
     } else {
-      // Dialog is open on Controls while switching to History: hold pending while retries (or the missing-button
-      // grace window) are still in progress; once exhausted, drop dialogPending to 0 and set dialogSwitchExhausted
-      // so DeviceParityRun aborts with the specific switch error (#2226).
-      const askedTab = typeof window !== 'undefined' && window.__gwMoreInfoTab && window.__gwMoreInfoTab.tab === 'history' ? window.__gwMoreInfoTab : null;
+      // Dialog is open on Controls (or unsized) while switching to History: hold pending while retries (or the 10 s
+      // host/no-button grace window, or 5 s post-click window if the button disappeared) are still in progress; once
+      // exhausted, drop dialogPending to 0 and set dialogSwitchExhausted so DeviceParityRun aborts with the specific
+      // switch error instead of waiting out the 60 s screen budget (#2226).
       const MAX_SWITCH_ATTEMPTS = 3;
       const RETRY_MS = 5000;
       const NO_BUTTON_GRACE_MS = 10000;
+      const askedTab = typeof window !== 'undefined' && window.__gwMoreInfoTab && window.__gwMoreInfoTab.id === opts.moreInfo && window.__gwMoreInfoTab.tab === 'history'
+        ? window.__gwMoreInfoTab : null;
       if (!askedTab) {
-        dialogPending = 1;
+        if (typeof window !== 'undefined') {
+          if (!window.__gwMoreInfoHostSeen || window.__gwMoreInfoHostSeen.id !== opts.moreInfo) {
+            window.__gwMoreInfoHostSeen = { id: opts.moreInfo, at: nowMono };
+          }
+          if (nowMono - window.__gwMoreInfoHostSeen.at < NO_BUTTON_GRACE_MS) dialogPending = 1;
+          else dialogSwitchExhausted = true;
+        } else {
+          dialogPending = 1;
+        }
       } else if (askedTab.attempts > 0) {
-        if (askedTab.attempts < MAX_SWITCH_ATTEMPTS || nowMono - askedTab.at <= RETRY_MS) dialogPending = 1;
-        else dialogSwitchExhausted = true;
+        if (askedTab.buttonSeen === false) {
+          if (nowMono - askedTab.at <= RETRY_MS) dialogPending = 1;
+          else dialogSwitchExhausted = true;
+        } else if (askedTab.attempts < MAX_SWITCH_ATTEMPTS || nowMono - askedTab.at <= RETRY_MS) {
+          dialogPending = 1;
+        } else {
+          dialogSwitchExhausted = true;
+        }
       } else if (nowMono - askedTab.firstAt < NO_BUTTON_GRACE_MS) {
         dialogPending = 1;
       } else {
@@ -1146,26 +1162,31 @@ export function moreInfoDialog(opts) {
       const MAX_SWITCH_ATTEMPTS = 3;
       const RETRY_MS = 5000;
       const now = nowMs();
-      const asked = window.__gwMoreInfoTab && window.__gwMoreInfoTab.tab === 'history' ? window.__gwMoreInfoTab : null;
+      const asked = window.__gwMoreInfoTab && window.__gwMoreInfoTab.id === opts.moreInfo && window.__gwMoreInfoTab.tab === 'history'
+        ? window.__gwMoreInfoTab : null;
       const label = (mi && mi.hass && typeof mi.hass.localize === 'function' && mi.hass.localize('ui.dialogs.more_info_control.history')) || 'History';
       const btns = mi && mi.shadowRoot ? [...mi.shadowRoot.querySelectorAll('ha-icon-button[slot="headerActionItems"]')] : [];
       const btn = btns.find((b) => b.label === label || (typeof b.getAttribute === 'function' && b.getAttribute('aria-label') === label));
       if (!asked) {
         if (btn) {
           btn.click();
-          window.__gwMoreInfoTab = { tab: 'history', firstAt: now, at: now, attempts: 1, buttonSeen: true };
+          window.__gwMoreInfoTab = { id: opts.moreInfo, tab: 'history', firstAt: now, at: now, attempts: 1, buttonSeen: true };
         } else {
-          window.__gwMoreInfoTab = { tab: 'history', firstAt: now, at: now, attempts: 0, buttonSeen: false };
+          window.__gwMoreInfoTab = { id: opts.moreInfo, tab: 'history', firstAt: now, at: now, attempts: 0, buttonSeen: false };
         }
       } else if (btn && asked.attempts < MAX_SWITCH_ATTEMPTS && (asked.attempts === 0 || now - asked.at > RETRY_MS)) {
         btn.click();
         window.__gwMoreInfoTab = {
+          id: opts.moreInfo,
           tab: 'history',
           firstAt: asked.attempts === 0 ? now : asked.firstAt,
           at: now,
           attempts: asked.attempts + 1,
           buttonSeen: true,
         };
+      } else {
+        // Track whether the History button is still present between retries so a disappeared button times out cleanly.
+        window.__gwMoreInfoTab = { ...asked, buttonSeen: !!btn };
       }
       return null;
     }
@@ -1268,6 +1289,10 @@ export function moreInfoDialog(opts) {
   if (!asked || asked.id !== opts.moreInfo || now - asked.at > 5000) {
     const ha = document.querySelector('home-assistant');
     if (ha) {
+      if (!asked || asked.id !== opts.moreInfo) {
+        delete window.__gwMoreInfoTab;
+        delete window.__gwMoreInfoHostSeen;
+      }
       ha.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: opts.moreInfo }, bubbles: true, composed: true }));
       window.__gwMoreInfo = {
         id: opts.moreInfo,
@@ -1508,8 +1533,14 @@ export function panelState(opts) {
   let pickerOpen = false;
   let pickerEl = null;
   const action = opts.panelAction;
-  if (action === 'filter_integrations' || action === 'filter_types' || action === 'filter_types_scrolled') {
-    const filter = find(el.shadowRoot, action === 'filter_integrations' ? 'ha-filter-integrations' : 'ha-filter-entity-types');
+  const filterTag = {
+    filter_integrations: 'ha-filter-integrations',
+    filter_types: 'ha-filter-entity-types',
+    filter_types_scrolled: 'ha-filter-entity-types',
+    filter_causes: 'ha-filter-logbook-causes',
+  }[action];
+  if (filterTag) {
+    const filter = find(el.shadowRoot, filterTag);
     const root = filter?.shadowRoot;
     if (!filter?.expanded) {
       const summary = find(root, 'ha-expansion-panel')?.shadowRoot?.querySelector('#summary');

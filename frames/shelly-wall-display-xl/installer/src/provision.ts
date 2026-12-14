@@ -4,7 +4,7 @@
 import type { PanelShell } from '@glassworks/adb';
 import { Steps, applySettings, dropAdmin, grantPermissions, type StepFn } from '@glassworks/app-adb';
 import type { AppPhase, AppResult } from '@glassworks/kiln-core';
-import { HOME, VENDOR_APPS, XL_APP } from './app';
+import { HOME, VENDOR_ADMIN, VENDOR_APPS, XL_APP } from './app';
 
 export interface ProvisionOptions {
   apk: Uint8Array;
@@ -83,9 +83,14 @@ export const LAST_MS = 15_000;
 
 /**
  * Undo's "keep its settings": Glassworks' device admin dropped and the app removed, then Shelly's apps enabled again
- * and HOME started, so Android's home is Stargate again. The stock boot and loader go back after this, from the backup.
- * Shelly's apps come back last, in one command, Stargate after its placeholder: Stargate switches adb off as soon as it
- * runs, so nothing that needs an answer can follow it.
+ * and Stargate's Device Owner restored (best-effort, for Shelly 2.8.5+) directly through dpm.jar (bypassing boot
+ * frame 0.2.1's /system/bin/dpm guard so Android's DevicePolicyManagerService writes device_owner_2.xml and
+ * device_policies.xml cleanly before stock boot.img is restored).
+ *
+ * Intentionally does NOT launch Stargate (`am start ... HOME`) while Glassworks' boot image is still flashed: on
+ * Shelly 2.8.5/2.8.6, starting Stargate before stock boot is restored lets it turn USB debugging off and reboot back
+ * into Glassworks' boot image, where first-boot provisioning sees Glassworks uninstalled and re-disables both Shelly
+ * packages (#2346). Step 2 restores stock boot.img and reboots directly into Stargate.
  */
 export async function unprovision(p: PanelShell, on: StepFn = () => {}, sleep: (ms: number) => Promise<void> = (ms) => new Promise((res) => setTimeout(res, ms)), lastMs = LAST_MS):
   Promise<{ app: 'removed' | 'disabled' | 'running'; note: string }> {
@@ -95,13 +100,18 @@ export async function unprovision(p: PanelShell, on: StepFn = () => {}, sleep: (
   const removed = /Success/.test(await r.try(`pm uninstall ${XL_APP.package}`));
   if (!removed) await r.try(`pm disable-user --user 0 ${XL_APP.package}`);
   r.step('Shelly\'s apps');
-  const back = `${[...VENDOR_APPS].reverse().map((pkg) => `pm enable ${pkg}`).join('; ')}; am start -a android.intent.action.MAIN -c android.intent.category.HOME`;
+  const dpmVendor = `CLASSPATH=/system/framework/dpm.jar app_process /system/bin com.android.commands.dpm.Dpm set-device-owner ${VENDOR_ADMIN}`;
+  const back = `${[...VENDOR_APPS].reverse().map((pkg) => `pm enable ${pkg}`).join('; ')}; ${dpmVendor}`;
   let stop = () => {};
   const gone = new Promise<undefined>((res) => { const t = setTimeout(res, lastMs); stop = () => clearTimeout(t); });
   const out = await Promise.race([p.run(back).then((x) => x.out, () => undefined), gone]).finally(() => stop());
-  if (out === undefined) r.detail('adb went quiet as Shelly\'s launcher started (it turns USB debugging off)');
-  else for (const pkg of VENDOR_APPS) r.detail(`${out.includes(`Package ${pkg} new state: enabled`) ? 'enabled  ' : 'skip/err '} ${pkg}`);
+  if (out === undefined) {
+    r.detail('adb went quiet as Shelly\'s launcher started (it turns USB debugging off)');
+  } else {
+    for (const pkg of VENDOR_APPS) r.detail(`${out.includes(`Package ${pkg} new state: enabled`) ? 'enabled  ' : 'skip/err '} ${pkg}`);
+    r.detail(out.includes('Success: Device owner set') ? 'device owner: restored to Shelly' : 'device owner: skipped (older Shelly firmware or already set)');
+  }
   return removed
-    ? { app: 'removed', note: 'Glassworks is removed, and Shelly\'s launcher is the home screen again.' }
-    : { app: 'disabled', note: 'Glassworks is turned off, and Shelly\'s launcher is the home screen again.' };
+    ? { app: 'removed', note: 'Glassworks is removed, and Shelly\'s launcher is ready once the original software is restored.' }
+    : { app: 'disabled', note: 'Glassworks is turned off, and Shelly\'s launcher is ready once the original software is restored.' };
 }

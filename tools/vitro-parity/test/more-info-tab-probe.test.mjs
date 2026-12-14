@@ -696,3 +696,125 @@ test('moreInfoDialog and pageProbe treat settled empty History ("No state histor
     globalThis.customElements = prevCE;
   }
 });
+
+test('pageProbe time-bounds dialogPending when dialog never sizes, History button disappears, or entity changes (#2226)', async () => {
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevCS = globalThis.getComputedStyle;
+  const prevShadowRoot = globalThis.ShadowRoot;
+  const prevInnerW = globalThis.innerWidth;
+  const prevInnerH = globalThis.innerHeight;
+  const prevScrollX = globalThis.scrollX;
+  const prevScrollY = globalThis.scrollY;
+  const prevCE = globalThis.customElements;
+  const origPerf = globalThis.performance;
+  let monoMs = 1000;
+  try {
+    globalThis.ShadowRoot = class FakeShadowRoot {};
+    Object.defineProperty(globalThis, 'performance', { configurable: true, writable: true, value: { now: () => monoMs } });
+    globalThis.window = { devicePixelRatio: 1.5, innerWidth: 1080, innerHeight: 720 };
+    globalThis.innerWidth = 1080;
+    globalThis.innerHeight = 720;
+    globalThis.scrollX = 0;
+    globalThis.scrollY = 0;
+    globalThis.getComputedStyle = () => ({ visibility: 'visible', display: 'block', opacity: '1', overflowX: 'visible', overflowY: 'visible', color: 'rgb(255, 255, 255)', fontSize: '14px', fontWeight: '400' });
+    globalThis.customElements = { get: () => true };
+
+    const viewEl = makeEl('hui-sections-view', { rect: { x: 0, y: 0, width: 1080, height: 720 }, shadow: makeShadow([]) });
+
+    // (a) ha-more-info-dialog node exists with a 0x0 unsized surface (never writes __gwMoreInfoTab):
+    // holds within 10 s grace, then exhausts to dialogPending = 0 and dialogSwitchExhausted = true.
+    const emptyMi = makeEl('ha-more-info-dialog', { shadow: makeShadow([]) });
+    const bodyA = makeEl('body', { children: [viewEl, emptyMi] });
+    globalThis.document = {
+      body: bodyA,
+      documentElement: { scrollWidth: 1080, scrollHeight: 720 },
+      querySelector: (sel) => (sel === 'ha-more-info-dialog' ? emptyMi : null),
+      querySelectorAll: (sel) => bodyA.querySelectorAll(sel),
+      createTreeWalker: () => ({ nextNode: () => null }),
+      createRange: () => ({ selectNodeContents() {}, getClientRects: () => [] }),
+    };
+    const optsA = { moreInfo: 'light.unsized', moreInfoTab: 'history' };
+    let out = await pageProbe({ ...optsA, dialog: moreInfoDialog(optsA) });
+    assert.equal(out.dialogPending, 1, 'unsized dialogHost holds within initial grace window');
+    assert.equal(out.dialogSwitchExhausted, false);
+    monoMs = 11_100;
+    out = await pageProbe({ ...optsA, dialog: moreInfoDialog(optsA) });
+    assert.equal(out.dialogPending, 0, 'unsized dialogHost must not hold pending past 10 s grace');
+    assert.equal(out.dialogSwitchExhausted, true, 'unsized dialogHost must exhaust into specific switch error');
+
+    // (b) First History click is recorded (attempts = 1), then History button disappears without History view mounting:
+    // holds for 5 s after click, then exhausts instead of waiting until the 60 s screen budget.
+    let clicksB = 0;
+    const dialogEl = makeEl('dialog', { rect: { x: 250, y: 40, width: 580, height: 600 } });
+    const waDialog = makeEl('wa-dialog', { shadow: makeShadow([dialogEl]) });
+    const infoEl = makeEl('ha-more-info-info');
+    let miShadowB;
+    const histBtnB = makeEl('ha-icon-button', {
+      attrs: { slot: 'headerActionItems' },
+      props: {
+        label: 'History',
+        click: () => {
+          clicksB++;
+          // Button disappears after the click without mounting ha-more-info-history-and-logbook.
+          miShadowB.children = [waDialog, infoEl];
+          miShadowB.childNodes = [waDialog, infoEl];
+        },
+      },
+    });
+    miShadowB = makeShadow([waDialog, histBtnB, infoEl]);
+    const miB = makeEl('ha-more-info-dialog', {
+      shadow: miShadowB,
+      props: { hass: { localize: () => 'History' } },
+    });
+    const bodyB = makeEl('body', { children: [viewEl, miB] });
+    globalThis.document = {
+      body: bodyB,
+      documentElement: { scrollWidth: 1080, scrollHeight: 720 },
+      querySelector: (sel) => (sel === 'ha-more-info-dialog' ? miB : null),
+      querySelectorAll: (sel) => bodyB.querySelectorAll(sel),
+      createTreeWalker: () => ({ nextNode: () => null }),
+      createRange: () => ({ selectNodeContents() {}, getClientRects: () => [] }),
+    };
+    const optsB = { moreInfo: 'light.vanishing_btn', moreInfoTab: 'history' };
+    monoMs = 20_000;
+    out = await pageProbe({ ...optsB, dialog: moreInfoDialog(optsB) });
+    assert.equal(clicksB, 1);
+    assert.equal(out.dialogPending, 1, 'holds during 5 s settle window after click');
+    assert.equal(out.dialogSwitchExhausted, false);
+
+    monoMs = 25_100;
+    out = await pageProbe({ ...optsB, dialog: moreInfoDialog(optsB) });
+    assert.equal(clicksB, 1);
+    assert.equal(out.dialogPending, 0, 'must stop holding pending 5 s after click when button disappeared');
+    assert.equal(out.dialogSwitchExhausted, true, 'disappeared button must exhaust into specific switch error');
+
+    // (c) Entity-keyed __gwMoreInfoTab: a second entity in the same document starts fresh (does not inherit exhausted
+    // attempts from the first entity, even when attempts reached MAX_SWITCH_ATTEMPTS).
+    globalThis.window.__gwMoreInfoTab = { id: 'light.vanishing_btn', tab: 'history', firstAt: 20_000, at: 25_000, attempts: 3, buttonSeen: true };
+    let clicksC = 0;
+    const histBtnC = makeEl('ha-icon-button', {
+      attrs: { slot: 'headerActionItems' },
+      props: { label: 'History', click: () => { clicksC++; } },
+    });
+    miShadowB.children = [waDialog, histBtnC, infoEl];
+    miShadowB.childNodes = [waDialog, histBtnC, infoEl];
+    const optsC = { moreInfo: 'light.second_entity', moreInfoTab: 'history' };
+    monoMs = 26_000;
+    out = await pageProbe({ ...optsC, dialog: moreInfoDialog(optsC) });
+    assert.equal(clicksC, 1, 'second entity must click History freshly instead of inheriting prior entity attempts');
+    assert.equal(out.dialogPending, 1);
+    assert.equal(out.dialogSwitchExhausted, false);
+  } finally {
+    Object.defineProperty(globalThis, 'performance', { configurable: true, writable: true, value: origPerf });
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.getComputedStyle = prevCS;
+    globalThis.ShadowRoot = prevShadowRoot;
+    globalThis.innerWidth = prevInnerW;
+    globalThis.innerHeight = prevInnerH;
+    globalThis.scrollX = prevScrollX;
+    globalThis.scrollY = prevScrollY;
+    globalThis.customElements = prevCE;
+  }
+});

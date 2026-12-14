@@ -169,6 +169,8 @@ class MoreInfoActivityTest {
         // returns to Controls without dismissing the sheet.
         val light = EntityState("light.desk", "on", mapOf("friendly_name" to "Desk", "supported_color_modes" to listOf("onoff"), "color_mode" to "onoff"))
         val sheet = open(store(light), light.entityId)
+        val body = all(sheet.surface).filterIsInstance<android.widget.ScrollView>().single().getChildAt(0)
+        val controlsPad = listOf(body.paddingLeft, body.paddingTop, body.paddingRight, body.paddingBottom)
         val close = all(sheet).single { it.contentDescription == "Close" }
         val history = sheet.historyTabButton
         assertEquals(View.VISIBLE, history.visibility)
@@ -187,6 +189,7 @@ class MoreInfoActivityTest {
         assertFalse("tapping Back does not dismiss sheet", sheet.isDismissed)
         assertEquals("History button visible again on Controls", View.VISIBLE, history.visibility)
         assertEquals("Close", close.contentDescription)
+        assertEquals("tapping Back restores Controls body padding", controlsPad, listOf(body.paddingLeft, body.paddingTop, body.paddingRight, body.paddingBottom))
 
         // Pressing KEYCODE_BACK on History tab also returns to Controls without dismissing.
         history.performClick()
