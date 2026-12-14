@@ -426,7 +426,7 @@ class IntercomShardTest {
         sip.listener(SipEvent.Closed("in2", ""))
         Thread.sleep(200)
         sip.listener(SipEvent.Incoming("in2", "sip:gw-panel@10.0.0.40", "Kitchen", PanelCall("10.0.0.40", proof, "sha-256 DD")))
-        waitFor("the replay refused") { sipLog.last().startsWith("refuse") }
+        waitFor("the replay refused") { sipLog.last() == "refuse in2 Forbidden" }
 
         // Kitchen's proof from another address: refused too.
         val moved = CallSignature.header(kitchen, me.id, "in3", now, "sha-256 EE")
