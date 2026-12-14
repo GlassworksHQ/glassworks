@@ -201,6 +201,23 @@ class HistoryPanelViewTest {
 
     @Test
     @Config(qualifiers = "w960dp-h480dp-hdpi")
+    fun theRangeUsesTheStepIconSizeAndTwoWholePixelBorders() {
+        val view = panel(wide = true)
+        layout(view)
+        val next = all(view).first { it.contentDescription == HaText.ui("ui.common.next") }
+        val pill = next.parent as ViewGroup
+        // ha-date-range-nav: 32 CSS px plus two snapped 1 px strokes, not 34 scaled together.
+        assertEquals(50, pill.height)
+        for (button in listOf(pill.getChildAt(0), next)) {
+            assertEquals(48, button.height)
+            val glyph = (button as ViewGroup).getChildAt(0)
+            assertEquals(30, glyph.width)
+            assertEquals(30, glyph.height)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-hdpi")
     fun theRangeEndsAtTheNearestPixelAndBothArrowsKeepTheirHitBoxes() {
         val view = panel(wide = true)
         val next = all(view).first { it.contentDescription == HaText.ui("ui.common.next") }
