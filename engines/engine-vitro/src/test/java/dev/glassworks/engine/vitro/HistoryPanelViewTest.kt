@@ -200,6 +200,38 @@ class HistoryPanelViewTest {
     }
 
     @Test
+    @Config(qualifiers = "w960dp-h480dp-hdpi")
+    fun theRangeEndsAtTheNearestPixelAndBothArrowsKeepTheirHitBoxes() {
+        val view = panel(wide = true)
+        val next = all(view).first { it.contentDescription == HaText.ui("ui.common.next") }
+        val previous = all(view).first { it.contentDescription == HaText.ui("ui.common.previous") }
+        val pill = next.parent as ViewGroup
+        val label = all(pill).filterIsInstance<TextView>().single()
+        // The pinned History capture, independent of the test machine's time zone.
+        label.text = "Nov 11, 10:00 AM – Nov 12, 10:00 AM"
+        layout(view)
+        assertEquals(1, label.lineCount)
+        assertEquals(1, previous.left)
+        assertEquals(49, previous.right)
+        // GeckoView: the label begins at 635 and spans 309.25 device px. The 16 CSS px
+        // end inset puts the divider at 968, relative to the pill's left edge at 534.
+        assertEquals(968 - 534, pill.getChildAt(3).left)
+        assertEquals(969 - 534, next.left)
+        assertEquals(1017 - 534, next.right)
+        for (x in listOf(next.left + 1, previous.right - 2)) {
+            for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+                val event = android.view.MotionEvent.obtain(0, 0, action, x.toFloat(), pill.height / 2f, 0)
+                assertTrue(pill.dispatchTouchEvent(event))
+                event.recycle()
+            }
+            idle()
+        }
+        assertEquals(2, navigated.size)
+        assertTrue(navigated.first().contains("start_date=2025-12-10T16%3A00"))
+        assertTrue(navigated.last().contains("start_date=2025-12-10T13%3A00"))
+    }
+
+    @Test
     fun aRangeMovedWhileTheFirstLoadsDropsTheFirstsAnswer() {
         putDoor()
         val view = panel()
