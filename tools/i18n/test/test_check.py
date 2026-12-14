@@ -368,6 +368,18 @@ class Ratchet(unittest.TestCase):
         self.assertEqual(0, count('EntityInfo(name = "Screen brightness")'))
         self.assertEqual(0, count('val m = "POST"'))
 
+    def test_an_identifier_split_by_a_capital_or_a_digit_is_not_text(self):
+        count = check.ui_literals
+        self.assertEqual(0, count('KeyStore.getInstance("AndroidKeyStore")'))
+        self.assertEqual(0, count('Signature.getInstance("SHA256withECDSA")'))
+        # Still text: a capitalised plain word, a two-word phrase, and a phrase with a split word in it.
+        self.assertEqual(1, count('val x = "Calling"'))
+        self.assertEqual(1, count('val x = "Front door"'))
+        self.assertEqual(1, count('val x = "Open AndroidKeyStore settings"'))
+        # Names and units people read are text too, though a capital or a digit splits them.
+        for shown in ("AirPlay", "ChromeOS", "Zigbee2MQTT", "MiB"):
+            self.assertEqual(1, count(f'val x = "{shown}"'), shown)
+
     def test_a_count_may_only_go_down(self):
         self.assertEqual([], check.check_ratchet({'core': 3}, {'core': 3}))
         self.assertIn('new text goes through the catalog', check.check_ratchet({'core': 4}, {'core': 3})[0])

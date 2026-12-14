@@ -28,6 +28,7 @@ import dev.glassworks.shard.ShardEvent
 import org.junit.After
 import org.junit.Before
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -313,11 +314,16 @@ class ShardPaneTest {
     @Test fun `the shard's peer directory is its own kind on the other panels`() {
         val s = TestShard()
         val asked = ArrayList<String>()
-        val panel = ShardServices(app, { identity }, {}, {}, { _, _ -> }, {}, {}, peers = { id -> asked += id; NoPeers("$id-peer/") })
+        // One the SDK's empty test-host default could never be: the panel's own directory must reach the shard.
+        val theirs = object : dev.glassworks.shard.PeerDirectory {
+            override val prefix = "hello-peer/"
+            override fun list() = listOf(dev.glassworks.shard.Peer("hello-peer/kitchen"))
+        }
+        val panel = ShardServices(app, { identity }, {}, {}, { _, _ -> }, {}, {}, peers = { id -> asked += id; theirs })
         pane(s, panel = panel).start()
         assertEquals(listOf("hello"), asked)
-        assertEquals("hello-peer/", s.ctx.peers.prefix)
-        assertEquals(emptyList<dev.glassworks.shard.Peer>(), s.ctx.peers.list())
+        assertSame("the panel's directory, not ShardContext's default", theirs, s.ctx.peers)
+        assertEquals(listOf("hello-peer/kitchen"), s.ctx.peers.list().map { it.value })
     }
 
     @Test fun `the shard's volume is the panel's, and a step reaches it`() {

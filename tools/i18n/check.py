@@ -591,7 +591,12 @@ NOT_TEXT_BEFORE = re.compile(
     r'|\b\w*(?:Exception|Error)\(\s*|\bthrow\s+\w+\(\s*'
     r'|\bTAG\s*(?::\s*String\s*)?=\s*|\bname\s*=\s*|\bThread\([^"\n]*,\s*|\bBakery\.bake\(\s*|\bnewThread\(\s*'
     r'|@\w+\(\s*)$')
-IDENTIFIER = re.compile(r'^[^\s]*[-_.:/@#=][^\s]*$|^[A-Z0-9_]+$')
+# An identifier, not text: a token with a separator in it, all capitals, or one word in camel case with at least two
+# humps (`AndroidKeyStore`, `ClickableViewAccessibility`) or with a digit inside it followed by lower case
+# (`SHA256withECDSA`). Prose has neither. `Calling`, `Front door`, and names and units people read (`AirPlay`,
+# `ChromeOS`, `Zigbee2MQTT`, `MiB`, which French writes `Mio`) stay text.
+IDENTIFIER = re.compile(r'^[^\s]*[-_.:/@#=][^\s]*$|^[A-Z0-9_]+$'
+                        r'|^[A-Za-z]*[a-z][A-Z][a-z]+[A-Z][A-Za-z0-9]*$|^[A-Za-z]+[0-9]+[a-z][A-Za-z0-9]*$')
 
 
 def english(s: str) -> bool:
