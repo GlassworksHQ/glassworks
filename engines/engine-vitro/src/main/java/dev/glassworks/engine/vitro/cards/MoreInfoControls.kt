@@ -18,7 +18,6 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
@@ -239,18 +238,6 @@ internal class DialogShadow(
  */
 internal fun moreInfoBreadcrumbWeight(user: JSONObject?): Int =
     if (user?.optBoolean("is_admin", false) == true) Inter.REGULAR else Inter.MEDIUM
-
-/** An ImageView that keeps a 16:9 frame at whatever width it gets. Internal for [MoreInfoSheet], its only user. */
-internal class AspectImageView(context: Context) : ImageView(context) {
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val w = MeasureSpec.getSize(widthMeasureSpec)
-        if (w <= 0) {
-            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-            return
-        }
-        setMeasuredDimension(w, w * 9 / 16)
-    }
-}
 
 /**
  * HA's big vertical slider (light brightness, fan speed, cover position): a 36 dp rounded pill whose

@@ -5,7 +5,6 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -13,23 +12,16 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.TextView
 import dev.glassworks.engine.vitro.camera.CameraKnowledge
 import dev.glassworks.engine.vitro.camera.CameraMicrophone
 import dev.glassworks.engine.vitro.camera.CameraStreamChoice
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
-import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroAccess
-import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.VitroFonts
-import dev.glassworks.engine.vitro.ui.cssTypeface
-import dev.glassworks.ui.Inter
 
 /**
  * A camera's dialog: the live picture (HA's `ha-camera-stream`: WebRTC, HLS, then MJPEG, snapshots every 1.5 s if none
- * plays) with its stream connection button, and the state and how long ago it changed under it. It has no history (HA's
+ * plays) with its stream connection button and, for two-way streams, a microphone row. It has no history (HA's
  * `_shouldShowHistory`).
  *
  * HA 20261125.1 more-info-camera.ts mounts ha-camera-player even for a still. HA handles its zoom,
@@ -37,6 +29,7 @@ import dev.glassworks.ui.Inter
  */
 internal object MoreInfoCameraPresenter : MoreInfoPresenter {
     override val domains: Set<String> = setOf("camera")
+    override val padding = MoreInfoPadding.CAMERA
     override val hasHistoryTab: Boolean = false
 
     /** The hand-off's reason for a two-way camera. */
@@ -63,16 +56,8 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
 
     override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
         val ctx = host.ctx
-        val theme = ctx.theme
-        val image = AspectImageView(ctx.context).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            background = GradientDrawable().apply {
-                cornerRadius = 16f * ctx.dp
-                setColor(CardSurface.withAlpha(theme.primaryTextColor, 0.06f))
-            }
-            clipToOutline = true
-        }
-        // The live players' views, over the still, in its rounded shape. The feed starts once the sheet is in a window
+        val image = ImageView(ctx.context).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+        // The stream sits over its poster. The feed starts once the sheet is in a window
         // that shows, pauses while the window is hidden (the screen off, the app in the background) and goes on when it
         // shows again, as on the picture cards.
         var feedRef: LiveCameraFeed? = null
@@ -110,31 +95,57 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                 windowVisible = visibility == VISIBLE
                 follow()
             }
-        }.apply {
-            background = GradientDrawable().apply {
-                cornerRadius = 16f * ctx.dp
-                setColor(Color.TRANSPARENT)
-            }
-            clipToOutline = true
         }
         val knowledge = CameraKnowledge.of(ctx.store)
         val badge = CameraStreamBadge(ctx) { knowledge.capabilities(entityId) }
         streamHost.setOnGuardedClick { badge.toggle() }
         VitroAccess.notAControl(streamHost)
-        val frame = FrameLayout(ctx.context).apply {
-            addView(image, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val frame = object : FrameLayout(ctx.context) {
+            private var aspect = 16f / 9f
+            private var hasVideo = false
+            private var microphone = false
+            private var limit = host.cameraBounds(aspect, microphone)
+
+            fun picture(width: Int, height: Int, video: Boolean) {
+                if (width <= 0 || height <= 0 || (!video && hasVideo)) return
+                hasVideo = video
+                val ratio = width.toFloat() / height
+                if (aspect == ratio) return
+                aspect = ratio
+                resize()
+            }
+
+            fun showMicrophone() {
+                if (microphone) return
+                microphone = true
+                resize()
+            }
+
+            private fun resize() {
+                limit = host.cameraBounds(aspect, microphone)
+                requestLayout()
+            }
+
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val height = minOf(limit, Math.round(MeasureSpec.getSize(widthMeasureSpec) / aspect))
+                super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+            }
+        }.apply {
+            setBackgroundColor(Color.BLACK)
+            addView(image, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(streamHost, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(badge, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START).apply {
                 topMargin = ctx.px(8f); marginStart = ctx.px(8f)
             })
         }
-        host.body.addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(8f) })
-        val status = text(ctx, 14f, theme.secondaryTextColor, Inter.MEDIUM)
-        host.body.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(12f) })
+        host.body.addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         var picture: String? = ctx.store[entityId]?.entityPicture
         // It comes first for a video slot: with every slot held by the cards behind, it takes one of theirs.
-        val feed = LiveCameraFeed(ctx, entityId, { picture }, host = streamHost, cardType = "more-info", foreground = true, still = image) { bmp ->
+        val feed = LiveCameraFeed(ctx, entityId, { picture }, host = streamHost, cardType = "more-info",
+            foreground = true, still = image, fitMode = "contain",
+            onVideoSize = { width, height -> frame.picture(width, height, video = true) }) { bmp ->
+            frame.picture(bmp.width, bmp.height, video = false)
             image.setImageBitmap(bmp)
         }
         feedRef = feed
@@ -156,7 +167,7 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                 visibility = View.GONE
                 onError = { ctx.showToast(dev.glassworks.engine.vitro.ui.HaToast(it)) }
             }
-            host.body.addView(row, host.body.indexOfChild(status), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            host.body.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             feed.onTalkUnavailable = {
                 ctx.main.post {
                     if (open && !host.isDismissed && host.trace == null) host.inFrontend(entityId, "info", "More Info: $TWO_WAY")
@@ -191,6 +202,7 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                     talk?.stop()
                     host.inFrontend(entityId, "info", "More Info: $reason")
                 } else {
+                    frame.showMicrophone()
                     row?.visibility = View.VISIBLE
                 }
             }
@@ -220,14 +232,6 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                 picture = state?.entityPicture
                 unavailable = state == null || state.state == "unavailable"
                 refresh()
-                val label = when (state?.state) {
-                    null -> HaText.ui("state.default.unknown")
-                    "idle" -> "Idle"
-                    "streaming" -> "Streaming"
-                    "recording" -> "Recording"
-                    else -> state.formattedState()
-                }
-                status.text = listOf(label, host.relativeTime(state)).filter { it.isNotEmpty() }.joinToString(" · ")
             }
 
             override fun release() {
@@ -238,13 +242,5 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                 feed.stop()
             }
         }
-    }
-
-    /** The sheet's text: [sp] in Inter at [weight], without font padding. */
-    private fun text(ctx: VitroCardContext, sp: Float, color: Int, weight: Int): TextView = TextView(ctx.context).apply {
-        textSize = sp
-        setTextColor(color)
-        cssTypeface = VitroFonts.typeface(ctx.context, weight, sp)
-        includeFontPadding = false
     }
 }

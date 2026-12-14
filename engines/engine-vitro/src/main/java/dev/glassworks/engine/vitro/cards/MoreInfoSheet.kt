@@ -568,6 +568,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /** The body's padding for [padding] (the History tab has its own). */
     private fun pad(padding: MoreInfoPadding) = when (padding) {
+        MoreInfoPadding.CAMERA -> body.setPadding(0, 0, 0, 0)
         MoreInfoPadding.UPDATE -> body.setPadding(0, ctx.px(24f), 0, 0)
         MoreInfoPadding.CONTENT -> body.setPadding(ctx.px(24f), ctx.px(24f), ctx.px(24f), ctx.px(24f))
         MoreInfoPadding.SENSOR -> body.setPadding(0, ctx.px(24f), 0, ctx.px(24f))
@@ -589,6 +590,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // own sides; HA's `.content` (24 px all round) goes around the controls drawn as HA's newer dialogs are; an
         // update's sides are its own (its state row and summary), and its sticky footer takes the bottom's place; every
         // other domain keeps its control layout's.
+        if (presenter.padding != MoreInfoPadding.CAMERA || showingHistory) setDialogWidth(DIALOG_WIDTH)
         if (showingHistory) body.setPadding(0, ctx.px(8f), 0, ctx.px(24f))
         else pad(presenter.padding)
         val bound: MoreInfoBinding = if (showingHistory) {
@@ -618,7 +620,25 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private var members: MoreInfoMembersView? = null
 
     /** What the sheet gives a [MoreInfoPresenter]. */
+    private fun setDialogWidth(widthDp: Float) {
+        if (!wide) return
+        val width = minOf(ctx.px(widthDp), (viewportDp.first * ctx.dp * 0.95f).toInt())
+        val lp = panel.layoutParams
+        if (lp.width != width) {
+            lp.width = width
+            panel.layoutParams = lp
+        }
+    }
+
     private inner class SheetHost : MoreInfoHost {
+        override fun cameraBounds(aspect: Float, microphone: Boolean): Int {
+            // ha-more-info-dialog.ts: --video-max-height reserves the dialog margin, header and Talk row.
+            val height = (viewportDp.second - DIALOG_MARGIN - MoreInfoSheetHeader.HEIGHT_DP -
+                (if (microphone) CameraTalkRow.HEIGHT_DP else 0f)).coerceAtLeast(0f)
+            setDialogWidth((height * aspect).coerceIn(DIALOG_WIDTH, 1920f))
+            return ctx.px(height)
+        }
+
         val sheet: MoreInfoSheet get() = this@MoreInfoSheet
         override val ctx: VitroCardContext get() = this@MoreInfoSheet.ctx
         override val compact: Boolean get() = this@MoreInfoSheet.compact
