@@ -714,13 +714,15 @@ that their framework differs.
    On this hardware firstboot wins the race. The reporter's Stargate was protected before it started, so their newer
    OS must bring the owner back some other way. That's the case layer 3 is for, and only their unit can test it.
 3. **New boot image (0.2.1) from this branch's Kiln** (local, `localhost:5174`; Refract refuses a `127.0.0.1` origin):
-   backup (double read-back check), patch, boot flashed and verified by read-back, app setup, Done in ~1m 46s.
-   Verified on both the initial 0.2.1 build and the hardened build (with `on boot` `boot-late` sweep, RO bind-mount
+   backup (double read-back check), patch, boot flashed and verified by read-back, app setup, Done in ~2 minutes.
+   Verified on the final hardened build (with `on load_persist_props_action` `boot-late` sweep, RO bind-mount
    support, verified clears, stop-before-clear zygote restart, and `dmesg` diagnostics):
    ```
-   [    7.961293] glassworks_loader: boot: dpm refuses cloud.shelly.stargate
-   [    9.489199] init: starting service 'exec 19 (/system/bin/sh /debug_ramdisk/glassworks_frame.sh boot-late)'...
-   [    9.583432] init: Service 'exec 19 (/system/bin/sh /debug_ramdisk/glassworks_frame.sh boot-late)' (pid 531) exited with status 0 waiting took 0.092000 seconds
+   [    7.862598] glassworks_loader: boot: dpm refuses cloud.shelly.stargate
+   [    8.471680] init: processing action (post-fs-data) from (/system/etc/init/stargate.rc:64)
+   [    8.785487] init: starting service 'exec 17 (/system/bin/sh /debug_ramdisk/glassworks_frame.sh boot-late)'...
+   [    8.849067] init: Service 'exec 17 (/system/bin/sh /debug_ramdisk/glassworks_frame.sh boot-late)' (pid 456) exited with status 0 waiting took 0.061000 seconds
+   [    8.923234] init: starting service 'zygote'...
    $ mount | grep dpm
    tmpfs on /system/bin/dpm type tmpfs (rw,seclabel,nosuid,relatime,...)
    $ dpm set-device-owner cloud.shelly.stargate/cloud.shelly.stargate.helpers.ShellyDeviceAdminReceiver; echo $?
@@ -730,10 +732,11 @@ that their framework differs.
      admin=ComponentInfo{dev.glassworks.shelly_xl/dev.glassworks.AdminReceiver}
      package=dev.glassworks.shelly_xl
    ```
-   Kiln's own `dpm set-device-owner` for Glassworks went through the guarded script, and `boot-late` ran ~1.5 s
-   after `post-fs-data` in 92 ms with exit 0. (Because this dev XL keeps Glassworks installed and runs active
-   bundle `1.1.0`, the pre-install RO placeholder pin and `frame_firstboot_pre_adb` stop-before-clear restart
-   were verified in the off-device shell suite and `mksh -n` on-device rather than triggered on this panel.)
+   Kiln's own `dpm set-device-owner` for Glassworks went through the guarded script, and `boot-late` ran after
+   `/system/etc/init/stargate.rc` and finished 74 ms *before* `zygote` started (61 ms, exit 0). (Because this dev XL
+   keeps Glassworks installed and runs active bundle `1.1.0`, the pre-install RO placeholder pin and
+   `frame_firstboot_pre_adb` stop-before-clear restart were verified in the off-device shell suite and `mksh -n`
+   on-device rather than triggered on this panel.)
 4. **Put back:** `user_setup_complete` set to `1` again, root revoked, the Magisk app removed, `/data/local/tmp` cleaned.
    Glassworks 1.1.4 is device owner and Stargate and the placeholder are disabled, as before the run.
 
