@@ -11,6 +11,13 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 ## [Unreleased]
 
+## [1.1.6] - 2026-12-13
+
+**Lets lululemon Studio Mirror 1.1 panels on frame 0.1.0 install signed frame updates from Home Assistant.**
+
+### Fixed
+- **Mirror 1.1 frame updates on boot image 0.1.0:** falls back to the loader's root-verified properties when `/data/glassworks-pub/frame-bundle` is owned by root but blocked from opening by SELinux Enforcing, so existing Mirror 1.1 panels can install frame update 1.1.6 over Wi-Fi without reflashing.
+
 ## [1.1.5] - 2026-12-13
 
 **Vitro follows your Home Assistant theme and draws the sidebar, dashboard title, tabs and menus natively.**
