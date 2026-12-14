@@ -33,6 +33,7 @@ class Panels(
         identity, myName, PORT, nowMs,
         send = { address, port, body -> sip()?.message(uri(address, port), body) },
         ui = ui,
+        isLocal = { directory.local(it) },
         pin = { p -> savePaired(loadPaired().filter { it.id != p.id } + p); log("paired with ${p.name}") },
         log = log,
     )
@@ -45,7 +46,10 @@ class Panels(
     fun me(): PeerRecord = PeerRecord(identity.id, myName(), addresses, PORT, identity.fingerprint)
 
     /** The panel's addresses changed ([NetworkWatch]). */
-    fun addresses(ips: List<String>) { addresses = ips.filter(PanelDirectory::isLocal) }
+    fun addresses(ips: List<String>) {
+        directory.own(ips)
+        addresses = ips.filter(directory::local)
+    }
 
     /** What this network's DNS-SD found now. */
     fun network(records: List<PeerRecord>) { directory.network(records); refreshPaired() }
@@ -177,7 +181,7 @@ class Panels(
             else -> t.removePrefix("[").removeSuffix("]") to PORT
         }
         val p = port?.takeIf { it in 1..65535 } ?: return false
-        if (!PanelDirectory.isLocal(host)) return false
+        if (!directory.local(host)) return false
         pairing.start(PanelDirectory.normal(host), p)
         return true
     }

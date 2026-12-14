@@ -31,6 +31,8 @@ class Pairing(
     private val pin: (PanelDirectory.Paired) -> Unit,
     private val random: SecureRandom = SecureRandom(),
     private val log: (String) -> Unit = {},
+    /** Whether a pairing message's source is on this network ([PanelDirectory.local]). */
+    private val isLocal: (String) -> Boolean = PanelDirectory::isLocal,
 ) {
     /** What the person sees. */
     interface Ui {
@@ -77,7 +79,7 @@ class Pairing(
         val m = runCatching { JSONObject(text) }.getOrNull() ?: return
         if (m.optInt("v") != 1) return
         val id = m.optString("id").takeIf(Identity.ID::matches) ?: return
-        if (id == me.id || !PanelDirectory.isLocal(address)) return
+        if (id == me.id || !isLocal(address)) return
         when (m.optString("t")) {
             "pair-request" -> request(address, id, m)
             "pair-reply" -> reply(address, id, m)

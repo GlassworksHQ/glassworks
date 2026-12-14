@@ -39,13 +39,7 @@ class NsdNetworkPanels(context: Context, private val log: (String) -> Unit = {})
             serviceName = me.name.take(63)
             serviceType = TYPE
             port = me.port
-            setAttribute("v", "1")
-            setAttribute("id", me.id)
-            setAttribute("name", me.name.take(64))
-            setAttribute("fp", me.fp)
-            // Its own addresses: a resolve gives one host address, which can be an IPv6 link-local one with no way
-            // to use it (S1 runs, #2289), so the record names the ones to call.
-            PeerRecord.publishable(me.addresses).takeIf { it.isNotEmpty() }?.let { setAttribute("a", it.joinToString(",")) }
+            for ((k, v) in txt(me)) setAttribute(k, v)
         }
         val reg = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(info: NsdServiceInfo) {}
@@ -117,6 +111,38 @@ class NsdNetworkPanels(context: Context, private val log: (String) -> Unit = {})
     companion object {
         const val TYPE = "_glassworks-intercom._udp"
 
+        /** One TXT string's limit: its key, "=" and value, in bytes (RFC 6763 6.1; NsdServiceInfo refuses more). */
+        const val TXT_MAX = 255
+
+        /**
+         * This panel's TXT record. Its own addresses go in `a`: a resolve gives one host address, which can be an
+         * IPv6 link-local one with no way to use it (S1 runs, #2289), so the record names the ones to call. The name
+         * is cut to fit in bytes, not characters: 64 emoji are 256.
+         */
+        fun txt(me: PeerRecord): Map<String, String> = buildMap {
+            put("v", "1")
+            put("id", me.id)
+            put("name", fit(me.name, TXT_MAX - "name=".length))
+            put("fp", me.fp)
+            PeerRecord.publishable(me.addresses).takeIf { it.isNotEmpty() }?.let { put("a", it.joinToString(",")) }
+        }
+
+        /** [s] cut to at most [maxBytes] of UTF-8, never in the middle of a character. */
+        fun fit(s: String, maxBytes: Int): String {
+            var bytes = 0
+            val out = StringBuilder()
+            var i = 0
+            while (i < s.length) {
+                val cp = s.codePointAt(i)
+                val n = String(Character.toChars(cp)).toByteArray(Charsets.UTF_8).size
+                if (bytes + n > maxBytes) break
+                bytes += n
+                out.appendCodePoint(cp)
+                i += Character.charCount(cp)
+            }
+            return out.toString()
+        }
+
         /** A resolved service as a [PeerRecord], or null when it isn't a v1 panel (another version, missing fields). */
         @Suppress("DEPRECATION") // host: the resolved address, from API 26 up
         fun record(info: NsdServiceInfo): PeerRecord? =
@@ -131,7 +157,8 @@ class NsdNetworkPanels(context: Context, private val log: (String) -> Unit = {})
             if (attrs["v"] != "1") return null
             val named = attrs["a"]?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
             val candidates = named.ifEmpty { listOfNotNull(host?.substringBefore('%')) }
-            val addresses = candidates.filter { PanelDirectory.isLocal(it) && !linkLocal6(it) }.take(3)
+            // Global IPv6 ones stay: the directory keeps those on this panel's own /64s (an IPv6-only LAN).
+            val addresses = candidates.filter { !linkLocal6(it) && (PanelDirectory.isLocal(it) || PanelDirectory.prefix64(it) != null) }.take(3)
             if (addresses.isEmpty()) return null
             val text = listOf(PeerRecord.PREFIX + PeerRecord.VERSION, attrs["id"] ?: return null,
                 java.net.URLEncoder.encode(attrs["name"] ?: return null, "UTF-8").replace("+", "%20"),
