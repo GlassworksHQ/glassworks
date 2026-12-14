@@ -670,19 +670,22 @@ that their framework differs.
 1. **`frame_boot` owner clear (verified writes + full path set):** clears every file `Owners.load()` and `DPMS` read
    that names Stargate: `device_owner_2.xml` (placeholder `<root />`), `device_admins.xml` (`<admins />`),
    `device_owner_2.xml.bak`, legacy `device_owner.xml` and `.bak`, `users/*/profile_owner.xml` and `.bak`,
-   `users/0/device_policies.xml`, and Android 11's `/data/system/device_policies.xml` + `.bak` (only when naming
-   Stargate and **not** Glassworks; `DPMS` re-reads `USER_SETUP_COMPLETE` on boot via `updateUserSetupCompleteAndPaired`).
-   Unmounts, clears `chattr -i`, and unlinks symlinks before writing/removing, and verifies each path afterward so
-   a symlink, immutable bit, or bind-mount cannot fail silently. Also seeds missing `<root />`/`<admins />`
-   placeholders when clearing legacy/backup-only files or on a fresh pre-install/factory-reset boot (never
-   overwriting another owner).
-2. **Read-only placeholder pin + `on boot` sweep (`glassworks.rc`):** on pre-install boots (no Glassworks app dir,
-   and no older active bundle lacking `stargate_unpin`), `frame_boot` bind-mounts tmpfs `<root />` and `<admins />`
-   placeholders read-only over `/data/system/device_owner_2.xml` and `device_admins.xml` so later `/system`, `/vendor`,
-   or `/odm` init scripts or daemons get `EROFS`/`EBUSY` on overwrite, unlink, or `rename`. `glassworks.rc` also runs
-   `glassworks_frame.sh boot-late` at `on boot` (after all vendor/odm `post-fs-data` actions, before `zygote` starts
-   `system_server`) to sweep any newly created legacy/backup/profile-owner files. `frame_firstboot_pre_adb` unmounts
-   the pins once Stargate is disabled so Kiln's `dpm set-device-owner` writes cleanly.
+   `users/0/device_policies.xml(.tmp)`, and Android 11's `/data/system/device_policies.xml` + `.tmp` (`JournaledFile`)
+   + `.bak` (only when Stargate is its sole `<admin` entry—preserving Glassworks and any unrelated admin; `DPMS`
+   re-reads `USER_SETUP_COMPLETE` on boot via `updateUserSetupCompleteAndPaired`).
+   Unmounts (in a loop), clears `chattr -i`, and unlinks symlinks before writing/removing, and verifies each path
+   afterward so a symlink, immutable bit, or bind-mount cannot fail silently. Also seeds each missing or empty
+   `<root />`/`<admins />` placeholder independently on legacy/backup-only clears and fresh pre-install/factory-reset
+   boots without overwriting another owner or blocking recovery of a non-Stargate owner backup.
+2. **Read-only placeholder pin + pre-`zygote` sweep (`glassworks.rc`):** on pre-install boots (no Glassworks app dir,
+   no recoverable non-Stargate owner backup, and no older active bundle lacking `stargate_unpin`), `frame_boot`
+   bind-mounts tmpfs `<root />` and `<admins />` placeholders read-only over `/data/system/device_owner_2.xml` and
+   `device_admins.xml` (skipping if already mounted and unmounting immediately if `remount,ro,bind` fails, so no
+   writable bind or stacked mount is ever left behind). `glassworks.rc` also runs `glassworks_frame.sh boot-late` at
+   `on load_persist_props_action` (verified on the dev XL to run after all `/system`/`/vendor`/`/odm` `post-fs-data`
+   actions including `stargate.rc`, and before `trigger zygote-start` launches `zygote` and `system_server`).
+   `frame_firstboot_pre_adb` unmounts all layers in a loop once Stargate is disabled so Kiln's `dpm set-device-owner`
+   writes cleanly.
 3. **`dpm` guard:** `frame_boot` bind-mounts a copy of the stock `/system/bin/dpm` script with one guard added over
    the original, for that boot only: any `dpm` call naming `cloud.shelly.stargate` prints an error and exits 1.
    Everything else (Kiln's and the agent's `dpm set-device-owner dev.glassworks.shelly_xl/...`) runs the stock script
@@ -690,11 +693,13 @@ that their framework differs.
 4. **Stop-before-clear framework restart + `dmesg` diagnostics:** if `frame_firstboot_pre_adb` still hits a protected
    package (`pm disable-user` reports `protected package` or `dumpsys device_policy` mentions `cloud.shelly.stargate`),
    it logs redacted-safe diagnostics (`dumpsys device_policy` owner lines, `ls -la` of owner files, relevant `mount`
-   entries, and `user_setup_complete`), stops `zygote` (`ctl.stop zygote`) and waits for `system_server` to exit before
-   clearing and re-pinning owner files (preventing teardown write-backs), starts `zygote` once (`ctl.start zygote`),
-   waits for a new `system_server` with `device_policy` and `pm` up, and retries. A tmpfs marker limits it to one
-   restart per boot. `glassworks_agent.sh`'s `stargate_owner_cleanup` is synced with the same file list and unmounts
-   any pinned placeholders before cleanup.
+   entries, and `user_setup_complete`), stops `zygote` (`ctl.stop zygote`, service name `zygote` verified on the dev
+   XL) with an `EXIT` trap that guarantees `zygote` is started again, waits for `system_server` to exit before clearing
+   and re-pinning owner files (aborting cleanly without mutating live policy files on a stop timeout), starts `zygote`
+   once (`ctl.start zygote`, re-checking `init.svc.zygote`), waits for a new `system_server` with `device_policy` and
+   `pm` up, and retries. A tmpfs marker limits it to one restart per boot. `glassworks_agent.sh`'s
+   `stargate_owner_cleanup` is synced with the same file list, `chattr -i`, `stargate_only_admin` check, and post-clear
+   verification.
 
 **Dev XL run (2026-12-13, `verified`).**
 1. **Stand-in for the reporter's panel.** Root came from the Magisk app (see the root notes above) and was revoked

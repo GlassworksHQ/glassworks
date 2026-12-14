@@ -29,8 +29,8 @@ FIRSTBOOT_USB_BOUNCE=1
 # Owners.load() reads more than device_owner_2.xml (services.jar and framework.jar from a Blake panel,
 # read 2026-12-13, #2291): a legacy device_owner.xml wins over it, android.util.AtomicFile (used for both) puts a
 # leftover .bak back over the file it backs up, and a profile owner protects a package just like a
-# device owner. User 0's device_policies.xml also lives directly under /data/system on Android 11.
-# Each of them goes when it names Stargate (never touching Glassworks' own owner or policies).
+# device owner. User 0's device_policies.xml also lives directly under /data/system on Android 11 and uses
+# JournaledFile (.tmp recovery). Each goes when it names only Stargate (never touching Glassworks or another admin).
 # Sets _sc_what (cleared) and _sc_fail (could not clear) in the caller's shell; returns 0 if anything cleared.
 stargate_owner_clear() {
   _sys=${GW_SYSTEM_DIR:-/data/system}
@@ -44,7 +44,7 @@ stargate_owner_clear() {
     if stargate_placeholder "$_sys/device_admins.xml" '<admins />'; then _sc_what="$_sc_what device_admins.xml"
     else _sc_fail="$_sc_fail device_admins.xml"; fi
   fi
-  for _sc_f in device_owner_2.xml.bak device_owner.xml device_owner.xml.bak users/0/device_policies.xml; do
+  for _sc_f in device_owner_2.xml.bak device_owner.xml device_owner.xml.bak; do
     if stargate_named "$_sys/$_sc_f"; then
       stargate_unlock_path "$_sys/$_sc_f"
       if [ ! -e "$_sys/$_sc_f" ] && [ ! -L "$_sys/$_sc_f" ]; then _sc_what="$_sc_what $_sc_f"
@@ -60,10 +60,11 @@ stargate_owner_clear() {
       else _sc_fail="$_sc_fail $_sc_f"; fi
     fi
   done
-  # Android 11 keeps user 0's device_policies.xml directly under /data/system. Only clear when it names Stargate
-  # and not Glassworks (DPMS re-reads USER_SETUP_COMPLETE on boot via updateUserSetupCompleteAndPaired).
-  for _sc_f in device_policies.xml device_policies.xml.bak; do
-    if stargate_named "$_sys/$_sc_f" && ! glassworks_named "$_sys/$_sc_f"; then
+  # Android 11 keeps user 0's device_policies.xml directly under /data/system (JournaledFile: primary + .tmp).
+  # Only remove a policy file when Stargate is its sole admin (preserving Glassworks and any unrelated admin).
+  for _sc_f in users/0/device_policies.xml users/0/device_policies.xml.tmp \
+    device_policies.xml device_policies.xml.tmp device_policies.xml.bak; do
+    if stargate_only_admin "$_sys/$_sc_f"; then
       stargate_unlock_path "$_sys/$_sc_f"
       if [ ! -e "$_sys/$_sc_f" ] && [ ! -L "$_sys/$_sc_f" ]; then _sc_what="$_sc_what $_sc_f"
       else _sc_fail="$_sc_fail $_sc_f"; fi
@@ -72,19 +73,44 @@ stargate_owner_clear() {
   _sc_what=${_sc_what# }
   _sc_fail=${_sc_fail# }
   # When clearing legacy/backup/profile-only Stargate files, also seed nonempty placeholders if the primary files
-  # are missing (never overwriting another owner), so Stargate's `!exists || length==0` guard cannot trigger a reboot.
+  # are missing or empty (never overwriting another owner or blocking a recoverable non-Stargate owner backup).
   if [ -n "$_sc_what" ]; then
-    [ ! -e "$_sys/device_owner_2.xml" ] && [ ! -L "$_sys/device_owner_2.xml" ] && stargate_placeholder "$_sys/device_owner_2.xml" '<root />'
-    [ ! -e "$_sys/device_admins.xml" ] && [ ! -L "$_sys/device_admins.xml" ] && stargate_placeholder "$_sys/device_admins.xml" '<admins />'
+    stargate_seed_missing_placeholders
   fi
   [ -n "$_sc_what" ]
 }
 stargate_named() { [ -f "$1" ] && grep -q 'cloud\.shelly\.stargate' "$1" 2>/dev/null; }
 glassworks_named() { [ -f "$1" ] && grep -q 'dev\.glassworks\.shelly_xl' "$1" 2>/dev/null; }
+stargate_only_admin() {
+  stargate_named "$1" || return 1
+  glassworks_named "$1" && return 1
+  ! grep '<admin ' "$1" 2>/dev/null | grep -qv 'cloud\.shelly\.stargate'
+}
 stargate_preinstall() { [ ! -d "${GW_APP_DATA:-/data/data/dev.glassworks.shelly_xl}" ]; }
+stargate_has_other_owner_backup() {
+  _sys=${GW_SYSTEM_DIR:-/data/system}
+  for _ob in device_owner_2.xml.bak device_owner.xml device_owner.xml.bak; do
+    if { [ -e "$_sys/$_ob" ] || [ -L "$_sys/$_ob" ]; } && ! stargate_named "$_sys/$_ob"; then
+      return 0
+    fi
+  done
+  return 1
+}
+stargate_is_mounted() { grep -Fq " $1 " "${GW_MOUNTS:-/proc/mounts}" 2>/dev/null; }
+stargate_unmount_all() {
+  _ua_n=0
+  while [ "$_ua_n" -lt 8 ]; do
+    umount "$1" 2>/dev/null || break
+    _ua_n=$((_ua_n + 1))
+  done
+  if stargate_is_mounted "$1"; then
+    umount -l "$1" 2>/dev/null || true
+  fi
+  ! stargate_is_mounted "$1"
+}
 # Remove any bind mount, immutable flag, or symlink at $1 before replacing or deleting it.
 stargate_unlock_path() {
-  umount "$1" 2>/dev/null || true
+  stargate_unmount_all "$1" || true
   if command -v chattr >/dev/null 2>&1; then chattr -i "$1" 2>/dev/null || true
   elif [ -x "${GWA_MAGISK_BB:-/data/adb/magisk/busybox}" ]; then
     "${GWA_MAGISK_BB:-/data/adb/magisk/busybox}" chattr -i "$1" 2>/dev/null || true
@@ -99,6 +125,20 @@ stargate_placeholder() {
   restorecon "$1" 2>/dev/null
   ! stargate_named "$1"
 }
+# Seed each placeholder independently when missing or empty, without overwriting another owner or blocking recovery
+# of a non-Stargate backup. Sets _ss_what and returns 0 if at least one placeholder was written.
+stargate_seed_missing_placeholders() {
+  _sys=${GW_SYSTEM_DIR:-/data/system}
+  _ss_what=""
+  if [ ! -s "$_sys/device_owner_2.xml" ] && [ ! -L "$_sys/device_owner_2.xml" ] && ! stargate_has_other_owner_backup; then
+    stargate_placeholder "$_sys/device_owner_2.xml" '<root />' && _ss_what="$_ss_what device_owner_2.xml"
+  fi
+  if [ ! -s "$_sys/device_admins.xml" ] && [ ! -L "$_sys/device_admins.xml" ] && [ ! -e "$_sys/device_admins.xml.bak" ]; then
+    stargate_placeholder "$_sys/device_admins.xml" '<admins />' && _ss_what="$_ss_what device_admins.xml"
+  fi
+  _ss_what=${_ss_what# }
+  [ -n "$_ss_what" ]
+}
 
 # True when the firstboot script that will run knows how to unmount our RO bind-mounts (no active frame bundle,
 # or an active bundle whose services/frame.sh defines stargate_unpin).
@@ -111,22 +151,25 @@ stargate_can_unpin() {
 
 # Pin an empty placeholder read-only over $1 so no later init action, vendor script, or daemon can overwrite,
 # unlink, or rename over it before system_server loads Owners (#2291). Only called on a pre-install boot when
-# $1 already holds our empty placeholder; frame_firstboot_pre_adb unmounts it once Stargate is disabled.
+# $1 already holds our empty placeholder; skips if already mounted (no stacking) and unmounts if ro remount fails
+# so a writable bind is never left behind. frame_firstboot_pre_adb unmounts it once Stargate is disabled.
 stargate_pin_file() {
   _run=${GW_RUN:-/dev/glassworks}
   _dst=$1; _src=$_run/$2; _tag=$3
   [ -f "$_dst" ] && grep -qx "$_tag" "$_dst" 2>/dev/null || return 1
+  stargate_is_mounted "$_dst" && return 0
   mkdir -p "$_run" 2>/dev/null || return 1
   printf "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n%s\n" "$_tag" > "$_src" 2>/dev/null || return 1
   chown 1000:1000 "$_src" 2>/dev/null
   chmod 0600 "$_src" 2>/dev/null
   chcon u:object_r:system_data_file:s0 "$_src" 2>/dev/null
-  umount "$_dst" 2>/dev/null || true
   mount -o bind "$_src" "$_dst" 2>/dev/null || return 1
-  mount -o remount,ro,bind "$_dst" 2>/dev/null \
-    || { [ -x "${GWA_MAGISK_BB:-/data/adb/magisk/busybox}" ] && "${GWA_MAGISK_BB:-/data/adb/magisk/busybox}" mount -o remount,ro,bind "$_dst" 2>/dev/null; } \
-    || true
-  return 0
+  if mount -o remount,ro,bind "$_dst" 2>/dev/null \
+    || { [ -x "${GWA_MAGISK_BB:-/data/adb/magisk/busybox}" ] && "${GWA_MAGISK_BB:-/data/adb/magisk/busybox}" mount -o remount,ro,bind "$_dst" 2>/dev/null; }; then
+    return 0
+  fi
+  stargate_unmount_all "$_dst" || true
+  return 1
 }
 
 stargate_owner_pin() {
@@ -134,10 +177,10 @@ stargate_owner_pin() {
   stargate_preinstall || return 2
   stargate_can_unpin || return 2
   _sp_what=""
-  if stargate_pin_file "$_sys/device_owner_2.xml" device_owner_2.xml '<root />'; then
+  if ! stargate_has_other_owner_backup && stargate_pin_file "$_sys/device_owner_2.xml" device_owner_2.xml '<root />'; then
     _sp_what="$_sp_what device_owner_2.xml"
   fi
-  if stargate_pin_file "$_sys/device_admins.xml" device_admins.xml '<admins />'; then
+  if [ ! -e "$_sys/device_admins.xml.bak" ] && stargate_pin_file "$_sys/device_admins.xml" device_admins.xml '<admins />'; then
     _sp_what="$_sp_what device_admins.xml"
   fi
   _sp_what=${_sp_what# }
@@ -146,8 +189,10 @@ stargate_owner_pin() {
 
 stargate_unpin() {
   _sys=${GW_SYSTEM_DIR:-/data/system}
-  umount "$_sys/device_owner_2.xml" 2>/dev/null || true
-  umount "$_sys/device_admins.xml" 2>/dev/null || true
+  _su_ok=0
+  stargate_unmount_all "$_sys/device_owner_2.xml" || _su_ok=1
+  stargate_unmount_all "$_sys/device_admins.xml" || _su_ok=1
+  return "$_su_ok"
 }
 
 # Stargate 2.8.6 (DeviceAdminBridge.lockLauncher, read from the APK 2026-12-13) runs `dpm set-device-owner` for
@@ -186,14 +231,10 @@ frame_boot() {
   if [ -n "$_sc_fail" ]; then
     say "boot: FAILED to clear Shelly Stargate device owner ($_sc_fail)"
   fi
-  # On a pre-install boot with no owner file on disk yet (e.g. after a factory reset), seed empty placeholders
-  # so Stargate's `!exists || length==0` guard cannot write owner files and reboot before firstboot.
-  if [ -d "$_sys" ] && stargate_preinstall \
-    && [ ! -e "$_sys/device_owner_2.xml" ] && [ ! -L "$_sys/device_owner_2.xml" ] \
-    && [ ! -e "$_sys/device_owner.xml" ] && [ ! -L "$_sys/device_owner.xml" ]; then
-    stargate_placeholder "$_sys/device_owner_2.xml" '<root />'
-    [ ! -e "$_sys/device_admins.xml" ] && [ ! -L "$_sys/device_admins.xml" ] && stargate_placeholder "$_sys/device_admins.xml" '<admins />'
-    say "boot: seeded empty Stargate owner placeholders for pre-install boot"
+  # On a pre-install boot, seed each missing or empty placeholder independently (never overwriting another owner
+  # or blocking recovery of a non-Stargate backup) so Stargate's `!exists || length==0` guard cannot trigger a reboot.
+  if [ -d "$_sys" ] && stargate_preinstall && stargate_seed_missing_placeholders; then
+    say "boot: seeded empty Stargate owner placeholders for pre-install boot ($_ss_what)"
   fi
   if stargate_owner_pin; then
     say "boot: pinned empty owner placeholders read-only ($_sp_what)"
@@ -205,8 +246,8 @@ frame_boot() {
   esac
 }
 
-# Runs at init `on boot`, after /system, /vendor and /odm `on post-fs-data` actions have finished and before
-# zygote starts system_server. Catches any vendor post-fs-data hook that restored a Stargate owner file (#2291).
+# Runs at init `on load_persist_props_action`, after /system, /vendor and /odm `on post-fs-data` actions have
+# finished (including stargate.rc) and before `on zygote-start` launches zygote and system_server (#2291).
 frame_boot_late() {
   if stargate_owner_clear; then
     _state=${GWA_DIR:-/data/glassworks/agent}
@@ -254,9 +295,14 @@ frame_firstboot_pre_adb() {
   # is disabled so /data/system is clean for `dpm set-device-owner` and Undo (keeping them on failure prevents
   # Stargate's `!exists || length==0` guard from triggering a reboot loop if HOME relaunches it).
   if [ "$_stargate_disabled" = 1 ]; then
-    stargate_unpin
-    [ -f "$_sys/device_owner_2.xml" ] && grep -qx '<root />' "$_sys/device_owner_2.xml" 2>/dev/null && rm -f "$_sys/device_owner_2.xml"
-    [ -f "$_sys/device_admins.xml" ] && grep -qx '<admins />' "$_sys/device_admins.xml" 2>/dev/null && rm -f "$_sys/device_admins.xml"
+    stargate_unpin || log "warning: could not unmount pinned placeholder(s)"
+    for _pf in device_owner_2.xml:'<root />' device_admins.xml:'<admins />'; do
+      _p=${_pf%%:*}; _tag=${_pf#*:}
+      if [ -f "$_sys/$_p" ] && grep -qx "$_tag" "$_sys/$_p" 2>/dev/null; then
+        rm -f "$_sys/$_p" 2>/dev/null || true
+        [ -e "$_sys/$_p" ] && log "warning: could not remove placeholder $_p"
+      fi
+    done
     rm -f "${GWA_DIR:-/data/glassworks/agent}/stargate_owner_pending" 2>/dev/null
   fi
 }
@@ -293,10 +339,18 @@ stargate_diag_log() {
   [ -n "$_mt" ] && log "diag mounts: $_mt"
 }
 
+stargate_ensure_zygote() {
+  if [ "$(getprop init.svc.zygote 2>/dev/null)" != running ]; then
+    setprop ctl.start zygote
+  fi
+}
+
 # Stops zygote (and system_server + Stargate) before clearing owner files so nothing writes back during teardown,
 # then starts zygote again and waits for a new system_server with DevicePolicyManager and PackageManager up.
+# An EXIT trap and running-state re-checks guarantee zygote cannot be left stopped.
 stargate_framework_restart() {
   _old=$(pidof system_server 2>/dev/null)
+  trap 'stargate_ensure_zygote' EXIT
   setprop ctl.stop zygote
   _s=0
   while [ "$_s" -lt "${GW_STOP_WAIT:-10}" ]; do
@@ -304,6 +358,12 @@ stargate_framework_restart() {
     [ -z "$_cur" ] && break
     sleep 1; _s=$((_s + 1))
   done
+  if [ -n "$(pidof system_server 2>/dev/null)" ]; then
+    log "framework did not stop within ${GW_STOP_WAIT:-10} s; leaving policy files untouched and ensuring zygote is running"
+    stargate_ensure_zygote
+    trap - EXIT
+    return 1
+  fi
   if stargate_owner_clear; then
     log "cleared $_sc_what while framework was stopped"
   else
@@ -313,24 +373,28 @@ stargate_framework_restart() {
   if stargate_owner_pin; then
     log "pinned $_sp_what read-only before framework start"
   fi
-  if [ -n "$(pidof system_server 2>/dev/null)" ]; then
-    setprop ctl.restart zygote
-  else
-    setprop ctl.start zygote
-  fi
+  setprop ctl.start zygote
   _i=0
   while [ "$_i" -lt "${GW_RESTART_WAIT:-120}" ]; do
     sleep 1; _i=$((_i + 1))
+    if [ "$_i" -eq 3 ] || [ "$_i" -eq 10 ]; then
+      stargate_ensure_zygote
+    fi
     _new=$(pidof system_server 2>/dev/null)
     { [ -n "$_new" ] && [ "$_new" != "$_old" ]; } || continue
     service check device_policy 2>/dev/null | grep -q ': found' || continue
-    pm path android >/dev/null 2>&1 && return 0
+    if pm path android >/dev/null 2>&1; then
+      trap - EXIT
+      return 0
+    fi
   done
+  stargate_ensure_zygote
+  trap - EXIT
   log "the framework did not come back within ${GW_RESTART_WAIT:-120} s"
   return 1
 }
 
 if [ "${1:-}" = "boot-late" ]; then
-  say() { echo "glassworks_frame: $*" > "${GW_KMSG:-/dev/kmsg}" 2>/dev/null; }
+  say() { echo "glassworks_frame: $*" >> "${GW_KMSG:-/dev/kmsg}" 2>/dev/null; }
   frame_boot_late
 fi

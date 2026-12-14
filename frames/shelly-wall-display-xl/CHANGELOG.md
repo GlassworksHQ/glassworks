@@ -14,7 +14,7 @@ Home Assistant shows on the update card.
   launcher could become device owner again right after Glassworks cleared it, then turn USB debugging off before
   the app was copied. The Glassworks boot image (frame 0.2.1) now clears every owner and policy file Android reads
   (including backups, legacy files, symlinks, and immutable files), pins empty placeholders read-only before
-  Android starts, sweeps again at `on boot`, and refuses `dpm` calls naming Stargate. On first installs (no active
+  Android starts, sweeps again before `zygote` launches, and refuses `dpm` calls naming Stargate. On first installs (no active
   frame bundle) and with an updated frame bundle, first-boot provisioning also stops and restarts Android's
   framework once if Stargate is still protected, logging diagnostics to `dmesg`. Run Kiln again to get the new
   boot image.
