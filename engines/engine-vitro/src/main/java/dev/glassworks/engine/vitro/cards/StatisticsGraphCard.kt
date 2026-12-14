@@ -32,8 +32,8 @@ import dev.glassworks.engine.vitro.ui.guardedRunnable
 class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
     private val ids: List<String> = statisticIds(config)
     private val days: Double = config.raw.optDouble("days_to_show", 30.0).takeIf { !it.isNaN() && it != 0.0 } ?: 30.0
-    /** The recorder period: `auto` (without an energy date selection) and none are HA's default, `hour`. */
-    private val period: String = config.raw.optString("period", "hour").takeIf { it.isNotEmpty() && it != "auto" } ?: "hour"
+    // HA defaults a missing period or `auto` to `hour` here. An explicit JSON null goes to the recorder unchanged.
+    private val period = config.raw.opt("period")?.takeUnless { it == "auto" } ?: "hour"
     private val statTypes: List<String> = readStatTypes(config.raw.opt("stat_types"))
     private val chart = ChartView(ctx.context, ctx.dp)
     private val legend = ChartLegendView(ctx)
@@ -129,7 +129,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         cal.add(Calendar.HOUR_OF_DAY, -(24 * days + 1).toInt())
         // The card's `unit` picks the statistic whose display unit it is; else the first statistic's unit class.
         fun classOf(m: JSONObject?) = m?.optString("unit_class")?.takeIf { it.isNotEmpty() && it != "null" }
-        val cfgUnit = config.raw.optString("unit").takeIf { it.isNotEmpty() }
+        val cfgUnit = config.raw.truthyText("unit")
         val matching = cfgUnit?.let { u -> metadata.entries.firstOrNull { (id, m) -> displayUnit(id, m) == u } }
         val unitClass: String?
         val unit: String?

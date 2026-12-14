@@ -671,19 +671,21 @@ class NativeCardsAndRowsTest {
         assertEquals("""["light.a"]""", calls.single().third!!.getJSONArray("entity_id").toString())
     }
 
-    private fun graphRequest(options: String): JSONObject {
+    private fun graphRequest(period: Any? = null, unit: Any? = null): JSONObject {
         ws.clear()
-        val config = card("""{"type":"statistics-graph","entities":["sensor.temperature","sensor.other"]$options}""")
-        activity.setContentView(StatisticsGraphCardView(ctx(), config))
+        val raw = JSONObject("""{"type":"statistics-graph","entities":["sensor.temperature","sensor.other"]}""")
+            .put("period", period).put("unit", unit)
+        activity.setContentView(StatisticsGraphCardView(ctx(), LovelaceParser.parseCard(raw)))
         idle()
         return ws.single { it.getString("type") == "recorder/statistics_during_period" }
     }
 
     @Test fun aNullStatisticsGraphPeriodReachesTheRecorderAsJsonNull() {
-        assertTrue(graphRequest(""","period":null""").get("period") === JSONObject.NULL)
-        assertEquals("hour", graphRequest("").get("period"))
-        assertEquals("hour", graphRequest(""","period":"auto"""").get("period"))
-        assertEquals("day", graphRequest(""","period":"day"""").get("period"))
+        assertTrue(graphRequest(period = JSONObject.NULL).get("period") === JSONObject.NULL)
+        assertEquals("hour", graphRequest().get("period"))
+        assertEquals("hour", graphRequest(period = "auto").get("period"))
+        assertEquals("day", graphRequest(period = "day").get("period"))
+        assertEquals("", graphRequest(period = "").get("period"))
     }
 
     @Test fun aNullStatisticsGraphUnitDoesNotSelectTheLiteralStringNull() {
@@ -693,7 +695,7 @@ class NativeCardsAndRowsTest {
         ]""")
         put("sensor.other", "1", "unit_of_measurement" to "null")
         wsAnswer = { Triple(true, metadata, null) }
-        val units = graphRequest(""","unit":null""").getJSONObject("units")
+        val units = graphRequest(unit = JSONObject.NULL).getJSONObject("units")
         assertEquals("°C", units.getString("temperature"))
         assertFalse(units.has("length"))
     }
