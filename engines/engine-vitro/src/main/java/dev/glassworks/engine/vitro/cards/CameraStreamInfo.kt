@@ -15,6 +15,9 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.ViewGroup
+import android.view.Window
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -29,6 +32,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.platform.Platform
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 
@@ -53,7 +57,6 @@ internal class CameraStreamInfo(
         .apply { visibility = View.GONE }
 
     fun show(): Dialog {
-        val dialog = Dialog(context, android.R.style.Theme_Translucent_NoTitleBar)
         val config = context.resources.configuration
         val wide = config.screenWidthDp > 870 && config.screenHeightDp > 500
         val surface = DialogSurface(context, wide, ctx.dp, wrapSheet = true) { false }.apply {
@@ -68,13 +71,29 @@ internal class CameraStreamInfo(
             }
             if (!wide) handle = GradientDrawable().apply { cornerRadius = ctx.px(8f).toFloat(); setColor(theme.dividerColor) }
         }
+        var closing = false
+        val dialog = object : Dialog(context, android.R.style.Theme_Translucent_NoTitleBar) {
+            // User exits animate from the current drag position. Player teardown calls dismiss() directly.
+            override fun cancel() {
+                if (closing) return
+                val root = surface.parent as? View ?: return super.cancel()
+                if (!surface.isLaidOut || !AnimatorScale.animating(context)) return super.cancel()
+                closing = true
+                val motion = surface.animate().setDuration(180L).setInterpolator(HaMotion.accelerate())
+                if (wide) motion.scaleX(0.94f).scaleY(0.94f) else motion.translationY(surface.height.toFloat())
+                motion.start()
+                root.animate().alpha(0f).setDuration(180L).setInterpolator(HaMotion.accelerate())
+                    .withEndAction { super.cancel() }.start()
+            }
+        }
         val root = object : FrameLayout(context) {
-            private val drag = SheetDrag(this, surface, ctx.dp, dialog::dismiss)
+            private val drag = SheetDrag(this, surface, ctx.dp, dialog::cancel)
 
             override fun onInterceptTouchEvent(ev: MotionEvent) =
-                (!wide && drag.trackSwipe(ev)) || super.onInterceptTouchEvent(ev)
+                closing || (!wide && drag.trackSwipe(ev)) || super.onInterceptTouchEvent(ev)
 
             override fun onTouchEvent(event: MotionEvent): Boolean {
+                if (closing) return true
                 if (!drag.swipeDragging) return super.onTouchEvent(event)
                 drag.trackSwipe(event)
                 return true
@@ -83,12 +102,12 @@ internal class CameraStreamInfo(
             // ha-bottom-sheet's drawer backdrop over the playing camera (32% black at the pin).
             val scrim = if (wide) null else ThemeResolver.parseColor(theme.vars["ha-bottom-sheet-scrim-color"])
             setBackgroundColor(scrim ?: ThemeResolver.parseColor(theme.vars["mdc-dialog-scrim-color"]) ?: 0x52000000)
-            setOnClickListener { dialog.dismiss() }
+            setOnClickListener { dialog.cancel() }
             VitroAccess.notAControl(this)
         }
         val close = icon("mdi:close").apply {
             contentDescription = HaText.ui("ui.common.close")
-            setOnClickListener { dialog.dismiss() }
+            setOnClickListener { dialog.cancel() }
             isFocusable = true
         }
         val header = LinearLayout(context).apply {
@@ -104,17 +123,16 @@ internal class CameraStreamInfo(
             .apply { if (wide) topMargin = ctx.px(40f) })
         dialog.setOnKeyListener { _, code, event ->
             if (code != KeyEvent.KEYCODE_ESCAPE) return@setOnKeyListener false
-            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) dialog.dismiss()
+            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) dialog.cancel()
             true
         }
         dialog.setContentView(root)
         dialog.window?.apply {
             // Opening connection details must preserve the panel's immersive window.
-            var host = ctx.context
-            while (host is android.content.ContextWrapper && host !is android.app.Activity) host = host.baseContext
-            (host as? android.app.Activity)?.window?.let { owner ->
-                setFlags(owner.attributes.flags, WindowManager.LayoutParams.FLAG_FULLSCREEN)
-                decorView.systemUiVisibility = owner.decorView.systemUiVisibility
+            if (Platform.hasWindowInsetsController) {
+                Api30.hideSystemBars(this)
+            } else {
+                copyLegacyFlags(this)
             }
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
@@ -130,6 +148,27 @@ internal class CameraStreamInfo(
             }
         }
         return dialog
+    }
+
+    @Suppress("DEPRECATION")
+    private fun copyLegacyFlags(window: Window) {
+        var host = ctx.context
+        while (host is android.content.ContextWrapper && host !is android.app.Activity) host = host.baseContext
+        (host as? android.app.Activity)?.window?.let { owner ->
+            window.setFlags(owner.attributes.flags, WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            window.decorView.systemUiVisibility = owner.decorView.systemUiVisibility
+        }
+    }
+
+    // MainActivity.hideSystemUi uses the insets controller on Android 11 and later.
+    private object Api30 {
+        fun hideSystemBars(window: Window) {
+            window.setDecorFitsSystemWindows(false)
+            window.insetsController?.let {
+                it.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+        }
     }
 
     private fun content() = column().apply {
