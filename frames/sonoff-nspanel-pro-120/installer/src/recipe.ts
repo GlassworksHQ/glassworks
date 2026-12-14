@@ -94,7 +94,11 @@ export function nspanelRecipe(o: NspanelRecipeOptions = {}): Recipe<AssetName, S
     async checkLayout(link) {
       for (const [name, want] of Object.entries(layout.parts)) {
         const size = await link.partitionSize(name);
-        if (size !== want.sectors * 512) throw new Error(`${name} is ${size} bytes, not ${want.sectors * 512}. Nothing was changed.`);
+        const wantBytes = want.sectors * 512;
+        if (want.minSectors ? size < wantBytes : size !== wantBytes) {
+          const exp = want.minSectors ? `at least ${wantBytes}` : `${wantBytes}`;
+          throw new Error(`${name} is ${size} bytes, not ${exp}. Nothing was changed.`);
+        }
       }
       return 'partition sizes OK (NSPanel Pro 120)';
     },
