@@ -195,6 +195,18 @@ class MoreInfoLightTest {
         assertTrue(Color.green(dark.getPixel(0, 240)) > 230)
         assertTrue(Color.blue(dark.getPixel(0, 240)) > 230)
         assertEquals(Color.rgb(28, 28, 28), dark.getPixel(40, 40))
+        // HA clips the scaled canvas with border-radius: 50%. Even after bilinear filtering,
+        // the outer half of the first pixel beyond the rim shows the dialog background.
+        var samples = 0
+        var spill = 0
+        for (y in 0 until 480) for (x in 0 until 480) {
+            val r = kotlin.math.hypot(x + 0.5 - 240, y + 0.5 - 240)
+            if (r !in 240.5..241.0) continue
+            val pixel = dark.getPixel(x, y)
+            spill += maxOf(Color.red(pixel), Color.green(pixel), Color.blue(pixel)) - 28
+            samples++
+        }
+        assertTrue("wheel edge: ${spill.toFloat() / samples}", spill < 3 * samples)
         assertTrue(Color.green(dark.getPixel(240, 469)) > Color.blue(dark.getPixel(240, 469)))
     }
 
