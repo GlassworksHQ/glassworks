@@ -1608,6 +1608,14 @@ class LiveCameraFeedTest {
         hls.rendered()
         idle()
         assertEquals(CameraStatus(HLS, connecting = false), badge)
+        // Reattaching the output after scrolling back into view also needs a current picture.
+        f.setOnScreen(false)
+        f.setOnScreen(true)
+        idle()
+        assertEquals(CameraStatus(HLS, connecting = true), badge)
+        hls.rendered()
+        idle()
+        assertEquals(CameraStatus(HLS, connecting = false), badge)
     }
 
     @Test
