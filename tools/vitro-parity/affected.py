@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Which corpus cases a pull request can change on the device parity run, and how many shards they need.
+"""Which corpus cases a pull request can change on the device parity run.
 
-What it touches: reads the repo, runs the Node screen planner and runs `git diff` and `git show` between two commits. It writes nothing but its
+What it touches: reads the repo, runs `git diff` and `git show` between two commits. It writes nothing but its
 outputs (--github-output, --summary, --cases-file). No device, no network.
 
     python3 tools/vitro-parity/affected.py (--base HEAD^1 | --full REASON) [--head HEAD] [--full-label]
-        [--github-output FILE] [--summary FILE] [--cases-file FILE] [--affected-file FILE]
+        [--json] [--github-output FILE] [--summary FILE] [--cases-file FILE] [--affected-file FILE]
 
 pr.yml uses this for both selections and full runs. The nightly always draws the whole corpus.
 
@@ -28,7 +28,6 @@ How it decides, with no list of which file draws which card kept by hand:
 Every selection adds the smoke set (SMOKE), so the device harness itself always runs.
 """
 import argparse
-import asyncio
 import json
 import os
 import re
@@ -100,31 +99,6 @@ def more_info_code(path):
 
 def panel_code(path):
     return matches(path, PANEL_FILES)
-
-
-def screen_plan(ids, cases):
-    """Use the device runner's actual packing, in the same sorted order before aliasing transitions."""
-    selected = [dict(cases[cid], id=cid) for cid in sorted(ids)]
-    return asyncio.run(planner_matrix(json.dumps(selected).encode("utf-8")))
-
-
-async def planner_matrix(payload):
-    planner = await asyncio.create_subprocess_exec(
-        "node", os.path.join(HERE, "plan-screens.mjs"), "--matrix",
-        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE)
-    stdout, _ = await planner.communicate(payload)
-    if planner.returncode:
-        raise RuntimeError(f"Device screen planner exited with status {planner.returncode}")
-    # Never publish a partial or empty matrix. pr.yml retries selection as a full run,
-    # then uses the emergency full matrix if even the full planner fails.
-    matrix = json.loads(stdout)
-    if not isinstance(matrix, dict):
-        raise ValueError("Expected a device screen plan")
-    sizes, seconds = matrix.get("sizes"), matrix.get("seconds")
-    if (not isinstance(sizes, list) or not sizes or not isinstance(seconds, list)
-            or len(sizes) != len(seconds) or any(type(n) is not int or n < 0 for n in sizes + seconds)):
-        raise ValueError("Invalid device shard counts or costs")
-    return matrix
 
 
 # Always drawn on a pull request, so the device harness runs whatever the change: a native card, cards inside
@@ -957,7 +931,7 @@ def corpus_change(sel, path, cases, device_known, ref_provenance_only=None):
 
 
 def plan(sel, cases):
-    """{mode: full|selected|skip, cases: [id], shards: [i], count, affected, smoke, affected_cases: [id], summary: [lines]}."""
+    """{mode: full|selected|skip, cases: [id], affected, smoke, affected_cases: [id], summary: [lines]}."""
     lines = ["### Device parity: which cases this pull request draws", ""]
     affected = {c: w for c, w in sel.affected.items() if c in cases and drawn(cases[c])}
     not_drawn = sorted(c for c in sel.affected if c in cases and not drawn(cases[c]))
@@ -966,18 +940,12 @@ def plan(sel, cases):
         if not_drawn:
             lines += [f"{len(not_drawn)} affected case(s) the device run doesn't draw (HA's frontend draws them, …): "
                   + ", ".join(not_drawn[:20]), ""]
-        return {"mode": "skip", "cases": [], "shards": [], "count": 0, "screens": 0, "affected": 0, "smoke": 0, "affected_cases": [],
+        return {"mode": "skip", "cases": [], "affected": 0, "smoke": 0, "affected_cases": [],
                 "summary": lines + reason_lines(sel)}
     smoke = [c for c in sel.smoke if c not in affected]
     ids = sorted(affected) + smoke
-    matrix = screen_plan(cases if sel.full else ids, cases)
-    sizes = matrix["sizes"]
-    n, screens = len(sizes), sum(sizes)
-    lines += [f"**{screens} planned screen(s) in {n} shard(s)**",
-              f"- Screens per shard: {', '.join(map(str, sizes))}",
-              f"- Estimated draw seconds: {', '.join(map(str, matrix['seconds']))}", ""]
     if sel.full:
-        return {"mode": "full", "cases": [], "shards": list(range(n)), "count": n, "screens": screens,
+        return {"mode": "full", "cases": [],
                 "affected": 0, "smoke": 0, "affected_cases": [],
                 "summary": lines + [f"**The whole corpus:** {sel.full}.", ""] + reason_lines(sel)}
     lines += [f"**{len(ids)} case(s):** {len(affected)} this change can affect, {len(smoke)} from the "
@@ -994,7 +962,7 @@ def plan(sel, cases):
         lines += ["", "</details>", ""]
     # affected_cases: the cases this change can affect, without the smoke set: where a stale device-known.json check
     # fails the run (DeviceParityReportTest, -PvitroDeviceAffected), since this change is what can have fixed it.
-    return {"mode": "selected", "cases": ids, "shards": list(range(n)), "count": n, "screens": screens, "affected": len(affected), "smoke": len(smoke),
+    return {"mode": "selected", "cases": ids, "affected": len(affected), "smoke": len(smoke),
             "affected_cases": sorted(affected), "summary": lines}
 
 
@@ -1123,6 +1091,7 @@ def main(argv=None):
     source.add_argument("--full", metavar="REASON", help="plan the entire device corpus without a diff")
     ap.add_argument("--head", default="HEAD")
     ap.add_argument("--full-label", action="store_true", help="the PR has the device-full label: draw everything")
+    ap.add_argument("--json", action="store_true", help="emit mode and case IDs for plan-screens.mjs --matrix")
     ap.add_argument("--github-output")
     ap.add_argument("--summary")
     ap.add_argument("--cases-file")
@@ -1157,7 +1126,7 @@ def main(argv=None):
                      ref_provenance_only=is_prov_only, full_label=a.full_label)
     p = plan(sel, cases)
     text = "\n".join(p["summary"]) + "\n"
-    print(text)
+    print(json.dumps({"mode": p["mode"], "cases": p["cases"]}) if a.json else text)
     if a.summary:
         with open(a.summary, "a", encoding="utf-8") as fh:
             fh.write(text)
@@ -1170,8 +1139,6 @@ def main(argv=None):
     if a.github_output:
         with open(a.github_output, "a", encoding="utf-8") as fh:
             fh.write(f"mode={p['mode']}\n")
-            fh.write(f"shards={json.dumps(p['shards'])}\n")
-            fh.write(f"count={p['count']}\n")
             fh.write(f"cases={','.join(p['cases'])}\n")
             fh.write(f"affected_cases={','.join(p['affected_cases'])}\n")
             fh.write(f"affected={p['affected']}\nsmoke={p['smoke']}\n")

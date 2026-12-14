@@ -45,8 +45,9 @@ class WorkflowTest(unittest.IsolatedAsyncioTestCase):
                 if status:
                     env["DEVICE_CASES_FILE"] = "selected cases.txt"
                 proc = await asyncio.create_subprocess_exec(
-                    "bash", str(HERE / "draw-ci.sh"), "0", cwd=tmp, env=env, stdout=asyncio.subprocess.PIPE)
-                stdout, _ = await proc.communicate()
+                    "bash", "tools/vitro-parity/draw-ci.sh", "0", cwd=HERE.parents[1],
+                    env=env, stdout=asyncio.subprocess.PIPE)
+                stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=10)
                 draw, *args, stop_cmd, warning = stdout.decode().splitlines()
                 self.assertEqual(args[args.index("--shard") + 1], "0/2")
                 if status:

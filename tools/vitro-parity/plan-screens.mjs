@@ -14,18 +14,15 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { islandArea, islandCards, MAX_ISLAND_AREA, MAX_ISLANDS, rowsOf, shardPlan } from './lib/batches.mjs';
-import { devicePlan, heightOf, loadCases, refOf } from './lib/corpus.mjs';
+import { deviceMatrix, devicePlan, heightOf, loadCases, refOf } from './lib/corpus.mjs';
 
 const CORPUS = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', 'engines', 'engine-vitro', 'src', 'test', 'parity');
 
 const opts = { top: '15', shards: '', 'max-island-area': String(MAX_ISLAND_AREA), 'max-islands': String(MAX_ISLANDS), cases: '' };
 const argv = process.argv.slice(2);
-// affected.py supplies the selected cases in corpus order on stdin, including smoke cases.
+// CI pipes the selector's mode and case IDs here. No fixture or path comes from stdin.
 if (argv.length === 1 && argv[0] === '--matrix') {
-  const selected = JSON.parse(readFileSync(0, 'utf8'));
-  const { screens } = devicePlan(CORPUS, selected);
-  const { sizes, seconds } = shardPlan(screens);
-  console.log(JSON.stringify({ sizes, seconds }));
+  console.log(JSON.stringify(deviceMatrix(CORPUS, JSON.parse(readFileSync(0, 'utf8')))));
   process.exit(0);
 }
 for (let i = 0; i < argv.length; i += 2) {

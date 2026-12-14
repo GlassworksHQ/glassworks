@@ -1,5 +1,5 @@
-"""tools/vitro-parity/affected.py: which corpus cases a pull request's device parity run draws, and in how many shards."""
-import asyncio
+"""tools/vitro-parity/affected.py: which corpus cases a pull request's device parity run draws, and what it passes to the planner."""
+import io
 import json
 import os
 import re
@@ -478,7 +478,7 @@ class ChooseTest(unittest.TestCase):
             self.assertIsNotNone(self.choose(p).full, p)
         sel = self.choose("docs/ci.md", full_label=True)
         self.assertIn("device-full", sel.full)
-        self.assertEqual(A.plan(sel, self.cases)["count"], 1)
+        self.assertEqual(A.plan(sel, self.cases)["mode"], "full")
 
     def test_what_the_device_comparison_scores_with_draws_everything(self):
         # DeviceParityReportTest, the comparison the device job runs, and every object of the harness's test tree it
@@ -499,7 +499,7 @@ class ChooseTest(unittest.TestCase):
     def test_what_the_device_never_reads_skips_the_run(self):
         p = A.plan(self.choose("docs/vitro.md", "kiln/src/x.ts", "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/ParityRenderer.kt",
                                "engines/engine-vitro/src/test/parity/open.json"), self.cases)
-        self.assertEqual((p["mode"], p["shards"]), ("skip", []))
+        self.assertEqual((p["mode"], p["cases"]), ("skip", []))
         self.assertIn("**Skipped:**", "\n".join(p["summary"]))
 
     def test_the_oracles_running_has_own_code_are_host_only(self):
@@ -511,7 +511,7 @@ class ChooseTest(unittest.TestCase):
 
     def test_a_host_only_harness_change_runs_the_smoke_set(self):
         p = A.plan(self.choose("tools/vitro-parity/report_issues.py"), self.cases)
-        self.assertEqual((p["mode"], p["cases"], p["count"], p["affected"]), ("selected", list(A.SMOKE), 1, 0))
+        self.assertEqual((p["mode"], p["cases"], p["affected"]), ("selected", list(A.SMOKE), 0))
         # The smoke set is never this change's own: a stale known check there doesn't fail the run.
         self.assertEqual(p["affected_cases"], [])
 
@@ -661,7 +661,7 @@ class ChooseTest(unittest.TestCase):
         sel = self.choose(CARDS + "Gauge.kt", kotlin=kotlin)
         self.assertEqual(sorted(sel.affected), ["stack-a"])
         p = A.plan(sel, self.cases)
-        self.assertEqual((p["mode"], p["affected"], p["smoke"], p["count"]), ("selected", 1, len(A.SMOKE), 1))
+        self.assertEqual((p["mode"], p["affected"], p["smoke"]), ("selected", 1, len(A.SMOKE)))
         self.assertEqual(p["cases"], ["stack-a", *A.SMOKE])
         self.assertEqual(p["affected_cases"], ["stack-a"])
 
@@ -682,89 +682,26 @@ class ChooseTest(unittest.TestCase):
         self.assertEqual(p["mode"], "selected")
         self.assertEqual(p["cases"], ["t-tile", *A.SMOKE])
 
-    def test_planner_only_accepts_cases_on_stdin_and_fixed_repo_argv(self):
-        cid = "case with spaces; echo ignored"
-        with patch.object(asyncio, "create_subprocess_exec") as launch:
-            launch.return_value.returncode = 0
-            launch.return_value.communicate.return_value = (b'{"sizes":[1],"seconds":[32]}', None)
-            A.screen_plan([cid], {cid: {"card": {"type": "tile"}}})
-            planner = os.path.join(os.path.dirname(HERE), "plan-screens.mjs")
-            self.assertEqual(launch.await_args.args, ("node", planner, "--matrix"))
-            self.assertFalse(launch.await_args.kwargs.get("shell", False))
-            payload, = launch.return_value.communicate.await_args.args
-            self.assertEqual(json.loads(payload)[0]["id"], cid)
+    def test_ci_selection_never_launches_the_planner(self):
+        with patch.object(sys, "stdout", new_callable=io.StringIO) as out, patch.object(A.subprocess, "run") as run:
+            A.main(["--full", "nightly", "--json"])
+            run.assert_not_called()
+            self.assertEqual(json.loads(out.getvalue()), {"mode": "full", "cases": []})
 
-    def test_invalid_planner_output_cannot_publish_a_partial_matrix(self):
-        for status, output in [(1, b""), (0, b""), (0, b'{"sizes":[],"seconds":[]}'),
-                               (0, b'{"sizes":[2,2],"seconds":[40]}'), (0, b'{"sizes":[-1],"seconds":[1]}')]:
-            with patch.object(asyncio, "create_subprocess_exec") as launch:
-                launch.return_value.returncode = status
-                launch.return_value.communicate.return_value = (output, None)
-                with self.assertRaises((RuntimeError, ValueError)):
-                    A.screen_plan(["tile"], {"tile": {"card": {"type": "tile"}}})
-
-    def test_full_and_selected_use_the_same_packed_screens_and_outgrow_twelve_shards(self):
-        cases = {c: {"card": {"type": "tile"}} for c in A.SMOKE}
-        sel = A.Selection()
-        for i in range(192):
-            cid = f"dialog-{i}"
-            cases[cid] = {"card": {"type": "tile"}, "more_info": "light.demo",
-                          "device_viewports": ["narrow", "compact", "compact"]}
-            sel.add(cid, "dialog")
-        selected = A.plan(sel, cases)
-        sel.everything("nightly")
-        full = A.plan(sel, cases)
-        for p in (selected, full):
-            self.assertEqual(p["screens"], 577)  # 192 dialogs and their two sheets, one packed smoke screen
-            self.assertGreater(p["count"], 12)
-            self.assertEqual(p["shards"], list(range(p["count"])))
-        self.assertEqual(selected["count"], full["count"])
-        self.assertEqual(full["cases"], [])
-        self.assertEqual(selected["affected"], 192)
-
-    def test_the_planner_counts_real_packing_and_skips_frontend_only_cases(self):
-        sel = A.Selection()
-        sel.everything("full")
-        cases = {f"card-{i}": {"card": {"type": "tile"}} for i in range(10)}
-        cases["skipped"] = {"card": {"type": "tile"}, "route": "frontend"}
-        self.assertEqual(A.plan(sel, cases)["screens"], 1)
-        cases["card-0"]["dark"] = False
-        self.assertEqual(A.plan(sel, cases)["screens"], 2)
-
-    def test_filter_profiles_override_panel_frames_without_duplicate_screens(self):
-        case = {"panel": "/history", "panel_action": "filter_types_scrolled", "frames": ["s1"]}
-        case["device_viewports"] = ["compact", "wide", "compact"]
-        sel = A.Selection()
-        sel.everything("full")
-        self.assertEqual(A.plan(sel, {"panel": case})["screens"], 2)
-        case["device_viewports"] = []
-        self.assertEqual(A.plan(sel, {"panel": case})["screens"], 1)
-
-    def test_viewport_heavy_selection_sizes_shards_by_screens(self):
-        # 50 More Info cases × 3 units (dialog + narrow + compact) = 150 screens,
-        # 35 panel cases × 3 viewports (narrow + compact + wide) = 105 screens,
-        # 5 views = 5 screens, plus 7 smoke cards (packed together) => 261 screens from only 97 cases.
-        cases = {c: {"card": {"type": "tile"}} for c in A.SMOKE}
-        for i in range(50):
-            cases[f"mi-{i:02d}"] = {"card": {"type": "tile"}, "more_info": "timer.pasta", "device_viewports": ["narrow", "compact"]}
-        for i in range(35):
-            cases[f"pan-{i:02d}"] = {"panel": "/history", "panel_action": "add_target", "frames": ["s1", "tablet", "mirror"]}
-        for i in range(5):
-            cases[f"vw-{i:02d}"] = {"view_config": {"type": "sections"}}
-        sel = A.Selection()
-        for cid in sorted(cases):
-            if cid not in A.SMOKE:
-                sel.add(cid, "viewport-heavy")
-        p = A.plan(sel, cases)
-        self.assertEqual(p["screens"], 261)
-        self.assertGreaterEqual(p["count"], 6)
-        self.assertEqual(p["shards"], list(range(p["count"])))
+    def test_ci_selection_includes_smoke_ids_but_no_case_data(self):
+        change = [("M", A.PARITY + "/corpus/clock.json")]
+        with patch.object(sys, "stdout", new_callable=io.StringIO) as out, patch.object(A, "changed_files", return_value=change):
+            A.main(["--base", "HEAD", "--json"])
+            self.assertEqual(json.loads(out.getvalue()), {"mode": "selected", "cases": ["clock", *A.SMOKE]})
 
     def test_pr_yml_and_affected_share_shard_sizing(self):
         with open(os.path.join(A.ROOT, ".github", "workflows", "pr.yml"), encoding="utf-8") as fh:
             pr_yml = fh.read()
         selection = pr_yml.split("  vitro-parity-select:", 1)[1].split("  vitro-parity-apk:", 1)[0]
-        self.assertIn("affected.py --full", selection)
+        self.assertIn("affected.py", selection)
+        self.assertIn("set -o pipefail", selection)
+        self.assertIn("timeout 60s node tools/vitro-parity/plan-screens.mjs --matrix", selection)
+        self.assertIn('plan --full', selection)
         self.assertNotIn("count=12", selection)
         self.assertNotIn("outputs.count || 12", pr_yml)
         self.assertIn("SHARDS: ${{ strategy.job-total }}", pr_yml)
@@ -828,13 +765,6 @@ class CorpusTest(unittest.TestCase):
                 affected_only = f.read().splitlines()
         self.assertEqual(affected_only, ["clock"])
         self.assertEqual(drawn_cases, ["clock", *A.SMOKE])
-
-    def test_case_screens_counts_chrome_cases_by_viewport_count(self):
-        chrome_two = {"chrome": {"sidebar": "docked"}, "device_viewports": ["wide", "compact"], "view_config": {"type": "sections"}}
-        chrome_one = {"chrome": {"sidebar": "always_hidden", "action": "drawer"}, "device_viewports": ["narrow"], "view_config": {"type": "sections"}}
-        sel = A.Selection()
-        sel.everything("full")
-        self.assertEqual(A.plan(sel, {"a": chrome_two, "b": chrome_one})["screens"], 3)
 
 if __name__ == "__main__":
     unittest.main()

@@ -500,7 +500,7 @@ A pull request draws the cases its change can affect, plus a fixed smoke set, in
 
 The smoke set (`SMOKE` in `affected.py`) is seven cases every selection adds, so the device harness always runs: a tile (a native card), an entities card (rows), a vertical stack (a container), `x-census-apexcharts-card-line-title` (an island: a community card Vitro never draws), `d-sections-home` (a whole Sections view), `t-tile-available-to-unavailable` (a transition, whose change the run pushes between two draws) and `history-panel-picker-layout-dark` (a native panel with the Add target picker).
 
-Both a selection and the full run go through the same screen planner as `device.mjs`. Each viewport counts once. The planner takes the larger of the shard counts needed for 36 screens or 1,440 estimated draw seconds per job, rounding up. Four full runs averaged 37–41 seconds per completed screen. The 60-minute job also needs time for setup, redraws and Compare. In #2328 two packed screens alone took almost 15 minutes in the same shard.
+The workflow pipes the mode and case IDs from `affected.py --json` to `node tools/vitro-parity/plan-screens.mjs --matrix`. Node loads the corpus and runs the same screen planner as `device.mjs` for both a selection and a full run. Each viewport counts once. The planner takes the larger of the shard counts needed for 36 screens or 1,440 estimated draw seconds per job, rounding up. Four full runs averaged 37–41 seconds per completed screen. The 60-minute job also needs time for setup, redraws and Compare. In #2328 two packed screens alone took almost 15 minutes in the same shard.
 
 `shardPlan` in `lib/batches.mjs` deals the most expensive screens first, reversing direction each round. Its weights come from #2328's web and Vitro draw times, counting split retries against the original screen. The job summary lists the planned counts and costs. Run `node tools/vitro-parity/plan-screens.mjs` for the current full plan. The CI job gives the emulator up to 20 seconds to exit after requesting shutdown, then stops only that job's matching test AVD so Compare can run.
 
@@ -514,7 +514,8 @@ Two ways to the whole corpus on a pull request: the `device-full` label (add it,
 - None of this gates a merge: no required check waits on `vitro-parity` or `vitro-parity-select` (`main` requires `app`, `web`, `scripts`, `root` and `wake-word`; `exp/vitro` none), and a skipped job reports success.
 
 ```sh
-python3 tools/vitro-parity/affected.py --base origin/exp/vitro --head HEAD   # what a pull request of this branch would draw
+python3 tools/vitro-parity/affected.py --base origin/main --head HEAD   # what a pull request of this branch would draw
+python3 tools/vitro-parity/affected.py --base origin/main --json | node tools/vitro-parity/plan-screens.mjs --matrix
 gh workflow run pr.yml --ref <branch> -f base=exp/vitro                      # the same on CI, without a pull request
 ```
 
