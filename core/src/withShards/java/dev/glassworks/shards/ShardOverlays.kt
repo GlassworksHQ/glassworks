@@ -22,20 +22,26 @@ import dev.glassworks.ui.Glass
 
 private val panelText = Catalog("panel")
 
-/** Main thread. One layer in the activity, below all the pane layers and setup. */
+/**
+ * Main thread. One layer in the activity, below all the pane layers, setup and the settings menu. An urgent card (a
+ * call) can't wait under the menu: when one first shows, [attach]'s `urgentShown` runs, and the activity closes the
+ * menu, as a notification does when it reveals itself. Ordinary cards stay under it until it closes.
+ */
 class ShardOverlays {
     private var layer: FrameLayout? = null
     private var quiet = { false }
     private var wake: () -> Unit = {}
+    private var urgentShown: () -> Unit = {}
     private val active = mutableMapOf<String, Entry>()
     private val admissions = mutableMapOf<String, ArrayDeque<Long>>()
     private val main by lazy { Handler(Looper.getMainLooper()) }
 
-    fun attach(parent: FrameLayout, doNotDisturb: () -> Boolean, wakeScreen: () -> Unit) {
+    fun attach(parent: FrameLayout, doNotDisturb: () -> Boolean, wakeScreen: () -> Unit, urgentShown: () -> Unit = {}) {
         layer?.let(::detach)
         layer = parent
         quiet = doNotDisturb
         wake = wakeScreen
+        this.urgentShown = urgentShown
     }
 
     /** Back follows drawing order, including cards that appeared late after Do not disturb. */
@@ -57,6 +63,7 @@ class ShardOverlays {
         layer = null
         quiet = { false }
         wake = {}
+        urgentShown = {}
         active.values.toList().forEach { it.dismiss() }
     }
 
@@ -140,6 +147,8 @@ class ShardOverlays {
         private lateinit var options: OverlayOptions
         private var deadline = Long.MAX_VALUE
         private var woke = false
+        /** Whether this card, once urgent and showing, has had the menu closed for it: once, so a call's updates don't close the menu the person opened again. */
+        private var announced = false
         private val tick = Runnable { refresh() }
 
         override val isShowing: Boolean get() = frame.parent != null
@@ -174,6 +183,10 @@ class ShardOverlays {
                 if (options.wakeScreen && !woke) {
                     woke = true
                     wake()
+                }
+                if (options.urgent && !announced) {
+                    announced = true
+                    urgentShown()
                 }
             }
             if (deadline != Long.MAX_VALUE) main.postDelayed(tick, if (options.urgent) left else minOf(left, 1_000L))
