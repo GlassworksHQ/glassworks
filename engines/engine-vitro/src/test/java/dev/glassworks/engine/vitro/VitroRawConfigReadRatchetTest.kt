@@ -335,7 +335,7 @@ class VitroRawConfigReadRatchetTest {
             "cards/MushroomParts.kt" to 1,
             "cards/MushroomSelectCard.kt" to 1,
             "cards/MushroomTileLayout.kt" to 1,
-            "cards/MushroomTitleCard.kt" to 3,
+            "cards/MushroomTitleCard.kt" to 1,
             "cards/PictureCard.kt" to 6,
             "cards/PictureElementsCard.kt" to 14,
             "cards/PictureHeaderFooterView.kt" to 3,
