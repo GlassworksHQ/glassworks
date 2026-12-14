@@ -1,17 +1,18 @@
 ---
 topic: android
-evidence: read
+evidence: verified
 ---
 
 # Intercom: can panels call each other with no SIP server, and know who's calling?
 
-**Status (2026-12-13): partly working.** Pinned and tested against baresip 4.14.0's source: the custom-header and
-fingerprint mechanics, the two patches that close the gaps, and a host test where two agents carry headers both ways
-and read the other's SDP. The shard's discovery, proofs, allowlist and pairing pass JVM tests. Real panel-to-panel
-calls haven't run yet.
+**Status (2026-12-14): partly working.** Pinned and tested against baresip 4.14.0's source: the custom-header and
+fingerprint mechanics, the two patches that close the gaps, and host tests where two agents carry headers both ways,
+read the other's SDP, and sign over a Call-ID that only exists from `call_connect()` on. On real hardware an S1 and a
+Pixel Tablet find each other across subnets through Home Assistant. The first calls found two bugs, now fixed (item 8).
+Calls between them haven't completed yet.
 
-Device: none yet (build host only). Tools: baresip 4.14.0 and re 4.14.0 (the shard's pinned sources), GCC 13.3 and
-OpenSSL 3.0.13 on METIS's WSL Ubuntu 24.04 for the host test.
+Devices: Aqara S1 Plus (Android 10) and Pixel Tablet (Android 17), on signed test builds. Tools: baresip 4.14.0 and
+re 4.14.0 (the shard's pinned sources), GCC 13.3 and OpenSSL 3.0.13 on METIS's WSL Ubuntu 24.04 for the host tests.
 
 ## Question
 
@@ -43,9 +44,10 @@ numeric comparison (commit, then reveal) covers networks where neither works.
 
 ## What we tried
 
-1. **Custom headers on an outgoing INVITE** (2026-12-13, read). `ua_call_alloc()`, then `call_set_custom_hdrs()`, then
-   `call_connect()` is a public two-step path (`ua_connect()` does both in one go). After the alloc, the call's
-   Call-ID exists (`call_id()`), and dtls_srtp has already set the session-level `a=fingerprint`
+1. **Custom headers on an outgoing INVITE** (2026-12-13, read; partly wrong, see item 8). `ua_call_alloc()`, then
+   `call_set_custom_hdrs()`, then `call_connect()` is a public two-step path (`ua_connect()` does both in one go). The
+   reading was that the call's Call-ID exists after the alloc; it doesn't (item 8). dtls_srtp has already set the
+   session-level `a=fingerprint`
    (`modules/dtls_srtp/dtls_srtp.c:192`). There's no getter for a session-level local attribute, so the bridge
    `sdp_encode()`s the local session and reads the fingerprint line. The proof then covers the real Call-ID.
 
@@ -130,6 +132,36 @@ numeric comparison (commit, then reveal) covers networks where neither works.
      `am stopservice` is refused to the shell. The 5 s wait stays until a path that stops the service in-process can be
      timed.
 
+8. **Two panels, across subnets: discovery, then two bugs** (2026-12-14, verified). The S1 on the IoT network and a
+   Pixel Tablet (Android 17) on the main network, both on signed test builds as 1.1.4. adb ran over Wireless debugging,
+   on an adb server of our own with no USB and no mDNS; the pairing and connect ports came from a one-off zeroconf query.
+   - **Discovery through Home Assistant alone works across subnets.** Each panel's *Intercom peer* entity showed in Home
+     Assistant: the tablet's carried its IPv4 address and one non-link-local IPv6, as `PeerRecord.publishable` allows.
+     Each panel's Intercom settings listed the other within a minute. DNS-SD doesn't cross subnets, and didn't.
+   - **Bug: no call started, either way.** Home Assistant's `call` with the other panel's name failed with "Couldn't place
+     the call (error 2)". A host program doing what the bridge's first step did (`ua_call_alloc` on a `dtls_srtp`
+     account, then reading the SDP) showed why:
+     ```
+     ua_call_alloc 0 call=0x…
+     call_id (null)
+     a=fingerprint:SHA-256 16:DE:…
+     ```
+     baresip makes the Call-ID in `call_connect()` (`src/call.c:1062`), not at allocation, so item 1's reading was wrong
+     there. `call_connect()` raises OUTGOING on the same thread with the Call-ID set, then sends the INVITE. The bridge now
+     asks Kotlin for the proof at OUTGOING (`sign_connecting`), so the proof still covers the Call-ID, with no new patch.
+     `native/test/outgoing_test.c` holds that order: `OUTGOING, call_id=set` … `INCOMING header matches the Call-ID: OK`.
+   - **Bug: the S1 went deaf once.** Right after an update restart, baresip's transport reset failed:
+     ```
+     W Glassworks.Intercom: ua: SIP Transport failed: Address already in use [98]
+     ```
+     Nothing listened on UDP 5060 after that (`/proc/net/udp` had no `:13C4`), and nothing would have recovered it until
+     the next network change. Its addresses then matched what baresip held, so the bridge saw nothing to rebind. The next
+     restart bound normally. The bridge now redoes a reset that failed, and the shard tries again 1, 2, 4… up to 60 s
+     apart. A success resets the delay, and a stop drops a try still waiting.
+   - On the tablet, Glassworks had never been allowed to draw over other apps (`appops` `SYSTEM_ALERT_WINDOW: default`),
+     so Manage couldn't show it an install code (503, "The panel can't show a code right now"). It was allowed for the
+     installs and goes back to `default` at the restore.
+
 ## Result
 
 | Question | Answer | Confidence |
@@ -139,7 +171,8 @@ numeric comparison (commit, then reveal) covers networks where neither works.
 | The other end's SDP fingerprint, per call | Yes, with patch 0002 | verified (host test) |
 | A DTLS certificate that doesn't match the SDP fingerprint | The call closes, no keys | read |
 | Panels find each other, accept known ones, refuse strangers, pair by hand | Yes, in the shard's JVM tests | verified (tests) |
-| On real panels, same subnet and across subnets | Not run yet | untested |
+| Panels find each other across subnets through Home Assistant | Yes, S1 (IoT network) and tablet (main network) | verified |
+| Calls between panels, same subnet and across subnets | Not run yet: the first try found the Call-ID bug (item 8), fixed and host-tested | untested |
 
 ## How to reproduce
 
