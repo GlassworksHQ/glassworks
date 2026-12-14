@@ -13,6 +13,8 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.accessibility.AccessibilityManager
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -40,8 +42,12 @@ internal data class CameraStatus(
     val upgrading: CameraStreamKind? = null,
 ) {
     companion object {
-        fun of(plan: List<PlannedStream>, slots: Map<CameraStreamKind, CameraSlot>): CameraStatus {
+        fun of(plan: List<PlannedStream>, slots: Map<CameraStreamKind, CameraSlot>, shown: CameraStreamKind?): CameraStatus {
             val visible = plan.firstOrNull { it.visible }?.kind
+            // LiveCameraFeed keeps the old MJPEG picture until video has a frame. The new player is still an upgrade.
+            if (shown == CameraStreamKind.MJPEG && visible != shown) {
+                return CameraStatus(shown, connecting = false, upgrading = visible?.takeIf { it in slots })
+            }
             val playing = slots[visible]?.hasFrame == true
             val upgrading = if (playing) plan.firstOrNull { !it.visible && it.kind in slots }?.kind else null
             return CameraStatus(visible, !playing, upgrading)
@@ -62,6 +68,10 @@ internal class CameraStreamBadge(
     private var dialog: Dialog? = null
     private var status = CameraStatus()
     private var controls = true
+    private val accessibility = context.getSystemService(AccessibilityManager::class.java)
+    private val accessibilityChanged = AccessibilityManager.AccessibilityStateChangeListener { enabled ->
+        if (enabled) reveal()
+    }
     private val hide = Runnable {
         if (hasFocus() || isHovered || VitroAccess.wanted(context)) reveal() else {
             controls = false
@@ -96,6 +106,14 @@ internal class CameraStreamBadge(
         }
         onFocusChangeListener = OnFocusChangeListener { _, focused -> if (focused) reveal() }
         render()
+    }
+
+    // HA keeps the transparent badge in the focus order, but lets taps reach the picture underneath.
+    override fun onTouchEvent(event: android.view.MotionEvent): Boolean = alpha > 0f && super.onTouchEvent(event)
+
+    override fun performAccessibilityAction(action: Int, arguments: android.os.Bundle?): Boolean {
+        if (action == AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS) reveal()
+        return super.performAccessibilityAction(action, arguments)
     }
 
     override fun getAccessibilityClassName(): CharSequence = android.widget.Button::class.java.name
@@ -158,7 +176,7 @@ internal class CameraStreamBadge(
     }
 
     private fun updateVisibility() {
-        visibility = if (controls || status.connecting || status.upgrading != null) VISIBLE else INVISIBLE
+        alpha = if (controls || status.connecting || status.upgrading != null) 1f else 0f
     }
 
     private fun updatePulse() {
@@ -184,11 +202,13 @@ internal class CameraStreamBadge(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        accessibility?.addAccessibilityStateChangeListener(accessibilityChanged)
         updatePulse()
         reveal()
     }
 
     fun release() {
+        accessibility?.removeAccessibilityStateChangeListener(accessibilityChanged)
         removeCallbacks(hide)
         pulse?.cancel()
         pulse = null

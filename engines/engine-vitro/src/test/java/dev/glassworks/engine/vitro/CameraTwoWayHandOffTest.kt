@@ -192,6 +192,12 @@ class CameraTwoWayHandOffTest {
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(4))
         assertTrue(button.isShown && button.isFocusable)
         assertEquals(0f, button.alpha, 0f)
+        val down = android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, 1f, 1f, 0)
+        try {
+            assertFalse("a tap should reach the picture while the badge is transparent", button.dispatchTouchEvent(down))
+        } finally {
+            down.recycle()
+        }
         return button
     }
 
