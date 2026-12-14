@@ -151,7 +151,7 @@ class MoreInfoTallSheetTest {
     fun theVacuumsRobotAndButtonsAreCentredOnTheMirror() {
         val (over, under) = vacuumRoom(vacuum("cleaning", fanSpeed = false), fanSpeed = false)
         assertTrue("room over the robot ($over px)", over > 100 * dp)
-        assertEquals(over.toFloat(), under.toFloat(), 1f)
+        assertEquals("Gecko rounds the controls' top to the nearest pixel", (over + under + 1) / 2, over)
     }
 
     @Test
@@ -160,7 +160,7 @@ class MoreInfoTallSheetTest {
         val s = vacuum("docked", fanSpeed = true)
         val (over, under) = vacuumRoom(s, fanSpeed = true)
         assertTrue("room over the robot ($over px)", over > 100 * dp)
-        assertEquals(over.toFloat(), under.toFloat(), 1f)
+        assertEquals("Gecko rounds the controls' top to the nearest pixel", (over + under + 1) / 2, over)
         // The fan speed at the bottom of `.content`, as HA's 'Fan speed' sits at the sheet's foot.
         val body = s.body()
         val menu = s.one<HaControlSelectMenu>()
