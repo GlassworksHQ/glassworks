@@ -82,10 +82,74 @@ class CameraTwoWayHandOffTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
-    private fun showsLive(sheet: MoreInfoSheet): Boolean {
+    private fun badge(sheet: MoreInfoSheet, aria: String): View? {
         val views = ArrayList<View>()
-        sheet.findViewsWithText(views, "LIVE", View.FIND_VIEWS_WITH_TEXT)
-        return views.any { it.isShown }
+        sheet.findViewsWithText(views, aria, View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+        return views.singleOrNull { it.isShown && it.contentDescription == aria }
+    }
+
+    private fun showsLive(sheet: MoreInfoSheet) =
+        badge(sheet, "Streaming with WebRTC. Show connection details") != null
+
+    @Test @Config(qualifiers = "mdpi")
+    fun streamBadgeFollowsTheVisiblePlayerAndOpensConnectionDetails() {
+        val rows = JSONArray(java.io.File("src/test/resources/dev/glassworks/engine/vitro/camera-badge.json").readText())
+        assertEquals(10, rows.length())
+        for (i in 0 until rows.length()) {
+            val row = rows.getJSONObject(i)
+            val kinds = JSONArray()
+            if (!row.isNull("type") && row.getString("type") != "mjpeg") kinds.put(row.getString("type"))
+            if (row.has("upgrading")) kinds.put(row.getString("upgrading"))
+            store.putLocal(camera())
+            CameraKnowledge.of(store).forget()
+            if (!row.isNull("type")) answer(capabilities(false).put("frontend_stream_types", kinds))
+            val factory = object : CameraStreamFactory {
+                override fun create(entityId: String, kind: CameraStreamKind) = object : CameraStream {
+                    override val view = View(activity)
+                    override var listener: CameraStream.Listener? = null
+                    override fun start() {
+                        if (!row.has("upgrading") || kind == CameraStreamKind.HLS) listener?.onFirstFrame(1)
+                    }
+                    override fun setActive(active: Boolean) {}
+                    override fun close() {}
+                }
+            }
+            val context = ctx(CameraPlayers(CameraStreamKind.entries.associateWith { factory }), row.getBoolean("dark")) { _, _ -> }
+            val sheet = MoreInfoSheet(context) {}
+            activity.setContentView(sheet)
+            showWindow(activity.window.decorView)
+            sheet.show(id)
+            idle()
+            val clock = shadowOf(Looper.getMainLooper())
+            if (row.has("upgrading")) clock.idleFor(java.time.Duration.ofMillis(LiveCameraFeed.EXTRA_DELAY_MS))
+            val aria = row.getString("aria")
+            val button = requireNotNull(badge(sheet, aria)) { "missing $aria" }
+            assertTrue(button.isClickable && button.isFocusable)
+            button.measure(0, 0)
+            assertEquals(row.getInt("height"), button.measuredHeight)
+            val lp = button.layoutParams as android.view.ViewGroup.MarginLayoutParams
+            assertEquals(row.getInt("x"), lp.marginStart)
+            assertEquals(row.getInt("y"), lp.topMargin)
+            button.performClick()
+            idle()
+            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+            assertTrue(dialog.isShowing)
+            fun hasText(label: String): Boolean {
+                val matches = ArrayList<View>()
+                dialog.window!!.decorView.findViewsWithText(matches, label, View.FIND_VIEWS_WITH_TEXT)
+                return matches.any { it.isShown }
+            }
+            assertTrue(hasText("Stream connection"))
+            assertEquals(!row.isNull("type"), hasText("In use"))
+            assertEquals(row.has("upgrading"), hasText("Connecting"))
+            assertEquals(row.optString("type") == "mjpeg", hasText("series of still images"))
+            dialog.dismiss()
+            idle()
+            clock.idleFor(java.time.Duration.ofSeconds(4))
+            assertEquals(row.isNull("type") || row.has("upgrading"), badge(sheet, aria) != null)
+            sheet.dismiss()
+            idle()
+        }
     }
 
     @Test @Config(qualifiers = "mdpi")
