@@ -1205,12 +1205,8 @@ jobs:
   # pull requests skip the device run (vitro-parity-select, vitro-parity-apk, vitro-parity); marking a PR ready for
   # review triggers a new run that includes it. On a non-draft pull request: the cases its change can affect, picked
   # from what changed (Vitro's code by the card types it reaches, the corpus case by case), plus a fixed smoke set, in
-  # as few shards as they need (about 42 screens a shard); none when nothing drawn changed. The whole corpus in 12 shards
-  # when the change reaches every card (Vitro's view, the device harness, the fake HA, the core, the workflow) or the
-  # pull request has the `device-full` label (add it, then push or re-run all jobs). Pushes to main and exp/vitro and
-  # the nightly always draw the whole corpus: the issue reporter files and closes from those. It fails closed: unless
-  # this job succeeds, the whole corpus runs. No required check waits on it or on the device run (app, web, scripts,
-  # root and wake-word are main's).
+  # shards sized by the device screen planner. A shared change, the device-full label, a nightly run or a missing
+  # base runs the full corpus with the same planner. A push compares with the last completed push where possible.
   vitro-parity-select:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') && github.event.pull_request.draft != true }}
@@ -1232,10 +1228,12 @@ jobs:
     steps:
       # A pull request checks out its merge commit: its first parent is the base it merges into.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        if: github.event_name == 'pull_request' || github.event_name == 'push' || inputs.base != ''
         with:
           persist-credentials: false
           fetch-depth: 2
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
       - name: Pick the cases
         id: pick
         env:
@@ -1247,43 +1245,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
           DISPATCH_BASE: ${{ inputs.base }}
-        run: |
-          full() { printf 'mode=full\nshards=[0,1,2,3,4,5,6,7,8,9,10,11]\ncount=12\ncases=\naffected=0\nsmoke=0\naffected_cases=\n'; }
-          base=HEAD^1
-          set --
-          if [ "$EVENT" = pull_request ]; then
-            labels=$(gh api "repos/$REPO/issues/$PR/labels" -q '.[].name' 2>/dev/null | paste -sd, - || true)
-            case ",${labels:-$LABELS}," in *,device-full,*) set -- --full-label ;; esac
-          elif [ "$EVENT" = push ]; then
-            # On pushes to main/exp/vitro, draw only the cases changed since the last non-cancelled push run
-            # (or BEFORE) instead of 12 full emulator shards on every merge; the nightly schedule draws the full corpus.
-            prev=$(gh api "repos/$REPO/actions/workflows/pr.yml/runs?branch=$BRANCH&event=push&status=completed&per_page=30" \
-              -q '[.workflow_runs[] | select(.conclusion == "success" or .conclusion == "failure")][0].head_sha // ""' 2>/dev/null || true)
-            if [ -n "$prev" ] && git fetch -q --depth=1 origin "$prev" 2>/dev/null; then
-              base=$(git rev-parse FETCH_HEAD)
-            elif [ -n "$BEFORE" ] && git fetch -q --depth=1 origin "$BEFORE" 2>/dev/null; then
-              base=$(git rev-parse FETCH_HEAD)
-            else
-              full >> "$GITHUB_OUTPUT"
-              echo "Device parity: the whole corpus in 12 shards (no base commit for push)." >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-          elif [ "$EVENT" = workflow_dispatch ] && [ -n "$DISPATCH_BASE" ] && git fetch -q --depth=1 origin "$DISPATCH_BASE" 2>/dev/null; then
-            base=$(git rev-parse FETCH_HEAD)
-          else
-            full >> "$GITHUB_OUTPUT"
-            echo "Device parity: the whole corpus in 12 shards (a $EVENT run)." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          out="$RUNNER_TEMP/select.out"
-          if python3 tools/vitro-parity/affected.py --base "$base" --head HEAD "$@" --github-output "$out" --summary "$GITHUB_STEP_SUMMARY"; then
-            cat "$out" >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning title=Device parity::the case selection failed: the whole corpus runs"
-            full >> "$GITHUB_OUTPUT"
-          fi
+        run: bash tools/vitro-parity/select-ci.sh
 
-  # Builds the device parity androidTest APK ONCE instead of once per shard (up to 12x), saving ~15-30 runner-minutes.
+  # Builds the device parity androidTest APK ONCE instead of once per shard, saving ~15-30 runner-minutes.
   vitro-parity-apk:
     needs: [changes, vitro-parity-select]
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') && github.event.pull_request.draft != true && needs.vitro-parity-select.outputs.mode != 'skip' }}
@@ -1331,11 +1295,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The whole corpus' 12 when the selection didn't succeed (it fails closed).
-        shard: ${{ fromJSON(needs.vitro-parity-select.outputs.shards || '[0,1,2,3,4,5,6,7,8,9,10,11]') }}
-    name: vitro-parity (${{ matrix.shard }} of ${{ needs.vitro-parity-select.outputs.count || 12 }})
+        # Emergency full run only if the planner itself failed. Derive the denominator from the matrix too.
+        shard: ${{ fromJSON(needs.vitro-parity-select.outputs.shards || '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]') }}
+    name: vitro-parity (${{ matrix.shard }} of ${{ strategy.job-total }})
     env:
-      SHARDS: ${{ needs.vitro-parity-select.outputs.count || 12 }}
+      SHARDS: ${{ strategy.job-total }}
+      EMULATOR_PORT: "5554"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -1384,12 +1349,12 @@ jobs:
           SMOKE: ${{ needs.vitro-parity-select.outputs.smoke }}
         run: |
           printf '%s\n' "$CASES" | tr ',' '\n' > "$RUNNER_TEMP/device-cases.txt"
-          echo "DEVICE_CASES=--cases-file $RUNNER_TEMP/device-cases.txt" >> "$GITHUB_ENV"
+          echo "DEVICE_CASES_FILE=$RUNNER_TEMP/device-cases.txt" >> "$GITHUB_ENV"
           # The cases this change can affect, without the smoke set: a device-known.json check of one of them that
           # passes by a clear margin now fails Compare (README.md, "Stale known checks").
           printf '%s\n' "$AFFECTED_CASES" | tr ',' '\n' | sed '/^$/d' > "$RUNNER_TEMP/device-affected.txt"
           echo "DEVICE_AFFECTED=-PvitroDeviceAffected=$RUNNER_TEMP/device-affected.txt" >> "$GITHUB_ENV"
-          echo "**This pull request's selection:** $AFFECTED case(s) its change can affect and $SMOKE from the smoke set, in $SHARDS shard(s) (vitro-parity-select's summary says why). Pushes and the nightly draw the whole corpus." >> "$GITHUB_STEP_SUMMARY"
+          echo "**This pull request's selection:** $AFFECTED case(s) its change can affect and $SMOKE from the smoke set, in $SHARDS shard(s) (vitro-parity-select's summary says why). The nightly draws the whole corpus." >> "$GITHUB_STEP_SUMMARY"
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -1397,7 +1362,10 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Draw the shard
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          ANDROID_SERIAL: emulator-${{ env.EMULATOR_PORT }}
         with:
+          emulator-port: ${{ env.EMULATOR_PORT }}
           api-level: 29
           arch: x86_64
           target: default
@@ -1419,10 +1387,7 @@ jobs:
           # swiftshader_indirect, screens of Bubble Cards wedged the emulator's GPU emulation (its screen grabber stuck,
           # even `adb reboot` unanswered) on three shards of #1064's first full runs.
           emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim -skin 1620x8100 -timezone America/Chicago
-          # EMULATOR_CMD: how device.mjs starts the AVD again if a screen wedges it for good (the runner's AVD is `test`).
-          script: >-
-            grep -Eq '^[[:space:]]*vm[.]heapSize[[:space:]]*=[[:space:]]*576[[:space:]]*$' "$ANDROID_AVD_HOME/test.avd/config.ini" &&
-            EMULATOR_CMD="$ANDROID_HOME/emulator/emulator -avd test -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim -skin 1620x8100 -timezone America/Chicago" node tools/vitro-parity/device.mjs --apk engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk $DEVICE_CASES --shard ${{ matrix.shard }}/$SHARDS --out build/vitro-parity-device
+          script: bash tools/vitro-parity/draw-ci.sh ${{ matrix.shard }}
       - name: Compare
         run: ./gradlew :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' -PvitroDeviceParity=$PWD/build/vitro-parity-device $DEVICE_AFFECTED
       # Each card's web | Vitro | diff strip is img/<case>.png in the report artifact: tools/vitro-parity/summary.py,
