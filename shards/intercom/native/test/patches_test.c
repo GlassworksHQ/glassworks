@@ -102,7 +102,7 @@ int main(void)
 {
 	static const char config[] =
 		"sip_listen\t127.0.0.1:15060\n"
-		"call_accept\tno\n"
+		"call_accept\tyes\n"
 		"audio_player\taufile,/dev/null\n"
 		"audio_source\tausine,440\n"
 		"audio_alert\taufile,/dev/null\n"
@@ -112,6 +112,12 @@ int main(void)
 	int err = libre_init();
 	if (!err) err = conf_configure_buf((const uint8_t *)config, sizeof(config) - 1);
 	if (!err) err = baresip_init(conf_config());
+	/* baresip leaves loopback out of its addresses; both agents live there. */
+	if (!err) {
+		struct sa lo;
+		sa_set_str(&lo, "127.0.0.1", 0);
+		err = net_add_address(baresip_network(), &lo);
+	}
 	if (!err) err = ua_init("patches test", true, false, false);
 	if (!err) err = conf_modules();
 	if (!err) err = ua_alloc(&ua_a, "<sip:a@127.0.0.1>;regint=0");
