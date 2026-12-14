@@ -2,7 +2,8 @@
  "case": "s-thermostat-name-empty-list",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "2750f63d8ff5b397c26c27f1035bf362943576a4878ec72bdb93b310c5bf120b",
+ "pngSha256": "9bd1d9ccd35ef6fdd60aa934a905a30829f70fe831ceaf647f66640e82a65616",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Heating",
    "x": 221.64,
    "y": 101.48,
-   "w": 56.69,
+   "w": 56.7,
    "h": 19,
    "size": 16,
    "weight": 500,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "21",
-   "x": 208.61,
+   "x": 209,
    "y": 130.08,
-   "w": 63.52,
+   "w": 63.5,
    "h": 67,
    "size": 57,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": ".0",
-   "x": 272.13,
+   "x": 272.5,
    "y": 161.08,
-   "w": 19.25,
+   "w": 18.5,
    "h": 28,
    "size": 23.94,
    "weight": 400,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "°C",
-   "x": 272.13,
+   "x": 272.5,
    "y": 137.52,
-   "w": 18.78,
+   "w": 18.5,
    "h": 22,
    "size": 18.81,
    "weight": 400,
@@ -88,9 +89,9 @@
    "slot": 0,
    "clipped": false,
    "text": "19.5 °C",
-   "x": 233.55,
+   "x": 234.19,
    "y": 206.91,
-   "w": 52.97,
+   "w": 51.7,
    "h": 19,
    "size": 16,
    "weight": 500,
@@ -276,5 +277,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
