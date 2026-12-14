@@ -5,16 +5,16 @@ evidence: verified
 
 # SIP intercom: does baresip build for the panel's ABIs with permissive licences only, and does it call?
 
-**Status (2026-12-13): working on an emulator; untested on a panel.** `shards/intercom/native/build.sh` builds baresip
+**Status (2026-12-14).** Audio and incoming H.264 video work on the Aqara S1 Plus.
+`shards/intercom/native/build.sh` builds baresip
 4.14.0 and re (libre) 4.14.0 with OpenSSL 3.5.10 and Opus 1.5.2 for armeabi-v7a, arm64-v8a and x86_64, from
 downloads pinned by sha256, with nothing GPL or LGPL in them, and two builds from different directories give
 byte-identical libraries. One build at API 26 serves every panel: AAudio's API 28 calls are linked weak, so the
 library loads on Android 8 and uses OpenSL ES there. On emulators it registered to Asterisk and called a second
 baresip both ways, Opus and G.711, with 0 packets lost: through AAudio on API 34 (x86_64, and arm64-v8a under
 translation) and through OpenSL ES on API 26 (x86_64; playing only, since the shell can't record on Android 8).
-armeabi-v7a, the S1's ABI, is built and measured but hasn't run: no emulator here runs 32-bit code. The spike also
-found that baresip has to be told when the panel's network changes. Video and the microphone claim are research
-only.
+The [video measurements](#video-h264-from-a-door-station-without-ffmpeg) cover the 32-bit build on hardware.
+The spike also found that baresip has to be told when the panel's network changes.
 
 Device: Android Emulator, API 34 and API 26 `google_apis` x86_64 images (API 34 with ARM64 translation), headless.
 Build host: METIS's
@@ -442,7 +442,7 @@ Three choices shaped the script:
 | Licences | BSD-3-Clause (re, baresip, Opus) and Apache-2.0 (OpenSSL); nothing GPL or LGPL compiled in | verified (licence files, and `grep` for GPL/LGPL text in every source the build compiles) |
 | Size per ABI, both libraries, stripped | armeabi-v7a 5.6 MB, arm64-v8a 8.0 MB | verified |
 | Registers and calls? | Yes: registration, calls in and out, Opus and G.711, AAudio on API 34 and OpenSL ES on API 26, RTP both ways on emulators | verified |
-| On an S1 (armeabi-v7a, Android 10)? | Not run yet | untested |
+| On an S1 (armeabi-v7a, Android 10)? | G.711 and H.264 calls beside Vitro, including 720p30 | verified |
 
 ### Licences of what the build ships
 
@@ -496,8 +496,7 @@ them offer G.711, which is enough; G.722 is common too, but stays out (see Next 
   encoder. Both the offer and the answer restrict video to `recvonly`.
 - It needs a keyframe to start: on loss, send RTCP PLI/FIR and wait for the next IDR. baresip's video stream already
   sends one whenever the decoder's `dech` returns an error (`request_picture_update` in `src/video.c`).
-- No H.264 code ships with the shard: Android's decoder is the device's (hardware on most SoCs, or Google's
-  software `c2.android.avc.decoder`), and its patent licensing is the OEM's.
+- The shard ships no H.264 decoder. Android supplies the device's decoder.
 - Sending video (a panel camera to the door) is out of scope for the first shard; the same module could later wrap
   an `AMediaCodec` encoder.
 
@@ -515,7 +514,56 @@ still truncate a large NAL. We call `udp_rxsz_set` on the video RTP socket befor
 the Android link and the large-packet loopback guard that dependency when the pin changes. Neither the display
 nor the receive size needs a baresip patch.
 
-**Still to verify on hardware.** Check 720p alongside GeckoView on the S1 and the same stream on the Pixel Tablet.
+**Verified on the Aqara S1 Plus, 2026-12-14** ([#2358](https://github.com/GlassworksHQ/glassworks/issues/2358)).
+The S1 handles 720p30. Door stations commonly send 10–15 fps. The offer advertises H.264 level 3.1 and leaves
+the rate to the station. The decoder was `OMX.allwinner.video.decoder.avc` on Android 10 beside a running Vitro
+dashboard. We did not test GeckoView, the Pixel Tablet or a commercial door station in this run.
+
+Each call lasted two minutes over the LAN. A baresip peer sent G.711 and a looped four-second Baseline clip.
+For the first two calls a test-only shard counted `onSurfaceTextureUpdated` callbacks. The remaining calls added
+jitter buffer, depacketizer and codec counters. First frame runs from creating the video area to its first update.
+CPU is sampled app usage as a percentage of one core (about 18% idle). Memory is app PSS from
+`adb shell dumpsys meminfo sh.edm.s1kiosk`. These are samples, not peaks.
+
+| Stream | Mode | First frame | Texture updates / sent | Fewer updates than frames sent | PLIs | App CPU | App PSS, idle → call |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1280×720, 30 fps | 1 | 1.159 s | 3,221 / 3,600 | 379 | 16 | ~62% | 137 → 148 MiB |
+| 1280×720, 30 fps | 0 | 1.168 s | 3,225 / 3,600 | 375 | 18 | 57–60% | 129 → 143–145 MiB |
+| 1280×720, 30 fps, extra counters | 1 | 1.179 s | 3,235 / 3,600 | 365 | 17 | 52% | 134 → 142 MiB |
+| 1280×720, 15 fps | 1 | 1.202 s | 1,634 / 1,800 | 166 | 25 | 33% | 129 → 143–150 MiB |
+| 848×480, 30 fps | 1 | 1.160 s | 3,129 / 3,600 | 471 | 27 | 50% | 137 → 131–144 MiB |
+
+**Where frames went in the measured build.** In the instrumented 720p30 call, 21,012 of 21,030 RTP packets reached the depacketizer.
+Baresip counted 16 sequence gaps (18 packets missing, including one too late), 567 out-of-order arrivals and
+no jitter-buffer overflow. Of the 3,600 pictures, 15 were lost to damage, 168 waited for the next IDR and two
+found no free decoder input buffer. No malformed payload or unterminated FU-A was reported. MediaCodec accepted
+3,415 pictures and released 3,414 outputs for display, with no decoder errors or stalls. The TextureView reported
+3,235 updates. It can combine several outputs into one update. A missing callback alone doesn't prove a decoder drop.
+
+The sender kept a one-second keyframe interval even after a PLI. Baresip can repeat a request before that IDR,
+so PLI count and packet loss differ. Door stations that answer PLI immediately can recover sooner. The receiver keeps
+the last good picture until it gets a fresh IDR. The return audio had no RTP sequence gaps. Receiver reports
+showed zero to three lost audio packets toward the panel per two-minute call. No audio errors were logged.
+We checked transport and playback diagnostics, without recording room audio.
+
+**Reproduction.** Build the signed test APK with the installed release's version (1.1.4 here), install with
+`adb install -r`, and install the test shard through Manage. Only the test package set `minApp` to 1.1.4.
+The host generated Annex B with `ffmpeg -f lavfi -i testsrc2=size=1280x720:rate=30 -t 4 -c:v libx264 -profile:v baseline -level 3.1 -g 30 -f h264 door.h264`.
+Send one NAL per packet in mode 0 or fragment at 1,200 bytes in mode 1. Count markers and RTCP PLIs at the relay
+and sample process CPU over four seconds. Check `adb shell dumpsys media.resource_manager` before and after hang-up.
+
+**Five short calls.** At 720p30, mode 1, each 12-second call had one active video codec. Every hang-up
+destroyed the texture and returned the active codec count to zero. SurfaceFlinger showed three app layers
+throughout. The view count went from 804 to 810 and back each time. PSS was 136.6 MiB before the sequence and
+124.4, 129.0, 123.7, 123.4 and 122.6 MiB after hang-up. Each run ended with one more input than output.
+There was no accumulation across calls. We removed the shard, restored the exact release APK (verified by
+SHA-256), and checked Thread router mode and the original call and media volumes.
+
+**Follow-up verified by host test.** The fifth short call had no RTP gaps but two input-buffer misses and
+four PLIs. The measured build treated a busy input buffer as a lost picture. The final receiver waits up to
+1 ms for a slot, then holds up to three compressed pictures in order and retries on the re timer. Overflow
+breaks the reference chain and requests a fresh IDR. A fake codec in `native/test/video_test.c` withholds
+input slots through both a short stall and overflow. We did not repeat the device measurements with this queue.
 
 ### Microphone and speaker: what the shard needs from Core
 
@@ -647,9 +695,8 @@ All of it runs on a build host and an emulator; nothing touches a panel or the r
 
 Decided by the maintainer (2026-12-13), to carry into the shard itself:
 
-- **armeabi-v7a runs on the real S1 before the shard ships.** It's the only 32-bit target and no emulator here runs
-  it. Check the dev panel's version and radio mode first and put it back afterwards. Also check AAudio on its Android
-  10 HAL, the echo canceller with `VOICE_COMMUNICATION`, and CPU during an Opus call next to GeckoView.
+- **armeabi-v7a ran on the S1** in the video tests above. Echo cancellation with `VOICE_COMMUNICATION` and
+  CPU during an Opus call next to GeckoView still need a separate check.
 - **Re-measure the playback buffer on native arm64 hardware.** The overruns and underruns in item 12 were measured
   under translation.
 - **Opus is forced mono** in the shard's config (item 10), and the config loads `aaudio` on SDK 28 and up, `opensles`
@@ -674,4 +721,4 @@ Decided by the maintainer (2026-12-13), to carry into the shard itself:
   or the Conscrypt APEX's on Android 14+), but not CAs a user added; untested. A door station's own certificate is
   often self-signed, so pinning one per door may be the real answer (untested).
 - **NAT keepalive and re-registration** over hours, and what the panel does when HA restarts or Wi-Fi drops mid-call.
-- **Video** on the S1 and Pixel Tablet, as described in the H.264 section above.
+- **Video** with a commercial door station that responds to picture updates, and on the Pixel Tablet.

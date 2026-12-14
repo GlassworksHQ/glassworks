@@ -23,7 +23,7 @@
   "intercom.account.title": "SIP-konto",
   "intercom.display_name.title": "Namn vid samtal",
   "intercom.display_name.detail": "Det som andra sidan ser när panelen ringer. Lämna tomt för att visa kontot.",
-  "intercom.beta": "Beta: bara ljudsamtal tills vidare. Video från porttelefoner kommer senare.",
+  "intercom.beta": "I den här betaversionen kan du se video från kompatibla porttelefoner. Panelen skickar bara ljud.",
   "intercom.problem.busy": "Panelen är redan i ett samtal.",
   "intercom.problem.microphone_busy": "Mikrofonen är upptagen: ett röstsamtal använder den.",
   "intercom.problem.speaker_busy": "Högtalaren är upptagen.",

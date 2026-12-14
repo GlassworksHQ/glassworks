@@ -23,7 +23,7 @@
   "intercom.account.title": "SIP-account",
   "intercom.display_name.title": "Naam bij gesprekken",
   "intercom.display_name.detail": "Wat de andere kant ziet als het paneel belt. Laat het leeg om het account te tonen.",
-  "intercom.beta": "Bèta: voorlopig alleen spraakgesprekken. Video van deurstations komt later.",
+  "intercom.beta": "In deze bèta zie je het beeld van geschikte deurstations. Je paneel verstuurt alleen geluid.",
   "intercom.problem.busy": "Het paneel is al in gesprek.",
   "intercom.problem.microphone_busy": "De microfoon is bezet: een spraakgesprek gebruikt hem.",
   "intercom.problem.speaker_busy": "De luidspreker is bezet.",

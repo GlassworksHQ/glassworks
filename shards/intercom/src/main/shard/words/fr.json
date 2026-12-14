@@ -23,7 +23,7 @@
   "intercom.account.title": "Compte SIP",
   "intercom.display_name.title": "Nom lors des appels",
   "intercom.display_name.detail": "Ce que voit l’autre côté quand le panneau appelle. Laisse vide pour montrer le compte.",
-  "intercom.beta": "Bêta : appels audio uniquement pour l’instant. La vidéo des portiers viendra plus tard.",
+  "intercom.beta": "Dans cette version bêta, tu peux voir la vidéo des portiers compatibles. Ton panneau envoie uniquement le son.",
   "intercom.problem.busy": "Le panneau est déjà en communication.",
   "intercom.problem.microphone_busy": "Le micro est occupé : une conversation vocale l’utilise.",
   "intercom.problem.speaker_busy": "Le haut-parleur est occupé.",

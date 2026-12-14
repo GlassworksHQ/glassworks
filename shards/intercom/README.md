@@ -106,8 +106,9 @@ PBX are on different networks, turn on NAT support for the extension (in Asteris
 
 - Audio codecs: Opus and G.711 (µ-law and A-law). Every door station speaks G.711. G.722 isn't supported yet.
 - For video, set the door station to H.264 Baseline or Constrained Baseline, packetization mode 1 or 0.
-  Try 720p first. The panel uses Android's decoder. Calls without a compatible video offer still work by voice.
-- The panel listens for SIP on UDP port 5060, and sends and receives audio on UDP ports 10000 to 10100. If a firewall
+  The panel offers level 3.1 (up to 720p at 30 fps) and uses Android's decoder. The door station picks the rate.
+  Calls between panels and calls without a compatible video offer stay audio-only.
+- The panel listens for SIP on UDP port 5060 and uses UDP ports 10000 to 10100 for call audio and incoming video. If a firewall
   sits between your panels (separate VLANs, say), allow both, both ways, between them. A call the firewall blocks says
   so on the card: the panel couldn't reach the other one.
 - With a server, the panel registers every minute, so a router between them keeps the way in open for calls.
