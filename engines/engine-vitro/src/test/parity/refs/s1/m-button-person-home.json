@@ -2,7 +2,8 @@
  "case": "m-button-person-home",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "19a8911c415700463692718e21448f3ef3eaf3239c27feaeea6f28c8677a5e43",
+ "pngSha256": "fa6077108b06feb4acffff8f729d63630faf044a66f7089b273f0258e373f7d3",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Robin",
-   "x": 102.66,
+   "x": 102.5,
    "y": 93.75,
-   "w": 40.67,
+   "w": 41,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -99,5 +100,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

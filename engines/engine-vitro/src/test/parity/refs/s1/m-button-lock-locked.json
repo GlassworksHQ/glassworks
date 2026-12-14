@@ -2,7 +2,8 @@
  "case": "m-button-lock-locked",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "7ea216c003187920d8c44679ae562a2e8553d6350e0af5226df0e18eb1c4a18f",
+ "pngSha256": "effc3256049a5d81008d355ac745a15844359773bf67b157c7a06cbdfc3323db",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Front Door Lock",
-   "x": 66.31,
+   "x": 66.5,
    "y": 93.75,
-   "w": 113.38,
+   "w": 113,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -112,5 +113,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
