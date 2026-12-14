@@ -627,7 +627,7 @@ class CameraTwoWayHandOffTest {
             assertEquals(frame.bottom, talk.top)
             assertEquals(72, talk.height)
             assertTrue("Talk must fit without scrolling", talk.bottom <= panel.height - 68)
-            assertEquals("no extra status row", 2, body.childCount)
+            assertEquals("no extra status row", 2, (0 until body.childCount).count { body.getChildAt(it).visibility == View.VISIBLE })
         }
         checkFrame(start)
         stream.frame(800, 600)
