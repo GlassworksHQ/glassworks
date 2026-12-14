@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planBatches, batchSections, batchKey, screenExtras } from '../lib/batches.mjs';
+import { planBatches, batchSections, batchKey, batchManifest, screenExtras } from '../lib/batches.mjs';
 import { actionDialog, pageProbe } from '../lib/devicepage.mjs';
 
 function makeBox(x, y, w, h) {
@@ -169,6 +169,8 @@ test('batches.mjs gives dialog cases dedicated dialog + narrow screens (#2212)',
   assert.equal(planned[0].dialog, 'confirm');
   assert.equal(planned[1].viewport, 'narrow');
   assert.equal(planned[1].dialog, 'confirm');
+  const manifest = batchManifest({ id: 'b000', cases: ['dialog-confirm-dark'], view: 'b000', dialog: 'confirm' }, cases);
+  assert.equal(manifest.dialog, 'confirm');
 });
 
 test('actionDialog clicks tile card inside ha-tile-container shadow root and detects open dialog-box for confirm (#2212)', async () => {

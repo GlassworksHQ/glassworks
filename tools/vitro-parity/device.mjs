@@ -34,7 +34,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { startFakeServer } from './lib/fake.mjs';
-import { aliasTransitions, buttonCardTemplates, planBatches, skipReason, halves, shard as shardOf, sortByViewport, batchView, batchSections, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
+import { aliasTransitions, batchManifest, batchManifestPath, buttonCardTemplates, planBatches, skipReason, halves, shard as shardOf, sortByViewport, batchView, batchSections, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
 import { probeMatchesBatch, probeSource } from './lib/devicepage.mjs';
 import { mountChanges, mountChangesNote, redrawNote, vitroStep, widthLoopFailures } from './lib/redraw.mjs';
@@ -417,8 +417,9 @@ async function main() {
           ...(current.panel_action ? { panelAction: current.panel_action } : {}),
           ...(current.panel_search ? { panelSearch: current.panel_search } : {}),
         } : {};
+        const chromeOpts = current?.chrome ? { chrome: current.chrome } : {};
         const regionsOpt = Array.isArray(current?.regions) && current.regions.length ? { regions: current.regions } : {};
-        probeWanted = { id, src: `(${probe})(${JSON.stringify({ freeze: !!b.freeze, align: !!b.freeze && !current?.panel, ...(moreInfo ? { moreInfo } : {}), ...dialogOpts, ...panelOpts, ...regionsOpt })})` };
+        probeWanted = { id, src: `(${probe})(${JSON.stringify({ freeze: !!b.freeze, align: !!b.freeze && !current?.panel && !current?.chrome, ...(moreInfo ? { moreInfo } : {}), ...dialogOpts, ...panelOpts, ...chromeOpts, ...regionsOpt })})` };
         return send(res, 200, { id });
       }
       if (req.method === 'GET' && u.pathname === '/probe/next') {
@@ -475,7 +476,7 @@ async function main() {
           url: current.panel ? `${fake.origin}${current.panel}` : `${fake.origin}/vitro-harness/${current.id}`,
           harnessUrl: `${fake.origin}/vitro-harness/${current.id}`,
           dark: c0.dark !== false,
-          expect: c0.panel ? 1 : (c0.view_config ? -1 : expect), timeoutMs,
+          expect: c0.panel || c0.chrome ? 1 : (c0.view_config ? -1 : expect), timeoutMs,
           canvasW: Math.round(canvas.width * canvas.density),
           canvasH: Math.round(canvas.height * canvas.density),
           ...(current.viewport ? { viewport: current.viewport } : {}),
@@ -496,6 +497,8 @@ async function main() {
           ...(current.panel_action ? { panelAction: current.panel_action } : {}),
           ...(current.panel_search ? { panelSearch: current.panel_search } : {}),
           ...(current.recorder ? { recorder: current.recorder } : {}),
+          // Dashboard header, overflow menu, and docked/overlay sidebar chrome screens (#2211).
+          ...(current.chrome ? { chrome: current.chrome } : {}),
           ...(Array.isArray(current.regions) && current.regions.length ? { regions: current.regions } : {}),
           // A transition screen: the slots its states before draw (expectBefore), then POST /transition, then [expect].
           ...(current.transition ? { transition: true, expectBefore: c0.view_config ? -1 : current.cases.filter((id) => slotsBefore(id) > 0).length * WIDTHS.length } : {}),
@@ -524,7 +527,10 @@ async function main() {
         }
         // With the screen's stylesheets (a case's `resources`), which the fake lists as Lovelace resources until the next
         // screen: HA's page adds each as its loadLovelaceResources does, and Vitro loads the fonts they declare.
-        await fake.post('/vitro-parity/case', { id: b.batch, fixture: batch.fixture, resources: batch.resources || [] });
+        await fake.post('/vitro-parity/case', {
+          id: b.batch, fixture: batch.fixture, resources: batch.resources || [],
+          ...(batch.chrome_dashboard ? { dashboard: batch.chrome_dashboard } : {}),
+        });
         // The screen's held clock (heldNow), or none: the parity extension holds HA's page's Date there before its first
         // script, asking the fake (GET /api/vitro-parity/held), and DeviceParityRun holds Vitro's own clock (VitroClock)
         // at the same instant, which Vitro writes into each of its island pages too (WebIslandCardView.heldClockScript).
@@ -700,21 +706,9 @@ async function main() {
             return send(res, 200, {});
           }
           if (step === 'islands' || step === 'unsettled') return redraw(step);
+          batchManifestPath(out, batch.id);
           writeFileSync(join(dir, 'batch.json'), JSON.stringify({
-            id: batch.id, cases: batch.cases, sections: batchSections(batch.cases.map((id) => byId.get(id))), view: batch.view, canvas: batch.canvas || CANVAS,
-            ...(batch.viewport ? { viewport: batch.viewport } : {}),
-            // A More Info screen: its slots are the dialog's surface, compared as the case's one `dialog` (DeviceParityReportTest).
-            ...(batch.more_info ? { more_info: batch.more_info } : {}),
-            ...(batch.dialog ? { dialog: batch.dialog } : {}),
-            ...(batch.panel ? { panel: batch.panel } : {}),
-            ...(batch.panel_action ? { panel_action: batch.panel_action } : {}),
-            ...(batch.resources ? { resources: batch.resources } : {}),
-            // Why the screen was drawn a second time (lib/redraw.mjs): the report says a card still missed then was.
-            ...(batch.redrawn ? { redrawn: batch.redrawn } : {}),
-            // How loaded the emulator was while Vitro drew it, each draw (lib/load.mjs): a diagnosis, judged by nothing.
-            load: batch.loads,
-            // The draws before this one that adb's connection dropped during (lib/adbdrop.mjs): the report notes them.
-            ...(adbRecord(batch) ? { adb: adbRecord(batch) } : {}),
+            ...batchManifest(batch, batch.cases.map((id) => byId.get(id)), { adb: adbRecord(batch) }),
           }, null, 1));
           if (adbRecord(batch)) adbScreens[batch.id] = adbRecord(batch);
           // What each island's page last said of itself (its card, its icons: lib/../parity-extension's islandReport), and

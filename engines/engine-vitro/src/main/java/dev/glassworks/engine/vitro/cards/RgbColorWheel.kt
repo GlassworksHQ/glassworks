@@ -6,9 +6,15 @@ package dev.glassworks.engine.vitro.cards
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
@@ -21,8 +27,9 @@ import kotlin.math.roundToInt
  * is reported through [onPreview] during a pan and through [onRelease] for the final pick.
  */
 internal class RgbColorWheelView(context: Context) : View(context) {
-    private val huePaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val whitePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val canvasSize = (400 * resources.displayMetrics.density).roundToInt()
+    private val spectrum = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val transform = Matrix()
     private val thumbFill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val thumbRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -79,6 +86,7 @@ internal class RgbColorWheelView(context: Context) : View(context) {
 
     override fun onDetachedFromWindow() {
         cancelDrag()
+        spectrum.shader = null
         super.onDetachedFromWindow()
     }
 
@@ -96,12 +104,21 @@ internal class RgbColorWheelView(context: Context) : View(context) {
         if (h != hue || s != sat) { hue = h; sat = s; invalidate() }
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        val cx = w / 2f
-        val cy = h / 2f
-        val r = radius().coerceAtLeast(1f)
-        huePaint.shader = android.graphics.SweepGradient(cx, cy, WHEEL_COLORS, null)
-        whitePaint.shader = android.graphics.RadialGradient(cx, cy, r, Color.WHITE, Color.TRANSPARENT, android.graphics.Shader.TileMode.CLAMP)
+    // ha-hs-color-picker draws overlapping two-degree wedges on a transparent 400 CSS px
+    // canvas. Their antialiased tips let the surface show through at the center. Cache only
+    // the stationary spectrum, so dragging repaints just the bitmap and the thumb.
+    private fun drawSpectrum(size: Int): BitmapShader {
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val radius = size / 2f
+        val circle = RectF(0f, 0f, size.toFloat(), size.toFloat())
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        for (angle in 0 until 360) {
+            val edge = LightColor.hsvToArgb(angle.toFloat(), 1f, 1f)
+            paint.shader = RadialGradient(radius, radius, radius, Color.WHITE, edge, Shader.TileMode.CLAMP)
+            canvas.drawArc(circle, angle - 0.5f, 2f, true, paint)
+        }
+        return BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
     }
 
     private fun radius(): Float = minOf(width, height) / 2f
@@ -111,8 +128,14 @@ internal class RgbColorWheelView(context: Context) : View(context) {
         val cy = height / 2f
         val r = radius()
         if (r <= 0f) return
-        canvas.drawCircle(cx, cy, r, huePaint)
-        canvas.drawCircle(cx, cy, r, whitePaint)
+        // The scaled canvas also has border-radius: var(--ha-border-radius-circle). Clip
+        // after filtering so bilinear samples outside the circle cannot bleed onto the sheet.
+        val size = canvasSize
+        val shader = spectrum.shader ?: drawSpectrum(size).also { spectrum.shader = it }
+        transform.setScale(2f * r / size, 2f * r / size)
+        transform.postTranslate(cx - r, cy - r)
+        shader.setLocalMatrix(transform)
+        canvas.drawCircle(cx, cy, r, spectrum)
         val (dx, dy) = offsetOf(hue, sat, r)
         // ha-hs-color-picker.ts draws r=16 with a 2-unit white stroke on a 400-unit view box.
         val scale = 2f * r / 400f

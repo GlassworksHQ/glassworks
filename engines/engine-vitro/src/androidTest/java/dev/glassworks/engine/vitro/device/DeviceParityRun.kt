@@ -266,6 +266,9 @@ class DeviceParityRun {
         val panelAction = batch.optString("panelAction").takeIf { batch.has("panelAction") && !batch.isNull("panelAction") && it.isNotEmpty() }
         val panelSearch = batch.optString("panelSearch").takeIf { batch.has("panelSearch") && !batch.isNull("panelSearch") && it.isNotEmpty() }
         val recorder = batch.optJSONObject("recorder")
+        val chrome = batch.optJSONObject("chrome")
+        val chromeSidebar = chrome?.optString("sidebar", "always_hidden")?.ifBlank { "always_hidden" } ?: "always_hidden"
+        val chromeAction = chrome?.optString("action")?.ifBlank { null }
         val regionSpecs = batch.optJSONArray("regions")?.let { a ->
             (0 until a.length()).mapNotNull { i ->
                 val o = a.optJSONObject(i) ?: return@mapNotNull null
@@ -334,6 +337,14 @@ class DeviceParityRun {
         // earlier screen's timeline had used (more-info-button, more-info-event). Forgotten per screen, as the host
         // harness does per case (ParityRender).
         if (engine == "vitro") dev.glassworks.engine.vitro.cards.HaTimelineChart.resetGenericColors()
+        if (engine == "vitro") {
+            val storage = dev.glassworks.web.HaPageStorage.of(activity)
+            if (chrome != null) {
+                storage.put(haOrigin, JSONObject().put("dockedSidebar", JSONObject.quote(chromeSidebar)).toString())
+            } else {
+                storage.put(haOrigin, "{}")
+            }
+        }
         val host = Host(haOrigin)
         val page: Page = onMain {
             activity.root.removeAllViews()
@@ -354,7 +365,8 @@ class DeviceParityRun {
                 (if ('?' in baseUrl) "&" else "?") + "gw_dark=${if (dark) 1 else 0}&gw_control=" + java.net.URLEncoder.encode(control, "UTF-8") +
                     "&gw_batch=" + java.net.URLEncoder.encode(id, "UTF-8") +
                     (lang?.let { "&gw_lang=" + java.net.URLEncoder.encode(it, "UTF-8") } ?: "") +
-                    (if (panel != null) "&gw_recorder=" + java.net.URLEncoder.encode(recorder?.toString() ?: "{}", "UTF-8") else "")
+                    (if (panel != null) "&gw_recorder=" + java.net.URLEncoder.encode(recorder?.toString() ?: "{}", "UTF-8") else "") +
+                    (if (chrome != null) "&gw_chrome=1&gw_sidebar=" + java.net.URLEncoder.encode(chromeSidebar, "UTF-8") else "")
             onMain { page.load(url) }
             val density = activity.resources.displayMetrics.density
             fun pinClock() {
@@ -367,6 +379,7 @@ class DeviceParityRun {
             val actionDialog = batch.optString("dialog").takeIf { batch.has("dialog") && !batch.isNull("dialog") && it.isNotEmpty() }
             var dialogOpen = false
             var panelOpen = engine == "web" && panel != null
+            var chromeOpen = engine == "web" && chrome != null
             // What the island wait found (Vitro only): how many islands drew, and which pages draw nothing (IslandMiss).
             var islandWait: IslandWait? = null
 
@@ -380,14 +393,12 @@ class DeviceParityRun {
                 // the ones on HA's page (HoldsStill): a marquee caught at another point of its loop each time never settles.
                 else -> onMain {
                     if (freeze) holdStill(page.view)
+                    val wantSidebar = chrome != null && (chromeAction == "drawer" || ((activity.root.width / density) > NativePanels.NARROW_MAX_CSS && (chromeSidebar == "docked" || chromeSidebar == "auto")))
                     VitroDump.dump(
-                        page.view,
-                        density,
-                        dialog = dialogOpen,
-                        panel = panelOpen,
-                        wantPicker = panelAction == "add_target",
-                        regionSpecs = regionSpecs,
+                        page.view, density,
+                        dialog = dialogOpen, panel = panelOpen, wantPicker = panelAction == "add_target", regionSpecs = regionSpecs,
                         dialogKind = if (dialogOpen) actionDialog else null,
+                        chrome = chromeOpen, wantOverflow = chromeAction == "overflow", wantSidebar = wantSidebar,
                     )
                 }
             }
@@ -454,6 +465,9 @@ class DeviceParityRun {
                     // budget (lib/devicepage.mjs and VitroDump: `dialogPending`, #1691).
                     if (dialogOpen && d.optInt("dialogPending") > 0 && waited < timeoutMs / 2) continue
                     if (panelOpen && d.optInt("panelPending") > 0 && waited < timeoutMs / 2) continue
+                    // Requested chrome surfaces (header, overflow menu, docked/overlay sidebar, underlying cards) are
+                    // required for a valid comparison: never accept a capture while chromePending > 0 (#2211).
+                    if (chromeOpen && d.optInt("chromePending") > 0) continue
                     if (ScreenReadiness.ready(n, expect, waited, loaded, otherSlots)) return true
                     // Vitro's compat rule sent the view to HA's frontend (its fallback): no Vitro view will come. Said at once,
                     // for the driver to find the card that does it, rather than after the whole budget.
@@ -490,6 +504,47 @@ class DeviceParityRun {
                     ready = (panelAction == null || openPanelAction(page, panelAction, panelSearch, timeoutMs)) &&
                         awaitReady(1, otherSlots = null)
                 }
+            } else if (chrome != null && engine == "vitro") {
+                // Wait for Vitro's dashboard and translations, then enable dashboard header and sidebar chrome (#2211).
+                val bootDeadline = SystemClock.elapsedRealtime() + timeoutMs / 2
+                while (SystemClock.elapsedRealtime() < bootDeadline) {
+                    val booted = onMain {
+                        host.loaded && VitroDump.vitroView(page.view)?.session != null &&
+                            dev.glassworks.engine.vitro.data.HaText.ui("ui.sidebar.sidebar_toggle").isNotEmpty()
+                    }
+                    if (booted) break
+                    SystemClock.sleep(200)
+                }
+                onMain {
+                    val vv = VitroDump.vitroView(page.view) ?: return@onMain
+                    vv.applyKiosk(JSONObject().put("hideHeader", false).put("hideSidebar", false))
+                }
+                chromeOpen = true
+                // Wait for the header to measure and show before triggering overflow menu or narrow drawer actions.
+                val hdrDeadline = SystemClock.elapsedRealtime() + 10_000
+                while (SystemClock.elapsedRealtime() < hdrDeadline) {
+                    val shown = onMain {
+                        val vv = VitroDump.vitroView(page.view)
+                        vv != null && vv.header.isShown && vv.header.width > 0 && vv.header.height > 0
+                    }
+                    if (shown) break
+                    SystemClock.sleep(100)
+                }
+                if (chromeAction == "overflow") {
+                    val tapped = onMain {
+                        val vv = VitroDump.vitroView(page.view) ?: return@onMain false
+                        val label = dev.glassworks.engine.vitro.data.HaText.ui("ui.panel.lovelace.editor.menu.open")
+                        VitroDump.all(vv.header).firstOrNull { it.contentDescription?.toString() == label }?.performClick() ?: false
+                    }
+                    if (!tapped) Log.w(TAG, "$id vitro: could not tap header overflow menu")
+                } else if (chromeAction == "drawer") {
+                    onMain {
+                        val vv = VitroDump.vitroView(page.view) ?: return@onMain
+                        if (!vv.sidebar.open) vv.sidebar.toggle()
+                    }
+                }
+                since = SystemClock.elapsedRealtime()
+                ready = awaitReady(1, otherSlots = null)
             } else if (!batch.optBoolean("transition")) {
                 ready = awaitReady(expect, otherSlots)
             } else if (awaitReady(batch.optInt("expectBefore", expect), otherSlots = null)) {
@@ -685,6 +740,8 @@ class DeviceParityRun {
                 if (unframed) Log.w(TAG, "$id: no frame came after Vitro's layout; ${if (framed) "a forced layout pass drew one" else "not even after a forced layout pass"}")
             }
             val finalDump = (if (ready) pairDump ?: dump(freeze = true) else last) ?: JSONObject().put("slots", org.json.JSONArray()).put("texts", org.json.JSONArray())
+            // If a requested chrome surface closed or disappeared before the final settled capture, fail readiness (#2211).
+            if (chromeOpen && finalDump.optInt("chromePending") > 0) ready = false
             if (engine == "web" && !dialogOpen) webCalendarScrolls = CalendarScrollPick.webScrolls(finalDump)
             var cap: Bitmap = repinned ?: shot ?: prev ?: screenshot()
             val slotRects = screenSlots(finalDump, engine, dpr = finalDump.optDouble("dpr", density.toDouble()))

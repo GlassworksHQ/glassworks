@@ -9,6 +9,13 @@ Assistant's Frame update card shows. Boot images from frame 0.1.0 on carry the v
 
 ## [Unreleased]
 
+## [1.1.6] - 2026-12-13
+
+**Fixes SELinux access to `/data/glassworks-pub` on Mirror 1.1 so Manage → Security ADB keys, Network ADB, and Bluetooth MAC work under SELinux Enforcing.**
+
+### Fixed
+- **App access to `/data/glassworks-pub` on SELinux Enforcing Android 10:** labels `/data/glassworks-pub` and every published state file (`adb-asking`, `adb-keys`, `adb-result`, `adb-net`, `bluetooth-address`, `frame-bundle`) as `u:object_r:system_file:s0` on write and at agent start, fixing `avc: denied { open }` when Glassworks reads Manage → Security ADB state.
+
 ## [1.1.5] - 2026-12-13
 
 **The first frame update for the lululemon Studio Mirror 1.1 (alpha), with Network ADB from Manage → Security.**

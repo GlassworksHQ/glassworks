@@ -76,6 +76,8 @@ class DeviceActionDialogReportTest {
     }
 
     private fun layoutDialog(root: View, w: Int = 900, h: Int = 600) {
+        // Run Dialog.show()'s posted attach traversal so View.getLocationOnScreen() reflects child offsets.
+        shadowOf(Looper.getMainLooper()).idle()
         root.measure(
             View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY),

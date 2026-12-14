@@ -71,11 +71,15 @@ export async function pageProbe(opts, topLevelViewCards) {
   // drawn one yet it's a page still loading, which the run keeps waiting for (ScreenReadiness).
   const LAYOUTS = ['hui-masonry-view', 'hui-sections-view', 'hui-panel-view', 'hui-sidebar-view'];
   const panelMode = !!(opts && opts.panel);
+  const chromeMode = !!(opts && opts.chrome);
   const loaded = panelMode
     ? !!(opts.panelInfo && opts.panelInfo.el)
-    : all.some((e) => (LAYOUTS.includes(e.localName) || (e.parentElement && e.parentElement.localName === 'hui-view' && /-(view|layout)$/.test(e.localName)))
-      && !!e.shadowRoot && e.hasUpdated !== false);
+    : chromeMode
+      ? !!(opts.chromeInfo && opts.chromeInfo.loaded)
+      : all.some((e) => (LAYOUTS.includes(e.localName) || (e.parentElement && e.parentElement.localName === 'hui-view' && /-(view|layout)$/.test(e.localName)))
+        && !!e.shadowRoot && e.hasUpdated !== false);
   const panelPending = panelMode ? (opts.panelInfo ? opts.panelInfo.pending : 1) : 0;
+  const chromePending = chromeMode ? (opts.chromeInfo ? opts.chromeInfo.pending : 1) : 0;
   // Whether the page has settled: HA's icons load from lazy chunks after their card renders (an `ha-icon` with an
   // `icon` and no path drawn yet), and a Lit element can still have an update queued. A page waiting on a chunk can
   // hold still between two screenshots, so the run waits for both to reach 0 (DeviceParityRun).
@@ -199,7 +203,11 @@ export async function pageProbe(opts, topLevelViewCards) {
       }
     }
   }
-  if (!dialogMode && !panelMode) sections.forEach((sec, si) => {
+  if (chromeMode && opts.chromeInfo && opts.chromeInfo.loaded) {
+    owners.set(document.body || document.documentElement, 0);
+    slots.push({ x: 0, y: 0, w: innerWidth, h: innerHeight, type: 'chrome', section: -1 });
+  }
+  if (!dialogMode && !panelMode && !chromeMode) sections.forEach((sec, si) => {
     if (!sec.shadowRoot) return;
     for (const cell of sec.shadowRoot.querySelectorAll('.container > .card')) {
       if (cell.classList.contains('hidden')) continue;
@@ -219,7 +227,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: inner ? inner.localName : null, section: si });
     }
   });
-  if (!dialogMode && !panelMode && !sections.length && topLevelViewCards) {
+  if (!dialogMode && !panelMode && !chromeMode && !sections.length && topLevelViewCards) {
     for (const card of topLevelViewCards(document)) {
       const inner = [...card.children].find((c) => c.localName !== 'style');
       const r = card.getBoundingClientRect();
@@ -958,6 +966,48 @@ export async function pageProbe(opts, topLevelViewCards) {
       const pane = findIn(pe.shadowRoot, 'ha-filter-pane');
       if (pane && visible(pane)) addReg('sources-pane', pane.getBoundingClientRect(), false);
     }
+  } else if (chromeMode && opts.chromeInfo && opts.chromeInfo.loaded) {
+    const info = opts.chromeInfo;
+    const isShownRect = (el) => {
+      if (!el || !visible(el)) return null;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 ? r : null;
+    };
+    addReg('header', isShownRect(info.headerEl), true);
+    addReg('header-toggle', isShownRect(info.toggleEl), false);
+    addReg('header-actions', isShownRect(info.actionsEl), false);
+    const menuRect = info.menuOpen ? isShownRect(info.menuEl) : null;
+    addReg('overflow-menu', menuRect, true);
+    const sbRect = info.sidebarVisible ? isShownRect(info.sidebarEl) : null;
+    if (sbRect && sbRect.right > 0 && sbRect.left < innerWidth) addReg('sidebar', sbRect, true);
+    // Strip background dashboard texts hidden beneath an open overflow menu or narrow overlay sidebar drawer.
+    const stripUnder = (overlayRect, overlayHost) => {
+      if (!overlayRect || !overlayHost) return;
+      const insideOverlay = (el) => {
+        for (let cur = el; cur; cur = up(cur)) if (cur === overlayHost) return true;
+        return false;
+      };
+      for (let i = texts.length - 1; i >= 0; i--) {
+        const b = texts[i].box;
+        if (!b || insideOverlay(holders[i])) continue;
+        const cx = b.x + b.w / 2; const cy = b.y + b.h / 2;
+        if (cx >= overlayRect.left && cx <= overlayRect.right && cy >= overlayRect.top && cy <= overlayRect.bottom) {
+          texts.splice(i, 1); holders.splice(i, 1);
+        }
+      }
+    };
+    if (menuRect) stripUnder(menuRect, info.dropdownEl || info.menuEl);
+    if (opts.chrome.action === 'drawer' && sbRect) stripUnder(sbRect, info.sidebarEl);
+    // Closed offscreen ha-sidebar still exists in DOM at negative x; drop any text belonging to a hidden sidebar.
+    if (info.sidebarEl && !info.sidebarVisible) {
+      const inSidebar = (el) => {
+        for (let cur = el; cur; cur = up(cur)) if (cur === info.sidebarEl) return true;
+        return false;
+      };
+      for (let i = texts.length - 1; i >= 0; i--) {
+        if (inSidebar(holders[i])) { texts.splice(i, 1); holders.splice(i, 1); }
+      }
+    }
   } else if (dialogMode && opts.dialog) {
     const hostTag = opts.dialog.host || 'ha-more-info-dialog';
     const mi = findIn(document, hostTag);
@@ -989,7 +1039,7 @@ export async function pageProbe(opts, topLevelViewCards) {
     }
   }
   return {
-    loaded, slots, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, panelPending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, slots, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, panelPending, chromePending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
   };
 }
@@ -1516,6 +1566,114 @@ export function panelState(opts) {
 }
 
 /**
+ * Dashboard header, overflow menu, and docked/overlay sidebar state on HA's page (#2211): waits for `hui-root` +
+ * `.header` + translations, applies the requested `dockedSidebar` mode (`always_hidden`, `docked`, `auto`), and once
+ * ready triggers `opts.chrome.action` (`overflow` or `drawer`) at most once without double-toggling.
+ * Runs inside HA's page: self-contained, as [pageProbe].
+ */
+export function chromeState(opts) {
+  if (!opts || !opts.chrome) return null;
+  const find = (root, name) => {
+    if (!root) return null;
+    for (const e of root.querySelectorAll('*')) {
+      if (e.localName === name) return e;
+      if (e.shadowRoot) { const f = find(e.shadowRoot, name); if (f) return f; }
+    }
+    return null;
+  };
+  const shown = (el) => {
+    if (!el) return false;
+    const r = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
+    if (!r || !(r.width > 0 && r.height > 0)) return false;
+    const cs = typeof getComputedStyle === 'function' ? getComputedStyle(el) : null;
+    return !cs || (cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0');
+  };
+  const ha = document.querySelector('home-assistant');
+  const hass = ha && ha.hass;
+  const main = find(document, 'home-assistant-main');
+  const hui = find(document, 'hui-root');
+  const headerEl = hui && hui.shadowRoot && hui.shadowRoot.querySelector('.header');
+  if (!main || !hui || !hui.shadowRoot || !shown(headerEl)) {
+    return { loaded: false, pending: 1, headerEl: null, toggleEl: null, actionsEl: null, dropdownEl: null, menuEl: null, menuOpen: false, sidebarEl: null, sidebarVisible: false };
+  }
+  let pending = 0;
+  const lang = hass && hass.language;
+  const res = (ha && ha.__resources && lang && ha.__resources[lang]) || (hass && hass.resources && lang && hass.resources[lang]);
+  const hasKey = (key) => {
+    if (res && res[key]) return true;
+    if (hass && typeof hass.localize === 'function') {
+      try { const v = hass.localize(key); return Boolean(v && v !== key); } catch (e) { return false; }
+    }
+    return false;
+  };
+  if (ha && ha.__coreProgress) pending++;
+  if (ha && ha.__inflightFragmentTranslations && ha.__inflightFragmentTranslations.size > 0) pending++;
+  if (!hasKey('ui.sidebar.sidebar_toggle')) pending++;
+  // Wait for the underlying dashboard cards to lay out so chrome captures never race the view underneath (#2211).
+  const firstCard = find(hui.shadowRoot, 'hui-card');
+  if (!shown(firstCard)) pending++;
+
+  const wantDock = opts.chrome.sidebar || 'always_hidden';
+  if (hass && hass.dockedSidebar && hass.dockedSidebar !== wantDock) {
+    if (window.__gwChromeDock !== wantDock) {
+      main.dispatchEvent(new CustomEvent('hass-dock-sidebar', { detail: { dock: wantDock }, bubbles: true, composed: true }));
+      window.__gwChromeDock = wantDock;
+    }
+    pending++;
+  }
+
+  const menuBtn = hui.shadowRoot.querySelector('ha-menu-button');
+  const toggleBtn = (menuBtn && menuBtn.shadowRoot && menuBtn.shadowRoot.querySelector('ha-icon-button')) || menuBtn;
+  const toggleEl = shown(menuBtn) && shown(toggleBtn) ? toggleBtn : null;
+  const actionsEl = hui.shadowRoot.querySelector('.action-items');
+
+  const drawerEl = main.shadowRoot && main.shadowRoot.querySelector('ha-drawer');
+  const sidebarEl = find(main.shadowRoot || document, 'ha-sidebar');
+  const sbRect = sidebarEl && typeof sidebarEl.getBoundingClientRect === 'function' ? sidebarEl.getBoundingClientRect() : null;
+  const sbOnscreen = Boolean(sbRect && sbRect.width > 0 && sbRect.height > 0 && sbRect.right > 0 && sbRect.left < innerWidth && shown(sidebarEl));
+  const isNarrow = innerWidth <= 870;
+
+  // Report observed onscreen sidebar geometry unconditionally so ChromeRegion judges width/position mismatches
+  // instead of discarding them; keep readiness (pending) separate for the requested dock/drawer state (#2211).
+  const sidebarVisible = sbOnscreen;
+  if (opts.chrome.action === 'drawer') {
+    if (!(sbOnscreen && (!drawerEl || drawerEl.open !== false) && sbRect.left >= -1)) {
+      pending++;
+      if (!window.__gwChromeDrawerOpened && pending === 1) {
+        main.dispatchEvent(new CustomEvent('hass-toggle-menu', { detail: { open: true }, bubbles: true, composed: true }));
+        window.__gwChromeDrawerOpened = true;
+      }
+    }
+  } else if (!isNarrow && (wantDock === 'docked' || wantDock === 'auto')) {
+    const dockedReady = wantDock === 'docked' ? sbRect && sbRect.width >= 160 : sbRect && sbRect.width >= 20 && sbRect.width <= 120;
+    if (!sbOnscreen || !dockedReady) {
+      pending++;
+    }
+  }
+
+  let dropdownEl = null;
+  let menuEl = null;
+  let menuOpen = false;
+  if (opts.chrome.action === 'overflow') {
+    const trigger = hui.shadowRoot.querySelector('#dashboardmenu');
+    dropdownEl = trigger && typeof trigger.closest === 'function' ? trigger.closest('ha-dropdown') : null;
+    menuEl = dropdownEl && dropdownEl.shadowRoot && (dropdownEl.shadowRoot.querySelector('#menu') || dropdownEl.shadowRoot.querySelector('[part="menu"]'));
+    if (dropdownEl && dropdownEl.open && shown(menuEl)) {
+      menuOpen = true;
+    } else {
+      pending++;
+      if (!window.__gwChromeOverflowOpened && dropdownEl && pending === 1) {
+        if (typeof dropdownEl.showMenu === 'function') dropdownEl.showMenu();
+        else if (trigger && typeof trigger.click === 'function') trigger.click();
+        window.__gwChromeOverflowOpened = true;
+      }
+    }
+  }
+
+  return { loaded: true, pending, headerEl, toggleEl, actionsEl, dropdownEl, menuEl, menuOpen, sidebarEl, sidebarVisible };
+}
+
+/**
  * HA's masonry columns, laid out with every card's settled size. `hui-masonry-view` puts each card in the first column
  * under 5 rows, else the shortest (the first of a tie), by its `getCardSize()`, asked each time it builds its columns.
  * The answer can depend on when it's asked: HA takes 1 for one that takes over 500 ms (`compute-card-size.ts`:
@@ -1881,6 +2039,7 @@ export function probeSource(topLevelViewCards) {
       ...(opts && opts.moreInfo ? { dialog: (${moreInfoDialog})(opts) } : {}),
       ...(opts && opts.dialogKind ? { dialog: (${actionDialog})(opts) } : {}),
       ...(opts && opts.panel ? { panelInfo: (${panelState})(opts) } : {}),
+      ...(opts && opts.chrome ? { chromeInfo: (${chromeState})(opts) } : {}),
     };
     const r = await (${pageProbe})({ ...(opts || {}), ...extra }, ${topLevelViewCards});
     if (m.columnOf.size && r.slots.every((s) => s.section === -1)) {
