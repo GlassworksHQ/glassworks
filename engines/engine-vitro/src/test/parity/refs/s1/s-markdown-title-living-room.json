@@ -2,7 +2,8 @@
  "case": "s-markdown-title-living-room",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "915cdd64a081e282df948df3571385683bedd8a81abd7483f073c2c3a2a135af",
+ "pngSha256": "fac9d07f4bf3953a49d9eb28f2a1feb8a33cbb60cb1caefcf10a5929e792fb1a",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Living Room",
    "x": 17,
    "y": 21,
-   "w": 128.86,
+   "w": 129.84,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -51,7 +52,7 @@
    "text": "Hello",
    "x": 17,
    "y": 76.8,
-   "w": 32.19,
+   "w": 31,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "there",
-   "x": 52.66,
+   "x": 51,
    "y": 76.8,
-   "w": 32.69,
+   "w": 34,
    "h": 16,
    "size": 14,
    "weight": 700,
@@ -89,5 +90,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

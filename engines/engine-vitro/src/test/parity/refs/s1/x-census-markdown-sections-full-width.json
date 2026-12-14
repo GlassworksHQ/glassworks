@@ -2,7 +2,8 @@
  "case": "x-census-markdown-sections-full-width",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "7bfe3a677ac8c1d69750b0dd7dd53156294d5f4b0a1659e1f482c6b9fe5fc973",
+ "pngSha256": "5324cbae45beca4465e269bdac2b11482c57fe013f010e112d5751bb5cba7431",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Now:",
    "x": 17,
    "y": 20,
-   "w": 32.05,
+   "w": 32,
    "h": 16,
    "size": 14,
    "weight": 700,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "solar, the grid meter and the home battery.",
-   "x": 52.5,
+   "x": 52,
    "y": 20,
-   "w": 261.94,
+   "w": 261,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -64,7 +65,7 @@
    "text": "Next:",
    "x": 17,
    "y": 56.39,
-   "w": 33.27,
+   "w": 34,
    "h": 16,
    "size": 14,
    "weight": 700,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "the car charger and the heat pump.",
-   "x": 53.72,
+   "x": 54,
    "y": 56.39,
-   "w": 217.11,
+   "w": 218,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -90,7 +91,7 @@
    "text": "The house draws 1234.5 W right now.",
    "x": 17,
    "y": 92.78,
-   "w": 232.8,
+   "w": 233,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -162,9 +163,29 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.power.name": "Power"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
