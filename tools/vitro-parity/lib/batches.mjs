@@ -507,6 +507,12 @@ export function planBatches(cases, {
  * (`more_info_clean_areas`, #1907).
  */
 export function screenExtras(c) {
+  if (c.more_info && c.more_info_handoff === true) {
+    const subview = c.more_info_tab ? 'more_info_tab'
+      : Array.isArray(c.more_info_clean_areas) ? 'more_info_clean_areas'
+      : c.more_info_light_color ? 'more_info_light_color' : null;
+    if (subview) throw new Error(`more_info_handoff cannot be combined with ${subview} on ${c.more_info}`);
+  }
   return {
     ...(c.resources?.length ? { resources: caseResources(c) } : {}),
     ...(c.more_info ? { more_info: c.more_info } : {}),

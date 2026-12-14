@@ -2353,8 +2353,12 @@ export function probeSource(topLevelViewCards) {
 export function probeMatchesBatch({ current, stage, pageUrl, probeBatch, origin }) {
   if (stage === 'vitro') {
     if (!current?.more_info_handoff || !current.more_info || probeBatch !== `handoff-${current.id}`) return false;
-    const page = URL.parse(pageUrl);
-    return !!page && page.origin === origin && page.pathname === `/vitro-harness/${current.id}`;
+    try {
+      const page = new URL(pageUrl, origin);
+      return page.origin === origin && page.pathname === `/vitro-harness/${current.id}`;
+    } catch {
+      return false;
+    }
   }
   if (!current || stage !== 'web') return false;
   if (probeBatch) return probeBatch === current.id;

@@ -345,18 +345,18 @@ class DeviceParityRun {
         }
         val host = Host(haOrigin)
         val passive = engine == "vitro" && batch.optBoolean("moreInfoHandoff")
-        val page: Page = onMain {
-            handoff = if (passive) HandoffProbe(batch, control) else null
-            activity.root.removeAllViews()
-            activity.nightMode(dark)
-            impl.open(activity, host, if (dark) Color.BLACK else Color.WHITE).also {
-                activity.root.addView(it.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-            }
-        }
-        // Whatever happens below (a probe, a capture or the upload fails), the page goes: closed, not just taken off the
-        // screen, since a hidden GeckoView page keeps running (its probe loop included) and a Vitro page keeps its
-        // socket. The next screen starts with only its own page alive.
+        // Cover opening and attachment too. A hidden Gecko page keeps polling, and a Vitro page keeps its socket.
+        var opened: Page? = null
         try {
+            val page = onMain {
+                handoff = if (passive) HandoffProbe(batch, control) else null
+                activity.root.removeAllViews()
+                activity.nightMode(dark)
+                impl.open(activity, host, if (dark) Color.BLACK else Color.WHITE).also {
+                    opened = it
+                    activity.root.addView(it.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+                }
+            }
             // The web page also gets the screen's profile language (gw_lang): the parity extension starts HA's page in it, as
             // HA's own storage does after its first load in that language (content.js).
             val lang = batch.optString("lang").takeIf { batch.has("lang") && !batch.isNull("lang") && it.isNotEmpty() }
@@ -939,12 +939,15 @@ class DeviceParityRun {
             return if (ready) finalDump.optJSONArray("slots")?.length() ?: 0 else null
         } finally {
             onMain {
-                VitroDump.vitroView(page.view)?.toastsHost?.clear()
                 handoff = null
-                dev.glassworks.engine.vitro.cards.HaConfirmDialog.closeFor(activity)
-                dev.glassworks.engine.vitro.cards.HaCodeDialog.closeFor(activity)
-                activity.root.removeAllViews()
-                page.close()
+                try {
+                    opened?.let { VitroDump.vitroView(it.view)?.toastsHost?.clear() }
+                    dev.glassworks.engine.vitro.cards.HaConfirmDialog.closeFor(activity)
+                    dev.glassworks.engine.vitro.cards.HaCodeDialog.closeFor(activity)
+                    activity.root.removeAllViews()
+                } finally {
+                    opened?.close()
+                }
             }
             VitroClock.reset()
         }
