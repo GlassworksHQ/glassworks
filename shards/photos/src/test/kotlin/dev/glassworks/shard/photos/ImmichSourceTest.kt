@@ -80,6 +80,15 @@ class ImmichSourceTest {
         assertEquals("no temp file left", 0, temp.root.listFiles()!!.size)
     }
 
+    @Test fun `a screensaver closed while it waited for the source makes no call`() {
+        assertNull(source.photo("https://photos.example.com", "k3y", album, temp.root, 0, cancelled = { true }) { it.readText() })
+        assertTrue(asked.isEmpty())
+        // Closed after the list came: the list is kept, and no preview comes down.
+        var closed = false
+        assertNull(source.photo("https://photos.example.com", "k3y", album, temp.root, 0, cancelled = { closed.also { closed = true } }) { it.readText() })
+        assertEquals(listOf("POST /search/metadata"), asked)
+    }
+
     @Test fun `at most twelve calls a minute`() {
         repeat(20) { photo(it) }
         assertTrue("it waited", slept.isNotEmpty())

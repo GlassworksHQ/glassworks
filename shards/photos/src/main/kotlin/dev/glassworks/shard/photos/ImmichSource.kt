@@ -67,10 +67,15 @@ internal class ImmichSource(
     /**
      * Copies the [position]th image of [album] (in the album's order, wrapping) to a temp file in [cache] and decodes
      * it with [decode], which gets the file and must be done with it before returning: the file goes after. Returns
-     * null for no image, or a failure (quiet: the screensaver keeps the picture it has).
+     * null for no image, or a failure (quiet: the screensaver keeps the picture it has). [cancelled] is asked once this
+     * has the source (a settings connection may have held it) and again before the download: a screensaver closed
+     * meanwhile starts no network call.
      */
-    @Synchronized fun <T> photo(url: String, key: String?, album: String, cache: File, position: Int, decode: (File) -> T?): T? {
-        if (album.isBlank() || key.isNullOrBlank()) return null
+    @Synchronized fun <T> photo(
+        url: String, key: String?, album: String, cache: File, position: Int,
+        cancelled: () -> Boolean = { false }, decode: (File) -> T?,
+    ): T? {
+        if (album.isBlank() || key.isNullOrBlank() || cancelled()) return null
         val c = client(url, key) ?: return null
         return try {
             if (imagesFor != album || now() - listedAt >= LIST_EVERY_MS || images.isEmpty() && now() - listedAt >= EMPTY_RETRY_MS) {
@@ -79,7 +84,7 @@ internal class ImmichSource(
                 imagesFor = album
                 listedAt = now()
             }
-            if (images.isEmpty()) return null
+            if (images.isEmpty() || cancelled()) return null
             val id = images[position % images.size]
             val file = File.createTempFile("immich", ".tmp", cache)
             try {

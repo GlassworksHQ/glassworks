@@ -145,7 +145,8 @@ internal class PhotoView(
             val image = runCatching {
                 if (fromImmich) {
                     // The key is read here, on the worker, and goes no further than the client.
-                    immich.photo(url, shard.secrets.get(PhotoKeys.IMMICH_KEY), album, shard.files, position) { file ->
+                    val closed = { request != generation || Thread.currentThread().isInterrupted }
+                    immich.photo(url, shard.secrets.get(PhotoKeys.IMMICH_KEY), album, shard.files, position, closed) { file ->
                         if (request == generation) decode(file, w, h) else null
                     }
                 } else {

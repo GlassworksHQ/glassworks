@@ -4,6 +4,7 @@ package dev.glassworks.shard.photos
 
 import android.os.Handler
 import android.os.Looper
+import dev.glassworks.immich.ImmichException
 import dev.glassworks.shard.Shard
 import dev.glassworks.shard.ShardContext
 import dev.glassworks.shard.ShardEvent
@@ -13,7 +14,8 @@ import java.util.concurrent.Executors
 /**
  * Photos from Home Assistant's My media or an Immich album, under a clock, while the panel is idle. Loading the shard
  * lists no pictures and starts no clock. With Immich chosen it connects in the background to fill the album choice,
- * again when the address or the key changes, and at most every [ImmichSource.LIST_EVERY_MS] after that.
+ * again when the address or the key changes, and at most every [ImmichSource.LIST_EVERY_MS] after that. A failed
+ * connection is tried again after a minute, then less often, up to the same quarter hour.
  */
 class PhotosShard : Shard {
     private lateinit var shard: ShardContext
@@ -24,6 +26,10 @@ class PhotosShard : Shard {
     private var connection: ExecutorService? = null
     /** What the last connection said; null while one runs. */
     @Volatile private var status: ImmichSource.Status? = null
+    /** Counts connections, so an answer for an address or key changed since is dropped. Main thread only. */
+    private var attempt = 0
+    /** The wait before trying a failed connection again: doubles from [RETRY_FIRST_MS] up to [ImmichSource.LIST_EVERY_MS]. */
+    private var retryMs = RETRY_FIRST_MS
 
     private val refresh = Runnable { connect() }
 
@@ -59,7 +65,8 @@ class PhotosShard : Shard {
             if (stopped) return@post
             val key = (event as? ShardEvent.SettingChanged)?.key
             if (key == PhotoKeys.SOURCE || key == PhotoKeys.IMMICH_URL || key == PhotoKeys.IMMICH_KEY) {
-                if (source() == PhotoKeys.IMMICH) connect() else { main.removeCallbacks(refresh); settings() }
+                retryMs = RETRY_FIRST_MS
+                if (source() == PhotoKeys.IMMICH) connect() else { attempt++; main.removeCallbacks(refresh); settings() }
             } else if (event is ShardEvent.LanguageChanged) {
                 settings()
             }
@@ -74,19 +81,38 @@ class PhotosShard : Shard {
         settings()
         val url = shard.prefs.getString(PhotoKeys.IMMICH_URL, "").orEmpty()
         val key = shard.secrets.get(PhotoKeys.IMMICH_KEY)
+        val mine = ++attempt
         val worker = connection ?: Executors.newSingleThreadExecutor().also { connection = it }
         worker.execute {
-            val said = runCatching { immich.connect(url, key) }.getOrElse { ImmichSource.Status.NotSet }
+            val said = runCatching { immich.connect(url, key) }
+                .getOrElse { ImmichSource.Status.Failed(ImmichException.Reason.UNREACHABLE, null) }
             main.post {
-                if (stopped || source() != PhotoKeys.IMMICH) return@post
+                if (stopped || mine != attempt || source() != PhotoKeys.IMMICH) return@post
                 status = said
                 settings()
-                if (said is ImmichSource.Status.Connected) main.postDelayed(refresh, ImmichSource.LIST_EVERY_MS)
+                when (said) {
+                    is ImmichSource.Status.Connected -> {
+                        retryMs = RETRY_FIRST_MS
+                        main.postDelayed(refresh, ImmichSource.LIST_EVERY_MS)
+                    }
+                    // An outage, or a key given its permissions in Immich, shows up without touching the settings.
+                    is ImmichSource.Status.Failed -> {
+                        main.postDelayed(refresh, retryMs)
+                        retryMs = (retryMs * 2).coerceAtMost(ImmichSource.LIST_EVERY_MS)
+                    }
+                    // Nothing set, or an address Photos doesn't use: only a settings change helps.
+                    else -> Unit
+                }
             }
         }
     }
 
     private fun settings() {
         shard.settings.show(photoSettings(shard.words, source(), status))
+    }
+
+    private companion object {
+        /** The first wait before a failed connection is tried again. */
+        const val RETRY_FIRST_MS = 60 * 1000L
     }
 }
