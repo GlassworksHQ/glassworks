@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
+import android.graphics.Color
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -453,6 +454,12 @@ internal fun historyEntry(ctx: VitroCardContext, child: View, timeline: Boolean,
     return box
 }
 
+/** ECharts' `LineView` defaults `areaStyle.opacity` to 0.7, multiplying any alpha already in `areaStyle.color`. */
+internal fun areaStyleColor(color: Int, colorAlpha: Int): Int =
+    Color.argb(Math.round(colorAlpha * ECHARTS_AREA_OPACITY), Color.red(color), Color.green(color), Color.blue(color))
+
+private const val ECHARTS_AREA_OPACITY = 0.7f
+
 /** `_getDefaultHeight`: half the chart's width, at least 200, at most `--chart-max-height` (350). */
 internal fun defaultHistoryChartHeight(widthCss: Double): Float = min(max(widthCss.toFloat() / 2f, 200f), 350f)
 
@@ -480,8 +487,9 @@ internal fun stateHistoryLineSpec(
             val xs = DoubleArray(sampled.size) { sampled[it][0] }
             val ys = DoubleArray(sampled.size) { sampled[it][1] }
             lines += if (sr.fill) {
-                // A fill: no line, the area down to the axis at half opacity (`color + "7F"`).
-                ChartLine(xs, ys, sr.color, 0f, step = true, areaColor = CardSurface.withAlpha(sr.color, 0x7F / 255f), areaToOrigin = true)
+                // A fill: no line, the area down to the axis (`areaStyle: { color: color + "7F" }` multiplied by
+                // ECharts' default `areaStyle.opacity` of 0.7 -> alpha 89 / 0x59).
+                ChartLine(xs, ys, sr.color, 0f, step = true, areaColor = areaStyleColor(sr.color, 0x7F), areaToOrigin = true)
             } else {
                 ChartLine(xs, ys, sr.color, 1.5f, step = true)
             }

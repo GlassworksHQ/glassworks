@@ -14,6 +14,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   anything else, or nothing. It's public with the report; to stay anonymous, copy the report and email it to
   hi@glassworks.dev.
 
+### Fixed
+- **Climate history graphs in Vitro match Home Assistant's heating and cooling shading** and draw temperature lines on top of the shaded area.
+
 ## [1.1.5] - 2026-12-13
 
 **Vitro follows your Home Assistant theme and draws the sidebar, dashboard title, tabs and menus natively.**
