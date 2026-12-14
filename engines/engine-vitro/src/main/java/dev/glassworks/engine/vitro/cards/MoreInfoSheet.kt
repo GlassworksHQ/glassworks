@@ -349,13 +349,13 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         updater?.invoke(s)
     }
 
-    /** Back and Escape leave History or a child view, else close the sheet, as HA's dialog does. */
+    /** Back leaves History or a child view; Escape leaves a child view, else closes the sheet, as HA's dialog does. */
     override fun dispatchGuardedKey(event: android.view.KeyEvent): Boolean {
         if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK || event.keyCode == android.view.KeyEvent.KEYCODE_ESCAPE) {
             if (event.action == android.view.KeyEvent.ACTION_UP && !dismissed) {
                 when {
                     child != null -> closeChild()
-                    showingHistory -> closeHistory()
+                    showingHistory && event.keyCode == android.view.KeyEvent.KEYCODE_BACK -> closeHistory()
                     else -> dismiss()
                 }
             }

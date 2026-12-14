@@ -191,7 +191,7 @@ export async function pageProbe(opts, topLevelViewCards) {
     for (let n = opts.dialog.el; n; n = up(n)) if (n.localName === 'ha-more-info-dialog') { owner = n; break; }
     const inDialog = (e) => { for (let n = e; n; n = up(n)) if (n === owner) return true; return false; };
     dialogPending = all.filter((e) => {
-      if (e.localName !== 'ha-spinner' && e.localName !== 'ha-circular-progress') return false;
+      if (e.localName !== 'ha-spinner' && e.localName !== 'ha-circular-progress' && e.localName !== 'mwc-linear-progress') return false;
       if (!inDialog(e)) return false;
       const b = e.getBoundingClientRect();
       if (!(b.width > 0 && b.height > 0)) return false;
@@ -199,6 +199,13 @@ export async function pageProbe(opts, topLevelViewCards) {
       if (st.visibility === 'hidden' || st.display === 'none' || st.opacity === '0') return false;
       return b.x < r.x + r.width && b.x + b.width > r.x && b.y < r.y + r.height && b.y + b.height > r.y;
     }).length;
+    if (opts.moreInfoTab && opts.dialog.tab !== opts.moreInfoTab) dialogPending = Math.max(dialogPending, 1);
+  } else if (dialogMode && opts.moreInfoTab) {
+    // A requested More Info tab (e.g. History) is still opening or loading (moreInfoDialog returned null while waiting
+    // for ha-more-info-history-and-logbook's chart canvas and spinners to settle): keep dialogPending >= 1 so
+    // DeviceParityRun waits out the full budget instead of settling early on 0 slots at ScreenReadiness.LATE_MS
+    // (mirroring VitroDump's dialogPending for wantHistoryTab, #2226).
+    dialogPending = 1;
   }
   if (panelMode && opts.panelInfo && opts.panelInfo.el) {
     const pe = opts.panelInfo.el;

@@ -199,6 +199,24 @@ class MoreInfoActivityTest {
     }
 
     @Test
+    fun escapeOnTheHistoryTabDismissesTheSheetWhileBackReturnsToControls() {
+        // In HA 20261125.1 the chevron calls _goBack (and Android Back mirrors it), while Escape closes the dialog.
+        val light = EntityState("light.desk", "on", mapOf("friendly_name" to "Desk", "supported_color_modes" to listOf("onoff"), "color_mode" to "onoff"))
+        val sheet = open(store(light), light.entityId)
+        val history = sheet.historyTabButton
+
+        history.performClick()
+        idle()
+        assertTrue("sheet switched to history", sheet.isShowingHistory)
+        assertFalse("sheet open before Escape", sheet.isDismissed)
+
+        sheet.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ESCAPE))
+        sheet.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_ESCAPE))
+        idle()
+        assertTrue("Escape on History tab must dismiss the sheet", sheet.isDismissed)
+    }
+
+    @Test
     fun theRowsAreWrittenAgainOnceTheDomainsStateWordsArrive() {
         // The sheet follows an entity no card does: its domain's words come with that subscription, after the stream's
         // first rows. HA's "Away" replaces the raw state once they're in (device parity run, activity-device-tracker).

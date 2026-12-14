@@ -408,6 +408,8 @@ object VitroDump {
             runs.forEachIndexed { k, r -> if (k !in under) texts.put(r.second) }
             all(sheet).filter { it !is TextView && it !is ViewGroup && !it.contentDescription.isNullOrBlank() && it.width > 0 && it.height > 0 && shown(it, sheet) }
                 .forEach { d -> described.put(JSONObject().put("slot", 0).put("text", d.contentDescription.toString().replace(Regex("[\\s\\u00A0]+"), " ").trim())) }
+        } else if (dialog && wantHistoryTab) {
+            dialogPending = 1
         }
         if (panel && vv != null) {
             val nativePanel = (0 until vv.childCount).map { vv.getChildAt(it) }

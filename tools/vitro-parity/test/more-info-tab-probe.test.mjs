@@ -289,3 +289,107 @@ test('pageProbe propagates dialog.tab onto slot 0 (#2226)', async () => {
     globalThis.customElements = prevCE;
   }
 });
+
+test('pageProbe keeps dialogPending >= 1 while More Info history tab is loading so readiness waits past 15 s (#2226)', async () => {
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevCS = globalThis.getComputedStyle;
+  const prevShadowRoot = globalThis.ShadowRoot;
+  const prevInnerW = globalThis.innerWidth;
+  const prevInnerH = globalThis.innerHeight;
+  const prevScrollX = globalThis.scrollX;
+  const prevScrollY = globalThis.scrollY;
+  const prevCE = globalThis.customElements;
+  try {
+    globalThis.ShadowRoot = class FakeShadowRoot {};
+    const dialogEl = makeEl('dialog', { rect: { x: 250, y: 40, width: 580, height: 600 } });
+    const waDialog = makeEl('wa-dialog', { shadow: makeShadow([dialogEl]) });
+    const historyBtn = makeEl('ha-icon-button', {
+      attrs: { slot: 'headerActionItems' },
+      props: { label: 'History', click: () => {} },
+    });
+    const infoEl = makeEl('ha-more-info-info');
+    const histShadow = makeShadow([]);
+    const histEl = makeEl('ha-more-info-history-and-logbook', { shadow: histShadow });
+    const miShadow = makeShadow([waDialog, historyBtn, infoEl]);
+    const mi = makeEl('ha-more-info-dialog', {
+      shadow: miShadow,
+      props: { hass: { localize: (k) => (k === 'ui.dialogs.more_info_control.history' ? 'History' : k) } },
+    });
+    const viewEl = makeEl('hui-sections-view', { rect: { x: 0, y: 0, width: 1080, height: 720 }, shadow: makeShadow([]) });
+    const body = makeEl('body', { children: [viewEl, mi] });
+    globalThis.window = { devicePixelRatio: 1.5, innerWidth: 1080, innerHeight: 720 };
+    globalThis.innerWidth = 1080;
+    globalThis.innerHeight = 720;
+    globalThis.scrollX = 0;
+    globalThis.scrollY = 0;
+    globalThis.getComputedStyle = () => ({ visibility: 'visible', display: 'block', opacity: '1', overflowX: 'visible', overflowY: 'visible', color: 'rgb(255, 255, 255)', fontSize: '14px', fontWeight: '400' });
+    globalThis.customElements = { get: () => true };
+    globalThis.document = {
+      body,
+      documentElement: { scrollWidth: 1080, scrollHeight: 720 },
+      querySelector: (sel) => (sel === 'ha-more-info-dialog' ? mi : null),
+      querySelectorAll: (sel) => body.querySelectorAll(sel),
+      createTreeWalker: () => ({ nextNode: () => null }),
+      createRange: () => ({ selectNodeContents() {}, getClientRects: () => [] }),
+    };
+
+    const opts = { moreInfo: 'light.kitchen_ceiling', moreInfoTab: 'history' };
+    // Mirrors probeSource + DeviceParityRun.awaitReady + ScreenReadiness.ready (LATE_MS = 15_000):
+    // a loaded dashboard with 0 dialog slots would settle at 15 s unless dialogPending > 0 holds it.
+    const probeAndCheckReady = async (waitedMs) => {
+      const dialog = moreInfoDialog(opts);
+      const out = await pageProbe({ ...opts, dialog });
+      const held = (out.dialogPending || 0) > 0;
+      const ready = !held && (out.slots.length > 0 ? (out.slots.length >= 1 || waitedMs > 15_000) : (out.loaded && waitedMs > 15_000));
+      return { out, ready };
+    };
+
+    // 1. Controls view while History click is in flight: 0 slots, dialogPending >= 1, not ready past 15 s.
+    const stage1 = await probeAndCheckReady(15_500);
+    assert.equal(stage1.out.loaded, true, 'underlying dashboard is loaded');
+    assert.equal(stage1.out.slots.length, 0);
+    assert.ok(stage1.out.dialogPending >= 1, `expected dialogPending >= 1 while switching to history, got ${stage1.out.dialogPending}`);
+    assert.equal(stage1.ready, false, 'must not settle on 0 slots past 15 s while switching to history');
+
+    // 2. History tab mounted showing "Loading history…" (no canvas yet): still pending past 15 s and past 30 s half-budget.
+    miShadow.children = [waDialog, histEl];
+    miShadow.childNodes = [waDialog, histEl];
+    const stage2 = await probeAndCheckReady(15_500);
+    assert.equal(stage2.out.slots.length, 0);
+    assert.ok(stage2.out.dialogPending >= 1, `expected dialogPending >= 1 while history chart is loading, got ${stage2.out.dialogPending}`);
+    assert.equal(stage2.ready, false, 'must not settle at 15.5 s before chart draws');
+    const stage2Late = await probeAndCheckReady(45_000);
+    assert.equal(stage2Late.ready, false, 'a never-loading chart must never settle as ready');
+
+    // 3. Canvas drawn while logbook still shows ha-spinner: still pending.
+    const canvasEl = makeEl('canvas', { rect: { x: 274, y: 156, width: 532, height: 60 }, props: { width: 798, height: 90 } });
+    const spinnerEl = makeEl('ha-spinner', { rect: { x: 500, y: 260, width: 32, height: 32 } });
+    const chartWrap = makeEl('state-history-charts', { shadow: makeShadow([canvasEl, spinnerEl]) });
+    histShadow.children = [chartWrap];
+    histShadow.childNodes = [chartWrap];
+    const stage3 = await probeAndCheckReady(18_000);
+    assert.equal(stage3.out.slots.length, 0);
+    assert.ok(stage3.out.dialogPending >= 1, `expected dialogPending >= 1 while logbook spinner is visible, got ${stage3.out.dialogPending}`);
+    assert.equal(stage3.ready, false);
+
+    // 4. At 20 s, spinner clears and canvas is drawn: dialogPending drops to 0 and readiness becomes true.
+    chartWrap.shadowRoot.children = [canvasEl];
+    chartWrap.shadowRoot.childNodes = [canvasEl];
+    const stage4 = await probeAndCheckReady(20_000);
+    assert.equal(stage4.out.dialogPending, 0);
+    assert.equal(stage4.out.slots.length, 1);
+    assert.equal(stage4.out.slots[0].tab, 'history');
+    assert.equal(stage4.ready, true, 'ready once history tab canvas is drawn and spinner is gone');
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.getComputedStyle = prevCS;
+    globalThis.ShadowRoot = prevShadowRoot;
+    globalThis.innerWidth = prevInnerW;
+    globalThis.innerHeight = prevInnerH;
+    globalThis.scrollX = prevScrollX;
+    globalThis.scrollY = prevScrollY;
+    globalThis.customElements = prevCE;
+  }
+});

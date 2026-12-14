@@ -427,7 +427,7 @@ class DeviceParityRun {
                     // after it opens) can hold still meanwhile: not ready while either side shows one, up to half the
                     // budget (lib/devicepage.mjs and VitroDump: `dialogPending`, #1691). For a History tab case (#2226),
                     // never settle while the chart/timeline hasn't drawn yet.
-                    if (dialogOpen && d.optInt("dialogPending") > 0 && (moreInfoTab != null || waited < timeoutMs / 2)) continue
+                    if (ScreenReadiness.dialogStillPending(dialogOpen, d.optInt("dialogPending"), moreInfoTab, waited, timeoutMs)) continue
                     if (panelOpen && d.optInt("panelPending") > 0 && waited < timeoutMs / 2) continue
                     // Requested chrome surfaces (header, overflow menu, docked/overlay sidebar, underlying cards) are
                     // required for a valid comparison: never accept a capture while chromePending > 0 (#2211).

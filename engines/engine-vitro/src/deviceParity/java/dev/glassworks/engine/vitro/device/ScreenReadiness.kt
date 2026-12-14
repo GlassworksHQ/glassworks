@@ -36,4 +36,18 @@ object ScreenReadiness {
         if (expect == 0) return settled || waitedMs > EMPTY_MS
         return settled && waitedMs > LATE_MS
     }
+
+    /**
+     * Whether a More Info dialog probe is still loading and must hold readiness: while [dialogPending] > 0, a normal
+     * dialog waits up to half the screen budget ([waitedMs] < [timeoutMs] / 2), whereas a requested tab (e.g. History,
+     * [moreInfoTab] != null) never settles early so an unloaded tab times out as not-ready instead of capturing the
+     * loading placeholder at [LATE_MS] (#2226).
+     */
+    fun dialogStillPending(
+        dialogOpen: Boolean,
+        dialogPending: Int,
+        moreInfoTab: String?,
+        waitedMs: Long,
+        timeoutMs: Long,
+    ): Boolean = dialogOpen && dialogPending > 0 && (moreInfoTab != null || waitedMs < timeoutMs / 2)
 }

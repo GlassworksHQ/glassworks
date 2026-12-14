@@ -52,4 +52,25 @@ class ScreenReadinessTest {
         // A slot there anyway: ready, and the report says the web draws a card HA's reference doesn't.
         assertTrue(ready(slots = 1, expect = 0, waitedMs = 500, loaded = false, otherSlots = null))
     }
+
+    @Test
+    fun aLoadingHistoryTabHoldsReadinessPastLateAndHalfBudget() {
+        // Without dialogPending >= 1, a loaded dashboard with 0 dialog slots would pass ScreenReadiness.ready at 15.5 s
+        // and capture the still-loading History dialog prematurely (#2226).
+        assertTrue(ready(slots = 0, expect = 1, waitedMs = 15_500, loaded = true, otherSlots = null))
+        assertTrue(
+            "History tab with dialogPending=1 must hold past LATE_MS (15 s)",
+            ScreenReadiness.dialogStillPending(dialogOpen = true, dialogPending = 1, moreInfoTab = "history", waitedMs = 15_500, timeoutMs = 60_000),
+        )
+        assertTrue(
+            "History tab with dialogPending=1 must also hold past half-budget (30 s) so a never-loading chart times out",
+            ScreenReadiness.dialogStillPending(dialogOpen = true, dialogPending = 1, moreInfoTab = "history", waitedMs = 45_000, timeoutMs = 60_000),
+        )
+        // Once the chart renders at 20 s, dialogPending drops to 0 and readiness completes.
+        assertFalse(ScreenReadiness.dialogStillPending(dialogOpen = true, dialogPending = 0, moreInfoTab = "history", waitedMs = 20_000, timeoutMs = 60_000))
+        assertTrue(ready(slots = 1, expect = 1, waitedMs = 20_000, loaded = true, otherSlots = null))
+        // A regular More Info dialog (no moreInfoTab) still yields at half the budget.
+        assertTrue(ScreenReadiness.dialogStillPending(dialogOpen = true, dialogPending = 1, moreInfoTab = null, waitedMs = 15_500, timeoutMs = 60_000))
+        assertFalse(ScreenReadiness.dialogStillPending(dialogOpen = true, dialogPending = 1, moreInfoTab = null, waitedMs = 35_000, timeoutMs = 60_000))
+    }
 }
