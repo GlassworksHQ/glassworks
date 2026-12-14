@@ -1298,6 +1298,25 @@ class VitroFallbackReturnTest {
         assertFalse(page.canGoBack)
     }
 
+    @Test fun onlyTheRestoredDialogQueryConfirmsMoreInfoHasOpened() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        vitroView(page).openMoreInfo("person.alex")
+        val fp = fb.fallbackPage()
+        val location = fb.fallbackOpen().host
+        location.onLocationChange(fp.loads.single())
+        location.onLocationChange("$living?historyBack=1")
+        idle()
+        assertFallback(page, fp)
+        location.onLocationChange(living)
+        idle()
+        assertFallback(page, fp)
+        location.onLocationChange("${fp.loads.single()}&more-info-view=info")
+        location.onLocationChange(living)
+        idle()
+        assertNative(page, fp)
+    }
+
     @Test fun aDialogThatNeverOpensDoesNotStrandTheDashboardInTheFrontend() {
         val fb = RecordingEngine()
         val page = readyPage(fb)
