@@ -51,6 +51,19 @@ class HandoffProbeTest {
         )) assertEquals(other, probe.tag(other))
     }
 
+    @Test fun aCompactHandoffScalesTheNamedHeaderAndHandleJustLikeTheirSheet() {
+        fun region(name: String, x: Int, y: Int, width: Int, height: Int) = JSONObject().put("name", name)
+            .put("box", JSONObject().put("x", x).put("y", y).put("w", width).put("h", height))
+        val header = region("header", 0, 48, 960, 68)
+        val handle = region("handle", 460, 54, 40, 4)
+        val dump = JSONObject().put("viewX", 0).put("viewY", 0).put("dpr", 1.5)
+            .put("regions", JSONArray().put(header).put(handle)).put("slots", JSONArray()).put("texts", JSONArray())
+        HandoffProbe.toScreenPixels(dump)
+        fun rect(region: JSONObject) = listOf("x", "y", "w", "h").map { region.getJSONObject("box").getInt(it) }
+        assertEquals(listOf(0, 72, 1440, 102), rect(header))
+        assertEquals(listOf(690, 81, 60, 6), rect(handle))
+    }
+
     @Test fun theDeviceReportGetsPhysicalPixelsForSlotsAndBothTextBoxes() {
         fun box() = JSONObject().put("x", 1).put("y", 4).put("w", 20).put("h", 5)
         val run = JSONObject().put("box", box()).put("weighBox", box())
