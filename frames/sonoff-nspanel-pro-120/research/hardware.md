@@ -683,6 +683,18 @@ The tester ran the probe as root (`adb root`) on stock 3.7.0 after several boots
 | Listeners | mosquitto on `127.0.0.1:1883` only; stock `sshd` listened on `0.0.0.0:22` and `[::]:22` (now stopped by `glassworks.rc`) | verified |
 | Also in the device tree | `relay1`–`relay4` pins (`gpio114`–`117`, out, low) and three GPIO keys (`gpio102`–`104`), on a unit with no relays fitted | verified (pins), unknown (fitted) |
 
+## Stock 4.5.3 and smaller Samsung eMMC (2026-12-14, #2410)
+
+A second `NSPANEL PRO 120 V1.2` unit running stock **4.5.3** (`V 4.5 - 453 - 453 - 1160`, Android 8.1.0, kernel `4.4.138 ... Mon Jun 22 10:20:07 CST 2026`) was probed read-only in RockUSB Loader (`rkdeveloptool rfi`, `ppt`, `rl 0x4000 0x2000 uboot-4.5.3.img`) with nothing written:
+
+| Fact | Value | Confidence |
+|---|---|---|
+| eMMC capacity | Samsung (`value=00`), **7296 MB / `14,942,208` sectors** — 327,680 sectors (~160 MiB) smaller than the first unit's `15,269,888` sectors | verified |
+| Partition layout (`ppt`) | Exact same 20 partitions (`uboot` through `userdata`), identical start LBAs, **no `vbmeta`**. Only trailing `userdata` at `0x79c800` is shorter (`6,961,119` sectors vs `7,288,768`) to fill the smaller die | verified |
+| Stock 4.5.3 U-Boot (`uboot`) | `U-Boot 2017.09 (Jun 22 2026 - 10:26:39 +0800)`, unsigned legacy `LOADER  ` (`ver=0`, `load=0x200000`, `size=950568`, `signTag=0`), Copy A == Copy B, full-partition SHA-256 `208a2767…`, header SHA-256 `d2871ef6f3d506bbac788074ed2e7c2d6ccd78b3f4630a41f16d6c58ad98accc` | verified |
+| Patcher offline check | Offline check against Copy A confirmed `crc_ok=True`, `hash_ok=True`, 1 read guard at `0xf1b4`, 1 `BOOT_LOADER` branch at `0x3188` — identical offsets to 3.7.0 | verified (offline) |
+| Live Kiln install & post-boot on 4.5.3 | Relaxed `userdata` to `minSectors: true` (`>= 4,000,000` sectors at `0x79c800`) and switched `temporaryLoader` from per-firmware hash pinning to structural `patchLoaderReadLimit` verification (matching Shelly XL); live boot/radio/proximity verification on 4.5.3 still pending | untested |
+
 ## Open questions
 
 - Does `userdebug` / `adb root` hold on current 120 firmware, or did 4.x move to `user`?
