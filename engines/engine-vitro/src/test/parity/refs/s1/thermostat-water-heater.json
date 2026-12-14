@@ -2,7 +2,8 @@
  "case": "thermostat-water-heater",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "87b2736c8625e48e3c1f27752bf14d6a3667c58de2705c96c3242edb6cf720e4",
+ "pngSha256": "d0a5a111f6bd20d4df656d715bd4e57e2f699ba4ac9a3bf17d91c1c0578431cc",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Boiler",
-   "x": 229.63,
+   "x": 230,
    "y": 15,
-   "w": 40.75,
+   "w": 40,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Target",
-   "x": 226.94,
+   "x": 226.19,
    "y": 117.48,
-   "w": 46.11,
+   "w": 47.61,
    "h": 19,
    "size": 16,
    "weight": 500,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "50",
-   "x": 208.61,
+   "x": 209,
    "y": 146.08,
-   "w": 63.52,
+   "w": 63.5,
    "h": 67,
    "size": 57,
    "weight": 400,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": ".0",
-   "x": 272.13,
+   "x": 272.5,
    "y": 177.08,
-   "w": 19.25,
+   "w": 18.5,
    "h": 28,
    "size": 23.94,
    "weight": 400,
@@ -88,9 +89,9 @@
    "slot": 0,
    "clipped": false,
    "text": "°C",
-   "x": 272.13,
+   "x": 272.5,
    "y": 153.52,
-   "w": 18.78,
+   "w": 18.5,
    "h": 22,
    "size": 18.81,
    "weight": 400,
@@ -101,9 +102,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Currently",
-   "x": 195.33,
+   "x": 195.23,
    "y": 222.91,
-   "w": 66.03,
+   "w": 66.91,
    "h": 19,
    "size": 16,
    "weight": 500,
@@ -114,9 +115,9 @@
    "slot": 0,
    "clipped": false,
    "text": "48 °C",
-   "x": 265.45,
+   "x": 266.25,
    "y": 222.91,
-   "w": 39.2,
+   "w": 38.5,
    "h": 19,
    "size": 16,
    "weight": 500,
@@ -227,5 +228,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

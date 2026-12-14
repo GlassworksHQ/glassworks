@@ -2,7 +2,8 @@
  "case": "thermostat-heat-cool",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "1e4c313395495cb7dffd51c6f8683f25050116cf651a8e2936aaf245304a4f7a",
+ "pngSha256": "9f79ce712b5f74f2f6e8d0a510df26a9a46e93389892087dda542c35c9bb9a5d",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -35,9 +36,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Living Room",
-   "x": 205.98,
+   "x": 205.5,
    "y": 15,
-   "w": 88.02,
+   "w": 89,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -48,9 +49,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Idle",
-   "x": 236.69,
+   "x": 236.3,
    "y": 117.48,
-   "w": 26.63,
+   "w": 27.41,
    "h": 19,
    "size": 16,
    "weight": 500,
@@ -61,9 +62,9 @@
    "slot": 0,
    "clipped": false,
    "text": "20",
-   "x": 155.23,
+   "x": 156,
    "y": 146.08,
-   "w": 63.52,
+   "w": 63.5,
    "h": 67,
    "size": 57,
    "weight": 400,
@@ -74,9 +75,9 @@
    "slot": 0,
    "clipped": false,
    "text": ".0",
-   "x": 218.75,
+   "x": 219.5,
    "y": 177.08,
-   "w": 19.25,
+   "w": 18.5,
    "h": 28,
    "size": 23.94,
    "weight": 400,
@@ -87,9 +88,9 @@
    "slot": 0,
    "clipped": false,
    "text": "°C",
-   "x": 218.98,
+   "x": 219.5,
    "y": 153.52,
-   "w": 18.78,
+   "w": 18.5,
    "h": 22,
    "size": 18.81,
    "weight": 400,
@@ -102,7 +103,7 @@
    "text": "24",
    "x": 262,
    "y": 146.08,
-   "w": 63.52,
+   "w": 63.5,
    "h": 67,
    "size": 57,
    "weight": 400,
@@ -113,9 +114,9 @@
    "slot": 0,
    "clipped": false,
    "text": ".0",
-   "x": 325.52,
+   "x": 325.5,
    "y": 177.08,
-   "w": 19.25,
+   "w": 18.5,
    "h": 28,
    "size": 23.94,
    "weight": 400,
@@ -126,9 +127,9 @@
    "slot": 0,
    "clipped": false,
    "text": "°C",
-   "x": 325.75,
+   "x": 325.5,
    "y": 153.52,
-   "w": 18.78,
+   "w": 18.5,
    "h": 22,
    "size": 18.81,
    "weight": 400,
@@ -139,9 +140,9 @@
    "slot": 0,
    "clipped": false,
    "text": "22.5 °C",
-   "x": 233.56,
+   "x": 234.2,
    "y": 222.91,
-   "w": 52.97,
+   "w": 51.7,
    "h": 19,
    "size": 16,
    "weight": 500,
@@ -330,5 +331,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
