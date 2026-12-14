@@ -67,11 +67,21 @@ export function openBoot(img: Uint8Array, comp: Compressor, headerVersion?: 0 | 
     try {
       cpio = comp.gunzip(boot.ramdisk);
     } catch (error) {
-      // Some v0 images count two alignment bytes in ramdisk_size. Retry only
-      // this observed layout, keeping the decoder's CRC and length checks.
+      // Some v0 images (e.g. Rockchip's 4-byte ramdisk alignment) count 1 to 3
+      // trailing zero pad bytes in ramdisk_size. Retry each pad length while
+      // keeping the decoder's CRC and length checks.
       const data = boot.ramdisk;
-      if (headerVersion !== 0 || data.length % 4 || data.at(-1) !== 0 || data.at(-2) !== 0) throw error;
-      cpio = comp.gunzip(data.subarray(0, -2));
+      if (headerVersion !== 0 || data.length % 4) throw error;
+      let decoded: Uint8Array | undefined;
+      for (const pad of [1, 2, 3]) {
+        if (data.length <= pad || data[data.length - pad] !== 0) break;
+        try {
+          decoded = comp.gunzip(data.subarray(0, -pad));
+          break;
+        } catch { /* try next pad length */ }
+      }
+      if (!decoded) throw error;
+      cpio = decoded;
     }
   } else if (compression === 'xz') {
     const d = comp.unxz(boot.ramdisk);
