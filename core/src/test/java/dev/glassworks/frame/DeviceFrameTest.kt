@@ -182,7 +182,7 @@ class DeviceFrameTest {
     @Test fun eachIsNamedAsItsFrameJson() {
         for (frame in DeviceFrame.ALL) {
             val json = JSONObject(RepoFiles.file("frames/${frame.id}/design/frame.json").readText())
-            assertEquals(frame.id, "device", json.getString("kind"))
+            assertTrue("${frame.id}: kind should be device or full", json.getString("kind") in setOf("device", "full"))
             assertEquals(frame.id, json.getString("name"), frame.name)
             assertEquals(frame.id, json.getString("brand"), frame.brand)
             val camera = json.optJSONObject("camera")
@@ -206,7 +206,12 @@ class DeviceFrameTest {
         val framesDir = RepoFiles.file("frames")
         for (dir in framesDir.listFiles { f -> java.io.File(f, "design/frame.json").isFile }.orEmpty()) {
             val json = JSONObject(java.io.File(dir, "design/frame.json").readText())
-            if (json.optString("kind") != "device") continue
+            val kind = json.optString("kind")
+            val apps = json.optJSONObject("release")?.optJSONArray("app")
+                ?.let { a -> (0 until a.length()).map(a::getString).toSet() }
+                .orEmpty()
+            val usesGenericApp = kind == "device" || (kind == "full" && "generic-android" in apps && !java.io.File(dir, "android").isDirectory)
+            if (!usesGenericApp) continue
             if (json.optJSONObject("release")?.optJSONObject("frame") == null) continue
             val id = dir.name
             assertTrue("$id declares release.frame in frame.json, so it must be registered in DeviceFrame.ALL", id in registered)

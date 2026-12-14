@@ -3,7 +3,7 @@
  "frame": "s1",
  "source": "fakeha",
  "pngSha256": "4962a7c56ba9e5c7c2fee82440b441c738a348a19911ca34b043570a3ef29054",
- "captureEnv": 2,
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -1285,6 +1285,13 @@
     "token": "fixture"
    },
    "events": []
+  },
+  {
+   "request": {
+    "type": "entity/source"
+   },
+   "events": [],
+   "result": {}
   },
   {
    "request": {

@@ -227,7 +227,7 @@ export function Picker() {
     || Object.values(data?.flows ?? {}).some((x) => (x as { wayBack?: { how?: string } }).wayBack?.how === 'restore-blocks');
 
   // Data-driven groups (zero frame names):
-  // - Full frames: dedicated app, root agent, hardware panes
+  // - Full frames: boot patch, root frame agent, full Kiln recipe
   // - More Kiln frames: device-specific frames with their own display & Kiln recipe
   // - Any Android + Tested devices: display-less generic base + tested models (scales to dozens of tablets)
   const fullFrames = visible.filter((f) => f.kind === 'full');

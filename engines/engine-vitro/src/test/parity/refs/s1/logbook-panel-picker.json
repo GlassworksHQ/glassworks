@@ -3,7 +3,7 @@
  "frame": "s1",
  "source": "fakeha",
  "pngSha256": "82b261c4040e4f6ca14b59fcc5368879c5d58363aa25cadb25a9cd7517bc76ce",
- "captureEnv": 2,
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -2529,6 +2529,32 @@
      "component.valve.title": "Valve",
      "component.water_heater.title": "Water heater",
      "component.weather.title": "Weather"
+    }
+   }
+  },
+  {
+   "request": {
+    "type": "entity/source"
+   },
+   "events": [],
+   "result": {
+    "light.kitchen_ceiling": {
+     "domain": "hue"
+    },
+    "light.kitchen_island": {
+     "domain": "hue"
+    },
+    "sensor.living_room_temperature": {
+     "domain": "zha"
+    },
+    "binary_sensor.front_door": {
+     "domain": "zha"
+    },
+    "switch.coffee_maker": {
+     "domain": "shelly"
+    },
+    "sensor.phone_battery": {
+     "domain": "mobile_app"
     }
    }
   },
