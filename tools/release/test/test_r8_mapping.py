@@ -61,8 +61,17 @@ class R8MappingTest(unittest.TestCase):
     def test_a_class_moved_into_no_package_fails(self):
         r = self.run_on(KEPT + "org.yaml.snakeyaml.TypeDescription -> o52:\n    void <clinit>():0:0 -> <clinit>\n")
         self.assertEqual(r.returncode, 1)
-        self.assertIn("1 class(es) moved into no package", r.stderr)
+        self.assertIn("1 class(es) moved out of their package", r.stderr)
         self.assertIn("org.yaml.snakeyaml.TypeDescription -> o52", r.stderr)
+
+    def test_a_class_moved_into_another_named_package_fails(self):
+        for line in ("dev.glassworks.engine.vitro.cards.TileCardView -> dev.glassworks.a:",
+                     "dev.glassworks.shards.ShardHost -> dev.glassworks.manage.b:"):
+            with self.subTest(line=line):
+                r = self.run_on(KEPT + line + "\n    void blink():12:12 -> a\n")
+                self.assertEqual(r.returncode, 1)
+                self.assertIn("1 class(es) moved out of their package", r.stderr)
+                self.assertIn(line.rstrip(":"), r.stderr)
 
     def test_a_file_r8_didnt_write_fails(self):
         r = self.run_on("dev.glassworks.MainActivity -> a:\n")
