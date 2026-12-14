@@ -288,6 +288,10 @@ internal class ViewHeaderLayout(
     /** `hui-view-header`'s `hidden`: nothing to show. */
     fun shown(): Boolean = headingShown() || badgesShown()
 
+    /** The shown header card container (`.heading` in `hui-view-header`), or null when no header card shows (#2259). */
+    internal val headerCardSlot: View?
+        get() = heading?.takeIf { headingShown() && it.width > 0 && it.height > 0 }
+
     private val order get() = listOfNotNull(heading?.takeIf { headingShown() }, badges?.takeIf { badgesShown() }).let { if (badgesTop && !row) it.reversed() else it }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

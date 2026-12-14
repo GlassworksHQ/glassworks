@@ -533,4 +533,47 @@ class ParityGatesTest {
         assertEquals(0.75, merged.ssim, 1e-6)
         assertEquals(0.05, merged.ink, 1e-6)
     }
+
+    @Test
+    fun viewHeaderRegionCatchesShiftRecolorAndMissing() {
+        // #2259: view-header is emitted both as slot 0 and as a named ChromeRegion(color = true). Even when slot 0
+        // shifts together with the view-header region (so slot-relative dx/dy cancel to 0), screenPos must catch the
+        // shift, color check must catch a recolored header card, and missing must fail when one side omits it.
+        val w = 360; val h = 240; val d = 1.5f
+        val bg = rgb(0x11, 0x11, 0x11)
+        val headerBg = rgb(0x1c, 0x1c, 0x1c)
+        val wrongBg = rgb(0x3a, 0x20, 0x55)
+        val webPx = IntArray(w * h) { bg }
+        val vitroOk = IntArray(w * h) { bg }
+        val vitroShifted = IntArray(w * h) { bg }
+        val vitroRecolored = IntArray(w * h) { bg }
+        val box = intArrayOf(24, 18, 240, 48)
+        val shiftedBox = intArrayOf(30, 24, 240, 48) // +4 CSS px on x and y at density 1.5
+        paintRect(webPx, w, h, box[0], box[1], box[2], box[3], headerBg)
+        paintRect(vitroOk, w, h, box[0], box[1], box[2], box[3], headerBg)
+        paintRect(vitroShifted, w, h, shiftedBox[0], shiftedBox[1], shiftedBox[2], shiftedBox[3], headerBg)
+        paintRect(vitroRecolored, w, h, box[0], box[1], box[2], box[3], wrongBg)
+
+        val webReg = listOf(ParityGates.ChromeRegion("view-header", box, checkColor = true))
+        val ok = ParityGates.compareChromeRegions(webReg, webReg, box, box, webPx, w, h, vitroOk, w, h, d)
+        assertEquals(0.0, ok.maxPos, 1e-6)
+        assertEquals(0.0, ok.maxColor, 1e-6)
+        assertTrue(ok.missing.isEmpty())
+
+        // Shifted header card (both slot 0 and view-header shifted together by 4 CSS px): must fail chrome-pos!
+        val shiftedReg = listOf(ParityGates.ChromeRegion("view-header", shiftedBox, checkColor = true))
+        val shifted = ParityGates.compareChromeRegions(webReg, shiftedReg, box, shiftedBox, webPx, w, h, vitroShifted, w, h, d)
+        assertEquals("view-header", shifted.posName)
+        assertEquals(4.0, shifted.maxPos, 1e-6)
+        assertTrue("4 CSS px shift must exceed MAX_CHROME_POS", shifted.maxPos > ParityGates.MAX_CHROME_POS)
+
+        // Recolored header card: must fail chrome-color!
+        val recolored = ParityGates.compareChromeRegions(webReg, webReg, box, box, webPx, w, h, vitroRecolored, w, h, d)
+        assertEquals("view-header", recolored.colorName)
+        assertTrue("recolored header must exceed MAX_CHROME_COLOR (${recolored.maxColor})", recolored.maxColor > ParityGates.MAX_CHROME_COLOR)
+
+        // Missing header card in Vitro: must report missing!
+        val missing = ParityGates.compareChromeRegions(webReg, emptyList(), box, box, webPx, w, h, vitroOk, w, h, d)
+        assertEquals(listOf("view-header missing in Vitro"), missing.missing)
+    }
 }
