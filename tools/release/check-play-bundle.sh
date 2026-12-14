@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Checks the Google Play build's app bundle (#1499, docs/releasing.md "Google Play"): dev.glassworks.play, targetSdk
-# 36 with the onBackPressed opt-out, none of the permissions Play's policies refuse, no update receiver, and GeckoView
-# for exactly the frame's ABIs. PR CI checks the unsigned bundle; play-bundle.yml the signed one it hands over.
+# 36 with the onBackPressed opt-out, none of the permissions Play's policies refuse, no update receiver, GeckoView
+# for exactly the frame's ABIs, and R8's shrinking with Vitro's code in Vitro's classes (r8-mapping.py). PR CI checks
+# the unsigned bundle; play-bundle.yml the signed one it hands over.
 #   tools/release/check-play-bundle.sh <aab>
 #   tools/release/check-play-bundle.sh --version 1.1.1 --signed <aab>   also its version and Glassworks' release key
 #   tools/release/check-play-bundle.sh --github-apk release.apk <aab>   also check the GitHub host is present
@@ -51,6 +52,15 @@ for a in $abis; do
 done
 others="$(sed -n 's|.*base/lib/\([^/]*\)/.*|\1|p' <<< "$listing" | sort -u | grep -vxF -f <(printf '%s\n' "$abis") || true)"
 [ -z "$others" ] || fail "carries other ABIs: $others"
+
+# Shrunk and obfuscated by R8 (#2287): the bundle carries R8's mapping, which Play reads from it to deobfuscate crash
+# reports, and Vitro's code stayed in Vitro's classes, as VitroSentinel needs (engine-vitro's consumer-rules.pro).
+mapping=BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map
+grep -q " $mapping\$" <<< "$listing" || fail "has no R8 mapping: built without R8"
+map="$(mktemp)"
+unzip -p "$aab" "$mapping" > "$map"
+python3 "$here/r8-mapping.py" --kept dev.glassworks.engine.vitro "$map" || { rm -f "$map"; fail "R8 moved Vitro's code out of its package"; }
+rm -f "$map"
 
 if [ -n "$version" ]; then
   code="$(python3 "$here/appversion.py" code "$version")"
