@@ -64,7 +64,7 @@ it('Undo turns Location back off even when the app never got installed', async (
 });
 
 it.each([['ro.glassworks.frame.id', 'other'], ['init.svc.glassworks_agent', 'stopped'],
-  ['sys.glassworks.agent.version', '2'], ['ro.adb.secure', '0'], ['service.adb.tcp.port', '5555'], ['persist.adb.tcp.port', '1234'],
+  ['sys.glassworks.agent.version', '0'], ['sys.glassworks.agent.version', ''], ['ro.adb.secure', '0'], ['service.adb.tcp.port', '5555'], ['persist.adb.tcp.port', '1234'],
   ['sys.boot_completed', '0'], ['ro.product.cpu.abilist', 'armeabi-v7a'], ['ro.product.version', 'NSPanel86P_3.7.0']])(
   'rejects unsafe or incompatible %s before writing', async (key, value) => {
     const p = new SimPanel();
@@ -73,6 +73,13 @@ it.each([['ro.glassworks.frame.id', 'other'], ['init.svc.glassworks_agent', 'sto
     await expect(install(p)).rejects.toThrow();
     expect(push).not.toHaveBeenCalled();
   });
+
+it('accepts contract v2 agent (e.g. when a signed frame bundle is already loaded)', async () => {
+  const p = new SimPanel();
+  p.props['sys.glassworks.agent.version'] = '2';
+  await install(p);
+  expect(p.installed).toBe(true);
+});
 
 it('passes wizard preferences to Android and reports setup steps', async () => {
   const p = new SimPanel();

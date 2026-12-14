@@ -271,4 +271,12 @@ printf 'ns3 net-on 1800\n' > "$GWA_APP_DATA/files/adb/request"
 GWA_UPTIME=2000 GWA_BOOT_ID_VAL=ns-1 GWA_NET_NOW=1800001900 agent
 case "$(cat "$GWA_PUB/adb-result")" in "ns3 error insecure:"*) ;; *) echo "expected insecure refusal, got: $(cat "$GWA_PUB/adb-result")"; exit 1 ;; esac
 test "$(getprop service.adb.tcp.port)" = -1
+# Fresh Kiln boot image without glassworks_radio.sh: agent still starts cleanly at contract v1 (#2410)
+rm -f "$tmp/glassworks_radio.sh" "$STATE/sys.glassworks.agent.version" "$STATE/sys.glassworks.radio.status"
+setprop ro.adb.secure 1
+agent
+test "$(getprop sys.glassworks.agent.version)" = 1
+test "$(getprop sys.glassworks.agent.source)" = boot
+GWA_ONCE="" GWA_LOOPS=1 GWA_SLEEP=1 agent
+test "$(getprop sys.glassworks.agent.version)" = 1
 echo 'NSPanel Pro 120 agent and first boot tests passed'
