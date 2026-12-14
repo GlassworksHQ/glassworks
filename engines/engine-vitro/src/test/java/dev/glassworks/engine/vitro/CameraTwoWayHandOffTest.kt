@@ -161,9 +161,13 @@ class CameraTwoWayHandOffTest {
                 fun protocolWithTag(tag: String): String {
                     val matches = ArrayList<View>()
                     dialog.window!!.decorView.findViewsWithText(matches, tag, View.FIND_VIEWS_WITH_TEXT)
-                    val chip = matches.filterIsInstance<android.widget.TextView>().single { it.isShown && it.text == tag }
+                    val chip = matches.filterIsInstance<android.widget.TextView>().single { it.isShown && it.text.toString() == tag }
                     val column = (chip.parent as android.view.ViewGroup).getChildAt(1) as android.view.ViewGroup
-                    return (column.getChildAt(0) as android.widget.TextView).text.toString()
+                    return listOf("HLS", "WebRTC").single { name ->
+                        val titles = ArrayList<View>()
+                        column.findViewsWithText(titles, name, View.FIND_VIEWS_WITH_TEXT)
+                        titles.filterIsInstance<android.widget.TextView>().any { it.text.toString() == name }
+                    }
                 }
                 assertEquals("HLS", protocolWithTag("In use"))
                 assertEquals("WebRTC", protocolWithTag("Connecting"))

@@ -10,25 +10,25 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.view.KeyEvent
 import android.view.MotionEvent
-import android.view.WindowManager
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams
 import android.widget.ScrollView
-import android.widget.TextView
 import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.engine.vitro.camera.CameraStreamKind.HLS
 import dev.glassworks.engine.vitro.camera.CameraStreamKind.MJPEG
 import dev.glassworks.engine.vitro.camera.CameraStreamKind.WEB_RTC
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 
@@ -79,8 +79,6 @@ internal class CameraStreamInfo(
                 drag.trackSwipe(event)
                 return true
             }
-
-            override fun performClick() = super.performClick()
         }.apply {
             // ha-bottom-sheet's drawer backdrop over the playing camera (32% black at the pin).
             val scrim = if (wide) null else ThemeResolver.parseColor(theme.vars["ha-bottom-sheet-scrim-color"])
@@ -145,9 +143,14 @@ internal class CameraStreamInfo(
         }
         val video = if (still) emptyList() else listOf(WEB_RTC, HLS)
         val (available, other) = video.partition { supported == null || it in supported }
-        if (status.type == MJPEG) addView(protocolRow(MJPEG), full(8f))
-        for (kind in available) addView(protocolRow(kind), full(if (status.type != MJPEG && kind == available.first()) 8f else 0f))
+        val rows = if (status.type == MJPEG) listOf(MJPEG) + available else available
+        addProtocols(rows)
         if (other.isNotEmpty()) addView(expansion(other), full(24f))
+    }
+
+    // ha-list-base has one top margin, with no gaps between its padded items.
+    private fun LinearLayout.addProtocols(rows: List<CameraStreamKind>) {
+        rows.forEachIndexed { i, kind -> addView(protocolRow(kind), full(if (i == 0) 8f else 0f)) }
     }
 
     private fun expansion(other: List<CameraStreamKind>) = column().apply {
@@ -160,7 +163,7 @@ internal class CameraStreamInfo(
         setPaddingRelative(ctx.px(16f) + border, border, ctx.px(16f) + border, border)
         val list = column().apply {
             visibility = View.GONE
-            for (kind in other) addView(protocolRow(kind), full(if (kind == other.first()) 8f else 0f))
+            addProtocols(other)
         }
         val arrow = icon("mdi:chevron-down")
         addView(LinearLayout(context).apply {
@@ -190,8 +193,7 @@ internal class CameraStreamInfo(
         addView(icon(glyph).apply { background = pill(neutral) },
             LayoutParams(ctx.px(40f), ctx.px(40f)).apply { marginEnd = ctx.px(16f) })
         addView(column().apply {
-            addView(text(kind.protocol, 14f, primary, line = 1.6f))
-            if (kind == WEB_RTC) addView(cloud)
+            addView(headline(kind))
             addView(text(description, 12f, line = 1.6f))
         }, LayoutParams(0, WRAP_CONTENT, 1f))
         val active = !status.connecting && status.type == kind
@@ -201,6 +203,46 @@ internal class CameraStreamInfo(
                 color("ha-color-fill-success-quiet-resting", 0xffe3f9e3, 0xff031608))
                 else tag(HaText.ui("ui.dialogs.camera_stream_info.connecting"), secondary, neutral)
             addView(end, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(16f) })
+        }
+    }
+
+    /** The cloud tag shares the WebRTC headline until the two no longer fit (HA's flex-wrap). */
+    private fun headline(kind: CameraStreamKind): View {
+        val title = text(kind.protocol, 14f, primary, line = 1.6f)
+        if (kind != WEB_RTC) return title
+        return object : ViewGroup(context) {
+            val gap = ctx.px(8f)
+            var wrap = false
+
+            init {
+                addView(title, WRAP_CONTENT, WRAP_CONTENT)
+                addView(cloud, WRAP_CONTENT, WRAP_CONTENT)
+            }
+
+            override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+                measureChildren(widthSpec, heightSpec)
+                val width = MeasureSpec.getSize(widthSpec)
+                val shown = cloud.visibility == VISIBLE
+                wrap = shown && title.measuredWidth + gap + cloud.measuredWidth > width
+                val height = when {
+                    wrap -> title.measuredHeight + gap + cloud.measuredHeight
+                    shown -> maxOf(title.measuredHeight, cloud.measuredHeight)
+                    else -> title.measuredHeight
+                }
+                setMeasuredDimension(width, height)
+            }
+
+            override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+                fun place(v: View, start: Int, top: Int) {
+                    val x = if (layoutDirection == LAYOUT_DIRECTION_RTL) width - start - v.measuredWidth else start
+                    v.layout(x, top, x + v.measuredWidth, top + v.measuredHeight)
+                }
+                place(title, 0, if (wrap) 0 else (height - title.measuredHeight) / 2)
+                if (cloud.visibility == VISIBLE) {
+                    if (wrap) place(cloud, 0, title.height + gap)
+                    else place(cloud, title.width + gap, (height - cloud.measuredHeight) / 2)
+                }
+            }
         }
     }
 
