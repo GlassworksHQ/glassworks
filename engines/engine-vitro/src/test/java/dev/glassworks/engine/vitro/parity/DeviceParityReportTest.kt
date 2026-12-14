@@ -288,6 +288,7 @@ class DeviceParityReportTest {
             val vb = File(b, "vitro.png").takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.path) }
             val dialog = batch.has("more_info") || batch.has("dialog")
             val isActionDialog = batch.has("dialog") && !batch.has("more_info")
+            val wantTab = batch.optString("more_info_tab").ifBlank { null }
             val panel = batch.has("panel")
             val chromeMode = batch.has("chrome")
             val toast = batch.has("toast")
@@ -336,6 +337,16 @@ class DeviceParityReportTest {
                         (if (ParityCaseRoute.declared(corpus, id) == "native") " (the case says `route: native`)" else "")
                     continue
                 }
+                // A specific More Info dialog/tab failure (dialog never opened or tab switch failed, #2226) is
+                // reported before the generic readiness message so the real cause is never hidden behind a timeout.
+                val dialogErrors = listOfNotNull(
+                    web.optString("dialogError").takeIf { it.isNotEmpty() },
+                    vit.optString("dialogError").takeIf { it.isNotEmpty() },
+                )
+                if (dialogErrors.isNotEmpty()) {
+                    cards += card(null, null, notes, dialogErrors.joinToString("; "))
+                    continue
+                }
                 // A side that never became ready (its budget ran out first) shows nothing to score: its cards couldn't
                 // be compared, which fails the run (a card Vitro hands to HA's frontend is the exception, above).
                 val unready = listOf("web" to web, "Vitro" to vit).filter { !it.second.optBoolean("ready", true) }
@@ -369,7 +380,11 @@ class DeviceParityReportTest {
                 val columnFinding = masonryColumns(ws, wIdx, vs, vIdx)
                 if (wIdx.isEmpty() && vIdx.isEmpty()) {
                     // A More Info dialog, action dialog, or toast neither side showed: nothing compared, which the run can't let pass.
-                    if (dialog) cards += card(null, null, notes, if (isActionDialog) "neither side opened the dialog" else "neither side opened the More Info dialog")
+                    if (dialog) cards += card(null, null, notes, when {
+                        isActionDialog -> "neither side opened the dialog"
+                        wantTab != null -> "neither side opened the More Info $wantTab tab"
+                        else -> "neither side opened the More Info dialog"
+                    })
                     else if (toast) cards += card(null, null, notes, "neither side showed the toast")
                     else cards += card(null, null, notes + "no card on either side")
                     continue
@@ -378,14 +393,37 @@ class DeviceParityReportTest {
                 // where Vitro draws nothing): a difference to report, not a card the run couldn't compare.
                 if (wIdx.isEmpty() || vIdx.isEmpty()) {
                     val only = if (dialog) {
-                        if (isActionDialog) (if (wIdx.isEmpty()) "Vitro opens a dialog where HA's dialog didn't open" else "HA opens its dialog and Vitro's dialog didn't open")
-                        else (if (wIdx.isEmpty()) "Vitro opens a More Info sheet where HA's dialog didn't open" else "HA opens its More Info dialog and Vitro's sheet didn't open")
+                        when {
+                            isActionDialog -> if (wIdx.isEmpty()) "Vitro opens a dialog where HA's dialog didn't open" else "HA opens its dialog and Vitro's dialog didn't open"
+                            wantTab != null -> if (wIdx.isEmpty()) "Vitro opens the More Info $wantTab tab where HA's didn't open" else "HA opens the More Info $wantTab tab and Vitro's didn't open"
+                            else -> if (wIdx.isEmpty()) "Vitro opens a More Info sheet where HA's dialog didn't open" else "HA opens its More Info dialog and Vitro's sheet didn't open"
+                        }
                     } else if (toast) {
                         if (wIdx.isEmpty()) "Vitro shows a toast where HA's toast didn't show" else "HA shows a toast and Vitro's toast didn't show"
                     } else if (wIdx.isEmpty()) "Vitro draws a card the web doesn't" else "the web draws a card Vitro doesn't"
-                    if (isActionDialog || toast) cards += card(null, null, notes, error = only)
+                    if (isActionDialog || toast || (dialog && wantTab != null)) cards += card(null, null, notes, error = only)
                     else cards += card(null, null, notes, finding = only)
                     continue
+                }
+                // A More Info tab case (`more_info_tab`, #2226) must confirm BOTH sides switched to that tab and loaded
+                // a real chart/timeline: two unswitched Controls sheets or "Loading history…" placeholders must never match.
+                if (dialog && wantTab != null) {
+                    val wOk = ws[wIdx[0]].optString("tab") == wantTab
+                    val vOk = vs[vIdx[0]].optString("tab") == wantTab
+                    if (!wOk || !vOk) {
+                        val sides = listOfNotNull("web".takeIf { !wOk }, "Vitro".takeIf { !vOk }).joinToString(" and ")
+                        cards += card(null, null, notes, "More Info $wantTab tab didn't open on $sides")
+                        continue
+                    }
+                    if (wantTab == "history") {
+                        val wChart = (wd.optJSONArray("charts")?.length() ?: 0) > 0 || ws[wIdx[0]].optBoolean("historyEmpty")
+                        val vChart = (vd.optJSONArray("charts")?.length() ?: 0) > 0 || vs[vIdx[0]].optBoolean("historyEmpty")
+                        if (!wChart || !vChart) {
+                            val sides = listOfNotNull("web".takeIf { !wChart }, "Vitro".takeIf { !vChart }).joinToString(" and ")
+                            cards += card(null, null, notes, "More Info history chart didn't load on $sides")
+                            continue
+                        }
+                    }
                 }
                 // One row per case and width: its slots, worst over them. Save the worst slot's comparison strip
                 // (never blindly slot 0 on a multi-slot view) and list any failing slots with their card types.
