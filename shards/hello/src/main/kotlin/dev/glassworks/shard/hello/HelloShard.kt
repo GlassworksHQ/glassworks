@@ -67,7 +67,7 @@ class HelloShard : Shard {
     private fun showGreeting() {
         waves++
         val greeting = shard.prefs.getString(GREETING, null) ?: shard.words("hello.greeting.default")
-        overlay = showGreetingCard(shard.context, shard.theme, shard.words, shard.overlays, greeting)
+        overlay = showGreetingCard(shard.appContext, shard.theme, shard.words, shard.overlays, greeting)
         showSettings()
     }
 

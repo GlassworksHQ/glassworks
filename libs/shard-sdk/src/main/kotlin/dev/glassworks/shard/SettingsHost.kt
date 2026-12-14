@@ -35,6 +35,9 @@ public enum class SettingEntity {
  * [ShardContext.prefs] under that key; until the owner sets it, read it with its default.
  *
  * A key is 1 to 32 lowercase letters, digits and underscores, starting with a letter, and unique in the section.
+ *
+ * Each kind's constructor keeps its parameters, in their order, for good: a later SDK adds a parameter only at the end,
+ * in a new constructor, and keeps this one as an explicit secondary constructor (the SDK's README, API versions).
  */
 public abstract class Setting internal constructor() {
     /**

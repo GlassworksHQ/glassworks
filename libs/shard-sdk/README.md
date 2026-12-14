@@ -68,23 +68,25 @@ What a shard gets, from `ShardContext`:
 
 | | |
 |---|---|
-| `context`, `prefs`, `files` | The app context, and the shard's own preferences and folder, removed with it |
+| `appContext`, `prefs`, `files` | The application context, and the shard's own preferences and folder, removed with it |
 | `words` | Its words in the panel's language, from `words/<lang>.json` |
 | `device` | The panel's ESPHome device, as Home Assistant knows it |
 | `entities()`, `entitiesChanged()`, `publishStates()`, `sendEvent()` | Entities on the panel's device, in the shard's namespace `shard_<id>_` (`objectId()`) |
 | `speaker`, `microphone` | Claims on the shared speaker and microphone, the way voice and video take them |
-| `screensaver` | Register an idle view with a cleanup callback and read-only access to Home Assistant photos while visible |
+| `volume` | The panel's master volume: read it, set it, `stepUp()` and `stepDown()` |
+| `screensaver` | Register a `Screensaver`: an idle view, a cleanup callback, and `HomeAssistantMedia` to read Home Assistant's pictures while visible |
 | `theme` | Panel typefaces, colors, dimensions, and title, body and button views for custom content |
 | `overlays` | Views over the dashboard, below voice, timers and setup |
 | `settings` | A settings section on the panel and the Manage page, each setting optionally a `CONFIG` entity |
 
-The panel tells a shard what happens through `ShardEvent`s: the speaker held by something else, the volume, the
-language, a setting changed, Home Assistant connected. These are the SDK's own events, kept stable while the panel's
+The panel tells a shard what happens through `ShardEvent`s: the speaker or the microphone held by something else
+(`ClaimHeld`), the volume, the language, a setting changed, Home Assistant connected. These are the SDK's own events, kept stable while the panel's
 internals change. Ignore the ones you don't know.
 
 ## API versions
 
 `ShardSdk.API_VERSION` is 1. Each SDK release that adds API raises it, and a shard's manifest names the one it needs.
+It isn't a constant: read at run time, it's the panel's, as `ShardContext.apiVersion` is.
 A panel with an older SDK refuses to install a shard that needs a newer one, with a clear message, instead of crashing.
 
 The SDK only ever adds:
@@ -93,9 +95,13 @@ The SDK only ever adds:
   `-jvm-default=no-compatibility`, so those bodies are real JVM default methods, and a shard built against an older SDK
   never hits `AbstractMethodError`. It has no Kotlin compatibility bridges, which Android 10 would verify again at every
   start. The shard plugin compiles your shard in the same mode.
-- **`ShardContext`, `Claim`, `OverlayHost`, `SettingsHost` and `Words`** (which the panel implements) may gain any
-  member: a shard only calls them.
-- **Classes** keep every constructor they ever had. New parameters come in new constructors.
+- **`Screensaver`** (which you implement) gains members only with a body, as `Shard` does.
+- **`ShardContext`, `Claim`, `OverlayHost`, `ScreensaverHost`, `SettingsHost`, `HomeAssistantMedia`, `PanelVolume`
+  and `Words`** (which the panel implements) may gain any member: a shard only calls them.
+- **Classes** keep every constructor they ever had, with the same parameters in the same order. A new parameter goes
+  at the end, in a new constructor, and the old constructor stays as an explicit secondary one that passes the new
+  parameter's default. Kotlin's default arguments alone don't do that: they change the constructor's JVM signature.
+  `ConstructorsTest` fails if a public constructor in the dump disappears.
 
 The public API is pinned in [`api/shard-sdk.api`](api/shard-sdk.api), and CI fails a change that alters it without
 updating the dump.

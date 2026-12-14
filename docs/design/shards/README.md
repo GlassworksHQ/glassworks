@@ -87,7 +87,7 @@ interface Shard {
 }
 
 interface ShardContext {
-    val context: Context               // the app context
+    val appContext: Context            // the application context
     val prefs: SharedPreferences       // this shard's own file
     val secrets: SecretStore           // its passwords and keys, sealed with the panel's key, never in prefs
     val words: Words                   // this shard's words, in the panel's language
@@ -97,18 +97,19 @@ interface ShardContext {
     fun sendEvent(entity: EventEntity, type: String)
     fun emit(event: PanelEvent)
     val speaker: Claim                 // the same claim voice and video use
-    val screensaver: ScreensaverHost   // offer an idle view; the panel chooses when and whether to show it
+    val screensaver: ScreensaverHost   // register a Screensaver; the panel chooses when and whether to show it
     val microphone: Claim              // new: voice's wake word lets go while a shard holds it
     val theme: ShardTheme              // panel type, colors, dimensions and ready-made views
     val overlays: OverlayHost          // below voice, timers and setup
-    val volume: PanelVolume            // the panel's master volume: level, set, step (for everyone)
+    val volume: PanelVolume            // the panel's master volume: level, set, stepUp, stepDown (for everyone)
     val settings: SettingsHost         // a SettingsSection on the panel and on Manage
 }
 
 interface PanelVolume {                // the Sound page's, Manage's and Home Assistant's speaker volume
     val level: Float                   // 0 to 1, 0 while muted
     fun set(level: Float)              // turning it up unmutes, as the volume keys do
-    fun step(up: Boolean)              // a step of Android's media volume, or a tenth where it's fixed
+    fun stepUp()                       // a step of Android's media volume, or a tenth where it's fixed
+    fun stepDown()
 }
 // ShardEvent.VolumeGain(gain, level): gain for audio on the media stream, level for audio the master doesn't reach
 // (a call on STREAM_VOICE_CALL), sent after start and on every change

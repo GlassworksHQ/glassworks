@@ -10,15 +10,23 @@ package dev.glassworks.shard
  */
 public abstract class ShardEvent internal constructor() {
     /**
-     * Something else holds the panel's speaker (voice, an announcement, a video), or let it go: [held]. Go quiet while
-     * it's held, as the panel's own audio does. Your own [ShardContext.speaker] claim doesn't raise this.
+     * Something else holds one of the panel's shared devices, or let it go: [held].
+     *
+     * - [Claim.Kind.SPEAKER]: voice, an announcement, a video or another shard holds the speaker. Go quiet while it's
+     *   held, as the panel's own audio does.
+     * - [Claim.Kind.MICROPHONE]: another shard holds the microphone, so your [ShardContext.microphone] claim would be
+     *   refused until it's let go. Voice listening for its wake word doesn't count: it lets go when a shard asks.
+     *
+     * Your own claims don't raise it.
      */
-    public class SpeakerHeld(
-        /** Whether something else holds the speaker now. */
+    public class ClaimHeld(
+        /** Which device. */
+        public val claim: Claim.Kind,
+        /** Whether something else holds it now. */
         public val held: Boolean,
     ) : ShardEvent() {
         /** A short description, for logs. */
-        override fun toString(): String = "SpeakerHeld($held)"
+        override fun toString(): String = "ClaimHeld($claim, $held)"
     }
 
     /**

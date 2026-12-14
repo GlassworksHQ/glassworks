@@ -58,7 +58,8 @@ class NoPeers(override val prefix: String) : dev.glassworks.shard.PeerDirectory 
 object FixedVolume : PanelVolume {
     override val level: Float get() = 1f
     override fun set(level: Float) {}
-    override fun step(up: Boolean) {}
+    override fun stepUp() {}
+    override fun stepDown() {}
 }
 
 /**
@@ -94,6 +95,9 @@ class ShardPane(
     /** The last volume the panel sent, before the shard started too: it hears it right after its start. */
     @Volatile private var lastGain: PanelEvent.VolumeGain? = null
     private val languageListener: () -> Unit = { deliver(ShardEvent.LanguageChanged(Language.current)) }
+    /** Whether another shard held the microphone when this one last heard: [ShardEvent.ClaimHeld] says each change. */
+    @Volatile private var microphoneHeld = false
+    private val microphoneListener: (Any?) -> Unit = { holder -> microphoneChanged(holder) }
 
     /** Why the shard was stopped for breaking an entity rule, or null. */
     val refusal: String? get() = refused
@@ -125,10 +129,12 @@ class ShardPane(
         recheck()
         if (running && refused == null) {
             Language.addListener(languageListener)
+            services.microphone.addListener(microphoneListener)
             services.started(loaded.id)
             EspHomeLog.i("Shard ${loaded.id} started")
-            // What the panel already told the panes: someone else holding the speaker, and the volume.
-            if (synchronized(othersHolding) { othersHolding.isNotEmpty() }) deliver(ShardEvent.SpeakerHeld(true))
+            // What the panel already told the panes: someone else holding the speaker or the microphone, and the volume.
+            if (synchronized(othersHolding) { othersHolding.isNotEmpty() }) deliver(ShardEvent.ClaimHeld(Claim.Kind.SPEAKER, true))
+            microphoneChanged(services.microphone.holder)
             lastGain?.let { deliver(ShardEvent.VolumeGain(it.gain, it.level)) }
         }
     }
@@ -147,6 +153,7 @@ class ShardPane(
         if (!running) return
         running = false
         Language.removeListener(languageListener)
+        services.microphone.removeListener(microphoneListener)
         try {
             onMain("stop") {
                 session.screensaver.hide()
@@ -168,13 +175,23 @@ class ShardPane(
                     if (event.claimed) othersHolding += event.owner else othersHolding -= event.owner
                     othersHolding.isNotEmpty().takeIf { it != before }
                 } ?: return
-                ShardEvent.SpeakerHeld(held)
+                ShardEvent.ClaimHeld(Claim.Kind.SPEAKER, held)
             }
             is PanelEvent.VolumeGain -> ShardEvent.VolumeGain(event.gain, event.level).also { lastGain = event }
             is PanelEvent.HomeAssistantSubscribed -> ShardEvent.HomeAssistantConnected(event.authenticated)
             else -> return
         }
         deliver(mapped)
+    }
+
+    /** The microphone's holder changed ([ShardMicrophone]): tell the shard when another one's holding it changes. */
+    private fun microphoneChanged(holder: Any?) {
+        val held = holder != null && holder !== session.microphone
+        synchronized(this) {
+            if (held == microphoneHeld) return
+            microphoneHeld = held
+        }
+        deliver(ShardEvent.ClaimHeld(Claim.Kind.MICROPHONE, held))
     }
 
     /** Hands [event] to the running shard, guarded. */
@@ -271,7 +288,7 @@ class ShardPane(
         override val overlays = services.overlays.Host(loaded.id, loaded.name) { guard("onDismissed", it) }
         override val apiVersion: Int get() = ShardSdk.API_VERSION
         override val id: String get() = loaded.id
-        override val context: android.content.Context get() = services.context.applicationContext
+        override val appContext: android.content.Context get() = services.context.applicationContext
         override val prefs: SharedPreferences get() = this@ShardPane.prefs
         override val files: File get() = this@ShardPane.files.also { it.mkdirs() }
         override val secrets: dev.glassworks.shard.SecretStore get() = this@ShardPane.secrets

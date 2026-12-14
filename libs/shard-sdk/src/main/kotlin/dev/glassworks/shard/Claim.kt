@@ -24,4 +24,13 @@ public interface Claim {
 
     /** Lets go of the claim. Releasing one you don't hold does nothing. */
     public fun release()
+
+    /** Which of the panel's shared devices a claim is on ([ShardEvent.ClaimHeld]). */
+    public enum class Kind {
+        /** The panel's speaker ([ShardContext.speaker]). */
+        SPEAKER,
+
+        /** The panel's microphone ([ShardContext.microphone]). */
+        MICROPHONE,
+    }
 }

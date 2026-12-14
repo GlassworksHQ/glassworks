@@ -4,14 +4,13 @@
 
 package dev.glassworks.shards
 
-import android.content.Context
 import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
-import android.view.View
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
-import dev.glassworks.shard.MediaPhotos
+import dev.glassworks.shard.HomeAssistantMedia
+import dev.glassworks.shard.Screensaver
 import dev.glassworks.shard.ScreensaverHost
 
 /** One registration per shard session. A retained media reader expires with its view. */
@@ -22,18 +21,16 @@ internal class IdleHost(
     private val starting: () -> Boolean,
     private val guard: (() -> Unit) -> Unit,
 ) : ScreensaverHost {
-    private lateinit var factory: (Context, MediaPhotos) -> View
-    private lateinit var hidden: () -> Unit
-    val registered get() = ::factory.isInitialized
+    private lateinit var screensaver: Screensaver
+    val registered get() = ::screensaver.isInitialized
     private var frame: FrameLayout? = null
     val showing: Boolean get() = frame != null
-    @Volatile private var access: MediaPhotos? = null
+    @Volatile private var access: HomeAssistantMedia? = null
     private val rate = PhotoRate()
 
-    override fun register(create: (Context, MediaPhotos) -> View, onHidden: () -> Unit) {
+    override fun register(screensaver: Screensaver) {
         check(Looper.myLooper() == Looper.getMainLooper() && starting() && !registered)
-        factory = create
-        hidden = onHidden
+        this.screensaver = screensaver
     }
 
     fun show(root: FrameLayout) {
@@ -47,7 +44,7 @@ internal class IdleHost(
         frame = layer
         access = reader
         guard {
-            val view = factory(root.context, reader)
+            val view = screensaver.create(root.context, reader)
             if (frame === layer) {
                 layer.addView(view, -1, -1)
                 root.addView(layer, -1, -1)
@@ -61,7 +58,7 @@ internal class IdleHost(
         frame = null
         access = null
         (layer.parent as? FrameLayout)?.removeView(layer)
-        guard(hidden)
+        guard { screensaver.onHidden() }
     }
 }
 

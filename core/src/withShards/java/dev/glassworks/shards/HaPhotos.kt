@@ -12,8 +12,8 @@ import dev.glassworks.auth.HaTokenClient
 import dev.glassworks.auth.OAuth
 import dev.glassworks.auth.UrlConnectionPoster
 import dev.glassworks.auth.WsHaSocket
-import dev.glassworks.shard.MediaPhoto
-import dev.glassworks.shard.MediaPhotos
+import dev.glassworks.shard.HomeAssistantImage
+import dev.glassworks.shard.HomeAssistantMedia
 import java.io.IOException
 import java.io.OutputStream
 import java.net.HttpURLConnection
@@ -37,8 +37,8 @@ internal class PhotoRate(private val now: () -> Long = SystemClock::elapsedRealt
 /** A listing is bound to one visible view and one sign-in. Neither credentials nor HA IDs leave Core. */
 internal class HaPhotos(
     private val rate: PhotoRate,
-    private val visible: (MediaPhotos) -> Boolean,
-) : MediaPhotos {
+    private val visible: (HomeAssistantMedia) -> Boolean,
+) : HomeAssistantMedia {
     private val gateway by lazy { HaGatewayClient(HaTokenClient(UrlConnectionPoster())) { WsHaSocket.connect(it) } }
     private var generation = 0L
     private var listing = emptyMap<String, String>()
@@ -46,7 +46,7 @@ internal class HaPhotos(
 
     private fun active() = visible(this) && !Thread.currentThread().isInterrupted
 
-    @Synchronized override fun list(folderId: String): List<MediaPhoto> {
+    @Synchronized override fun list(folderId: String): List<HomeAssistantImage> {
         listing = emptyMap()
         val folder = Companion.folderId(folderId) ?: return emptyList()
         return request { base, grant ->
@@ -111,7 +111,7 @@ internal class HaPhotos(
 
         /** Titles are labels only. Don't forward URLs, query strings or raw media IDs posing as titles. */
         fun handles(folder: String, items: List<Pair<String, String>>, generation: Long):
-            Pair<List<MediaPhoto>, Map<String, String>> {
+            Pair<List<HomeAssistantImage>, Map<String, String>> {
             val ids = mutableMapOf<String, String>()
             val photos = items.mapNotNull { (id, label) ->
                 if (!id.startsWith("$folder/")) return@mapNotNull null
@@ -119,7 +119,7 @@ internal class HaPhotos(
                 if (!segment(file)) return@mapNotNull null
                 val key = "$generation-${ids.size}"
                 ids[key] = id
-                MediaPhoto(key, label.takeIf { segment(it) } ?: file)
+                HomeAssistantImage(key, label.takeIf { segment(it) } ?: file)
             }
             return photos to ids
         }

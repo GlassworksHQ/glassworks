@@ -14,13 +14,21 @@ public abstract interface class dev/glassworks/shard/Claim {
 	public abstract fun take ()Z
 }
 
-public final class dev/glassworks/shard/MediaPhoto {
+public final class dev/glassworks/shard/Claim$Kind : java/lang/Enum {
+	public static final field MICROPHONE Ldev/glassworks/shard/Claim$Kind;
+	public static final field SPEAKER Ldev/glassworks/shard/Claim$Kind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/glassworks/shard/Claim$Kind;
+	public static fun values ()[Ldev/glassworks/shard/Claim$Kind;
+}
+
+public final class dev/glassworks/shard/HomeAssistantImage {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
 	public final fun getId ()Ljava/lang/String;
 	public final fun getTitle ()Ljava/lang/String;
 }
 
-public abstract interface class dev/glassworks/shard/MediaPhotos {
+public abstract interface class dev/glassworks/shard/HomeAssistantMedia {
 	public abstract fun copy (Ljava/lang/String;Ljava/io/OutputStream;)Z
 	public abstract fun list (Ljava/lang/String;)Ljava/util/List;
 }
@@ -50,7 +58,13 @@ public final class dev/glassworks/shard/OverlayOptions {
 public abstract interface class dev/glassworks/shard/PanelVolume {
 	public abstract fun getLevel ()F
 	public abstract fun set (F)V
-	public abstract fun step (Z)V
+	public abstract fun stepDown ()V
+	public abstract fun stepUp ()V
+}
+
+public abstract interface class dev/glassworks/shard/Screensaver {
+	public abstract fun create (Landroid/content/Context;Ldev/glassworks/shard/HomeAssistantMedia;)Landroid/view/View;
+	public fun onHidden ()V
 }
 
 public final class dev/glassworks/shard/Peer {
@@ -65,7 +79,7 @@ public abstract interface class dev/glassworks/shard/PeerDirectory {
 }
 
 public abstract interface class dev/glassworks/shard/ScreensaverHost {
-	public abstract fun register (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function0;)V
+	public abstract fun register (Ldev/glassworks/shard/Screensaver;)V
 }
 
 public abstract interface class dev/glassworks/shard/SecretStore {
@@ -172,7 +186,7 @@ public abstract interface class dev/glassworks/shard/Shard {
 public abstract interface class dev/glassworks/shard/ShardContext {
 	public abstract fun entitiesChanged ()V
 	public abstract fun getApiVersion ()I
-	public abstract fun getContext ()Landroid/content/Context;
+	public abstract fun getAppContext ()Landroid/content/Context;
 	public abstract fun getDevice ()Ldev/glassworks/esphome/DeviceIdentity;
 	public abstract fun getFiles ()Ljava/io/File;
 	public abstract fun getId ()Ljava/lang/String;
@@ -201,6 +215,13 @@ public final class dev/glassworks/shard/ShardEvent$ButtonPressed : dev/glasswork
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class dev/glassworks/shard/ShardEvent$ClaimHeld : dev/glassworks/shard/ShardEvent {
+	public fun <init> (Ldev/glassworks/shard/Claim$Kind;Z)V
+	public final fun getClaim ()Ldev/glassworks/shard/Claim$Kind;
+	public final fun getHeld ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class dev/glassworks/shard/ShardEvent$HomeAssistantConnected : dev/glassworks/shard/ShardEvent {
 	public fun <init> (Z)V
 	public final fun getAuthenticated ()Z
@@ -219,12 +240,6 @@ public final class dev/glassworks/shard/ShardEvent$SettingChanged : dev/glasswor
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class dev/glassworks/shard/ShardEvent$SpeakerHeld : dev/glassworks/shard/ShardEvent {
-	public fun <init> (Z)V
-	public final fun getHeld ()Z
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class dev/glassworks/shard/ShardEvent$VolumeGain : dev/glassworks/shard/ShardEvent {
 	public fun <init> (FF)V
 	public final fun getGain ()F
@@ -233,8 +248,8 @@ public final class dev/glassworks/shard/ShardEvent$VolumeGain : dev/glassworks/s
 }
 
 public final class dev/glassworks/shard/ShardSdk {
-	public static final field API_VERSION I
 	public static final field INSTANCE Ldev/glassworks/shard/ShardSdk;
+	public final fun getAPI_VERSION ()I
 }
 
 public abstract interface class dev/glassworks/shard/ShardTheme {

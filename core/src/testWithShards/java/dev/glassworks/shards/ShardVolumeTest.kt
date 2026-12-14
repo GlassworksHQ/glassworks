@@ -36,10 +36,10 @@ class ShardVolumeTest {
         volume.set(0.4f)
         assertEquals(0.4f, master.level, 0.001f)
         assertEquals("the stream moved with it", 6, stream.index)
-        volume.step(up = true)
+        volume.stepUp()
         assertEquals(7, stream.index)
-        volume.step(up = false)
-        volume.step(up = false)
+        volume.stepDown()
+        volume.stepDown()
         assertEquals(5, stream.index)
         assertEquals(master.level, volume.level, 0.001f)
     }
@@ -47,9 +47,9 @@ class ShardVolumeTest {
     @Test fun mutedReadsAsZeroAndTurningItUpUnmutes() {
         master.mute(true)
         assertEquals(0f, volume.level, 0f)
-        volume.step(up = false)
+        volume.stepDown()
         assertTrue("down keeps it muted", master.muted)
-        volume.step(up = true)
+        volume.stepUp()
         assertFalse("up unmutes, as the volume keys do", master.muted)
         assertEquals(master.level, volume.level, 0.001f)
 
@@ -62,7 +62,7 @@ class ShardVolumeTest {
     @Test fun onAFixedVolumeDeviceItStepsByATenth() {
         val fixed = Stream(fixed = true)
         val v = ShardVolume(MasterVolume(fixed, Store(level = 0.5f)) { _, _ -> })
-        v.step(up = true)
+        v.stepUp()
         assertEquals(0.6f, v.level, 0.001f)
     }
 }

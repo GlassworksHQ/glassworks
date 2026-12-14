@@ -20,7 +20,9 @@ class ShardVolume(private val volume: MasterVolume) : PanelVolume {
         if (level > 0f && volume.muted) volume.mute(false)
     }
 
-    override fun step(up: Boolean) {
-        if (up && volume.muted) volume.mute(false) else volume.step(up)
+    override fun stepUp() {
+        if (volume.muted) volume.mute(false) else volume.step(true)
     }
+
+    override fun stepDown() = volume.step(false)
 }

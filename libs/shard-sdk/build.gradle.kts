@@ -25,3 +25,8 @@ dependencies {
     // ShardSdk.API_VERSION and the package format's newest apiVersion move together.
     testImplementation(project(":shard-format"))
 }
+
+// ConstructorsTest reads the public API dump, so a changed dump runs it again.
+tasks.withType<Test>().configureEach {
+    inputs.file("api/shard-sdk.api").withPropertyName("apiDump").withPathSensitivity(PathSensitivity.RELATIVE)
+}

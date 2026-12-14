@@ -8,7 +8,17 @@ publish the matching section below as the release notes.
 ## [Unreleased]
 
 ### Added
-- **The shard SDK, `apiVersion` 1 (developer preview).** `Shard`, `ShardContext`, `ShardEvent`, `Claim`, `OverlayHost`, `ScreensaverHost`, `MediaPhotos`, `SettingsHost` and `Words`: what a shard implements and what a panel gives it (#940). Not published yet.
+- **The shard SDK, `apiVersion` 1 (developer preview).** `Shard`, `ShardContext`, `ShardEvent`, `Claim`, `OverlayHost`, `ScreensaverHost`, `Screensaver`, `HomeAssistantMedia`, `SettingsHost` and `Words`: what a shard implements and what a panel gives it (#940). Not published yet.
 - **Secrets and sign-ins.** `ShardContext.secrets`, a `SecretStore` the panel seals with its Keystore key, and `Setting.SignIn`, a user name and a write-only password the panel and Manage never show again (#940).
-- **The panel's volume.** `ShardContext.volume`, a `PanelVolume` to read, set and step the panel's master volume, and `ShardEvent.VolumeGain.level`, the master level for audio on a stream the panel's volume doesn't reach, such as a call's (#940).
+- **The panel's volume.** `ShardContext.volume`, a `PanelVolume` to read and set the panel's master volume and step it up and down, and `ShardEvent.VolumeGain.level`, the master level for audio on a stream the panel's volume doesn't reach, such as a call's (#940).
 - **Consumer keep rules.** An app that shrinks with R8 keeps the SDK's public API, which shards link against by name (#2287).
+
+### Changed
+Before 0.1.0 is published, from the API review (#2401):
+- **Constructors keep their parameters for good.** A later SDK adds a parameter only at the end, in a new constructor, and keeps the old one as an explicit secondary constructor; the README and the KDoc say so, and `ConstructorsTest` fails if a public constructor leaves the API dump.
+- **`ScreensaverHost.register` takes a `Screensaver`:** `create(context, media)` makes the view and `onHidden()`, empty by default, cleans up, so the screensaver can gain callbacks the way `Shard` does. It was two lambdas.
+- **`ShardContext.context` is `appContext`.**
+- **`PanelVolume.step(up)` is `stepUp()` and `stepDown()`.**
+- **`ShardEvent.SpeakerHeld` is `ShardEvent.ClaimHeld(claim, held)`,** with `Claim.Kind.SPEAKER` or `Claim.Kind.MICROPHONE`: another shard taking or letting go of the microphone now raises it too.
+- **`MediaPhotos` is `HomeAssistantMedia`, and `MediaPhoto` is `HomeAssistantImage`,** with the same `list` and `copy`.
+- **`ShardSdk.API_VERSION` isn't a `const`,** so a shard reads the panel's value at run time instead of the one it was built with; `ShardContext.apiVersion` says the same.
