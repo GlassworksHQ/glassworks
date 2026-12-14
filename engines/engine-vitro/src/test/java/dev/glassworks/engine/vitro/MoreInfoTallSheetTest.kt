@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import dev.glassworks.engine.vitro.cards.AlarmModesSelect
+import dev.glassworks.engine.vitro.cards.CameraViewport
 import dev.glassworks.engine.vitro.cards.CoverActionButton
 import dev.glassworks.engine.vitro.cards.CoverControlView
 import dev.glassworks.engine.vitro.cards.HaControlSelectMenu
@@ -80,6 +81,32 @@ class MoreInfoTallSheetTest {
     private fun MoreInfoSheet.resize(w: Int, h: Int) {
         measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
         layout(0, 0, w, h)
+    }
+
+    private fun splitCamera(width: Int, height: Int): MoreInfoSheet {
+        val decor = activity.window.decorView
+        decor.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+        decor.layout(0, 0, width, height)
+        return sheet(EntityState("camera.porch", "streaming", mapOf("supported_features" to 2)))
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun firstDisplayMeasureKeepsTheCameraDialogInsideTheSplitWindow() {
+        val s = splitCamera(1000, 700)
+        val frame = all(s).single { it is CameraViewport }
+        assertEquals(950, frame.width)
+        s.resize(1000, 700)
+        assertEquals(950, frame.width)
+        assertEquals(25, s.surface.left)
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun firstDisplayMeasureDoesNotCancelTheCameraSheetEntrance() {
+        val s = splitCamera(600, 480)
+        assertTrue("still entering after the full-display measure", s.surface.translationY > 0f)
+        s.resize(600, 480)
+        assertTrue("the window itself never changed", s.surface.translationY > 0f)
+        assertEquals(600, s.surface.width)
     }
 
     @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
@@ -175,6 +202,10 @@ class MoreInfoTallSheetTest {
         val s = sheet(EntityState("humidifier.office", "on", emptyMap()))
         fun check(w: Int, h: Int, width: Int, height: Int, gap: Int) {
             s.resize(w, h)
+            val panel = s.surface as dev.glassworks.engine.vitro.cards.DialogSurface
+            assertEquals(w, panel.width)
+            assertEquals(48, panel.top)
+            assertNotNull(panel.handleBounds())
             val pill = s.one<dev.glassworks.engine.vitro.cards.VerticalTogglePillView>()
             assertEquals(width, pill.width)
             assertEquals(height, pill.height)

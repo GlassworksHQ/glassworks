@@ -493,6 +493,37 @@ class MoreInfoActivityTest {
         assertEquals("info", handedOff.single().second)
     }
 
+    @Test @Config(qualifiers = "w400dp-h720dp-port-mdpi")
+    fun growingTheHistoryTabCapsActivityWithoutResubscribing() = checkActivityResize(400, 720)
+
+    @Test @Config(qualifiers = "w720dp-h800dp-port-mdpi")
+    fun shrinkingTheHistoryTabUncapsActivityWithoutResubscribing() = checkActivityResize(720, 400)
+
+    private fun checkActivityResize(start: Int, end: Int) {
+        val light = EntityState("light.desk", "on", mapOf("supported_color_modes" to listOf("onoff")))
+        val sheet = open(store(light), light.entityId)
+        sheet.historyTabButton.performClick()
+        idle()
+        val feed = logbook()
+        feed.onEvent(message(*Array(10) { row(light.entityId, if (it % 2 == 0) "on" else "off", 60.0 + it) }), true)
+        idle()
+        val scroll = all(sheet.activityView()).filterIsInstance<android.widget.ScrollView>().single()
+        fun check(width: Int, height: Int) {
+            sheet.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+            sheet.layout(0, 0, width, height)
+            val capped = width > 450 && height > 500
+            if (capped) assertEquals(250, scroll.height) else assertTrue("height was ${scroll.height}", scroll.height > 250)
+            assertEquals(capped, scroll.isVerticalScrollBarEnabled)
+            assertTrue(feed === logbook() && !feed.closed)
+        }
+        check(start, 800)
+        check(end, 800)
+        check(720, 500)
+        check(720, 501)
+        check(450, 800)
+    }
+
     @Test
     fun onTheHistoryTabTheDetailOpensOnHasHistoryView() {
         val light = EntityState("light.desk", "on", mapOf("friendly_name" to "Desk", "supported_color_modes" to listOf("onoff"), "color_mode" to "onoff"))
