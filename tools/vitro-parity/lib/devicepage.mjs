@@ -1393,10 +1393,34 @@ export function panelState(opts) {
       // items reference changes. Refresh once after formatEntityState is ready.
       const renderer = find(el.shadowRoot, 'ha-logbook-renderer');
       const virt = renderer && renderer.shadowRoot && find(renderer.shadowRoot, 'lit-virtualizer');
-      if (virt && Array.isArray(virt.items) && virt.items.length > 0 && !virt.__gwFormatted) {
-        virt.__gwFormatted = true;
-        virt.items = [...virt.items];
-        pending++;
+      const entries = inside.filter((e) => e.localName === 'ha-logbook-entry');
+      if (virt?.items?.length) {
+        const { x, y, width, height } = virt.getBoundingClientRect();
+        const visible = width > 0 && height > 0 && x + width > 0 && y + height > 0
+          && x < window.innerWidth && y < window.innerHeight;
+        if (visible && !entries.length) pending++;
+        if ((visible || entries.length) && !virt.__gwFormatted) {
+          virt.__gwFormatted = true;
+          virt.items = [...virt.items];
+          pending++;
+        }
+      }
+      // Recycled entries can still have an earlier hass snapshot (#2381). Let ha-logbook-entry
+      // compute its own labels, including events and triggers without a state. Each assignment
+      // gets its own tracker so an older Lit update cannot settle a newer one.
+      for (const row of entries) {
+        if (row.hass !== hass) {
+          if (typeof row.requestUpdate !== 'function') { pending++; continue; }
+          row.hass = hass;
+          row.requestUpdate();
+          const render = { pending: true };
+          row.__gwLogbookRender = render;
+          row.updateComplete.then(
+            () => { render.pending = false; },
+            () => { /* A failed render stays pending until the panel wait budget expires. */ },
+          );
+        }
+        if (row.__gwLogbookRender?.pending || row.isUpdatePending) pending++;
       }
     }
   }
