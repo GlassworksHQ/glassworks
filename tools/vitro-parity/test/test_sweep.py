@@ -59,18 +59,17 @@ class SweepTest(unittest.TestCase):
         self.assertNotIn("warmup_card", titled)
 
     def test_shopping_list_replay_only_records_the_measured_view(self):
-        def subscriptions(arm):
-            path = os.path.join(PARITY, "refs", "s1", f"s-shopping-list-{arm}.json")
-            with open(path, encoding="utf-8") as ref:
+        # A warm visit has one subscription in the target view. Recording from page load
+        # would include two more from the lazy upgrade in the first view (#2431).
+        for arm in ("null", "unset"):
+            cid = f"s-shopping-list-entity-{arm}"
+            with open(os.path.join(PARITY, "refs", "s1", cid + ".json"), encoding="utf-8") as ref:
                 snapshot = json.load(ref)
             self.assertEqual(["hui-shopping-list-card"], [slot["type"] for slot in snapshot["slots"]])
-            self.assertIn("Replace the hallway bulb", [text["text"] for text in snapshot["texts"]])
-            return [call["request"]["entity_id"] for call in snapshot["ws"] if call["request"]["type"] == "todo/item/subscribe"]
-
-        direct = subscriptions("title-null")
-        self.assertEqual({"todo.chores"}, set(direct))
-        for arm in ("entity-null", "entity-unset"):
-            self.assertEqual(direct, subscriptions(arm))
+            item = self.cases[cid]["fixture"]["todo"]["todo.chores"][0]["summary"]
+            self.assertIn(item, [text["text"] for text in snapshot["texts"]])
+            requests = [call["request"] for call in snapshot["ws"]]
+            self.assertEqual(["todo.chores"], [req["entity_id"] for req in requests if req["type"] == "todo/item/subscribe"])
 
     def test_a_field_left_out_is_a_case(self):
         # Mushroom 5.3.0's template card without `icon` draws none; Vitro drew a house (2026-11-28).
