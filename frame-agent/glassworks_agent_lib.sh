@@ -61,12 +61,22 @@ alive() { [ -n "$1" ] && kill -0 "$1" 2>/dev/null; }
 sha256() { set -- $(sha256sum "$1" 2>/dev/null); echo "$1"; }
 ipt() { f_=$1; shift; if [ "$f_" = 6 ]; then ip6tables -w 5 "$@"; else iptables -w 5 "$@"; fi; }
 
-gw_prepare_dir() { # ensures root-only state dir $DIR (and its parent) exists
+gw_pub_label() { # SELinux Enforcing Android 10+: system_file is readable by untrusted_app and unwritable by it
+  chcon u:object_r:system_file:s0 "$@" 2>/dev/null || true
+}
+
+gw_prepare_dir() { # ensures root-only state dir $DIR (and its parent) exists, and relabels $PUB_DIR for apps
   for d_ in "${DIR%/*}" "$DIR"; do
     [ -L "$d_" ] && rm -f "$d_"
     [ -d "$d_" ] || mkdir -p "$d_"
     chown root:root "$d_" 2>/dev/null; chmod 700 "$d_" 2>/dev/null
   done
+  if [ -d "$PUB_DIR" ] && [ ! -L "$PUB_DIR" ]; then
+    gw_pub_label "$PUB_DIR"
+    for f_ in "$PUB_DIR"/*; do
+      [ -f "$f_" ] && [ ! -L "$f_" ] && gw_pub_label "$f_"
+    done
+  fi
 }
 
 gw_announce_agent() { # publishes the running agent's contract version and source
@@ -526,9 +536,11 @@ bt_publish() {
   a_=$(echo "$a_" | tr a-f A-F)
   if [ -L "$PUB_DIR" ] || { [ -e "$PUB_DIR" ] && [ ! -d "$PUB_DIR" ]; }; then rm -rf "$PUB_DIR"; fi
   mkdir -p "$PUB_DIR" && chown root:root "$PUB_DIR" && chmod 755 "$PUB_DIR" || return 0
+  gw_pub_label "$PUB_DIR"
   if [ -L "$PUB_DIR/bluetooth-address" ] || [ "$(cat "$PUB_DIR/bluetooth-address" 2>/dev/null)" != "$a_" ]; then
     rm -f "$PUB_DIR/.bluetooth-address.tmp" "$PUB_DIR/bluetooth-address"
     { echo "$a_" > "$PUB_DIR/.bluetooth-address.tmp" && chmod 644 "$PUB_DIR/.bluetooth-address.tmp" &&
+      gw_pub_label "$PUB_DIR/.bluetooth-address.tmp" &&
       mv -f "$PUB_DIR/.bluetooth-address.tmp" "$PUB_DIR/bluetooth-address"; } || return 0
   fi
   BT_DONE=1; say "bluetooth address published for the app"
@@ -759,8 +771,9 @@ adb_has() { # fingerprint -> 0 when a key with it is in $ADB_KEYS
 adb_put() { # name: stdin to $PUB_DIR/<name>, root 0644, atomically (a planted symlink is replaced, not followed)
   if [ -L "$PUB_DIR" ] || { [ -e "$PUB_DIR" ] && [ ! -d "$PUB_DIR" ]; }; then rm -rf "$PUB_DIR"; fi
   { mkdir -p "$PUB_DIR" && chown root:root "$PUB_DIR" && chmod 755 "$PUB_DIR"; } || { cat > /dev/null; return 1; }
+  gw_pub_label "$PUB_DIR"
   rm -f "$PUB_DIR/.$1.tmp"
-  cat > "$PUB_DIR/.$1.tmp" && chmod 644 "$PUB_DIR/.$1.tmp" && mv -f "$PUB_DIR/.$1.tmp" "$PUB_DIR/$1"
+  cat > "$PUB_DIR/.$1.tmp" && chmod 644 "$PUB_DIR/.$1.tmp" && gw_pub_label "$PUB_DIR/.$1.tmp" && mv -f "$PUB_DIR/.$1.tmp" "$PUB_DIR/$1"
 }
 adb_installer() { # fingerprint -> 0 when it is the boot image's key
   [ -n "$1" ] || return 1
