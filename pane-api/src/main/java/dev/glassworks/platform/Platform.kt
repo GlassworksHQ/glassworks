@@ -30,6 +30,9 @@ import android.os.Process
 import android.provider.Settings
 import android.system.Os
 import android.system.OsConstants
+import android.view.Window
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 
 /**
  * What the running Android can do. This is the only place in the app that reads
@@ -208,6 +211,13 @@ open class PlatformApi(
 
     /** `WindowInsetsController` and `setDecorFitsSystemWindows` exist (Android 11). */
     val hasWindowInsetsController: Boolean get() = apiLevel >= 30
+
+    /** Enter immersive mode on Android 11 and up. False leaves the window to its caller's legacy flags. */
+    fun hideSystemBarsWithInsets(window: Window): Boolean {
+        if (!hasWindowInsetsController) return false
+        Api30.hideSystemBars(window)
+        return true
+    }
 
     /** `WindowManager.currentWindowMetrics` exists (Android 11): actual window bounds in multi-window frames. */
     val hasWindowMetrics: Boolean get() = apiLevel >= 30
@@ -468,6 +478,16 @@ open class PlatformApi(
     // Their arguments and results are types Android 10 has.
 
     private object Api30 {
+        fun hideSystemBars(window: Window) {
+            // Keep the SDK check next to the calls so legacy NewApi lint can verify the boundary too.
+            if (Build.VERSION.SDK_INT < 30) return
+            window.setDecorFitsSystemWindows(false)
+            window.insetsController?.let {
+                it.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+        }
+
         fun lastExitReason(context: Context, processName: String): Int? {
             val am = context.getSystemService(ActivityManager::class.java) ?: return null
             return am.getHistoricalProcessExitReasons(context.packageName, 0, 0)
