@@ -5,7 +5,6 @@
  "compact/history-panel-picker-light": {"shape": "#2188", "level": "borderline"},
  "compact/history-panel-picker-nested-light": {"shape": "#2188", "level": "borderline"},
  "compact/history-panel-picker-unnamed-light": {"shape": "#2188", "level": "borderline"},
- "compact/history-panel-stored-type-children-dark": {"shape": "#2215", "level": "borderline"},
  "compact/more-info-timer-active": {"shape": "#2190", "level": "borderline"},
  "dialog/dialog-code-number-dark": {"chrome-pos": "#2325", "ink": "#2325", "region": "#2325", "shape": "#2325", "size": "#2325", "weight": "#2325", "width": "#2325"},
  "dialog/dialog-code-number-light": {"chrome-pos": "#2325", "ink": "#2325", "region": "#2325", "shape": "#2325", "size": "#2325", "weight": "#2325", "width": "#2325"},

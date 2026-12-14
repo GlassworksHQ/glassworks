@@ -114,7 +114,8 @@ internal class RecorderFilterView(
             }
         }
         field.addView(icon("mdi:magnify"), LayoutParams(ctx.px(18f), ctx.px(18f)).apply { marginEnd = ctx.px(4f) })
-        val clear = icon("mdi:close", theme.secondaryTextColor).apply {
+        // ha-input gives its clear button the semantic text token, distinct from secondary-text-color.
+        val clear = icon("mdi:close", inputSecondaryColor()).apply {
             contentDescription = HaText.ui("ui.common.clear")
             glyphPx = 18f * ctx.dp
             visibility = if (restored.search.isEmpty()) GONE else VISIBLE
@@ -275,6 +276,14 @@ internal class RecorderFilterView(
         progress.visibility = if (options == null) VISIBLE else GONE
         rows = options?.rows(search.text.toString(), expanded).orEmpty()
         adapter.notifyDataSetChanged()
+    }
+
+    private fun inputSecondaryColor(): Int {
+        val vars = theme.vars
+        val neutral = if (theme.dark) "ha-color-neutral-80" else "ha-color-neutral-40"
+        val value = vars["ha-color-text-secondary"] ?: vars[neutral]
+        return value?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, vars, 0)) }
+            ?: if (theme.dark) 0xFFCCCCCC.toInt() else 0xFF5E5E5E.toInt()
     }
 
     private fun icon(name: String, color: Int = theme.primaryTextColor) = MdiIconView(context).apply { setIcon(name, color) }

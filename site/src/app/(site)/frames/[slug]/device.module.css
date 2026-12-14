@@ -107,8 +107,10 @@
 .performance, .install { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: center; gap: 6%; margin-bottom: 34px; }
 .performance .heading, .install .heading { margin-bottom: 16px; }
 .performance p, .install p { color: var(--muted); line-height: 1.6; font-size: 17px; text-wrap: pretty; }
+.vitroNote { margin-top: 12px; font-size: 15.5px; }
+.perfLinks { display: flex; flex-wrap: wrap; gap: 10px 22px; margin-top: 16px; }
 .performance a, .install p a { color: var(--ink-sky); }
-.performance a { display: inline-block; font-weight: 500; text-decoration: none; margin-top: 16px; }
+.performance a { display: inline-block; font-weight: 500; text-decoration: none; }
 .performance a:hover { text-decoration: underline; }
 .install .acts { justify-content: flex-end; }
 .timings { display: grid; gap: 22px; }

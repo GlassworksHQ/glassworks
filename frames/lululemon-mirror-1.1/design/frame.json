@@ -7,7 +7,7 @@
   "status": "alpha",
   "summary": "NXP i.MX8M Mini Mirror running Glassworks on its stock Android 10 software. Experimental browser installer via 1.8 V A53_UART + USB.",
   "tagline": "NXP i.MX8M Mini Mirror on stock Android 10.",
-  "notice": "Experimental (alpha) — requires 1.8 V A53_UART access. The original Qualcomm Mirror installer is incompatible with this board.",
+  "notice": "Experimental (alpha): requires 1.8 V A53_UART access. The original Qualcomm Mirror installer is incompatible with this board.",
   "kiln": "/lululemon-mirror-1.1",
   "model": {
     "body": { "shape": "rect", "width": 536, "height": 1336, "depth": 43, "radius": 3 },
@@ -36,17 +36,17 @@
   "agent": {
     "capabilities": ["app-updates", "time-zone", "bluetooth-address", "hotspot-portal", "hotspot-name", "frame-bundle"]
   },
-  "install": { "how": "Experimental browser installer in Kiln (/lululemon-mirror-1.1) using 1.8 V A53_UART + USB. Verified end-to-end across cold persistent boots on real silicon (2026-12-12)." },
+  "install": { "how": "Experimental browser install in Chrome or Edge via Kiln using a 1.8 V A53_UART adapter and USB (no command line). Backs up your stock partitions automatically before writing, with a reversible path back to stock." },
   "ratings": {
     "difficulty": { "value": "hard", "detail": "Requires opening the rear cover once and connecting a 1.8 V USB-TTL adapter to A53_UART alongside USB" },
     "reversible": { "value": "yes", "detail": "Keeps boot0, boot1, boot_a, dtbo_a, vbmeta_a, and super untouched; clearing 0x400000 and restoring boot_b returns stock boota mmc2" },
     "modifiesAndroid": { "value": "no", "detail": "Keeps stock Android 10 system, vendor, and product partitions untouched under dm-verity" },
-    "root": { "value": "yes", "detail": "Magisk (arm64-v8a) running under u:r:magisk:s0 on stock Android 10 SELinux Enforcing" },
+    "root": { "value": "yes", "detail": "Added automatically during the browser install for background updates on stock Android 10" },
     "opensDevice": { "value": "yes", "detail": "Rear cover must be opened for initial 1.8 V A53_UART access" },
     "vendorApps": { "value": "disabled", "detail": "All 8 Mirror packages disable cleanly with pm disable-user (not uninstalled)" },
     "wipes": { "value": "yes", "detail": "Switching from Trusty Keymaster to stock software Keymaster requires fresh /data once" },
     "backup": { "value": "yes", "detail": "Automatic 6-partition browser backup with boot_a double-read before writing" },
-    "updates": { "value": "ha", "detail": "Root frame agent supports silent app updates and hybrid-signed frame bundles from Home Assistant" }
+    "updates": { "value": "ha", "detail": "Supports silent app updates and signed frame updates from Home Assistant" }
   },
   "ratingsNote": "Verified end-to-end on real silicon across cold persistent reboots (2026-12-12): browser Kiln install via 1.8 V A53_UART + WebUSB, 1080×1920 Glassworks boot animation, stock Android 10 + Magisk under SELinux Enforcing, disabling all 8 Mirror apps, Wi-Fi, Home Assistant sign-in, and dashboard startup.",
   "release": {

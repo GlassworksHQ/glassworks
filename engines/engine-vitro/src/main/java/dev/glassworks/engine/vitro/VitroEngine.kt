@@ -50,6 +50,7 @@ import dev.glassworks.engine.vitro.panels.NativePanels
 import dev.glassworks.engine.vitro.panels.RecorderStorage
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.camera.pageCameraPlayers
+import dev.glassworks.engine.vitro.camera.CameraTalkPage
 import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.theme.hostThemeMessage
 import dev.glassworks.engine.vitro.theme.ProfileTheme
@@ -235,6 +236,7 @@ class VitroEngine(
         }
         private val container = FrameLayout(activity).apply { setBackgroundColor(backgroundColor) }
         private val assist = AssistDialog(activity, host, fallback, container, backgroundColor)
+        private val cameraTalk = CameraTalkPage(host) { main.post(it) }
         private val touchScreen = activity.touchScreen()
         private val store = EntityStore()
         private val vitroView = VitroView(activity, store, backgroundColor)
@@ -698,6 +700,7 @@ class VitroEngine(
 
         /** The activity is gone: close the Home Assistant connection, so its reader thread no longer holds this page. */
         fun dispose() {
+            cameraTalk.setActive(false)
             if (disposed) return
             disposed = true
             recorder.close()
@@ -849,7 +852,7 @@ class VitroEngine(
             showToast = { toast -> vitroView.showToast(toast) },
             openAssist = vitroView::openAssist,
             moreInfoInFrontend = { entityId, view, reason -> vitroView.moreInfoInFrontend(entityId, view, reason) },
-        )
+        ).also { it.cameraTalk = cameraTalk }
 
         private val history = ArrayDeque<String>()
 
@@ -867,13 +870,17 @@ class VitroEngine(
         }
 
         override val view: View get() = container
-        override fun setActive(active: Boolean) = assist.setActive(active)
+        override fun setActive(active: Boolean) {
+            cameraTalk.setActive(active)
+            assist.setActive(active)
+        }
 
         init {
             // HA's own theme variables, read off the main thread before the first view resolves its theme.
             CompatWarmup.warmTheme()
             stopPageCallbacks = VitroPageCallbacks.register(
-                activity, { vitroView.activityShown = it }, assist::setResumed, ::dispose,
+                activity, { vitroView.activityShown = it; if (!it) cameraTalk.hide() },
+                { cameraTalk.setResumed(it); assist.setResumed(it) }, ::dispose,
             )
             networkWake.start()
             // The device's zone is read once and kept (HaLocale.deviceTimeZone): this hears it change.
@@ -1298,6 +1305,8 @@ class VitroEngine(
 
         private fun handleFromHost(m: JSONObject) {
             when (m.optString("type")) {
+                // Blackout leaves Android resumed. ScreenPolicy reports it and system sleep here.
+                "state" -> (m.optJSONObject("state")?.opt("screenOn") as? Boolean)?.let(cameraTalk::setScreenOn)
                 "config" -> {
                     val cfg = m.optJSONObject("config") ?: return
                     main.post { vitroView.applyKiosk(cfg) }

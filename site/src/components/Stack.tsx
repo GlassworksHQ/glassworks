@@ -146,7 +146,7 @@ const KILN_ENTRY: Entry = {
   items: [
     "Connects over USB, in the browser",
     "Backs the device up first",
-    "Roots it, where the frame needs root",
+    "Prepares system access automatically when a frame needs it",
     "Flashes the frame and core",
     "Provisions Wi-Fi and Home Assistant",
   ],
@@ -339,7 +339,7 @@ function Wire({ d, delay = 0 }: { d: string; delay?: number }) {
  */
 const KILN_Z = -96;
 const KILN_THICK = 6;
-export const KILN_STEPS = ["USB", "Root", "Flash", "Provision"];
+export const KILN_STEPS = ["USB", "Unlock", "Flash", "Provision"];
 
 function KilnPlate({ dim, onEnter }: { dim: boolean; onEnter: () => void }) {
   const sw = 42.5;

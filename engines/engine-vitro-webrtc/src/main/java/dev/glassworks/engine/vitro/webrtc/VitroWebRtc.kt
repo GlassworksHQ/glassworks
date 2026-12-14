@@ -6,6 +6,8 @@ package dev.glassworks.engine.vitro.webrtc
 
 import android.view.View
 import dev.glassworks.engine.vitro.camera.CameraStream
+import dev.glassworks.engine.vitro.camera.CameraMicrophone
+import dev.glassworks.hawebrtc.MicrophoneState
 import dev.glassworks.engine.vitro.camera.CameraStreamFactories
 import dev.glassworks.engine.vitro.camera.CameraStreamFactory
 import dev.glassworks.engine.vitro.camera.CameraStreamHost
@@ -48,6 +50,18 @@ object VitroWebRtc {
     )
 
     internal class Factory(private val host: CameraStreamHost) : CameraStreamFactory {
+        override val supportsTalk = true
+
+        // Only the two-way dialog receives sound. HA leaves playback on while the microphone sends audio.
+        override fun createForTalk(entityId: String): CameraStream {
+            val options = HaWebRtcPlayer.Options(
+                stream = HaWebRtcStream.Options(audio = true, idleTeardownMs = 0),
+                scaling = VideoScaling.STRETCH, view = VideoViewKind.TEXTURE_VIEW,
+            )
+            val player = HaWebRtcPlayer(host.context, HostChannel(host), entityId, options)
+            return WebRtcCameraStream(player, ReturnAudio(player))
+        }
+
         override fun create(entityId: String, kind: CameraStreamKind): CameraStream? =
             if (kind == CameraStreamKind.WEB_RTC) WebRtcCameraStream(HaWebRtcPlayer(host.context, HostChannel(host), entityId, OPTIONS)) else null
 
@@ -90,6 +104,7 @@ internal class HostChannel(private val host: CameraStreamHost) : HaCommandChanne
  */
 internal class WebRtcCameraStream(
     private val player: HaWebRtcPlayer,
+    override val microphone: CameraMicrophone? = null,
     /** The picture's size now, (width, height): the player's, as it reports a frame (tests give their own). */
     private val size: () -> Pair<Int, Int> = { player.videoWidth to player.videoHeight },
 ) : CameraStream, CameraStreamVideoSize {
@@ -155,5 +170,26 @@ internal class WebRtcCameraStream(
         closed = true
         listener = null
         player.close()
+    }
+}
+
+private class ReturnAudio(private val player: HaWebRtcPlayer) : CameraMicrophone {
+    override fun start(state: (CameraMicrophone.State) -> Unit, level: (Float) -> Unit) {
+        player.onMicrophoneLevel = level
+        player.onMicrophone = {
+            state(when (it) {
+                MicrophoneState.OFF -> CameraMicrophone.State.OFF
+                MicrophoneState.CONNECTING -> CameraMicrophone.State.CONNECTING
+                MicrophoneState.ON -> CameraMicrophone.State.ON
+                MicrophoneState.FAILED -> if (player.microphoneDenied) CameraMicrophone.State.DENIED else CameraMicrophone.State.FAILED
+            })
+        }
+        player.setMicrophoneEnabled(true)
+    }
+
+    override fun stop(stopped: () -> Unit) {
+        player.onMicrophone = null
+        player.onMicrophoneLevel = null
+        player.stopMicrophone(stopped)
     }
 }
