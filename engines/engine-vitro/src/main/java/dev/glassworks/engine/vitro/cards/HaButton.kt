@@ -96,6 +96,7 @@ internal class HaButton(
      * pill's height as its `inline-flex` centers its parts.
      */
     fun setStartIcon(icon: String) {
+        startSpinner?.visibility = GONE
         val glyph = startIcon ?: MdiIconView(ctx.context).also {
             startIcon = it
             addView(it, LayoutParams(ctx.px(ICON), ctx.px(ICON), Gravity.START or Gravity.CENTER_VERTICAL))
@@ -116,6 +117,25 @@ internal class HaButton(
         startIcon?.visibility = label.visibility
     }
     private var startIcon: MdiIconView? = null
+    private var startSpinner: HaSpinner? = null
+
+    /** A tiny spinner in the start slot. The camera's connecting button must still accept Stop. */
+    fun setStartSpinner() {
+        startIcon?.visibility = GONE
+        (label.layoutParams as LayoutParams).apply {
+            marginStart = ctx.px(16f + START_GAP)
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        }
+        setPaddingRelative(ctx.px(START_INSET), paddingTop, paddingEnd, paddingBottom)
+        // HA's standalone ha-spinner keeps its 4 px stroke even at size=tiny. The button's own
+        // loading indicator is thinner and hides the label, so leave it alone.
+        val tiny = startSpinner ?: HaSpinner(ctx, 16f).also {
+            startSpinner = it
+            addView(it, LayoutParams(ctx.px(16f), ctx.px(16f), Gravity.START or Gravity.CENTER_VERTICAL))
+        }
+        tiny.color = label.currentTextColor
+        tiny.visibility = VISIBLE
+    }
 
     fun setState(enabled: Boolean, loading: Boolean) {
         isEnabled = enabled && !loading

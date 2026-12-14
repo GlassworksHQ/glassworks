@@ -389,10 +389,10 @@ function EngineBody({ c }: { c: Clarity }) {
  * frame (frame.json's engines), both engines' seals side by side, and tabs for what Vitro changes and each engine's
  * details; without, the frame's grade alone, as before Vitro.
  */
-export function ClarityPanel({ frame, vitroHref }: { frame: FrameDesign; vitroHref?: string }) {
+export function ClarityPanel({ frame, vitroHref, checkHref }: { frame: FrameDesign; vitroHref?: string; checkHref?: string }) {
   const c = clarityFor(frame.id);
   const v = vitroFor(frame);
-  if (v) return <TwoEngines frame={frame} web={c} vitro={v} vitroHref={vitroHref} />;
+  if (v) return <TwoEngines frame={frame} web={c} vitro={v} vitroHref={vitroHref} checkHref={checkHref} />;
   const frameId = frame.id;
   if (c.state !== "graded") {
     return (
@@ -510,7 +510,7 @@ function EngineHead({ c, id, name, tag, lit, cta }: { c: Clarity; id: string; na
 }
 
 /** The frame's grade on the web engine, its default, beside its grade on Vitro: both the same size, Vitro's lit */
-function TwoEngines({ frame, web, vitro, vitroHref }: { frame: FrameDesign; web: Clarity; vitro: Clarity; vitroHref?: string }) {
+function TwoEngines({ frame, web, vitro, vitroHref, checkHref }: { frame: FrameDesign; web: Clarity; vitro: Clarity; vitroHref?: string; checkHref?: string }) {
   const labs = vitroMaturity(frame) === "labs";
   const both = web.state === "graded" && vitro.state === "graded";
   const views = [
@@ -551,10 +551,19 @@ function TwoEngines({ frame, web, vitro, vitroHref }: { frame: FrameDesign; web:
                 }
                 tag={labs ? "Labs" : undefined}
                 cta={
-                  vitroHref && (
-                    <a href={vitroHref} className={s.cta}>
-                      Turn on Vitro <span aria-hidden="true">→</span>
-                    </a>
+                  (vitroHref || checkHref) && (
+                    <span className={s.ctas}>
+                      {vitroHref && (
+                        <a href={vitroHref} className={s.cta}>
+                          Turn on Vitro <span aria-hidden="true">→</span>
+                        </a>
+                      )}
+                      {checkHref && (
+                        <a href={checkHref} className={s.cta}>
+                          Check your YAML <span aria-hidden="true">→</span>
+                        </a>
+                      )}
+                    </span>
                   )
                 }
               />

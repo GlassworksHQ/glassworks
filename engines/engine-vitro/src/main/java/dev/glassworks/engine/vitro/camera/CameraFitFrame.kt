@@ -141,3 +141,23 @@ class CameraFitFrame(context: Context, fit: String) : ViewGroup(context) {
         }
     }
 }
+
+/** One player in a live feed, and what its frame currently shows. */
+internal class CameraSlot(val stream: CameraStream, val frame: CameraFitFrame) {
+    var hasFrame = false
+
+    /**
+     * A picture of this run is on screen now: drawn since the player started or resumed, and since the card came
+     * back on screen. Until it is, the still shows under it and the player is asked for every frame
+     * ([CameraStream.Listener.wantsFrames], read on its threads).
+     */
+    @Volatile
+    var drawing = false
+
+    /** The picture's size the card last took, 0 × 0 before. */
+    var width = 0
+    var height = 0
+
+    /** When the player's view got its surface ([android.os.SystemClock.elapsedRealtime]), or -1 while it has none. */
+    var surfaceAt = -1L
+}
