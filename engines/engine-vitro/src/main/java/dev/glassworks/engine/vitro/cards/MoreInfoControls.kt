@@ -993,12 +993,14 @@ internal class VerticalCoverSliderView(context: Context) : View(context) {
         const val PURPLE = 0xFF8E63C9.toInt()
 
         /** The cover header for a position: "Closed", "Open · 70%", "Open". */
-        fun stateText(pct: Int): String {
+        fun stateText(value: Number): String {
+            // computeCoverPositionStateDisplay checks the raw endpoints before rounding the percentage.
+            val pct = value.toDouble()
             fun word(state: String) = HaDisplay.domainStateLabel("cover", state) ?: state.replaceFirstChar { it.titlecase(java.util.Locale.ROOT) }
             return when {
-                pct <= 0 -> word("closed")
-                pct >= 100 -> word("open")
-                else -> "${word("open")} · ${HaFormat.formatNumber(pct)}${HaFormat.blankBeforePercent(HaLocale.current)}%"
+                pct <= 0.0 -> word("closed")
+                pct >= 100.0 -> word("open")
+                else -> "${word("open")} · ${HaFormat.formatNumber(CoverLogic.jsRound(pct))}${HaFormat.blankBeforePercent(HaLocale.current)}%"
             }
         }
 

@@ -283,30 +283,23 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private var builtStateless = false // built with no state: its first, unknown too, builds it again (for its Activity)
 
     /**
-     * A state for the entity showing: the first available state of a sheet opened without one (or unavailable) decides
-     * the route again, and any available update whose [MoreInfoControlShape] changed (unavailable -> available, or
-     * changed features or colour modes) rebuilds the dialog and History button so newly available controls appear
-     * without reopening the sheet (#1711). Clarity's harness ([trace]) times the sheet whatever the route.
+     * The first state and newly reported features can change the route even while the entity is unavailable.
+     * Keep mounted controls during an outage, then rebuild if the available shape changed (#1711).
      */
     private fun onState(id: String, s: EntityState?) {
         // A child view stays as it is (its own view of the entity); only the header's name follows.
         if (child != null) return run { updater?.invoke(s) }
-        val available = s != null && !s.isUnavailable
-        // Going available -> unavailable deliberately keeps mounted controls and only re-binds (HA keeps supported_* on unavailable entities).
-        if (available && !showingHistory && (!routed || MoreInfoControlShape.of(id.substringBefore('.'), s) != controlShape)) {
-            routed = true
-            val handOff = inFrontend
-            if (trace == null && handOff != null) {
-                MoreInfoRoute.handOff(id, s, ctx.store, id.startsWith("camera.") && ctx.session.canTalk)?.let { reason ->
-                    handOff(id, "info", "More Info: $reason")
-                    return
-                }
+        if (s != null && !showingHistory) {
+            val shape = MoreInfoControlShape.of(id.substringBefore('.'), s)
+            val rebuild = builtStateless || (!s.isUnavailable && (!routed || shape != controlShape))
+            if ((rebuild || shape.features != controlShape?.features) && handOffControls(id, s)) return
+            if (rebuild) {
+                routed = !s.isUnavailable
+                showHistoryButton(id)
+                buildBody()
+                return
             }
-            showHistoryButton(id)
-            buildBody()
-            return
         }
-        if (builtStateless && s != null && !showingHistory) return run { showHistoryButton(id); buildBody() }
         if (!routed && s != null) showHistoryButton(id)
         updater?.invoke(s)
     }
@@ -720,10 +713,22 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         fadeIn(body)
     }
 
+    private fun handOffControls(id: String, state: EntityState): Boolean {
+        val handOff = inFrontend ?: return false
+        if (trace != null) return false
+        val talk = id.startsWith("camera.") && ctx.session.canTalk
+        val reason = MoreInfoRoute.handOff(id, state, ctx.store, talk, ctx.haConfig) ?: return false
+        handOff(id, "info", "More Info: $reason")
+        return true
+    }
+
     /** Back from the History/Activity tab to the main Controls view (#2338). */
     private fun closeHistory() {
         val id = entityId ?: return
         if (!showingHistory) return
+        // A cover may have gained tilt while History was open. Route before buildBody records that shape.
+        val state = ctx.store[id]
+        if (state != null && handOffControls(id, state)) return
         showingHistory = false
         showCloseHeader()
         showHistoryButton(id)
@@ -858,10 +863,11 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         else initial?.attributes?.get("current_position") != null
         val actions = COVER_ACTIONS.filter { (_, service) -> features == null || features and (COVER_ACTION_BITS[service] ?: 0) != 0 }
 
-        fun setPosition(pos: Int) {
-            val next = ctx.store[id]?.let { cur ->
-                cur.copy(state = if (pos > 0) "open" else "closed", attributes = cur.attributes + ("current_position" to pos))
-            }
+        fun setPosition(value: Double) {
+            val cur = ctx.store[id] ?: return
+            if (dismissed || cur.state == "unavailable") return
+            val pos = MoreInfoCoverView.jsNumber(value)
+            val next = cur.copy(state = if (value > 0) "open" else "closed", attributes = cur.attributes + ("current_position" to pos))
             ctx.callOptimistic(next, "cover", "set_cover_position", JSONObject().put("entity_id", id).put("position", pos))
         }
 
@@ -901,7 +907,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             // Named for TalkBack, as HA names the slider (the attribute it sets).
             contentDescription = HaText.ui("ui.card.cover.position")
             onChange = { pct -> stateLabel.text = VerticalCoverSliderView.stateText(pct) }
-            onRelease = { pct -> setPosition(pct) }
+            onRelease = { pct -> setPosition(pct.toDouble()) }
         }
         center.addView(slider, LayoutParams(ctx.px(pillW), ctx.px(pillH), Gravity.CENTER))
         center.addView(buttons, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
@@ -957,16 +963,33 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // Nothing to switch to: a cover that only sets a position.
         if (actions.isEmpty()) switcher.visibility = GONE
 
-        val presets = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL }
-        COVER_PRESETS.forEachIndexed { i, p ->
-            presets.addView(pillLabel("$p%", false) { setPosition(p) },
-                LinearLayout.LayoutParams(0, ctx.px(44f), 1f).apply { if (i > 0) marginStart = ctx.px(8f) })
+        // HA 2026.11's ha-more-info-cover-favorite-positions needs a registry entry. Only lift reaches this view.
+        val presets = CoverFavoritesView(ctx).apply {
+            visibility = GONE
+            onApply = ::setPosition
+            onHold = {
+                if (ctx.haUser().optBoolean("is_admin", false)) inFrontend?.invoke(id, "info", "a cover's favorite positions (edit mode)")
+                else null
+            }
         }
         body.addView(presets, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(20f) })
         controlsGap()
 
+        fun bindFavorites(s: EntityState?, values: List<Double>) {
+            presets.bind(values, CoverLogic.currentValue(s, CoverMode.POSITION), s == null || s.state == "unavailable", CoverMode.POSITION)
+            presets.visibility = if (values.isEmpty()) GONE else VISIBLE
+        }
+        ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", id)) { ok, result, _ ->
+            ctx.main.post {
+                if (ok && result is JSONObject && !dismissed && presets.parent === body) {
+                    bindFavorites(ctx.store[id], MoreInfoCoverView.favoritesOf(result, CoverMode.POSITION))
+                }
+            }
+        }
+
         return { s ->
-            val pos = (s?.attributes?.get("current_position") as? Number)?.toInt()
+            bindFavorites(s, presets.values)
+            val pos = CoverLogic.number(s, "current_position")
             if (!slider.adjusting) {
                 stateLabel.text = when {
                     s == null -> HaText.ui("state.default.unknown")
@@ -975,7 +998,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                     else -> s.formattedState()
                 }
             }
-            slider.setPercent(pos ?: 0)
+            slider.setPercent(pos?.let(CoverLogic::jsRound) ?: 0)
             timeLabel.text = relativeTime(s)
         }
     }
@@ -1322,20 +1345,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         setOnGuardedClick { onClick() }
     }
 
-    private fun pillLabel(caption: String, selected: Boolean, onClick: () -> Unit): TextView =
-        text(14f, if (selected) Color.WHITE else theme.primaryTextColor, Inter.MEDIUM).apply {
-            this.text = caption
-            gravity = Gravity.CENTER
-            setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
-            background = GradientDrawable().apply {
-                cornerRadius = 999f
-                setColor(if (selected) theme.primaryColor else BUTTON_SURFACE)
-            }
-            isClickable = true
-            ripple(this)
-            setOnGuardedClick { onClick() }
-        }
-
     private companion object {
 
 
@@ -1379,7 +1388,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         /** HA's `CoverEntityFeature` bits for the buttons, and for setting a position. */
         val COVER_ACTION_BITS = mapOf("open_cover" to 1, "close_cover" to 2, "stop_cover" to 8)
         const val COVER_SET_POSITION = 4
-        val COVER_PRESETS = listOf(0, 25, 75, 100)
 
         fun alarmIcon(state: String): String = when (state) {
             "disarmed" -> "mdi:shield-off"
