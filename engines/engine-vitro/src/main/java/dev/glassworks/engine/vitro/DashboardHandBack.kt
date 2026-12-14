@@ -4,13 +4,17 @@
 
 package dev.glassworks.engine.vitro
 
+import android.net.Uri
 import android.os.Handler
 import dev.glassworks.engine.PagePort
 import org.json.JSONObject
 
 /** One pending return from HA's frontend, superseded by the next location or an explicit navigation. */
 internal class DashboardHandBack(private val main: Handler, private val hasHistory: () -> Boolean) {
-    private class Visit(val view: String, val target: String) {
+    private class Visit(val view: String, target: String) {
+        private val initial = Uri.parse(target)
+        val entity = initial.getQueryParameter(ENTITY)
+        val tab = initial.getQueryParameter(TAB)
         var arrived = false
         var shown = false
         var document: PagePort? = null
@@ -27,7 +31,10 @@ internal class DashboardHandBack(private val main: Handler, private val hasHisto
 
     fun connect(port: PagePort) {
         val dialog = visit ?: return
-        if (!port.topLevel || port.url != dialog.target) return
+        val url = port.url ?: return
+        if (!port.topLevel || !samePage(dialog.view, url)) return
+        val link = Uri.parse(url)
+        if (link.getQueryParameter(ENTITY) != dialog.entity || link.getQueryParameter(TAB) != dialog.tab) return
         dialog.document = port
         port.post(JSONObject().put("type", "watchMoreInfo"))
     }
@@ -46,6 +53,8 @@ internal class DashboardHandBack(private val main: Handler, private val hasHisto
 
     /** True if navigation left a dialog's page, so Back should remember the new destination. */
     fun location(url: String?): Boolean {
+        // A missing location says nothing about the last bare URL. Keep its idle check armed.
+        if (url == null && visit?.shown == false) return false
         val wasWaiting = pending != null
         cancelPending()
         val dialog = visit ?: return false
@@ -57,9 +66,11 @@ internal class DashboardHandBack(private val main: Handler, private val hasHisto
             return true
         }
         dialog.arrived = true
-        val query = url.substringBefore('#').substringAfter('?', "").split('&')
-        if (query.any { it.startsWith("more-info-entity-id=") } &&
-            (wasWaiting || (url != dialog.target && query.any { it.startsWith("more-info-view=") }))) {
+        // HA adds the default tab on restoration. A slash or a change of query
+        // encoding on the initial request says nothing about whether HA showed it.
+        val link = Uri.parse(url)
+        val addedTab = dialog.tab == null && link.getQueryParameter(TAB) != null
+        if (link.getQueryParameter(ENTITY) == dialog.entity && (wasWaiting || addedTab)) {
             dialog.shown = true
         }
         return false
@@ -99,6 +110,8 @@ internal class DashboardHandBack(private val main: Handler, private val hasHisto
     }
 
     private companion object {
+        const val ENTITY = "more-info-entity-id"
+        const val TAB = "more-info-view"
         const val IDLE_CHECK_MS = 60_000L
     }
 }
