@@ -611,9 +611,15 @@ class CameraTwoWayHandOffTest {
         checkViewport(720, 1280, 720 to 405, 720 to 540, 720 to 180, restart = true)
     }
 
+    @Test @Config(qualifiers = "w720dp-h1280dp-port-mdpi")
+    fun anUnderscoreInTheConfiguredHostStillKeepsItsOwnCameraRatios() {
+        checkViewport(720, 1280, 720 to 405, 720 to 540, 720 to 180, restart = true, base = "http://home_assistant:8123")
+    }
+
     private fun checkViewport(
         width: Int, height: Int, start: Pair<Int, Int>, first: Pair<Int, Int>, next: Pair<Int, Int>,
         stored: String? = null, shrink: Boolean = false, rotate: Boolean = false, restart: Boolean = false,
+        base: String = FakeHaServer.BASE,
     ) {
         store.putLocal(camera())
         answer(capabilities(true))
@@ -623,7 +629,7 @@ class CameraTwoWayHandOffTest {
             override fun createForTalk(entityId: String) = stream
             override fun create(entityId: String, kind: CameraStreamKind) = error("expected the Talk player")
         }
-        val context = ctx(CameraPlayers(mapOf(CameraStreamKind.WEB_RTC to factory)), pageStorage = {
+        val context = ctx(CameraPlayers(mapOf(CameraStreamKind.WEB_RTC to factory)), base = base, pageStorage = {
             JSONObject().put("cameraAspectRatios", stored)
         })
         context.session.cameraTalk = CameraTalkPage(RecordingHost())
@@ -663,9 +669,26 @@ class CameraTwoWayHandOffTest {
             stream.resize(1600, 900)
             checkFrame(start)
             checkFrame(800 to 450, 800, 1280)
+            val down = android.os.SystemClock.uptimeMillis()
+            fun touch(action: Int, ms: Long, y: Float) {
+                val event = android.view.MotionEvent.obtain(down, down + ms, action, 300f, y, 0)
+                sheet.dispatchTouchEvent(event)
+                event.recycle()
+            }
+            touch(android.view.MotionEvent.ACTION_DOWN, 0, 62f)
+            touch(android.view.MotionEvent.ACTION_MOVE, 40, 212f)
+            assertTrue(sheet.swipeDragging)
+            assertTrue(sheet.surface.translationY > 0f)
             checkFrame(start)
+            touch(android.view.MotionEvent.ACTION_UP, 60, 252f)
+            assertFalse("a drag from the sheet cannot dismiss the dialog", sheet.isDismissed)
+            assertFalse(sheet.swipeDragging)
+            assertEquals(0f, sheet.surface.translationY, 0f)
         }
         if (restart) {
+            // Losing the surface can report 0 × 0. Only an actual picture should replace the stored ratio.
+            stream.resize(0, 0)
+            idle()
             sheet.dismiss()
             fun reopen(base: String, expected: Pair<Int, Int>) {
                 val fresh = EntityStore().apply { putLocal(camera()) }
@@ -681,7 +704,7 @@ class CameraTwoWayHandOffTest {
                 sheet.dismiss()
             }
             reopen("https://homeassistant.local:8124", start)
-            reopen(FakeHaServer.BASE, first)
+            reopen(base, first)
             return
         }
         stream.resize(1200, 300)
