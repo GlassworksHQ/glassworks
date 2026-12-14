@@ -277,8 +277,51 @@ test('logbook panel waits for entity_component translations and refreshes lit-vi
   assert.notStrictEqual(virt.items, initialItems, 'replaces lit-virtualizer.items reference so rows re-format');
   assert.deepEqual(virt.items, initialItems);
 
-  const r3 = panelState({ panel: '/logbook' });
-  assert.equal(r3.pending, 0, 'settles on the next probe after lit-virtualizer refresh');
+  assert.ok(panelState({ panel: '/logbook' }).pending > 0, 'a populated virtualizer must mount its rows');
+  virt.children.push(new El('ha-logbook-entry', { props: { item: initialItems[0] } }));
+  assert.equal(panelState({ panel: '/logbook' }).pending, 0, 'the row has no state object to translate');
+});
+
+for (const layout of ['list', 'timeline']) {
+  test(`Activity waits for a stale ${layout} row even after the virtualizer refreshed (#2381)`, () => {
+    const item = { entity_id: 'light.kitchen', state: 'on' };
+    const states = { 'light.kitchen': { ...item, state: 'off', attributes: { friendly_name: 'Kitchen' } } };
+    const { panel, ha } = setupPanel({
+      tag: 'ha-panel-logbook', states, formatEntityState: (s) => s.state === 'on' ? 'On' : 'Off',
+    });
+    const virt = new El('lit-virtualizer', { props: { items: [item] } });
+    panel.shadowRoot.children.push(new El('ha-logbook-renderer', { shadow: [virt] }));
+    const probe = () => panelState({ panel: '/logbook' }).pending;
+    assert.ok(probe() > 0);
+
+    // The recycled row arrives late with an earlier hass snapshot. Only HA's own render may change the text.
+    const value = new El('span', { classes: [layout === 'list' ? 'value' : 'primary-text'] });
+    const prefix = layout === 'list' ? '' : 'Kitchen → ';
+    value.textContent = prefix + 'on';
+    const entry = new El('ha-logbook-entry', { shadow: [value], props: {
+      item, hass: { ...ha.hass, formatEntityState: (s) => s.state },
+    } });
+    virt.children.push(entry);
+    assert.ok(probe() > 0, 'a ready root formatter does not guarantee a localized row');
+    assert.equal(entry.hass, ha.hass, 'refresh through the entry’s reactive hass property');
+    assert.equal(value.textContent, prefix + 'on');
+    assert.ok(probe() > 0, 'wait for Lit to render');
+    value.textContent = prefix + entry.hass.formatEntityState({ ...states[item.entity_id], state: item.state });
+    assert.equal(probe(), 0);
+    assert.equal(probe(), 0);
+  });
+}
+
+test('Activity accepts a raw state when HA has no entity or no translation', () => {
+  const item = { entity_id: 'light.removed', state: 'on' };
+  const formatEntityState = (s) => s.entity_id === item.entity_id ? s.state : 'On';
+  const { ha, panel } = setupPanel({ tag: 'ha-panel-logbook', formatEntityState });
+  const value = new El('span', { classes: ['value'], props: { textContent: 'on' } });
+  const entry = new El('ha-logbook-entry', { shadow: [value], props: { item, hass: ha.hass } });
+  panel.shadowRoot.children.push(entry);
+  assert.equal(panelState({ panel: '/logbook' }).pending, 0);
+  ha.hass.states[item.entity_id] = { ...item, attributes: {} };
+  assert.equal(panelState({ panel: '/logbook' }).pending, 0);
 });
 
 test('zero-result search keeps picker open without staying pending or re-clicking Add target', () => {
