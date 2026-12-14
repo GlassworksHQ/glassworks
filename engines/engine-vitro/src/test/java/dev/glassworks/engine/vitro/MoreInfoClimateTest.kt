@@ -233,6 +233,39 @@ class MoreInfoClimateTest {
     }
 
     @Test
+    @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun theVisualRightClusterDecidesWhetherAnRtlMenuCanShowTheMarker() {
+        // HA 20261125.1 in GeckoView, 66 CSS px control, 16 px left for each text run.
+        val previous = HaLocale.current
+        try {
+            HaLocale.set(previous.copy(language = "he"), notify = false)
+            val c = ctx()
+            fun check(text: String, expectedTitle: String, expectedValue: String) {
+                val menu = HaControlSelectMenu(c, "mdi:fan", text)
+                menu.bind(listOf("fan" to text), "fan", true)
+                menu.measure(View.MeasureSpec.makeMeasureSpec(c.px(66f), View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(c.px(48f), View.MeasureSpec.EXACTLY))
+                menu.layout(0, 0, menu.measuredWidth, menu.measuredHeight)
+                val lines = all(menu).filterIsInstance<TextView>()
+                val shown = lines.map { it.layout.text.toString().replace("\u200f", "").replace("\u200e", "") }
+                assertEquals(listOf(expectedTitle, expectedValue), shown)
+                for (line in lines) {
+                    assertEquals(text, line.text.toString())
+                    assertEquals(android.view.Gravity.RIGHT, line.gravity and android.view.Gravity.HORIZONTAL_GRAVITY_MASK)
+                    assertEquals(android.text.Layout.DIR_RIGHT_TO_LEFT, line.layout.getParagraphDirection(0))
+                }
+            }
+            // Only the i's fit beside the marker. Reversing the English letters leaves a
+            // wide W at the right, so Gecko clips the whole line there without a marker.
+            check("WWii מצב", "ii…", "i…")
+            check("iiWW מצב", "iiWW מצב", "iiWW מצב")
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
+    }
+
+    @Test
     fun aMenuWithoutAValueInheritsTheAnchorTracking() {
         // ha-control-select-menu .select-no-value .label inherits the anchor's 0.25px spacing.
         val menu = HaControlSelectMenu(ctx(), "mdi:fan", "Fan mode")
