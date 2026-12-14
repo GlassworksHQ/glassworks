@@ -327,7 +327,8 @@ class CameraTwoWayHandOffTest {
             if (reconnect) {
                 requireNotNull(reply)(ok, if (ok) capabilities(false) else null, null)
                 reply = null
-                LiveCameraFeed.connectionRestored(store)
+                // The feed posts the WS answer. Reconnect after that answer but before its posted route.
+                context.main.post { LiveCameraFeed.connectionRestored(store) }
             }
             // No reply leaves the still in place, even beyond the feed's retry interval.
             shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(2))
