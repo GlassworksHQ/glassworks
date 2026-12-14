@@ -374,6 +374,8 @@ object VitroDump {
         chrome: Boolean = false,
         wantOverflow: Boolean = false,
         wantSidebar: Boolean = false,
+        toast: Boolean = false,
+        toastId: String? = null,
     ): JSONObject {
         val vv = vitroView(root)
         val slots = JSONArray()
@@ -536,7 +538,18 @@ object VitroDump {
             }
             appendTextsAndDescribed(vv, 0, density, texts, described, overlayHost, overlayRect)
         }
-        if (vv != null && !dialog && !panel && !chrome) {
+        if (toast && vv != null) {
+            val t = activeReadyToast(vv, toastId)
+            if (t != null) {
+                val at = screen(t)
+                slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", t.width).put("h", t.height)
+                    .put("type", "HaToast").put("section", -1)
+                    .put("island", false).put("islandIds", JSONArray()))
+                addViewRegion(regions, "toast", t, true)
+                appendTextsAndDescribed(t, 0, density, texts, described)
+            }
+        }
+        if (vv != null && !dialog && !panel && !chrome && !toast) {
             val columns = masonryColumns(vv)
             viewHeaderCard(vv)?.let { addViewRegion(regions, "view-header", it, color = true) }
             for ((i, pair) in slots(vv).withIndex()) {
@@ -624,6 +637,20 @@ object VitroDump {
         // with nothing to measure, as the host harness reads it (ParityViews.describedViews).
         all(root).filter { it !is TextView && it !is ViewGroup && !it.contentDescription.isNullOrBlank() && it.width > 0 && it.height > 0 && shown(it, root) }
             .forEach { d -> described.put(JSONObject().put("slot", slotIndex).put("text", d.contentDescription.toString().replace(Regex("[\\s\\u00A0]+"), " ").trim())) }
+    }
+
+    /** Stable toast id the device parity runner assigns to its configured notification (#2213). */
+    const val PARITY_TOAST_ID = "vitro-device-parity-toast"
+
+    /**
+     * The active toast view inside [root] (matching [toastId] when specified, else newest) once it is attached,
+     * visible, laid out, and settled at full opacity (#2213), or `null` while hidden or mid-fade.
+     */
+    fun activeReadyToast(root: View, toastId: String? = null): View? {
+        val vv = vitroView(root) ?: return null
+        return vv.toastsHost.activeToastView(toastId)?.takeIf {
+            it.isAttachedToWindow && it.isShown && it.width > 0 && it.height > 0 && it.alpha >= 0.99f
+        }
     }
 
     /**

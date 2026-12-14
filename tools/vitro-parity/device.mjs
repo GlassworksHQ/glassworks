@@ -230,7 +230,7 @@ async function main() {
   mkdirSync(out, { recursive: true });
   // A manifest of another shard count is an earlier run's: the report reads only the screens the manifests list.
   for (const f of readdirSync(out)) if (/^run-\d+-of-\d+\.json$/.test(f) && !f.endsWith(`-of-${sn}.json`)) rmSync(join(out, f));
-  console.log(`device parity: ${CANVAS.width}x${CANVAS.height} CSS px at ${CANVAS.density}, widths ${WIDTHS.map((w) => w.css).join('/')} (islands ${ISLAND_WIDTHS.map((w) => w.css).join('/')}), ${cases.length} cases (${Object.keys(skipped).length} not run on the device), ${all.length} screens, shard ${si}/${sn}: ${mine.length} screens, ${mine.reduce((s, b) => s + b.cases.length, 0)} cases (${batchSections(mine.flatMap((b) => b.cases.map((id) => byId.get(id))).filter((c) => !c.view_config && !c.panel && !c.more_info && !c.dialog)).length} cards, ${mine.filter((b) => byId.get(b.cases[0])?.view_config).length} views, ${mine.filter((b) => b.panel).length} panels)`);
+  console.log(`device parity: ${CANVAS.width}x${CANVAS.height} CSS px at ${CANVAS.density}, widths ${WIDTHS.map((w) => w.css).join('/')} (islands ${ISLAND_WIDTHS.map((w) => w.css).join('/')}), ${cases.length} cases (${Object.keys(skipped).length} not run on the device), ${all.length} screens, shard ${si}/${sn}: ${mine.length} screens, ${mine.reduce((s, b) => s + b.cases.length, 0)} cases (${batchSections(mine.flatMap((b) => b.cases.map((id) => byId.get(id))).filter((c) => !c.view_config && !c.panel && !c.more_info && !c.dialog && !c.toast)).length} cards, ${mine.filter((b) => byId.get(b.cases[0])?.view_config).length} views, ${mine.filter((b) => b.panel).length} panels)`);
 
   // The emulator, checked before anything touches it.
   const qemu = await shell('getprop ro.kernel.qemu; getprop ro.boot.qemu');
@@ -416,8 +416,9 @@ async function main() {
           ...(current.panel_search ? { panelSearch: current.panel_search } : {}),
         } : {};
         const chromeOpts = current?.chrome ? { chrome: current.chrome } : {};
+        const toastOpts = b.toast && current?.toast ? { toast: current.toast } : {};
         const regionsOpt = Array.isArray(current?.regions) && current.regions.length ? { regions: current.regions } : {};
-        probeWanted = { id, src: `(${probe})(${JSON.stringify({ freeze: !!b.freeze, align: !!b.freeze && !current?.panel && !current?.chrome, ...(moreInfo ? { moreInfo } : {}), ...dialogOpts, ...panelOpts, ...chromeOpts, ...regionsOpt })})` };
+        probeWanted = { id, src: `(${probe})(${JSON.stringify({ freeze: !!b.freeze, align: !!b.freeze && !current?.panel && !current?.chrome && !b.toast, ...(moreInfo ? { moreInfo } : {}), ...dialogOpts, ...panelOpts, ...chromeOpts, ...toastOpts, ...regionsOpt })})` };
         return send(res, 200, { id });
       }
       if (req.method === 'GET' && u.pathname === '/probe/next') {
@@ -474,7 +475,7 @@ async function main() {
           url: current.panel ? `${fake.origin}${current.panel}` : `${fake.origin}/vitro-harness/${current.id}`,
           harnessUrl: `${fake.origin}/vitro-harness/${current.id}`,
           dark: c0.dark !== false,
-          expect: c0.panel || c0.chrome ? 1 : (c0.view_config ? -1 : expect), timeoutMs,
+          expect: c0.panel || c0.chrome || c0.toast ? 1 : (c0.view_config ? -1 : expect), timeoutMs,
           canvasW: Math.round(canvas.width * canvas.density),
           canvasH: Math.round(canvas.height * canvas.density),
           ...(current.viewport ? { viewport: current.viewport } : {}),
@@ -497,6 +498,8 @@ async function main() {
           ...(current.recorder ? { recorder: current.recorder } : {}),
           // Dashboard header, overflow menu, and docked/overlay sidebar chrome screens (#2211).
           ...(current.chrome ? { chrome: current.chrome } : {}),
+          // Toast notification screens (#2213).
+          ...(current.toast ? { toast: current.toast } : {}),
           ...(Array.isArray(current.regions) && current.regions.length ? { regions: current.regions } : {}),
           // A transition screen: the slots its states before draw (expectBefore), then POST /transition, then [expect].
           ...(current.transition ? { transition: true, expectBefore: c0.view_config ? -1 : current.cases.filter((id) => slotsBefore(id) > 0).length * WIDTHS.length } : {}),

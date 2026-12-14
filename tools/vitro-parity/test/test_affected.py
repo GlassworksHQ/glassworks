@@ -214,9 +214,14 @@ class KotlinTest(unittest.TestCase):
         self.assertEqual(self.climb((CARDS + "HaConfirmDialog.kt", "HaConfirmDialog"), m=m), ({A.DIALOG}, None))
         self.assertEqual(self.climb((CARDS + "HaCodeDialog.kt", "HaCodeDialog"), m=m), ({A.DIALOG}, None))
         self.assertFalse(A.tap_only(A.VITRO_SRC + "dev/glassworks/engine/vitro/clarity/VitroClarity.kt"))
-        self.assertEqual(self.climb((A.VITRO_SRC + "dev/glassworks/engine/vitro/ui/HaToast.kt", "HaToast"), m=m), (set(), None))
         dialog_cases = {"dialog-confirm-dark": {"dialog": "confirm"}, "tile-a": {"card": {"type": "tile"}}}
         self.assertEqual(A.cases_for_types(dialog_cases, {A.DIALOG}), {"dialog-confirm-dark": ["its dialog"]})
+        # #2213: HaToast / HaToastHost run on toast cases (A.TOAST), rather than being skipped or forcing full corpus.
+        self.assertTrue(A.toast_code(A.VITRO_SRC + "dev/glassworks/engine/vitro/ui/HaToast.kt"))
+        for name in ("HaToast", "HaToastHost"):
+            self.assertEqual(self.climb((A.VITRO_SRC + "dev/glassworks/engine/vitro/ui/HaToast.kt", name), m=m), ({A.TOAST}, None), name)
+        toast_cases = {"toast-single-dark": {"toast": {"message": "Saved"}}, "tile-a": {"card": {"type": "tile"}}}
+        self.assertEqual(A.cases_for_types(toast_cases, {A.TOAST}), {"toast-single-dark": ["its toast notification"]})
 
     def test_a_native_page_reaches_the_panel_cases(self):
         # #2122: native panels (History, Activity, Add target picker) run on the device, so a change under panels/
@@ -245,9 +250,6 @@ class KotlinTest(unittest.TestCase):
                                                "TileCardModeFeatures.kt:buildAlarmModesFeature",
                                                "TileCardModeFeatures.kt:buildLockCommandsFeature", "VitroEngine.kt:VitroEngine"},
         ("HaConfirmDialog.kt", "HaConfirmDialog"): {"VitroCardContext.kt:VitroCardContext", "VitroEngine.kt:VitroEngine"},
-        ("HaToast.kt", "HaToast"): {"VitroCardContext.kt:VitroCardContext", "VitroEngine.kt:VitroEngine",
-                                     "VitroSession.kt:VitroSession", "VitroView.kt:VitroView"},
-        ("HaToast.kt", "HaToastHost"): {"VitroView.kt:VitroView"},
     }
 
     def test_who_names_a_tap_only_declaration_is_pinned(self):

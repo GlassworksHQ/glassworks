@@ -137,6 +137,9 @@ class VitroView(
      */
     private val toasts = HaToastHost(context) { ThemeResolver.resolve(themeCatalog, darkMode, userThemeName) }
 
+    /** The toast layer over the dashboard and sheets, for device parity dumps (#2213). */
+    internal val toastsHost: HaToastHost get() = toasts
+
     /** HA's `disconnect-toast-mixin`: the connection-lost toast waits a second, so a quick reconnect shows nothing. */
     private val connectionLostToast = Runnable {
         toasts.show(HaToast(connectionLostMessage ?: HaText.ui("ui.notification_toast.connection_lost"), durationMs = -1L, id = CONNECTION_LOST_TOAST))
