@@ -10,13 +10,21 @@ import check
 def catalogs(root: Path) -> dict[str, Path]:
     """Only local English catalogs decide what a namespace can write."""
     found = {}
-    config = json.loads((root / '.tolgeerc.json').read_text(encoding='utf-8'))
-    for template in config['push']['filesTemplate']:
+
+    def register(namespace: str, folder: Path) -> None:
+        if namespace in found:
+            raise ValueError(f'Duplicate Tolgee namespace {namespace}: {folder} and {found[namespace]}')
+        found[namespace] = folder
+
+    push = json.loads((root / '.tolgeerc.json').read_text(encoding='utf-8'))['push']
+    for template in push['filesTemplate']:
         for source in root.glob(template.format(namespace='*', languageTag='en')):
-            folder = source.parent
-            if folder.name in found:
-                raise ValueError(f'Duplicate Tolgee namespace: {folder} and {found[folder.name]}')
-            found[folder.name] = folder
+            register(source.parent.name, source.parent)
+    # The official shards all call their catalog folder "words". Use the same explicit names as the CLI.
+    for entry in push.get('files', []):
+        source = root / entry['path']
+        if entry['language'] == 'en' and source.is_file():
+            register(entry['namespace'], source.parent)
     return found
 
 
