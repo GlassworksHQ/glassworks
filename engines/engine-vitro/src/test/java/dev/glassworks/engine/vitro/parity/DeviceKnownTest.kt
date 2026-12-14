@@ -480,6 +480,28 @@ class DeviceKnownTest {
         assertEquals("#2338", pruned.getJSONObject("w324/tile-b").getString("region"))
         assertEquals("scoped", pruned.getJSONObject("w324/tile-b").getString("level"))
         assertTrue(!pruned.getJSONObject("w324/tile-b").has("shape"))
+
+        // When every listed check on a scoped entry passes by a clear margin, staleEntry is true and prune removes the whole entry.
+        val fullPassKnown = DeviceKnown(file("w324/tile-b" to mapOf("region" to "#2338", "shape" to "#2338", "level" to "scoped")))
+        val fullPass = metricsCard("tile-b", 324, region = 0.0, ssim = 0.95)
+        val fullVerdict = fullPassKnown.judge(fullPass)
+        assertEquals("match", fullVerdict.status)
+        assertEquals(listOf("region", "shape"), fullVerdict.stale)
+        assertTrue(fullVerdict.staleEntry)
+        val f2 = file("w324/tile-b" to mapOf("region" to "#2338", "shape" to "#2338", "level" to "scoped"))
+        val k2 = DeviceKnown(f2)
+        k2.prune(mapOf(fullPass to k2.judge(fullPass)))
+        assertTrue("prune removes fully-stale scoped entry", !JSONObject(f2.readText()).has("w324/tile-b"))
+
+        // Unknown/typo "level" values (e.g. "scope", "scoped ", "") must excuse nothing in judge (never fall through to legacy clear).
+        for (typo in listOf("scope", "scoped ", "")) {
+            val badKnown = DeviceKnown(file("w324/tile-b" to mapOf("region" to "#2338", "level" to typo)))
+            val c = metricsCard("tile-b", 324, region = 0.40)
+            val v = badKnown.judge(c)
+            assertEquals("typo level '$typo' must fail as regression", "regression", v.status)
+            assertEquals(listOf("region"), v.unlisted)
+            assertTrue(badKnown.regressionMessage(c, v, "device-known.json").contains("invalid level"))
+        }
     }
 
     @Test
@@ -492,6 +514,7 @@ class DeviceKnownTest {
             "w150/existing-scoped" to mapOf("ink" to "#2337", "level" to "scoped"),
             "w150/existing-borderline" to mapOf("shape" to "#2201", "level" to "borderline"),
             "w150/undrawn-scoped" to mapOf("region" to "#2338", "level" to "scoped"),
+            "w150/typo-level" to mapOf("ink" to "#2338", "level" to "scope"),
         )
         DeviceKnown(f).write(listOf(
             metricsCard("new-clear", 324, ink = 0.30),
@@ -499,14 +522,17 @@ class DeviceKnownTest {
             metricsCard("legacy-clear", 150, ink = 0.30),
             metricsCard("existing-scoped", 150, ink = 0.30),
             metricsCard("existing-borderline", 150, ssim = 0.10),
+            metricsCard("typo-level", 150, ink = 0.30),
         ))
         val written = JSONObject(f.readText())
         assertEquals("scoped", written.getJSONObject("w324/new-clear").optString("level"))
         assertEquals("borderline", written.getJSONObject("w324/new-borderline").optString("level"))
         assertTrue("legacy clear entry stays unscoped", !written.getJSONObject("w150/legacy-clear").has("level"))
+        assertEquals("#2337", written.getJSONObject("w150/existing-scoped").optString("ink"))
         assertEquals("scoped", written.getJSONObject("w150/existing-scoped").optString("level"))
         assertEquals("scoped", written.getJSONObject("w150/existing-borderline").optString("level"))
         assertEquals("scoped", written.getJSONObject("w150/undrawn-scoped").optString("level"))
+        assertEquals("scope", written.getJSONObject("w150/typo-level").optString("level"))
     }
 
     @Test

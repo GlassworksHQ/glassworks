@@ -786,7 +786,7 @@ def worse_than(f, rec):
     if not rec:
         return False
     for c, v in f.checks.items():
-        if c != "cards" and c in rec and v > rec[c] + SLACK.get(c, 0):
+        if (c != "cards" or f.source == "device") and c in rec and v > rec[c] + SLACK.get(c, 0):
             return True
     return "slotDelta" in rec and f.slot_delta != 0 and f.slot_delta != rec["slotDelta"]
 
@@ -835,7 +835,9 @@ def plan(fams, open_entries, issues, split=(), max_new=10, this_run=None):
                 # record (a host case) and whatever the reporter recorded for it on that issue before.
                 rec = merge_records(open_record(entry) if f.source == "host" else None,
                                     issues[own].record(f.key) if own in issues else None)
-                new_check = bool(entry.get("escalated")) and (rec is None or any(c not in rec for c in f.checks if c != "cards"))
+                new_check = bool(entry.get("escalated")) and (
+                    rec is None or any(c not in rec for c in f.checks if c != "cards" or f.source == "device")
+                )
                 if new_check or worse_than(f, rec):
                     worse.append((f, own))
             elif f.key not in k:
@@ -1240,7 +1242,7 @@ def strips(findings, count):
 
 def record_of(f):
     """What a state block records for a case: every failing check, and the signed card-slot delta when it has one."""
-    rec = {c: round(v, 4) for c, v in f.checks.items() if c != "cards"}
+    rec = {c: round(v, 4) for c, v in f.checks.items() if c != "cards" or f.source == "device"}
     if f.slot_delta:
         rec["slotDelta"] = f.slot_delta
     return rec

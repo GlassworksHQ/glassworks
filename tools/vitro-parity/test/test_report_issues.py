@@ -98,7 +98,7 @@ class Fixture:
         for c in cards:
             os.makedirs(os.path.join(rd, "img", c["width"]), exist_ok=True)
             write(os.path.join(rd, "img", c["width"], c["case"] + ".png"), b"png")
-            results.append({"width": c["width"], "case": c["case"], "status": c.pop("status", "regression"), "reasons": [],
+            results.append({"width": c["width"], "case": c["case"], "status": c.pop("status", "regression"), "reasons": c.pop("reasons", []),
                             "image": f"img/{c['width']}/{c['case']}.png"})
         write(os.path.join(rd, "report.json"), json.dumps({"source": "device", "results": results, "cards": cards, "skipped": {}}))
         return os.path.join(self.d, name)
@@ -1642,6 +1642,47 @@ class ScopedEntryTest(unittest.TestCase):
         self.assertEqual(known["w320/m-tile-dev"], {"ink": "#1001", "text-missing": "#1001", "level": "scoped"})
         self.assertEqual(known["w224/tile-a"], {"ink": "#1001"})
         self.assertEqual(known["w320/glance-a"]["level"], "borderline")
+
+    def test_scoped_entry_comments_once_when_unlisted_cards_check_fails_after_prior_state(self):
+        # Scoped entry with region+shape already recorded in state: a new `cards` failure must comment once and
+        # record `cards` in the state block so an unchanged rerun does not repeat the comment.
+        key = "device · native · tile"
+        state = json.dumps({"key": key, "cases": {"w320/tile-a": {"region": 0.4, "shape": 0.9}}}, separators=(",", ":"))
+        fx = Fixture(
+            self.tmp.name,
+            issues=[{
+                "number": 2338,
+                "title": "Vitro parity (device): Tile card differs from HA's",
+                "body": f"hand-filed\n<!-- vitro-parity-state: {state} -->",
+                "comments": [],
+            }],
+            device_known={"w320/tile-a": {"region": "#2338", "shape": "#2338", "level": "scoped"}},
+        )
+        card = device_card("tile-a", region=0.40, ssim=0.10, status="regression")
+        card["reasons"] = ["the web shows 1 card slot(s), Vitro 2"]
+        rd = fx.device_report([card])
+        fx.run(rd, "--apply")
+        [c] = fx.calls("comment")
+        self.assertEqual(c["args"][2], "2338")
+        self.assertIn('"cards":1', c["body"])
+
+        # Re-running with that comment recorded on #2338 must NOT post a duplicate comment for the same `cards` delta.
+        with tempfile.TemporaryDirectory() as d:
+            fx2 = Fixture(
+                d,
+                issues=[{
+                    "number": 2338,
+                    "title": "Vitro parity (device): Tile card differs from HA's",
+                    "body": f"hand-filed\n<!-- vitro-parity-state: {state} -->",
+                    "comments": [{"body": c["body"], "author": {"login": "github-actions"}}],
+                }],
+                device_known={"w320/tile-a": {"region": "#2338", "shape": "#2338", "level": "scoped"}},
+            )
+            card2 = device_card("tile-a", region=0.40, ssim=0.10, status="regression")
+            card2["reasons"] = ["the web shows 1 card slot(s), Vitro 2"]
+            rd2 = fx2.device_report([card2])
+            fx2.run(rd2, "--apply")
+            self.assertEqual(fx2.calls("comment"), [])
 
 
 if __name__ == "__main__":

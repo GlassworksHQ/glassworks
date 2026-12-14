@@ -759,14 +759,17 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         fun entry(key: String): Map<String, String> =
             json.optJSONObject(key)?.let { o -> o.keys().asSequence().filter { it != LEVEL }.associateWith { o.optString(it) } }.orEmpty()
 
-        /** The entry's `"level"` metadata (`"borderline"` or `"scoped"`), or null for legacy unscoped clear entries. */
-        fun level(key: String): String? = json.optJSONObject(key)?.optString(LEVEL)?.takeIf { it.isNotEmpty() }
+        /** The raw `"level"` metadata string when the key is present on [key] (even if blank or invalid), or null when omitted. */
+        fun level(key: String): String? = json.optJSONObject(key)?.takeIf { it.has(LEVEL) }?.optString(LEVEL)
 
         /** Whether [key] is a borderline-ceiling entry (`"level": "borderline"`), excusing only borderline failures of its listed check(s). */
         fun isBorderline(key: String): Boolean = level(key) == BORDERLINE
 
         /** Whether [key] is a scoped entry (`"level": "scoped"`), excusing clear or borderline failures of its listed check(s) only. */
         fun isScoped(key: String): Boolean = level(key) == SCOPED
+
+        /** Whether [key] carries a `"level"` value outside [LEVELS] (e.g. a typo like `"scope"`): excuses nothing. */
+        fun hasUnknownLevel(key: String): Boolean = level(key)?.let { it !in LEVELS } == true
 
         /** What's wrong with the list itself: an entry without an issue, an unknown check, case or width, or a bad level. */
         fun problems(cases: Set<String>): List<String> = keys.flatMap { k ->
@@ -814,6 +817,8 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
             // check; a listed check nearer its gate stays (the next run can land on its other side).
             val stale = listed.keys.filter { card.clearlyPasses(it) }.sorted()
             if (checks.isEmpty()) return Verdict("match", emptyMap(), emptyList(), stale, stale.isNotEmpty() && stale.size == listed.size)
+            // An entry with an unknown/typo "level" value must never fall through to legacy blanket-clear handling.
+            if (hasUnknownLevel(card.key)) return Verdict("regression", emptyMap(), checks.sorted(), emptyList())
             val issue = listed.values.firstOrNull { it.isNotBlank() }
             if (issue != null && isBorderline(card.key)) {
                 val excused = listed.filterValues { it.isNotBlank() }.keys
@@ -851,6 +856,8 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
             val clear = card.clearChecks
             val verb = if (verdict.unlisted.size == 1) "fails" else "fail"
             val why = when {
+                hasUnknownLevel(card.key) ->
+                    "because $listName has invalid level \"${level(card.key)}\""
                 isBorderline(card.key) && refs.isNotEmpty() ->
                     "past the borderline ceiling ($refs)"
                 isScoped(card.key) && refs.isNotEmpty() ->
@@ -873,8 +880,9 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
          * Rewrites the list from [cards]: each card's failing checks, with the issue the list had for that check on that
          * card, else at another width of the same case, else none yet (the gate fails until report_issues.py links it).
          * New clear entries are written as `"level": "scoped"`, new borderline-only entries as `"level": "borderline"`,
-         * and existing legacy unscoped entries stay as they are until re-checked (#2340). Cards that matched lose their
-         * entry; cards this run didn't draw, or drew unsettled, keep theirs.
+         * unknown/typo levels are preserved verbatim so [problems] keeps rejecting them, and legacy clear entries stay
+         * blanket excuses until their `"level"` is set by hand (#2340). Cards that matched lose their entry; cards this
+         * run didn't draw, or drew unsettled, keep theirs.
          */
         fun write(cards: List<Card>) {
             // An unsettled capture says nothing either way: such a card keeps its entry as it was.
@@ -894,6 +902,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
                 out[k] = checks.sorted().associateWith { mine[it] ?: sibling[it] ?: "" }
                 val existingLevel = level(k)
                 when {
+                    existingLevel != null && existingLevel !in LEVELS -> levels[k] = existingLevel
                     c.clearChecks.isEmpty() && (mine.isEmpty() || existingLevel == BORDERLINE) -> levels[k] = BORDERLINE
                     mine.isEmpty() || existingLevel == SCOPED || existingLevel == BORDERLINE -> levels[k] = SCOPED
                 }
