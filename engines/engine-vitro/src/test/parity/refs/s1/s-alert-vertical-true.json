@@ -2,7 +2,8 @@
  "case": "s-alert-vertical-true",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "63552d4dcb512277da7e5781b32175be373dbe5a79bc2d8f0830b12383db3bb4",
+ "pngSha256": "14ef7257e855cac6d78a79409043b94a562e3dbdc2a39bc6b587d7ee736454b2",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Back Door",
-   "x": 90.27,
+   "x": 90.55,
    "y": 59,
-   "w": 65.45,
+   "w": 64.91,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Open",
-   "x": 45.52,
+   "x": 43.58,
    "y": 78.39,
-   "w": 29.56,
+   "w": 29.61,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "·",
-   "x": 78.44,
+   "x": 76.58,
    "y": 78.39,
-   "w": 3.55,
+   "w": 3.42,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "5 min. ago",
-   "x": 85.36,
+   "x": 83.39,
    "y": 78.39,
-   "w": 60,
+   "w": 62,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -88,9 +89,9 @@
    "slot": 0,
    "clipped": false,
    "text": "·",
-   "x": 148.73,
+   "x": 148.8,
    "y": 78.39,
-   "w": 3.53,
+   "w": 3.41,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -101,9 +102,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Hallway",
-   "x": 155.64,
+   "x": 155.61,
    "y": 78.39,
-   "w": 44.84,
+   "w": 46.81,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -167,10 +168,30 @@
    "entity_component": {
     "component.binary_sensor.entity_component._.state.off": "Off",
     "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.door.name": "Door",
     "component.binary_sensor.entity_component.door.state.off": "Closed",
     "component.binary_sensor.entity_component.door.state.on": "Open"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
