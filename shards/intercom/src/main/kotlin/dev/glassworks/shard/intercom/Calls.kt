@@ -166,6 +166,9 @@ class Calls(
             ended("")
             return
         }
+        // The bridge muted the microphone on this call when the answer came (intercom.c, ESTABLISHED): it opens now
+        // that the answer proved it's that panel, so nothing of this room reaches whoever else might have answered.
+        sip.mute(e.id, false)
         established(e.id, s.target)
     }
 

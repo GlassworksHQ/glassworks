@@ -82,6 +82,39 @@ class CallsTest {
 
     @After fun stop() { thread.shutdownNow() }
 
+    /** A gate that trusts or refuses every panel's answer. */
+    private inner class Gate(var trust: Boolean) : PanelGate {
+        override fun incoming(callId: String, call: PanelCall) = PanelGate.Check.Refused(CallSignature.Verdict.UNKNOWN_PANEL, null)
+        override fun answerHeader(callId: String, panelId: String): String? = null
+        override fun answered(callId: String, panelId: String, call: PanelCall) =
+            if (trust) PanelGate.Check.Trusted(panelId, "Kitchen") else PanelGate.Check.Refused(CallSignature.Verdict.BAD_SIGNATURE, panelId)
+        override fun message(source: String, body: String) {}
+        override fun failed(name: String, reason: String, why: CallSignature.Verdict?) = "couldn't verify $name"
+    }
+
+    private fun panelCalls(gate: Gate) = Calls(sip, mic, speaker, screen, ringer, thread, changed = {}, rang = {}, log = {},
+        gate = gate, clock = { 1_000L })
+
+    @Test fun `a panel's answer is proven before the microphone opens, and an unproven one is hung up with it still shut`() {
+        val proven = panelCalls(Gate(trust = true))
+        assertNull(proven.dialPanel("Kitchen", "b000000000000002", "sip:gw-panel@10.0.0.40:5060") { _, _ -> "proof" })
+        sip.send(SipEvent.Outgoing("p1", "sip:gw-panel@10.0.0.40:5060"))
+        log.clear()
+        sip.send(SipEvent.Established("p1", PanelCall("10.0.0.40", "answer", "sha-256 AA")))
+        assertEquals("unmuted only now", "mute p1 false", log.first())
+        assertTrue(proven.state is Calls.State.InCall)
+        sip.send(SipEvent.Closed("p1", ""))
+
+        val unproven = panelCalls(Gate(trust = false))
+        assertNull(unproven.dialPanel("Kitchen", "b000000000000002", "sip:gw-panel@10.0.0.40:5060") { _, _ -> "proof" })
+        sip.send(SipEvent.Outgoing("p2", "sip:gw-panel@10.0.0.40:5060"))
+        log.clear()
+        sip.send(SipEvent.Established("p2", PanelCall("10.0.0.40", "forged", "sha-256 BB")))
+        assertTrue(log.toString(), "hang up p2" in log)
+        assertTrue("never unmuted", log.none { it == "mute p2 false" })
+        assertEquals(Calls.State.Idle, unproven.state)
+    }
+
     @Test fun `a call comes in, rings, is answered and hung up, and the claims follow it`() {
         sip.send(SipEvent.Incoming("c1", "sip:door@192.0.2.10", "Front door"))
         assertEquals(Calls.State.Ringing("c1", "Front door"), calls.state)

@@ -20,6 +20,8 @@ class PairingTest {
         var shownCode: String? = null
         var askedCode: String? = null
         val outcomes = ArrayList<Outcome>()
+        /** Whether saving a paired panel works. */
+        var keeps = true
         lateinit var pairing: Pairing
         var deliver: (String, String) -> Unit = { _, _ -> }
         override fun confirmThere(name: String, code: String) { shownCode = code }
@@ -30,8 +32,8 @@ class PairingTest {
     private fun panels(): Pair<Panel, Panel> {
         val a = Panel("Hall", "10.9.0.11")
         val b = Panel("Kitchen", "10.8.0.21")
-        a.pairing = Pairing(a.identity, { a.name }, 5060, { now }, { _, _, body -> a.deliver(a.address, body) }, a, { a.pinned += it })
-        b.pairing = Pairing(b.identity, { b.name }, 5060, { now }, { _, _, body -> b.deliver(b.address, body) }, b, { b.pinned += it })
+        a.pairing = Pairing(a.identity, { a.name }, 5060, { now }, { _, _, body -> a.deliver(a.address, body) }, a, { a.pinned += it; a.keeps })
+        b.pairing = Pairing(b.identity, { b.name }, 5060, { now }, { _, _, body -> b.deliver(b.address, body) }, b, { b.pinned += it; b.keeps })
         a.deliver = { from, body -> b.pairing.received(from, body) }
         b.deliver = { from, body -> a.pairing.received(from, body) }
         return a to b
@@ -146,5 +148,25 @@ class PairingTest {
         b.pairing.received("203.0.113.9", JSONObject().put("v", 1).put("t", "pair-request").put("id", Identity.newId()).toString())
         assertNull(b.askedCode)
         assertTrue(b.outcomes.isEmpty())
+    }
+
+    @Test fun `a pairing that can't be saved fails on both sides, never half-paired`() {
+        val (a, b) = panels()
+        b.keeps = false
+        a.pairing.start(b.address, 5060)
+        b.pairing.answer(true)
+        assertEquals(listOf(Outcome.FAILED), b.outcomes)
+        assertEquals("the other panel hears no, not a confirmation", listOf(Outcome.DECLINED), a.outcomes)
+        assertTrue(a.pinned.isEmpty())
+    }
+
+    @Test fun `addresses match as addresses, however an IPv6 one is written`() {
+        val (a, b) = panels()
+        a.deliver = { _, body -> b.pairing.received("FD00:0:0:0::11", body) }
+        b.deliver = { _, body -> a.pairing.received("fd00::21", body) }
+        a.pairing.start("fd00:0::21", 5060)
+        assertEquals(a.shownCode, b.askedCode)
+        b.pairing.answer(true)
+        assertEquals(listOf(Outcome.PAIRED), a.outcomes)
     }
 }

@@ -86,12 +86,15 @@ class NativeBaresip : Sip {
         private const val UNMUTE = 5
         private const val ENOENT = 2
 
-        /** intercom.c's "<source>\t<fingerprint>\t<header>" for a call on the panel account, or null for a server call. */
+        /**
+         * intercom.c's "<source>\t<fingerprint>\t<header>" for a call on the panel account, or null for a server call
+         * (no details at all). Details that don't parse still make a panel call, with what's missing left out: it then
+         * fails the proof check and is refused. A call on the panel account never passes as a server call.
+         */
         fun panelCall(extra: String?): PanelCall? {
             if (extra == null) return null
-            val p = extra.split('\t')
-            if (p.size != 3) return null
-            return PanelCall(p[0], p[2].ifBlank { null }, p[1].ifBlank { null })
+            val p = extra.split('\t', limit = 3)
+            return PanelCall(p[0], p.getOrNull(2)?.ifBlank { null }, p.getOrNull(1)?.ifBlank { null })
         }
 
         /** Loads the libraries, each after what it needs, so the linker finds them in the shard's folder. */

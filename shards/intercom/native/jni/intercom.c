@@ -200,8 +200,16 @@ static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
 		break;
 	case BEVENT_CALL_RINGING:      emit(EV_RINGING, call, text); break;
 	case BEVENT_CALL_ESTABLISHED:
-		/* A panel this one called: the answer's proof and fingerprint, for Kotlin to check before audio matters. */
-		if (panel && call_is_outgoing(call)) { panel_details(call, false, details, sizeof(details)); emit_extra(EV_ESTABLISHED, call, text, details); }
+		/*
+		 * A panel this one called: the answer's proof and fingerprint, for Kotlin to check. The microphone stays muted
+		 * until it has (Calls unmutes it, or hangs up): DTLS can finish before Kotlin gets to it, and nothing of this
+		 * room may reach an answer that isn't proven.
+		 */
+		if (panel && call_is_outgoing(call)) {
+			audio_mute(call_audio(call), true);
+			panel_details(call, false, details, sizeof(details));
+			emit_extra(EV_ESTABLISHED, call, text, details);
+		}
 		else emit(EV_ESTABLISHED, call, text);
 		break;
 	case BEVENT_CALL_MENC:
@@ -294,6 +302,21 @@ static struct aufilt gain_filter = {
 enum { MESSAGE_MAX = 2048, MESSAGES_PER_MIN = 10, RATE_SLOTS = 16 };
 static struct { struct sa sa; uint64_t since; unsigned count; } rate[RATE_SLOTS];
 
+/* net_laddr_apply's visitor: whether one of this panel's own global IPv6 addresses shares [m]'s /64. */
+struct on_link { const struct sa *sa; bool found; };
+
+static bool same_64(const char *ifname, const struct sa *sa, void *arg)
+{
+	struct on_link *m = arg;
+	(void)ifname;
+	if (sa_af(sa) != AF_INET6 || sa_is_linklocal(sa)) return false;
+	if (memcmp(sa->u.in6.sin6_addr.s6_addr, m->sa->u.in6.sin6_addr.s6_addr, 8)) return false;
+	m->found = true;
+	return true;
+}
+
+/* RFC 1918 and IPv4 link-local, IPv6 link-local and ULA, and a global IPv6 address on one of this panel's /64s
+ * (an IPv6-only LAN): the same policy as PanelDirectory.local. */
 static bool is_local(const struct sa *sa)
 {
 	if (sa_af(sa) == AF_INET) {
@@ -302,7 +325,10 @@ static bool is_local(const struct sa *sa)
 	}
 	if (sa_af(sa) == AF_INET6) {
 		if (sa_is_linklocal(sa)) return true;
-		return (sa->u.in6.sin6_addr.s6_addr[0] & 0xfe) == 0xfc;
+		if ((sa->u.in6.sin6_addr.s6_addr[0] & 0xfe) == 0xfc) return true;
+		struct on_link m = { sa, false };
+		net_laddr_apply(baresip_network(), same_64, &m);
+		return m.found;
 	}
 	return false;
 }
@@ -334,12 +360,12 @@ static bool message_handler(const struct sip_msg *msg, void *arg)
 		(void)sip_treply(NULL, uag_sip(), msg, 403, "Forbidden");
 		return true;
 	}
+	char body[MESSAGE_MAX + 1], src[64] = "";
 	size_t n = mbuf_get_left(msg->mb);
-	if (n == 0 || n > MESSAGE_MAX) {
+	if (n == 0 || n >= sizeof(body)) { /* the bound is the buffer's, so it can't drift from it */
 		(void)sip_treply(NULL, uag_sip(), msg, 413, "Request Entity Too Large");
 		return true;
 	}
-	char body[MESSAGE_MAX + 1], src[64] = "";
 	memcpy(body, mbuf_buf(msg->mb), n);
 	body[n] = '\0';
 	re_snprintf(src, sizeof(src), "%j", &msg->src);

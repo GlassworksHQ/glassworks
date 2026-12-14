@@ -35,10 +35,14 @@ class PanelDirectory(private val me: () -> String, private val log: (String) -> 
     @Synchronized fun homeAssistant(records: List<PeerRecord>) { ha = records }
     @Synchronized fun paired(list: List<Paired>) { paired = list }
 
+    /** Panels removed by hand: never listed or trusted again, however they're found, until they're paired again. */
+    @Volatile private var revoked: Set<String> = emptySet()
+    @Synchronized fun revoked(ids: Set<String>) { revoked = ids }
+
     /** Every other panel, by name. */
     @Synchronized fun entries(): List<Entry> {
         val mine = me()
-        val ids = (paired.map { it.id } + ha.map { it.id } + network.map { it.id }).distinct().filter { it != mine }
+        val ids = (paired.map { it.id } + ha.map { it.id } + network.map { it.id }).distinct().filter { it != mine && it !in revoked }
         return ids.mapNotNull(::entry).sortedBy { it.name.lowercase() }
     }
 
@@ -72,7 +76,7 @@ class PanelDirectory(private val me: () -> String, private val log: (String) -> 
 
     /** Whether a call from [id] may come from [address]: one of that panel's local addresses. */
     @Synchronized fun from(id: String, address: String): Boolean =
-        local(address) && entries().firstOrNull { it.id == id }?.addresses?.contains(normal(address)) == true
+        local(address) && entries().firstOrNull { it.id == id }?.addresses?.any { same(it, address) } == true
 
     /** What Home Assistant's `target` names: one panel, several with that name, or none. */
     sealed class Found {
@@ -127,6 +131,12 @@ class PanelDirectory(private val me: () -> String, private val log: (String) -> 
             val a = parse(address) ?: return false
             return a.isSiteLocalAddress || a.isLinkLocalAddress ||
                 (a.address.size == 16 && (a.address[0].toInt() and 0xfe) == 0xfc)
+        }
+
+        /** Whether two address literals are the same address: compared as bytes, so `2001:db8::1` is `2001:DB8:0::1`. */
+        fun same(a: String, b: String): Boolean {
+            val x = parse(a) ?: return normal(a) == normal(b)
+            return x == parse(b)
         }
 
         /** An address as a literal, without an IPv6 zone. Never looks a name up. */

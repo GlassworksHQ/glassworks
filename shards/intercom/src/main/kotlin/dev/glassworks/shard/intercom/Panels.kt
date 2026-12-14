@@ -34,12 +34,17 @@ class Panels(
         send = { address, port, body -> sip()?.message(uri(address, port), body) },
         ui = ui,
         isLocal = { directory.local(it) },
-        pin = { p -> savePaired(loadPaired().filter { it.id != p.id } + p); log("paired with ${p.name}") },
+        pin = { p ->
+            val ok = savePaired(loadPaired().filter { it.id != p.id } + p) && saveRevoked(loadRevoked() - p.id)
+            log(if (ok) "paired with ${p.name}" else "pairing with ${p.name} couldn't be saved")
+            ok
+        },
         log = log,
     )
 
     init {
         directory.paired(loadPaired())
+        directory.revoked(loadRevoked())
     }
 
     /** This panel as it publishes itself: the Home Assistant peer entity's value and the DNS-SD record. */
@@ -67,10 +72,15 @@ class Panels(
         savePaired(loadPaired().map { byId[it.id] ?: it })
     }
 
-    /** Forgets a paired panel: its key and its place in the allowlist and the Call list go at once. */
-    fun remove(id: String) {
-        savePaired(loadPaired().filter { it.id != id })
-        log("removed a paired panel")
+    /**
+     * Forgets a paired panel: its key and its place in the allowlist and the Call list go at once, and it stays out
+     * however it's found again (Home Assistant, this network) until it's paired again. False if that couldn't be saved:
+     * nothing changes then, and the row stays.
+     */
+    fun remove(id: String): Boolean {
+        val ok = saveRevoked(loadRevoked() + id) && savePaired(loadPaired().filter { it.id != id })
+        log(if (ok) "removed a paired panel" else "removing a paired panel couldn't be saved")
+        return ok
     }
 
     /** The SIP URI another panel answers at: an IPv4 address first, never an IPv6 link-local one. */
@@ -199,12 +209,25 @@ class Panels(
         }
     }.getOrDefault(emptyList())
 
-    private fun savePaired(list: List<PanelDirectory.Paired>) {
+    /** Saves the paired panels, and only then puts them in the directory. False, with nothing changed, if it couldn't. */
+    private fun savePaired(list: List<PanelDirectory.Paired>): Boolean {
         val a = JSONArray()
         for (p in list) a.put(JSONObject().put("id", p.id).put("name", p.name).put("pk", Identity.b64(p.publicKey))
             .put("addresses", JSONArray(p.addresses)).put("port", p.port))
-        prefs.edit().putString(PAIRED, a.toString()).commit()
+        if (!prefs.edit().putString(PAIRED, a.toString()).commit()) return false
         directory.paired(list)
+        return true
+    }
+
+    private fun loadRevoked(): Set<String> = runCatching {
+        val a = JSONArray(prefs.getString(REVOKED, "[]"))
+        (0 until a.length()).map { a.optString(it) }.filter(Identity.ID::matches).toSet()
+    }.getOrDefault(emptySet())
+
+    private fun saveRevoked(ids: Set<String>): Boolean {
+        if (!prefs.edit().putString(REVOKED, JSONArray(ids.sorted()).toString()).commit()) return false
+        directory.revoked(ids)
+        return true
     }
 
     companion object {
@@ -215,6 +238,7 @@ class Panels(
         const val PAIR_YES = "pair_confirm"
         const val PAIR_NO = "pair_decline"
         private const val PAIRED = "paired_panels"
+        private const val REVOKED = "removed_panels"
 
         /** A setting key's part for a panel: the first 12 of its id, within the 32-character key limit. */
         fun key(id: String) = id.take(12)

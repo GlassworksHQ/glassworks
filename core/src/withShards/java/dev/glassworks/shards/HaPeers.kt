@@ -30,8 +30,14 @@ internal class HaPeers(
 ) : PeerDirectory {
     override val prefix: String = "$shardId-peer/"
 
+    /**
+     * Empty only when this panel isn't signed in to Home Assistant at all. Every other failure throws, so a shard can tell
+     * "none" from "couldn't ask" and keep what it last read: a moment's outage must not drop keys Home Assistant vouched
+     * for (#2289 review).
+     */
     override fun list(): List<Peer> {
-        if (Looper.myLooper() == Looper.getMainLooper() || !rate.admit()) return emptyList()
+        check(Looper.myLooper() != Looper.getMainLooper()) { "PeerDirectory.list asks Home Assistant: not on the main thread" }
+        if (!rate.admit()) throw IOException("asked Home Assistant too often")
         val auth = HaAuth.stored ?: return emptyList()
         val ready = CountDownLatch(1)
         var access: HaAuth.Access.Ok? = null
@@ -40,15 +46,14 @@ internal class HaPeers(
             ready.countDown()
         }
         return try {
-            if (!ready.await(10, TimeUnit.SECONDS)) return emptyList()
-            val grant = access ?: return emptyList()
-            if (auth != HaAuth.stored || grant.signIn != HaAuth.signInGeneration) return emptyList()
-            read(auth.haBase, grant.accessToken, prefix).orEmpty().filter { it.startsWith(prefix) }.map(::Peer)
-        } catch (_: InterruptedException) {
+            if (!ready.await(10, TimeUnit.SECONDS)) throw IOException("no Home Assistant access token in time")
+            val grant = access ?: throw IOException("no Home Assistant access token")
+            if (auth != HaAuth.stored || grant.signIn != HaAuth.signInGeneration) throw IOException("the sign-in changed")
+            val values = read(auth.haBase, grant.accessToken, prefix) ?: throw IOException("Home Assistant's entities couldn't be read")
+            values.filter { it.startsWith(prefix) }.map(::Peer)
+        } catch (e: InterruptedException) {
             Thread.currentThread().interrupt()
-            emptyList()
-        } catch (_: IOException) {
-            emptyList()
+            throw IOException("interrupted", e)
         }
     }
 

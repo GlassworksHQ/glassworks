@@ -28,7 +28,8 @@ class Pairing(
     private val now: () -> Long,
     private val send: (address: String, port: Int, body: String) -> Unit,
     private val ui: Ui,
-    private val pin: (PanelDirectory.Paired) -> Unit,
+    /** Keeps a paired panel; false if it couldn't be saved, and then the pairing failed. */
+    private val pin: (PanelDirectory.Paired) -> Boolean,
     private val random: SecureRandom = SecureRandom(),
     private val log: (String) -> Unit = {},
     /** Whether a pairing message's source is on this network ([PanelDirectory.local]). */
@@ -85,7 +86,7 @@ class Pairing(
             "pair-reply" -> reply(address, id, m)
             "pair-reveal" -> reveal(address, id, m)
             "pair-confirm" -> confirm(address, id, m)
-            "pair-decline" -> session?.takeIf { it.address == address && it.otherId == id }?.let { end(Outcome.DECLINED) }
+            "pair-decline" -> session?.takeIf { PanelDirectory.same(it.address, address) && it.otherId == id }?.let { end(Outcome.DECLINED) }
         }
     }
 
@@ -97,7 +98,10 @@ class Pairing(
             send(s.address, reply, body("pair-decline").toString())
             return end(Outcome.DECLINED)
         }
-        pin(PanelDirectory.Paired(s.otherId!!, s.otherName!!, s.otherPk!!, listOf(PanelDirectory.normal(s.address)), s.port))
+        if (!pin(PanelDirectory.Paired(s.otherId!!, s.otherName!!, s.otherPk!!, listOf(PanelDirectory.normal(s.address)), s.port))) {
+            send(s.address, reply, body("pair-decline").toString())
+            return end(Outcome.FAILED)
+        }
         send(s.address, reply, body("pair-confirm").put("sig", Identity.b64(me.sign(transcript(s)))).toString())
         end(Outcome.PAIRED)
     }
@@ -125,7 +129,7 @@ class Pairing(
     }
 
     private fun reply(address: String, id: String, m: JSONObject) {
-        val s = session?.takeIf { it.adder && it.address == address && it.otherId == null } ?: return
+        val s = session?.takeIf { it.adder && PanelDirectory.same(it.address, address) && it.otherId == null } ?: return
         s.otherId = id
         s.otherName = name(m) ?: return end(Outcome.FAILED)
         s.otherPk = key(m) ?: return end(Outcome.FAILED)
@@ -137,7 +141,7 @@ class Pairing(
     }
 
     private fun reveal(address: String, id: String, m: JSONObject) {
-        val s = session?.takeIf { !it.adder && it.address == address && it.otherId == id && it.code == null } ?: return
+        val s = session?.takeIf { !it.adder && PanelDirectory.same(it.address, address) && it.otherId == id && it.code == null } ?: return
         val nonce = m.optString("n").let(Identity::unb64)?.takeIf { it.size == NONCE } ?: return end(Outcome.FAILED)
         if (!MessageDigest.isEqual(sha256(nonce), s.commit)) {
             log("pairing: the other panel's nonce didn't match its commitment")
@@ -149,13 +153,13 @@ class Pairing(
     }
 
     private fun confirm(address: String, id: String, m: JSONObject) {
-        val s = session?.takeIf { it.adder && it.address == address && it.otherId == id && it.code != null } ?: return
+        val s = session?.takeIf { it.adder && PanelDirectory.same(it.address, address) && it.otherId == id && it.code != null } ?: return
         val sig = m.optString("sig").let(Identity::unb64) ?: return end(Outcome.FAILED)
         if (!Identity.verify(s.otherPk!!, transcript(s), sig)) {
             log("pairing: the confirmation's signature didn't verify")
             return end(Outcome.FAILED)
         }
-        pin(PanelDirectory.Paired(id, s.otherName!!, s.otherPk!!, listOf(PanelDirectory.normal(address)), s.port))
+        if (!pin(PanelDirectory.Paired(id, s.otherName!!, s.otherPk!!, listOf(PanelDirectory.normal(address)), s.port))) return end(Outcome.FAILED)
         end(Outcome.PAIRED)
     }
 

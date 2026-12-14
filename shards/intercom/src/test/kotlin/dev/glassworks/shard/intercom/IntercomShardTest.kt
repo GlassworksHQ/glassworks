@@ -145,7 +145,7 @@ class IntercomShardTest {
         override val microphone: Claim = claim
         override val peers = object : dev.glassworks.shard.PeerDirectory {
             override val prefix = "intercom-peer/"
-            override fun list() = haPeers.map { dev.glassworks.shard.Peer(it) }
+            override fun list() = if (haFails) throw java.io.IOException("Home Assistant didn't answer") else haPeers.map { dev.glassworks.shard.Peer(it) }
         }
         override val volume = object : PanelVolume {
             override var level = 0.5f
@@ -179,6 +179,8 @@ class IntercomShardTest {
     private val kitchen = TestIdentity("b000000000000002")
     private val kitchenRecord = PeerRecord(kitchen.id, "Kitchen", listOf("10.0.0.40"), 5060, kitchen.fingerprint)
     private val haPeers = CopyOnWriteArrayList<String>()
+    /** Home Assistant can't be asked just now ([dev.glassworks.shard.PeerDirectory.list] throws). */
+    @Volatile private var haFails = false
     private val networkPanels = FakeNetworkPanels()
     private var clock = System.currentTimeMillis()
     private val pairingUi = object : Pairing.Ui {
@@ -496,6 +498,33 @@ class IntercomShardTest {
         val proof = CallSignature.header(kitchen, me.id, "in1", clock / 1000, "sha-256 DD")
         sip.listener(SipEvent.Incoming("in1", "sip:gw-panel@10.0.0.40", "Kitchen", PanelCall("10.0.0.40", proof, "sha-256 DD")))
         waitFor("refused once removed") { sipLog.last() == "refuse in1 Forbidden" }
+
+        // Home Assistant still lists it: removed is removed until it's paired again.
+        haPeers += kitchenRecord.format()
+        clock += 11_000
+        shard.onEvent(ShardEvent.HomeAssistantConnected(true))
+        Thread.sleep(500)
+        assertTrue(sections.last().none { it is Setting.Button && it.title == "Kitchen" })
+        val again = CallSignature.header(kitchen, me.id, "in2", clock / 1000, "sha-256 DD")
+        sip.listener(SipEvent.Incoming("in2", "sip:gw-panel@10.0.0.40", "Kitchen", PanelCall("10.0.0.40", again, "sha-256 DD")))
+        waitFor("still refused") { sipLog.last() == "refuse in2 Forbidden" }
+        shard.stop()
+    }
+
+    @Test fun `a moment when Home Assistant can't be asked keeps the panels it vouched for`() {
+        haPeers += kitchenRecord.format()
+        shard.start(context)
+        settle()
+        waitFor("Kitchen found") { sections.last().any { it is Setting.Button && it.title == "Kitchen" } }
+        haFails = true
+        clock += 11_000
+        shard.onEvent(ShardEvent.HomeAssistantConnected(true))
+        Thread.sleep(500)
+        assertTrue("still listed", sections.last().any { it is Setting.Button && it.title == "Kitchen" })
+        // And still trusted: its call rings.
+        val proof = CallSignature.header(kitchen, me.id, "in1", clock / 1000, "sha-256 DD")
+        sip.listener(SipEvent.Incoming("in1", "sip:gw-panel@10.0.0.40", "Kitchen", PanelCall("10.0.0.40", proof, "sha-256 DD")))
+        waitFor("Kitchen rang") { sent.isNotEmpty() }
         shard.stop()
     }
 
@@ -527,7 +556,7 @@ class IntercomShardTest {
             override fun done(name: String?, outcome: Pairing.Outcome) {}
         }
         val kitchenPairing = Pairing(kitchen, { "Kitchen" }, 5060, { clock },
-            send = { _, _, body -> sip.listener(SipEvent.Message("10.0.0.40", body)) }, ui = kitchenUi, pin = { kitchenPinned += it })
+            send = { _, _, body -> sip.listener(SipEvent.Message("10.0.0.40", body)) }, ui = kitchenUi, pin = { kitchenPinned += it; true })
         sip.messages = { _, body -> synchronized(kitchenPairing) { kitchenPairing.received("10.0.0.30", body) } }
         synchronized(kitchenPairing) { kitchenPairing.start("10.0.0.30", 5060) }
 

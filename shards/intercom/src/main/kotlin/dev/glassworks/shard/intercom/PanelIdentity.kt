@@ -41,8 +41,12 @@ object Identity {
             update(data)
             verify(signature)
         }
-    } catch (e: Exception) {
+    } catch (e: java.security.GeneralSecurityException) {
+        false // a key or signature that doesn't parse or doesn't verify
+    } catch (e: IllegalArgumentException) {
         false
+    } catch (e: java.security.ProviderException) {
+        false // some providers throw this for a malformed signature
     }
 
     /** A random panel id: 8 random bytes as 16 lowercase hex characters. */

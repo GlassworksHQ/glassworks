@@ -68,4 +68,25 @@ class NetworkPanelsTest {
         // A ULA-only LAN needs nothing of the sort.
         assertTrue(PanelDirectory.isLocal("fd00::40"))
     }
+
+    @Test fun `panel call details that don't parse still make a panel call, which then has no proof`() {
+        assertNull("a server call has none", NativeBaresip.panelCall(null))
+        val junk = NativeBaresip.panelCall("garbage")!!
+        assertEquals("garbage", junk.source)
+        assertNull(junk.header)
+        assertNull(junk.fingerprint)
+        assertNull(NativeBaresip.panelCall("10.0.0.40		")!!.header)
+    }
+
+    @Test fun `the same address however it's written, and a removed panel stays out however it's found`() {
+        assertTrue(PanelDirectory.same("2001:DB8:0:0::40", "2001:db8::40"))
+        assertTrue(!PanelDirectory.same("10.0.0.40", "10.0.0.41"))
+        val dir = PanelDirectory({ "a000000000000001" })
+        dir.network(listOf(PeerRecord("b000000000000002", "Kitchen", listOf("fd00::40"), 5060, fp)))
+        assertTrue(dir.from("b000000000000002", "FD00:0::40"))
+        dir.revoked(setOf("b000000000000002"))
+        assertTrue(dir.entries().isEmpty())
+        assertNull(dir.trustedFp("b000000000000002"))
+        assertTrue(!dir.from("b000000000000002", "fd00::40"))
+    }
 }

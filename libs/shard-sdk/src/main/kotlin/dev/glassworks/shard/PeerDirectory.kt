@@ -21,7 +21,14 @@ public interface PeerDirectory {
     /** What a published value must start with: `<your shard id>-peer/`. */
     public val prefix: String
 
-    /** The published values, now: each starts with [prefix]. Empty when Home Assistant can't be read. */
+    /**
+     * The published values, now: each starts with [prefix]. Empty when there are none, or when the panel isn't signed in
+     * to Home Assistant at all.
+     *
+     * @throws java.io.IOException when Home Assistant couldn't be asked just now (no answer, a read that failed, asked too
+     *   often). Keep what you last read then: a moment's outage isn't "no panels".
+     * @throws IllegalStateException on the main thread.
+     */
     public fun list(): List<Peer>
 }
 

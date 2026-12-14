@@ -190,15 +190,28 @@ class IntercomShard(
                 cards.done(name, outcome)
             }
         }
-        val p = Panels(identity, shard.prefs, { shard.words }, ::myName, { sip }, { nowMs() / 1000 }, nowMs, ui) { Log.i(TAG, it) }
-        val err = s.local(SipConfig.panelAor(myName()))
-        if (err != 0) {
-            Log.w(TAG, "the panel-to-panel account didn't start ($err)")
-            return null
+        // Anything here failing (the key's fingerprint, the saved panels, DNS-SD) leaves server calls as they were:
+        // the panel account goes again, and the shard runs without calls between panels.
+        var agent = false
+        return try {
+            val p = Panels(identity, shard.prefs, { shard.words }, ::myName, { sip }, { nowMs() / 1000 }, nowMs, ui) { Log.i(TAG, it) }
+            val err = s.local(SipConfig.panelAor(myName()))
+            if (err != 0) {
+                Log.w(TAG, "the panel-to-panel account didn't start ($err)")
+                return null
+            }
+            agent = true
+            panels = p
+            publish(p)
+            p
+        } catch (e: Exception) {
+            Log.w(TAG, "calls between panels couldn't start", e)
+            panels = null
+            networkPanels?.let { n -> runCatching { n.stop() } }
+            networkPanels = null
+            if (agent) s.local(null)
+            null
         }
-        panels = p
-        publish(p)
-        return p
     }
 
     private fun pairing(line: PairingLine) {
@@ -353,7 +366,8 @@ class IntercomShard(
         entry ?: return
         when (kind) {
             Panels.CALL -> try {
-                commands.execute { callPanel(entry)?.let { screen?.failed(entry.name, problem(it)) } }
+                // While a call is on (BUSY), the card up is that call's: a card about this tap would replace it.
+                commands.execute { callPanel(entry)?.let { if (calls?.state == Calls.State.Idle) screen?.failed(entry.name, problem(it)) } }
             } catch (e: RejectedExecutionException) { /* stopping */ }
             Panels.REMOVE -> post { p.remove(entry.id); pairingLine = null; showSettings() }
         }
@@ -365,7 +379,9 @@ class IntercomShard(
         val text = shard.prefs.getString(Panels.ADD, "").orEmpty()
         if (text.isBlank()) return
         shard.prefs.edit().remove(Panels.ADD).apply()
-        if (!p.add(text)) screen?.failed(shard.words("intercom.panels.add_title"), shard.words("intercom.panels.add_invalid"))
+        if (!p.add(text) && calls?.state == Calls.State.Idle) {
+            screen?.failed(shard.words("intercom.panels.add_title"), shard.words("intercom.panels.add_invalid"))
+        }
         showSettings()
     }
 
