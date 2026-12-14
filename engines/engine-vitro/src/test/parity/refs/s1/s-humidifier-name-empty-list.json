@@ -2,7 +2,8 @@
  "case": "s-humidifier-name-empty-list",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "9d522fda9804235a0ae1964eeaf7d3eb20b0a6482e6a4a4172991c0154ce794a",
+ "pngSha256": "575ce23287b49a6d269dca51777c1c4e85e57c47c7fb759ba7ddcb32f7406c39",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Humidifying",
-   "x": 205.98,
+   "x": 205.94,
    "y": 101.48,
-   "w": 88,
+   "w": 88.11,
    "h": 19,
    "size": 16,
    "weight": 500,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "45",
-   "x": 210.47,
+   "x": 210.38,
    "y": 130.08,
-   "w": 63.52,
+   "w": 63.5,
    "h": 67,
    "size": 57,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "%",
-   "x": 275.98,
+   "x": 275.88,
    "y": 165.34,
-   "w": 13.53,
+   "w": 13.75,
    "h": 22,
    "size": 18.81,
    "weight": 400,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "41%",
-   "x": 244.91,
+   "x": 244.89,
    "y": 206.91,
-   "w": 30.25,
+   "w": 30.31,
    "h": 19,
    "size": 16,
    "weight": 500,
@@ -191,9 +192,29 @@
     "component.humidifier.entity_component._.state_attributes.mode.state.eco": "Eco",
     "component.humidifier.entity_component._.state_attributes.mode.state.home": "Home",
     "component.humidifier.entity_component._.state_attributes.mode.state.normal": "Normal",
-    "component.humidifier.entity_component._.state_attributes.mode.state.sleep": "Sleep"
+    "component.humidifier.entity_component._.state_attributes.mode.state.sleep": "Sleep",
+    "component.humidifier.entity_component.humidifier.name": "Humidifier"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
