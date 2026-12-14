@@ -19,22 +19,27 @@ internal class DashboardHandBack(private val main: Handler) {
     }
 
     fun location(url: String?) {
-        val hadBareView = pending != null
-        pending?.let(main::removeCallbacks)
-        pending = null
+        val wasWaiting = pending != null
+        cancelPending()
         val view = dialogView ?: return
         if (url == null) return
         if (!samePage(view, url)) {
-            clear()
-        } else if (url != view && (hadBareView || url != openingUrl)) {
-            // HA restores the query after showDialog. For History it can be identical to
-            // the original deep link. For Info it adds more-info-view=info.
+            // An initial document can precede the deep link in a fresh web session.
+            // Once the dialog has opened, leaving its page ends this visit.
+            if (openingUrl == null) clear()
+            return
+        }
+        val query = url.substringBefore('#').substringAfter('?', "").split('&')
+        if (query.none { it.startsWith("more-info-entity-id=") }) return
+        // History can restore the identical deep link. For Info HA adds the view
+        // parameter, so we can also recognize it if the bare URL was coalesced.
+        if (wasWaiting || (url != openingUrl && query.any { it.startsWith("more-info-view=") })) {
             openingUrl = null
         }
     }
 
     fun schedule(url: String, load: (closedDialogView: String?) -> Unit) {
-        val view = dialogView
+        val view = dialogView?.takeIf { samePage(it, url) }
         val task = Runnable {
             clear()
             load(view)
@@ -43,13 +48,17 @@ internal class DashboardHandBack(private val main: Handler) {
         // HA 20261125.1 state/more-info-mixin.ts:39–72 removes the query *before*
         // awaiting showDialog. Only recover from this first bare URL if HA never
         // restores the dialog. A real close after restoration returns immediately.
-        if (url == view && openingUrl != null) main.postDelayed(task, HandoffCurtain.CAP_MS)
+        if (view != null && openingUrl != null) main.postDelayed(task, HandoffCurtain.CAP_MS)
         else main.post(task)
     }
 
-    fun clear() {
+    private fun cancelPending() {
         pending?.let(main::removeCallbacks)
         pending = null
+    }
+
+    fun clear() {
+        cancelPending()
         dialogView = null
         openingUrl = null
     }
