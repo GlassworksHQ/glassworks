@@ -157,13 +157,82 @@ class CameraTwoWayHandOffTest {
             assertTrue(hasText("Stream connection"))
             assertEquals(!row.isNull("type"), hasText("In use"))
             assertEquals(row.has("upgrading"), hasText("Connecting"))
+            if (row.has("upgrading")) {
+                fun protocolWithTag(tag: String): String {
+                    val matches = ArrayList<View>()
+                    dialog.window!!.decorView.findViewsWithText(matches, tag, View.FIND_VIEWS_WITH_TEXT)
+                    val chip = matches.filterIsInstance<android.widget.TextView>().single { it.isShown && it.text == tag }
+                    val column = (chip.parent as android.view.ViewGroup).getChildAt(1) as android.view.ViewGroup
+                    return (column.getChildAt(0) as android.widget.TextView).text.toString()
+                }
+                assertEquals("HLS", protocolWithTag("In use"))
+                assertEquals("WebRTC", protocolWithTag("Connecting"))
+            }
             assertEquals(row.optString("type") == "mjpeg", hasText("series of still images"))
             dialog.dismiss()
             idle()
             clock.idleFor(java.time.Duration.ofSeconds(4))
-            assertEquals(row.isNull("type") || row.has("upgrading"), badge(sheet, aria) != null)
+            assertTrue(button.isShown)
+            assertEquals(if (row.isNull("type") || row.has("upgrading")) 1f else 0f, button.alpha, 0f)
             sheet.dismiss()
             idle()
+        }
+    }
+
+    private fun fadedBadge(): CameraStreamBadge {
+        val button = CameraStreamBadge(ctx()) { listOf(CameraStreamKind.WEB_RTC) }
+        val root = android.widget.FrameLayout(activity)
+        val owner = View(activity).apply { isFocusableInTouchMode = true }
+        root.addView(owner)
+        root.addView(button)
+        activity.setContentView(root)
+        showWindow(activity.window.decorView)
+        owner.requestFocus()
+        button.update(CameraStatus(CameraStreamKind.WEB_RTC, connecting = false))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(4))
+        assertTrue(button.isShown && button.isFocusable)
+        assertEquals(0f, button.alpha, 0f)
+        return button
+    }
+
+    @Test fun fadedBadgeReappearsWhenAccessibilityStartsAndOpensDetails() {
+        val button = fadedBadge()
+        val manager = activity.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+        shadowOf(manager).setEnabled(true)
+        idle()
+        assertEquals(1f, button.alpha, 0f)
+        button.toggle()
+        assertEquals(0f, button.alpha, 0f)
+        button.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+        assertEquals(1f, button.alpha, 0f)
+        assertTrue(button.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, null))
+        idle()
+        val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        assertTrue(dialog.isShowing)
+        dialog.dismiss()
+    }
+
+    @Test fun fadedBadgeReappearsOnKeyboardFocus() {
+        val button = fadedBadge()
+        assertTrue(button.requestFocusFromTouch())
+        assertEquals(1f, button.alpha, 0f)
+    }
+
+    @Test fun cloudTagRequiresAnActiveSubscriptionAndEnabledIceServers() {
+        for ((subscribed, enabled) in listOf(false to true, true to false)) {
+            val context = ctx(cloud = true) { _, done ->
+                done(true, JSONObject().put("logged_in", true).put("active_subscription", subscribed)
+                    .put("prefs", JSONObject().put("cloud_ice_servers_enabled", enabled)), null)
+            }
+            val button = CameraStreamBadge(context) { listOf(CameraStreamKind.WEB_RTC) }
+            activity.setContentView(button)
+            button.performClick()
+            idle()
+            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+            val views = ArrayList<View>()
+            dialog.window!!.decorView.findViewsWithText(views, "Enhanced by Home Assistant Link", View.FIND_VIEWS_WITH_TEXT)
+            assertFalse(views.any { it.isShown })
+            dialog.dismiss()
         }
     }
 
