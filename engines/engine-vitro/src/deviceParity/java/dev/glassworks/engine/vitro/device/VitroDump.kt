@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.cards.CalendarCardView
 import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.LayoutCardView
+import dev.glassworks.engine.vitro.cards.MoreInfoHistoryView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.ui.CssLineHeight
 import dev.glassworks.engine.vitro.ui.ExactTextClip
@@ -367,6 +368,7 @@ object VitroDump {
         root: View,
         density: Float,
         dialog: Boolean = false,
+        wantHistoryTab: Boolean = false,
         panel: Boolean = false,
         wantPicker: Boolean = false,
         regionSpecs: List<Pair<String, String>> = emptyList(),
@@ -384,7 +386,9 @@ object VitroDump {
         val charts = JSONArray()
         val calendars = JSONArray()
         val regions = JSONArray()
-        val sheet = if (dialog && dialogKind == null) vv?.openSheet?.surface?.takeIf { it.isShown && it.width > 0 && it.height > 0 } else null
+        val openSheet = if (dialog && dialogKind == null) vv?.openSheet else null
+        val sheet = openSheet?.takeIf { !wantHistoryTab || it.isShowingHistory }
+            ?.surface?.takeIf { it.isShown && it.width > 0 && it.height > 0 }
         // A sheet still loading what it shows (its spinner, or its entity's state words: DialogPending), as the web
         // probe counts HA's dialog's (lib/devicepage.mjs `dialogPending`): DeviceParityRun waits for none.
         var dialogPending = 0
@@ -392,11 +396,22 @@ object VitroDump {
         var chromePending = 0
         if (sheet != null) {
             val spinners = all(sheet).count { it.javaClass.simpleName == "HaSpinner" && it.width > 0 && it.height > 0 && it.alpha > 0f && shown(it, sheet) }
-            dialogPending = DialogPending.count(spinners, vv?.openSheet)
+            all(sheet).filter { it is ChartView && it.width > 0 && it.height > 0 && shown(it, sheet) }.forEach { c ->
+                val ca = screen(c)
+                charts.put(JSONObject().put("section", -1).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height))
+            }
+            // A More Info History tab stays pending while "Loading history…" is showing (before ChartView draws or
+            // MoreInfoHistoryView settles on an empty-history message, #2226).
+            val historyEmpty = wantHistoryTab && charts.length() == 0 && all(sheet).filterIsInstance<MoreInfoHistoryView>().any { it.settledEmpty }
+            dialogPending = DialogPending.count(spinners, vv?.openSheet) + if (wantHistoryTab && charts.length() == 0 && !historyEmpty) 1 else 0
             val at = screen(sheet)
             val wide = sheet.layoutParams.let { it != null && it.width != ViewGroup.LayoutParams.MATCH_PARENT }
             slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", sheet.width).put("h", sheet.height)
                 .put("type", "MoreInfoSheet").put("mode", if (wide) "dialog" else "bottom-sheet").put("section", -1)
+                .apply {
+                    if (openSheet.isShowingHistory) put("tab", "history")
+                    if (historyEmpty) put("historyEmpty", true)
+                }
                 .put("island", false).put("islandIds", JSONArray()))
             if (!wide) {
                 val ds = sheet as? dev.glassworks.engine.vitro.cards.DialogSurface
@@ -406,7 +421,7 @@ object VitroDump {
             }
             addViewRegion(regions, "header", vv?.openSheet?.headerChromeView, false)
             addViewRegion(regions, "footer", vv?.openSheet?.footerChromeView, false)
-            emitSurfaceContent(sheet, density, texts, charts, described)
+            appendTextsAndDescribed(sheet, 0, density, texts, described)
         } else if (dialog && dialogKind == "confirm") {
             val confirm = dev.glassworks.engine.vitro.cards.HaConfirmDialog.lastView
                 ?.takeIf { dev.glassworks.engine.vitro.cards.HaConfirmDialog.lastShown?.isShowing == true && it.panel.isShown && it.panel.width > 0 && it.panel.height > 0 }
@@ -603,7 +618,8 @@ object VitroDump {
         }
         return JSONObject().put("engine", "vitro").put("native", vv != null).put("density", density.toDouble())
             .put("slots", slots).put("texts", texts).put("described", described).put("regions", regions)
-            .put("charts", charts).put("calendars", calendars).put("dialogPending", dialogPending).put("panelPending", panelPending).put("chromePending", chromePending)
+            .put("charts", charts).put("calendars", calendars).put("dialogPending", dialogPending).put("dialogPresent", openSheet != null)
+            .put("panelPending", panelPending).put("chromePending", chromePending)
     }
 
     /**

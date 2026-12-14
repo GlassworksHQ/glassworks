@@ -1,0 +1,106 @@
+{
+ "title": "More Info History/Activity tab of a climate thermostat (dark, dialog & narrow bottom sheet, #2226).",
+ "frames": [],
+ "dark": true,
+ "card": {
+  "type": "tile",
+  "entity": "climate.living_room"
+ },
+ "more_info": "climate.living_room",
+ "more_info_tab": "history",
+ "device_viewports": [
+  "narrow"
+ ],
+ "fixture": {
+  "admin": false,
+  "states": {
+   "climate.living_room": {
+    "state": "heat",
+    "last_changed": -2700,
+    "attributes": {
+     "friendly_name": "Living Room",
+     "min_temp": 7,
+     "max_temp": 35,
+     "target_temp_step": 0.5,
+     "current_temperature": 21.5,
+     "hvac_modes": [
+      "off",
+      "heat"
+     ],
+     "temperature": 22,
+     "hvac_action": "heating",
+     "supported_features": 385
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "climate.living_room",
+    "pl": "demo",
+    "di": "dev-living-room-thermostat",
+    "en": "Thermostat",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room-thermostat",
+    "name": "Living Room"
+   }
+  ],
+  "history": {
+   "climate.living_room": {
+    "steps": [
+     [
+      "-26h",
+      "heat",
+      {
+       "current_temperature": 19.5,
+       "temperature": 21,
+       "hvac_action": "heating"
+      }
+     ],
+     [
+      "-18h",
+      "heat",
+      {
+       "current_temperature": 21,
+       "temperature": 21,
+       "hvac_action": "idle"
+      }
+     ],
+     [
+      "-10h",
+      "off",
+      {
+       "current_temperature": 20,
+       "temperature": 21,
+       "hvac_action": "off"
+      }
+     ],
+     [
+      "-45m",
+      "heat",
+      {
+       "current_temperature": 21.5,
+       "temperature": 22,
+       "hvac_action": "heating"
+      }
+     ]
+    ]
+   }
+  },
+  "logbook": [
+   {
+    "entity_id": "climate.living_room",
+    "state": "heat",
+    "when": "-45m"
+   },
+   {
+    "entity_id": "climate.living_room",
+    "state": "off",
+    "when": "-10h"
+   }
+  ]
+ }
+}

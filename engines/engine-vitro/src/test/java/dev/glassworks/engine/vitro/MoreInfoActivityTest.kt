@@ -12,6 +12,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.LogbookCardView
 import dev.glassworks.engine.vitro.cards.LogbookEntry
+import dev.glassworks.engine.vitro.cards.MoreInfoHistoryView
 import dev.glassworks.engine.vitro.cards.MoreInfoLogbookView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.data.EntityState
@@ -159,6 +160,94 @@ class MoreInfoActivityTest {
         idle()
         assertTrue(texts(sheet).containsAll(listOf("History", "Activity")))
         assertEquals("light.desk", logbook().message().getJSONArray("entity_ids").getString(0))
+    }
+
+    @Test
+    fun theHistoryTabShowsBackButtonHidesHistoryAndReturnsOnBack() {
+        // #2338: HA's ha-more-info-dialog replaces Close with ha-icon-button-prev (back_to_info) and hides header
+        // action buttons (including History) when _currView === "history"; tapping Back or pressing KEYCODE_BACK
+        // returns to Controls without dismissing the sheet.
+        val light = EntityState("light.desk", "on", mapOf("friendly_name" to "Desk", "supported_color_modes" to listOf("onoff"), "color_mode" to "onoff"))
+        val sheet = open(store(light), light.entityId)
+        val body = all(sheet.surface).filterIsInstance<android.widget.ScrollView>().single().getChildAt(0)
+        val controlsPad = listOf(body.paddingLeft, body.paddingTop, body.paddingRight, body.paddingBottom)
+        val close = all(sheet).single { it.contentDescription == "Close" }
+        val history = sheet.historyTabButton
+        assertEquals(View.VISIBLE, history.visibility)
+        assertEquals("Close", close.contentDescription)
+
+        history.performClick()
+        idle()
+        assertTrue("sheet switched to history", sheet.isShowingHistory)
+        assertEquals("History button hidden on History tab", View.GONE, history.visibility)
+        assertEquals("Back to info", close.contentDescription)
+        assertFalse("sheet stays open on History tab", sheet.isDismissed)
+
+        close.performClick()
+        idle()
+        assertFalse("tapping Back returns to Controls", sheet.isShowingHistory)
+        assertFalse("tapping Back does not dismiss sheet", sheet.isDismissed)
+        assertEquals("History button visible again on Controls", View.VISIBLE, history.visibility)
+        assertEquals("Close", close.contentDescription)
+        assertEquals("tapping Back restores Controls body padding", controlsPad, listOf(body.paddingLeft, body.paddingTop, body.paddingRight, body.paddingBottom))
+
+        // Pressing KEYCODE_BACK on History tab also returns to Controls without dismissing.
+        history.performClick()
+        idle()
+        assertTrue(sheet.isShowingHistory)
+        sheet.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_BACK))
+        idle()
+        assertFalse(sheet.isShowingHistory)
+        assertFalse(sheet.isDismissed)
+        assertEquals(View.VISIBLE, history.visibility)
+    }
+
+    @Test
+    fun escapeOnTheHistoryTabDismissesTheSheetWhileBackReturnsToControls() {
+        // In HA 20261125.1 the chevron calls _goBack (and Android Back mirrors it), while Escape closes the dialog.
+        val light = EntityState("light.desk", "on", mapOf("friendly_name" to "Desk", "supported_color_modes" to listOf("onoff"), "color_mode" to "onoff"))
+        val sheet = open(store(light), light.entityId)
+        val history = sheet.historyTabButton
+
+        history.performClick()
+        idle()
+        assertTrue("sheet switched to history", sheet.isShowingHistory)
+
+        // KEYCODE_BACK returns to Controls without dismissing.
+        sheet.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_BACK))
+        sheet.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_BACK))
+        idle()
+        assertFalse("Back on History tab returns to Controls", sheet.isShowingHistory)
+        assertFalse("Back on History tab must not dismiss the sheet", sheet.isDismissed)
+
+        // KEYCODE_ESCAPE on History dismisses the sheet instead of returning to Controls.
+        history.performClick()
+        idle()
+        assertTrue("sheet switched back to history", sheet.isShowingHistory)
+        sheet.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ESCAPE))
+        sheet.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_ESCAPE))
+        idle()
+        assertTrue("Escape on History tab must dismiss the sheet", sheet.isDismissed)
+    }
+
+    @Test
+    fun historyStreamErrorClearsSettledEmptySoAnErrorIsNeverTreatedAsLoaded() {
+        val light = EntityState("light.desk", "on", mapOf("friendly_name" to "Desk", "supported_color_modes" to listOf("onoff"), "color_mode" to "onoff"))
+        val sheet = open(store(light), light.entityId)
+        sheet.historyTabButton.performClick()
+        idle()
+        val historySub = subs.single { it.message().getString("type") == "history/stream" }
+        val historyView = all(sheet).filterIsInstance<MoreInfoHistoryView>().single()
+
+        // First response: empty history settles as settledEmpty = true.
+        historySub.onEvent(JSONObject().put("states", JSONObject().put("light.desk", JSONArray())), true)
+        idle()
+        assertTrue("empty history result settles as empty", historyView.settledEmpty)
+
+        // Subsequent stream error ("Unable to load history") must clear settledEmpty so VitroDump doesn't stop waiting.
+        historySub.onError(JSONObject().put("code", "timeout").put("message", "timed out"))
+        idle()
+        assertFalse("error after empty result must clear settledEmpty", historyView.settledEmpty)
     }
 
     @Test
