@@ -10,12 +10,13 @@ import dev.glassworks.esphome.DeviceIdentity
 import dev.glassworks.manage.ManageExtensions
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
-import dev.glassworks.pane.PanelEvent
 import dev.glassworks.pane.SettingsSection
+import dev.glassworks.pane.VoiceMicrophone
 
 /** The boundary between the panel and optional installed code. Play has no implementation. */
 interface PanelExtensions {
-    fun panes(context: PaneContext, identity: () -> DeviceIdentity, emit: (PanelEvent) -> Unit): List<Pane>
+    /** [voice] belongs to this device, even when its replacement has already published its panes. */
+    fun panes(context: PaneContext, identity: () -> DeviceIdentity, voice: VoiceMicrophone?): List<Pane>
     fun forget(stopped: List<Pane>)
     fun screensavers(): List<Pair<String, String>>
     fun settings(): List<SettingsSection>

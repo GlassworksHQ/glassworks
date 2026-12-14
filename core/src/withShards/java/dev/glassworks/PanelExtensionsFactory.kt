@@ -10,7 +10,6 @@ import dev.glassworks.esphome.DeviceIdentity
 import dev.glassworks.manage.ManageExtensions
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
-import dev.glassworks.pane.PanelEvent
 import dev.glassworks.pane.SettingsSection
 import dev.glassworks.manage.ManageShards
 import dev.glassworks.pane.DoNotDisturb
@@ -28,7 +27,7 @@ private class InstalledShards(private val runtime: Glassworks) : PanelExtensions
         host ?: ShardHost(context.applicationContext ?: context, runtime.build).also { host = it }
     }
 
-    override fun panes(context: PaneContext, identity: () -> DeviceIdentity, emit: (PanelEvent) -> Unit): List<Pane> {
+    override fun panes(context: PaneContext, identity: () -> DeviceIdentity, voice: VoiceMicrophone?): List<Pane> {
         val host = host(context.context)
         return host.panes(
             ShardServices(
@@ -36,9 +35,9 @@ private class InstalledShards(private val runtime: Glassworks) : PanelExtensions
                 publishStates = context.publishStates,
                 entitiesChanged = context.entitiesChanged,
                 sendEvent = context.sendEvent,
-                emit = emit,
+                emit = context.emit,
                 overlays = overlays,
-                microphone = ShardMicrophone(runtime.panes.filterIsInstance<VoiceMicrophone>().firstOrNull()),
+                microphone = ShardMicrophone(voice),
                 started = { id -> host.store.markStarted(id) },
                 volume = ShardVolume(runtime.volume(context.context)),
             ),

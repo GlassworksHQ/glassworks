@@ -23,6 +23,7 @@ import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PaneSwitch
 import dev.glassworks.pane.PanelEvent
+import dev.glassworks.pane.VoiceMicrophone
 import dev.glassworks.pane.forEachPane
 import dev.glassworks.pane.stopAll
 import dev.glassworks.screen.ScreenHardware
@@ -377,9 +378,12 @@ class PanelDevice(
         // A pane the frame lacks the hardware for (CantRun) isn't built: no entities, nothing started.
         val cantRun = runtime.paneDefinitions(ctx).filterIsInstance<CantRun>().map { it.id }.toSet()
         val host = Host(paneContext, cantRun).also { host = it }
-        panes = buildPanes(host).filter { it.id !in cantRun }
-        runtime.panes = panes
-        shards = runtime.extensions?.panes(paneContext, { this.identity }, ::emit).orEmpty()
+        val devicePanes = buildPanes(host).filter { it.id !in cantRun }
+        panes = devicePanes
+        runtime.panes = devicePanes
+        shards = runtime.extensions?.panes(
+            paneContext, { this.identity }, devicePanes.firstNotNullOfOrNull { it as? VoiceMicrophone },
+        ).orEmpty()
         // The screen's entities the device can back (#476), from the facts its settings and the Manage page show;
         // every pane's on/off, also while the pane is off. Android gives the app its sensor list once, so this holds
         // until the app starts again.
