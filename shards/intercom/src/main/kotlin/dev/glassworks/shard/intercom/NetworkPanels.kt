@@ -160,10 +160,9 @@ class NsdNetworkPanels(context: Context, private val log: (String) -> Unit = {})
             // Global IPv6 ones stay: the directory keeps those on this panel's own /64s (an IPv6-only LAN).
             val addresses = candidates.filter { !linkLocal6(it) && (PanelDirectory.isLocal(it) || PanelDirectory.prefix64(it) != null) }.take(3)
             if (addresses.isEmpty()) return null
-            val text = listOf(PeerRecord.PREFIX + PeerRecord.VERSION, attrs["id"] ?: return null,
-                java.net.URLEncoder.encode(attrs["name"] ?: return null, "UTF-8").replace("+", "%20"),
-                addresses.joinToString(","), port.toString(), attrs["fp"] ?: return null).joinToString(" ")
-            return PeerRecord.parse(text)
+            // Through format and parse: the name is cut to fit the record like Home Assistant's, and every field checked.
+            val r = PeerRecord(attrs["id"] ?: return null, attrs["name"] ?: return null, addresses, port, attrs["fp"] ?: return null)
+            return PeerRecord.parse(r.format())
         }
 
         private fun linkLocal6(a: String) = ':' in a && a.lowercase().let { it.startsWith("fe8") || it.startsWith("fe9") || it.startsWith("fea") || it.startsWith("feb") }

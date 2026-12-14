@@ -28,7 +28,8 @@ data class PeerRecord(
         while (true) {
             val text = listOf(PREFIX + VERSION, id, enc(shown), addrs, port.toString(), fp).joinToString(" ")
             if (text.length <= MAX || shown.length <= 1) return text
-            shown = shown.dropLast(1)
+            // One character at a time, never half of one (an emoji is two UTF-16 units).
+            shown = shown.substring(0, shown.offsetByCodePoints(shown.length, -1))
         }
     }
 
