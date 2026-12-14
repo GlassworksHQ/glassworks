@@ -7,7 +7,6 @@ import android.os.Looper
 import dev.glassworks.esphome.ApiEntity
 import dev.glassworks.esphome.ButtonEntity
 import dev.glassworks.shard.Overlay
-import dev.glassworks.shard.OverlayOptions
 import dev.glassworks.shard.Setting
 import dev.glassworks.shard.SettingEntity
 import dev.glassworks.shard.Shard
@@ -68,10 +67,7 @@ class HelloShard : Shard {
     private fun showGreeting() {
         waves++
         val greeting = shard.prefs.getString(GREETING, null) ?: shard.words("hello.greeting.default")
-        overlay = shard.overlays.showText(
-            shard.words("hello.greeting.title"), greeting,
-            OverlayOptions(timeoutMs = 5_000, wakeScreen = true),
-        )
+        overlay = showGreetingCard(shard.context, shard.theme, shard.words, shard.overlays, greeting)
         showSettings()
     }
 

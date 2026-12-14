@@ -1489,10 +1489,11 @@ open class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        // The topmost layer only: the menu's own (a picker, a dialog, then the menu), then a setup preview.
+        // The topmost layer only. Give pane layers and setup first refusal before the shard layer.
         if (::settingsOverlay.isInitialized && settingsOverlay.isShowing) { settingsOverlay.back(); return }
         if (overlays.asReversed().any { it.back() }) return
         if (setupPreview) { closeSetupPreview(); return }
+        if (::root.isInitialized && !setupOverlay.isShowing && !threadJoinOverlay.isShowing && runtime.shardOverlays.back()) return
         page?.goBack()
     }
 

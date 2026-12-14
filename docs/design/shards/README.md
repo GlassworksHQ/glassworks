@@ -93,6 +93,7 @@ interface ShardContext {
     val speaker: Claim                 // the same claim voice and video use
     val screensaver: ScreensaverHost   // offer an idle view; the panel chooses when and whether to show it
     val microphone: Claim              // new: voice's wake word lets go while a shard holds it
+    val theme: ShardTheme              // panel type, colors, dimensions and ready-made views
     val overlays: OverlayHost          // below voice, timers and setup
     val volume: PanelVolume            // the panel's master volume: level, set, step (for everyone)
     val settings: SettingsHost         // a SettingsSection on the panel and on Manage
@@ -106,10 +107,30 @@ interface PanelVolume {                // the Sound page's, Manage's and Home As
 // ShardEvent.VolumeGain(gain, level): gain for audio on the media stream, level for audio the master doesn't reach
 // (a call on STREAM_VOICE_CALL), sent after start and on every change
 
+interface ShardTheme {
+    val regular: Typeface
+    val medium: Typeface
+    val bold: Typeface
+    val textPrimary: Int
+    val textSecondary: Int
+    val surface: Int
+    val accent: Int
+    val positive: Int
+    val negative: Int
+    val cornerRadiusPx: Float
+    val buttonHeightPx: Int
+    fun title(context: Context, text: String): TextView
+    fun body(context: Context, text: String): TextView
+    fun button(context: Context, text: String, kind: ButtonKind): TextView
+}
+
+enum class ButtonKind { PRIMARY, POSITIVE, NEGATIVE, QUIET }
+
 class OverlayOptions(
     val timeoutMs: Long? = null,
     val urgent: Boolean = false,
     val wakeScreen: Boolean = false,
+    val ownDismiss: Boolean = false,
     val onDismissed: () -> Unit = {},
 )
 
@@ -126,7 +147,11 @@ interface Overlay {
 ```
 
 The shard draws its own content, including live video and controls, or asks Core to draw text. Core owns
-placement, the shard name, dismissal and timing. It admits six overlays per shard per rolling minute, one at a
+placement, the shard name, dismissal and timing. A custom view can use the same type and controls as Core
+through `theme`. If it has a dismiss button, set `ownDismiss = true` and call `dismiss()` from that button.
+Core hides Close for that view. Back still dismisses the top card, and text-only cards always have Close.
+
+Core admits six overlays per shard per rolling minute, one at a
 time. Ordinary overlays need a positive timeout, capped at five minutes. Non-urgent shard overlays wait while
 Do not disturb is on (Android's, or the panel's own switch, which Home Assistant can schedule). The timeout
 keeps running while they wait. An urgent call can stay up until dismissed.

@@ -10,12 +10,14 @@ import android.view.View
  * @property timeoutMs Positive duration in milliseconds, capped at five minutes. Required unless urgent.
  * @property urgent A call or doorbell can interrupt Do not disturb and may omit the timeout.
  * @property wakeScreen Wake the screen when this overlay appears.
+ * @property ownDismiss Hide Close on custom views that offer their own [Overlay.dismiss] action. Back still works.
  * @property onDismissed The latest callback runs once on the main thread, including on refusal, replacement and stop.
  */
 public class OverlayOptions(
     public val timeoutMs: Long? = null,
     public val urgent: Boolean = false,
     public val wakeScreen: Boolean = false,
+    public val ownDismiss: Boolean = false,
     public val onDismissed: () -> Unit = {},
 ) {
     init {
@@ -32,7 +34,7 @@ public interface OverlayHost {
     /** Shows [view] above the dashboard and below voice, timers and setup. */
     public fun show(view: View, options: OverlayOptions): Overlay
 
-    /** Shows a title and message in the panel's style. */
+    /** Shows a title and message in the panel's style. Always includes Close. */
     public fun showText(title: String, message: String, options: OverlayOptions): Overlay
 }
 

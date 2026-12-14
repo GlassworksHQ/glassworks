@@ -191,12 +191,27 @@ app stops.
 On the main thread, use `context.overlays.showText(title, message, OverlayOptions(timeoutMs = 5_000))` for a
 short message. For a custom view, such as live video with Answer and Hang up buttons, use the same host.
 
+Use `context.theme` on the main thread to match the panel. Its `title`, `body` and `button` helpers return
+ordinary Android text views. Choose `PRIMARY` for the main action, `QUIET` for a secondary one, or
+`POSITIVE` and `NEGATIVE` for a choice like Answer and Decline. For custom views the theme also supplies
+regular, medium and bold typefaces, ARGB colors, the card radius and the single-line button height in pixels.
+Test hosts can inherit a neutral dark theme with system fonts. The panel always supplies the real theme.
+
 ```kotlin
-val options = OverlayOptions(urgent = true, wakeScreen = true, onDismissed = { endCall() })
+val theme = context.theme
+val app = context.context
+val decline = theme.button(app, context.words("call.decline"), ButtonKind.NEGATIVE)
+incomingView.addView(decline)
+val options = OverlayOptions(urgent = true, wakeScreen = true, ownDismiss = true) { endCall() }
 val call = context.overlays.show(incomingView, options)
-call.update(connectedView, options) // when answered
-call.dismiss()                     // when the other end hangs up
+decline.setOnClickListener { call.dismiss() }
 ```
+
+Set `ownDismiss = true` only when the view has a visible action that calls `dismiss()`. Core then hides
+Close. Back still dismisses the top card. The timeout still applies. When you call
+`call.update(connectedView, options)`, give that view its own Hang up button too, or pass fresh options
+with `ownDismiss = false` to bring Close back. `showText` always includes Close.
+See [Hello’s greeting](../shards/hello/src/main/kotlin/dev/glassworks/shard/hello/GreetingCard.kt) for a timed example.
 
 Core accepts six overlays per shard in any minute, including urgent ones. A new one replaces the previous one.
 The latest `onDismissed` runs once on the main thread, even on refusal, replacement or shard shutdown. Treat

@@ -38,6 +38,16 @@ class ShardOverlays {
         wake = wakeScreen
     }
 
+    /** Back follows drawing order, including cards that appeared late after Do not disturb. */
+    fun back(): Boolean {
+        val parent = layer ?: return false
+        if (parent.childCount == 0) return false
+        val top = parent.getChildAt(parent.childCount - 1)
+        val entry = active.values.firstOrNull { it.frame === top } ?: return false
+        entry.dismiss()
+        return true
+    }
+
     fun languageChanged() {
         active.values.forEach { it.close.text = panelText("panel.close") }
     }
@@ -64,18 +74,16 @@ class ShardOverlays {
 
         override fun show(view: View, options: OverlayOptions): Overlay = present(options) { view }
 
-        override fun showText(title: String, message: String, options: OverlayOptions): Overlay = present(options) { g ->
+        override fun showText(title: String, message: String, options: OverlayOptions): Overlay = present(options, textOnly = true) { g ->
+            val theme = PanelShardTheme(g.context)
             LinearLayout(g.context).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(g.heading(26f).apply { text = title })
-                addView(g.text(19f, Glass.MU).apply {
-                    setPadding(0, g.px(8f), 0, 0)
-                    text = message
-                })
+                addView(theme.title(context, title))
+                addView(theme.body(context, message).apply { setPadding(0, g.px(8f), 0, 0) })
             }
         }
 
-        private fun present(options: OverlayOptions, view: (Glass) -> View): Overlay {
+        private fun present(options: OverlayOptions, textOnly: Boolean = false, view: (Glass) -> View): Overlay {
             check(Looper.myLooper() == main.looper)
             val parent = layer
             if (stopped || parent == null || !admit(id)) {
@@ -88,7 +96,7 @@ class ShardOverlays {
             if (content.parent != null) throw IllegalArgumentException("Overlay view already attached")
             val entry = Entry(this, parent, g)
             active[id] = entry
-            entry.update(content, options)
+            entry.bind(content, options, textOnly)
             return entry
         }
     }
@@ -107,7 +115,7 @@ class ShardOverlays {
         private val content = FrameLayout(parent.context)
         private val card = LinearLayout(parent.context).apply {
             orientation = LinearLayout.VERTICAL
-            background = g.surface(24f, Glass.BG)
+            background = g.surface(PanelShardTheme.CARD_RADIUS_DP, Glass.BG)
             isClickable = true
             val inset = g.px(20f)
             setPadding(inset, g.px(12f), inset, inset)
@@ -122,7 +130,7 @@ class ShardOverlays {
             }, -1, -2)
             addView(content, -1, -2)
         }
-        private val frame = object : FrameLayout(parent.context) {
+        val frame = object : FrameLayout(parent.context) {
             override fun onMeasure(widthSpec: Int, heightSpec: Int) {
                 val w = (MeasureSpec.getSize(widthSpec) - g.px(32f)).coerceIn(1, g.px(560f))
                 val h = (MeasureSpec.getSize(heightSpec) - g.px(32f)).coerceAtLeast(1)
@@ -136,7 +144,9 @@ class ShardOverlays {
 
         override val isShowing: Boolean get() = frame.parent != null
 
-        override fun update(view: View, options: OverlayOptions) {
+        override fun update(view: View, options: OverlayOptions) = bind(view, options, textOnly = false)
+
+        fun bind(view: View, options: OverlayOptions, textOnly: Boolean) {
             check(Looper.myLooper() == main.looper)
             if (active[host.id] !== this) return
             if (view.parent != null && view.parent !== content) throw IllegalArgumentException("Overlay view already attached")
@@ -145,6 +155,7 @@ class ShardOverlays {
                 content.addView(view)
             }
             this.options = options
+            close.visibility = if (!textOnly && options.ownDismiss) View.GONE else View.VISIBLE
             options.timeoutMs?.let {
                 deadline = minOf(deadline, SystemClock.elapsedRealtime() + minOf(it, MAX_TIMEOUT))
             }

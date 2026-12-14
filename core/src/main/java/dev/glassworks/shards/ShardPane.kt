@@ -258,6 +258,7 @@ class ShardPane(
 
     /** What this shard gets from the panel. */
     private inner class PanelContext : ShardContext {
+        override val theme = PanelShardTheme(services.context.applicationContext)
         override val screensaver = IdleHost(loaded.id, loaded.name, "network" in loaded.uses,
             starting = { starting }, guard = { block -> guard("screensaver", block) })
         override val overlays = services.overlays.Host(loaded.id, loaded.name) { guard("onDismissed", it) }
