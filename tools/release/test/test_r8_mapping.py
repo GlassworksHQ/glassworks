@@ -24,6 +24,9 @@ dev.glassworks.engine.vitro.VitroEngine -> dev.glassworks.engine.vitro.a:
     5:5:void kotlin.jvm.internal.Intrinsics.checkNotNull(java.lang.Object):0:0 -> a
 """
 
+KEPT += """androidx.collection.ScatterMap -> R8$$REMOVED$$CLASS$$1:
+"""
+
 MOVED = KEPT + """androidx.media3.exoplayer.Lambda10 -> c.d:
     1:2:void run():0:0 -> run
     3:6:void dev.glassworks.engine.vitro.VitroEngine$VitroPage.signInChanged():201:204 -> run
@@ -54,6 +57,12 @@ class R8MappingTest(unittest.TestCase):
         self.assertIn("2 method(s) of dev.glassworks.engine.vitro", r.stderr)
         self.assertIn("androidx.media3.exoplayer.Lambda10 <= dev.glassworks.engine.vitro.VitroEngine$VitroPage.signInChanged", r.stderr)
         self.assertIn("ExternalSyntheticLambda63 <= dev.glassworks.engine.vitro.cards.TileCardView.access$getTimerBlink$p", r.stderr)
+
+    def test_a_class_moved_into_no_package_fails(self):
+        r = self.run_on(KEPT + "org.yaml.snakeyaml.TypeDescription -> o52:\n    void <clinit>():0:0 -> <clinit>\n")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("1 class(es) moved into no package", r.stderr)
+        self.assertIn("org.yaml.snakeyaml.TypeDescription -> o52", r.stderr)
 
     def test_a_file_r8_didnt_write_fails(self):
         r = self.run_on("dev.glassworks.MainActivity -> a:\n")

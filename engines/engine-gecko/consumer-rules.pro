@@ -3,3 +3,10 @@
 # FIDO, as an unshrunk build doesn't either, so they're absent at run time the same way.
 -dontwarn com.google.android.gms.fido.**
 -dontwarn com.google.android.gms.tasks.**
+
+# Every GeckoRuntime start reads GeckoView's debug config (DebugConfig.fromFile) with snakeyaml, which GeckoView brings
+# without rules: snakeyaml's TypeDescription reads its own package name in a static initializer (R8 moved it to no
+# package, and the Play build crashed opening its first web page, #2287), and snakeyaml fills DebugConfig's fields by
+# reflection.
+-keep class org.yaml.snakeyaml.** { *; }
+-keep class org.mozilla.gecko.util.DebugConfig { *; }

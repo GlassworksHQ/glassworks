@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
-"""Checks an R8 mapping file (#2287): R8 made it, and no method of a package that must keep its code to itself landed
-in a class outside that package, by inlining or class merging.
+"""Checks an R8 mapping file (#2287): R8 made it, no class was moved into the package with no name, and no method of a
+package that must keep its code to itself landed in a class outside that package, by inlining or class merging.
+
+Classes stay in their packages (the app's `-keeppackagenames **`): code that reads a class's package, as snakeyaml's
+TypeDescription does in a static initializer, breaks at run time when R8 moves the class out of it.
 
 Core's VitroSentinel tells Vitro's crashes from the rest by the package in a stack frame's class name, so a Vitro
 method running inside another package's class would make a Vitro crash look like someone else's. engine-vitro's
@@ -8,7 +11,8 @@ consumer-rules.pro keeps that from happening; this is what proves it on the buil
 
   tools/release/r8-mapping.py --kept dev.glassworks.engine.vitro <mapping.txt>
 
-Exits 1, listing the first offenders, when the file isn't R8's or a kept package's method is found elsewhere.
+Exits 1, listing the first offenders, when the file isn't R8's, a class is in no package, or a kept package's method
+is found elsewhere.
 """
 import argparse
 import re
@@ -17,6 +21,18 @@ import sys
 # A member line inside a class: "    1:5:void a.b.C.m(int):12:16 -> x". The method's owner is named only when the code
 # came from another class (inlined or merged); a method of the class itself has no owner before its name.
 MEMBER = re.compile(r"^\s+(?:\d+:\d+:)?(?:\d+:)?[\w.$\[\]<>]+ ([\w.$]+)\.([\w$<>-]+)\(")
+
+
+def unpackaged(lines):
+    """Classes R8 put in no package. R8$$REMOVED$$CLASS$$<n> lines name classes it removed, for retracing: not classes."""
+    found = []
+    for line in lines:
+        if line.startswith(("#", " ", "	")) or " -> " not in line:
+            continue
+        original, renamed = line.rstrip().rstrip(":").split(" -> ", 1)
+        if "." not in renamed and not renamed.startswith("R8$$REMOVED$$CLASS$$"):
+            found.append(f"{original} -> {renamed}")
+    return found
 
 
 def offenders(lines, kept):
@@ -56,6 +72,12 @@ def main():
         f.seek(0)
         lines = f.readlines()
     bad = 0
+    moved = unpackaged(lines)
+    if moved:
+        bad += len(moved)
+        print(f"{len(moved)} class(es) moved into no package:", file=sys.stderr)
+        for c in moved[:20]:
+            print(f"  {c}", file=sys.stderr)
     for kept in a.kept:
         found = offenders(lines, kept)
         if found:
@@ -65,7 +87,8 @@ def main():
                 print(f"  {cls} <= {method}", file=sys.stderr)
     if bad:
         return 1
-    print(f"ok: R8 mapping, {', '.join(a.kept)} kept to {'its' if len(a.kept) == 1 else 'their'} own classes")
+    print(f"ok: R8 mapping, every class in its own package, {', '.join(a.kept)} kept to "
+          f"{'its' if len(a.kept) == 1 else 'their'} own classes")
     return 0
 
 
