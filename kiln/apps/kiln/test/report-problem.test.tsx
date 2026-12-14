@@ -104,6 +104,7 @@ describe('Report a problem', () => {
     expect(!!document.querySelector('.report-next')).toBe(alone);
     if (alone) {
       expect(screen.getByText(/When we mark it done/)).toBeTruthy();
+      expect(screen.getByRole('link', { name: 'github.com/GlassworksHQ/glassworks/issues/91' }).getAttribute('href')).toBe('https://github.com/GlassworksHQ/glassworks/issues/91');
       expect(screen.getByRole('link', { name: 'hi@glassworks.dev' }).getAttribute('href')).toMatch(/^mailto:hi@glassworks\.dev\?subject=Issue%20%23\d+$/);
     } else {
       expect(screen.getByText(/we may ask a question under it/)).toBeTruthy();
