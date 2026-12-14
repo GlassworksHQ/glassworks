@@ -680,7 +680,8 @@ class NativeCardsAndRowsTest {
         return ws.single { it.getString("type") == "recorder/statistics_during_period" }
     }
 
-    @Test fun aNullStatisticsGraphPeriodReachesTheRecorderAsJsonNull() {
+    // HA sends null and "" unchanged. Core rejects both (#2440). The hourly fallback needs a patched reference (#2441).
+    @Test fun aNullStatisticsGraphPeriodIsSentAsHaSendsIt() {
         assertTrue(graphRequest(period = JSONObject.NULL).get("period") === JSONObject.NULL)
         assertEquals("hour", graphRequest().get("period"))
         assertEquals("hour", graphRequest(period = "auto").get("period"))
