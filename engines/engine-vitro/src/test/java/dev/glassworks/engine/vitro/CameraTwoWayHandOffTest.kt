@@ -152,6 +152,14 @@ class CameraTwoWayHandOffTest {
     }
 
     @Test fun anAudioCapableSheetUsesTheDialogPlayerAndStopsBeforeReturningVoice() {
+        checkTalk(reconnect = false)
+    }
+
+    @Test fun failedRefreshKeepsTheTalkingPeerUntilTheRetryConfirmsOneWay() {
+        checkTalk(reconnect = true)
+    }
+
+    private fun checkTalk(reconnect: Boolean) {
         store.putLocal(camera())
         val actions = mutableListOf<String>()
         val page = CameraTalkPage(object : dev.glassworks.engine.PageHost by RecordingHost() {
@@ -192,7 +200,12 @@ class CameraTwoWayHandOffTest {
             if (msg.optString("type") == "camera/capabilities") reply = done else done(false, null, null)
         }
         context.session.cameraTalk = page
-        val sheet = MoreInfoSheet(context) {}.apply { inFrontend = { _, _, _ -> actions += "handoff" } }
+        val sheet = MoreInfoSheet(context) {}.apply {
+            inFrontend = { _, _, reason ->
+                actions += reason
+                dismiss()
+            }
+        }
         activity.setContentView(sheet)
         showWindow(activity.window.decorView)
         sheet.show(id)
@@ -218,6 +231,23 @@ class CameraTwoWayHandOffTest {
         assertTrue(button().isEnabled)
         button().performClick()
         assertEquals(listOf("pause", "talk"), actions)
+        if (reconnect) {
+            reply = null
+            LiveCameraFeed.connectionRestored(store)
+            requireNotNull(reply)(false, null, null)
+            reply = null
+            idle()
+            assertEquals(listOf("pause", "talk"), actions)
+            assertTrue(showsLive(sheet))
+            assertFalse(sheet.isDismissed)
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(LiveCameraFeed.CAPABILITIES_RETRY_MS))
+            assertEquals(1, created)
+            requireNotNull(reply)(true, capabilities(false), null)
+            idle()
+            assertEquals(listOf("pause", "talk", "stop", "resume", "More Info: $PLAYER", "close"), actions)
+            assertTrue(sheet.isDismissed)
+            return
+        }
         page.setActive(false)
         assertEquals(listOf("pause", "talk", "stop", "resume"), actions)
         page.setActive(true)
@@ -289,6 +319,53 @@ class CameraTwoWayHandOffTest {
     @Test fun aStillDoesNotWaitForCapabilities() {
         assertEquals(PLAYER, MoreInfoRoute.handOff(id, camera(0), store))
         assertNull(MoreInfoRoute.handOff(id, null, store, cameraTalk = true))
+    }
+
+    @Test fun firstStreamStateBetweenFeedStartAndRoutingAsksBeforeChoosingAPlayer() {
+        for (kind in listOf("web_rtc", "hls", "mjpeg")) {
+            CameraKnowledge.of(store).forget()
+            val entity = "camera.$kind"
+            val factory = object : CameraStreamFactory {
+                override val supportsTalk = true
+                override fun create(entityId: String, kind: CameraStreamKind): CameraStream? =
+                    error("one-way $kind opened behind HA")
+            }
+            val replies = mutableListOf<(Boolean, Any?, JSONObject?) -> Unit>()
+            val context = ctx(CameraPlayers(CameraStreamKind.entries.associateWith { factory })) { msg, done ->
+                if (msg.optString("type") == "camera/capabilities") replies += done else done(false, null, null)
+            }
+            context.session.cameraTalk = CameraTalkPage(RecordingHost())
+            val routes = mutableListOf<String>()
+            val sheet = MoreInfoSheet(context) {}.apply { inFrontend = { _, _, reason -> routes += reason } }
+            activity.setContentView(sheet)
+            showWindow(activity.window.decorView)
+            sheet.show(entity)
+            // The store is current before the sheet gets its posted onState notification.
+            context.main.post { store.putLocal(camera().copy(entityId = entity)) }
+            idle()
+            assertEquals(kind, emptyList<String>(), routes)
+            val types = JSONArray().apply { if (kind != "mjpeg") put(kind) }
+            replies.single()(true, capabilities(false).put("frontend_stream_types", types), null)
+            idle()
+            assertEquals(kind, listOf("More Info: $PLAYER"), routes)
+            sheet.dismiss()
+        }
+    }
+
+    @Test fun losingStreamWhileWaitingForCapabilitiesOpensTheStillPlayer() {
+        store.putLocal(camera())
+        val context = ctx { _, _ -> }
+        val routes = mutableListOf<String>()
+        val sheet = MoreInfoSheet(context) {}.apply { inFrontend = { _, _, reason -> routes += reason } }
+        activity.setContentView(sheet)
+        showWindow(activity.window.decorView)
+        sheet.show(id)
+        idle()
+        assertTrue(routes.isEmpty())
+        store.putLocal(camera(features = 0))
+        idle()
+        assertEquals(listOf("More Info: $PLAYER"), routes)
+        sheet.dismiss()
     }
 
     @Test fun aOneWayOrFailedReplyNeverStartsAPlayerBehindHa() {
