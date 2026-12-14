@@ -32,8 +32,8 @@ import dev.glassworks.ui.Inter
  * plays) with its LIVE pill, and the state and how long ago it changed under it. It has no history (HA's
  * `_shouldShowHistory`).
  *
- * HA 2026.12's dialog adds a microphone button for a camera whose capabilities say `two_way_audio`
- * (`more-info-camera.ts`, frontend 20261125.1). Builds without a return-audio player leave that dialog to HA.
+ * HA 20261125.1 more-info-camera.ts mounts ha-camera-player even for a still. HA handles its zoom,
+ * fullscreen, stream badge and audio controls. Keep the native Talk session on two-way cameras.
  */
 internal object MoreInfoCameraPresenter : MoreInfoPresenter {
     override val domains: Set<String> = setOf("camera")
@@ -42,14 +42,18 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
     /** The hand-off's reason for a two-way camera. */
     const val TWO_WAY = "camera's two-way audio"
 
-    override fun handOff(entityId: String, state: EntityState?, store: EntityStore?): String? =
-        handOff(entityId, state) ?: twoWayGap(entityId, state, store)
+    private const val PLAYER = "camera player controls"
 
-    /** Why HA shows the camera's dialog: its microphone button, by what [store]'s connection knows of [entityId] now. */
-    fun twoWayGap(entityId: String, state: EntityState?, store: EntityStore?): String? {
-        // HA's player asks only a camera with the STREAM feature; without it, `two_way_audio: false` (ha-camera-stream).
-        if (store == null || !state.supports(CameraStreamChoice.FEATURE_STREAM)) return null
-        return if (CameraKnowledge.of(store).twoWayAudio(entityId) == true) TWO_WAY else null
+    override fun handOff(entityId: String, state: EntityState?, store: EntityStore?): String? {
+        handOff(entityId, state)?.let { return it }
+        if (state == null) return null
+        // ha-camera-stream never requests capabilities for a still, even if this camera used to stream.
+        if (!state.supports(CameraStreamChoice.FEATURE_STREAM)) return PLAYER
+        return when (store?.let { CameraKnowledge.of(it).twoWayAudio(entityId) }) {
+            true -> TWO_WAY
+            false -> PLAYER
+            null -> null // The open sheet follows the answer.
+        }
     }
 
     override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
@@ -154,15 +158,29 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                 refresh()
             }
         }
-        // Posted: an answer already in when the body builds hands off after the build, not inside it.
-        val stopListening = CameraKnowledge.of(ctx.store).whenAnswered(entityId) {
+        // A cached answer can arrive during mount. Post once for both the feed and the connection listener.
+        val knowledge = CameraKnowledge.of(ctx.store)
+        var pending = false
+        fun routePlayer() {
+            if (pending) return
+            pending = true
             ctx.main.post {
-                if (open && !host.isDismissed && host.trace == null) {
-                    val reason = twoWayGap(entityId, ctx.store[entityId], ctx.store)
-                    if (reason != null && talk == null) host.inFrontend(entityId, "info", "More Info: $reason")
-                    if (reason == null) talk?.stop()
-                    row?.visibility = if (reason == null) View.GONE else View.VISIBLE
-                }
+                pending = false
+                if (!open || host.isDismissed || host.trace != null) return@post
+                val state = ctx.store[entityId] ?: return@post
+                val reason = handOff(entityId, state, ctx.store) ?: PLAYER // A failed request isn't cached.
+                val nativeTalk = reason == TWO_WAY && talk != null
+                if (!nativeTalk) talk?.stop()
+                row?.visibility = if (nativeTalk) View.VISIBLE else View.GONE
+                if (!nativeTalk) host.inFrontend(entityId, "info", "More Info: $reason")
+            }
+        }
+        val stopListening = knowledge.whenAnswered(entityId, ::routePlayer)
+        if (host.canOpenFrontend) {
+            feed.deferToFrontend = {
+                val defer = talk == null || knowledge.twoWayAudio(entityId) != true
+                if (defer) routePlayer()
+                defer
             }
         }
         ctx.main.post {

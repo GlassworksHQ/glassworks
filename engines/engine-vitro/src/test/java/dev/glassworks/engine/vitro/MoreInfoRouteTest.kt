@@ -28,7 +28,7 @@ class MoreInfoRouteTest {
         listOf("sensor.temp", "binary_sensor.door", "device_tracker.phone", "zone.home", "number.volume", "input_number.target",
             "light.desk", "cover.blind",
             "climate.hall", "lock.door", "select.mode", "input_select.mode", "scene.movie", "script.bed", "button.ring",
-            "switch.plug", "fan.ceiling", "media_player.tv", "alarm_control_panel.home", "camera.door", "siren.hall",
+            "switch.plug", "fan.ceiling", "media_player.tv", "alarm_control_panel.home", "siren.hall",
         ).forEach { native(it) }
         // No state yet: decided by the domain.
         assertNull(MoreInfoRoute.handOff("sensor.temp", null))
@@ -48,6 +48,7 @@ class MoreInfoRouteTest {
 
     @Test
     fun featuresTheSheetLeavesOutGoToHomeAssistant() {
+        web("camera.door") // A still also has HA's zoom and fullscreen controls.
         // A vacuum's whole dialog is the sheet's, cleaning by area included (its child view, #1907).
         native("vacuum.robot", "supported_features" to (4 or 8 or 16 or 8192))
         native("vacuum.robot", "supported_features" to (8192 or 16384))

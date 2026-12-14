@@ -677,6 +677,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
         override fun dismiss() = this@MoreInfoSheet.dismiss()
 
+        override val canOpenFrontend: Boolean get() = this@MoreInfoSheet.inFrontend != null && trace == null
+
         override fun inFrontend(entityId: String, view: String, reason: String) {
             this@MoreInfoSheet.inFrontend?.invoke(entityId, view, reason)
         }

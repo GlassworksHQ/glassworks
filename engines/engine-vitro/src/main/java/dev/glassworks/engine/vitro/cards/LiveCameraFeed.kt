@@ -98,6 +98,9 @@ internal class LiveCameraFeed(
     var onMicrophone: ((CameraMicrophone?) -> Unit)? = null
     var onTalkUnavailable: (() -> Unit)? = null
 
+    /** More Info can give playback to HA before opening a decoder, including on a failed capabilities request. */
+    var deferToFrontend: (() -> Boolean)? = null
+
     /** What the connection knows of its cameras: their capabilities, a WebRTC that failed to connect. */
     private val knowledge = CameraKnowledge.of(ctx.store)
 
@@ -621,6 +624,7 @@ internal class LiveCameraFeed(
     private fun recompute() {
         if (!running || !active || !stream) return
         val offered = capabilities ?: (if (capabilitiesFailed) emptyList() else return)
+        if (deferToFrontend?.invoke() == true) return
         val supported = CameraStreamChoice.playable(offered) { ctx.cameraPlayers?.supports(it) == true }
         val both = CameraStreamKind.HLS in supported && CameraStreamKind.WEB_RTC in supported
         // WebRTC failed to connect a moment ago, on this picture of the camera or another: HLS first.
