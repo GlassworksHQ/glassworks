@@ -2,7 +2,8 @@
  "case": "s-glance-show_icon-false",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "be3f7330b2f3fd6947d45682c294f4d79d9cdab6661a9dfd12e30e7a501d1c53",
+ "pngSha256": "522d2fdccdabeffa9294022c79fbfc1e13e83f68a83aa633cb240200bfb2f902",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Kitchen Pendant",
-   "x": 82.45,
+   "x": 82,
    "y": 20,
-   "w": 102.09,
+   "w": 103,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "On",
-   "x": 124.81,
+   "x": 124.5,
    "y": 42.39,
-   "w": 17.36,
+   "w": 18,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Patio Heater",
-   "x": 327.72,
+   "x": 327.5,
    "y": 20,
-   "w": 77.55,
+   "w": 78,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "On",
-   "x": 357.81,
+   "x": 357.5,
    "y": 42.39,
-   "w": 17.36,
+   "w": 18,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -211,5 +212,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

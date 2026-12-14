@@ -2,7 +2,8 @@
  "case": "m-glance-binary-sensor",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "f4945becf2189d95791e2a53f6cfc9039c492a0c776f395390bcc9bcb3e26324",
+ "pngSha256": "f05494a4f5c66d047162ffcafb94b48ca99f1cd62471e2210c95dc15261f90f1",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Back Door",
-   "x": 43.19,
+   "x": 43.25,
    "y": 20,
-   "w": 64.11,
+   "w": 64,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Open",
-   "x": 58.94,
+   "x": 58.75,
    "y": 98.39,
-   "w": 32.63,
+   "w": 33,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Back Door",
-   "x": 159.69,
+   "x": 159.75,
    "y": 20,
-   "w": 64.11,
+   "w": 64,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Closed",
-   "x": 170.23,
+   "x": 170.75,
    "y": 98.39,
-   "w": 43.03,
+   "w": 42,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -88,9 +89,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Back Door",
-   "x": 276.19,
+   "x": 276.25,
    "y": 20,
-   "w": 64.11,
+   "w": 64,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -101,9 +102,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Detected",
-   "x": 280.34,
+   "x": 280.75,
    "y": 98.39,
-   "w": 55.81,
+   "w": 55,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -114,9 +115,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Back Door",
-   "x": 392.69,
+   "x": 392.75,
    "y": 20,
-   "w": 64.11,
+   "w": 64,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -127,9 +128,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Unavailable",
-   "x": 388.89,
+   "x": 388.75,
    "y": 98.39,
-   "w": 71.7,
+   "w": 72,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -249,12 +250,33 @@
    "entity_component": {
     "component.binary_sensor.entity_component._.state.off": "Off",
     "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.door.name": "Door",
     "component.binary_sensor.entity_component.door.state.off": "Closed",
     "component.binary_sensor.entity_component.door.state.on": "Open",
+    "component.binary_sensor.entity_component.motion.name": "Motion",
     "component.binary_sensor.entity_component.motion.state.off": "Clear",
     "component.binary_sensor.entity_component.motion.state.on": "Detected"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

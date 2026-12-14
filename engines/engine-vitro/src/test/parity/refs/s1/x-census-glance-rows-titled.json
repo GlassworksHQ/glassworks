@@ -2,7 +2,8 @@
  "case": "x-census-glance-rows-titled",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "c78d106d5ac8dac8a783ae214f3ec678a1cdf640360146d4394ee86e19bd3028",
+ "pngSha256": "bcdada57c3c36655a638236648aa2857f084e9779f92b4926bd7a6222f588a19",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Upstairs",
    "x": 17,
    "y": 21,
-   "w": 86.33,
+   "w": 85.7,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Kitchen Pendant",
-   "x": 24.2,
+   "x": 23.75,
    "y": 76.8,
-   "w": 102.09,
+   "w": 103,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "On",
-   "x": 66.56,
+   "x": 66.25,
    "y": 155.19,
-   "w": 17.36,
+   "w": 18,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Kitchen Pendant",
-   "x": 140.7,
+   "x": 140.25,
    "y": 76.8,
-   "w": 102.09,
+   "w": 103,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -88,9 +89,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Off",
-   "x": 182.06,
+   "x": 181.75,
    "y": 155.19,
-   "w": 19.36,
+   "w": 20,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -103,7 +104,7 @@
    "text": "Bedroom Ceiling Fan",
    "x": 254,
    "y": 76.8,
-   "w": 128.95,
+   "w": 128,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -114,9 +115,9 @@
    "slot": 0,
    "clipped": false,
    "text": "On",
-   "x": 299.56,
+   "x": 299.25,
    "y": 155.19,
-   "w": 17.36,
+   "w": 18,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -127,9 +128,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Patio Heater",
-   "x": 385.97,
+   "x": 385.75,
    "y": 76.8,
-   "w": 77.55,
+   "w": 78,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -140,9 +141,9 @@
    "slot": 0,
    "clipped": false,
    "text": "On",
-   "x": 416.06,
+   "x": 415.75,
    "y": 155.19,
-   "w": 17.36,
+   "w": 18,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -355,5 +356,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

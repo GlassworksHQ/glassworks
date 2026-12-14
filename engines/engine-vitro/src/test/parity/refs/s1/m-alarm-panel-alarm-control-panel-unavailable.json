@@ -2,7 +2,8 @@
  "case": "m-alarm-panel-alarm-control-panel-unavailable",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "a5dd9149b89da10bd0d6218c45c2e5c1d57aea3735cdd10a64bc21f9dcdede27",
+ "pngSha256": "5ef51cdc12d291789526cd4a5cc284215f52e64948e035abc34d47873b0af574",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "House Alarm",
    "x": 17,
    "y": 22.59,
-   "w": 135.59,
+   "w": 135.84,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Unavailable",
-   "x": 404.27,
+   "x": 403,
    "y": 29.25,
-   "w": 62.73,
+   "w": 64,
    "h": 14,
    "size": 12.25,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Disarm",
-   "x": 227.69,
+   "x": 227.5,
    "y": 89,
-   "w": 44.63,
+   "w": 45,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -150,5 +151,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
