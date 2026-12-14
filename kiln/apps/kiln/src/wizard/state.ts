@@ -445,6 +445,14 @@ export const undoDepth = (u: Pick<UndoState, 'depth'>, frame: Pick<KilnFrame, 'w
   return u.depth && offered.includes(u.depth) ? u.depth : offered[0]!;
 };
 
+/** Whether the frame offers a factory-reset depth that wipes user data. */
+export const undoCanFactoryReset = (frame: Pick<KilnFrame, 'wayBack'>): boolean =>
+  !!frame.wayBack?.wipe && undoDepths(frame).includes('factory');
+
+/** Whether the Remove Glassworks step offers a skip/rescue path straight to recovery mode. */
+export const undoCanSkipRemove = (u: Pick<UndoState, 'depth'>, frame: Pick<KilnFrame, 'wayBack'>): boolean =>
+  undoDepth(u, frame) === 'factory' || !frame.wayBack?.wipe;
+
 /** Whether Undo's Continue goes on to recovery mode: the give-back is behind it, as far as this depth needs. */
-export const undoGivenBack = (u: Pick<UndoState, 'depth' | 'appsBack' | 'tried'>, frame: Pick<KilnFrame, 'wayBack'>): boolean =>
-  u.appsBack || (undoDepth(u, frame) === 'factory' && !!u.tried);
+export const undoGivenBack = (u: Pick<UndoState, 'depth' | 'appsBack' | 'tried' | 'skipped'>, frame: Pick<KilnFrame, 'wayBack'>): boolean =>
+  u.appsBack || !!u.skipped || (undoDepth(u, frame) === 'factory' && !!u.tried);

@@ -1473,8 +1473,14 @@ export function panelState(opts) {
   let pickerOpen = false;
   let pickerEl = null;
   const action = opts.panelAction;
-  if (action === 'filter_integrations' || action === 'filter_types' || action === 'filter_types_scrolled') {
-    const filter = find(el.shadowRoot, action === 'filter_integrations' ? 'ha-filter-integrations' : 'ha-filter-entity-types');
+  const filterTag = {
+    filter_integrations: 'ha-filter-integrations',
+    filter_types: 'ha-filter-entity-types',
+    filter_types_scrolled: 'ha-filter-entity-types',
+    filter_causes: 'ha-filter-logbook-causes',
+  }[action];
+  if (filterTag) {
+    const filter = find(el.shadowRoot, filterTag);
     const root = filter?.shadowRoot;
     if (!filter?.expanded) {
       const summary = find(root, 'ha-expansion-panel')?.shadowRoot?.querySelector('#summary');

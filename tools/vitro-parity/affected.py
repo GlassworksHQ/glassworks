@@ -141,12 +141,10 @@ def case_screens(c):
     if c.get("chrome"):
         vps = c.get("device_viewports")
         return len(set(vps)) if isinstance(vps, list) and vps else 1
-    if c.get("more_info") or c.get("dialog"):
+    if c.get("more_info") or c.get("dialog") or c.get("view_config"):
         vps = c.get("device_viewports")
         extra = len(set(vps)) if isinstance(vps, list) else 0
         return 1 + extra
-    if c.get("view_config"):
-        return 1
     return None
 
 

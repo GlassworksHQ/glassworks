@@ -903,9 +903,7 @@ class VitroView(
      * a theme with transparent cards keeps its toolbar (Greptile on #952). Past those, HA's own card background.
      */
     internal fun headerBackground(theme: dev.glassworks.engine.vitro.theme.ResolvedTheme): Int =
-        listOf("app-header-background-color", "sidebar-background-color", "card-background-color")
-            .firstNotNullOfOrNull { ThemeResolver.parseColor(theme.vars[it]) }
-            ?: if (theme.dark) 0xFF1C1C1C.toInt() else 0xFFFFFFFF.toInt()
+        theme.headerSurface()
 
     /**
      * Entities a build chose a card's class or size for without their state (it hadn't arrived yet).

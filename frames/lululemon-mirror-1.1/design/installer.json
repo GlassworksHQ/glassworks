@@ -16,8 +16,8 @@
   },
   "wayBack": {
     "how": "restore-backup",
-    "depths": ["factory", "keep"],
-    "why": "Keeps boot0, boot1, boot_a, dtbo_a, vbmeta_a, and super byte-exact stock. Undo restores boot_b and clears the 4 KiB U-Boot env at 0x400000 so U-Boot returns to stock boota mmc2."
+    "depths": ["keep"],
+    "why": "Keeps boot0, boot1, boot_a, dtbo_a, vbmeta_a, and super byte-exact stock. Undo re-enables Mirror apps and removes Glassworks over ADB before restoring boot_b and clearing the 4 KiB U-Boot env at 0x400000 so U-Boot returns to stock boota mmc2; if Android won't start, the Remove Glassworks step offers a boot-only rescue skip without erasing /data."
   },
   "words": {
     "name": "lululemon Studio Mirror 1.1",

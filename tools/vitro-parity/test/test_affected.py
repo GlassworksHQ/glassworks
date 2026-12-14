@@ -732,6 +732,11 @@ class ChooseTest(unittest.TestCase):
         self.assertIn(f"about {A.SCREENS_PER_SHARD} screens a shard", pr_yml)
         self.assertIn(f"whole corpus in {A.FULL_SHARDS} shards", pr_yml)
 
+    def test_view_config_device_viewports_counts_extra_screens(self):
+        self.assertEqual(A.case_screens({"view_config": {"type": "sidebar"}}), 1)
+        self.assertEqual(A.case_screens({"view_config": {"type": "sidebar"}, "device_viewports": ["narrow"]}), 2)
+        self.assertEqual(A.case_screens({"view_config": {"type": "sidebar"}, "device_viewports": ["narrow", "narrow"]}), 2)
+
 
 class CorpusTest(unittest.TestCase):
     cases = A.load_cases(A.ROOT)
@@ -761,8 +766,7 @@ class CorpusTest(unittest.TestCase):
                   "for (const id of ids) { const c = { id, ...JSON.parse(readFileSync(`${dir}/${id}.json`, 'utf8')) };"
                   "if (c.panel) out[id] = caseViewports(c).length;"
                   "else if (c.chrome) out[id] = caseViewports(c).length || 1;"
-                  "else if (c.more_info || c.dialog) out[id] = 1 + caseViewports(c).length;"
-                  "else if (c.view_config) out[id] = 1; }"
+                  "else if (c.more_info || c.dialog || c.view_config) out[id] = 1 + caseViewports(c).length; }"
                   "console.log(JSON.stringify(out));")
         corpus = os.path.join(A.ROOT, A.PARITY, "corpus")
         drawn = sorted(c for c, v in self.cases.items() if A.drawn(v))

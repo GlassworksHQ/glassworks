@@ -434,10 +434,8 @@ export function planBatches(cases, {
     }
     if (c.view_config || c.more_info || c.dialog) {
       out.push({ key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, islands: islandCards(c), area, transition: c.transition ? { ...c.transition.states } : null, viewport: null });
-      if (c.more_info || c.dialog) {
-        for (const vp of caseViewports(c)) {
-          out.push({ key: `${key}:${vp}`, cases: [c], fixture: mergeIn({}, c.fixture), height: VIEWPORTS[vp].height, islands: islandCards(c), area, transition: c.transition ? { ...c.transition.states } : null, viewport: vp });
-        }
+      for (const vp of caseViewports(c)) {
+        out.push({ key: `${key}:${vp}`, cases: [c], fixture: mergeIn({}, c.fixture), height: VIEWPORTS[vp].height, islands: islandCards(c), area, transition: c.transition ? { ...c.transition.states } : null, viewport: vp });
       }
       continue;
     }

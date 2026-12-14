@@ -3,7 +3,7 @@
 // (./report.ts): the privacy pass, the escaping, the time token, the honeypot and the rate limit. As there, the route
 // rebuilds the title and body from these fields alone, so what the preview shows is what GitHub gets.
 import { DIAGNOSTICS, isDiagnostic, type Diagnostic } from './diagnostics';
-import { cleanGithub, encoded, escapeMarkdown, fit, followUp, FORM_URL_MAX, GITHUB_PROBLEM, isGithubName, LIMITS as DEVICE_LIMITS, oneLine, REPO, textBlock } from './report';
+import { cleanContact, encoded, escapeMarkdown, fit, followUp, FORM_URL_MAX, LIMITS as DEVICE_LIMITS, oneLine, REPO, textBlock } from './report';
 
 /** A report's kind: a device report (the default) or a problem report from any step. */
 export type ReportKind = 'device' | 'problem';
@@ -23,17 +23,17 @@ interface Answers {
   where: string;
   /** The browser and OS by name and major version ("Chrome 142 on macOS"), never the whole user agent. */
   browser: string;
-  /** Optional: the person's GitHub username, for a follow-up. */
-  github: string;
+  /** Optional: how to reach the person, in their own words, for a follow-up. Public, and never checked. */
+  contact: string;
 }
 
 export type ProblemFields = Answers & { diagnostic?: Diagnostic };
 /** Download failures also prefill an editable description from the public image recipe. */
 export type ProblemPrefill = Partial<Pick<ProblemFields, 'what' | 'where' | 'browser'>>;
 
-export const EMPTY_PROBLEM: ProblemFields = { what: '', steps: '', where: '', browser: '', github: '' };
+export const EMPTY_PROBLEM: ProblemFields = { what: '', steps: '', where: '', browser: '', contact: '' };
 
-export const PROBLEM_LIMITS: Record<keyof Answers, number> = { what: 4000, steps: 4000, where: 120, browser: 80, github: DEVICE_LIMITS.github };
+export const PROBLEM_LIMITS: Record<keyof Answers, number> = { what: 4000, steps: 4000, where: 120, browser: 80, contact: DEVICE_LIMITS.contact };
 
 // The route reads at most the device report's MAX_BYTES; a problem report never needs more (checked in the tests).
 
@@ -47,7 +47,7 @@ export function cleanProblem(f: ProblemFields): ProblemFields {
   return {
     ...(isDiagnostic(f.diagnostic) ? { diagnostic: f.diagnostic } : {}),
     what: textBlock(f.what), steps: textBlock(f.steps),
-    where: oneLine(f.where, NOT_WHERE), browser: oneLine(f.browser, NOT_BROWSER), github: cleanGithub(f.github),
+    where: oneLine(f.where, NOT_WHERE), browser: oneLine(f.browser, NOT_BROWSER), contact: cleanContact(f.contact),
   };
 }
 
@@ -58,11 +58,10 @@ export function problemProblems(f: ProblemFields): ProblemProblems {
   const p: ProblemProblems = {};
   if (!f.what) p.what = 'Tell us what happened.';
   for (const k of Object.keys(PROBLEM_LIMITS) as (keyof Answers)[]) {
-    if (f[k].length > PROBLEM_LIMITS[k]) p[k] = k === 'github' ? GITHUB_PROBLEM : `Keep this under ${PROBLEM_LIMITS[k]} characters.`;
+    if (f[k].length > PROBLEM_LIMITS[k]) p[k] = `Keep this under ${PROBLEM_LIMITS[k]} characters.`;
   }
   if (!WHERE.test(f.where)) p.where ??= 'Use only letters, numbers, and simple punctuation.';
   if (!BROWSER.test(f.browser)) p.browser ??= 'Use only letters, numbers, and simple punctuation.';
-  if (!isGithubName(f.github)) p.github ??= GITHUB_PROBLEM;
   return p;
 }
 
@@ -102,7 +101,7 @@ export function problemIssueOf(f: ProblemFields): { title: string; body: string 
     ['Where in Kiln', val(f.where)],
     ['Browser and OS (installer problems only)', val(f.browser)],
   );
-  const from = `Sent from Kiln, without a GitHub account.${followUp(f.github)}`;
+  const from = `Sent from Kiln, without a GitHub account.${followUp(f.contact)}`;
   return { title: titleOf(f), body: `${sections.map(([h, v]) => `### ${h}\n\n${v}`).join('\n\n')}\n\n---\n\n_${from}_\n` };
 }
 
