@@ -24,12 +24,11 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
-import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.ui.Inter
 
 /**
  * A camera's dialog: the live picture (HA's `ha-camera-stream`: WebRTC, HLS, then MJPEG, snapshots every 1.5 s if none
- * plays) with its LIVE pill, and the state and how long ago it changed under it. It has no history (HA's
+ * plays) with its stream connection button, and the state and how long ago it changed under it. It has no history (HA's
  * `_shouldShowHistory`).
  *
  * HA 20261125.1 more-info-camera.ts mounts ha-camera-player even for a still. HA handles its zoom,
@@ -117,12 +116,14 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
             }
             clipToOutline = true
         }
-        val live = liveBadge(ctx).apply { if (host.canOpenFrontend) visibility = View.GONE }
+        val knowledge = CameraKnowledge.of(ctx.store)
+        val badge = CameraStreamBadge(ctx) { knowledge.capabilities(entityId) }
+        streamHost.setOnGuardedClick { badge.toggle() }
         val frame = FrameLayout(ctx.context).apply {
             addView(image, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(streamHost, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            addView(live, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.END).apply {
-                topMargin = ctx.px(10f); marginEnd = ctx.px(10f)
+            addView(badge, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START).apply {
+                topMargin = ctx.px(8f); marginStart = ctx.px(8f)
             })
         }
         host.body.addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(8f) })
@@ -135,6 +136,7 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
             image.setImageBitmap(bmp)
         }
         feedRef = feed
+        feed.onStreamStatus = badge::update
         val page = ctx.session.cameraTalk?.takeIf { ctx.session.canTalk }
         var rtc = false
         var unavailable = initial?.state == "unavailable"
@@ -165,7 +167,6 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
             }
         }
         // A cached answer can arrive during mount. Post once for both the feed and the connection listener.
-        val knowledge = CameraKnowledge.of(ctx.store)
         var talkConfirmed = false
         var pending = false
         fun routePlayer() {
@@ -188,7 +189,6 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                     talk?.stop()
                     host.inFrontend(entityId, "info", "More Info: $reason")
                 } else {
-                    live.visibility = View.VISIBLE
                     row?.visibility = View.VISIBLE
                 }
             }
@@ -237,26 +237,6 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
         }
     }
 
-    /** The green `LIVE` pill over the camera picture. */
-    private fun liveBadge(ctx: VitroCardContext): LinearLayout = LinearLayout(ctx.context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(ctx.px(8f), ctx.px(4f), ctx.px(10f), ctx.px(4f))
-        background = GradientDrawable().apply {
-            cornerRadius = 999f
-            setColor(0xE62E7D32.toInt())
-        }
-        addView(View(ctx.context).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.WHITE)
-            }
-        }, LinearLayout.LayoutParams(ctx.px(6f), ctx.px(6f)).apply { marginEnd = ctx.px(6f) })
-        addView(text(ctx, 11f, Color.WHITE, Inter.MEDIUM).apply {
-            this.text = "LIVE"
-            setCssLetterSpacing(0.08f)
-        })
-    }
 
     /** The sheet's text: [sp] in Inter at [weight], without font padding. */
     private fun text(ctx: VitroCardContext, sp: Float, color: Int, weight: Int): TextView = TextView(ctx.context).apply {
