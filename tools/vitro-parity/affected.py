@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
 """Which corpus cases a pull request can change on the device parity run, and how many shards they need.
 
-What it touches: reads the repo and runs `git diff` and `git show` between two commits. It writes nothing but its
+What it touches: reads the repo, runs the Node screen planner and runs `git diff` and `git show` between two commits. It writes nothing but its
 outputs (--github-output, --summary, --cases-file). No device, no network.
 
-    python3 tools/vitro-parity/affected.py --base HEAD^1 [--head HEAD] [--full-label]
+    python3 tools/vitro-parity/affected.py (--base HEAD^1 | --full REASON) [--head HEAD] [--full-label]
         [--github-output FILE] [--summary FILE] [--cases-file FILE] [--affected-file FILE]
 
-pr.yml's `vitro-parity-select` job runs it on a pull request (README.md, "On the device"). Pushes to main and
-exp/vitro and the nightly never do: they draw the whole corpus in 12 shards.
+pr.yml uses this for both selections and full runs. The nightly always draws the whole corpus.
 
 How it decides, with no list of which file draws which card kept by hand:
   - Vitro's own Kotlin (engines/engine-vitro/src/main/java): each changed line belongs to a top-level declaration (a
@@ -24,13 +23,12 @@ How it decides, with no list of which file draws which card kept by hand:
   - The corpus: a changed case (corpus/<id>.json, refs/*/<id>.*), a changed entry of device-known.json, a fixture file
     a case names (or every case, when none names it).
   - What every screen depends on (DEVICE_WIDE: the device harness, the fake HA, the engines' other code, the core, the
-    build, the workflow, this file) draws everything: the full 12 shards.
+    build, the workflow, this file) draws everything.
   - Host-only parts of the harness (capture, sweep, the reporter) change nothing drawn: the smoke set alone checks them.
 Every selection adds the smoke set (SMOKE), so the device harness itself always runs.
 """
 import argparse
 import json
-import math
 import os
 import re
 import subprocess
@@ -102,69 +100,17 @@ def more_info_code(path):
 def panel_code(path):
     return matches(path, PANEL_FILES)
 
-# The full run's shard count, and how many screens one shard draws in a selection: the full run's share (494 screens
-# over 12 shards, ~41 screens each, post-#2180), so a selected shard stays well under the 60-minute emulator timeout.
-# Dedicated single-case screens (panels, More Info dialogs/bottom sheets, whole views) count 1 screen per viewport or
-# unit (mirroring lib/batches.mjs caseViewports); packed card cases share screens at CARD_CASES_PER_SCREEN per screen.
-# Shared with .github/workflows/pr.yml (test_pr_yml_and_affected_share_shard_sizing keeps the two in step).
-FULL_SHARDS = 12
-SCREENS_PER_SHARD = 42
-CARD_CASES_PER_SCREEN = 3
 
+def screen_plan(ids, cases):
+    """Use the device runner's actual packing, in the same sorted order before aliasing transitions."""
+    selected = [dict(cases[cid], id=cid) for cid in sorted(ids)]
+    result = subprocess.run(["node", os.path.join(HERE, "plan-screens.mjs"), "--matrix"],
+                            input=json.dumps(selected), stdout=subprocess.PIPE, text=True, check=True)
+    return json.loads(result.stdout)
 
-def panel_viewports(c):
-    """The viewport profiles a panel case draws on the device (mirrors lib/batches.mjs caseViewports)."""
-    profiles = c.get("device_viewports")
-    if isinstance(profiles, list) and profiles:
-        return list(dict.fromkeys(profiles))
-    frames = c.get("frames") if isinstance(c.get("frames"), list) and c.get("frames") else ["s1", "tablet", "mirror"]
-    out = []
-    if "mirror" in frames:
-        out.append("narrow")
-    if c.get("panel_action") and "s1" in frames:
-        out.append("compact")
-    if "tablet" in frames or (not c.get("panel_action") and "s1" in frames):
-        out.append("wide")
-    return out or ["wide"]
-
-
-def case_screens(c):
-    """Dedicated screen count for one case (panels, chrome, More Info dialogs/bottom sheets, whole views), or None for packed cards."""
-    if c.get("panel"):
-        return len(panel_viewports(c))
-    if c.get("chrome"):
-        vps = c.get("device_viewports")
-        return len(set(vps)) if isinstance(vps, list) and vps else 1
-    if c.get("more_info"):
-        vps = c.get("device_viewports")
-        extra = len(set(vps)) if isinstance(vps, list) else 0
-        return 1 + extra
-    if c.get("view_config"):
-        return 1
-    return None
-
-
-def estimate_screens(ids, cases):
-    """Estimated device screens for [ids]: dedicated screens counted exact per viewport/unit, packed card cases grouped
-    at CARD_CASES_PER_SCREEN per screen."""
-    dedicated = 0
-    cards = 0
-    for cid in ids:
-        s = case_screens(cases.get(cid) or {})
-        if s is None:
-            cards += 1
-        else:
-            dedicated += s
-    return dedicated + (math.ceil(cards / CARD_CASES_PER_SCREEN) if cards else 0)
-
-
-def shard_count(screens):
-    """Shards needed for [screens] at SCREENS_PER_SHARD each, clamped to [1, FULL_SHARDS]."""
-    return max(1, min(FULL_SHARDS, math.ceil(screens / SCREENS_PER_SHARD)))
 
 # Always drawn on a pull request, so the device harness runs whatever the change: a native card, cards inside
-# containers, an island, a Sections view drawn whole. (Transitions aren't drawn on the device yet: batches.mjs,
-# skipReason.) test_affected.py checks each exists and the device draws it.
+# containers, an island, a Sections view, a transition and a panel. test_affected.py checks the device draws them.
 SMOKE = (
     "tile-light",       # a native card
     "entities",         # a native card with entity rows
@@ -995,13 +941,9 @@ def corpus_change(sel, path, cases, device_known, ref_provenance_only=None):
 def plan(sel, cases):
     """{mode: full|selected|skip, cases: [id], shards: [i], count, affected, smoke, affected_cases: [id], summary: [lines]}."""
     lines = ["### Device parity: which cases this pull request draws", ""]
-    if sel.full:
-        lines += [f"**The whole corpus, {FULL_SHARDS} shards:** {sel.full}.", ""]
-        return {"mode": "full", "cases": [], "shards": list(range(FULL_SHARDS)), "count": FULL_SHARDS, "screens": 0, "affected": 0, "smoke": 0,
-                "affected_cases": [], "summary": lines + reason_lines(sel)}
     affected = {c: w for c, w in sel.affected.items() if c in cases and drawn(cases[c])}
     not_drawn = sorted(c for c in sel.affected if c in cases and not drawn(cases[c]))
-    if not affected and not any(r for r in sel.reasons if "host-only" in r):
+    if not sel.full and not affected and not any(r for r in sel.reasons if "host-only" in r):
         lines += ["**Skipped:** nothing this pull request changes is drawn on the device.", ""]
         if not_drawn:
             lines += [f"{len(not_drawn)} affected case(s) the device run doesn't draw (HA's frontend draws them, …): "
@@ -1010,11 +952,18 @@ def plan(sel, cases):
                 "summary": lines + reason_lines(sel)}
     smoke = [c for c in sel.smoke if c not in affected]
     ids = sorted(affected) + smoke
-    screens = estimate_screens(ids, cases)
-    n = shard_count(screens)
-    lines += [f"**{len(ids)} case(s) (~{screens} screen(s)) in {n} shard(s):** {len(affected)} this change can affect, {len(smoke)} from the "
-              "smoke set (the device harness itself). Pushes to exp/vitro and main and the nightly draw the whole "
-              f"corpus; the `device-full` label does it here.", ""]
+    matrix = screen_plan(cases if sel.full else ids, cases)
+    sizes = matrix["sizes"]
+    n, screens = len(sizes), sum(sizes)
+    lines += [f"**{screens} planned screen(s) in {n} shard(s)**",
+              f"- Screens per shard: {', '.join(map(str, sizes))}",
+              f"- Estimated draw seconds: {', '.join(map(str, matrix['seconds']))}", ""]
+    if sel.full:
+        return {"mode": "full", "cases": [], "shards": list(range(n)), "count": n, "screens": screens,
+                "affected": 0, "smoke": 0, "affected_cases": [],
+                "summary": lines + [f"**The whole corpus:** {sel.full}.", ""] + reason_lines(sel)}
+    lines += [f"**{len(ids)} case(s):** {len(affected)} this change can affect, {len(smoke)} from the "
+              "smoke set (the device harness itself). The nightly and the `device-full` label draw the whole corpus.", ""]
     if not_drawn:
         lines += [f"{len(not_drawn)} affected case(s) the device run doesn't draw (a More Info case, a case with its own stylesheets, …): "
                   + ", ".join(not_drawn[:20]), ""]
@@ -1151,7 +1100,9 @@ def device_known_diff(base, head):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--base", required=True)
+    source = ap.add_mutually_exclusive_group(required=True)
+    source.add_argument("--base")
+    source.add_argument("--full", metavar="REASON", help="plan the entire device corpus without a diff")
     ap.add_argument("--head", default="HEAD")
     ap.add_argument("--full-label", action="store_true", help="the PR has the device-full label: draw everything")
     ap.add_argument("--github-output")
@@ -1160,8 +1111,9 @@ def main(argv=None):
     ap.add_argument("--affected-file")
     a = ap.parse_args(argv)
     cases = load_cases(ROOT)
+    why = a.full or "explicit full run"
     try:
-        changes = changed_files(a.base, a.head)
+        changes = None if a.full is not None else changed_files(a.base, a.head)
     except subprocess.CalledProcessError as e:
         changes = None
         why = f"git couldn't compare {a.base} with {a.head} ({e.stderr.strip()[:200]})"

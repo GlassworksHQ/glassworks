@@ -34,13 +34,13 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { startFakeServer } from './lib/fake.mjs';
-import { aliasTransitions, batchManifest, batchManifestPath, buttonCardTemplates, planBatches, skipReason, halves, shard as shardOf, sortByViewport, batchView, batchSections, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
+import { batchManifest, batchManifestPath, buttonCardTemplates, halves, shard as shardOf, sortByViewport, batchView, batchSections, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
 import { probeMatchesBatch, probeSource } from './lib/devicepage.mjs';
 import { mountChanges, mountChangesNote, redrawNote, vitroStep, widthLoopFailures } from './lib/redraw.mjs';
 import { brokenHoldFailure, configHoldNote } from './lib/confighold.mjs';
 import { LOAD_CMD, loadNote, startSampler } from './lib/load.mjs';
-import { heightOf as planHeightOf, loadCases as loadCorpusCases, refOf as corpusRefOf } from './lib/corpus.mjs';
+import { devicePlan, loadCases as loadCorpusCases, refOf as corpusRefOf } from './lib/corpus.mjs';
 import { prepareEmulator, ShardHeap, switchViewportSize } from './lib/emulator.mjs';
 import { topLevelViewCards } from './lib/slots.mjs';
 import { interBytes } from './lib/inter.mjs';
@@ -211,7 +211,10 @@ async function main() {
     cases = cases.filter((c) => res.some((r) => r.test(c.id)));
   }
   // Each transition's changed entities its own, so transitions of one entity can share a screen (lib/batches.mjs).
-  cases = aliasTransitions(cases);
+  const { cases: aliased, skipped, screens: all } = devicePlan(CORPUS, cases, {
+    maxCards: +args['max-cards'], maxIslands: +args['max-islands'], maxIslandArea: +args['max-island-area'],
+  });
+  cases = aliased;
   // The cases' button-card templates, at the top of the dashboard where button-card reads them, as on the one HA's
   // references were captured from (capture.mjs): without them each templated button-card was its error card, in HA and
   // in Vitro alike (#1599). Every case's, so a screen split in halves later still has its own;
@@ -219,13 +222,6 @@ async function main() {
   let templates;
   try { templates = buttonCardTemplates(cases); } catch (e) { fail(e.message); }
   const dashboardTemplates = Object.keys(templates).length ? { button_card_templates: templates } : {};
-  const skipped = {};
-  for (const c of cases) { const why = skipReason(c); if (why) skipped[c.id] = why; }
-  const runnable = cases.filter((c) => !skipped[c.id]);
-  // A case's height on the screen, estimated from its host reference (lib/corpus.mjs). A screen whose cards still run
-  // past its bottom is drawn again in halves (below), so a short estimate only costs time.
-  const heightOf = (c) => planHeightOf(c, refOf(c.id));
-  const all = planBatches(runnable, { heightOf, budget: CANVAS.height, maxCards: +args['max-cards'], maxIslands: +args['max-islands'], maxIslandArea: +args['max-island-area'], prefix: 'b' });
   const mine = sortByViewport(shardOf(all, si, sn));
   const byId = new Map(cases.map((c) => [c.id, c]));
   const out = resolve(args.out);

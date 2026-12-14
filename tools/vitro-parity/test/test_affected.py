@@ -476,7 +476,7 @@ class ChooseTest(unittest.TestCase):
             self.assertIsNotNone(self.choose(p).full, p)
         sel = self.choose("docs/ci.md", full_label=True)
         self.assertIn("device-full", sel.full)
-        self.assertEqual(A.plan(sel, self.cases)["count"], A.FULL_SHARDS)
+        self.assertEqual(A.plan(sel, self.cases)["count"], 1)
 
     def test_what_the_device_comparison_scores_with_draws_everything(self):
         # DeviceParityReportTest, the comparison the device job runs, and every object of the harness's test tree it
@@ -680,38 +680,50 @@ class ChooseTest(unittest.TestCase):
         self.assertEqual(p["mode"], "selected")
         self.assertEqual(p["cases"], ["t-tile", *A.SMOKE])
 
-    def test_shards_follow_the_screen_count(self):
-        # Single source of truth: SCREENS_PER_SHARD (~41-42 screens/shard, matching 12 shards for 494 full-run screens).
-        self.assertEqual(A.shard_count(1), 1)
-        self.assertGreaterEqual(A.shard_count(263), 6)
-        self.assertEqual(A.shard_count(494), A.FULL_SHARDS)
-        self.assertEqual(A.shard_count(900), A.FULL_SHARDS)
-        # Packed card cases still scale smoothly from 1 shard up to FULL_SHARDS.
-        many = {f"c{i:04d}": {"card": {"type": "tile"}} for i in range(2000)}
-        many.update({c: {"card": {"type": "tile"}} for c in A.SMOKE})
-        max_cards_one_shard = A.SCREENS_PER_SHARD * A.CARD_CASES_PER_SCREEN - len(A.SMOKE)
-        for n, want in ((1, 1), (max_cards_one_shard, 1), (max_cards_one_shard + 1, 2), (300, 3), (1900, A.FULL_SHARDS)):
-            sel = A.Selection()
-            for i in range(n):
-                sel.add(f"c{i:04d}", "x")
-            p = A.plan(sel, many)
-            self.assertEqual((p["count"], p["shards"]), (want, list(range(want))), n)
+    def test_full_and_selected_use_the_same_packed_screens_and_outgrow_twelve_shards(self):
+        cases = {c: {"card": {"type": "tile"}} for c in A.SMOKE}
+        sel = A.Selection()
+        for i in range(192):
+            cid = f"dialog-{i}"
+            cases[cid] = {"card": {"type": "tile"}, "more_info": "light.demo",
+                          "device_viewports": ["narrow", "compact", "compact"]}
+            sel.add(cid, "dialog")
+        selected = A.plan(sel, cases)
+        sel.everything("nightly")
+        full = A.plan(sel, cases)
+        for p in (selected, full):
+            self.assertEqual(p["screens"], 577)  # 192 dialogs and their two sheets, one packed smoke screen
+            self.assertGreater(p["count"], 12)
+            self.assertEqual(p["shards"], list(range(p["count"])))
+        self.assertEqual(selected["count"], full["count"])
+        self.assertEqual(full["cases"], [])
+        self.assertEqual(selected["affected"], 192)
+
+    def test_the_planner_counts_real_packing_and_skips_frontend_only_cases(self):
+        sel = A.Selection()
+        sel.everything("full")
+        cases = {f"card-{i}": {"card": {"type": "tile"}} for i in range(10)}
+        cases["skipped"] = {"card": {"type": "tile"}, "route": "frontend"}
+        self.assertEqual(A.plan(sel, cases)["screens"], 1)
+        cases["card-0"]["dark"] = False
+        self.assertEqual(A.plan(sel, cases)["screens"], 2)
 
     def test_filter_profiles_override_panel_frames_without_duplicate_screens(self):
         case = {"panel": "/history", "panel_action": "filter_types_scrolled", "frames": ["s1"]}
         case["device_viewports"] = ["compact", "wide", "compact"]
-        self.assertEqual(["compact", "wide"], A.panel_viewports(case))
-        self.assertEqual(2, A.case_screens(case))
+        sel = A.Selection()
+        sel.everything("full")
+        self.assertEqual(A.plan(sel, {"panel": case})["screens"], 2)
         case["device_viewports"] = []
-        self.assertEqual(["compact"], A.panel_viewports(case))
+        self.assertEqual(A.plan(sel, {"panel": case})["screens"], 1)
 
     def test_viewport_heavy_selection_sizes_shards_by_screens(self):
         # 50 More Info cases × 3 units (dialog + narrow + compact) = 150 screens,
         # 35 panel cases × 3 viewports (narrow + compact + wide) = 105 screens,
-        # 5 views = 5 screens, plus 7 smoke cards (ceil(7 / 3) = 3 screens) => 263 screens from only 97 cases.
+        # 5 views = 5 screens, plus 7 smoke cards (packed together) => 261 screens from only 97 cases.
         cases = {c: {"card": {"type": "tile"}} for c in A.SMOKE}
         for i in range(50):
-            cases[f"mi-{i:02d}"] = {"more_info": "timer.pasta", "device_viewports": ["narrow", "compact"]}
+            cases[f"mi-{i:02d}"] = {"card": {"type": "tile"}, "more_info": "timer.pasta", "device_viewports": ["narrow", "compact"]}
         for i in range(35):
             cases[f"pan-{i:02d}"] = {"panel": "/history", "panel_action": "add_target", "frames": ["s1", "tablet", "mirror"]}
         for i in range(5):
@@ -721,16 +733,18 @@ class ChooseTest(unittest.TestCase):
             if cid not in A.SMOKE:
                 sel.add(cid, "viewport-heavy")
         p = A.plan(sel, cases)
-        self.assertEqual(p["screens"], 263)
+        self.assertEqual(p["screens"], 261)
         self.assertGreaterEqual(p["count"], 6)
-        self.assertLessEqual(p["count"], A.FULL_SHARDS)
         self.assertEqual(p["shards"], list(range(p["count"])))
 
     def test_pr_yml_and_affected_share_shard_sizing(self):
         with open(os.path.join(A.ROOT, ".github", "workflows", "pr.yml"), encoding="utf-8") as fh:
             pr_yml = fh.read()
-        self.assertIn(f"about {A.SCREENS_PER_SHARD} screens a shard", pr_yml)
-        self.assertIn(f"whole corpus in {A.FULL_SHARDS} shards", pr_yml)
+        selection = pr_yml.split("  vitro-parity-select:", 1)[1].split("  vitro-parity-apk:", 1)[0]
+        self.assertIn("affected.py --full", selection)
+        self.assertNotIn("count=12", selection)
+        self.assertNotIn("outputs.count || 12", pr_yml)
+        self.assertIn("SHARDS: ${{ strategy.job-total }}", pr_yml)
 
 
 class CorpusTest(unittest.TestCase):
@@ -753,25 +767,6 @@ class CorpusTest(unittest.TestCase):
         out = subprocess.run(["node", "--input-type=module", "-e", script, corpus], cwd=os.path.dirname(HERE),
                              input=json.dumps(sorted(self.cases)), capture_output=True, text=True, check=True).stdout
         self.assertEqual(json.loads(out), sorted(c for c, v in self.cases.items() if A.drawn(v)))
-
-    @unittest.skipUnless(shutil.which("node"), "needs node")
-    def test_case_screens_matches_batches_mjs_viewports(self):
-        script = ("import { caseViewports } from './lib/batches.mjs'; import { readFileSync } from 'node:fs';"
-                  "const ids = JSON.parse(readFileSync(0, 'utf8')); const dir = process.argv[1]; const out = {};"
-                  "for (const id of ids) { const c = { id, ...JSON.parse(readFileSync(`${dir}/${id}.json`, 'utf8')) };"
-                  "if (c.panel) out[id] = caseViewports(c).length;"
-                  "else if (c.chrome) out[id] = caseViewports(c).length || 1;"
-                  "else if (c.more_info) out[id] = 1 + caseViewports(c).length;"
-                  "else if (c.view_config) out[id] = 1; }"
-                  "console.log(JSON.stringify(out));")
-        corpus = os.path.join(A.ROOT, A.PARITY, "corpus")
-        drawn = sorted(c for c, v in self.cases.items() if A.drawn(v))
-        out = subprocess.run(["node", "--input-type=module", "-e", script, corpus], cwd=os.path.dirname(HERE),
-                             input=json.dumps(drawn), capture_output=True, text=True, check=True).stdout
-        want = json.loads(out)
-        got = {c: A.case_screens(self.cases[c]) for c in drawn if A.case_screens(self.cases[c]) is not None}
-        self.assertEqual(got, want)
-
 
     def test_the_github_output_names_the_affected_cases_apart_from_the_smoke_set(self):
         import tempfile
@@ -814,8 +809,9 @@ class CorpusTest(unittest.TestCase):
     def test_case_screens_counts_chrome_cases_by_viewport_count(self):
         chrome_two = {"chrome": {"sidebar": "docked"}, "device_viewports": ["wide", "compact"], "view_config": {"type": "sections"}}
         chrome_one = {"chrome": {"sidebar": "always_hidden", "action": "drawer"}, "device_viewports": ["narrow"], "view_config": {"type": "sections"}}
-        self.assertEqual(A.case_screens(chrome_two), 2)
-        self.assertEqual(A.case_screens(chrome_one), 1)
+        sel = A.Selection()
+        sel.everything("full")
+        self.assertEqual(A.plan(sel, {"a": chrome_two, "b": chrome_one})["screens"], 3)
 
 if __name__ == "__main__":
     unittest.main()
