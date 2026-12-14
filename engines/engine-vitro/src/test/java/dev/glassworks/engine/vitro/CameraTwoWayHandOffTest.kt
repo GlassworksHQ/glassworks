@@ -610,11 +610,16 @@ class CameraTwoWayHandOffTest {
     }
 
     @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi")
+    fun zoomAndFullscreenKeepTheExistingPlayerAndResetWithBack() {
+        checkTalk(reconnect = false, zoom = true)
+    }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi")
     fun fullscreenKeepsAVisibleWorkingStopWhileConnectingAndTalking() {
         checkTalk(reconnect = false, fullscreen = true)
     }
 
-    private fun checkTalk(reconnect: Boolean, discardOneWay: Boolean = false, fullscreen: Boolean = false) {
+    private fun checkTalk(reconnect: Boolean, discardOneWay: Boolean = false, fullscreen: Boolean = false, zoom: Boolean = false) {
         var report: ((CameraMicrophone.State) -> Unit)? = null
         store.putLocal(camera())
         val actions = mutableListOf<String>()
@@ -685,17 +690,60 @@ class CameraTwoWayHandOffTest {
             return requireNotNull(find(sheet))
         }
         assertEquals(emptyList<String>(), actions)
+        fun layout() {
+            idle()
+            sheet.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(480, MeasureSpec.EXACTLY))
+            sheet.layout(0, 0, 960, 480)
+        }
+        val surface = stream.view.parent.parent as View
+        val frame = surface.parent as View
+        if (zoom) {
+            layout()
+            val full = requireNotNull(badge(sheet, "Full screen"))
+            assertEquals(40, full.width)
+            assertEquals(40, full.height)
+            assertEquals(952, full.right)
+            assertEquals(252, full.bottom)
+            assertEquals(1f, full.alpha, 0f)
+            val t = android.os.SystemClock.uptimeMillis()
+            fun tap(time: Long) {
+                for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+                    val e = android.view.MotionEvent.obtain(time, time + 20 * action, action, 150f, 90f, 0)
+                    frame.dispatchTouchEvent(e)
+                    e.recycle()
+                }
+            }
+            tap(t)
+            tap(t + 100)
+            layout()
+            assertEquals(2f, surface.scaleX, 0.001f)
+            assertEquals(-150f, surface.translationX, 0.001f)
+            assertEquals(-90f, surface.translationY, 0.001f)
+            requireNotNull(badge(sheet, "Reset zoom")).performClick()
+            assertEquals(1f, surface.scaleX, 0.001f)
+            full.performClick()
+            layout()
+            assertEquals(480, frame.height)
+            assertFalse(sheet.headerChromeView.isShown)
+            assertNull(badge(sheet, "Start talking"))
+            for (action in listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP)) {
+                sheet.dispatchKeyEvent(android.view.KeyEvent(action, android.view.KeyEvent.KEYCODE_BACK))
+            }
+            layout()
+            assertFalse(sheet.isDismissed)
+            assertEquals(260, frame.height)
+            assertTrue(sheet.headerChromeView.isShown)
+            assertTrue(button().isEnabled)
+            assertEquals(1, created)
+            assertTrue(actions.isEmpty())
+            sheet.dismiss()
+            return
+        }
         assertTrue(button().isEnabled)
         button().performClick()
         assertEquals(listOf("pause", "talk"), actions)
         if (fullscreen) {
-            fun layout() {
-                idle()
-                sheet.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(480, MeasureSpec.EXACTLY))
-                sheet.layout(0, 0, 960, 480)
-            }
             layout()
-            val frame = stream.view.parent.parent.parent as View
             assertTrue("the open player keeps the screen awake", frame.keepScreenOn)
             requireNotNull(badge(sheet, "Full screen")).performClick()
             fun checkStop() {
