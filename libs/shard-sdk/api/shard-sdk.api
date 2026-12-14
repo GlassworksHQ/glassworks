@@ -53,6 +53,17 @@ public abstract interface class dev/glassworks/shard/PanelVolume {
 	public abstract fun step (Z)V
 }
 
+public final class dev/glassworks/shard/Peer {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getValue ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class dev/glassworks/shard/PeerDirectory {
+	public abstract fun getPrefix ()Ljava/lang/String;
+	public abstract fun list ()Ljava/util/List;
+}
+
 public abstract interface class dev/glassworks/shard/ScreensaverHost {
 	public abstract fun register (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function0;)V
 }
@@ -64,6 +75,14 @@ public abstract interface class dev/glassworks/shard/SecretStore {
 }
 
 public abstract class dev/glassworks/shard/Setting {
+}
+
+public final class dev/glassworks/shard/Setting$Button : dev/glassworks/shard/Setting {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun getDetail ()Ljava/lang/String;
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getLabel ()Ljava/lang/String;
+	public final fun getTitle ()Ljava/lang/String;
 }
 
 public final class dev/glassworks/shard/Setting$Choice : dev/glassworks/shard/Setting {
@@ -159,6 +178,7 @@ public abstract interface class dev/glassworks/shard/ShardContext {
 	public abstract fun getId ()Ljava/lang/String;
 	public abstract fun getMicrophone ()Ldev/glassworks/shard/Claim;
 	public abstract fun getOverlays ()Ldev/glassworks/shard/OverlayHost;
+	public abstract fun getPeers ()Ldev/glassworks/shard/PeerDirectory;
 	public abstract fun getPrefs ()Landroid/content/SharedPreferences;
 	public abstract fun getScreensaver ()Ldev/glassworks/shard/ScreensaverHost;
 	public abstract fun getSecrets ()Ldev/glassworks/shard/SecretStore;
@@ -173,6 +193,12 @@ public abstract interface class dev/glassworks/shard/ShardContext {
 }
 
 public abstract class dev/glassworks/shard/ShardEvent {
+}
+
+public final class dev/glassworks/shard/ShardEvent$ButtonPressed : dev/glassworks/shard/ShardEvent {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getKey ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class dev/glassworks/shard/ShardEvent$HomeAssistantConnected : dev/glassworks/shard/ShardEvent {
