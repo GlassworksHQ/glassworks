@@ -71,6 +71,11 @@ class Home(unittest.TestCase):
         self.case({})
         self.assertNotIn("goodnight", H.services()["script"])
 
+    def test_recorded_manifests_only_include_filter_fields(self):
+        self.case({"entities": [{"pl": "daylight"}]})
+        self.assertEqual(call({"type": "manifest/list"})[0]["result"],
+                         [{"domain": "daylight", "name": "Daylight", "integration_type": "hub"}])
+
     def test_picker_brands_use_the_fake_home_and_distinct_theme_images(self):
         entries = [{"entry_id": "porch", "domain": "daylight"}]
         self.case({"config_entries": entries})

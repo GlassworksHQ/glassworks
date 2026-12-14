@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.panels.RecorderPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -111,6 +112,14 @@ class HistoryPanelViewTest {
                 val type = msg.optString("type")
                 when {
                     type == "recorder/statistics_during_period" -> statsCalls += done
+                    pickerAsked != null && type == "entity/source" ->
+                        done(true, JSONObject().put(door, JSONObject().put("domain", "hue")), null)
+                    pickerAsked != null && type == "brands/access_token" -> {
+                        pickerAsked!! += msg
+                        done(false, null, null)
+                    }
+                    pickerAsked != null && type == "manifest/list" ->
+                        done(true, JSONArray("""[{"domain":"demo","name":"Demo"},{"domain":"hue","name":"Hue"}]"""), null)
                     pickerAsked != null && type in pickerAnswers -> {
                         pickerAsked!! += msg
                         val answer = { done(!refuseWords || type != "frontend/get_translations", pickerAnswers[type], null) }
@@ -522,7 +531,9 @@ class HistoryPanelViewTest {
         layout(view)
         assertEquals(listOf("binary_sensor"), view.shown.filters.types)
         val restored = all(pane(view)).filterIsInstance<android.widget.EditText>().single()
-        assertEquals("ConTAct", restored.text.toString())
+        assertEquals("contact", restored.text.toString())
+        assertEquals(restored.length(), restored.selectionStart)
+        assertEquals(restored.length(), restored.selectionEnd)
         assertTrue(restored.hasFocus())
         restored.setText("no matches here")
         layout(view)
@@ -873,6 +884,155 @@ class HistoryPanelViewTest {
         assertEquals(1f, enabled.alpha, 0f)
         enabled.performClick()
         assertEquals(2, writes)
+    }
+
+    @Test
+    fun integrationsUseHaDomainIconsThenReserveTheBrandSlot() {
+        pickerAsked = arrayListOf()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.panel.config.integrations.caption"))
+        layout(view)
+        fun first(key: String) = (all(pane(view)).single { it.tag == key } as ViewGroup).getChildAt(0)
+        val demo = first("demo") as dev.glassworks.engine.vitro.ui.MdiIconView
+        assertEquals("mdi:home-assistant", demo.icon)
+        val brand = first("hue")
+        assertTrue(brand is android.widget.ImageView)
+        assertEquals(demo.width, brand.width)
+        assertEquals(1, pickerAsked!!.count { it.optString("type") == "brands/access_token" })
+        val watching = connection.size
+        tap(view, HaText.ui("ui.panel.config.integrations.caption"))
+        assertEquals(watching - 1, connection.size)
+    }
+
+    @Test
+    fun missingIntegrationTitlesHandOffEvenWhenManifestsArrive() {
+        pickerAsked = arrayListOf()
+        val view = panel(wide = true)
+        settle()
+        refuseWords = true
+        tap(view, HaText.ui("ui.panel.config.integrations.caption"))
+        assertEquals(1, frontend.size)
+        assertTrue(all(pane(view)).none { it.tag == "hue" })
+    }
+
+    @Test
+    fun eachFilterKeepsItsOwnSearchAcrossSwitchesSavesAndCollapse() {
+        pickerAsked = arrayListOf()
+        val view = panel(wide = true)
+        settle()
+        val type = HaText.ui("ui.components.filter-entity-types.caption")
+        val integrations = HaText.ui("ui.panel.config.integrations.caption")
+        fun toggle(label: String) {
+            tap(view, label)
+            layout(view)
+        }
+        fun field() = all(pane(view)).filterIsInstance<android.widget.EditText>().single()
+        fun expect(text: String, found: String, absent: String) {
+            assertEquals(text, field().text.toString())
+            assertEquals(text.length, field().selectionStart)
+            assertEquals(text.length, field().selectionEnd)
+            assertTrue(all(pane(view)).any { it.tag == found })
+            assertTrue(all(pane(view)).none { it.tag == absent })
+        }
+        toggle(type)
+        field().setText("contact")
+        toggle(integrations)
+        assertEquals("", field().text.toString())
+        field().setText("phil")
+        layout(view)
+        all(pane(view)).single { it.tag == "hue" }.performClick()
+        idle()
+        settle()
+        layout(view)
+        toggle(type)
+        expect("contact", "binary_sensor", "light")
+        toggle(integrations)
+        expect("phil", "hue", "demo")
+        toggle(integrations)
+        toggle(integrations)
+        expect("phil", "hue", "demo")
+        tap(pane(view), HaText.ui("ui.common.clear"))
+        toggle(type)
+        expect("contact", "binary_sensor", "light")
+        toggle(integrations)
+        assertEquals("", field().text.toString())
+        assertTrue(all(pane(view)).any { it.tag == "demo" })
+    }
+
+    @Test
+    fun switchingFiltersRestoresOnlyTheirOwnSelectionsAndExpandedRows() {
+        pickerAsked = arrayListOf()
+        (pickerAnswers.getValue("get_states") as JSONArray).put(JSONObject().put("entity_id", "binary_sensor.window")
+            .put("attributes", JSONObject().put("device_class", "window")))
+        val view = panel(wide = true)
+        settle()
+        val type = HaText.ui("ui.components.filter-entity-types.caption")
+        val integrations = HaText.ui("ui.panel.config.integrations.caption")
+        fun open(label: String) {
+            tap(view, label)
+            layout(view)
+        }
+        fun row(key: String) = all(pane(view)).single { it.tag == key }
+        fun select(key: String) {
+            row(key).performClick()
+            idle()
+            settle()
+            layout(view)
+        }
+        fun checked(key: String) = row(key).createAccessibilityNodeInfo().isChecked
+
+        open(type)
+        tap(row("binary_sensor"), HaText.ui("ui.components.filter-entity-types.expand"))
+        layout(view)
+        select("binary_sensor/none")
+        open(integrations)
+        assertFalse(checked("hue"))
+        select("hue")
+        open(type)
+        assertTrue(checked("binary_sensor/none"))
+        assertFalse(checked("binary_sensor/window"))
+        assertEquals(setOf("binary_sensor"), pane(view).state.filter!!.expanded)
+        open(integrations)
+        assertTrue(checked("hue"))
+        assertFalse(checked("demo"))
+        assertEquals(listOf("binary_sensor/none"), view.shown.filters.types)
+        assertEquals(listOf("hue"), view.shown.filters.integrations)
+        assertTrue("Integrations restored Type expansion", pane(view).state.filter!!.expanded.isEmpty())
+    }
+
+    @Test
+    fun switchingToIntegrationsReplacesTypeAndWritesTheTranslatedResultsDomain() {
+        pickerAsked = arrayListOf()
+        val view = panel(wide = true, types = listOf("binary_sensor"))
+        settle()
+        tap(view, HaText.ui("ui.components.filter-entity-types.caption"))
+        layout(view)
+        assertTrue(all(pane(view)).any { it.tag == "binary_sensor" })
+        tap(view, HaText.ui("ui.panel.config.integrations.caption"))
+        layout(view)
+        fun field() = all(pane(view)).filterIsInstance<android.widget.EditText>().single()
+        assertTrue(frontend.isEmpty())
+        assertTrue(all(pane(view)).none { it.tag == "binary_sensor" })
+        field().requestFocus()
+        field().setText("PHIL")
+        assertEquals("phil", field().text.toString())
+        assertEquals(4, field().selectionStart)
+        assertEquals(4, field().selectionEnd)
+        layout(view)
+        assertTrue(all(pane(view)).none { it.tag == "demo" })
+        all(pane(view)).single { it.tag == "hue" }.performClick()
+        idle()
+        settle()
+        layout(view)
+        assertEquals(listOf("hue"), view.shown.filters.integrations)
+        assertEquals(listOf("binary_sensor"), view.shown.filters.types)
+        assertEquals("phil", field().text.toString())
+        assertEquals(field().length(), field().selectionStart)
+        assertEquals(field().length(), field().selectionEnd)
+        assertTrue(field().hasFocus())
+        assertTrue(frontend.isEmpty())
+        assertTrue(navigated.isEmpty())
     }
 
     @Test

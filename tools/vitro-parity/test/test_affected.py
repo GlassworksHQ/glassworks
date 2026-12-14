@@ -697,6 +697,14 @@ class ChooseTest(unittest.TestCase):
             p = A.plan(sel, many)
             self.assertEqual((p["count"], p["shards"]), (want, list(range(want))), n)
 
+    def test_filter_profiles_override_panel_frames_without_duplicate_screens(self):
+        case = {"panel": "/history", "panel_action": "filter_types_scrolled", "frames": ["s1"]}
+        case["device_viewports"] = ["compact", "wide", "compact"]
+        self.assertEqual(["compact", "wide"], A.panel_viewports(case))
+        self.assertEqual(2, A.case_screens(case))
+        case["device_viewports"] = []
+        self.assertEqual(["compact"], A.panel_viewports(case))
+
     def test_viewport_heavy_selection_sizes_shards_by_screens(self):
         # 50 More Info cases × 3 units (dialog + narrow + compact) = 150 screens,
         # 35 panel cases × 3 viewports (narrow + compact + wide) = 105 screens,
