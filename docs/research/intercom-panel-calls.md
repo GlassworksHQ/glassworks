@@ -5,11 +5,11 @@ evidence: verified
 
 # Intercom: can panels call each other with no SIP server, and know who's calling?
 
-**Status (2026-12-14): partly working.** Pinned and tested against baresip 4.14.0's source: the custom-header and
+**Status (2026-12-14): working.** Pinned and tested against baresip 4.14.0's source: the custom-header and
 fingerprint mechanics, the two patches that close the gaps, and host tests where two agents carry headers both ways,
 read the other's SDP, and sign over a Call-ID that only exists from `call_connect()` on. On real hardware an S1 and a
-Pixel Tablet find each other across subnets through Home Assistant. The first calls found two bugs, now fixed (item 8).
-Calls between them haven't completed yet.
+Pixel Tablet find each other and call both ways, encrypted, across subnets (through Home Assistant, or pairing alone)
+and on one subnet (DNS-SD or Home Assistant). The runs found five bugs, all fixed (items 8 and 9).
 
 Devices: Aqara S1 Plus (Android 10) and Pixel Tablet (Android 17), on signed test builds. Tools: baresip 4.14.0 and
 re 4.14.0 (the shard's pinned sources), GCC 13.3 and OpenSSL 3.0.13 on METIS's WSL Ubuntu 24.04 for the host tests.
@@ -162,6 +162,44 @@ numeric comparison (commit, then reveal) covers networks where neither works.
      so Manage couldn't show it an install code (503, "The panel can't show a code right now"). It was allowed for the
      installs and goes back to `default` at the restore.
 
+9. **Two panels, calls** (2026-12-14, verified). The same S1 and tablet, shard 0.1.3 to 0.1.5 (the fixes in items 8
+   and below). States are Home Assistant's `call` sensors; "encrypted" is the shard's `call media encrypted` (DTLS-SRTP
+   up) in each panel's log.
+
+   | Networks | Found through | Placed by | Answered by | Result |
+   |---|---|---|---|---|
+   | S1 on IoT, tablet on main | Home Assistant | HA's `call`, target `Pixel Tablet` | HA's `answer` | `in_call` on both, encrypted on both |
+   | S1 on IoT, tablet on main | Home Assistant | HA's `call`, target `Aqara S1 Plus` | a tap on the S1 | `in_call` on both, encrypted |
+   | S1 on IoT, tablet on main | pairing by hand only (both peer entities disabled in HA) | Call in the S1's Settings | a tap on the tablet | `in_call`, encrypted on both |
+   | S1 on IoT, tablet on main | pairing; the tablet's shard off | Call in the S1's Settings | nothing listening | "Couldn't reach Pixel Tablet…" after 36 s |
+   | both on IoT | DNS-SD only (peer entities disabled) | Call in the S1's Settings | a tap on the tablet | `in_call`, encrypted on both |
+   | both on IoT | DNS-SD only | HA's `call` on the tablet, target `Aqara S1 Plus` | a tap on the S1 | `in_call`, encrypted |
+   | both on IoT | Home Assistant and DNS-SD | Call in the S1's Settings | a tap on the tablet | `in_call`, encrypted on both |
+
+   - **Pairing by hand across subnets:** the S1 added the tablet by its address; both showed the same code, Confirm was
+     tapped on the tablet, and both logged `paired with`. Remove on the S1 logged `removed a paired panel`.
+   - **A call placed from open Settings** closed them (the urgent-card fix in Core) and showed the calling card.
+   - **Strangers:** two INVITEs sent from the build host to the S1's panel agent, one with no proof and one signed by a
+     key it doesn't know: `180 Ringing -> 403 Forbidden` both times (the 180 is baresip's own, before the shard decides),
+     logged `refused … (no_header)` and `(unknown_panel)`. No ring event in Home Assistant, last caller unchanged.
+   - **Found and fixed on the way:**
+     - *A call to a panel found by DNS-SD timed out.* Both panels' records resolved to an IPv4 and an IPv6
+       link-local address, and Android's resolve hands over one; the S1 got the link-local one, which can't be called
+       without its interface. Records now name their callable addresses in TXT (`a=`), and a link-local IPv6 is never
+       called.
+     - *A declined call* said "Couldn't call Pixel Tablet: 486 Busy Here"; it now says the panel is busy or didn't
+       take the call.
+     - *A removed pairing* left "Paired with…" in Settings.
+     - *TXT and record limits:* a 64-emoji name was 256 bytes, over a TXT string's 255. Names are now cut in bytes, and
+       never mid-character.
+     - *An IPv6-only LAN's global addresses* weren't counted as local. They are now, on this panel's own /64s.
+   - **The transport retry (item 8)** fired on the S1 after an update restart ("again in 1s") and bound 5060 on the next
+     try.
+   - **Restored:** both on their release 1.1.4 APKs (installed APKs byte-identical to the releases and to what was there
+     before), the shard removed (no intercom entities left in Home Assistant), the S1's radio mode as it was, and the
+     tablet on the network it started on, with Glassworks' overlay app-op back to `default`. The tablet's pairing with
+     the test adb server was forgotten on the tablet, and that server was stopped.
+
 ## Result
 
 | Question | Answer | Confidence |
@@ -172,7 +210,8 @@ numeric comparison (commit, then reveal) covers networks where neither works.
 | A DTLS certificate that doesn't match the SDP fingerprint | The call closes, no keys | read |
 | Panels find each other, accept known ones, refuse strangers, pair by hand | Yes, in the shard's JVM tests | verified (tests) |
 | Panels find each other across subnets through Home Assistant | Yes, S1 (IoT network) and tablet (main network) | verified |
-| Calls between panels, same subnet and across subnets | Not run yet: the first try found the Call-ID bug (item 8), fixed and host-tested | untested |
+| Calls between panels, across subnets (via Home Assistant, via pairing alone) and on one subnet (via DNS-SD, via Home Assistant), both ways, encrypted | Yes | verified (item 9) |
+| A stranger's call to a panel | Refused, 403, no ring | verified (item 9) |
 
 ## How to reproduce
 
@@ -186,7 +225,5 @@ numeric comparison (commit, then reveal) covers networks where neither works.
 
 ## Open questions
 
-- Real calls between two panels on one subnet, and across subnets through Home Assistant and through manual pairing,
-  with redacted logs.
 - How long the shard takes to stop on an S1 (baresip's loop and the DNS-SD unregister).
 - Whether the two patches are welcome upstream.
