@@ -2,8 +2,8 @@
  "case": "more-info-cover-tilt-only",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "a062f4c6fa02f0c684ae177240b2afb24396f26d1725cb5d596119f9b67e00ea",
- "captureEnv": 2,
+ "pngSha256": "d4ade19cd4a07c2576b6bd0c8a27ce519f2a5c98a664a079599cea5b9543079f",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -29,7 +29,8 @@
    "w": 720,
    "h": 1232,
    "type": "ha-more-info-dialog",
-   "mode": "bottom-sheet"
+   "mode": "bottom-sheet",
+   "toggleButtons": []
   }
  ],
  "texts": [
