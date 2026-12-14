@@ -128,6 +128,10 @@ internal fun headerBorder(raw: String?, divider: String?): Pair<Float, Int> {
 
 private val HEADER_BORDER = Regex("""^(\d+(?:\.\d+)?)px\s+solid\s+(.+)$""")
 
+// Android floors a centered child's top. Gecko snaps a half-pixel top up, so reserve only
+// whole pairs of divider pixels for centering. Both toolbar implementations draw the full rule.
+internal fun toolbarBottomPadding(border: Int) = border - border % 2
+
 /** HA's `.toolbar`, its bottom border ([border] device px of [borderColor]) drawn inside its height. */
 internal class SubviewToolbar(
     private val owner: VitroView, private val panel: Boolean, private val border: Int, borderColor: Int,
@@ -137,14 +141,14 @@ internal class SubviewToolbar(
     init {
         setWillNotDraw(border <= 0)
         // A strategy panel has fixed insets, even when rebuilt behind another page before layout.
-        if (panel) setPaddingRelative(owner.px(12f), 0, owner.px(12f), border)
+        if (panel) setPaddingRelative(owner.px(12f), 0, owner.px(12f), toolbarBottomPadding(border))
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val narrow = (MeasureSpec.getSize(widthMeasureSpec) + owner.sidebar.inset) / owner.dp <= 870f
         if (!panel) {
             val side = owner.px(if (narrow) 4f else 12f)
-            setPaddingRelative(side, 0, side, border)
+            setPaddingRelative(side, 0, side, toolbarBottomPadding(border))
         }
         (getChildAt(1).layoutParams as LayoutParams).apply {
             marginStart = owner.px(if (narrow) 8f else 24f)

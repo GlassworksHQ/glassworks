@@ -30,7 +30,11 @@
    "w": 960,
    "h": 432,
    "type": "ha-more-info-dialog",
-   "mode": "bottom-sheet"
+   "mode": "bottom-sheet",
+   "toggleButtons": [
+    "Turn on",
+    "Turn off"
+   ]
   }
  ],
  "texts": [

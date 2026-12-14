@@ -84,6 +84,8 @@ internal class HaStateControlToggle(
 ) : LinearLayout(host.ctx.context) {
     private val ctx = host.ctx
     private val domain = entityId.substringBefore('.')
+    // ha-state-control-toggle._callService routes group commands through homeassistant.
+    private val serviceDomain = if (domain == "group") "homeassistant" else domain
     private val toggle = HaControlSwitchView(ctx, iconOn, iconOff)
     private val turnOn = command(true)
     private val turnOff = command(false)
@@ -103,7 +105,7 @@ internal class HaStateControlToggle(
         toggle.onToggle = { on ->
             val state = ctx.store[entityId]
             if (isShown && !host.isDismissed && state != null && state.state != "unavailable" && !explicit(state)) {
-                host.optimisticToggle(entityId, domain, on)
+                host.optimisticToggle(entityId, serviceDomain, on)
             }
         }
         toggle.setOnKeyListener { _, key, event ->
@@ -155,7 +157,7 @@ internal class HaStateControlToggle(
             setOnGuardedClick {
                 val state = ctx.store[entityId] ?: return@setOnGuardedClick
                 if (!isShown || host.isDismissed || state.state == "unavailable" || !explicit(state)) return@setOnGuardedClick
-                ctx.callService(domain, if (on) "turn_on" else "turn_off", JSONObject().put("entity_id", entityId), null)
+                ctx.callService(serviceDomain, if (on) "turn_on" else "turn_off", JSONObject().put("entity_id", entityId), null)
             }
         }
     }

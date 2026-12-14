@@ -63,7 +63,7 @@ def collect_expectations(frames_dir=None, stage_assets_path=...):
             apk = installer.get('apk')
             dynamic_asset = apk.get('asset') if apk else None
             if apk:
-                releases.append((frame_id, apk['line'], None))
+                releases.append((frame_id, apk['line'], apk.get('abi')))
             for flow in (installer.get('flows') or {}).values():
                 for step in flow.get('steps') or ():
                     for name in step.get('downloads') or ():

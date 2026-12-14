@@ -123,7 +123,7 @@ test('the committed corpus is honest about its revisions: shared.json claims non
 });
 
 test('more-info-input-number-box\'s references are re-captured with the check (#1869)', () => {
-  const current = new Set(committedRefs().filter(([, rev]) => rev === 2).map(([name]) => name));
+  const current = new Set(committedRefs().filter(([, rev]) => rev >= 2).map(([name]) => name));
   for (const f of ['tablet', 's1', 'mirror']) assert.ok(current.has(`${f}/more-info-input-number-box.json`), f);
 });
 
