@@ -2185,7 +2185,7 @@ export function probeSource(topLevelViewCards) {
 }
 
 /**
- * Whether a `/probe/next` poll belongs to the currently active web batch.
+ * Whether a `/probe/next` poll belongs to the current reference or its explicitly requested hand-off tab.
  * Panel URLs share `/history` or `/logbook` across many variants, so panel batches match by batch id (`batch` query
  * param from `content.js`, or `gw_batch` on the page URL) rather than path alone (#2122).
  */
