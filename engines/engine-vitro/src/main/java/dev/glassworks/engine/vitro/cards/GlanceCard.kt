@@ -72,7 +72,7 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
             setPadding(ctx.px(16f), if (title == null) ctx.px(16f) else 0, ctx.px(16f), ctx.px(4f))
         }
         root.addView(grid, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        // hui-glance-card spreads config over color: "state". An explicit null reaches state-badge,
+        // hui-glance-card spreads config over color: "state". An explicit null or empty color reaches state-badge,
         // which colors only lights by default. An entity's own color takes precedence over the card's.
         val cardColor = EntityRowConfig.explicitStateColor(config.raw) ?: RowStateColor.STATE
         val entities = config.entities().filter { it.isEntity }
@@ -150,11 +150,7 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                         icon.layoutParams = lp
                     }
                 }
-                val useState = when (e.stateColor ?: cardColor) {
-                    RowStateColor.STATE -> true
-                    RowStateColor.NONE -> false
-                    RowStateColor.UNSET -> e.entity.startsWith("light.")
-                }
+                val color = e.stateColor ?: cardColor
                 observe(e.entity) { s ->
                     warn(s == null && ctx.store.isMissing(e.entity))
                     if (warned) {
@@ -163,10 +159,8 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                         ctx.showTimestampOr(state, null, e.entity)
                         return@observe
                     }
-                    val tint = when {
-                        useState -> stateColorBrightness(s, HaStateColor.icon(ctx, s, hvacOverRgb = true))
-                        s?.state == "unavailable" -> HaStateColor.of(ctx, s) ?: ctx.theme.stateIconColor
-                        else -> ctx.theme.stateIconColor
+                    val tint = HaStateColor.badge(ctx, s, color) {
+                        stateColorBrightness(s, HaStateColor.icon(ctx, s, hvacOverRgb = true))
                     }
                     icon.setIcon(MdiIcons.resolveIconName(e.icon, s), tint)
                     val label = e.nameFor(s) ?: s?.displayName ?: e.entity

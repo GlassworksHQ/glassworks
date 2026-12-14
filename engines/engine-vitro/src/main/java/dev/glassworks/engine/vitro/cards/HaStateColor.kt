@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Color
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.model.RowStateColor
 import dev.glassworks.engine.vitro.theme.HaRootVars
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -144,6 +145,18 @@ internal object HaStateColor {
         }
         for (p in props) property(ctx, p)?.let { return it }
         return null
+    }
+
+    /** state-badge.ts:96–106,216–218. Only state colors use the caller's brightness and domain rules. */
+    inline fun badge(ctx: VitroCardContext, s: EntityState?, color: RowStateColor, stateTint: () -> Int): Int {
+        val normal = ctx.theme.stateIconColor
+        if (s?.state == "unavailable") return of(ctx, s) ?: normal
+        return when (color) {
+            RowStateColor.STATE -> stateTint()
+            RowStateColor.UNSET -> if (s?.domain == "light") stateTint() else normal
+            RowStateColor.NONE -> normal
+            is RowStateColor.Custom -> if (s != null && HaStateActive.of(s)) cssColor(ctx, color.value) ?: normal else normal
+        }
     }
 
     /** HA's `CLIMATE_HVAC_ACTION_TO_MODE` (`data/climate.ts`). */
