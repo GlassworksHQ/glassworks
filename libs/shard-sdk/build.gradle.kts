@@ -13,6 +13,8 @@ android {
     namespace = "dev.glassworks.shard"
     // Shards run on Android 8 and later only (the design's decision, 2026-12-12); the legacy Android 6-7 build has none.
     defaultConfig.minSdk = 26
+    // Shards reach the SDK by name: a host that shrinks keeps its API (consumer-rules.pro).
+    defaultConfig.consumerProguardFiles("consumer-rules.pro")
 }
 
 dependencies {
