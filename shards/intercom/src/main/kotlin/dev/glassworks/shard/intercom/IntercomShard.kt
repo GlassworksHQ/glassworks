@@ -144,7 +144,9 @@ class IntercomShard(
         network = makeNetwork(shard.context)
         network.start({ ips ->
             post {
-                sip?.addresses(ips)
+                lastIps = ips
+                bindAgain = 0
+                bind()
                 retry.addresses(ips)
                 panels?.let { p ->
                     p.addresses(ips)
@@ -209,6 +211,28 @@ class IntercomShard(
         if (pairingLine?.askingHere == true) pairingLine = null
         panels?.pairing?.answer(yes)
         showSettings()
+    }
+
+    /** The panel's addresses as the network watch last gave them, and how many times binding them has failed since. */
+    private var lastIps: List<String> = emptyList()
+    private var bindAgain = 0
+
+    /**
+     * On [thread]: hands baresip the addresses. Binding can fail for a moment (a port another socket still holds, just
+     * after a start), which leaves the panel deaf to calls until the next network change, so it tries again: 1, 2, 4…
+     * up to 60 s apart, until it works or the addresses change.
+     */
+    private fun bind() {
+        val s = sip ?: return
+        val ips = lastIps
+        val err = s.addresses(ips)
+        if (err == 0 || ips.isEmpty()) return
+        val delayS = minOf(1L shl minOf(bindAgain, 6), BIND_MAX_S)
+        bindAgain++
+        Log.w(TAG, "binding the panel's addresses failed ($err); again in ${delayS}s")
+        try {
+            thread.schedule({ if (lastIps === ips) bind() }, delayS, TimeUnit.SECONDS)
+        } catch (e: RejectedExecutionException) { /* stopping */ }
     }
 
     /** The name other panels show for this one: the panel's own, as Home Assistant knows it. */
@@ -417,5 +441,6 @@ class IntercomShard(
         const val HA_EVERY_S = 60L
         const val HA_MIN_MS = 10_000L
         const val EXPIRE_EVERY_S = 5L
+        const val BIND_MAX_S = 60L
     }
 }

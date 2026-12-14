@@ -46,6 +46,8 @@ static bool alive;            /* a loop thread exists: from nativeStart until na
 static sem_t started;
 static int start_err;
 static bool running;
+/* The last transport reset failed (say, a port still bound for a moment): the next address call does it again. */
+static bool transp_failed;
 static const char *config_text; /* the config file's text, JNI's own buffer, while the loop thread starts */
 static size_t config_len;     /* its length in bytes */
 static struct ua *account;    /* the server account, or NULL */
@@ -338,6 +340,7 @@ static void *loop_main(void *arg)
 	if (!err) err = bevent_register(event_handler, NULL);
 	if (!err) err = sip_listen(&message_lsnr, uag_sip(), true, message_handler, NULL);
 	start_err = err;
+	transp_failed = false;
 	running = !err;
 	sem_post(&started);
 
@@ -713,6 +716,8 @@ static bool find_lost(const char *ifname, const struct sa *sa, void *arg)
  * registration refresh (every 60 s) finds the way again. Otherwise nothing changes. Rebinding and registering again on the same address can lose the panel: a new
  * registration frees the old one, which sends an unregister for its contact (reg_register in baresip's reg.c), and
  * with the same contact that unregister can land after the new REGISTER and remove the panel from the registrar.
+ * A reset that failed leaves the panel with no SIP socket at all (S1, #2289: "Address already in use" once, just
+ * after a start), so the next call does it again whatever the addresses; the shard calls again until it works.
  */
 JNIEXPORT jint JNICALL
 Java_dev_glassworks_shard_intercom_NativeBaresip_nativeAddresses(JNIEnv *env, jobject self, jobjectArray addresses)
@@ -746,10 +751,11 @@ Java_dev_glassworks_shard_intercom_NativeBaresip_nativeAddresses(JNIEnv *env, jo
 		net_laddr_apply(net, find_lost, &current);
 		gained = current.lost;
 	}
-	if (gained) {
+	if (gained || (transp_failed && count > 0)) {
 		net_flush_addresses(net);
 		for (int k = 0; k < count; k++) net_add_address(net, &sas[k]);
 		err = uag_reset_transp(true, true);
+		transp_failed = err != 0;
 	} else {
 		err = 0;
 	}

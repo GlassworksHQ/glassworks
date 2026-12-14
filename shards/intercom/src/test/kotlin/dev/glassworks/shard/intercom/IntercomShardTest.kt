@@ -47,7 +47,12 @@ class IntercomShardTest {
         override fun decline(id: String) = 0
         override fun hangUp(id: String) = 0
         override fun mute(id: String, muted: Boolean) = 0
-        override fun addresses(ips: List<String>) = 0.also { sipLog += "addresses ${ips.joinToString()}" }
+        override fun addresses(ips: List<String>): Int {
+            sipLog += "addresses ${ips.joinToString()}"
+            return if (bindFailures > 0) { bindFailures--; 98 } else 0
+        }
+        /** How many more times binding fails ("Address already in use"). */
+        @Volatile var bindFailures = 0
         override fun sync() {}
         override fun playbackGain(gain: Float) { gains += gain }
         override fun register() = 0.also { sipLog += "register" }
@@ -535,6 +540,17 @@ class IntercomShardTest {
         assertEquals(me.id, kitchenPinned.single().id)
         assertTrue("Confirm goes once answered", sections.last().none { it is Setting.Button && it.key == "pair_confirm" })
         assertTrue(sections.last().any { it is Setting.Note && it.text.startsWith("intercom.pair.paired name=Kitchen") })
+        shard.stop()
+    }
+
+    @Test fun `binding that fails just after a start is tried again until it works`() {
+        sip.bindFailures = 2
+        shard.start(context)
+        settle()
+        // Once at the start, then 1 s and 2 s later.
+        waitFor("bound on the third try") { sipLog.count { it == "addresses 192.0.2.30" } == 3 }
+        Thread.sleep(1_500)
+        assertEquals("and no more after it worked", 3, sipLog.count { it == "addresses 192.0.2.30" })
         shard.stop()
     }
 }
