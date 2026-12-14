@@ -722,6 +722,27 @@ class EntityRows3aTest {
         assertEquals("nested group added while attached keeps updating after detach+reattach", 1, switches(c).size)
     }
 
+    @Test fun entitiesAndGlanceUseTheSameStateBadgeColors() {
+        put("light.desk", "on", "rgb_color" to listOf(255, 120, 0))
+        put("switch.fan", "on")
+        put("switch.off", "off")
+        put("light.gone", "unavailable")
+        val rows = card(
+            """{"type":"entities","color":"red","entities":[
+                "light.desk", {"entity":"switch.fan","color":"#12ab34"},
+                {"entity":"light.desk","color":""}, {"entity":"switch.fan","color":""},
+                "switch.off", "light.gone"
+            ]}""",
+        )
+        layout(rows)
+        val theme = ctx().theme
+        assertEquals(
+            listOf(0xFFF44336.toInt(), 0xFF12AB34.toInt(), 0xFFFF7800.toInt(), theme.stateIconColor,
+                theme.stateIconColor, theme.disabledTextColor),
+            all(rows).filterIsInstance<EntityRowView>().map { it.iconColor },
+        )
+    }
+
     @Test fun jsonNullOnSuffixStateColorAndColorMatchesHa() {
         put("sun.sun", "above_horizon", "friendly_name" to "Sun", "elevation" to 32.5)
         put("light.desk", "on", "friendly_name" to "Desk", "rgb_color" to listOf(255, 120, 0))
