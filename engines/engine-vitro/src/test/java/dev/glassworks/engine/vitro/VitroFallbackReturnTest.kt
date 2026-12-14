@@ -1256,12 +1256,75 @@ class VitroFallbackReturnTest {
         idle()
         assertFallback(page, fp)
 
+        // HA 20261125.1 more-info-mixin.ts removes the parameters while showDialog imports the dialog.
+        fpHost.onLocationChange(living)
+        idle()
+        assertFallback(page, fp)
+        fpHost.onLocationChange("$living?more-info-entity-id=person.alex&more-info-view=info")
+        idle()
+        assertFallback(page, fp)
+
         // The dialog closes (HA drops the parameter): the native view again, with no step back to the dialog.
         fpHost.onLocationChange(living)
         idle()
         assertNative(page, fp)
         assertEquals(living, host.locations.last())
         assertFalse("Back doesn't open the dialog again", page.canGoBack)
+    }
+
+    @Test fun restoringAHistoryDialogCanReportTheSameDialogUrlTwice() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        val vv = vitroView(page)
+        assertTrue(vv.moreInfoInFrontend("light.lounge_lamp", "history", "Activity entry"))
+        val fp = fb.fallbackPage()
+        val location = fb.fallbackOpen().host
+        val dialog = "$living?more-info-entity-id=light.lounge_lamp&more-info-view=history"
+        assertEquals(dialog, fp.loads.single())
+        location.onLocationChange(dialog)
+        location.onLocationChange(living)
+        settleDashboard()
+        assertFallback(page, fp)
+        location.onLocationChange(dialog)
+        // No deferred return from the intermediate URL can take over the open dialog.
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(1))
+        assertFallback(page, fp)
+        location.onLocationChange(living)
+        idle()
+        assertNative(page, fp)
+        assertFalse(page.canGoBack)
+    }
+
+    @Test fun aDialogThatNeverOpensDoesNotStrandTheDashboardInTheFrontend() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        vitroView(page).openMoreInfo("person.alex")
+        val fp = fb.fallbackPage()
+        val location = fb.fallbackOpen().host
+        location.onLocationChange(fp.loads.single())
+        location.onLocationChange(living)
+        settleDashboard()
+        assertFallback(page, fp)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(1))
+        assertNative(page, fp)
+        assertFalse(page.canGoBack)
+    }
+
+    @Test fun navigatingElsewhereWhileMoreInfoOpensCancelsTheReturn() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        vitroView(page).openMoreInfo("person.alex")
+        val fp = fb.fallbackPage()
+        val location = fb.fallbackOpen().host
+        location.onLocationChange(fp.loads.single())
+        location.onLocationChange(living)
+        idle()
+        assertFallback(page, fp)
+        location.onLocationChange(wall)
+        idle()
+        assertNative(page, fp)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(1))
+        assertEquals(wall, host.locations.last())
     }
 
     @Test fun backFromHomeAssistantsDialogReturnsToTheViewItOpenedOver() {
