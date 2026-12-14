@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.cards.IframeCardView
 import dev.glassworks.engine.vitro.cards.LegacyWeatherCardView
 import dev.glassworks.engine.vitro.cards.MiniGraphConfig
 import dev.glassworks.engine.vitro.cards.MushroomChipsCardView
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -112,6 +113,7 @@ class NullConfigNamesTest : NullConfigFixture() {
         put("light.desk", "on")
         ShadowLooper.idleMainLooper()
         assertEquals(View.VISIBLE, entity.visibility)
+        assertTrue(entity.width > 0 && entity.height > 0)
         assertEquals(View.INVISIBLE, weather.visibility)
         put("weather.home", "sunny", "temperature" to 21, "temperature_unit" to "°C")
         ShadowLooper.idleMainLooper()
@@ -121,6 +123,32 @@ class NullConfigNamesTest : NullConfigFixture() {
         ShadowLooper.idleMainLooper()
         assertEquals(View.INVISIBLE, entity.visibility)
         assertEquals(View.INVISIBLE, weather.visibility)
+        assertEquals(0, entity.width)
+        assertEquals(0, entity.height)
+    }
+
+    @Test fun nullAndAbsentChipNamesUseTheDeviceAndRegistryNames() {
+        HaDisplay.applyRegistry(JSONObject("""{"entities":[{"ei":"light.sunset","di":"lamp","en":"Sunset"}]}"""))
+        HaDisplay.applyDevices(JSONArray("""[{"id":"lamp","name":"Sunset Lamp"}]"""))
+        put("light.sunset", "on")
+        val chips = MushroomChipsCardView(ctx(), card(
+            """{"type":"custom:mushroom-chips-card","chips":[
+                {"type":"entity","entity":"light.sunset","content_info":"name"},
+                {"type":"entity","entity":"light.sunset","content_info":"name","name":null},
+                {"type":"entity","entity":"light.sunset","content_info":"name","name":""},
+                {"type":"entity","entity":"light.sunset","content_info":"name","name":[]}]}""",
+        ))
+        lay(chips)
+        for (i in 0..1) assertEquals(listOf("text Sunset Lamp Sunset"), drawn(chips.getChildAt(i)).filter { it.startsWith("text ") })
+        for (i in 2..3) assertTrue(drawn(chips.getChildAt(i)).none { it.startsWith("text ") })
+    }
+
+    @Test fun emptyNameWithDefaultContentStillShowsTheState() {
+        put("light.desk", "on")
+        val chips = MushroomChipsCardView(ctx(), card(
+            """{"type":"custom:mushroom-chips-card","chips":[{"type":"entity","entity":"light.desk","name":""}]}""",
+        ))
+        assertTrue("text On" in drawn(lay(chips)))
     }
 
     @Test fun queuedClearCannotHideAReattachedChipWithFreshState() {
