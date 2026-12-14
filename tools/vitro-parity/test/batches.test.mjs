@@ -575,3 +575,30 @@ test('chrome_dashboard preserves button_card_templates and batchManifest preserv
     assert.throws(() => batchManifestPath('/tmp/parity-out', bad), /invalid batch id|not inside/i, `refuses ${JSON.stringify(bad)}`);
   }
 });
+
+test('view_config cases expand device_viewports alongside their default canvas screen (#2227)', () => {
+  const withVp = {
+    id: 'view-sidebar',
+    device_viewports: ['narrow'],
+    view_config: { type: 'sidebar', cards: [{ type: 'tile', entity: 'light.a' }] },
+    fixture: { states: { 'light.a': { state: 'on' } } },
+  };
+  const plain = {
+    id: 'view-plain',
+    view_config: { type: 'masonry', cards: [{ type: 'tile', entity: 'light.a' }] },
+    fixture: { states: { 'light.a': { state: 'on' } } },
+  };
+  const batches = planBatches([withVp, plain], { heightOf: () => 200, budget: 5400 });
+  const sidebarBatches = batches.filter((b) => b.cases[0] === 'view-sidebar');
+  assert.equal(sidebarBatches.length, 2, 'default canvas view plus narrow viewport screen');
+  assert.equal(sidebarBatches[0].viewport, undefined);
+  assert.equal(sidebarBatches[1].viewport, 'narrow');
+  assert.deepEqual(sidebarBatches[1].canvas, VIEWPORTS.narrow);
+  const manifest = batchManifest(sidebarBatches[1], [withVp]);
+  assert.equal(manifest.viewport, 'narrow');
+  assert.equal(manifest.sections, null);
+
+  const plainBatches = batches.filter((b) => b.cases[0] === 'view-plain');
+  assert.equal(plainBatches.length, 1, 'view_config without device_viewports stays a single default view screen');
+  assert.equal(plainBatches[0].viewport, undefined);
+});
