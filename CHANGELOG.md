@@ -16,6 +16,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ### Fixed
 - **Climate history graphs in Vitro match Home Assistant's heating and cooling shading** and draw temperature lines on top of the shaded area.
+- **Statistics chart bands in Vitro match Home Assistant's shading opacity.**
 
 ## [1.1.5] - 2026-12-13
 

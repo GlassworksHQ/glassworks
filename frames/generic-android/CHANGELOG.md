@@ -13,6 +13,7 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 ### Fixed
 - **Climate history graphs in Vitro match Home Assistant's heating and cooling shading** and draw temperature lines on top of the shaded area.
+- **Statistics chart bands in Vitro match Home Assistant's shading opacity.**
 
 ## [1.1.6] - 2026-12-13
 
