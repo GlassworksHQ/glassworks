@@ -62,7 +62,7 @@ class WheelPathTests(unittest.TestCase):
         with open(self.dl_path, "wb") as f:
             f.write(self.wheel_bytes)
         with mock.patch.object(hafrontend, "CACHE", self.cache), \
-             mock.patch.object(hafrontend.urllib.request, "urlopen", side_effect=AssertionError("should not fetch")):
+             mock.patch.object(hafrontend._HTTP_OPENER, "open", side_effect=AssertionError("should not fetch")):
             got = hafrontend.wheel_path(self.version, self.digest)
         self.assertEqual(got, self.dl_path)
 
@@ -77,7 +77,7 @@ class WheelPathTests(unittest.TestCase):
             return _FakeResponse(self.wheel_bytes, content_length=len(self.wheel_bytes))
 
         with mock.patch.object(hafrontend, "CACHE", self.cache), \
-             mock.patch.object(hafrontend.urllib.request, "urlopen", side_effect=fake_open), \
+             mock.patch.object(hafrontend._HTTP_OPENER, "open", side_effect=fake_open), \
              mock.patch("time.sleep"):
             got = hafrontend.wheel_path(self.version, self.digest)
         self.assertEqual(got, self.dl_path)
@@ -96,7 +96,7 @@ class WheelPathTests(unittest.TestCase):
             return responses.pop(0)
 
         with mock.patch.object(hafrontend, "CACHE", self.cache), \
-             mock.patch.object(hafrontend.urllib.request, "urlopen", side_effect=fake_open), \
+             mock.patch.object(hafrontend._HTTP_OPENER, "open", side_effect=fake_open), \
              mock.patch("time.sleep"):
             got = hafrontend.wheel_path(self.version, self.digest)
         self.assertEqual(got, self.dl_path)
@@ -111,7 +111,7 @@ class WheelPathTests(unittest.TestCase):
         ]
 
         with mock.patch.object(hafrontend, "CACHE", self.cache), \
-             mock.patch.object(hafrontend.urllib.request, "urlopen", side_effect=lambda u, timeout=None: responses.pop(0)), \
+             mock.patch.object(hafrontend._HTTP_OPENER, "open", side_effect=lambda u, timeout=None: responses.pop(0)), \
              mock.patch("time.sleep"):
             got = hafrontend.wheel_path(self.version, self.digest)
         self.assertEqual(hafrontend.sha256(got), self.digest)
@@ -128,7 +128,7 @@ class WheelPathTests(unittest.TestCase):
             return _FakeResponse(self.wheel_bytes, content_length=len(self.wheel_bytes))
 
         with mock.patch.object(hafrontend, "CACHE", self.cache), \
-             mock.patch.object(hafrontend.urllib.request, "urlopen", side_effect=fake_open), \
+             mock.patch.object(hafrontend._HTTP_OPENER, "open", side_effect=fake_open), \
              mock.patch("time.sleep"):
             got = hafrontend.wheel_path(self.version, self.digest)
         self.assertEqual(attempts[0], 3)
@@ -139,7 +139,7 @@ class WheelPathTests(unittest.TestCase):
         bad_sha = hashlib.sha256(bad).hexdigest()
 
         with mock.patch.object(hafrontend, "CACHE", self.cache), \
-             mock.patch.object(hafrontend.urllib.request, "urlopen", side_effect=lambda u, timeout=None: _FakeResponse(bad, len(bad))), \
+             mock.patch.object(hafrontend._HTTP_OPENER, "open", side_effect=lambda u, timeout=None: _FakeResponse(bad, len(bad))), \
              mock.patch("time.sleep"):
             with self.assertRaises(SystemExit) as ctx:
                 hafrontend.wheel_path(self.version, self.digest)
@@ -159,7 +159,7 @@ class WheelPathTests(unittest.TestCase):
 
         with mock.patch.object(hafrontend, "CACHE", self.cache), \
              mock.patch.dict(os.environ, {"GW_PERF_FRONTEND": ""}, clear=False), \
-             mock.patch.object(hafrontend.urllib.request, "urlopen",
+             mock.patch.object(hafrontend._HTTP_OPENER, "open",
                                side_effect=lambda u, timeout=None: _FakeResponse(self.wheel_bytes, len(self.wheel_bytes))), \
              mock.patch("time.sleep"):
             root_dir = hafrontend.root(self.version, self.digest)
@@ -168,15 +168,41 @@ class WheelPathTests(unittest.TestCase):
         with open(os.path.join(out, ".unpacked")) as f:
             self.assertEqual(f.read().strip(), self.digest)
 
+    def test_root_reunpacks_when_unpacked_marker_is_undecodable(self):
+        out = os.path.join(self.cache, f"hass_frontend-{self.version}")
+        stale_file = os.path.join(out, "hass_frontend", "stale.txt")
+        os.makedirs(os.path.dirname(stale_file), exist_ok=True)
+        with open(stale_file, "w") as f:
+            f.write("stale")
+        with open(os.path.join(out, ".unpacked"), "wb") as f:
+            f.write(b"\xff\xfeinvalid\n")
+
+        with mock.patch.object(hafrontend, "CACHE", self.cache), \
+             mock.patch.dict(os.environ, {"GW_PERF_FRONTEND": ""}, clear=False), \
+             mock.patch.object(hafrontend._HTTP_OPENER, "open",
+                               side_effect=lambda u, timeout=None: _FakeResponse(self.wheel_bytes, len(self.wheel_bytes))), \
+             mock.patch("time.sleep"):
+            root_dir = hafrontend.root(self.version, self.digest)
+        self.assertFalse(os.path.exists(stale_file))
+        self.assertTrue(os.path.exists(os.path.join(root_dir, "index.html")))
+        with open(os.path.join(out, ".unpacked"), "rb") as f:
+            self.assertEqual(f.read().strip(), self.digest.encode("ascii"))
+
+    def test_http_opener_refuses_non_http_schemes(self):
+        for bad in ("file:///etc/passwd", "ftp://example.invalid/a.whl", "data:text/plain,hi"):
+            with self.assertRaises(urllib.error.URLError) as ctx:
+                hafrontend._HTTP_OPENER.open(bad)
+            self.assertIn("unknown url type", str(ctx.exception))
+
     def test_download_to_allows_http_and_https_and_rejects_other_schemes(self):
         dest = os.path.join(self.cache, "out.whl")
         for scheme in ("http://example.invalid/a.whl", "https://example.invalid/a.whl"):
-            with mock.patch.object(hafrontend.urllib.request, "urlopen",
+            with mock.patch.object(hafrontend._HTTP_OPENER, "open",
                                    return_value=_FakeResponse(b"ok", 2)) as open_mock:
                 hafrontend._download_to(scheme, dest)
             open_mock.assert_called_once()
         for bad in ("file:///etc/passwd", "ftp://example.invalid/a.whl", "data:text/plain,hi", ""):
-            with mock.patch.object(hafrontend.urllib.request, "urlopen",
+            with mock.patch.object(hafrontend._HTTP_OPENER, "open",
                                    side_effect=AssertionError("must not call urlopen")):
                 with self.assertRaises(ValueError):
                     hafrontend._download_to(bad, dest)
@@ -208,7 +234,7 @@ class WheelPathTests(unittest.TestCase):
 
         with mock.patch.object(hafrontend, "CACHE", self.cache), \
              mock.patch.object(hafrontend, "_download_to", side_effect=tracked_dl), \
-             mock.patch.object(hafrontend.urllib.request, "urlopen",
+             mock.patch.object(hafrontend._HTTP_OPENER, "open",
                                side_effect=lambda u, timeout=None: _FakeResponse(self.wheel_bytes, len(self.wheel_bytes))), \
              mock.patch("time.sleep"):
             threads = [threading.Thread(target=worker) for _ in range(4)]

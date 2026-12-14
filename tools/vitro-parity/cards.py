@@ -66,6 +66,24 @@ def _path_lock(target):
                 fcntl.flock(lf.fileno(), fcntl.LOCK_UN)
 
 
+def _build_http_opener():
+    """HTTP(S)-only opener: omits FileHandler, FTPHandler, and DataHandler so non-HTTP schemes cannot open."""
+    opener = urllib.request.OpenerDirector()
+    for handler in (
+        urllib.request.UnknownHandler(),
+        urllib.request.HTTPHandler(),
+        urllib.request.HTTPSHandler(),
+        urllib.request.HTTPRedirectHandler(),
+        urllib.request.HTTPDefaultErrorHandler(),
+        urllib.request.HTTPErrorProcessor(),
+    ):
+        opener.add_handler(handler)
+    return opener
+
+
+_HTTP_OPENER = _build_http_opener()
+
+
 def _require_http_url(url):
     scheme = urllib.parse.urlsplit(url).scheme.lower()
     if scheme not in ("http", "https"):
@@ -145,7 +163,7 @@ def _download_to(url, tmp):
     expected_len = None
     written = 0
     try:
-        with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
+        with _HTTP_OPENER.open(req, timeout=120) as r, open(tmp, "wb") as f:
             cl = r.headers.get("Content-Length") if r.headers else None
             if cl is not None:
                 try:

@@ -12,6 +12,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import urllib.error
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -54,7 +55,7 @@ class CardsCacheTests(unittest.TestCase):
             f.write(b"poisoned-card")
 
         with mock.patch.object(cards, "CACHE", self.cache), \
-             mock.patch.object(cards.urllib.request, "urlopen",
+             mock.patch.object(cards._HTTP_OPENER, "open",
                                side_effect=lambda req, timeout=None: _FakeResponse(self.body, len(self.body))), \
              mock.patch("time.sleep"):
             got = cards.path("demo-card", "demo.js", self.pins)
@@ -73,7 +74,7 @@ class CardsCacheTests(unittest.TestCase):
             return responses.pop(0)
 
         with mock.patch.object(cards, "CACHE", self.cache), \
-             mock.patch.object(cards.urllib.request, "urlopen", side_effect=fake_open), \
+             mock.patch.object(cards._HTTP_OPENER, "open", side_effect=fake_open), \
              mock.patch("time.sleep"):
             got = cards.path("demo-card", "demo.js", self.pins)
         self.assertEqual(calls[0], 2)
@@ -85,7 +86,7 @@ class CardsCacheTests(unittest.TestCase):
         bad_sha = hashlib.sha256(bad).hexdigest()
 
         with mock.patch.object(cards, "CACHE", self.cache), \
-             mock.patch.object(cards.urllib.request, "urlopen",
+             mock.patch.object(cards._HTTP_OPENER, "open",
                                side_effect=lambda req, timeout=None: _FakeResponse(bad, len(bad))), \
              mock.patch("time.sleep"):
             with self.assertRaises(RuntimeError) as ctx:
@@ -98,15 +99,21 @@ class CardsCacheTests(unittest.TestCase):
     def test_download_to_allows_http_and_https_and_rejects_other_schemes(self):
         dest = os.path.join(self.cache, "card.js")
         for url in ("http://example.invalid/a.js", "https://example.invalid/a.js"):
-            with mock.patch.object(cards.urllib.request, "urlopen",
+            with mock.patch.object(cards._HTTP_OPENER, "open",
                                    return_value=_FakeResponse(b"ok", 2)) as open_mock:
                 cards._download_to(url, dest)
             open_mock.assert_called_once()
         for bad in ("file:///etc/passwd", "ftp://example.invalid/a.js", ""):
-            with mock.patch.object(cards.urllib.request, "urlopen",
+            with mock.patch.object(cards._HTTP_OPENER, "open",
                                    side_effect=AssertionError("must not call urlopen")):
                 with self.assertRaises(ValueError):
                     cards._download_to(bad, dest)
+
+    def test_http_opener_refuses_non_http_schemes(self):
+        for bad in ("file:///etc/passwd", "ftp://example.invalid/a.js", "data:text/plain,hi"):
+            with self.assertRaises(urllib.error.URLError) as ctx:
+                cards._HTTP_OPENER.open(bad)
+            self.assertIn("unknown url type", str(ctx.exception))
 
     def test_concurrent_card_downloads_isolate_temp_files_and_synchronize_recovery(self):
         os.makedirs(os.path.dirname(self.dest), exist_ok=True)
@@ -133,7 +140,7 @@ class CardsCacheTests(unittest.TestCase):
 
         with mock.patch.object(cards, "CACHE", self.cache), \
              mock.patch.object(cards, "_download_to", side_effect=tracked_dl), \
-             mock.patch.object(cards.urllib.request, "urlopen",
+             mock.patch.object(cards._HTTP_OPENER, "open",
                                side_effect=lambda req, timeout=None: _FakeResponse(self.body, len(self.body))), \
              mock.patch("time.sleep"):
             threads = [threading.Thread(target=worker) for _ in range(4)]
@@ -182,7 +189,7 @@ class CardsCacheTests(unittest.TestCase):
 
         with mock.patch.object(cards, "CACHE", self.cache), \
              mock.patch.object(cards, "_download_to", side_effect=tracked_dl), \
-             mock.patch.object(cards.urllib.request, "urlopen", side_effect=fake_open), \
+             mock.patch.object(cards._HTTP_OPENER, "open", side_effect=fake_open), \
              mock.patch("time.sleep"):
             t1 = threading.Thread(target=worker, args=("demo-card", "demo.js"))
             t2 = threading.Thread(target=worker, args=("demo-card-2", "demo2.js"))
