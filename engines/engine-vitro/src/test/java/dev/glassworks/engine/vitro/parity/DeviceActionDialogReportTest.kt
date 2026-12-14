@@ -16,7 +16,8 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.device.VitroDump
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.ActionConfirmation
-import dev.glassworks.engine.vitro.theme.HaTheme
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
@@ -28,10 +29,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import android.os.Looper
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.TimeUnit
 
 /**
  * Unit and synthetic report tests for action dialogs on the device runner (#2212):
@@ -52,16 +56,21 @@ class DeviceActionDialogReportTest {
     }
 
     private fun testCardContext(activity: Activity): Pair<VitroView, VitroCardContext> {
-        val vv = VitroView(activity, EntityStore(), 0xFF111111.toInt())
+        val store = EntityStore()
+        val vv = VitroView(activity, store, 0xFF111111.toInt())
         activity.setContentView(vv)
         val ctx = VitroCardContext(
             context = activity,
-            theme = HaTheme.dark(),
-            store = EntityStore(),
+            haBase = "http://192.0.2.1:8123",
+            store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true),
+            resources = emptyList(),
+            accessToken = { "test-token" },
             callService = { _, _, _, _ -> },
-            onNavigate = {},
-            onMoreInfo = {},
-            onAssist = {},
+            navigate = {},
+            openMoreInfo = {},
+            fetchHistory = { _, _, _ -> },
+            subscribeTemplate = { _, _ -> {} },
         )
         return vv to ctx
     }
@@ -72,6 +81,13 @@ class DeviceActionDialogReportTest {
             View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY),
         )
         root.layout(0, 0, w, h)
+        // Draw once so View.setBackgroundBounds() runs and clipToOutline has non-empty bounds, as on a real screen.
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        try {
+            root.draw(Canvas(bmp))
+        } finally {
+            bmp.recycle()
+        }
     }
 
     @Test
@@ -84,6 +100,11 @@ class DeviceActionDialogReportTest {
             ActionConfirmation(text = "Turn the hall lamp off?"),
         ) {}
         val view = HaConfirmDialog.lastView!!
+        shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
+        view.panel.animate().cancel()
+        view.panel.alpha = 1f
+        view.panel.scaleX = 1f
+        view.panel.scaleY = 1f
         layoutDialog(view)
 
         val dump = VitroDump.dump(vv, density = 1f, dialog = true, dialogKind = "confirm")
@@ -97,11 +118,14 @@ class DeviceActionDialogReportTest {
         assertTrue("expected footer region: $regNames", "footer" in regNames)
         val texts = dump.getJSONArray("texts")
         val visible = (0 until texts.length()).map { texts.getJSONObject(it).getString("visible") }
+        assertTrue("expected confirmation title in dump: $visible", visible.any { it.contains("Are you sure?") })
         assertTrue("expected confirmation body text in dump: $visible", visible.any { it.contains("Turn the hall lamp off?") })
+        assertTrue("expected OK button in dump: $visible", visible.any { it == "OK" })
+        assertTrue("expected Cancel button in dump: $visible", visible.any { it == "Cancel" })
     }
 
     @Test
-    fun vitroDumpEmitsCodeDialogSlotAndChromeRegions() {
+    fun vitroDumpEmitsCodeTextDialogSlotRegionsAndTexts() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val (vv, ctx) = testCardContext(activity)
         HaCodeDialog.ask(ctx, codeFormat = "text", title = "Unlock", submitText = "Unlock") {}
@@ -119,6 +143,32 @@ class DeviceActionDialogReportTest {
         if (!view.wide) {
             assertTrue("expected bottom-sheet handle region: $regNames", "handle" in regNames)
         }
+        val texts = dump.getJSONArray("texts")
+        val visible = (0 until texts.length()).map { texts.getJSONObject(it).getString("visible") }
+        assertTrue("expected Unlock title/button in dump: $visible", visible.any { it == "Unlock" })
+        assertTrue("expected Cancel button in dump: $visible", visible.any { it == "Cancel" })
+    }
+
+    @Test
+    fun vitroDumpEmitsCodeNumberDialogSlotRegionsAndKeypadTexts() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val (vv, ctx) = testCardContext(activity)
+        HaCodeDialog.ask(ctx, codeFormat = "number", title = "Arm home", submitText = "Arm home") {}
+        val view = HaCodeDialog.lastView!!
+        layoutDialog(view, w = 480, h = 800)
+
+        val dump = VitroDump.dump(vv, density = 1f, dialog = true, dialogKind = "code-number")
+        val slots = dump.getJSONArray("slots")
+        assertEquals(1, slots.length())
+        assertEquals("HaCodeDialog", slots.getJSONObject(0).getString("type"))
+        val regions = dump.getJSONArray("regions")
+        val regNames = (0 until regions.length()).map { regions.getJSONObject(it).getString("name") }.toSet()
+        assertTrue("expected header region: $regNames", "header" in regNames)
+        assertTrue("numeric code dialog has no footer: $regNames", "footer" !in regNames)
+        val texts = dump.getJSONArray("texts")
+        val visible = (0 until texts.length()).map { texts.getJSONObject(it).getString("visible") }
+        assertTrue("expected dialog title in dump: $visible", visible.any { it == "Arm home" })
+        assertTrue("expected keypad digits in dump: $visible", setOf("1", "5", "0").all { it in visible })
     }
 
     private fun runSyntheticDialogReport(
@@ -205,11 +255,15 @@ class DeviceActionDialogReportTest {
         // Mutant 2: neither side opens the dialog must fail as an error, never pass silently.
         val neither = runSyntheticDialogReport(null, null).getJSONArray("results").getJSONObject(0)
         assertEquals("error", neither.getString("status"))
-        assertTrue("expected unopened dialog error: $neither", neither.optString("error").contains("neither side opened the dialog"))
+        assertTrue("expected unopened dialog error: $neither", neither.getJSONArray("reasons").toString().contains("neither side opened the dialog"))
 
         // Mutant 3: only web opens the dialog must fail as a finding.
         val missingVitro = runSyntheticDialogReport(okRect, null).getJSONArray("results").getJSONObject(0)
         assertEquals("regression", missingVitro.getString("status"))
-        assertTrue("expected missing Vitro dialog finding: $missingVitro", missingVitro.optString("finding").contains("Vitro's dialog didn't open"))
+        assertTrue("expected missing Vitro dialog finding: $missingVitro", missingVitro.getJSONArray("reasons").toString().contains("Vitro's dialog didn't open"))
+
+        // Mutant 4: recolored dialog surface must fail the report.
+        val recolored = runSyntheticDialogReport(okRect, okRect, vitroHeaderColor = 0xffcc2222.toInt()).getJSONArray("results").getJSONObject(0)
+        assertEquals("regression", recolored.getString("status"))
     }
 }
