@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { aliasTransitions, buttonCardTemplates, caseViewports, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, flowRows, gridTheme, holdsClock, GRID, GRID_THEME, halves, islandArea, islandCards, MAX_ISLAND_AREA, MAX_ISLANDS, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, DIALOG_KEY, screenExtras, sectionOrder, shard, sizedCard, skipReason, sortByViewport, spillsRight, VIEWPORTS, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
+import { aliasTransitions, batchManifest, batchManifestPath, buttonCardTemplates, caseViewports, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, flowRows, gridTheme, holdsClock, GRID, GRID_THEME, halves, islandArea, islandCards, MAX_ISLAND_AREA, MAX_ISLANDS, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, DIALOG_KEY, screenExtras, sectionOrder, shard, sizedCard, skipReason, sortByViewport, spillsRight, VIEWPORTS, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
 import { heightOf as planHeightOf, loadCases, refOf } from '../lib/corpus.mjs';
 
 const light = (id, state, extra = {}) => ({
@@ -500,4 +500,78 @@ test('panel and bottom-sheet viewports fit inside the emulator skin and sort to 
   const transitions = ordered.reduce((n, b, i) => (i > 0 && (b.viewport || null) !== (ordered[i - 1].viewport || null) ? n + 1 : n), 0);
   assert.equal(transitions, 3);
   assert.equal(ordered[0].viewport || null, null);
+});
+
+test('chrome cases expand by device_viewports without a default canvas screen and carry a deterministic dashboard (#2211)', () => {
+  const headerCase = {
+    id: 'chrome-header-dark',
+    frames: [],
+    device_viewports: ['wide', 'narrow'],
+    chrome: { sidebar: 'always_hidden' },
+    view_config: { title: 'Living room', type: 'sections', sections: [] },
+    fixture: { states: {} },
+  };
+  const tabsCase = {
+    id: 'chrome-header-tabs-dark',
+    frames: [],
+    device_viewports: ['wide'],
+    chrome: {
+      sidebar: 'always_hidden',
+      views: [
+        { title: 'Home', type: 'sections', sections: [] },
+        { title: 'Climate', type: 'sections', sections: [] },
+      ],
+    },
+    view_config: { title: 'Home', type: 'sections', sections: [] },
+    fixture: { states: {} },
+  };
+  const sidebarCase = {
+    id: 'chrome-sidebar-docked-dark',
+    frames: [],
+    device_viewports: ['wide', 'compact'],
+    chrome: { sidebar: 'docked' },
+    view_config: { title: 'Living room', type: 'sections', sections: [] },
+    fixture: { states: {} },
+  };
+  assert.deepEqual(caseViewports(headerCase), ['wide', 'narrow']);
+  assert.deepEqual(caseViewports(tabsCase), ['wide']);
+  assert.deepEqual(caseViewports(sidebarCase), ['wide', 'compact']);
+
+  const batches = planBatches([headerCase, tabsCase, sidebarCase], { heightOf: () => 200, budget: 5400 });
+  // 2 + 1 + 2 = 5 screens (no extra default CANVAS screen).
+  assert.equal(batches.length, 5);
+  const hdrWide = batches.find((b) => b.cases[0] === 'chrome-header-dark' && b.viewport === 'wide');
+  assert.ok(hdrWide);
+  assert.deepEqual(hdrWide.chrome, { sidebar: 'always_hidden' });
+  assert.deepEqual(hdrWide.canvas, VIEWPORTS.wide);
+  assert.equal(hdrWide.chrome_dashboard.views.length, 1);
+  assert.equal(hdrWide.chrome_dashboard.views[0].path, hdrWide.id);
+  assert.equal(hdrWide.chrome_dashboard.views[0].title, 'Living room');
+
+  const tabsBatch = batches.find((b) => b.cases[0] === 'chrome-header-tabs-dark');
+  assert.ok(tabsBatch);
+  assert.equal(tabsBatch.chrome_dashboard.views.length, 2);
+  assert.equal(tabsBatch.chrome_dashboard.views[0].path, tabsBatch.id);
+  assert.equal(tabsBatch.chrome_dashboard.views[1].title, 'Climate');
+});
+
+test('chrome_dashboard preserves button_card_templates and batchManifest preserves chrome (#2211)', () => {
+  const templated = {
+    id: 'chrome-header-templated',
+    frames: [],
+    device_viewports: ['wide'],
+    chrome: { sidebar: 'always_hidden', action: 'overflow' },
+    button_card_templates: { row: { show_icon: false } },
+    view_config: { title: 'Living room', type: 'sections', sections: [] },
+    fixture: { states: {} },
+  };
+  const [batch] = planBatches([templated], { heightOf: () => 200, budget: 5400 });
+  assert.deepEqual(batch.chrome_dashboard.button_card_templates, { row: { show_icon: false } });
+  const manifest = batchManifest(batch, [templated]);
+  assert.deepEqual(manifest.chrome, { sidebar: 'always_hidden', action: 'overflow' });
+  assert.equal(manifest.viewport, 'wide');
+  assert.match(batchManifestPath('/tmp/parity-out', 'b000'), /b000[/\\]batch\.json$/);
+  for (const bad of ['../escape', '..\\escape', '..', '.', 'a/b', '/abs', '']) {
+    assert.throws(() => batchManifestPath('/tmp/parity-out', bad), /invalid batch id|not inside/i, `refuses ${JSON.stringify(bad)}`);
+  }
 });
