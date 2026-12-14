@@ -10,7 +10,14 @@ import dev.glassworks.engine.vitro.camera.CameraTalk
 import dev.glassworks.engine.vitro.camera.CameraTalkPage
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.time.Duration
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = android.app.Application::class)
 class CameraTalkTest {
     private val log = mutableListOf<String>()
     private var mute: (() -> Unit)? = null
@@ -136,6 +143,55 @@ class CameraTalkTest {
             ready(true)
             return { log += "resume" }
         }
+    }
+
+    @Test fun aLostStopReplyCannotPermanentlyHoldAssistOrReleaseANewerGrant() {
+        val page = CameraTalkPage(host)
+        fun open() = page.open(FakeHaServer.BASE) { _, _ -> }.apply { attach(mic) }
+        val first = open()
+        first.toggle()
+        permission(true)
+        reply(State.ON)
+        page.dismiss(first)
+        val late = stopped
+        val main = shadowOf(android.os.Looper.getMainLooper())
+        main.idleFor(Duration.ofSeconds(1))
+        assertEquals(listOf("pause", "record", "stop"), log)
+        main.idleFor(Duration.ofSeconds(2))
+        assertEquals(listOf("pause", "record", "stop", "resume"), log)
+        val second = open()
+        second.toggle()
+        permission(true)
+        late()
+        assertEquals(listOf("pause", "record"), log.takeLast(2))
+        val third = open()
+        third.toggle()
+        permission(true)
+        assertEquals("the second recorder is still stopping", "stop", log.last())
+        stopped()
+        assertEquals(2, log.count { it == "resume" })
+        page.dismiss(third)
+    }
+
+    @Test fun aThrowingHostReleaseDoesNotWedgeTheNextPage() {
+        val broken = object : dev.glassworks.engine.PageHost by host {
+            override fun acquireCameraMicrophone(ready: (Boolean) -> Unit): () -> Unit {
+                ready(true)
+                return { error("host is gone") }
+            }
+        }
+        val page = CameraTalkPage(broken)
+        val first = page.open(FakeHaServer.BASE) { _, _ -> }.apply { attach(mic) }
+        first.toggle()
+        permission(true)
+        page.dismiss(first)
+        assertThrows(IllegalStateException::class.java) { stopped() }
+        val next = CameraTalkPage(host).open(FakeHaServer.BASE) { _, _ -> }.apply { attach(mic) }
+        next.toggle()
+        permission(true)
+        assertEquals(listOf("pause", "record"), log.takeLast(2))
+        next.close()
+        stopped()
     }
 
     @Test fun aReplacementWithoutAssistCannotRecordBeforeTheOldRecorderStops() {
