@@ -7,6 +7,9 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -34,6 +37,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowAlertDialog
 import org.robolectric.shadows.ShadowLooper
 
@@ -172,6 +176,57 @@ class MoreInfoLightTest {
             width / 2f + (x - 100) * radius / 100, height / 2f + (y - 100) * radius / 100, 0)
         dispatchTouchEvent(event)
         event.recycle()
+    }
+
+    @Test @Config(qualifiers = "hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theWheelShowsItsBackdropAtTheWedgeTipsAndPaintsTheSpectrumClockwise() {
+        val wheel = wheel("on", "rgb", listOf(255, 0, 0))
+        wheel.layout(0, 0, 480, 480)
+        fun paint(background: Int): Bitmap = Bitmap.createBitmap(480, 480, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(background)
+            wheel.draw(Canvas(this))
+        }
+        val dark = paint(Color.rgb(28, 28, 28))
+        val light = paint(Color.WHITE)
+        val center = Color.red(dark.getPixel(240, 240))
+        assertTrue("wheel center: $center", center in 190..239)
+        assertTrue(Color.red(light.getPixel(240, 240)) > center + 10)
+        assertTrue(Color.red(dark.getPixel(0, 240)) < 12)
+        assertTrue(Color.green(dark.getPixel(0, 240)) > 230)
+        assertTrue(Color.blue(dark.getPixel(0, 240)) > 230)
+        assertEquals(Color.rgb(28, 28, 28), dark.getPixel(40, 40))
+        // HA clips the scaled canvas with border-radius: 50%. Even after bilinear filtering,
+        // the outer half of the first pixel beyond the rim shows the dialog background.
+        var samples = 0
+        var spill = 0
+        for (y in 0 until 480) for (x in 0 until 480) {
+            val r = kotlin.math.hypot(x + 0.5 - 240, y + 0.5 - 240)
+            if (r !in 240.5..241.0) continue
+            val pixel = dark.getPixel(x, y)
+            spill += maxOf(Color.red(pixel), Color.green(pixel), Color.blue(pixel)) - 28
+            samples++
+        }
+        assertTrue("wheel edge: ${spill.toFloat() / samples}", spill < 3 * samples)
+        assertTrue(Color.green(dark.getPixel(240, 469)) > Color.blue(dark.getPixel(240, 469)))
+    }
+
+    @Test @Config(qualifiers = "hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theLightStateHeadingUsesTheMeasuredRobotoRunForPercentages() {
+        val sheet = open("on", "brightness" to 181, "supported_color_modes" to listOf("brightness"))
+        val heading = all(sheet).filterIsInstance<TextView>().single { it.isShown && it.text.toString() == "71%" }
+        assertEquals(54f, heading.textSize, 0f)
+        val advances = dev.glassworks.engine.vitro.ui.GeckoTextCut.advances(heading.text, heading.paint, 40)
+        val beforePercent = advances.take(2).sum() / 40f
+        val native = heading.paint.getRunAdvance("71%", 0, 3, 0, 3, false, 2)
+        // #2195: in the centered 71% run the final glyph crosses a quarter-pixel boundary.
+        // GeckoView starts at 759.875 on the 1620 px capture. Android starts at x=760.
+        val run = advances.sum() / 40f
+        assertEquals(100.25f, run, 0.01f)
+        assertEquals(60.7f, beforePercent, 0.01f)
+        val gecko = (1620 - run) / 2 + beforePercent
+        val android = 810 - heading.paint.measureText("71%").toInt() / 2 + native
+        assertEquals(820.5f, Math.round(gecko * 4) / 4f, 0f)
+        assertEquals(820.75f, Math.round(android * 4) / 4f, 0f)
     }
 
     @Test fun draggingAnOffRgbwLightUsesFullColorAndKeepsWhite() {
