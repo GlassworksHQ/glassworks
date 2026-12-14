@@ -13,7 +13,6 @@ import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
-import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -44,7 +43,7 @@ internal object MoreInfoScriptPresenter : MoreInfoPresenter {
         val header = MoreInfoStateHeader(ctx)
         host.body.addView(header, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         val queue = cssLine(ctx, 14f, ctx.theme.secondaryTextColor)
-        host.body.addView(queue, LayoutParams(MATCH_PARENT, ctx.px(21f)).apply { bottomMargin = ctx.px(16f) })
+        host.body.addView(queue, LayoutParams(MATCH_PARENT, Math.round(21f * ctx.dp)).apply { bottomMargin = ctx.px(16f) })
 
         val cancel = ScriptButton(ctx, "mdi:stop")
         val run = ScriptButton(ctx, "mdi:play")
@@ -79,8 +78,7 @@ internal object MoreInfoScriptPresenter : MoreInfoPresenter {
                 else -> HaText.ui("ui.card.script.idle")
             }
             val at = (s?.attributes?.get("last_triggered") as? String)?.let { EntityStore.parseIsoEpochSeconds(it) }
-            header.bind(s, state, changedOverrideMs = at?.let { (it * 1000).toLong() },
-                changedText = if (at == null) HaFormat.capitalize(HaText.ui("ui.components.relative_time.never")) else null)
+            header.bind(s, state, changedOverrideMs = at?.let { (it * 1000).toLong() } ?: 0L)
             queue.text = if (queued) HaText.ui("ui.card.script.running_queued", "queued" to count - 1) else ""
             cancel.bind(if (queued || parallel) HaText.ui("ui.card.script.cancel_all") else HaText.ui("ui.card.script.cancel"), count > 0)
             run.bind(HaText.ui("ui.card.script.run"), canRun(s))
