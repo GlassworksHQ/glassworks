@@ -567,7 +567,8 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
                 }
                 bind {
                     render(ctx.store[eid])
-                    ctx.store.subscribe(eid) { s -> ctx.main.post { render(s) } }
+                    // A queued update can outlive this subscription and run after the chip reattaches.
+                    ctx.store.subscribe(eid) { ctx.main.post { render(ctx.store[eid]) } }
                 }
             } else if (type in ENTITY_CHIPS) {
                 // The same chips with no `entity` at all: `render()` returns `nothing` before it reads one (entity-chip.ts
