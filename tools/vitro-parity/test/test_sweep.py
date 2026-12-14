@@ -43,6 +43,21 @@ class SweepTest(unittest.TestCase):
             self.assertTrue(c["branches"], cid)
             self.assertEqual(c["frames"], ["s1"], cid)
 
+    def test_shopping_list_selects_its_own_list_after_navigation(self):
+        base = self.cases["s-shopping-list-base"]["card"]
+        for arm in ("null", "unset"):
+            with self.subTest(arm=arm):
+                case = self.cases[f"s-shopping-list-entity-{arm}"]
+                expected = {"type": "shopping-list", "item_tap_action": "toggle"}
+                if arm == "null":
+                    expected["entity"] = None
+                self.assertEqual(expected, case["card"])
+                self.assertEqual(base, case["warmup_card"])
+                self.assertEqual({"todo.chores": "3"}, case["expect"])
+        titled = self.cases["s-shopping-list-title-null"]
+        self.assertIsNone(titled["card"]["title"])
+        self.assertNotIn("warmup_card", titled)
+
     def test_a_field_left_out_is_a_case(self):
         # Mushroom 5.3.0's template card without `icon` draws none; Vitro drew a house (2026-11-28).
         base = self.cases["s-mushroom-template-base"]

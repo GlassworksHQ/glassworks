@@ -124,6 +124,30 @@ test('run.sh rejects an empty or missing operand instead of selecting everything
   }
 });
 
+test('a warm-up view loads the requested element before navigating to the unmodified case', async () => {
+  const { warmup, enterCase } = await import('../lib/harness.mjs');
+  const card = { type: 'shopping-list', entity: 'todo.chores' };
+  assert.equal(warmup('plain'), null);
+  const { view, navigation } = warmup('b001', card);
+  assert.deepEqual(view.cards[0].cards, [card]);
+  assert.equal(navigation.from, '/vitro-harness/' + view.path);
+  const visits = [];
+  const location = { pathname: navigation.from, search: '?gw_batch=b001' };
+  const page = {
+    location,
+    customElements: new Map(),
+    history: { pushState: (_, __, path) => { visits.push(path); location.pathname = path.split('?')[0]; } },
+    dispatchEvent: (ev) => visits.push(ev.type),
+  };
+  assert.equal(enterCase(navigation, page), false);
+  assert.deepEqual(visits, []);
+  page.customElements.set('hui-shopping-list-card', class {});
+  assert.equal(enterCase(navigation, page), false);
+  assert.deepEqual(visits, ['/vitro-harness/b001?gw_batch=b001', 'location-changed']);
+  assert.equal(enterCase(navigation, page), true);
+  assert.equal(visits.length, 2, 'another probe must not navigate again');
+});
+
 test('a vitro-harness dashboard the tool did not make is never overwritten', async () => {
   const { notOurs, HARNESS_META, MARKER_KEY, MARKER_VALUE } = await import('../lib/harness.mjs');
   const entry = { ...HARNESS_META, id: 'x' };
