@@ -609,7 +609,13 @@ class CameraTwoWayHandOffTest {
         checkTalk(reconnect = true, discardOneWay = true)
     }
 
-    private fun checkTalk(reconnect: Boolean, discardOneWay: Boolean = false) {
+    @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi")
+    fun fullscreenKeepsAVisibleWorkingStopWhileConnectingAndTalking() {
+        checkTalk(reconnect = false, fullscreen = true)
+    }
+
+    private fun checkTalk(reconnect: Boolean, discardOneWay: Boolean = false, fullscreen: Boolean = false) {
+        var report: ((CameraMicrophone.State) -> Unit)? = null
         store.putLocal(camera())
         val actions = mutableListOf<String>()
         val page = CameraTalkPage(object : dev.glassworks.engine.PageHost by RecordingHost() {
@@ -633,7 +639,8 @@ class CameraTwoWayHandOffTest {
             override val microphone = object : CameraMicrophone {
                 override fun start(state: (CameraMicrophone.State) -> Unit, level: (Float) -> Unit) {
                     actions += "talk"
-                    state(CameraMicrophone.State.ON)
+                    report = state
+                    state(if (fullscreen) CameraMicrophone.State.CONNECTING else CameraMicrophone.State.ON)
                     level(0.5f)
                 }
                 override fun stop(stopped: () -> Unit) { actions += "stop"; stopped() }
@@ -681,6 +688,47 @@ class CameraTwoWayHandOffTest {
         assertTrue(button().isEnabled)
         button().performClick()
         assertEquals(listOf("pause", "talk"), actions)
+        if (fullscreen) {
+            fun layout() {
+                idle()
+                sheet.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(480, MeasureSpec.EXACTLY))
+                sheet.layout(0, 0, 960, 480)
+            }
+            layout()
+            val frame = stream.view.parent.parent.parent as View
+            assertTrue("the open player keeps the screen awake", frame.keepScreenOn)
+            requireNotNull(badge(sheet, "Full screen")).performClick()
+            fun checkStop() {
+                layout()
+                assertEquals(408, frame.height)
+                assertFalse(sheet.headerChromeView.isShown)
+                val stop = button()
+                assertTrue(stop.isShown && stop.isEnabled && stop.isClickable)
+                val rect = android.graphics.Rect()
+                assertTrue(stop.getGlobalVisibleRect(rect))
+                assertEquals(stop.height, rect.height())
+                assertTrue((stop.parent as CameraTalkRow).button === stop)
+                assertTrue(stop.contentDescription.toString().contains("Stop talking"))
+            }
+            checkStop()
+            requireNotNull(report)(CameraMicrophone.State.ON)
+            checkStop()
+            assertTrue((button().parent as CameraTalkRow).waves.isShown)
+            button().performClick()
+            layout()
+            assertEquals(listOf("pause", "talk", "stop", "resume"), actions)
+            assertEquals(480, frame.height)
+            assertEquals(960, frame.width)
+            assertEquals(1, created)
+            requireNotNull(badge(sheet, "Exit full screen")).performClick()
+            layout()
+            assertTrue(sheet.headerChromeView.isShown)
+            assertEquals(260, frame.height)
+            assertEquals(1, created)
+            sheet.dismiss()
+            assertFalse(frame.keepScreenOn)
+            return
+        }
         if (!reconnect) {
             requireNotNull(badge(sheet, "Streaming with WebRTC. Show connection details")).performClick()
             idle()
