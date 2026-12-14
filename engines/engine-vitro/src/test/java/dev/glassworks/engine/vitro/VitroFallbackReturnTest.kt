@@ -1250,13 +1250,16 @@ class VitroFallbackReturnTest {
         assertEquals(listOf("$living?more-info-entity-id=person.alex"), fp.loads.toList())
         assertEquals("no sheet of Vitro's", null, vv.openSheet)
 
-        // HA's page reports the dialog's URL: no hand-back while it's open.
+        // A fresh GeckoSession reports its initial document before loading the deep link.
         val fpHost = fb.fallbackOpen().host
+        fpHost.onLocationChange("about:blank")
+        fpHost.onLocationChange("$living?more-info-entity-id=person.alex")
         fpHost.onLocationChange("$living?more-info-entity-id=person.alex")
         idle()
         assertFallback(page, fp)
 
         // HA 20261125.1 more-info-mixin.ts removes the parameters while showDialog imports the dialog.
+        fpHost.onLocationChange(living)
         fpHost.onLocationChange(living)
         idle()
         assertFallback(page, fp)
