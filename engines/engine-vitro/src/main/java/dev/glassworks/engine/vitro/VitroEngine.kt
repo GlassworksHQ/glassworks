@@ -370,12 +370,17 @@ class VitroEngine(
         private val fallbackHost = object : PageHost {
             override fun onPageStart(url: String) {
                 if (fallbackInFront()) {
+                    handBack.loading = true
                     recorder.frontend(url, newDocument = true)
                     host.onPageStart(url)
                 }
             }
             // A load that stopped isn't a page painted: only a failed one uncovers HA's page (its error).
-            override fun onPageStop(success: Boolean) { if (!success) curtain.painted(); if (fallbackInFront()) host.onPageStop(success) }
+            override fun onPageStop(success: Boolean) {
+                handBack.loading = false
+                if (!success) curtain.painted()
+                if (fallbackInFront()) host.onPageStop(success)
+            }
             override fun onFirstPaint() {
                 fallbackPainted = true
                 curtain.painted()
@@ -383,7 +388,7 @@ class VitroEngine(
             }
             override fun onLocationChange(url: String?) {
                 if (!fallbackInFront()) return
-                handBack.location(url)
+                if (handBack.location(url)) currentUrl = url?.takeIf { OAuth.origin(it) == currentOrigin && !FallbackReturn.inFrontendWorkflow(it) }
                 val from = fallbackLocation
                 if (url != null) {
                     fallbackLocation = url
@@ -447,6 +452,7 @@ class VitroEngine(
                 host.onAndroidPermissions(permissions, answer)
             override fun onConnect(port: PagePort) {
                 val origin = currentOrigin
+                if (fallbackInFront()) handBack.connect(port)
                 if (fallbackInFront() && origin != null && fallbackLocation?.let { OAuth.origin(it) } == origin) {
                     recorder.connect(origin, port)
                     toolbarVisit?.connect(port)
@@ -455,6 +461,10 @@ class VitroEngine(
                 host.onConnect(port)
             }
             override fun onPortMessage(port: PagePort, message: JSONObject) {
+                if (message.optString("type") == "moreInfoClosed") {
+                    if (fallbackInFront()) handBack.closed(port)
+                    return
+                }
                 // The final reply can arrive after the native view has covered HA.
                 if (message.optString("type") == "recorder") return recorder.message(port, message)
                 if (!disposed && message.optString("type") == "pageStorage") {
@@ -481,7 +491,7 @@ class VitroEngine(
          */
         private var lastNativeUrl: String? = null
 
-        private val handBack = DashboardHandBack(main)
+        private val handBack = DashboardHandBack(main) { fallbackPage?.canGoBack == true }
 
         /** HA's back arrow ([FallbackReturn.haBackArrow]), queued as Back; false once a location other than a root supersedes it. */
         private var pendingBack = false

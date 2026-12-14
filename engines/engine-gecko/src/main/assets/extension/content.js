@@ -216,6 +216,21 @@
     });
   } catch (e) { port = null; }
 
+  // HA restores the view URL before firing dialog-closed (ha-more-info-dialog.ts).
+  // Plain GeckoView never requests this listener, even on a More Info deep link.
+  if (port && window === window.top && params.has("more-info-entity-id")) {
+    let watching = false;
+    portListeners.push((m) => {
+      if (watching || m?.type !== "watchMoreInfo") return;
+      watching = true;
+      window.addEventListener("dialog-closed", (event) => {
+        if (!watching || event.wrappedJSObject?.detail?.dialog !== "ha-more-info-dialog") return;
+        watching = false;
+        port?.postMessage({ type: "moreInfoClosed" });
+      }, true);
+    });
+  }
+
   // Native hui-root toolbar. Only a command from the app's port can request an action, never a
   // link. Use the rendered controls: HA decides which ones exist for this user and dashboard.
   if (port && window === window.top) {
