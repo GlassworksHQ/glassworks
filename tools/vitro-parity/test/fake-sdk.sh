@@ -14,19 +14,26 @@ case "$tool" in
     ;;
   emulator)
     [[ -f /proc/$$/fd/1 && -f /proc/$$/fd/2 && /proc/$$/fd/0 -ef /dev/null ]] || exit 2
-    [[ "$BOOT" != failed ]] || exit 3
+    echo 'emulator starting'
+    echo 'Sending adb public key fake-key-material'
+    if [[ "$BOOT" == failed ]]; then
+      for n in {1..100}; do echo "boot diagnostic $n"; done
+      echo 'KVM unavailable' >&2
+      exit 3
+    fi
     touch started
     # Bound the stand-in's lifetime even if a broken launcher omits cleanup.
     for _ in {1..200}; do
       [[ ! -e stopped ]] || exit 0
       /bin/sleep 0.02
     done
+    touch expired
     ;;
   adb)
     [[ "$1 $2" = "-s $ANDROID_SERIAL" ]]
     if [[ "$3 $4" == 'shell getprop' ]]; then
       [[ -e started ]] || exit 1
-      if [[ ! -e polled ]]; then
+      if [[ "$BOOT" == stuck || ! -e polled ]]; then
         touch polled
         echo 0
       else
@@ -42,8 +49,20 @@ case "$tool" in
     printf '%s\n' "$EMULATOR_CMD" "$@" > draw
     exit "$DRAW_STATUS"
     ;;
+  timeout)
+    # Keep the real GNU timeout and its signals, accelerating only the production stop deadline.
+    if [[ "$1 $2 $3 $4" == "-k 5s 45s python3" && "$STOP" == stuck ]]; then
+      shift 3
+      exec /usr/bin/timeout -k 0.2s 0.5s "$@"
+    fi
+    exec /usr/bin/timeout "$@"
+    ;;
   python3)
     echo "$1 $EMULATOR_PORT $ANDROID_SERIAL" > stopped
+    if [[ "$STOP" == stuck ]]; then
+      trap '' TERM
+      exec /bin/sleep 6
+    fi
     exit 1  # Cleanup failure must leave the draw status intact.
     ;;
   sleep) /bin/sleep 0.02 ;;

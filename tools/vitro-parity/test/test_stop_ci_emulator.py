@@ -34,14 +34,15 @@ class LaunchTest(unittest.IsolatedAsyncioTestCase):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         tmp = Path(directory.name)
+        (tmp / "tools").symlink_to(HERE.parent)
         (tmp / "emulator").mkdir()
-        for name in ("sdkmanager", "avdmanager", "adb", "emulator/emulator", "node", "python3", "sleep"):
+        for name in ("sdkmanager", "avdmanager", "adb", "emulator/emulator", "node", "python3", "sleep", "timeout"):
             (tmp / name).symlink_to(HERE / "test/fake-sdk.sh")
         env = dict(CI, PATH=f"{tmp}:/usr/bin:/bin", ANDROID_HOME=str(tmp), RUNNER_TEMP=str(tmp),
-                   BOOT=boot, SHARDS="2", DRAW_STATUS=str(status))
+                   BOOT=boot, STOP="failed", SHARDS="2", DRAW_STATUS=str(status))
         env.update(extra)
         proc = await asyncio.create_subprocess_exec(
-            "bash", "tools/vitro-parity/draw-ci.sh", "0", cwd=HERE.parents[1],
+            "bash", "tools/vitro-parity/draw-ci.sh", "0", cwd=tmp,
             env=env, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
         stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=10)
         return tmp, proc.returncode, stdout.decode()
@@ -49,6 +50,9 @@ class LaunchTest(unittest.IsolatedAsyncioTestCase):
     async def test_cold_boot_waits_for_android_and_matches_recovery(self):
         tmp, status, output = await self.run_shard()
         self.assertEqual(status, 0, output)
+        self.assertEqual((tmp / "build/vitro-parity-device/parity-emulator.log").read_text().strip(),
+                         "emulator starting")
+        self.assertNotIn("emulator starting", output)
         calls = (tmp / "calls").read_text().splitlines()
         image = "system-images;android-29;default;x86_64"
         self.assertIn(f"sdkmanager --install emulator {image}", calls)
@@ -81,11 +85,37 @@ class LaunchTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue((tmp / "stopped").exists())
 
     async def test_dead_emulator_skips_draw_and_runs_cleanup(self):
-        tmp, status, _ = await self.run_shard(boot="failed")
+        tmp, status, output = await self.run_shard(boot="failed")
+        self.assertIn("KVM unavailable", output)
+        self.assertIn("boot diagnostic 2", output)
+        self.assertNotIn("boot diagnostic 1\\n", output)
+        log = (tmp / "build/vitro-parity-device/parity-emulator.log").read_text()
+        self.assertIn("boot diagnostic 1\\n", log)
+        self.assertIn("KVM unavailable", log)
+        self.assertNotIn("fake-key-material", log + output)
         self.assertNotEqual(status, 0)
         self.assertFalse((tmp / "draw").exists())
         self.assertTrue((tmp / "stopped").exists())
         self.assertIn("emulator -port", (tmp / "calls").read_text())
+
+    async def test_live_emulator_that_never_boots_hits_the_deadline(self):
+        tmp, status, output = await self.run_shard(boot="stuck", EMULATOR_BOOT_TIMEOUT="2")
+        self.assertNotEqual(status, 0)
+        self.assertIn("did not boot within 2 seconds", output)
+        self.assertIn("emulator starting", output)
+        self.assertTrue((tmp / "polled").exists())
+        self.assertFalse((tmp / "expired").exists())
+        self.assertFalse((tmp / "draw").exists())
+        self.assertTrue((tmp / "stopped").exists())
+
+    async def test_stuck_stop_helper_is_killed_and_preserves_draw_status(self):
+        loop = asyncio.get_running_loop()
+        start = loop.time()
+        tmp, status, output = await self.run_shard(7, STOP="stuck")
+        self.assertLess(loop.time() - start, 4)
+        self.assertTrue((tmp / "stopped").exists())
+        self.assertIn("::warning::", output)
+        self.assertEqual(status, 7)
 
     async def test_wrong_port_cannot_start_or_stop_an_emulator(self):
         for port in (PORT, "5555", "5684"):
