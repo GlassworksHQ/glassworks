@@ -171,7 +171,7 @@ RULES = {
     'perf_webrtc': Rule('perf-webrtc', when=PERF + ('engines/engine-gecko/src/main/assets/extension/content.js',)),
     # Vitro's device parity run on an emulator (tools/vitro-parity/README.md, "On the device"): Vitro, the engines and the
     # corpus under engines/, the core it draws in and the build files its APK is made with, the harness and the fake HA
-    # it runs against. Its 12 shards are the heaviest job, so it skips what can't change a drawn pixel (maintainer,
+    # it runs against. Its emulator shards are the heaviest job, so it skips what can't change a drawn pixel (maintainer,
     # 2026-11-29): Markdown, the modules' JVM unit tests (the device run builds androidTest and reads the parity corpus,
     # device-known.json included, and HA frontend under src/test, which still count; so does its comparison, below), the
     # engine conformance module and the harness's own tests.

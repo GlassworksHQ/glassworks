@@ -707,7 +707,43 @@ export function halves(cases) {
   return [cases.slice(0, m), cases.slice(m)].filter((h) => h.length);
 }
 
-/** Shard [i] of [n] (0-based): every n-th batch, so each shard gets a mix of light and heavy screens. */
+// Per planned screen, in seconds, rounded from #2328's web + Vitro times. Count split retries against
+// their original batch: a packed card screen is more expensive than a single card. Each viewport pays
+// its own cost, so a dialog with two bottom sheets costs 32 + 2 * 25. See README, "On a pull request".
+export function screenCost(batch) {
+  if (batch.more_info) return batch.viewport ? 25 : 32;
+  if (batch.panel || batch.chrome) return 20;
+  if (batch.transition) return 53;
+  if (batch.key?.startsWith('view:')) return 48;
+  return batch.cases.length > 1 ? 70 : 32;
+}
+
+export const SCREENS_PER_SHARD = 36;
+const TYPICAL_SECONDS = 40; // 37–41 observed across four full runs. Allow extra shards for costly selections.
+
+/** Deal the heaviest screens first, reversing each round so a shard that took a heavy screen gets a
+ * lighter one next. Counts differ by at most one. Keep the original order within each shard. */
+export function shardPlan(batches, count) {
+  const costs = batches.map(screenCost);
+  const total = costs.reduce((sum, seconds) => sum + seconds, 0);
+  const target = Math.ceil(Math.max(batches.length, total / TYPICAL_SECONDS) / SCREENS_PER_SHARD);
+  const n = count ?? Math.max(1, target);
+  const sizes = Array(n).fill(0);
+  const seconds = Array(n).fill(0);
+  const assignment = [];
+  const order = batches.map((_, i) => i).sort((a, b) => costs[b] - costs[a]);
+  for (const [rank, index] of order.entries()) {
+    const slot = rank % n;
+    const i = Math.floor(rank / n) % 2 ? n - 1 - slot : slot;
+    assignment[index] = i;
+    sizes[i]++;
+    seconds[i] += costs[index];
+  }
+  return { assignment, sizes, seconds };
+}
+
+/** Shard [i] of [n] (0-based), also used for an explicit local --shard i/n. */
 export function shard(batches, i, n) {
-  return batches.filter((_, k) => k % n === i);
+  const { assignment } = shardPlan(batches, n);
+  return batches.filter((_, k) => assignment[k] === i);
 }
