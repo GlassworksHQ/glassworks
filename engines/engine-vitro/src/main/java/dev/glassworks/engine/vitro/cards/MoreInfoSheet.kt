@@ -92,7 +92,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 else -> dismiss()
             }
         },
-        onHistory = { if (showingHistory) closeHistory() else openHistory() },
+        onHistory = { if (!showingHistory) openHistory() },
     )
 
     /** The sheet's surface: what a screenshot compares with HA's dialog (the parity harness, #885). */

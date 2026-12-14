@@ -183,6 +183,12 @@ class MoreInfoActivityTest {
         assertEquals("Back to info", close.contentDescription)
         assertFalse("sheet stays open on History tab", sheet.isDismissed)
 
+        // Calling performClick on the hidden History button does not toggle back to Controls.
+        history.performClick()
+        idle()
+        assertTrue("History button only opens History, never toggles back", sheet.isShowingHistory)
+        assertFalse("sheet stays open after redundant History click", sheet.isDismissed)
+
         close.performClick()
         idle()
         assertFalse("tapping Back returns to Controls", sheet.isShowingHistory)

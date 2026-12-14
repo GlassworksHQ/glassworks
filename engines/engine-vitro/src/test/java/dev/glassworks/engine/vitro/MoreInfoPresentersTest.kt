@@ -117,12 +117,14 @@ class MoreInfoPresentersTest {
             sheet.show(id)
             val body = (all(sheet.surface).filterIsInstance<ScrollView>().single().getChildAt(0))
             assertEquals(domain, expected(domain), listOf(body.paddingLeft, body.paddingTop, body.paddingRight, body.paddingBottom))
-            val history = ((sheet.surface as ViewGroup).getChildAt(0) as ViewGroup).getChildAt(2)
+            val headerBar = (sheet.surface as ViewGroup).getChildAt(0) as ViewGroup
+            val back = headerBar.getChildAt(0)
+            val history = headerBar.getChildAt(2)
             assertEquals(domain, if (domain in OLD_HISTORY_TOGGLE) View.VISIBLE else View.GONE, history.visibility)
             if (history.visibility == View.VISIBLE) {
                 history.performClick()
                 assertEquals("$domain's History tab", pad(0f, 8f, 0f, 24f), listOf(body.paddingLeft, body.paddingTop, body.paddingRight, body.paddingBottom))
-                history.performClick()
+                back.performClick()
                 assertEquals("$domain, back from History", expected(domain), listOf(body.paddingLeft, body.paddingTop, body.paddingRight, body.paddingBottom))
             }
             sheet.dismiss()
