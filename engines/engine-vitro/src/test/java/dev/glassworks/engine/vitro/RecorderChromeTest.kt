@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.panels.HistoryQuery
 import dev.glassworks.engine.vitro.panels.LogbookPanelView
 import dev.glassworks.engine.vitro.panels.SourceCheckbox
 import dev.glassworks.engine.vitro.panels.filterBadge
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -56,6 +57,26 @@ class RecorderChromeTest {
     private fun descendants(view: View): Sequence<View> = sequence {
         yield(view)
         if (view is ViewGroup) for (i in 0 until view.childCount) yieldAll(descendants(view.getChildAt(i)))
+    }
+
+    @Test fun titleAndBothToolbarIconsFollowTheSidebarInkWithHeaderOverride() {
+        fun check(vars: Map<String, String>, expected: Int) {
+            val header = panel(vars = vars).getChildAt(0)
+            val title = descendants(header).filterIsInstance<TextView>().single()
+            assertEquals(expected, title.currentTextColor)
+            val icons = descendants(header).filterIsInstance<MdiIconView>().map { it.tintColor }.toList()
+            assertEquals(listOf(expected, expected), icons)
+        }
+
+        val sidebar = mapOf(
+            "sidebar-background-color" to "#123456",
+            "sidebar-text-color" to "var(--ink)",
+            "ink" to "#ffddcc",
+        )
+        check(sidebar, Color.rgb(255, 221, 204))
+        check(sidebar + ("app-header-text-color" to "var(--accent)") + ("accent" to "#abcdef"),
+            Color.rgb(171, 205, 239))
+        check(emptyMap(), testTheme(false).primaryTextColor)
     }
 
     private fun baselines(key: String): List<Int> {
