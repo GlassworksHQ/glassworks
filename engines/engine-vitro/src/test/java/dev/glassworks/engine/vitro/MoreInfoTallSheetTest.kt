@@ -75,6 +75,53 @@ class MoreInfoTallSheetTest {
     private inline fun <reified T : View> MoreInfoSheet.one(): T = all(this).filterIsInstance<T>().single { it.visibility == View.VISIBLE }
     private fun MoreInfoSheet.body(): LinearLayout = all(this).filterIsInstance<ScrollView>().single().getChildAt(0) as LinearLayout
 
+    private fun MoreInfoSheet.resize(w: Int, h: Int) {
+        measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+        layout(0, 0, w, h)
+    }
+
+    @Test @Config(qualifiers = "w1000dp-h700dp-land-mdpi")
+    fun theSameLightFitsAfterResizingAcrossBothDialogBreakpoints() {
+        val s = sheet(EntityState("light.ceiling", "on", mapOf(
+            "friendly_name" to "Ceiling", "supported_color_modes" to listOf("hs"), "brightness" to 180,
+        )))
+        val panel = s.surface as dev.glassworks.engine.vitro.cards.DialogSurface
+        val slider = s.one<VerticalSliderPillView>()
+        fun check(w: Int, h: Int, dialog: Boolean, sliderHeight: Int) {
+            s.resize(w, h)
+            assertEquals("panel width at ${w}x$h", if (dialog) 580 else w, panel.width)
+            assertEquals((w - panel.width) / 2, panel.left)
+            assertEquals(if (dialog) 40 else 48, panel.top)
+            assertEquals(!dialog, panel.handleBounds() != null)
+            assertEquals(if (w >= 450 && h >= 500) 8 else 4, s.headerChromeView.paddingLeft)
+            assertTrue("both header buttons stay on screen", panel.left >= 0 && panel.right <= w)
+            assertTrue("keep the mounted control", slider === s.one<VerticalSliderPillView>())
+            assertEquals("45vh of the resized window", sliderHeight, slider.height)
+        }
+        check(1000, 700, true, 315)
+        check(480, 800, false, 320)
+        check(870, 700, false, 315)
+        check(1000, 501, true, 225)
+        check(1000, 500, false, 225)
+        check(1000, 480, false, 216)
+        check(1000, 700, true, 315)
+    }
+
+    @Test @Config(qualifiers = "w480dp-h800dp-port-mdpi")
+    fun aCompactResizeAlsoRecomputesThePillAndControlGapsWithoutChangingSheetMode() {
+        val s = sheet(EntityState("humidifier.office", "on", emptyMap()))
+        fun check(w: Int, h: Int, width: Int, height: Int, gap: Int) {
+            s.resize(w, h)
+            val pill = s.one<dev.glassworks.engine.vitro.cards.VerticalTogglePillView>()
+            assertEquals(width, pill.width)
+            assertEquals(height, pill.height)
+            assertEquals(gap, (pill.layoutParams as LinearLayout.LayoutParams).topMargin)
+        }
+        check(480, 800, 132, 276, 24)
+        check(900, 480, 116, 196, 10)
+        check(480, 800, 132, 276, 24)
+    }
+
     /** [v]'s top in [ancestor]'s coordinates. */
     private fun topIn(v: View, ancestor: View): Int {
         var y = 0
