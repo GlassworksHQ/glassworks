@@ -26,7 +26,7 @@ import org.json.JSONObject
  * domains by entry id (`configEntryLookup`).
  */
 object TargetPickerItems {
-    private val INTEGRATION_DOMAIN = Regex("[a-z0-9_]+")
+    internal val INTEGRATION_DOMAIN = Regex("[a-z0-9_]+")
 
     /** `TargetType` without floors, as the section chips have them. */
     enum class Type(val key: String) { ENTITY("entity"), DEVICE("device"), AREA("area"), FLOOR("floor"), LABEL("label") }
