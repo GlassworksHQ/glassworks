@@ -406,7 +406,7 @@ async function main() {
         const moreInfo = typeof b.moreInfo === 'string' && current?.more_info === b.moreInfo ? b.moreInfo : null;
         const dialogKind = typeof b.dialogKind === 'string' && current?.dialog === b.dialogKind ? b.dialogKind : null;
         // A vacuum's clean-areas view (#1907): the probe opens it in HA's dialog and picks the areas, in order.
-        const dialogOpts = moreInfo ? {
+        const dialogOpts = stage === 'vitro' && current?.more_info_handoff ? { passive: true } : moreInfo ? {
           ...(Array.isArray(current.more_info_clean_areas) ? { moreInfoCleanAreas: current.more_info_clean_areas } : {}),
           ...(current.more_info_light_color ? { moreInfoLightColor: true } : {}),
         } : (dialogKind ? { dialogKind } : {});
@@ -428,9 +428,8 @@ async function main() {
           pagePolling = `${current.id} ${page}`;
           console.log(`  ${current.id} web: the page asks for probes (${page.replace(fake.origin, '')})`);
         }
-        // Only the current screen's page, in its web stage: any other page still polling (a fallback page of Vitro's,
-        // or an earlier /history panel tab not closed yet) must not answer for it.
-        const ours = probeMatchesBatch({ current, stage, pageUrl: page, probeBatch });
+        // The reference and a Vitro hand-off have different batch tags, even on the same dashboard and entity.
+        const ours = probeMatchesBatch({ current, stage, pageUrl: page, probeBatch, origin: fake.origin });
         if (!ours) return send(res, 200, {});
         const w = probeWanted;
         probeWanted = null;
@@ -487,6 +486,7 @@ async function main() {
           // A More Info screen: the entity whose More Info the test opens on each side once the cards have drawn, and
           // whose dialog is then the screen's one slot (lib/batches.mjs).
           ...(current.more_info ? { moreInfo: current.more_info } : {}),
+          ...(current.more_info_handoff ? { moreInfoHandoff: true } : {}),
           ...(current.dialog ? { dialog: current.dialog } : {}),
           ...(current.more_info && current.more_info_light_color ? { moreInfoLightColor: true } : {}),
           // And the vacuum's clean-areas view with its picks, which DeviceParityRun opens in Vitro's sheet (#1907).
@@ -508,6 +508,8 @@ async function main() {
       if (req.method === 'POST' && u.pathname === '/begin') {
         const b = JSON.parse(await body(req));
         stage = b.engine;
+        probeWanted = null;
+        probeAnswers.clear();
         islandStates = new Map();
         await stopSampler();
         if (b.engine === 'vitro') sampler = startSampler(() => withTimeout(shell(LOAD_CMD), 10000));

@@ -1103,6 +1103,8 @@ export function moreInfoDialog(opts) {
   const areasView = (mi) => find(mi.shadowRoot, 'ha-more-info-view-vacuum-clean-areas');
   const surface = () => {
     const mi = find(document, 'ha-more-info-dialog');
+    // ha-more-info-dialog.ts sets _entityId on show and clears it on close. The URL can be bare during import.
+    if (opts?.passive && mi?._entityId !== opts.moreInfo) return null;
     if (!mi || !mi.shadowRoot || !(find(mi.shadowRoot, 'ha-more-info-info') || areasView(mi))) return null;
     for (const host of ['wa-dialog', 'wa-drawer']) {
       const w = find(mi.shadowRoot, host);
@@ -1114,6 +1116,8 @@ export function moreInfoDialog(opts) {
     return null;
   };
   const open = surface();
+  // A fresh Gecko tab must show the requested dialog on its own. Even a child-view tap could conceal a broken route.
+  if (opts?.passive) return open;
   if (open && opts?.moreInfoLightColor) {
     const mi = find(document, 'ha-more-info-dialog');
     const light = find(mi.shadowRoot, 'more-info-light');
@@ -2185,7 +2189,12 @@ export function probeSource(topLevelViewCards) {
  * Panel URLs share `/history` or `/logbook` across many variants, so panel batches match by batch id (`batch` query
  * param from `content.js`, or `gw_batch` on the page URL) rather than path alone (#2122).
  */
-export function probeMatchesBatch({ current, stage, pageUrl, probeBatch }) {
+export function probeMatchesBatch({ current, stage, pageUrl, probeBatch, origin }) {
+  if (stage === 'vitro') {
+    if (!current?.more_info_handoff || !current.more_info || probeBatch !== `handoff-${current.id}`) return false;
+    const page = URL.parse(pageUrl);
+    return !!page && page.origin === origin && page.pathname === `/vitro-harness/${current.id}`;
+  }
   if (!current || stage !== 'web') return false;
   if (probeBatch) return probeBatch === current.id;
   const parsed = new URL(pageUrl || '', 'http://x');
