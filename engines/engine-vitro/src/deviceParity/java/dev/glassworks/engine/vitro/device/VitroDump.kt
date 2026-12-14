@@ -383,7 +383,12 @@ object VitroDump {
         var chromePending = 0
         if (sheet != null) {
             val spinners = all(sheet).count { it.javaClass.simpleName == "HaSpinner" && it.width > 0 && it.height > 0 && it.alpha > 0f && shown(it, sheet) }
-            dialogPending = DialogPending.count(spinners, vv?.openSheet)
+            all(sheet).filter { it is ChartView && it.width > 0 && it.height > 0 && shown(it, sheet) }.forEach { c ->
+                val ca = screen(c)
+                charts.put(JSONObject().put("section", -1).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height))
+            }
+            // A More Info History tab stays pending while "Loading history…" is showing (before ChartView draws, #2226).
+            dialogPending = DialogPending.count(spinners, vv?.openSheet) + if (wantHistoryTab && charts.length() == 0) 1 else 0
             val at = screen(sheet)
             val wide = sheet.layoutParams.let { it != null && it.width != ViewGroup.LayoutParams.MATCH_PARENT }
             slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", sheet.width).put("h", sheet.height)
@@ -401,10 +406,6 @@ object VitroDump {
             val runs = drawnTexts(sheet).mapNotNull { d -> run(d, sheet, 0, density)?.let { d.view to it } }
             val under = covered(runs)
             runs.forEachIndexed { k, r -> if (k !in under) texts.put(r.second) }
-            all(sheet).filter { it is ChartView && it.width > 0 && it.height > 0 && shown(it, sheet) }.forEach { c ->
-                val ca = screen(c)
-                charts.put(JSONObject().put("section", -1).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height))
-            }
             all(sheet).filter { it !is TextView && it !is ViewGroup && !it.contentDescription.isNullOrBlank() && it.width > 0 && it.height > 0 && shown(it, sheet) }
                 .forEach { d -> described.put(JSONObject().put("slot", 0).put("text", d.contentDescription.toString().replace(Regex("[\\s\\u00A0]+"), " ").trim())) }
         }

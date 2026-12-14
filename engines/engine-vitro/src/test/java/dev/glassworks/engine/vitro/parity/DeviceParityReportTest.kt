@@ -382,11 +382,12 @@ class DeviceParityReportTest {
                             if (wIdx.isEmpty()) "Vitro opens a More Info sheet where HA's dialog didn't open" else "HA opens its More Info dialog and Vitro's sheet didn't open"
                         }
                     } else if (wIdx.isEmpty()) "Vitro draws a card the web doesn't" else "the web draws a card Vitro doesn't"
-                    cards += card(null, null, notes, finding = only)
+                    if (dialog && wantTab != null) cards += card(null, null, notes, error = only)
+                    else cards += card(null, null, notes, finding = only)
                     continue
                 }
-                // A More Info tab case (`more_info_tab`, #2226) must confirm BOTH sides switched to that tab: two
-                // unswitched Controls sheets must never compare as a match.
+                // A More Info tab case (`more_info_tab`, #2226) must confirm BOTH sides switched to that tab and loaded
+                // a real chart/timeline: two unswitched Controls sheets or "Loading history…" placeholders must never match.
                 if (dialog && wantTab != null) {
                     val wOk = ws[wIdx[0]].optString("tab") == wantTab
                     val vOk = vs[vIdx[0]].optString("tab") == wantTab
@@ -394,6 +395,15 @@ class DeviceParityReportTest {
                         val sides = listOfNotNull("web".takeIf { !wOk }, "Vitro".takeIf { !vOk }).joinToString(" and ")
                         cards += card(null, null, notes, "More Info $wantTab tab didn't open on $sides")
                         continue
+                    }
+                    if (wantTab == "history") {
+                        val wChart = (wd.optJSONArray("charts")?.length() ?: 0) > 0
+                        val vChart = (vd.optJSONArray("charts")?.length() ?: 0) > 0
+                        if (!wChart || !vChart) {
+                            val sides = listOfNotNull("web".takeIf { !wChart }, "Vitro".takeIf { !vChart }).joinToString(" and ")
+                            cards += card(null, null, notes, "More Info history chart didn't load on $sides")
+                            continue
+                        }
                     }
                 }
                 // One row per case and width: its slots, worst over them. Save the worst slot's comparison strip

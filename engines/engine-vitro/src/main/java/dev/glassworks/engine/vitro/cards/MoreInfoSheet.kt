@@ -219,7 +219,13 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         headerBar = header
         val closeButton = iconButton(closeIcon, "mdi:close").apply {
             contentDescription = HaText.ui("ui.common.close")
-            setOnGuardedClick { if (child != null) closeChild() else dismiss() }
+            setOnGuardedClick {
+                when {
+                    child != null -> closeChild()
+                    showingHistory -> closeHistory()
+                    else -> dismiss()
+                }
+            }
         }
         this.closeButton = closeButton
         header.addView(closeButton, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)))
@@ -231,11 +237,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             marginStart = ctx.px(4f)
             marginEnd = ctx.px(4f)
         })
-        historyButton.setOnGuardedClick {
-            showingHistory = !showingHistory
-            buildBody()
-            fadeIn(body)
-        }
+        historyButton.setOnGuardedClick { openHistory() }
         header.addView(historyButton, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)))
         // A child view's action: never beside History, which a child view hides.
         header.addView(headerActions, LinearLayout.LayoutParams(WRAP_CONTENT, ctx.px(48f)))
@@ -272,6 +274,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         this.entityId = entityId
         showingHistory = false
         leaveChild()
+        showCloseHeader()
         dismissed = false
         dismissReported = false
         // Followed before its state is read: a state that arrives or changes while the body is built is then told to
@@ -301,6 +304,10 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /** `_shouldShowHistory`: a dialog of its own, and HA's history or its logbook (the tab shows either). */
     private fun showHistoryButton(id: String) {
+        if (showingHistory || child != null) {
+            historyButton.visibility = GONE
+            return
+        }
         val tab = historyLoaded() || HaLogbook.shows(id, ctx.store[id], ctx.haConfig())
         historyButton.visibility = if (MoreInfoPresenters.forDomain(id.substringBefore('.')).hasHistoryTab && tab) VISIBLE else GONE
     }
@@ -342,10 +349,16 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         updater?.invoke(s)
     }
 
-    /** Back and Escape close the sheet, as Escape closes HA's dialog. */
+    /** Back and Escape leave History or a child view, else close the sheet, as HA's dialog does. */
     override fun dispatchGuardedKey(event: android.view.KeyEvent): Boolean {
         if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK || event.keyCode == android.view.KeyEvent.KEYCODE_ESCAPE) {
-            if (event.action == android.view.KeyEvent.ACTION_UP && !dismissed) { if (child != null) closeChild() else dismiss() }
+            if (event.action == android.view.KeyEvent.ACTION_UP && !dismissed) {
+                when {
+                    child != null -> closeChild()
+                    showingHistory -> closeHistory()
+                    else -> dismiss()
+                }
+            }
             return true
         }
         return super.dispatchGuardedKey(event)
@@ -613,7 +626,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         fillHeight(false)
         val s = ctx.store[id].also { builtStateless = it == null }
         setTitle(id, s)
-        historyIcon.setIcon("mdi:chart-box-outline", if (showingHistory) theme.primaryColor else theme.primaryTextColor)
+        historyIcon.setIcon("mdi:chart-box-outline", theme.primaryTextColor)
         val presenter = MoreInfoPresenters.forDomain(id.substringBefore('.'))
         footerSlot.removeAllViews()
         footerSlot.visibility = GONE
@@ -723,12 +736,43 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         c.footer?.let { host.setFooter(it) }
         headerActions.removeAllViews()
         c.headerAction?.let { headerActions.addView(it, FrameLayout.LayoutParams(ctx.px(48f), ctx.px(48f))) }
+        showBackHeader()
+        updater = { st -> setTitle(id, st); c.bind(st) }
+        setTitle(id, ctx.store[id])
+        fadeIn(body)
+    }
+
+    /** Header bar for a sub-view (History tab or child view): HA's `ha-icon-button-prev` back chevron, no History (#2338). */
+    private fun showBackHeader() {
         historyButton.visibility = GONE
         // `ha-icon-button-prev`: a chevron pointing back (right in a right-to-left layout).
         closeIcon.setIcon(if (layoutDirection == LAYOUT_DIRECTION_RTL) "mdi:chevron-right" else "mdi:chevron-left", theme.primaryTextColor)
         closeButton?.contentDescription = HaText.ui("ui.dialogs.more_info_control.back_to_info")
-        updater = { st -> setTitle(id, st); c.bind(st) }
-        setTitle(id, ctx.store[id])
+    }
+
+    /** Header bar for the main dialog view: Close (`×`). */
+    private fun showCloseHeader() {
+        closeIcon.setIcon("mdi:close", theme.primaryTextColor)
+        closeButton?.contentDescription = HaText.ui("ui.common.close")
+    }
+
+    /** Switch to the History/Activity tab: HA's back arrow, History button hidden (#2338). */
+    private fun openHistory() {
+        if (showingHistory) return
+        showingHistory = true
+        showBackHeader()
+        buildBody()
+        fadeIn(body)
+    }
+
+    /** Back from the History/Activity tab to the main Controls view (#2338). */
+    private fun closeHistory() {
+        val id = entityId ?: return
+        if (!showingHistory) return
+        showingHistory = false
+        showCloseHeader()
+        showHistoryButton(id)
+        buildBody()
         fadeIn(body)
     }
 
@@ -746,8 +790,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         if (child == null) return false
         child = null
         headerActions.removeAllViews()
-        closeIcon.setIcon("mdi:close", theme.primaryTextColor)
-        closeButton?.contentDescription = HaText.ui("ui.common.close")
+        showCloseHeader()
         return true
     }
 

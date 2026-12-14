@@ -8,6 +8,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ## [Unreleased]
 
+### Fixed
+- **Vitro's More Info History tab header matches Home Assistant's:** shows the back arrow (`‹`) instead of Close (`×`), hides the History icon while you're already on the History tab, and returns to Controls when you tap Back or press Back.
+
 ## [1.1.5] - 2026-12-13
 
 **Vitro follows your Home Assistant theme and draws the sidebar, dashboard title, tabs and menus natively.**

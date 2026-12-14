@@ -57,12 +57,15 @@ class DeviceMoreInfoTabReportTest {
         vitroTab: String? = "history",
         dropWebSlot: Boolean = false,
         dropVitroSlot: Boolean = false,
+        dropWebChart: Boolean = false,
+        dropVitroChart: Boolean = false,
         vitroHeaderShiftY: Int = 0,
+        knownJson: String? = null,
     ) {
         val dir = tmp.newFolder()
         val outDir = tmp.newFolder()
         val knownFile = File(tmp.newFolder(), "device-known.json").apply {
-            writeText(JSONObject().put("_comment", "synthetic more-info-tab test known list").toString(1))
+            writeText(knownJson ?: JSONObject().put("_comment", "synthetic more-info-tab test known list").toString(1))
         }
         val bDir = File(dir, "b000").apply { mkdirs() }
         val d = 1.5
@@ -113,18 +116,28 @@ class DeviceMoreInfoTabReportTest {
             vitRegs.put(JSONObject().put("name", "header").put("box", JSONObject().put("x", sx).put("y", sy + vitroHeaderShiftY).put("w", sw).put("h", hh)).put("color", false))
         }
 
+        val webCharts = JSONArray().apply {
+            if (!dropWebSlot && !dropWebChart) {
+                put(JSONObject().put("section", -1).put("x", sxCss + 24).put("y", syCss + 120).put("w", 532.0).put("h", 60.0).put("bw", 798).put("bh", 90))
+            }
+        }
+        val vitCharts = JSONArray().apply {
+            if (!dropVitroSlot && !dropVitroChart) {
+                put(JSONObject().put("section", -1).put("x", sx + 36).put("y", sy + 180).put("w", 798).put("h", 90))
+            }
+        }
         val webJson = JSONObject()
             .put("batch", "b000").put("engine", "web").put("ready", true).put("stable", true).put("ms", 100)
             .put("screen", JSONObject().put("w", w).put("h", h).put("density", d))
             .put("dump", JSONObject()
                 .put("dpr", d).put("viewX", 0).put("viewY", 0).put("innerWidth", cssW).put("innerHeight", cssH)
-                .put("slots", webSlots).put("texts", JSONArray()).put("regions", webRegs))
+                .put("slots", webSlots).put("texts", JSONArray()).put("regions", webRegs).put("charts", webCharts))
         val vitJson = JSONObject()
             .put("batch", "b000").put("engine", "vitro").put("ready", true).put("stable", true).put("framed", true).put("ms", 100)
             .put("screen", JSONObject().put("w", w).put("h", h).put("density", d))
             .put("dump", JSONObject()
                 .put("native", true)
-                .put("slots", vitSlots).put("texts", JSONArray()).put("regions", vitRegs))
+                .put("slots", vitSlots).put("texts", JSONArray()).put("regions", vitRegs).put("charts", vitCharts))
         File(bDir, "web.json").writeText(webJson.toString())
         File(bDir, "vitro.json").writeText(vitJson.toString())
         File(dir, "run-0.json").writeText(JSONObject().put("screenMs", JSONObject().put("b000", 100)).toString())
@@ -197,6 +210,34 @@ class DeviceMoreInfoTabReportTest {
         } catch (e: AssertionError) {
             val msg = e.message.orEmpty()
             assertTrue("expected chrome pos header failure, got: $msg", msg.contains("chrome pos") && msg.contains("header"))
+        }
+    }
+
+    @Test
+    fun webSwitchMissAndUnloadedChartFailAsErrorEvenWithKnownEntry() {
+        val knownWithHeader = """{"dialog/more-info-light-history-tab-dark": {"region": "#2338", "shape": "#2338"}}"""
+        // Dropping the web History switch (one-sided slot) must be an error, never excused by device-known.json.
+        try {
+            runReport(dropWebSlot = true, knownJson = knownWithHeader)
+            fail("web switch miss must fail as an error even with a seeded known entry")
+        } catch (e: AssertionError) {
+            val msg = e.message.orEmpty()
+            assertTrue("expected web history tab missing error, got: $msg", msg.contains("HA's didn't open"))
+        }
+        // Switched tab with no loaded chart/timeline on web or Vitro must fail as an error even with a known entry.
+        try {
+            runReport(dropWebChart = true, knownJson = knownWithHeader)
+            fail("unloaded web history chart must fail as an error")
+        } catch (e: AssertionError) {
+            val msg = e.message.orEmpty()
+            assertTrue("expected web history chart error, got: $msg", msg.contains("chart") && msg.contains("web"))
+        }
+        try {
+            runReport(dropVitroChart = true, knownJson = knownWithHeader)
+            fail("unloaded Vitro history chart must fail as an error")
+        } catch (e: AssertionError) {
+            val msg = e.message.orEmpty()
+            assertTrue("expected Vitro history chart error, got: $msg", msg.contains("chart") && msg.contains("Vitro"))
         }
     }
 }

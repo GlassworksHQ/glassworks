@@ -107,7 +107,8 @@ test('moreInfoDialog clicks History header button once and waits for ha-more-inf
       props: { label: 'History', click: () => { historyClicks++; showHistory = true; } },
     });
     const infoEl = makeEl('ha-more-info-info');
-    const histEl = makeEl('ha-more-info-history-and-logbook');
+    const histShadow = makeShadow([]);
+    const histEl = makeEl('ha-more-info-history-and-logbook', { shadow: histShadow });
     const miShadow = makeShadow([waDialog, settingsBtn, historyBtn, infoEl]);
     const mi = makeEl('ha-more-info-dialog', {
       shadow: miShadow,
@@ -117,6 +118,7 @@ test('moreInfoDialog clicks History header button once and waits for ha-more-inf
     });
     const body = makeEl('body', { children: [mi] });
     globalThis.window = { devicePixelRatio: 1.5 };
+    globalThis.getComputedStyle = () => ({ visibility: 'visible', display: 'block', opacity: '1' });
     globalThis.document = {
       body,
       querySelector: (sel) => (sel === 'ha-more-info-dialog' ? mi : null),
@@ -134,15 +136,76 @@ test('moreInfoDialog clicks History header button once and waits for ha-more-inf
     assert.equal(second, null);
     assert.equal(historyClicks, 1);
 
-    // Mount ha-more-info-history-and-logbook in place of ha-more-info-info.
+    // Mount ha-more-info-history-and-logbook while still loading (no chart/timeline canvas yet): must wait (return null).
     assert.equal(showHistory, true);
     miShadow.children = [waDialog, histEl];
     miShadow.childNodes = [waDialog, histEl];
+    assert.equal(moreInfoDialog({ moreInfo: 'light.kitchen_ceiling', moreInfoTab: 'history' }), null,
+      'must wait until a real chart/timeline canvas is drawn inside ha-more-info-history-and-logbook');
+    assert.equal(historyClicks, 1);
+
+    // Spinner alongside canvas: still loading, must wait.
+    const canvasEl = makeEl('canvas', { rect: { x: 274, y: 156, width: 532, height: 60 }, props: { width: 798, height: 90 } });
+    const spinnerEl = makeEl('ha-spinner', { rect: { x: 500, y: 180, width: 32, height: 32 } });
+    const chartWrap = makeEl('state-history-charts', { shadow: makeShadow([canvasEl, spinnerEl]) });
+    histShadow.children = [chartWrap];
+    histShadow.childNodes = [chartWrap];
+    assert.equal(moreInfoDialog({ moreInfo: 'light.kitchen_ceiling', moreInfoTab: 'history' }), null,
+      'must wait while a spinner is still visible inside the History tab');
+
+    // Spinner gone and canvas drawn with non-zero buffer + rect: ready.
+    chartWrap.shadowRoot.children = [canvasEl];
+    chartWrap.shadowRoot.childNodes = [canvasEl];
     const third = moreInfoDialog({ moreInfo: 'light.kitchen_ceiling', moreInfoTab: 'history' });
-    assert.ok(third, 'returns open dialog once ha-more-info-history-and-logbook is mounted');
+    assert.ok(third, 'returns open dialog once ha-more-info-history-and-logbook has a drawn chart/timeline');
     assert.equal(third.mode, 'dialog');
     assert.equal(third.tab, 'history');
   } finally {
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+  }
+});
+
+test('moreInfoDialog retries clicking History after 5 s on unfrozen monotonic clock when Date.now is frozen (#2226)', () => {
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const origDateNow = Date.now;
+  const origPerf = globalThis.performance;
+  let monoMs = 1000;
+  try {
+    let historyClicks = 0;
+    const dialogEl = makeEl('dialog', { rect: { x: 250, y: 40, width: 580, height: 600 } });
+    const waDialog = makeEl('wa-dialog', { shadow: makeShadow([dialogEl]) });
+    const historyBtn = makeEl('ha-icon-button', {
+      attrs: { slot: 'headerActionItems' },
+      props: { label: 'History', click: () => { historyClicks++; } },
+    });
+    const infoEl = makeEl('ha-more-info-info');
+    const mi = makeEl('ha-more-info-dialog', {
+      shadow: makeShadow([waDialog, historyBtn, infoEl]),
+      props: { hass: { localize: () => 'History' } },
+    });
+    const body = makeEl('body', { children: [mi] });
+    globalThis.window = { devicePixelRatio: 1.5 };
+    globalThis.document = {
+      body,
+      querySelector: (sel) => (sel === 'ha-more-info-dialog' ? mi : null),
+      querySelectorAll: (sel) => body.querySelectorAll(sel),
+    };
+    Date.now = () => 1_700_000_000_000;
+    Object.defineProperty(globalThis, 'performance', { configurable: true, writable: true, value: { now: () => monoMs } });
+
+    assert.equal(moreInfoDialog({ moreInfo: 'light.kitchen_ceiling', moreInfoTab: 'history' }), null);
+    assert.equal(historyClicks, 1);
+    monoMs = 5500;
+    assert.equal(moreInfoDialog({ moreInfo: 'light.kitchen_ceiling', moreInfoTab: 'history' }), null);
+    assert.equal(historyClicks, 1);
+    monoMs = 6200;
+    assert.equal(moreInfoDialog({ moreInfo: 'light.kitchen_ceiling', moreInfoTab: 'history' }), null);
+    assert.equal(historyClicks, 2);
+  } finally {
+    Date.now = origDateNow;
+    Object.defineProperty(globalThis, 'performance', { configurable: true, writable: true, value: origPerf });
     globalThis.document = prevDoc;
     globalThis.window = prevWin;
   }

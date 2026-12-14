@@ -1108,17 +1108,41 @@ export function moreInfoDialog(opts) {
     const hv = mi && mi.shadowRoot ? historyView(mi) : null;
     if (!hv) {
       const asked = window.__gwMoreInfoTab;
-      if (!asked || asked.tab !== 'history' || Date.now() - asked.at > 5000) {
+      // Timed by performance.now() because holdClock freezes Date.now() during parity runs.
+      const now = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+      if (!asked || asked.tab !== 'history' || now - asked.at > 5000) {
         const label = (mi && mi.hass && typeof mi.hass.localize === 'function' && mi.hass.localize('ui.dialogs.more_info_control.history')) || 'History';
         const btns = mi && mi.shadowRoot ? [...mi.shadowRoot.querySelectorAll('ha-icon-button[slot="headerActionItems"]')] : [];
         const btn = btns.find((b) => b.label === label || (typeof b.getAttribute === 'function' && b.getAttribute('aria-label') === label));
         if (btn) {
           btn.click();
-          window.__gwMoreInfoTab = { tab: 'history', at: Date.now() };
+          window.__gwMoreInfoTab = { tab: 'history', at: now };
         }
       }
       return null;
     }
+    // Wait for a real drawn chart/timeline canvas inside ha-more-info-history-and-logbook with no visible spinner (#2226).
+    const isShown = (e) => {
+      const r = e.getBoundingClientRect();
+      if (!(r.width >= 1 && r.height >= 1)) return false;
+      const st = typeof getComputedStyle === 'function' ? getComputedStyle(e) : null;
+      return !st || (st.display !== 'none' && st.visibility !== 'hidden' && st.opacity !== '0');
+    };
+    let hasCanvas = false;
+    let hasSpinner = false;
+    const scan = (root) => {
+      if (!root) return;
+      for (const e of root.querySelectorAll('*')) {
+        if ((e.localName === 'ha-spinner' || e.localName === 'ha-circular-progress' || e.localName === 'mwc-linear-progress') && isShown(e)) {
+          hasSpinner = true;
+        } else if (e.localName === 'canvas' && e.width > 0 && e.height > 0 && isShown(e)) {
+          hasCanvas = true;
+        }
+        if (e.shadowRoot) scan(e.shadowRoot);
+      }
+    };
+    scan(hv.shadowRoot || hv);
+    if (!hasCanvas || hasSpinner) return null;
     return { ...open, tab: 'history' };
   }
   if (open && opts?.moreInfoLightColor) {

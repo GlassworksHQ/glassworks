@@ -11,6 +11,9 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 ## [Unreleased]
 
+### Fixed
+- **Vitro's More Info History tab header matches Home Assistant's:** shows the back arrow (`‹`) instead of Close (`×`), hides the History icon while you're already on the History tab, and returns to Controls when you tap Back or press Back.
+
 ## [1.1.6] - 2026-12-13
 
 **Lets lululemon Studio Mirror 1.1 panels on frame 0.1.0 install signed frame updates from Home Assistant.**

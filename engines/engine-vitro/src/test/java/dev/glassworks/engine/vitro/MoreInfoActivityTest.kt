@@ -162,6 +162,43 @@ class MoreInfoActivityTest {
     }
 
     @Test
+    fun theHistoryTabShowsBackButtonHidesHistoryAndReturnsOnBack() {
+        // #2338: HA's ha-more-info-dialog replaces Close with ha-icon-button-prev (back_to_info) and hides header
+        // action buttons (including History) when _currView === "history"; tapping Back or pressing KEYCODE_BACK
+        // returns to Controls without dismissing the sheet.
+        val light = EntityState("light.desk", "on", mapOf("friendly_name" to "Desk", "supported_color_modes" to listOf("onoff"), "color_mode" to "onoff"))
+        val sheet = open(store(light), light.entityId)
+        val close = all(sheet).single { it.contentDescription == "Close" }
+        val history = sheet.historyTabButton
+        assertEquals(View.VISIBLE, history.visibility)
+        assertEquals("Close", close.contentDescription)
+
+        history.performClick()
+        idle()
+        assertTrue("sheet switched to history", sheet.isShowingHistory)
+        assertEquals("History button hidden on History tab", View.GONE, history.visibility)
+        assertEquals("Back to info", close.contentDescription)
+        assertFalse("sheet stays open on History tab", sheet.isDismissed)
+
+        close.performClick()
+        idle()
+        assertFalse("tapping Back returns to Controls", sheet.isShowingHistory)
+        assertFalse("tapping Back does not dismiss sheet", sheet.isDismissed)
+        assertEquals("History button visible again on Controls", View.VISIBLE, history.visibility)
+        assertEquals("Close", close.contentDescription)
+
+        // Pressing KEYCODE_BACK on History tab also returns to Controls without dismissing.
+        history.performClick()
+        idle()
+        assertTrue(sheet.isShowingHistory)
+        sheet.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_BACK))
+        idle()
+        assertFalse(sheet.isShowingHistory)
+        assertFalse(sheet.isDismissed)
+        assertEquals(View.VISIBLE, history.visibility)
+    }
+
+    @Test
     fun theRowsAreWrittenAgainOnceTheDomainsStateWordsArrive() {
         // The sheet follows an entity no card does: its domain's words come with that subscription, after the stream's
         // first rows. HA's "Away" replaces the raw state once they're in (device parity run, activity-device-tracker).
