@@ -3,7 +3,7 @@
  "frame": "tablet",
  "source": "fakeha",
  "pngSha256": "fe0c66893dce9adece0a1ef6a70d4b993722542925bdd0a80bf1531474a6427c",
- "captureEnv": 2,
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -30,7 +30,8 @@
    "w": 580,
    "h": 372,
    "type": "ha-more-info-dialog",
-   "mode": "dialog"
+   "mode": "dialog",
+   "toggleButtons": []
   }
  ],
  "texts": [
@@ -344,12 +345,12 @@
   ],
   "areas": [
    {
-    "area_id": "kitchen",
-    "name": "Kitchen"
-   },
-   {
     "area_id": "living_room",
     "name": "Living Room"
+   },
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen"
    }
   ],
   "requested": {

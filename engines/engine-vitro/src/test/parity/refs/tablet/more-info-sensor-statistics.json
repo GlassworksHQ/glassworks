@@ -2,7 +2,8 @@
  "case": "more-info-sensor-statistics",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "4b71e0223ade430ae5186248f4d62171c8abec9da7dbc600358a2b5a963f674c",
+ "pngSha256": "a702c7e63eb99188bf76d584c6329a4685897f7641b7e21a8910a5703617be68",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -29,7 +30,8 @@
    "w": 580,
    "h": 513.19,
    "type": "ha-more-info-dialog",
-   "mode": "dialog"
+   "mode": "dialog",
+   "toggleButtons": []
   }
  ],
  "texts": [
@@ -39,7 +41,7 @@
    "text": "Study ▸ Study Desk Sensor",
    "x": 60,
    "y": 18,
-   "w": 165.83,
+   "w": 164.03,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -52,7 +54,7 @@
    "text": "Illuminance",
    "x": 60,
    "y": 34,
-   "w": 103.75,
+   "w": 103,
    "h": 24,
    "size": 20,
    "weight": 500,
@@ -65,7 +67,7 @@
    "text": "Illuminance",
    "x": 72,
    "y": 92.41,
-   "w": 71.81,
+   "w": 71,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -78,7 +80,7 @@
    "text": "3 minutes ago",
    "x": 72,
    "y": 112.2,
-   "w": 88.58,
+   "w": 88,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -89,9 +91,9 @@
    "slot": 0,
    "clipped": false,
    "text": "792 lx",
-   "x": 518.61,
+   "x": 519,
    "y": 103.8,
-   "w": 37.39,
+   "w": 37,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -104,7 +106,7 @@
    "text": "History",
    "x": 24,
    "y": 152,
-   "w": 64.33,
+   "w": 64,
    "h": 24,
    "size": 20,
    "weight": 500,
@@ -117,7 +119,7 @@
    "text": "5-minute aggregated",
    "x": 24,
    "y": 182,
-   "w": 110.58,
+   "w": 113,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -128,9 +130,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Show more",
-   "x": 485.72,
+   "x": 486,
    "y": 165.39,
-   "w": 70.28,
+   "w": 70,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -206,12 +208,65 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.illuminance.name": "Illuminance"
    },
    "entity": {}
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "sensor.study_desk_illuminance"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": "dev-study-desk-sensor",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "sensor.study_desk_illuminance",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-sensor-study_desk_illuminance",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {},
+    "original_name": "Illuminance",
+    "platform": "esphome",
+    "translation_key": null,
+    "unique_id": "sensor.study_desk_illuminance",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  },
   {
    "request": {
     "type": "recorder/get_statistics_metadata",

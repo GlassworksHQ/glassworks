@@ -65,15 +65,22 @@ object VitroDump {
         return out
     }
 
+    /** The shown Sections view header card container (`ViewHeaderLayout` / `hui-view-header` `.heading`), or null (#2259). */
+    fun viewHeaderCard(viewRoot: VitroView): View? =
+        all(viewRoot).filterIsInstance<dev.glassworks.engine.vitro.ui.SectionsViewLayout>().firstOrNull()
+            ?.let { layout -> (layout.header as? dev.glassworks.engine.vitro.ui.ViewHeaderLayout)?.takeIf { it.isShown }?.headerCardSlot }
+
     /** The top-level card slots, in order, each with the index of its section (-1 outside a Sections view). */
     fun slots(viewRoot: VitroView): List<Pair<View, Int>> {
         otherViewSlots(viewRoot)?.let { return it.map { v -> v to -1 } }
         val sectionsGrid = all(viewRoot).filterIsInstance<HaGridLayout>().firstOrNull()
             ?: return panelViewSlots(viewRoot).map { v -> v to -1 }
-        // The view's sections, then its sidebar's while it shows, as HA's document has them (the host's ParityRender too).
+        // The view's header card (when shown, #2259), then its sections, then its sidebar's while it shows, as HA's
+        // document has them (the host's ParityRender too).
         val sections = all(viewRoot).filterIsInstance<dev.glassworks.engine.vitro.ui.SectionsViewLayout>().firstOrNull()
             ?.sectionsInDocumentOrder() ?: (0 until sectionsGrid.childCount).map(sectionsGrid::getChildAt)
         val out = ArrayList<Pair<View, Int>>()
+        viewHeaderCard(viewRoot)?.let { out += it to -1 }
         for ((i, section) in sections.withIndex()) {
             if (section.visibility != View.VISIBLE) continue
             val grid = all(section).filterIsInstance<HaGridLayout>().firstOrNull() ?: continue
@@ -498,6 +505,7 @@ object VitroDump {
         }
         if (vv != null && !dialog && !panel && !chrome) {
             val columns = masonryColumns(vv)
+            viewHeaderCard(vv)?.let { addViewRegion(regions, "view-header", it, color = true) }
             for ((i, pair) in slots(vv).withIndex()) {
                 val (v, section) = pair
                 val at = screen(v)

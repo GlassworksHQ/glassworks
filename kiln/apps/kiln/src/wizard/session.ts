@@ -10,7 +10,7 @@ import {
 import type { AppPhase, AppResult, AppSettings, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
 import { standardOf } from '../standard/frame';
 import { StandardSession } from '../standard/session';
-import { firstStart, initial, undoDepth, undoDepths, undoGivenBack, type Flow, type WizardState } from './state';
+import { firstStart, initial, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoGivenBack, type Flow, type WizardState } from './state';
 
 export { Store } from '../standard/session';
 
@@ -159,10 +159,11 @@ export class Session extends StandardSession {
     }, this.d.recipe.restoreLoader, wipe);
     this.ui.progress({ overall: 0.98, phase: 'verify', phasePct: 1, title: 'Restarting the panel', sub: '' });
     this.result = undefined;
+    const doneKind = this.s.undo.skipped && !this.s.undo.appsBack ? 'factory' : depth;
     this.dispatch({
       type: 'done', done: {
         title: 'Original software restored',
-        body: this.d.frame.undo[depth].restored,
+        body: this.d.frame.undo[doneKind].restored,
       },
     });
   }
@@ -390,17 +391,17 @@ export class Session extends StandardSession {
     return this.giveBack(picked, this.undoFiles, undoDepth(u, this.d.frame)).finally(() => { this.givingBack = false; });
   }
 
-  /** Factory reset only: skip removing Glassworks over USB (e.g. panel won't start Android) and go straight to recovery. */
+  /** Skip removing Glassworks over USB (e.g. panel won't start Android) and go straight to recovery. */
   async undoSkipRemove(): Promise<void> {
-    if (!this.undoFiles || undoDepth(this.s.undo, this.d.frame) !== 'factory') return;
+    if (!this.undoFiles || !undoCanSkipRemove(this.s.undo, this.d.frame)) return;
     if (!(await this.checkUndoBackup(this.undoFiles))) return;
     this.dispatch({ type: 'undo', patch: { tried: true, skipped: true, note: undefined } });
     this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
   }
 
-  /** Keep settings, when Glassworks stayed active: switch to factory reset and move straight to recovery mode. */
+  /** Keep settings, when Glassworks stayed active: switch to factory reset (on frames that wipe) and move straight to recovery mode. */
   async undoSwitchToFactory(): Promise<void> {
-    if (!this.undoFiles || !undoDepths(this.d.frame).includes('factory')) return;
+    if (!this.undoFiles || !undoCanFactoryReset(this.d.frame)) return;
     if (!(await this.checkUndoBackup(this.undoFiles))) return;
     this.dispatch({ type: 'undo', patch: { depth: 'factory', tried: true, skipped: false, note: undefined } });
     this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
@@ -436,7 +437,7 @@ export class Session extends StandardSession {
           this.dispatch({ type: 'undo', patch: { tried: true, skipped: false, locked: true, note: { kind: wipes ? 'ok' : 'err', title: words.stillOn, sub: `${r.note}${after}` } } });
           return;
         }
-        const or = undoDepths(this.d.frame).includes('factory') ? ', or switch to a factory reset' : '';
+        const or = undoCanFactoryReset(this.d.frame) ? ', or switch to a factory reset' : '';
         this.dispatch({ type: 'undo', patch: { tried: true, skipped: false, locked: true, note: { kind: 'err', title: words.stillOn, sub: `${r.note} Try again${or}.` } } });
         return;
       }

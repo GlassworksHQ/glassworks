@@ -16,8 +16,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 /** ha-list-item-option delegates the checkbox semantics and touches to the row. Its ha-checkbox
  * draws a 20 px control with a 2 px outline, and scales Web Awesome's 1em (14 px) icon by 0.9.
  * In the icon's 16-unit square the mixed stroke spans 4/7 of the width. The tick's centerline
- * runs from (32,320) through (160,448) to (416,96) in the 448 by 512 check. GeckoView places its left edge at the start
- * of the 16 by 16 SVG, leaving two units on the right. */
+ * runs from (32,320) through (160,448) to (416,96) in the 448 by 512 check. */
 internal class SourceCheckbox(ctx: VitroCardContext, checked: Boolean, mixed: Boolean) : View(ctx.context) {
     private val vars = ctx.theme.vars
     private fun color(key: String): Int? = vars[key]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, vars, 0)) }
@@ -31,7 +30,8 @@ internal class SourceCheckbox(ctx: VitroCardContext, checked: Boolean, mixed: Bo
             ?: color("wa-color-brand-on-loud") ?: Color.WHITE
     }
     private val mark = Path()
-    private val iconSize = 14f * ctx.dp * ctx.theme.fontScale * 0.9f
+    private val em = 14f * ctx.dp * ctx.theme.fontScale
+    private val tick = checked && !mixed
     private val borderWidth = ctx.px(2f)
 
     init {
@@ -64,9 +64,14 @@ internal class SourceCheckbox(ctx: VitroCardContext, checked: Boolean, mixed: Bo
         // The control is 20 CSS px even at 200% text size. Fit the entire SVG inside the border.
         val inside = minOf(width, height) - 2 * borderWidth
         if (inside <= 0) return
-        val scale = minOf(iconSize, inside.toFloat()) / 16f
+        val scale = minOf(em * 0.9f, inside.toFloat()) / 16f
         canvas.save()
-        canvas.translate(width / 2f, height / 2f)
+        // Snap a half-pixel origin (e.g. 21 px inside 30 px), centering the 448-wide tick
+        // within its 512-high box. Rounding em first would also move nearby fractional sizes.
+        val snap = tick && em * 0.9f <= inside && (height - em) % 2f == 1f
+        val center = if (snap) 0.5f else 0f
+        val inset = if (snap) scale else 0f
+        canvas.translate(width / 2f + center + inset, height / 2f + center)
         canvas.scale(scale, scale)
         canvas.drawPath(mark, ink)
         canvas.restore()

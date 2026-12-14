@@ -80,8 +80,7 @@ internal fun VitroView.pinIfFixed(
 internal fun VitroView.subviewBackRow(view: ViewConfig, ctx: VitroCardContext): View {
     val theme = headerTheme()
     val panel = drawnDashboard() in StrategyPanels.ALL
-    val color = if (panel) listOf("app-header-text-color", "sidebar-text-color")
-        .firstNotNullOfOrNull { ThemeResolver.parseColor(theme.vars[it]) } ?: theme.primaryTextColor else theme.headerText()
+    val color = theme.headerText(panel)
     val height = ThemeResolver.parseDimensionDp(theme.vars["header-height"], 56f)
     val (borderCssPx, borderColor) = headerBorder(theme.vars["app-header-border-bottom"], theme.vars["divider-color"])
     val border = if (borderCssPx > 0f) (borderCssPx * dp).toInt().coerceAtLeast(1) else 0

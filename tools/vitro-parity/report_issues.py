@@ -512,7 +512,8 @@ def device_entries(known, findings):
     """device-known.json's links in open.json's shape, for the device findings: links by card key (preferring the
     primary or a tripped check, then any listed check's issue on that card, since a card-type issue covers all checks).
     A borderline-ceiling entry (`"level": "borderline"`) marks the link `escalated` when any failing check is unlisted
-    or past CLEAR_MARGIN, so plan() reports it on the issue."""
+    or past CLEAR_MARGIN, and a scoped entry (`"level": "scoped"`) marks it `escalated` when any failing check is
+    unlisted (#2340), so plan() reports it on the issue."""
     out = {}
     for f in findings:
         if f.source != "device":
@@ -527,9 +528,14 @@ def device_entries(known, findings):
              next((v for _, v in sorted(e.items()) if issue_number(v)), None))
         if n:
             entry = {"issue": n}
-            if raw.get("level") == "borderline":
+            level = raw.get("level")
+            if level == "borderline":
                 excused = {c for c, v in e.items() if issue_number(v)}
                 if any(c not in excused or is_clear_check(c, v, f.weight_tol) for c, v in f.checks.items()):
+                    entry["escalated"] = True
+            elif level == "scoped":
+                excused = {c for c, v in e.items() if issue_number(v)}
+                if any(c not in excused for c in f.checks):
                     entry["escalated"] = True
             out[f.key] = entry
     return out
@@ -780,7 +786,7 @@ def worse_than(f, rec):
     if not rec:
         return False
     for c, v in f.checks.items():
-        if c != "cards" and c in rec and v > rec[c] + SLACK.get(c, 0):
+        if (c != "cards" or f.source == "device") and c in rec and v > rec[c] + SLACK.get(c, 0):
             return True
     return "slotDelta" in rec and f.slot_delta != 0 and f.slot_delta != rec["slotDelta"]
 
@@ -829,7 +835,9 @@ def plan(fams, open_entries, issues, split=(), max_new=10, this_run=None):
                 # record (a host case) and whatever the reporter recorded for it on that issue before.
                 rec = merge_records(open_record(entry) if f.source == "host" else None,
                                     issues[own].record(f.key) if own in issues else None)
-                new_check = bool(entry.get("escalated")) and (rec is None or any(c not in rec for c in f.checks if c != "cards"))
+                new_check = bool(entry.get("escalated")) and (
+                    rec is None or any(c not in rec for c in f.checks if c != "cards" or f.source == "device")
+                )
                 if new_check or worse_than(f, rec):
                     worse.append((f, own))
             elif f.key not in k:
@@ -1234,7 +1242,7 @@ def strips(findings, count):
 
 def record_of(f):
     """What a state block records for a case: every failing check, and the signed card-slot delta when it has one."""
-    rec = {c: round(v, 4) for c, v in f.checks.items() if c != "cards"}
+    rec = {c: round(v, 4) for c, v in f.checks.items() if c != "cards" or f.source == "device"}
     if f.slot_delta:
         rec["slotDelta"] = f.slot_delta
     return rec
@@ -1732,8 +1740,12 @@ def read_device_known(path):
 
 
 def write_device_known(path, known):
-    """Writes device-known.json as DeviceParityReportTest does: one line per card, keys as they come."""
-    body = ",\n".join(" " + json.dumps(k) + ": {" + ", ".join(f"{json.dumps(c)}: {json.dumps(v)}" for c, v in e.items()) + "}"
+    """Writes device-known.json as DeviceParityReportTest does: one line per card, keys as they come, metadata last."""
+    def ordered(e):
+        return [(c, v) for c, v in e.items() if c not in DEVICE_KNOWN_META] + [
+            (c, e[c]) for c in DEVICE_KNOWN_META if c in e
+        ]
+    body = ",\n".join(" " + json.dumps(k) + ": {" + ", ".join(f"{json.dumps(c)}: {json.dumps(v)}" for c, v in ordered(e)) + "}"
                       for k, e in known.items() if not k.startswith("_"))
     head = ' "_comment": ' + json.dumps(known.get("_comment", ""), ensure_ascii=False)
     with open(path, "w", encoding="utf-8", newline="\n") as fh:
@@ -1756,6 +1768,11 @@ def link_device_known(path, actions, issues=None, corpus_dir=PARITY):
     known = read_device_known(path)
     if known is None:
         return 0
+    was_unlinked = {
+        k: all(unlinked(v) for c, v in e.items() if c not in DEVICE_KNOWN_META)
+        for k, e in known.items()
+        if not k.startswith("_") and isinstance(e, dict)
+    }
     linked = 0
     for a in actions:
         n = a.filed if a.kind == "file" else a.issue
@@ -1774,6 +1791,13 @@ def link_device_known(path, actions, issues=None, corpus_dir=PARITY):
     if issues:
         failing = {f.key: f.checks for a in actions if a.fam.source == "device" for f in a.fam.findings}
         linked += len(backfill_device_known(known, issues, corpus_dir, failing)[0])
+    # Newly linked entries default to `"level": "scoped"` so they excuse only their listed checks (#2340);
+    # existing already-linked clear entries and explicit `"level": "borderline"` entries stay as they are.
+    for k, e in known.items():
+        if not was_unlinked.get(k) or "level" in e:
+            continue
+        if any(not unlinked(v) for c, v in e.items() if c not in DEVICE_KNOWN_META):
+            e["level"] = "scoped"
     write_device_known(path, known)
     return linked
 
