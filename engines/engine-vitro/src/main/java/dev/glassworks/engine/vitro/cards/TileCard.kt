@@ -339,9 +339,12 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                 // ha-tile-container `.container.inline ::slotted([slot=features-inline])`:
                 // width: calc(50% - var(--column-gap, 0px) / 2 - 12px); --column-gap is 8px in a sections grid, 0px outside.
                 val colGap = if (ctx.cardLayout == "grid") 8f else 0f
-                val extraW = (tileContainer?.layoutParams as? MarginLayoutParams)?.let { -(it.leftMargin + it.rightMargin) } ?: 0
-                val containerW = MeasureSpec.getSize(widthMeasureSpec) + extraW
-                val w = (containerW / 2 - ctx.px(colGap / 2f + 12f)).coerceAtLeast(0)
+                // Snap the two edges separately. The negative margins extend equally past the card
+                // before snapping, so the 50% line still passes through the card's true midpoint.
+                val cardW = MeasureSpec.getSize(widthMeasureSpec)
+                val far = cardW - ((tileContainer?.layoutParams as? MarginLayoutParams)?.rightMargin ?: 0)
+                val start = Math.round(cardW / 2f + (colGap / 2f + 12f) * ctx.dp)
+                val w = (far - start).coerceAtLeast(0)
                 if (slot.layoutParams.width != w) slot.layoutParams.width = w
             }
         }

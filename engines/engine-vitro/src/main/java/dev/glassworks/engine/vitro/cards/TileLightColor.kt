@@ -286,7 +286,9 @@ internal class TileLightColor(
                 val half = h / 5f
                 val inset = window.strokeWidth / 2f
                 val r = 8f * ctx.dp - inset
-                canvas.drawRoundRect(w / 2f - half + inset, inset, w / 2f + half - inset, h - inset, r, r, window)
+                val left = Math.round(w / 2f - half)
+                val right = Math.round(w / 2f + half)
+                canvas.drawRoundRect(left + inset, inset, right - inset, h - inset, r, r, window)
             }
             val fraction = value / 100f
             cursor?.draw(canvas, w, h, if (!handle) null else if (mirrored) 1f - fraction else fraction)

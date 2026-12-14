@@ -9,6 +9,7 @@ import android.app.Application
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.ClimateHandle
 import dev.glassworks.engine.vitro.cards.HaControlSelectMenu
 import dev.glassworks.engine.vitro.cards.HaIconToggleGroup
 import dev.glassworks.engine.vitro.cards.MoreInfoClimateView
@@ -18,6 +19,7 @@ import dev.glassworks.engine.vitro.cards.ThermostatDialView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -112,6 +114,45 @@ class MoreInfoClimateTest {
     }
 
     @Test
+    fun aPendingTemperatureCommitRechecksAvailability() {
+        val sheet = open("supported_features" to 1)
+        checkCommit(sheet, "set_temperature", "temperature", 24.0) { onCommit(24.0) }
+    }
+
+    @Test
+    fun aPendingRangeCommitRechecksAvailability() {
+        val sheet = open("supported_features" to 2, "target_temp_low" to 19, "target_temp_high" to 25, state = "heat_cool")
+        checkCommit(sheet, "set_temperature", "target_temp_low", 20.0) { onRangeCommit(ClimateHandle.LOW, 20.0, 25.0) }
+    }
+
+    @Test
+    fun aPendingHumidityCommitRechecksAvailability() {
+        val sheet = open("supported_features" to (1 or 4), "humidity" to 45, "current_humidity" to 52)
+        all(sheet).filterIsInstance<HaIconToggleGroup<*>>().single().getChildAt(1).performClick()
+        ShadowLooper.idleMainLooper()
+        checkCommit(sheet, "set_humidity", "humidity", 50.0) { onCommit(50.0) }
+    }
+
+    private fun checkCommit(
+        sheet: MoreInfoSheet, service: String, key: String, value: Double, finish: ThermostatDialView.() -> Unit,
+    ) {
+        val dial = all(sheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
+        val available = store[AC]!!
+        // Between the edit and its delayed commit HA can change only the state, keeping all
+        // target attributes and capabilities. The already-bound dial must consult the store.
+        store.putLocal(available.copy(state = "unavailable"))
+        dial.finish()
+        assertTrue(services.isEmpty())
+        assertEquals("unavailable", store[AC]!!.state)
+        store.putLocal(available)
+        dial.finish()
+        assertEquals("climate.$service", services.single().substringBefore(' '))
+        val data = JSONObject(services.single().substringAfter(' '))
+        assertEquals(AC, data.getString("entity_id"))
+        assertEquals(value, data.getDouble(key), 0.0)
+    }
+
+    @Test
     fun aRangeOnlyClimateIgnoresAStraySingleTarget() {
         val sheet = open("supported_features" to 2, "target_temp_low" to 19, "target_temp_high" to 25, state = "heat_cool")
         val dial = all(sheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
@@ -140,6 +181,88 @@ class MoreInfoClimateTest {
         val shown = if (line.getEllipsisCount(0) > 0) label.text.take(line.getEllipsisStart(0)).toString() + "…" else line.text.toString()
         assertEquals("Horizontal swi…", shown)
         assertEquals("Horizontal swing mode", menu.contentDescription)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun rtlMenuCutsFromTheVisualLeftEvenInsideAnEnglishRun() {
+        // ha-control-select-menu in GeckoView 20261125.1, 1.5x, dir=rtl on an English device.
+        val previous = HaLocale.current
+        try {
+            HaLocale.set(previous.copy(language = "he"), notify = false)
+            val c = ctx()
+            val label = "מצב מאוורר אוטומטי"
+            val menu = HaControlSelectMenu(c, "mdi:fan", label)
+            val (title, value) = all(menu).filterIsInstance<TextView>()
+            fun cut(view: TextView, expected: String) {
+                val line = view.layout
+                val shown = line.text.toString().replace("\u200f", "").replace("\u200e", "")
+                assertEquals(expected, shown)
+                val marker = line.text.indexOf('…')
+                assertTrue("the dots belong at the left edge of $shown", line.isRtlCharAt(marker) &&
+                    line.getPrimaryHorizontal(marker + 1) <= line.getLineLeft(0) + 1)
+            }
+            fun check(width: Float, mode: String, expected: String) {
+                menu.bind(listOf("fan" to mode), "fan", true)
+                menu.measure(View.MeasureSpec.makeMeasureSpec(c.px(width), View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(c.px(48f), View.MeasureSpec.EXACTLY))
+                menu.layout(0, 0, menu.measuredWidth, menu.measuredHeight)
+                cut(value, expected)
+                cut(title, if (width == 120f) "מצב מאוור…" else "מצב מאוורר או…")
+                assertEquals(label, menu.contentDescription)
+                assertEquals(mode, value.text.toString())
+                assertEquals(c.px(10f), (title.parent as View).left)
+            }
+            // Both spaces fit, one between the runs and one before the digit in "Turbo 2".
+            check(120f, "עוצמה Turbo 2 גבוהה", "עוצמה  2…")
+            val line = value.layout
+            assertFalse("the space before 2 stays to its left", line.isRtlCharAt(line.text.lastIndexOf(' ')))
+            check(140f, "עוצמה Turbo 2 גבוהה", "עוצמה rbo 2…")
+            check(120f, "Turbo 2 מהירות גבוהה", "Turbo 2 …")
+            check(140f, "Turbo 2 מהירות גבוהה", "Turbo 2 מהי…")
+            menu.bind(listOf("fan" to "Auto"), "fan", true)
+            menu.measure(View.MeasureSpec.makeMeasureSpec(c.px(140f), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(c.px(48f), View.MeasureSpec.EXACTLY))
+            menu.layout(0, 0, menu.measuredWidth, menu.measuredHeight)
+            assertEquals("Auto", value.layout.text.toString())
+            assertEquals(0f, value.layout.getLineLeft(0), 0.01f)
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun theVisualRightClusterDecidesWhetherAnRtlMenuCanShowTheMarker() {
+        // HA 20261125.1 in GeckoView, 66 CSS px control, 16 px left for each text run.
+        val previous = HaLocale.current
+        try {
+            HaLocale.set(previous.copy(language = "he"), notify = false)
+            val c = ctx()
+            fun check(text: String, expectedTitle: String, expectedValue: String) {
+                val menu = HaControlSelectMenu(c, "mdi:fan", text)
+                menu.bind(listOf("fan" to text), "fan", true)
+                menu.measure(View.MeasureSpec.makeMeasureSpec(c.px(66f), View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(c.px(48f), View.MeasureSpec.EXACTLY))
+                menu.layout(0, 0, menu.measuredWidth, menu.measuredHeight)
+                val lines = all(menu).filterIsInstance<TextView>()
+                val shown = lines.map { it.layout.text.toString().replace("\u200f", "").replace("\u200e", "") }
+                assertEquals(listOf(expectedTitle, expectedValue), shown)
+                for (line in lines) {
+                    assertEquals(text, line.text.toString())
+                    assertEquals(android.view.Gravity.RIGHT, line.gravity and android.view.Gravity.HORIZONTAL_GRAVITY_MASK)
+                    assertEquals(android.text.Layout.DIR_RIGHT_TO_LEFT, line.layout.getParagraphDirection(0))
+                }
+            }
+            // Only the i's fit beside the marker. Reversing the English letters leaves a
+            // wide W at the right, so Gecko clips the whole line there without a marker.
+            check("WWii מצב", "ii…", "i…")
+            check("iiWW מצב", "iiWW מצב", "iiWW מצב")
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
     }
 
     @Test

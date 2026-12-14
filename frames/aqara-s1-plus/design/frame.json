@@ -80,10 +80,6 @@
     {
       "label": "Extras",
       "value": "Wired wall base on a UART"
-    },
-    {
-      "label": "Root",
-      "value": "FEL, then a patched boot image"
     }
   ],
   "provides": ["microphone", "speaker", "silabs-radio", "s1-wall-base", "bluetooth-le"],
@@ -109,45 +105,45 @@
     }
   },
   "install": {
-    "how": "In the browser, over USB. It backs the panel up first, then roots and flashes it."
+    "how": "Automatic browser install in Chrome or Edge over USB (no command line). Kiln walks you through lifting the back cover to press the recovery button, backs up your stock software first, installs Glassworks, and gives you one-click Undo back to Aqara anytime."
   },
   "ratings": {
     "difficulty": {
       "value": "medium",
-      "detail": "Browser install, but the back cover comes off"
+      "detail": "Automatic browser install in Chrome or Edge; back cover comes off once to press a button, no CLI"
     },
     "reversible": {
       "value": "yes",
-      "detail": "Restores the original software from the backup"
+      "detail": "One-click Undo in Kiln restores Aqara's original software from the automatic backup"
     },
     "modifiesAndroid": {
       "value": "yes",
-      "detail": "Boot image patched, verified boot off"
+      "detail": "Kiln updates the boot image automatically for radio controls and background updates"
     },
     "root": {
       "value": "required",
-      "detail": "Magisk and a root helper"
+      "detail": "Added automatically during the browser install for radio controls and background updates"
     },
     "opensDevice": {
       "value": "yes",
-      "detail": "To reach the FEL button"
+      "detail": "Back cover comes off once to press the recovery button"
     },
     "vendorApps": {
       "value": "disabled",
-      "detail": "Aqara's apps stay installed"
+      "detail": "Aqara's apps stay installed so Undo can re-enable them"
     },
     "wipes": {
       "value": "no"
     },
     "backup": {
       "value": "automatic",
-      "detail": "Before anything is written"
+      "detail": "Kiln backs up your stock software before writing anything"
     },
     "updates": {
       "value": "ha"
     }
   },
-  "ratingsNote": "Without root, the app can install over adb on its own, but you lose the radio modes.",
+  "ratingsNote": "Installing the app alone over ADB skips the boot patch, but you lose the built-in Zigbee and Thread radio modes.",
   "credits": [
     {
       "id": "sunxi-tools",

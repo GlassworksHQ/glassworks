@@ -240,7 +240,7 @@ class DeviceParityReportTest {
         assumeTrue("no -PvitroDeviceParity: tools/vitro-parity/device.sh runs this after the emulator", dirName != null)
         val dir = File(dirName!!)
         val outDir = (System.getProperty("vitro.device.report")?.let(::File) ?: File(RepoFiles.root, "engines/engine-vitro/build/reports/vitro-parity-device")).apply { mkdirs() }
-        val knownFile = File(corpus, "device-known.json")
+        val knownFile = System.getProperty("vitro.device.known")?.takeIf { it.isNotBlank() }?.let(::File) ?: File(corpus, "device-known.json")
         val known = DeviceKnown(knownFile)
         val caseIds = File(corpus, "corpus").listFiles().orEmpty().filter { it.name.endsWith(".json") }.map { it.name.removeSuffix(".json") }.toSet()
         // The list itself first: an entry without an issue, for a retired case or a width the run doesn't draw would
@@ -288,8 +288,9 @@ class DeviceParityReportTest {
             val vb = File(b, "vitro.png").takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.path) }
             val dialog = batch.has("more_info")
             val panel = batch.has("panel")
+            val chromeMode = batch.has("chrome")
             val viewport = batch.optString("viewport").ifBlank { null }
-            val sections = if (dialog || panel) null else batch.optJSONArray("sections")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+            val sections = if (dialog || panel || chromeMode) null else batch.optJSONArray("sections")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
             val units: List<Triple<String, Int?, Int?>> = sections?.mapIndexed { si, s -> Triple(s.getString("case"), s.getInt("width"), si) }
                 ?: listOf(Triple(batch.getJSONArray("cases").getString(0), null, null))
             // A viewport screen drawn at the wrong wm size (dropped wm size or resize timeout) must never pass silently (#2122).
@@ -346,6 +347,13 @@ class DeviceParityReportTest {
                 val blank = listOf("web" to web, "Vitro" to vit).filter { it.second.optBoolean("blank") }
                 if (blank.isNotEmpty()) {
                     cards += card(null, null, notes, blank.joinToString { (side, _) -> "the $side capture stayed blank" })
+                    continue
+                }
+                // A chrome screen must actually open and report every surface declared by its case (`chrome`) on BOTH
+                // renderers (header, overflow menu, narrow drawer, or docked expanded/collapsed sidebar); two closed
+                // dashboards must never compare as a match (#2211).
+                chromeSurfaceError(batch, wd, vd, density)?.let { err ->
+                    cards += card(null, null, notes, err)
                     continue
                 }
                 val wIdx = ws.indices.filter { si == null || ws[it].optInt("section") == si }
@@ -997,6 +1005,65 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
                 }
             }
             return if (problems.isEmpty()) null else "wrong viewport size: ${problems.distinct().joinToString("; ")}"
+        }
+
+        /**
+         * Verifies that a chrome parity screen (`batch.chrome`) actually opened and reported its requested surfaces
+         * on BOTH renderers (header, open overflow menu, narrow overlay drawer, or docked expanded/collapsed sidebar).
+         * Returns a comparison error naming the missing/wrong-state surface and renderer(s), or null when satisfied (#2211).
+         */
+        internal fun chromeSurfaceError(batch: JSONObject, wd: JSONObject, vd: JSONObject, density: Float): String? {
+            val chrome = batch.optJSONObject("chrome") ?: return null
+            val action = chrome.optString("action").ifBlank { null }
+            val sidebar = chrome.optString("sidebar", "always_hidden").ifBlank { "always_hidden" }
+            val viewport = batch.optString("viewport")
+            fun regionsCss(dump: JSONObject, scale: Double): Map<String, Double> {
+                val out = LinkedHashMap<String, Double>()
+                val arr = dump.optJSONArray("regions") ?: return out
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val name = o.optString("name").ifBlank { continue }
+                    val box = o.optJSONObject("box") ?: continue
+                    val w = box.optDouble("w", 0.0) / scale
+                    val h = box.optDouble("h", 0.0) / scale
+                    if (w > 0.0 && h > 0.0) out[name] = w
+                }
+                return out
+            }
+            val webRegs = regionsCss(wd, 1.0)
+            val vitRegs = regionsCss(vd, density.toDouble())
+            val problems = ArrayList<String>()
+            fun requireRegion(name: String) {
+                val missing = listOfNotNull(
+                    if (name !in webRegs) "web" else null,
+                    if (name !in vitRegs) "Vitro" else null,
+                )
+                if (missing.isNotEmpty()) problems += "$name missing in ${missing.joinToString(" and ")}"
+            }
+            requireRegion("header")
+            when (action) {
+                "overflow" -> requireRegion("overflow-menu")
+                "drawer" -> requireRegion("sidebar")
+                null -> if (viewport != "narrow" && (sidebar == "docked" || sidebar == "auto")) {
+                    requireRegion("sidebar")
+                    val wantExpanded = sidebar == "docked"
+                    val wrong = listOfNotNull(
+                        webRegs["sidebar"]?.let { w ->
+                            val ok = if (wantExpanded) w >= 160.0 else w in 20.0..120.0
+                            if (!ok) "web (${f1(w)} px)" else null
+                        },
+                        vitRegs["sidebar"]?.let { w ->
+                            val ok = if (wantExpanded) w >= 160.0 else w in 20.0..120.0
+                            if (!ok) "Vitro (${f1(w)} px)" else null
+                        },
+                    )
+                    if (wrong.isNotEmpty()) {
+                        val expected = if (wantExpanded) "docked expanded" else "docked collapsed"
+                        problems += "sidebar not $expected in ${wrong.joinToString(" and ")}"
+                    }
+                }
+            }
+            return if (problems.isEmpty()) null else "couldn't be compared: requested chrome surface not open: ${problems.joinToString("; ")}"
         }
 
         /** Combines gate scores across multiple slots of a view, keeping the worst check on every axis. */

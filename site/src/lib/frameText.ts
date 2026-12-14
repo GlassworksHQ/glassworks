@@ -54,10 +54,11 @@ export const ratingFields = {
     options: { yes: "Yes", no: "No" },
   },
   root: {
-    label: "Root",
+    label: "System access",
     options: {
-      required: "Required",
-      already: "Already there",
+      required: "Handled by Kiln",
+      yes: "Handled by Kiln",
+      already: "Already enabled",
       none: "Not needed",
     },
   },
