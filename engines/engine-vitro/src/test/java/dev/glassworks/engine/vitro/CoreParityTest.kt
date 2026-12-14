@@ -292,13 +292,27 @@ class CoreParityTest {
     }
 
     @Test
+    fun aNullChipEntityDoesNotSupplyTheAccessibleName() {
+        val chips = MushroomChipsCardView(
+            context(EntityStore()),
+            card("""{"type": "custom:mushroom-chips-card", "chips": [{"type": "action", "entity": null, "name": "Lights"}]}"""),
+        )
+        assertEquals("Lights", chips.getChildAt(0).contentDescription)
+    }
+
+    @Test
     fun entityChipsWithoutAnEntityDrawNothingButKeepTheirGap() {
+        checkEmptyChips("")
+        checkEmptyChips(""", "entity": null""")
+    }
+
+    private fun checkEmptyChips(entityField: String) {
         // Mushroom's entity, weather, light and alarm chips return `nothing` before they read an entity: an empty flex
         // item, so the row's gap still falls before the next chip (s-chip-entity-entity-unset, -weather-entity-unset).
         for (type in listOf("entity", "weather", "light", "alarm-control-panel")) {
             val chips = MushroomChipsCardView(
                 context(EntityStore()),
-                card("""{"type": "custom:mushroom-chips-card", "chips": [{"type": "$type"}, {"type": "action"}]}"""),
+                card("""{"type": "custom:mushroom-chips-card", "chips": [{"type": "$type"$entityField}, {"type": "action"}]}"""),
             )
             val dp = activity.resources.displayMetrics.density
             chips.measure(View.MeasureSpec.makeMeasureSpec((400 * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
