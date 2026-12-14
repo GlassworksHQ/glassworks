@@ -1259,7 +1259,14 @@ async function capture() {
           if (fakeMode || !loaded || c.dashboard || resources.length || c.more_info || c.panel) {
             const start = fakeMode && warmup(c.id, c.warmup_card);
             await openCaptureDocument(page, creds.origin + (start ? start.navigation.from : path), fakeMode);
-            if (start) await page.waitForFunction(enterCase, start.navigation, { timeout: 15000 });
+            if (start) {
+              // Start the replay at navigation. A subscription from the previous card could satisfy
+              // the measured card's request even if HA never made that request in the target view.
+              await page.waitForSelector(start.navigation.element, { state: 'visible', timeout: 15000 });
+              await page.waitForFunction((element) => !!customElements.get(element), start.navigation.element, { timeout: 15000 });
+              graphs.reset();
+              await page.waitForFunction(enterCase, start.navigation, { timeout: 15000 });
+            }
             loaded = !c.dashboard && !resources.length && !c.more_info && !c.panel;
           } else {
             await page.evaluate((p) => { history.pushState(null, '', p); window.dispatchEvent(new CustomEvent('location-changed', { detail: { replace: false } })); scrollTo(0, 0); }, path);

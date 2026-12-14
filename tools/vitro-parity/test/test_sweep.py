@@ -58,6 +58,20 @@ class SweepTest(unittest.TestCase):
         self.assertIsNone(titled["card"]["title"])
         self.assertNotIn("warmup_card", titled)
 
+    def test_shopping_list_replay_only_records_the_measured_view(self):
+        def subscriptions(arm):
+            path = os.path.join(PARITY, "refs", "s1", f"s-shopping-list-{arm}.json")
+            with open(path, encoding="utf-8") as ref:
+                snapshot = json.load(ref)
+            self.assertEqual(["hui-shopping-list-card"], [slot["type"] for slot in snapshot["slots"]])
+            self.assertIn("Replace the hallway bulb", [text["text"] for text in snapshot["texts"]])
+            return [call["request"]["entity_id"] for call in snapshot["ws"] if call["request"]["type"] == "todo/item/subscribe"]
+
+        direct = subscriptions("title-null")
+        self.assertEqual({"todo.chores"}, set(direct))
+        for arm in ("entity-null", "entity-unset"):
+            self.assertEqual(direct, subscriptions(arm))
+
     def test_a_field_left_out_is_a_case(self):
         # Mushroom 5.3.0's template card without `icon` draws none; Vitro drew a house (2026-11-28).
         base = self.cases["s-mushroom-template-base"]
