@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -132,17 +133,26 @@ class RecorderChromeTest {
     }
 
     @Test fun theCountIsCenteredInTheBadgeInBothDirections() {
-        for (rtl in listOf(false, true)) {
+        val info = activity.applicationInfo
+        val flags = info.flags
+        fun digitCenter(direction: Int): Float {
             val badge = filterBadge(testContext(activity), 2)
-            badge.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
-            badge.textDirection = if (rtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
+            badge.layoutDirection = direction
+            badge.textDirection = if (direction == View.LAYOUT_DIRECTION_RTL) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
             badge.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
             assertEquals(24, badge.measuredWidth)
             badge.layout(0, 0, badge.measuredWidth, badge.measuredHeight)
-            val (x, _) = inkCenter(badge)
-            println("rtl=$rtl x=$x digits=${android.text.Layout.getDesiredWidth(badge.text,badge.paint)} padding=${badge.paddingLeft},${badge.paddingRight}")
+            assertEquals(direction, badge.layoutDirection)
+            return inkCenter(badge).first
+        }
+        try {
+            info.flags = flags or ApplicationInfo.FLAG_SUPPORTS_RTL
+            val center = digitCenter(View.LAYOUT_DIRECTION_LTR)
             // On the wide Activity crop the badge starts at 189 and the 2 is centered at 201.10.
-            assertEquals("rtl=$rtl", 12.10f, x, 0.35f)
+            assertEquals(12.10f, center, 0.35f)
+            assertEquals(center, digitCenter(View.LAYOUT_DIRECTION_RTL), 0.01f)
+        } finally {
+            info.flags = flags
         }
     }
 
