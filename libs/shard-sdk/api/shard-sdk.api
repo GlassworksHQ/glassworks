@@ -178,7 +178,7 @@ public abstract interface class dev/glassworks/shard/ShardContext {
 	public abstract fun getId ()Ljava/lang/String;
 	public abstract fun getMicrophone ()Ldev/glassworks/shard/Claim;
 	public abstract fun getOverlays ()Ldev/glassworks/shard/OverlayHost;
-	public abstract fun getPeers ()Ldev/glassworks/shard/PeerDirectory;
+	public fun getPeers ()Ldev/glassworks/shard/PeerDirectory;
 	public abstract fun getPrefs ()Landroid/content/SharedPreferences;
 	public abstract fun getScreensaver ()Ldev/glassworks/shard/ScreensaverHost;
 	public abstract fun getSecrets ()Ldev/glassworks/shard/SecretStore;
