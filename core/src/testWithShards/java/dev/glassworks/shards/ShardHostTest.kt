@@ -39,7 +39,7 @@ class ShardHostTest {
     }
 
     @Test fun `the runtime's host costs nothing to make, and one preferences file to ask at start`() {
-        // The runtime makes it on first use (GlassworksRuntime.shardHost), for the device and the Shards pages alike.
+        // InstalledShards makes it on first use, for the device and the Shards pages alike.
         val opened = ArrayList<String>()
         val counting = object : android.content.ContextWrapper(app) {
             override fun getApplicationContext() = this

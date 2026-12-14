@@ -14,11 +14,6 @@ import android.widget.FrameLayout
 import dev.glassworks.shard.MediaPhotos
 import dev.glassworks.shard.ScreensaverHost
 
-/** Implemented by pane layers whose container can stay visible even when it has nothing to show. */
-interface IdleInterruption {
-    val interruptsIdle: Boolean
-}
-
 /** One registration per shard session. A retained media reader expires with its view. */
 internal class IdleHost(
     val id: String,

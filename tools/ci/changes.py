@@ -151,7 +151,7 @@ RULES = {
         'tools/release/check-lib-artifact.sh', 'tools/release/lib-consumer-check.sh', 'shards')),
     # The intercom shard (#940): its native build (cached on its own inputs) and the shard on the shard libraries.
     'intercom': Rule("intercom: the intercom shard's native build and tests", when=(
-        'shards/intercom', 'libs/shard-sdk', 'libs/shard-format', 'libs/shard-gradle-plugin', 'libs/esphome-api',
+        'shards/intercom', 'libs/shard-sdk', 'libs/shard-format', 'libs/zip-listing', 'libs/shard-gradle-plugin', 'libs/esphome-api',
         '!**/*.md', '!libs/*/src/{test,androidTest}/**')),
     'wake_word': Rule('wake-word', when=(
         'libs/voice', 'libs/esphome-api', 'build-logic', 'tools/voice',
@@ -200,7 +200,7 @@ RULES = {
         '!**/*.md', '!**/src/test/**', '!**/src/androidTest/**',
     ) + APK_INPUTS + (
         'frames/generic-android/budgets.json', 'tools/size', 'tools/legacy/apk-icons.py',
-        'tools/release/check-update-compat.sh', 'tools/release/check-play-bundle.sh')),
+        'tools/release/check-update-compat.sh', 'tools/release/check-play-bundle.sh', 'tools/release/check_shard_dex.py')),
     'branding': Rule('branding', when=(
         'branding/boot', 'branding/glass-tile', 'branding/lululemon-mirror', 'branding/bootlogos.json',
         'frames/aqara-s1-plus/design/frame.json', 'frames/lululemon-mirror/design/frame.json')),

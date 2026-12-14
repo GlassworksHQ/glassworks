@@ -192,6 +192,7 @@
   "settings.shards.removeHint": "Tar bort den med dess filer och inställningar.",
   "settings.shards.removeLabel": "Ta bort",
   "settings.shards.removeTitle": "Ta bort {name}?",
+  "settings.shards.github": "Shards finns i GitHub-versionen av Glassworks.",
   "settings.shards.title": "Shards",
   "settings.shards.trust": "En shard körs med samma åtkomst som Glassworks. Installera bara shards från personer du litar på.",
   "settings.shards.turnOff": "Stäng av {name}?",

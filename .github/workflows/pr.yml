@@ -2000,9 +2000,9 @@ jobs:
         # One app bundle with every ABI the frame runs, as dev.glassworks.play, with none of the permissions Play's
         # policies refuse (src/play/AndroidManifest.xml). The checks are play-bundle.yml's too.
         run: |
-          ./gradlew :generic-android:bundlePlay
+          ./gradlew :glassworks-core:testPlayUnitTest :generic-android:bundlePlay
           aab=frames/generic-android/android/build/outputs/bundle/play/generic-android-play.aab
-          tools/release/check-play-bundle.sh "$aab"
+          tools/release/check-play-bundle.sh --github-apk "$RUNNER_TEMP/generic/arm64-v8a.apk" "$aab"
           echo "Play bundle (every ABI): $(stat -c %s "$aab") bytes" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Size, change and budget

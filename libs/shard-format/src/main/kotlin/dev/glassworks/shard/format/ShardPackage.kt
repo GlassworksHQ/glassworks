@@ -2,6 +2,7 @@
 
 package dev.glassworks.shard.format
 
+import dev.glassworks.archive.ZipListing
 import dev.glassworks.shard.format.ShardRefusal.Kind
 import java.io.ByteArrayOutputStream
 import java.io.File

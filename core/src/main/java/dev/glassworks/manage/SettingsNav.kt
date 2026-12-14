@@ -47,8 +47,8 @@ fun settingsNav(sections: List<SettingsSection>, panes: List<PaneRow>, systemPag
     )
 }
 
-/** The Shards page's id ([dev.glassworks.shards.ShardsPage.ID]): not a shard's own section, which starts with `shard_`. */
-private const val SHARDS_PAGE = "shards"
+/** The Shards page's id (shared with the host): not a shard's own section, which starts with `shard_`. */
+internal const val SHARDS_PAGE = "shards"
 
 /** "5 on · 1 off", over the Overview's panes. */
 fun panesSummary(panes: List<PaneRow>): String {

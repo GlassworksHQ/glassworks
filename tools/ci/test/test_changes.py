@@ -17,7 +17,7 @@ def running(*files, deleted=()):
 
 class PrTypes(unittest.TestCase):
     def test_shard_hosts_and_hello_run_their_ci_checks(self):
-        self.assertIn('app_others', running('core/src/main/java/dev/glassworks/shards/ShardOverlays.kt'))
+        self.assertIn('app_others', running('core/src/withShards/java/dev/glassworks/shards/ShardOverlays.kt'))
         self.assertIn('libs_publish', running('shards/hello/src/main/kotlin/dev/glassworks/shard/hello/HelloShard.kt'))
         for library in ('shard-sdk', 'voice'):
             jobs = running(f'libs/{library}/src/main/kotlin/Example.kt')
@@ -29,7 +29,7 @@ class PrTypes(unittest.TestCase):
         self.assertIn('intercom', running('libs/shard-sdk/src/main/kotlin/dev/glassworks/shard/ShardContext.kt'))
         self.assertNotIn('intercom', running('shards/intercom/README.md'))
         self.assertNotIn('intercom', running('shards/hello/src/main/kotlin/dev/glassworks/shard/hello/HelloShard.kt'))
-        self.assertNotIn('intercom', running('core/src/main/java/dev/glassworks/shards/ShardPane.kt'))
+        self.assertNotIn('intercom', running('core/src/withShards/java/dev/glassworks/shards/ShardPane.kt'))
 
     def test_the_immich_contract_runs_only_when_the_client_or_the_photos_shard_changes(self):
         self.assertIn('immich_contract', running('libs/immich/src/main/kotlin/dev/glassworks/immich/ImmichClient.kt'))

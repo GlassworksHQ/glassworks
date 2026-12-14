@@ -77,7 +77,7 @@ class NotificationOverlay(
     private val now: () -> Long = SystemClock::elapsedRealtime,
     /** The orb layers the critical alert shares with the timer-done stage. */
     orbs: OrbBakes = OrbBakes(),
-) : FrameLayout(context), dev.glassworks.shards.IdleInterruption {
+) : FrameLayout(context), dev.glassworks.IdleInterruption {
     override val interruptsIdle: Boolean get() = listOpen || state.page != null || state.cards.isNotEmpty()
 
     /** Whether the screen is on: a card's fold time counts only then. */

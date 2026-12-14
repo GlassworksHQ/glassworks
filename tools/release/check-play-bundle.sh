@@ -4,14 +4,16 @@
 # for exactly the frame's ABIs. PR CI checks the unsigned bundle; play-bundle.yml the signed one it hands over.
 #   tools/release/check-play-bundle.sh <aab>
 #   tools/release/check-play-bundle.sh --version 1.1.1 --signed <aab>   also its version and Glassworks' release key
-# Needs java (bundletool, keytool, jarsigner), unzip and jq. bundletool is downloaded once, pinned by its digest.
+#   tools/release/check-play-bundle.sh --github-apk release.apk <aab>   also check the GitHub host is present
+# Needs python3, java (bundletool, keytool, jarsigner), unzip and jq. bundletool is downloaded once, pinned by its digest.
 set -euo pipefail
-usage="usage: check-play-bundle.sh [--version X.Y.Z] [--signed] <aab>"
-version='' signed=false
+usage="usage: check-play-bundle.sh [--version X.Y.Z] [--signed] [--github-apk release.apk] <aab>"
+version='' signed=false github=()
 while [ $# -gt 1 ]; do
   case "$1" in
     --version) version="${2:?$usage}"; shift 2 ;;
     --signed) signed=true; shift ;;
+    --github-apk) github=(--github-apk "${2:?$usage}"); shift 2 ;;
     *) echo "$usage" >&2; exit 2 ;;
   esac
 done
@@ -19,6 +21,8 @@ aab="${1:?$usage}"
 [ -f "$aab" ] || { echo "::error::no bundle at $aab"; exit 1; }
 here="$(cd "$(dirname "$0")" && pwd)" root="$(cd "$here/../.." && pwd)"
 fail() { echo "::error::$aab: $*"; exit 1; }
+
+python3 "$here/check_shard_dex.py" "$aab" "${github[@]}"
 
 BUNDLETOOL_URL=https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar
 BUNDLETOOL_SHA256=a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29

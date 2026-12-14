@@ -41,7 +41,7 @@ class ManageServer(
     /** Setup is done: `/` is the Manage page, not the QR sign-in. */
     private val setUp: () -> Boolean,
     private val sessions: SessionStore,
-    private val code: PanelCode,
+    internal val code: PanelCode,
     private val signIn: HaSignIn,
     private val log: ManageLog,
     private val qrPaths: Set<String>,
@@ -51,7 +51,7 @@ class ManageServer(
      * mDNS name. The page answers only to these (DNS rebinding, including a spoofed `.local` answer).
      */
     private val ownHosts: () -> Set<String>,
-    private val pages: ManagePages = ManagePages(),
+    internal val pages: ManagePages = ManagePages(),
     private val event: (String) -> Unit = {},
     /** How long a settings change may take before the page answers "still applying" (the radio's off waits on the radio). */
     private val saveWaitMs: Long = SAVE_WAIT_MS,
@@ -66,7 +66,7 @@ class ManageServer(
     /** "Allow a new computer" on the Security page, where the app can answer adb's question (#435); null elsewhere. */
     private val usb: ManageUsbDebugging? = null,
     /** Installing and updating shards on the Shards page (#940); null leaves them out. */
-    private val shards: ManageShards? = null,
+    private val shards: ManageExtensions? = null,
 ) {
     private val random = SecureRandom()
 
@@ -74,7 +74,8 @@ class ManageServer(
      * The requests whose body the server streams to this page instead of reading it ([dev.glassworks.web.HttpServer]'s
      * `streamed`): a shard's upload, which [handle] checks before reading a byte of it.
      */
-    fun streams(req: HttpRequest): Boolean = shards != null && req.method == "POST" && req.path == ManageShards.UPLOAD
+    fun streams(req: HttpRequest): Boolean = req.method == "POST" &&
+        (refusesShardPost(req.path) || req.path == shards?.uploadPath)
 
     /** A Home Assistant token another panel's page brings, checked with this panel's own Home Assistant (#466). */
     /**
@@ -321,6 +322,9 @@ class ManageServer(
         // First, for the QR pages too: a page on another site whose name resolves here (DNS rebinding) mustn't start or
         // finish the panel's sign-in either. Every QR code names the panel by one of its own addresses.
         if (!hostAllowed(req.headers["host"], ownHosts())) return HttpResponse.text(400, manageText("manage.error.address"))
+        if (req.method == "POST" && refusesShardPost(req.path) && !req.path.startsWith(ManageApi.PREFIX)) {
+            return HttpResponse.text(403, manageText("manage.shards.unavailable"))
+        }
         if (req.path in qrPaths) return qrPage(req)
         // Before setup, / is the QR sign-in, except for a browser already signed in to Manage (with the code).
         if (req.path == "/" && !setUp() && sessions.lookup(req.cookies[SESSION], haBase()) == null) return qrPage(req)
@@ -651,7 +655,7 @@ class ManageServer(
         val status = host.status()
         val path = req.path
         // Opening Manage checks the links of shards installed from one, in the background and at most hourly.
-        if (path == "/" || path == "/${dev.glassworks.shards.ShardsPage.ID}") shards?.updates?.check()
+        if (path == "/" || path == "/$SHARDS_PAGE") shards?.checkUpdates()
         return when {
             path == "/" -> html(200, pages.overview(status, viewer, host.actions, notice(req.query["done"])))
             path == "/log" -> {
@@ -695,12 +699,10 @@ class ManageServer(
         }
         if (pane == null && id == ManagePages.SECURITY) return html(code, securityPage(status, viewer, mine, sectionNotice(done), dialog = shown, problem = problem))
         // The Shards page: its install screen or Install a shard after the list, which the panel shows too.
-        val shardsPage = id == dev.glassworks.shards.ShardsPage.ID && section != null
-        val waiting = if (shardsPage) shards?.waitingFor(mine) else null
-        val lead = if (shardsPage) shards?.lead(viewer.csrf, viewer.homeAssistant, waiting).orEmpty() else ""
-        val more = if (shardsPage) shards?.cards(viewer.csrf, viewer.homeAssistant, waiting, null).orEmpty() else ""
+        val shardsPage = id == SHARDS_PAGE && section != null
+        val content = if (shardsPage) shards?.content(mine, viewer) else null
         return html(code, pages.section(status, viewer, "/$id", pane?.title ?: section!!.title, pane?.state, section, pane?.links.orEmpty(),
-            dialog = shown, problem = problem, restart = done == "restart", notice = sectionNotice(done), problemSee = problemSee, paused = paused, lead = lead, cards = more))
+            dialog = shown, problem = problem, restart = done == "restart", notice = sectionNotice(done), problemSee = problemSee, paused = paused, lead = content?.lead.orEmpty(), cards = content?.cards.orEmpty()))
     }
 
     private fun sectionNotice(done: String?): String? = when (done) {
@@ -885,7 +887,7 @@ class ManageServer(
                 Ended.LEFT -> json(200, JSONObject().put("ok", true).put("left", true))
                 Ended.NOT_CONFIRMED -> json(502, JSONObject().put("problem", manageText("manage.auth.logout")))
             }
-            ManageShards.LINK, ManageShards.UPDATE, ManageShards.INSTALL, ManageShards.CANCEL -> shardsPost(req, s, viewer)
+            in shards?.actions.orEmpty() -> shardsPost(req, s, viewer)
             ManageUsbDebugging.ALLOW, ManageUsbDebugging.REMOVE ->
                 usb?.post(req.path, req.form, who(s), homeAssistant = s.with == SignedInWith.HOME_ASSISTANT) ?: HttpResponse.text(404, manageText("manage.error.notFound"))
             "/security/signout" -> {
@@ -917,7 +919,7 @@ class ManageServer(
             logShards(ManageUsbDebugging.refusedWithoutHa(who(s), "upload a shard"))
             return shardsPage(s, viewer, manageText("manage.action.admin"), 403)
         }
-        return staged(s, viewer, sh.upload(req, s.id), Got.UPLOAD)
+        return sh.post(this, req, s, viewer)
     }
 
     /** The Shards page's own posts: a link, an update, the install screen's answer. Home Assistant administrators only. */
@@ -927,79 +929,15 @@ class ManageServer(
             logShards(ManageUsbDebugging.refusedWithoutHa(who(s), "install or update a shard"))
             return shardsPage(s, viewer, manageText("manage.action.admin"), 403)
         }
-        return when (req.path) {
-            ManageShards.LINK -> staged(s, viewer, sh.fromLink(req.form["url"].orEmpty(), s.id), Got.LINK)
-            ManageShards.UPDATE -> staged(s, viewer, sh.update(req.form["id"].orEmpty(), s.id), Got.UPDATE)
-            ManageShards.CANCEL -> {
-                sh.waiting(req.form["t"], s.id)?.let(sh::cancel)
-                HttpResponse.seeOther(SHARDS)
-            }
-            else -> {
-                val p = sh.waiting(req.form["t"], s.id) ?: return shardsPage(s, viewer, manageText("manage.shards.expired"), 410)
-                shardInstall(req, s, viewer, sh, p)
-            }
-        }
+        return sh.post(this, req, s, viewer)
     }
 
-    /** The install screen's Install: the code the panel shows for this package first, then the install itself. */
-    private fun shardInstall(req: HttpRequest, s: Session, viewer: ManagePages.Viewer, sh: ManageShards, p: ManageShards.Pending): HttpResponse {
-        val m = p.staged.manifest
-        val purpose = sh.codePurpose(p)
-        fun dialog(problem: String?, status: Int) = html(status, pages.codeDialog(
-            name(), manageText("manage.code.enter"), manageText("manage.code.action", "title" to sh.codeLabel(p)), ManageShards.INSTALL,
-            if (p.staged.current == null) manageText("manage.shards.installIt") else manageText("manage.shards.update"), SHARDS,
-            mapOf("csrf" to viewer.csrf, "t" to p.token), problem, danger = false,
-            behindHtml = shardsPage(s, viewer, null, 200).body.toString(Charsets.UTF_8).substringAfter("<body>").substringBeforeLast("</body>"),
-        ))
-        val typed = req.form["code"] ?: return when (val shown = code.show(purpose, sh.codeLabel(p), s.id)) {
-            is PanelCode.Show.Ok -> dialog(null, 200)
-            is PanelCode.Show.Locked -> dialog(lockedText(), 429)
-            is PanelCode.Show.Busy -> { capped(req, shown); dialog(busyText(shown), 429) }
-            PanelCode.Show.Unavailable -> shardsPage(s, viewer, manageText("manage.code.required", "title" to sh.codeLabel(p)), 503)
-        }
-        return when (val c = code.check(purpose, s.id, typed)) {
-            PanelCode.Check.Ok -> {
-                val update = p.staged.current != null
-                val problem = sh.install(p)
-                if (problem != null) {
-                    logShards("${who(s)} couldn't install shard ${m.id} ${m.version}: $problem")
-                    shardsPage(s, viewer, problem, 422)
-                } else {
-                    logShards("${who(s)} ${if (update) "updated" else "installed"} shard ${m.id} ${m.version}, key ${p.staged.publisher.fingerprint}")
-                    HttpResponse.seeOther("$SHARDS?done=${if (update) "updated" else "installed"}")
-                }
-            }
-            is PanelCode.Check.Wrong -> {
-                logShards("Wrong code typed to install shard ${m.id}")
-                dialog(if (c.triesLeft > 0) manageText("manage.code.wrong", "count" to c.triesLeft) else manageText("manage.code.retry"), 401)
-            }
-            PanelCode.Check.NoCode -> dialog(manageText("manage.code.timeout"), 401)
-            is PanelCode.Check.Locked -> dialog(lockedText(), 429)
-        }
-    }
-
-    /** After an upload, a link or an update: the install screen, or the page with why not. */
-    /** How a package came to the install screen, for the Log. */
-    private enum class Got { UPLOAD, LINK, UPDATE }
-
-    private fun staged(s: Session, viewer: ManagePages.Viewer, r: ManageShards.Result, got: Got): HttpResponse = when (r) {
-        is ManageShards.Result.Staged -> {
-            val m = r.pending.staged.manifest
-            logShards("${who(s)} got shard ${m.id} ${m.version} from its ${got.name.lowercase()}, key ${r.pending.staged.publisher.fingerprint}: waiting on the install screen")
-            HttpResponse.seeOther(SHARDS)
-        }
-        is ManageShards.Result.Refused -> {
-            logShards("${who(s)} couldn't get a shard to install: ${r.why}")
-            shardsPage(s, viewer, r.why, 422)
-        }
-    }
-
-    private fun shardsPage(s: Session, viewer: ManagePages.Viewer, problem: String?, status: Int): HttpResponse =
-        settingsPage(host.status(), viewer, dev.glassworks.shards.ShardsPage.ID, problem = problem, code = status, mine = s.id)
+    internal fun shardsPage(s: Session, viewer: ManagePages.Viewer, problem: String?, status: Int): HttpResponse =
+        settingsPage(host.status(), viewer, SHARDS_PAGE, problem = problem, code = status, mine = s.id)
             ?: HttpResponse.text(status, problem ?: "")
 
     /** A line for the Log about shards. */
-    private fun logShards(line: String) = event(line)
+    internal fun logShards(line: String) = event(line)
 
     /** The panel couldn't store a sign-out: it holds until the app restarts, and the person should know. */
     private fun notSaved(): HttpResponse {
@@ -1013,7 +951,7 @@ class ManageServer(
             // The overview the reboot was asked from, dimmed behind the dialog.
             behindHtml = pages.overview(status, viewer, host.actions, null).substringAfter("<body>").substringBeforeLast("</body>"))
 
-    private fun busyText(b: PanelCode.Show.Busy): String = when (b.why) {
+    internal fun busyText(b: PanelCode.Show.Busy): String = when (b.why) {
         PanelCode.Why.SHOWING -> {
             val s = ((b.untilMs - System.currentTimeMillis() + 999) / 1000).coerceIn(1, 30)
             manageText("manage.code.showing", "count" to s)
@@ -1022,11 +960,11 @@ class ManageServer(
     }
 
     /** The cap on new codes was hit: worth a line in the Log, with who asked. */
-    private fun capped(req: HttpRequest, b: PanelCode.Show.Busy) {
+    internal fun capped(req: HttpRequest, b: PanelCode.Show.Busy) {
         if (b.why == PanelCode.Why.TOO_MANY) event("Too many code requests: refused one from ${req.remote ?: "an unknown address"}")
     }
 
-    private fun lockedText() = manageText("manage.code.locked", "time" to hhmm(code.lockedUntil() ?: 0))
+    internal fun lockedText() = manageText("manage.code.locked", "time" to hhmm(code.lockedUntil() ?: 0))
 
     private fun diagnostics(): HttpResponse {
         val now = System.currentTimeMillis()
@@ -1081,12 +1019,12 @@ class ManageServer(
 
     private fun clearCookie(name: String) = "$name=; Path=/; HttpOnly; SameSite=${if (name == SESSION) "Strict" else "Lax"}; Max-Age=0"
 
-    private fun html(status: Int, html: String, formTargets: List<String> = emptyList(), extra: Map<String, String> = emptyMap()) =
+    internal fun html(status: Int, html: String, formTargets: List<String> = emptyList(), extra: Map<String, String> = emptyMap()) =
         HttpResponse.html(status, html.inPanelLanguage(), PageShell.securityHeaders("'self'" + formTargets.joinToString("") { " $it" }) + extra)
 
-    private fun who(s: Session) = s.user ?: manageText("manage.code.name")
+    internal fun who(s: Session) = s.user ?: manageText("manage.code.name")
 
-    private fun name() = host.name
+    internal fun name() = host.name
 
     private fun hhmm(ms: Long) = SimpleDateFormat("HH:mm", Locale.ENGLISH).format(Date(ms))
 
@@ -1147,7 +1085,6 @@ class ManageServer(
         const val PURPOSE_REBOOT = "reboot"
         /** A settings action that needs someone at the panel; the code's purpose names its section and key. */
         const val PURPOSE_ACTION = "action"
-        private const val SHARDS = "/shards"
 
         /** How long a question's answer stays good, and how many may wait at once. */
         private const val ASK_MS = 5 * 60_000L

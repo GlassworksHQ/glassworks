@@ -13,6 +13,7 @@ import dev.glassworks.shards.ShardsPage
 import dev.glassworks.shards.ShardStore
 import dev.glassworks.shards.ShardUpdates
 import dev.glassworks.web.HttpRequest
+import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.MultipartFile
 import java.io.IOException
 import java.security.SecureRandom
@@ -39,7 +40,92 @@ class ManageShards(
     private val now: () -> Long = System::currentTimeMillis,
     /** Whether a key is one of Glassworks' own ([dev.glassworks.shards.OfficialShards]); a test passes its own. */
     private val official: (dev.glassworks.shard.format.ShardKey) -> Boolean = dev.glassworks.shards.OfficialShards::isOfficial,
-) {
+) : ManageExtensions {
+    override val uploadPath = UPLOAD
+    override val actions = setOf(LINK, UPDATE, INSTALL, CANCEL)
+    override fun checkUpdates() { updates.check() }
+
+    override fun content(session: String, viewer: ManagePages.Viewer): ManageExtensions.Content {
+        val waiting = waitingFor(session)
+        return ManageExtensions.Content(
+            lead(viewer.csrf, viewer.homeAssistant, waiting),
+            cards(viewer.csrf, viewer.homeAssistant, waiting, null),
+        )
+    }
+
+    override fun post(server: ManageServer, req: HttpRequest, session: Session, viewer: ManagePages.Viewer): HttpResponse =
+        server.handleShardAction(req, session, viewer)
+
+    private fun ManageServer.handleShardAction(req: HttpRequest, s: Session, viewer: ManagePages.Viewer): HttpResponse {
+        val sh = this@ManageShards
+        return when (req.path) {
+            ManageShards.UPLOAD -> staged(s, viewer, sh.upload(req, s.id), Got.UPLOAD)
+            ManageShards.LINK -> staged(s, viewer, sh.fromLink(req.form["url"].orEmpty(), s.id), Got.LINK)
+            ManageShards.UPDATE -> staged(s, viewer, sh.update(req.form["id"].orEmpty(), s.id), Got.UPDATE)
+            ManageShards.CANCEL -> {
+                sh.waiting(req.form["t"], s.id)?.let(sh::cancel)
+                HttpResponse.seeOther(SHARDS)
+            }
+            ManageShards.INSTALL -> {
+                val p = sh.waiting(req.form["t"], s.id) ?: return shardsPage(s, viewer, manageText("manage.shards.expired"), 410)
+                shardInstall(req, s, viewer, sh, p)
+            }
+            else -> HttpResponse.text(404, manageText("manage.error.notFound"))
+        }
+    }
+
+    /** The install screen's Install: the code the panel shows for this package first, then the install itself. */
+    private fun ManageServer.shardInstall(req: HttpRequest, s: Session, viewer: ManagePages.Viewer, sh: ManageShards, p: ManageShards.Pending): HttpResponse {
+        val m = p.staged.manifest
+        val purpose = sh.codePurpose(p)
+        fun dialog(problem: String?, status: Int) = html(status, pages.codeDialog(
+            name(), manageText("manage.code.enter"), manageText("manage.code.action", "title" to sh.codeLabel(p)), ManageShards.INSTALL,
+            if (p.staged.current == null) manageText("manage.shards.installIt") else manageText("manage.shards.update"), SHARDS,
+            mapOf("csrf" to viewer.csrf, "t" to p.token), problem, danger = false,
+            behindHtml = shardsPage(s, viewer, null, 200).body.toString(Charsets.UTF_8).substringAfter("<body>").substringBeforeLast("</body>"),
+        ))
+        val typed = req.form["code"] ?: return when (val shown = code.show(purpose, sh.codeLabel(p), s.id)) {
+            is PanelCode.Show.Ok -> dialog(null, 200)
+            is PanelCode.Show.Locked -> dialog(lockedText(), 429)
+            is PanelCode.Show.Busy -> { capped(req, shown); dialog(busyText(shown), 429) }
+            PanelCode.Show.Unavailable -> shardsPage(s, viewer, manageText("manage.code.required", "title" to sh.codeLabel(p)), 503)
+        }
+        return when (val c = code.check(purpose, s.id, typed)) {
+            PanelCode.Check.Ok -> {
+                val update = p.staged.current != null
+                val problem = sh.install(p)
+                if (problem != null) {
+                    logShards("${who(s)} couldn't install shard ${m.id} ${m.version}: $problem")
+                    shardsPage(s, viewer, problem, 422)
+                } else {
+                    logShards("${who(s)} ${if (update) "updated" else "installed"} shard ${m.id} ${m.version}, key ${p.staged.publisher.fingerprint}")
+                    HttpResponse.seeOther("$SHARDS?done=${if (update) "updated" else "installed"}")
+                }
+            }
+            is PanelCode.Check.Wrong -> {
+                logShards("Wrong code typed to install shard ${m.id}")
+                dialog(if (c.triesLeft > 0) manageText("manage.code.wrong", "count" to c.triesLeft) else manageText("manage.code.retry"), 401)
+            }
+            PanelCode.Check.NoCode -> dialog(manageText("manage.code.timeout"), 401)
+            is PanelCode.Check.Locked -> dialog(lockedText(), 429)
+        }
+    }
+
+    /** How a package came to the install screen, for the Log. */
+    private enum class Got { UPLOAD, LINK, UPDATE }
+
+    private fun ManageServer.staged(s: Session, viewer: ManagePages.Viewer, r: ManageShards.Result, got: Got): HttpResponse = when (r) {
+        is ManageShards.Result.Staged -> {
+            val m = r.pending.staged.manifest
+            logShards("${who(s)} got shard ${m.id} ${m.version} from its ${got.name.lowercase()}, key ${r.pending.staged.publisher.fingerprint}: waiting on the install screen")
+            HttpResponse.seeOther(SHARDS)
+        }
+        is ManageShards.Result.Refused -> {
+            logShards("${who(s)} couldn't get a shard to install: ${r.why}")
+            shardsPage(s, viewer, r.why, 422)
+        }
+    }
+
     /** A package verified and waiting for its install screen's answer, for one browser ([session]). */
     class Pending(val token: String, val staged: ShardStore.Staged, val session: String, val link: String?, val at: Long)
 
@@ -244,6 +330,7 @@ class ManageShards(
     private fun token(): String = ByteArray(16).also(random::nextBytes).joinToString("") { "%02x".format(it.toInt() and 0xFF) }
 
     companion object {
+        private const val SHARDS = "/shards"
         const val UPLOAD = "/shards/upload"
         const val LINK = "/shards/link"
         const val INSTALL = "/shards/install"

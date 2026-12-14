@@ -94,11 +94,7 @@ open class MainActivity : Activity() {
     private lateinit var threadJoinOverlay: dev.glassworks.setup.ThreadJoinOverlay
     private lateinit var setupOverlay: SetupOverlay
     private lateinit var wifiStatus: WifiSetupStatus
-    private class ShardLayer(context: android.content.Context) : android.widget.FrameLayout(context) {
-        init { elevation = 8f * resources.displayMetrics.density }
-    }
-
-    private val shardLayer by lazy { ShardLayer(this) }
+    private var extensionLayer: PanelExtensions.Layer? = null
     private lateinit var root: android.widget.FrameLayout
 
     /**
@@ -346,11 +342,11 @@ open class MainActivity : Activity() {
             // Over the page, under every other layer: the top edge, the full width.
             val barHeight = (LoadingBar.HEIGHT_DP * resources.displayMetrics.density).toInt().coerceAtLeast(2)
             addView(loadingBar, android.widget.FrameLayout.LayoutParams(-1, barHeight, android.view.Gravity.TOP))
-            addView(shardLayer, android.widget.FrameLayout.LayoutParams(-1, -1))
-            runtime.shardOverlays.attach(shardLayer, {
-                dev.glassworks.shards.ShardOverlays.androidQuiet(this@MainActivity) ||
-                    runtime.panes.any { it is dev.glassworks.pane.DoNotDisturb && it.doNotDisturb }
-            }, { runtime.screen.wake("shard") })
+            extensionLayer = runtime.extensions?.attach(this) {
+                !this@MainActivity.hasWindowFocus() || setupOverlay.isShowing || settingsOverlay.isShowing ||
+                    threadJoinOverlay.isShowing || loadingOverlay.isShowing ||
+                    overlays.any { (it.view as? IdleInterruption)?.interruptsIdle == true }
+            }
             addView(setupOverlay, android.widget.FrameLayout.LayoutParams(-1, -1))
             // Z order (elevation): setup 20 dp > the panes' layers (the S1's: voice 16 dp, notifications 14 dp, timers 12 dp) > page.
             overlays.filterNot { it.aboveMenus }.forEach { addView(it.view, it.layoutParams) }
@@ -1223,36 +1219,22 @@ open class MainActivity : Activity() {
         outState.putBoolean(STATE_RESTARTED_IN_SETUP, restartedInSetup)
     }
 
-    private var idleDisplay: dev.glassworks.shards.IdleDisplay? = null
     private val idlePrefs = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (resumed && (key == null || key == KioskPrefs.SCREENSAVER || key == KioskPrefs.SCREENSAVER_SEC)) bindIdle()
-    }
-
-    private fun bindIdle() {
-        idleDisplay?.dismiss()
-        val id = prefs.screensaver
-        idleDisplay = if (id.isEmpty()) null else dev.glassworks.shards.IdleDisplay(
-            root, { runtime.shards.firstOrNull { it.shardId == id }?.screensaver },
-            prefs.screensaverSec.coerceAtLeast(1) * 1000L,
-            covered = {
-                !hasWindowFocus() || setupOverlay.isShowing || settingsOverlay.isShowing || threadJoinOverlay.isShowing ||
-                    loadingOverlay.isShowing || shardLayer.childCount > 0 ||
-                    overlays.any { (it.view as? dev.glassworks.shards.IdleInterruption)?.interruptsIdle == true }
-            },
-        )
-        runtime.screen.onIdle = idleDisplay?.let { it::idle }
+        if (resumed && (key == null || key == KioskPrefs.SCREENSAVER || key == KioskPrefs.SCREENSAVER_SEC)) extensionLayer?.bindIdle(prefs)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) hideSystemUi() else idleDisplay?.dismiss()
+        if (hasFocus) hideSystemUi() else extensionLayer?.dismiss()
     }
 
     override fun onResume() {
         super.onResume()
         resumed = true
-        prefs.registerListener(idlePrefs)
-        bindIdle()
+        extensionLayer?.let {
+            prefs.registerListener(idlePrefs)
+            it.bindIdle(prefs)
+        }
         VitroSentinel.checkStable() // a start that slept past Vitro's crash window is a stable one
         hideSystemUi()
         requestRuntimePermissions() // at start, and what was turned on while another screen was in front
@@ -1261,10 +1243,10 @@ open class MainActivity : Activity() {
 
     override fun onPause() {
         resumed = false
-        prefs.unregisterListener(idlePrefs)
-        runtime.screen.onIdle = null
-        idleDisplay?.dismiss()
-        idleDisplay = null
+        extensionLayer?.let {
+            prefs.unregisterListener(idlePrefs)
+            it.pause()
+        }
         super.onPause()
     }
 
@@ -1311,10 +1293,8 @@ open class MainActivity : Activity() {
         return super.dispatchKeyEvent(event)
     }
 
-    private val wakeTouch = dev.glassworks.shards.WakeTouch()
-
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (wakeTouch.consume(ev.actionMasked) { idleDisplay?.dismiss() == true }) {
+        if (extensionLayer?.consume(ev.actionMasked) == true) {
             if (ev.actionMasked == MotionEvent.ACTION_DOWN) glassworks.screen.userActivity()
             return true
         }
@@ -1409,7 +1389,7 @@ open class MainActivity : Activity() {
     private val languageListener: () -> Unit = {
         handler.post {
             Log.i(TAG, "Language: ${Language.current}")
-            runtime.shardOverlays.languageChanged()
+            extensionLayer?.languageChanged()
             if (::settingsOverlay.isInitialized) settingsOverlay.languageChanged()
         }
     }
@@ -1493,7 +1473,7 @@ open class MainActivity : Activity() {
         if (::settingsOverlay.isInitialized && settingsOverlay.isShowing) { settingsOverlay.back(); return }
         if (overlays.asReversed().any { it.back() }) return
         if (setupPreview) { closeSetupPreview(); return }
-        if (::root.isInitialized && !setupOverlay.isShowing && !threadJoinOverlay.isShowing && runtime.shardOverlays.back()) return
+        if (::root.isInitialized && !setupOverlay.isShowing && !threadJoinOverlay.isShowing && extensionLayer?.back() == true) return
         page?.goBack()
     }
 
@@ -1863,7 +1843,7 @@ open class MainActivity : Activity() {
     override fun onDestroy() {
         HaAuth.removeListener(authListener)
         Language.removeListener(languageListener)
-        runtime.shardOverlays.detach(shardLayer)
+        extensionLayer?.detach()
         overlays.forEach { it.destroy() }
         HaAuth.threadJoin.removeListener(threadJoinListener)
         SetupSignals.removeListener(setupSignalListener)

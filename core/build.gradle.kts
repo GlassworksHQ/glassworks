@@ -8,6 +8,12 @@ plugins {
 }
 
 android {
+    // A Play app must not ship a loader, even one that is never called. Only the other two
+    // variants compile the host and resolve the shard SDK and package format.
+    buildTypes.create("play") {
+        initWith(buildTypes.getByName("release"))
+        matchingFallbacks += "release"
+    }
     namespace = "dev.glassworks.core"
     defaultConfig {
         // The conformance test (src/androidTest) boots the core with a fake frame; CI runs it on emulators at
@@ -16,18 +22,27 @@ android {
     }
 }
 
+val coreSources = extensions.getByType(com.android.build.api.dsl.CommonExtension::class.java).sourceSets
+for (variant in listOf("debug", "release")) {
+    coreSources.getByName(variant).kotlin.srcDir("src/withShards/java")
+    coreSources.maybeCreate("test" + variant.replaceFirstChar { it.uppercase() }).kotlin.srcDir("src/testWithShards/java")
+}
+
 // ShardOnDeviceTest installs and runs the hello shard as released with SDK 0.1.0, from the format's fixtures (#940): its
 // test APK's assets.
 // -PintercomMockups draws the intercom shard's call card in Core's overlay frame, which is internal (#940): the shard's
 // sources and its IntercomMockups join the unit tests for that run only.
 if (providers.gradleProperty("intercomMockups").isPresent) {
-    extensions.getByType(com.android.build.api.dsl.CommonExtension::class.java).sourceSets.getByName("test").kotlin.srcDirs(
+    coreSources.getByName("testDebug").kotlin.srcDirs(
         rootProject.file("shards/intercom/src/main/kotlin"),
         rootProject.file("shards/intercom/src/mockup/kotlin"),
     )
 }
 
 androidComponents {
+    beforeVariants(selector().withBuildType("play")) { variant ->
+        variant.hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = true
+    }
     onVariants { variant ->
         variant.androidTest?.sources?.assets?.addStaticSourceDirectory(
             rootProject.file("libs/shard-format/src/test/resources/dev/glassworks/shard/format/released-sdk").path,
@@ -37,7 +52,7 @@ androidComponents {
 
 // Opt in to rendering Hello's actual greeting in the panel's internal overlay host.
 if (providers.gradleProperty("helloMockups").isPresent) {
-    extensions.getByType(com.android.build.api.dsl.CommonExtension::class.java).sourceSets.getByName("test").kotlin.srcDirs(
+    coreSources.getByName("testDebug").kotlin.srcDirs(
         rootProject.file("shards/hello/src/main/kotlin"),
         rootProject.file("shards/hello/src/mockup/kotlin"),
     )
@@ -54,10 +69,13 @@ dependencies {
     api(project(":glassworks-pane-api"))
     api(project(":esphome-api-android")) // brings :esphome-api
     implementation(project(":improv"))
-    // The zip directory reader frame bundles share with shard packages (FrameBundleZip.entries), and the shard store.
-    implementation(project(":shard-format"))
+    // Frame bundles use the same ZIP directory checks, including in builds without the shard store.
+    implementation(project(":zip-listing"))
+    debugImplementation(project(":shard-format"))
+    releaseImplementation(project(":shard-format"))
     // What a shard is written against (#940): Core implements its ShardContext and hosts, and loads shards against it.
-    implementation(project(":shard-sdk"))
+    debugImplementation(project(":shard-sdk"))
+    releaseImplementation(project(":shard-sdk"))
     implementation(project(":sendspin")) // WsClient, for Home Assistant's websocket API (HaThreadClient)
     // QR code on the sign-in screen (encoder only, pure Java, Apache-2.0).
     implementation("com.google.zxing:core:3.5.3")

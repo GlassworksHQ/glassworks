@@ -197,7 +197,7 @@ GLASSWORKS_SHARD_KEY=~/secure/glassworks-shard-signing.key ./gradlew -p shards/h
 chmod 600 ~/secure/glassworks-shard-signing.key
 
 # 2. Its public half: the key line of the package it just signed, "<ed25519 hex> <slh-dsa hex>". Add it to
-#    OfficialShards.KEYS (core/src/main/java/dev/glassworks/shards/OfficialShards.kt) as
+#    OfficialShards.KEYS (core/src/withShards/java/dev/glassworks/shards/OfficialShards.kt) as
 #    key(ed25519 = "<first half>", slhDsa = "<second half>") in a pull request; panels trust it from that release,
 #    and shard-sign.yml looks for both halves written that way.
 unzip -p shards/hello/build/outputs/shard/hello-1.0.0.gwp SIGNATURE | sed -n 's/^key //p'
@@ -874,7 +874,7 @@ pairing key, options). See [install.md](../frames/aqara-s1-plus/docs/install.md#
 
 The libraries in `libs/` go to Maven Central as `dev.glassworks:<name>` (#153): `esphome-api` (a jar),
 `esphome-api-android`, `improv`, `sendspin`, `voice`, `ha-webrtc`, `raop`, `synced-audio` and `urlcast` (AARs). The shard libraries (#940),
-`shard-sdk` (an AAR), `shard-format` (a jar) and `shard-gradle-plugin` (a jar and the `dev.glassworks.shard` plugin
+`zip-listing` (a jar), `shard-sdk` (an AAR), `shard-format` (a jar) and `shard-gradle-plugin` (a jar and the `dev.glassworks.shard` plugin
 marker), and the Photos shard's Immich client, `immich` (a jar), are set up the same way but not released yet. Each has its own semver version, in `version=` in
 `libs/<name>/gradle.properties`, and its own `libs/<name>/CHANGELOG.md`, apart from the app's. Each
 release ships the jar or AAR, a sources jar, a KDoc jar (Dokka), the POM (MIT, the GlassworksHQ org as

@@ -12,14 +12,14 @@ import dev.glassworks.web.HttpServer
 
 /** Run Manage requests in memory. The host rebuilds the panel's sections on every request. */
 internal class SettingsRequests(sections: () -> List<SettingsSection>) {
-    private val base = "http://homeassistant.local:8123"
-    private val host = object : ManageHost {
+    val base = "http://homeassistant.local:8123"
+    val host = object : ManageHost {
         override val name = "Glassworks Panel"
         override val actions: PanelActions get() = error("Unexpected panel action")
         override fun diagnostics() = error("Unexpected diagnostics request")
         override fun status() = PanelStatus(name, "Android", "1.2", 0L, base, emptyList(), emptyList(), sections(), emptyList())
     }
-    private val gateway = object : HaGateway {
+    val gateway = object : HaGateway {
         override fun currentUser(haBase: String, accessToken: String) = HaUser("Alex", isAdmin = true)
         override fun exchangeCode(haBase: String, clientId: String, code: String, codeVerifier: String) = error("Unexpected sign-in")
         override fun revoke(haBase: String, clientId: String, refreshToken: String) = error("Unexpected sign-out")

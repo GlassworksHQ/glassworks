@@ -7,6 +7,7 @@ package dev.glassworks.manage
 import dev.glassworks.dock.DockRow
 import dev.glassworks.pane.copyKey
 import dev.glassworks.settings.CoreSettings
+import dev.glassworks.settings.GLASSWORKS_SITE
 import dev.glassworks.settings.VitroDrawingRows
 import dev.glassworks.pane.BlueprintAction
 import dev.glassworks.pane.BlueprintSurface
@@ -267,13 +268,14 @@ ${foot(viewer)}"""
             // As the panel: a line that says what's missing and can be set is amber (fixable).
             // About's star line: the panel shows GitHub's address; here the row links to it, in a new tab (the address on its own line, as there).
             is SettingsItem.Info -> if (safe { item.title() } == CoreSettings.STAR_TITLE) {
-                """<a class="row" href="https://${CoreSettings.STAR_ADDRESS}" target="_blank" rel="noopener noreferrer"><div><b>${esc(CoreSettings.STAR_TITLE)}</b>""" +
-                    """<span class="lines">${esc(safe { item.detail() })}</span></div><i class="chev" aria-hidden="true">↗</i></a>"""
+                externalLink(CoreSettings.STAR_ADDRESS, CoreSettings.STAR_TITLE, safe { item.detail() })
             } else row(safe { item.title() }, safe { item.detail() }, fix = runCatching { item.fixable() }.getOrDefault(false))
             is SettingsItem.Note -> """<div class="row static note"><span>${esc(safe { item.text() })}</span></div>"""
             // Another section's page opens here as on the panel; what the link opens, its twin under its title (#518).
             // Only another app (Android's settings, the licences) is on the panel alone: say so, rather than drop the row.
-            is SettingsItem.Link -> item.section?.let { id ->
+            is SettingsItem.Link -> if (path == "/$SHARDS_PAGE" && item.detail == GLASSWORKS_SITE) {
+                externalLink(GLASSWORKS_SITE, item.title, GLASSWORKS_SITE)
+            } else item.section?.let { id ->
                 """<a class="row" href="/${esc(id)}"><div><b>${esc(item.title)}</b>${if (item.detail.isNotEmpty()) "<span>${esc(item.detail)}</span>" else ""}</div><i class="chev" aria-hidden="true">›</i></a>"""
             } ?: SettingsChange.twinOf(item).takeIf { it.isNotEmpty() }?.let { group(v, path, section, item, item.title, it, prefix) }
                 ?: row(item.title, item.detail, right = ON_THE_PANEL, dim = item.detail.isEmpty())
@@ -359,6 +361,10 @@ ${foot(viewer)}"""
 
     /** A colour as CSS (#rrggbb). */
     private fun css(argb: Int): String = String.format(Locale.ROOT, "#%06x", argb and 0xffffff)
+
+    private fun externalLink(address: String, title: String, detail: String) =
+        """<a class="row" href="https://${esc(address)}" target="_blank" rel="noopener noreferrer"><div><b>${esc(title)}</b>""" +
+            """<span class="lines">${esc(detail)}</span></div><i class="chev" aria-hidden="true">↗</i></a>"""
 
     /** [text], as a link to the item at [key] on the same page when there is one. */
     private fun see(text: String, key: String?): String =
