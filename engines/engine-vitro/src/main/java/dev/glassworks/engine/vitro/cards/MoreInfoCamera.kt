@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import org.json.JSONObject
 
 internal interface CameraViewport {
+    fun picture(width: Int, height: Int, video: Boolean)
     fun resize()
 }
 
@@ -128,7 +129,7 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
             private var microphone = false
             private var limit = host.cameraBounds(aspect, microphone)
 
-            fun picture(width: Int, height: Int, video: Boolean) {
+            override fun picture(width: Int, height: Int, video: Boolean) {
                 if (width <= 0 || height <= 0 || (!video && hasVideo)) return
                 overlay.picture(width, height)
                 hasVideo = video

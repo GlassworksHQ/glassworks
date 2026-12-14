@@ -13,6 +13,7 @@ import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Looper
+import android.view.KeyEvent
 import dev.glassworks.engine.vitro.camera.CameraKnowledge
 import dev.glassworks.engine.vitro.camera.CameraPlayers
 import dev.glassworks.engine.vitro.camera.CameraStream
@@ -25,6 +26,7 @@ import dev.glassworks.engine.vitro.cards.AnimatorScale
 import dev.glassworks.engine.vitro.cards.CameraStreamBadge
 import dev.glassworks.engine.vitro.cards.CameraStatus
 import dev.glassworks.engine.vitro.cards.CameraTalkRow
+import dev.glassworks.engine.vitro.cards.CameraViewport
 import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.cards.LiveCameraFeed
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -608,6 +610,74 @@ class CameraTwoWayHandOffTest {
 
     @Test fun discardedOneWayReplyCannotEndTalkWhenTheNextRefreshFails() {
         checkTalk(reconnect = true, discardOneWay = true)
+    }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi")
+    fun storedRatioSizesThePlayerButZoomFollowsThePosterUntilVideoArrives() {
+        store.putLocal(camera())
+        answer(capabilities(true))
+        val stream = LiveCameraFeedTest.FakeStream(CameraStreamKind.WEB_RTC, activity)
+        val factory = object : CameraStreamFactory {
+            override val supportsTalk = true
+            override fun createForTalk(entityId: String) = stream
+            override fun create(entityId: String, kind: CameraStreamKind) = error("expected the Talk player")
+        }
+        val context = ctx(CameraPlayers(mapOf(CameraStreamKind.WEB_RTC to factory)), pageStorage = {
+            JSONObject().put("cameraAspectRatios", JSONObject().put(id, 4).toString())
+        })
+        context.session.cameraTalk = CameraTalkPage(RecordingHost())
+        val sheet = MoreInfoSheet(context) {}
+        (activity.window.decorView as android.view.ViewGroup).addView(sheet)
+        showWindow(activity.window.decorView)
+        sheet.show(id)
+        fun layout() {
+            idle()
+            sheet.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(480, MeasureSpec.EXACTLY))
+            sheet.layout(0, 0, 960, 480)
+        }
+        layout()
+        val surface = stream.view.parent.parent as View
+        val frame = surface.parent as View
+        val viewport = frame as CameraViewport
+        viewport.picture(1600, 900, video = false)
+        layout()
+        assertEquals("the stored 4:1 ratio still sizes the player", 240, frame.height)
+        requireNotNull(badge(sheet, "Full screen")).performClick()
+        layout()
+        assertEquals(480, frame.height)
+        fun zoomLeft() {
+            val now = android.os.SystemClock.uptimeMillis()
+            for (t in listOf(now, now + 100)) {
+                for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                    val e = MotionEvent.obtain(t, t + 20 * action, action, 50f, 150f, 0)
+                    frame.dispatchTouchEvent(e)
+                    e.recycle()
+                }
+            }
+            assertEquals(2f, surface.scaleX, 0.001f)
+        }
+        zoomLeft()
+        // The 16:9 poster fits to 853.33 px. At 2x its left edge cannot pan past the screen edge.
+        assertEquals(480f * 16 / 9 - 960, surface.translationX, 0.001f)
+        requireNotNull(badge(sheet, "Reset zoom")).performClick()
+        stream.frame(800, 600)
+        layout()
+        viewport.picture(1600, 900, video = false)
+        zoomLeft()
+        assertEquals("a late poster cannot displace live video", -320f, surface.translationX, 0.001f)
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+            sheet.dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_ESCAPE))
+        }
+        layout()
+        assertFalse(sheet.isDismissed)
+        assertTrue(sheet.headerChromeView.isShown)
+        assertEquals(260, frame.height)
+        requireNotNull(badge(sheet, "Full screen")).performClick()
+        layout()
+        assertTrue(frame.keepScreenOn)
+        sheet.dismiss()
+        assertFalse(frame.keepScreenOn)
+        assertTrue(stream.closed)
     }
 
     @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi")
