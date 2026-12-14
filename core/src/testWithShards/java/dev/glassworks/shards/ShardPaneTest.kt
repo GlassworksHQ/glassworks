@@ -702,7 +702,11 @@ class ShardPaneTest {
         val second = pane(b, "other", listOf("microphone"), panel)
         first.start()
         second.start()
-        fun heard(s: TestShard) = s.events.filterIsInstance<ShardEvent.ClaimHeld>().map { "${it.claim} ${it.held}" }
+        // The microphone's events come on the main thread, in order: run what's posted before reading them.
+        fun heard(s: TestShard): List<String> {
+            shadowOf(Looper.getMainLooper()).idle()
+            return s.events.filterIsInstance<ShardEvent.ClaimHeld>().map { "${it.claim} ${it.held}" }
+        }
         assertTrue(a.ctx.microphone.take())
         assertEquals(emptyList<String>(), heard(a))
         assertEquals(listOf("MICROPHONE true"), heard(b))
@@ -720,6 +724,38 @@ class ShardPaneTest {
         assertEquals(listOf("MICROPHONE true"), heard(c))
         assertEquals(listOf("MICROPHONE true", "MICROPHONE false"), heard(a))
         first.stop()
+    }
+
+    @Test fun `microphone changes heard out of order, or a listener that throws, can't leave a shard wrong`() {
+        val voice = object : dev.glassworks.pane.VoiceMicrophone {
+            override fun yieldMicrophone() = true
+            override fun resumeMicrophone() {}
+        }
+        val mic = ShardMicrophone(voice)
+        mic.addListener { error("a broken listener") }
+        val panel = ShardServices(app, { identity }, {}, {}, { _, _ -> }, {}, {}, services.overlays, mic)
+        val a = TestShard()
+        val b = TestShard()
+        val first = pane(a, uses = listOf("microphone"), panel = panel)
+        val second = pane(b, "other", listOf("microphone"), panel)
+        first.start()
+        second.start()
+        // The broken listener runs first: the claim still changes hands, and the panes still hear it.
+        assertTrue(a.ctx.microphone.take())
+        assertTrue(a.ctx.microphone.isHeld)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(true), b.events.filterIsInstance<ShardEvent.ClaimHeld>().map { it.held })
+        // A late, older notification (the snapshot from before a's take) changes nothing.
+        val method = ShardPane::class.java.getDeclaredMethod("microphoneChanged", ShardMicrophone.Holding::class.java)
+        method.isAccessible = true
+        method.invoke(second, ShardMicrophone.Holding(null, 0))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(true), b.events.filterIsInstance<ShardEvent.ClaimHeld>().map { it.held })
+        a.ctx.microphone.release()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(true, false), b.events.filterIsInstance<ShardEvent.ClaimHeld>().map { it.held })
+        first.stop()
+        second.stop()
     }
 
     @Test fun `events go only to the shard's own event entities`() {

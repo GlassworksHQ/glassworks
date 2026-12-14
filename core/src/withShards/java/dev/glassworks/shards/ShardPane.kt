@@ -97,7 +97,9 @@ class ShardPane(
     private val languageListener: () -> Unit = { deliver(ShardEvent.LanguageChanged(Language.current)) }
     /** Whether another shard held the microphone when this one last heard: [ShardEvent.ClaimHeld] says each change. */
     @Volatile private var microphoneHeld = false
-    private val microphoneListener: (Any?) -> Unit = { holder -> microphoneChanged(holder) }
+    /** The newest [ShardMicrophone.Holding.version] heard: an older change arriving late is ignored. */
+    private var microphoneVersion = -1L
+    private val microphoneListener: (ShardMicrophone.Holding) -> Unit = { holding -> microphoneChanged(holding) }
 
     /** Why the shard was stopped for breaking an entity rule, or null. */
     val refusal: String? get() = refused
@@ -134,7 +136,7 @@ class ShardPane(
             EspHomeLog.i("Shard ${loaded.id} started")
             // What the panel already told the panes: someone else holding the speaker or the microphone, and the volume.
             if (synchronized(othersHolding) { othersHolding.isNotEmpty() }) deliver(ShardEvent.ClaimHeld(Claim.Kind.SPEAKER, true))
-            microphoneChanged(services.microphone.holder)
+            microphoneChanged(services.microphone.holding)
             lastGain?.let { deliver(ShardEvent.VolumeGain(it.gain, it.level)) }
         }
     }
@@ -184,15 +186,24 @@ class ShardPane(
         deliver(mapped)
     }
 
-    /** The microphone's holder changed ([ShardMicrophone]): tell the shard when another one's holding it changes. */
-    private fun microphoneChanged(holder: Any?) {
-        val held = holder != null && holder !== session.microphone
-        synchronized(this) {
+    /**
+     * The microphone's holder changed ([ShardMicrophone]): tell the shard when another one's holding it changes. Only the
+     * newest version counts, so changes heard out of order, or a snapshot read after a newer change, can't flip it back.
+     * The event is posted to the main thread under the lock, so the shard hears them in version order, and no lock is held
+     * while its code runs: a shard that takes or lets go of the microphone from its own onEvent can't deadlock another.
+     */
+    private fun microphoneChanged(holding: ShardMicrophone.Holding) {
+        synchronized(microphoneLock) {
+            if (holding.version <= microphoneVersion) return
+            microphoneVersion = holding.version
+            val held = holding.holder != null && holding.holder !== session.microphone
             if (held == microphoneHeld) return
             microphoneHeld = held
+            val event = ShardEvent.ClaimHeld(Claim.Kind.MICROPHONE, held)
+            main.post { deliver(event) }
         }
-        deliver(ShardEvent.ClaimHeld(Claim.Kind.MICROPHONE, held))
     }
+    private val microphoneLock = Any()
 
     /** Hands [event] to the running shard, guarded. */
     private fun deliver(event: ShardEvent) {
