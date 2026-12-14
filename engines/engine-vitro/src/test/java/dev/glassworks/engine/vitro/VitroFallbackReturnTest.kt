@@ -1406,6 +1406,63 @@ class VitroFallbackReturnTest {
         assertEquals("$base/energy", fp.loads.last())
     }
 
+    @Test fun nullLocationAfterTheBareViewKeepsTheIdleRecovery() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        vitroView(page).openMoreInfo("person.alex")
+        val fp = fb.fallbackPage()
+        val ha = fb.fallbackOpen().host
+        ha.onLocationChange(fp.loads.single())
+        ha.onLocationChange(living)
+        ha.onLocationChange(null)
+        idle()
+        assertFallback(page, fp)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(65))
+        assertNative(page, fp)
+        assertFalse(page.canGoBack)
+    }
+
+    @Test fun blankDocumentAfterTheBareViewEndsTheDialogVisit() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        vitroView(page).openMoreInfo("person.alex")
+        val fp = fb.fallbackPage()
+        val ha = fb.fallbackOpen().host
+        ha.onLocationChange(fp.loads.single())
+        ha.onLocationChange(living)
+        ha.onLocationChange("about:blank")
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(2))
+        assertFallback(page, fp)
+        ha.onLocationChange(living)
+        idle()
+        assertNative(page, fp)
+    }
+
+    @Test fun historyWithAnExtraSlashStillWaitsForTheDialog() =
+        checkHistorySpelling { it.replace("?", "/?") }
+
+    @Test fun historyWithAnEscapedSpaceStillWaitsForTheDialog() =
+        checkHistorySpelling { it.replace("+", "%20") }
+
+    private fun checkHistorySpelling(rewrite: (String) -> String) {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        assertTrue(vitroView(page).moreInfoInFrontend("light.lounge lamp", "history", "Activity entry"))
+        val fp = fb.fallbackPage()
+        val ha = fb.fallbackOpen().host
+        val original = fp.loads.single()
+        val initial = rewrite(original)
+        assertTrue(original != initial)
+        ha.onLocationChange(initial)
+        ha.onLocationChange(living)
+        idle()
+        assertFallback(page, fp)
+        ha.onLocationChange(original)
+        ha.onLocationChange(living)
+        idle()
+        assertNative(page, fp)
+    }
+
     @Test fun aDialogThatNeverOpensDoesNotStrandTheDashboardInTheFrontend() {
         val fb = RecordingEngine()
         val page = readyPage(fb)
