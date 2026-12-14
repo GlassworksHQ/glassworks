@@ -106,6 +106,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     internal val surface: View get() = panel
     internal val headerChromeView: View get() = headerBar
     internal val footerChromeView: View? get() = footerSlot.takeIf { it.visibility == VISIBLE && it.height > 0 }
+    internal val historyTabButton: View get() = historyButton
+    internal val isShowingHistory: Boolean get() = showingHistory
     private val headerBar: View
 
     /** The header's Close: where keyboard focus starts when the sheet opens. */

@@ -287,6 +287,7 @@ class DeviceParityReportTest {
             val wb = File(b, "web.png").takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.path) }
             val vb = File(b, "vitro.png").takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.path) }
             val dialog = batch.has("more_info")
+            val wantTab = batch.optString("more_info_tab").ifBlank { null }
             val panel = batch.has("panel")
             val chromeMode = batch.has("chrome")
             val viewport = batch.optString("viewport").ifBlank { null }
@@ -367,17 +368,33 @@ class DeviceParityReportTest {
                 val columnFinding = masonryColumns(ws, wIdx, vs, vIdx)
                 if (wIdx.isEmpty() && vIdx.isEmpty()) {
                     // A More Info dialog neither side opened: nothing compared, which the run can't let pass.
-                    if (dialog) cards += card(null, null, notes, "neither side opened the More Info dialog")
+                    if (dialog) cards += card(null, null, notes, if (wantTab != null) "neither side opened the More Info $wantTab tab" else "neither side opened the More Info dialog")
                     else cards += card(null, null, notes + "no card on either side")
                     continue
                 }
                 // A card one side draws and the other doesn't (HA's "Configuration error" card for a config it refuses,
                 // where Vitro draws nothing): a difference to report, not a card the run couldn't compare.
                 if (wIdx.isEmpty() || vIdx.isEmpty()) {
-                    val only = if (dialog) (if (wIdx.isEmpty()) "Vitro opens a More Info sheet where HA's dialog didn't open" else "HA opens its More Info dialog and Vitro's sheet didn't open")
-                        else if (wIdx.isEmpty()) "Vitro draws a card the web doesn't" else "the web draws a card Vitro doesn't"
+                    val only = if (dialog) {
+                        if (wantTab != null) {
+                            if (wIdx.isEmpty()) "Vitro opens the More Info $wantTab tab where HA's didn't open" else "HA opens the More Info $wantTab tab and Vitro's didn't open"
+                        } else {
+                            if (wIdx.isEmpty()) "Vitro opens a More Info sheet where HA's dialog didn't open" else "HA opens its More Info dialog and Vitro's sheet didn't open"
+                        }
+                    } else if (wIdx.isEmpty()) "Vitro draws a card the web doesn't" else "the web draws a card Vitro doesn't"
                     cards += card(null, null, notes, finding = only)
                     continue
+                }
+                // A More Info tab case (`more_info_tab`, #2226) must confirm BOTH sides switched to that tab: two
+                // unswitched Controls sheets must never compare as a match.
+                if (dialog && wantTab != null) {
+                    val wOk = ws[wIdx[0]].optString("tab") == wantTab
+                    val vOk = vs[vIdx[0]].optString("tab") == wantTab
+                    if (!wOk || !vOk) {
+                        val sides = listOfNotNull("web".takeIf { !wOk }, "Vitro".takeIf { !vOk }).joinToString(" and ")
+                        cards += card(null, null, notes, "More Info $wantTab tab didn't open on $sides")
+                        continue
+                    }
                 }
                 // One row per case and width: its slots, worst over them. Save the worst slot's comparison strip
                 // (never blindly slot 0 on a multi-slot view) and list any failing slots with their card types.

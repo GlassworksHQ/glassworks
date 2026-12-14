@@ -503,6 +503,7 @@ export function screenExtras(c) {
   return {
     ...(c.resources?.length ? { resources: caseResources(c) } : {}),
     ...(c.more_info ? { more_info: c.more_info } : {}),
+    ...(c.more_info && c.more_info_tab ? { more_info_tab: c.more_info_tab } : {}),
     ...(c.more_info && c.more_info_light_color ? { more_info_light_color: true } : {}),
     ...(c.more_info && Array.isArray(c.more_info_clean_areas) ? { more_info_clean_areas: c.more_info_clean_areas } : {}),
     ...(c.panel ? { panel: c.panel } : {}),
@@ -528,6 +529,7 @@ export function batchManifest(batch, cases, { adb = null } = {}) {
     canvas: batch.canvas || CANVAS,
     ...(batch.viewport ? { viewport: batch.viewport } : {}),
     ...(batch.more_info ? { more_info: batch.more_info } : {}),
+    ...(batch.more_info_tab ? { more_info_tab: batch.more_info_tab } : {}),
     ...(batch.panel ? { panel: batch.panel } : {}),
     ...(batch.panel_action ? { panel_action: batch.panel_action } : {}),
     ...(batch.chrome ? { chrome: batch.chrome } : {}),

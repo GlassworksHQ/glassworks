@@ -1,0 +1,202 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.parity
+
+import android.app.Application
+import android.graphics.Bitmap
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/**
+ * End-to-end verification of `more_info_tab: "history"` reporting through [DeviceParityReportTest.report] (#2226):
+ * - Matching switched History/Activity dialog screens pass (`match`).
+ * - Two unswitched Controls sheets (missing `tab: "history"` on one or both sides) must fail as `"couldn't be compared"`,
+ *   never silently match.
+ * - Missing slots on one or both sides fail loudly naming the history tab.
+ * - Shifted header or recoloured region fails the chrome gate as usual.
+ * Isolated from the repo's live `device-known.json`.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class DeviceMoreInfoTabReportTest {
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private fun paintRect(px: IntArray, w: Int, h: Int, x: Int, y: Int, rw: Int, rh: Int, color: Int) {
+        for (yy in y.coerceAtLeast(0) until (y + rh).coerceAtMost(h)) {
+            for (xx in x.coerceAtLeast(0) until (x + rw).coerceAtMost(w)) {
+                px[yy * w + xx] = color
+            }
+        }
+    }
+
+    private fun savePng(file: File, w: Int, h: Int, px: IntArray) {
+        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        b.setPixels(px, 0, w, 0, 0, w, h)
+        file.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        b.recycle()
+    }
+
+    private fun runReport(
+        caseId: String = "more-info-light-history-tab-dark",
+        webTab: String? = "history",
+        vitroTab: String? = "history",
+        dropWebSlot: Boolean = false,
+        dropVitroSlot: Boolean = false,
+        vitroHeaderShiftY: Int = 0,
+    ) {
+        val dir = tmp.newFolder()
+        val outDir = tmp.newFolder()
+        val knownFile = File(tmp.newFolder(), "device-known.json").apply {
+            writeText(JSONObject().put("_comment", "synthetic more-info-tab test known list").toString(1))
+        }
+        val bDir = File(dir, "b000").apply { mkdirs() }
+        val d = 1.5
+        val cssW = 1080
+        val cssH = 720
+        val w = (cssW * d).toInt()
+        val h = (cssH * d).toInt()
+        val bg = 0xff111111.toInt()
+        val surface = 0xff1c1c1c.toInt()
+        val headerBar = 0xff222222.toInt()
+
+        val sxCss = 250.0; val syCss = 40.0; val swCss = 580.0; val shCss = 520.0
+        val sx = (sxCss * d).toInt(); val sy = (syCss * d).toInt(); val sw = (swCss * d).toInt(); val sh = (shCss * d).toInt()
+        val hh = (68 * d).toInt()
+
+        val webPx = IntArray(w * h) { bg }
+        paintRect(webPx, w, h, sx, sy, sw, sh, surface)
+        paintRect(webPx, w, h, sx, sy, sw, hh, headerBar)
+        val vitPx = IntArray(w * h) { bg }
+        paintRect(vitPx, w, h, sx, sy, sw, sh, surface)
+        paintRect(vitPx, w, h, sx, sy + vitroHeaderShiftY, sw, hh, headerBar)
+
+        savePng(File(bDir, "web.png"), w, h, webPx)
+        savePng(File(bDir, "vitro.png"), w, h, vitPx)
+
+        val batch = JSONObject()
+            .put("id", "b000")
+            .put("cases", JSONArray().put(caseId))
+            .put("more_info", "light.kitchen_ceiling")
+            .put("more_info_tab", "history")
+            .put("canvas", JSONObject().put("width", cssW).put("height", cssH).put("density", d))
+        File(bDir, "batch.json").writeText(batch.toString())
+
+        val webSlots = JSONArray()
+        val webRegs = JSONArray()
+        if (!dropWebSlot) {
+            webSlots.put(JSONObject().put("x", sxCss).put("y", syCss).put("w", swCss).put("h", shCss)
+                .put("type", "ha-more-info-dialog").put("mode", "dialog").put("section", -1)
+                .apply { if (webTab != null) put("tab", webTab) })
+            webRegs.put(JSONObject().put("name", "header").put("box", JSONObject().put("x", sxCss).put("y", syCss).put("w", swCss).put("h", 68.0)).put("color", false))
+        }
+        val vitSlots = JSONArray()
+        val vitRegs = JSONArray()
+        if (!dropVitroSlot) {
+            vitSlots.put(JSONObject().put("x", sx).put("y", sy).put("w", sw).put("h", sh)
+                .put("type", "MoreInfoSheet").put("mode", "dialog").put("section", -1)
+                .apply { if (vitroTab != null) put("tab", vitroTab) })
+            vitRegs.put(JSONObject().put("name", "header").put("box", JSONObject().put("x", sx).put("y", sy + vitroHeaderShiftY).put("w", sw).put("h", hh)).put("color", false))
+        }
+
+        val webJson = JSONObject()
+            .put("batch", "b000").put("engine", "web").put("ready", true).put("stable", true).put("ms", 100)
+            .put("screen", JSONObject().put("w", w).put("h", h).put("density", d))
+            .put("dump", JSONObject()
+                .put("dpr", d).put("viewX", 0).put("viewY", 0).put("innerWidth", cssW).put("innerHeight", cssH)
+                .put("slots", webSlots).put("texts", JSONArray()).put("regions", webRegs))
+        val vitJson = JSONObject()
+            .put("batch", "b000").put("engine", "vitro").put("ready", true).put("stable", true).put("framed", true).put("ms", 100)
+            .put("screen", JSONObject().put("w", w).put("h", h).put("density", d))
+            .put("dump", JSONObject()
+                .put("native", true)
+                .put("slots", vitSlots).put("texts", JSONArray()).put("regions", vitRegs))
+        File(bDir, "web.json").writeText(webJson.toString())
+        File(bDir, "vitro.json").writeText(vitJson.toString())
+        File(dir, "run-0.json").writeText(JSONObject().put("screenMs", JSONObject().put("b000", 100)).toString())
+
+        val props = listOf("vitro.device.dir", "vitro.device.report", "vitro.device.known", "vitro.device.updateKnown", "vitro.device.pruneKnown", "vitro.device.affected")
+        val saved = props.associateWith { System.getProperty(it) }
+        try {
+            System.setProperty("vitro.device.dir", dir.absolutePath)
+            System.setProperty("vitro.device.report", outDir.absolutePath)
+            System.setProperty("vitro.device.known", knownFile.absolutePath)
+            System.clearProperty("vitro.device.updateKnown")
+            System.clearProperty("vitro.device.pruneKnown")
+            System.clearProperty("vitro.device.affected")
+            DeviceParityReportTest().report()
+            val reportJson = JSONObject(File(outDir, "report.json").readText())
+            val card = reportJson.getJSONArray("cards").getJSONObject(0)
+            assertEquals("dialog/$caseId", "${card.getString("width")}/${card.getString("case")}")
+            assertEquals("match", card.getString("verdict"))
+        } finally {
+            saved.forEach { (k, v) -> if (v == null) System.clearProperty(k) else System.setProperty(k, v) }
+        }
+    }
+
+    @Test
+    fun matchingHistoryTabDialogPassesReport() {
+        runReport()
+    }
+
+    @Test
+    fun unswitchedControlsOnBothSidesFailsReport() {
+        try {
+            runReport(webTab = null, vitroTab = null)
+            fail("two identical unswitched Controls dialogs must never pass a more_info_tab=history case")
+        } catch (e: AssertionError) {
+            val msg = e.message.orEmpty()
+            assertTrue("expected history tab error naming web and Vitro, got: $msg",
+                msg.contains("More Info history tab didn't open on web and Vitro"))
+        }
+    }
+
+    @Test
+    fun unswitchedControlsInVitroFailsReport() {
+        try {
+            runReport(webTab = "history", vitroTab = null)
+            fail("Vitro staying on Controls must fail a more_info_tab=history case")
+        } catch (e: AssertionError) {
+            val msg = e.message.orEmpty()
+            assertTrue("expected history tab error naming Vitro, got: $msg",
+                msg.contains("More Info history tab didn't open on Vitro"))
+        }
+    }
+
+    @Test
+    fun missingHistoryTabSlotOnBothSidesFailsReport() {
+        try {
+            runReport(dropWebSlot = true, dropVitroSlot = true)
+            fail("neither side opening the history tab must fail the report")
+        } catch (e: AssertionError) {
+            val msg = e.message.orEmpty()
+            assertTrue("expected neither side opened the More Info history tab, got: $msg",
+                msg.contains("neither side opened the More Info history tab"))
+        }
+    }
+
+    @Test
+    fun shiftedHistoryTabHeaderFailsReport() {
+        try {
+            runReport(vitroHeaderShiftY = 9)
+            fail("shifted header on history tab must fail chrome-pos")
+        } catch (e: AssertionError) {
+            val msg = e.message.orEmpty()
+            assertTrue("expected chrome pos header failure, got: $msg", msg.contains("chrome pos") && msg.contains("header"))
+        }
+    }
+}

@@ -1,0 +1,99 @@
+{
+ "title": "More Info History/Activity tab of a dimmable light (dark, dialog & narrow bottom sheet, #2226).",
+ "frames": [],
+ "dark": true,
+ "card": {
+  "type": "tile",
+  "entity": "light.kitchen_ceiling"
+ },
+ "more_info": "light.kitchen_ceiling",
+ "more_info_tab": "history",
+ "device_viewports": [
+  "narrow"
+ ],
+ "fixture": {
+  "admin": false,
+  "states": {
+   "light.kitchen_ceiling": {
+    "state": "on",
+    "last_changed": -1500,
+    "attributes": {
+     "friendly_name": "Kitchen Ceiling",
+     "supported_features": 0,
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 180
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.kitchen_ceiling",
+    "pl": "hue",
+    "di": "dev-kitchen-ceiling",
+    "en": "Ceiling",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-kitchen-ceiling",
+    "name": "Kitchen"
+   }
+  ],
+  "history": {
+   "light.kitchen_ceiling": {
+    "steps": [
+     [
+      "-26h",
+      "off"
+     ],
+     [
+      "-18h",
+      "on"
+     ],
+     [
+      "-14h",
+      "off"
+     ],
+     [
+      "-6h",
+      "on"
+     ],
+     [
+      "-3h",
+      "off"
+     ],
+     [
+      "-25m",
+      "on"
+     ]
+    ]
+   }
+  },
+  "logbook": [
+   {
+    "entity_id": "light.kitchen_ceiling",
+    "state": "on",
+    "when": "-25m",
+    "context_event_type": "automation_triggered",
+    "context_entity_id": "automation.kitchen_motion",
+    "context_name": "Kitchen motion",
+    "context_domain": "automation",
+    "context_source": "state of binary_sensor.kitchen_motion"
+   },
+   {
+    "entity_id": "light.kitchen_ceiling",
+    "state": "off",
+    "when": "-3h"
+   },
+   {
+    "entity_id": "light.kitchen_ceiling",
+    "state": "on",
+    "when": "-6h"
+   }
+  ]
+ }
+}

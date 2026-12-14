@@ -358,6 +358,7 @@ object VitroDump {
         root: View,
         density: Float,
         dialog: Boolean = false,
+        wantHistoryTab: Boolean = false,
         panel: Boolean = false,
         wantPicker: Boolean = false,
         regionSpecs: List<Pair<String, String>> = emptyList(),
@@ -372,7 +373,9 @@ object VitroDump {
         val charts = JSONArray()
         val calendars = JSONArray()
         val regions = JSONArray()
-        val sheet = if (dialog) vv?.openSheet?.surface?.takeIf { it.isShown && it.width > 0 && it.height > 0 } else null
+        val openSheet = if (dialog) vv?.openSheet else null
+        val sheet = openSheet?.takeIf { !wantHistoryTab || it.isShowingHistory }
+            ?.surface?.takeIf { it.isShown && it.width > 0 && it.height > 0 }
         // A sheet still loading what it shows (its spinner, or its entity's state words: DialogPending), as the web
         // probe counts HA's dialog's (lib/devicepage.mjs `dialogPending`): DeviceParityRun waits for none.
         var dialogPending = 0
@@ -385,6 +388,7 @@ object VitroDump {
             val wide = sheet.layoutParams.let { it != null && it.width != ViewGroup.LayoutParams.MATCH_PARENT }
             slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", sheet.width).put("h", sheet.height)
                 .put("type", "MoreInfoSheet").put("mode", if (wide) "dialog" else "bottom-sheet").put("section", -1)
+                .apply { if (openSheet.isShowingHistory) put("tab", "history") }
                 .put("island", false).put("islandIds", JSONArray()))
             if (!wide) {
                 val ds = sheet as? dev.glassworks.engine.vitro.cards.DialogSurface

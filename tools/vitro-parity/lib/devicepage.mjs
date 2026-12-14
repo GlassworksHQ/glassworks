@@ -184,7 +184,7 @@ export async function pageProbe(opts, topLevelViewCards) {
   if (dialogMode && opts.dialog) {
     const r = opts.dialog.el.getBoundingClientRect();
     owners.set(opts.dialog.el, 0);
-    slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: 'ha-more-info-dialog', mode: opts.dialog.mode, section: -1 });
+    slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: 'ha-more-info-dialog', mode: opts.dialog.mode, ...(opts.dialog.tab ? { tab: opts.dialog.tab } : {}), section: -1 });
     // The composed parent: a shadow root's host, else the parent (slotted content's is its light-DOM parent).
     const up = (n) => (n instanceof ShadowRoot ? n.host : n.parentNode);
     let owner = opts.dialog.el;
@@ -1087,11 +1087,12 @@ export function moreInfoDialog(opts) {
     }
     return null;
   };
-  // The vacuum's clean-areas view (#1907), a child view of the dialog: its content then isn't `ha-more-info-info`.
+  // The vacuum's clean-areas view (#1907) and the switched History/Activity tab (#2226) replace `ha-more-info-info`.
   const areasView = (mi) => find(mi.shadowRoot, 'ha-more-info-view-vacuum-clean-areas');
+  const historyView = (mi) => find(mi.shadowRoot, 'ha-more-info-history-and-logbook');
   const surface = () => {
     const mi = find(document, 'ha-more-info-dialog');
-    if (!mi || !mi.shadowRoot || !(find(mi.shadowRoot, 'ha-more-info-info') || areasView(mi))) return null;
+    if (!mi || !mi.shadowRoot || !(find(mi.shadowRoot, 'ha-more-info-info') || areasView(mi) || historyView(mi))) return null;
     for (const host of ['wa-dialog', 'wa-drawer']) {
       const w = find(mi.shadowRoot, host);
       const d = w && w.shadowRoot && w.shadowRoot.querySelector('dialog');
@@ -1102,6 +1103,24 @@ export function moreInfoDialog(opts) {
     return null;
   };
   const open = surface();
+  if (open && opts?.moreInfoTab === 'history') {
+    const mi = find(document, 'ha-more-info-dialog');
+    const hv = mi && mi.shadowRoot ? historyView(mi) : null;
+    if (!hv) {
+      const asked = window.__gwMoreInfoTab;
+      if (!asked || asked.tab !== 'history' || Date.now() - asked.at > 5000) {
+        const label = (mi && mi.hass && typeof mi.hass.localize === 'function' && mi.hass.localize('ui.dialogs.more_info_control.history')) || 'History';
+        const btns = mi && mi.shadowRoot ? [...mi.shadowRoot.querySelectorAll('ha-icon-button[slot="headerActionItems"]')] : [];
+        const btn = btns.find((b) => b.label === label || (typeof b.getAttribute === 'function' && b.getAttribute('aria-label') === label));
+        if (btn) {
+          btn.click();
+          window.__gwMoreInfoTab = { tab: 'history', at: Date.now() };
+        }
+      }
+      return null;
+    }
+    return { ...open, tab: 'history' };
+  }
   if (open && opts?.moreInfoLightColor) {
     const mi = find(document, 'ha-more-info-dialog');
     const light = find(mi.shadowRoot, 'more-info-light');

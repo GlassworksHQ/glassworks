@@ -339,6 +339,7 @@ class DeviceParityRun {
             // on ([dialogOpen]) each side's dump reads the dialog as the one slot: HA's `ha-more-info-dialog` (the web
             // probe opens it as a card's tap does) and Vitro's sheet.
             val moreInfo = batch.optString("moreInfo").takeIf { batch.has("moreInfo") && !batch.isNull("moreInfo") && it.isNotEmpty() }
+            val moreInfoTab = batch.optString("moreInfoTab").takeIf { batch.has("moreInfoTab") && !batch.isNull("moreInfoTab") && it.isNotEmpty() }
             var dialogOpen = false
             var panelOpen = engine == "web" && panel != null
             var chromeOpen = engine == "web" && chrome != null
@@ -358,7 +359,8 @@ class DeviceParityRun {
                     val wantSidebar = chrome != null && (chromeAction == "drawer" || ((activity.root.width / density) > NativePanels.NARROW_MAX_CSS && (chromeSidebar == "docked" || chromeSidebar == "auto")))
                     VitroDump.dump(
                         page.view, density,
-                        dialog = dialogOpen, panel = panelOpen, wantPicker = panelAction == "add_target", regionSpecs = regionSpecs,
+                        dialog = dialogOpen, wantHistoryTab = dialogOpen && moreInfoTab == "history",
+                        panel = panelOpen, wantPicker = panelAction == "add_target", regionSpecs = regionSpecs,
                         chrome = chromeOpen, wantOverflow = chromeAction == "overflow", wantSidebar = wantSidebar,
                     )
                 }
@@ -571,8 +573,29 @@ class DeviceParityRun {
                 val cleanAreasFailed = if (engine == "vitro" && cleanAreas != null) {
                     CleanAreasStep.run(page, id, cleanAreas, onMain = { block -> onMain(block) }, main = { block -> onMain(block) })
                 } else null
+                // A More Info History/Activity tab switch (#2226): tap the header History button once it is shown.
+                var historyTabFailed = false
+                if (engine == "vitro" && moreInfoTab == "history") {
+                    val deadline = SystemClock.elapsedRealtime() + 10_000
+                    var switched = false
+                    while (!switched && SystemClock.elapsedRealtime() < deadline) {
+                        switched = onMain {
+                            val sheet = VitroDump.vitroView(page.view)?.openSheet ?: return@onMain false
+                            if (sheet.isShowingHistory) return@onMain true
+                            val btn = sheet.historyTabButton
+                            if (!btn.isShown || !btn.isEnabled) return@onMain false
+                            btn.performClick()
+                            sheet.isShowingHistory
+                        }
+                        if (!switched) SystemClock.sleep(100)
+                    }
+                    if (!switched) {
+                        Log.w(TAG, "$id vitro: could not switch $moreInfo's More Info sheet to history tab")
+                        historyTabFailed = true
+                    }
+                }
                 since = SystemClock.elapsedRealtime()
-                ready = awaitReady(1, otherSlots = null) && cleanAreasFailed == null
+                ready = awaitReady(1, otherSlots = null) && cleanAreasFailed == null && !historyTabFailed
                 // A dialog that never opened leaves the screen with no slot: the report then says which side shows none.
                 if ((last?.optJSONArray("slots")?.length() ?: 0) == 0) Log.w(TAG, "$id $engine: $moreInfo's More Info didn't open")
             }
