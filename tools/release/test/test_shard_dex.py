@@ -27,6 +27,13 @@ class ShardDex(unittest.TestCase):
                 with self.subTest(loader=loader, name=name), self.assertRaisesRegex(ValueError, "Play contains"):
                     check(package(**{"base/dex/classes.dex": b"ok", name: loader}), play=True)
 
+    def test_play_fails_on_a_shard_class_r8_renamed_in_its_package(self):
+        # The Play build is shrunk and obfuscated by R8 (#2287): a stray shard class keeps its package only because of
+        # the app's -keeppackagenames rule, and its name is a letter. The package alone must fail it.
+        for name in (b"Ldev/glassworks/shards/a;", b"Ldev/glassworks/shard/b;", b"Ldev/glassworks/shards/a$b;"):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "Play contains"):
+                check(package(**{"base/dex/classes.dex": b"ok" + name}), play=True)
+
     def test_play_checks_code_not_resource_text(self):
         check(package(**{"base/dex/classes.dex": b"Ldalvik/system/BaseDexClassLoader;",
                          "assets/words.json": b"dev.glassworks.shards."}), play=True)
