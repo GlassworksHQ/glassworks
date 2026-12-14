@@ -2,8 +2,8 @@
  "case": "more-info-cover-door-open",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "c2b10d374a840e5e49c273d84ec59066f3c2f552608bd2b61f29e68078eef2f5",
- "captureEnv": 2,
+ "pngSha256": "b0e92f2870214e9b95097883576e550ea16964d2ba2468e1e63f0ec9eef188b8",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -29,7 +29,8 @@
    "w": 720,
    "h": 1232,
    "type": "ha-more-info-dialog",
-   "mode": "bottom-sheet"
+   "mode": "bottom-sheet",
+   "toggleButtons": []
   }
  ],
  "texts": [
