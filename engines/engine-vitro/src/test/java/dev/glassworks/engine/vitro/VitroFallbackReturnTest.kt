@@ -1355,7 +1355,13 @@ class VitroFallbackReturnTest {
         fun document(address: String, top: Boolean = true) = object : PagePort {
             override val topLevel = top
             override val url = address
-            override fun post(message: JSONObject) { commands.add(message.getString("type")) }
+            override fun post(message: JSONObject) {
+                commands.add(message.getString("type"))
+                // The production helper answers the final recorder read before the web surface is hidden.
+                if (message.optString("type") == "readRecorder") {
+                    ha.onPortMessage(this, JSONObject().put("type", "recorder").put("seq", message.getInt("seq")).put("json", "{}"))
+                }
+            }
         }
         ha.onLocationChange(target)
         val frame = document(target, false)
