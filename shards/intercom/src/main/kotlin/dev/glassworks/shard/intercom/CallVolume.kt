@@ -32,7 +32,7 @@ class CallVolume(
     }
 
     /** The card's − or +: one step of the panel's volume, for everyone. */
-    fun step(up: Boolean) = panel.step(up)
+    fun step(up: Boolean) = if (up) panel.stepUp() else panel.stepDown()
 
     /** The level as the card reads it out, 0 to 100. */
     val percent: Int get() = Math.round(level * 100)

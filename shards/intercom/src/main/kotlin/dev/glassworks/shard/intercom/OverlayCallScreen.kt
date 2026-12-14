@@ -45,7 +45,7 @@ class OverlayCallScreen(
     private var levelView: TextView? = null
 
     private val words get() = shard.words
-    private val ctx: Context get() = shard.context
+    private val ctx: Context get() = shard.appContext
 
     override fun incoming(caller: String) = main.post {
         present(words("intercom.incoming.title"), caller, listOf(

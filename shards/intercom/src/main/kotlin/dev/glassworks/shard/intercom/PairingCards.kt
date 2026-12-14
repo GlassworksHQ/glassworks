@@ -24,7 +24,7 @@ class PairingCards(
     private var card: Overlay? = null
 
     private val words get() = shard.words
-    private val ctx get() = shard.context
+    private val ctx get() = shard.appContext
 
     override fun confirmThere(name: String, code: String) = main.post {
         show(words("intercom.pair.there_title", "name" to name), words("intercom.pair.there", "name" to name, "code" to spaced(code)), null)

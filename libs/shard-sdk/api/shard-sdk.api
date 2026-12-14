@@ -62,11 +62,6 @@ public abstract interface class dev/glassworks/shard/PanelVolume {
 	public abstract fun stepUp ()V
 }
 
-public abstract interface class dev/glassworks/shard/Screensaver {
-	public abstract fun create (Landroid/content/Context;Ldev/glassworks/shard/HomeAssistantMedia;)Landroid/view/View;
-	public fun onHidden ()V
-}
-
 public final class dev/glassworks/shard/Peer {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun getValue ()Ljava/lang/String;
@@ -76,6 +71,11 @@ public final class dev/glassworks/shard/Peer {
 public abstract interface class dev/glassworks/shard/PeerDirectory {
 	public abstract fun getPrefix ()Ljava/lang/String;
 	public abstract fun list ()Ljava/util/List;
+}
+
+public abstract interface class dev/glassworks/shard/Screensaver {
+	public abstract fun create (Landroid/content/Context;Ldev/glassworks/shard/HomeAssistantMedia;)Landroid/view/View;
+	public fun onHidden ()V
 }
 
 public abstract interface class dev/glassworks/shard/ScreensaverHost {

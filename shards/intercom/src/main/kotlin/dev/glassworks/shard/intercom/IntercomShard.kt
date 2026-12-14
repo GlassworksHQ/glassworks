@@ -40,7 +40,7 @@ class IntercomShard(
     private val makeRinger: (Context) -> Ringer = { SystemRinger(it) },
     private val sdk: Int = Build.VERSION.SDK_INT,
     private val makeCallStream: (ShardContext) -> CallStream = { c ->
-        CallStream(VoiceCallStream(c.context), PrefsCallStreamStore(c.prefs)) { Log.i(TAG, it) }
+        CallStream(VoiceCallStream(c.appContext), PrefsCallStreamStore(c.prefs)) { Log.i(TAG, it) }
     },
     /** This panel's key for calls between panels: in the Android Keystore, made once. */
     private val makeIdentity: (ShardContext) -> PanelIdentity = { KeystoreIdentity(it.prefs) },
@@ -129,7 +129,7 @@ class IntercomShard(
         this.screen = screen
         val panels = startPanels(s)
         calls = Calls(
-            s, shard.microphone, shard.speaker, screen, makeRinger(shard.context), thread,
+            s, shard.microphone, shard.speaker, screen, makeRinger(shard.appContext), thread,
             changed = shard::publishStates,
             rang = { shard.sendEvent(ring, RING) },
             log = { Log.i(TAG, it) },
@@ -141,7 +141,7 @@ class IntercomShard(
             audio = { open -> if (open) callStream.raise() else callStream.restore() },
             gate = panels,
         )
-        network = makeNetwork(shard.context)
+        network = makeNetwork(shard.appContext)
         network.start({ ips ->
             post {
                 lastIps = ips
@@ -261,7 +261,7 @@ class IntercomShard(
     /** On [thread]: this panel's record changed (its addresses): DNS-SD again, and Home Assistant's peer entity. */
     private fun publish(p: Panels) {
         networkPanels?.stop()
-        val n = networkPanels ?: makeNetworkPanels(shard.context).also { networkPanels = it }
+        val n = networkPanels ?: makeNetworkPanels(shard.appContext).also { networkPanels = it }
         n.start(p.me()) { records -> post { panels?.network(records); showSettings() } }
         shard.publishStates()
         showSettings()
