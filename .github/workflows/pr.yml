@@ -992,6 +992,12 @@ jobs:
         env:
           JOBS: '4'
         run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" shards/intercom/native/build.sh armeabi-v7a arm64-v8a
+      # Every run, cached or not: the two baresip patches (native/patches) on a real call between two agents, built
+      # for the runner with its own compiler and OpenSSL. It fails if either patch is missing or stops working.
+      - name: The baresip patches work on a call
+        env:
+          JOBS: '4'
+        run: shards/intercom/native/test/run.sh
 
       - name: The shard libraries to mavenLocal
         run: ./gradlew --no-daemon publishToMavenLocal

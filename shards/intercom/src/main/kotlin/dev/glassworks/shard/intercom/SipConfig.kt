@@ -9,6 +9,9 @@ object SipConfig {
 
     /** Where baresip listens for SIP, on every address: the port door stations call. */
     const val SIP_PORT = 5060
+    /** The audio ports: RTP and RTCP for the calls baresip allows at once, with room to spare. */
+    const val RTP_FIRST = 10000
+    const val RTP_LAST = 10100
 
     /** How long an unanswered incoming call rings, in seconds: two minutes, or less if the caller hangs up. */
     const val RING_S = 120
@@ -41,6 +44,8 @@ object SipConfig {
             line("opus_stereo", "no")
             line("opus_sprop_stereo", "no")
             line("rtp_stats", "yes")
+            // A small, fixed range, so a firewall between panels can allow it (README, Good to know).
+            line("rtp_ports", "$RTP_FIRST-$RTP_LAST")
             for (m in modules) line("module", "$m.so")
         }
     }

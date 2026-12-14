@@ -24,6 +24,8 @@ import dev.glassworks.shard.Words
 import dev.glassworks.shard.format.ShardWords
 import dev.glassworks.shard.intercom.CallVolume
 import dev.glassworks.shard.intercom.OverlayCallScreen
+import dev.glassworks.shard.intercom.Pairing
+import dev.glassworks.shard.intercom.PairingCards
 import dev.glassworks.ui.Inter
 import org.junit.After
 import org.junit.Assume.assumeTrue
@@ -40,7 +42,8 @@ import java.time.Duration
 
 /**
  * The intercom's call card (#940): the shard's own OverlayCallScreen in Core's overlay frame (ShardOverlays), with the
- * shard's words, at the S1's 1440x720 and at phone width. Incoming, in a call, and muted; the caller is fictional.
+ * shard's words, at the S1's 1440x720 and at phone width. Incoming, in a call, and muted; then, for calls between
+ * panels (#2289), a call that couldn't reach the other panel and the two pairing cards. Callers and panels are fictional.
  * Core's frame is internal, so this runs in Core's tests with the shard's sources added, only when asked:
  *   ./gradlew :glassworks-core:testDebugUnitTest -PintercomMockups --tests '*IntercomMockups*' -Ps1MockupDir=<dir> [-Ps1MockupLang=de]
  */
@@ -67,6 +70,7 @@ class IntercomMockups {
         val overlays = ShardOverlays().apply { attach(layer, { false }, {}) }
         val host = overlays.Host("intercom", "Intercom") { it() }
         val screen = OverlayCallScreen(Context(host), { it.run() }, { error("no calls in a mock-up") }, CallVolume(Level, apply = {}), {})
+        val pairing = PairingCards(Context(host)) {}
     }
 
     /** The panel's volume in the mock-ups: 60%. */
@@ -127,6 +131,22 @@ class IntercomMockups {
         p.screen.inCall("Front door", System.currentTimeMillis() - 42_000, muted = true)
         idle()
         save("intercom-muted-$width", p.layer, w, h)
+        p.screen.calling("Kitchen")
+        idle()
+        p.screen.failed("Kitchen", words("intercom.panel.unreachable", "name" to "Kitchen", "port" to 5060))
+        idle()
+        save("intercom-unreachable-$width", p.layer, w, h)
+        // That card goes by itself after a few seconds.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10))
+        p.pairing.confirmThere("Kitchen", "482915")
+        idle()
+        save("intercom-pair-adder-$width", p.layer, w, h)
+        p.pairing.askHere("Hallway", "482915")
+        idle()
+        save("intercom-pair-other-$width", p.layer, w, h)
+        p.pairing.done("Hallway", Pairing.Outcome.PAIRED)
+        idle()
+        save("intercom-paired-$width", p.layer, w, h)
         p.screen.dismiss()
         idle()
         p.overlays.detach(p.layer)

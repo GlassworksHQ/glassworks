@@ -31,6 +31,7 @@ class SipConfigTest {
         for (sdk in listOf(26, 34)) {
             assertTrue("call_accept	yes" in lines(sdk))
             assertTrue("Calls keeps one call; baresip leaves room for one closing", "call_max_calls	2" in lines(sdk))
+            assertTrue("the range the README tells a firewall to allow", "rtp_ports	10000-10100" in lines(sdk))
             assertTrue("an unanswered call rings for two minutes", "call_local_timeout	120" in lines(sdk))
         }
     }

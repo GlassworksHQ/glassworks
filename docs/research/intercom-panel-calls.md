@@ -1,0 +1,126 @@
+---
+topic: android
+evidence: read
+---
+
+# Intercom: can panels call each other with no SIP server, and know who's calling?
+
+**Status (2026-12-13): partly working.** Pinned and tested against baresip 4.14.0's source: the custom-header and
+fingerprint mechanics, the two patches that close the gaps, and a host test where two agents carry headers both ways
+and read the other's SDP. The shard's discovery, proofs, allowlist and pairing pass JVM tests. Real panel-to-panel
+calls haven't run yet.
+
+Device: none yet (build host only). Tools: baresip 4.14.0 and re 4.14.0 (the shard's pinned sources), GCC 13.3 and
+OpenSSL 3.0.13 on METIS's WSL Ubuntu 24.04 for the host test.
+
+## Question
+
+The intercom shard (#940) called door stations and other phones through a SIP server. #2289 asks for calls between
+Glassworks panels out of the box, for 1.2: no server, nothing installed in Home Assistant. That needs four things
+baresip doesn't give as-is:
+
+- panels find each other, on one network and across networks;
+- a panel rings only for a panel it trusts, on a local address;
+- each call proves both ends: the caller is who it says, and so is whoever answered;
+- the audio is encrypted, with keys bound to those proofs.
+
+## How we got here
+
+With no server, nothing vouches for a caller: anything on the LAN can send an INVITE to port 5060. The plan gives
+each panel a P-256 key in the Android Keystore, publishes its fingerprint, and signs each call. A signature over the
+INVITE alone isn't enough, because an attacker on the path could answer in the callee's place. So both ends sign
+`(signer id, other id, Call-ID, timestamp, own DTLS fingerprint)`: the INVITE carries the caller's statement and the
+200 OK the callee's. Binding the DTLS fingerprint means the SRTP keys come from the panel that signed. baresip then
+refuses a DTLS handshake whose certificate doesn't match the SDP fingerprint.
+
+That left the question of what baresip lets a client do with custom headers and SDP, answered from source.
+
+Home Assistant is the trust anchor: each panel publishes a diagnostic text sensor (`intercom-peer/v1 <id> <name>
+<addresses> <port> <fingerprint>`), and the others read only entities that belong to ESPHome devices
+(`config/entity_registry/list_for_display`, platform `esphome`). That rules out an MQTT or template sensor posing as a
+panel. DNS-SD (`_glassworks-intercom._udp`) covers a network with no Home Assistant reachable. Manual pairing with a
+numeric comparison (commit, then reveal) covers networks where neither works.
+
+## What we tried
+
+1. **Custom headers on an outgoing INVITE** (2026-12-13, read). `ua_call_alloc()`, then `call_set_custom_hdrs()`, then
+   `call_connect()` is a public two-step path (`ua_connect()` does both in one go). After the alloc, the call's
+   Call-ID exists (`call_id()`), and dtls_srtp has already set the session-level `a=fingerprint`
+   (`modules/dtls_srtp/dtls_srtp.c:192`). There's no getter for a session-level local attribute, so the bridge
+   `sdp_encode()`s the local session and reads the fingerprint line. The proof then covers the real Call-ID.
+
+2. **Headers on an incoming INVITE** (2026-12-13, read). `ua_add_xhdr_filter(ua, "X-Glassworks-Id")` makes
+   `src/ua.c:815–839` copy that header into the call, and `call_get_custom_hdrs()` reads it at
+   `BEVENT_CALL_INCOMING`. `call_msg_src()` gives the source address for the local-address check.
+
+3. **Headers on the 200 OK** (2026-12-13, read, dead end without a patch). `sipsess_estab_handler(const struct
+   sip_msg *msg, …)` does `(void)msg` (`src/call.c:2092`): response headers never reach the call, and
+   `BEVENT_CALL_ESTABLISHED` carries no message. `call_answer()` sends no custom headers either. The alternative
+   without a patch (a signed SIP INFO or MESSAGE after answering, with the call held silent) is two messages, a gap,
+   and more state. The maintainer chose a pinned patch (2026-12-13).
+
+4. **The remote SDP** (2026-12-13, read). The proof must cover the other end's fingerprint as the SDP gave it, and
+   baresip has no public getter for a call's SDP session, so there's nothing to call `sdp_session_rattr()` on.
+
+5. **DTLS fingerprint enforcement** (2026-12-13, read). In `modules/dtls_srtp/dtls_srtp.c:233`, a remote certificate
+   that doesn't match the SDP `a=fingerprint` calls the session's error handler: `call.c`'s `menc_error_handler`,
+   then `call_stream_stop()` and `CLOSED "mediaenc failed"`. The call ends with no SRTP keys installed. Two things
+   are on the shard: a peer with no fingerprint is refused (the proof needs the fingerprint it signed), and audio
+   waits for `BEVENT_CALL_MENC` ("DTLS-SRTP complete"). baresip with `mediaenc=dtls_srtp` already starts audio only
+   on that event, and the bridge passes the event on as `Secure`.
+
+6. **Two patches** (2026-12-13, verified: they apply, build and work). In `shards/intercom/native/patches/`, each with
+   its SHA-256 pinned in `build.sh` and applied in order with `patch -F0` (no fuzz) after the tarball's own hash
+   check:
+
+   | Patch | sha256 | What it changes |
+   |---|---|---|
+   | `0001-custom-headers-both-ways-on-a-dialog.patch` | `895da671bdf50e26c09389a7b87d8e9cbd6e5624e54180c5a38a3360d91505ca` | `call_answer()` sends the call's custom headers on the 2xx; `sipsess_estab_handler()` copies the account's filtered X-headers from the 2xx into an outgoing call (a new `ua_xhdr_filter_apply()`, the INVITE path's copy); `call_set_custom_hdrs()` is declared public |
+   | `0002-call-sdp-getter.patch` | `41054ca648adb246775d5b02dc0a2758bafe82a4b365f90fa080b2099dec52c2` | `struct sdp_session *call_sdp(const struct call *call)` |
+
+   Both are small, keep baresip's behaviour for calls that set no headers, and are candidates to offer upstream.
+   That's the maintainer's call, and nothing has been opened there.
+
+   `shards/intercom/native/test/run.sh` builds re and the patched baresip for the build host (static, modules
+   `g711`, `ausine` and `aufile`, the system OpenSSL) and runs `patches_test.c`: two agents on 127.0.0.1 in one
+   baresip. A calls B with the header `from-a`. B checks it on the INVITE, sets `from-b` with
+   `call_set_custom_hdrs()` and an SDP attribute `x-glassworks-test`, and answers. A, on `ESTABLISHED`, reads
+   `from-b` with `call_get_custom_hdrs()` and the attribute with `sdp_session_rattr(call_sdp(call), …)`. It fails if
+   either patch is missing: without 0001 there's no `from-b` (or no `call_set_custom_hdrs` to link), and without
+   0002 there's no `call_sdp` to link. CI runs it in the intercom job on every run.
+   ```
+   $ shards/intercom/native/test/run.sh
+   RESULT_PLACEHOLDER
+   ```
+   On METIS the host had no C++ compiler and no OpenSSL headers. re's configure needs C++ for an atomics check, and
+   re won't build without a crypto backend (`#error missing HMAC-SHA1 backend`). So they came from Ubuntu's own
+   packages (`apt-get download`, unpacked into the home directory) and reached the script through `CXX`,
+   `CMAKE_ARGS`, `CFLAGS` and `LDFLAGS`. CI's runner has both installed.
+
+## Result
+
+| Question | Answer | Confidence |
+|---|---|---|
+| Custom header on the INVITE, read by the callee | Yes, stock baresip | read |
+| Custom header on the 200 OK, read by the caller | Yes, with patch 0001 | verified (host test) |
+| The other end's SDP fingerprint, per call | Yes, with patch 0002 | verified (host test) |
+| A DTLS certificate that doesn't match the SDP fingerprint | The call closes, no keys | read |
+| Panels find each other, accept known ones, refuse strangers, pair by hand | Yes, in the shard's JVM tests | verified (tests) |
+| On real panels, same subnet and across subnets | Not run yet | untested |
+
+## How to reproduce
+
+1. The host test, on a Linux build host with a C and C++ compiler, CMake, Ninja, and OpenSSL and zlib headers. It
+   writes only under `~/.cache/glassworks-intercom/host-test` (`rm -rf` it to undo):
+   ```
+   $ shards/intercom/native/test/run.sh
+   ```
+2. The Android libraries with the patches: `native/build.sh` as in
+   [the baresip note](sip-intercom-baresip.md#how-to-reproduce), step 1.
+
+## Open questions
+
+- Real calls between two panels on one subnet, and across subnets through Home Assistant and through manual pairing,
+  with redacted logs.
+- How long the shard takes to stop on an S1 (baresip's loop and the DNS-SD unregister).
+- Whether the two patches are welcome upstream.
