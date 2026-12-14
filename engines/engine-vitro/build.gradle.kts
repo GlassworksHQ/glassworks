@@ -19,6 +19,8 @@ android {
         // The device parity run (src/androidTest, DeviceParityRun): tools/vitro-parity/device.mjs drives it on an
         // emulator, through `am instrument`. A plain connectedAndroidTest skips it (no `control` argument).
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // What an app that shrinks has to keep: the package name VitroSentinel reads, MdStyle's fields (consumer-rules.pro).
+        consumerProguardFiles("consumer-rules.pro")
     }
     // Robolectric reads the bundled icon catalog (src/main/assets/vitro-mdi.tsv.gz) through context.assets.
     testOptions { unitTests.isIncludeAndroidResources = true }
