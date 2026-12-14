@@ -17,12 +17,18 @@ import java.util.concurrent.Executors
  * again when the address or the key changes, and at most every [ImmichSource.LIST_EVERY_MS] after that. A failed
  * connection is tried again after a minute, then less often, up to the same quarter hour.
  */
-class PhotosShard : Shard {
+class PhotosShard internal constructor(
+    private val immich: ImmichSource,
+    /** Makes the single thread connections run on. Tests hand one they run by hand. */
+    private val newWorker: () -> ExecutorService,
+) : Shard {
+    /** The panel loads the shard through this. */
+    constructor() : this(ImmichSource(), { Executors.newSingleThreadExecutor() })
+
     private lateinit var shard: ShardContext
     private val main = Handler(Looper.getMainLooper())
     private var showing: PhotoView? = null
     @Volatile private var stopped = false
-    private val immich = ImmichSource()
     private var connection: ExecutorService? = null
     /** What the last connection said; null while one runs. */
     @Volatile private var status: ImmichSource.Status? = null
@@ -82,7 +88,7 @@ class PhotosShard : Shard {
         val url = shard.prefs.getString(PhotoKeys.IMMICH_URL, "").orEmpty()
         val key = shard.secrets.get(PhotoKeys.IMMICH_KEY)
         val mine = ++attempt
-        val worker = connection ?: Executors.newSingleThreadExecutor().also { connection = it }
+        val worker = connection ?: newWorker().also { connection = it }
         worker.execute {
             val said = runCatching { immich.connect(url, key) }
                 .getOrElse { ImmichSource.Status.Failed(ImmichException.Reason.UNREACHABLE, null) }
