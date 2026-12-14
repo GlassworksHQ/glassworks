@@ -23,6 +23,11 @@ class ProximityPresence(
     private val logTag: String,
     /** Readings below `minOf(sensor.maximumRange, nearBelowCm)` count as near (default: Android's 5 cm). */
     private val nearBelowCm: Float = NEAR_CM,
+    /**
+     * True for sensors whose driver reports a boolean presence flag (`0` = far, `>= threshold` = near) rather than
+     * Android's distance-in-cm convention.
+     */
+    private val inverted: Boolean = false,
 ) : PresenceSource {
     private var registered: SensorEventListener? = null
 
@@ -39,7 +44,7 @@ class ProximityPresence(
         // Not a stub's: its far readings would clear the camera pane's near (ScreenPolicy keeps one flag).
         val s = usable(context) ?: return
         Log.i(logTag, "proximity: ${s.name} vendor=${s.vendor} max=${s.maximumRange}")
-        registered = register(context, s) { cm -> onReading(near(cm, s.maximumRange, nearBelowCm), cm) }
+        registered = register(context, s) { cm -> onReading(near(cm, s.maximumRange, nearBelowCm, inverted), cm) }
     }
 
     override fun stop(context: Context) = unregister(context, registered).also { registered = null }
@@ -55,7 +60,11 @@ class ProximityPresence(
         const val FIXED_RANGE = "This device's proximity sensor has a fixed range: it only sees something right in front of it."
 
         /** Whether a reading of [cm] is near, for a sensor whose range is [maxRange] cm and near threshold [nearBelowCm] cm. */
-        fun near(cm: Float, maxRange: Float, nearBelowCm: Float = NEAR_CM): Boolean = cm >= 0f && cm < minOf(maxRange, nearBelowCm)
+        fun near(cm: Float, maxRange: Float, nearBelowCm: Float = NEAR_CM, inverted: Boolean = false): Boolean {
+            if (!cm.isFinite() || cm < 0f) return false
+            val below = cm < minOf(maxRange, nearBelowCm)
+            return if (inverted) !below else below
+        }
     }
 }
 

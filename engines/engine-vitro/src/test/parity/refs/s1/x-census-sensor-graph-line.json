@@ -2,7 +2,8 @@
  "case": "x-census-sensor-graph-line",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "9a30ab06b34006ccddfaa4956cea491db16a0ab4c4602ac6f84e3142b552015c",
+ "pngSha256": "481760873df719c6bc2a2b7d00997951e1900bca9dc1e5294b631bf7826a7c5e",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Living Room Sensor Pressure",
    "x": 17,
    "y": 19,
-   "w": 210.69,
+   "w": 213,
    "h": 19,
    "size": 16,
    "weight": 500,
@@ -51,7 +52,7 @@
    "text": "1,017",
    "x": 17,
    "y": 45,
-   "w": 68.39,
+   "w": 70,
    "h": 33,
    "size": 28,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "hPa",
-   "x": 89.39,
+   "x": 91,
    "y": 56,
-   "w": 27.53,
+   "w": 28,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -132,12 +133,30 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.atmospheric_pressure.name": "Atmospheric pressure"
    },
    "entity": {}
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "history/stream",

@@ -164,9 +164,13 @@ class CameraTwoWayHandOffTest {
                 fun protocolWithTag(tag: String): String {
                     val matches = ArrayList<View>()
                     dialog.window!!.decorView.findViewsWithText(matches, tag, View.FIND_VIEWS_WITH_TEXT)
-                    val chip = matches.filterIsInstance<android.widget.TextView>().single { it.isShown && it.text == tag }
+                    val chip = matches.filterIsInstance<android.widget.TextView>().single { it.isShown && it.text.toString() == tag }
                     val column = (chip.parent as android.view.ViewGroup).getChildAt(1) as android.view.ViewGroup
-                    return (column.getChildAt(0) as android.widget.TextView).text.toString()
+                    return listOf("HLS", "WebRTC").single { name ->
+                        val titles = ArrayList<View>()
+                        column.findViewsWithText(titles, name, View.FIND_VIEWS_WITH_TEXT)
+                        titles.filterIsInstance<android.widget.TextView>().any { it.text.toString() == name }
+                    }
                 }
                 assertEquals("HLS", protocolWithTag("In use"))
                 assertEquals("WebRTC", protocolWithTag("Connecting"))
@@ -292,6 +296,43 @@ class CameraTwoWayHandOffTest {
         root.findViewsWithText(rows, "Not supported by this camera", View.FIND_VIEWS_WITH_TEXT)
         (rows.single().parent as View).performClick()
         assertTrue("the sheet must grow with HLS details, collapsed height was $collapsed", sheetHeight() > collapsed)
+        dialog.dismiss()
+    }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi")
+    fun cloudTagSharesTheHeadlineUntilTheRowNeedsToWrap() {
+        val context = ctx(cloud = true) { _, done ->
+            done(true, JSONObject().put("logged_in", true).put("active_subscription", true)
+                .put("prefs", JSONObject().put("cloud_ice_servers_enabled", true)), null)
+        }
+        val button = CameraStreamBadge(context) { listOf(CameraStreamKind.WEB_RTC) }
+        button.update(CameraStatus(CameraStreamKind.WEB_RTC, false))
+        button.performClick()
+        idle()
+        val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        val root = dialog.window!!.decorView
+        fun locate(label: String): View {
+            val found = ArrayList<View>()
+            root.findViewsWithText(found, label, View.FIND_VIEWS_WITH_TEXT)
+            return found.filterIsInstance<android.widget.TextView>().single { it.text.toString() == label }
+        }
+        val title = locate("WebRTC")
+        val cloud = locate("Enhanced by Home Assistant Link")
+        val row = locate("In use").parent as android.view.ViewGroup
+        fun layout(width: Int) {
+            row.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            row.layout(0, 0, width, row.measuredHeight)
+        }
+        layout(912)
+        assertEquals(title.right + 8, cloud.left)
+        assertEquals(title.top + title.height / 2, cloud.top + cloud.height / 2)
+        // Robolectric's default font has different advances. Leave one pixel less than the two runs and their gap.
+        val other = row.width - (title.parent as View).width
+        val fits = other + title.width + 8 + cloud.width
+        layout(fits)
+        assertEquals(title.right + 8, cloud.left)
+        layout(fits - 1)
+        assertEquals(title.bottom + 8, cloud.top)
         dialog.dismiss()
     }
 
@@ -475,6 +516,17 @@ class CameraTwoWayHandOffTest {
         assertTrue(button().isEnabled)
         button().performClick()
         assertEquals(listOf("pause", "talk"), actions)
+        if (!reconnect) {
+            requireNotNull(badge(sheet, "Streaming with WebRTC. Show connection details")).performClick()
+            idle()
+            val details = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+            assertTrue(details.isShowing)
+            details.dismiss()
+            idle()
+            assertTrue(showsLive(sheet))
+            assertEquals(1, created)
+            assertEquals(listOf("pause", "talk"), actions)
+        }
         if (reconnect) {
             store.putLocal(camera(features = CameraStreamChoice.FEATURE_STREAM or 1))
             idle()

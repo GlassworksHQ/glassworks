@@ -2,7 +2,8 @@
  "case": "m-gauge-sensor-unknown",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "8819a7df111f14e9ca1dc3766264a170cf457452145278b5db95834502f1d4c3",
+ "pngSha256": "2b9a30659956941fa67441c9ddfcea3afaa6dab72e33fb3dbc32c4eefee61084",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Entity is non-numeric: sensor.sensor_unknown",
    "x": 48,
    "y": 19.95,
-   "w": 293.58,
+   "w": 294,
    "h": 16,
    "size": 14,
    "weight": 700,
@@ -106,9 +107,29 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

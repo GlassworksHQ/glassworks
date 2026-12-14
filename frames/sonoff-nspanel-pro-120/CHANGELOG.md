@@ -9,6 +9,9 @@ Home Assistant shows on the update card.
 
 ## [Unreleased]
 
+### Fixed
+- **Idle screen-off and approach wake:** Inverted the STK3A5x proximity sensor polarity (`0.0` = far, `1.0` = near) so resting readings no longer keep the screen awake or wake it when walking away.
+
 ## [0.3.0] - 2026-12-14
 
 **USB and Network ADB can be managed from Manage → Security.**

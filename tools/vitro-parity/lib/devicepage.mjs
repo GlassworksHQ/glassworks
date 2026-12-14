@@ -1154,6 +1154,8 @@ export function moreInfoDialog(opts) {
   const historyView = (mi) => find(mi.shadowRoot, 'ha-more-info-history-and-logbook');
   const surface = () => {
     const mi = find(document, 'ha-more-info-dialog');
+    // ha-more-info-dialog.ts sets _entityId on show and clears it on close. The URL can be bare during import.
+    if (opts?.passive && mi?._entityId !== opts.moreInfo) return null;
     if (!mi || !mi.shadowRoot || !(find(mi.shadowRoot, 'ha-more-info-info') || areasView(mi) || historyView(mi))) return null;
     for (const host of ['wa-dialog', 'wa-drawer']) {
       const w = find(mi.shadowRoot, host);
@@ -1167,6 +1169,8 @@ export function moreInfoDialog(opts) {
   // Timed by performance.now() because holdClock freezes Date.now() during parity runs.
   const nowMs = () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
   const open = surface();
+  // A fresh Gecko tab must show the requested dialog on its own. Even a child-view tap could conceal a broken route.
+  if (opts?.passive) return open;
   if (open && opts?.moreInfoTab === 'history') {
     const mi = find(document, 'ha-more-info-dialog');
     const hv = mi && mi.shadowRoot ? historyView(mi) : null;
@@ -2342,11 +2346,20 @@ export function probeSource(topLevelViewCards) {
 }
 
 /**
- * Whether a `/probe/next` poll belongs to the currently active web batch.
+ * Whether a `/probe/next` poll belongs to the current reference or its explicitly requested hand-off tab.
  * Panel URLs share `/history` or `/logbook` across many variants, so panel batches match by batch id (`batch` query
  * param from `content.js`, or `gw_batch` on the page URL) rather than path alone (#2122).
  */
-export function probeMatchesBatch({ current, stage, pageUrl, probeBatch }) {
+export function probeMatchesBatch({ current, stage, pageUrl, probeBatch, origin }) {
+  if (stage === 'vitro') {
+    if (!current?.more_info_handoff || !current.more_info || probeBatch !== `handoff-${current.id}`) return false;
+    try {
+      const page = new URL(pageUrl, origin);
+      return page.origin === origin && page.pathname === `/vitro-harness/${current.id}`;
+    } catch {
+      return false;
+    }
+  }
   if (!current || stage !== 'web') return false;
   if (probeBatch) return probeBatch === current.id;
   const parsed = new URL(pageUrl || '', 'http://x');

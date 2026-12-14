@@ -2,7 +2,8 @@
  "case": "s-clock-show_seconds-true",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "a742dc3e56b72ef73f4ccf8d801fb1590bf80951b4f0a7dd979cdb5a05e9f878",
+ "pngSha256": "b8a15f29bc27556a75c217f0acc65bb5d11be94773e8193892c1d768fd5f3f20",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "10",
-   "x": 80.81,
+   "x": 80,
    "y": 13.41,
-   "w": 27.28,
+   "w": 28,
    "h": 28,
    "size": 24,
    "weight": 500,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "08",
-   "x": 118.47,
+   "x": 118,
    "y": 13.41,
-   "w": 27.28,
+   "w": 28,
    "h": 28,
    "size": 24,
    "weight": 500,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "00",
-   "x": 149.75,
+   "x": 150,
    "y": 17.7,
-   "w": 11.38,
+   "w": 12,
    "h": 11,
    "size": 10,
    "weight": 500,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "AM",
-   "x": 149.75,
+   "x": 150,
    "y": 27.3,
-   "w": 15.42,
+   "w": 16,
    "h": 11,
    "size": 10,
    "weight": 500,
@@ -102,5 +103,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

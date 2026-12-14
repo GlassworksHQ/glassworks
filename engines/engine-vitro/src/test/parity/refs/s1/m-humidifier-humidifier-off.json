@@ -2,7 +2,8 @@
  "case": "m-humidifier-humidifier-off",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "a83ee8c2c1cfc445bf863bbed117b50522a94697d5f6bcc1945ceb9c840f903f",
+ "pngSha256": "7d3684467cbe077a283d62c2a45303c91498978e8b27c62f3cee271f68f067b1",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Nursery Humidifier",
-   "x": 183.38,
+   "x": 184.5,
    "y": 15,
-   "w": 133.25,
+   "w": 131,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Off",
-   "x": 238.64,
+   "x": 238.34,
    "y": 117.48,
-   "w": 22.7,
+   "w": 23.31,
    "h": 19,
    "size": 16,
    "weight": 500,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "45",
-   "x": 210.47,
+   "x": 210.38,
    "y": 146.08,
-   "w": 63.52,
+   "w": 63.5,
    "h": 67,
    "size": 57,
    "weight": 400,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "%",
-   "x": 275.98,
+   "x": 275.88,
    "y": 181.34,
-   "w": 13.53,
+   "w": 13.75,
    "h": 22,
    "size": 18.81,
    "weight": 400,
@@ -88,9 +89,9 @@
    "slot": 0,
    "clipped": false,
    "text": "52%",
-   "x": 244.92,
+   "x": 244.89,
    "y": 222.91,
-   "w": 30.25,
+   "w": 30.31,
    "h": 19,
    "size": 16,
    "weight": 500,
@@ -204,9 +205,29 @@
     "component.humidifier.entity_component._.state_attributes.mode.state.eco": "Eco",
     "component.humidifier.entity_component._.state_attributes.mode.state.home": "Home",
     "component.humidifier.entity_component._.state_attributes.mode.state.normal": "Normal",
-    "component.humidifier.entity_component._.state_attributes.mode.state.sleep": "Sleep"
+    "component.humidifier.entity_component._.state_attributes.mode.state.sleep": "Sleep",
+    "component.humidifier.entity_component.humidifier.name": "Humidifier"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

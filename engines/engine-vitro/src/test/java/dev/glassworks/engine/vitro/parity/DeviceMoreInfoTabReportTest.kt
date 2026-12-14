@@ -64,6 +64,7 @@ class DeviceMoreInfoTabReportTest {
         vitroReady: Boolean = true,
         webDialogError: String? = null,
         vitroDialogError: String? = null,
+        handoff: Boolean = false,
         vitroHeaderShiftY: Int = 0,
         knownJson: String? = null,
     ) {
@@ -100,7 +101,7 @@ class DeviceMoreInfoTabReportTest {
             .put("id", "b000")
             .put("cases", JSONArray().put(caseId))
             .put("more_info", "light.kitchen_ceiling")
-            .put("more_info_tab", "history")
+            .apply { if (handoff) put("more_info_handoff", true) else put("more_info_tab", "history") }
             .put("canvas", JSONObject().put("width", cssW).put("height", cssH).put("density", d))
         File(bDir, "batch.json").writeText(batch.toString())
 
@@ -261,6 +262,18 @@ class DeviceMoreInfoTabReportTest {
         }
         assertTrue("expected specific switch error, got: $vitroErr", vitroErr.contains("Vitro couldn't switch to the History tab"))
         assertTrue("must not hide specific cause behind generic readiness failure: $vitroErr", !vitroErr.contains("never became ready"))
+    }
+
+    @Test
+    fun missingHandoffReportsTheSpecificCauseBeforeTheReadinessFailure() {
+        for (reason in listOf("Vitro didn't hand More Info to Home Assistant",
+            "Home Assistant's More Info dialog never appeared in the hand-off")) {
+            val error = assertReportFails(reason) {
+                runReport(handoff = true, webTab = null, dropVitroSlot = true, vitroReady = false, vitroDialogError = reason)
+            }
+            assertTrue(error, reason in error)
+            assertTrue(error, "never became ready" !in error)
+        }
     }
 
     @Test
