@@ -16,6 +16,8 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
+import dev.glassworks.engine.PageHost
+import dev.glassworks.engine.vitro.camera.CameraMicrophone
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.clarity.ClarityHttp
 import dev.glassworks.engine.vitro.data.EntityState
@@ -134,6 +136,76 @@ class VitroEngineTest {
         page.load("$base/wall-test/living")
         awaitMain("first ready") { host.messages("ready").isNotEmpty() }
         return page
+    }
+
+    private enum class TalkStage { PERMISSION, GRANT, ON }
+
+    @Test fun blackoutStopsTheRecorderBeforeReleasingAssistAndWakeDoesNotResume() = checkSleep(TalkStage.ON)
+    @Test fun blackoutCancelsAPendingGrantEvenWhenTheAnswerComesAfterWake() = checkSleep(TalkStage.GRANT)
+    @Test fun blackoutCancelsAndroidPermissionEvenWhenTheAnswerComesAfterWake() = checkSleep(TalkStage.PERMISSION)
+
+    private fun checkSleep(stage: TalkStage) {
+        val log = mutableListOf<String>()
+        var prompts = 0
+        lateinit var permission: (Boolean) -> Unit
+        lateinit var grant: (Boolean) -> Unit
+        lateinit var acknowledgeStop: () -> Unit
+        val cameraHost = object : PageHost by host {
+            override fun trusts(url: String) = url == base
+            override fun onAndroidPermissions(permissions: List<String>, answer: (Boolean) -> Unit) {
+                prompts++
+                permission = answer
+            }
+            override fun acquireCameraMicrophone(ready: (Boolean) -> Unit): () -> Unit {
+                grant = ready
+                log += "acquire"
+                return { log += "release" }
+            }
+        }
+        val page = vitro().open(activity, cameraHost, Color.BLACK).also { opened += it }
+        page.load("$base/wall-test/living")
+        awaitMain("first ready") { host.messages("ready").isNotEmpty() }
+        var shown = CameraMicrophone.State.OFF
+        val talk = requireNotNull(vitroView(page).session?.cameraTalk).open(base) { state, _ -> shown = state }
+        talk.attach(object : CameraMicrophone {
+            override fun start(state: (CameraMicrophone.State) -> Unit, level: (Float) -> Unit) {
+                log += "record"
+                state(CameraMicrophone.State.ON)
+            }
+            override fun stop(stopped: () -> Unit) {
+                log += "stop"
+                acknowledgeStop = stopped
+            }
+        })
+        fun screen(on: Boolean) {
+            // MainActivity.pushState after ScreenPolicy.startBlackout or ACTION_SCREEN_OFF.
+            page.post(JSONObject().put("type", "state").put("state", JSONObject().put("screenOn", on)))
+        }
+        talk.toggle()
+        if (stage != TalkStage.PERMISSION) permission(true)
+        if (stage == TalkStage.ON) grant(true)
+        screen(false)
+        assertEquals(CameraMicrophone.State.OFF, shown)
+        if (stage == TalkStage.ON) {
+            assertEquals(listOf("acquire", "record", "stop"), log)
+            acknowledgeStop()
+        }
+        val expected = when (stage) {
+            TalkStage.PERMISSION -> emptyList()
+            TalkStage.GRANT -> listOf("acquire", "release")
+            TalkStage.ON -> listOf("acquire", "record", "stop", "release")
+        }
+        assertEquals(expected, log)
+        // A second tap would cancel a pending request and mask a missed blackout.
+        if (stage == TalkStage.ON) {
+            talk.toggle()
+            assertEquals("blackout blocks a fresh request", 1, prompts)
+        }
+        screen(true)
+        if (stage == TalkStage.PERMISSION) permission(true)
+        if (stage == TalkStage.GRANT) grant(true)
+        idle()
+        assertEquals(expected, log)
     }
 
     // ---- Off: the fallback engine, untouched ----

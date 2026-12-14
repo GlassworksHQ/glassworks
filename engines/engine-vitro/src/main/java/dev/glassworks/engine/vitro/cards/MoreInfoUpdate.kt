@@ -628,6 +628,7 @@ internal class HaSpinner(private val ctx: VitroCardContext, private val sizeDp: 
         set(v) { field = v; invalidate() }
     private val start = SystemClock.uptimeMillis()
     private val periodMs = if (small) 2000L else 3500L
+    internal val strokeDp = if (small) 2f else 4f
     private val oval = RectF()
 
     /** True while the spinner asks for its own next frame: the animator scale was read as the loop started. */
@@ -639,7 +640,7 @@ internal class HaSpinner(private val ctx: VitroCardContext, private val sizeDp: 
     }
 
     override fun onDraw(canvas: Canvas) {
-        val stroke = (if (small) 2f else 4f) * ctx.dp
+        val stroke = strokeDp * ctx.dp
         paint.strokeWidth = stroke
         val r = minOf(width, height) / 2f - stroke / 2f
         val cx = width / 2f

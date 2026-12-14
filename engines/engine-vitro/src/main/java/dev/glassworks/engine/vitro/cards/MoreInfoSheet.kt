@@ -326,7 +326,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             routed = true
             val handOff = inFrontend
             if (trace == null && handOff != null) {
-                MoreInfoRoute.handOff(id, s, ctx.store)?.let { reason ->
+                MoreInfoRoute.handOff(id, s, ctx.store, id.startsWith("camera.") && ctx.session.canTalk)?.let { reason ->
                     handOff(id, "info", "More Info: $reason")
                     return
                 }

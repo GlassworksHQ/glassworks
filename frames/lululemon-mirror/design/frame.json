@@ -323,7 +323,7 @@
     }
   },
   "install": {
-    "how": "It installs by flashing system and userdata over fastboot from a computer."
+    "how": "Guided browser install in Chrome or Edge over USB (no command line). Choose the stock-in-place install to keep lululemon's system with a restore point, or flash the full Glassworks image over fastboot."
   },
   "ratings": {
     "difficulty": {

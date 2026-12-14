@@ -24,6 +24,9 @@ class CameraPlayers private constructor(private val resolve: (CameraStreamKind) 
 
     override fun create(entityId: String, kind: CameraStreamKind): CameraStream? = resolve(kind)?.create(entityId, kind)
 
+    override val supportsTalk get() = resolve(CameraStreamKind.WEB_RTC)?.supportsTalk == true
+    override fun createForTalk(entityId: String) = resolve(CameraStreamKind.WEB_RTC)?.createForTalk(entityId)
+
     /** [kind]'s player gets ready ([CameraStreamFactory.prewarm]): a camera is about to play it. */
     fun prewarm(kind: CameraStreamKind) {
         resolve(kind)?.prewarm()

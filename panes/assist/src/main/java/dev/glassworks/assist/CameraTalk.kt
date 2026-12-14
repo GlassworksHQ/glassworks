@@ -17,7 +17,8 @@ internal class CameraTalk(
     @Volatile private var owner: Request? = null
     val held: Boolean get() = owner != null
 
-    private inner class Request(var waiting: ((Boolean) -> Unit)?) {
+    private inner class Request(var waiting: ((Boolean) -> Unit)?, val revoked: (() -> Unit)?) {
+        var draining = false
         val timeout: Runnable = Runnable { answer(false) }
 
         fun answer(released: Boolean): Unit = synchronized(this@CameraTalk) {
@@ -35,17 +36,17 @@ internal class CameraTalk(
             if (owner !== this) return@synchronized
             main.removeCallbacks(timeout)
             owner = null
-            if (!muted()) resume()
+            if (!stopping && !muted()) resume()
         }
     }
 
     /** Voice model downloads share the recorder's executor. Time out independently on main. */
-    @Synchronized fun acquire(ready: (Boolean) -> Unit): () -> Unit {
+    @Synchronized fun acquire(revoked: (() -> Unit)? = null, ready: (Boolean) -> Unit): () -> Unit {
         if (stopping || held || muted()) {
             ready(false)
             return {}
         }
-        val request = Request(ready)
+        val request = Request(ready, revoked)
         owner = request
         main.postDelayed(request.timeout, 2_500L)
         pause(request::answer)
@@ -56,6 +57,15 @@ internal class CameraTalk(
     @Synchronized fun beginStop(post: (() -> Unit) -> Unit) {
         stopping = true
         val old = owner ?: return
+        // The camera stops its recorder on another thread. A restart must stay muted until
+        // the camera acknowledges teardown by releasing the grant.
+        if (old.waiting == null && old.revoked != null) {
+            if (!old.draining) {
+                old.draining = true
+                post { if (owner === old) old.revoked.invoke() }
+            }
+            return
+        }
         owner = null
         main.removeCallbacks(old.timeout)
         if (old.waiting != null) post { old.waiting?.invoke(false) }
