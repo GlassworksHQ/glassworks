@@ -690,10 +690,10 @@ class CameraTwoWayHandOffTest {
             return requireNotNull(find(sheet))
         }
         assertEquals(emptyList<String>(), actions)
-        fun layout() {
+        fun layout(width: Int = 960, height: Int = 480) {
             idle()
-            sheet.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(480, MeasureSpec.EXACTLY))
-            sheet.layout(0, 0, 960, 480)
+            sheet.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+            sheet.layout(0, 0, width, height)
         }
         val surface = stream.view.parent.parent as View
         val frame = surface.parent as View
@@ -726,6 +726,13 @@ class CameraTwoWayHandOffTest {
             assertEquals(480, frame.height)
             assertFalse(sheet.headerChromeView.isShown)
             assertNull(badge(sheet, "Start talking"))
+            layout(1280, 800)
+            assertEquals(1280, frame.width)
+            assertEquals(800, frame.height)
+            assertEquals(0, sheet.surface.top)
+            assertFalse(sheet.surface.clipToOutline)
+            layout(960, 480)
+            assertEquals(480, frame.height)
             for (action in listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP)) {
                 sheet.dispatchKeyEvent(android.view.KeyEvent(action, android.view.KeyEvent.KEYCODE_BACK))
             }
