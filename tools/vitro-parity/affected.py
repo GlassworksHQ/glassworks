@@ -28,6 +28,7 @@ How it decides, with no list of which file draws which card kept by hand:
 Every selection adds the smoke set (SMOKE), so the device harness itself always runs.
 """
 import argparse
+import asyncio
 import json
 import os
 import re
@@ -104,9 +105,26 @@ def panel_code(path):
 def screen_plan(ids, cases):
     """Use the device runner's actual packing, in the same sorted order before aliasing transitions."""
     selected = [dict(cases[cid], id=cid) for cid in sorted(ids)]
-    result = subprocess.run(["node", os.path.join(HERE, "plan-screens.mjs"), "--matrix"],
-                            input=json.dumps(selected), stdout=subprocess.PIPE, text=True, check=True)
-    return json.loads(result.stdout)
+    return asyncio.run(planner_matrix(json.dumps(selected).encode("utf-8")))
+
+
+async def planner_matrix(payload):
+    planner = await asyncio.create_subprocess_exec(
+        "node", os.path.join(HERE, "plan-screens.mjs"), "--matrix",
+        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE)
+    stdout, _ = await planner.communicate(payload)
+    if planner.returncode:
+        raise RuntimeError(f"Device screen planner exited with status {planner.returncode}")
+    # Never publish a partial or empty matrix. pr.yml retries selection as a full run,
+    # then uses the emergency full matrix if even the full planner fails.
+    matrix = json.loads(stdout)
+    if not isinstance(matrix, dict):
+        raise ValueError("Expected a device screen plan")
+    sizes, seconds = matrix.get("sizes"), matrix.get("seconds")
+    if (not isinstance(sizes, list) or not sizes or not isinstance(seconds, list)
+            or len(sizes) != len(seconds) or any(type(n) is not int or n < 0 for n in sizes + seconds)):
+        raise ValueError("Invalid device shard counts or costs")
+    return matrix
 
 
 # Always drawn on a pull request, so the device harness runs whatever the change: a native card, cards inside

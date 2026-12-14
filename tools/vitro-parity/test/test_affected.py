@@ -1,4 +1,5 @@
 """tools/vitro-parity/affected.py: which corpus cases a pull request's device parity run draws, and in how many shards."""
+import asyncio
 import json
 import os
 import re
@@ -7,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -679,6 +681,27 @@ class ChooseTest(unittest.TestCase):
         p = A.plan(sel, self.cases)
         self.assertEqual(p["mode"], "selected")
         self.assertEqual(p["cases"], ["t-tile", *A.SMOKE])
+
+    def test_planner_only_accepts_cases_on_stdin_and_fixed_repo_argv(self):
+        cid = "case with spaces; echo ignored"
+        with patch.object(asyncio, "create_subprocess_exec") as launch:
+            launch.return_value.returncode = 0
+            launch.return_value.communicate.return_value = (b'{"sizes":[1],"seconds":[32]}', None)
+            A.screen_plan([cid], {cid: {"card": {"type": "tile"}}})
+            planner = os.path.join(os.path.dirname(HERE), "plan-screens.mjs")
+            self.assertEqual(launch.await_args.args, ("node", planner, "--matrix"))
+            self.assertFalse(launch.await_args.kwargs.get("shell", False))
+            payload, = launch.return_value.communicate.await_args.args
+            self.assertEqual(json.loads(payload)[0]["id"], cid)
+
+    def test_invalid_planner_output_cannot_publish_a_partial_matrix(self):
+        for status, output in [(1, b""), (0, b""), (0, b'{"sizes":[],"seconds":[]}'),
+                               (0, b'{"sizes":[2,2],"seconds":[40]}'), (0, b'{"sizes":[-1],"seconds":[1]}')]:
+            with patch.object(asyncio, "create_subprocess_exec") as launch:
+                launch.return_value.returncode = status
+                launch.return_value.communicate.return_value = (output, None)
+                with self.assertRaises((RuntimeError, ValueError)):
+                    A.screen_plan(["tile"], {"tile": {"card": {"type": "tile"}}})
 
     def test_full_and_selected_use_the_same_packed_screens_and_outgrow_twelve_shards(self):
         cases = {c: {"card": {"type": "tile"}} for c in A.SMOKE}

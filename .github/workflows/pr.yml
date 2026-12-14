@@ -1334,6 +1334,7 @@ jobs:
     name: vitro-parity (${{ matrix.shard }} of ${{ strategy.job-total }})
     env:
       SHARDS: ${{ strategy.job-total }}
+      EMULATOR_PORT: "5554"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -1382,7 +1383,7 @@ jobs:
           SMOKE: ${{ needs.vitro-parity-select.outputs.smoke }}
         run: |
           printf '%s\n' "$CASES" | tr ',' '\n' > "$RUNNER_TEMP/device-cases.txt"
-          echo "DEVICE_CASES=--cases-file $RUNNER_TEMP/device-cases.txt" >> "$GITHUB_ENV"
+          echo "DEVICE_CASES_FILE=$RUNNER_TEMP/device-cases.txt" >> "$GITHUB_ENV"
           # The cases this change can affect, without the smoke set: a device-known.json check of one of them that
           # passes by a clear margin now fails Compare (README.md, "Stale known checks").
           printf '%s\n' "$AFFECTED_CASES" | tr ',' '\n' | sed '/^$/d' > "$RUNNER_TEMP/device-affected.txt"
@@ -1395,7 +1396,10 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Draw the shard
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          ANDROID_SERIAL: emulator-${{ env.EMULATOR_PORT }}
         with:
+          emulator-port: ${{ env.EMULATOR_PORT }}
           api-level: 29
           arch: x86_64
           target: default
@@ -1417,13 +1421,7 @@ jobs:
           # swiftshader_indirect, screens of Bubble Cards wedged the emulator's GPU emulation (its screen grabber stuck,
           # even `adb reboot` unanswered) on three shards of #1064's first full runs.
           emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim -skin 1620x8100 -timezone America/Chicago
-          # Bound shutdown of the test AVD before the action waits on QEMU. Preserve the draw status (#2219).
-          script: >-
-            grep -Eq '^[[:space:]]*vm[.]heapSize[[:space:]]*=[[:space:]]*576[[:space:]]*$' "$ANDROID_AVD_HOME/test.avd/config.ini" &&
-            EMULATOR_CMD="$ANDROID_HOME/emulator/emulator -port $EMULATOR_PORT -avd test -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim -skin 1620x8100 -timezone America/Chicago" node tools/vitro-parity/device.mjs --apk engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk $DEVICE_CASES --shard ${{ matrix.shard }}/$SHARDS --out build/vitro-parity-device;
-            draw_status=$?;
-            python3 tools/vitro-parity/stop_ci_emulator.py;
-            exit "$draw_status"
+          script: bash tools/vitro-parity/draw-ci.sh ${{ matrix.shard }}
       - name: Compare
         run: ./gradlew :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' -PvitroDeviceParity=$PWD/build/vitro-parity-device $DEVICE_AFFECTED
       # Each card's web | Vitro | diff strip is img/<case>.png in the report artifact: tools/vitro-parity/summary.py,

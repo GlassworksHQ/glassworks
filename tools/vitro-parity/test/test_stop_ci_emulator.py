@@ -1,39 +1,91 @@
 """Only the parity job's own AVD can be stopped. No Android SDK or running emulator needed."""
+import asyncio
 import os
 from pathlib import Path
-import shutil
-import subprocess
 import sys
 import unittest
-from unittest.mock import call, patch
+from tempfile import TemporaryDirectory
+from unittest.mock import Mock, call, patch
 
 HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
 import stop_ci_emulator as stop  # noqa: E402
 
 
-class ShutdownTest(unittest.TestCase):
-    def test_draw_exit_status_survives_cleanup_and_the_job_budget_stays_put(self):
+PORT = "5554"
+CI = {"GITHUB_ACTIONS": "true", "EMULATOR_PORT": PORT, "ANDROID_SERIAL": f"emulator-{PORT}"}
+
+
+class WorkflowTest(unittest.IsolatedAsyncioTestCase):
+    def test_one_port_for_runner_recovery_and_shutdown(self):
         workflow = (HERE.parents[1] / ".github/workflows/pr.yml").read_text(encoding="utf8")
         job = workflow.split("  vitro-parity:\n", 1)[1].split("      - name: Compare", 1)[0]
         self.assertIn("timeout-minutes: 60", job)
-        script = job.split("          script: >-\n", 1)[1]
-        self.assertIn("stop_ci_emulator.py", script)
-        if shutil.which("sh"):
-            command = " ".join(script.splitlines()).replace("${{ matrix.shard }}", "0")
+        self.assertIn(f'EMULATOR_PORT: "{PORT}"', job)
+        self.assertIn("emulator-port: ${{ env.EMULATOR_PORT }}", job)
+        self.assertIn("ANDROID_SERIAL: emulator-${{ env.EMULATOR_PORT }}", job)
+        self.assertIn("script: bash tools/vitro-parity/draw-ci.sh", job)
+
+    @unittest.skipUnless(sys.platform == "linux", "the emulator job runs on Linux")
+    async def test_recovery_and_cleanup_use_runners_port_and_keep_draw_status(self):
+        with TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "test.avd").mkdir()
+            (directory / "test.avd/config.ini").write_text("vm.heapSize=576\n")
+            # Fixed stand-ins log the actual arguments. Cleanup deliberately fails.
+            node = directory / "node"
+            node.write_text('#!/bin/sh\necho "$1 $EMULATOR_CMD"\nprintf "%s\\n" "$@"\nexit "$DRAW_STATUS"\n')
+            cleanup = directory / "python3"
+            cleanup.write_text('#!/bin/sh\necho "$1 $EMULATOR_PORT $ANDROID_SERIAL"\nexit 1\n')
+            for stub in (node, cleanup):
+                stub.chmod(0o700)
             for status in (0, 7):
-                # Run the action's folded command with stand-ins, including a cleanup failure.
-                stubs = f"grep() {{ return 0; }}; node() {{ return {status}; }}; python3() {{ echo cleanup; return 1; }}; "
-                run = subprocess.run(["sh", "-c", stubs + command], capture_output=True, text=True, check=False)
-                self.assertEqual(run.stdout.strip(), "cleanup")
-                self.assertEqual(run.returncode, status)
+                env = dict(CI, PATH=f"{tmp}:/usr/bin:/bin", ANDROID_AVD_HOME=tmp,
+                           ANDROID_HOME=tmp, SHARDS="2", DRAW_STATUS=str(status))
+                if status:
+                    env["DEVICE_CASES_FILE"] = "selected cases.txt"
+                proc = await asyncio.create_subprocess_exec(
+                    "bash", str(HERE / "draw-ci.sh"), "0", cwd=tmp, env=env, stdout=asyncio.subprocess.PIPE)
+                stdout, _ = await proc.communicate()
+                draw, *args, stop_cmd, warning = stdout.decode().splitlines()
+                self.assertEqual(args[args.index("--shard") + 1], "0/2")
+                if status:
+                    self.assertEqual(args[args.index("--cases-file") + 1], "selected cases.txt")
+                else:
+                    self.assertNotIn("--cases-file", args)
+                self.assertIn("::warning::", warning)
+                self.assertIn(f"device.mjs {tmp}/emulator/emulator -port {PORT} -avd test ", draw)
+                self.assertEqual(stop_cmd, f"tools/vitro-parity/stop_ci_emulator.py {PORT} emulator-{PORT}")
+                self.assertEqual(proc.returncode, status)
+
+
+class ShutdownTest(unittest.TestCase):
+    def test_rejects_invalid_ports_or_foreign_jobs_before_adb_or_signal(self):
+        bad = [dict(CI, EMULATOR_PORT=p, ANDROID_SERIAL=f"emulator-{p}")
+               for p in ("", "5552", "5553", "5555", "5684", "5554 ", "05554", "５５５４", "5554;false", "9" * 5000)]
+        bad.extend([dict(CI, GITHUB_ACTIONS="false"), dict(CI, ANDROID_SERIAL="emulator-5556"), {}])
+        for env in bad:
+            with (patch.dict(os.environ, env, clear=True),
+                  patch.object(asyncio, "create_subprocess_exec") as adb,
+                  patch.object(stop, "exited") as exited):
+                stop.main()
+                stop.shutdown(env.get("EMULATOR_PORT", ""), 7)
+                adb.assert_not_called()
+                exited.assert_not_called()
+
+    def test_port_must_still_belong_to_job_at_shutdown(self):
+        with (patch.dict(os.environ, CI), patch.object(asyncio, "create_subprocess_exec") as adb,
+              patch.object(stop, "exited") as exited):
+            stop.shutdown("5556", 7)
+            adb.assert_not_called()
+            exited.assert_not_called()
 
     def test_matches_exact_avd_and_port_only(self):
-        argv = ["qemu-system-x86_64", "-port", "1234", "-avd", "test"]
-        self.assertTrue(stop.owned(argv, "1234"))
+        argv = ["qemu-system-x86_64", "-port", PORT, "-avd", "test"]
+        self.assertTrue(stop.owned(argv, PORT))
         self.assertFalse(stop.owned(argv, "123"))
-        self.assertFalse(stop.owned([*argv[:-1], "test-other"], "1234"))
-        self.assertFalse(stop.owned(["bash", *argv[1:]], "1234"))
+        self.assertFalse(stop.owned([*argv[:-1], "test-other"], PORT))
+        self.assertFalse(stop.owned(["bash", *argv[1:]], PORT))
 
     def test_no_signals_or_adb_outside_the_ci_job(self):
         with patch.dict(os.environ, {}, clear=True), patch.object(stop, "shutdown") as shutdown:
@@ -41,26 +93,33 @@ class ShutdownTest(unittest.TestCase):
             shutdown.assert_not_called()
 
     def test_acknowledged_kill_that_never_exits_is_bounded(self):
-        self.assert_bounded_shutdown(None)
+        self.assert_bounded_shutdown(False)
 
     def test_adb_timeout_still_reaps_a_stuck_process(self):
-        self.assert_bounded_shutdown(subprocess.TimeoutExpired("adb", 5))
+        self.assert_bounded_shutdown(True)
 
-    def assert_bounded_shutdown(self, failure):
+    def assert_bounded_shutdown(self, timeout):
         with (
+            patch.dict(os.environ, CI),
             patch.object(stop.signal, "SIGKILL", 9, create=True),
-            patch.object(stop.subprocess, "run", side_effect=failure) as adb,
+            patch.object(asyncio, "create_subprocess_exec") as adb,
             patch.object(stop, "exited", return_value=False) as exited,
             patch.object(stop.signal, "pidfd_send_signal", create=True) as send,
         ):
-            stop.shutdown("1234", 7)
-            self.assertEqual(adb.call_args.args[0][-2:], ["emu", "kill"])
-            self.assertLessEqual(adb.call_args.kwargs["timeout"], 5)
+            adb.return_value.kill = Mock()
+            if timeout:
+                adb.return_value.wait.side_effect = [asyncio.TimeoutError, 0]
+            stop.shutdown(PORT, 7)
+            adb.assert_awaited_once_with("adb", "-s", f"emulator-{PORT}", "emu", "kill")
+            self.assertEqual(adb.return_value.kill.called, timeout)
             self.assertEqual(exited.call_args_list, [call(7, 20), call(7, 5)])
             send.assert_called_once_with(7, 9)
 
     def test_normal_shutdown_needs_no_signal(self):
-        with patch.object(stop.subprocess, "run"), patch.object(stop, "exited", return_value=True), \
-                patch.object(stop.signal, "pidfd_send_signal", create=True) as send:
-            stop.shutdown("1234", 7)
+        with (patch.dict(os.environ, dict(CI, EMULATOR_PORT="5682", ANDROID_SERIAL="emulator-5682")),
+              patch.object(asyncio, "create_subprocess_exec") as adb,
+              patch.object(stop, "exited", return_value=True),
+              patch.object(stop.signal, "pidfd_send_signal", create=True) as send):
+            stop.shutdown("5682", 7)
+            adb.assert_awaited_once_with("adb", "-s", "emulator-5682", "emu", "kill")
             send.assert_not_called()

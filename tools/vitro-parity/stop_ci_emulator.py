@@ -3,11 +3,11 @@
 An OK from "emu kill" can precede a stuck QEMU process (#2219). Hold a pidfd across the
 grace period so a recycled PID can never redirect the signal. No local device.sh usage.
 """
+import asyncio
 import os
 from pathlib import Path
 import select
 import signal
-import subprocess
 
 
 def owned(argv, port):
@@ -23,11 +23,33 @@ def exited(fd, seconds):
     return bool(poll.poll(seconds * 1000))
 
 
-def shutdown(port, fd):
+def job_port():
+    port = os.environ.get("EMULATOR_PORT", "")
+    if len(port) != 4 or not port.isascii() or not port.isdecimal() or int(port) not in range(5554, 5683, 2):
+        return None
+    if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("ANDROID_SERIAL") != f"emulator-{port}":
+        return None
+    return port
+
+
+async def request_stop(port):
+    if not port or port != job_port():
+        return False
     try:
-        subprocess.run(["adb", "-s", f"emulator-{port}", "emu", "kill"], timeout=5, check=False)
-    except (OSError, subprocess.TimeoutExpired):
+        adb = await asyncio.create_subprocess_exec("adb", "-s", f"emulator-{port}", "emu", "kill")
+        try:
+            await asyncio.wait_for(adb.wait(), timeout=5)
+        except asyncio.TimeoutError:
+            adb.kill()
+            await adb.wait()
+    except OSError:
         print("Emulator shutdown request failed. Checking whether QEMU exited.")
+    return True
+
+
+def shutdown(port, fd):
+    if not asyncio.run(request_stop(port)):
+        return
     if not exited(fd, 20):
         print("::warning::The parity emulator did not exit after 20 seconds. Stopping its QEMU process.")
         try:
@@ -39,9 +61,8 @@ def shutdown(port, fd):
 
 
 def main():
-    port = os.environ.get("EMULATOR_PORT", "")
-    if (os.environ.get("GITHUB_ACTIONS") != "true" or not port.isdecimal()
-            or os.environ.get("ANDROID_SERIAL") != f"emulator-{port}"):
+    port = job_port()
+    if not port:
         return
     sdk = (Path(os.environ["ANDROID_HOME"]) / "emulator").resolve()
     for proc in Path("/proc").iterdir():
