@@ -2,7 +2,8 @@
  "case": "m-button-fan-on-speed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "e799b649ac87ed93da33a9243fd132f61a994dab5efa52264dcf9c53cf24386f",
+ "pngSha256": "95a3fd757c7298f6cbdf1feb8e0667ec456da787ba7c3a938640013b8fadb08a",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Bedroom Ceiling Fan",
-   "x": 49.31,
+   "x": 49.5,
    "y": 93.75,
-   "w": 147.38,
+   "w": 147,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -124,5 +125,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
