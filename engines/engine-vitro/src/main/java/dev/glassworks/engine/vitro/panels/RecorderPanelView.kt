@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.headerSurface
+import dev.glassworks.engine.vitro.ui.headerText
 import dev.glassworks.ui.Inter
 
 /** Shared navigation, date toolbar, source picker and empty state of ha-panel-history and ha-panel-logbook. */
@@ -350,10 +351,7 @@ internal abstract class RecorderPanelView(
     // --- The top bar ------------------------------------------------------------------------------------------------
 
     private fun topBar(): View {
-        val vars = theme.vars
-        fun varColor(name: String, fallback: Int): Int =
-            vars[name]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, vars, 0)) } ?: fallback
-        val fg = varColor("app-header-text-color", theme.primaryTextColor)
+        val fg = theme.headerText(panel = true)
         val bar = FrameLayout(ctx.context).apply { setBackgroundColor(theme.headerSurface()) }
         val row = LinearLayout(ctx.context).apply {
             orientation = HORIZONTAL

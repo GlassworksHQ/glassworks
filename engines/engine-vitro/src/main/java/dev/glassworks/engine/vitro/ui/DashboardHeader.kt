@@ -205,15 +205,18 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
     }
 }
 
+private fun ResolvedTheme.headerColor(key: String): Int? =
+    vars[key]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, vars, 0)) }
+
 /** The app bar and recorder panels share HA's header surface, even on a transparent dashboard. */
 internal fun ResolvedTheme.headerSurface(): Int =
-    listOf("app-header-background-color", "sidebar-background-color", "card-background-color")
-        .firstNotNullOfOrNull { key -> vars[key]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, vars, 0)) } }
-        ?: if (dark) 0xFF1C1C1C.toInt() else 0xFFFFFFFF.toInt()
+    headerColor("app-header-background-color") ?: headerColor("sidebar-background-color")
+        ?: headerColor("card-background-color") ?: if (dark) 0xFF1C1C1C.toInt() else 0xFFFFFFFF.toInt()
 
-/** HA's header follows --sidebar-text-color by default (theme.ts, frontend 20261125.1). */
-internal fun ResolvedTheme.headerText(): Int = ThemeResolver.parseColor(vars["app-header-text-color"])
-    ?: ThemeResolver.parseColor(vars["sidebar-text-color"]) ?: if (dark) 0xFFE1E1E1.toInt() else 0xFF141414.toInt()
+/** ha-top-app-bar-fixed inherits the sidebar foreground, then primary text (color.globals.ts:266,297). */
+internal fun ResolvedTheme.headerText(panel: Boolean = false): Int =
+    headerColor("app-header-text-color") ?: headerColor("sidebar-text-color")
+        ?: if (panel) primaryTextColor else if (dark) 0xFFE1E1E1.toInt() else 0xFF141414.toInt()
 
 private class TabScroll(context: Context) : HorizontalScrollView(context) {
     val row = LinearLayout(context)
