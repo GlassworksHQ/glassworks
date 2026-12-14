@@ -11,6 +11,12 @@ import tolgee
 import tolgee_glossary
 
 
+SHARDS = {
+    'shard-photos': 'shards/photos/src/main/shard/words',
+    'shard-intercom': 'shards/intercom/src/main/shard/words',
+}
+
+
 class Configuration(unittest.TestCase):
     def test_config_covers_the_catalogs_checked_in_ci(self):
         config = json.loads((REPO / '.tolgeerc.json').read_text(encoding='utf-8'))
@@ -19,7 +25,15 @@ class Configuration(unittest.TestCase):
         self.assertIsNone(config['pull']['delimiter'])  # settings.screen.brightness stays one key
         kotlin = {c.folder for c in check.kotlin_catalogs(REPO)}
         web = {p for p in (REPO / check.WEB_DEFAULT[0]).iterdir() if p.is_dir()}
-        self.assertEqual(kotlin | web, set(tolgee.catalogs(REPO).values()))
+        expected = {folder.name: folder for folder in kotlin | web}
+        expected.update({name: REPO / path for name, path in SHARDS.items()})
+        self.assertEqual(expected, tolgee.catalogs(REPO))
+
+    def test_only_official_shards_have_explicit_files_for_push_and_seed(self):
+        config = json.loads((REPO / '.tolgeerc.json').read_text(encoding='utf-8'))
+        expected = [{'path': f'{folder}/{tag}.json', 'language': tag, 'namespace': name}
+                    for name, folder in SHARDS.items() for tag in check.load_languages()]
+        self.assertCountEqual(expected, config['push']['files'])
 
 
 class Pull(unittest.TestCase):
@@ -49,6 +63,29 @@ class Pull(unittest.TestCase):
         write(self.export, 'demo/de.json', {'demo': {'title': 'Titel'}})
         with self.assertRaisesRegex(ValueError, 'flat JSON'):
             tolgee.apply_export(self.root, self.export)
+
+    def test_shard_pull_keeps_the_two_words_folders_separate_and_skips_hello(self):
+        hello = 'shards/hello/src/main/shard/words'
+        for folder in [*SHARDS.values(), hello]:
+            write(self.root, f'{folder}/en.json', {'title': 'Title', 'other': 'Other'})
+            write(self.root, f'{folder}/de.json', {'other': 'Anderes'})
+        for namespace, title in [('shard-photos', 'Fotos'), ('shard-intercom', 'Sprechanlage'),
+                                 ('shard-hello', 'Hallo'), ('words', 'Falsch')]:
+            write(self.export, f'{namespace}/de.json', {'title': title, 'old': 'Alt'})
+        write(self.export, 'shard-photos/en.json', {'title': 'Changed'})
+        tolgee.apply_export(self.root, self.export)
+        for namespace, title in [('shard-photos', 'Fotos'), ('shard-intercom', 'Sprechanlage')]:
+            folder = self.root / SHARDS[namespace]
+            self.assertEqual({'title': title, 'other': 'Anderes'},
+                             json.loads((folder / 'de.json').read_text(encoding='utf-8')))
+            self.assertEqual('Title', json.loads((folder / 'en.json').read_text(encoding='utf-8'))['title'])
+        self.assertEqual({'other': 'Anderes'}, json.loads((self.root / hello / 'de.json').read_text(encoding='utf-8')))
+
+    def test_shard_cannot_share_a_namespace_with_a_kotlin_catalog(self):
+        write(self.root, f'{SHARDS["shard-photos"]}/en.json', {'title': 'Photos'})
+        write(self.root, 'core/src/main/resources/dev/glassworks/i18n/shard-photos/en.json', {'title': 'Core'})
+        with self.assertRaisesRegex(ValueError, 'Duplicate Tolgee namespace'):
+            tolgee.catalogs(self.root)
 
     def test_two_catalogs_cannot_share_a_namespace(self):
         write(self.root, 'kiln/apps/kiln/src/i18n/catalogs/demo/en.json', {'title': 'Page'})
