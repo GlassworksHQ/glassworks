@@ -108,7 +108,9 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
         streamHost.setOnGuardedClick { badge.toggle() }
         VitroAccess.notAControl(streamHost)
         val ratios = ctx.context.getSharedPreferences("vitro-camera-ratios", Context.MODE_PRIVATE)
-        val ratioKey = OAuth.origin(ctx.haBase)?.let { "$it/$entityId" }
+        // Android also accepts hosts such as home_assistant. Never keep URL credentials in a preference key.
+        val origin = OAuth.origin(ctx.haBase) ?: OAuth.authority(ctx.haBase)?.takeUnless { '@' in it }
+        val ratioKey = origin?.let { "$it/$entityId" }
         val frame = object : FrameLayout(ctx.context), CameraViewport {
             // ha-camera-player._aspectRatio: prefer the last stream over a poster until the new stream draws.
             private val previous = ratioKey?.let { ratios.getFloat(it, 0f) }?.takeIf { it.isFinite() && it > 0f }

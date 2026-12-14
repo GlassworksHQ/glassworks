@@ -202,7 +202,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val camera = body.getChildAt(0) as? CameraViewport
-        if (camera != null) guarded("measure") {
+        if (camera != null && !dismissed) guarded("measure") {
             val w = MeasureSpec.getSize(widthMeasureSpec) / ctx.dp
             val h = MeasureSpec.getSize(heightMeasureSpec) / ctx.dp
             if (w > 0 && h > 0 && (w != viewportDp.first || h != viewportDp.second)) {
@@ -211,6 +211,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 viewportDp = w to h
                 header.resize(wideHeader)
                 if (wide != wasWide) {
+                    resetSheetMotion()
                     panel.style(theme, wide, (if (wide) DIALOG_RADIUS else SHEET_RADIUS) * ctx.dp)
                     panel.layoutParams = panelParams()
                 }
@@ -519,6 +520,19 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         panel.animate().cancel()
         panel.animate().translationY(0f).setDuration(SheetSwipeRecognizer.SNAP_BACK_MS)
             .setInterpolator(android.view.animation.PathInterpolator(0f, 0f, 0.58f, 1f)).start()
+    }
+
+    /** A drag or snap-back belongs to the old sheet. Its release must not dismiss the new dialog. */
+    private fun resetSheetMotion() {
+        cancelMotion()
+        if (swipeDragging) parent?.requestDisallowInterceptTouchEvent(false)
+        swipeTracking = false
+        swipeDragging = false
+        panel.translationY = 0f
+        panel.alpha = 1f
+        panel.scaleX = 1f
+        panel.scaleY = 1f
+        scrim.alpha = 255
     }
 
     private fun cancelMotion() {
