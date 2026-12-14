@@ -627,6 +627,56 @@ object VitroDump {
     }
 
     /**
+     * Locates the clickable view inside [card] that triggers an action dialog (`confirm`, `code-number`, or
+     * `code-text`, #2212). For feature-backed code dialogs, returns `null` until the requested feature view is
+     * attached and shown rather than falling back to an unrelated clickable control on the card.
+     */
+    fun findActionDialogTarget(card: View, kind: String): View? = when (kind) {
+        "confirm" -> all(card).firstOrNull { it.isShown && it.isClickable }
+        "code-number" -> {
+            val feat = all(card).firstOrNull { it.tag == "tile-feature:alarm-modes" && it.isShown } ?: return null
+            val armHome = dev.glassworks.engine.vitro.data.HaText.ui("component.alarm_control_panel.entity_component._.state.armed_home")
+            all(feat).firstOrNull { it.isShown && it.isClickable && it.contentDescription?.toString() == armHome }
+                ?: all(feat).firstOrNull { it.isShown && it.isClickable && !it.isSelected }
+        }
+        "code-text" -> {
+            val feat = all(card).firstOrNull { it.tag == "tile-feature:lock-commands" && it.isShown } ?: return null
+            all(feat).firstOrNull { it.isShown && it.isClickable && it.isEnabled }
+        }
+        else -> null
+    }
+
+    /**
+     * Waits for an action dialog trigger to become available and retries clicking it until [isOpen] reports true or
+     * [timeoutMs] elapses (#2212). Keeps polling every [pollMs] while [tryTrigger] returns false (delayed feature),
+     * and paces repeated clicks by [retryClickMs] once a click succeeds so an opening dialog is not double-clicked.
+     */
+    fun openActionDialogUntil(
+        timeoutMs: Long,
+        pollMs: Long = 150L,
+        retryClickMs: Long = 1_000L,
+        nowMs: () -> Long,
+        sleepMs: (Long) -> Unit,
+        isOpen: () -> Boolean,
+        tryTrigger: () -> Boolean,
+    ): Boolean {
+        val start = nowMs()
+        var lastClickAt = Long.MIN_VALUE
+        while (true) {
+            if (isOpen()) return true
+            val now = nowMs()
+            if (now - start >= timeoutMs) return false
+            if (lastClickAt == Long.MIN_VALUE || now - lastClickAt >= retryClickMs) {
+                if (tryTrigger()) {
+                    lastClickAt = nowMs()
+                    if (isOpen()) return true
+                }
+            }
+            sleepMs(pollMs)
+        }
+    }
+
+    /**
      * Each calendar's month grid held at the outcome HA's page drew on the same screen, where that's one of
      * FullCalendar's others ([CalendarScrollPick]): [web] is the web dump's scrolls by section, paired with Vitro's
      * calendars in order within each section (a section whose counts differ is left alone). Returns what it held,

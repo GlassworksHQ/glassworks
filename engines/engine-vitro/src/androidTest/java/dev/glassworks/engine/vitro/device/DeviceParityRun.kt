@@ -223,21 +223,7 @@ class DeviceParityRun {
     private fun triggerVitroActionDialog(page: Page, kind: String): Boolean = onMain {
         val vv = VitroDump.vitroView(page.view) ?: return@onMain false
         val card = VitroDump.slots(vv).firstOrNull()?.first ?: return@onMain false
-        val target: android.view.View? = when (kind) {
-            "confirm" -> VitroDump.all(card).firstOrNull { it.isShown && it.isClickable }
-            "code-number" -> {
-                val feat = VitroDump.all(card).firstOrNull { it.tag == "tile-feature:alarm-modes" && it.isShown } ?: card
-                val armHome = dev.glassworks.engine.vitro.data.HaText.ui("component.alarm_control_panel.entity_component._.state.armed_home")
-                VitroDump.all(feat).firstOrNull { it.isShown && it.isClickable && it.contentDescription?.toString() == armHome }
-                    ?: VitroDump.all(feat).firstOrNull { it.isShown && it.isClickable && !it.isSelected }
-            }
-            "code-text" -> {
-                val feat = VitroDump.all(card).firstOrNull { it.tag == "tile-feature:lock-commands" && it.isShown } ?: card
-                VitroDump.all(feat).firstOrNull { it.isShown && it.isClickable && it.isEnabled }
-            }
-            else -> null
-        }
-        target?.performClick() == true
+        VitroDump.findActionDialogTarget(card, kind)?.performClick() == true
     }
 
     /** Hide soft keyboard and blinking cursor on an open [HaCodeDialog] without clearing focus so focused field styles stay intact. */
@@ -620,8 +606,15 @@ class DeviceParityRun {
             if (ready && actionDialog != null) {
                 dialogOpen = true
                 if (engine == "vitro") {
-                    if (!triggerVitroActionDialog(page, actionDialog)) {
-                        Log.w(TAG, "$id: could not trigger Vitro action dialog '$actionDialog'")
+                    val opened = VitroDump.openActionDialogUntil(
+                        timeoutMs = 10_000L,
+                        nowMs = { SystemClock.elapsedRealtime() },
+                        sleepMs = { SystemClock.sleep(it) },
+                        isOpen = { onMain { actionDialogRoot(actionDialog) != null } },
+                        tryTrigger = { triggerVitroActionDialog(page, actionDialog) },
+                    )
+                    if (!opened) {
+                        Log.w(TAG, "$id: could not open Vitro action dialog '$actionDialog'")
                     }
                 }
                 since = SystemClock.elapsedRealtime()

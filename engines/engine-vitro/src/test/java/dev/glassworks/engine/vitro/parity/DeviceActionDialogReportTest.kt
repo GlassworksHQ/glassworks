@@ -177,6 +177,7 @@ class DeviceActionDialogReportTest {
         webRect: IntArray?,
         vitroRect: IntArray?,
         vitroHeaderColor: Int = 0xff222222.toInt(),
+        knownJson: String = "{}",
     ): JSONObject {
         val tmp = Files.createTempDirectory("vitro-action-dialog-report").toFile()
         val out = File(tmp, "report").apply { mkdirs() }
@@ -221,7 +222,7 @@ class DeviceActionDialogReportTest {
             .put("screen", JSONObject().put("w", w).put("h", h).put("density", d))
             .put("dump", JSONObject().put("slots", vitroSlots).put("texts", JSONArray()).put("described", JSONArray()).put("regions", vitroRegs)).toString())
         File(tmp, "run-0-of-1.json").writeText(JSONObject().put("screenMs", JSONObject().put("b000", 200)).toString())
-        val knownFile = File(tmp, "device-known.json").apply { writeText("{}") }
+        val knownFile = File(tmp, "device-known.json").apply { writeText(knownJson) }
 
         val prevDir = System.getProperty("vitro.device.dir")
         val prevOut = System.getProperty("vitro.device.report")
@@ -259,13 +260,92 @@ class DeviceActionDialogReportTest {
         assertEquals("error", neither.getString("status"))
         assertTrue("expected unopened dialog error: $neither", neither.getJSONArray("reasons").toString().contains("neither side opened the dialog"))
 
-        // Mutant 3: only web opens the dialog must fail as a finding.
+        // Mutant 3: only web opens the dialog must fail as a capture error (never excused by a seeded known entry).
+        val seededKnown = """{"dialog/dialog-confirm-dark": {"chrome-pos": "#2330", "ink": "#2330", "region": "#2330", "shape": "#2330", "size": "#2330"}}"""
         val missingVitro = runSyntheticDialogReport(okRect, null).getJSONArray("results").getJSONObject(0)
-        assertEquals("regression", missingVitro.getString("status"))
-        assertTrue("expected missing Vitro dialog finding: $missingVitro", missingVitro.getJSONArray("reasons").toString().contains("Vitro's dialog didn't open"))
+        assertEquals("error", missingVitro.getString("status"))
+        assertTrue("expected missing Vitro dialog error: $missingVitro", missingVitro.getJSONArray("reasons").toString().contains("Vitro's dialog didn't open"))
+        val missingVitroWithKnown = runSyntheticDialogReport(okRect, null, knownJson = seededKnown).getJSONArray("results").getJSONObject(0)
+        assertEquals("error", missingVitroWithKnown.getString("status"))
+        val missingWebWithKnown = runSyntheticDialogReport(null, okRect, knownJson = seededKnown).getJSONArray("results").getJSONObject(0)
+        assertEquals("error", missingWebWithKnown.getString("status"))
+
+        // When both dialogs open, normal known-difference handling still applies.
+        val bothOpenWithKnown = runSyntheticDialogReport(okRect, intArrayOf(60, 40, 240, 124), knownJson = seededKnown).getJSONArray("results").getJSONObject(0)
+        assertEquals("open", bothOpenWithKnown.getString("status"))
 
         // Mutant 4: recolored dialog surface must fail the report.
         val recolored = runSyntheticDialogReport(okRect, okRect, vitroHeaderColor = 0xffcc2222.toInt()).getJSONArray("results").getJSONObject(0)
         assertEquals("regression", recolored.getString("status"))
+    }
+
+    @Test
+    fun delayedFeatureWaitsWithoutClickingCardFallbackAndRetriesUntilDialogOpens() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val card = android.widget.LinearLayout(activity).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+        }
+        var unrelatedClicks = 0
+        val unrelated = android.widget.Button(activity).apply {
+            text = "Header action"
+            setOnClickListener { unrelatedClicks++ }
+        }
+        card.addView(unrelated)
+        activity.setContentView(card)
+        layoutDialog(card, w = 400, h = 200)
+
+        // Feature not attached yet: must NOT fall back to clicking the unrelated card control.
+        assertEquals(null, VitroDump.findActionDialogTarget(card, "code-text"))
+        assertEquals(null, VitroDump.findActionDialogTarget(card, "code-number"))
+
+        // Attach the feature lazily on poll 2; require two clicks (first click ignored, retry opens dialog).
+        var clock = 0L
+        var polls = 0
+        var featureClicks = 0
+        var dialogOpened = false
+        val opened = VitroDump.openActionDialogUntil(
+            timeoutMs = 5_000L,
+            pollMs = 200L,
+            retryClickMs = 1_000L,
+            nowMs = { clock },
+            sleepMs = { dt ->
+                clock += dt
+                polls++
+                if (polls == 2) {
+                    val feat = android.widget.LinearLayout(activity).apply { tag = "tile-feature:lock-commands" }
+                    val btn = android.widget.Button(activity).apply {
+                        text = "Unlock"
+                        setOnClickListener {
+                            featureClicks++
+                            if (featureClicks >= 2) dialogOpened = true
+                        }
+                    }
+                    feat.addView(btn)
+                    card.addView(feat)
+                    layoutDialog(card, w = 400, h = 200)
+                }
+            },
+            isOpen = { dialogOpened },
+            tryTrigger = { VitroDump.findActionDialogTarget(card, "code-text")?.performClick() == true },
+        )
+        assertTrue("expected retry loop to open dialog once feature appeared", opened)
+        assertEquals("unrelated card control must never be clicked", 0, unrelatedClicks)
+        assertEquals("expected initial click plus retry click", 2, featureClicks)
+
+        // When the feature never appears before the deadline, return false without touching unrelated controls.
+        var clock2 = 0L
+        val cardWithoutFeature = android.widget.LinearLayout(activity).apply { addView(android.widget.Button(activity).apply { setOnClickListener { unrelatedClicks++ } }) }
+        activity.setContentView(cardWithoutFeature)
+        layoutDialog(cardWithoutFeature, w = 400, h = 200)
+        val timedOut = VitroDump.openActionDialogUntil(
+            timeoutMs = 600L,
+            pollMs = 200L,
+            nowMs = { clock2 },
+            sleepMs = { clock2 += it },
+            isOpen = { false },
+            tryTrigger = { VitroDump.findActionDialogTarget(cardWithoutFeature, "code-number")?.performClick() == true },
+        )
+        assertEquals(false, timedOut)
+        assertEquals(0, unrelatedClicks)
     }
 }

@@ -379,7 +379,8 @@ class DeviceParityReportTest {
                         if (isActionDialog) (if (wIdx.isEmpty()) "Vitro opens a dialog where HA's dialog didn't open" else "HA opens its dialog and Vitro's dialog didn't open")
                         else (if (wIdx.isEmpty()) "Vitro opens a More Info sheet where HA's dialog didn't open" else "HA opens its More Info dialog and Vitro's sheet didn't open")
                     } else if (wIdx.isEmpty()) "Vitro draws a card the web doesn't" else "the web draws a card Vitro doesn't"
-                    cards += card(null, null, notes, finding = only)
+                    if (isActionDialog) cards += card(null, null, notes, error = only)
+                    else cards += card(null, null, notes, finding = only)
                     continue
                 }
                 // One row per case and width: its slots, worst over them. Save the worst slot's comparison strip

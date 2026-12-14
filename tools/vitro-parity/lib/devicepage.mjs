@@ -1215,7 +1215,9 @@ export function actionDialog(opts) {
     }
   }
   const asked = window.__gwActionDialog;
-  if (!asked || asked.kind !== kind || Date.now() - asked.at > 5000) {
+  // Timed by performance.now() because holdClock freezes Date.now() during parity runs.
+  const now = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+  if (!asked || asked.kind !== kind || now - asked.at > 5000) {
     let target = null;
     if (kind === 'confirm') {
       const tile = find(document, 'hui-tile-card');
@@ -1236,7 +1238,7 @@ export function actionDialog(opts) {
     }
     if (target && typeof target.click === 'function') {
       target.click();
-      window.__gwActionDialog = { kind, at: Date.now() };
+      window.__gwActionDialog = { kind, at: now };
     }
   }
   return null;

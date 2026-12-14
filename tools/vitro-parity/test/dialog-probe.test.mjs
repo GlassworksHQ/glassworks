@@ -272,3 +272,32 @@ test('pageProbe skips unrendered 0x0 fallback ha-dialog-header inside ha-dialog 
     assert.equal(hdr.box.h, 68);
   });
 });
+
+test('actionDialog retries after 5 s using unfrozen monotonic clock even when Date.now is frozen (#2212)', async () => {
+  let clicked = 0;
+  const bg = makeEl('div', { attrs: { class: 'background', role: 'button' }, onClick: () => { clicked++; } });
+  const container = makeEl('ha-tile-container', { shadow: [bg] });
+  const tile = makeEl('hui-tile-card', { shadow: [makeEl('ha-card', { children: [container] })] });
+  const origDateNow = Date.now;
+  const origPerf = globalThis.performance;
+  let monoMs = 1000;
+  try {
+    Date.now = () => 1_700_000_000_000; // frozen wall clock, matching content.js holdClock
+    Object.defineProperty(globalThis, 'performance', { configurable: true, writable: true, value: { now: () => monoMs } });
+    await withFakeDom([tile], () => {
+      assert.equal(actionDialog({ dialogKind: 'confirm' }), null);
+      assert.equal(clicked, 1);
+      // Within 5 s on the monotonic clock: no retry yet.
+      monoMs = 5500;
+      assert.equal(actionDialog({ dialogKind: 'confirm' }), null);
+      assert.equal(clicked, 1);
+      // Past 5 s on the monotonic clock while Date.now is still frozen: must retry.
+      monoMs = 6200;
+      assert.equal(actionDialog({ dialogKind: 'confirm' }), null);
+      assert.equal(clicked, 2);
+    });
+  } finally {
+    Date.now = origDateNow;
+    Object.defineProperty(globalThis, 'performance', { configurable: true, writable: true, value: origPerf });
+  }
+});
