@@ -103,6 +103,7 @@ class IntercomMockups {
         override val peers: dev.glassworks.shard.PeerDirectory = NoPeers("intercom-peer/")
         override val settings: SettingsHost get() = error("unused")
         override val screensaver: dev.glassworks.shard.ScreensaverHost get() = error("unused")
+        override val theme: dev.glassworks.shard.ShardTheme get() = PanelShardTheme(app)
         override fun entitiesChanged() {}
         override fun publishStates() {}
         override fun sendEvent(entity: EventEntity, type: String) {}

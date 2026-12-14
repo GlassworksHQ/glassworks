@@ -2,14 +2,12 @@
 
 package dev.glassworks.shard.intercom
 
-import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.util.TypedValue
 import android.view.Gravity
 import android.widget.LinearLayout
-import android.widget.TextView
+import dev.glassworks.shard.ButtonKind
 import dev.glassworks.shard.Overlay
 import dev.glassworks.shard.OverlayOptions
 import dev.glassworks.shard.ShardContext
@@ -52,31 +50,26 @@ class PairingCards(
 
     private fun show(title: String, text: String, buttons: List<Pair<String, Boolean>>?) {
         card?.dismiss()
+        val theme = shard.theme
         val view = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            addView(label(title, 24f, bold = true))
-            addView(label(text, 17f, bold = false).apply { setPadding(0, px(8f), 0, 0) })
+            addView(theme.title(ctx, title).apply { gravity = Gravity.CENTER }, -1, -2)
+            addView(theme.body(ctx, text).apply { gravity = Gravity.CENTER; setPadding(0, px(8f), 0, 0) }, -1, -2)
             if (buttons != null) addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
                 setPadding(0, px(20f), 0, 0)
-                for ((word, yes) in buttons) addView(pill(word, yes), LinearLayout.LayoutParams(0, px(52f), 1f).apply {
+                for ((word, yes) in buttons) addView(button(word, yes), LinearLayout.LayoutParams(0, theme.buttonHeightPx, 1f).apply {
                     marginStart = px(6f); marginEnd = px(6f)
                 })
             }, -1, -2)
         }
-        // Not urgent: Do not disturb holds it, and it never wakes the screen. Gone after the pairing's own time.
+        // Not urgent: Do not disturb holds it, and it never wakes the screen. Gone after the pairing's own time. Core's
+        // Close stays: closing it leaves the pairing to run out, like ignoring it.
         card = shard.overlays.show(view, OverlayOptions(timeoutMs = Pairing.EXPIRES_MS))
     }
 
-    private fun pill(word: String, yes: Boolean) = TextView(ctx).apply {
-        text = word
-        gravity = Gravity.CENTER
-        setTextColor(Color.WHITE)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-        background = GradientDrawable().apply { cornerRadius = px(26f).toFloat(); setColor(if (yes) CONFIRM else NEUTRAL) }
-        isClickable = true
-        isFocusable = true
+    private fun button(word: String, yes: Boolean) = shard.theme.button(ctx, word, if (yes) ButtonKind.POSITIVE else ButtonKind.NEGATIVE).apply {
         contentDescription = word
         setOnClickListener {
             card?.dismiss()
@@ -85,20 +78,10 @@ class PairingCards(
         }
     }
 
-    private fun label(s: String, size: Float, bold: Boolean) = TextView(ctx).apply {
-        text = s
-        gravity = Gravity.CENTER
-        setTextColor(Color.WHITE)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
-        if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
-    }
-
     private fun px(dp: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, dp, ctx.resources.displayMetrics).toInt()
 
     private companion object {
         const val DONE_MS = 6_000L
-        val CONFIRM = Color.rgb(0x2E, 0x7D, 0x32)
-        val NEUTRAL = Color.argb(0x40, 0xFF, 0xFF, 0xFF)
 
         /** "123456" as "123 456", as the Manage code shows. */
         fun spaced(code: String) = if (code.length == 6) code.substring(0, 3) + " " + code.substring(3) else code
