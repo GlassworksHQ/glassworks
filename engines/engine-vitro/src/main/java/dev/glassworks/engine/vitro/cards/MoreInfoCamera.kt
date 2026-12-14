@@ -44,13 +44,18 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
 
     private const val PLAYER = "camera player controls"
 
-    override fun handOff(entityId: String, state: EntityState?, store: EntityStore?): String? {
+    // ha-camera-stream never requests capabilities for a still, even if this camera used to stream.
+    override fun handOff(entityId: String, state: EntityState?): String? =
+        MoreInfoRoute.entityGap(state) ?: if (state != null && !state.supports(CameraStreamChoice.FEATURE_STREAM)) PLAYER else null
+
+    override fun handOff(entityId: String, state: EntityState?, store: EntityStore?): String? =
+        playerGap(entityId, state, store, canTalk = false)
+
+    fun playerGap(entityId: String, state: EntityState?, store: EntityStore?, canTalk: Boolean): String? {
         handOff(entityId, state)?.let { return it }
-        if (state == null) return null
-        // ha-camera-stream never requests capabilities for a still, even if this camera used to stream.
-        if (!state.supports(CameraStreamChoice.FEATURE_STREAM)) return PLAYER
-        return when (store?.let { CameraKnowledge.of(it).twoWayAudio(entityId) }) {
-            true -> TWO_WAY
+        if (state == null || store == null) return null
+        return when (CameraKnowledge.of(store).twoWayAudio(entityId)) {
+            true -> if (canTalk) null else TWO_WAY
             false -> PLAYER
             null -> null // The open sheet follows the answer.
         }
@@ -168,11 +173,11 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                 pending = false
                 if (!open || host.isDismissed || host.trace != null) return@post
                 val state = ctx.store[entityId] ?: return@post
-                val reason = handOff(entityId, state, ctx.store) ?: PLAYER // A failed request isn't cached.
-                val nativeTalk = reason == TWO_WAY && talk != null
+                val reason = playerGap(entityId, state, ctx.store, talk != null)
+                val nativeTalk = reason == null && talk != null && knowledge.twoWayAudio(entityId) == true
                 if (!nativeTalk) talk?.stop()
                 row?.visibility = if (nativeTalk) View.VISIBLE else View.GONE
-                if (!nativeTalk) host.inFrontend(entityId, "info", "More Info: $reason")
+                if (!nativeTalk) host.inFrontend(entityId, "info", "More Info: ${reason ?: PLAYER}")
             }
         }
         val stopListening = knowledge.whenAnswered(entityId, ::routePlayer)
