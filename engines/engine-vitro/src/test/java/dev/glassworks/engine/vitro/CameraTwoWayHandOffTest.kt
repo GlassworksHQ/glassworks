@@ -8,6 +8,18 @@ import android.app.Activity
 import android.app.Application
 import android.os.Looper
 import dev.glassworks.engine.vitro.camera.CameraKnowledge
+import dev.glassworks.engine.vitro.camera.CameraPlayers
+import dev.glassworks.engine.vitro.camera.CameraStream
+import dev.glassworks.engine.vitro.camera.CameraStreamFactory
+import dev.glassworks.engine.vitro.camera.CameraStreamKind
+import dev.glassworks.engine.vitro.camera.CameraTalkPage
+import dev.glassworks.engine.vitro.camera.CameraMicrophone
+import dev.glassworks.engine.vitro.cards.HaButton
+import dev.glassworks.engine.vitro.cards.CameraTalkRow
+import dev.glassworks.engine.vitro.cards.HaSpinner
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import android.view.View
+import android.view.View.MeasureSpec
 import dev.glassworks.engine.vitro.camera.CameraStreamChoice
 import dev.glassworks.engine.vitro.cards.MoreInfoRoute
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
@@ -32,7 +44,7 @@ import org.robolectric.annotation.Config
 /**
  * HA 2026.12's camera More Info shows a microphone button for a camera whose `camera/capabilities` say `two_way_audio`
  * (frontend 20261125.1, `more-info-camera.ts` `_capabilitiesChanged`; the button is drawn whatever the stream, and only
- * disabled off WebRTC). The sheet has no button yet (#1895), so such a camera's dialog is HA's: from the start when the
+ * disabled off WebRTC). Without a talk-capable player the dialog is HA's: from the start when the
  * connection already knows, and as soon as the answer comes while the sheet shows (HA's dialog has no button until
  * then either). A camera without the STREAM feature is never asked (`ha-camera-stream` `_getCapabilities`), so it
  * stays the sheet's.
@@ -55,14 +67,145 @@ class CameraTwoWayHandOffTest {
     private fun answer(result: JSONObject, ok: Boolean = true, entityId: String = id) =
         CameraKnowledge.of(store).ask(entityId, { reply -> reply(ok, result) }) { _, _ -> }
 
-    private fun ctx() = VitroCardContext(
+    private fun ctx(players: CameraPlayers? = null, dark: Boolean = true) = VitroCardContext(
+        cameraPlayers = players,
         context = activity, haBase = FakeHaServer.BASE, store = store,
-        theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+        theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
         navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
     )
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    @Test @Config(qualifiers = "mdpi")
+    fun microphoneRowMatchesThePinnedPlayerEventsInBothThemes() {
+        val cases = JSONArray(java.io.File("src/test/resources/dev/glassworks/engine/vitro/camera-talk.json").readText())
+        assertEquals(48, cases.length())
+        for (i in 0 until cases.length()) {
+            val spec = cases.getJSONObject(i)
+            val mode = spec.getString("state")
+            val state = if (mode in listOf("unavailable", "hls")) CameraMicrophone.State.OFF
+                else CameraMicrophone.State.valueOf(mode.uppercase())
+            val row = CameraTalkRow(ctx(dark = spec.getBoolean("dark"))) {}
+            row.update(state, .5f, mode != "hls", mode == "unavailable")
+            val width = minOf(560, spec.getInt("width"))
+            row.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            row.layout(0, 0, width, row.measuredHeight)
+            val b = row.button
+            assertEquals(mode, spec.getString("label"), b.contentDescription)
+            assertEquals(mode, spec.getBoolean("disabled"), !b.isEnabled)
+            assertEquals(mode, spec.getBoolean("waves"), row.waves.visibility == View.VISIBLE)
+            assertEquals(mode, spec.getInt("row"), row.height)
+            assertEquals(mode, spec.getInt("h"), b.height)
+            assertEquals(mode, spec.getInt("end"), width - b.right)
+            assertEquals(mode, spec.getInt("top"), b.top)
+            val icon = (0 until b.childCount).map { b.getChildAt(it) }.single {
+                it.visibility == View.VISIBLE && (it is HaSpinner || it is MdiIconView)
+            }
+            assertEquals(mode, spec.getInt("icon"), icon.width)
+            assertEquals(mode, spec.getBoolean("spinner"), icon is HaSpinner)
+            if (icon is HaSpinner) assertEquals(mode, spec.getInt("stroke"), icon.strokeDp.toInt())
+        }
+    }
+
+    @Test fun stopStaysAvailableIfTheCameraBecomesUnavailableDuringATalk() {
+        var clicks = 0
+        val row = CameraTalkRow(ctx()) { clicks++ }
+        for (state in listOf(CameraMicrophone.State.CONNECTING, CameraMicrophone.State.ON)) {
+            row.update(state, 0f, webRtc = false, unavailable = true)
+            assertTrue(row.button.isEnabled)
+            assertEquals("Stop talking", row.button.contentDescription)
+            row.button.performClick()
+        }
+        assertEquals(2, clicks)
+    }
+
+    @Test fun aTalkPlayerThatCannotOpenLeavesTheDialogToHa() {
+        store.putLocal(camera())
+        answer(capabilities(true))
+        val factory = object : CameraStreamFactory {
+            override val supportsTalk = true
+            override fun createForTalk(entityId: String): CameraStream? = null
+            override fun create(entityId: String, kind: CameraStreamKind): CameraStream? = null
+        }
+        val context = ctx(CameraPlayers(mapOf(CameraStreamKind.WEB_RTC to factory)))
+        context.session.cameraTalk = CameraTalkPage(RecordingHost())
+        val reasons = mutableListOf<String>()
+        val sheet = MoreInfoSheet(context) {}.apply { inFrontend = { _, _, reason -> reasons += reason } }
+        activity.setContentView(sheet)
+        showWindow(activity.window.decorView)
+        sheet.show(id)
+        idle()
+        assertEquals(listOf("More Info: camera's two-way audio"), reasons)
+        sheet.dismiss()
+    }
+
+    @Test fun anAudioCapableSheetUsesTheDialogPlayerAndStopsBeforeReturningVoice() {
+        store.putLocal(camera())
+        answer(capabilities(true))
+        assertNull(MoreInfoRoute.handOff(id, camera(), store, cameraTalk = true))
+        val actions = mutableListOf<String>()
+        val page = CameraTalkPage(object : dev.glassworks.engine.PageHost by RecordingHost() {
+            override fun trusts(url: String) = true
+            override fun onAndroidPermissions(permissions: List<String>, answer: (Boolean) -> Unit) {
+                assertEquals(listOf(android.Manifest.permission.RECORD_AUDIO), permissions)
+                answer(true)
+            }
+            override fun acquireCameraMicrophone(ready: (Boolean) -> Unit): () -> Unit {
+                actions += "pause"
+                ready(true)
+                return { actions += "resume" }
+            }
+        })
+        val stream = object : CameraStream {
+            override val view = android.view.View(activity)
+            override var listener: CameraStream.Listener? = null
+            override fun start() { listener?.onFirstFrame(1) }
+            override fun close() { actions += "close" }
+            override fun setActive(active: Boolean) {}
+            override val microphone = object : CameraMicrophone {
+                override fun start(state: (CameraMicrophone.State) -> Unit, level: (Float) -> Unit) {
+                    actions += "talk"
+                    state(CameraMicrophone.State.ON)
+                    level(0.5f)
+                }
+                override fun stop(stopped: () -> Unit) { actions += "stop"; stopped() }
+            }
+        }
+        val factory = object : CameraStreamFactory {
+            override val supportsTalk = true
+            override fun createForTalk(entityId: String) = stream
+            override fun create(entityId: String, kind: CameraStreamKind): CameraStream? = null
+        }
+        val context = ctx(CameraPlayers(mapOf(CameraStreamKind.WEB_RTC to factory)))
+        context.session.cameraTalk = page
+        val sheet = MoreInfoSheet(context) {}.apply { inFrontend = { _, _, _ -> actions += "handoff" } }
+        activity.setContentView(sheet)
+        showWindow(activity.window.decorView)
+        sheet.show(id)
+        idle()
+        fun button(): HaButton {
+            fun find(v: android.view.View): HaButton? {
+                if (v.visibility != View.VISIBLE) return null
+                if (v is HaButton) return v
+                if (v is android.view.ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))?.let { return it }
+                return null
+            }
+            return requireNotNull(find(sheet))
+        }
+        assertEquals(emptyList<String>(), actions)
+        assertTrue(button().isEnabled)
+        button().performClick()
+        assertEquals(listOf("pause", "talk"), actions)
+        page.setActive(false)
+        assertEquals(listOf("pause", "talk", "stop", "resume"), actions)
+        page.setActive(true)
+        assertEquals(4, actions.size)
+        button().performClick()
+        page.setResumed(false)
+        assertEquals(listOf("pause", "talk", "stop", "resume"), actions.takeLast(4))
+        sheet.dismiss()
+    }
 
     @Test
     fun twoWayAudioIsReadAsHaReadsIt() {

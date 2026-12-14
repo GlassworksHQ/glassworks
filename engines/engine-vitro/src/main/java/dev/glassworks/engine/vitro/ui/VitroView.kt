@@ -784,7 +784,8 @@ class VitroView(
         val cardCtx by lazy { cardContext(ThemeResolver.resolve(themeCatalog, darkMode, userThemeName), viewIndex = -1) }
         // Clarity times the sheet itself; everyone else gets HA's dialog where the sheet would draw a different one.
         if (inFrontend != null && trace == null && view != null) {
-            MoreInfoRoute.handOff(entityId, store[entityId], store)?.let { reason ->
+            val talk = entityId.startsWith("camera.") && session?.canTalk == true
+            MoreInfoRoute.handOff(entityId, store[entityId], store, talk)?.let { reason ->
                 closeMoreInfo()
                 inFrontend(view, entityId, "More Info: $reason", null)
                 return
