@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -41,7 +42,8 @@ function finish() {
 }
 if (fs.existsSync(${JSON.stringify(hold)})) {
   fs.writeFileSync(${JSON.stringify(started)}, String(process.pid));
-  const wait = () => { if (fs.existsSync(${JSON.stringify(hold)})) setTimeout(wait, 10); else finish(); };
+  const until = Date.now() + 10000;
+  const wait = () => { if (fs.existsSync(${JSON.stringify(hold)}) && Date.now() < until) setTimeout(wait, 10); else finish(); };
   wait();
 } else {
   finish();
@@ -59,8 +61,15 @@ if (fs.existsSync(${JSON.stringify(hold)})) {
     hold: () => writeFileSync(hold, '1'),
     release: () => rmSync(hold, { force: true }),
     calls: () => readFileSync(log, 'utf8').split('\n').filter(Boolean),
-    done: () => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }),
+    done: () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }),
   };
+}
+
+/** Stops [watch], waits for any in-flight poll child to exit, then removes [adb]'s temp dir (#2320). */
+async function stopAndClean(watch, adb = null) {
+  watch.stop();
+  await watch.idle();
+  if (adb) await adb.done();
 }
 
 test('what adb and the emulator say when the connection drops is a drop; a crash is not', () => {
@@ -109,9 +118,7 @@ test('a screen whose connection dropped mid-capture is drawn again once adb is b
     assert.equal(record.redraws, 1);
     assert.ok(record.drops.some((d) => /device offline/.test(d)));
   } finally {
-    watch.stop();
-    await watch.idle();
-    adb.done();
+    await stopAndClean(watch, adb);
   }
 });
 
@@ -128,9 +135,7 @@ test('a screen without a drop is kept as it is: a real mismatch is still judged'
     assert.equal(adbStep(batch, watch.since(start)), 'keep');
     assert.equal(adbRecord(batch), null);
   } finally {
-    watch.stop();
-    await watch.idle();
-    adb.done();
+    await stopAndClean(watch, adb);
   }
 });
 
@@ -156,9 +161,7 @@ test(`a screen that drops on every draw gives up after ${MAX_ADB_REDRAWS} redraw
     }
     assert.deepEqual(steps, ['redraw', 'redraw', 'give-up']);
   } finally {
-    watch.stop();
-    await watch.idle();
-    adb.done();
+    await stopAndClean(watch, adb);
   }
 });
 
@@ -173,7 +176,7 @@ test('an adb call that fails because the connection dropped is noted, with no po
     await sleep(20);
     assert.deepEqual(watch.since(start).map((d) => d.what), ['adb: error: could not connect to TCP port 5554: Connection refused']);
   } finally {
-    adb.done();
+    await adb.done();
   }
 });
 
@@ -192,7 +195,7 @@ test('a call that succeeds after adb started its server again is a drop: the rev
     await sleep(20);
     assert.equal(watch.since(start).length, 1);
   } finally {
-    adb.done();
+    await adb.done();
   }
 });
 
@@ -213,7 +216,7 @@ test('an app start that ended because adb went: the check right after it sees th
     await watch.check(() => call('get-state'));
     assert.deepEqual(watch.since(later), []);
   } finally {
-    adb.done();
+    await adb.done();
   }
 });
 
@@ -227,7 +230,7 @@ test('a device adb lists in another state than `device` (offline) is a drop too'
     await watch.check(() => call('get-state'));
     assert.deepEqual(watch.since(start).map((d) => d.what), ['adb get-state: offline']);
   } finally {
-    adb.done();
+    await adb.done();
   }
 });
 
@@ -308,8 +311,7 @@ test('a poll still running when a capture ends is waited for: its drop counts fo
     await idle;
     assert.deepEqual(watch.drops.map((d) => d.what), ['adb get-state: error: device offline']);
   } finally {
-    watch.stop();
-    await watch.idle();
+    await stopAndClean(watch);
   }
   // With no poll out, nothing to wait for.
   await new AdbWatch().idle();
@@ -342,9 +344,11 @@ test('a burst of failing calls in the same second is one drop', () => {
   assert.deepEqual(watch.since(1500).map((d) => d.at), [3200]);
 });
 
-test('stopping a held poll waits for idle before temp dir cleanup (#2320)', async () => {
-  // Deterministically hold a fake-adb poll child open, confirm watch.idle() stays pending until it exits,
-  // then release the child and verify cleanup removes the temp dir without ENOTEMPTY.
+test('stopAndClean waits for a held fake-adb poll before removing its temp dir (#2320)', async () => {
+  // Deterministically hold a fake-adb poll child open, call the shared stopAndClean() helper used by every
+  // polling test, confirm cleanup stays pending and keeps the temp dir intact while the child is running, then
+  // release the child and verify cleanup finishes cleanly without ENOTEMPTY. Removing `await watch.idle()` from
+  // stopAndClean() fails this test immediately because adb.done() runs while the child is still held.
   const adb = fakeAdb();
   const watch = new AdbWatch();
   const call = adbRunner({ bin: adb.bin, watch });
@@ -354,22 +358,19 @@ test('stopping a held poll waits for idle before temp dir cleanup (#2320)', asyn
     const deadline = Date.now() + 5000;
     while (!existsSync(adb.started) && Date.now() < deadline) await sleep(10);
     assert.equal(existsSync(adb.started), true, 'fake-adb poll child started and is held open');
-    watch.stop();
-    let idleDone = false;
-    const idlePromise = watch.idle().then(() => { idleDone = true; });
+    let cleaned = false;
+    const cleanup = stopAndClean(watch, adb).then(() => { cleaned = true; });
     await sleep(50);
-    assert.equal(idleDone, false, 'watch.idle() stays pending while the held fake-adb child is running');
+    assert.equal(cleaned, false, 'stopAndClean() must stay pending while the held fake-adb child is running');
+    assert.equal(existsSync(adb.dir), true, 'temp dir must not be removed before the in-flight poll exits');
     assert.notEqual(watch.inflight, null);
     adb.release();
-    await withTimeout(idlePromise, 5000);
-    assert.equal(idleDone, true, 'watch.idle() resolves once the fake-adb child finishes');
+    await withTimeout(cleanup, 5000);
+    assert.equal(cleaned, true, 'stopAndClean() resolves once the fake-adb child exits');
     assert.equal(watch.inflight, null);
-    assert.ok(adb.calls().includes('get-state'), 'held child completed its log write before cleanup');
+    assert.equal(existsSync(adb.dir), false, 'temp dir removed cleanly after idle()');
   } finally {
     adb.release();
-    watch.stop();
-    await watch.idle();
-    adb.done();
-    assert.equal(existsSync(adb.dir), false, 'temp dir removed cleanly after idle()');
+    await stopAndClean(watch, adb);
   }
 });
