@@ -253,7 +253,9 @@ internal class SourcesPaneView(
         content.addView(picker, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // A divider over the filter column. An open list fills the remaining height.
         val column = LinearLayout(context).apply { orientation = VERTICAL }
-        column.addView(divider(), LayoutParams(MATCH_PARENT, hairline()))
+        // sourceFiltersStyles sets min-height on the content box. Its top border
+        // comes before that box and must not take a pixel from the open list.
+        content.addView(divider(), LayoutParams(MATCH_PARENT, hairline()))
         val open = filterState
         for (kind in RecorderFilterView.Kind.entries) {
             if (kind == RecorderFilterView.Kind.CAUSES && !query.isLogbook) continue
