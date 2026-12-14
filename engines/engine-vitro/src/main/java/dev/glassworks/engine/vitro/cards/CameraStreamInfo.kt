@@ -59,6 +59,9 @@ internal class CameraStreamInfo(
         color("ha-color-fill-primary-quiet-resting", 0xffeff9fe, 0xff001721))
         .apply { visibility = View.GONE }
 
+    internal var exitMotion: ValueAnimator? = null
+        private set
+
     fun show(): Dialog {
         val config = context.resources.configuration
         val wide = config.screenWidthDp > 870 && config.screenHeightDp > 500
@@ -74,14 +77,12 @@ internal class CameraStreamInfo(
             }
             if (!wide) handle = GradientDrawable().apply { cornerRadius = ctx.px(8f).toFloat(); setColor(theme.dividerColor) }
         }
-        var closing = false
         val dialog = object : Dialog(context, android.R.style.Theme_Translucent_NoTitleBar) {
             // User exits animate from the current drag position. Player teardown calls dismiss() directly.
             override fun cancel() {
-                if (closing) return
+                if (exitMotion != null) return
                 val root = surface.parent as? View ?: return super.cancel()
                 if (!surface.isLaidOut || !AnimatorScale.animating(context)) return super.cancel()
-                closing = true
                 surface.animate().cancel()
                 val from = surface.translationY
                 val end = surface.height.toFloat().coerceAtLeast(from)
@@ -101,6 +102,7 @@ internal class CameraStreamInfo(
                     addListener(object : AnimatorListenerAdapter() {
                         override fun onAnimationEnd(animation: Animator) = finishExit()
                     })
+                    exitMotion = this
                     start()
                 }
             }
@@ -113,10 +115,10 @@ internal class CameraStreamInfo(
             private val drag = SheetDrag(this, surface, ctx.dp, dialog::cancel)
 
             override fun onInterceptTouchEvent(ev: MotionEvent) =
-                closing || (!wide && drag.trackSwipe(ev)) || super.onInterceptTouchEvent(ev)
+                exitMotion != null || (!wide && drag.trackSwipe(ev)) || super.onInterceptTouchEvent(ev)
 
             override fun onTouchEvent(event: MotionEvent): Boolean {
-                if (closing) return true
+                if (exitMotion != null) return true
                 if (!drag.swipeDragging) return super.onTouchEvent(event)
                 drag.trackSwipe(event)
                 return true

@@ -32,7 +32,6 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowChoreographer
 import java.time.Duration
 
 /** HA 20261125.1 dialog-camera-stream-info, measured with WebRTC in use and HLS unsupported. */
@@ -41,14 +40,16 @@ import java.time.Duration
 class CameraStreamInfoTest {
     private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 
-    private fun open(dark: Boolean = true): Dialog {
+    private fun open(dark: Boolean = true): Dialog = details(dark).show()
+
+    private fun details(dark: Boolean): CameraStreamInfo {
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = EntityStore(),
             theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(),
             accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         )
-        return CameraStreamInfo(ctx, CameraStatus(WEB_RTC, false), listOf(WEB_RTC)).show()
+        return CameraStreamInfo(ctx, CameraStatus(WEB_RTC, false), listOf(WEB_RTC))
     }
 
     private fun layout(dialog: Dialog): ViewGroup {
@@ -140,21 +141,8 @@ class CameraStreamInfoTest {
     }
 
     @Test fun draggingDownOnTheHandleDismissesTheDetails() {
-        // Advance vsync with the test clock so 110 ms samples the exit before its final frame.
-        val paused = ShadowChoreographer.isPaused()
-        val delay = ShadowChoreographer.getFrameDelay()
-        ShadowChoreographer.setPaused(true)
-        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
-        try {
-            checkSwipe()
-        } finally {
-            ShadowChoreographer.setFrameDelay(delay)
-            ShadowChoreographer.setPaused(paused)
-        }
-    }
-
-    private fun checkSwipe() {
-        val dialog = open()
+        val details = details(dark = true)
+        val dialog = details.show()
         val root = layout(dialog)
         val panel = root.getChildAt(0)
         fun send(action: Int, ms: Long, dy: Float) {
@@ -169,11 +157,15 @@ class CameraStreamInfoTest {
         val atRelease = panel.translationY
         send(MotionEvent.ACTION_UP, 90, 80f)
         assertTrue("the sheet must not disappear at the finger", dialog.isShowing)
-        shadowOf(activity.mainLooper).idleFor(Duration.ofMillis(110))
+        // Seek the running animator directly. Robolectric can dispatch every frame on a single looper tick.
+        val exit = requireNotNull(details.exitMotion)
+        assertTrue(exit.isStarted)
+        assertEquals(180L, exit.duration)
+        exit.currentPlayTime = 110L
         assertTrue("the exit must still be running after 110 ms", dialog.isShowing)
         assertTrue("the panel travels down from $atRelease, now ${panel.translationY}", panel.translationY > atRelease)
         assertTrue("the scrim fades with it", root.alpha > 0f && root.alpha < 1f)
-        shadowOf(activity.mainLooper).idleFor(Duration.ofMillis(140))
+        shadowOf(activity.mainLooper).idleFor(Duration.ofMillis(250))
         assertFalse(dialog.isShowing)
     }
 }
