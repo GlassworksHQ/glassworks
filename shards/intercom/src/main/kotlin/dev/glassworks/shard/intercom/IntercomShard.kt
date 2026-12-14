@@ -166,6 +166,9 @@ class IntercomShard(
      * any server account), and the [Panels] that decide who may ring. Null, with server calls still working, if the
      * key can't be made.
      */
+    // Anything at all: the Keystore and its vendor providers throw what they like, and whatever fails here must leave
+    // server calls as they were.
+    @Suppress("TooGenericExceptionCaught")
     private fun startPanels(s: Sip): Panels? {
         val identity = try {
             makeIdentity(shard)
@@ -275,7 +278,14 @@ class IntercomShard(
         askedHa = now
         try {
             lookups.execute {
-                val values = try { shard.peers.list().map { it.value } } catch (e: Exception) { return@execute }
+                // Couldn't ask (PeerDirectory.list's contract): keep what Home Assistant last said.
+                val values = try {
+                    shard.peers.list().map { it.value }
+                } catch (e: java.io.IOException) {
+                    return@execute
+                } catch (e: IllegalStateException) {
+                    return@execute
+                }
                 post { p.homeAssistant(values); showSettings() }
             }
         } catch (e: RejectedExecutionException) { /* stopping */ }

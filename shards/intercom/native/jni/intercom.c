@@ -366,8 +366,12 @@ static bool message_handler(const struct sip_msg *msg, void *arg)
 		(void)sip_treply(NULL, uag_sip(), msg, 413, "Request Entity Too Large");
 		return true;
 	}
-	memcpy(body, mbuf_buf(msg->mb), n);
-	body[n] = '\0';
+	/* re's own bounded copy: it fails rather than overrun body, though the check above already rules that out. */
+	struct pl text = { (const char *)mbuf_buf(msg->mb), n };
+	if (pl_strcpy(&text, body, sizeof(body))) {
+		(void)sip_treply(NULL, uag_sip(), msg, 413, "Request Entity Too Large");
+		return true;
+	}
 	re_snprintf(src, sizeof(src), "%j", &msg->src);
 	(void)sip_treply(NULL, uag_sip(), msg, 200, "OK");
 	emit_extra(EV_MESSAGE, NULL, body, src);
