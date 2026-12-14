@@ -779,6 +779,11 @@ def plan(native=None):
                     cfx.setdefault("display", {}).setdefault("entities", []).append(copy.deepcopy(reg))
                     if not str(st["state"]).startswith("@"):
                         cexpect = dict(cexpect, **{eid: st["state"]})
+                # Mushroom's default name comes from the device and entity registry. The matrix light's
+                # friendly_name is identical, so leave it out to distinguish the two paths (#2389).
+                if target == "chip:entity" and o.get("content_info") == "name" and o.get("name") is None:
+                    cfx = copy.deepcopy(cfx)
+                    cfx["states"][o["entity"]]["attributes"].pop("friendly_name", None)
                 # an arm on one key of an object is named by that key, not by the base's keys it joined
                 label = {k: value[k] for k in a["value"]} if isinstance(a["value"], dict) and isinstance(value, dict) else value
                 title = f"{target}: {f} = {'left out' if value == 'unset' else json.dumps(value, ensure_ascii=False)}"
