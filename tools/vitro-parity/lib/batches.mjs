@@ -249,8 +249,9 @@ export function caseResources(c) {
 export function batchKey(c) {
   if (c.panel) return `panel:${c.id}`;
   if (c.view_config) return `view:${c.id}`;
-  // A More Info case's dialog opens over its whole screen: a screen of its own.
+  // A More Info case's dialog or an action dialog (confirm / code entry) opens over its whole screen: a screen of its own.
   if (c.more_info) return `more-info:${c.id}`;
+  if (c.dialog) return `dialog:${c.id}`;
   if (c.toast) return `toast:${c.id}`;
   const fx = c.fixture || {};
   return JSON.stringify({
@@ -439,7 +440,7 @@ export function planBatches(cases, {
       }
       continue;
     }
-    if (c.view_config || c.more_info) {
+    if (c.view_config || c.more_info || c.dialog) {
       out.push({ key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, islands: islandCards(c), area, transition: c.transition ? { ...c.transition.states } : null, viewport: null });
       for (const vp of caseViewports(c)) {
         out.push({ key: `${key}:${vp}`, cases: [c], fixture: mergeIn({}, c.fixture), height: VIEWPORTS[vp].height, islands: islandCards(c), area, transition: c.transition ? { ...c.transition.states } : null, viewport: vp });
@@ -509,6 +510,7 @@ export function screenExtras(c) {
   return {
     ...(c.resources?.length ? { resources: caseResources(c) } : {}),
     ...(c.more_info ? { more_info: c.more_info } : {}),
+    ...(c.dialog ? { dialog: c.dialog } : {}),
     ...(c.more_info && c.more_info_light_color ? { more_info_light_color: true } : {}),
     ...(c.more_info && Array.isArray(c.more_info_clean_areas) ? { more_info_clean_areas: c.more_info_clean_areas } : {}),
     ...(c.panel ? { panel: c.panel } : {}),
@@ -535,6 +537,7 @@ export function batchManifest(batch, cases, { adb = null } = {}) {
     canvas: batch.canvas || CANVAS,
     ...(batch.viewport ? { viewport: batch.viewport } : {}),
     ...(batch.more_info ? { more_info: batch.more_info } : {}),
+    ...(batch.dialog ? { dialog: batch.dialog } : {}),
     ...(batch.panel ? { panel: batch.panel } : {}),
     ...(batch.panel_action ? { panel_action: batch.panel_action } : {}),
     ...(batch.chrome ? { chrome: batch.chrome } : {}),
@@ -707,7 +710,7 @@ export function batchView(id, cases) {
  * DeviceParityReportTest pairs each side's slots by it.
  */
 export function batchSections(cases) {
-  if (cases.length === 1 && (cases[0].view_config || cases[0].panel || cases[0].toast)) return null;
+  if (cases.length === 1 && (cases[0].view_config || cases[0].panel || cases[0].dialog || cases[0].toast)) return null;
   return sectionOrder(cases).map(({ case: id, width }) => ({ case: id, width }));
 }
 
@@ -722,6 +725,7 @@ export function halves(cases) {
 // its own cost, so a dialog with two bottom sheets costs 32 + 2 * 25. See README, "On a pull request".
 export function screenCost(batch) {
   if (batch.more_info) return batch.viewport ? 25 : 32;
+  if (batch.dialog) return 32;
   if (batch.panel || batch.chrome || batch.toast) return 20;
   if (batch.transition) return 53;
   if (batch.key?.startsWith('view:')) return 48;
