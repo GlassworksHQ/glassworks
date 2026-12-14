@@ -80,6 +80,9 @@ class TimerOverlay(
     private val done = TimerDoneView(context, orbs)
     private val edgeGlowView = TimerEdgeGlow(context)
 
+    /** Once when the finished-timer card opens, never for a countdown or another finish on the same card. */
+    var onDoneShown: (() -> Unit)? = null
+
     /** A touch screen: the board offers "Hide" (#691). The app's frame says; the Mirror has none. */
     var touch: () -> Boolean = { true }
 
@@ -151,6 +154,7 @@ class TimerOverlay(
         chip.visibility = View.GONE
         peek.visibility = View.GONE
         done.onDismissed = { refresh() }
+        done.onShowingChanged = { showing -> if (showing) onDoneShown?.invoke() }
     }
 
     /** Draws [edgeGlowView] (last child) underneath [guide], [dock], [chip], [peek], and [done], while it's here. */

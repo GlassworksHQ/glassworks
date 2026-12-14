@@ -19,6 +19,9 @@ line of each version is what Home Assistant shows on the update card. A change o
 ### Changed
 - **The latest Kiln and setup instructions, the screen wake warning and the GitHub link in About now follow your language.**
 
+### Fixed
+- **The settings menu closes when a timer rings or Assist appears.** If you reopen the menu, it stays open as the timer or Assist updates.
+
 ## [1.1.4] - 2026-12-12
 
 **Auto brightness stays on with Android's Adaptive brightness, and the Camera pane wakes phones whose proximity sensor reads "near".**

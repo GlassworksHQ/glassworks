@@ -13,6 +13,9 @@ Home Assistant shows on the update card.
 - **The relay page follows the panel's language (draft German so far).** Home Assistant's entity names and the
   *Button N mode* options stay English, so automations keep working.
 
+### Fixed
+- **The settings menu closes when a timer rings or Assist appears.** If you reopen the menu, it stays open as the timer or Assist updates.
+
 ## [1.1.4] - 2026-12-12
 
 **A short press of the side button turns the screen off or on, and Vitro draws History, Activity and more of the Home panel natively.**
