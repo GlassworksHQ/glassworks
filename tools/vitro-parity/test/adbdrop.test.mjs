@@ -1,7 +1,7 @@
 // lib/adbdrop.mjs (#1691) against a fake adb whose connection drops mid-capture: no emulator.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -39,12 +39,13 @@ process.stdout.write('ok\\r\\n');
   chmodSync(bin, 0o755);
   return {
     bin,
+    dir,
     drop: () => writeFileSync(state, 'down'),
     back: () => writeFileSync(state, 'up'),
     stale: () => writeFileSync(state, 'stale'),
     restarted: () => writeFileSync(state, 'restarted'),
     calls: () => readFileSync(log, 'utf8').split('\n').filter(Boolean),
-    done: () => rmSync(dir, { recursive: true, force: true }),
+    done: () => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }),
   };
 }
 
@@ -95,6 +96,7 @@ test('a screen whose connection dropped mid-capture is drawn again once adb is b
     assert.ok(record.drops.some((d) => /device offline/.test(d)));
   } finally {
     watch.stop();
+    await watch.idle();
     adb.done();
   }
 });
@@ -113,6 +115,7 @@ test('a screen without a drop is kept as it is: a real mismatch is still judged'
     assert.equal(adbRecord(batch), null);
   } finally {
     watch.stop();
+    await watch.idle();
     adb.done();
   }
 });
@@ -140,6 +143,7 @@ test(`a screen that drops on every draw gives up after ${MAX_ADB_REDRAWS} redraw
     assert.deepEqual(steps, ['redraw', 'redraw', 'give-up']);
   } finally {
     watch.stop();
+    await watch.idle();
     adb.done();
   }
 });
@@ -291,6 +295,7 @@ test('a poll still running when a capture ends is waited for: its drop counts fo
     assert.deepEqual(watch.drops.map((d) => d.what), ['adb get-state: error: device offline']);
   } finally {
     watch.stop();
+    await watch.idle();
   }
   // With no poll out, nothing to wait for.
   await new AdbWatch().idle();
@@ -321,4 +326,25 @@ test('a burst of failing calls in the same second is one drop', () => {
   watch.note('Process crashed');
   assert.equal(watch.drops.length, 2);
   assert.deepEqual(watch.since(1500).map((d) => d.at), [3200]);
+});
+
+test('stopping a rapid poll and awaiting idle before cleanup never races fake-adb temp dir removal (#2320)', async () => {
+  // Without awaiting watch.idle() after watch.stop(), an in-flight fake-adb child can still append to its log file
+  // inside the temp directory while rmSync removes it, failing with ENOTEMPTY.
+  for (let i = 0; i < 15; i++) {
+    const adb = fakeAdb();
+    const watch = new AdbWatch();
+    const call = adbRunner({ bin: adb.bin, watch });
+    watch.start(() => call('get-state'), 10);
+    try {
+      // Wait briefly so a fake-adb child is likely mid-flight when stop() runs.
+      await sleep(15);
+    } finally {
+      watch.stop();
+      await watch.idle();
+      assert.equal(watch.inflight, null);
+      adb.done();
+      assert.equal(existsSync(adb.dir), false, `temp dir removed on iteration ${i}`);
+    }
+  }
 });
