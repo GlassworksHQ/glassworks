@@ -213,7 +213,9 @@ object StatisticsChartData {
                 val lx = xs.getValue(t).toDoubleArray()
                 val ly = ys.getValue(t).toDoubleArray()
                 val top = isBandTop(t)
-                out += Series(lx, ly, lineColor, CardSurface.withAlpha(color, 0x3F / 255f), lttb = band,
+                // HA sets areaStyle: { color: color + "3F" } with no opacity; ECharts' LineView defaults
+                // areaStyle.opacity to 0.7 -> alpha round(0x3F * 0.7) = 44 (0x2C) (#2375).
+                out += Series(lx, ly, lineColor, areaStyleColor(color, 0x3F), lttb = band,
                     sampleBy = if (top) heights.getValue(t).toDoubleArray() else ly,
                     bandBottom = if (top) bottoms.getValue(t).toDoubleArray() else null)
                 legendItems += LegendItem("$id-$t", "$name ($t)", lineColor, null)
