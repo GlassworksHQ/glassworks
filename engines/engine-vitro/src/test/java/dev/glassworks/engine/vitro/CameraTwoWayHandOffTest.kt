@@ -323,7 +323,12 @@ class CameraTwoWayHandOffTest {
         layout(912)
         assertEquals(title.right + 8, cloud.left)
         assertEquals(title.top + title.height / 2, cloud.top + cloud.height / 2)
-        layout(180)
+        // Robolectric's default font has different advances. Leave one pixel less than the two runs and their gap.
+        val other = row.width - (title.parent as View).width
+        val fits = other + title.width + 8 + cloud.width
+        layout(fits)
+        assertEquals(title.right + 8, cloud.left)
+        layout(fits - 1)
         assertEquals(title.bottom + 8, cloud.top)
         dialog.dismiss()
     }
