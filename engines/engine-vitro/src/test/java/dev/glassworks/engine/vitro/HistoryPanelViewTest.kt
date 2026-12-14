@@ -755,7 +755,7 @@ class HistoryPanelViewTest {
             pane.measure(View.MeasureSpec.makeMeasureSpec(509, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
             pane.layout(0, 0, 509, height)
-            scroll.scrollTo(0, Int.MAX_VALUE)
+            scroll.scrollTo(0, pane.height)
             val rect = android.graphics.Rect(0, 0, field.width, field.height)
             pane.offsetDescendantRectToMyCoords(field, rect)
             // From the bottom: min(360 CSS px, scrollport) of filter content, including
