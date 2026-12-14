@@ -49,10 +49,14 @@ class CallsTest {
     }
 
     private val screenLog = ArrayList<String>()
+    private var screenVideo: CallVideo? = null
     private val screen = object : CallScreen {
         override fun incoming(caller: String) { screenLog += "incoming $caller" }
         override fun calling(target: String) { screenLog += "calling $target" }
-        override fun inCall(peer: String, sinceMs: Long, muted: Boolean) { screenLog += "in call $peer${if (muted) " muted" else ""}" }
+        override fun inCall(peer: String, sinceMs: Long, muted: Boolean, video: CallVideo?) {
+            screenVideo = video
+            screenLog += "in call $peer${if (muted) " muted" else ""}"
+        }
         override fun dismiss() { screenLog += "dismiss" }
     }
     private val ringer = object : Ringer {
@@ -123,11 +127,13 @@ class CallsTest {
         assertNull(calls.answer())
         sip.send(SipEvent.Established("door", video = true))
         val video = (calls.state as Calls.State.InCall).video!!
+        assertTrue(screenVideo === video)
         val first = Surface(null)
         val replacement = Surface(null)
         video.attach(first)
         assertNull(calls.mute(true))
         assertTrue((calls.state as Calls.State.InCall).video === video)
+        assertTrue(screenVideo === video)
         video.attach(replacement)
         video.detach(first)
         video.detach(replacement)
@@ -158,6 +164,7 @@ class CallsTest {
         sip.send(SipEvent.Established("c1"))
         assertEquals("in_call", calls.state.word)
         assertNull((calls.state as Calls.State.InCall).video)
+        assertNull(screenVideo)
         assertEquals("in call Front door", screenLog.last())
 
         assertNull(calls.mute(true))

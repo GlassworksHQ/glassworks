@@ -17,7 +17,7 @@ interface CallScreen {
     fun calling(target: String)
 
     /** A call is on with [peer] since [sinceMs] (the [Calls] clock's): a timer, the volume, Mute mic and Hang up. */
-    fun inCall(peer: String, sinceMs: Long, muted: Boolean)
+    fun inCall(peer: String, sinceMs: Long, muted: Boolean, video: CallVideo? = null)
 
     /** The panel's volume is now [level], 0 to 1: the card reads it out. */
     fun volume(level: Float) {}
@@ -195,7 +195,7 @@ class Calls(
         val since = clock()
         val video = if (receiveVideo) videoFor(id) else null
         state = State.InCall(id, peer, since, muted = false, video = video)
-        screen.inCall(peer, since, muted = false)
+        screen.inCall(peer, since, muted = false, video = video)
         changed()
     }
 
@@ -333,7 +333,7 @@ class Calls(
         val err = sip.mute(s.id, muted)
         if (err != 0) return@await Problem(CANT_MUTE, err)
         state = s.copy(muted = muted)
-        screen.inCall(s.peer, s.sinceMs, muted)
+        screen.inCall(s.peer, s.sinceMs, muted, s.video)
         null
     }
 

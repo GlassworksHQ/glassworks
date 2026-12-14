@@ -8,8 +8,6 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.View
-import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.shard.ButtonKind
@@ -22,10 +20,9 @@ import dev.glassworks.shard.ShardContext
  * its own way to end the call (Decline or Hang up), so Core shows no Close ([OverlayOptions.ownDismiss]); Back still
  * declines or hangs up ([onClosed]). Urgent, so a call gets through Do not disturb, and it wakes the screen.
  *
- * The view is a title, a line, an empty video area (gone until step 7c puts a door station's picture there) and the
- * buttons. Each button's command runs on [commands], off the main thread: [Calls] waits for its own thread. During a
- * call, − and + under the line step the panel's volume ([CallVolume]), which the line between them reads out; Mute mic
- * is the microphone's alone.
+ * A negotiated door camera sits between the caller and the controls. Each button's command runs on [commands],
+ * off the main thread because [Calls] waits for its own thread. During a call, − and + step the panel's
+ * volume ([CallVolume]). Mute mic affects only the microphone.
  */
 class OverlayCallScreen(
     private val shard: ShardContext,
@@ -43,27 +40,37 @@ class OverlayCallScreen(
     private var timer: Runnable? = null
     /** The in-call card's volume read-out, while it shows. */
     private var levelView: TextView? = null
+    private var videoCard: Pair<CallVideo, TextView>? = null
 
     private val words get() = shard.words
     private val ctx: Context get() = shard.appContext
 
     override fun incoming(caller: String) = main.post {
         present(words("intercom.incoming.title"), caller, listOf(
-            Button(words("intercom.answer"), ButtonKind.POSITIVE) { calls().answer() },
-            Button(words("intercom.decline"), ButtonKind.NEGATIVE) { calls().hangUp() },
+            button(words("intercom.answer"), ButtonKind.POSITIVE) { calls().answer() },
+            button(words("intercom.decline"), ButtonKind.NEGATIVE) { calls().hangUp() },
         ))
     }.let {}
 
     override fun calling(target: String) = main.post {
-        present(words("intercom.calling.title"), target, listOf(Button(words("intercom.hang_up"), ButtonKind.NEGATIVE) { calls().hangUp() }))
+        present(words("intercom.calling.title"), target, listOf(hangUp()))
     }.let {}
 
-    override fun inCall(peer: String, sinceMs: Long, muted: Boolean) = main.post {
+    override fun inCall(peer: String, sinceMs: Long, muted: Boolean, video: CallVideo?) = main.post {
+        val label = if (muted) words("intercom.unmute") else words("intercom.mute")
+        // Replacing the card on mute would destroy the decoder surface and wait for another keyframe.
+        videoCard?.let { (stream, button) ->
+            if (stream === video && overlay?.isShowing == true) {
+                button.text = label
+                button.contentDescription = label
+                button.setOnClickListener { commands.execute { calls().mute(!muted) } }
+                return@post
+            }
+        }
         val line = body("")
-        present(peer, "", listOf(
-            Button(if (muted) words("intercom.unmute") else words("intercom.mute"), ButtonKind.QUIET) { calls().mute(!muted) },
-            Button(words("intercom.hang_up"), ButtonKind.NEGATIVE) { calls().hangUp() },
-        ), line, volumeRow = true)
+        val mute = button(label, ButtonKind.QUIET) { calls().mute(!muted) }
+        present(peer, "", listOf(mute, hangUp()), line, volumeRow = true, video = video)
+        if (video != null) videoCard = video to mute
         val elapsedAtStart = System.currentTimeMillis() - sinceMs
         val startedAt = SystemClock.elapsedRealtime() - elapsedAtStart
         val tick = object : Runnable {
@@ -101,14 +108,18 @@ class OverlayCallScreen(
     }.let {}
 
     private fun stopTimer() {
+        videoCard = null
         timer?.let(main::removeCallbacks)
         timer = null
     }
 
-    private class Button(val label: String, val kind: ButtonKind, val run: () -> Calls.Problem?)
+    private fun hangUp() = button(words("intercom.hang_up"), ButtonKind.NEGATIVE) { calls().hangUp() }
 
     /** On the main thread: shows the call, or updates the overlay already up. */
-    private fun present(title: String, line: String, buttons: List<Button>, lineView: TextView = body(line), volumeRow: Boolean = false) {
+    private fun present(
+        title: String, line: String, buttons: List<TextView>, lineView: TextView = body(line),
+        volumeRow: Boolean = false, video: CallVideo? = null,
+    ) {
         stopTimer()
         levelView = null
         val theme = shard.theme
@@ -117,14 +128,18 @@ class OverlayCallScreen(
             gravity = Gravity.CENTER_HORIZONTAL
             addView(theme.title(ctx, title).apply { gravity = Gravity.CENTER; maxLines = 2 }, -1, -2)
             addView(lineView.apply { text = line }, -1, -2)
+            if (video != null) {
+                // Only the picture can shrink. Reserve both rows of controls on short landscape panels.
+                addView(DoorVideo(ctx, theme, video), LinearLayout.LayoutParams(-1, -2, 1f).apply { topMargin = px(16f) })
+            }
             if (volumeRow) addView(volumeRow(), -1, -2)
-            // Step 7c's door camera goes here; until then it takes no room.
-            addView(FrameLayout(ctx).apply { id = VIDEO_ID; visibility = View.GONE }, LinearLayout.LayoutParams(-1, px(0f)))
             addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
                 setPadding(0, px(20f), 0, 0)
-                for (b in buttons) addView(button(b), LinearLayout.LayoutParams(0, theme.buttonHeightPx, 1f).apply { marginStart = px(6f); marginEnd = px(6f) })
+                for (button in buttons) {
+                    addView(button, LinearLayout.LayoutParams(0, theme.buttonHeightPx, 1f).apply { marginStart = px(6f); marginEnd = px(6f) })
+                }
             }, -1, -2)
         }
         val o = overlay
@@ -163,10 +178,11 @@ class OverlayCallScreen(
         setOnClickListener { commands.execute { volume.step(up) } }
     }
 
-    private fun button(b: Button) = shard.theme.button(ctx, b.label, b.kind).apply {
-        contentDescription = b.label
-        setOnClickListener { commands.execute { b.run() } }
-    }
+    private fun button(label: String, kind: ButtonKind, run: () -> Calls.Problem?) =
+        shard.theme.button(ctx, label, kind).apply {
+            contentDescription = label
+            setOnClickListener { commands.execute { run() } }
+        }
 
     /** The theme's supporting text, centred on the card. */
     private fun body(s: String) = shard.theme.body(ctx, s).apply { gravity = Gravity.CENTER; maxLines = 2 }
@@ -176,8 +192,5 @@ class OverlayCallScreen(
     companion object {
         /** How long a panel call that didn't go through says why. */
         private const val FAILED_MS = 8_000L
-
-        /** The video area's id, for step 7c. */
-        const val VIDEO_ID = 0x6c0001
     }
 }
