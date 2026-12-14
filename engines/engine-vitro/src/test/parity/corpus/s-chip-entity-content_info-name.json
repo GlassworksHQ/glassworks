@@ -8,6 +8,10 @@
   {
    "field": "content_info",
    "arm": "name"
+  },
+  {
+   "field": "name",
+   "arm": "unset"
   }
  ],
  "expect": {

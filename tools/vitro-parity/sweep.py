@@ -464,6 +464,8 @@ FIELD_WITH = {
 # Other fields every arm of a field is drawn with, by (target, field), where the field changes the drawing only in their
 # presence: its arm left out, drawn with them too, is then the case its other arms compare with (unchanged_drawings).
 FIELD_CONTEXT = {
+    # entity-chip.ts only displays the configured name when computeInfoDisplay selects it (#2389).
+    ("chip:entity", "name"): {"content_info": "name"},
     # state-content.js legacyStateContent: show_attribute shows `attribute`, and nothing without one
     ("card:custom:bubble-card", "show_attribute"): {"attribute": "brightness"},
     # text-scrolling.js: scrolling_effect only changes a name too long for its line (scrolls, or wraps to two lines)
@@ -700,7 +702,13 @@ def plan(native=None):
             continue
         base_case[target] = add(target, f"{target}: minimal config (branch sweep)", card, fx, expect, [{"field": None, "arm": "base"}])
         for f, spec in sorted(fields.items()):
-            for a in spec["arms"] + ([NULL_ARM] if null_arm(target, f, spec, claimed) else []):
+            values = list(spec["arms"])
+            # Mushroom defaults content_info with ??, but its enum omits the empty string that hides the label.
+            if (target, f) == ("chip:entity", "content_info") and not any(a["value"] == "" for a in values):
+                values.append({"value": "", "from": ["#2389: entity-chip.ts computeInfoDisplay"]})
+            if null_arm(target, f, spec, claimed):
+                values.append(NULL_ARM)
+            for a in values:
                 rec = {"target": target, "field": f, "arm": a["value"], "claimed": f in claimed}
                 if BEHAVIOR.search(f) or spec["kind"] == "action" or ((target, f) in BEHAVIOR_FIELDS and a["value"] != "$unset"):
                     rec["skip"] = "behavior: changes what a tap does, not the drawing"
