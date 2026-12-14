@@ -6,7 +6,8 @@
 // presses Send.
 import * as Dialog from '@radix-ui/react-dialog';
 import { useEffect, useState } from 'react';
-import { Field, ContactField, GITHUB_DOWN, routeTransport, SendError, type ReportTransport, type Sent } from './ReportDialog';
+import { ContactField, Field, GITHUB_DOWN, routeTransport, SendError, SentSheet, type ReportTransport, type Sent } from './ReportDialog';
+import { cleanContact } from './report';
 import { cleanProblem, problemGithubForm, problemIssueOf, problemPrefilled, problemProblems, type ProblemFields, type ProblemPrefill, type ProblemProblems } from './problem';
 import { problemDemo } from './demo';
 import { DIAGNOSTICS, type Diagnostic } from './diagnostics';
@@ -60,16 +61,7 @@ export function ProblemSheet({ prefill, transport = routeTransport, start = 'for
   }
 
   if (stage === 'sent' && sent) {
-    return (
-      <>
-        <Dialog.Title asChild><h3>Thanks, it&apos;s on GitHub</h3></Dialog.Title>
-        <Dialog.Description>Your report is issue #{sent.number}. Anyone can read it there, and we may ask a question under it.</Dialog.Description>
-        <div className="report-foot">
-          <a className="btn ember" href={sent.url} target="_blank" rel="noreferrer">See it on GitHub</a>
-          <Dialog.Close className="link">Close</Dialog.Close>
-        </div>
-      </>
-    );
+    return <SentSheet sent={sent} contact={cleanContact(f.contact)} />;
   }
   if (stage === 'error') {
     return (

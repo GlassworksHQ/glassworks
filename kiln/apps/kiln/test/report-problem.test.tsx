@@ -89,6 +89,27 @@ describe('Report a problem', () => {
     expect(sent[0]!.fields).toMatchObject({ where: 'Android device · Connect', browser: 'Chrome 142 on macOS', contact: 'name@example.com' });
   });
 
+  it.each([['', true], ['   ', true], ['name@example.com', false]])('once sent with the contact "%s", says how to follow the issue: %s', async (contact, alone) => {
+    const { t } = fake();
+    render(<ReportProblem where={() => 'Android device · Connect'} browser={() => ''} transport={t} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Report a problem' }));
+    await screen.findByRole('heading', { name: 'Report a problem' });
+    type('What happened', 'It stopped.');
+    type('How can we reach you? (optional)', contact);
+    fireEvent.click(screen.getByText('Preview'));
+    await screen.findByText('This goes on GitHub, in public');
+    fireEvent.click(screen.getByText('Send report'));
+    await screen.findByText('Thanks, it\'s on GitHub');
+    expect(!!screen.queryByText(/You didn't leave a way to reach you/)).toBe(alone);
+    expect(!!document.querySelector('.report-next')).toBe(alone);
+    if (alone) {
+      expect(screen.getByText(/When we mark it done/)).toBeTruthy();
+      expect(screen.getByRole('link', { name: 'hi@glassworks.dev' }).getAttribute('href')).toMatch(/^mailto:hi@glassworks\.dev\?subject=Issue%20%23\d+$/);
+    } else {
+      expect(screen.getByText(/we may ask a question under it/)).toBeTruthy();
+    }
+  });
+
   it('the contact field says it\'s public, and gives the private way', async () => {
     render(<ReportProblem where={() => 'x'} browser={() => ''} transport={fake().t} />);
     fireEvent.click(screen.getByRole('button', { name: 'Report a problem' }));
