@@ -36,7 +36,7 @@ internal object MoreInfoRoute {
         haConfig: (() -> JSONObject)? = null,
     ): String? {
         val domain = entityId.substringBefore('.')
-        if (domain == "camera" && cameraTalk) return entityGap(s)
+        if (domain == "camera" && cameraTalk) return MoreInfoCameraPresenter.playerGap(entityId, s, store, canTalk = true)
         // Frontend 20261028.5, more-info-cover: the old dialog can show both sliders and both sets of favorites.
         if (domain == "cover" && CoverLogic.hasTiltControls(s) && !HaRelease.has(HaChange.COVER_MORE_INFO, haConfig?.invoke())) {
             return customUi(s) ?: "legacy cover tilt controls"
