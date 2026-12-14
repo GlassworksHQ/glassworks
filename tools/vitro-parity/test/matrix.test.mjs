@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { deviceMatrix } from '../lib/corpus.mjs';
 
@@ -68,4 +69,12 @@ test('each real narrow view costs a second view screen in the CI plan (#2227)', 
   const view = { id: 'view', view_config: { type: 'sidebar' } };
   assert.equal(count(plan([view])), 1);
   assert.equal(count(plan([{ ...view, device_viewports: ['narrow', 'narrow'] }])), 2);
+});
+
+test('the emergency shard list covers at least the current full plan', () => {
+  const workflow = readFileSync(new URL('../../../.github/workflows/pr.yml', import.meta.url), 'utf8');
+  const fallback = JSON.parse(workflow.match(/outputs\.shards \|\| '(\[[\d, ]+\])'/)[1]);
+  const corpus = fileURLToPath(new URL('../../../engines/engine-vitro/src/test/parity/', import.meta.url));
+  assert.deepEqual(fallback, Array.from({ length: fallback.length }, (_, i) => i));
+  assert.ok(fallback.length >= deviceMatrix(corpus, full).sizes.length);
 });

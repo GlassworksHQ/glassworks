@@ -353,6 +353,7 @@ test('a failed batch splits in halves until the culprit is alone, and shards int
   assert.deepEqual(halves(['a', 'b', 'c']), [['a', 'b'], ['c']]);
   assert.deepEqual(halves(['a']), [['a']]);
   const screens = Array.from({ length: 5 }, (_, i) => ({ id: i, cases: ['tile'] }));
+  assert.deepEqual(shard(screens, 0, 2).map(b => b.id), [0, 3, 4]);
   assert.deepEqual(shard(screens, 1, 2).map(b => b.id), [1, 2]);
 });
 
@@ -586,6 +587,15 @@ test('shards distribute expensive screens even when every fourth batch needs a r
     assert.equal(group.length, 10);
     assert.ok([2, 3].includes(group.filter(b => !b.panel).length));
   }
+});
+
+test('every screen kind contributes positive draw time', () => {
+  const kinds = {
+    panel: { panel: '/history' }, chrome: { chrome: {} }, transition: { transition: {} },
+    dialog: { more_info: 'light.demo' }, sheet: { more_info: 'light.demo', viewport: 'compact' },
+    view: { key: 'view:example' }, packed: { cases: ['a', 'b'] }, single: { cases: ['a'] },
+  };
+  for (const [kind, batch] of Object.entries(kinds)) assert.ok(screenCost(batch) > 0, kind);
 });
 
 test('both count and cost limit a shard, with a separate charge for each sheet', () => {

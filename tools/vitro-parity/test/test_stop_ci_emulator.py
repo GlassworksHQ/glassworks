@@ -93,6 +93,47 @@ class ShutdownTest(unittest.TestCase):
             stop.main()
             shutdown.assert_not_called()
 
+    def test_recovery_uses_the_same_port_scoped_stop_as_the_exit_trap(self):
+        source = (HERE / "device.mjs").read_text(encoding="utf8")
+        recovery = source.split("async function restartEmulator()", 1)[1].split("const child = spawn", 1)[0]
+        self.assertNotIn("pkill", recovery)
+        self.assertIn("tools/vitro-parity/stop_ci_emulator.py", recovery)
+
+    @unittest.skipUnless(sys.platform == "linux", "the helper scans Linux procfs")
+    def test_same_avd_on_another_port_and_foreign_executables_survive(self):
+        with TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            sdk = home / "emulator"
+            sdk.mkdir()
+            for pid, port, parent in [(1, "5556", sdk), (2, PORT, home), (3, PORT, sdk)]:
+                proc = home / "proc" / str(pid)
+                proc.mkdir(parents=True)
+                exe = parent / "qemu-system-x86_64"
+                exe.touch()
+                (proc / "exe").symlink_to(exe)
+                (proc / "cmdline").write_bytes(f"{exe}\0-avd\0test\0-port\0{port}\0".encode())
+            with (patch.dict(os.environ, dict(CI, ANDROID_HOME=tmp)),
+                  patch.object(Path, "iterdir", return_value=[home / "proc" / str(i) for i in range(1, 4)]),
+                  patch.object(stop.os, "pidfd_open", side_effect=lambda pid: pid + 100, create=True),
+                  patch.object(stop.os, "close") as close, patch.object(stop, "shutdown") as shutdown):
+                stop.main()
+                shutdown.assert_called_once_with(PORT, 103)
+                self.assertEqual(close.call_args_list, [call(101), call(102), call(103)])
+
+    def test_adb_unreapable_after_sigkill_still_checks_qemu(self):
+        waits = []
+        async def deadline(task, timeout):
+            waits.append(timeout)
+            return await task
+        with (patch.dict(os.environ, CI), patch.object(asyncio, "create_subprocess_exec") as adb,
+              patch.object(asyncio, "wait_for", deadline), patch.object(stop, "exited", return_value=True) as exited):
+            adb.return_value.kill = Mock()
+            adb.return_value.wait.side_effect = asyncio.TimeoutError
+            stop.shutdown(PORT, 7)
+            self.assertEqual(waits, [5, 5])
+            adb.return_value.kill.assert_called_once_with()
+            exited.assert_called_once_with(7, 20)
+
     def test_acknowledged_kill_that_never_exits_is_bounded(self):
         self.assert_bounded_shutdown(False)
 
@@ -110,8 +151,10 @@ class ShutdownTest(unittest.TestCase):
             adb.return_value.kill = Mock()
             if timeout:
                 adb.return_value.wait.side_effect = [asyncio.TimeoutError, 0]
-            stop.shutdown(PORT, 7)
-            adb.assert_awaited_once_with("adb", "-s", f"emulator-{PORT}", "emu", "kill")
+            self.assertEqual(stop.shutdown(PORT, 7), 1)  # Do not relaunch while the old QEMU remains.
+            adb.assert_awaited_once_with("adb", "-s", f"emulator-{PORT}", "emu", "kill",
+                                         stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL,
+                                         stderr=asyncio.subprocess.DEVNULL)
             self.assertEqual(adb.return_value.kill.called, timeout)
             self.assertEqual(exited.call_args_list, [call(7, 20), call(7, 5)])
             send.assert_called_once_with(7, 9)
@@ -122,5 +165,5 @@ class ShutdownTest(unittest.TestCase):
               patch.object(stop, "exited", return_value=True),
               patch.object(stop.signal, "pidfd_send_signal", create=True) as send):
             stop.shutdown("5682", 7)
-            adb.assert_awaited_once_with("adb", "-s", "emulator-5682", "emu", "kill")
+            self.assertEqual(adb.await_args.args, ("adb", "-s", "emulator-5682", "emu", "kill"))
             send.assert_not_called()

@@ -36,12 +36,18 @@ async def request_stop(port):
     if not port or port != job_port():
         return False
     try:
-        adb = await asyncio.create_subprocess_exec("adb", "-s", f"emulator-{port}", "emu", "kill")
+        # A stuck adb must not keep the draw step's output pipes open after we stop waiting.
+        adb = await asyncio.create_subprocess_exec(
+            "adb", "-s", f"emulator-{port}", "emu", "kill",
+            stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
         try:
             await asyncio.wait_for(adb.wait(), timeout=5)
         except asyncio.TimeoutError:
             adb.kill()
-            await adb.wait()
+            try:
+                await asyncio.wait_for(adb.wait(), timeout=5)
+            except asyncio.TimeoutError:
+                print("::warning::adb did not exit after SIGKILL. Continuing with the QEMU check.")
     except OSError:
         print("Emulator shutdown request failed. Checking whether QEMU exited.")
     return True
@@ -49,7 +55,7 @@ async def request_stop(port):
 
 def shutdown(port, fd):
     if not asyncio.run(request_stop(port)):
-        return
+        return 1
     if not exited(fd, 20):
         print("::warning::The parity emulator did not exit after 20 seconds. Stopping its QEMU process.")
         try:
@@ -58,12 +64,13 @@ def shutdown(port, fd):
             return  # Exited between the poll and the signal.
         if not exited(fd, 5):
             print("::warning::The parity emulator still has not exited.")
+            return 1  # Recovery must not start a second process on this port.
 
 
 def main():
     port = job_port()
     if not port:
-        return
+        return 1
     sdk = (Path(os.environ["ANDROID_HOME"]) / "emulator").resolve()
     for proc in Path("/proc").iterdir():
         if not proc.name.isdecimal():
@@ -77,14 +84,13 @@ def main():
                 continue
             argv = os.fsdecode((proc / "cmdline").read_bytes()).split("\0")
             if owned(argv, port):
-                shutdown(port, fd)
-                return
+                return shutdown(port, fd)
         except (FileNotFoundError, ProcessLookupError, PermissionError):
             continue
         finally:
             os.close(fd)
-    print("No matching test AVD process. Leaving cleanup to the emulator runner.")
+    print("No matching test AVD process to stop.")
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

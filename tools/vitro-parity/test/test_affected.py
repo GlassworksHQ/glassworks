@@ -1,4 +1,5 @@
 """tools/vitro-parity/affected.py: which corpus cases a pull request's device parity run draws, and what it passes to the planner."""
+import asyncio
 import io
 import json
 import os
@@ -698,13 +699,51 @@ class ChooseTest(unittest.TestCase):
         with open(os.path.join(A.ROOT, ".github", "workflows", "pr.yml"), encoding="utf-8") as fh:
             pr_yml = fh.read()
         selection = pr_yml.split("  vitro-parity-select:", 1)[1].split("  vitro-parity-apk:", 1)[0]
-        self.assertIn("affected.py", selection)
-        self.assertIn("set -o pipefail", selection)
-        self.assertIn("timeout 60s node tools/vitro-parity/plan-screens.mjs --matrix", selection)
-        self.assertIn('plan --full', selection)
-        self.assertNotIn("count=12", selection)
+        self.assertIn("bash tools/vitro-parity/select-ci.sh", selection)
         self.assertNotIn("outputs.count || 12", pr_yml)
         self.assertIn("SHARDS: ${{ strategy.job-total }}", pr_yml)
+
+
+@unittest.skipUnless(sys.platform == "linux", "the selection job uses Linux bash and jq")
+class SelectionWorkflowTest(unittest.IsolatedAsyncioTestCase):
+    async def test_bad_plans_warn_and_publish_nothing(self):
+        # Run the workflow's own jq filters. The planner can exit zero with a truncated or empty result.
+        with tempfile.TemporaryDirectory() as tmp:
+            def stub(name, script):
+                path = os.path.join(tmp, name)
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write("#!/bin/sh\n" + script + "\n")
+                os.chmod(path, 0o700)
+
+            stub("gh", "exit 1")
+            stub("node", 'cat >/dev/null; echo "$PLAN"')
+            output = os.path.join(tmp, "outputs")
+            env = dict(os.environ, PATH=tmp + os.pathsep + os.environ["PATH"], BEFORE="",
+                       GITHUB_OUTPUT=output, GITHUB_STEP_SUMMARY=os.path.join(tmp, "summary"), RUNNER_TEMP=tmp)
+
+            async def run(event, plan):
+                with open(output, "w", encoding="utf-8"):
+                    pass
+                proc = await asyncio.create_subprocess_exec(
+                    "bash", "tools/vitro-parity/select-ci.sh", cwd=ROOT, env=dict(env, EVENT=event, PLAN=plan),
+                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+                stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=30)
+                self.assertEqual(proc.returncode, 0, stderr)
+                with open(output, encoding="utf-8") as fh:
+                    return stdout.decode(), fh.read()
+
+            for event, plan in [("push", ""), ("schedule", "invalid"), ("schedule", "{}"),
+                                ("schedule", '{"sizes":[],"seconds":[]}'), ("push", '{"sizes":[2],"seconds":[0]}'),
+                                ("schedule", '{"sizes":[1,1],"seconds":[40]}'), ("push", '{"sizes":[1.5],"seconds":[2]}')]:
+                with self.subTest(event=event, plan=plan):
+                    log, result = await run(event, plan)
+                    self.assertIn("::warning", log)
+                    self.assertIn("emergency", log)
+                    self.assertEqual(result, "")
+            log, result = await run("schedule", '{"sizes":[2,1],"seconds":[40,20]}')
+            self.assertNotIn("::warning", log)
+            self.assertIn("shards=[0,1]", result)
+            self.assertIn("count=2", result)
 
 
 class CorpusTest(unittest.TestCase):

@@ -154,11 +154,13 @@ const withTimeout = (p, ms) => {
  * AVD keeps its data, so the app stays installed.
  */
 async function restartEmulator() {
-  await withTimeout(adb('emu', 'kill'), 20000).catch(() => {});
-  // Only this run's AVD (EMULATOR_CMD names it): another emulator on the machine is someone else's.
-  const avd = (process.env.EMULATOR_CMD.match(/-avd\s+(\S+)/) || [])[1];
-  if (avd) await run('pkill', ['-9', '-f', `qemu-system.*-avd ${avd}( |$)`]).catch(() => {});
-  await new Promise((r) => setTimeout(r, 5000));
+  if (process.env.GITHUB_ACTIONS === 'true') {
+    // Use the EXIT trap's SDK, AVD and port checks. A failed stop must abort the restart.
+    await run('python3', ['tools/vitro-parity/stop_ci_emulator.py'], { cwd: ROOT, timeout: 45000, killSignal: 'SIGKILL' });
+  } else {
+    await withTimeout(adb('emu', 'kill'), 20000).catch(() => {});
+    await new Promise((r) => setTimeout(r, 5000));
+  }
   const child = spawn('sh', ['-c', process.env.EMULATOR_CMD], { stdio: 'ignore', detached: true });
   child.unref();
   await withTimeout(adb('wait-for-device'), 300000);
