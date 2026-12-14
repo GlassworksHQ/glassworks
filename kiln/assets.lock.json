@@ -72,6 +72,13 @@
       "source": "https://github.com/GlassworksHQ/glassworks/tree/main/frames/sonoff-nspanel-pro-120/tools/root/overlays/hotspot-name (built with frames/sonoff-nspanel-pro-120/tools/root/overlays/build.sh)"
     },
     {
+      "name": "ns-serial-bridge",
+      "url": "https://github.com/GlassworksHQ/glassworks/releases/download/blobs/nspanel-serial-bridge/v1.0.0/glassworks_serial_bridge-aarch64",
+      "sha256": "b658ad451db4206eb6cf74aab90f9be87a140ebcc6cb3b0777b3bd6b1a179f07",
+      "license": "MIT",
+      "source": "https://github.com/GlassworksHQ/glassworks/tree/main/frames/sonoff-nspanel-pro-120/tools/serial-bridge (static musl aarch64, built with frames/sonoff-nspanel-pro-120/tools/serial-bridge/build.sh --arch aarch64)"
+    },
+    {
       "name": "mirror11-rro-hotspot-name",
       "url": "https://github.com/GlassworksHQ/glassworks/releases/download/blobs/mirror11-overlays/v1.0.0/hotspot-name.apk",
       "sha256": "572c88c5d543b479154ac4e0bdbe6348118021f2046b19026819cd182f69eac5",

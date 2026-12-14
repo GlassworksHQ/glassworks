@@ -76,10 +76,12 @@ const assets = [
   { name: 'xl-rro-boot-strings', file: repo('frames/shelly-wall-display-xl/tools/root/overlays/out/boot-strings.apk'), license: 'MIT', source: `${SRC}/tree/main/frames/shelly-wall-display-xl/tools/root/overlays/boot-strings` },
   { name: 'xl-bootanimation', file: repo('branding/shelly-wall-display-xl/bootanimation.zip'), license: 'MIT', source: `${SRC}/tree/main/branding/shelly-wall-display-xl` },
   { name: 'xl-splash', file: repo('branding/shelly-wall-display-xl/bootlogo.bmp'), license: 'MIT', source: `${SRC}/tree/main/branding/shelly-wall-display-xl` },
-  // SONOFF NSPanel Pro 120: frame config, init services, agent, boot animation, and the uncompressed RSCE bootloader splash
+  // SONOFF NSPanel Pro 120: frame config, init services, agent, radio bridge, boot animation, and the uncompressed RSCE bootloader splash
   { name: 'ns-rc', file: repo('frames/sonoff-nspanel-pro-120/tools/root/glassworks.rc'), license: 'MIT', source: SRC },
   { name: 'ns-frame-sh', file: repo('frames/sonoff-nspanel-pro-120/tools/root/glassworks_frame.sh'), license: 'MIT', source: SRC },
   { name: 'ns-agent-sh', file: repo('frames/sonoff-nspanel-pro-120/tools/root/glassworks_agent.sh'), license: 'MIT', source: SRC },
+  { name: 'ns-radio-sh', file: repo('frames/sonoff-nspanel-pro-120/tools/root/glassworks_radio.sh'), license: 'MIT', source: SRC },
+  { name: 'ns-serial-bridge', file: repo('frames/sonoff-nspanel-pro-120/tools/serial-bridge/out/glassworks_serial_bridge-aarch64'), license: 'MIT', source: `${SRC}/tree/main/frames/sonoff-nspanel-pro-120/tools/serial-bridge (static musl aarch64, built with frames/sonoff-nspanel-pro-120/tools/serial-bridge/build.sh --arch aarch64)` },
   { name: 'ns-rro-hotspot-name', file: repo('frames/sonoff-nspanel-pro-120/tools/root/overlays/out/hotspot-name.apk'), license: 'MIT', source: `${SRC}/tree/main/frames/sonoff-nspanel-pro-120/tools/root/overlays/hotspot-name` },
   // the frame's own first boot (tools/root/test/run.sh), not the shared one: it only enables USB debugging for the key the loader already authorized
   { name: 'ns-firstboot-sh', file: repo('frames/sonoff-nspanel-pro-120/tools/root/glassworks_firstboot.sh'), license: 'MIT', source: SRC },

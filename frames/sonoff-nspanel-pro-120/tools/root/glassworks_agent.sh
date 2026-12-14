@@ -12,7 +12,7 @@
 # glassworks_loader.sh runs this file from the signed frame bundle (services/agent.sh) or the boot image's copy,
 # passing GW_BOOT, GW_BUNDLE, GW_SOURCE, GW_DEV.
 # shellcheck disable=SC2034  # CONTRACT, DIR, PUB_DIR, APP_DATA, RBUNDLE, DEV and ZR_VENDOR_DATA are read by sourced libs
-# Contract v1 (boot image, no radio bundle yet) or v2 (with glassworks_radio.sh from a signed frame bundle).
+# Contract v1 (without glassworks_radio.sh) or v2 (with glassworks_radio.sh from a signed frame bundle or boot image).
 CONTRACT=1
 HAS_RADIO=0
 BOOT=${GW_BOOT:-${0%/*}}
@@ -61,8 +61,8 @@ else
   exit 1
 fi
 
-# glassworks_radio.sh ships in signed frame bundles (alongside bin/glassworks_serial_bridge), not in the Kiln boot
-# image. When absent on a fresh install, stay at CONTRACT=1 so TZ/BT/hotspot/ADB work until the first frame bundle lands.
+# Load glassworks_radio.sh from dev, the active signed frame bundle, or the boot image. If absent, stay at CONTRACT=1
+# so TZ/BT/hotspot/ADB/updates still work instead of crash-looping.
 if [ -n "${GW_RADIO_LIB:-}" ] && [ -f "$GW_RADIO_LIB" ]; then
   # shellcheck disable=SC1090
   . "$GW_RADIO_LIB"
