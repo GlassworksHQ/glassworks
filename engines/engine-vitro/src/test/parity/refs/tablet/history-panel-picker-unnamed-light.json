@@ -3,7 +3,7 @@
  "frame": "tablet",
  "source": "fakeha",
  "pngSha256": "dead28990549acfda9a7500544b1585afed48cc1ca70d14a13e9cb3b9363aae8",
- "captureEnv": 2,
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -1208,6 +1208,13 @@
      "component.sun.entity.sensor.solar_elevation.name": "Solar elevation"
     }
    }
+  },
+  {
+   "request": {
+    "type": "entity/source"
+   },
+   "events": [],
+   "result": {}
   },
   {
    "request": {
