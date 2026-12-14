@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.camera.CameraMicrophone
 import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.CameraTalkRow
 import dev.glassworks.engine.vitro.cards.HaSpinner
+import dev.glassworks.engine.vitro.cards.LiveCameraFeed
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import android.view.View
 import android.view.View.MeasureSpec
@@ -80,6 +81,12 @@ class CameraTwoWayHandOffTest {
     )
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    private fun showsLive(sheet: MoreInfoSheet): Boolean {
+        val views = ArrayList<View>()
+        sheet.findViewsWithText(views, "LIVE", View.FIND_VIEWS_WITH_TEXT)
+        return views.any { it.isShown }
+    }
 
     @Test @Config(qualifiers = "mdpi")
     fun microphoneRowMatchesThePinnedPlayerEventsInBothThemes() {
@@ -146,8 +153,6 @@ class CameraTwoWayHandOffTest {
 
     @Test fun anAudioCapableSheetUsesTheDialogPlayerAndStopsBeforeReturningVoice() {
         store.putLocal(camera())
-        answer(capabilities(true))
-        assertNull(MoreInfoRoute.handOff(id, camera(), store, cameraTalk = true))
         val actions = mutableListOf<String>()
         val page = CameraTalkPage(object : dev.glassworks.engine.PageHost by RecordingHost() {
             override fun trusts(url: String) = true
@@ -176,18 +181,30 @@ class CameraTwoWayHandOffTest {
                 override fun stop(stopped: () -> Unit) { actions += "stop"; stopped() }
             }
         }
+        var created = 0
         val factory = object : CameraStreamFactory {
             override val supportsTalk = true
-            override fun createForTalk(entityId: String) = stream
-            override fun create(entityId: String, kind: CameraStreamKind): CameraStream? = null
+            override fun createForTalk(entityId: String) = stream.also { created++ }
+            override fun create(entityId: String, kind: CameraStreamKind): CameraStream? = error("unexpected $kind")
         }
-        val context = ctx(CameraPlayers(mapOf(CameraStreamKind.WEB_RTC to factory)))
+        var reply: ((Boolean, Any?, JSONObject?) -> Unit)? = null
+        val context = ctx(CameraPlayers(mapOf(CameraStreamKind.WEB_RTC to factory))) { msg, done ->
+            if (msg.optString("type") == "camera/capabilities") reply = done else done(false, null, null)
+        }
         context.session.cameraTalk = page
         val sheet = MoreInfoSheet(context) {}.apply { inFrontend = { _, _, _ -> actions += "handoff" } }
         activity.setContentView(sheet)
         showWindow(activity.window.decorView)
         sheet.show(id)
         idle()
+        assertEquals(0, created)
+        assertTrue(actions.isEmpty())
+        assertFalse(showsLive(sheet))
+        requireNotNull(reply)(true, capabilities(true), null)
+        idle()
+        assertNull(MoreInfoRoute.handOff(id, camera(), store, cameraTalk = true))
+        assertEquals(1, created)
+        assertTrue(showsLive(sheet))
         fun button(): HaButton {
             fun find(v: android.view.View): HaButton? {
                 if (v.visibility != View.VISIBLE) return null
@@ -275,11 +292,20 @@ class CameraTwoWayHandOffTest {
     }
 
     @Test fun aOneWayOrFailedReplyNeverStartsAPlayerBehindHa() {
+        checkPlayerHandoff(reconnect = false)
+    }
+
+    @Test fun reconnectBeforeTheQueuedHandoffWaitsForTheNewConnection() {
+        checkPlayerHandoff(reconnect = true)
+    }
+
+    private fun checkPlayerHandoff(reconnect: Boolean) {
         for (ok in listOf(true, false)) {
             CameraKnowledge.of(store).forget()
             val created = mutableListOf<CameraStreamKind>()
             val factory = object : CameraStreamFactory {
                 override val supportsTalk = true
+                override fun createForTalk(entityId: String) = create(entityId, CameraStreamKind.WEB_RTC)
                 override fun create(entityId: String, kind: CameraStreamKind): CameraStream? {
                     created += kind
                     return null
@@ -298,7 +324,17 @@ class CameraTwoWayHandOffTest {
             showWindow(activity.window.decorView)
             sheet.show(id)
             idle()
+            if (reconnect) {
+                requireNotNull(reply)(ok, if (ok) capabilities(false) else null, null)
+                reply = null
+                LiveCameraFeed.connectionRestored(store)
+            }
+            // No reply leaves the still in place, even beyond the feed's retry interval.
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(2))
+            assertFalse(sheet.isDismissed)
             assertTrue(routes.isEmpty())
+            assertTrue(created.isEmpty())
+            assertFalse(showsLive(sheet))
             requireNotNull(reply)(ok, if (ok) capabilities(false) else null, null)
             idle()
             assertEquals(listOf("$id info More Info: $PLAYER"), routes)
