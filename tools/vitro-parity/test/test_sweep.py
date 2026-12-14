@@ -305,7 +305,8 @@ class SweepTest(unittest.TestCase):
         self.assertTrue(gauge_color)
         self.assertTrue(all(a["claimed"] is False for a in gauge_color))
 
-        # Flipping a claim in native-options.json updates the arms' claimed flags without changing generated cases.
+        # Claiming a string option adds just its null case. All source arms keep their original cases.
+        self.assertNotIn("s-gauge-color-null", self.cases)
         with open(S.NATIVE_OPTIONS, encoding="utf-8") as fh:
             modified = json.load(fh)
         modified["cards"]["gauge"]["keys"]["color"] = "any"
@@ -314,6 +315,8 @@ class SweepTest(unittest.TestCase):
         self.assertTrue(mod_gauge_color)
         self.assertTrue(all(a["claimed"] is True for a in mod_gauge_color))
         S.with_routes(mod_cases, None)
+        added = mod_cases.pop("s-gauge-color-null")
+        self.assertIsNone(added["card"]["color"])
         self.assertEqual(mod_cases, self.cases)
 
     def test_coverage_counts_every_target(self):
