@@ -11,6 +11,8 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN
 import android.widget.TextView
 import dev.glassworks.engine.vitro.camera.CameraStreamKind.WEB_RTC
@@ -28,7 +30,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.Duration
 
 /** HA 20261125.1 dialog-camera-stream-info, measured with WebRTC in use and HLS unsupported. */
 @RunWith(RobolectricTestRunner::class)
@@ -110,7 +114,18 @@ class CameraStreamInfoTest {
         }
     }
 
-    @Test fun detailsPreserveThePlayersFullscreenFlagAndEscapeClosesOnlyThePopup() {
+    @Test fun detailsHideNavigationAndStatusBarsWithTransientSwipeOnModernAndroid() {
+        val dialog = open()
+        val bars = dialog.window!!.insetsController!!
+        // API 34's controller tracks the requested types even without a system bar process in Robolectric.
+        val requested = bars.javaClass.getMethod("getRequestedVisibleTypes").invoke(bars) as Int
+        assertEquals(0, requested and WindowInsets.Type.navigationBars())
+        assertEquals(0, requested and WindowInsets.Type.statusBars())
+        assertEquals(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE, bars.systemBarsBehavior)
+        dialog.dismiss()
+    }
+
+    @Test @Config(sdk = [29]) fun detailsPreserveThePlayersFullscreenFlagAndEscapeClosesOnlyThePopup() {
         assertEquals(0, open().also { it.dismiss() }.window!!.attributes.flags and FLAG_FULLSCREEN)
         activity.window.addFlags(FLAG_FULLSCREEN)
         val dialog = open()
@@ -118,6 +133,7 @@ class CameraStreamInfoTest {
         for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
             dialog.dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_ESCAPE))
         }
+        shadowOf(activity.mainLooper).idleFor(Duration.ofMillis(250))
         assertFalse(dialog.isShowing)
         assertFalse(activity.isFinishing)
     }
@@ -135,7 +151,14 @@ class CameraStreamInfoTest {
         send(MotionEvent.ACTION_MOVE, 40, 40f)
         send(MotionEvent.ACTION_MOVE, 80, 80f)
         assertTrue(panel.translationY > 0)
+        val atRelease = panel.translationY
         send(MotionEvent.ACTION_UP, 90, 80f)
+        assertTrue("the sheet must not disappear at the finger", dialog.isShowing)
+        shadowOf(activity.mainLooper).idleFor(Duration.ofMillis(110))
+        assertTrue(dialog.isShowing)
+        assertTrue("the panel travels down from the release point", panel.translationY > atRelease)
+        assertTrue("the scrim fades with it", root.alpha > 0f && root.alpha < 1f)
+        shadowOf(activity.mainLooper).idleFor(Duration.ofMillis(140))
         assertFalse(dialog.isShowing)
     }
 }
