@@ -136,6 +136,25 @@ GW_SH="$SH" GW_ROOT="$T/root-owned/gw" GW_RUN="$T/root-owned/run" GW_KMSG="$T/km
 eq "loader run: rejects unknown slot" "$?" 2
 rm -rf "$T"
 
+# 1b. the ADB key folder is repaired on every frame, including one whose installer key was removed (adb-revoked)
+fresh
+cp "$FA_DIR/glassworks_loader.sh" "$T/boot/"
+write_frame_conf 0
+printf 'stock' > "$T/stock-anim.zip"
+mock chown 'printf "%s\n" "$*" >> "$T/chown.log"'
+mock chmod 'printf "%s\n" "$*" >> "$T/chmod.log"'
+mock restorecon 'printf "%s\n" "$*" >> "$T/restorecon.log"'
+mkdir -p "$T/root-owned/gw/agent"; : > "$T/root-owned/gw/agent/adb-revoked"
+printf 'QAAAAtestkey1 installer@host\n' > "$T/boot/glassworks_adb_keys"
+GW_ROOT="$T/root-owned/gw" GW_RUN="$T/root-owned/run" GW_PUB="$T/root-owned/pub" \
+  GW_ADB_KEYS="$T/adb/adb_keys" GW_KMSG="$T/kmsg" \
+  "$SH" "$T/boot/glassworks_loader.sh" boot >/dev/null 2>&1
+has "loader revoked: repairs key folder owner" "$(grep -x "system:shell $T/adb" "$T/chown.log" 2>/dev/null)" "system:shell $T/adb"
+has "loader revoked: repairs key folder mode 2750" "$(grep -x "2750 $T/adb" "$T/chmod.log" 2>/dev/null)" "2750 $T/adb"
+has "loader revoked: relabels key folder" "$(grep -x "$T/adb" "$T/restorecon.log" 2>/dev/null)" "$T/adb"
+eq "loader revoked: leaves the excluded key out" "$(cat "$T/adb/adb_keys" 2>/dev/null)" ""
+rm -rf "$T"
+
 # --- 2. glassworks_update.sh ---------------------------------------------------------------------
 fresh
 write_frame_conf
@@ -624,6 +643,32 @@ t0=$(date +%s)
 '
 t1=$(date +%s)
 ok "adb_sleep: wakes immediately when request exists" test $((t1 - t0)) -le 1
+rm -rf "$T"
+
+# 4e2. adb_build repairs the key folder's owner and mode (panels set up before 1.1.5 never ran firstboot's folder setup)
+fresh
+mock chown 'printf "%s\n" "$*" >> "$T/chown.log"'
+mock chmod 'printf "%s\n" "$*" >> "$T/chmod.log"'
+mock restorecon 'printf "%s\n" "$*" >> "$T/restorecon.log"'
+"$SH" -c '
+  DIR="$T/agent"; GWA_ADB_KEYS="$T/adb/adb_keys"
+  . "'"$FA_DIR"'/glassworks_agent_lib.sh"
+  adb_build "" "QAAAAnewkey host@test" && adb_write "$ADB_KEYS.gw.tmp"
+'
+has "adb folder: adb_build chowns key folder to system:shell" "$(grep -x "system:shell $T/adb" "$T/chown.log" 2>/dev/null)" "system:shell $T/adb"
+has "adb folder: adb_build sets key folder mode 2750" "$(grep -x "2750 $T/adb" "$T/chmod.log" 2>/dev/null)" "2750 $T/adb"
+has "adb folder: adb_build relabels key folder" "$(grep -x "$T/adb" "$T/restorecon.log" 2>/dev/null)" "$T/adb"
+rm -rf "$T"
+
+# 4e3. adb_build falls back to uid 1000:2000 when system:shell is refused
+fresh
+mock chown 'printf "%s\n" "$*" >> "$T/chown.log"; case "$1" in system:shell) exit 1 ;; esac'
+"$SH" -c '
+  DIR="$T/agent"; GWA_ADB_KEYS="$T/adb/adb_keys"
+  . "'"$FA_DIR"'/glassworks_agent_lib.sh"
+  adb_build "" "QAAAAnewkey host@test"
+'
+has "adb folder: adb_build falls back to 1000:2000 for key folder" "$(grep -x "1000:2000 $T/adb" "$T/chown.log" 2>/dev/null)" "1000:2000 $T/adb"
 rm -rf "$T"
 
 # 4f. SELinux labeling of $PUB_DIR (Android 10+ Enforcing: untrusted_app can open system_file, not system_data_file)

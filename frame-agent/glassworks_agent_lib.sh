@@ -801,6 +801,9 @@ adb_write() { # file: replaces $ADB_KEYS with it, keeping owner, mode and label
 adb_build() { # fingerprint-to-leave-out|"" extra-lines|"": $ADB_KEYS.gw.tmp
   n_=0; b_=0
   mkdir -p "${ADB_KEYS%/*}" || return 1
+  # Panels set up before 1.1.5 never ran firstboot's folder setup: repair the folder here too.
+  chown system:shell "${ADB_KEYS%/*}" 2>/dev/null || chown 1000:2000 "${ADB_KEYS%/*}" 2>/dev/null
+  chmod 2750 "${ADB_KEYS%/*}" 2>/dev/null; restorecon "${ADB_KEYS%/*}" 2>/dev/null
   { if [ -f "$ADB_KEYS" ]; then
       while IFS= read -r bk_ || [ -n "$bk_" ]; do
         [ -n "$1" ] && [ "$(adb_fp "$bk_")" = "$1" ] && continue
