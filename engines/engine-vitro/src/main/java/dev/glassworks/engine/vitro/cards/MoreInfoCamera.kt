@@ -124,7 +124,7 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                     runCatching { JSONObject(it).optDouble(entityId).toFloat() }.getOrNull()
                 }?.takeIf { it.isFinite() && it > 0f }
             private var aspect = previous ?: 16f / 9f
-            private var hasVideo = previous != null
+            private var hasVideo = false
             private var supportsTalk = false
             private var microphone = false
             private var limit = host.cameraBounds(aspect, microphone)
@@ -132,6 +132,8 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
             override fun picture(width: Int, height: Int, video: Boolean) {
                 if (width <= 0 || height <= 0 || (!video && hasVideo)) return
                 overlay.picture(width, height)
+                // HA sizes the dialog from a stored ratio, but pans within the actual poster until video arrives.
+                if (!video && previous != null) return
                 hasVideo = video
                 val ratio = width.toFloat() / height
                 if (video && ratioKey != null && ratios.getFloat(ratioKey, 0f) != ratio) {
