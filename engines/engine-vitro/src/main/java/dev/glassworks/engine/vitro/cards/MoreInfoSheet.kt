@@ -619,7 +619,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     /** The members section under the dialog's control ([withMembersSection]), while the info view shows. */
     private var members: MoreInfoMembersView? = null
 
-    /** What the sheet gives a [MoreInfoPresenter]. */
     private fun setDialogWidth(widthDp: Float) {
         if (!wide) return
         val width = minOf(ctx.px(widthDp), (viewportDp.first * ctx.dp * 0.95f).toInt())
@@ -630,6 +629,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
     }
 
+    /** What the sheet gives a [MoreInfoPresenter]. */
     private inner class SheetHost : MoreInfoHost {
         override fun cameraBounds(aspect: Float, microphone: Boolean): Int {
             // ha-more-info-dialog.ts: --video-max-height reserves the dialog margin, header and Talk row.

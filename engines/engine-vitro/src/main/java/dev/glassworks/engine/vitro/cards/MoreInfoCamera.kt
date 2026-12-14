@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.camera.CameraStreamChoice
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.ui.VitroAccess
+import org.json.JSONObject
 
 /**
  * A camera's dialog: the live picture (HA's `ha-camera-stream`: WebRTC, HLS, then MJPEG, snapshots every 1.5 s if none
@@ -101,8 +102,13 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
         streamHost.setOnGuardedClick { badge.toggle() }
         VitroAccess.notAControl(streamHost)
         val frame = object : FrameLayout(ctx.context) {
-            private var aspect = 16f / 9f
-            private var hasVideo = false
+            // ha-camera-player._aspectRatio: prefer the last stream over a poster until the new stream draws.
+            private val previous = knowledge.pictureRatios[entityId] ?: ctx.pageStorage()
+                ?.optString("cameraAspectRatios")?.takeIf { it.isNotBlank() }?.let {
+                    runCatching { JSONObject(it).optDouble(entityId).toFloat() }.getOrNull()
+                }?.takeIf { it.isFinite() && it > 0f }
+            private var aspect = previous ?: 16f / 9f
+            private var hasVideo = previous != null
             private var microphone = false
             private var limit = host.cameraBounds(aspect, microphone)
 
@@ -110,6 +116,7 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                 if (width <= 0 || height <= 0 || (!video && hasVideo)) return
                 hasVideo = video
                 val ratio = width.toFloat() / height
+                if (video) knowledge.pictureRatios[entityId] = ratio
                 if (aspect == ratio) return
                 aspect = ratio
                 resize()
