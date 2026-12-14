@@ -779,3 +779,43 @@ test('probe polling sends gw_batch on /probe/next so panel variants cannot cross
   assert.equal(fetches.length, 1);
   assert.match(fetches[0], /\/probe\/next\?url=.*&batch=b007$/);
 });
+
+test('gw_chrome=1 keeps HA header and action items visible and gw_sidebar sets dockedSidebar (#2211)', () => {
+  const appended = [];
+  const huiShadow = {
+    querySelector: (sel) => (sel === 'style#gw-kiosk' ? appended.find((e) => e.id === 'gw-kiosk') || null : null),
+    appendChild: (el) => appended.push(el),
+  };
+  const huiRoot = { shadowRoot: huiShadow };
+  const lovelace = { shadowRoot: { querySelector: (sel) => (sel === 'hui-root' ? huiRoot : null) } };
+  const main = { shadowRoot: { querySelector: (sel) => (sel === 'ha-panel-lovelace' ? lovelace : null) } };
+  const ha = { shadowRoot: { querySelector: (sel) => (sel === 'home-assistant-main' ? main : null) }, hass: { themes: { darkMode: true }, config: {} } };
+
+  // Chrome screen with docked sidebar: skips kiosk CSS and seeds dockedSidebar="docked".
+  const chrome = boot({
+    pathname: '/vitro-harness/b000',
+    search: '?gw_dark=1&gw_control=http%3A%2F%2F127.0.0.1%3A18444&gw_chrome=1&gw_sidebar=docked',
+    ha,
+  });
+  assert.equal(chrome.context.localStorage.getItem('dockedSidebar'), '"docked"');
+  tick(chrome.timers, 100);
+  assert.equal(appended.length, 0, 'gw_chrome=1 must not inject style#gw-kiosk');
+
+  // Collapsed rail mode seeds dockedSidebar="auto".
+  const auto = boot({
+    pathname: '/vitro-harness/b001',
+    search: '?gw_dark=1&gw_control=http%3A%2F%2F127.0.0.1%3A18444&gw_chrome=1&gw_sidebar=auto',
+    ha,
+  });
+  assert.equal(auto.context.localStorage.getItem('dockedSidebar'), '"auto"');
+
+  // Ordinary non-chrome screen still injects style#gw-kiosk and forces always_hidden.
+  const normal = boot({
+    pathname: '/vitro-harness/b002',
+    search: '?gw_dark=1&gw_control=http%3A%2F%2F127.0.0.1%3A18444',
+    ha,
+  });
+  assert.equal(normal.context.localStorage.getItem('dockedSidebar'), '"always_hidden"');
+  tick(normal.timers, 100);
+  assert.equal(appended.length, 1, 'ordinary screen still hides header with style#gw-kiosk');
+});

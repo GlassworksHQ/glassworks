@@ -324,7 +324,7 @@ def dashboards_list():
 
 def lovelace(url_path):
     if url_path == DASHBOARD:
-        return HOME["dashboard"]
+        return CASE.get("dashboard") or HOME["dashboard"]
     return {"views": [{"title": "Home", "cards": []}]}
 
 
@@ -1360,6 +1360,7 @@ def http_post(path, body):
         doc = json.loads(body)
         HELD["now"] = None
         CASE["resources"] = case_resources(doc.get("resources"))
+        CASE["dashboard"] = doc.get("dashboard")
         set_case(doc["id"], doc.get("fixture"), _hub())
         return 200, json.dumps({"case": CASE["id"], "states": len(_hub().states)}).encode(), "application/json"
     if path == "/vitro-parity/transition":
