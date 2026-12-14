@@ -69,7 +69,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private val wide = viewportDp.first > SHEET_MAX_WIDTH_DP && viewportDp.second > SHEET_MAX_HEIGHT_DP
 
     // ha-dialog.ts: a standard dialog fills a small window, with no radius or top margin.
-    private val fillWindow get() = wide && (viewportDp.first <= 450f || viewportDp.second <= 500f)
+    private val smallWindow get() = viewportDp.first <= 450f || viewportDp.second <= 500f
+    private val fillWindow get() = wide && smallWindow
 
     /** HA's `ha-dialog-header`: 8 px side padding when `(min-width: 450px) and (min-height: 500px)`, else 4 px. */
     private val wideHeader get() = viewportDp.first >= 450f && viewportDp.second >= 500f
@@ -207,31 +208,37 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
     }
 
+    private var lastWidth = 0
+    private var lastHeight = 0
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val camera = body.getChildAt(0) as? CameraViewport
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val height = MeasureSpec.getSize(heightMeasureSpec)
-        // At open, keep the actual window bounds. The first measure can offer the full display even in multi-window.
-        val resized = measuredWidth > 0 && measuredHeight > 0 && (width != measuredWidth || height != measuredHeight)
-        if (!dismissed && (resized || camera != null)) guarded("measure") {
-            val w = width / ctx.dp
-            val h = height / ctx.dp
-            if (w > 0 && h > 0 && (w != viewportDp.first || h != viewportDp.second)) {
-                // MainActivity handles rotation in place. Keep controls, the camera peer and the mic mounted.
-                val filled = fillWindow
-                val wasCompact = compact
-                viewportDp = w to h
-                controlHeightDp = h
-                header.resize(wideHeader)
-                if (!wide) resetSheetMotion()
-                if (filled != fillWindow) panel.style(theme, wide, if (fillWindow) 0f else DIALOG_RADIUS * ctx.dp)
-                if (wide) panel.layoutParams = panelParams()
-                camera?.resize()
-                if (compact != wasCompact && controlPadding) pad(MoreInfoPadding.CONTROL)
-                resizers.forEach { it() }
-            }
+        // Ignore transient zero sizes. The first measure can offer the whole display in multi-window.
+        if (!dismissed && width > 0 && height > 0 && (width != lastWidth || height != lastHeight)) {
+            if (lastWidth > 0) guarded("measure") { resizeViewport(width / ctx.dp, height / ctx.dp) }
+            lastWidth = width
+            lastHeight = height
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    private fun resizeViewport(w: Float, h: Float) {
+        // The decor can already know the window size while 45vh controls still use the full display.
+        controlHeightDp = h
+        if (w != viewportDp.first || h != viewportDp.second) {
+            val filled = fillWindow
+            val wasCompact = compact
+            viewportDp = w to h
+            header.resize(wideHeader)
+            if (!wide) resetSheetMotion()
+            if (filled != fillWindow) panel.style(theme, wide, if (fillWindow) 0f else DIALOG_RADIUS * ctx.dp)
+            if (wide) panel.layoutParams = panelParams()
+            (body.getChildAt(0) as? CameraViewport)?.resize()
+            logbookView?.setHeightCap(!smallWindow)
+            if (compact != wasCompact && controlPadding) pad(MoreInfoPadding.CONTROL)
+        }
+        resizers.forEach { it() }
     }
 
     /** Its entity's state words, which its body and footer wait for (#1744), and the device parity run (#1723). */
@@ -1228,7 +1235,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
         if (!logbook) return update
         val view = if (stateRow) "info" else "history"
-        val activity = MoreInfoLogbookView(ctx, id, MoreInfoLogbookView.capped(Math.round(viewportDp.first), Math.round(viewportDp.second)),
+        val activity = MoreInfoLogbookView(ctx, id, !smallWindow,
             onEntry = {
                 // HA's row opens its logbook detail dialog (the entry, its cause, the run's trace), which only HA's
                 // frontend has: its More Info dialog takes over, on the view the entry is in.

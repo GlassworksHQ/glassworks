@@ -128,7 +128,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
             for (view in listOfNotNull(toggle, main, slider, temp, picker)) {
                 val lp = view.layoutParams ?: continue
                 lp.height = h
-                if (view === picker) lp.width = h
+                if (view === picker) lp.width = minOf(h, host.contentWidthPx)
                 view.layoutParams = lp
             }
         }
@@ -212,7 +212,8 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         if (!caps.brightness) add(toggle, LayoutParams(ctx.px(130f), h))
         if (caps.brightness || caps.color || caps.colorTemp) {
             main.addView(slider, FrameLayout.LayoutParams(ctx.px(130f), h, Gravity.CENTER))
-            if (caps.color) main.addView(picker, FrameLayout.LayoutParams(h, h, Gravity.CENTER))
+            // ha-hs-color-picker keeps its 45vh row and contains the wheel within the padded width.
+            if (caps.color) main.addView(picker, FrameLayout.LayoutParams(minOf(h, host.contentWidthPx), h, Gravity.CENTER))
             if (caps.colorTemp) {
                 val minK = (s.attributes["min_color_temp_kelvin"] as? Number)?.toInt() ?: ColorTempSliderView.DEFAULT_MIN_K
                 val maxK = (s.attributes["max_color_temp_kelvin"] as? Number)?.toInt() ?: ColorTempSliderView.DEFAULT_MAX_K
