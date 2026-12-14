@@ -15,10 +15,12 @@ import dev.glassworks.engine.vitro.cards.AlarmModesSelect
 import dev.glassworks.engine.vitro.cards.CoverActionButton
 import dev.glassworks.engine.vitro.cards.CoverControlView
 import dev.glassworks.engine.vitro.cards.HaControlSelectMenu
+import dev.glassworks.engine.vitro.cards.LightModeButton
 import dev.glassworks.engine.vitro.cards.MoreInfoCoverView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.MoreInfoStateHeader
 import dev.glassworks.engine.vitro.cards.MoreInfoVacuumView
+import dev.glassworks.engine.vitro.cards.RgbColorWheelView
 import dev.glassworks.engine.vitro.cards.VacuumStatusView
 import dev.glassworks.engine.vitro.cards.HaControlSwitchView
 import dev.glassworks.engine.vitro.cards.VerticalSliderPillView
@@ -78,6 +80,53 @@ class MoreInfoTallSheetTest {
     private fun MoreInfoSheet.resize(w: Int, h: Int) {
         measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
         layout(0, 0, w, h)
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun controlsFollowTheRealWindowAfterAnInitialDisplayMeasure() {
+        val decor = activity.window.decorView
+        decor.measure(MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(480, MeasureSpec.EXACTLY))
+        decor.layout(0, 0, 600, 480)
+        // The decor knows the window. The first measure still offers the entire 1280 x 800 display.
+        val s = sheet(EntityState("light.ceiling", "on", mapOf("supported_color_modes" to listOf("brightness"))))
+        val slider = s.one<VerticalSliderPillView>()
+        assertEquals(320, slider.height)
+        s.resize(600, 480)
+        assertEquals(216, slider.height)
+        val params = slider.layoutParams
+        repeat(2) {
+            s.requestLayout()
+            s.resize(600, 480)
+            assertTrue(slider === s.one<VerticalSliderPillView>())
+            assertTrue(params === slider.layoutParams)
+            assertEquals(216, slider.height)
+        }
+        s.resize(0, 0)
+        assertEquals("a transient zero measure leaves the last valid height intact", 216, slider.layoutParams.height)
+        s.resize(640, 600)
+        assertEquals(270, slider.height)
+    }
+
+    @Test @Config(qualifiers = "w300dp-h800dp-port-mdpi")
+    fun lightColorWheelFitsThePaddedWidthAtOpenAndOnResize() {
+        val s = sheet(EntityState("light.ceiling", "on", mapOf(
+            "supported_color_modes" to listOf("hs"), "color_mode" to "hs", "brightness" to 180,
+        )))
+        all(s).filterIsInstance<LightModeButton>().single { it.contentDescription.toString().startsWith("Color") }.performClick()
+        val wheel = s.one<RgbColorWheelView>()
+        fun check(w: Int, h: Int, diameter: Int, row: Int) {
+            s.resize(w, h)
+            val rect = android.graphics.Rect()
+            wheel.getDrawingRect(rect)
+            s.offsetDescendantRectToMyCoords(wheel, rect)
+            assertEquals(diameter, rect.width())
+            assertEquals(row, rect.height())
+            assertEquals((w - diameter) / 2, rect.left)
+            assertTrue(rect.left >= 24 && rect.right <= w - 24)
+        }
+        check(300, 800, 252, 320)
+        check(480, 800, 320, 320)
+        check(240, 600, 192, 270)
     }
 
     @Test @Config(qualifiers = "w1000dp-h700dp-land-mdpi")
