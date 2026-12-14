@@ -17,6 +17,7 @@ import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaFrontend
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
@@ -24,6 +25,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -255,7 +257,13 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(ctx.px(10f), ctx.px(6f), ctx.px(10f), ctx.px(6f))
-        addView(iconView, LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginEnd = ctx.px(10f) })
+        // HA's profile can be RTL on an LTR panel. Keep the row order explicit even
+        // when Android's compatibility mode ignores an RTL layout direction.
+        val rtl = HaFrontend.isRtl(HaLocale.current.language)
+        layoutDirection = LAYOUT_DIRECTION_LTR
+        addView(iconView, LayoutParams(ctx.px(20f), ctx.px(20f)).apply {
+            if (rtl) leftMargin = ctx.px(10f) else rightMargin = ctx.px(10f)
+        })
         val content = LinearLayout(ctx.context).apply {
             orientation = VERTICAL
             gravity = Gravity.CENTER_VERTICAL
@@ -263,9 +271,11 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
             addView(labelText, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 12f, 1.4f)))
             addView(valueText, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 14f, 1.4f)))
         }
-        addView(content, LayoutParams(0, MATCH_PARENT, 1f))
-        labelText.gravity = Gravity.CENTER_VERTICAL
-        valueText.gravity = Gravity.CENTER_VERTICAL
+        addView(content, if (rtl) 0 else 1, LayoutParams(0, MATCH_PARENT, 1f))
+        labelText.gravity = Gravity.CENTER_VERTICAL or Gravity.LEFT
+        valueText.gravity = Gravity.CENTER_VERTICAL or Gravity.LEFT
+        (labelText as GeckoCutText).rtlEllipsis = rtl
+        (valueText as GeckoCutText).rtlEllipsis = rtl
         isClickable = true
         isFocusable = true
         applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)

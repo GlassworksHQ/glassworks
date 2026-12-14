@@ -141,6 +141,7 @@ class DeviceFrameAgent(
         const val BUNDLE_SERVICE = "glassworks_bundle"
         const val BUNDLE_STATUS = "sys.glassworks.bundle.status"
         const val BUNDLE_STATE_PROP = "sys.glassworks.bundle.state"
+        const val BUNDLE_STAGED_PROP = "sys.glassworks.bundle.staged"
         const val BUNDLE_STAGE = "frame/bundle-in"
         const val BUNDLE_STATE = "$PUB_DIR/frame-bundle"
         const val BUNDLE_FORMAT = "GLASSWORKS-BUNDLE 1"
@@ -149,7 +150,7 @@ class DeviceFrameAgent(
     companion object {
         const val TAG = "Glassworks.Agent"
         val DECLARED: Set<AgentCapability> = setOf(APP_UPDATES, TIME_ZONE, BLUETOOTH_ADDRESS, HOTSPOT_PORTAL, HOTSPOT_NAME, FRAME_BUNDLE)
-        private val BUNDLE_STATES = setOf("ok", "bad", "none")
+        internal val BUNDLE_STATES = setOf("ok", "bad", "none")
 
         fun lstatUid(f: File): Int? = try { android.system.Os.lstat(f.path).st_uid } catch (_: Throwable) { null }
     }
@@ -180,7 +181,14 @@ private class DeviceBundle(
 
     override fun state(): String? {
         if (ownerUid(stateFile) != 0 || stateFile.parentFile?.let(ownerUid) != 0) return null
-        return runCatching { stateFile.readText() }.getOrNull()
+        runCatching { stateFile.readText() }.getOrNull()?.let { return it }
+        // Fallback for SELinux Enforcing 0.1.0 boot images whose loader wrote /data/glassworks-pub/frame-bundle
+        // with system_data_file before frame-agent labeled $PUB_DIR system_file: lstat already confirmed uid 0.
+        val rawState = props.get(DeviceFrameAgent.Names.BUNDLE_STATE_PROP).trim().substringBefore(' ')
+        if (rawState !in DeviceFrameAgent.BUNDLE_STATES) return null
+        val loaded = if (rawState == "ok") props.get(FrameRelease.VERSION_PROP).trim().ifEmpty { "-" } else "-"
+        val staged = props.get(DeviceFrameAgent.Names.BUNDLE_STAGED_PROP).trim().ifEmpty { "-" }
+        return "$rawState $loaded 0 $staged\n"
     }
 
     override fun rejected(): String? = BundleAgent.rejectedWhy(props.get(DeviceFrameAgent.Names.BUNDLE_STATE_PROP))
