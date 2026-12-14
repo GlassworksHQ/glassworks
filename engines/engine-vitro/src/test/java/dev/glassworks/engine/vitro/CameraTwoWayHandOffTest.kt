@@ -28,6 +28,7 @@ import dev.glassworks.engine.vitro.cards.CameraTalkRow
 import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.cards.LiveCameraFeed
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import android.view.MotionEvent
 import android.view.View
 import android.view.View.MeasureSpec
 import dev.glassworks.engine.vitro.camera.CameraStreamChoice
@@ -619,6 +620,28 @@ class CameraTwoWayHandOffTest {
         checkTalk(reconnect = false, fullscreen = true)
     }
 
+    // Two fingers start 100 px apart. Spread to 200 px and move the midpoint from (300,100) to (320,110).
+    private fun pinchAndDrag(frame: View, time: Long) {
+        fun send(action: Int, vararg points: Pair<Float, Float>) {
+            val ids = Array(points.size) { index -> MotionEvent.PointerProperties().apply { id = index } }
+            val coords = Array(points.size) { i -> MotionEvent.PointerCoords().apply {
+                x = points[i].first
+                y = points[i].second
+            } }
+            val event = MotionEvent.obtain(time, time + 20, action, points.size, ids, coords, 0, 0,
+                1f, 1f, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0)
+            frame.dispatchTouchEvent(event)
+            event.recycle()
+        }
+        val second = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
+        send(MotionEvent.ACTION_DOWN, 250f to 100f)
+        send(MotionEvent.ACTION_POINTER_DOWN or second, 250f to 100f, 350f to 100f)
+        send(MotionEvent.ACTION_MOVE, 220f to 110f, 420f to 110f)
+        send(MotionEvent.ACTION_POINTER_UP or second, 220f to 110f, 420f to 110f)
+        send(MotionEvent.ACTION_MOVE, 260f to 130f)
+        send(MotionEvent.ACTION_UP, 260f to 130f)
+    }
+
     private fun checkTalk(reconnect: Boolean, discardOneWay: Boolean = false, fullscreen: Boolean = false, zoom: Boolean = false) {
         var report: ((CameraMicrophone.State) -> Unit)? = null
         store.putLocal(camera())
@@ -721,7 +744,12 @@ class CameraTwoWayHandOffTest {
             assertEquals(-90f, surface.translationY, 0.001f)
             requireNotNull(badge(sheet, "Reset zoom")).performClick()
             assertEquals(1f, surface.scaleX, 0.001f)
+            pinchAndDrag(frame, t + 500)
+            assertEquals(2f, surface.scaleX, 0.001f)
+            assertEquals(-240f, surface.translationX, 0.001f)
+            assertEquals(-70f, surface.translationY, 0.001f)
             full.performClick()
+            assertEquals(1f, surface.scaleX, 0.001f)
             layout()
             assertEquals(480, frame.height)
             assertFalse(sheet.headerChromeView.isShown)
