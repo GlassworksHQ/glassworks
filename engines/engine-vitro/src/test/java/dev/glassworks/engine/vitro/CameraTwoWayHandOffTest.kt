@@ -165,7 +165,8 @@ class CameraTwoWayHandOffTest {
 
     @Test fun connectingPulsesUnlessMotionIsReducedAndStopsAtTheFirstFrame() {
         val original = AnimatorScale.reader
-        val clock = shadowOf(Looper.getMainLooper())
+        // Robolectric caps an infinite animator at two iterations. Seek to the low point before idling.
+        fun pulse(button: View) = org.robolectric.util.ReflectionHelpers.getField<android.animation.ObjectAnimator?>(button, "pulse")
         try {
             for (scale in listOf(0f, 1f)) {
                 AnimatorScale.reader = { scale }
@@ -173,11 +174,15 @@ class CameraTwoWayHandOffTest {
                 activity.setContentView(button)
                 showWindow(activity.window.decorView)
                 val dot = button.getChildAt(0)
-                clock.idleFor(java.time.Duration.ofMillis(540))
-                if (scale == 0f) assertEquals(1f, dot.alpha, 0f)
-                else assertTrue("dot should be near its dimmest at 600 ms", dot.alpha in .29f.. .55f)
+                if (scale == 0f) {
+                    assertNull(pulse(button))
+                    assertEquals(1f, dot.alpha, 0f)
+                } else {
+                    requireNotNull(pulse(button)).currentPlayTime = 600L
+                    assertEquals(.3f, dot.alpha, .01f)
+                }
                 button.update(CameraStatus(CameraStreamKind.HLS, connecting = false))
-                clock.idleFor(java.time.Duration.ofMillis(600))
+                assertNull(pulse(button))
                 assertEquals(1f, dot.alpha, 0f)
             }
         } finally {
