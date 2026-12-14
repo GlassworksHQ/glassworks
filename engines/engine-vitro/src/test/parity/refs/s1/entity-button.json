@@ -2,7 +2,8 @@
  "case": "entity-button",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "e064516c16927f7ec5a3b6e03aa8244caf14483f9d7b658b62e2777b4330e7ca",
+ "pngSha256": "6c582efc095585452ca6c303a4e394026199c884e5fb2ac1f4ec1a8fe5d9bc01",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Hall Lamp",
-   "x": 86.92,
+   "x": 86.5,
    "y": 93.75,
-   "w": 72.16,
+   "w": 73,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -129,5 +130,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

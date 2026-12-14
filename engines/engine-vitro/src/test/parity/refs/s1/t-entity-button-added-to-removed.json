@@ -2,7 +2,8 @@
  "case": "t-entity-button-added-to-removed",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "6e210269990cb685946680212788ac4b3b46c2ddd7a43e9ccdba3cc25b915577",
+ "pngSha256": "f6d59278b45069f789a2adcd21b97c9b7eac3111f358480ae9792c43fec5c269",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Entity not found",
    "x": 48,
    "y": 19.95,
-   "w": 99.88,
+   "w": 101,
    "h": 16,
    "size": 14,
    "weight": 700,
@@ -147,5 +148,24 @@
  "controls": {
   "total": 0,
   "enabled": 0
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
