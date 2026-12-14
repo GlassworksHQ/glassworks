@@ -118,9 +118,10 @@ jobs:
           ./gradlew --no-daemon ":$NAME:publishToMavenLocal"
           tools/release/check-lib-artifact.sh "$NAME"
 
-      # A dev.glassworks dependency must be released as the code this library was built against: tagged at the
-      # version the POM names, with nothing in its sources or API dump changed since (shard-sdk on an esphome-api
-      # that moved on since its last release would reach users with the old one).
+      # Every dev.glassworks library this one reaches, directly or through another, must be released as the artifact
+      # it was built against: tagged at its version, with nothing in its sources, API dump, build file,
+      # gradle.properties or consumer rules changed since (shard-sdk on an esphome-api that moved on since its last
+      # release would reach users with the old one).
       - name: Its dev.glassworks dependencies are the released code
         env:
           NAME: ${{ steps.tag.outputs.name }}

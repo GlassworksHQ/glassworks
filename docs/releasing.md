@@ -976,8 +976,9 @@ check skips any other tag (`Releases.tagVersion`). So a library tag never makes 
    `releases/latest`, which must stay the S1 app's release.
 
 Release `esphome-api` before `esphome-api-android`, `sendspin` and `voice`: the workflow refuses a library whose
-`dev.glassworks` dependency isn't on Maven Central yet, or isn't the code it was built against: a dependency's sources
-or API dump that changed since its tag (`tools/release/check-lib-deps.py`) means release that dependency again first.
+`dev.glassworks` dependency isn't on Maven Central yet, or isn't the artifact it was built against: a dependency whose
+sources, API dump, build file, `gradle.properties` or consumer rules changed since its tag, directly or through another
+`dev.glassworks` library it uses (`tools/release/check-lib-deps.py`), means release that one again first.
 
 **The shard libraries, at 1.2** (#2366), go out in this order, each tag after the one before is on Central:
 
