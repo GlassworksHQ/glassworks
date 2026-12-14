@@ -18,6 +18,12 @@
   </picture>
 </p>
 
+<p align="center">
+  <a href="https://www.glassworks.dev/frames/sonoff-nspanel-pro-120">Frame page on glassworks.dev</a> ·
+  <a href="https://kiln.glassworks.dev/sonoff-nspanel-pro-120">Install with Kiln (alpha)</a> ·
+  <a href="https://www.glassworks.dev/frames">All frames</a>
+</p>
+
 The NSPanel Pro 120 is SONOFF's larger NSPanel Pro: a Rockchip RK3326-S with 2 GB of RAM and 8 GB of eMMC,
 a 750 × 1334 portrait screen, a Silicon Labs EFR32MG21 Zigbee module, and Android 8.1 built as `userdebug`
 with test keys. Its boot chain is unsigned, which is what makes a reversible Glassworks install possible.

@@ -1,6 +1,30 @@
-# lululemon Studio Mirror 1.1
+<h1 align="center">lululemon Studio Mirror 1.1</h1>
 
-**Research only. There is no Glassworks installer for the NXP Mirror yet.** The
+<p align="center">
+  <b>NXP i.MX8M Mini Mirror on stock Android 10</b><br>
+  Experimental (alpha). Requires 1.8 V A53_UART access alongside USB.
+</p>
+
+<p align="center">
+  <a href="https://www.glassworks.dev">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-on-dark.svg">
+      <img alt="Built on Glassworks" src="https://www.glassworks.dev/brand/badge-on-light.svg" height="30">
+    </picture>
+  </a>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-status-alpha-on-dark.svg">
+    <img alt="Status: alpha" src="https://www.glassworks.dev/brand/badge-status-alpha-on-light.svg" height="30">
+  </picture>
+</p>
+
+<p align="center">
+  <a href="https://www.glassworks.dev/frames/lululemon-mirror-1.1">Frame page on glassworks.dev</a> ·
+  <a href="https://kiln.glassworks.dev/lululemon-mirror-1.1">Install with Kiln (alpha)</a> ·
+  <a href="https://www.glassworks.dev/frames">All frames</a>
+</p>
+
+**Experimental (alpha): requires 1.8 V `A53_UART` access.** The
 [original Mirror installer](../lululemon-mirror/README.md) targets Qualcomm MSM8916 hardware.
 Using its images on this board could leave the Mirror unable to boot.
 
