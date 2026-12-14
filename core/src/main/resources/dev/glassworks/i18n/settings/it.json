@@ -192,6 +192,7 @@
   "settings.shards.removeHint": "Lo elimina insieme ai suoi file e alle sue impostazioni.",
   "settings.shards.removeLabel": "Rimuovi",
   "settings.shards.removeTitle": "Rimuovere {name}?",
+  "settings.shards.github": "Gli shard sono disponibili nella versione di Glassworks su GitHub.",
   "settings.shards.title": "Shards",
   "settings.shards.trust": "Uno shard ha gli stessi accessi di Glassworks. Installa solo shard di persone di cui ti fidi.",
   "settings.shards.turnOff": "Disattivare {name}?",

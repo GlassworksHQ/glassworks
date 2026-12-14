@@ -218,11 +218,8 @@ class PanelDevice(
     /** The features that add entities and react to the panel (Sendspin, voice, timers, ...); built in [initEntities]. */
     @Volatile private var panes: List<Pane> = emptyList()
 
-    /** The installed shards (#940), the runtime's; nothing loads unless one is on. */
-    private val shardHost = runtime.shardHost(ctx)
-
     /** The shards that are on, run like panes: started after them, stopped before them. */
-    @Volatile private var shards: List<dev.glassworks.shards.ShardPane> = emptyList()
+    @Volatile private var shards: List<Pane> = emptyList()
     /**
      * App updates from GitHub Releases (docs/releasing.md); the "App update" entity. runCatching:
      * the update thread may still report while [stop] has already shut [exec] down.
@@ -271,7 +268,7 @@ class PanelDevice(
         Dashboards.removeListener(dashboardsListener)
         // Shards first, then panes, while esphome-main still runs: the wall base's thread can still post to it.
         val shardsGone = shards
-        if (runtime.shards === shardsGone) runtime.shards = emptyList()
+        runtime.extensions?.forget(shardsGone)
         shards = emptyList()
         val shardsInterrupted = shardsGone.stopAll()
         val gone = panes
@@ -382,20 +379,7 @@ class PanelDevice(
         val host = Host(paneContext, cantRun).also { host = it }
         panes = buildPanes(host).filter { it.id !in cantRun }
         runtime.panes = panes
-        shards = shardHost.panes(
-            dev.glassworks.shards.ShardServices(
-                ctx, { this.identity },
-                publishStates = paneContext.publishStates,
-                entitiesChanged = paneContext.entitiesChanged,
-                sendEvent = paneContext.sendEvent,
-                emit = ::emit,
-                overlays = runtime.shardOverlays,
-                microphone = dev.glassworks.shards.ShardMicrophone(panes.filterIsInstance<dev.glassworks.pane.VoiceMicrophone>().firstOrNull()),
-                started = { id -> shardHost.store.markStarted(id) },
-                volume = dev.glassworks.shards.ShardVolume(volume),
-            ),
-        )
-        runtime.shards = shards
+        shards = runtime.extensions?.panes(paneContext, { this.identity }, ::emit).orEmpty()
         // The screen's entities the device can back (#476), from the facts its settings and the Manage page show;
         // every pane's on/off, also while the pane is off. Android gives the app its sensor list once, so this holds
         // until the app starts again.
@@ -423,7 +407,7 @@ class PanelDevice(
         val fromShards = shards.flatMap { shard ->
             val list = shard.entities()
             if (list.any { it.objectId in taken }) {
-                EspHomeLog.w("Shard ${shard.shardId}'s entities clash with the panel's; left out")
+                EspHomeLog.w("Shard ${shard.id.removePrefix("shard_")}'s entities clash with the panel's; left out")
                 emptyList()
             } else list.also { l -> l.forEach { taken += it.objectId } }
         }

@@ -84,11 +84,7 @@ class GlassworksRuntime(
         masterVolume ?: dev.glassworks.audio.MasterVolume.of(context).also { masterVolume = it }
     }
 
-    private var host: dev.glassworks.shards.ShardHost? = null
-
-    override fun shardHost(context: Context): dev.glassworks.shards.ShardHost = synchronized(this) {
-        host ?: dev.glassworks.shards.ShardHost(context.applicationContext ?: context, build).also { host = it }
-    }
+    override val extensions: PanelExtensions? = panelExtensions(this)
 
     /**
      * The app's panes in the order the settings list them, with the frame's among them, made once. A pane the
@@ -206,9 +202,6 @@ class GlassworksRuntime(
 
     @Volatile override var cameraLeaving = false
     @Volatile override var onCameraLeaving: (() -> Unit)? = null
-
-    @Volatile override var shards: List<dev.glassworks.shards.ShardPane> = emptyList()
-    override val shardOverlays = dev.glassworks.shards.ShardOverlays()
 
     @Volatile override var panes: List<Pane> = emptyList()
 

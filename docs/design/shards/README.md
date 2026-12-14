@@ -1,6 +1,12 @@
 # Shards
 
-**Status: decided** for v1.2 (tracking [#940](https://github.com/GlassworksHQ/glassworks/issues/940)). Step 2 is built: the SDK ([`libs/shard-sdk`](../../../libs/shard-sdk/README.md)), the package format ([`libs/shard-format`](../../../libs/shard-format/README.md)), the Gradle plugin ([`libs/shard-gradle-plugin`](../../../libs/shard-gradle-plugin/README.md)) and the hello shard ([`shards/hello`](../../../shards/hello)). Authors start at [Writing a shard](../../shards-authoring.md). Panels can't load shards until step 3.
+**Status: decided** for v1.2 (tracking [#940](https://github.com/GlassworksHQ/glassworks/issues/940)). Step 2 is built: the SDK ([`libs/shard-sdk`](../../../libs/shard-sdk/README.md)), the package format ([`libs/shard-format`](../../../libs/shard-format/README.md)), the Gradle plugin ([`libs/shard-gradle-plugin`](../../../libs/shard-gradle-plugin/README.md)) and the hello shard ([`shards/hello`](../../../shards/hello)). Authors start at [Writing a shard](../../shards-authoring.md).
+
+**Distribution.** The Google Play version of the Android app is built without Shards. Its Shards page on the panel
+and in Manage links to [glassworks.dev](https://glassworks.dev). Manage refuses installs before reading the upload.
+Core compiles the host, installer and their SDK and package dependencies only for debug and release, including the
+GitHub and Kiln builds. CI checks every DEX in the Play bundle for shard and loader references and checks that the
+GitHub APK still carries the host.
 
 A **shard** is an add-on a panel owner installs from the Manage page: code from someone else that runs inside Glassworks and adds a feature Core doesn't have. Examples are a SIP intercom, a photo screensaver, a doorbell overlay, and a pane for a sensor only one person owns.
 
@@ -181,7 +187,7 @@ Glassworks publishes some shards itself, starting with the [first shards](#the-f
 
 - **One dedicated shard key**, a hybrid Ed25519 + SLH-DSA-SHA2-128s pair like any shard's. It's a separate key from the APK key and the frame bundle keys, so a leak of one doesn't sign the others' code. It lives only in the maintainer's offline backup and in the `SHARD_SIGNING_KEY` secret of a `shard-signing` GitHub environment. That environment admits only `main` and has a required reviewer ([releasing.md, 3d](../../releasing.md#3d-the-shard-signing-key-once)).
 - **The workflow** (`shard-sign.yml`) runs only from its button, never on a pull request, and only for commits on `main`. It builds the shard from the repo with that key and checks that the package names a key panels trust. It publishes nothing: the signed `.gwp` is an artifact for the release. Without the secret it stops at its first step and says why.
-- **Panels carry the public half** in [`OfficialShards`](../../../core/src/main/java/dev/glassworks/shards/OfficialShards.kt). A shard signed with it reads "From Glassworks" on the install screen and on the Shards page, on the panel and on Manage. It's pinned to that key like any shard, so an update from anyone else is refused.
+- **Panels carry the public half** in [`OfficialShards`](../../../core/src/withShards/java/dev/glassworks/shards/OfficialShards.kt). A shard signed with it reads "From Glassworks" on the install screen and on the Shards page, on the panel and on Manage. It's pinned to that key like any shard, so an update from anyone else is refused.
 - **Only the key counts.** A manifest's `publisher` is free text. A shard that names Glassworks without Glassworks' key says "not signed by Glassworks" beside its key, wherever its publisher is shown.
 - **Rotating the key:** add the new public half and keep the old one, so shards the old key signed keep their mark. A shard is pinned to the key it was first installed with, so moving an official shard to a new key takes a remove and a reinstall on each panel. Rotate only if the key leaks.
 

@@ -98,7 +98,7 @@ jobs:
           if [ -z "$ed" ] || [ -z "$slh" ] || [ "$ed" = "$slh" ]; then
             echo "::error::the key line isn't two halves: $key"; exit 1
           fi
-          official=core/src/main/java/dev/glassworks/shards/OfficialShards.kt
+          official=core/src/withShards/java/dev/glassworks/shards/OfficialShards.kt
           if ! tr -s '[:space:]' ' ' < "$official" | grep -qF "ed25519 = \"$ed\", slhDsa = \"$slh\""; then
             echo "::error::that key isn't in OfficialShards.KEYS: panels wouldn't mark this shard as Glassworks'. Add it there first as key(ed25519 = \"…\", slhDsa = \"…\") (docs/releasing.md, 3d)"; exit 1
           fi

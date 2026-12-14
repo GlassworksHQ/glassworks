@@ -51,11 +51,8 @@ interface Glassworks {
     /** The panel's master volume ([dev.glassworks.audio.MasterVolume]): one for the process, made on first use. */
     fun volume(context: Context): dev.glassworks.audio.MasterVolume
 
-    /**
-     * The panel's shards (#940): one host for the process, made on first use, for the device that runs them and the
-     * Shards pages that list them. Making it reads nothing; a panel with none on pays one preferences read at start.
-     */
-    fun shardHost(context: Context): dev.glassworks.shards.ShardHost
+    /** Present only in distributions that can load additional panes. */
+    val extensions: PanelExtensions?
 
     /**
      * Every pane's definition, made once: their on/off, setup steps, settings sections and adb extras.
@@ -104,8 +101,6 @@ interface Glassworks {
      * pane's settings page reads its own (#212).
      */
     var panes: List<Pane>
-    var shards: List<dev.glassworks.shards.ShardPane>
-    val shardOverlays: dev.glassworks.shards.ShardOverlays
 
     fun runningPane(id: String): Pane? = panes.firstOrNull { it.id == id }
 

@@ -4,6 +4,10 @@
 > Panels on the 1.2 line install shards from the Manage page. The SDK, the plugin and the package format can still
 > change before 1.2 ships, and none of them is on Maven Central yet.
 
+**Where shards run.** Use the GitHub or Kiln version of Glassworks to test or install a shard.
+The Google Play version has no shard host or installer. Its Shards page links to [glassworks.dev](https://glassworks.dev)
+on both the panel and Manage.
+
 A **shard** is an add-on a panel owner installs: your code, running inside Glassworks, adding something Glassworks
 doesn't have. Think of a SIP intercom, a photo screensaver or a doorbell overlay. The [design](design/shards/README.md)
 covers why shards exist and how panels run them. This page is about making one.

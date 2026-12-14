@@ -64,7 +64,7 @@ class CoreSettings(
     private val deviceTitle: String? = null,
     /** Current screen brightness (0.01..1) for the manual Brightness slider. */
     private val brightnessLevel: () -> Float = { prefs.manualBrightness.takeIf { it > 0f } ?: 1f },
-    private val screensavers: () -> List<Pair<String, String>> = { emptyList() },
+    private val screensavers: (() -> List<Pair<String, String>>)? = { emptyList() },
 ) {
     class Live(
         /** Full screen: the page hides or shows HA's header and sidebar. */
@@ -214,6 +214,7 @@ class CoreSettings(
     }
 
     private fun idleScreens(): List<SettingsItem> {
+        if (screensavers == null) return emptyList()
         if (screensavers().isEmpty() && prefs.screensaver.isEmpty()) return emptyList()
         fun choices() = listOf("" to settingsText("settings.screen.none")) + screensavers()
         fun selected() = prefs.screensaver.takeIf { id -> choices().any { it.first == id } }.orEmpty()

@@ -346,6 +346,7 @@
   "manage.shards.install": "Installa uno shard",
   "manage.shards.installIt": "Installa",
   "manage.shards.installTitle": "Installare {name}?",
+  "manage.shards.unavailable": "Non puoi installare shard nella versione di Glassworks su Google Play.",
   "manage.shards.installed": "Lo shard è installato. Resta disattivato finché non lo attivi.",
   "manage.shards.installsOff": "Viene installato disattivato. Attivalo da questa pagina quando vuoi.",
   "manage.shards.link": "Oppure incolla un link",

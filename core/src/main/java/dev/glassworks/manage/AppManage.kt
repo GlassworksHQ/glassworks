@@ -148,16 +148,8 @@ open class AppManage(
         scripts = { name -> runCatching { app.assets.open("manage/$name").use { it.readBytes() } }.getOrNull() },
         // Without its log reader the card could see no computer asking, so it shows only with both.
         usb = (adb?.takeIf { adbRequests != null } ?: rootAdb)?.let { ManageUsbDebugging(it, ManagePages()::time, ::adbEvent) },
-        shards = shards(),
+        shards = runtime.extensions?.manage(app) { host.actions.restartApp() },
     )
-
-    /** Installing and updating shards on the Shards page (#940): the runtime's store, links over HTTPS, checks off the request's thread. */
-    private fun shards(): ManageShards {
-        val host = runtime.shardHost(app)
-        val links = host.links(runtime.releases.id)
-        val updates = host.updates(links) { work -> Thread(work, "gw-shard-updates").apply { isDaemon = true }.start() }
-        return ManageShards(host, links, updates, freeSpace = { app.filesDir.usableSpace }, restart = { this.host.actions.restartApp() })
-    }
 
     /**
      * On a screen that takes no tap, Android's "Allow USB debugging?" would stay over the dashboard with nobody able to

@@ -64,7 +64,7 @@ class TimerOverlay(
     context: Context,
     /** The orb layers the timer-done stage shares with the critical alert (#118). */
     orbs: OrbBakes = OrbBakes(),
-) : FrameLayout(context), dev.glassworks.shards.IdleInterruption {
+) : FrameLayout(context), dev.glassworks.IdleInterruption {
     override val interruptsIdle: Boolean get() = done.showing || TimerBoard.timers.isNotEmpty()
 
     private val dp = resources.displayMetrics.density
