@@ -103,8 +103,8 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
         VitroAccess.notAControl(streamHost)
         val frame = object : FrameLayout(ctx.context) {
             // ha-camera-player._aspectRatio: prefer the last stream over a poster until the new stream draws.
-            private val previous = knowledge.pictureRatios[entityId] ?: ctx.pageStorage()
-                ?.optString("cameraAspectRatios")?.takeIf { it.isNotBlank() }?.let {
+            private val previous = knowledge.pictureRatios[entityId] ?: (ctx.pageStorage()?.opt("cameraAspectRatios") as? String)
+                ?.takeIf { it.isNotBlank() }?.let {
                     runCatching { JSONObject(it).optDouble(entityId).toFloat() }.getOrNull()
                 }?.takeIf { it.isFinite() && it > 0f }
             private var aspect = previous ?: 16f / 9f
