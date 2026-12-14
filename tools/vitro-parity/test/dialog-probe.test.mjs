@@ -171,13 +171,17 @@ test('batches.mjs gives dialog cases dedicated dialog + narrow screens (#2212)',
   assert.equal(planned[1].dialog, 'confirm');
 });
 
-test('actionDialog clicks tile card and detects open dialog-box for confirm (#2212)', async () => {
+test('actionDialog clicks tile card inside ha-tile-container shadow root and detects open dialog-box for confirm (#2212)', async () => {
   let clicked = 0;
-  const bg = makeEl('div', { attrs: { class: 'background' }, onClick: () => { clicked++; } });
-  const tile = makeEl('hui-tile-card', { shadow: [bg] });
+  let wrongClicks = 0;
+  const bg = makeEl('div', { attrs: { class: 'background', role: 'button' }, onClick: () => { clicked++; } });
+  const container = makeEl('ha-tile-container', { shadow: [bg] });
+  const card = makeEl('ha-card', { children: [container], onClick: () => { wrongClicks++; } });
+  const tile = makeEl('hui-tile-card', { shadow: [card] });
   await withFakeDom([tile], () => {
     assert.equal(actionDialog({ dialogKind: 'confirm' }), null);
     assert.equal(clicked, 1);
+    assert.equal(wrongClicks, 0);
     // Second call within 5 s must not double-click.
     assert.equal(actionDialog({ dialogKind: 'confirm' }), null);
     assert.equal(clicked, 1);

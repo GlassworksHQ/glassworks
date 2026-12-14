@@ -1139,7 +1139,9 @@ export function actionDialog(opts) {
     let target = null;
     if (kind === 'confirm') {
       const tile = find(document, 'hui-tile-card');
-      target = (tile && tile.shadowRoot && (tile.shadowRoot.querySelector('.background') || tile.shadowRoot.querySelector('ha-card')))
+      const tc = tile && tile.shadowRoot && find(tile.shadowRoot, 'ha-tile-container');
+      target = (tc && tc.shadowRoot && (tc.shadowRoot.querySelector('[role="button"]') || tc.shadowRoot.querySelector('.background')))
+        || (tile && tile.shadowRoot && (tile.shadowRoot.querySelector('.background') || tile.shadowRoot.querySelector('ha-card')))
         || find(document, 'hui-button-card');
     } else if (kind === 'code-number') {
       const feat = find(document, 'hui-alarm-modes-card-feature');
