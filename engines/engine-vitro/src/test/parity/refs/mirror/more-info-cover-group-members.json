@@ -2,8 +2,8 @@
  "case": "more-info-cover-group-members",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "55ed3c2adfd1ed101ccc4eff5c59e8e81dd2891f3386b42e02f57fed1aa33e9b",
- "captureEnv": 2,
+ "pngSha256": "ac707730a31ad0d2ceef90bf10f4774dc4a25af5384c5fc41cb93ecfaf08e4f0",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -29,7 +29,8 @@
    "w": 720,
    "h": 1232,
    "type": "ha-more-info-dialog",
-   "mode": "bottom-sheet"
+   "mode": "bottom-sheet",
+   "toggleButtons": []
   }
  ],
  "texts": [

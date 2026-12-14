@@ -2,8 +2,8 @@
  "case": "more-info-cover-shade-closed-light",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "b56f89dc81767c4a96d7563964ae80d5b0db00ba0841f17bfe60c9495278b9a6",
- "captureEnv": 2,
+ "pngSha256": "2ac0500028f64b93a9e656f9bf2ab81ece932282c385e0910936306d81fd16a7",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -29,7 +29,8 @@
    "w": 720,
    "h": 1232,
    "type": "ha-more-info-dialog",
-   "mode": "bottom-sheet"
+   "mode": "bottom-sheet",
+   "toggleButtons": []
   }
  ],
  "texts": [
