@@ -71,6 +71,15 @@ test('each real narrow view costs a second view screen in the CI plan (#2227)', 
   assert.equal(count(plan([{ ...view, device_viewports: ['narrow', 'narrow'] }])), 2);
 });
 
+test('toast cases plan and cost every viewport screen (#2213)', () => {
+  const corpus = fileURLToPath(new URL('../../../engines/engine-vitro/src/test/parity/', import.meta.url));
+  for (const id of ['toast-single-dark', 'toast-action-light', 'toast-wrapped-dark']) {
+    const { sizes, seconds } = deviceMatrix(corpus, { mode: 'selected', cases: [id] });
+    assert.deepEqual(sizes, [2], id);
+    assert.deepEqual(seconds, [2 * 20], id);
+  }
+});
+
 test('action dialog cases plan and cost every viewport screen (#2212)', () => {
   const corpus = fileURLToPath(new URL('../../../engines/engine-vitro/src/test/parity/', import.meta.url));
   for (const id of ['dialog-confirm-dark', 'dialog-code-number-dark', 'dialog-code-text-light']) {

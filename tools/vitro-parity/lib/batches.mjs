@@ -252,6 +252,7 @@ export function batchKey(c) {
   // A More Info case's dialog or an action dialog (confirm / code entry) opens over its whole screen: a screen of its own.
   if (c.more_info) return `more-info:${c.id}`;
   if (c.dialog) return `dialog:${c.id}`;
+  if (c.toast) return `toast:${c.id}`;
   const fx = c.fixture || {};
   return JSON.stringify({
     dark: c.dark !== false, theme: c.theme || null,
@@ -432,6 +433,13 @@ export function planBatches(cases, {
       }
       continue;
     }
+    if (c.toast) {
+      const vps = caseViewports(c);
+      for (const vp of (vps.length ? vps : ['wide'])) {
+        out.push({ key: `${key}:${vp}`, cases: [c], fixture: mergeIn({}, c.fixture), height: VIEWPORTS[vp].height, islands: islandCards(c), area, transition: null, viewport: vp });
+      }
+      continue;
+    }
     if (c.view_config || c.more_info || c.dialog) {
       out.push({ key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, islands: islandCards(c), area, transition: c.transition ? { ...c.transition.states } : null, viewport: null });
       for (const vp of caseViewports(c)) {
@@ -511,6 +519,7 @@ export function screenExtras(c) {
     ...(c.panel && c.panel_search ? { panel_search: c.panel_search } : {}),
     ...(c.panel && c.recorder ? { recorder: c.recorder } : {}),
     ...(c.chrome ? { chrome: c.chrome } : {}),
+    ...(c.toast ? { toast: c.toast } : {}),
     ...(Array.isArray(c.regions) && c.regions.length ? { regions: c.regions } : {}),
   };
 }
@@ -534,6 +543,7 @@ export function batchManifest(batch, cases, { adb = null } = {}) {
     ...(batch.panel ? { panel: batch.panel } : {}),
     ...(batch.panel_action ? { panel_action: batch.panel_action } : {}),
     ...(batch.chrome ? { chrome: batch.chrome } : {}),
+    ...(batch.toast ? { toast: batch.toast } : {}),
     ...(batch.resources ? { resources: batch.resources } : {}),
     ...(batch.redrawn ? { redrawn: batch.redrawn } : {}),
     ...(batch.loads !== undefined ? { load: batch.loads } : {}),
@@ -702,7 +712,7 @@ export function batchView(id, cases) {
  * DeviceParityReportTest pairs each side's slots by it.
  */
 export function batchSections(cases) {
-  if (cases.length === 1 && (cases[0].view_config || cases[0].panel || cases[0].dialog)) return null;
+  if (cases.length === 1 && (cases[0].view_config || cases[0].panel || cases[0].dialog || cases[0].toast)) return null;
   return sectionOrder(cases).map(({ case: id, width }) => ({ case: id, width }));
 }
 
@@ -718,7 +728,7 @@ export function halves(cases) {
 export function screenCost(batch) {
   if (batch.more_info) return batch.viewport ? 25 : 32;
   if (batch.dialog) return 32;
-  if (batch.panel || batch.chrome) return 20;
+  if (batch.panel || batch.chrome || batch.toast) return 20;
   if (batch.transition) return 53;
   if (batch.key?.startsWith('view:')) return 48;
   return batch.cases.length > 1 ? 70 : 32;

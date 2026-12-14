@@ -1,0 +1,39 @@
+{
+ "title": "Dark theme, More Info for a parallel script with 2 current runs",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "script.goodnight"
+ },
+ "more_info": "script.goodnight",
+ "expect": {
+  "script.goodnight": "on"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "script.goodnight": {
+    "state": "on",
+    "last_changed": -1200,
+    "attributes": {
+     "friendly_name": "Goodnight",
+     "mode": "parallel",
+     "current": 2,
+     "max": 2,
+     "last_triggered": "@-2h"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "script.goodnight",
+    "pl": "script",
+    "en": "Goodnight"
+   }
+  ]
+ }
+}

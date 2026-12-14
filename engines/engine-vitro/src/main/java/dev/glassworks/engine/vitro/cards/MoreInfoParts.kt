@@ -67,6 +67,7 @@ internal class MoreInfoStateHeader(private val ctx: VitroCardContext) : LinearLa
     private val timeRow = FrameLayout(ctx.context)
     private var absolute = false
     private var changedMs = 0L
+    private var neverTriggered = false
     private var changedText: String? = null
 
     init {
@@ -96,6 +97,8 @@ internal class MoreInfoStateHeader(private val ctx: VitroCardContext) : LinearLa
         if (stateText.text?.toString() != state) stateText.text = state
         stateText.setTextColor(if (accent) ctx.theme.primaryColor else ctx.theme.primaryTextColor)
         changedMs = changedOverrideMs ?: ((s?.lastChanged ?: 0.0) * 1000).toLong()
+        // A script supplies an explicit zero until its first run. The time remains tappable.
+        neverTriggered = changedOverrideMs == 0L
         this.changedText = changedText
         timeText.isClickable = changedText == null
         // HA's visually hidden `aria-live="polite"` span with the hint ("Requested 25%"): TalkBack hears it when it
@@ -110,6 +113,7 @@ internal class MoreInfoStateHeader(private val ctx: VitroCardContext) : LinearLa
     private fun showTime() {
         val t = when {
             changedText != null -> changedText.orEmpty()
+            neverTriggered && !absolute -> HaFormat.capitalize(HaText.ui("ui.components.relative_time.never"))
             changedMs <= 0L -> if (absolute) HaText.ui("ui.components.absolute_time.never") else ""
             absolute -> absoluteTime(changedMs, ctx.now(), HaLocale.timeZone())
             else -> HaFormat.capitalize(HaFormat.relativeTime(changedMs, ctx.now()))

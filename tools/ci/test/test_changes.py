@@ -506,13 +506,17 @@ class EmulatorsRunOnMainAndNightly(unittest.TestCase):
         nightly = re.findall(r"cron: '([^']+)'", (self.workflows / 'pr.yml').read_text())
         self.assertEqual(re.findall(r"cron: '([^']+)'", self.on), nightly)
 
+    launchers = ('android-emulator-runner', 'tools/vitro-parity/draw-ci.sh')
+
     def test_no_other_workflow_runs_an_emulator(self):
         for f in sorted(self.workflows.glob('*.yml')):
             if f.name not in ('core-emulators.yml', 'pr.yml'):
-                self.assertNotIn('android-emulator-runner', f.read_text(), f.name)
+                for launcher in self.launchers:
+                    self.assertNotIn(launcher, f.read_text(), f.name)
 
     def test_on_pull_requests_only_device_parity_runs_an_emulator(self):
-        users = [job for job, body in PrYmlFollowsTheTable.jobs.items() if 'android-emulator-runner' in body]
+        users = [job for job, body in PrYmlFollowsTheTable.jobs.items()
+                 if any(launcher in body for launcher in self.launchers)]
         self.assertEqual(users, ['vitro-parity'])
         self.assertIn('vitro_parity', changes.RULES)
 

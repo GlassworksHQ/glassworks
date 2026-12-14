@@ -23,6 +23,8 @@
  "narrow/dialog-confirm-light": {"chrome-pos": "#2330", "ink": "#2330", "region": "#2330", "shape": "#2330", "size": "#2330", "level": "scoped"},
  "narrow/logbook-panel-no-results-narrow": {"ink": "#2250", "level": "borderline"},
  "narrow/more-info-timer-active": {"shape": "#2190", "level": "borderline"},
+ "narrow/toast-action-dark": {"ink": "#2337", "level": "scoped"},
+ "narrow/toast-wrapped-dark": {"ink": "#2337", "level": "scoped"},
  "view/d-masonry-home": {"shape": "#1413"},
  "view/r-tablet-home": {"shape": "#2203", "level": "borderline"},
  "w150/entities-special-rows-theme-primary": {"region": "#1305"},
@@ -69,5 +71,7 @@
  "wide/history-panel-picker-search": {"shape": "#2189", "level": "borderline"},
  "wide/history-panel-picker-unnamed-dark": {"shape": "#2189", "level": "borderline"},
  "wide/history-panel-picker-unnamed-light": {"shape": "#2188", "level": "borderline"},
- "wide/logbook-panel-picker": {"shape": "#2188", "level": "borderline"}
+ "wide/logbook-panel-picker": {"shape": "#2188", "level": "borderline"},
+ "wide/toast-action-dark": {"ink": "#2337", "level": "scoped"},
+ "wide/toast-wrapped-dark": {"ink": "#2337", "level": "scoped"}
 }

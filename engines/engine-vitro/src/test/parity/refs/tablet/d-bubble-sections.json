@@ -2,7 +2,8 @@
  "case": "d-bubble-sections",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "4655479304ea33480c4963c71f8d4c81db1dc74e2cf2134e1eb7581f753f64dc",
+ "pngSha256": "0ab5a4e49181fdd39658a91fed2e42de4f05c813dcdc4441d4b5d34921bb963a",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -94,7 +95,7 @@
    "text": "Lights",
    "x": 54,
    "y": 11.8,
-   "w": 44.63,
+   "w": 44,
    "h": 19,
    "size": 16,
    "weight": 600,
@@ -107,7 +108,7 @@
    "text": "Kitchen Pendant",
    "x": 60,
    "y": 20,
-   "w": 96.28,
+   "w": 93,
    "h": 15,
    "size": 13,
    "weight": 600,
@@ -120,7 +121,7 @@
    "text": "Kitchen Pendant",
    "x": 60,
    "y": 20,
-   "w": 96.28,
+   "w": 93,
    "h": 15,
    "size": 13,
    "weight": 600,
@@ -133,7 +134,7 @@
    "text": "Kitchen Pendant",
    "x": 60,
    "y": 11,
-   "w": 96.28,
+   "w": 93,
    "h": 15,
    "size": 13,
    "weight": 600,
@@ -146,7 +147,7 @@
    "text": "80%",
    "x": 60,
    "y": 30,
-   "w": 22.27,
+   "w": 23,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -159,7 +160,7 @@
    "text": "Patio Heater",
    "x": 54,
    "y": 17,
-   "w": 73.06,
+   "w": 71,
    "h": 15,
    "size": 13,
    "weight": 600,
@@ -172,7 +173,7 @@
    "text": "House",
    "x": 16,
    "y": 11.8,
-   "w": 46.19,
+   "w": 46,
    "h": 19,
    "size": 16,
    "weight": 600,
@@ -185,7 +186,7 @@
    "text": "Living Room Temperature",
    "x": 60,
    "y": 11,
-   "w": 150.5,
+   "w": 147,
    "h": 15,
    "size": 13,
    "weight": 600,
@@ -198,7 +199,7 @@
    "text": "21.4 °C",
    "x": 60,
    "y": 30,
-   "w": 38.64,
+   "w": 39,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -211,7 +212,7 @@
    "text": "Front Door Lock",
    "x": 60,
    "y": 20,
-   "w": 92.98,
+   "w": 91,
    "h": 15,
    "size": 13,
    "weight": 600,
@@ -224,7 +225,7 @@
    "text": "Office Blind",
    "x": 60,
    "y": 43,
-   "w": 67.89,
+   "w": 66,
    "h": 15,
    "size": 13,
    "weight": 600,
@@ -237,7 +238,7 @@
    "text": "Open • 40%",
    "x": 60,
    "y": 62,
-   "w": 60.22,
+   "w": 61,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -516,6 +517,7 @@
     "component.cover.entity_component._.state_attributes.speed.state.fast": "Fast",
     "component.cover.entity_component._.state_attributes.speed.state.medium": "Medium",
     "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow",
+    "component.cover.entity_component.blind.name": "Blind",
     "component.light.entity_component._.state.off": "Off",
     "component.light.entity_component._.state.on": "On",
     "component.light.entity_component._.state_attributes.brightness.name": "Brightness",
@@ -565,10 +567,30 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
     "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature",
     "component.switch.entity_component._.state.off": "Off",
     "component.switch.entity_component._.state.on": "On"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

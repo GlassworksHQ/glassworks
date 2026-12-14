@@ -1,0 +1,133 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.graphics.Canvas
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.LinearLayout
+import android.widget.LinearLayout.LayoutParams
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroAccess
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.ui.Inter
+import org.json.JSONObject
+
+/** HA 20261125.1, more-info-script.ts. HA keeps the service form and Markdown. */
+internal object MoreInfoScriptPresenter : MoreInfoPresenter {
+    override val domains = setOf("script")
+    override val padding = MoreInfoPadding.CONTENT
+
+    fun handOffReason(service: JSONObject?): String? = when {
+        service == null -> "Script action unavailable"
+        EntityRowControls.hasFields(service) -> "More Info of a script with fields"
+        service.text("description") != null -> "Script with a Markdown description"
+        else -> null
+    }
+
+    private fun current(s: EntityState?) = (s?.attributes?.get("current") as? Number)?.toInt() ?: 0
+
+    // _canRun accepts a script without required fields even at its run limit.
+    private fun canRun(s: EntityState?) = s != null && s.state != "unavailable"
+
+    override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
+        val ctx = host.ctx
+        val header = MoreInfoStateHeader(ctx)
+        host.body.addView(header, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val queue = cssLine(ctx, 14f, ctx.theme.secondaryTextColor)
+        host.body.addView(queue, LayoutParams(MATCH_PARENT, Math.round(21f * ctx.dp)).apply { bottomMargin = ctx.px(16f) })
+
+        val cancel = ScriptButton(ctx, "mdi:stop")
+        val run = ScriptButton(ctx, "mdi:play")
+        val group = LinearLayout(ctx.context)
+        group.addView(cancel, LayoutParams(0, MATCH_PARENT, 1f).apply { marginEnd = ctx.px(12f) })
+        group.addView(run, LayoutParams(0, MATCH_PARENT, 1f))
+        host.body.addView(group, LayoutParams(MATCH_PARENT, ctx.px(40f)))
+        // Lookups complete on main. Cancel invalidates all earlier taps, but independent Run taps may queue together.
+        var runEpoch = 0
+        cancel.setOnGuardedClick {
+            runEpoch++
+            if (current(ctx.store[entityId]) > 0) {
+                ctx.callService("script", "turn_off", JSONObject().put("entity_id", entityId), null)
+            }
+        }
+        run.setOnGuardedClick {
+            if (!canRun(ctx.store[entityId])) return@setOnGuardedClick
+            // A reload may have added a form since the dialog opened.
+            val epoch = runEpoch
+            EntityRowControls.scriptService(ctx, entityId) { name, service ->
+                if (epoch != runEpoch || host.isDismissed || !canRun(ctx.store[entityId])) return@scriptService
+                val reason = handOffReason(service)
+                if (reason != null) host.inFrontend(entityId, "info", reason)
+                else ctx.callService("script", name, null, null)
+            }
+        }
+
+        return object : MoreInfoBinding {
+            override fun release() {
+                runEpoch++
+            }
+
+            override fun bind(state: EntityState?) {
+                val count = current(state)
+                val mode = state?.attributes?.get("mode")
+                val parallel = mode == "parallel" && count > 1
+                val queued = mode == "queued" && count > 1
+                val label = when {
+                    parallel -> HaText.ui("ui.card.script.running_parallel", "active" to count)
+                    count > 0 -> HaText.ui("ui.card.script.running_single")
+                    else -> HaText.ui("ui.card.script.idle")
+                }
+                val at = (state?.attributes?.get("last_triggered") as? String)?.let { EntityStore.parseIsoEpochSeconds(it) }
+                header.bind(state, label, changedOverrideMs = at?.let { (it * 1000).toLong() } ?: 0L)
+                queue.text = if (queued) HaText.ui("ui.card.script.running_queued", "queued" to count - 1) else ""
+                cancel.bind(if (queued || parallel) HaText.ui("ui.card.script.cancel_all") else HaText.ui("ui.card.script.cancel"), count > 0)
+                run.bind(HaText.ui("ui.card.script.run"), canRun(state))
+            }
+        }
+    }
+}
+
+/** ha-control-button with a visible label. Its ::before fill paints over both the text and the slotted icon. */
+private class ScriptButton(private val ctx: VitroCardContext, name: String) : LinearLayout(ctx.context) {
+    private val icon = MdiIconView(ctx.context).apply { setIcon(name, ctx.theme.primaryTextColor); alpha = 0.95f }
+    private val label = cssLine(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM)
+    private val fill = GradientDrawable().apply {
+        cornerRadius = ctx.px(8f).toFloat()
+        setColor(CardSurface.withAlpha(disabledColor(ctx), 0.2f))
+    }
+
+    init {
+        gravity = Gravity.CENTER
+        VitroAccess.role(this, A11yRole.BUTTON)
+        label.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        addView(icon, LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginEnd = ctx.px(4f) })
+        addView(label, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        applyHaRipple(this, ctx.px(8f).toFloat(), ctx.theme.dark)
+    }
+
+    fun bind(text: String, enabled: Boolean) {
+        contentDescription = text
+        label.text = text
+        isEnabled = enabled
+        val color = if (enabled) ctx.theme.primaryTextColor else ctx.theme.disabledTextColor
+        label.setTextColor(color)
+        icon.tintColor = color
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        fill.setBounds(0, 0, width, height)
+        fill.draw(canvas)
+    }
+}

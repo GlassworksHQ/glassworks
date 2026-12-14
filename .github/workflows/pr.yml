@@ -1361,33 +1361,9 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Draw the shard
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
           ANDROID_SERIAL: emulator-${{ env.EMULATOR_PORT }}
-        with:
-          emulator-port: ${{ env.EMULATOR_PORT }}
-          api-level: 29
-          arch: x86_64
-          target: default
-          disable-animations: true
-          disk-size: 4096M
-          ram-size: 4096M
-          # v2.38.0's heap-size writes hw.heapSize. The emulator reads vm.heapSize (MB). The driver also checks
-          # Runtime.maxMemory() on every app start, since even a 576m property left a shard with 16 MB (#2014).
-          # The runner executes each line in a new sh and still boots after a failed hook. Run one strict
-          # command, then check the setting again before handing any work to the emulator.
-          pre-emulator-launch-script: >-
-            bash -euo pipefail -c 'config="$ANDROID_AVD_HOME/test.avd/config.ini";
-            test -f "$config" || { echo "Missing AVD config $config" >&2; exit 1; };
-            sed -i "/^[[:space:]]*vm[.]heapSize[[:space:]]*=/d" "$config";
-            echo "vm.heapSize=576" >> "$config"'
-          # The device run's canvas, no panel's: 1080x5400 CSS px at 1.5 (tools/vitro-parity/lib/batches.mjs, CANVAS),
-          # so a batch of cards at every width fits one screenshot (device.mjs sets the same with wm size/density); the
-          # fake HA's time zone. swangle_indirect, as conformance's API 34 job: with
-          # swiftshader_indirect, screens of Bubble Cards wedged the emulator's GPU emulation (its screen grabber stuck,
-          # even `adb reboot` unanswered) on three shards of #1064's first full runs.
-          emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim -skin 1620x8100 -timezone America/Chicago
-          script: bash tools/vitro-parity/draw-ci.sh ${{ matrix.shard }}
+        run: bash tools/vitro-parity/draw-ci.sh ${{ matrix.shard }}
       - name: Compare
         run: ./gradlew :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' -PvitroDeviceParity=$PWD/build/vitro-parity-device $DEVICE_AFFECTED
       # Each card's web | Vitro | diff strip is img/<case>.png in the report artifact: tools/vitro-parity/summary.py,

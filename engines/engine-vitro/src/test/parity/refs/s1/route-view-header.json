@@ -2,7 +2,8 @@
  "case": "route-view-header",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "b79022bd73ff142e29ae4082234aa2c99d242286485f77439be68b58408d35b6",
+ "pngSha256": "9e498d32078197dc6ec6d8629769c872727eb3ed203f9abac48c151e4659df18",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -25,7 +26,7 @@
  "slots": [
   {
    "x": 230,
-   "y": 85,
+   "y": 89,
    "w": 246,
    "h": 56,
    "type": "hui-tile-card"
@@ -193,5 +194,24 @@
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
