@@ -553,4 +553,30 @@ class IntercomShardTest {
         assertEquals("and no more after it worked", 3, sipLog.count { it == "addresses 192.0.2.30" })
         shard.stop()
     }
+
+    @Test fun `stopping drops a bind try still waiting`() {
+        sip.bindFailures = 100
+        shard.start(context)
+        settle()
+        waitFor("the first try failed") { sipLog.count { it.startsWith("addresses") } >= 1 }
+        shard.stop()
+        val tries = sipLog.count { it.startsWith("addresses") }
+        Thread.sleep(2_500)
+        assertEquals("no try after the stop", tries, sipLog.count { it.startsWith("addresses") })
+    }
+
+    @Test fun `after binding works, the next failure waits 1 s again`() {
+        sip.bindFailures = 2
+        shard.start(context)
+        settle()
+        // 1 and 2 s later: the third try works.
+        waitFor("bound on the third try") { sipLog.count { it == "addresses 192.0.2.30" } == 3 }
+        // The network changes and binding fails once more: tried again after 1 s, not 4.
+        sip.bindFailures = 1
+        val before = System.currentTimeMillis()
+        network.changed!!(listOf("192.0.2.31"))
+        waitFor("bound again") { sipLog.count { it == "addresses 192.0.2.31" } == 2 }
+        assertTrue("about a second, not four", System.currentTimeMillis() - before < 3_000)
+        shard.stop()
+    }
 }

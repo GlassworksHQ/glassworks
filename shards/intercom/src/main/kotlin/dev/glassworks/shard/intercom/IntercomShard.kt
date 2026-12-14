@@ -220,13 +220,17 @@ class IntercomShard(
     /**
      * On [thread]: hands baresip the addresses. Binding can fail for a moment (a port another socket still holds, just
      * after a start), which leaves the panel deaf to calls until the next network change, so it tries again: 1, 2, 4…
-     * up to 60 s apart, until it works or the addresses change.
+     * up to 60 s apart, until it works or the addresses change. [stop] drops a try still waiting (the thread's
+     * delayed tasks don't run after its shutdown), and so does turning the shard off, which stops it.
      */
     private fun bind() {
         val s = sip ?: return
         val ips = lastIps
         val err = s.addresses(ips)
-        if (err == 0 || ips.isEmpty()) return
+        if (err == 0 || ips.isEmpty()) {
+            bindAgain = 0 // the next failure starts at 1 s again
+            return
+        }
         val delayS = minOf(1L shl minOf(bindAgain, 6), BIND_MAX_S)
         bindAgain++
         Log.w(TAG, "binding the panel's addresses failed ($err); again in ${delayS}s")
