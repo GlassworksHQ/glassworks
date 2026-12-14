@@ -296,6 +296,26 @@ class MoreInfoCoverTest {
         }
     }
 
+    @Test fun legacyFavoritesFollowAvailabilityAndLeaveAdminEditingToHa() {
+        val s = sheet(cover("open", 15, "current_position" to 60), ctx("2026.11.3", favorites(60)))
+        val pill = all(s).filterIsInstance<CoverFavoritesView>().single().getChildAt(0)
+        assertTrue(pill.isEnabled)
+        pill.performLongClick()
+        assertTrue(frontend.single().contains("edit mode"))
+        assertTrue(calls.isEmpty())
+        store.putLocal(cover("unavailable", 15))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertFalse(pill.isEnabled)
+        pill.performClick()
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test fun legacyButtonsWithoutPositionNeverOfferOrFetchFavorites() {
+        val s = sheet(cover("open", 11), ctx("2026.11.3", favorites(50)))
+        assertTrue(ws.isEmpty())
+        assertTrue(all(s).none { it is CoverFavoritesView })
+    }
+
     @Test
     fun theTiltAngleFollowsHasRules() {
         val s = cover("open", 240)
