@@ -31,8 +31,8 @@ the frame's page.
 
 | `kind` | Shown as | What |
 |---|---|---|
-| `full` | Full frame | Its own app and a Kiln recipe (FEL/RockUSB, boot patch, root) |
-| `device` | Device frame | The generic app, with a recipe or settings picked at runtime; no code of its own |
+| `full` | Full frame | Full Kiln recipe with boot patch, root frame agent, and silent updates (its own app or the generic app) |
+| `device` | Device frame | The generic app, with an unrooted Kiln recipe or runtime settings; no root frame agent |
 | `tested` | Tested device | The generic app as it is, installed like on any Android device. No recipe, no code. `base` names the frame it installs as |
 
 `kindProblems()` ([`packages/frame-card`](../packages/frame-card/README.md)) checks it: a tested device has a
