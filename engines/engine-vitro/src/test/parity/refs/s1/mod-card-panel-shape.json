@@ -600,7 +600,14 @@
    "lu": 1794496080
   }
  },
- "templates": {},
+ "templates": {
+  "**{{ now().strftime('%H:%M') }}** · {{ now().strftime('%A %d %B') }} · {{ state_attr('weather.studio_forecast', 'temperature') | float(0) | round(0) | int }}°": {
+   "result": "**10:08** · Thursday 12 November · 21°"
+  },
+  "{% set on = is_state('light.entry_lamp', 'on') %}{% set c = state_attr('light.entry_lamp', 'rgb_color') or [255, 190, 120] %}{% set rgb = c[0] ~ ',' ~ c[1] ~ ',' ~ c[2] %}ha-card{background:rgba(0,0,0,0.38);border:none;border-radius:2px;box-shadow:none;--slider-bg-color:rgba(255,255,255,0.05);--primary-text-color:#e7ebf1;--secondary-text-color:#7f8a9c;--shape-color:transparent;--icon-size:30px;--card-primary-font-size:13px;--card-primary-font-weight:600;--control-height:44px;--control-border-radius:2px;position:relative;overflow:hidden;} ha-card > *{position:relative;z-index:1;} ha-card::before{content:'';position:absolute;inset:0;z-index:0;pointer-events:none;background:radial-gradient(360px 180px at 0% 0%, rgba({{ rgb }},0.24), transparent 72%);opacity:{{ 0.6 if on else 0 }};}": {
+   "result": "ha-card{background:rgba(0,0,0,0.38);border:none;border-radius:2px;box-shadow:none;--slider-bg-color:rgba(255,255,255,0.05);--primary-text-color:#e7ebf1;--secondary-text-color:#7f8a9c;--shape-color:transparent;--icon-size:30px;--card-primary-font-size:13px;--card-primary-font-weight:600;--control-height:44px;--control-border-radius:2px;position:relative;overflow:hidden;} ha-card > *{position:relative;z-index:1;} ha-card::before{content:'';position:absolute;inset:0;z-index:0;pointer-events:none;background:radial-gradient(360px 180px at 0% 0%, rgba(255,210,150,0.24), transparent 72%);opacity:0.6;}"
+  }
+ },
  "display": {
   "entities": [],
   "devices": [],
