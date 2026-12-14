@@ -628,6 +628,30 @@ test("a failed or ignored storage write gets no successful acknowledgement", () 
   }
 });
 
+test("More Info reports Close only for a Vitro hand-off in the top document", () => {
+  const search = "?more-info-entity-id=person.alex";
+  const signal = { type: "watchMoreInfo" };
+  const close = (p) => p.emit("dialog-closed", { dialog: "ha-more-info-dialog" });
+  const plain = page({ search });
+  const before = plain.posted.slice();
+  close(plain);
+  assert.deepEqual(plain.posted, before, "plain GeckoView has no Vitro request");
+  for (const p of [page({ search, frame: true }), page({ search: "" })]) {
+    p.send(signal);
+    close(p);
+    assert.equal(p.posted.some((m) => m.type === "moreInfoClosed"), false);
+  }
+  const p = page({ search });
+  p.send(signal);
+  p.send(signal);
+  const reports = () => p.posted.filter((m) => m.type === "moreInfoClosed");
+  p.emit("dialog-closed", { dialog: "ha-other-dialog" });
+  assert.equal(reports().length, 0);
+  close(p);
+  close(p);
+  assert.deepEqual(reports(), [{ type: "moreInfoClosed" }]);
+});
+
 test("a native header tap invokes HA's matching overflow action once and waits for nested dialogs", () => {
   const key = "ui.panel.lovelace.menu.search_home_assistant";
   const p = page({ hui: true, hass: { localize: () => "Search" } });

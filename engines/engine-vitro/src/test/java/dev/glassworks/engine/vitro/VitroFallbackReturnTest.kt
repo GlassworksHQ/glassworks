@@ -1317,6 +1317,89 @@ class VitroFallbackReturnTest {
         assertNative(page, fp)
     }
 
+    @Test fun aSlowDialogImportOutlivesTheDocumentLoadAndTheIdleCheck() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        vitroView(page).openMoreInfo("person.alex")
+        val fp = fb.fallbackPage()
+        val ha = fb.fallbackOpen().host
+        val target = fp.loads.single()
+        ha.onPageStart(target)
+        ha.onLocationChange(target)
+        ha.onLocationChange(living)
+        val clock = shadowOf(Looper.getMainLooper())
+        clock.idleFor(java.time.Duration.ofSeconds(70))
+        assertFallback(page, fp)
+        // make-dialog-manager.ts pushes the dialog history entry before awaiting its import.
+        fp.canGoBack = true
+        ha.onPageStop(true)
+        clock.idleFor(java.time.Duration.ofMinutes(2))
+        assertFallback(page, fp)
+        ha.onLocationChange("$target&more-info-view=info")
+        fp.canGoBack = false
+        clock.idleFor(java.time.Duration.ofMinutes(2))
+        assertFallback(page, fp)
+        ha.onLocationChange(living)
+        idle()
+        assertNative(page, fp)
+    }
+
+    @Test fun coalescedHistoryDialogReturnsOnTheCurrentTopDocumentsClose() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        assertTrue(vitroView(page).moreInfoInFrontend("light.lounge_lamp", "history", "Activity entry"))
+        val fp = fb.fallbackPage()
+        val ha = fb.fallbackOpen().host
+        val target = fp.loads.single()
+        val commands = mutableListOf<String>()
+        fun document(address: String, top: Boolean = true) = object : PagePort {
+            override val topLevel = top
+            override val url = address
+            override fun post(message: JSONObject) { commands.add(message.getString("type")) }
+        }
+        ha.onLocationChange(target)
+        val frame = document(target, false)
+        val other = document("$base/energy")
+        val doc = document(target)
+        ha.onConnect(frame)
+        ha.onConnect(other)
+        ha.onConnect(doc)
+        // Gecko coalesced the temporary bare location. History restores the identical query.
+        ha.onLocationChange(target)
+        ha.onLocationChange(living)
+        val close = JSONObject().put("type", "moreInfoClosed")
+        ha.onPortMessage(frame, close)
+        ha.onPortMessage(other, close)
+        idle()
+        assertFallback(page, fp)
+        ha.onPortMessage(doc, close)
+        idle()
+        assertNative(page, fp)
+        assertFalse(page.canGoBack)
+        assertEquals(1, commands.count { it == "watchMoreInfo" })
+    }
+
+    @Test fun leavingAnOpeningDialogForAnotherFrontendPagePreservesThatPageOnBack() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        vitroView(page).openMoreInfo("person.alex")
+        val fp = fb.fallbackPage()
+        val ha = fb.fallbackOpen().host
+        ha.onLocationChange(fp.loads.single())
+        ha.onLocationChange(living)
+        ha.onLocationChange("$base/energy")
+        idle()
+        assertFallback(page, fp)
+        ha.onLocationChange(living)
+        idle()
+        assertNative(page, fp)
+        assertTrue(page.canGoBack)
+        page.goBack()
+        idle()
+        assertFallback(page, fp)
+        assertEquals("$base/energy", fp.loads.last())
+    }
+
     @Test fun aDialogThatNeverOpensDoesNotStrandTheDashboardInTheFrontend() {
         val fb = RecordingEngine()
         val page = readyPage(fb)
