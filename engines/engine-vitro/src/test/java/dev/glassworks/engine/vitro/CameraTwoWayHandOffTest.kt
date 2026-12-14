@@ -159,7 +159,11 @@ class CameraTwoWayHandOffTest {
         checkTalk(reconnect = true)
     }
 
-    private fun checkTalk(reconnect: Boolean) {
+    @Test fun discardedOneWayReplyCannotEndTalkWhenTheNextRefreshFails() {
+        checkTalk(reconnect = true, discardOneWay = true)
+    }
+
+    private fun checkTalk(reconnect: Boolean, discardOneWay: Boolean = false) {
         store.putLocal(camera())
         val actions = mutableListOf<String>()
         val page = CameraTalkPage(object : dev.glassworks.engine.PageHost by RecordingHost() {
@@ -237,6 +241,18 @@ class CameraTwoWayHandOffTest {
             assertEquals("unrelated features keep Talk", listOf("pause", "talk"), actions)
             reply = null
             LiveCameraFeed.connectionRestored(store)
+            if (discardOneWay) {
+                requireNotNull(reply)(true, capabilities(false), null)
+                reply = null
+                // Reconnect between processing the one-way answer and acting on its posted route.
+                context.main.post {
+                    assertEquals(false, CameraKnowledge.of(store).twoWayAudio(id))
+                    LiveCameraFeed.connectionRestored(store)
+                }
+                idle()
+                assertNull(CameraKnowledge.of(store).twoWayAudio(id))
+                assertEquals(listOf("pause", "talk"), actions)
+            }
             requireNotNull(reply)(false, null, null)
             reply = null
             idle()
