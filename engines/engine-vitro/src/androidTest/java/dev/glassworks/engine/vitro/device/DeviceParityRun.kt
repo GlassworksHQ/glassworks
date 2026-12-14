@@ -103,6 +103,8 @@ class DeviceParityRun {
 
     /** The run's Home Assistant, the fake's origin (the plan's), which every screen's [Host] trusts. */
     private var haOrigin = ""
+    // Main thread only. Each page captures its own batch when it opens, including a fresh Gecko tab.
+    private var handoff: HandoffProbe? = null
 
     /**
      * Where HA's calendars stopped scrolling on the web side of the screen being drawn, by section
@@ -140,7 +142,15 @@ class DeviceParityRun {
             extraPrefs = GECKO_PREFS,
         )
         val vitro = VitroEngine(
-            fallback = gecko,
+            fallback = object : Engine by gecko {
+                override fun open(activity: android.app.Activity, host: PageHost, background: Int): Page {
+                    val page = gecko.open(activity, host, background)
+                    val probe = handoff ?: return page
+                    return object : Page by page {
+                        override fun load(url: String) = page.load(probe.tag(url))
+                    }
+                }
+            },
             settings = { settings },
             enabled = { true },
             // The fake accepts any token.
@@ -334,17 +344,19 @@ class DeviceParityRun {
             }
         }
         val host = Host(haOrigin)
-        val page: Page = onMain {
-            activity.root.removeAllViews()
-            activity.nightMode(dark)
-            impl.open(activity, host, if (dark) Color.BLACK else Color.WHITE).also {
-                activity.root.addView(it.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-            }
-        }
-        // Whatever happens below (a probe, a capture or the upload fails), the page goes: closed, not just taken off the
-        // screen, since a hidden GeckoView page keeps running (its probe loop included) and a Vitro page keeps its
-        // socket. The next screen starts with only its own page alive.
+        val passive = engine == "vitro" && batch.optBoolean("moreInfoHandoff")
+        // Cover opening and attachment too. A hidden Gecko page keeps polling, and a Vitro page keeps its socket.
+        var opened: Page? = null
         try {
+            val page = onMain {
+                handoff = if (passive) HandoffProbe(batch, control) else null
+                activity.root.removeAllViews()
+                activity.nightMode(dark)
+                impl.open(activity, host, if (dark) Color.BLACK else Color.WHITE).also {
+                    opened = it
+                    activity.root.addView(it.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+                }
+            }
             // The web page also gets the screen's profile language (gw_lang): the parity extension starts HA's page in it, as
             // HA's own storage does after its first load in that language (content.js).
             val lang = batch.optString("lang").takeIf { batch.has("lang") && !batch.isNull("lang") && it.isNotEmpty() }
@@ -373,11 +385,16 @@ class DeviceParityRun {
             // What the island wait found (Vitro only): how many islands drew, and which pages draw nothing (IslandMiss).
             var islandWait: IslandWait? = null
 
-            fun dump(freeze: Boolean): JSONObject? = when (engine) {
-                "web" -> webProbe(control, freeze, if (dialogOpen) moreInfo else null, if (dialogOpen) actionDialog else null, toast = toastOpen)?.also { d ->
+            fun webSurface() = engine == "web" || (passive && dialogOpen)
+            fun dump(freeze: Boolean, deadline: Long = Long.MAX_VALUE): JSONObject? = when {
+                webSurface() -> webProbe(
+                    control, freeze, if (dialogOpen) moreInfo else null, if (dialogOpen) actionDialog else null,
+                    toast = toastOpen, deadline = deadline,
+                )?.also { d ->
                     // Web rects are CSS px in the page: on screen, they sit where the page's view does.
                     val at = onMain { IntArray(2).also { page.view.getLocationOnScreen(it) } }
                     d.put("viewX", at[0]).put("viewY", at[1])
+                    if (passive) HandoffProbe.toScreenPixels(d)
                 }
                 // A capture's dump first holds Vitro's own endless animations still, as the web probe's freeze cancels
                 // the ones on HA's page (HoldsStill): a marquee caught at another point of its loop each time never settles.
@@ -401,7 +418,7 @@ class DeviceParityRun {
             // one another (CI: every card under the islands 930 px off its crop, drawn at their placeholder height).
             // So each Vitro screenshot waits for a frame drawn after the dump before it. The web's page draws in
             // Gecko's own compositor, which the probe's readiness covers.
-            fun fresh(): Boolean = engine != "vitro" || awaitFrame(if (dialogOpen && actionDialog != null) (onMain { actionDialogRoot(actionDialog) } ?: page.view) else page.view)
+            fun fresh(): Boolean = webSurface() || awaitFrame(if (dialogOpen && actionDialog != null) (onMain { actionDialogRoot(actionDialog) } ?: page.view) else page.view)
 
             var last: JSONObject? = null
             var lastFlags: List<Int>? = null
@@ -415,18 +432,25 @@ class DeviceParityRun {
             // 15 s, and no slots only once the page has loaded. Not ready means the page never answered or never loaded.
             fun awaitReady(expect: Int, otherSlots: Int?): Boolean {
                 lastFlags = null
-                while (SystemClock.elapsedRealtime() - since < timeoutMs) {
+                val wait = if (passive && dialogOpen) HandoffWait(since, timeoutMs) else null
+                if (wait != null) last = null // The dashboard's one card is not the dialog.
+                var until = wait?.deadline ?: (since + timeoutMs)
+                while (SystemClock.elapsedRealtime() < until) {
                     SystemClock.sleep(500)
-                    val d = dump(freeze = false) ?: continue
+                    val d = dump(freeze = false, deadline = if (wait == null) Long.MAX_VALUE else until) ?: continue
                     last = d
                     val n = d.optJSONArray("slots")?.length() ?: 0
                     val waited = SystemClock.elapsedRealtime() - since
+                    if (wait != null) {
+                        if (n != 1) continue
+                        until = since + timeoutMs // The dialog appeared. Allow the normal settling budget.
+                    }
                     // Loaded: on the web, HA has drawn its view (the probe's `loaded`); in Vitro, the page said so.
-                    loaded = if (engine == "web") d.optBoolean("loaded") else host.loaded
+                    loaded = if (webSurface()) d.optBoolean("loaded") else host.loaded
                     // HA's page draws the batch's color scheme first: it can start in the one the storage held for the
                     // screen before, or with hass.themes.darkMode undefined when get_themes arrives ahead of get_config,
                     // until the extension's settheme lands (dark is null until HA has applied a boolean darkMode).
-                    if (engine == "web" && d.has("dark") && (if (d.isNull("dark")) loaded else d.optBoolean("dark") != dark)) continue
+                    if (webSurface() && d.has("dark") && (if (d.isNull("dark")) loaded else d.optBoolean("dark") != dark)) continue
                     // HA's page still loading its icons' chunks or with a Lit update queued: it can hold still between two
                     // screenshots meanwhile, so it isn't ready (up to the budget; then whatever there is, as before).
                     // Nor while a card's card-mod styles haven't landed (cardModPending): until then the card stands in its
@@ -445,10 +469,10 @@ class DeviceParityRun {
                     // A count that has held for 3 s is what the page keeps (a card's code the fake doesn't serve stays undefined).
                     val flags = listOf("iconsPending", "updating", "undefinedElements", "chartsPending", "cardModPending", "formatsPending", "mediaPending", "masonryPending", "graphsPending").map { d.optInt(it) }
                     if (flags != lastFlags) { lastFlags = flags; flagsSince = SystemClock.elapsedRealtime() }
-                    if (engine == "web" && waited < timeoutMs / 2 && flags.any { it > 0 } && SystemClock.elapsedRealtime() - flagsSince < 3_000) continue
+                    if (webSurface() && waited < timeoutMs / 2 && flags.any { it > 0 } && SystemClock.elapsedRealtime() - flagsSince < 3_000) continue
                     // And it gets [WEB_SETTLE_MS] in any case: what a page loads after its cards are in (a forecast, a
                     // history) has no flag to wait on.
-                    if (engine == "web" && waited < WEB_SETTLE_MS) continue
+                    if (webSurface() && waited < WEB_SETTLE_MS) continue
                     // Vitro still loading a picture (VitroCardContext.pendingImageLoads, as the host harness waits for it,
                     // #793): a screen can hold still while one is on its way, and is captured blank. A 13 MiB picture on a
                     // screen with two large SVG floor plans (#1804: about a second each on the loader's three threads)
@@ -484,6 +508,11 @@ class DeviceParityRun {
                     // Vitro's compat rule sent the view to HA's frontend (its fallback): no Vitro view will come. Said at once,
                     // for the driver to find the card that does it, rather than after the whole budget.
                     if (engine == "vitro" && !d.optBoolean("native", true) && waited > 8_000) return false
+                }
+                if (wait != null) {
+                    dialogError = wait.failure(SystemClock.elapsedRealtime(), last?.optJSONArray("slots")?.length()) {
+                        onMain { VitroDump.vitroView(page.view)?.openSheet != null }
+                    }
                 }
                 return false
             }
@@ -658,7 +687,7 @@ class DeviceParityRun {
                         Log.w(TAG, "$id vitro: $dialogError for $moreInfo")
                     }
                 }
-                since = SystemClock.elapsedRealtime()
+                since = if (passive) dialogOpenedAt else SystemClock.elapsedRealtime()
                 ready = if (dialogError != null) false else awaitReady(1, otherSlots = null) && cleanAreasFailed == null
                 // A dialog that never opened leaves the screen with no slot: the report then says which side shows none.
                 if ((last?.optJSONArray("slots")?.length() ?: 0) == 0) Log.w(TAG, "$id $engine: $moreInfo's More Info didn't open")
@@ -750,8 +779,8 @@ class DeviceParityRun {
                 // their time within a second.
                 pinClock()
                 SystemClock.sleep(1500)
-                val need = if (engine == "web") 2 else 1
-                val gap = if (engine == "web") 1000L else 400L
+                val need = if (webSurface()) 2 else 1
+                val gap = if (webSurface()) 1000L else 400L
                 var same = 0
                 // Frames that never came, in a row: a Vitro window that stops handing frames to the screen won't start
                 // again within the 16 rounds (CI, #1199), so [NO_FRAME_ROUNDS] misses end the wait early and the batch
@@ -833,6 +862,7 @@ class DeviceParityRun {
             val finalDump = (if (ready) pairDump ?: dump(freeze = true) else last) ?: JSONObject().put("slots", org.json.JSONArray()).put("texts", org.json.JSONArray())
             // If a requested chrome surface closed or disappeared before the final settled capture, fail readiness (#2211).
             if (chromeOpen && finalDump.optInt("chromePending") > 0) ready = false
+            if (passive && (!dialogOpen || finalDump.optJSONArray("slots")?.length() != 1)) ready = false
             if (engine == "web" && !dialogOpen && !toastOpen) webCalendarScrolls = CalendarScrollPick.webScrolls(finalDump)
             var cap: Bitmap = repinned ?: shot ?: prev ?: screenshot()
             val slotRects = screenSlots(finalDump, engine, dpr = finalDump.optDouble("dpr", density.toDouble()))
@@ -923,11 +953,15 @@ class DeviceParityRun {
             return if (ready) finalDump.optJSONArray("slots")?.length() ?: 0 else null
         } finally {
             onMain {
-                VitroDump.vitroView(page.view)?.toastsHost?.clear()
-                dev.glassworks.engine.vitro.cards.HaConfirmDialog.closeFor(activity)
-                dev.glassworks.engine.vitro.cards.HaCodeDialog.closeFor(activity)
-                activity.root.removeAllViews()
-                page.close()
+                handoff = null
+                try {
+                    opened?.let { VitroDump.vitroView(it.view)?.toastsHost?.clear() }
+                    dev.glassworks.engine.vitro.cards.HaConfirmDialog.closeFor(activity)
+                    dev.glassworks.engine.vitro.cards.HaCodeDialog.closeFor(activity)
+                    activity.root.removeAllViews()
+                } finally {
+                    opened?.close()
+                }
             }
             VitroClock.reset()
         }
@@ -1196,17 +1230,21 @@ class DeviceParityRun {
 
     /**
      * Has HA's page run the probe (it polls the control server, parity-extension's content.js); waits up to 10 s. With
-     * [moreInfo], the probe opens that entity's More Info if it isn't open yet and reads its dialog (lib/devicepage.mjs).
+     * [moreInfo], the reference opens the dialog. A passive hand-off only reads it and stops polling at [deadline].
      */
-    private fun webProbe(control: String, freeze: Boolean, moreInfo: String? = null, dialogKind: String? = null, toast: Boolean = false): JSONObject? {
+    private fun webProbe(
+        control: String, freeze: Boolean, moreInfo: String? = null, dialogKind: String? = null,
+        toast: Boolean = false, deadline: Long = Long.MAX_VALUE,
+    ): JSONObject? {
+        if (SystemClock.elapsedRealtime() >= deadline) return null
         val ask = JSONObject().put("freeze", freeze).apply {
             if (moreInfo != null) put("moreInfo", moreInfo)
             if (dialogKind != null) put("dialogKind", dialogKind)
             if (toast) put("toast", true)
         }
         val id = JSONObject(http("POST", "$control/probe/request", ask.toString().toByteArray())).getString("id")
-        val t0 = SystemClock.elapsedRealtime()
-        while (SystemClock.elapsedRealtime() - t0 < 10_000) {
+        val until = minOf(deadline, SystemClock.elapsedRealtime() + 10_000)
+        while (SystemClock.elapsedRealtime() < until) {
             val m = JSONObject(http("GET", "$control/probe/result?id=$id").ifBlank { "{}" })
             if (m.has("id")) {
                 if (m.has("error")) { Log.w(TAG, "probe: ${m.getString("error")}"); return null }
