@@ -436,12 +436,16 @@ class DeviceParityRun {
                         slots = n,
                         dialogPresent = d.optBoolean("dialogPresent", n > 0),
                         dialogPending = d.optInt("dialogPending"),
-                        waitedMs = waited,
+                        dialogOpenElapsedMs = d.optLong("dialogOpenElapsedMs", waited),
+                        dialogSwitchExhausted = d.optBoolean("dialogSwitchExhausted", false),
                     )?.let { reason ->
                         Log.w(TAG, "$id $engine: $reason")
                         dialogError = reason
                         return false
                     }
+                    // A requested More Info tab with 0 slots is never ready at LATE_MS; wait until it opens,
+                    // aborts via dialogAbortReason, or exhausts the budget (#2226).
+                    if (dialogOpen && moreInfoTab != null && n == 0) continue
                     if (panelOpen && d.optInt("panelPending") > 0 && waited < timeoutMs / 2) continue
                     // Requested chrome surfaces (header, overflow menu, docked/overlay sidebar, underlying cards) are
                     // required for a valid comparison: never accept a capture while chromePending > 0 (#2211).
@@ -550,6 +554,7 @@ class DeviceParityRun {
             // the host harness turns them off while its sheet draws, so the sheet stands where it ends.
             if (ready && moreInfo != null) {
                 dialogOpen = true
+                val dialogOpenedAt = SystemClock.elapsedRealtime()
                 if (engine == "vitro") onMain {
                     val vv = VitroDump.vitroView(page.view)
                     if (vv == null) Log.w(TAG, "$id: no Vitro view to open $moreInfo's More Info on") else vv.openMoreInfo(moreInfo)
@@ -588,20 +593,34 @@ class DeviceParityRun {
                 val cleanAreasFailed = if (engine == "vitro" && cleanAreas != null) {
                     CleanAreasStep.run(page, id, cleanAreas, onMain = { block -> onMain(block) }, main = { block -> onMain(block) })
                 } else null
-                // A More Info History/Activity tab switch (#2226): tap the header History button once it is shown.
+                // A More Info History/Activity tab switch (#2226): measured from openMoreInfo, tapping the header
+                // History button once shown and extending the deadline past any in-flight retry click so the abort
+                // cannot beat a retry.
                 if (engine == "vitro" && moreInfoTab == "history") {
-                    val deadline = SystemClock.elapsedRealtime() + ScreenReadiness.DIALOG_OPEN_MS
+                    var deadline = dialogOpenedAt + ScreenReadiness.DIALOG_OPEN_MS
+                    var lastClickAt = 0L
                     var switched = false
                     while (!switched && SystemClock.elapsedRealtime() < deadline) {
-                        switched = onMain {
-                            val sheet = VitroDump.vitroView(page.view)?.openSheet ?: return@onMain false
-                            if (sheet.isShowingHistory) return@onMain true
+                        val now = SystemClock.elapsedRealtime()
+                        val outcome = onMain {
+                            val sheet = VitroDump.vitroView(page.view)?.openSheet ?: return@onMain 0
+                            if (sheet.isShowingHistory) return@onMain 2
                             val btn = sheet.historyTabButton
-                            if (!btn.isShown || !btn.isEnabled) return@onMain false
-                            btn.performClick()
-                            sheet.isShowingHistory
+                            if (!btn.isShown || !btn.isEnabled) return@onMain 0
+                            if (lastClickAt == 0L || now - lastClickAt >= 2_000L) {
+                                btn.performClick()
+                                if (sheet.isShowingHistory) 2 else 1
+                            } else 0
                         }
-                        if (!switched) SystemClock.sleep(100)
+                        if (outcome == 2) {
+                            switched = true
+                        } else {
+                            if (outcome == 1) {
+                                lastClickAt = now
+                                deadline = maxOf(deadline, now + 3_000L)
+                            }
+                            SystemClock.sleep(100)
+                        }
                     }
                     if (!switched) {
                         val sheetOpened = onMain { VitroDump.vitroView(page.view)?.openSheet != null }

@@ -159,6 +159,7 @@ internal class MoreInfoHistoryView(
     /** Stops every request and timer: the dialog closed, or showed something else. */
     fun stop() {
         started = false
+        settledEmpty = false
         historyMode = false
         generation++
         prepareGeneration++
@@ -267,6 +268,7 @@ internal class MoreInfoHistoryView(
                 unsubscribe = null
                 // The error stays until a new subscription delivers: the minute tick mustn't redraw the old history.
                 stateHistory = null
+                settledEmpty = false
                 // HA's alert: "Unable to load history: <message>".
                 val why = error?.optString("message")?.takeIf { it.isNotEmpty() } ?: error?.optString("code").orEmpty()
                 charts.removeAllViews()

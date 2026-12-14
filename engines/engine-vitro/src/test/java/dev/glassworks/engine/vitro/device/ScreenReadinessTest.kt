@@ -77,29 +77,43 @@ class ScreenReadinessTest {
 
     @Test
     fun missingDialogOrFailedSwitchAbortsEarlyInsteadOfBurningBudget() {
-        // Before DIALOG_OPEN_MS (10 s): still give HA time to open the dialog and switch tabs.
+        // Regular More Info dialogs (moreInfoTab == null) NEVER take the abort path.
         assertEquals(
             null,
-            ScreenReadiness.dialogAbortReason("web", dialogOpen = true, moreInfoTab = "history", slots = 0, dialogPresent = false, dialogPending = 0, waitedMs = 2_000),
+            ScreenReadiness.dialogAbortReason("web", dialogOpen = true, moreInfoTab = null, slots = 0, dialogPresent = false, dialogPending = 0, dialogOpenElapsedMs = 45_000, dialogSwitchExhausted = true),
         )
-        // At 10 s with no dialog present: abort with the specific missing-dialog cause instead of burning 60 s.
+        // Missing dialog stays waiting past 10 s and 29 s from hass-more-info, aborting only at >= 30 s (DIALOG_MISSING_MS).
+        assertEquals(
+            null,
+            ScreenReadiness.dialogAbortReason("web", dialogOpen = true, moreInfoTab = "history", slots = 0, dialogPresent = false, dialogPending = 0, dialogOpenElapsedMs = 10_000, dialogSwitchExhausted = false),
+        )
+        assertEquals(
+            null,
+            ScreenReadiness.dialogAbortReason("web", dialogOpen = true, moreInfoTab = "history", slots = 0, dialogPresent = false, dialogPending = 0, dialogOpenElapsedMs = 29_999, dialogSwitchExhausted = false),
+        )
         assertEquals(
             "HA's More Info dialog never opened",
-            ScreenReadiness.dialogAbortReason("web", dialogOpen = true, moreInfoTab = "history", slots = 0, dialogPresent = false, dialogPending = 0, waitedMs = 10_000),
+            ScreenReadiness.dialogAbortReason("web", dialogOpen = true, moreInfoTab = "history", slots = 0, dialogPresent = false, dialogPending = 0, dialogOpenElapsedMs = 30_000, dialogSwitchExhausted = false),
         )
-        // At 10 s with dialog open on Controls (never switched to History, dialogPending == 0): abort with switch error.
+        // Cold emulator: dialog ready at 7 s, first History click didn't stick, retry due at 12 s -> dialogPending = 1,
+        // dialogSwitchExhausted = false -> MUST NOT abort at 10 s or 12 s.
+        assertEquals(
+            null,
+            ScreenReadiness.dialogAbortReason("web", dialogOpen = true, moreInfoTab = "history", slots = 0, dialogPresent = true, dialogPending = 1, dialogOpenElapsedMs = 10_000, dialogSwitchExhausted = false),
+        )
+        assertEquals(
+            null,
+            ScreenReadiness.dialogAbortReason("web", dialogOpen = true, moreInfoTab = "history", slots = 0, dialogPresent = true, dialogPending = 0, dialogOpenElapsedMs = 12_000, dialogSwitchExhausted = false),
+        )
+        // Once History switch retries are exhausted (dialogPending = 0, dialogSwitchExhausted = true): abort immediately.
         assertEquals(
             "HA couldn't switch to the History tab",
-            ScreenReadiness.dialogAbortReason("web", dialogOpen = true, moreInfoTab = "history", slots = 0, dialogPresent = true, dialogPending = 0, waitedMs = 10_000),
+            ScreenReadiness.dialogAbortReason("web", dialogOpen = true, moreInfoTab = "history", slots = 0, dialogPresent = true, dialogPending = 0, dialogOpenElapsedMs = 22_000, dialogSwitchExhausted = true),
         )
-        // While History tab is mounted and loading (dialogPending == 1): NEVER abort early (waits past 10 s and 45 s).
+        // While History tab is mounted and loading (dialogPending == 1): NEVER abort early (waits past 45 s).
         assertEquals(
             null,
-            ScreenReadiness.dialogAbortReason("web", dialogOpen = true, moreInfoTab = "history", slots = 0, dialogPresent = true, dialogPending = 1, waitedMs = 10_000),
-        )
-        assertEquals(
-            null,
-            ScreenReadiness.dialogAbortReason("web", dialogOpen = true, moreInfoTab = "history", slots = 0, dialogPresent = true, dialogPending = 1, waitedMs = 45_000),
+            ScreenReadiness.dialogAbortReason("web", dialogOpen = true, moreInfoTab = "history", slots = 0, dialogPresent = true, dialogPending = 1, dialogOpenElapsedMs = 45_000, dialogSwitchExhausted = false),
         )
     }
 }

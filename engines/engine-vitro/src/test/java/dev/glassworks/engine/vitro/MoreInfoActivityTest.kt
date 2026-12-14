@@ -12,6 +12,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.LogbookCardView
 import dev.glassworks.engine.vitro.cards.LogbookEntry
+import dev.glassworks.engine.vitro.cards.MoreInfoHistoryView
 import dev.glassworks.engine.vitro.cards.MoreInfoLogbookView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.data.EntityState
@@ -224,6 +225,26 @@ class MoreInfoActivityTest {
         sheet.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_ESCAPE))
         idle()
         assertTrue("Escape on History tab must dismiss the sheet", sheet.isDismissed)
+    }
+
+    @Test
+    fun historyStreamErrorClearsSettledEmptySoAnErrorIsNeverTreatedAsLoaded() {
+        val light = EntityState("light.desk", "on", mapOf("friendly_name" to "Desk", "supported_color_modes" to listOf("onoff"), "color_mode" to "onoff"))
+        val sheet = open(store(light), light.entityId)
+        sheet.historyTabButton.performClick()
+        idle()
+        val historySub = subs.single { it.message().getString("type") == "history/stream" }
+        val historyView = all(sheet).filterIsInstance<MoreInfoHistoryView>().single()
+
+        // First response: empty history settles as settledEmpty = true.
+        historySub.onEvent(JSONObject().put("states", JSONObject().put("light.desk", JSONArray())), true)
+        idle()
+        assertTrue("empty history result settles as empty", historyView.settledEmpty)
+
+        // Subsequent stream error ("Unable to load history") must clear settledEmpty so VitroDump doesn't stop waiting.
+        historySub.onError(JSONObject().put("code", "timeout").put("message", "timed out"))
+        idle()
+        assertFalse("error after empty result must clear settledEmpty", historyView.settledEmpty)
     }
 
     @Test
