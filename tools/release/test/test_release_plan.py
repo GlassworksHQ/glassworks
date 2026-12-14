@@ -676,6 +676,18 @@ class Outputs(Fixture):
                                 '--item', bad], capture_output=True, text=True)
             self.assertEqual(1, r.returncode, bad)
 
+    def test_a_frame_item_may_hold_a_dot(self):
+        # The signing job asks for frame:lululemon-mirror-1.1 (1.1.5 stopped here before this was allowed).
+        r = subprocess.run(['python3', str(ROOT / 'tools/release/plan.py'), '--root', str(self.root), '--version', '1.0.0',
+                            '--item', 'frame:lululemon-mirror-1.1'], capture_output=True, text=True)
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertEqual('frames/lululemon-mirror-1.1/v1.0.0', json.loads(r.stdout)['tag'])
+        for bad in ('line:lululemon.mirror', 'frame:.hidden', 'frame:a/b', 'frame:../x', 'frame:a..b', 'frame:x.lock',
+                    'frame:trailing.', 'frame:a--b', 'frame:a.-b'):
+            r = subprocess.run(['python3', str(ROOT / 'tools/release/plan.py'), '--root', str(self.root), '--version', '1.0.0',
+                                '--item', bad], capture_output=True, text=True)
+            self.assertEqual(1, r.returncode, bad)
+
     def test_one_item_of_a_beta(self):
         # The build jobs ask for their item with no channel: a -beta.N version is the beta channel's.
         for line, task in (('aqara-s1-plus', None), ('generic-android', ':generic-android:assembleRelease')):

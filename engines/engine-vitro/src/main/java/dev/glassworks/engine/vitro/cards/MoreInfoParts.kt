@@ -22,8 +22,10 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
 import java.util.TimeZone
@@ -171,11 +173,10 @@ internal class HaControlButton(
     private var activeColor: Int? = null
 
     init {
-        contentDescription = label
+        VitroAccess.role(this, A11yRole.BUTTON, label)
         background = fill
         addView(iconView, LayoutParams(ctx.px(iconDp), ctx.px(iconDp), Gravity.CENTER))
         isClickable = true
-        isFocusable = true
         applyHaRipple(this, radiusDp * ctx.dp, ctx.theme.dark)
         paint()
     }
@@ -198,7 +199,6 @@ internal class HaControlButton(
     fun setActiveColor(color: Int?) {
         if (color == activeColor) return
         activeColor = color
-        isSelected = color != null
         paint()
     }
 
@@ -369,7 +369,7 @@ internal open class HaIconToggleGroup<T>(private val ctx: VitroCardContext, priv
         isClickable = true
         isFocusable = true
         tag = view
-        dev.glassworks.engine.vitro.ui.VitroAccess.role(this, dev.glassworks.engine.vitro.ui.A11yRole.TOGGLE_BUTTON, label) { selected == value }
+        VitroAccess.role(this, A11yRole.TOGGLE_BUTTON, label) { selected == value }
         setOnGuardedClick { if (enabled) onPick?.invoke(value) }
     }
 
