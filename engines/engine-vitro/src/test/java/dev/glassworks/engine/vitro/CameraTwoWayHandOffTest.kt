@@ -612,8 +612,15 @@ class CameraTwoWayHandOffTest {
         checkTalk(reconnect = true, discardOneWay = true)
     }
 
-    @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi")
-    fun storedRatioSizesThePlayerButZoomFollowsThePosterUntilVideoArrives() {
+    private class WaitingCamera(
+        val sheet: MoreInfoSheet,
+        val frame: View,
+        val surface: View,
+        val stream: LiveCameraFeedTest.FakeStream,
+        val layout: () -> Unit,
+    )
+
+    private fun waitingCamera(): WaitingCamera {
         store.putLocal(camera())
         answer(capabilities(true))
         val stream = LiveCameraFeedTest.FakeStream(CameraStreamKind.WEB_RTC, activity)
@@ -638,6 +645,17 @@ class CameraTwoWayHandOffTest {
         layout()
         val surface = stream.view.parent.parent as View
         val frame = surface.parent as View
+        return WaitingCamera(sheet, frame, surface, stream, ::layout)
+    }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi")
+    fun storedRatioSizesThePlayerButZoomFollowsThePosterUntilVideoArrives() {
+        val camera = waitingCamera()
+        val sheet = camera.sheet
+        val frame = camera.frame
+        val surface = camera.surface
+        val stream = camera.stream
+        val layout = camera.layout
         val viewport = frame as CameraViewport
         viewport.picture(1600, 900, video = false)
         layout()
@@ -678,6 +696,53 @@ class CameraTwoWayHandOffTest {
         sheet.dismiss()
         assertFalse(frame.keepScreenOn)
         assertTrue(stream.closed)
+        assertFalse("no header flash during the exit animation", sheet.headerChromeView.isShown)
+        assertFalse(sheet.exitCameraFullscreen())
+    }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi")
+    fun aPinchStartingWithOneFingerSlidingDoesNotDragTheSheet() {
+        val camera = waitingCamera()
+        val sheet = camera.sheet
+        val position = android.graphics.Rect()
+        sheet.offsetDescendantRectToMyCoords(camera.frame, position)
+        // Start inside the picture. The first finger moves down past touch slop before the second lands.
+        pinchAndDrag(sheet, android.os.SystemClock.uptimeMillis(), position.top.toFloat(), firstUp = true)
+        assertFalse(sheet.swipeDragging)
+        assertFalse(sheet.isDismissed)
+        assertEquals(0f, sheet.surface.translationY, 0f)
+        assertEquals(2f, camera.surface.scaleX, 0.001f)
+        assertEquals(-240f, camera.surface.translationX, 0.001f)
+        assertEquals(-70f, camera.surface.translationY, 0.001f)
+        sheet.dismiss()
+    }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi")
+    fun cancellingBreaksTheTapPairAndDoubleTapResetKeepsTheControlsVisible() {
+        val camera = waitingCamera()
+        val full = requireNotNull(badge(camera.sheet, "Full screen"))
+        val now = android.os.SystemClock.uptimeMillis()
+        fun tap(ms: Long, up: Int = MotionEvent.ACTION_UP) {
+            for (action in listOf(MotionEvent.ACTION_DOWN, up)) {
+                val event = MotionEvent.obtain(now + ms, now + ms + 10, action, 180f, 120f, 0)
+                camera.frame.dispatchTouchEvent(event)
+                event.recycle()
+            }
+        }
+        tap(0)
+        tap(50, MotionEvent.ACTION_CANCEL)
+        tap(100)
+        assertEquals(1f, camera.surface.scaleX, 0f)
+        assertEquals(1f, full.alpha, 0f)
+        tap(600)
+        tap(700)
+        assertEquals(2f, camera.surface.scaleX, 0f)
+        assertEquals(1f, full.alpha, 0f)
+        tap(1200)
+        tap(1300)
+        assertEquals(1f, camera.surface.scaleX, 0f)
+        assertEquals(1f, full.alpha, 0f)
+        camera.sheet.dismiss()
     }
 
     @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi")
@@ -691,12 +756,13 @@ class CameraTwoWayHandOffTest {
     }
 
     // Two fingers start 100 px apart. Spread to 200 px and move the midpoint from (300,100) to (320,110).
-    private fun pinchAndDrag(frame: View, time: Long) {
+    private fun pinchAndDrag(frame: View, time: Long, top: Float = 0f, firstUp: Boolean = false) {
+        var remaining = 0
         fun send(action: Int, vararg points: Pair<Float, Float>) {
-            val ids = Array(points.size) { index -> MotionEvent.PointerProperties().apply { id = index } }
+            val ids = Array(points.size) { index -> MotionEvent.PointerProperties().apply { id = index + remaining } }
             val coords = Array(points.size) { i -> MotionEvent.PointerCoords().apply {
                 x = points[i].first
-                y = points[i].second
+                y = top + points[i].second
             } }
             val event = MotionEvent.obtain(time, time + 20, action, points.size, ids, coords, 0, 0,
                 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0)
@@ -704,12 +770,17 @@ class CameraTwoWayHandOffTest {
             event.recycle()
         }
         val second = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
-        send(MotionEvent.ACTION_DOWN, 250f to 100f)
+        if (firstUp) {
+            send(MotionEvent.ACTION_DOWN, 250f to 60f)
+            send(MotionEvent.ACTION_MOVE, 250f to 100f)
+        } else send(MotionEvent.ACTION_DOWN, 250f to 100f)
         send(MotionEvent.ACTION_POINTER_DOWN or second, 250f to 100f, 350f to 100f)
         send(MotionEvent.ACTION_MOVE, 220f to 110f, 420f to 110f)
-        send(MotionEvent.ACTION_POINTER_UP or second, 220f to 110f, 420f to 110f)
-        send(MotionEvent.ACTION_MOVE, 260f to 130f)
-        send(MotionEvent.ACTION_UP, 260f to 130f)
+        send(if (firstUp) MotionEvent.ACTION_POINTER_UP else MotionEvent.ACTION_POINTER_UP or second, 220f to 110f, 420f to 110f)
+        if (firstUp) remaining = 1
+        val x = if (firstUp) 460f else 260f
+        send(MotionEvent.ACTION_MOVE, x to 130f)
+        send(MotionEvent.ACTION_UP, x to 130f)
     }
 
     private fun checkTalk(reconnect: Boolean, discardOneWay: Boolean = false, fullscreen: Boolean = false, zoom: Boolean = false) {
@@ -853,20 +924,27 @@ class CameraTwoWayHandOffTest {
             layout()
             assertTrue("the open player keeps the screen awake", frame.keepScreenOn)
             requireNotNull(badge(sheet, "Full screen")).performClick()
-            fun checkStop() {
-                layout()
-                assertEquals(408, frame.height)
+            fun checkStop(w: Int = 960, h: Int = 480) {
+                layout(w, h)
+                assertEquals(w, frame.width)
+                assertEquals(h - 72, frame.height)
                 assertFalse(sheet.headerChromeView.isShown)
                 val stop = button()
                 assertTrue(stop.isShown && stop.isEnabled && stop.isClickable)
                 val rect = android.graphics.Rect()
-                assertTrue(stop.getGlobalVisibleRect(rect))
-                assertEquals(stop.height, rect.height())
+                stop.getDrawingRect(rect)
+                sheet.offsetDescendantRectToMyCoords(stop, rect)
+                assertTrue(android.graphics.Rect(0, 0, w, h).contains(rect))
+                if (h == 480) {
+                    assertTrue(stop.getGlobalVisibleRect(rect))
+                    assertEquals(stop.height, rect.height())
+                }
                 assertTrue((stop.parent as CameraTalkRow).button === stop)
                 assertTrue(stop.contentDescription.toString().contains("Stop talking"))
             }
             checkStop()
             requireNotNull(report)(CameraMicrophone.State.ON)
+            checkStop(480, 960)
             checkStop()
             assertTrue((button().parent as CameraTalkRow).waves.isShown)
             button().performClick()
