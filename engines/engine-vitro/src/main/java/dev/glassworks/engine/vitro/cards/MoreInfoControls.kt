@@ -162,7 +162,7 @@ internal class DialogSurface(
             if (wide) cornerRadius = radius
             else cornerRadii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
         }
-        clipToOutline = true
+        clipToOutline = !fullscreen
         handle = if (wide) null else GradientDrawable().apply {
             cornerRadius = 8f * dp
             setColor(theme.dividerColor)

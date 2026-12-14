@@ -691,7 +691,9 @@ class CameraTwoWayHandOffTest {
                 dismiss()
             }
         }
-        activity.setContentView(sheet)
+        // Use the full decor like the immersive app. The test Activity's action bar otherwise clips 48 px.
+        if (fullscreen || zoom) (activity.window.decorView as android.view.ViewGroup).addView(sheet)
+        else activity.setContentView(sheet)
         showWindow(activity.window.decorView)
         sheet.show(id)
         idle()
