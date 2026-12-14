@@ -10,7 +10,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -175,6 +174,12 @@ class DeviceMoreInfoTabReportTest {
         }
     }
 
+    private fun assertReportFails(why: String, block: () -> Unit): String {
+        val err = runCatching(block).exceptionOrNull()
+        assertTrue(why, err is AssertionError)
+        return err!!.message.orEmpty()
+    }
+
     @Test
     fun matchingHistoryTabDialogPassesReport() {
         runReport()
@@ -182,97 +187,80 @@ class DeviceMoreInfoTabReportTest {
 
     @Test
     fun unswitchedControlsOnBothSidesFailsReport() {
-        try {
+        val msg = assertReportFails("two identical unswitched Controls dialogs must never pass a more_info_tab=history case") {
             runReport(webTab = null, vitroTab = null)
-            fail("two identical unswitched Controls dialogs must never pass a more_info_tab=history case")
-        } catch (e: AssertionError) {
-            val msg = e.message.orEmpty()
-            assertTrue("expected history tab error naming web and Vitro, got: $msg",
-                msg.contains("More Info history tab didn't open on web and Vitro"))
         }
+        assertTrue("expected history tab error naming web and Vitro, got: $msg",
+            msg.contains("More Info history tab didn't open on web and Vitro"))
     }
 
     @Test
     fun unswitchedControlsInVitroFailsReport() {
-        try {
+        val msg = assertReportFails("Vitro staying on Controls must fail a more_info_tab=history case") {
             runReport(webTab = "history", vitroTab = null)
-            fail("Vitro staying on Controls must fail a more_info_tab=history case")
-        } catch (e: AssertionError) {
-            val msg = e.message.orEmpty()
-            assertTrue("expected history tab error naming Vitro, got: $msg",
-                msg.contains("More Info history tab didn't open on Vitro"))
         }
+        assertTrue("expected history tab error naming Vitro, got: $msg",
+            msg.contains("More Info history tab didn't open on Vitro"))
     }
 
     @Test
     fun missingHistoryTabSlotOnBothSidesFailsReport() {
-        try {
+        val msg = assertReportFails("neither side opening the history tab must fail the report") {
             runReport(dropWebSlot = true, dropVitroSlot = true)
-            fail("neither side opening the history tab must fail the report")
-        } catch (e: AssertionError) {
-            val msg = e.message.orEmpty()
-            assertTrue("expected neither side opened the More Info history tab, got: $msg",
-                msg.contains("neither side opened the More Info history tab"))
         }
+        assertTrue("expected neither side opened the More Info history tab, got: $msg",
+            msg.contains("neither side opened the More Info history tab"))
     }
 
     @Test
     fun shiftedHistoryTabHeaderFailsReport() {
-        try {
+        val msg = assertReportFails("shifted header on history tab must fail chrome-pos") {
             runReport(vitroHeaderShiftY = 9)
-            fail("shifted header on history tab must fail chrome-pos")
-        } catch (e: AssertionError) {
-            val msg = e.message.orEmpty()
-            assertTrue("expected chrome pos header failure, got: $msg", msg.contains("chrome pos") && msg.contains("header"))
         }
+        assertTrue("expected chrome pos header failure, got: $msg", msg.contains("chrome pos") && msg.contains("header"))
     }
 
     @Test
-    fun webSwitchMissAndUnloadedChartFailAsErrorEvenWithKnownEntry() {
+    fun webSwitchMissFailsAsErrorEvenWithKnownEntry() {
         val knownWithHeader = """{"dialog/more-info-light-history-tab-dark": {"region": "#2338", "shape": "#2338"}}"""
         // Dropping the web History switch (one-sided slot) must be an error, never excused by device-known.json.
-        try {
+        val switchMsg = assertReportFails("web switch miss must fail as an error even with a seeded known entry") {
             runReport(dropWebSlot = true, knownJson = knownWithHeader)
-            fail("web switch miss must fail as an error even with a seeded known entry")
-        } catch (e: AssertionError) {
-            val msg = e.message.orEmpty()
-            assertTrue("expected web history tab missing error, got: $msg", msg.contains("HA's didn't open"))
         }
-        // Switched tab with no loaded chart/timeline on web or Vitro must fail as an error even with a known entry.
-        try {
+        assertTrue("expected web history tab missing error, got: $switchMsg", switchMsg.contains("HA's didn't open"))
+    }
+
+    @Test
+    fun unloadedWebHistoryChartFailsAsErrorEvenWithKnownEntry() {
+        val knownWithHeader = """{"dialog/more-info-light-history-tab-dark": {"region": "#2338", "shape": "#2338"}}"""
+        val webChartMsg = assertReportFails("unloaded web history chart must fail as an error") {
             runReport(dropWebChart = true, knownJson = knownWithHeader)
-            fail("unloaded web history chart must fail as an error")
-        } catch (e: AssertionError) {
-            val msg = e.message.orEmpty()
-            assertTrue("expected web history chart error, got: $msg", msg.contains("chart") && msg.contains("web"))
         }
-        try {
+        assertTrue("expected web history chart error, got: $webChartMsg", webChartMsg.contains("chart") && webChartMsg.contains("web"))
+    }
+
+    @Test
+    fun unloadedVitroHistoryChartFailsAsErrorEvenWithKnownEntry() {
+        val knownWithHeader = """{"dialog/more-info-light-history-tab-dark": {"region": "#2338", "shape": "#2338"}}"""
+        val vitroChartMsg = assertReportFails("unloaded Vitro history chart must fail as an error") {
             runReport(dropVitroChart = true, knownJson = knownWithHeader)
-            fail("unloaded Vitro history chart must fail as an error")
-        } catch (e: AssertionError) {
-            val msg = e.message.orEmpty()
-            assertTrue("expected Vitro history chart error, got: $msg", msg.contains("chart") && msg.contains("Vitro"))
         }
+        assertTrue("expected Vitro history chart error, got: $vitroChartMsg", vitroChartMsg.contains("chart") && vitroChartMsg.contains("Vitro"))
     }
 
     @Test
     fun dialogErrorIsReportedBeforeGenericReadinessFailure() {
-        try {
+        val webErr = assertReportFails("missing web dialog must fail with specific dialogError") {
             runReport(dropWebSlot = true, webReady = false, webDialogError = "HA's More Info dialog never opened")
-            fail("missing web dialog must fail with specific dialogError")
-        } catch (e: AssertionError) {
-            val msg = e.message.orEmpty()
-            assertTrue("expected specific missing-dialog error, got: $msg", msg.contains("HA's More Info dialog never opened"))
-            assertTrue("must not hide specific cause behind generic readiness failure: $msg", !msg.contains("never became ready"))
         }
-        try {
+        assertTrue("expected specific missing-dialog error, got: $webErr", webErr.contains("HA's More Info dialog never opened"))
+        assertTrue("must not hide specific cause behind generic readiness failure: $webErr", !webErr.contains("never became ready"))
+
+        val vitroErr = assertReportFails("failed Vitro switch must fail with specific dialogError") {
             runReport(dropVitroSlot = true, vitroReady = false, vitroDialogError = "Vitro couldn't switch to the History tab")
-            fail("failed Vitro switch must fail with specific dialogError")
-        } catch (e: AssertionError) {
-            val msg = e.message.orEmpty()
-            assertTrue("expected specific switch error, got: $msg", msg.contains("Vitro couldn't switch to the History tab"))
-            assertTrue("must not hide specific cause behind generic readiness failure: $msg", !msg.contains("never became ready"))
         }
+        assertTrue("expected specific switch error, got: $vitroErr", vitroErr.contains("Vitro couldn't switch to the History tab"))
+        assertTrue("must not hide specific cause behind generic readiness failure: $vitroErr", !vitroErr.contains("never became ready"))
     }
 
     @Test
