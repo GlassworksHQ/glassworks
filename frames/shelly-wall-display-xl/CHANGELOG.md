@@ -9,6 +9,18 @@ Home Assistant shows on the update card.
 
 ## [Unreleased]
 
+### Fixed
+- **Kiln no longer stops after the loader stage (or loses Device Owner on reboot) on newer Wall Display XL units
+  running Shelly 2.8.6 (`vBlake.7d50f31`).** Newer Blake firmware copies Stargate's device-owner templates from
+  `/system/etc/stargate/` into `/data/system/` on every boot after Glassworks' `post-fs-data` hook, and leaves
+  `user_setup_complete=0` so Stargate can also re-claim ownership via `dpm`. The Glassworks boot image (frame 0.2.1)
+  now masks Stargate's templates in `/system/etc/stargate` for the boot (preserving Glassworks' Device Owner across
+  reboots too), clears every owner and policy file Android reads, pins empty placeholders read-only on pre-install
+  boots, sweeps again before `zygote` starts, and refuses `dpm` calls naming Stargate. On first installs (no active
+  frame bundle) and with an updated frame bundle, first-boot provisioning also stops and restarts Android's
+  framework once if Stargate is still protected, logging diagnostics to `dmesg`. Run Kiln again to get the new
+  boot image.
+
 ## [1.1.5] - 2026-12-13
 
 **Vitro follows your Home Assistant theme and draws the sidebar, dashboard title, tabs and menus natively.**
