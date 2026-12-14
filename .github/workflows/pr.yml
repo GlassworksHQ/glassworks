@@ -1625,15 +1625,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Added to the runner's own daemon.json (its cgroup settings stay).
+          # Added to the runner's own daemon.json (its cgroup settings stay). One layer at a time: ghcr.io answers a burst
+          # of parallel layer requests with "toomanyrequests" (its per-second limit), however long the wait between tries.
           f=/etc/docker/daemon.json
-          { sudo cat "$f" 2>/dev/null || echo '{}'; } | jq '. + {"registry-mirrors": ["https://mirror.gcr.io"]}' > "$RUNNER_TEMP/daemon.json"
+          { sudo cat "$f" 2>/dev/null || echo '{}'; } | jq '. + {"registry-mirrors": ["https://mirror.gcr.io"], "max-concurrent-downloads": 1}' > "$RUNNER_TEMP/daemon.json"
           sudo cp "$RUNNER_TEMP/daemon.json" "$f" && cat "$f"
           sudo systemctl restart docker
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
 
       - name: Pull the server, Postgres and Redis
         working-directory: ${{ runner.temp }}
+        env:
+          COMPOSE_PARALLEL_LIMIT: 1   # one image at a time, as the layers are
         run: |
           for wait in 30 60 120 0; do
             docker compose pull immich-server database redis && exit 0
