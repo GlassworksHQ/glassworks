@@ -15,6 +15,7 @@ import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.panels.HistoryQuery
@@ -137,11 +138,14 @@ class RecorderChromeTest {
         val flags = info.flags
         fun digitCenter(direction: Int): Float {
             val badge = filterBadge(testContext(activity), 2)
-            badge.layoutDirection = direction
-            badge.textDirection = if (direction == View.LAYOUT_DIRECTION_RTL) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
-            badge.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-            assertEquals(24, badge.measuredWidth)
-            badge.layout(0, 0, badge.measuredWidth, badge.measuredHeight)
+            val row = FrameLayout(activity).apply {
+                layoutDirection = direction
+                textDirection = if (direction == View.LAYOUT_DIRECTION_RTL) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
+                addView(badge)
+            }
+            row.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+            row.layout(0, 0, row.measuredWidth, row.measuredHeight)
+            assertEquals(24, badge.width)
             assertEquals(direction, badge.layoutDirection)
             return inkCenter(badge).first
         }
