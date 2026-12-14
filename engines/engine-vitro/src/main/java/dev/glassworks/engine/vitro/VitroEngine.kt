@@ -1192,7 +1192,8 @@ class VitroEngine(
                 // or the native dashboard when there is none (the panel started on that page).
                 if (activeFallback.canGoBack) {
                     activeFallback.goBack()
-                    return
+                    // HA can have an empty history entry while importing More Info. Leave it in one press.
+                    if (!handBack.opening) return
                 }
                 toolbarVisit?.let { load(it.url); return }
                 // Then the view Vitro drew before it: a page HA's frontend drew on the way (another page opened, a

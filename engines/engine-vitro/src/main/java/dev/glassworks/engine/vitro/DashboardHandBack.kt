@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.net.Uri
 import android.os.Handler
+import android.os.SystemClock
 import dev.glassworks.engine.PagePort
 import org.json.JSONObject
 
@@ -17,12 +18,14 @@ internal class DashboardHandBack(private val main: Handler, private val hasHisto
         val tab = initial.getQueryParameter(TAB)
         var arrived = false
         var shown = false
+        var deadline = 0L
         var document: PagePort? = null
     }
 
     private var pending: Runnable? = null
     private var visit: Visit? = null
     var loading = false
+    val opening: Boolean get() = visit?.shown == false
 
     fun openDialog(view: String, target: String) {
         clear()
@@ -78,13 +81,16 @@ internal class DashboardHandBack(private val main: Handler, private val hasHisto
 
     fun schedule(url: String, load: (closedDialogView: String?) -> Unit) {
         val dialog = visit?.takeIf { samePage(it.view, url) }
+        // Start at the first stripped URL. Duplicate locations cannot extend a failed import.
+        val now = SystemClock.uptimeMillis()
+        if (dialog != null && dialog.deadline == 0L) dialog.deadline = now + OPEN_LIMIT_MS
         val task = object : Runnable {
             override fun run() {
                 // Each fresh fallback has empty history. HA pushes its dialog entry BEFORE
-                // awaiting the import (make-dialog-manager.ts:181–213), which can outlive
-                // Gecko's page load. Check again only while still on this bare URL.
-                if (dialog != null && !dialog.shown && (loading || hasHistory())) {
-                    main.postDelayed(this, IDLE_CHECK_MS)
+                // awaiting the import (make-dialog-manager.ts:181–213). That entry can
+                // outlive both the document load and an import that failed.
+                if (dialog != null && !dialog.shown && SystemClock.uptimeMillis() < dialog.deadline && (loading || hasHistory())) {
+                    main.postAtTime(this, dialog.deadline)
                     return
                 }
                 clear()
@@ -94,7 +100,7 @@ internal class DashboardHandBack(private val main: Handler, private val hasHisto
         pending = task
         // more-info-mixin.ts:39–72 temporarily strips the query. Allow an idle page
         // that never restored it to recover even if the helper didn't connect.
-        if (dialog != null && !dialog.shown) main.postDelayed(task, IDLE_CHECK_MS)
+        if (dialog != null && !dialog.shown) main.postAtTime(task, minOf(now + IDLE_CHECK_MS, dialog.deadline))
         else main.post(task)
     }
 
@@ -113,5 +119,6 @@ internal class DashboardHandBack(private val main: Handler, private val hasHisto
         const val ENTITY = "more-info-entity-id"
         const val TAB = "more-info-view"
         const val IDLE_CHECK_MS = 60_000L
+        const val OPEN_LIMIT_MS = 90_000L
     }
 }

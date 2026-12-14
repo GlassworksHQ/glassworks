@@ -648,9 +648,9 @@ test("More Info reports Close only for a Vitro hand-off in the top document", ()
   p.send(signal);
   const reports = () => p.posted.filter((m) => m.type === "moreInfoClosed");
   p.emit("dialog-closed", { dialog: "ha-other-dialog" }, "ha-more-info-dialog");
+  assert.equal(reports().length, 0);
   close(p, "custom-card");
   assert.equal(reports().length, 0, "a card cannot close a dialog that is still loading");
-  assert.equal(reports().length, 0);
   close(p);
   close(p);
   assert.deepEqual(reports(), [{ type: "moreInfoClosed" }]);

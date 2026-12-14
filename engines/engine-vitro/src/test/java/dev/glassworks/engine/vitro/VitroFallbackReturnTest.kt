@@ -1498,6 +1498,7 @@ class VitroFallbackReturnTest {
         ha.onLocationChange(fp.loads.single())
         ha.onLocationChange(wall)
         fp.canGoBack = true
+        assertTrue(page.canGoBack)
         page.goBack()
         idle()
         assertEquals(1, fp.backs)
@@ -1506,6 +1507,26 @@ class VitroFallbackReturnTest {
         page.goBack()
         idle()
         assertEquals(living, host.locations.last())
+    }
+
+    @Test fun backWithinAShownDialogStillUsesTheFrontendsHistory() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        vitroView(page).openMoreInfo("person.alex")
+        val fp = fb.fallbackPage()
+        val ha = fb.fallbackOpen().host
+        val target = fp.loads.single()
+        ha.onLocationChange(target)
+        ha.onLocationChange(living)
+        ha.onLocationChange("$target&more-info-view=info")
+        fp.canGoBack = true
+        page.goBack()
+        idle()
+        assertEquals(1, fp.backs)
+        assertFallback(page, fp)
+        ha.onLocationChange(living)
+        idle()
+        assertNative(page, fp)
     }
 
     @Test fun aDialogThatNeverOpensDoesNotStrandTheDashboardInTheFrontend() {

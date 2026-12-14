@@ -225,6 +225,8 @@
       watching = true;
       window.addEventListener("dialog-closed", (event) => {
         if (!watching || event.wrappedJSObject?.detail?.dialog !== "ha-more-info-dialog") return;
+        // ha-more-info-dialog.ts fires from the dialog itself. A card can send the same detail.
+        if (event.composedPath()[0]?.localName !== "ha-more-info-dialog") return;
         watching = false;
         port?.postMessage({ type: "moreInfoClosed" });
       }, true);
