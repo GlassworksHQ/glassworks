@@ -170,7 +170,8 @@ internal abstract class RecorderPanelView(
             toolbar.addView(it, LayoutParams(WRAP_CONTENT, ctx.px(32f)).apply { marginEnd = ctx.px(16f) })
         }
         applyLoading()
-        toolbar.addView(pill, LayoutParams(WRAP_CONTENT, ctx.px(34f)))
+        // 32 px step buttons plus the two separately snapped borders of ha-date-range-nav.
+        toolbar.addView(pill, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
     }
 
     /** The chip opens or closes the pane on a wide screen (`_toggleSources`); on a narrow one, HA's sheet. */
@@ -381,8 +382,8 @@ internal abstract class RecorderPanelView(
         return bar
     }
 
-    private fun iconButton(icon: String, tint: Int, name: String, onClick: () -> Unit): View = FrameLayout(ctx.context).apply {
-        addView(MdiIconView(ctx.context).apply { setIcon(icon, tint) }, FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
+    private fun iconButton(icon: String, tint: Int, name: String, size: Float = 24f, onClick: () -> Unit): View = FrameLayout(ctx.context).apply {
+        addView(MdiIconView(ctx.context).apply { setIcon(icon, tint) }, FrameLayout.LayoutParams(ctx.px(size), ctx.px(size), Gravity.CENTER))
         contentDescription = name
         isClickable = true
         isFocusable = true
@@ -430,7 +431,7 @@ internal abstract class RecorderPanelView(
             val pad = ctx.px(1f).coerceAtLeast(1)
             setPadding(pad, pad, pad, pad)
         }
-        pill.addView(iconButton("mdi:chevron-left", theme.primaryTextColor, HaText.ui("ui.common.previous")) { step(false) },
+        pill.addView(iconButton("mdi:chevron-left", theme.primaryTextColor, HaText.ui("ui.common.previous"), 20f) { step(false) },
             LayoutParams(ctx.px(32f), ctx.px(32f)))
         pill.addView(divider(), LayoutParams(ctx.px(1f).coerceAtLeast(1), MATCH_PARENT))
         val range = LinearLayout(ctx.context).apply {
@@ -442,10 +443,10 @@ internal abstract class RecorderPanelView(
         }
         range.addView(MdiIconView(ctx.context).apply { setIcon("mdi:calendar", theme.primaryTextColor) }, LayoutParams(ctx.px(18f), ctx.px(18f)))
         lineBox(ctx, rangeLabel, CHIP_TEXT, 20f / CHIP_TEXT)
-        range.addView(rangeLabel, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(8f) })
+        range.addView(rangeLabel)
         pill.addView(range, LayoutParams(WRAP_CONTENT, MATCH_PARENT))
         pill.addView(divider(), LayoutParams(ctx.px(1f).coerceAtLeast(1), MATCH_PARENT))
-        pill.addView(iconButton("mdi:chevron-right", theme.primaryTextColor, HaText.ui("ui.common.next")) { step(true) },
+        pill.addView(iconButton("mdi:chevron-right", theme.primaryTextColor, HaText.ui("ui.common.next"), 20f) { step(true) },
             LayoutParams(ctx.px(32f), ctx.px(32f)))
         return pill
     }
@@ -455,6 +456,8 @@ internal abstract class RecorderPanelView(
         val now = ctx.now()
         rangeLabel.text = HaFormat.formatShortDateTimeWithConditionalYear(query.startMs, now) + " – " +
             HaFormat.formatShortDateTimeWithConditionalYear(query.endMs, now)
+        // As on the Sources chip, snap the following edge without shrinking the text's drawing box.
+        rangeLabel.layoutParams = sourceLabelParams(rangeLabel).apply { marginStart = ctx.px(8f) }
     }
 
     /** Previous or next: `shiftDateRange`, the URL replaced, the history asked for again. */
