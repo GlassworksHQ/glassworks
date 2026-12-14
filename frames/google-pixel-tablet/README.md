@@ -24,6 +24,12 @@
   </a>
 </p>
 
+<p align="center">
+  <a href="https://www.glassworks.dev/frames/google-pixel-tablet">Frame page on glassworks.dev</a> ·
+  <a href="https://kiln.glassworks.dev/android">Install with Kiln</a> ·
+  <a href="https://kiln.glassworks.dev/android/tablet">Download APK on device</a>
+</p>
+
 The Google Pixel Tablet is a **tested device** that runs [Glassworks for Generic Android](../generic-android/README.md) out of the box—no root, custom firmware, or device-specific code required. Its catalog profile lives in [`design/frame.json`](design/frame.json) (see [frames/README.md](../README.md)) and is published at [glassworks.dev/frames/google-pixel-tablet](https://www.glassworks.dev/frames/google-pixel-tablet).
 
 ## Status

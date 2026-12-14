@@ -105,7 +105,7 @@ function takeHeader(tree: Root) {
       }
       else if (isBanner(n)) continue;
       else if (hasImg(n)) head.badges.push(...n.children);
-      else if (n.properties.align === "center") head.tagline.push(...n.children.map((c) => (isEl(c, "br") ? { type: "text" as const, value: " " } : c)));
+      else if (n.properties.align === "center" && head.badges.length === 0) head.tagline.push(...n.children.map((c) => (isEl(c, "br") ? { type: "text" as const, value: " " } : c)));
       else break;
     }
     tree.children = kids.slice(i);

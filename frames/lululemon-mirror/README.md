@@ -46,6 +46,12 @@
   </a>
 </p>
 
+<p align="center">
+  <a href="https://www.glassworks.dev/frames/lululemon-mirror">Frame page on glassworks.dev</a> ·
+  <a href="https://kiln.glassworks.dev/lululemon-mirror">Install with Kiln</a> ·
+  <a href="https://www.glassworks.dev/frames">All frames</a>
+</p>
+
 This folder defines the Glassworks **frame** for the lululemon Studio Mirror. Its hardware profile lives in [`design/frame.json`](design/frame.json) (see [frames/README.md](../README.md)) and is published at [glassworks.dev/frames/lululemon-mirror](https://www.glassworks.dev/frames/lululemon-mirror).
 
 ## Credits

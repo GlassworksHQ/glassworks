@@ -45,11 +45,19 @@
   </a>
 </p>
 
+<p align="center">
+  <a href="https://www.glassworks.dev/frames/shelly-wall-display-xl">Frame page on glassworks.dev</a> ·
+  <a href="https://kiln.glassworks.dev/shelly-wall-display-xl">Install with Kiln</a> ·
+  <a href="https://www.glassworks.dev/frames">All frames</a>
+</p>
+
 **Status: beta.** The Shelly Wall Display XL (model `SAWD-3A1XE10EU2`, codename Blake) is a **full frame** for
 Glassworks on a Rockchip RK3566 panel. Its catalog profile lives in [`design/frame.json`](design/frame.json) (see
-[frames/README.md](../README.md)). Browser installation via [Kiln](https://kiln.glassworks.dev/shelly-wall-display-xl),
-one-click Undo back to stock Shelly software, the Glassworks app, root side, hardened USB ADB, and boot branding have
-all been verified end to end on a real panel.
+[frames/README.md](../README.md)) and is published at
+[glassworks.dev/frames/shelly-wall-display-xl](https://www.glassworks.dev/frames/shelly-wall-display-xl). Browser
+installation via [Kiln](https://kiln.glassworks.dev/shelly-wall-display-xl), one-click Undo back to stock Shelly
+software, the Glassworks app, background frame agent, hardened USB ADB, and boot branding have all been verified end to
+end on a real panel.
 
 ## Status
 
