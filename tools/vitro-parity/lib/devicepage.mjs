@@ -1167,11 +1167,150 @@ export function panelState(opts) {
   if (tag === 'ha-panel-history' && hass && typeof hass.formatEntityState === 'function') {
     const states = Object.values(hass.states || {});
     const door = states.find((st) => st && typeof st.entity_id === 'string' && st.entity_id.startsWith('binary_sensor.') && st.attributes && st.attributes.device_class === 'door');
+    let fmtReady = true;
     if (door) {
       try {
         const s = String(hass.formatEntityState({ ...door, state: 'off' }));
-        if (s === 'off') pending++;
-      } catch (e) { pending++; }
+        if (s === 'off') fmtReady = false;
+      } catch (e) { fmtReady = false; }
+    }
+    if (!fmtReady) pending++;
+    else {
+      // ha-panel-history computes timeline state_localize inside _getHistory() when history/stream answers and never
+      // re-computes it when entity_component translations arrive later (run 49124257783: narrow/history-panel-stored-dark
+      // kept raw "off" while Vitro drew "Closed"). Track the expected formatted signature across all timeline points so
+      // staggered entity translations trigger another refresh. Because _getHistory() starts a subscription and resolves
+      // before its callback applies _stateHistory, wait for the localized data to land before starting the redraw wait,
+      // and restore the prior populated history (relocalized) if the replacement subscription fails (#2251).
+      const inspectTimeline = () => {
+        const hasTimeline = Boolean(el._stateHistory && Array.isArray(el._stateHistory.timeline) && el._stateHistory.timeline.length > 0);
+        if (!hasTimeline) return { hasTimeline: false, stale: false, fmtSig: '' };
+        const sigParts = [];
+        let stale = false;
+        for (const tl of el._stateHistory.timeline) {
+          const st = tl && hass.states && hass.states[tl.entity_id];
+          if (!st || !Array.isArray(tl.data)) continue;
+          for (const pt of tl.data) {
+            if (!pt || pt.state == null) continue;
+            let expected = pt.state_localize;
+            try { expected = String(hass.formatEntityState({ ...st, state: pt.state })); } catch (e) { /* keep current */ }
+            sigParts.push(`${tl.entity_id}:${pt.state}=${expected}`);
+            if (pt.state_localize !== expected) stale = true;
+          }
+        }
+        return { hasTimeline: true, stale, fmtSig: sigParts.join('|') };
+      };
+      const snapshotHistory = (history) => ({
+        ...history,
+        timeline: history.timeline.map((tl) => (tl && Array.isArray(tl.data)
+          ? { ...tl, data: tl.data.map((pt) => (pt ? { ...pt } : pt)) }
+          : tl)),
+      });
+      const relocalizeHistory = (history) => ({
+        ...history,
+        timeline: history.timeline.map((tl) => {
+          const st = tl && hass.states && hass.states[tl.entity_id];
+          if (!st || !Array.isArray(tl.data)) return tl;
+          return {
+            ...tl,
+            data: tl.data.map((pt) => {
+              if (!pt || pt.state == null) return pt;
+              try { return { ...pt, state_localize: String(hass.formatEntityState({ ...st, state: pt.state })) }; } catch (e) { return pt; }
+            }),
+          };
+        }),
+      });
+      const startRedrawWait = (tracker) => {
+        tracker.phase = 'redrawing';
+        const hasAsync = Boolean(
+          (el.updateComplete && typeof el.updateComplete.then === 'function')
+          || typeof requestAnimationFrame === 'function',
+        );
+        if (!hasAsync) {
+          tracker.phase = 'done';
+          return;
+        }
+        Promise.resolve(el.updateComplete)
+          .then(() => {
+            const charts = el.shadowRoot && find(el.shadowRoot, 'state-history-charts');
+            return charts && charts.updateComplete;
+          })
+          .then(() => (typeof requestAnimationFrame === 'function'
+            ? new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+            : undefined))
+          .catch(() => {})
+          .finally(() => {
+            if (el.__gwHistoryRefresh === tracker) tracker.phase = 'done';
+          });
+      };
+      const restoreBackup = (tracker) => {
+        if (tracker.backup) {
+          el._stateHistory = relocalizeHistory(tracker.backup);
+          if ('_error' in el) el._error = undefined;
+          if ('_isLoading' in el) el._isLoading = false;
+          if (typeof el.requestUpdate === 'function') el.requestUpdate();
+        }
+        startRedrawWait(tracker);
+      };
+      const advanceAwaiting = (tracker) => {
+        if (el.__gwHistoryRefresh !== tracker || tracker.phase !== 'awaiting-data') return;
+        const cur = inspectTimeline();
+        if (tracker.fetchFailed || Boolean(el._error) || (!cur.hasTimeline && !el._isLoading && tracker.fetchSettled)) {
+          restoreBackup(tracker);
+        } else if (cur.hasTimeline && !cur.stale && !el._isLoading && tracker.fetchSettled) {
+          startRedrawWait(tracker);
+        }
+      };
+
+      const cur = inspectTimeline();
+      const state = el.__gwHistoryRefresh;
+      if (state && state.phase === 'redrawing') {
+        pending++;
+      } else if (state && state.phase === 'awaiting-data') {
+        advanceAwaiting(state);
+        pending++;
+      } else if (cur.hasTimeline && cur.stale) {
+        if (!state || state.sig !== cur.fmtSig) {
+          const tracker = {
+            sig: cur.fmtSig,
+            phase: 'awaiting-data',
+            backup: snapshotHistory(el._stateHistory),
+            fetchSettled: false,
+            fetchFailed: false,
+          };
+          el.__gwHistoryRefresh = tracker;
+          if (typeof el._getHistory === 'function') {
+            let ret;
+            try {
+              ret = el._getHistory();
+            } catch (e) {
+              tracker.fetchFailed = true;
+              tracker.fetchSettled = true;
+            }
+            if (ret && typeof ret.then === 'function') {
+              ret.then(
+                () => {
+                  if (el.__gwHistoryRefresh !== tracker) return;
+                  tracker.fetchSettled = true;
+                  advanceAwaiting(tracker);
+                },
+                () => {
+                  if (el.__gwHistoryRefresh !== tracker) return;
+                  tracker.fetchFailed = true;
+                  tracker.fetchSettled = true;
+                  advanceAwaiting(tracker);
+                },
+              );
+            } else {
+              tracker.fetchSettled = true;
+              advanceAwaiting(tracker);
+            }
+          } else {
+            restoreBackup(tracker);
+          }
+        }
+        pending++;
+      }
     }
   }
   let pickerOpen = false;
