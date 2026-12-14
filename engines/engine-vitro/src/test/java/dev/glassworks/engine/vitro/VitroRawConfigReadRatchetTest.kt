@@ -357,7 +357,7 @@ class VitroRawConfigReadRatchetTest {
             "compat/NativeOptions.kt" to 5,
             "compat/WebFallback.kt" to 6,
             "model/EntityFilterConfig.kt" to 2,
-            "model/EntityRowConfig.kt" to 4,
+            "model/EntityRowConfig.kt" to 3,
             "model/HaConfigErrors.kt" to 1,
             "model/HomeDashboardStrategy.kt" to 3,
             "model/HomeEntityFilters.kt" to 1,
