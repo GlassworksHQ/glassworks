@@ -183,6 +183,52 @@ broken:
 	return EPROTO;
 }
 
+struct avc_picture {
+	uint64_t pts;
+	size_t size;
+	uint8_t data[];
+};
+
+void avc_queue_clear(struct avc_queue *q)
+{
+	while (q->count) mem_deref(q->waiting[--q->count]);
+}
+
+int avc_queue_drain(struct avc_queue *q, avc_input_h *input, void *arg)
+{
+	while (q->count) {
+		struct avc_picture *p = q->waiting[0];
+		int err = input(p->data, p->size, p->pts, arg);
+		if (err) return err;
+		mem_deref(p);
+		--q->count;
+		memmove(q->waiting, q->waiting + 1, q->count * sizeof(*q->waiting));
+	}
+	return 0;
+}
+
+int avc_queue_submit(struct avc_queue *q, const uint8_t *data, size_t size, uint64_t pts_us,
+	avc_input_h *input, void *arg)
+{
+	int err = avc_queue_drain(q, input, arg);
+	if (!err) err = input(data, size, pts_us, arg);
+	if (err != EAGAIN) return err;
+
+	/* A full queue breaks the reference chain. avc_receive will request a
+	 * picture update and ignore dependent pictures until the next IDR. */
+	if (q->count == RE_ARRAY_SIZE(q->waiting) || size > MAX_AU) {
+		avc_queue_clear(q);
+		return EPROTO;
+	}
+	struct avc_picture *p = mem_alloc(sizeof(*p) + size, NULL);
+	if (!p) return ENOMEM;
+	p->pts = pts_us;
+	p->size = size;
+	memcpy(p->data, data, size);
+	q->waiting[q->count++] = p;
+	return 0;
+}
+
 int avc_dimensions(const struct avc_sets *cfg, unsigned *width, unsigned *height)
 {
 	/* Parse the unescaped SPS payload for the initial decoder dimensions.

@@ -16,3 +16,16 @@ struct avc_rx *avc_alloc(const char *fmtp, bool mode1);
 int avc_dimensions(const struct avc_sets *cfg, unsigned *width, unsigned *height);
 void avc_reset(struct avc_rx *rx);
 int avc_receive(struct avc_rx *rx, struct viddec_packet *pkt, avc_submit_h *submit, void *arg);
+
+/* One decoder configuration per queue. The codec returns EAGAIN while
+ * all input slots are in use. Only then do we copy compressed pictures. */
+struct avc_picture;
+struct avc_queue {
+	struct avc_picture *waiting[3];
+	unsigned count;
+};
+typedef int (avc_input_h)(const uint8_t *data, size_t size, uint64_t pts_us, void *arg);
+void avc_queue_clear(struct avc_queue *q);
+int avc_queue_drain(struct avc_queue *q, avc_input_h *input, void *arg);
+int avc_queue_submit(struct avc_queue *q, const uint8_t *data, size_t size, uint64_t pts_us,
+	avc_input_h *input, void *arg);

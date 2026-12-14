@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 /* Android owns decoding and presentation. Only compressed bytes pass through
- * the shard. Never wait for a buffer on the SIP loop. */
+ * the shard. A busy input slot must not hold up the SIP loop. */
 #include <errno.h>
 #include <string.h>
 #include <android/native_window.h>
@@ -14,6 +14,7 @@ struct renderer {
 	ANativeWindow *window;
 	AMediaCodec *codec;
 	struct avc_sets config;
+	struct avc_queue input;
 	struct tmr drain;
 	unsigned pending;
 	uint64_t last_output;
@@ -33,6 +34,7 @@ struct renderer *renderer_open(ANativeWindow *window)
 static void stop(struct renderer *r)
 {
 	tmr_cancel(&r->drain);
+	avc_queue_clear(&r->input);
 	if (r->codec) {
 		AMediaCodec_stop(r->codec);
 		AMediaCodec_delete(r->codec);
@@ -74,11 +76,30 @@ static int start(struct renderer *r, const struct avc_sets *cfg)
 	return 0;
 }
 
-/* Output may arrive after the last input. Poll only while frames are pending,
- * and give a stalled decoder a bounded time to return a frame. */
-static void drain(void *arg)
+static int feed(const uint8_t *data, size_t size, uint64_t pts_us, void *arg)
 {
 	struct renderer *r = arg;
+	/* Wait at most 1 ms. A longer stall goes back to the re timer. */
+	ssize_t index = AMediaCodec_dequeueInputBuffer(r->codec, 1000);
+	if (index == AMEDIACODEC_INFO_TRY_AGAIN_LATER) return EAGAIN;
+	if (index < 0) return EIO;
+	size_t capacity = 0;
+	uint8_t *buf = AMediaCodec_getInputBuffer(r->codec, (size_t)index, &capacity);
+	if (!buf || size > capacity) return EIO;
+	memcpy(buf, data, size);
+	if (AMediaCodec_queueInputBuffer(r->codec, (size_t)index, 0, size, pts_us, 0) != AMEDIA_OK)
+		return EIO;
+	if (!r->pending) r->last_output = tmr_jiffies();
+	++r->pending;
+	return 0;
+}
+
+static void retry(void *arg);
+
+/* Output may arrive after the last input. Poll only while frames are pending,
+ * and give a stalled decoder a bounded time to return a frame. */
+static void drain(struct renderer *r)
+{
 	for (unsigned i = 0; i < 16; i++) {
 		AMediaCodecBufferInfo info;
 		ssize_t index = AMediaCodec_dequeueOutputBuffer(r->codec, &info, 0);
@@ -92,11 +113,19 @@ static void drain(void *arg)
 		if (r->pending) --r->pending;
 		r->last_output = tmr_jiffies();
 	}
-	if (r->pending && tmr_jiffies() - r->last_output > 2000) {
+	if ((r->pending || r->input.count) && tmr_jiffies() - r->last_output > 2000) {
 		stop(r);
 		return;
 	}
-	if (r->pending) tmr_start(&r->drain, 10, drain, r);
+	if (r->input.count || r->pending) tmr_start(&r->drain, r->input.count ? 5 : 10, retry, r);
+}
+
+static void retry(void *arg)
+{
+	struct renderer *r = arg;
+	int err = avc_queue_drain(&r->input, feed, r);
+	if (err && err != EAGAIN) stop(r);
+	else drain(r);
 }
 
 int renderer_submit(const struct avc_sets *cfg, const uint8_t *data, size_t size,
@@ -108,23 +137,12 @@ int renderer_submit(const struct avc_sets *cfg, const uint8_t *data, size_t size
 		stop(r);
 	if (!r->codec && (!idr || start(r, cfg))) return EPROTO;
 
-	ssize_t index = AMediaCodec_dequeueInputBuffer(r->codec, 0);
-	/* A just-started decoder may still be preparing its input buffers.
-	 * Request a fresh IDR without repeatedly tearing it down. */
-	if (index == AMEDIACODEC_INFO_TRY_AGAIN_LATER) return EPROTO;
-	if (index < 0) goto failed;
-	size_t capacity = 0;
-	uint8_t *buf = AMediaCodec_getInputBuffer(r->codec, (size_t)index, &capacity);
-	if (!buf || size > capacity) goto failed;
-	memcpy(buf, data, size);
-	if (AMediaCodec_queueInputBuffer(r->codec, (size_t)index, 0, size, pts_us, 0) != AMEDIA_OK)
-		goto failed;
-	if (!r->pending) r->last_output = tmr_jiffies();
-	++r->pending;
+	if (!r->pending && !r->input.count) r->last_output = tmr_jiffies();
+	int err = avc_queue_submit(&r->input, data, size, pts_us, feed, r);
+	if (err) {
+		if (err != EPROTO) stop(r);
+		return err;
+	}
 	drain(r);
 	return r->codec ? 0 : EPROTO;
-
-failed:
-	stop(r);
-	return EPROTO;
 }

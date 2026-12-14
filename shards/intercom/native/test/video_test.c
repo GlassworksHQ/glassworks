@@ -55,8 +55,73 @@ static int packet(struct avc_rx *rx, uint16_t seq, uint32_t ts, bool marker,
 
 #define SEND(seq, ts, m, ...) packet(rx, seq, ts, m, (const uint8_t[]){__VA_ARGS__}, sizeof((uint8_t[]){__VA_ARGS__}))
 
+struct fake_codec {
+	struct avc_queue input;
+	unsigned slots, frames;
+	uint8_t received[8];
+};
+
+static int feed(const uint8_t *data, size_t size, uint64_t pts, void *arg)
+{
+	struct fake_codec *codec = arg;
+	if (!codec->slots) return EAGAIN;
+	--codec->slots;
+	assert(size == 6 && data[3] == 1 && data[5] == pts);
+	codec->received[codec->frames++] = data[5];
+	return 0;
+}
+
+static int enqueue(const struct avc_sets *sets, const uint8_t *data, size_t size,
+	uint64_t pts, bool idr, void *arg)
+{
+	struct fake_codec *codec = arg;
+	assert(sets->sps_size && sets->pps_size && idr == (data[4] == 0x65));
+	return avc_queue_submit(&codec->input, data, size, pts, feed, codec);
+}
+
+/* As in video_stream_decode, a nonzero return requests a picture update. */
+static int picture(struct avc_rx *rx, struct fake_codec *codec, uint8_t seq, bool idr)
+{
+	uint8_t data[] = {idr ? 0x65 : 0x41, seq};
+	struct rtp_header h = {.m = true, .seq = seq, .ts = seq};
+	struct mbuf mb = {.buf = data, .size = sizeof(data), .end = sizeof(data)};
+	struct viddec_packet pkt = {.hdr = &h, .mb = &mb, .timestamp = seq};
+	return avc_receive(rx, &pkt, enqueue, codec);
+}
+
+static void stalls(void)
+{
+	struct avc_rx *rx = avc_alloc("sprop-parameter-sets=ZwE=,aAI=", true);
+	struct fake_codec codec = {0};
+	assert(rx);
+	/* Cold start. No PLI, and retries preserve the bytes, timestamps and order. */
+	assert(!picture(rx, &codec, 1, true));
+	assert(!picture(rx, &codec, 2, false));
+	assert(codec.input.count == 2 && !codec.frames);
+	codec.slots = 1;
+	assert(avc_queue_drain(&codec.input, feed, &codec) == EAGAIN);
+	codec.slots = 2;
+	assert(!picture(rx, &codec, 3, false));
+	assert(!codec.input.count && codec.frames == 3);
+	assert(!memcmp(codec.received, (uint8_t[]){1,2,3}, 3));
+
+	/* No slots for four pictures. Discard the broken chain and resume at an IDR. */
+	for (unsigned i = 4; i <= 6; ++i) assert(!picture(rx, &codec, i, false));
+	assert(picture(rx, &codec, 7, false) == EPROTO);
+	assert(!codec.input.count);
+	codec.slots = 1;
+	assert(picture(rx, &codec, 8, false) == EPROTO);
+	assert(!picture(rx, &codec, 9, true));
+	assert(codec.frames == 4 && codec.received[3] == 9);
+	assert(!picture(rx, &codec, 10, false));
+	avc_queue_clear(&codec.input);
+	assert(!codec.input.count);
+	mem_deref(rx);
+}
+
 static void unit(void)
 {
+	stalls();
 	struct avc_rx *rx = avc_alloc(NULL, true);
 	assert(rx);
 	assert(!SEND(65534, 1, true, 0x78,0,2,0x67,1,0,2,0x68,2));
