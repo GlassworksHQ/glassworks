@@ -3,7 +3,7 @@
  "frame": "tablet",
  "source": "fakeha",
  "pngSha256": "e1a740c3b2323c553555ef500e34d9bb48139b1b6860b7c9248f2396c11ec8e0",
- "captureEnv": 2,
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -30,7 +30,8 @@
    "w": 580,
    "h": 289.78,
    "type": "ha-more-info-dialog",
-   "mode": "dialog"
+   "mode": "dialog",
+   "toggleButtons": []
   }
  ],
  "texts": [
@@ -208,7 +209,7 @@
     "original_name": "Goodnight",
     "platform": "script",
     "translation_key": null,
-    "unique_id": "script.goodnight",
+    "unique_id": "goodnight",
     "aliases": [],
     "capabilities": null,
     "device_class": null,

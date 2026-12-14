@@ -2,8 +2,8 @@
  "case": "more-info-script-queued-light",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "aa7b8931d3bd701ea24e4a54b5c565b716a204e17dd20dffc22580b08a8948d9",
- "captureEnv": 2,
+ "pngSha256": "f598bc6117c70842c6221c4be074c2f8cb74289306ca7dd2bb0c898f434f204d",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -30,7 +30,8 @@
    "w": 960,
    "h": 432,
    "type": "ha-more-info-dialog",
-   "mode": "bottom-sheet"
+   "mode": "bottom-sheet",
+   "toggleButtons": []
   }
  ],
  "texts": [
@@ -78,7 +79,7 @@
    "clipped": false,
    "text": "1 queued",
    "x": 451.5,
-   "y": 188.78,
+   "y": 189.78,
    "w": 57,
    "h": 16,
    "size": 14,
@@ -221,7 +222,7 @@
     "original_name": "Goodnight",
     "platform": "script",
     "translation_key": null,
-    "unique_id": "script.goodnight",
+    "unique_id": "goodnight",
     "aliases": [],
     "capabilities": null,
     "device_class": null,
