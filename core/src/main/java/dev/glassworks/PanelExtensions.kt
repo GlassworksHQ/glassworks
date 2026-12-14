@@ -23,7 +23,11 @@ interface PanelExtensions {
     fun page(context: Context, restart: () -> Unit): SettingsSection
     fun clear(context: Context): Boolean
     fun manage(context: Context, restart: () -> Unit): ManageExtensions
-    fun attach(root: FrameLayout, covered: () -> Boolean): Layer
+    /**
+     * The extensions' layer over [root]. [covered]: something of the panel's is over the dashboard. [hideMenu] closes
+     * the settings menu, for a card that can't wait under it (a shard's call, as a notification does).
+     */
+    fun attach(root: FrameLayout, covered: () -> Boolean, hideMenu: () -> Unit = {}): Layer
 
     interface Layer {
         fun bindIdle(prefs: KioskPrefs)

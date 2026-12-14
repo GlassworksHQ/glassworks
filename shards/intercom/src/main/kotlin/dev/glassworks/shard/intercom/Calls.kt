@@ -21,6 +21,9 @@ interface CallScreen {
     /** The panel's volume is now [level], 0 to 1: the card reads it out. */
     fun volume(level: Float) {}
 
+    /** A call this panel made to another panel didn't go through: [message] says why, for a moment. */
+    fun failed(name: String, message: String) {}
+
     /** No call: take it down. */
     fun dismiss()
 }
@@ -56,14 +59,17 @@ class Calls(
     private val registration: (Boolean, String) -> Unit = { _, _ -> },
     /** A call's audio opened (true) or closed (false): the call stream goes to full and back ([CallStream]). */
     private val audio: (Boolean) -> Unit = {},
+    /** Calls between panels (#2289): who may ring, the proofs each way. Null: server calls only. */
+    private val gate: PanelGate? = null,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     /** Where the call is. [word] is the state Home Assistant sees. */
     sealed class State(val word: String) {
         object Idle : State("idle")
-        data class Ringing(val id: String, val caller: String) : State("ringing")
-        /** Calling out; [id] comes with the agent's first event about it. */
-        data class Calling(val id: String?, val target: String, val hangUpWhenKnown: Boolean = false) : State("calling")
+        /** [panel]: the calling panel's id, for a call between panels. */
+        data class Ringing(val id: String, val caller: String, val panel: String? = null) : State("ringing")
+        /** Calling out; [id] comes with the agent's first event about it. [panel]: the called panel's id. */
+        data class Calling(val id: String?, val target: String, val hangUpWhenKnown: Boolean = false, val panel: String? = null) : State("calling")
         data class InCall(val id: String, val peer: String, val sinceMs: Long, val muted: Boolean) : State("in_call")
     }
 
@@ -89,9 +95,16 @@ class Calls(
             }
             is SipEvent.Established -> when {
                 s is State.Ringing && s.id == e.id -> established(e.id, s.caller)
+                s is State.Calling && s.id == e.id && s.panel != null -> answeredByPanel(s, e)
                 s is State.Calling && s.id == e.id -> established(e.id, shown(s.target))
             }
-            is SipEvent.Closed -> if (idOf(s) == e.id) ended(e.reason)
+            is SipEvent.Secure -> if (idOf(s) == e.id) log("call media encrypted")
+            is SipEvent.Message -> gate?.message(e.source, e.body)
+            is SipEvent.Closed -> if (idOf(s) == e.id) {
+                // A call to another panel that never got on: the card says why, usefully, not just "failed".
+                if (s is State.Calling && s.panel != null && e.reason.isNotBlank()) screen.failed(s.target, gate?.failed(s.target, e.reason) ?: e.reason)
+                ended(e.reason)
+            }
             is SipEvent.AudioError -> log("audio error: ${e.text}")
             is SipEvent.Registered -> registration(true, e.text)
             is SipEvent.RegisterFailed -> registration(false, e.text)
@@ -103,7 +116,20 @@ class Calls(
     private fun shown(uri: String): String = uri.removePrefix("sip:").substringBefore('@').ifBlank { uri }
 
     private fun incoming(e: SipEvent.Incoming) {
-        val caller = e.name ?: shown(e.peer)
+        var panel: String? = null
+        var caller = e.name ?: shown(e.peer)
+        if (e.panel != null) {
+            // With no server behind it, a panel rings only for a panel it knows, on a local address, that proves it.
+            when (val check = gate?.incoming(e.id, e.panel) ?: PanelGate.Check.Refused(CallSignature.Verdict.UNKNOWN_PANEL, null)) {
+                is PanelGate.Check.Refused -> {
+                    log("refused a call to the panel account (${check.why.name.lowercase()})")
+                    // The caller's card says the clocks disagree, not just "refused", when that's why.
+                    sip.refuse(e.id, clocksDisagree = check.why == CallSignature.Verdict.CLOCKS_DISAGREE)
+                    return
+                }
+                is PanelGate.Check.Trusted -> { panel = check.panelId; caller = check.name }
+            }
+        }
         lastCaller = caller
         // Someone's at the door whatever happens next: Home Assistant hears it rang, after it knows who.
         changed()
@@ -123,10 +149,27 @@ class Calls(
             sip.decline(e.id)
             return
         }
-        state = State.Ringing(e.id, caller)
+        state = State.Ringing(e.id, caller, panel)
         ringer.start()
         screen.incoming(caller)
         changed()
+    }
+
+    /** A panel this one called answered: on only if the answer proves it's that panel. */
+    private fun answeredByPanel(s: State.Calling, e: SipEvent.Established) {
+        val check = gate?.answered(e.id, s.panel!!, e.panel ?: PanelCall("", null, null))
+            ?: PanelGate.Check.Refused(CallSignature.Verdict.NO_HEADER, s.panel)
+        if (check is PanelGate.Check.Refused) {
+            log("hung up on ${s.panel!!.take(4)}…: its answer didn't prove it (${check.why.name.lowercase()})")
+            screen.failed(s.target, gate?.failed(s.target, "", check.why) ?: s.target)
+            sip.hangUp(e.id)
+            ended("")
+            return
+        }
+        // The bridge muted the microphone on this call when the answer came (intercom.c, ESTABLISHED): it opens now
+        // that the answer proved it's that panel, so nothing of this room reaches whoever else might have answered.
+        sip.mute(e.id, false)
+        established(e.id, s.target)
     }
 
     private fun established(id: String, peer: String) {
@@ -213,11 +256,37 @@ class Calls(
         null
     }
 
+    /**
+     * Calls another panel ([PanelDirectory.Entry]) from the panel-to-panel account; [sign] makes the INVITE's proof
+     * once its Call-ID and this panel's fingerprint exist. The same path for the settings' Call button and Home
+     * Assistant's `call` with a panel's name.
+     */
+    fun dialPanel(name: String, panelId: String, uri: String, sign: (callId: String, fingerprint: String) -> String): Problem? = await {
+        if (state != State.Idle) return@await BUSY
+        if (!microphone.take()) return@await MICROPHONE_BUSY
+        if (!speaker.take()) {
+            microphone.release()
+            return@await SPEAKER_BUSY
+        }
+        state = State.Calling(null, name, panel = panelId)
+        val err = sip.dialPanel(uri, sign)
+        if (err != 0) {
+            microphone.release()
+            speaker.release()
+            state = State.Idle
+            return@await Problem(CANT_CALL, err)
+        }
+        screen.calling(name)
+        changed()
+        null
+    }
+
     /** Answers the call that's ringing. */
     fun answer(): Problem? = await {
         val s = state as? State.Ringing ?: return@await NO_CALL
         ringer.stop()
-        val err = sip.answer(s.id)
+        val header = s.panel?.let { gate?.answerHeader(s.id, it) }
+        val err = if (s.panel != null && header != null) sip.answer(s.id, header) else sip.answer(s.id)
         if (err != 0) { ended(""); Problem(CANT_ANSWER, err) } else null
     }
 

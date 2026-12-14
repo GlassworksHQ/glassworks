@@ -40,6 +40,7 @@ private class InstalledShards(private val runtime: Glassworks) : PanelExtensions
                 microphone = ShardMicrophone(voice),
                 started = { id -> host.store.markStarted(id) },
                 volume = ShardVolume(runtime.volume(context.context)),
+                peers = { id -> HaPeers(id) },
             ),
         ).also { active = it }
     }
@@ -60,9 +61,10 @@ private class InstalledShards(private val runtime: Glassworks) : PanelExtensions
         return ManageShards(host, links, updates, freeSpace = { context.filesDir.usableSpace }, restart = restart)
     }
 
-    override fun attach(root: FrameLayout, covered: () -> Boolean): PanelExtensions.Layer = ShardLayer(root, covered)
+    override fun attach(root: FrameLayout, covered: () -> Boolean, hideMenu: () -> Unit): PanelExtensions.Layer =
+        ShardLayer(root, covered, hideMenu)
 
-    private inner class ShardLayer(private val root: FrameLayout, private val covered: () -> Boolean) :
+    private inner class ShardLayer(private val root: FrameLayout, private val covered: () -> Boolean, hideMenu: () -> Unit) :
         FrameLayout(root.context), PanelExtensions.Layer {
         private val touch = WakeTouch()
         private var display: IdleDisplay? = null
@@ -72,7 +74,7 @@ private class InstalledShards(private val runtime: Glassworks) : PanelExtensions
             root.addView(this, LayoutParams(-1, -1))
             overlays.attach(this, {
                 ShardOverlays.androidQuiet(context) || runtime.panes.any { it is DoNotDisturb && it.doNotDisturb }
-            }, { runtime.screen.wake("shard") })
+            }, { runtime.screen.wake("shard") }, hideMenu)
         }
 
         override fun bindIdle(prefs: KioskPrefs) {

@@ -60,6 +60,16 @@ public interface ShardContext {
     /** The panel's master volume. Changing it changes the panel's volume for everyone. */
     public val volume: PanelVolume
 
+    /**
+     * This same shard's published `peer` value on the other Glassworks panels in this Home Assistant ([PeerDirectory]).
+     * The empty fallback is for test hosts, so a shard built against an older SDK still has a context to fake; the
+     * panel always supplies the real directory.
+     */
+    public val peers: PeerDirectory get() = object : PeerDirectory {
+        override val prefix: String = "$id-peer/"
+        override fun list(): List<Peer> = emptyList()
+    }
+
     /** Offer an idle screen. The owner chooses whether to use it. */
     public val screensaver: ScreensaverHost
 

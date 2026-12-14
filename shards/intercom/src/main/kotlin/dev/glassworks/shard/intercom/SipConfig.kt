@@ -9,6 +9,9 @@ object SipConfig {
 
     /** Where baresip listens for SIP, on every address: the port door stations call. */
     const val SIP_PORT = 5060
+    /** The audio ports: RTP and RTCP for the calls baresip allows at once, with room to spare. */
+    const val RTP_FIRST = 10000
+    const val RTP_LAST = 10100
 
     /** How long an unanswered incoming call rings, in seconds: two minutes, or less if the caller hangs up. */
     const val RING_S = 120
@@ -41,6 +44,8 @@ object SipConfig {
             line("opus_stereo", "no")
             line("opus_sprop_stereo", "no")
             line("rtp_stats", "yes")
+            // A small, fixed range, so a firewall between panels can allow it (README, Good to know).
+            line("rtp_ports", "$RTP_FIRST-$RTP_LAST")
             for (m in modules) line("module", "$m.so")
         }
     }
@@ -62,6 +67,19 @@ object SipConfig {
         val name = a.displayName.trim().filter { it >= ' ' && it != '"' && it != '\\' }.take(NAME_MAX)
         val who = if (name.isEmpty()) "" else "\"$name\" "
         return who + "<sip:" + user + "@" + server + ">;regint=" + REGISTER_S + ";answermode=manual"
+    }
+
+    /** The panel-to-panel account's user (#2289): every panel answers other panels at sip:gw-panel@<its address>. */
+    const val PANEL_USER = "gw-panel"
+
+    /**
+     * The panel-to-panel account (#2289): no registrar, DTLS-SRTP required, answered by hand like the server's. [name]
+     * is what another panel shows for a call from this one.
+     */
+    fun panelAor(name: String): String {
+        val n = name.trim().filter { it >= ' ' && it != '"' && it != '\\' }.take(NAME_MAX)
+        val who = if (n.isEmpty()) "" else "\"$n\" "
+        return who + "<sip:" + PANEL_USER + "@panel.invalid>;regint=0;mediaenc=dtls_srtp;answermode=manual"
     }
 
     /**

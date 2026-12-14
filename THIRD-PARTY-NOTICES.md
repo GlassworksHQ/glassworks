@@ -778,6 +778,8 @@ built from pinned, hash-checked sources by `shards/intercom/native/build.sh` wit
   auresamp, ice, stun, turn, srtp, dtls_srtp, in_band_dtmf, rtcpsummary, vumeter. Licence: BSD-3-Clause, Copyright (C)
   2020 - 2026, Baresip Foundation; Copyright (c) 2010 - 2024, Alfred E. Heggestad; Copyright (c) 2010 - 2021, Richard
   Aas; Copyright (c) 2010 - 2021, Creytiv.com. https://github.com/baresip/baresip
+  **Modified:** Glassworks carries two patches to it, `shards/intercom/native/patches/` (custom headers on a call's
+  2xx answer both ways, and a `call_sdp()` getter), each with its upstream function and reason in its header.
 - **re (libre)** 4.14.0 (tag commit `7e18b65d09696a1b0418888d82be2e44e2917af6`), `libre.so`: BSD-3-Clause, Copyright
   (C) 2020 - 2026, Baresip Foundation; Copyright (c) 2010 - 2024, Alfred E. Heggestad; Copyright (c) 2010 - 2020,
   Richard Aas; Copyright (c) 2010 - 2020, Creytiv.com. https://github.com/baresip/re

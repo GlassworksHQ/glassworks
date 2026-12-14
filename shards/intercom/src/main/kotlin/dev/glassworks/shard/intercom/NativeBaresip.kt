@@ -21,19 +21,41 @@ class NativeBaresip : Sip {
     override fun sync() = nativeSync()
     override fun playbackGain(gain: Float) = nativeGain(gain)
     override fun register(): Int = nativeRegister()
+    override fun local(aor: String?): Int = nativeLocal(aor)
+    override fun answer(id: String, header: String): Int = nativeAnswerWith(id, header)
+    override fun refuse(id: String, clocksDisagree: Boolean): Int = nativeRefuse(id, clocksDisagree)
+    override fun localFingerprint(id: String): String? = nativeLocalFingerprint(id)
+    override fun message(uri: String, body: String): Int = nativeMessage(uri, body)
+
+    /** Two steps around the signing: the call exists (its Call-ID and this panel's fingerprint), then the INVITE goes. */
+    override fun dialPanel(uri: String, sign: (callId: String, fingerprint: String) -> String): Int {
+        val fingerprint = nativePanelPrepare()?.takeIf { it.isNotEmpty() } ?: return ENOENT
+        // baresip makes the Call-ID inside the connect; the bridge asks for the proof then (panelProof).
+        signing = { callId -> sign(callId, fingerprint) }
+        return try { nativePanelConnect(uri) } finally { signing = null }
+    }
+
+    /** The proof for the panel call being connected now, once its Call-ID exists; null if there's none. */
+    @Volatile private var signing: ((String) -> String)? = null
+
+    @Suppress("unused") // called from native code, on the thread that's connecting
+    private fun panelProof(callId: String?, fingerprint: String?): String? =
+        if (callId.isNullOrEmpty()) null else runCatching { signing?.invoke(callId) }.getOrNull()
 
     /** From the native loop thread: intercom.c's event codes. */
     @Suppress("unused") // called from native code
-    private fun onEvent(code: Int, id: String?, peer: String?, name: String?, text: String?) {
+    private fun onEvent(code: Int, id: String?, peer: String?, name: String?, text: String?, extra: String?) {
         val e = when (code) {
             1 -> SipEvent.Registered(text.orEmpty())
             2 -> SipEvent.RegisterFailed(text.orEmpty())
-            3 -> SipEvent.Incoming(id ?: return, peer.orEmpty(), name?.takeIf { it.isNotBlank() })
+            3 -> SipEvent.Incoming(id ?: return, peer.orEmpty(), name?.takeIf { it.isNotBlank() }, panelCall(extra))
             4 -> SipEvent.Outgoing(id ?: return, peer.orEmpty())
             5 -> SipEvent.Ringing(id ?: return)
-            6 -> SipEvent.Established(id ?: return)
+            6 -> SipEvent.Established(id ?: return, panelCall(extra))
             7 -> SipEvent.Closed(id ?: return, text.orEmpty())
             8 -> SipEvent.AudioError(id.orEmpty(), text.orEmpty())
+            9 -> SipEvent.Secure(id ?: return)
+            10 -> SipEvent.Message(extra ?: return, text ?: return)
             else -> return
         }
         listener(e)
@@ -48,6 +70,13 @@ class NativeBaresip : Sip {
     private external fun nativeSync()
     private external fun nativeGain(gain: Float)
     private external fun nativeRegister(): Int
+    private external fun nativeLocal(aor: String?): Int
+    private external fun nativeAnswerWith(id: String, header: String): Int
+    private external fun nativeRefuse(id: String, clocksDisagree: Boolean): Int
+    private external fun nativePanelPrepare(): String?
+    private external fun nativePanelConnect(uri: String): Int
+    private external fun nativeLocalFingerprint(id: String): String?
+    private external fun nativeMessage(uri: String, body: String): Int
 
     companion object {
         private const val ANSWER = 1
@@ -55,6 +84,18 @@ class NativeBaresip : Sip {
         private const val HANG_UP = 3
         private const val MUTE = 4
         private const val UNMUTE = 5
+        private const val ENOENT = 2
+
+        /**
+         * intercom.c's "<source>\t<fingerprint>\t<header>" for a call on the panel account, or null for a server call
+         * (no details at all). Details that don't parse still make a panel call, with what's missing left out: it then
+         * fails the proof check and is refused. A call on the panel account never passes as a server call.
+         */
+        fun panelCall(extra: String?): PanelCall? {
+            if (extra == null) return null
+            val p = extra.split('\t', limit = 3)
+            return PanelCall(p[0], p.getOrNull(2)?.ifBlank { null }, p.getOrNull(1)?.ifBlank { null })
+        }
 
         /** Loads the libraries, each after what it needs, so the linker finds them in the shard's folder. */
         fun load() {

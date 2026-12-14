@@ -18,6 +18,7 @@ internal fun Setting.settingKey(): String? = when (this) {
     is Setting.Number -> key
     is Setting.SignIn -> key
     is Setting.Password -> key
+    is Setting.Button -> key
     else -> null
 }
 
@@ -25,6 +26,7 @@ internal fun Setting.settingKey(): String? = when (this) {
 internal fun shardSection(
     id: String, name: String, settings: List<Setting>, prefs: SharedPreferences, secrets: ShardSecrets,
     current: (String) -> Setting?,
+    pressed: (String) -> Unit = {},
     changed: (String) -> Unit,
 ): SettingsSection {
     // An editor can outlive its list. Labels may change, but the value must still fit the current control.
@@ -58,6 +60,13 @@ internal fun shardSection(
         for (s in settings) {
             val item = when (s) {
                 is Setting.Note -> SettingsItem.Note { s.text }
+                // A command, not a value: nothing saved. Manage runs it only for a Home Assistant sign-in (an
+                // administrator), since a button may act on the panel (a call opens its microphone).
+                is Setting.Button -> SettingsItem.Action(s.title, { s.detail }, s.label, needsHomeAssistant = true) { done ->
+                    if (current(s.key) !is Setting.Button) return@Action done(SettingsChange.CANT_NOW)
+                    pressed(s.key)
+                    done(null)
+                }
                 is Setting.Switch -> SettingsItem.Switch(s.title, s.detail, { prefs.getBoolean(s.key, s.default) }) { v, done -> save(s, v, done) }
                 is Setting.Text -> SettingsItem.Text(s.title, s.detail, SettingsItem.TextKind.PLAIN, { prefs.getString(s.key, s.default) ?: s.default }) { v, done -> save(s, v, done) }
                 is Setting.Choice -> SettingsItem.Choice(

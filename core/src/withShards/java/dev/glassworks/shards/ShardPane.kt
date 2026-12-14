@@ -45,7 +45,14 @@ class ShardServices(
     val microphone: ShardMicrophone = ShardMicrophone(null),
     /** The panel's master volume, as a shard sees it ([dev.glassworks.audio.MasterVolume]). */
     val volume: PanelVolume = FixedVolume,
+    /** A shard's directory of its own kind on the other panels, by shard id ([HaPeers]). */
+    val peers: (String) -> dev.glassworks.shard.PeerDirectory = { NoPeers("$it-peer/") },
 )
+
+/** A directory with no Home Assistant behind it (tests, previews): it lists nothing. */
+class NoPeers(override val prefix: String) : dev.glassworks.shard.PeerDirectory {
+    override fun list(): List<dev.glassworks.shard.Peer> = emptyList()
+}
 
 /** A volume nothing can change, at full: for a panel without a master volume (tests, previews). */
 object FixedVolume : PanelVolume {
@@ -272,6 +279,7 @@ class ShardPane(
         override val device: DeviceIdentity get() = services.device()
         override val speaker: Claim get() = this@ShardPane.speaker
         override val volume: PanelVolume get() = services.volume
+        override val peers: dev.glassworks.shard.PeerDirectory = services.peers(loaded.id)
         override val microphone = services.microphone.Handle("microphone" in loaded.uses)
         override val settings: SettingsHost get() = settingsHost
 
@@ -310,7 +318,7 @@ class ShardPane(
         if (!running || refused != null || items.isEmpty()) return null
         return shardSection(id, loaded.name, items, prefs, secrets, current = { key ->
             if (running) settingItems.firstOrNull { it.settingKey() == key } else null
-        }) { key ->
+        }, pressed = { key -> deliver(ShardEvent.ButtonPressed(key)) }) { key ->
             deliver(ShardEvent.SettingChanged(key))
             services.publishStates()
         }

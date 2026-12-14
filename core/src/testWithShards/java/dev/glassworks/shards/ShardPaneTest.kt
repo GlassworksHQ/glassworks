@@ -28,8 +28,10 @@ import dev.glassworks.shard.ShardEvent
 import org.junit.After
 import org.junit.Before
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -289,6 +291,39 @@ class ShardPaneTest {
         // Stopping lets go.
         p.stop()
         assertEquals(PanelEvent.SpeakerClaimed(false, "shard:hello"), emitted.last())
+    }
+
+    @Test fun `a shard's button is a row the panel and Manage draw, and pressing it reaches the shard`() {
+        val s = object : TestShard() {
+            override fun start(context: ShardContext) {
+                super.start(context)
+                context.settings.show(listOf(dev.glassworks.shard.Setting.Button("call_ab12", "Kitchen", "Found on this network", "Call")))
+            }
+        }
+        val p = pane(s)
+        p.start()
+        val row = SettingsChange.find(p.section()!!, "call_ab12") as SettingsItem.Action
+        assertEquals("Call", row.label)
+        assertTrue("Manage runs it only for a Home Assistant sign-in", row.needsHomeAssistant)
+        var answer: String? = "not run"
+        row.run { answer = it }
+        assertNull(answer)
+        assertEquals("call_ab12", (s.events.single { it is ShardEvent.ButtonPressed } as ShardEvent.ButtonPressed).key)
+    }
+
+    @Test fun `the shard's peer directory is its own kind on the other panels`() {
+        val s = TestShard()
+        val asked = ArrayList<String>()
+        // One the SDK's empty test-host default could never be: the panel's own directory must reach the shard.
+        val theirs = object : dev.glassworks.shard.PeerDirectory {
+            override val prefix = "hello-peer/"
+            override fun list() = listOf(dev.glassworks.shard.Peer("hello-peer/kitchen"))
+        }
+        val panel = ShardServices(app, { identity }, {}, {}, { _, _ -> }, {}, {}, peers = { id -> asked += id; theirs })
+        pane(s, panel = panel).start()
+        assertEquals(listOf("hello"), asked)
+        assertSame("the panel's directory, not ShardContext's default", theirs, s.ctx.peers)
+        assertEquals(listOf("hello-peer/kitchen"), s.ctx.peers.list().map { it.value })
     }
 
     @Test fun `the shard's volume is the panel's, and a step reaches it`() {

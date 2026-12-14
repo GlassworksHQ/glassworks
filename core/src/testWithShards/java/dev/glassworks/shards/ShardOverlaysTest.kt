@@ -161,4 +161,87 @@ class ShardOverlaysTest {
         is ViewGroup -> (0 until v.childCount).flatMap { texts(v.getChildAt(it)) }
         else -> emptyList()
     }
+
+    /** The activity's layers (MainActivity): the shard layer at 8 dp, the settings menu over it at 24 dp. */
+    private inner class Screen {
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        private val dp = activity.resources.displayMetrics.density
+        val shards = FrameLayout(activity).apply { elevation = 8f * dp }
+        var menuTouches = 0
+        val menu = View(activity).apply {
+            elevation = 24f * dp
+            isClickable = true
+            setOnTouchListener { _, _ -> menuTouches++; true }
+        }
+        val root = FrameLayout(activity).apply {
+            addView(shards, FrameLayout.LayoutParams(-1, -1))
+            addView(menu, FrameLayout.LayoutParams(-1, -1))
+        }
+        val overlays = ShardOverlays().apply {
+            // What MainActivity does: the menu closes for an urgent card.
+            attach(shards, { false }, {}, { menu.visibility = View.GONE })
+        }
+
+        init {
+            activity.setContentView(root)
+            layout()
+        }
+
+        fun layout() {
+            root.measure(View.MeasureSpec.makeMeasureSpec(1440, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, 1440, 720)
+        }
+
+        /** A tap at the middle of [v], as the screen would deliver it: to the root, which picks the topmost child. */
+        fun tap(v: View) {
+            layout()
+            val at = IntArray(2).also(v::getLocationInWindow)
+            val rootAt = IntArray(2).also(root::getLocationInWindow)
+            val x = (at[0] - rootAt[0] + v.width / 2).toFloat()
+            val y = (at[1] - rootAt[1] + v.height / 2).toFloat()
+            val t = android.os.SystemClock.uptimeMillis()
+            for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+                val e = android.view.MotionEvent.obtain(t, t, action, x, y, 0)
+                root.dispatchTouchEvent(e)
+                e.recycle()
+            }
+            // A view's click runs posted after the touch's up.
+            loop.idle()
+        }
+    }
+
+    @Test fun anUrgentCardClosesTheSettingsMenuAndTakesTheTap() {
+        val screen = Screen()
+        val call = screen.overlays.Host("intercom", "Intercom") { it() }
+        var answered = 0
+        val answer = TextView(screen.activity).apply { text = "Answer"; setOnClickListener { answered++ } }
+        val card = call.show(FrameLayout(screen.activity).apply { addView(answer, 400, 120) }, urgent)
+        loop.idle()
+        assertTrue(card.isShowing)
+        assertEquals("the menu closed for it", View.GONE, screen.menu.visibility)
+        screen.tap(answer)
+        assertEquals(1, answered)
+        assertEquals(0, screen.menuTouches)
+
+        // The person opens the menu again mid-call: an update to the call's card leaves it open.
+        screen.menu.visibility = View.VISIBLE
+        card.update(FrameLayout(screen.activity), urgent)
+        assertEquals(View.VISIBLE, screen.menu.visibility)
+        screen.overlays.detach(screen.shards)
+    }
+
+    @Test fun anOrdinaryCardWaitsUnderTheSettingsMenu() {
+        val screen = Screen()
+        val pairing = screen.overlays.Host("intercom", "Intercom") { it() }
+        var confirmed = 0
+        val confirm = TextView(screen.activity).apply { text = "Confirm"; setOnClickListener { confirmed++ } }
+        val card = pairing.show(FrameLayout(screen.activity).apply { addView(confirm, 400, 120) }, OverlayOptions(5_000))
+        loop.idle()
+        assertTrue(card.isShowing)
+        assertEquals(View.VISIBLE, screen.menu.visibility)
+        screen.tap(confirm)
+        assertEquals("the menu is on top and takes the tap", 0, confirmed)
+        assertTrue(screen.menuTouches > 0)
+        screen.overlays.detach(screen.shards)
+    }
 }

@@ -10,6 +10,7 @@ import dev.glassworks.esphome.ActionArgType
 import dev.glassworks.esphome.ActionResponse
 import dev.glassworks.esphome.ApiAction
 import dev.glassworks.esphome.ApiEntity
+import dev.glassworks.esphome.EntityCategory
 import dev.glassworks.esphome.EventEntity
 import dev.glassworks.esphome.TextSensorEntity
 import dev.glassworks.shard.Setting
@@ -18,17 +19,20 @@ import dev.glassworks.shard.Shard
 import dev.glassworks.shard.ShardContext
 import dev.glassworks.shard.ShardEvent
 import java.util.concurrent.ExecutorService
-import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
 /**
- * The SIP intercom (#940): the panel answers and places calls with a door station or another panel, over the
- * account the owner sets up. baresip does the SIP and the audio ([NativeBaresip]); this wires it to the panel's
- * overlay, its microphone and speaker claims, its settings and its Home Assistant entities and actions.
+ * The SIP intercom (#940): the panel answers and places calls with other panels, out of the box with no server
+ * (#2289, [Panels]), and with a door station or phone system over the account the owner sets up. baresip does the SIP
+ * and the audio ([NativeBaresip]); this wires it to the panel's overlay, its microphone and speaker claims, its
+ * settings and its Home Assistant entities and actions.
  *
- * Home Assistant sees the call's state, who called last and a ring event, and gets actions to call, answer and hang
- * up: all through the panel's ESPHome device, nothing installed in Home Assistant.
+ * Home Assistant sees the call's state, who called last, a ring event and this panel's peer record (how other panels
+ * find it), and gets actions to call, answer and hang up: all through the panel's ESPHome device, nothing installed
+ * in Home Assistant.
  */
 class IntercomShard(
     private val makeSip: () -> Sip = { NativeBaresip.load(); NativeBaresip() },
@@ -38,13 +42,28 @@ class IntercomShard(
     private val makeCallStream: (ShardContext) -> CallStream = { c ->
         CallStream(VoiceCallStream(c.context), PrefsCallStreamStore(c.prefs)) { Log.i(TAG, it) }
     },
+    /** This panel's key for calls between panels: in the Android Keystore, made once. */
+    private val makeIdentity: (ShardContext) -> PanelIdentity = { KeystoreIdentity(it.prefs) },
+    private val makeNetworkPanels: (Context) -> NetworkPanels = { c -> NsdNetworkPanels(c) { Log.i(TAG, it) } },
+    private val makePairingUi: (ShardContext, (Boolean) -> Unit) -> Pairing.Ui = ::PairingCards,
+    private val nowMs: () -> Long = System::currentTimeMillis,
 ) : Shard {
     private lateinit var shard: ShardContext
-    private lateinit var thread: ScheduledExecutorService
+    private lateinit var thread: ScheduledThreadPoolExecutor
     private lateinit var commands: ExecutorService
+    /** Asks Home Assistant for the other panels' peer entities: a round trip, kept off [thread]. */
+    private lateinit var lookups: ExecutorService
     private lateinit var network: NetworkWatch
     @Volatile private var sip: Sip? = null
-    private var calls: Calls? = null
+    @Volatile private var calls: Calls? = null
+    /** Calls between panels; null until baresip runs, or if this panel's key couldn't be made. */
+    @Volatile private var panels: Panels? = null
+    private var networkPanels: NetworkPanels? = null
+    /** Where a pairing stands, for the settings, and whether this panel's person is asked to confirm. */
+    private class PairingLine(val text: String, val askingHere: Boolean)
+    @Volatile private var pairingLine: PairingLine? = null
+    /** When Home Assistant was last asked for the other panels ([nowMs]); on [thread]. */
+    private var askedHa = 0L
     @Volatile private var screen: OverlayCallScreen? = null
     private lateinit var callStream: CallStream
     private lateinit var volume: CallVolume
@@ -64,8 +83,13 @@ class IntercomShard(
 
     override fun start(context: ShardContext) {
         shard = context
-        thread = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "intercom") }
+        // A retry or a poll still waiting when the shard stops is dropped, not waited for: stop stays quick.
+        thread = ScheduledThreadPoolExecutor(1) { r -> Thread(r, "intercom") }.apply {
+            executeExistingDelayedTasksAfterShutdownPolicy = false
+            removeOnCancelPolicy = true
+        }
         commands = Executors.newSingleThreadExecutor { r -> Thread(r, "intercom-commands") }
+        lookups = Executors.newSingleThreadExecutor { r -> Thread(r, "intercom-lookups") }
         makeEntities()
         showSettings()
         callStream = makeCallStream(context)
@@ -74,7 +98,7 @@ class IntercomShard(
         // main thread, as start must return quickly.
         retry = RegistrationRetry(
             schedule = { delay, action ->
-                try { thread.schedule({ action() }, delay, TimeUnit.MILLISECONDS) } catch (e: java.util.concurrent.RejectedExecutionException) { /* stopping */ }
+                try { thread.schedule({ action() }, delay, TimeUnit.MILLISECONDS) } catch (e: RejectedExecutionException) { /* stopping */ }
             },
             register = { sip?.register() },
             log = { Log.i(TAG, it) },
@@ -103,6 +127,7 @@ class IntercomShard(
         volume.start()
         val screen = OverlayCallScreen(shard, commands, { calls!! }, volume) { calls?.closedFromFrame() }
         this.screen = screen
+        val panels = startPanels(s)
         calls = Calls(
             s, shard.microphone, shard.speaker, screen, makeRinger(shard.context), thread,
             changed = shard::publishStates,
@@ -114,10 +139,167 @@ class IntercomShard(
                 retry.result(ok, why)
             },
             audio = { open -> if (open) callStream.raise() else callStream.restore() },
+            gate = panels,
         )
         network = makeNetwork(shard.context)
-        network.start({ ips -> post { sip?.addresses(ips); retry.addresses(ips) } }, { post { retry.validated() } })
+        network.start({ ips ->
+            post {
+                lastIps = ips
+                bindAgain = 0
+                bind()
+                retry.addresses(ips)
+                panels?.let { p ->
+                    p.addresses(ips)
+                    publish(p)
+                }
+            }
+        }, { post { retry.validated() } })
+        if (panels != null) {
+            thread.scheduleWithFixedDelay({ askHomeAssistant() }, 0, HA_EVERY_S, TimeUnit.SECONDS)
+            thread.scheduleWithFixedDelay({ panels.pairing.expire() }, EXPIRE_EVERY_S, EXPIRE_EVERY_S, TimeUnit.SECONDS)
+        }
         applyAccount()
+    }
+
+    /**
+     * On [thread]: the panel-to-panel side (#2289). This panel's key, its agent for calls from other panels (alongside
+     * any server account), and the [Panels] that decide who may ring. Null, with server calls still working, if the
+     * key can't be made.
+     */
+    // Anything at all: the Keystore and its vendor providers throw what they like, and whatever fails here must leave
+    // server calls as they were.
+    @Suppress("TooGenericExceptionCaught")
+    private fun startPanels(s: Sip): Panels? {
+        val identity = try {
+            makeIdentity(shard)
+        } catch (e: Exception) {
+            Log.w(TAG, "no key for calls between panels", e)
+            return null
+        }
+        val cards = makePairingUi(shard) { yes -> post { answerPairing(yes) } }
+        // The cards, and the same in the settings: a card stays below them while they're open.
+        val w = shard.words
+        val ui = object : Pairing.Ui {
+            override fun confirmThere(name: String, code: String) {
+                pairing(PairingLine(w("intercom.pair.there", "name" to name, "code" to PairingCards.spaced(code)), askingHere = false))
+                cards.confirmThere(name, code)
+            }
+            override fun askHere(name: String, code: String) {
+                pairing(PairingLine(w("intercom.pair.here", "name" to name, "code" to PairingCards.spaced(code)), askingHere = true))
+                cards.askHere(name, code)
+            }
+            override fun done(name: String?, outcome: Pairing.Outcome) {
+                pairing(PairingLine(PairingCards.doneText(w, name, outcome), askingHere = false))
+                cards.done(name, outcome)
+            }
+        }
+        // Anything here failing (the key's fingerprint, the saved panels, DNS-SD) leaves server calls as they were:
+        // the panel account goes again, and the shard runs without calls between panels.
+        var agent = false
+        return try {
+            val p = Panels(identity, shard.prefs, { shard.words }, ::myName, { sip }, { nowMs() / 1000 }, nowMs, ui) { Log.i(TAG, it) }
+            val err = s.local(SipConfig.panelAor(myName()))
+            if (err != 0) {
+                Log.w(TAG, "the panel-to-panel account didn't start ($err)")
+                return null
+            }
+            agent = true
+            panels = p
+            publish(p)
+            p
+        } catch (e: Exception) {
+            Log.w(TAG, "calls between panels couldn't start", e)
+            panels = null
+            networkPanels?.let { n -> runCatching { n.stop() } }
+            networkPanels = null
+            if (agent) s.local(null)
+            null
+        }
+    }
+
+    private fun pairing(line: PairingLine) {
+        pairingLine = line
+        showSettings()
+    }
+
+    /** On [thread]: this panel's person confirmed or declined, on the card or in the settings. */
+    private fun answerPairing(yes: Boolean) {
+        if (pairingLine?.askingHere == true) pairingLine = null
+        panels?.pairing?.answer(yes)
+        showSettings()
+    }
+
+    /** The panel's addresses as the network watch last gave them, and how many times binding them has failed since. */
+    private var lastIps: List<String> = emptyList()
+    private var bindAgain = 0
+
+    /**
+     * On [thread]: hands baresip the addresses. Binding can fail for a moment (a port another socket still holds, just
+     * after a start), which leaves the panel deaf to calls until the next network change, so it tries again: 1, 2, 4…
+     * up to 60 s apart, until it works or the addresses change. [stop] drops a try still waiting (the thread's
+     * delayed tasks don't run after its shutdown), and so does turning the shard off, which stops it.
+     */
+    private fun bind() {
+        val s = sip ?: return
+        val ips = lastIps
+        val err = s.addresses(ips)
+        if (err == 0 || ips.isEmpty()) {
+            bindAgain = 0 // the next failure starts at 1 s again
+            return
+        }
+        val delayS = minOf(1L shl minOf(bindAgain, 6), BIND_MAX_S)
+        bindAgain++
+        Log.w(TAG, "binding the panel's addresses failed ($err); again in ${delayS}s")
+        try {
+            thread.schedule({ if (lastIps === ips) bind() }, delayS, TimeUnit.SECONDS)
+        } catch (e: RejectedExecutionException) { /* stopping */ }
+    }
+
+    /** The name other panels show for this one: the panel's own, as Home Assistant knows it. */
+    private fun myName(): String = shard.device.friendlyName.ifBlank { shard.device.name }
+
+    /** On [thread]: this panel's record changed (its addresses): DNS-SD again, and Home Assistant's peer entity. */
+    private fun publish(p: Panels) {
+        networkPanels?.stop()
+        val n = networkPanels ?: makeNetworkPanels(shard.context).also { networkPanels = it }
+        n.start(p.me()) { records -> post { panels?.network(records); showSettings() } }
+        shard.publishStates()
+        showSettings()
+    }
+
+    /**
+     * On [thread]: asks Home Assistant for the other panels' peer entities, once a minute and when it connects, never
+     * more than once in [HA_MIN_MS]. The round trip runs on [lookups]; what it finds comes back here.
+     */
+    private fun askHomeAssistant() {
+        val p = panels ?: return
+        val now = nowMs()
+        if (askedHa != 0L && now - askedHa < HA_MIN_MS) return
+        askedHa = now
+        try {
+            lookups.execute {
+                // Couldn't ask (PeerDirectory.list's contract): keep what Home Assistant last said.
+                val values = try {
+                    shard.peers.list().map { it.value }
+                } catch (e: java.io.IOException) {
+                    return@execute
+                } catch (e: IllegalStateException) {
+                    return@execute
+                }
+                post { p.homeAssistant(values); showSettings() }
+            }
+        } catch (e: RejectedExecutionException) { /* stopping */ }
+    }
+
+    /**
+     * Calls another panel: the one path for the settings' Call button and Home Assistant's `call` with its name.
+     * Runs off [thread] ([Calls.dialPanel] waits for it).
+     */
+    internal fun callPanel(entry: PanelDirectory.Entry): Calls.Problem? {
+        val c = calls ?: return Calls.Problem(NOT_RUNNING)
+        val p = panels ?: return Calls.Problem(NOT_RUNNING)
+        if (entry.addresses.isEmpty()) return Calls.Problem(NO_ADDRESS)
+        return c.dialPanel(entry.name, entry.id, p.uri(entry), p.signer(entry))
     }
 
     /** On [thread]: the account from the settings, or none. The password comes from the secrets, alone. */
@@ -148,20 +330,26 @@ class IntercomShard(
     }
 
     override fun stop() {
+        val started = System.nanoTime()
         commands.shutdownNow()
+        lookups.shutdownNow()
         // On the intercom's thread, after a start that may still be going: the call ends and its claims go, then the
-        // network watch, then baresip.
+        // network watch and DNS-SD, then baresip.
         thread.execute {
             calls?.endNow()
             calls = null
             screen = null
+            panels = null
             callStream.restore()
             if (::network.isInitialized) network.stop()
+            networkPanels?.stop()
+            networkPanels = null
             sip?.stop()
             sip = null
         }
         thread.shutdown()
         if (!thread.awaitTermination(STOP_WAIT_S, TimeUnit.SECONDS)) Log.w(TAG, "the intercom took over ${STOP_WAIT_S}s to stop")
+        else Log.i(TAG, "stopped in ${(System.nanoTime() - started) / 1_000_000} ms")
     }
 
     override fun entities(): List<ApiEntity> = entities
@@ -169,10 +357,42 @@ class IntercomShard(
     override fun onEvent(event: ShardEvent) {
         when (event) {
             is ShardEvent.LanguageChanged -> showSettings()
-            is ShardEvent.SettingChanged -> if (event.key in setOf(SERVER, ACCOUNT, DISPLAY_NAME)) post(::applyAccount)
+            is ShardEvent.SettingChanged -> when (event.key) {
+                SERVER, ACCOUNT, DISPLAY_NAME -> post(::applyAccount)
+                Panels.ADD -> post(::addPanel)
+            }
+            is ShardEvent.ButtonPressed -> pressed(event.key)
+            is ShardEvent.HomeAssistantConnected -> post(::askHomeAssistant)
             is ShardEvent.VolumeGain -> if (::volume.isInitialized) volume.changed(event.level)
             else -> {}
         }
+    }
+
+    /** A Panels row's button: Call runs off [thread] (it waits for the call to be placed), Remove on it. */
+    private fun pressed(key: String) {
+        if (key == Panels.PAIR_YES || key == Panels.PAIR_NO) return post { answerPairing(key == Panels.PAIR_YES) }
+        val p = panels ?: return
+        val (kind, entry) = p.button(key) ?: return
+        entry ?: return
+        when (kind) {
+            Panels.CALL -> try {
+                // While a call is on (BUSY), the card up is that call's: a card about this tap would replace it.
+                commands.execute { callPanel(entry)?.let { if (calls?.state == Calls.State.Idle) screen?.failed(entry.name, problem(it)) } }
+            } catch (e: RejectedExecutionException) { /* stopping */ }
+            Panels.REMOVE -> post { p.remove(entry.id); pairingLine = null; showSettings() }
+        }
+    }
+
+    /** On [thread]: "Add a panel" was saved. Pairing starts, and the field empties for the next one. */
+    private fun addPanel() {
+        val p = panels ?: return
+        val text = shard.prefs.getString(Panels.ADD, "").orEmpty()
+        if (text.isBlank()) return
+        shard.prefs.edit().remove(Panels.ADD).apply()
+        if (!p.add(text) && calls?.state == Calls.State.Idle) {
+            screen?.failed(shard.words("intercom.panels.add_title"), shard.words("intercom.panels.add_invalid"))
+        }
+        showSettings()
     }
 
     /** Made once per start: Home Assistant keeps an entity's name from when it first saw it. */
@@ -183,11 +403,19 @@ class IntercomShard(
         }
         val last = TextSensorEntity(shard.objectId("last_caller"), w("intercom.entity.last_caller"), "mdi:account-voice") { calls?.lastCaller }
         ring = EventEntity(shard.objectId("ring"), w("intercom.entity.ring"), "mdi:doorbell", deviceClass = "doorbell", eventTypes = listOf(RING))
+        // Another panel's name first, then a SIP user or URI on the account's server.
         val call = ApiAction(shard.objectId("call"), listOf(ActionArg("target", ActionArgType.STRING)), ActionResponse.STATUS) { c ->
             val c2 = calls ?: throw IllegalStateException(problem(Calls.Problem(NOT_RUNNING)))
-            val uri = SipConfig.target(c.string("target"), account().server)
-                ?: throw IllegalArgumentException(problem(Calls.Problem(NOT_A_TARGET)))
-            c2.dial(uri)?.let { throw IllegalStateException(problem(it)) }
+            val target = c.string("target")
+            when (val found = panels?.directory?.byName(target) ?: PanelDirectory.Found.None) {
+                is PanelDirectory.Found.One -> callPanel(found.entry)?.let { throw IllegalStateException(problem(it)) }
+                is PanelDirectory.Found.Several -> throw IllegalArgumentException(problem(Calls.Problem(SEVERAL_PANELS)))
+                PanelDirectory.Found.None -> {
+                    val uri = SipConfig.target(target, account().server)
+                        ?: throw IllegalArgumentException(problem(Calls.Problem(NOT_A_TARGET)))
+                    c2.dial(uri)?.let { throw IllegalStateException(problem(it)) }
+                }
+            }
             null
         }
         val answer = ApiAction(shard.objectId("answer"), supportsResponse = ActionResponse.STATUS) {
@@ -198,7 +426,10 @@ class IntercomShard(
             (calls ?: throw IllegalStateException(problem(Calls.Problem(NOT_RUNNING)))).hangUp()?.let { throw IllegalStateException(problem(it)) }
             null
         }
-        entities = listOf(state, last, ring, call, answer, hangUp)
+        // How other panels find this one through Home Assistant: on by default, as a diagnostic.
+        val peer = TextSensorEntity(shard.objectId("peer"), w("intercom.entity.peer"), "mdi:lan",
+            category = EntityCategory.DIAGNOSTIC, disabledByDefault = false) { panels?.me()?.format() }
+        entities = listOf(state, last, ring, call, answer, hangUp, peer)
     }
 
     /** A problem in the panel's language, as Home Assistant shows an action's error. */
@@ -206,14 +437,17 @@ class IntercomShard(
 
     private fun showSettings() {
         val w = shard.words
+        val p = panels
         val line = when (val s = status) {
-            Status.NotSetUp -> w("intercom.status.not_set_up")
+            Status.NotSetUp -> if (p != null) w("intercom.status.panels_only") else w("intercom.status.not_set_up")
             Status.Registering -> w("intercom.status.registering")
             Status.Registered -> w("intercom.status.registered")
             is Status.Failed -> w("intercom.status.failed", "why" to s.why.take(80))
             Status.Unavailable -> w("intercom.status.unavailable")
         }
-        shard.settings.show(listOf(
+        val pairingNow = pairingLine
+        shard.settings.show(p?.rows(pairingNow?.text, pairingNow?.askingHere == true).orEmpty() + listOf(
+            Setting.Note(w("intercom.server.heading")),
             Setting.Note(line),
             Setting.Text(SERVER, w("intercom.server.title"), w("intercom.server.detail"), "", SettingEntity.DISABLED_BY_DEFAULT),
             Setting.SignIn(ACCOUNT, w("intercom.account.title")),
@@ -230,6 +464,13 @@ class IntercomShard(
         const val RING = "ring"
         const val NOT_RUNNING = "not_running"
         const val NOT_A_TARGET = "not_a_target"
+        const val SEVERAL_PANELS = "several_panels"
+        const val NO_ADDRESS = "no_address"
         const val STOP_WAIT_S = 5L
+        /** Home Assistant's peer entities: asked once a minute, and when it connects, but never more often than this. */
+        const val HA_EVERY_S = 60L
+        const val HA_MIN_MS = 10_000L
+        const val EXPIRE_EVERY_S = 5L
+        const val BIND_MAX_S = 60L
     }
 }

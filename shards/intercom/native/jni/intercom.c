@@ -34,18 +34,37 @@ enum {
 	EV_ESTABLISHED = 6,
 	EV_CLOSED = 7,
 	EV_AUDIO_ERROR = 8,
+	EV_SECURE = 9,      /* the call's media is encrypted (DTLS-SRTP done) */
+	EV_MESSAGE = 10,    /* a pairing message to the panel account; extra: its source address */
 };
 
 static JavaVM *vm;
 static jobject sink;          /* the NativeBaresip instance, a global reference while running */
-static jmethodID on_event;    /* void onEvent(int, String, String, String, String) */
+static jmethodID on_event;    /* void onEvent(int, String, String, String, String, String) */
+static jmethodID panel_proof; /* String panelProof(String callId, String fingerprint) */
 static pthread_t loop_thread;
+static bool alive;            /* a loop thread exists: from nativeStart until nativeStop has joined it */
 static sem_t started;
 static int start_err;
 static bool running;
+/* The last transport reset failed (say, a port still bound for a moment): the next address call does it again. */
+static bool transp_failed;
 static const char *config_text; /* the config file's text, JNI's own buffer, while the loop thread starts */
 static size_t config_len;     /* its length in bytes */
-static struct ua *account;    /* the one account, or NULL */
+static struct ua *account;    /* the server account, or NULL */
+
+/*
+ * The panel-to-panel account (#2289): no registrar, DTLS-SRTP required, its user fixed so another panel (or a pairing
+ * request, which doesn't know this panel's id yet) can reach it at sip:gw-panel@<address>. The X-Glassworks-Id header
+ * that proves a panel is copied off its calls both ways (patches/0001).
+ */
+#define PANEL_USER "gw-panel"
+#define PROOF_HEADER "X-Glassworks-Id"
+static struct ua *panel_ua;
+static struct sip_lsnr *message_lsnr;
+static struct call *pending;  /* a panel call allocated but not yet connected (nativePanelPrepare) */
+static struct call *connecting;     /* the panel call call_connect is sending now: its proof goes on at OUTGOING */
+static char connecting_fp[400];     /* this panel's a=fingerprint on it, which the proof signs */
 
 static void log_handler(uint32_t level, const char *msg)
 {
@@ -61,8 +80,8 @@ static jstring jstr(JNIEnv *env, const char *s)
 	return s ? (*env)->NewStringUTF(env, s) : NULL;
 }
 
-/* Sends one event to Kotlin from the loop thread. */
-static void emit(int code, struct call *call, const char *text)
+/* Sends one event to Kotlin from the loop thread. [extra]: a panel call's details, or a message's source. */
+static void emit_extra(int code, struct call *call, const char *text, const char *extra)
 {
 	JNIEnv *env = NULL;
 	if (!sink || (*vm)->GetEnv(vm, (void **)&env, JNI_VERSION_1_6) != JNI_OK) return;
@@ -70,12 +89,95 @@ static void emit(int code, struct call *call, const char *text)
 	jstring uri = jstr(env, call ? call_peeruri(call) : NULL);
 	jstring name = jstr(env, call ? call_peername(call) : NULL);
 	jstring t = jstr(env, text);
-	(*env)->CallVoidMethod(env, sink, on_event, code, id, uri, name, t);
+	jstring x = jstr(env, extra);
+	(*env)->CallVoidMethod(env, sink, on_event, code, id, uri, name, t, x);
 	if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
 	(*env)->DeleteLocalRef(env, id);
 	(*env)->DeleteLocalRef(env, uri);
 	(*env)->DeleteLocalRef(env, name);
 	(*env)->DeleteLocalRef(env, t);
+	(*env)->DeleteLocalRef(env, x);
+}
+
+static void emit(int code, struct call *call, const char *text)
+{
+	emit_extra(code, call, text, NULL);
+}
+
+static int set_proof(struct call *call, const char *header);
+
+/*
+ * A panel call's Call-ID exists only once call_connect has made it, and call_connect sends the INVITE right after
+ * raising OUTGOING, on this same thread: so the proof is asked for here, from Kotlin (the key is in the Keystore),
+ * and goes on the call before the INVITE does. No proof, no header: the other panel refuses the call.
+ */
+static void sign_connecting(struct call *call)
+{
+	JNIEnv *env = NULL;
+	if (!sink || !panel_proof || (*vm)->GetEnv(vm, (void **)&env, JNI_VERSION_1_6) != JNI_OK) return;
+	jstring id = jstr(env, call_id(call));
+	jstring fp = jstr(env, connecting_fp);
+	jstring h = (jstring)(*env)->CallObjectMethod(env, sink, panel_proof, id, fp);
+	if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); h = NULL; }
+	if (h) {
+		const char *c = (*env)->GetStringUTFChars(env, h, NULL);
+		if (c) { (void)set_proof(call, c); (*env)->ReleaseStringUTFChars(env, h, c); }
+		(*env)->DeleteLocalRef(env, h);
+	}
+	(*env)->DeleteLocalRef(env, id);
+	(*env)->DeleteLocalRef(env, fp);
+}
+
+/* The other side's session-level a=fingerprint on [call] (patches/0002), or NULL. */
+static const char *remote_fingerprint(const struct call *call)
+{
+	const struct sdp_session *sdp = call_sdp(call);
+	return sdp ? sdp_session_rattr(sdp, "fingerprint") : NULL;
+}
+
+/*
+ * This panel's own a=fingerprint on [call], into [buf]: read off its SDP encoded as an [offer] or an answer (re has no
+ * getter for a session's own attributes).
+ */
+static bool local_fingerprint(struct call *call, bool offer, char *buf, size_t size)
+{
+	struct sdp_session *sdp = call_sdp(call);
+	struct mbuf *mb = NULL;
+	bool found = false;
+	buf[0] = '\0';
+	if (!sdp || sdp_encode(&mb, sdp, offer)) return false;
+	struct pl text = PL_INIT, fp;
+	pl_set_mbuf(&text, mb);
+	if (!re_regex(text.p, text.l, "a=fingerprint:[^\r\n]+", &fp)) {
+		pl_strcpy(&fp, buf, size);
+		found = true;
+	}
+	mem_deref(mb);
+	return found;
+}
+
+/* custom_hdrs_apply's visitor: the proof header's value, into the buffer in [arg]. */
+struct proof { char *buf; size_t size; bool found; };
+
+static int find_proof(const struct pl *name, const struct pl *val, void *arg)
+{
+	struct proof *p = arg;
+	if (pl_strcasecmp(name, PROOF_HEADER)) return 0;
+	pl_strcpy(val, p->buf, p->size);
+	p->found = true;
+	return 1;
+}
+
+/* A panel call's details for Kotlin: "<source address>\t<their fingerprint>\t<their X-Glassworks-Id>". */
+static void panel_details(struct call *call, bool with_source, char *out, size_t size)
+{
+	char src[64] = "", hdr[512] = "";
+	struct sa sa;
+	if (with_source && !call_msg_src(call, &sa)) re_snprintf(src, sizeof(src), "%j", &sa);
+	struct proof p = { hdr, sizeof(hdr), false };
+	(void)custom_hdrs_apply(call_get_custom_hdrs(call), find_proof, &p);
+	const char *fp = remote_fingerprint(call);
+	re_snprintf(out, size, "%s\t%s\t%s", src, fp ? fp : "", p.found ? hdr : "");
 }
 
 static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
@@ -83,13 +185,37 @@ static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
 	(void)arg;
 	struct call *call = bevent_get_call(event);
 	const char *text = bevent_get_text(event);
+	bool panel = call && panel_ua && call_get_ua(call) == panel_ua;
+	char details[768];
 	switch (ev) {
 	case BEVENT_REGISTER_OK:       emit(EV_REGISTERED, NULL, text); break;
 	case BEVENT_REGISTER_FAIL:     emit(EV_REGISTER_FAILED, NULL, text); break;
-	case BEVENT_CALL_INCOMING:     emit(EV_INCOMING, call, text); break;
-	case BEVENT_CALL_OUTGOING:     emit(EV_OUTGOING, call, text); break;
+	case BEVENT_CALL_INCOMING:
+		if (panel) { panel_details(call, true, details, sizeof(details)); emit_extra(EV_INCOMING, call, text, details); }
+		else emit(EV_INCOMING, call, text);
+		break;
+	case BEVENT_CALL_OUTGOING:
+		if (call && call == connecting) sign_connecting(call);
+		emit(EV_OUTGOING, call, text);
+		break;
 	case BEVENT_CALL_RINGING:      emit(EV_RINGING, call, text); break;
-	case BEVENT_CALL_ESTABLISHED:  emit(EV_ESTABLISHED, call, text); break;
+	case BEVENT_CALL_ESTABLISHED:
+		/*
+		 * A panel this one called: the answer's proof and fingerprint, for Kotlin to check. The microphone stays muted
+		 * until it has (Calls unmutes it, or hangs up): DTLS can finish before Kotlin gets to it, and nothing of this
+		 * room may reach an answer that isn't proven.
+		 */
+		if (panel && call_is_outgoing(call)) {
+			audio_mute(call_audio(call), true);
+			panel_details(call, false, details, sizeof(details));
+			emit_extra(EV_ESTABLISHED, call, text, details);
+		}
+		else emit(EV_ESTABLISHED, call, text);
+		break;
+	case BEVENT_CALL_MENC:
+		/* "<menc_event>,<param>": MENC_EVENT_SECURE (0) on audio means DTLS-SRTP is done for the call's sound. */
+		if (text && text[0] == '0' && text[1] == ',' && strstr(text, "audio")) emit(EV_SECURE, call, text);
+		break;
 	case BEVENT_CALL_CLOSED:       emit(EV_CLOSED, call, text); break;
 	case BEVENT_AUDIO_ERROR:       emit(EV_AUDIO_ERROR, call, text); break;
 	default: break;
@@ -166,6 +292,92 @@ static struct aufilt gain_filter = {
 	.dech = gain_decode,
 };
 
+/*
+ * Pairing messages (#2289). baresip's message module hands an application the From and the body, not where the
+ * request came from, so the bridge listens itself (nothing here calls message_listen, so there's no clash). It claims
+ * only a MESSAGE to the panel account's user and returns false for anything else, so baresip's own handling is
+ * untouched; from a local address only, at most MESSAGES_PER_MIN a minute from one address, and a body of at most
+ * MESSAGE_MAX bytes, all checked before the body is read.
+ */
+enum { MESSAGE_MAX = 2048, MESSAGES_PER_MIN = 10, RATE_SLOTS = 16 };
+static struct { struct sa sa; uint64_t since; unsigned count; } rate[RATE_SLOTS];
+
+/* net_laddr_apply's visitor: whether one of this panel's own global IPv6 addresses shares [m]'s /64. */
+struct on_link { const struct sa *sa; bool found; };
+
+static bool same_64(const char *ifname, const struct sa *sa, void *arg)
+{
+	struct on_link *m = arg;
+	(void)ifname;
+	if (sa_af(sa) != AF_INET6 || sa_is_linklocal(sa)) return false;
+	if (memcmp(sa->u.in6.sin6_addr.s6_addr, m->sa->u.in6.sin6_addr.s6_addr, 8)) return false;
+	m->found = true;
+	return true;
+}
+
+/* RFC 1918 and IPv4 link-local, IPv6 link-local and ULA, and a global IPv6 address on one of this panel's /64s
+ * (an IPv6-only LAN): the same policy as PanelDirectory.local. */
+static bool is_local(const struct sa *sa)
+{
+	if (sa_af(sa) == AF_INET) {
+		uint32_t a = sa_in(sa);
+		return (a >> 24) == 10 || (a >> 20) == 0xac1 || (a >> 16) == 0xc0a8 || (a >> 16) == 0xa9fe;
+	}
+	if (sa_af(sa) == AF_INET6) {
+		if (sa_is_linklocal(sa)) return true;
+		if ((sa->u.in6.sin6_addr.s6_addr[0] & 0xfe) == 0xfc) return true;
+		struct on_link m = { sa, false };
+		net_laddr_apply(baresip_network(), same_64, &m);
+		return m.found;
+	}
+	return false;
+}
+
+static bool admit(const struct sa *src)
+{
+	uint64_t now = tmr_jiffies();
+	int free_slot = -1, oldest = 0;
+	for (int i = 0; i < RATE_SLOTS; i++) {
+		if (rate[i].since && sa_cmp(&rate[i].sa, src, SA_ADDR)) {
+			if (now - rate[i].since > 60000) { rate[i].since = now; rate[i].count = 0; }
+			return ++rate[i].count <= MESSAGES_PER_MIN;
+		}
+		if (!rate[i].since && free_slot < 0) free_slot = i;
+		if (rate[i].since < rate[oldest].since) oldest = i;
+	}
+	int i = free_slot >= 0 ? free_slot : oldest;
+	sa_cpy(&rate[i].sa, src);
+	rate[i].since = now;
+	rate[i].count = 1;
+	return true;
+}
+
+static bool message_handler(const struct sip_msg *msg, void *arg)
+{
+	(void)arg;
+	if (pl_strcmp(&msg->met, "MESSAGE") || !panel_ua || pl_strcmp(&msg->uri.user, PANEL_USER)) return false;
+	if (!is_local(&msg->src) || !admit(&msg->src)) {
+		(void)sip_treply(NULL, uag_sip(), msg, 403, "Forbidden");
+		return true;
+	}
+	char body[MESSAGE_MAX + 1], src[64] = "";
+	size_t n = mbuf_get_left(msg->mb);
+	if (n == 0 || n >= sizeof(body)) { /* the bound is the buffer's, so it can't drift from it */
+		(void)sip_treply(NULL, uag_sip(), msg, 413, "Request Entity Too Large");
+		return true;
+	}
+	/* re's own bounded copy: it fails rather than overrun body, though the check above already rules that out. */
+	struct pl text = { (const char *)mbuf_buf(msg->mb), n };
+	if (pl_strcpy(&text, body, sizeof(body))) {
+		(void)sip_treply(NULL, uag_sip(), msg, 413, "Request Entity Too Large");
+		return true;
+	}
+	re_snprintf(src, sizeof(src), "%j", &msg->src);
+	(void)sip_treply(NULL, uag_sip(), msg, 200, "OK");
+	emit_extra(EV_MESSAGE, NULL, body, src);
+	return true;
+}
+
 /* The loop thread: starts baresip, runs re's loop until nativeStop, then closes everything it started. */
 static void *loop_main(void *arg)
 {
@@ -186,15 +398,20 @@ static void *loop_main(void *arg)
 	if (!err) err = ua_init("Glassworks intercom", true, true, false);
 	if (!err) err = conf_modules();
 	if (!err) err = bevent_register(event_handler, NULL);
+	if (!err) err = sip_listen(&message_lsnr, uag_sip(), true, message_handler, NULL);
 	start_err = err;
+	transp_failed = false;
 	running = !err;
 	sem_post(&started);
 
 	if (!err) {
 		re_main(NULL); /* no signal handlers: the app keeps its own */
 		bevent_unregister(event_handler);
+		message_lsnr = mem_deref(message_lsnr);
+		pending = mem_deref(pending);
 		ua_stop_all(true);
 		account = NULL;
+		panel_ua = NULL;
 		ua_close();
 		module_app_unload();
 		conf_close();
@@ -219,7 +436,8 @@ JNIEXPORT jint JNI_OnLoad(JavaVM *jvm, void *reserved)
 JNIEXPORT jint JNICALL
 Java_dev_glassworks_shard_intercom_NativeBaresip_nativeStart(JNIEnv *env, jobject self, jstring config)
 {
-	if (running) return EALREADY;
+	/* A loop still closing (nativeStop's join not done) counts too: never two loops at once. */
+	if (running || alive) return EALREADY;
 	if (!config) return EINVAL;
 	/* The config is the shard's own text, a few hundred bytes. Its length is JNI's, never a scan for a NUL. */
 	enum { MAX_CONFIG = 64 * 1024 };
@@ -232,9 +450,12 @@ Java_dev_glassworks_shard_intercom_NativeBaresip_nativeStart(JNIEnv *env, jobjec
 	sink = (*env)->NewGlobalRef(env, self);
 	jclass cls = (*env)->GetObjectClass(env, self);
 	on_event = (*env)->GetMethodID(env, cls, "onEvent",
-		"(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
+		"(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
+	panel_proof = (*env)->GetMethodID(env, cls, "panelProof", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
 	sem_init(&started, 0, 0);
+	alive = true;
 	if (pthread_create(&loop_thread, NULL, loop_main, NULL)) {
+		alive = false;
 		(*env)->ReleaseStringUTFChars(env, config, config_text); config_text = NULL;
 		(*env)->DeleteGlobalRef(env, sink); sink = NULL;
 		return EAGAIN;
@@ -244,6 +465,7 @@ Java_dev_glassworks_shard_intercom_NativeBaresip_nativeStart(JNIEnv *env, jobjec
 	(*env)->ReleaseStringUTFChars(env, config, config_text); config_text = NULL;
 	if (start_err) {
 		pthread_join(loop_thread, NULL);
+		alive = false;
 		(*env)->DeleteGlobalRef(env, sink); sink = NULL;
 	}
 	return start_err;
@@ -259,6 +481,7 @@ Java_dev_glassworks_shard_intercom_NativeBaresip_nativeStop(JNIEnv *env, jobject
 	re_cancel();
 	re_thread_leave();
 	pthread_join(loop_thread, NULL);
+	alive = false;
 	(*env)->DeleteGlobalRef(env, sink);
 	sink = NULL;
 }
@@ -314,12 +537,19 @@ Java_dev_glassworks_shard_intercom_NativeBaresip_nativeCall(JNIEnv *env, jobject
 	int err = 0;
 	re_thread_enter();
 	struct call *call = uag_call_find(i);
-	if (!call || !account) {
+	struct ua *ua = call ? call_get_ua(call) : NULL;
+	if (!call || !ua) {
 		err = ENOENT;
 	} else switch (op) {
-	case 1: err = ua_answer(account, call, VIDMODE_OFF); break;
-	case 2: ua_hangup(account, call, 486, "Busy Here"); break;
-	case 3: ua_hangup(account, call, 0, NULL); break;
+	case 1: {
+		/* An incoming call's headers are the caller's (the filter copied them): none of them goes back on the answer. */
+		struct list none = LIST_INIT;
+		call_set_custom_hdrs(call, &none);
+		err = ua_answer(ua, call, VIDMODE_OFF);
+		break;
+	}
+	case 2: ua_hangup(ua, call, 486, "Busy Here"); break;
+	case 3: ua_hangup(ua, call, 0, NULL); break;
 	case 4: audio_mute(call_audio(call), true); break;
 	case 5: audio_mute(call_audio(call), false); break;
 	default: err = EINVAL;
@@ -353,6 +583,157 @@ Java_dev_glassworks_shard_intercom_NativeBaresip_nativeGain(JNIEnv *env, jobject
 	if (g < 0.0f) g = 0.0f;
 	if (g > 1.0f) g = 1.0f;
 	__atomic_store_n(&gain_q16, (int32_t)(g * GAIN_UNITY + 0.5f), __ATOMIC_RELAXED);
+}
+
+/*
+ * The panel-to-panel account (#2289): [aor] like `"Name" <sip:gw-panel@panel>;regint=0;mediaenc=dtls_srtp;...`, or
+ * null to remove it. The proof header is read off its calls.
+ */
+JNIEXPORT jint JNICALL
+Java_dev_glassworks_shard_intercom_NativeBaresip_nativeLocal(JNIEnv *env, jobject self, jstring aor)
+{
+	(void)self;
+	if (!running) return EINVAL;
+	const char *a = aor ? (*env)->GetStringUTFChars(env, aor, NULL) : NULL;
+	int err = 0;
+	re_thread_enter();
+	if (panel_ua) { ua_destroy(panel_ua); panel_ua = NULL; }
+	if (a) {
+		err = ua_alloc(&panel_ua, a);
+		if (!err) err = ua_add_xhdr_filter(panel_ua, PROOF_HEADER);
+		if (err && panel_ua) { ua_destroy(panel_ua); panel_ua = NULL; }
+	}
+	re_thread_leave();
+	if (a) (*env)->ReleaseStringUTFChars(env, aor, a);
+	return err;
+}
+
+/* Puts [header] as the only X-Glassworks-Id on [call]. Under re's lock. */
+static int set_proof(struct call *call, const char *header)
+{
+	struct list hdrs = LIST_INIT;
+	int err = custom_hdrs_add(&hdrs, PROOF_HEADER, "%s", header);
+	if (!err) call_set_custom_hdrs(call, &hdrs);
+	list_flush(&hdrs);
+	return err;
+}
+
+/* Answers a panel's call with this panel's proof on the 200 OK (patches/0001). */
+JNIEXPORT jint JNICALL
+Java_dev_glassworks_shard_intercom_NativeBaresip_nativeAnswerWith(JNIEnv *env, jobject self, jstring id, jstring header)
+{
+	(void)self;
+	if (!running || !id || !header) return EINVAL;
+	const char *i = (*env)->GetStringUTFChars(env, id, NULL);
+	const char *h = (*env)->GetStringUTFChars(env, header, NULL);
+	int err;
+	re_thread_enter();
+	struct call *call = uag_call_find(i);
+	struct ua *ua = call ? call_get_ua(call) : NULL;
+	err = ua ? set_proof(call, h) : ENOENT;
+	if (!err) err = ua_answer(ua, call, VIDMODE_OFF);
+	re_thread_leave();
+	(*env)->ReleaseStringUTFChars(env, id, i);
+	(*env)->ReleaseStringUTFChars(env, header, h);
+	return err;
+}
+
+/* Refuses a call that isn't trusted, before it rings: 403 with [reason] as the phrase. */
+JNIEXPORT jint JNICALL
+Java_dev_glassworks_shard_intercom_NativeBaresip_nativeRefuse(JNIEnv *env, jobject self, jstring id, jboolean clocks_disagree)
+{
+	(void)self;
+	if (!running || !id) return EINVAL;
+	const char *i = (*env)->GetStringUTFChars(env, id, NULL);
+	int err = 0;
+	re_thread_enter();
+	struct call *call = uag_call_find(i);
+	struct ua *ua = call ? call_get_ua(call) : NULL;
+	/* The caller's card reads the phrase: a stale proof says why (Panels.failed matches "clocks"). */
+	if (ua) ua_hangup(ua, call, 403, clocks_disagree ? "Clocks disagree" : "Forbidden"); else err = ENOENT;
+	re_thread_leave();
+	(*env)->ReleaseStringUTFChars(env, id, i);
+	return err;
+}
+
+/*
+ * A call to another panel, step 1: allocates it on the panel account and returns this panel's a=fingerprint on
+ * it, or null. Step 2 (nativePanelConnect) sends the INVITE, with the proof Kotlin makes once the Call-ID exists
+ * (sign_connecting): baresip makes the Call-ID in call_connect, not before (S1 and tablet runs, #2289).
+ */
+JNIEXPORT jstring JNICALL
+Java_dev_glassworks_shard_intercom_NativeBaresip_nativePanelPrepare(JNIEnv *env, jobject self)
+{
+	(void)self;
+	if (!running) return NULL;
+	char out[600] = "", fp[400];
+	re_thread_enter();
+	pending = mem_deref(pending);
+	if (panel_ua && !ua_call_alloc(&pending, panel_ua, VIDMODE_OFF, NULL, NULL, NULL, true)) {
+		if (local_fingerprint(pending, true, fp, sizeof(fp))) str_ncpy(out, fp, sizeof(out));
+		else pending = mem_deref(pending);
+	}
+	re_thread_leave();
+	return out[0] ? jstr(env, out) : NULL;
+}
+
+/* A call to another panel, step 2: the INVITE to [uri], its proof signed on the way (sign_connecting). */
+JNIEXPORT jint JNICALL
+Java_dev_glassworks_shard_intercom_NativeBaresip_nativePanelConnect(JNIEnv *env, jobject self, jstring uri)
+{
+	(void)self;
+	if (!running || !uri) return EINVAL;
+	const char *u = (*env)->GetStringUTFChars(env, uri, NULL);
+	int err;
+	re_thread_enter();
+	if (!pending) {
+		err = ENOENT;
+	} else {
+		struct pl pl;
+		pl_set_str(&pl, u);
+		if (!local_fingerprint(pending, true, connecting_fp, sizeof(connecting_fp))) connecting_fp[0] = '\0';
+		connecting = pending;
+		err = call_connect(pending, &pl);
+		connecting = NULL;
+		if (err) mem_deref(pending);
+		pending = NULL; /* connected: the UA owns it now */
+	}
+	re_thread_leave();
+	(*env)->ReleaseStringUTFChars(env, uri, u);
+	return err;
+}
+
+/* This panel's own a=fingerprint on call [id]: what its answer's proof signs. */
+JNIEXPORT jstring JNICALL
+Java_dev_glassworks_shard_intercom_NativeBaresip_nativeLocalFingerprint(JNIEnv *env, jobject self, jstring id)
+{
+	(void)self;
+	if (!running || !id) return NULL;
+	const char *i = (*env)->GetStringUTFChars(env, id, NULL);
+	char fp[400] = "";
+	re_thread_enter();
+	struct call *call = uag_call_find(i);
+	bool ok = call && local_fingerprint(call, false, fp, sizeof(fp));
+	re_thread_leave();
+	(*env)->ReleaseStringUTFChars(env, id, i);
+	return ok ? jstr(env, fp) : NULL;
+}
+
+/* Sends a pairing message to [uri] (sip:gw-panel@<address>:<port>) from the panel account. */
+JNIEXPORT jint JNICALL
+Java_dev_glassworks_shard_intercom_NativeBaresip_nativeMessage(JNIEnv *env, jobject self, jstring uri, jstring body)
+{
+	(void)self;
+	if (!running || !uri || !body) return EINVAL;
+	const char *u = (*env)->GetStringUTFChars(env, uri, NULL);
+	const char *b = (*env)->GetStringUTFChars(env, body, NULL);
+	int err;
+	re_thread_enter();
+	err = panel_ua ? message_send(panel_ua, u, b, NULL, NULL) : ENOENT;
+	re_thread_leave();
+	(*env)->ReleaseStringUTFChars(env, uri, u);
+	(*env)->ReleaseStringUTFChars(env, body, b);
+	return err;
 }
 
 /* Waits for the loop thread to finish what it's doing: after a closed call's event, its audio has gone too. */
@@ -396,6 +777,8 @@ static bool find_lost(const char *ifname, const struct sa *sa, void *arg)
  * registration refresh (every 60 s) finds the way again. Otherwise nothing changes. Rebinding and registering again on the same address can lose the panel: a new
  * registration frees the old one, which sends an unregister for its contact (reg_register in baresip's reg.c), and
  * with the same contact that unregister can land after the new REGISTER and remove the panel from the registrar.
+ * A reset that failed leaves the panel with no SIP socket at all (S1, #2289: "Address already in use" once, just
+ * after a start), so the next call does it again whatever the addresses; the shard calls again until it works.
  */
 JNIEXPORT jint JNICALL
 Java_dev_glassworks_shard_intercom_NativeBaresip_nativeAddresses(JNIEnv *env, jobject self, jobjectArray addresses)
@@ -429,10 +812,11 @@ Java_dev_glassworks_shard_intercom_NativeBaresip_nativeAddresses(JNIEnv *env, jo
 		net_laddr_apply(net, find_lost, &current);
 		gained = current.lost;
 	}
-	if (gained) {
+	if (gained || (transp_failed && count > 0)) {
 		net_flush_addresses(net);
 		for (int k = 0; k < count; k++) net_add_address(net, &sas[k]);
 		err = uag_reset_transp(true, true);
+		transp_failed = err != 0;
 	} else {
 		err = 0;
 	}

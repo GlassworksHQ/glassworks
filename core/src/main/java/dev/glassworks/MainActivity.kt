@@ -342,11 +342,14 @@ open class MainActivity : Activity() {
             // Over the page, under every other layer: the top edge, the full width.
             val barHeight = (LoadingBar.HEIGHT_DP * resources.displayMetrics.density).toInt().coerceAtLeast(2)
             addView(loadingBar, android.widget.FrameLayout.LayoutParams(-1, barHeight, android.view.Gravity.TOP))
-            extensionLayer = runtime.extensions?.attach(this) {
+            extensionLayer = runtime.extensions?.attach(this, covered = {
                 !this@MainActivity.hasWindowFocus() || setupOverlay.isShowing || settingsOverlay.isShowing ||
                     threadJoinOverlay.isShowing || loadingOverlay.isShowing ||
                     overlays.any { (it.view as? IdleInterruption)?.interruptsIdle == true }
-            }
+            }, hideMenu = {
+                // A shard's call can't ring under the menu: it closes, as it does for a notification.
+                if (settingsOverlay.isShowing) settingsOverlay.hide()
+            })
             addView(setupOverlay, android.widget.FrameLayout.LayoutParams(-1, -1))
             // Z order (elevation): setup 20 dp > the panes' layers (the S1's: voice 16 dp, notifications 14 dp, timers 12 dp) > page.
             overlays.filterNot { it.aboveMenus }.forEach { addView(it.view, it.layoutParams) }

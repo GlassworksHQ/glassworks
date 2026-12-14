@@ -57,6 +57,8 @@ dependencies {
 
     testImplementation("dev.glassworks:shard-sdk:0.1.0")
     testImplementation("junit:junit:4.13.2")
+    // Android's org.json is stubbed in JVM tests: the real one for pairing's messages, as Core's tests use.
+    testImplementation("org.json:json:20250517")
     testImplementation("dev.glassworks:shard-format:0.1.0")
 }
 
