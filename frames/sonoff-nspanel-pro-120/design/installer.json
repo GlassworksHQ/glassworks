@@ -112,10 +112,9 @@
   "wayBack": {
     "how": "restore-backup",
     "depths": [
-      "keep",
-      "factory"
+      "keep"
     ],
-    "why": "Undo restores SONOFF's original boot and U-Boot Copy A from the backup Kiln takes before writing. Keep gives eWeLink's launcher the screen back over ADB and removes Glassworks first; factory is for a panel whose Android won't start and leaves /data as it is. The stock `recovery` and `resource` partitions and the unit-unique partitions are never written. A patched boot won't take a SONOFF update, so restore before taking one (research/hardware.md, 'Keeping Sonoff's updates')."
+    "why": "Undo restores SONOFF's original boot and U-Boot Copy A from the backup Kiln takes before writing. It gives eWeLink's launcher the screen back over ADB and removes Glassworks first; if Android won't start, the Remove Glassworks step offers a boot-only rescue skip that leaves /data as it is. The stock `recovery` and `resource` partitions and the unit-unique partitions are never written. A patched boot won't take a SONOFF update, so restore before taking one (research/hardware.md, 'Keeping Sonoff's updates')."
   },
   "words": {
     "name": "SONOFF NSPanel Pro 120",

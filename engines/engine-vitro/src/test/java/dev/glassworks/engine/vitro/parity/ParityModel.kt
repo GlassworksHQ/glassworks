@@ -245,7 +245,7 @@ data class ParityCase(
     val panel: String? = null,
     /**
      * `panel_action` (#1736): a step after the panel's page settles, as a user takes it. `add_target`: the History
-     * panel's sources pane opens its add-target picker. filter_types and filter_integrations open a list.
+     * panel's sources pane opens its add-target picker. Type, Integrations and Activity Causes open lists.
      * filter_types_scrolled also scrolls Type to the bottom. [panelSearch] (`panel_search`) is then typed into its search.
      */
     val panelAction: String? = null,
@@ -335,7 +335,10 @@ data class ParityCase(
                 },
                 panelAction = o.optString("panel_action").ifBlank { null }?.also { a ->
                     require(o.has("panel")) { "$id: `panel_action` is a step on a panel's page: the case needs `panel`" }
-                    require(a in setOf("add_target", "filter_types", "filter_types_scrolled", "filter_integrations")) { "$id: unknown panel action $a" }
+                    require(a in setOf("add_target", "filter_types", "filter_types_scrolled", "filter_integrations", "filter_causes")) { "$id: unknown panel action $a" }
+                    if (a == "filter_causes") require(o.getString("panel").substringBefore('?') == "/logbook") {
+                        "$id: only Activity has a Causes list"
+                    }
                 },
                 recorder = o.optJSONObject("recorder"),
                 panelSearch = o.optString("panel_search").ifBlank { null }?.also {

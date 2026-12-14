@@ -20,8 +20,8 @@
   },
   "wayBack": {
     "how": "restore-backup",
-    "depths": ["keep", "factory"],
-    "why": "No recovery --wipe_data via misc: real-panel verification (2026-12-06) and Stargate.apk decompilation showed wiping /data deletes shellyCloudDeviceKey, leaving Shelly's launcher stuck on its factory ShellyProvisioning dialog (research/hardware.md). Keep removes Glassworks and restores Shelly's launcher over ADB before flashing; factory stays as a recovery-only fallback when Android won't start, without erasing /data."
+    "depths": ["keep"],
+    "why": "No recovery --wipe_data via misc: real-panel verification (2026-12-06) and Stargate.apk decompilation showed wiping /data deletes shellyCloudDeviceKey, leaving Shelly's launcher stuck on its factory ShellyProvisioning dialog (research/hardware.md). Undo removes Glassworks and restores Shelly's launcher over ADB before flashing stock boot and U-Boot; if Android won't start, the Remove Glassworks step offers a boot-only rescue skip without erasing /data."
   },
   "words": {
     "name": "Shelly Wall Display XL",

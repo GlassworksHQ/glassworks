@@ -23,7 +23,9 @@ import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.cards.borderNeutralQuiet
 import dev.glassworks.engine.vitro.cards.cssText
 import dev.glassworks.engine.vitro.cards.lineBox
+import dev.glassworks.engine.vitro.cards.logbookUserBadge
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
@@ -41,7 +43,7 @@ import java.util.concurrent.Executor
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** ha-filter-entity-types and ha-filter-integrations: the search stays above a separately scrolling, controlled list. */
+/** The controlled Sources lists. Only Type and Integrations have a search field above the rows. */
 internal class RecorderFilterView(
     private val ctx: VitroCardContext,
     private val selected: List<String>,
@@ -55,6 +57,7 @@ internal class RecorderFilterView(
     enum class Kind(val caption: String) {
         TYPE("ui.components.filter-entity-types.caption"),
         INTEGRATIONS("ui.panel.config.integrations.caption"),
+        CAUSES("ui.components.logbook.cause_filter.caption"),
     }
 
     data class State(
@@ -64,7 +67,7 @@ internal class RecorderFilterView(
     ) {
         companion object {
             fun open(kind: Kind, keys: List<String>, search: String) =
-                State(kind, keys.filter { '/' in it }.map { it.substringBefore('/') }.toSet(), search)
+                State(kind, if (kind == Kind.TYPE) keys.filter { '/' in it }.map { it.substringBefore('/') }.toSet() else emptySet(), search)
         }
     }
 
@@ -104,6 +107,20 @@ internal class RecorderFilterView(
     init {
         orientation = VERTICAL
         isFocusableInTouchMode = true
+        if (restored.kind != Kind.CAUSES) addSearch()
+        list.divider = null
+        list.dividerHeight = 0
+        list.isNestedScrollingEnabled = true
+        list.adapter = adapter
+        list.contentDescription = HaText.ui(restored.kind.caption)
+        addView(FrameLayout(context).apply {
+            addView(list, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(progress, FrameLayout.LayoutParams(ctx.px(32f), ctx.px(32f), Gravity.CENTER))
+        }, LayoutParams(MATCH_PARENT, 0, 1f))
+        if (restored.focused) search.requestFocus()
+    }
+
+    private fun addSearch() {
         val field = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ctx.px(9f), 0, ctx.px(9f), 0)
@@ -163,24 +180,17 @@ internal class RecorderFilterView(
         addView(field, LayoutParams(MATCH_PARENT, ctx.px(40f)).apply {
             setMargins(ctx.px(8f), ctx.px(4f), ctx.px(8f), 0)
         })
-        list.divider = null
-        list.dividerHeight = 0
-        list.isNestedScrollingEnabled = true
-        list.adapter = adapter
-        list.contentDescription = HaText.ui(restored.kind.caption)
-        addView(FrameLayout(context).apply {
-            addView(list, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            addView(progress, FrameLayout.LayoutParams(ctx.px(32f), ctx.px(32f), Gravity.CENTER))
-        }, LayoutParams(MATCH_PARENT, 0, 1f))
-        if (restored.focused) search.requestFocus()
     }
 
+    private val peopleWatches = mutableListOf<() -> Unit>()
     private var generation = 0
     private var active = false
     private var checking = false
     private var brands: TargetPickerBrands? = null
 
     fun stop() {
+        peopleWatches.forEach { it() }
+        peopleWatches.clear()
         brands?.close()
         brands = null
         active = false
@@ -196,6 +206,11 @@ internal class RecorderFilterView(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         active = true
+        if (restored.kind == Kind.CAUSES) {
+            followPeople()
+            list.setSelectionFromTop(restored.first, restored.top)
+            return
+        }
         if (options != null) {
             refresh()
             list.setSelectionFromTop(restored.first, restored.top)
@@ -241,6 +256,26 @@ internal class RecorderFilterView(
                 }
             }
         }
+    }
+
+    // ha-filter-logbook-causes follows person states, never the administrator's user list.
+    private fun followPeople() {
+        val gen = generation
+        fun update() {
+            options = RecorderCauses(ctx.store.all().values, Locale.forLanguageTag(HaLocale.current.language))
+            refresh()
+        }
+        fun watchMissing() {
+            for (id in HaDisplay.registry.keys) if (id.startsWith("person.") && ctx.store[id] == null) ctx.watchEntity(id)
+        }
+        peopleWatches += ctx.store.subscribeAny { ids ->
+            if (ids.any { it.startsWith("person.") }) ctx.main.post { if (gen == generation) update() }
+        }
+        peopleWatches += ctx.store.subscribe(EntityStore.DISPLAY_KEY) {
+            ctx.main.post { if (gen == generation) { watchMissing(); update() } }
+        }
+        watchMissing()
+        update()
     }
 
     private fun choose(key: String) {
@@ -301,10 +336,11 @@ internal class RecorderFilterView(
 
     private fun option(item: RecorderOption): View {
         val key = item.key
-        val domain = key.substringBefore('/')
-        val dc = key.substringAfter('/', "")
+        // A user/<id> cause is a flat key. Only Type has parent and child rows.
+        val domain = if (restored.kind == Kind.TYPE) key.substringBefore('/') else key
+        val dc = if (restored.kind == Kind.TYPE) key.substringAfter('/', "") else ""
         val checked = domain in selected || key in selected
-        val mixed = dc.isEmpty() && !checked && selected.any { it.startsWith("$domain/") }
+        val mixed = restored.kind == Kind.TYPE && dc.isEmpty() && !checked && selected.any { it.startsWith("$domain/") }
         val row = if (dc.isEmpty()) LinearLayout(context) else TreeRow(ctx, item.last)
         row.apply {
             orientation = HORIZONTAL
@@ -317,12 +353,22 @@ internal class RecorderFilterView(
             VitroAccess.role(this, A11yRole.CHECKBOX, stateDescription = partial) { checked }
             setOnClickListener { if (isAttachedToWindow) choose(key) }
         }
-        val leading = if (restored.kind == Kind.INTEGRATIONS) integrationIcon(domain) else icon(when {
-            dc == "none" -> "mdi:shape"
-            key == "sensor/battery" -> "mdi:battery"
-            else -> MdiIcons.resolveIconName(null, EntityState("$domain.option", if (domain == "binary_sensor") "on" else "",
-                if (dc.isEmpty()) emptyMap() else mapOf("device_class" to dc)))
-        })
+        val leading = when (restored.kind) {
+            Kind.CAUSES -> when (key) {
+                "automation" -> icon("mdi:robot")
+                "script" -> icon("mdi:script-text")
+                "integration" -> icon("mdi:puzzle")
+                "other" -> icon("mdi:dots-horizontal")
+                else -> logbookUserBadge(ctx, item.label, (options as RecorderCauses).picture(key), 10f)
+            }
+            Kind.INTEGRATIONS -> integrationIcon(domain)
+            Kind.TYPE -> icon(when {
+                dc == "none" -> "mdi:shape"
+                key == "sensor/battery" -> "mdi:battery"
+                else -> MdiIcons.resolveIconName(null, EntityState("$domain.option", if (domain == "binary_sensor") "on" else "",
+                    if (dc.isEmpty()) emptyMap() else mapOf("device_class" to dc)))
+            })
+        }
         row.addView(leading, LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = ctx.px(16f) })
         row.addView(cssText(ctx, 14f, theme.primaryTextColor).apply {
             text = item.label

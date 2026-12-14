@@ -1,12 +1,12 @@
 'use client';
 // "Report a problem", from any step: what happened, in the person's words, with where Kiln was and the browser filled
-// in and an optional GitHub username to follow up with. As the device report (ReportDialog.tsx): the sheet shows the
+// in and an optional way to reach the person. As the device report (ReportDialog.tsx): the sheet shows the
 // issue exactly as GitHub will have it and says it's public, Send opens it through /api/report, and GitHub's own form,
 // filled in the same, is one click away and the way on when Kiln can't send. Nothing is sent or kept unless the person
 // presses Send.
 import * as Dialog from '@radix-ui/react-dialog';
 import { useEffect, useState } from 'react';
-import { Field, GITHUB_DOWN, GithubField, routeTransport, SendError, type ReportTransport, type Sent } from './ReportDialog';
+import { Field, ContactField, GITHUB_DOWN, routeTransport, SendError, type ReportTransport, type Sent } from './ReportDialog';
 import { cleanProblem, problemGithubForm, problemIssueOf, problemPrefilled, problemProblems, type ProblemFields, type ProblemPrefill, type ProblemProblems } from './problem';
 import { problemDemo } from './demo';
 import { DIAGNOSTICS, type Diagnostic } from './diagnostics';
@@ -128,7 +128,7 @@ export function ProblemSheet({ prefill, transport = routeTransport, start = 'for
             <span>Include a diagnostic summary<span className="small">{DIAGNOSTICS[prefill.available]}</span></span>
           </label>
         )}
-        <GithubField value={f.github} onChange={set('github')} error={shown.github} />
+        <ContactField value={f.contact} onChange={set('contact')} error={shown.contact} />
         {/* for bots only: hidden from people and screen readers, and never autofilled */}
         <div className="report-trap" aria-hidden="true">
           <label>Leave this empty<input name="kiln_leave_empty" tabIndex={-1} autoComplete="off" value={honeypot} onChange={(e) => { setHoneypot(e.target.value); }} /></label>

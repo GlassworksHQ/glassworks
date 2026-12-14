@@ -2,8 +2,8 @@
  "case": "more-info-automation-unavailable",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "c4476016a12cf54ff9ecfc21bf71500b4f5531d6684138dbf418c69b04f7c7b2",
- "captureEnv": 2,
+ "pngSha256": "dc3e9d30ec43324174a435b340bf20504cf64839837dc1783a8afb56da009135",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -17,7 +17,7 @@
   "x": 342,
   "y": 32,
   "width": 596,
-  "height": 285
+  "height": 287
  },
  "docSize": {
   "width": 1280,
@@ -28,9 +28,10 @@
    "x": 350,
    "y": 40,
    "w": 580,
-   "h": 269,
+   "h": 271,
    "type": "ha-more-info-dialog",
-   "mode": "dialog"
+   "mode": "dialog",
+   "toggleButtons": []
   }
  ],
  "texts": [
@@ -91,7 +92,7 @@
    "clipped": false,
    "text": "Last triggered",
    "x": 24,
-   "y": 181,
+   "y": 182,
    "w": 87,
    "h": 16,
    "size": 14,
@@ -104,7 +105,7 @@
    "clipped": false,
    "text": ":",
    "x": 111,
-   "y": 181,
+   "y": 182,
    "w": 3,
    "h": 16,
    "size": 14,
@@ -117,7 +118,7 @@
    "clipped": false,
    "text": "Never",
    "x": 520,
-   "y": 181,
+   "y": 182,
    "w": 36,
    "h": 16,
    "size": 14,
@@ -130,7 +131,7 @@
    "clipped": false,
    "text": "Run actions",
    "x": 252.5,
-   "y": 213,
+   "y": 215,
    "w": 75,
    "h": 16,
    "size": 14,

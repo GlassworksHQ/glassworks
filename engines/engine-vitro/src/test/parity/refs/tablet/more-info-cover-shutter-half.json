@@ -2,8 +2,8 @@
  "case": "more-info-cover-shutter-half",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "63ea05a2e6bc0122ee40a7164a2f115698a9a67401b412a1a1c5a65bab57dcf0",
- "captureEnv": 2,
+ "pngSha256": "2619491476d78bceac82e0f27c5e70202b1db5a1ffa610c775bccf262b6cfe37",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -30,7 +30,8 @@
    "w": 580,
    "h": 660.78,
    "type": "ha-more-info-dialog",
-   "mode": "dialog"
+   "mode": "dialog",
+   "toggleButtons": []
   }
  ],
  "texts": [

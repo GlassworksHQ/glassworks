@@ -54,53 +54,35 @@ export interface ReportFields {
   didnt: string;
   clarity: string;
   appVersion: string;
-  /** Optional: the person's GitHub username, so we can follow up with them under the issue. Never checked against GitHub. */
-  github: string;
+  /** Optional: how to reach the person, in their own words, so we can follow up. Public, and never checked. */
+  contact: string;
 }
 
 /** What Kiln read and may fill in: never a serial, a MAC, an address, a network, Home Assistant's URL or a token. */
 export type ReportPrefill = Partial<Pick<ReportFields, 'model' | 'android' | 'abi' | 'flow' | 'step' | 'appVersion' | 'osKind' | 'customOs'>>;
 
-export const EMPTY: ReportFields = { model: '', android: '', osKind: '', customOs: '', abi: '', flow: '', step: '', worked: '', didnt: '', clarity: '', appVersion: '', github: '' };
+export const EMPTY: ReportFields = { model: '', android: '', osKind: '', customOs: '', abi: '', flow: '', step: '', worked: '', didnt: '', clarity: '', appVersion: '', contact: '' };
 
-/** GitHub's longest username. */
-export const GITHUB_MAX = 39;
-/**
- * Whether `s` is a GitHub username as GitHub allows it, or nothing: up to GITHUB_MAX letters, digits and dashes, with no
- * dash at either end and no two in a row. Plain string checks, linear in the input (the route runs it on what anyone sends).
- */
-export const isGithubName = (s: string) =>
-  s.length <= GITHUB_MAX && /^[A-Za-z0-9-]*$/.test(s) && !s.startsWith('-') && !s.endsWith('-') && !s.includes('--');
-/** What a report says when the username isn't one GitHub would take. */
-export const GITHUB_PROBLEM = 'That doesn\'t look like a GitHub username. Use letters, numbers and dashes, or leave it blank.';
+/** The longest contact a report takes. */
+export const CONTACT_MAX = 120;
 
 /**
- * The username as typed, cleaned: one line, without an @ or a github.com address before it. Not scrubbed: it's the
- * person's own public name, and GITHUB_NAME already holds it to letters, digits and dashes.
+ * How to reach the person, as typed, cleaned: one line, with its backticks as apostrophes so it stays in one code span.
+ * Free-form (a GitHub username, an email, a Discord name…) and not scrubbed: the person chose to share it, and the
+ * field says it's public.
  */
-export function cleanGithub(s: string): string {
-  let t = line(s);
-  // bounded steps, no backtracking: the route runs this on what anyone sends, before the rate limit
-  const lower = t.slice(0, 30).toLowerCase();
-  for (const p of ['https://www.github.com/', 'http://www.github.com/', 'https://github.com/', 'http://github.com/', 'www.github.com/', 'github.com/']) {
-    if (lower.startsWith(p)) { t = t.slice(p.length); break; }
-  }
-  if (t.startsWith('@')) t = t.slice(1);
-  let end = t.length;
-  while (end > 0 && t[end - 1] === '/') end--;
-  return t.slice(0, end);
-}
+export const cleanContact = (s: string): string => line(s).replace(/`/g, '\'');
 
 /**
- * The follow-up line under a report: the username in a code span, so GitHub neither links nor notifies it. Kiln never
- * checks it, and the line says so: anyone can type any name.
+ * The follow-up line under a report: the contact in a code span, so GitHub neither links, mails nor notifies it. Kiln
+ * never checks it, and the line says so: anyone can type anything.
  */
-export const followUp = (github: string) =>
-  github ? ` For a follow-up, they left the GitHub username \`${github}\` (Kiln doesn't check it).` : '';
+export const followUp = (contact: string) =>
+  contact ? ` To follow up, they left this contact: \`${contact}\` (Kiln doesn't check it).` : '';
 
 /** Each field's longest value, in characters. */
 export const LIMITS: Record<keyof ReportFields, number> = {
-  model: 100, android: 40, osKind: 10, customOs: 100, abi: 80, flow: 10, step: 10, worked: 4000, didnt: 4000, clarity: 2, appVersion: 40, github: GITHUB_MAX,
+  model: 100, android: 40, osKind: 10, customOs: 100, abi: 80, flow: 10, step: 10, worked: 4000, didnt: 4000, clarity: 2, appVersion: 40, contact: CONTACT_MAX,
 };
 /**
  * The longest request the route reads, in bytes: every field at its limit in the widest UTF-8 a JavaScript character can
@@ -193,7 +175,7 @@ export function clean(f: ReportFields): ReportFields {
     model: one(f.model, NOT_NAME), android: one(f.android, NOT_ANDROID), osKind: f.osKind, customOs: one(f.customOs, NOT_NAME),
     abi: one(f.abi, NOT_ABI).replace(/\s*,\s*/g, ','),
     flow: f.flow, step: f.step, worked: text(f.worked), didnt: text(f.didnt),
-    clarity: line(f.clarity).toUpperCase(), appVersion: line(f.appVersion).replace(/^v/i, ''), github: cleanGithub(f.github),
+    clarity: line(f.clarity).toUpperCase(), appVersion: line(f.appVersion).replace(/^v/i, ''), contact: cleanContact(f.contact),
   };
 }
 
@@ -211,8 +193,8 @@ export function problems(f: ReportFields): Problems {
   if (!f.didnt) p.didnt = 'Share what didn\'t work, or write "Nothing so far".';
   if (f.clarity && !(GRADES as readonly string[]).includes(f.clarity)) p.clarity = 'Choose a grade from A+ to E, or leave it blank.';
   for (const k of Object.keys(LIMITS) as (keyof ReportFields)[]) {
-    if (f[k].length > LIMITS[k]) p[k] = k === 'github' ? GITHUB_PROBLEM : `Keep this under ${LIMITS[k]} characters.`;
-    else if (k === 'github' ? !isGithubName(f.github) : ONE_LINE[k] && !ONE_LINE[k].test(f[k])) p[k] ??= k === 'appVersion' ? 'Use a version number like 0.2.0.' : k === 'github' ? GITHUB_PROBLEM : 'Use only letters, numbers, and simple punctuation.';
+    if (f[k].length > LIMITS[k]) p[k] = `Keep this under ${LIMITS[k]} characters.`;
+    else if (ONE_LINE[k] && !ONE_LINE[k].test(f[k])) p[k] ??= k === 'appVersion' ? 'Use a version number like 0.2.0.' : 'Use only letters, numbers, and simple punctuation.';
   }
   return p;
 }
@@ -271,7 +253,7 @@ export function issueOf(f: ReportFields): { title: string; body: string } {
     ['Clarity grade', val(f.clarity)],
     ['Glassworks version', val(f.appVersion)],
   ];
-  const from = `Sent from Kiln, without a GitHub account${f.step ? `. Kiln had reached: ${STEPS[f.step]}` : ''}.${followUp(f.github)}`;
+  const from = `Sent from Kiln, without a GitHub account${f.step ? `. Kiln had reached: ${STEPS[f.step]}` : ''}.${followUp(f.contact)}`;
   const body = `${sections.map(([h, v]) => `### ${h}\n\n${v}`).join('\n\n')}\n\n---\n\n_${from}_\n`;
   // the title is plain text on GitHub: the model as cleaned, nothing escaped
   return { title: `Tested: ${f.model || 'an Android device'}`.slice(0, 120), body };
