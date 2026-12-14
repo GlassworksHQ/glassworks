@@ -286,7 +286,8 @@ class DeviceParityReportTest {
             val islandStates = File(b, "islands.json").takeIf { it.isFile }?.let { JSONObject(it.readText()) }
             val wb = File(b, "web.png").takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.path) }
             val vb = File(b, "vitro.png").takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.path) }
-            val dialog = batch.has("more_info")
+            val dialog = batch.has("more_info") || batch.has("dialog")
+            val isActionDialog = batch.has("dialog") && !batch.has("more_info")
             val wantTab = batch.optString("more_info_tab").ifBlank { null }
             val panel = batch.has("panel")
             val chromeMode = batch.has("chrome")
@@ -377,8 +378,12 @@ class DeviceParityReportTest {
                 // score those pairs (CI: ink 99%, SSIM −0.44 for one card a column over). The columns are the finding.
                 val columnFinding = masonryColumns(ws, wIdx, vs, vIdx)
                 if (wIdx.isEmpty() && vIdx.isEmpty()) {
-                    // A More Info dialog neither side opened: nothing compared, which the run can't let pass.
-                    if (dialog) cards += card(null, null, notes, if (wantTab != null) "neither side opened the More Info $wantTab tab" else "neither side opened the More Info dialog")
+                    // A More Info or action dialog neither side opened: nothing compared, which the run can't let pass.
+                    if (dialog) cards += card(null, null, notes, when {
+                        isActionDialog -> "neither side opened the dialog"
+                        wantTab != null -> "neither side opened the More Info $wantTab tab"
+                        else -> "neither side opened the More Info dialog"
+                    })
                     else cards += card(null, null, notes + "no card on either side")
                     continue
                 }
@@ -386,13 +391,13 @@ class DeviceParityReportTest {
                 // where Vitro draws nothing): a difference to report, not a card the run couldn't compare.
                 if (wIdx.isEmpty() || vIdx.isEmpty()) {
                     val only = if (dialog) {
-                        if (wantTab != null) {
-                            if (wIdx.isEmpty()) "Vitro opens the More Info $wantTab tab where HA's didn't open" else "HA opens the More Info $wantTab tab and Vitro's didn't open"
-                        } else {
-                            if (wIdx.isEmpty()) "Vitro opens a More Info sheet where HA's dialog didn't open" else "HA opens its More Info dialog and Vitro's sheet didn't open"
+                        when {
+                            isActionDialog -> if (wIdx.isEmpty()) "Vitro opens a dialog where HA's dialog didn't open" else "HA opens its dialog and Vitro's dialog didn't open"
+                            wantTab != null -> if (wIdx.isEmpty()) "Vitro opens the More Info $wantTab tab where HA's didn't open" else "HA opens the More Info $wantTab tab and Vitro's didn't open"
+                            else -> if (wIdx.isEmpty()) "Vitro opens a More Info sheet where HA's dialog didn't open" else "HA opens its More Info dialog and Vitro's sheet didn't open"
                         }
                     } else if (wIdx.isEmpty()) "Vitro draws a card the web doesn't" else "the web draws a card Vitro doesn't"
-                    if (dialog && wantTab != null) cards += card(null, null, notes, error = only)
+                    if (isActionDialog || (dialog && wantTab != null)) cards += card(null, null, notes, error = only)
                     else cards += card(null, null, notes, finding = only)
                     continue
                 }

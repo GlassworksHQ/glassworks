@@ -71,6 +71,15 @@ test('each real narrow view costs a second view screen in the CI plan (#2227)', 
   assert.equal(count(plan([{ ...view, device_viewports: ['narrow', 'narrow'] }])), 2);
 });
 
+test('action dialog cases plan and cost every viewport screen (#2212)', () => {
+  const corpus = fileURLToPath(new URL('../../../engines/engine-vitro/src/test/parity/', import.meta.url));
+  for (const id of ['dialog-confirm-dark', 'dialog-code-number-dark', 'dialog-code-text-light']) {
+    const { sizes, seconds } = deviceMatrix(corpus, { mode: 'selected', cases: [id] });
+    assert.deepEqual(sizes, [2], id);
+    assert.deepEqual(seconds, [2 * 32], id);
+  }
+});
+
 test('the emergency shard list covers at least the current full plan', () => {
   const workflow = readFileSync(new URL('../../../.github/workflows/pr.yml', import.meta.url), 'utf8');
   const fallback = JSON.parse(workflow.match(/outputs\.shards \|\| '(\[[\d, ]+\])'/)[1]);
