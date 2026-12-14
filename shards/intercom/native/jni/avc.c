@@ -29,14 +29,15 @@ static void destroy(void *arg)
 
 static int parameter(struct avc_sets *cfg, const uint8_t *p, size_t n)
 {
-	if (n < 2 || n > sizeof(cfg->sps) - sizeof(start) || (*p & 0x80)) return EPROTO;
+	if (n < 2 || (*p & 0x80)) return EPROTO;
 	bool sps = (*p & 31) == H264_NALU_SPS;
 	if (!sps && (*p & 31) != H264_NALU_PPS) return EPROTO;
-	uint8_t *dst = sps ? cfg->sps : cfg->pps;
-	memcpy(dst, start, sizeof(start));
-	memcpy(dst + sizeof(start), p, n);
-	if (sps) cfg->sps_size = sizeof(start) + n;
-	else cfg->pps_size = sizeof(start) + n;
+	struct mbuf dst = sps ? (struct mbuf){.buf = cfg->sps, .size = sizeof(cfg->sps)}
+	                      : (struct mbuf){.buf = cfg->pps, .size = sizeof(cfg->pps)};
+	if (n > dst.size - sizeof(start) || avc_write(&dst, start, sizeof(start)) ||
+	    avc_write(&dst, p, n)) return EPROTO;
+	if (sps) cfg->sps_size = dst.end;
+	else cfg->pps_size = dst.end;
 	return 0;
 }
 
@@ -58,7 +59,7 @@ struct avc_rx *avc_alloc(const char *fmtp, bool mode1)
 			size_t len = sizeof(data);
 			const char *comma = memchr(sets.p, ',', sets.l);
 			size_t n = comma ? (size_t)(comma - sets.p) : sets.l;
-			if (n && n <= 2 * sizeof(data) && !base64_decode(sets.p, n, data, &len))
+			if (n <= 2 * sizeof(data) && !base64_decode(sets.p, n, data, &len))
 				parameter(&rx->config, data, len);
 			if (!comma) break;
 			sets.p += n + 1;
@@ -224,7 +225,11 @@ int avc_queue_submit(struct avc_queue *q, const uint8_t *data, size_t size, uint
 	if (!p) return ENOMEM;
 	p->pts = pts_us;
 	p->size = size;
-	memcpy(p->data, data, size);
+	struct mbuf dst = {.buf = p->data, .size = size};
+	if (avc_write(&dst, data, size)) {
+		mem_deref(p);
+		return EPROTO;
+	}
 	q->waiting[q->count++] = p;
 	return 0;
 }

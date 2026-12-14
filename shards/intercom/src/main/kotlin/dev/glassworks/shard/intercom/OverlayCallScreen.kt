@@ -41,6 +41,11 @@ class OverlayCallScreen(
     /** The in-call card's volume read-out, while it shows. */
     private var levelView: TextView? = null
     private var videoCard: Pair<CallVideo, TextView>? = null
+    private var picture: DoorVideo? = null
+
+    override fun videoSize(video: CallVideo, width: Int, height: Int) = main.post {
+        if (videoCard?.first === video) picture?.sourceSize(width, height)
+    }.let {}
 
     private val words get() = shard.words
     private val ctx: Context get() = shard.appContext
@@ -109,6 +114,7 @@ class OverlayCallScreen(
 
     private fun stopTimer() {
         videoCard = null
+        picture = null
         timer?.let(main::removeCallbacks)
         timer = null
     }
@@ -130,7 +136,9 @@ class OverlayCallScreen(
             addView(lineView.apply { text = line }, -1, -2)
             if (video != null) {
                 // Only the picture can shrink. Reserve both rows of controls on short landscape panels.
-                addView(DoorVideo(ctx, theme, video), LinearLayout.LayoutParams(-1, -2, 1f).apply { topMargin = px(16f) })
+                val camera = DoorVideo(ctx, theme, video)
+                picture = camera
+                addView(camera, LinearLayout.LayoutParams(-1, -2, 1f).apply { topMargin = px(16f) })
             }
             if (volumeRow) addView(volumeRow(), -1, -2)
             addView(LinearLayout(ctx).apply {

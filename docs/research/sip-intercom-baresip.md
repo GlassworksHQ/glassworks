@@ -504,8 +504,9 @@ them offer G.711, which is enough; G.722 is common too, but stays out (see Next 
 [`video_loopback.py`](../../shards/intercom/native/test/video_loopback.py) against the same receiver as Android,
 with a byte sink in place of MediaCodec. FFmpeg generates a 720p Baseline picture on the host. A real SIP call
 delivered the 19,043-byte IDR intact as a single mode 0 packet with parameter sets in SDP. Mode 1 delivered the
-same bytes with in-band STAP-A and FU-A. An orphan fragment triggered an RTCP PLI. The test also checks the
-outgoing offer and audio fallback. The separate account for encrypted panel calls disables video even if the
+same bytes with in-band STAP-A and FU-A. An orphan fragment triggered an RTCP PLI. A payload switch selected
+the second H.264 format and its SDP-only parameter sets. Three re-INVITEs added, paused and resumed video on
+the same call. The test also checks the outgoing offer and audio fallback. The separate account for encrypted panel calls disables video even if the
 caller offers H.264. No generated stream or host codec goes into the shard.
 
 The default receive size in baresip's `stream.c` is 8,192 bytes. Raising the kernel socket buffer alone would

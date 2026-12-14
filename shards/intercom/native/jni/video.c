@@ -16,6 +16,7 @@ _Static_assert(_Generic(&stream_rtp_sock, struct rtp_sock *(*)(const struct stre
 
 struct viddec_state {
 	const struct video *video;
+	struct sdp_format *format;
 	struct avc_rx *rx;
 	uint64_t generation;
 };
@@ -37,6 +38,7 @@ void intercom_display(const struct video *video, struct renderer *renderer)
 static void decoder_close(void *arg)
 {
 	struct viddec_state *dec = arg;
+	mem_deref(dec->format);
 	mem_deref(dec->rx);
 }
 
@@ -49,20 +51,12 @@ static int decoder_open(struct viddec_state **out, const struct vidcodec *vc,
 	 * baresip's 8192-byte default truncates it before dech sees the NAL. */
 	if (rtp) udp_rxsz_set(rtp_sock(rtp), 65536);
 
-	/* At initial video_update the remote format has params, while on a
-	 * payload switch baresip passes rparams from the local format. */
-	if (!fmtp) {
-		const struct sdp_format *peer = sdp_media_rformat(stream_sdpmedia(stream), "H264");
-		if (peer && peer->data == vc) fmtp = peer->params;
-	}
+	/* baresip may pass NULL or reuse the decoder for another payload. */
+	(void)vc;
+	(void)fmtp;
 	struct viddec_state *dec = mem_zalloc(sizeof(*dec), decoder_close);
 	if (!dec) return ENOMEM;
 	dec->video = video;
-	dec->rx = avc_alloc(fmtp, !strcmp(vc->variant, "packetization-mode=1"));
-	if (!dec->rx) {
-		mem_deref(dec);
-		return ENOMEM;
-	}
 	*out = dec;
 	return 0;
 }
@@ -70,6 +64,20 @@ static int decoder_open(struct viddec_state **out, const struct vidcodec *vc,
 static int decode(struct viddec_state *dec, struct vidframe *frame, struct viddec_packet *pkt)
 {
 	(void)frame; /* Android renders directly. No decoded pixels enter baresip. */
+	/* Match the actual RTP payload, even when several H264 formats were
+	 * offered. A re-INVITE can replace the remote format under the same PT. */
+	struct sdp_format *fmt = sdp_media_format(stream_sdpmedia(video_strm(dec->video)),
+		false, NULL, pkt->hdr->pt, "H264", -1, -1);
+	if (!fmt || !fmt->sup || !fmt->data) return EPROTO;
+	if (dec->format != fmt) {
+		const struct vidcodec *vc = fmt->data;
+		struct avc_rx *rx = avc_alloc(fmt->params, !strcmp(vc->variant, "packetization-mode=1"));
+		if (!rx) return ENOMEM;
+		mem_deref(dec->rx);
+		mem_deref(dec->format);
+		dec->rx = rx;
+		dec->format = mem_ref(fmt);
+	}
 	/* Keep in-band SPS/PPS that arrived before TextureView was ready. */
 	if (!screen || dec->video != visible) {
 		avc_receive(dec->rx, pkt, NULL, NULL);

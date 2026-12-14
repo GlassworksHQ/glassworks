@@ -57,6 +57,10 @@ class CallsTest {
             screenVideo = video
             screenLog += "in call $peer${if (muted) " muted" else ""}"
         }
+        override fun videoSize(video: CallVideo, width: Int, height: Int) {
+            assertTrue(screenVideo === video)
+            screenLog += "$width x $height"
+        }
         override fun dismiss() { screenLog += "dismiss" }
     }
     private val ringer = object : Ringer {
@@ -120,6 +124,37 @@ class CallsTest {
         assertTrue(log.toString(), "hang up p2" in log)
         assertTrue("never unmuted", log.none { it == "mute p2 false" })
         assertEquals(Calls.State.Idle, unproven.state)
+    }
+
+    @Test fun `a re-INVITE adds and removes the camera without restarting audio or losing mute`() {
+        sip.send(SipEvent.Incoming("door", "sip:door@homeassistant.local", null))
+        assertNull(calls.answer())
+        sip.send(SipEvent.Established("door"))
+        assertNull(calls.mute(true))
+        val audio = calls.state as Calls.State.InCall
+        val before = log.toList()
+        sip.send(SipEvent.Video("other", true))
+        assertNull(screenVideo)
+        sip.send(SipEvent.Video("door", true))
+        val stream = screenVideo!!
+        assertEquals(audio.copy(video = stream), calls.state)
+        sip.send(SipEvent.VideoSize("door", 640, 480))
+        sip.send(SipEvent.Video("door", true))
+        assertTrue(screenVideo === stream)
+        assertEquals("640 x 480", screenLog.last())
+        sip.send(SipEvent.Video("door", false))
+        sip.send(SipEvent.VideoSize("door", 1280, 720))
+        assertNull(screenVideo)
+        assertEquals(audio, calls.state)
+        assertEquals("in call door muted", screenLog.last())
+        assertEquals(before + "display door false", log)
+    }
+
+    @Test fun `the camera fits a narrow card and a short panel at the station's aspect ratio`() {
+        assertEquals(320 to 240, fitVideo(640, 480, 320, 600))
+        assertEquals(400 to 300, fitVideo(640, 480, 900, 300))
+        assertEquals(320 to 180, fitVideo(1280, 720, 320, 600))
+        assertEquals(160 to 90, fitVideo(1280, 720, 900, 90))
     }
 
     @Test fun `only the current card and call can drive the video surface`() {

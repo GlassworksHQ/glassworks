@@ -57,6 +57,8 @@ class NativeBaresip : Sip {
             8 -> SipEvent.AudioError(id.orEmpty(), text.orEmpty())
             9 -> SipEvent.Secure(id ?: return)
             10 -> SipEvent.Message(extra ?: return, text ?: return)
+            11 -> SipEvent.Video(id ?: return, text == "video")
+            12 -> SipEvent.VideoSize(id ?: return, text?.toIntOrNull() ?: return, extra?.toIntOrNull() ?: return)
             else -> return
         }
         listener(e)

@@ -12,6 +12,7 @@
 
 struct renderer {
 	ANativeWindow *window;
+	char *id;
 	AMediaCodec *codec;
 	struct avc_sets config;
 	struct avc_queue input;
@@ -20,11 +21,12 @@ struct renderer {
 	uint64_t last_output;
 };
 
-struct renderer *renderer_open(ANativeWindow *window)
+struct renderer *renderer_open(ANativeWindow *window, const char *id)
 {
 	if (!window) return NULL;
 	struct renderer *r = mem_zalloc(sizeof(*r), NULL);
 	if (!r) return NULL;
+	if (str_dup(&r->id, id)) return mem_deref(r);
 	ANativeWindow_acquire(window);
 	r->window = window;
 	tmr_init(&r->drain);
@@ -48,6 +50,7 @@ void renderer_close(struct renderer *r)
 	if (!r) return;
 	stop(r);
 	ANativeWindow_release(r->window);
+	mem_deref(r->id);
 	mem_deref(r);
 }
 
@@ -73,6 +76,7 @@ static int start(struct renderer *r, const struct avc_sets *cfg)
 	}
 	r->codec = codec;
 	r->config = *cfg;
+	intercom_video_size(r->id, width, height);
 	return 0;
 }
 
@@ -85,8 +89,8 @@ static int feed(const uint8_t *data, size_t size, uint64_t pts_us, void *arg)
 	if (index < 0) return EIO;
 	size_t capacity = 0;
 	uint8_t *buf = AMediaCodec_getInputBuffer(r->codec, (size_t)index, &capacity);
-	if (!buf || size > capacity) return EIO;
-	memcpy(buf, data, size);
+	struct mbuf dst = {.buf = buf, .size = capacity};
+	if (!buf || avc_write(&dst, data, size)) return EIO;
 	if (AMediaCodec_queueInputBuffer(r->codec, (size_t)index, 0, size, pts_us, 0) != AMEDIA_OK)
 		return EIO;
 	if (!r->pending) r->last_output = tmr_jiffies();

@@ -38,6 +38,8 @@ enum {
 	EV_AUDIO_ERROR = 8,
 	EV_SECURE = 9,      /* the call's media is encrypted (DTLS-SRTP done) */
 	EV_MESSAGE = 10,    /* a pairing message to the panel account; extra: its source address */
+	EV_VIDEO = 11,
+	EV_VIDEO_SIZE = 12,
 };
 
 static JavaVM *vm;
@@ -104,6 +106,16 @@ static void emit_extra(int code, struct call *call, const char *text, const char
 static void emit(int code, struct call *call, const char *text)
 {
 	emit_extra(code, call, text, NULL);
+}
+
+void intercom_video_size(const char *id, unsigned width, unsigned height)
+{
+	struct call *call = uag_call_find(id);
+	if (!call || call_get_ua(call) != account) return;
+	char w[16], h[16];
+	re_snprintf(w, sizeof(w), "%u", width);
+	re_snprintf(h, sizeof(h), "%u", height);
+	emit_extra(EV_VIDEO_SIZE, call, w, h);
 }
 
 static int set_proof(struct call *call, const char *header);
@@ -204,6 +216,10 @@ static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
 	case BEVENT_CALL_REMOTE_SDP:
 	case BEVENT_CALL_LOCAL_SDP:
 		if (!panel) intercom_recvonly(call);
+		/* Both a new offer and the answer to a local re-INVITE arrive here
+		 * after SDP decode. Establishment itself is only signalled once. */
+		if (!panel && call && ev == BEVENT_CALL_REMOTE_SDP && call_state(call) == CALL_STATE_ESTABLISHED)
+			emit(EV_VIDEO, call, intercom_receiving(call) ? "video" : NULL);
 		break;
 	case BEVENT_CALL_ESTABLISHED:
 		/*
@@ -585,7 +601,7 @@ Java_dev_glassworks_shard_intercom_NativeBaresip_nativeDisplay(JNIEnv *env, jobj
 	re_thread_enter();
 	struct call *call = uag_call_find(i);
 	if (call && call_get_ua(call) == account && (!surface || (window && intercom_receiving(call)))) {
-		intercom_display(call_video(call), renderer_open(window));
+		intercom_display(call_video(call), renderer_open(window, i));
 	}
 	re_thread_leave();
 	if (window) ANativeWindow_release(window);

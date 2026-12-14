@@ -88,6 +88,8 @@ sealed class SipEvent {
     data class Ringing(val id: String) : SipEvent()
     /** The call is on; [panel] carries the answer's proof for a call this panel made to another. */
     data class Established(val id: String, val panel: PanelCall? = null, val video: Boolean = false) : SipEvent()
+    data class Video(val id: String, val receiving: Boolean) : SipEvent()
+    data class VideoSize(val id: String, val width: Int, val height: Int) : SipEvent()
     /** The call's media is encrypted (DTLS-SRTP done). */
     data class Secure(val id: String) : SipEvent()
     /** A pairing message ([Pairing]) from [source], the address it came from. */

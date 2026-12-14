@@ -14,7 +14,8 @@ bool intercom_receiving(const struct call *call);
  * A late detach for an older call cannot take down its successor. */
 struct renderer;
 struct ANativeWindow;
-struct renderer *renderer_open(struct ANativeWindow *window);
+struct renderer *renderer_open(struct ANativeWindow *window, const char *call_id);
+void intercom_video_size(const char *id, unsigned width, unsigned height);
 void intercom_display(const struct video *video, struct renderer *renderer);
 void renderer_close(struct renderer *renderer);
 int renderer_submit(const struct avc_sets *config, const uint8_t *data,

@@ -60,4 +60,6 @@ cc ${CFLAGS:-} -O1 -UNDEBUG -DHAVE_PTHREAD -Wall -Wextra -Werror \
   -I"$B/src/baresip/include" -I"$B/src/baresip/src" -I"$P/include/re" -I"$NATIVE/jni" \
   "$HERE/video_test.c" "$NATIVE/jni/avc.c" "$NATIVE/jni/video.c" \
   "$B/baresip/libbaresip.a" "$P/lib/libre.a" ${LDFLAGS:-} -lssl -lcrypto -lpthread -lm -lz -o "$B/video_test"
-python3 "$HERE/video_loopback.py" "$B/video_test"
+cd "$B"
+ffmpeg -v error -f lavfi -i testsrc2=size=1280x720 -frames:v 1 -c:v libx264 -profile:v baseline \
+  -threads 1 -crf 26 -f h264 - | python3 "$HERE/video_loopback.py"

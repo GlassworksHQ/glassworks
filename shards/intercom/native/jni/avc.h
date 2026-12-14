@@ -3,6 +3,12 @@
 
 struct avc_rx;
 
+/* A borrowed destination (including a codec input slot) must never be resized. */
+static inline int avc_write(struct mbuf *dst, const uint8_t *src, size_t n)
+{
+	return n > mbuf_get_space(dst) ? EOVERFLOW : mbuf_write_mem(dst, src, n);
+}
+
 /* All buffers include Annex B start codes. Valid only during submit. */
 struct avc_sets {
 	uint8_t sps[4096], pps[4096];

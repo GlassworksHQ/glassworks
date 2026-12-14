@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* Same receiver as the shard, with a byte sink in place of Android. */
+/* The host test must execute its checks even with release CFLAGS. */
+#undef NDEBUG
 #include <assert.h>
 #include <errno.h>
 #include <stdio.h>
@@ -13,7 +15,8 @@
 static struct ua *panel;
 struct renderer { unsigned frames; };
 static struct renderer sink;
-static bool loopback, expect_video, outgoing, panel_call;
+static bool loopback, expect_video, outgoing, panel_call, reinvite;
+static unsigned changes;
 static int result = 1;
 static struct tmr timeout;
 
@@ -34,9 +37,12 @@ int renderer_submit(const struct avc_sets *sets, const uint8_t *data,
 	}
 	unsigned width, height;
 	assert(!avc_dimensions(sets, &width, &height) && width == 1280 && height == 720);
-	assert(fwrite(sets->sps, 1, sets->sps_size, stdout) == sets->sps_size);
-	assert(fwrite(sets->pps, 1, sets->pps_size, stdout) == sets->pps_size);
-	assert(fwrite(data, 1, n, stdout) == n);
+	if (fwrite(sets->sps, 1, sets->sps_size, stdout) != sets->sps_size ||
+	    fwrite(sets->pps, 1, sets->pps_size, stdout) != sets->pps_size ||
+	    fwrite(data, 1, n, stdout) != n || fflush(stdout)) {
+		re_cancel();
+		return EIO;
+	}
 	result = 0;
 	re_cancel();
 	return 0;
@@ -121,6 +127,11 @@ static void stalls(void)
 
 static void unit(void)
 {
+	uint8_t bytes[2] = {0};
+	struct mbuf dst = {.buf = bytes, .size = sizeof(bytes)};
+	assert(!avc_write(&dst, (const uint8_t *)"a", 1));
+	assert(avc_write(&dst, (const uint8_t *)"bc", 2) == EOVERFLOW);
+	assert(dst.pos == 1 && bytes[0] == 'a' && bytes[1] == 0);
 	stalls();
 	struct avc_rx *rx = avc_alloc(NULL, true);
 	assert(rx);
@@ -170,6 +181,12 @@ static void events(enum bevent_ev ev, struct bevent *event, void *arg)
 	case BEVENT_CALL_REMOTE_SDP:
 	case BEVENT_CALL_LOCAL_SDP:
 		if (!panel_call) intercom_recvonly(call);
+		if (reinvite && ev == BEVENT_CALL_REMOTE_SDP && call_state(call) == CALL_STATE_ESTABLISHED) {
+			bool receiving = intercom_receiving(call);
+			++changes;
+			assert(receiving == (changes % 2 == 1));
+			intercom_display(call_video(call), receiving ? &sink : NULL);
+		}
 		break;
 	case BEVENT_CALL_INCOMING:
 		if (panel_call) {
@@ -181,7 +198,7 @@ static void events(enum bevent_ev ev, struct bevent *event, void *arg)
 	case BEVENT_CALL_ESTABLISHED:
 		assert(intercom_receiving(call) == expect_video);
 		if (expect_video) intercom_display(call_video(call), &sink);
-		else {
+		else if (!reinvite) {
 			result = 0;
 			re_cancel();
 		}
@@ -210,17 +227,19 @@ int main(int argc, char **argv)
 	assert(argc == 3 || argc == 4);
 	outgoing = argc == 4;
 	expect_video = !strcmp(argv[2], "video");
+	reinvite = !strcmp(argv[2], "reinvite");
 	panel_call = !strcmp(argv[2], "panel");
 	struct sa lo;
 	sa_set_in(&lo, INADDR_LOOPBACK, 0);
 	char ip[64], config[512], aor[128];
 	assert(!sa_ntop(&lo, ip, sizeof(ip)));
-	snprintf(config, sizeof(config),
+	int len = snprintf(config, sizeof(config),
 		"sip_listen %s:%s\ncall_accept yes\naudio_player aufile,/dev/null\n"
 		"audio_source ausine,440\naudio_alert aufile,/dev/null\n"
 		"module g711.so\nmodule ausine.so\nmodule aufile.so\n", ip, argv[1]);
 	snprintf(aor, sizeof(aor), "<sip:panel@%s>;regint=0", ip);
-	assert(!conf_configure_buf((const uint8_t *)config, strlen(config)));
+	assert(len > 0 && (size_t)len < sizeof(config));
+	assert(!conf_configure_buf((const uint8_t *)config, (size_t)len));
 	assert(!baresip_init(conf_config()));
 	assert(!net_add_address(baresip_network(), &lo));
 	assert(!ua_init("video test", true, false, false));
@@ -245,6 +264,7 @@ int main(int argc, char **argv)
 		assert(!intercom_dial(panel, target));
 	}
 	re_main(NULL);
+	if (reinvite) assert(changes == 3);
 	tmr_cancel(&timeout);
 	bevent_unregister(events);
 	ua_stop_all(true);

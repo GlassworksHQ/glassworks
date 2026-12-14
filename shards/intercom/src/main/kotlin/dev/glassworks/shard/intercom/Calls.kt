@@ -19,6 +19,8 @@ interface CallScreen {
     /** A call is on with [peer] since [sinceMs] (the [Calls] clock's): a timer, the volume, Mute mic and Hang up. */
     fun inCall(peer: String, sinceMs: Long, muted: Boolean, video: CallVideo? = null)
 
+    fun videoSize(video: CallVideo, width: Int, height: Int) {}
+
     /** The panel's volume is now [level], 0 to 1: the card reads it out. */
     fun volume(level: Float) {}
 
@@ -114,6 +116,16 @@ class Calls(
                 s is State.Ringing && s.id == e.id -> established(e.id, s.caller, s.panel == null && e.video)
                 s is State.Calling && s.id == e.id && s.panel != null -> answeredByPanel(s, e)
                 s is State.Calling && s.id == e.id -> established(e.id, shown(s.target), e.video)
+            }
+            is SipEvent.Video -> if (s is State.InCall && e.id == s.id && e.receiving != (s.video != null)) {
+                // The old card's eventual detach is stale once we replace the stream.
+                if (!e.receiving) sip.display(s.id, null)
+                val video = if (e.receiving) videoFor(s.id) else null
+                state = s.copy(video = video)
+                screen.inCall(s.peer, s.sinceMs, s.muted, video)
+            }
+            is SipEvent.VideoSize -> if (s is State.InCall && e.id == s.id && s.video != null) {
+                screen.videoSize(s.video, e.width, e.height)
             }
             is SipEvent.Secure -> if (idOf(s) == e.id) log("call media encrypted")
             is SipEvent.Message -> gate?.message(e.source, e.body)
