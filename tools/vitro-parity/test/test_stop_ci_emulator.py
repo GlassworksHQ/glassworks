@@ -22,42 +22,75 @@ class WorkflowTest(unittest.IsolatedAsyncioTestCase):
         job = workflow.split("  vitro-parity:\n", 1)[1].split("      - name: Compare", 1)[0]
         self.assertIn("timeout-minutes: 60", job)
         self.assertIn(f'EMULATOR_PORT: "{PORT}"', job)
-        self.assertIn("emulator-port: ${{ env.EMULATOR_PORT }}", job)
+        self.assertNotIn("android-emulator-runner", job)
+        self.assertIn("Enable KVM", job)
         self.assertIn("ANDROID_SERIAL: emulator-${{ env.EMULATOR_PORT }}", job)
-        self.assertIn("script: bash tools/vitro-parity/draw-ci.sh", job)
+        self.assertIn("run: bash tools/vitro-parity/draw-ci.sh", job)
 
-    @unittest.skipUnless(sys.platform == "linux", "the emulator job runs on Linux")
-    async def test_recovery_and_cleanup_use_runners_port_and_keep_draw_status(self):
-        with TemporaryDirectory() as tmp:
-            directory = Path(tmp)
-            (directory / "test.avd").mkdir()
-            (directory / "test.avd/config.ini").write_text("vm.heapSize=576\n")
-            # Fixed stand-ins log the actual arguments. Cleanup deliberately fails.
-            node = directory / "node"
-            node.write_text('#!/bin/sh\necho "$1 $EMULATOR_CMD"\nprintf "%s\\n" "$@"\nexit "$DRAW_STATUS"\n')
-            cleanup = directory / "python3"
-            cleanup.write_text('#!/bin/sh\necho "$1 $EMULATOR_PORT $ANDROID_SERIAL"\nexit 1\n')
-            for stub in (node, cleanup):
-                stub.chmod(0o700)
-            for status in (0, 7):
-                env = dict(CI, PATH=f"{tmp}:/usr/bin:/bin", ANDROID_AVD_HOME=tmp,
-                           ANDROID_HOME=tmp, SHARDS="2", DRAW_STATUS=str(status))
-                if status:
-                    env["DEVICE_CASES_FILE"] = "selected cases.txt"
-                proc = await asyncio.create_subprocess_exec(
-                    "bash", "tools/vitro-parity/draw-ci.sh", "0", cwd=HERE.parents[1],
-                    env=env, stdout=asyncio.subprocess.PIPE)
-                stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=10)
-                draw, *args, stop_cmd, warning = stdout.decode().splitlines()
-                self.assertEqual(args[args.index("--shard") + 1], "0/2")
-                if status:
-                    self.assertEqual(args[args.index("--cases-file") + 1], "selected cases.txt")
-                else:
-                    self.assertNotIn("--cases-file", args)
-                self.assertIn("::warning::", warning)
-                self.assertIn(f"device.mjs {tmp}/emulator/emulator -port {PORT} -avd test ", draw)
-                self.assertEqual(stop_cmd, f"tools/vitro-parity/stop_ci_emulator.py {PORT} emulator-{PORT}")
-                self.assertEqual(proc.returncode, status)
+
+@unittest.skipUnless(sys.platform == "linux", "the emulator job runs on Linux")
+class LaunchTest(unittest.IsolatedAsyncioTestCase):
+    async def run_shard(self, status=0, boot="slow", **extra):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        tmp = Path(directory.name)
+        (tmp / "emulator").mkdir()
+        for name in ("sdkmanager", "avdmanager", "adb", "emulator/emulator", "node", "python3", "sleep"):
+            (tmp / name).symlink_to(HERE / "test/fake-sdk.sh")
+        env = dict(CI, PATH=f"{tmp}:/usr/bin:/bin", ANDROID_HOME=str(tmp), RUNNER_TEMP=str(tmp),
+                   BOOT=boot, SHARDS="2", DRAW_STATUS=str(status))
+        env.update(extra)
+        proc = await asyncio.create_subprocess_exec(
+            "bash", "tools/vitro-parity/draw-ci.sh", "0", cwd=HERE.parents[1],
+            env=env, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+        stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=10)
+        return tmp, proc.returncode, stdout.decode()
+
+    async def test_cold_boot_waits_for_android_and_matches_recovery(self):
+        tmp, status, output = await self.run_shard()
+        self.assertEqual(status, 0, output)
+        calls = (tmp / "calls").read_text().splitlines()
+        image = "system-images;android-29;default;x86_64"
+        self.assertIn(f"sdkmanager --install emulator {image}", calls)
+        self.assertIn(f"avdmanager create avd --force -n test --package {image}", calls)
+        config, = tmp.glob("*/test.avd/config.ini")
+        self.assertCountEqual(config.read_text().splitlines(), [
+            "hw.cpu.ncore=2", "hw.ramSize=4096M", "disk.dataPartition.size=4096M", "vm.heapSize=576"])
+        cmd, script, *args = (tmp / "draw").read_text().splitlines()
+        self.assertEqual(script, "tools/vitro-parity/device.mjs")
+        self.assertEqual(args[args.index("--shard") + 1], "0/2")
+        self.assertNotIn("--cases-file", args)
+        launch = (f"emulator -port {PORT} -avd test -no-window -gpu swangle_indirect -no-snapshot "
+                  "-noaudio -no-boot-anim -skin 1620x8100 -timezone America/Chicago")
+        self.assertIn(launch, calls)
+        self.assertEqual(cmd.strip(), f"{tmp}/emulator/{launch}")
+        shell = f"adb -s emulator-{PORT} shell"
+        self.assertGreaterEqual(calls.count(f"{shell} getprop sys.boot_completed"), 2)
+        self.assertIn(f"{shell} input keyevent 82", calls)
+        for scale in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
+            self.assertIn(f"{shell} settings put global {scale} 0.0", calls)
+        self.assertIn("::warning::", output)
+        self.assertEqual((tmp / "stopped").read_text().strip(),
+                         f"tools/vitro-parity/stop_ci_emulator.py {PORT} emulator-{PORT}")
+
+    async def test_cleanup_failure_preserves_failed_draw_and_selection(self):
+        tmp, status, output = await self.run_shard(7, DEVICE_CASES_FILE="selected cases.txt")
+        self.assertEqual(status, 7, output)
+        args = (tmp / "draw").read_text().splitlines()
+        self.assertEqual(args[args.index("--cases-file") + 1], "selected cases.txt")
+        self.assertTrue((tmp / "stopped").exists())
+
+    async def test_dead_emulator_skips_draw_and_runs_cleanup(self):
+        tmp, status, _ = await self.run_shard(boot="failed")
+        self.assertNotEqual(status, 0)
+        self.assertFalse((tmp / "draw").exists())
+        self.assertTrue((tmp / "stopped").exists())
+        self.assertIn("emulator -port", (tmp / "calls").read_text())
+
+    async def test_wrong_port_cannot_start_or_stop_an_emulator(self):
+        tmp, status, _ = await self.run_shard(ANDROID_SERIAL="emulator-5556")
+        self.assertNotEqual(status, 0)
+        self.assertFalse((tmp / "calls").exists())
 
 
 class ShutdownTest(unittest.TestCase):
