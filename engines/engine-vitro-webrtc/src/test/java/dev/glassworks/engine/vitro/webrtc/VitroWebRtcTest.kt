@@ -49,6 +49,18 @@ class VitroWebRtcTest {
     @After
     fun unregister() = CameraStreamFactories.unregister(CameraStreamKind.WEB_RTC)
 
+    @Test fun onlyTheExplicitTalkPlayerOffersAMicrophoneThroughClarity() {
+        VitroWebRtc.register()
+        val players = CameraPlayers.forHost(host) { null }
+        val card = players.create("camera.front_door", CameraStreamKind.WEB_RTC)!!
+        assertNull(card.microphone)
+        card.close()
+        assertTrue(players.supportsTalk)
+        val dialog = requireNotNull(players.createForTalk("camera.front_door"))
+        assertNotNull(dialog.microphone)
+        dialog.close()
+    }
+
     @Test
     fun `registering gives Vitro's cameras a WebRTC player, and only that kind`() {
         assertFalse(CameraPlayers.forHost(host) { null }.supports(CameraStreamKind.WEB_RTC))

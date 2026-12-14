@@ -15,9 +15,10 @@ interface AssistLauncher {
     /**
      * Pause voice for a camera. On dismissal, failure or setActive(false) (including activity pause),
      * stop the camera recorder before invoking the returned release function. Release pending requests too.
-     * Stopping the Assist pane revokes a grant. The camera must stop its recorder then too.
+     * Stopping the Assist pane revokes a grant. Supply [revoked] to be notified on main and keep
+     * a restarting voice input muted until the camera has stopped recording and called release.
      */
-    fun acquireCameraMicrophone(ready: (Boolean) -> Unit): () -> Unit
+    fun acquireCameraMicrophone(revoked: (() -> Unit)? = null, ready: (Boolean) -> Unit): () -> Unit
 
     companion object {
         internal fun acquireForCamera(

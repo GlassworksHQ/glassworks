@@ -28,8 +28,15 @@ internal object MoreInfoRoute {
      * default dialog unless HA has a dialog of its own for them. [store]'s connection tells what HA has answered about
      * the entity so far (a camera's capabilities).
      */
-    fun handOff(entityId: String, s: EntityState?, store: EntityStore? = null, haConfig: (() -> JSONObject)? = null): String? {
+    fun handOff(
+        entityId: String,
+        s: EntityState?,
+        store: EntityStore? = null,
+        cameraTalk: Boolean = false,
+        haConfig: (() -> JSONObject)? = null,
+    ): String? {
         val domain = entityId.substringBefore('.')
+        if (domain == "camera" && cameraTalk) return entityGap(s)
         // Frontend 20261028.5, more-info-cover: the old dialog can show both sliders and both sets of favorites.
         if (domain == "cover" && CoverLogic.hasTiltControls(s) && !HaRelease.has(HaChange.COVER_MORE_INFO, haConfig?.invoke())) {
             return customUi(s) ?: "legacy cover tilt controls"

@@ -57,6 +57,7 @@ public final class dev/glassworks/hawebrtc/HaWebRtcPlayer {
 	public final fun setRendering (Z)V
 	public final fun setScaling (Ldev/glassworks/hawebrtc/VideoScaling;)V
 	public final fun start ()V
+	public final fun stopMicrophone (Lkotlin/jvm/functions/Function0;)V
 }
 
 public final class dev/glassworks/hawebrtc/HaWebRtcPlayer$Companion {
