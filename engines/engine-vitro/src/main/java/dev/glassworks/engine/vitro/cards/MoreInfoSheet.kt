@@ -457,9 +457,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     /** A drag or snap-back belongs to the old sheet. Its release must not dismiss the new dialog. */
     private fun resetSheetMotion() {
         cancelMotion()
-        if (swipeDragging) parent?.requestDisallowInterceptTouchEvent(false)
-        swipeTracking = false
-        swipeDragging = false
+        drag.reset()
         panel.translationY = 0f
         panel.alpha = 1f
         panel.scaleX = 1f

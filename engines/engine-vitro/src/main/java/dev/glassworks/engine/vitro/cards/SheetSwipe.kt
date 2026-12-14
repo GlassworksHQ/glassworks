@@ -192,6 +192,13 @@ internal class SheetDrag(
         return swipeDragging
     }
 
+    /** Drops a touch in progress, as when the sheet becomes a dialog: its release must not close or move the new panel. */
+    fun reset() {
+        if (swipeDragging) owner.parent?.requestDisallowInterceptTouchEvent(false)
+        swipeTracking = false
+        swipeDragging = false
+    }
+
     /** `_animateSnapBack`: back to where the sheet rests, over 300 ms with CSS's `ease-out`. */
     private fun snapBack() {
         panel.animate().cancel()
