@@ -71,6 +71,28 @@ class SweepTest(unittest.TestCase):
             requests = [call["request"] for call in snapshot["ws"]]
             self.assertEqual(["todo.chores"], [req["entity_id"] for req in requests if req["type"] == "todo/item/subscribe"])
 
+    def test_containers_and_multi_entity_cards_keep_explicit_nulls(self):
+        fields = {
+            "entities": ("color", "title"),
+            "glance": ("color", "title"),
+            "toggle-group": ("color", "title"),
+            "grid": ("title",),
+            "history-graph": ("label_position", "title"),
+            "logbook": ("name_detail", "title"),
+            "calendar": ("add_event_size", "add_event_style", "title"),
+            "todo-list": ("entity", "title"),
+            "shopping-list": ("entity", "title"),
+            "statistic": ("name", "period"),
+            "statistics-graph": ("chart_type", "period", "stat_types", "unit"),
+        }
+        for card, keys in fields.items():
+            for field in keys:
+                with self.subTest(card=card, field=field):
+                    case = self.cases[f"s-{card}-{field}-null"]
+                    self.assertEqual(card, case["card"]["type"])
+                    self.assertIsNone(case["card"][field])
+                    self.assertEqual([{"field": field, "arm": "null"}], case["branches"])
+
     def test_a_field_left_out_is_a_case(self):
         # Mushroom 5.3.0's template card without `icon` draws none; Vitro drew a house (2026-11-28).
         base = self.cases["s-mushroom-template-base"]
