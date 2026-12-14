@@ -496,13 +496,14 @@ export function planBatches(cases, {
 /**
  * What a screen takes from its first case beyond its fixture (the batch key makes it every case's): its stylesheets
  * (`resources`, which the fake lists as Lovelace resources while it draws) and a More Info case's entity (`more_info`,
- * whose dialog the run opens once the cards have drawn), with the areas its vacuum's clean-areas view picks
+ * whose dialog the run opens once the cards have drawn), with the light group's color mode or the vacuum's area picks
  * (`more_info_clean_areas`, #1907).
  */
 export function screenExtras(c) {
   return {
     ...(c.resources?.length ? { resources: caseResources(c) } : {}),
     ...(c.more_info ? { more_info: c.more_info } : {}),
+    ...(c.more_info && c.more_info_light_color ? { more_info_light_color: true } : {}),
     ...(c.more_info && Array.isArray(c.more_info_clean_areas) ? { more_info_clean_areas: c.more_info_clean_areas } : {}),
     ...(c.panel ? { panel: c.panel } : {}),
     ...(c.panel && c.panel_action ? { panel_action: c.panel_action } : {}),

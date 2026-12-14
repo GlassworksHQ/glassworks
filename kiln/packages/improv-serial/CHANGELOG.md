@@ -5,6 +5,13 @@ they start with 0, a minor version may change the API. Releases are cut from `np
 ([docs/releasing.md](../../../docs/releasing.md#npm-packages)), which publish the matching section below as
 the release notes.
 
+## [Unreleased]
+
+### Added
+- **The "stopped" state has a name and ends provisioning.** `State.Stopped` (0x00) and `stateMessage` say the device
+  isn't ready to set up Wi-Fi, instead of showing a bare number. `provision` fails with that message as soon as a
+  device reports Stopped, instead of waiting for the timeout.
+
 ## [0.1.1] - 2026-11-23
 
 ### Changed

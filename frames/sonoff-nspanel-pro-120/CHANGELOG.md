@@ -9,6 +9,9 @@ Home Assistant shows on the update card.
 
 ## [Unreleased]
 
+### Added
+- **Manage → Security USB & Network ADB (port 5556) management and root-side diagnostics:** Wires `AgentAdbComputers` so Home Assistant administrators can approve or remove computers connecting over USB or opt-in Network ADB (port 5556, off by default, timed or until disabled), labels Radio and Time zone entries in Manage's Log, and exports full root-side agent, ADB, and radio properties in Manage's diagnostics.
+
 ## [0.2.0] - 2026-12-12
 
 First alpha release for the SONOFF NSPanel Pro 120, adding Zigbee coordinator mode over TCP and fixing idle screen-off.

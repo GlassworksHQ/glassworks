@@ -2082,6 +2082,18 @@
               "type": "any"
             }
           },
+          "light-color": {
+            "keys": {
+              "type": "any",
+              "controls": {
+                "values": [
+                  "hue",
+                  "saturation",
+                  "hue_saturation"
+                ]
+              }
+            }
+          },
           "light-color-temp": {
             "keys": {
               "type": "any"

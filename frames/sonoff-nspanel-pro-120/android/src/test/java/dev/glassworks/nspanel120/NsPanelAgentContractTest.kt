@@ -134,4 +134,14 @@ class NsPanelAgentContractTest : FrameAgentContract("sonoff-nspanel-pro-120") {
         map[NsPanelAgent.UPDATE_STATUS] = "error: not an update of this app"
         assertEquals("not an update of this app", updates.lastFailure())
     }
+
+    @Test fun diagnosticsListIncludesAdbNetworkAndRootAgentProperties() {
+        for (prop in listOf(
+            FrameRelease.ID_PROP, FrameRelease.VERSION_PROP,
+            NsPanelAgent.VERSION, NsPanelAgent.AGENT_SOURCE,
+            NsPanelAgent.ADB_STATUS, NsPanelAgent.ADB_AUTH, NsPanelAgent.ADB_NETWORK,
+            "ro.adb.secure", "service.adb.tcp.port",
+            NsPanelAgent.RADIO_STATUS,
+        )) assertTrue("missing $prop", prop in NsPanelAgent.DIAGNOSTICS)
+    }
 }

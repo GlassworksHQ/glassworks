@@ -41,7 +41,7 @@ class RootAdbCoverWatcherTest {
             Thread.sleep(60)
             assertEquals(1, count.get())
 
-            // Re-plug with new epoch fires again
+            // Re-plug / reconnect with new epoch fires again
             token.set("1005 AA:BB:CC")
             assertTrue(second.await(2, TimeUnit.SECONDS))
             assertEquals(2, count.get())
