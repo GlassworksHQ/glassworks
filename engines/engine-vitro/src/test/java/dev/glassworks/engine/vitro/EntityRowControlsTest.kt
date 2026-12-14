@@ -482,6 +482,7 @@ class EntityRowControlsTest {
         update("restart", 1)
         assertTrue(action("Run").isEnabled)
         update("queued", 2)
+        assertTrue(action("Run").isEnabled)
         assertTrue("1 queued" in texts(sheet))
         for (label in listOf("Run", "Cancel all")) {
             val node = action(label).createAccessibilityNodeInfo()
@@ -494,6 +495,7 @@ class EntityRowControlsTest {
         assertEquals(listOf("script.turn_off"), calls())
         assertEquals(id, calls.single().third!!.getString("entity_id"))
         update("parallel", 2)
+        assertTrue(action("Run").isEnabled)
         assertFalse("1 queued" in texts(sheet))
         assertTrue("2 running…" in texts(sheet))
         assertTrue(action("Cancel all").isEnabled)
@@ -539,6 +541,44 @@ class EntityRowControlsTest {
         vv.openMoreInfo(id)
         idle()
         assertEquals(listOf(id), handed)
+    }
+
+    @Test fun cancellingInvalidatesEarlierLookupsButAllowsTheNextRun() {
+        val id = "script.goodnight"
+        services = JSONObject("""{"script":{"goodnight":{}}}""")
+        put(id, "on", "mode" to "queued", "current" to 2)
+        val vv = dashboardView { error("unexpected handoff") }
+        vv.openMoreInfo(id)
+        idle()
+        fun tap(label: String) = all(vv.openSheet!!).first { it.contentDescription == label && it.isClickable }.performClick()
+        // Both registry replies are posted to main. Cancel all before either lookup completes.
+        tap("Run")
+        tap("Run")
+        assertTrue(calls.isEmpty())
+        tap("Cancel all")
+        idle()
+        assertEquals(listOf("script.turn_off"), calls())
+        tap("Run")
+        idle()
+        assertEquals(listOf("script.turn_off", "script.goodnight"), calls())
+    }
+
+    @Test fun detachingOrReplacingTheBodyInvalidatesPendingScriptRuns() {
+        val id = "script.goodnight"
+        services = JSONObject("""{"script":{"goodnight":{}}}""")
+        put(id, "on", "current" to 1)
+        put("switch.lamp", "off")
+        val vv = dashboardView { error("unexpected handoff") }
+        for (replace in listOf(true, false)) {
+            vv.openMoreInfo(id)
+            idle()
+            val sheet = requireNotNull(vv.openSheet)
+            all(sheet).first { it.contentDescription == "Run" && it.isClickable }.performClick()
+            if (replace) sheet.show("switch.lamp") else activity.setContentView(View(activity))
+            idle()
+            assertTrue("replace=$replace", calls.isEmpty())
+            vv.closeMoreInfo()
+        }
     }
 
     @Test fun aPendingScriptRunCannotOutliveItsSheetOrAnAvailableState() {
