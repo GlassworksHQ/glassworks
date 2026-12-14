@@ -54,7 +54,7 @@ internal class DashboardHandBack(private val main: Handler, private val hasHisto
     /** True if navigation left a dialog's page, so Back should remember the new destination. */
     fun location(url: String?): Boolean {
         // A missing location says nothing about the last bare URL. Keep its idle check armed.
-        if (url == null && visit?.shown == false) return false
+        if (url == null && visit != null) return false
         val wasWaiting = pending != null
         cancelPending()
         val dialog = visit ?: return false

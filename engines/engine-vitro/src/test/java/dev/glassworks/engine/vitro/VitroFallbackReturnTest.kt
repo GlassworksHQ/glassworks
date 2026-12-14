@@ -1366,9 +1366,11 @@ class VitroFallbackReturnTest {
         ha.onLocationChange(target)
         val frame = document(target, false)
         val other = document("$base/energy")
-        val doc = document(target)
+        val doc = document(target.replace("?", "/?"))
         ha.onConnect(frame)
         ha.onConnect(other)
+        ha.onConnect(document(target.replace("light.lounge_lamp", "light.other")))
+        ha.onConnect(document(target.replace("history", "info")))
         ha.onConnect(doc)
         // Gecko coalesced the temporary bare location. History restores the identical query.
         ha.onLocationChange(target)
