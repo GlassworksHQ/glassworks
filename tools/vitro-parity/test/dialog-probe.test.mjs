@@ -256,3 +256,19 @@ test('pageProbe emits action dialog slot and header/footer/handle regions (#2212
     assert.ok(regNames.includes('footer'), `expected footer region, got ${regNames}`);
   });
 });
+
+test('pageProbe skips unrendered 0x0 fallback ha-dialog-header inside ha-dialog shadow root (#2212)', async () => {
+  const hiddenFallbackHeader = makeEl('ha-dialog-header', { rect: makeBox(0, 0, 0, 0) });
+  const slottedHeader = makeEl('ha-dialog-header', { attrs: { slot: 'header' }, rect: makeBox(250, 2610, 580, 68) });
+  const footer = makeEl('ha-dialog-footer', { attrs: { slot: 'footer' }, rect: makeBox(250, 2721, 580, 68) });
+  const dlg = makeEl('dialog', { rect: makeBox(250, 2610, 580, 179) });
+  const wa = makeEl('wa-dialog', { shadow: [dlg], children: [hiddenFallbackHeader] });
+  const ha = makeEl('ha-dialog', { shadow: [wa], children: [slottedHeader, footer] });
+  const box = makeEl('dialog-box', { shadow: [ha] });
+  await withFakeDom([box], async () => {
+    const out = await pageProbe({ dialogKind: 'confirm', dialog: { el: dlg, mode: 'dialog', host: 'dialog-box' } });
+    const hdr = out.regions.find((r) => r.name === 'header');
+    assert.ok(hdr, `expected visible slotted header region, got ${JSON.stringify(out.regions)}`);
+    assert.equal(hdr.box.h, 68);
+  });
+});

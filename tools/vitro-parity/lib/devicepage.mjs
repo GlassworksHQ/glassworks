@@ -1016,8 +1016,8 @@ export async function pageProbe(opts, topLevelViewCards) {
         const bs = findIn(mi.shadowRoot, 'ha-bottom-sheet');
         if (bs) addReg('handle', handleRectOf(bs), true);
       }
-      const hdr = findIn(mi.shadowRoot, 'ha-dialog-header');
-      if (hdr && visible(hdr)) addReg('header', hdr.getBoundingClientRect(), false);
+      const hdr = findVisibleSelIn(mi.shadowRoot, 'ha-dialog-header');
+      if (hdr) addReg('header', hdr.getBoundingClientRect(), false);
       const footer = findVisibleSelIn(mi.shadowRoot, '[slot="footer"]') || findVisibleSelIn(mi.shadowRoot, 'ha-dialog-footer') || findVisibleSelIn(mi.shadowRoot, '.footer');
       if (footer) {
         const fr = footer.getBoundingClientRect();
