@@ -36,6 +36,7 @@ class ShardMicrophone(private val voice: VoiceMicrophone?) {
     /** Under the lock: the next version, for the change just made. */
     private fun next(): Holding = Holding(owner, ++version)
 
+    @Suppress("TooGenericExceptionCaught") // a listener's failure must not undo a change already made to the claim
     private fun changed(holding: Holding) = listeners.forEach {
         try {
             it(holding)
