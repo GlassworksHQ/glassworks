@@ -17,7 +17,10 @@ test('passive hand-offs reject subviews that require the probe to interact with 
   for (const [key, value] of Object.entries({
     more_info_tab: 'history', more_info_clean_areas: [], more_info_light_color: true,
   })) {
-    assert.throws(() => screenExtras({ ...current, [key]: value }), new RegExp('more_info_handoff.*' + key));
+    assert.throws(
+      () => screenExtras({ ...current, [key]: value }),
+      (error) => error.message.includes('more_info_handoff') && error.message.includes(key),
+    );
     assert.deepEqual(screenExtras({ more_info: entity, [key]: value }), { more_info: entity, [key]: value });
   }
 });

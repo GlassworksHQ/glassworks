@@ -386,8 +386,11 @@ class DeviceParityRun {
             var islandWait: IslandWait? = null
 
             fun webSurface() = engine == "web" || (passive && dialogOpen)
-            fun dump(freeze: Boolean): JSONObject? = when {
-                webSurface() -> webProbe(control, freeze, if (dialogOpen) moreInfo else null, if (dialogOpen) actionDialog else null, toast = toastOpen)?.also { d ->
+            fun dump(freeze: Boolean, deadline: Long = Long.MAX_VALUE): JSONObject? = when {
+                webSurface() -> webProbe(
+                    control, freeze, if (dialogOpen) moreInfo else null, if (dialogOpen) actionDialog else null,
+                    toast = toastOpen, deadline = deadline,
+                )?.also { d ->
                     // Web rects are CSS px in the page: on screen, they sit where the page's view does.
                     val at = onMain { IntArray(2).also { page.view.getLocationOnScreen(it) } }
                     d.put("viewX", at[0]).put("viewY", at[1])
@@ -429,14 +432,20 @@ class DeviceParityRun {
             // 15 s, and no slots only once the page has loaded. Not ready means the page never answered or never loaded.
             fun awaitReady(expect: Int, otherSlots: Int?): Boolean {
                 lastFlags = null
-                while (SystemClock.elapsedRealtime() - since < timeoutMs) {
+                val wait = if (passive && dialogOpen) HandoffWait(since, timeoutMs) else null
+                if (wait != null) last = null // The dashboard's one card is not the dialog.
+                var until = wait?.deadline ?: (since + timeoutMs)
+                while (SystemClock.elapsedRealtime() < until) {
                     SystemClock.sleep(500)
-                    val d = dump(freeze = false) ?: continue
+                    val d = dump(freeze = false, deadline = if (wait == null) Long.MAX_VALUE else until) ?: continue
                     last = d
                     val n = d.optJSONArray("slots")?.length() ?: 0
                     val waited = SystemClock.elapsedRealtime() - since
+                    if (wait != null) {
+                        if (n != 1) continue
+                        until = since + timeoutMs // The dialog appeared. Allow the normal settling budget.
+                    }
                     // Loaded: on the web, HA has drawn its view (the probe's `loaded`); in Vitro, the page said so.
-                    if (passive && dialogOpen && n != 1) continue
                     loaded = if (webSurface()) d.optBoolean("loaded") else host.loaded
                     // HA's page draws the batch's color scheme first: it can start in the one the storage held for the
                     // screen before, or with hass.themes.darkMode undefined when get_themes arrives ahead of get_config,
@@ -499,6 +508,11 @@ class DeviceParityRun {
                     // Vitro's compat rule sent the view to HA's frontend (its fallback): no Vitro view will come. Said at once,
                     // for the driver to find the card that does it, rather than after the whole budget.
                     if (engine == "vitro" && !d.optBoolean("native", true) && waited > 8_000) return false
+                }
+                if (wait != null) {
+                    dialogError = wait.failure(SystemClock.elapsedRealtime(), last?.optJSONArray("slots")?.length()) {
+                        onMain { VitroDump.vitroView(page.view)?.openSheet != null }
+                    }
                 }
                 return false
             }
@@ -673,7 +687,7 @@ class DeviceParityRun {
                         Log.w(TAG, "$id vitro: $dialogError for $moreInfo")
                     }
                 }
-                since = SystemClock.elapsedRealtime()
+                since = if (passive) dialogOpenedAt else SystemClock.elapsedRealtime()
                 ready = if (dialogError != null) false else awaitReady(1, otherSlots = null) && cleanAreasFailed == null
                 // A dialog that never opened leaves the screen with no slot: the report then says which side shows none.
                 if ((last?.optJSONArray("slots")?.length() ?: 0) == 0) Log.w(TAG, "$id $engine: $moreInfo's More Info didn't open")
@@ -1216,17 +1230,21 @@ class DeviceParityRun {
 
     /**
      * Has HA's page run the probe (it polls the control server, parity-extension's content.js); waits up to 10 s. With
-     * [moreInfo], the probe opens that entity's More Info if it isn't open yet and reads its dialog (lib/devicepage.mjs).
+     * [moreInfo], the reference opens the dialog. A passive hand-off only reads it and stops polling at [deadline].
      */
-    private fun webProbe(control: String, freeze: Boolean, moreInfo: String? = null, dialogKind: String? = null, toast: Boolean = false): JSONObject? {
+    private fun webProbe(
+        control: String, freeze: Boolean, moreInfo: String? = null, dialogKind: String? = null,
+        toast: Boolean = false, deadline: Long = Long.MAX_VALUE,
+    ): JSONObject? {
+        if (SystemClock.elapsedRealtime() >= deadline) return null
         val ask = JSONObject().put("freeze", freeze).apply {
             if (moreInfo != null) put("moreInfo", moreInfo)
             if (dialogKind != null) put("dialogKind", dialogKind)
             if (toast) put("toast", true)
         }
         val id = JSONObject(http("POST", "$control/probe/request", ask.toString().toByteArray())).getString("id")
-        val t0 = SystemClock.elapsedRealtime()
-        while (SystemClock.elapsedRealtime() - t0 < 10_000) {
+        val until = minOf(deadline, SystemClock.elapsedRealtime() + 10_000)
+        while (SystemClock.elapsedRealtime() < until) {
             val m = JSONObject(http("GET", "$control/probe/result?id=$id").ifBlank { "{}" })
             if (m.has("id")) {
                 if (m.has("error")) { Log.w(TAG, "probe: ${m.getString("error")}"); return null }
