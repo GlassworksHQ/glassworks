@@ -10,4 +10,6 @@
 # package (snakeyaml's TypeDescription, VitroSentinel's stack check) or names a class by its package breaks only at run
 # time, one path at a time. Measured on the Play bundle (#2287): about 3,500 classes moved without this, none with it,
 # at no measurable size cost. The Play bundle check fails if any class lands in no package again.
+# The Play bundle's shard check (tools/release/check_shard_dex.py, #2286) relies on this too: it finds shard code by its
+# package, dev/glassworks/shards?/, which a renamed class keeps only because of this rule.
 -keeppackagenames **
