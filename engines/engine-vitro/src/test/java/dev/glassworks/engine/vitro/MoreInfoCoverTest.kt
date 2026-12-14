@@ -265,8 +265,8 @@ class MoreInfoCoverTest {
         assertEquals(listOf(ID), frontend)
     }
 
-    @Test fun legacyTiltLearnedInHistoryHandsOffWhenReturningToControls() {
-        val owner = dashboard("2026.11.3")
+    private fun returnFromHistoryAfterGainingTilt(version: String): VitroView {
+        val owner = dashboard(version)
         store.putLocal(cover("open", 15, "current_position" to 60))
         owner.openMoreInfo(ID)
         val clock = shadowOf(android.os.Looper.getMainLooper())
@@ -280,6 +280,17 @@ class MoreInfoCoverTest {
         assertTrue(frontend.isEmpty())
         all(sheet).single { it.contentDescription == "Back to info" }.performClick()
         clock.idle()
+        return owner
+    }
+
+    @Test fun modernTiltLearnedInHistoryReturnsToNativeControls() {
+        val owner = returnFromHistoryAfterGainingTilt("2026.12.0")
+        assertTrue(frontend.isEmpty())
+        assertTrue(owner.openSheet?.view() != null)
+    }
+
+    @Test fun legacyTiltLearnedInHistoryHandsOffWhenReturningToControls() {
+        val owner = returnFromHistoryAfterGainingTilt("2026.11.3")
         assertEquals(listOf(ID), frontend)
         assertNull(owner.openSheet)
     }

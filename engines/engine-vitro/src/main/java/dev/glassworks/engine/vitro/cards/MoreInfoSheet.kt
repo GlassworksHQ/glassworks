@@ -292,14 +292,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         if (s != null && !showingHistory) {
             val shape = MoreInfoControlShape.of(id.substringBefore('.'), s)
             val rebuild = builtStateless || (!s.isUnavailable && (!routed || shape != controlShape))
-            val handOff = inFrontend
-            if (trace == null && handOff != null && (rebuild || shape.features != controlShape?.features)) {
-                val talk = id.startsWith("camera.") && ctx.session.canTalk
-                MoreInfoRoute.handOff(id, s, ctx.store, talk, ctx.haConfig)?.let { reason ->
-                    handOff(id, "info", "More Info: $reason")
-                    return
-                }
-            }
+            if ((rebuild || shape.features != controlShape?.features) && handOffControls(id, s)) return
             if (rebuild) {
                 routed = !s.isUnavailable
                 showHistoryButton(id)
@@ -720,10 +713,22 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         fadeIn(body)
     }
 
+    private fun handOffControls(id: String, state: EntityState): Boolean {
+        val handOff = inFrontend ?: return false
+        if (trace != null) return false
+        val talk = id.startsWith("camera.") && ctx.session.canTalk
+        val reason = MoreInfoRoute.handOff(id, state, ctx.store, talk, ctx.haConfig) ?: return false
+        handOff(id, "info", "More Info: $reason")
+        return true
+    }
+
     /** Back from the History/Activity tab to the main Controls view (#2338). */
     private fun closeHistory() {
         val id = entityId ?: return
         if (!showingHistory) return
+        // A cover may have gained tilt while History was open. Route before buildBody records that shape.
+        val state = ctx.store[id]
+        if (state != null && handOffControls(id, state)) return
         showingHistory = false
         showCloseHeader()
         showHistoryButton(id)
