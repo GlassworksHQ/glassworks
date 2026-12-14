@@ -70,7 +70,8 @@ class EntityRowControlsTest {
             ws += msg
             when {
                 !wsAnswers -> done(false, null, JSONObject().put("code", "disconnected"))
-                msg.optString("type") != "config/entity_registry/get" -> done(true, services, null)
+                msg.optString("type") != "config/entity_registry/get" ||
+                    !msg.optString("entity_id").startsWith("script.") -> done(true, services, null)
                 scriptEntry != null -> done(true, scriptEntry, null)
                 else -> done(false, null, JSONObject().put("code", "not_found"))
             }
