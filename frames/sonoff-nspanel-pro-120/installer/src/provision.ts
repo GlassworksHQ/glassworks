@@ -77,7 +77,7 @@ async function checkAgent(p: PanelShell) {
   const frame = await read(p, 'getprop ro.glassworks.frame.id');
   const state = await read(p, 'getprop init.svc.glassworks_agent');
   const version = await read(p, 'getprop sys.glassworks.agent.version');
-  if (frame !== design.id || state !== 'running' || version !== '1') {
+  if (frame !== design.id || state !== 'running' || !/^[1-9][0-9]*$/.test(version)) {
     // What Android reported (none of it unit-unique), so a refusal on a real panel says which link broke.
     const seen = `frame ${frame || 'unset'}, agent ${state || 'not started'}, version ${version || 'none'}`;
     throw new Refused(`Could not confirm the NSPanel frame agent is running (${seen}). Setup stopped. Undo is available.`);

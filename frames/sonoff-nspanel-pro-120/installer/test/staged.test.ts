@@ -11,6 +11,9 @@ const inputs = [
   ['ns-rc', own, 'glassworks.rc'],
   ['ns-frame-sh', own, 'glassworks_frame.sh'],
   ['ns-agent-sh', own, 'glassworks_agent.sh'],
+  ['ns-radio-sh', own, 'glassworks_radio.sh'],
+  // built by tools/serial-bridge/build.sh --arch aarch64 (kiln/assets.lock.json pins its URL and SHA-256)
+  ['ns-serial-bridge', join(own, '../serial-bridge/out'), 'glassworks_serial_bridge-aarch64'],
   ['loader-sh', shared, 'glassworks_loader.sh'],
   ['agent-lib-sh', shared, 'glassworks_agent_lib.sh'],
   ['update-sh', shared, 'glassworks_update.sh'],

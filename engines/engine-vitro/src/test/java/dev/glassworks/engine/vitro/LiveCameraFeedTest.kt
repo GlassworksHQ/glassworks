@@ -473,7 +473,35 @@ class LiveCameraFeedTest {
     }
 
     @Test
-    fun aFailedCapabilitiesRequestIsAskedAgainNotKept() {
+    fun theDialogDropsMjpegWhenItChoosesHlsEvenBeforeTheVideoDraws() {
+        capabilitiesOk = false
+        val host = FrameLayout(activity)
+        val still = View(activity)
+        val f = LiveCameraFeed(context(store(), kinds = setOf(HLS, MJPEG)), "camera.porch", { null },
+            host = host, foreground = true, still = still) {}
+        var badge: CameraStatus? = null
+        f.onStreamStatus = { badge = it }
+        f.start()
+        idle()
+        val mjpeg = live(MJPEG)
+        mjpeg.frame()
+        idle()
+        assertEquals(MJPEG, f.shownKind)
+        capabilitiesOk = true
+        capabilities = JSONObject().put("frontend_stream_types", JSONArray().put("hls"))
+        ShadowLooper.idleMainLooper(LiveCameraFeed.CAPABILITIES_RETRY_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertTrue(mjpeg.closed)
+        assertEquals(listOf(HLS), f.runningKinds)
+        assertEquals(View.VISIBLE, still.visibility)
+        assertEquals(CameraStatus(HLS, connecting = true), badge)
+        live(HLS).frame()
+        idle()
+        assertEquals(CameraStatus(HLS, connecting = false), badge)
+        f.stop()
+    }
+
+    @Test
+    fun aCardRetriesFailedCapabilitiesAndKeepsMjpegUntilVideoDraws() {
         capabilitiesOk = false
         val f = feed(context(store(), kinds = setOf(HLS, MJPEG)))
         var badge: CameraStatus? = null

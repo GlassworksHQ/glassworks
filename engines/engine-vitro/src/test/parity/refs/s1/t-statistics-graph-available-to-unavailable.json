@@ -2,7 +2,8 @@
  "case": "t-statistics-graph-available-to-unavailable",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "1e5ce1cd30e3e8e997f9a128078babe09bd5678e6590e23f6f7796296a044d8f",
+ "pngSha256": "122762ee4349a780786179d70534263130f58a3836872605ff5448fcb10fcfd6",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Living room (min)",
-   "x": 78.23,
+   "x": 75,
    "y": 274.8,
-   "w": 93.88,
+   "w": 96,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Living room (mean)",
-   "x": 213.11,
+   "x": 212,
    "y": 274.8,
-   "w": 103.84,
+   "w": 106,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Living room (max)",
-   "x": 357.95,
+   "x": 359,
    "y": 274.8,
-   "w": 96.81,
+   "w": 99,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -132,7 +133,8 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
@@ -155,6 +157,23 @@
   "enabled": 7
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "recorder/get_statistics_metadata",

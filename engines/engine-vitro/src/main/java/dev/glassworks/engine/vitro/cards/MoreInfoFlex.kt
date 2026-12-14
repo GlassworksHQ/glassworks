@@ -23,8 +23,8 @@ import android.widget.LinearLayout
  */
 internal object MoreInfoFlex {
     /** Adds a [gap] to [column], at its end or at [index]. */
-    fun addGap(column: LinearLayout, index: Int = -1) {
-        column.addView(Gap(column.context), index, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+    fun addGap(column: LinearLayout, index: Int = -1): View = gap(column.context).also {
+        column.addView(it, index, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
     }
 
     /** A zero-height view that takes its share of what its column leaves, and nothing while the column wraps. */

@@ -23,8 +23,12 @@ export interface RockUsbLayout {
   chips: readonly string[];
   /** How many sectors from LBA 0 hold the GPT and its entries (the backup's `gpt`). */
   gptSectors: number;
-  /** Partitions that must be there at exactly this start and size, or nothing is read or written. */
-  parts: Readonly<Record<string, { startLba: number; sectors: number }>>;
+  /**
+   * Partitions that must be there at this start and size, or nothing is read or written.
+   * Set `minSectors: true` on a trailing partition (such as `userdata`) that fills whatever eMMC size is fitted,
+   * so `sectors` acts as a lower bound instead of an exact length.
+   */
+  parts: Readonly<Record<string, { startLba: number; sectors: number; minSectors?: boolean }>>;
   /** The loader partition: Copy A in its first `copyBytes`, Copy B in the next. */
   loader: { part: string; copyBytes: number };
   /** Where a stock loader's read wall starts, and the byte it fills reads past it with. Probed after the restart. */
@@ -66,8 +70,10 @@ export function checkRockUsbLayout(gpt: Gpt, l: RockUsbLayout): string {
   for (const [name, want] of Object.entries(l.parts)) {
     const p = findPartition(gpt.partitions, name);
     if (!p) throw new Error(`the partition table has no ${name}. This isn't the device Kiln expects; nothing was changed.`);
-    if (p.startLba !== want.startLba || p.sectors !== want.sectors) {
-      throw new Error(`${name} is at LBA 0x${p.startLba.toString(16)}, ${p.sectors} sectors, not 0x${want.startLba.toString(16)}, ${want.sectors}. This isn't the layout Kiln expects; nothing was changed.`);
+    const badSize = want.minSectors ? p.sectors < want.sectors : p.sectors !== want.sectors;
+    if (p.startLba !== want.startLba || badSize) {
+      const exp = want.minSectors ? `at least ${want.sectors}` : `${want.sectors}`;
+      throw new Error(`${name} is at LBA 0x${p.startLba.toString(16)}, ${p.sectors} sectors, not 0x${want.startLba.toString(16)}, ${exp}. This isn't the layout Kiln expects; nothing was changed.`);
     }
   }
   const loader = findPartition(gpt.partitions, l.loader.part);

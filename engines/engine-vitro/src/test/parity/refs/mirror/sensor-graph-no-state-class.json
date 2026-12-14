@@ -2,7 +2,8 @@
  "case": "sensor-graph-no-state-class",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "41e1a50fc34f09ae05991100441364128c7ed3ddd2a73555a3896149f39b7209",
+ "pngSha256": "494c6f98c26d3e95b2ad93ef1a4f959011542788f51ab2b318f0bb73b1058789",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -37,7 +38,7 @@
    "text": "Backlight",
    "x": 17,
    "y": 19,
-   "w": 66.92,
+   "w": 66,
    "h": 19,
    "size": 16,
    "weight": 500,
@@ -50,7 +51,7 @@
    "text": "64",
    "x": 17,
    "y": 45,
-   "w": 31.45,
+   "w": 32,
    "h": 33,
    "size": 28,
    "weight": 400,
@@ -61,9 +62,9 @@
    "slot": 0,
    "clipped": false,
    "text": "%",
-   "x": 52.45,
+   "x": 53,
    "y": 56,
-   "w": 11.72,
+   "w": 12,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -133,6 +134,23 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "history/stream",

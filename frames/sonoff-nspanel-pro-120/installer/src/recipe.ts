@@ -2,7 +2,8 @@
 //
 // 1. Connect (the UBOOT pad bridged to GND while plugging the internal micro-USB in, case open): the chip, the GPT and
 //    both U-Boot copies are read and checked before anything is written. Copy A must be stock (equal to Copy B) or
-//    Kiln's own temporary loader. The stock U-Boot's header SHA-256 is pinned (bench log step 8).
+//    Kiln's own temporary loader. Copy B is verified structurally (unsigned legacy `LOADER  `, valid seal, exact
+//    read-guard and BOOT_LOADER patterns) before anything is written.
 // 2. Unlock: the temporary loader (the 32 MiB read wall lifted, Loader again on every reset, as on the Wall Display
 //    XL) goes into Copy A only, the changed sectors written; Copy A is read back whole and Copy B, never written, is
 //    read back stock. Then a reset, which comes back to Loader by itself; the UBOOT pad stays the fallback
@@ -22,11 +23,11 @@ import { readUndoBackup } from './backup';
 import { LAYOUT } from './stock';
 import { nspanelOverlay } from './overlay';
 import { provision, type ProvisionOptions } from './provision';
-import { loaderFrom, isTemporaryLoader, STOCK_LOADER_SHA256 } from './uboot';
+import { loaderFrom, isTemporaryLoader } from './uboot';
 
 /** The blobs the install takes (kiln/assets.lock.json once the frame's root side is staged). `ns-apk`: Glassworks. */
 export type AssetName =
-  | 'magisk' | 'ns-rc' | 'ns-frame-sh' | 'ns-agent-sh' | 'loader-sh' | 'agent-lib-sh' | 'update-sh' | 'ns-firstboot-sh'
+  | 'magisk' | 'ns-rc' | 'ns-frame-sh' | 'ns-agent-sh' | 'ns-radio-sh' | 'ns-serial-bridge' | 'loader-sh' | 'agent-lib-sh' | 'update-sh' | 'ns-firstboot-sh'
   | 'xl-verify' | 'bundle-keys'
   | 'ns-rro-hotspot-name'
   | 'ns-bootanimation' | 'ns-splash'
@@ -37,8 +38,8 @@ export type SetUpOptions = Omit<ProvisionOptions, 'apk'>;
 /** What a test or the simulated device swaps for the real thing. Every default is the real install's. */
 export interface NspanelRecipeOptions {
   layout?: RockUsbLayout;
-  /** The stock U-Boot's header SHA-256 to pin; null in the tests' synthetic panel, where there is no real stock bytes. */
-  loaderPin?: string | null;
+  /** Optional stock U-Boot header SHA-256 hash(es) to require in addition to structural verification; default `null` (matches Shelly XL). */
+  loaderPin?: string | readonly string[] | null;
   /** bootpatch's Magisk patch, by default. */
   patch?: (input: PatchInput) => Promise<PatchResult>;
   /** Magisk's arm64 busybox out of its APK, by default. */
@@ -57,7 +58,7 @@ const replaceSplash = (boot: Uint8Array, bmp: Uint8Array) => replaceBootRsceEntr
 export function nspanelRecipe(o: NspanelRecipeOptions = {}): Recipe<AssetName, SetUpOptions, AppResult, Loader> {
   const layout = o.layout ?? LAYOUT;
   const copyA = copyAName(layout);
-  const make: MakeLoader = loaderFrom(o.loaderPin === undefined ? STOCK_LOADER_SHA256 : o.loaderPin);
+  const make: MakeLoader = loaderFrom(o.loaderPin ?? null);
   const isPatched = o.isPatched ?? ((boot: Uint8Array) => isMagiskPatched(boot, 0));
   return {
     fel: {
@@ -79,7 +80,7 @@ export function nspanelRecipe(o: NspanelRecipeOptions = {}): Recipe<AssetName, S
       },
       // unlock uses only the stock loader read from the device (Copy B), so undo needs no network downloads
       loader: [],
-      installAssets: ['magisk', 'ns-rc', 'ns-frame-sh', 'ns-agent-sh', 'loader-sh', 'agent-lib-sh', 'update-sh', 'ns-firstboot-sh', 'xl-verify', 'bundle-keys', 'ns-apk'],
+      installAssets: ['magisk', 'ns-rc', 'ns-frame-sh', 'ns-agent-sh', 'ns-radio-sh', 'ns-serial-bridge', 'loader-sh', 'agent-lib-sh', 'update-sh', 'ns-firstboot-sh', 'xl-verify', 'bundle-keys', 'ns-apk'],
       // without it the setup hotspot keeps Android's AndroidShare_NNNN, as on stock
       optionalInstallAssets: ['ns-rro-hotspot-name'],
       brandingAssets: ['ns-bootanimation', 'ns-splash'],
@@ -93,7 +94,11 @@ export function nspanelRecipe(o: NspanelRecipeOptions = {}): Recipe<AssetName, S
     async checkLayout(link) {
       for (const [name, want] of Object.entries(layout.parts)) {
         const size = await link.partitionSize(name);
-        if (size !== want.sectors * 512) throw new Error(`${name} is ${size} bytes, not ${want.sectors * 512}. Nothing was changed.`);
+        const wantBytes = want.sectors * 512;
+        if (want.minSectors ? size < wantBytes : size !== wantBytes) {
+          const exp = want.minSectors ? `at least ${wantBytes}` : `${wantBytes}`;
+          throw new Error(`${name} is ${size} bytes, not ${exp}. Nothing was changed.`);
+        }
       }
       return 'partition sizes OK (NSPanel Pro 120)';
     },
@@ -122,12 +127,12 @@ export function nspanelRecipe(o: NspanelRecipeOptions = {}): Recipe<AssetName, S
     async patchBoot(ctx: PatchContext<AssetName>) {
       const { backup, asset, branding, log } = ctx;
       const has = async (n: AssetName) => (await ctx.hasAsset?.(n)) ?? false;
-      const [magiskApk, rc, frameSh, agentSh, loaderSh, agentLibSh, updateSh, firstbootSh, verify, bundleKeys] = await Promise.all([
-        asset('magisk'), asset('ns-rc'), asset('ns-frame-sh'), asset('ns-agent-sh'), asset('loader-sh'),
-        asset('agent-lib-sh'), asset('update-sh'), asset('ns-firstboot-sh'), asset('xl-verify'), asset('bundle-keys'),
+      const [magiskApk, rc, frameSh, agentSh, radioSh, serialBridge, loaderSh, agentLibSh, updateSh, firstbootSh, verify, bundleKeys] = await Promise.all([
+        asset('magisk'), asset('ns-rc'), asset('ns-frame-sh'), asset('ns-agent-sh'), asset('ns-radio-sh'), asset('ns-serial-bridge'),
+        asset('loader-sh'), asset('agent-lib-sh'), asset('update-sh'), asset('ns-firstboot-sh'), asset('xl-verify'), asset('bundle-keys'),
       ]);
       const overlay = nspanelOverlay({
-        rc, frameSh, agentSh, loaderSh, agentLibSh, updateSh, firstbootSh, verify, bundleKeys,
+        rc, frameSh, agentSh, radioSh, serialBridge, loaderSh, agentLibSh, updateSh, firstbootSh, verify, bundleKeys,
         magiskBusybox: await (o.busybox ?? ((apk) => magiskBusybox(apk, 'arm64-v8a')))(magiskApk),
         adbKeys: ctx.adbPublicKey ? new TextEncoder().encode(`${ctx.adbPublicKey}\n`) : undefined,
         bootAnimation: branding && (await has('ns-bootanimation')) ? await asset('ns-bootanimation') : undefined,

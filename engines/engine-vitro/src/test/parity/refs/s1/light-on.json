@@ -2,7 +2,8 @@
  "case": "light-on",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "f0b44c560f1488cf08389dbe0e0b0c5df694a86a9a275c8d54f600ae0cd85b81",
+ "pngSha256": "3f71252405ace2ee67ece956804bada67aa95ca884eae79d3b8b303d2bbd7843",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Pendant",
-   "x": 219,
+   "x": 218.5,
    "y": 222.88,
-   "w": 62,
+   "w": 63,
    "h": 20,
    "size": 16.8,
    "weight": 400,
@@ -141,5 +142,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

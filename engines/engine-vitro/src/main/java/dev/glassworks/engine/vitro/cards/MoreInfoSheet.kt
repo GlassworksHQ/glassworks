@@ -60,13 +60,13 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     internal val theme: ResolvedTheme = ctx.theme
 
     /** Window viewport size in CSS dp: actual window bounds first (matches CSS vw/vh in multi-window frames), else display metrics. */
-    private val viewportDp = viewportDp(ctx.context, ctx.dp)
+    private var viewportDp = viewportDp(ctx.context, ctx.dp)
 
     /** HA's dialog mode: not `(max-width: 870px), (max-height: 500px)`, else its bottom sheet. */
-    private val wide = viewportDp.first > SHEET_MAX_WIDTH_DP && viewportDp.second > SHEET_MAX_HEIGHT_DP
+    private val wide get() = viewportDp.first > SHEET_MAX_WIDTH_DP && viewportDp.second > SHEET_MAX_HEIGHT_DP
 
     /** HA's `ha-dialog-header`: 8 px side padding when `(min-width: 450px) and (min-height: 500px)`, else 4 px. */
-    private val wideHeader = viewportDp.first >= 450f && viewportDp.second >= 500f
+    private val wideHeader get() = viewportDp.first >= 450f && viewportDp.second >= 500f
 
     /**
      * Compact landscape wall panels (the S1 Plus at 1440×720 is 480 dp tall): the pills, wheel and dial shrink
@@ -174,28 +174,10 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // keys, which close it with Close, Back or Escape as HA's dialog does.
         dev.glassworks.engine.vitro.ui.VitroAccess.notAControl(this)
 
-        // The dialog's corners (`--ha-border-radius-3xl`) or the sheet's top ones (`--ha-border-radius-2xl`).
-        val radius = (if (wide) DIALOG_RADIUS else SHEET_RADIUS) * ctx.dp
-        panel.apply {
-            orientation = LinearLayout.VERTICAL
-            isClickable = true // swallows taps so only the scrim dismisses
-            dev.glassworks.engine.vitro.ui.VitroAccess.notAControl(this)
-            background = GradientDrawable().apply {
-                setColor(dialogSurface(theme))
-                // The dialog's four corners as one radius, not an array: GradientDrawable's outline is then a round rect,
-                // which the panel clips its children to (an array gives a path, which no Android before 13 clips to), so
-                // a sticky footer's square fill doesn't cover the bottom corners (device parity run `more-info-update-*`).
-                if (wide) cornerRadius = radius
-                else cornerRadii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
-            }
-            clipToOutline = true
-            // ha-bottom-sheet's handle: 40 × 4 px in the divider color, centred on the sheet's top 16 px, over the header.
-            if (!wide) handle = GradientDrawable().apply {
-                cornerRadius = 8f * ctx.dp
-                setColor(theme.dividerColor)
-            }
-        }
-
+        panel.orientation = LinearLayout.VERTICAL
+        panel.isClickable = true // swallows taps so only the scrim dismisses
+        dev.glassworks.engine.vitro.ui.VitroAccess.notAControl(panel)
+        panel.style(theme, wide, (if (wide) DIALOG_RADIUS else SHEET_RADIUS) * ctx.dp)
         panel.addView(header.bar, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(MoreInfoSheetHeader.HEIGHT_DP)))
 
         val scroll = ScrollView(ctx.context).apply {
@@ -207,14 +189,36 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // A child view's sticky footer follows its content until it scrolls. The main dialog owns the full sheet.
         panel.addView(footerSlot, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
-        if (wide) {
-            // `min(var(--ha-dialog-width-md, 580px), 95vw)`, its top 40 px down (half the 80 px its height leaves).
-            val screenW = viewportDp.first * ctx.dp
-            val w = minOf(ctx.px(DIALOG_WIDTH), (screenW * 0.95f).toInt())
-            addView(panel, LayoutParams(w, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = ctx.px(DIALOG_MARGIN / 2f) })
-        } else {
-            addView(panel, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
+        addView(panel, panelParams())
+    }
+
+    private fun panelParams(): LayoutParams {
+        if (!wide) return LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM)
+        val width = minOf(ctx.px(DIALOG_WIDTH), (viewportDp.first * ctx.dp * 0.95f).toInt())
+        return LayoutParams(width, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+            topMargin = ctx.px(DIALOG_MARGIN / 2f)
         }
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val camera = body.getChildAt(0) as? CameraViewport
+        if (camera != null && !dismissed) guarded("measure") {
+            val w = MeasureSpec.getSize(widthMeasureSpec) / ctx.dp
+            val h = MeasureSpec.getSize(heightMeasureSpec) / ctx.dp
+            if (w > 0 && h > 0 && (w != viewportDp.first || h != viewportDp.second)) {
+                // MainActivity handles rotation in place. Keep the peer and mic attached across the breakpoint.
+                val wasWide = wide
+                viewportDp = w to h
+                header.resize(wideHeader)
+                if (wide != wasWide) {
+                    resetSheetMotion()
+                    panel.style(theme, wide, (if (wide) DIALOG_RADIUS else SHEET_RADIUS) * ctx.dp)
+                    panel.layoutParams = panelParams()
+                }
+                camera.resize()
+            }
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     /** Its entity's state words, which its body and footer wait for (#1744), and the device parity run (#1723). */
@@ -433,13 +437,13 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /** Swallows touches while the sheet is closing so nothing under the fading panel reacts; takes a sheet's drag. */
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean =
-        dismissed || (!wide && trackSwipe(ev)) || super.onInterceptTouchEvent(ev)
+        dismissed || (!wide && drag.trackSwipe(ev)) || super.onInterceptTouchEvent(ev)
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean = when {
         dismissed -> true
         swipeDragging -> {
-            trackSwipe(event)
+            drag.trackSwipe(event)
             true
         }
         else -> super.onTouchEvent(event)
@@ -447,75 +451,18 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     // ---- ha-bottom-sheet's drag to close (the bottom sheet only; HA's centred dialog has none) ----
 
-    private val swipe = SheetSwipeRecognizer(ctx.dp)
-    private val touchSlop = android.view.ViewConfiguration.get(ctx.context).scaledTouchSlop
+    private val drag = SheetDrag(this, panel, ctx.dp, ::dismiss)
+    internal val swipeDragging get() = drag.swipeDragging
 
-    /** A touch on the sheet that may drag it: it started on the sheet, outside anything [isSheetSwipeLocked] keeps. */
-    private var swipeTracking = false
-
-    /** The sheet follows the finger: the touch is the sheet's, its content had a cancel. */
-    internal var swipeDragging = false
-        private set
-
-    /**
-     * `ha-bottom-sheet`'s `_handleTouchStart` to `_handleTouchEnd`, as the sheet sees each of a touch's events (its
-     * content's first, until it takes them). A touch that starts on the sheet, outside anything that drags or scrolls
-     * on its own, moves the sheet down with the finger, never above where it rests; on release a swipe down closes it
-     * and one up puts it back, and a slower release closes it once it's down more than half its height, else it goes
-     * back over 300 ms (`ease-out`). A second finger puts it back too. The finger has to pass Android's touch slop
-     * before the sheet takes the touch from what's under it, so a tap stays a tap. True once the sheet has the touch.
-     */
-    private fun trackSwipe(ev: MotionEvent): Boolean {
-        when (ev.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                swipeDragging = false
-                val x = ev.x - panel.left - panel.translationX
-                val y = ev.y - panel.top - panel.translationY
-                val onSheet = x >= 0f && y >= 0f && x < panel.width && y < panel.height
-                swipeTracking = onSheet && !isSheetSwipeLocked(panel, x, y)
-                if (swipeTracking) swipe.start(ev.rawY, ev.eventTime)
-            }
-            MotionEvent.ACTION_POINTER_DOWN -> {
-                // `_cancelResizing`: a pinch never moves the sheet.
-                if (swipeTracking) {
-                    swipeTracking = false
-                    if (swipeDragging) snapBack()
-                }
-            }
-            MotionEvent.ACTION_MOVE -> if (swipeTracking) {
-                val delta = swipe.move(ev.rawY, ev.eventTime)
-                if (!swipeDragging && -delta > touchSlop) {
-                    swipeDragging = true
-                    // The finger has the sheet now: an entrance or a snap back still running stops where it is.
-                    panel.animate().cancel()
-                    parent?.requestDisallowInterceptTouchEvent(true)
-                }
-                if (swipeDragging && delta < 0f) panel.translationY = -delta
-            }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                // HA ends on touchcancel as on touchend.
-                if (swipeTracking && swipeDragging) {
-                    swipeTracking = false
-                    val result = swipe.end(ev.eventTime)
-                    val closes = if (result.isSwipe) {
-                        result.isDownward
-                    } else {
-                        panel.height > 0 && result.delta < 0f && -result.delta > panel.height * SheetSwipeRecognizer.CLOSE_SHARE
-                    }
-                    if (closes) dismiss() else snapBack()
-                    return true
-                }
-                swipeTracking = false
-            }
-        }
-        return swipeDragging
-    }
-
-    /** `_animateSnapBack`: back to where the sheet rests, over 300 ms with CSS's `ease-out`. */
-    private fun snapBack() {
-        panel.animate().cancel()
-        panel.animate().translationY(0f).setDuration(SheetSwipeRecognizer.SNAP_BACK_MS)
-            .setInterpolator(android.view.animation.PathInterpolator(0f, 0f, 0.58f, 1f)).start()
+    /** A drag or snap-back belongs to the old sheet. Its release must not dismiss the new dialog. */
+    private fun resetSheetMotion() {
+        cancelMotion()
+        drag.reset()
+        panel.translationY = 0f
+        panel.alpha = 1f
+        panel.scaleX = 1f
+        panel.scaleY = 1f
+        scrim.alpha = 255
     }
 
     private fun cancelMotion() {
@@ -527,10 +474,10 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     /** HA's shadow under the centred dialog (`--ha-box-shadow-l`), drawn behind it ([DialogShadow]). */
-    private val dialogShadow = if (wide) DialogShadow(theme.dark, ctx.dp, DIALOG_RADIUS * ctx.dp, dialogSurface(theme)) else null
+    private val dialogShadow by lazy { DialogShadow(theme.dark, ctx.dp, DIALOG_RADIUS * ctx.dp, dialogSurface(theme)) }
 
     override fun dispatchDraw(canvas: Canvas) {
-        dialogShadow?.draw(canvas, panel)
+        if (wide) dialogShadow.draw(canvas, panel)
         super.dispatchDraw(canvas)
     }
 
@@ -568,6 +515,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /** The body's padding for [padding] (the History tab has its own). */
     private fun pad(padding: MoreInfoPadding) = when (padding) {
+        MoreInfoPadding.CAMERA -> body.setPadding(0, 0, 0, 0)
         MoreInfoPadding.UPDATE -> body.setPadding(0, ctx.px(24f), 0, 0)
         MoreInfoPadding.CONTENT -> body.setPadding(ctx.px(24f), ctx.px(24f), ctx.px(24f), ctx.px(24f))
         MoreInfoPadding.SENSOR -> body.setPadding(0, ctx.px(24f), 0, ctx.px(24f))
@@ -589,6 +537,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // own sides; HA's `.content` (24 px all round) goes around the controls drawn as HA's newer dialogs are; an
         // update's sides are its own (its state row and summary), and its sticky footer takes the bottom's place; every
         // other domain keeps its control layout's.
+        if (presenter.padding != MoreInfoPadding.CAMERA || showingHistory) setDialogWidth(DIALOG_WIDTH)
         if (showingHistory) body.setPadding(0, ctx.px(8f), 0, ctx.px(24f))
         else pad(presenter.padding)
         val bound: MoreInfoBinding = if (showingHistory) {
@@ -617,8 +566,26 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     /** The members section under the dialog's control ([withMembersSection]), while the info view shows. */
     private var members: MoreInfoMembersView? = null
 
+    private fun setDialogWidth(widthDp: Float) {
+        if (!wide) return
+        val width = minOf(ctx.px(widthDp), (viewportDp.first * ctx.dp * 0.95f).toInt())
+        val lp = panel.layoutParams
+        if (lp.width != width) {
+            lp.width = width
+            panel.layoutParams = lp
+        }
+    }
+
     /** What the sheet gives a [MoreInfoPresenter]. */
     private inner class SheetHost : MoreInfoHost {
+        override fun cameraBounds(aspect: Float, microphone: Boolean): Int {
+            // ha-more-info-dialog.ts: --video-max-height reserves the dialog margin, header and Talk row.
+            val height = (viewportDp.second - DIALOG_MARGIN - MoreInfoSheetHeader.HEIGHT_DP -
+                (if (microphone) CameraTalkRow.HEIGHT_DP else 0f)).coerceAtLeast(0f)
+            setDialogWidth((height * aspect).coerceIn(DIALOG_WIDTH, 1920f))
+            return ctx.px(height)
+        }
+
         val sheet: MoreInfoSheet get() = this@MoreInfoSheet
         override val ctx: VitroCardContext get() = this@MoreInfoSheet.ctx
         override val compact: Boolean get() = this@MoreInfoSheet.compact

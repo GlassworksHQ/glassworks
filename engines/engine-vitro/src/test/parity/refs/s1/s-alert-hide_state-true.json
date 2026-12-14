@@ -2,7 +2,8 @@
  "case": "s-alert-hide_state-true",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "6c15c970a62181e5c6ae2e577acfc5e602d16362960a7c39a49b743355a4fc1c",
+ "pngSha256": "7366b60b61e9ca4f69c48bfcd49bb763bb45b688d34ac731e1dd4c34b6ee9728",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Back Door",
    "x": 56,
    "y": 19.8,
-   "w": 65.45,
+   "w": 64.91,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -102,10 +103,30 @@
    "entity_component": {
     "component.binary_sensor.entity_component._.state.off": "Off",
     "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.door.name": "Door",
     "component.binary_sensor.entity_component.door.state.off": "Closed",
     "component.binary_sensor.entity_component.door.state.on": "Open"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

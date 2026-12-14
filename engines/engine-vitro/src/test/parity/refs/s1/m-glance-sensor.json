@@ -2,7 +2,8 @@
  "case": "m-glance-sensor",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "8756a9398660a356f260f3e6bbe71978fb84d51c7ec87c1645736e129aef4064",
+ "pngSha256": "057723f4fb54be5f5b530dd42262f803d8e75fbd0b765f6e10f7104b97bb434e",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Living Room Temperature",
    "x": 21,
    "y": 20,
-   "w": 159.25,
+   "w": 159,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "21.4 °C",
-   "x": 41.05,
+   "x": 41.09,
    "y": 98.39,
-   "w": 45.08,
+   "w": 45,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -64,7 +65,7 @@
    "text": "Living Room Temperature",
    "x": 114.19,
    "y": 20,
-   "w": 159.25,
+   "w": 159,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "1,235 W",
-   "x": 131.73,
+   "x": 131.78,
    "y": 98.39,
-   "w": 50.09,
+   "w": 50,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -90,7 +91,7 @@
    "text": "Living Room Temperature",
    "x": 207.38,
    "y": 20,
-   "w": 159.25,
+   "w": 159,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -103,7 +104,7 @@
    "text": "12%",
    "x": 236.97,
    "y": 98.39,
-   "w": 25.98,
+   "w": 26,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -116,7 +117,7 @@
    "text": "Living Room Temperature",
    "x": 300.56,
    "y": 20,
-   "w": 159.25,
+   "w": 159,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -127,9 +128,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Washing",
-   "x": 316.3,
+   "x": 316.16,
    "y": 98.39,
-   "w": 53.72,
+   "w": 54,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -142,7 +143,7 @@
    "text": "Living Room Temperature",
    "x": 393.75,
    "y": 20,
-   "w": 159.25,
+   "w": 159,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -153,9 +154,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Unknown",
-   "x": 407.41,
+   "x": 406.84,
    "y": 98.39,
-   "w": 57.86,
+   "w": 59,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -168,7 +169,7 @@
    "text": "Living Room Temperature",
    "x": 21,
    "y": 132.78,
-   "w": 159.25,
+   "w": 159,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -179,9 +180,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Unavailable",
-   "x": 27.73,
+   "x": 27.59,
    "y": 211.17,
-   "w": 71.7,
+   "w": 72,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -359,9 +360,31 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.battery.name": "Battery",
+    "component.sensor.entity_component.power.name": "Power",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

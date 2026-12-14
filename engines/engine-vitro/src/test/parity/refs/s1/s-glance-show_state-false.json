@@ -2,7 +2,8 @@
  "case": "s-glance-show_state-false",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "c97b3bd4508e3e86e790835abc10be71c5ee443f66ed502fb4f2a91cb6be28aa",
+ "pngSha256": "3ea606302def41369543fe003cee65207c2440ca1ea54ed34a7a8fee5c83ea27",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Kitchen Pendant",
-   "x": 82.45,
+   "x": 82,
    "y": 20,
-   "w": 102.09,
+   "w": 103,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Patio Heater",
-   "x": 327.72,
+   "x": 327.5,
    "y": 20,
-   "w": 77.55,
+   "w": 78,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -185,5 +186,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

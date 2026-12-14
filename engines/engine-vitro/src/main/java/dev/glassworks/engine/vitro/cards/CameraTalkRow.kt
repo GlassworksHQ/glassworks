@@ -17,6 +17,9 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 
 /** more-info-camera.ts:175–226, 335–394. The player stays audible while the user talks. */
 internal class CameraTalkRow(private val ctx: VitroCardContext, private val toggle: () -> Unit) : FrameLayout(ctx.context) {
+    /** more-info-camera.ts: two 16 px paddings around a 40 px button. */
+    companion object { const val HEIGHT_DP = 72f }
+
     private val animateMeter = AnimatorScale.animating(context)
     private val waveColor = dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor(ctx.theme.vars["ha-color-fill-primary-loud-resting"]) ?: 0xFF009AC7.toInt()
     private val start = HaButton(ctx, accent = false, filled = true).apply {
@@ -58,8 +61,8 @@ internal class CameraTalkRow(private val ctx: VitroCardContext, private val togg
     }
 
     init {
-        minimumHeight = ctx.px(72f)
-        addView(waves, LayoutParams(LayoutParams.MATCH_PARENT, ctx.px(72f)))
+        minimumHeight = ctx.px(HEIGHT_DP)
+        addView(waves, LayoutParams(LayoutParams.MATCH_PARENT, ctx.px(HEIGHT_DP)))
         for (b in listOf(start, stop)) {
             b.setOnClickListener { toggle() }
             addView(b, LayoutParams(WRAP_CONTENT, ctx.px(40f), Gravity.END or Gravity.CENTER_VERTICAL).apply {

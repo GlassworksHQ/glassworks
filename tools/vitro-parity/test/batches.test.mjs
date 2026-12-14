@@ -299,6 +299,19 @@ test('every corpus case the device skipped for More Info or stylesheets is drawn
   for (const c of [...moreInfo, ...sheets].filter((x) => x.route !== 'frontend')) assert.equal(skipReason(c), null, c.id);
 });
 
+test('the alarm and both vacuum states reach the tall bottom sheet as well as the centered dialog (#1012)', () => {
+  const dir = new URL('../../../engines/engine-vitro/src/test/parity/corpus/', import.meta.url);
+  for (const id of ['more-info-alarm-disarmed', 'more-info-vacuum-cleaning', 'more-info-vacuum-docked']) {
+    const c = { id, ...JSON.parse(readFileSync(new URL(`${id}.json`, dir), 'utf8')) };
+    assert.equal(skipReason(c), null, id);
+    assert.ok(c.more_info, id);
+    const screens = planBatches([c], { heightOf: () => 200 }).filter((b) => b.more_info === c.more_info);
+    assert.ok(screens.some((b) => !b.viewport), `${id} centered dialog`);
+    assert.ok(screens.some((b) => b.viewport === 'narrow' && b.canvas.width <= 870 && b.canvas.height > b.canvas.width),
+      `${id} tall bottom sheet`);
+  }
+});
+
 const change = (c, states) => ({ ...c, transition: { states } });
 
 test('a transition shares its screen with transitions only, and its change is the screen\'s', () => {

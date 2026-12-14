@@ -2,7 +2,8 @@
  "case": "s-entity-button-show_state-true",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "0b7fd61ffd739a1de57ba28b7e0a51aa6439d2836f8990a332a401d9478547f8",
+ "pngSha256": "b45192a198f9b9ade29ca812042b49d8838c1e3c4ce652fabdfb29872a9fcf36",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Kitchen Pendant",
-   "x": 64.66,
+   "x": 65,
    "y": 86.19,
-   "w": 116.67,
+   "w": 116,
    "h": 19,
    "size": 16,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "On",
-   "x": 115.19,
+   "x": 115,
    "y": 105.38,
-   "w": 15.63,
+   "w": 16,
    "h": 15,
    "size": 12.6,
    "weight": 400,
@@ -155,5 +156,24 @@
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }

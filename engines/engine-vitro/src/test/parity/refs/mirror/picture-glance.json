@@ -2,7 +2,8 @@
  "case": "picture-glance",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "22d8c41fc23a2d906a441379e158d8fccc6f8d4e478428593e0d852d20b11a5e",
+ "pngSha256": "8ee5de1ed8c1ed95e3d166bafe7764c7b6cdc8b42b180d2d400944470532e076",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -37,7 +38,7 @@
    "text": "Living room",
    "x": 17,
    "y": 465,
-   "w": 84.19,
+   "w": 85,
    "h": 19,
    "size": 16,
    "weight": 500,
@@ -196,5 +197,24 @@
     "component.zha.entity.light.light.state_attributes.effect.state.colorloop": "Color loop"
    }
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
