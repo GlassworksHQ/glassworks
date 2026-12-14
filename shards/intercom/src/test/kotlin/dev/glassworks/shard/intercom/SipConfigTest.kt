@@ -61,7 +61,7 @@ class SipConfigTest {
         assertEquals("\"Hall panel\" <sip:panel@192.0.2.10>;regint=60;answermode=manual", SipConfig.aor(SipConfig.Account("192.0.2.10", "panel", "Hall \"panel\"\\")))
     }
 
-    @Test fun `the panel-to-panel account: no registrar, encrypted media required, a name that can't break out`() {
+    @Test fun `the panel-to-panel account has no registrar, requires encrypted media, and a name can't break out`() {
         assertEquals("\"Kitchen\" <sip:gw-panel@panel.invalid>;regint=0;mediaenc=dtls_srtp;answermode=manual", SipConfig.panelAor(" Kitchen "))
         assertEquals("\"Hall panel\" <sip:gw-panel@panel.invalid>;regint=0;mediaenc=dtls_srtp;answermode=manual", SipConfig.panelAor("Hall \"panel\"\\\n"))
         assertEquals("<sip:gw-panel@panel.invalid>;regint=0;mediaenc=dtls_srtp;answermode=manual", SipConfig.panelAor(""))

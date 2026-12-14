@@ -371,7 +371,7 @@ class IntercomShardTest {
         }
     }
 
-    @Test fun `panels found through Home Assistant: a Call button, and its name as a target, take the same path`() {
+    @Test fun `for panels found through Home Assistant, a Call button and its name as a target take the same path`() {
         haPeers += kitchenRecord.format()
         haPeers += "intercom-peer/v1 ${me.id} Panel 10.0.0.30 5060 ${me.fingerprint}"
         shard.start(context)
@@ -491,7 +491,7 @@ class IntercomShardTest {
         shard.stop()
     }
 
-    @Test fun `Add a panel takes an address and empties the field; Home Assistant isn't asked more than it should be`() {
+    @Test fun `Add a panel takes an address and empties the field, and Home Assistant isn't asked more than it should be`() {
         shard.start(context)
         settle()
         prefs.values["add_panel"] = "10.0.0.40"
