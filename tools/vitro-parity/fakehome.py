@@ -320,7 +320,7 @@ def dashboards_list():
 
 def lovelace(url_path):
     if url_path == DASHBOARD:
-        return HOME["dashboard"]
+        return CASE.get("dashboard") or HOME["dashboard"]
     return {"views": [{"title": "Home", "cards": []}]}
 
 
@@ -1064,8 +1064,8 @@ _MANIFEST_NAMES = {"group": "Group", "esphome": "ESPHome", "template": "Template
 
 def _manifest(domain):
     """`manifest/list`'s entry for [domain]: what the History panel's integrations filter reads of it."""
-    return {"domain": domain, "name": _MANIFEST_NAMES.get(domain, domain.replace("_", " ").title()), "is_built_in": True,
-            "integration_type": "hub", "config_flow": True, "documentation": f"https://www.home-assistant.io/integrations/{domain}"}
+    return {"domain": domain, "name": _MANIFEST_NAMES.get(domain, domain.replace("_", " ").title()),
+            "integration_type": "hub"}
 
 
 def _const(fn):
@@ -1356,6 +1356,7 @@ def http_post(path, body):
         doc = json.loads(body)
         HELD["now"] = None
         CASE["resources"] = case_resources(doc.get("resources"))
+        CASE["dashboard"] = doc.get("dashboard")
         set_case(doc["id"], doc.get("fixture"), _hub())
         return 200, json.dumps({"case": CASE["id"], "states": len(_hub().states)}).encode(), "application/json"
     if path == "/vitro-parity/transition":

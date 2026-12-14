@@ -27,11 +27,14 @@ import kotlin.math.roundToInt
 internal class HeaderMenu(private val owner: VitroView) {
     private var overlay: View? = null
     private var trigger: View? = null
+    internal var surfaceView: View? = null
+        private set
     val open get() = overlay != null
 
     fun close(): Boolean {
         val layer = overlay ?: return false
         overlay = null
+        surfaceView = null
         owner.removeView(layer)
         owner.blockDashboardFocus(owner.moreInfoOpen)
         trigger?.isSelected = false
@@ -142,6 +145,7 @@ internal class HeaderMenu(private val owner: VitroView) {
             alpha = 26
         }
         trigger = anchor
+        surfaceView = list
         this@HeaderMenu.overlay = layer
         blockDashboardFocus(true)
         addView(layer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))

@@ -251,10 +251,12 @@ staged() { # the frame version of the bundle waiting in $BDIR/next for the next 
 publish() { # state frame-version: the app-readable state file, and the staged version's mirror property
   if [ -L "$PUB_DIR" ] || { [ -e "$PUB_DIR" ] && ! root_dir "$PUB_DIR"; }; then rm -rf "$PUB_DIR"; fi
   mkdir -p "$PUB_DIR" && chown root:root "$PUB_DIR" && chmod 755 "$PUB_DIR" || return 1
+  chcon u:object_r:system_file:s0 "$PUB_DIR" 2>/dev/null || true
   sg_=$(staged)
   if [ "$sg_" = - ]; then setprop sys.glassworks.bundle.staged ""; else setprop sys.glassworks.bundle.staged "$sg_"; fi
   rm -f "$PUB_DIR/.frame-bundle.tmp"
   echo "$1 $2 $(floor) $sg_" > "$PUB_DIR/.frame-bundle.tmp" && chmod 644 "$PUB_DIR/.frame-bundle.tmp" &&
+    { chcon u:object_r:system_file:s0 "$PUB_DIR/.frame-bundle.tmp" 2>/dev/null || true; } &&
     mv -f "$PUB_DIR/.frame-bundle.tmp" "$PUB_DIR/frame-bundle"
 }
 

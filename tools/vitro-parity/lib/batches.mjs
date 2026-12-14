@@ -30,6 +30,7 @@
 //     ([batch.more_info]). A case with its own stylesheets (`resources`) shares a screen only with cases of the same
 //     ones (its batch key): the fake HA lists them as Lovelace resources for that screen, and both sides load them as
 //     a panel does. One HA's frontend draws (route frontend) isn't run on the device.
+import { within } from './localestrings.mjs';
 
 /**
  * The screen every batch is drawn on, in CSS px at [density] (`wm size`, `wm density`). The width holds [GRID]'s six
@@ -55,12 +56,18 @@ const VIEWPORT_ORDER = [null, 'wide', 'compact', 'narrow'];
 
 /**
  * Which viewport profiles [c] runs at on the device (#2122):
- *   - a panel case (`panel`): mapped from its frames and whether it opens a picker (`panel_action`: bottom sheet at
+ *   - a panel case (`panel`): uses explicit profiles for the Sources filters, otherwise mapped from its frames and whether it opens a picker (`panel_action`: bottom sheet at
  *     `compact` and popover at `wide`; narrow panels at `narrow`);
  *   - a More Info case with `device_viewports`: those bottom-sheet viewports in addition to its centered `dialog` on [CANVAS];
  *   - any other case: [] (runs on [CANVAS]).
  */
 export function caseViewports(c) {
+  if (Array.isArray(c.device_viewports) && c.device_viewports.length) {
+    for (const v of c.device_viewports) {
+      if (!(v in VIEWPORTS)) throw new Error(`${c.id}: unknown device_viewport ${v}`);
+    }
+    return [...new Set(c.device_viewports)];
+  }
   if (c.panel) {
     const frames = Array.isArray(c.frames) && c.frames.length ? c.frames : ['s1', 'tablet', 'mirror'];
     const out = [];
@@ -68,12 +75,6 @@ export function caseViewports(c) {
     if (c.panel_action && frames.includes('s1')) out.push('compact');
     if (frames.includes('tablet') || (!c.panel_action && frames.includes('s1'))) out.push('wide');
     return out.length ? out : ['wide'];
-  }
-  if (Array.isArray(c.device_viewports) && c.device_viewports.length) {
-    for (const v of c.device_viewports) {
-      if (!(v in VIEWPORTS)) throw new Error(`${c.id}: unknown device_viewport ${v}`);
-    }
-    return [...new Set(c.device_viewports)];
   }
   return [];
 }
@@ -423,6 +424,13 @@ export function planBatches(cases, {
       }
       continue;
     }
+    if (c.chrome) {
+      const vps = caseViewports(c);
+      for (const vp of (vps.length ? vps : ['wide'])) {
+        out.push({ key: `${key}:${vp}`, cases: [c], fixture: mergeIn({}, c.fixture), height: VIEWPORTS[vp].height, islands: islandCards(c), area, transition: null, viewport: vp });
+      }
+      continue;
+    }
     if (c.view_config || c.more_info) {
       out.push({ key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, islands: islandCards(c), area, transition: c.transition ? { ...c.transition.states } : null, viewport: null });
       if (c.more_info) {
@@ -473,8 +481,15 @@ export function planBatches(cases, {
     if (first.fixture && 'admin' in first.fixture) fx.admin = first.fixture.admin;
     const id = `${prefix}${String(i).padStart(3, '0')}`;
     const vp = b.viewport || null;
+    const chromeDashboard = first.chrome ? {
+      title: first.chrome.title || 'Home Assistant',
+      ...(first.button_card_templates ? { button_card_templates: first.button_card_templates } : {}),
+      views: (Array.isArray(first.chrome.views) && first.chrome.views.length ? first.chrome.views : [first.view_config])
+        .map((v, idx) => ({ ...v, path: idx === 0 ? id : (v.path || `${id}-${idx}`) })),
+    } : null;
     return { id, key: b.key, cases: b.cases.map((c) => c.id), fixture: fx, view: batchView(id, b.cases), height: b.height, ...(b.transition ? { transition: b.transition } : {}),
-      ...(!holdsClock(first) ? { live_clock: true } : {}), ...(vp ? { viewport: vp, canvas: VIEWPORTS[vp] } : {}), ...screenExtras(first) };
+      ...(!holdsClock(first) ? { live_clock: true } : {}), ...(vp ? { viewport: vp, canvas: VIEWPORTS[vp] } : {}),
+      ...(chromeDashboard ? { chrome_dashboard: chromeDashboard } : {}), ...screenExtras(first) };
   });
 }
 
@@ -494,8 +509,44 @@ export function screenExtras(c) {
     ...(c.panel && c.panel_action ? { panel_action: c.panel_action } : {}),
     ...(c.panel && c.panel_search ? { panel_search: c.panel_search } : {}),
     ...(c.panel && c.recorder ? { recorder: c.recorder } : {}),
+    ...(c.chrome ? { chrome: c.chrome } : {}),
     ...(Array.isArray(c.regions) && c.regions.length ? { regions: c.regions } : {}),
   };
+}
+
+/**
+ * The per-screen `batch.json` manifest written by `device.mjs` and read by `DeviceParityReportTest` (#2122, #2211).
+ * Persists the same screen markers (`viewport`, `more_info`, `panel`, `chrome`, `resources`, `redrawn`, `load`, `adb`)
+ * the driver sent to the renderers so the report never loses them.
+ */
+export function batchManifest(batch, cases, { adb = null } = {}) {
+  return {
+    id: batch.id,
+    cases: batch.cases,
+    sections: batchSections(cases),
+    view: batch.view,
+    canvas: batch.canvas || CANVAS,
+    ...(batch.viewport ? { viewport: batch.viewport } : {}),
+    ...(batch.more_info ? { more_info: batch.more_info } : {}),
+    ...(batch.panel ? { panel: batch.panel } : {}),
+    ...(batch.panel_action ? { panel_action: batch.panel_action } : {}),
+    ...(batch.chrome ? { chrome: batch.chrome } : {}),
+    ...(batch.resources ? { resources: batch.resources } : {}),
+    ...(batch.redrawn ? { redrawn: batch.redrawn } : {}),
+    ...(batch.loads !== undefined ? { load: batch.loads } : {}),
+    ...(adb ? { adb } : {}),
+  };
+}
+
+/**
+ * Resolves a batch's `batch.json` manifest path under [out], refusing any batch id that escapes [out]
+ * (delegating the lexical boundary check to [within] from `lib/localestrings.mjs`).
+ */
+export function batchManifestPath(out, batchId) {
+  if (typeof batchId !== 'string' || !batchId || /[\\/]/.test(batchId) || batchId === '.' || batchId === '..') {
+    throw new Error(`invalid batch id: ${batchId}`);
+  }
+  return within(out, `${batchId}/batch.json`);
 }
 
 function mergeIn(into, fx) {

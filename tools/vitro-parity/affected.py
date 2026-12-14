@@ -114,6 +114,9 @@ CARD_CASES_PER_SCREEN = 3
 
 def panel_viewports(c):
     """The viewport profiles a panel case draws on the device (mirrors lib/batches.mjs caseViewports)."""
+    profiles = c.get("device_viewports")
+    if isinstance(profiles, list) and profiles:
+        return list(dict.fromkeys(profiles))
     frames = c.get("frames") if isinstance(c.get("frames"), list) and c.get("frames") else ["s1", "tablet", "mirror"]
     out = []
     if "mirror" in frames:
@@ -126,9 +129,12 @@ def panel_viewports(c):
 
 
 def case_screens(c):
-    """Dedicated screen count for one case (panels, More Info dialogs/bottom sheets, whole views), or None for packed cards."""
+    """Dedicated screen count for one case (panels, chrome, More Info dialogs/bottom sheets, whole views), or None for packed cards."""
     if c.get("panel"):
         return len(panel_viewports(c))
+    if c.get("chrome"):
+        vps = c.get("device_viewports")
+        return len(set(vps)) if isinstance(vps, list) and vps else 1
     if c.get("more_info"):
         vps = c.get("device_viewports")
         extra = len(set(vps)) if isinstance(vps, list) else 0

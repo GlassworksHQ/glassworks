@@ -107,7 +107,7 @@ internal object HaLogbook {
      * `FALLBACK_DOMAIN_ICONS` (`src/data/icons.ts`): what `ha-domain-icon` draws for a domain without icons of its own
      * before it would fall back to the brand's image.
      */
-    private val FALLBACK_DOMAIN_ICONS = mapOf(
+    internal val FALLBACK_DOMAIN_ICONS = mapOf(
         "ai_task" to "mdi:star-four-points", "air_quality" to "mdi:air-filter", "alert" to "mdi:alert",
         "automation" to "mdi:robot", "battery" to "mdi:battery", "calendar" to "mdi:calendar", "climate" to "mdi:thermostat",
         "configurator" to "mdi:cog", "conversation" to "mdi:forum-outline", "counter" to "mdi:counter",

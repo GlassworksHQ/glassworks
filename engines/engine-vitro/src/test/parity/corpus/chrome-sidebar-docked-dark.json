@@ -1,0 +1,51 @@
+{
+ "title": "Docked expanded sidebar (256 dp) with dashboard header (dark, wide & compact, #2211).",
+ "frames": [],
+ "dark": true,
+ "device_viewports": [
+  "wide",
+  "compact"
+ ],
+ "chrome": {
+  "sidebar": "docked"
+ },
+ "view_config": {
+  "title": "Living room",
+  "type": "sections",
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall lamp",
+     "brightness": 180,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "conversation.home_assistant",
+    "pl": "conversation"
+   }
+  ]
+ }
+}

@@ -697,6 +697,14 @@ class ChooseTest(unittest.TestCase):
             p = A.plan(sel, many)
             self.assertEqual((p["count"], p["shards"]), (want, list(range(want))), n)
 
+    def test_filter_profiles_override_panel_frames_without_duplicate_screens(self):
+        case = {"panel": "/history", "panel_action": "filter_types_scrolled", "frames": ["s1"]}
+        case["device_viewports"] = ["compact", "wide", "compact"]
+        self.assertEqual(["compact", "wide"], A.panel_viewports(case))
+        self.assertEqual(2, A.case_screens(case))
+        case["device_viewports"] = []
+        self.assertEqual(["compact"], A.panel_viewports(case))
+
     def test_viewport_heavy_selection_sizes_shards_by_screens(self):
         # 50 More Info cases × 3 units (dialog + narrow + compact) = 150 screens,
         # 35 panel cases × 3 viewports (narrow + compact + wide) = 105 screens,
@@ -752,6 +760,7 @@ class CorpusTest(unittest.TestCase):
                   "const ids = JSON.parse(readFileSync(0, 'utf8')); const dir = process.argv[1]; const out = {};"
                   "for (const id of ids) { const c = { id, ...JSON.parse(readFileSync(`${dir}/${id}.json`, 'utf8')) };"
                   "if (c.panel) out[id] = caseViewports(c).length;"
+                  "else if (c.chrome) out[id] = caseViewports(c).length || 1;"
                   "else if (c.more_info) out[id] = 1 + caseViewports(c).length;"
                   "else if (c.view_config) out[id] = 1; }"
                   "console.log(JSON.stringify(out));")
@@ -801,6 +810,12 @@ class CorpusTest(unittest.TestCase):
                 affected_only = f.read().splitlines()
         self.assertEqual(affected_only, ["clock"])
         self.assertEqual(drawn_cases, ["clock", *A.SMOKE])
+
+    def test_case_screens_counts_chrome_cases_by_viewport_count(self):
+        chrome_two = {"chrome": {"sidebar": "docked"}, "device_viewports": ["wide", "compact"], "view_config": {"type": "sections"}}
+        chrome_one = {"chrome": {"sidebar": "always_hidden", "action": "drawer"}, "device_viewports": ["narrow"], "view_config": {"type": "sections"}}
+        self.assertEqual(A.case_screens(chrome_two), 2)
+        self.assertEqual(A.case_screens(chrome_one), 1)
 
 if __name__ == "__main__":
     unittest.main()

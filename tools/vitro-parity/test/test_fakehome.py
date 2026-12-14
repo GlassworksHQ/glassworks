@@ -63,6 +63,11 @@ class Home(unittest.TestCase):
     def case(self, fx):
         H.CASE.update(id="t", fixture=fx)
 
+    def test_recorded_manifests_only_include_filter_fields(self):
+        self.case({"entities": [{"pl": "daylight"}]})
+        self.assertEqual(call({"type": "manifest/list"})[0]["result"],
+                         [{"domain": "daylight", "name": "Daylight", "integration_type": "hub"}])
+
     def test_picker_brands_use_the_fake_home_and_distinct_theme_images(self):
         entries = [{"entry_id": "porch", "domain": "daylight"}]
         self.case({"config_entries": entries})
@@ -1104,6 +1109,29 @@ class OversizedFixtureTest(unittest.TestCase):
             finally:
                 H.HOME.clear()
                 H.HOME.update(saved)
+
+
+class CaseDashboardOverrideTest(unittest.TestCase):
+    """#2211: chrome cases pass a per-case dashboard so header title/tabs never depend on other batches in the shard."""
+
+    def test_post_case_dashboard_overrides_lovelace_until_next_case(self):
+        import fakeha
+        saved_home = dict(H.HOME)
+        saved_case = dict(H.CASE)
+        hub, fakeha.Handler.hub = fakeha.Handler.hub, fakeha.Hub()
+        try:
+            H.HOME["dashboard"] = {"title": "Shard", "views": [{"path": "b000"}, {"path": "b001"}]}
+            custom = {"title": "Chrome", "views": [{"path": "b000", "title": "Living room", "cards": []}]}
+            H.http_post("/vitro-parity/case", json.dumps({"id": "b000", "fixture": {}, "dashboard": custom}).encode())
+            self.assertEqual(H.lovelace(H.DASHBOARD), custom)
+            H.http_post("/vitro-parity/case", json.dumps({"id": "b001", "fixture": {}}).encode())
+            self.assertEqual(H.lovelace(H.DASHBOARD), H.HOME["dashboard"])
+        finally:
+            fakeha.Handler.hub = hub
+            H.HOME.clear()
+            H.HOME.update(saved_home)
+            H.CASE.clear()
+            H.CASE.update(saved_case)
 
 if __name__ == "__main__":
     unittest.main()
