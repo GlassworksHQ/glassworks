@@ -74,7 +74,11 @@ class MoreInfoPresentersTest {
             assertNotNull(id, MoreInfoRoute.handOff(id, EntityState(id, "on", mapOf("custom_ui_more_info" to "x"))))
             // A plain entity is the sheet's, but for the dialogs HA always draws itself.
             val plain = MoreInfoRoute.handOff(id, EntityState(id, "on", emptyMap()))
-            if (domain == "humidifier") assertEquals("$domain's dialog", plain) else assertEquals(id, null, plain)
+            when (domain) {
+                "humidifier" -> assertEquals("$domain's dialog", plain)
+                "camera" -> assertEquals("camera player controls", plain)
+                else -> assertEquals(id, null, plain)
+            }
         }
     }
 
@@ -278,6 +282,8 @@ class MoreInfoPresentersTest {
             // Since #1894, a group's members (`entity_id`) are the sheet's own (MoreInfoMembers): no hand-off for them.
             val features = (s?.attributes?.get("supported_features") as? Number)?.toInt() ?: 0
             return when (domain) {
+                // #2243: even without STREAM, the camera player has zoom and fullscreen.
+                "camera" -> if (s != null && features and 2 == 0) "camera player controls" else null
                 "siren" -> null // Only the advanced settings open HA, from More controls.
                 // Since #1908: more-info-lock is the sheet's, Open button and all (MoreInfoLockPresenter).
                 "lock" -> null

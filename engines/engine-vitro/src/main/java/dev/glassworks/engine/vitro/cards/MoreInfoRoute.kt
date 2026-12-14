@@ -27,7 +27,7 @@ internal object MoreInfoRoute {
      */
     fun handOff(entityId: String, s: EntityState?, store: EntityStore? = null, cameraTalk: Boolean = false): String? {
         val domain = entityId.substringBefore('.')
-        if (domain == "camera" && cameraTalk) return entityGap(s)
+        if (domain == "camera" && cameraTalk) return MoreInfoCameraPresenter.playerGap(entityId, s, store, canTalk = true)
         MoreInfoPresenters[domain]?.let { return it.handOff(entityId, s, store) }
         customUi(s)?.let { return it }
         return if (domain in HA_DIALOGS || domain in HA_ROW_CONTROLS) "$domain's dialog" else null
