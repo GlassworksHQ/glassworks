@@ -355,7 +355,7 @@ class IntercomShard(
             Panels.CALL -> try {
                 commands.execute { callPanel(entry)?.let { screen?.failed(entry.name, problem(it)) } }
             } catch (e: RejectedExecutionException) { /* stopping */ }
-            Panels.REMOVE -> post { p.remove(entry.id); showSettings() }
+            Panels.REMOVE -> post { p.remove(entry.id); pairingLine = null; showSettings() }
         }
     }
 

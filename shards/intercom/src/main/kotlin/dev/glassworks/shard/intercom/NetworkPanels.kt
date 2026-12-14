@@ -43,6 +43,9 @@ class NsdNetworkPanels(context: Context, private val log: (String) -> Unit = {})
             setAttribute("id", me.id)
             setAttribute("name", me.name.take(64))
             setAttribute("fp", me.fp)
+            // Its own addresses: a resolve gives one host address, which can be an IPv6 link-local one with no way
+            // to use it (S1 runs, #2289), so the record names the ones to call.
+            PeerRecord.publishable(me.addresses).takeIf { it.isNotEmpty() }?.let { setAttribute("a", it.joinToString(",")) }
         }
         val reg = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(info: NsdServiceInfo) {}
@@ -116,14 +119,26 @@ class NsdNetworkPanels(context: Context, private val log: (String) -> Unit = {})
 
         /** A resolved service as a [PeerRecord], or null when it isn't a v1 panel (another version, missing fields). */
         @Suppress("DEPRECATION") // host: the resolved address, from API 26 up
-        fun record(info: NsdServiceInfo): PeerRecord? {
-            fun attr(k: String) = info.attributes[k]?.let { String(it, Charsets.UTF_8) }
-            if (attr("v") != "1") return null
-            val host = info.host?.hostAddress?.substringBefore('%') ?: return null
-            val text = listOf(PeerRecord.PREFIX + PeerRecord.VERSION, attr("id") ?: return null,
-                java.net.URLEncoder.encode(attr("name") ?: return null, "UTF-8").replace("+", "%20"),
-                host, info.port.toString(), attr("fp") ?: return null).joinToString(" ")
+        fun record(info: NsdServiceInfo): PeerRecord? =
+            record(info.attributes.mapValues { (_, v) -> v?.let { String(it, Charsets.UTF_8) } }, info.host?.hostAddress, info.port)
+
+        /**
+         * A record from a resolved service's TXT [attrs], its [host] address and [port]. The addresses it names
+         * itself (`a`) come first; the resolved host only when it names none. An IPv6 link-local address is never
+         * used: without its interface it can't be called, and a resolve may well hand one over.
+         */
+        fun record(attrs: Map<String, String?>, host: String?, port: Int): PeerRecord? {
+            if (attrs["v"] != "1") return null
+            val named = attrs["a"]?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+            val candidates = named.ifEmpty { listOfNotNull(host?.substringBefore('%')) }
+            val addresses = candidates.filter { PanelDirectory.isLocal(it) && !linkLocal6(it) }.take(3)
+            if (addresses.isEmpty()) return null
+            val text = listOf(PeerRecord.PREFIX + PeerRecord.VERSION, attrs["id"] ?: return null,
+                java.net.URLEncoder.encode(attrs["name"] ?: return null, "UTF-8").replace("+", "%20"),
+                addresses.joinToString(","), port.toString(), attrs["fp"] ?: return null).joinToString(" ")
             return PeerRecord.parse(text)
         }
+
+        private fun linkLocal6(a: String) = ':' in a && a.lowercase().let { it.startsWith("fe8") || it.startsWith("fe9") || it.startsWith("fea") || it.startsWith("feb") }
     }
 }

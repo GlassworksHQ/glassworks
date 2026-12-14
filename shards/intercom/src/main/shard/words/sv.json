@@ -67,6 +67,7 @@
   "intercom.panel.clocks": "{name} och den här panelen är oense om tiden. Kontrollera klockan på båda panelerna.",
   "intercom.panel.unverified": "Det gick inte att verifiera {name}, så samtalet stoppades.",
   "intercom.panel.refused": "{name} tog inte emot samtalet från den här panelen. Parkoppla dem igen.",
+  "intercom.panel.declined": "{name} är upptagen eller tog inte emot samtalet.",
   "intercom.panel.unreachable": "Det gick inte att nå {name}. Kontrollera att den är på och att ditt nätverk låter panelerna nå varandra på UDP {port} och ljudportarna.",
   "intercom.panel.failed": "Det gick inte att ringa {name}: {why}",
   "intercom.problem.several_panels": "Fler än en panel har det namnet. Byt namn på en i Home Assistant.",

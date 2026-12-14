@@ -67,6 +67,7 @@
   "intercom.panel.clocks": "{name} e este painel não concordam sobre a hora. Confira o relógio dos dois painéis.",
   "intercom.panel.unverified": "Não deu para verificar {name}, então a chamada foi interrompida.",
   "intercom.panel.refused": "{name} não aceitou a chamada deste painel. Pareie os dois de novo.",
+  "intercom.panel.declined": "{name} está ocupado ou não atendeu a chamada.",
   "intercom.panel.unreachable": "Não deu para alcançar {name}. Confira se ele está ligado e se a sua rede deixa os painéis se comunicarem por UDP {port} e pelas portas de áudio.",
   "intercom.panel.failed": "Não deu para ligar para {name}: {why}",
   "intercom.problem.several_panels": "Mais de um painel tem esse nome. Renomeie um no Home Assistant.",

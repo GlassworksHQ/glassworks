@@ -67,6 +67,7 @@
   "intercom.panel.clocks": "{name} and this panel disagree on the time. Check both panels' clocks.",
   "intercom.panel.unverified": "Couldn't verify {name}, so the call was stopped.",
   "intercom.panel.refused": "{name} didn't take the call from this panel. Pair them again.",
+  "intercom.panel.declined": "{name} is busy or didn't take the call.",
   "intercom.panel.unreachable": "Couldn't reach {name}. Check it's on, and that your network lets panels reach each other on UDP {port} and the audio ports.",
   "intercom.panel.failed": "Couldn't call {name}: {why}",
   "intercom.problem.several_panels": "More than one panel has that name. Rename one in Home Assistant.",

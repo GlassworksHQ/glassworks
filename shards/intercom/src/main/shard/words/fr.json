@@ -67,6 +67,7 @@
   "intercom.panel.clocks": "{name} et ce panneau ne sont pas d'accord sur l'heure. Vérifie l'horloge des deux panneaux.",
   "intercom.panel.unverified": "Impossible de vérifier {name}, l'appel a donc été arrêté.",
   "intercom.panel.refused": "{name} n'a pas accepté l'appel de ce panneau. Associe-les à nouveau.",
+  "intercom.panel.declined": "{name} est occupé ou n'a pas pris l'appel.",
   "intercom.panel.unreachable": "Impossible de joindre {name}. Vérifie qu'il est allumé et que ton réseau laisse les panneaux communiquer en UDP {port} et sur les ports audio.",
   "intercom.panel.failed": "Impossible d'appeler {name} : {why}",
   "intercom.problem.several_panels": "Plusieurs panneaux portent ce nom. Renomme-en un dans Home Assistant.",

@@ -67,6 +67,7 @@
   "intercom.panel.clocks": "{name} und dieses Panel sind sich bei der Uhrzeit nicht einig. Prüf die Uhren beider Panels.",
   "intercom.panel.unverified": "{name} ließ sich nicht prüfen, deshalb wurde der Anruf beendet.",
   "intercom.panel.refused": "{name} hat den Anruf dieses Panels nicht angenommen. Koppelt sie neu.",
+  "intercom.panel.declined": "{name} ist besetzt oder hat den Anruf nicht angenommen.",
   "intercom.panel.unreachable": "{name} ist nicht erreichbar. Prüf, ob es an ist und ob dein Netzwerk Panels über UDP {port} und die Audio-Ports zueinander lässt.",
   "intercom.panel.failed": "{name} ließ sich nicht anrufen: {why}",
   "intercom.problem.several_panels": "Mehr als ein Panel hat diesen Namen. Benenn eins in Home Assistant um.",

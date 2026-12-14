@@ -67,6 +67,7 @@
   "intercom.panel.clocks": "{name} en dit paneel zijn het niet eens over de tijd. Controleer de klok van beide panelen.",
   "intercom.panel.unverified": "{name} kon niet worden geverifieerd, dus het gesprek is gestopt.",
   "intercom.panel.refused": "{name} heeft het gesprek van dit paneel niet aangenomen. Koppel ze opnieuw.",
+  "intercom.panel.declined": "{name} is in gesprek of heeft het gesprek niet aangenomen.",
   "intercom.panel.unreachable": "{name} is niet bereikbaar. Controleer of het aanstaat en of je netwerk panelen elkaar laat bereiken via UDP {port} en de audiopoorten.",
   "intercom.panel.failed": "Kon {name} niet bellen: {why}",
   "intercom.problem.several_panels": "Meer dan één paneel heeft die naam. Geef er een een andere naam in Home Assistant.",

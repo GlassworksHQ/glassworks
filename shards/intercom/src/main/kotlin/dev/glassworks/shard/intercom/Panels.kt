@@ -69,8 +69,8 @@ class Panels(
         log("removed a paired panel")
     }
 
-    /** The SIP URI another panel answers at. */
-    fun uri(entry: PanelDirectory.Entry): String = uri(entry.addresses.first(), entry.port)
+    /** The SIP URI another panel answers at: an IPv4 address first, never an IPv6 link-local one. */
+    fun uri(entry: PanelDirectory.Entry): String = uri(callAddress(entry.addresses), entry.port)
 
     /** The proof for a call this panel makes to [entry]: the INVITE's header, once the call has its id. */
     fun signer(entry: PanelDirectory.Entry): (String, String) -> String = { callId, fp ->
@@ -111,6 +111,8 @@ class Panels(
             why == CallSignature.Verdict.CLOCKS_DISAGREE || r.contains(Calls.CLOCKS_DISAGREE.lowercase()) -> w("intercom.panel.clocks", "name" to name)
             why != null -> w("intercom.panel.unverified", "name" to name)
             r.contains("403") || r.contains("forbidden") -> w("intercom.panel.refused", "name" to name)
+            // Declined on the other panel, or it's on a call already: baresip says 486 Busy Here (603 from others).
+            r.contains("486") || r.contains("603") || r.contains("busy") || r.contains("decline") -> w("intercom.panel.declined", "name" to name)
             r.contains("timeout") || r.contains("timed out") || r.contains("408") || r.contains("unreachable") ->
                 w("intercom.panel.unreachable", "name" to name, "port" to PORT)
             else -> w("intercom.panel.failed", "name" to name, "why" to reason.take(60))
@@ -212,6 +214,12 @@ class Panels(
 
         /** A setting key's part for a panel: the first 12 of its id, within the 32-character key limit. */
         fun key(id: String) = id.take(12)
+
+        /** Which of a panel's addresses to call: an IPv4 one first, an IPv6 link-local one never if there's another. */
+        fun callAddress(addresses: List<String>): String {
+            val usable = addresses.filterNot { ':' in it && it.lowercase().matches(Regex("^fe[89ab].*")) }
+            return usable.firstOrNull { ':' !in it } ?: usable.firstOrNull() ?: addresses.first()
+        }
 
         fun uri(address: String, port: Int): String {
             val host = if (':' in address) "[$address]" else address
