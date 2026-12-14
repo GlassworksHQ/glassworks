@@ -122,6 +122,42 @@ class MoreInfoTallSheetTest {
         check(480, 800, 132, 276, 24)
     }
 
+    @Test @Config(qualifiers = "w1000dp-h700dp-land-mdpi")
+    fun resizingTheWindowRefitsTheMountedCoverAndItsButtons() {
+        val s = sheet(EntityState("cover.shade", "open", mapOf(
+            "supported_features" to 15, "current_position" to 50, "device_class" to "shade",
+        )))
+        val control = s.one<CoverControlView>()
+        val buttons = all(s).filterIsInstance<CoverActionButton>().first().parent as View
+        fun check(w: Int, h: Int, size: Int, row: Int) {
+            s.resize(w, h)
+            assertEquals(size, control.width)
+            assertEquals(size, control.height)
+            assertEquals(row, buttons.width)
+        }
+        check(1000, 700, 300, 360)
+        check(360, 480, 216, 312)
+        check(300, 800, 252, 252)
+        check(1000, 700, 300, 360)
+    }
+
+    @Test @Config(qualifiers = "w1000dp-h700dp-land-mdpi")
+    fun controlsUsing45vhFollowTheWindowEvenWithinTheSameLayout() {
+        val alarm = sheet(EntityState("alarm_control_panel.home", "disarmed", mapOf("supported_features" to 1)))
+        val lock = sheet(EntityState("lock.front", "locked", emptyMap()))
+        val toggle = sheet(EntityState("switch.fan", "on", emptyMap()))
+        val fan = sheet(EntityState("fan.office", "on", mapOf(
+            "supported_features" to 1, "percentage_step" to 1, "percentage" to 40,
+        )))
+        for ((h, expected) in listOf(700 to 315, 600 to 270, 480 to 216, 800 to 320)) {
+            for (s in listOf(alarm, lock, toggle, fan)) s.resize(1000, h)
+            assertEquals(expected, alarm.one<AlarmModesSelect>().height)
+            assertEquals(expected, lock.one<HaControlSwitchView>().height)
+            assertEquals(expected, toggle.one<HaControlSwitchView>().height)
+            assertEquals(expected, fan.one<VerticalSliderPillView>().height)
+        }
+    }
+
     /** [v]'s top in [ancestor]'s coordinates. */
     private fun topIn(v: View, ancestor: View): Int {
         var y = 0
