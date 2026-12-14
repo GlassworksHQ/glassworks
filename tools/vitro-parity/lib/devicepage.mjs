@@ -1398,6 +1398,27 @@ export function panelState(opts) {
         virt.items = [...virt.items];
         pending++;
       }
+      // A recycled ha-logbook-entry can still hold the pre-translation hass after that refresh (#2381).
+      // Check the actual list value or the trailing state in the timeline, using the historical state.
+      // Let HA render the replacement. Never substitute expected text in the capture.
+      const entries = inside.filter((e) => e.localName === 'ha-logbook-entry');
+      if (virt?.items?.length && !entries.length) pending++;
+      for (const row of entries) {
+        const item = row.item;
+        const current = hass?.states?.[item?.entity_id];
+        if (!item?.state || !current || typeof hass.formatEntityState !== 'function') continue;
+        const value = row.shadowRoot?.querySelector('.value') || row.shadowRoot?.querySelector('.primary-text');
+        const text = value?.textContent?.trimEnd();
+        if (!text) { pending++; continue; }
+        if (!text.endsWith(item.state)) continue;
+        let expected;
+        try { expected = hass.formatEntityState({ ...current, state: item.state }, item.state); }
+        catch { pending++; continue; }
+        if (text.endsWith(expected)) continue;
+        if (row.hass !== hass) row.hass = hass;
+        else if (!row.isUpdatePending) row.requestUpdate?.();
+        pending++;
+      }
     }
   }
   if (tag === 'ha-panel-history' && hass && typeof hass.formatEntityState === 'function') {

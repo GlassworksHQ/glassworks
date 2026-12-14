@@ -286,8 +286,13 @@ for (const layout of ['list', 'timeline']) {
   test(`Activity waits for a stale ${layout} row even after the virtualizer refreshed (#2381)`, () => {
     const item = { entity_id: 'light.kitchen', state: 'on' };
     const states = { 'light.kitchen': { ...item, state: 'off', attributes: { friendly_name: 'Kitchen' } } };
+    let checkedState;
     const { panel, ha } = setupPanel({
-      tag: 'ha-panel-logbook', states, formatEntityState: (s) => s.state === 'on' ? 'On' : 'Off',
+      tag: 'ha-panel-logbook', states,
+      formatEntityState: (s) => {
+        if (s.entity_id === item.entity_id) checkedState = s.state;
+        return s.state === 'on' ? 'On' : 'Off';
+      },
     });
     const virt = new El('lit-virtualizer', { props: { items: [item] } });
     panel.shadowRoot.children.push(new El('ha-logbook-renderer', { shadow: [virt] }));
@@ -303,6 +308,7 @@ for (const layout of ['list', 'timeline']) {
     } });
     virt.children.push(entry);
     assert.ok(probe() > 0, 'a ready root formatter does not guarantee a localized row');
+    assert.equal(checkedState, item.state, 'check the event state even when the light is now off');
     assert.equal(entry.hass, ha.hass, 'refresh through the entry’s reactive hass property');
     assert.equal(value.textContent, prefix + 'on');
     assert.ok(probe() > 0, 'wait for Lit to render');
