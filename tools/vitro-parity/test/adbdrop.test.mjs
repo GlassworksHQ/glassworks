@@ -12,6 +12,15 @@ import {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(`no answer in ${ms} ms`)), ms).unref())]);
 
+/** Waits until [pred] returns true or throws after [timeoutMs]. */
+async function waitUntil(pred, timeoutMs = 5000, stepMs = 10) {
+  const until = Date.now() + timeoutMs;
+  while (!pred()) {
+    if (Date.now() >= until) throw new Error(`condition not met within ${timeoutMs} ms`);
+    await sleep(stepMs);
+  }
+}
+
 /**
  * A fake adb: `get-state` answers `device` while the state file says `up`, and fails as adb does on a dropped
  * emulator (`error: device offline`) while it says `down`; `shell` likewise; `reconnect` and `wait-for-device` bring
@@ -109,7 +118,7 @@ test('a screen whose connection dropped mid-capture is drawn again once adb is b
     const calls = adb.calls();
     assert.ok(calls.includes('reconnect offline') && calls.includes('wait-for-device') && calls.includes('reverse tcp:1 tcp:1'), calls.join('|'));
     // The second draw sees no drop: kept, with the first draw's drop in its record for the report.
-    await sleep(60);
+    await watch.idle();
     const second = Date.now();
     await sleep(150);
     assert.deepEqual(watch.since(second), []);
@@ -150,14 +159,15 @@ test(`a screen that drops on every draw gives up after ${MAX_ADB_REDRAWS} redraw
     for (let draw = 0; draw <= MAX_ADB_REDRAWS; draw++) {
       const start = Date.now();
       adb.drop();
-      await sleep(120);
+      await waitUntil(() => watch.since(start).length > 0);
       adb.back();
       const drops = watch.since(start);
       const step = adbStep(batch, drops);
       steps.push(step);
       if (step === 'redraw') noteAdbRedraw(batch, drops);
       else assert.match(adbGiveUp(batch, drops), /^the emulator's adb connection dropped during each of its 3 draws \(.*\): not compared$/);
-      await sleep(80);
+      // Wait for any in-flight poll that observed `down` to finish before starting the next draw.
+      await watch.idle();
     }
     assert.deepEqual(steps, ['redraw', 'redraw', 'give-up']);
   } finally {
