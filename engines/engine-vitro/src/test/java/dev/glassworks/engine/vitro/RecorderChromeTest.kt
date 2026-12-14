@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -93,31 +94,78 @@ class RecorderChromeTest {
         assertEquals(listOf(52), baselines("panel.logbook"))
     }
 
+    @Test @Config(qualifiers = "w1080dp-h720dp-xhdpi")
+    fun aTwoPixelRuleMovesTheAppBarContentUpOnePixel() {
+        val bar = panel().getChildAt(0) as ViewGroup
+        val title = descendants(bar).filterIsInstance<TextView>().single()
+        val icon = descendants(bar).filterIsInstance<MdiIconView>().first()
+        fun center(view: View): Int {
+            val rect = Rect(0, 0, view.width, view.height)
+            bar.offsetDescendantRectToMyCoords(view, rect)
+            return rect.centerY()
+        }
+        assertEquals(112, bar.height)
+        assertEquals(112, title.height)
+        assertEquals(55, center(title))
+        assertEquals(55, center(icon))
+    }
+
     @Test fun theHintUsesTheInheritedLineHeightAroundItsCenter() {
         assertEquals(listOf(251, 285), baselines("ui.panel.logbook.no_targets"))
     }
 
-    @Test fun theCountIsCenteredInTheBadge() {
-        val badge = filterBadge(testContext(activity), 2)
-        assertEquals(8, badge.paddingLeft)
-    }
-
-    @Test fun theTickIsCenteredInsideTheOddSizedIconBox() {
-        val box = SourceCheckbox(testContext(activity), checked = true, mixed = false)
-        box.layout(0, 0, 30, 30)
-        val bitmap = Bitmap.createBitmap(30, 30, Bitmap.Config.ARGB_8888)
-        box.draw(Canvas(bitmap))
-        // The fill has no red. Weight by the white mark's coverage, including its antialiased edges.
+    private fun inkCenter(view: View): Pair<Float, Float> {
+        val size = view.width
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+        // The fill has no red. Weight by the white ink, including its antialiased edges.
         var total = 0
         var xSum = 0
         var ySum = 0
-        for (y in 3..26) for (x in 3..26) {
+        for (y in 0 until size) for (x in 0 until size) {
             val weight = Color.red(bitmap.getPixel(x, y))
             total += weight
             xSum += x * weight
             ySum += y * weight
         }
-        assertEquals(15.28f, xSum.toFloat() / total, 0.3f)
-        assertEquals(16.59f, ySum.toFloat() / total, 0.3f)
+        return xSum.toFloat() / total to ySum.toFloat() / total
+    }
+
+    @Test fun theCountIsCenteredInTheBadgeInBothDirections() {
+        for (rtl in listOf(false, true)) {
+            val badge = filterBadge(testContext(activity), 2)
+            badge.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            badge.textDirection = if (rtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
+            badge.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+            assertEquals(24, badge.measuredWidth)
+            badge.layout(0, 0, badge.measuredWidth, badge.measuredHeight)
+            val (x, _) = inkCenter(badge)
+            println("rtl=$rtl x=$x digits=${android.text.Layout.getDesiredWidth(badge.text,badge.paint)} padding=${badge.paddingLeft},${badge.paddingRight}")
+            // On the wide Activity crop the badge starts at 189 and the 2 is centered at 201.10.
+            assertEquals("rtl=$rtl", 12.10f, x, 0.35f)
+        }
+    }
+
+    @Test fun theTickIsCenteredInsideTheOddSizedIconBox() {
+        val box = SourceCheckbox(testContext(activity), checked = true, mixed = false)
+        box.layout(0, 0, 30, 30)
+        val (x, y) = inkCenter(box)
+        assertEquals(15.28f, x, 0.3f)
+        assertEquals(16.59f, y, 0.3f)
+    }
+
+    @Test fun fractionalIconSizesDoNotSnapLikeOddWholePixels() {
+        for ((dpi, fontScale) in listOf(240 to 1.2f, 200 to 1f, 213 to 1f, 360 to 1f)) {
+            val context = activity.createConfigurationContext(Configuration().apply { densityDpi = dpi })
+            val ctx = testContext(context, theme = testTheme().copy(fontScale = fontScale))
+            val box = SourceCheckbox(ctx, checked = true, mixed = false)
+            val side = ctx.px(20f)
+            box.layout(0, 0, side, side)
+            // The tick occupies 14 of the 16 SVG units. Its ink sits just under one unit
+            // left of center when the unsnapped origin is retained.
+            val unit = 14f * ctx.dp * fontScale * 0.9f / 16
+            val (x, _) = inkCenter(box)
+            assertEquals("dpi=$dpi scale=$fontScale", (side - 1) / 2f - unit, x, 0.55f)
+        }
     }
 }
