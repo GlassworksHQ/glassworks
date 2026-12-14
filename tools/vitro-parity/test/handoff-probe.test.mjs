@@ -13,6 +13,24 @@ test('only an explicit More Info hand-off can use the passive reader', () => {
   assert.deepEqual(screenExtras({ more_info: entity }), { more_info: entity });
 });
 
+test('passive hand-offs reject subviews that require the probe to interact with the dialog', () => {
+  for (const [key, value] of Object.entries({
+    more_info_tab: 'history', more_info_clean_areas: [], more_info_light_color: true,
+  })) {
+    assert.throws(() => screenExtras({ ...current, [key]: value }), new RegExp('more_info_handoff.*' + key));
+    assert.deepEqual(screenExtras({ more_info: entity, [key]: value }), { more_info: entity, [key]: value });
+  }
+});
+
+test('a passive probe accepts the fake dashboard without URL.parse and rejects malformed URLs', (t) => {
+  const original = globalThis.URL;
+  t.after(() => { globalThis.URL = original; });
+  globalThis.URL = class extends original { static parse = undefined; };
+  const matches = (pageUrl) => probeMatchesBatch({ current, stage: 'vitro', pageUrl, probeBatch: 'handoff-b002', origin });
+  assert.ok(matches(origin + '/vitro-harness/b002'));
+  assert.equal(matches('http://['), false);
+});
+
 test('a fresh fallback tab can poll only its own batch, stage and fake origin, even after HA strips the query', () => {
   const pageUrl = origin + '/vitro-harness/b002';
   const matches = (overrides) => probeMatchesBatch({
