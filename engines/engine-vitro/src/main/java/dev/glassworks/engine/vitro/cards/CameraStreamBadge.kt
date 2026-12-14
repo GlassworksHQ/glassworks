@@ -16,7 +16,9 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.camera.CameraSlot
 import dev.glassworks.engine.vitro.camera.CameraStreamKind
+import dev.glassworks.engine.vitro.camera.PlannedStream
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -35,7 +37,16 @@ internal data class CameraStatus(
     val type: CameraStreamKind? = null,
     val connecting: Boolean = true,
     val upgrading: CameraStreamKind? = null,
-)
+) {
+    companion object {
+        fun of(plan: List<PlannedStream>, slots: Map<CameraStreamKind, CameraSlot>): CameraStatus {
+            val visible = plan.firstOrNull { it.visible }?.kind
+            val playing = slots[visible]?.hasFrame == true
+            val upgrading = if (playing) plan.firstOrNull { !it.visible && it.kind in slots }?.kind else null
+            return CameraStatus(visible, !playing, upgrading)
+        }
+    }
+}
 
 /** ha-camera-stream-badge and ha-camera-player's visibility rules. Only the foreground player mounts it. */
 internal class CameraStreamBadge(
@@ -59,7 +70,6 @@ internal class CameraStreamBadge(
 
     init {
         gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = ctx.px(28f)
         background = GradientDrawable().apply {
             cornerRadius = 999f
             setColor(0x73000000)
@@ -88,6 +98,10 @@ internal class CameraStreamBadge(
     }
 
     override fun getAccessibilityClassName(): CharSequence = android.widget.Button::class.java.name
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(ctx.px(28f), MeasureSpec.EXACTLY))
+    }
 
     private fun spaced() = LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(4f) }
 

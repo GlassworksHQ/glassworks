@@ -86,7 +86,7 @@ internal class CameraStreamInfo(
         }
         dialog.show()
         val components = ctx.haConfig().optJSONArray("components")
-        if (components != null && (0 until components.length()).any { components.optString(it) == "cloud" }) {
+        if (components != null && (0 until components.length()).any { components.opt(it) == "cloud" }) {
             ctx.callWs(JSONObject().put("type", "cloud/status")) { ok, result, _ ->
                 if (ok && result is JSONObject && result.optBoolean("logged_in") && result.optBoolean("active_subscription") &&
                     result.optJSONObject("prefs")?.optBoolean("cloud_ice_servers_enabled") == true

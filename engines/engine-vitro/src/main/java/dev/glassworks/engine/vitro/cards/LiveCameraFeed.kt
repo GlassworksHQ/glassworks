@@ -687,12 +687,7 @@ internal class LiveCameraFeed(
             if (p.visible && slot.hasFrame) sizeFrom(slot, force = true)
         }
         updateStill()
-        onStreamStatus?.let { report ->
-            val visible = plan.firstOrNull { it.visible }?.kind
-            val playing = slots[visible]?.hasFrame == true
-            val upgrading = if (playing) plan.firstOrNull { !it.visible && it.kind in slots }?.kind else null
-            report(CameraStatus(visible, !playing, upgrading))
-        }
+        onStreamStatus?.invoke(CameraStatus.of(plan, slots))
         onMicrophone?.invoke(slots[CameraStreamKind.WEB_RTC]?.takeIf { it.frame.alpha > 0f }?.stream?.microphone)
         // The still polls only while nothing streams: once MJPEG (or video) draws, its frames are the picture.
         if (slots.values.any { it.hasFrame && it.frame.alpha > 0f }) stopPolling()
