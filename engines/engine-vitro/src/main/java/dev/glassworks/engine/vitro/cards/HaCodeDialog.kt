@@ -11,6 +11,7 @@ import android.content.ContextWrapper
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.text.Editable
@@ -190,8 +191,18 @@ internal class EnterCodeView(
     /** The header's Close. */
     val closeButton: View
 
+    /** The dialog's header bar (`ha-dialog-header`), for device-parity chrome checks (#2212). */
+    internal val headerChromeView: View
+
+    /** The dialog's footer bar (text code only), for device-parity chrome checks (#2212). */
+    internal var footerChromeView: View? = null
+        private set
+
     /** The dialog (or sheet) itself, without the scrim. */
     val panel = CappedColumn()
+
+    /** The bottom-sheet drag handle bounds in [panel]'s coordinates, or null in centered dialog mode (#2212). */
+    internal fun handleBounds(): Rect? = panel.handleBounds()
 
     init {
         background = ColorDrawable(ThemeResolver.parseColor(theme.vars["mdc-dialog-scrim-color"]) ?: SCRIM)
@@ -239,6 +250,7 @@ internal class EnterCodeView(
             setPadding(ctx.px(4f), ctx.px(10f), ctx.px(4f), ctx.px(10f))
         }
         header.addView(titleView, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        headerChromeView = header
         panel.addView(header, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, ctx.px(48f)))
 
         // The dialog's body: `0 --ha-space-6 --ha-space-6`.
@@ -258,7 +270,11 @@ internal class EnterCodeView(
             addView(body, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         }
         panel.addView(scroll, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, 1f))
-        if (!numeric) panel.addView(footer(submitText), LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        if (!numeric) {
+            val f = footer(submitText)
+            footerChromeView = f
+            panel.addView(f, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        }
 
         if (wide) {
             // `min(var(--ha-dialog-width-sm, 320px), 95vw)`, centred; at most the window less 80 px tall.
@@ -515,6 +531,16 @@ internal class EnterCodeView(
         var capFraction = 1f
         var capBelow = 0
         var handle: android.graphics.drawable.Drawable? = null
+        private val handleRect = Rect()
+
+        internal fun handleBounds(): Rect? {
+            if (handle == null || width <= 0 || height <= 0) return null
+            val w = ctx.px(40f)
+            val left = (width - w) / 2
+            val top = ctx.px(6f)
+            handleRect.set(left, top, left + w, top + ctx.px(4f))
+            return handleRect
+        }
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val offered = MeasureSpec.getSize(heightMeasureSpec)
@@ -530,11 +556,10 @@ internal class EnterCodeView(
             super.dispatchDraw(canvas)
             // ha-bottom-sheet's handle: 40 × 4 px in the divider color, centred on the sheet's top 16 px.
             handle?.let { h ->
-                val w = ctx.px(40f)
-                val left = (width - w) / 2
-                val top = ctx.px(6f)
-                h.setBounds(left, top, left + w, top + ctx.px(4f))
-                h.draw(canvas)
+                handleBounds()?.let { r ->
+                    h.setBounds(r)
+                    h.draw(canvas)
+                }
             }
         }
     }
