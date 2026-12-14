@@ -2,7 +2,8 @@
  "case": "markdown-table",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "70698458312bdd199b09143c74cc865e421839e2e177ff33fba3a23a89ac921d",
+ "pngSha256": "d9e1554d3f73c10b35c814c61698bf4d558d48e84e84c4e4959f9869e310e083",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Inside",
    "x": 22,
    "y": 22,
-   "w": 49.56,
+   "w": 49.09,
    "h": 15,
    "size": 12,
    "weight": 600,
@@ -51,7 +52,7 @@
    "text": "Living Room",
    "x": 54,
    "y": 51.78,
-   "w": 86.67,
+   "w": 87,
    "h": 19,
    "size": 15,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "21.4°",
-   "x": 814.13,
+   "x": 813,
    "y": 51.19,
-   "w": 39.88,
+   "w": 41,
    "h": 20,
    "size": 17,
    "weight": 400,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "47%",
-   "x": 865.3,
+   "x": 865,
    "y": 51.78,
-   "w": 32.7,
+   "w": 33,
    "h": 19,
    "size": 15,
    "weight": 400,
@@ -90,7 +91,7 @@
    "text": "Fridge",
    "x": 54,
    "y": 87.97,
-   "w": 44.77,
+   "w": 46,
    "h": 19,
    "size": 15,
    "weight": 400,
@@ -101,9 +102,9 @@
    "slot": 0,
    "clipped": false,
    "text": "3.4°",
-   "x": 821.08,
+   "x": 820,
    "y": 87.38,
-   "w": 32.92,
+   "w": 34,
    "h": 20,
    "size": 17,
    "weight": 400,
@@ -114,9 +115,9 @@
    "slot": 0,
    "clipped": false,
    "text": "49 W",
-   "x": 860.11,
+   "x": 860,
    "y": 87.97,
-   "w": 37.89,
+   "w": 38,
    "h": 19,
    "size": 15,
    "weight": 400,
@@ -256,9 +257,31 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.humidity.name": "Humidity",
+    "component.sensor.entity_component.power.name": "Power",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
