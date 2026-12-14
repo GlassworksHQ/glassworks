@@ -63,6 +63,7 @@ internal object MoreInfoCoverPresenter : MoreInfoPresenter {
         }
         val view = MoreInfoCoverView(ctx, entityId) { host.inFrontend(entityId, "info", "a cover's favorite positions (edit mode)") }
         MoreInfoFlex.mount(host, view)
+        host.onResize { view.resize(host.contentWidthPx, host.controlHeightPx) }
         return MoreInfoBinding(view::update)
     }
 }
@@ -173,6 +174,14 @@ internal class MoreInfoCoverView(
         val vh = ctx.context.resources.displayMetrics.heightPixels / ctx.dp
         val css = (vh * 0.45f).coerceIn(200f, 300f)
         return min(ctx.px(css), maxWidth())
+    }
+
+    /** Resize in place so the selected mode, favorites and pending commands survive a rotation. */
+    fun resize(available: Int, height: Int) {
+        val size = minOf(height, ctx.px(300f), available)
+        control.layoutParams = LayoutParams(size, size)
+        buttonRow.layoutParams = buttonRow.layoutParams.apply { width = min(ctx.px(360f), available) }
+        favorites.layoutParams = favorites.layoutParams.apply { width = min(ctx.px(384f), available) }
     }
 
     private fun send(command: CoverCommand) {

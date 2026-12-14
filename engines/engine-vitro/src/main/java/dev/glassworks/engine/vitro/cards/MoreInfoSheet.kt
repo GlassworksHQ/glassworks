@@ -608,6 +608,10 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         val sheet: MoreInfoSheet get() = this@MoreInfoSheet
         override val ctx: VitroCardContext get() = this@MoreInfoSheet.ctx
         override val controlHeightPx get() = ctx.px((controlHeightDp * 0.45f).coerceIn(200f, 320f))
+        override val contentWidthPx: Int get() {
+            val width = if (wide) panel.layoutParams.width else ctx.px(viewportDp.first)
+            return (width - body.paddingLeft - body.paddingRight).coerceAtLeast(0)
+        }
         override fun onResize(resize: () -> Unit) { resizers += resize }
         override val compact: Boolean get() = this@MoreInfoSheet.compact
         override val pillW: Float get() = this@MoreInfoSheet.pillW

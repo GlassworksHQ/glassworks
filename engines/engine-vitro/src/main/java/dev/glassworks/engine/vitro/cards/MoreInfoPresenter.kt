@@ -88,6 +88,9 @@ internal interface MoreInfoHost {
     /** The 45vh controls, limited to 200–320 CSS pixels, in device pixels. */
     val controlHeightPx: Int
 
+    /** Space for controls between the body's left and right padding, in device pixels. */
+    val contentWidthPx: Int
+
     /** Adjust mounted controls before the resized sheet measures them. Cleared with the body. */
     fun onResize(resize: () -> Unit)
 
