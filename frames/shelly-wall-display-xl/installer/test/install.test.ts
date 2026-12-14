@@ -131,7 +131,7 @@ describe('the install', async () => {
 
 describe('undo never wipes /data through misc (research/hardware.md)', () => {
   it('declares no wipe partition and refuses writing misc in XL_LAYOUT', () => {
-    expect(kilnFrame.wayBack).toEqual({ depths: ['keep', 'factory'] });
+    expect(kilnFrame.wayBack).toEqual({ depths: ['keep'] });
     expect(kilnFrame.wayBack?.wipe).toBeUndefined();
     expect(XL_LAYOUT.writable).toEqual(['boot']);
   });

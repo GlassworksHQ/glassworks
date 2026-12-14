@@ -75,6 +75,22 @@ function setupPanel({
   return { btn, tp, ha, filterInt, panel };
 }
 
+test('Activity opens Causes once, waits for its list and never requires a search field', () => {
+  const { panel } = setupPanel({ tag: 'ha-panel-logbook' });
+  const summary = new El('#summary');
+  const causes = new El('ha-filter-logbook-causes', { shadow: [new El('ha-expansion-panel', { shadow: [summary] })] });
+  panel.shadowRoot.children.push(causes);
+  const poll = () => panelState({ panel: '/logbook', panelAction: 'filter_causes' });
+  assert.ok(poll().pending > 0);
+  assert.ok(poll().pending > 0);
+  causes.expanded = true;
+  assert.ok(poll().pending > 0);
+  causes.shadowRoot.children.push(new El('ha-list-selectable', { children: [new El('ha-list-item-option')] }));
+  assert.equal(poll().pending, 0);
+  assert.equal(poll().pending, 0);
+  assert.equal(summary.clicks, 1);
+});
+
 for (const action of ['filter_types', 'filter_integrations']) {
   function setupFilter(expanded = false) {
     const { filterInt, panel } = setupPanel();

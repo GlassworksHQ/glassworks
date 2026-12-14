@@ -170,6 +170,7 @@ class DeviceParityRun {
         val key = when (action) {
             "add_target" -> "ui.components.target-picker.add_target"
             "filter_types", "filter_types_scrolled" -> "ui.components.filter-entity-types.caption"
+            "filter_causes" -> "ui.components.logbook.cause_filter.caption"
             "filter_integrations" -> "ui.panel.config.integrations.caption"
             else -> error("Unknown panel action $action")
         }
