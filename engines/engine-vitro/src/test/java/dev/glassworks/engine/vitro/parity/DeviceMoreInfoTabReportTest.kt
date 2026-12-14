@@ -264,6 +264,18 @@ class DeviceMoreInfoTabReportTest {
     }
 
     @Test
+    fun missingHandoffReportsTheSpecificCauseBeforeTheReadinessFailure() {
+        for (reason in listOf("Vitro didn't hand More Info to Home Assistant",
+            "Home Assistant's More Info dialog never appeared in the hand-off")) {
+            val error = assertReportFails(reason) {
+                runReport(dropVitroSlot = true, vitroReady = false, vitroDialogError = reason)
+            }
+            assertTrue(error, reason in error)
+            assertTrue(error, "never became ready" !in error)
+        }
+    }
+
+    @Test
     fun settledEmptyHistoryPassesWithoutChartCanvas() {
         runReport(dropWebChart = true, dropVitroChart = true, webHistoryEmpty = true, vitroHistoryEmpty = true)
     }

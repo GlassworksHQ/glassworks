@@ -51,17 +51,36 @@ class HandoffProbeTest {
         )) assertEquals(other, probe.tag(other))
     }
 
+    @Test fun nativeSheetInsteadOfAHandoffGetsItsOwnErrorEvenWithoutAProbeReply() {
+        val wait = HandoffWait(requestedAt = 42_000, timeoutMs = 90_000)
+        assertEquals(72_000L, wait.deadline)
+        assertNull(wait.failure(71_999, slots = null) { true })
+        assertEquals("Vitro didn't hand More Info to Home Assistant", wait.failure(72_000, slots = null) { true })
+    }
+
+    @Test fun aColdTabCanShowTheRequestedDialogUntilTheHandoffDeadline() {
+        val wait = HandoffWait(requestedAt = 8_000, timeoutMs = 60_000)
+        assertNull(wait.failure(37_999, slots = 0) { false })
+        assertNull(wait.failure(38_000, slots = 1) { false })
+        val missing = "Home Assistant's More Info dialog never appeared in the hand-off"
+        assertEquals(missing, wait.failure(38_000, slots = 0) { false })
+        assertEquals(missing, wait.failure(38_001, slots = 2) { false })
+        val short = HandoffWait(requestedAt = 8_000, timeoutMs = 5_000)
+        assertEquals(13_000L, short.deadline)
+        assertEquals(missing, short.failure(13_000, slots = null) { false })
+    }
+
     @Test fun aCompactHandoffScalesTheNamedHeaderAndHandleJustLikeTheirSheet() {
         fun region(name: String, x: Int, y: Int, width: Int, height: Int) = JSONObject().put("name", name)
             .put("box", JSONObject().put("x", x).put("y", y).put("w", width).put("h", height))
         val header = region("header", 0, 48, 960, 68)
         val handle = region("handle", 460, 54, 40, 4)
-        val dump = JSONObject().put("viewX", 0).put("viewY", 0).put("dpr", 1.5)
+        val dump = JSONObject().put("viewX", 17).put("viewY", 23).put("dpr", 1.5)
             .put("regions", JSONArray().put(header).put(handle)).put("slots", JSONArray()).put("texts", JSONArray())
         HandoffProbe.toScreenPixels(dump)
         fun rect(region: JSONObject) = listOf("x", "y", "w", "h").map { region.getJSONObject("box").getInt(it) }
-        assertEquals(listOf(0, 72, 1440, 102), rect(header))
-        assertEquals(listOf(690, 81, 60, 6), rect(handle))
+        assertEquals(listOf(17, 95, 1440, 102), rect(header))
+        assertEquals(listOf(707, 104, 60, 6), rect(handle))
     }
 
     @Test fun theDeviceReportGetsPhysicalPixelsForSlotsAndBothTextBoxes() {
