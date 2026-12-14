@@ -4,7 +4,7 @@
 
 package dev.glassworks.update
 
-import dev.glassworks.shard.format.ZipListing
+import dev.glassworks.archive.ZipListing
 import java.io.File
 import java.io.IOException
 import java.io.InputStream

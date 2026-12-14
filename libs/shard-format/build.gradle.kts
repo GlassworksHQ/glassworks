@@ -12,6 +12,7 @@ plugins {
 }
 
 dependencies {
+    implementation(project(":zip-listing"))
     // Ed25519 and SLH-DSA-SHA2-128s (FIPS 205), the two halves of the hybrid signature frame bundles use (#1430).
     // The same version esphome-api ships, so the panel carries one copy.
     implementation("org.bouncycastle:bcprov-jdk18on:1.80")

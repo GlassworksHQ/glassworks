@@ -7,5 +7,8 @@ publish the matching section below as the release notes.
 
 ## [Unreleased]
 
+### Changed
+- **The shared ZIP reader moved to `dev.glassworks:zip-listing`.** Frame updates can now check archives without including the shard package format (#2286).
+
 ### Added
 - **The shard package format (developer preview).** Read, check, sign and write a `.gwp`: the manifest, the layout, size caps, words in the catalog subset, and Ed25519 + SLH-DSA-SHA2-128s signatures over every file's SHA-256 (#940). Not published yet.

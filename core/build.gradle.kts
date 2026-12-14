@@ -54,7 +54,8 @@ dependencies {
     api(project(":glassworks-pane-api"))
     api(project(":esphome-api-android")) // brings :esphome-api
     implementation(project(":improv"))
-    // The zip directory reader frame bundles share with shard packages (FrameBundleZip.entries), and the shard store.
+    // Frame bundles use the same ZIP directory checks, including in builds without the shard store.
+    implementation(project(":zip-listing"))
     implementation(project(":shard-format"))
     // What a shard is written against (#940): Core implements its ShardContext and hosts, and loads shards against it.
     implementation(project(":shard-sdk"))

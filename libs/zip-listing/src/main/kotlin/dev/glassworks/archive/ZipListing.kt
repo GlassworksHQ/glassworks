@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 
-package dev.glassworks.shard.format
+package dev.glassworks.archive
 
 import java.io.File
 import java.io.IOException
