@@ -41,6 +41,7 @@ enum {
 static JavaVM *vm;
 static jobject sink;          /* the NativeBaresip instance, a global reference while running */
 static jmethodID on_event;    /* void onEvent(int, String, String, String, String, String) */
+static jmethodID panel_proof; /* String panelProof(String callId, String fingerprint) */
 static pthread_t loop_thread;
 static bool alive;            /* a loop thread exists: from nativeStart until nativeStop has joined it */
 static sem_t started;
@@ -62,6 +63,8 @@ static struct ua *account;    /* the server account, or NULL */
 static struct ua *panel_ua;
 static struct sip_lsnr *message_lsnr;
 static struct call *pending;  /* a panel call allocated but not yet connected (nativePanelPrepare) */
+static struct call *connecting;     /* the panel call call_connect is sending now: its proof goes on at OUTGOING */
+static char connecting_fp[400];     /* this panel's a=fingerprint on it, which the proof signs */
 
 static void log_handler(uint32_t level, const char *msg)
 {
@@ -99,6 +102,30 @@ static void emit_extra(int code, struct call *call, const char *text, const char
 static void emit(int code, struct call *call, const char *text)
 {
 	emit_extra(code, call, text, NULL);
+}
+
+static int set_proof(struct call *call, const char *header);
+
+/*
+ * A panel call's Call-ID exists only once call_connect has made it, and call_connect sends the INVITE right after
+ * raising OUTGOING, on this same thread: so the proof is asked for here, from Kotlin (the key is in the Keystore),
+ * and goes on the call before the INVITE does. No proof, no header: the other panel refuses the call.
+ */
+static void sign_connecting(struct call *call)
+{
+	JNIEnv *env = NULL;
+	if (!sink || !panel_proof || (*vm)->GetEnv(vm, (void **)&env, JNI_VERSION_1_6) != JNI_OK) return;
+	jstring id = jstr(env, call_id(call));
+	jstring fp = jstr(env, connecting_fp);
+	jstring h = (jstring)(*env)->CallObjectMethod(env, sink, panel_proof, id, fp);
+	if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); h = NULL; }
+	if (h) {
+		const char *c = (*env)->GetStringUTFChars(env, h, NULL);
+		if (c) { (void)set_proof(call, c); (*env)->ReleaseStringUTFChars(env, h, c); }
+		(*env)->DeleteLocalRef(env, h);
+	}
+	(*env)->DeleteLocalRef(env, id);
+	(*env)->DeleteLocalRef(env, fp);
 }
 
 /* The other side's session-level a=fingerprint on [call] (patches/0002), or NULL. */
@@ -167,7 +194,10 @@ static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
 		if (panel) { panel_details(call, true, details, sizeof(details)); emit_extra(EV_INCOMING, call, text, details); }
 		else emit(EV_INCOMING, call, text);
 		break;
-	case BEVENT_CALL_OUTGOING:     emit(EV_OUTGOING, call, text); break;
+	case BEVENT_CALL_OUTGOING:
+		if (call && call == connecting) sign_connecting(call);
+		emit(EV_OUTGOING, call, text);
+		break;
 	case BEVENT_CALL_RINGING:      emit(EV_RINGING, call, text); break;
 	case BEVENT_CALL_ESTABLISHED:
 		/* A panel this one called: the answer's proof and fingerprint, for Kotlin to check before audio matters. */
@@ -391,6 +421,7 @@ Java_dev_glassworks_shard_intercom_NativeBaresip_nativeStart(JNIEnv *env, jobjec
 	jclass cls = (*env)->GetObjectClass(env, self);
 	on_event = (*env)->GetMethodID(env, cls, "onEvent",
 		"(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
+	panel_proof = (*env)->GetMethodID(env, cls, "panelProof", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
 	sem_init(&started, 0, 0);
 	alive = true;
 	if (pthread_create(&loop_thread, NULL, loop_main, NULL)) {
@@ -597,8 +628,9 @@ Java_dev_glassworks_shard_intercom_NativeBaresip_nativeRefuse(JNIEnv *env, jobje
 }
 
 /*
- * A call to another panel, step 1: allocates it on the panel account and returns "<Call-ID>\t<this panel's
- * a=fingerprint>" for Kotlin to sign, or null. Step 2 (nativePanelConnect) sends the INVITE with the proof.
+ * A call to another panel, step 1: allocates it on the panel account and returns this panel's a=fingerprint on
+ * it, or null. Step 2 (nativePanelConnect) sends the INVITE, with the proof Kotlin makes once the Call-ID exists
+ * (sign_connecting): baresip makes the Call-ID in call_connect, not before (S1 and tablet runs, #2289).
  */
 JNIEXPORT jstring JNICALL
 Java_dev_glassworks_shard_intercom_NativeBaresip_nativePanelPrepare(JNIEnv *env, jobject self)
@@ -609,21 +641,20 @@ Java_dev_glassworks_shard_intercom_NativeBaresip_nativePanelPrepare(JNIEnv *env,
 	re_thread_enter();
 	pending = mem_deref(pending);
 	if (panel_ua && !ua_call_alloc(&pending, panel_ua, VIDMODE_OFF, NULL, NULL, NULL, true)) {
-		if (local_fingerprint(pending, true, fp, sizeof(fp))) re_snprintf(out, sizeof(out), "%s\t%s", call_id(pending), fp);
+		if (local_fingerprint(pending, true, fp, sizeof(fp))) str_ncpy(out, fp, sizeof(out));
 		else pending = mem_deref(pending);
 	}
 	re_thread_leave();
 	return out[0] ? jstr(env, out) : NULL;
 }
 
-/* A call to another panel, step 2: the INVITE to [uri], with [header] as its proof. */
+/* A call to another panel, step 2: the INVITE to [uri], its proof signed on the way (sign_connecting). */
 JNIEXPORT jint JNICALL
-Java_dev_glassworks_shard_intercom_NativeBaresip_nativePanelConnect(JNIEnv *env, jobject self, jstring uri, jstring header)
+Java_dev_glassworks_shard_intercom_NativeBaresip_nativePanelConnect(JNIEnv *env, jobject self, jstring uri)
 {
 	(void)self;
-	if (!running || !uri || !header) return EINVAL;
+	if (!running || !uri) return EINVAL;
 	const char *u = (*env)->GetStringUTFChars(env, uri, NULL);
-	const char *h = (*env)->GetStringUTFChars(env, header, NULL);
 	int err;
 	re_thread_enter();
 	if (!pending) {
@@ -631,14 +662,15 @@ Java_dev_glassworks_shard_intercom_NativeBaresip_nativePanelConnect(JNIEnv *env,
 	} else {
 		struct pl pl;
 		pl_set_str(&pl, u);
-		err = set_proof(pending, h);
-		if (!err) err = call_connect(pending, &pl);
+		if (!local_fingerprint(pending, true, connecting_fp, sizeof(connecting_fp))) connecting_fp[0] = '\0';
+		connecting = pending;
+		err = call_connect(pending, &pl);
+		connecting = NULL;
 		if (err) mem_deref(pending);
 		pending = NULL; /* connected: the UA owns it now */
 	}
 	re_thread_leave();
 	(*env)->ReleaseStringUTFChars(env, uri, u);
-	(*env)->ReleaseStringUTFChars(env, header, h);
 	return err;
 }
 

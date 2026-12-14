@@ -48,3 +48,7 @@ quiet cmake --build "$B/baresip" -j"$JOBS" --target baresip
 cc ${CFLAGS:-} -O1 -DHAVE_PTHREAD -I"$B/src/baresip/include" -I"$P/include/re" -o "$B/patches_test" "$HERE/patches_test.c" \
   "$B/baresip/libbaresip.a" "$P/lib/libre.a" ${LDFLAGS:-} -lssl -lcrypto -lpthread -lm -lz
 "$B/patches_test"
+# shellcheck disable=SC2086
+cc ${CFLAGS:-} -O1 -DHAVE_PTHREAD -I"$B/src/baresip/include" -I"$P/include/re" -o "$B/outgoing_test" "$HERE/outgoing_test.c" \
+  "$B/baresip/libbaresip.a" "$P/lib/libre.a" ${LDFLAGS:-} -lssl -lcrypto -lpthread -lm -lz
+"$B/outgoing_test"

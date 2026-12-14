@@ -29,12 +29,18 @@ class NativeBaresip : Sip {
 
     /** Two steps around the signing: the call exists (its Call-ID and this panel's fingerprint), then the INVITE goes. */
     override fun dialPanel(uri: String, sign: (callId: String, fingerprint: String) -> String): Int {
-        val prepared = nativePanelPrepare() ?: return ENOENT
-        val callId = prepared.substringBefore('\t')
-        val fingerprint = prepared.substringAfter('\t', "")
-        if (callId.isEmpty() || fingerprint.isEmpty()) return ENOENT
-        return nativePanelConnect(uri, sign(callId, fingerprint))
+        val fingerprint = nativePanelPrepare()?.takeIf { it.isNotEmpty() } ?: return ENOENT
+        // baresip makes the Call-ID inside the connect; the bridge asks for the proof then (panelProof).
+        signing = { callId -> sign(callId, fingerprint) }
+        return try { nativePanelConnect(uri) } finally { signing = null }
     }
+
+    /** The proof for the panel call being connected now, once its Call-ID exists; null if there's none. */
+    @Volatile private var signing: ((String) -> String)? = null
+
+    @Suppress("unused") // called from native code, on the thread that's connecting
+    private fun panelProof(callId: String?, fingerprint: String?): String? =
+        if (callId.isNullOrEmpty()) null else runCatching { signing?.invoke(callId) }.getOrNull()
 
     /** From the native loop thread: intercom.c's event codes. */
     @Suppress("unused") // called from native code
@@ -68,7 +74,7 @@ class NativeBaresip : Sip {
     private external fun nativeAnswerWith(id: String, header: String): Int
     private external fun nativeRefuse(id: String, reason: String): Int
     private external fun nativePanelPrepare(): String?
-    private external fun nativePanelConnect(uri: String, header: String): Int
+    private external fun nativePanelConnect(uri: String): Int
     private external fun nativeLocalFingerprint(id: String): String?
     private external fun nativeMessage(uri: String, body: String): Int
 
