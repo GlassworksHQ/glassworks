@@ -51,7 +51,7 @@ internal class CameraStreamInfo(
             setOnClickListener { dialog.dismiss() }
             VitroAccess.notAControl(this)
         }
-        val surface = DialogSurface(context, wide, ctx.dp) { false }.apply {
+        val surface = DialogSurface(context, wide, ctx.dp, wrapSheet = true) { false }.apply {
             orientation = LinearLayout.VERTICAL
             isClickable = true
             VitroAccess.notAControl(this)
@@ -80,6 +80,8 @@ internal class CameraStreamInfo(
             .apply { if (wide) topMargin = ctx.px(40f) })
         dialog.setContentView(root)
         dialog.window?.apply {
+            // Opening connection details must preserve the panel's immersive window.
+            decorView.systemUiVisibility = (ctx.context as? android.app.Activity)?.window?.decorView?.systemUiVisibility ?: 0
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             setLayout(MATCH_PARENT, MATCH_PARENT)
