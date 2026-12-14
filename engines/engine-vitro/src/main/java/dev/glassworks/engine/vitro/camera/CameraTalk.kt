@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.camera
 
+import android.os.Handler
+import android.os.Looper
 import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.vitro.camera.CameraMicrophone.State
 
@@ -70,8 +72,7 @@ internal class CameraTalkPage(private val host: PageHost, private val post: (() 
         held = true
         val release = host.acquireCameraMicrophone(answer)
         return {
-            release()
-            held = false
+            try { release() } finally { held = false }
         }
     }
 
@@ -104,6 +105,10 @@ internal class CameraTalk(
     private var closed = false
     private var state = State.OFF
     private val unwatch = watchMute(::stop)
+
+    private companion object {
+        const val STOP_TIMEOUT_MS = 3_000L
+    }
 
     private class Request(val mic: CameraMicrophone) {
         var release: (() -> Unit)? = null
@@ -167,11 +172,20 @@ internal class CameraTalk(
         stopping = true
         show(next)
         fun done() {
-            r.release?.invoke()
+            val release = r.release
             r.release = null
-            stopping = false
+            try { release?.invoke() } finally { stopping = false }
         }
-        if (r.started) r.mic.stop(::done) else done()
+        if (!r.started) return done()
+        // A retired player can lose its acknowledgement. Bound the hold on Assist,
+        // and ignore a late reply once this request has returned its grant.
+        val main = Handler(Looper.getMainLooper())
+        val timeout = Runnable { done() }
+        main.postDelayed(timeout, STOP_TIMEOUT_MS)
+        r.mic.stop {
+            main.removeCallbacks(timeout)
+            if (r.release != null) done()
+        }
     }
 
     fun stop() = finish(State.OFF)

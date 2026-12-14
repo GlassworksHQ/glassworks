@@ -125,15 +125,16 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
         worker?.post { stream?.setMicrophoneEnabled(enabled) }
     }
 
-    /** Before [close], queue a stop and notify the main thread once the worker has detached the recorder.
-     * The acknowledgement survives an immediate [close], so the caller can safely return the input to Assist. */
+    /** Queue a stop and notify the main thread once the worker has detached the recorder.
+     * The acknowledgement survives an immediate [close]. If the worker has quit, [stopped] runs inline. */
     @MainThread
     public fun stopMicrophone(stopped: () -> Unit) {
         val w = worker ?: return stopped()
-        w.post {
+        val queued = w.post {
             stream?.setMicrophoneEnabled(false)
             main.post(stopped)
         }
+        if (!queued) stopped()
     }
 
     init {
@@ -289,7 +290,7 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
         onMicrophoneLevel = null
         val w = worker ?: return
         val t = thread
-        w.post {
+        val queued = w.post {
             // Every step runs, whatever an earlier one throws (a channel's unsubscribe, say).
             try {
                 stream?.close()
@@ -298,12 +299,18 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
                 try {
                     video.release()
                 } finally {
-                    if (runtime != null) WebRtcRuntime.release()
-                    runtime = null
-                    t?.quitSafely()
+                    try {
+                        if (runtime != null) WebRtcRuntime.release()
+                    } finally {
+                        runtime = null
+                        t?.quitSafely()
+                        // Until teardown finishes, a stop must still queue behind it.
+                        main.post { worker = null }
+                    }
                 }
             }
         }
+        if (!queued) worker = null
     }
 
     /** What every player shares: libwebrtc's parts, made ahead of one with [prewarm]. */
