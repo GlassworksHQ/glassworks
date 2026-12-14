@@ -67,6 +67,26 @@ class MushroomTitleCardTest {
     }
 
     @Test
+    fun aNullTitleOrSubtitleLeavesOnlyTheOtherLineWithoutSpacing() {
+        fun checkLine(config: String, expected: String, lineHeight: Int) {
+            val v = card(config)
+            layout(v)
+            assertEquals(listOf(expected), lines(v).map { it.text.toString() })
+            assertEquals(24f + lineHeight + 8f, v.height / activity.resources.displayMetrics.density, 1f)
+        }
+        checkLine("""{"type": "custom:mushroom-title-card", "title": null, "subtitle": "Lights"}""", "Lights", 24)
+        checkLine("""{"type": "custom:mushroom-title-card", "title": "Kitchen", "subtitle": null}""", "Kitchen", 32)
+    }
+
+    @Test
+    fun literalNullIsTextButFalsyValuesOmitTheLine() {
+        val v = card("""{"type": "custom:mushroom-title-card", "title": "null", "subtitle": false}""")
+        assertEquals(listOf("null"), lines(v).map { it.text.toString() })
+        val empty = card("""{"type": "custom:mushroom-title-card", "title": 0, "subtitle": null}""")
+        assertTrue(lines(empty).isEmpty())
+    }
+
+    @Test
     fun theThemesMushroomVariablesAndTheAlignmentApply() {
         val v = card("""{"type": "custom:mushroom-title-card", "title": "Hi", "alignment": "center"}""",
             """{"mush-title-font-size": "18px", "mush-title-padding": "4px 8px"}""")
