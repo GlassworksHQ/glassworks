@@ -139,6 +139,19 @@ class CameraStreamInfoTest {
     }
 
     @Test fun draggingDownOnTheHandleDismissesTheDetails() {
+        // Robolectric normally runs animators at scale zero. Sample a real intermediate frame.
+        val animator = android.animation.ValueAnimator::class.java
+        val setter = animator.getMethod("setDurationScale", Float::class.javaPrimitiveType)
+        val old = android.animation.ValueAnimator.getDurationScale()
+        try {
+            setter.invoke(null, 1f)
+            checkSwipe()
+        } finally {
+            setter.invoke(null, old)
+        }
+    }
+
+    private fun checkSwipe() {
         val dialog = open()
         val root = layout(dialog)
         val panel = root.getChildAt(0)
