@@ -101,18 +101,26 @@ describe('read-only Kiln preflight', () => {
     expect(() => checkRockUsbLayout(shifted, LAYOUT)).toThrow(/userdata is at LBA/);
   });
 
-  it('pins verified stock U-Boot header hashes (3.7.0 and 4.5.3) and rejects unverified ones', async () => {
+  it('verifies any structurally valid unsigned stock U-Boot without pinning a single firmware hash (#2410)', async () => {
     const { buildLoaderImage } = await import('@glassworks/rockusb/fakes');
     const { inspectLoaderImage } = await import('@glassworks/rockusb');
-    const { checkStockLoader, STOCK_LOADER_SHA256, STOCK_LOADER_SHA256S } = await import('../src/uboot');
-    expect(STOCK_LOADER_SHA256S).toContain(STOCK_LOADER_SHA256);
-    expect(STOCK_LOADER_SHA256S).toContain('d2871ef6f3d506bbac788074ed2e7c2d6ccd78b3f4630a41f16d6c58ad98accc');
+    const { checkStockLoader, isTemporaryLoader, STOCK_LOADER_SHA256, temporaryLoader } = await import('../src/uboot');
     const { copy } = await buildLoaderImage({ autoLoader: true });
     const { hash } = await inspectLoaderImage(copy);
-    await expect(checkStockLoader(copy, [STOCK_LOADER_SHA256, hash])).resolves.toBeUndefined();
+    expect(hash).not.toBe(STOCK_LOADER_SHA256);
+    // Default live loader accepts any valid unsigned LOADER image with 1 read-guard + 1 BOOT_LOADER branch
+    const patched = await temporaryLoader(copy);
+    expect(await isTemporaryLoader(patched)).toBe(true);
+    // Refuses signed loaders, missing read-guard, and missing BOOT_LOADER branch
+    const signed = (await buildLoaderImage({ autoLoader: true, signTag: 0x4e474953 })).copy;
+    await expect(temporaryLoader(signed)).rejects.toThrow(/signed/i);
+    const noAuto = (await buildLoaderImage({ autoLoader: false })).copy;
+    await expect(temporaryLoader(noAuto)).rejects.toThrow(/BOOT_LOADER/);
+    const noGuard = (await buildLoaderImage({ autoLoader: true, guards: 0 })).copy;
+    await expect(temporaryLoader(noGuard)).rejects.toThrow(/read-guard/);
+    // Optional explicit pin still works if passed
     await expect(checkStockLoader(copy, hash)).resolves.toBeUndefined();
-    await expect(checkStockLoader(copy, null)).resolves.toBeUndefined();
-    await expect(checkStockLoader(copy, STOCK_LOADER_SHA256S)).rejects.toThrow(/not a verified stock U-Boot/);
+    await expect(checkStockLoader(copy, STOCK_LOADER_SHA256)).rejects.toThrow(/not a pinned stock U-Boot/);
   });
 
   it('rejects disagreement on the second boot read', async () => {

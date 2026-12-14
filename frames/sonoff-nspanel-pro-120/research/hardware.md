@@ -693,7 +693,7 @@ A second `NSPANEL PRO 120 V1.2` unit running stock **4.5.3** (`V 4.5 - 453 - 453
 | Partition layout (`ppt`) | Exact same 20 partitions (`uboot` through `userdata`), identical start LBAs, **no `vbmeta`**. Only trailing `userdata` at `0x79c800` is shorter (`6,961,119` sectors vs `7,288,768`) to fill the smaller die | verified |
 | Stock 4.5.3 U-Boot (`uboot`) | `U-Boot 2017.09 (Jun 22 2026 - 10:26:39 +0800)`, unsigned legacy `LOADER  ` (`ver=0`, `load=0x200000`, `size=950568`, `signTag=0`), Copy A == Copy B, full-partition SHA-256 `208a2767…`, header SHA-256 `d2871ef6f3d506bbac788074ed2e7c2d6ccd78b3f4630a41f16d6c58ad98accc` | verified |
 | Patcher offline check | Offline check against Copy A confirmed `crc_ok=True`, `hash_ok=True`, 1 read guard at `0xf1b4`, 1 `BOOT_LOADER` branch at `0x3188` — identical offsets to 3.7.0 | verified (offline) |
-| Live Kiln install & post-boot on 4.5.3 | Relaxed `userdata` to `minSectors: true` (`>= 4,000,000` sectors at `0x79c800`) and added 4.5.3's U-Boot header hash to `STOCK_LOADER_SHA256S`; live boot/radio/proximity verification on 4.5.3 still pending | untested |
+| Live Kiln install & post-boot on 4.5.3 | Relaxed `userdata` to `minSectors: true` (`>= 4,000,000` sectors at `0x79c800`) and switched `temporaryLoader` from per-firmware hash pinning to structural `patchLoaderReadLimit` verification (matching Shelly XL); live boot/radio/proximity verification on 4.5.3 still pending | untested |
 
 ## Open questions
 

@@ -2,7 +2,8 @@
 //
 // 1. Connect (the UBOOT pad bridged to GND while plugging the internal micro-USB in, case open): the chip, the GPT and
 //    both U-Boot copies are read and checked before anything is written. Copy A must be stock (equal to Copy B) or
-//    Kiln's own temporary loader. The stock U-Boot's header SHA-256 is pinned (bench log step 8).
+//    Kiln's own temporary loader. Copy B is verified structurally (unsigned legacy `LOADER  `, valid seal, exact
+//    read-guard and BOOT_LOADER patterns) before anything is written.
 // 2. Unlock: the temporary loader (the 32 MiB read wall lifted, Loader again on every reset, as on the Wall Display
 //    XL) goes into Copy A only, the changed sectors written; Copy A is read back whole and Copy B, never written, is
 //    read back stock. Then a reset, which comes back to Loader by itself; the UBOOT pad stays the fallback
@@ -22,7 +23,7 @@ import { readUndoBackup } from './backup';
 import { LAYOUT } from './stock';
 import { nspanelOverlay } from './overlay';
 import { provision, type ProvisionOptions } from './provision';
-import { loaderFrom, isTemporaryLoader, STOCK_LOADER_SHA256S } from './uboot';
+import { loaderFrom, isTemporaryLoader } from './uboot';
 
 /** The blobs the install takes (kiln/assets.lock.json once the frame's root side is staged). `ns-apk`: Glassworks. */
 export type AssetName =
@@ -37,7 +38,7 @@ export type SetUpOptions = Omit<ProvisionOptions, 'apk'>;
 /** What a test or the simulated device swaps for the real thing. Every default is the real install's. */
 export interface NspanelRecipeOptions {
   layout?: RockUsbLayout;
-  /** Stock U-Boot header SHA-256 hash(es) to pin; null in the tests' synthetic panel, where there are no real stock bytes. */
+  /** Optional stock U-Boot header SHA-256 hash(es) to require in addition to structural verification; default `null` (matches Shelly XL). */
   loaderPin?: string | readonly string[] | null;
   /** bootpatch's Magisk patch, by default. */
   patch?: (input: PatchInput) => Promise<PatchResult>;
@@ -57,7 +58,7 @@ const replaceSplash = (boot: Uint8Array, bmp: Uint8Array) => replaceBootRsceEntr
 export function nspanelRecipe(o: NspanelRecipeOptions = {}): Recipe<AssetName, SetUpOptions, AppResult, Loader> {
   const layout = o.layout ?? LAYOUT;
   const copyA = copyAName(layout);
-  const make: MakeLoader = loaderFrom(o.loaderPin === undefined ? STOCK_LOADER_SHA256S : o.loaderPin);
+  const make: MakeLoader = loaderFrom(o.loaderPin ?? null);
   const isPatched = o.isPatched ?? ((boot: Uint8Array) => isMagiskPatched(boot, 0));
   return {
     fel: {
