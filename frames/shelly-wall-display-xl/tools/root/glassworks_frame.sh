@@ -221,9 +221,54 @@ stargate_dpm_guard() {
   mount -o bind "$_wrap" "$_dpm" || return 1
 }
 
+# Newer Blake builds (vBlake.7d50f31, #2291) added `copy /system/etc/stargate/device_owner_2.xml` and
+# `copy /system/etc/stargate/device_admins.xml` to /system/etc/init/stargate.rc `on post-fs-data`, which runs
+# AFTER frame_boot on EVERY boot (clobbering both first-install clears AND Glassworks' own device_owner_2.xml on
+# later reboots). For this boot only, copy any unrelated entries from /system/etc/stargate into tmpfs, omit the
+# Stargate owner templates, and bind-mount that dir over /system/etc/stargate so init's `copy` gets ENOENT and
+# leaves /data/system untouched. Stock boot.img brings /system/etc/stargate back unchanged.
+# Returns 0 when masked (sets _sm_what), 1 on error, 2 when no Stargate templates exist to mask.
+stargate_mask_templates() {
+  _tpl=${GW_STARGATE_ETC:-/system/etc/stargate}
+  _stage=${GW_RUN:-/dev/glassworks}/stargate-etc
+  [ -d "$_tpl" ] || return 2
+  stargate_is_mounted "$_tpl" && return 2
+  _sm_what=""
+  for _f in device_owner_2.xml device_owner.xml device_admins.xml profile_owner.xml; do
+    if stargate_named "$_tpl/$_f"; then
+      _sm_what="$_sm_what $_f"
+    fi
+  done
+  _sm_what=${_sm_what# }
+  [ -n "$_sm_what" ] || return 2
+  rm -rf "$_stage" 2>/dev/null || return 1
+  mkdir -p "$_stage" 2>/dev/null || return 1
+  chmod 0755 "$_stage" 2>/dev/null
+  chown 0:0 "$_stage" 2>/dev/null
+  chcon u:object_r:system_file:s0 "$_stage" 2>/dev/null
+  for _e in "$_tpl"/* "$_tpl"/.[!.]* "$_tpl"/..?*; do
+    [ -e "$_e" ] || [ -L "$_e" ] || continue
+    _b=${_e##*/}
+    case " $_sm_what " in
+      *" $_b "*) continue ;;
+    esac
+    cp -a "$_e" "$_stage/$_b" 2>/dev/null || { rm -rf "$_stage" 2>/dev/null; return 1; }
+  done
+  mount -o bind "$_stage" "$_tpl" 2>/dev/null || { rm -rf "$_stage" 2>/dev/null; return 1; }
+  mount -o remount,ro,bind "$_tpl" 2>/dev/null \
+    || { [ -x "${GWA_MAGISK_BB:-/data/adb/magisk/busybox}" ] && "${GWA_MAGISK_BB:-/data/adb/magisk/busybox}" mount -o remount,ro,bind "$_tpl" 2>/dev/null; } \
+    || true
+  return 0
+}
+
 frame_boot() {
   _sys=${GW_SYSTEM_DIR:-/data/system}
   _state=${GWA_DIR:-/data/glassworks/agent}
+  stargate_mask_templates
+  case $? in
+    0) say "boot: masked Shelly Stargate templates ($_sm_what)" ;;
+    1) say "boot: cannot mask Shelly Stargate templates; stargate.rc may restore Stargate owner" ;;
+  esac
   if stargate_owner_clear; then
     mkdir -p "$_state" 2>/dev/null && : > "$_state/stargate_owner_pending" 2>/dev/null
     say "boot: cleared Shelly Stargate device owner ($_sc_what)"

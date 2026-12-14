@@ -657,16 +657,28 @@ from Shelly's settings doesn't change it. Three units from an earlier batch inst
   `/odm/bin/check_stargate_update.sh` (the 2026-11-07 `Blake-Security` odm) don't touch device-owner files.
   `/smatekback` (`/dev/block/by-name/stback`) is in `fstab.rk30board` on our build too.
 
-**Leading explanation (`untested` on the reporter's build).** On `vBlake.7d50f31` Android setup is never marked
-complete (no Provision run, for example), so Stargate's own `dpm set-device-owner` succeeds as soon as it starts,
-both after `frame_boot`'s clear and on the first boot after a factory reset. That fits both of the reporter's
-observations except one: `ActivityManager` ignoring a force-stop of Stargate about a second before its first
-`Start proc` line. That would need an owner already loaded at `system_server` start, from a file `frame_boot`
-didn't clear, or from something on the newer OS that writes it back after `post-fs-data`. We can't read that OS.
-The reporter's log line `user 0 is a profile owner` isn't in our `services.jar` or `framework.jar`, another hint
-that their framework differs.
+**Confirmed root cause on `vBlake.7d50f31` (`read` from reporter's panel, 2026-12-13).** Both mechanisms are
+present on the May 2026 build:
+1. `/system/etc/init/stargate.rc` (lines 64–75, `on post-fs-data`) unconditionally copies
+   `/system/etc/stargate/device_owner_2.xml` and `/system/etc/stargate/device_admins.xml` into `/data/system/`
+   on **every boot** (and sets `chown system system`, `chmod 0600`, `restorecon`). Because Magisk's injected
+   `glassworks.rc` runs earlier in `on post-fs-data` (`6.07 s` vs `stargate.rc:64` at `8.47 s` on our dev XL),
+   `stargate.rc` overwrote `frame_boot`'s placeholder before `zygote` started—and would also clobber Glassworks'
+   own `/data/system/device_owner_2.xml` on every subsequent reboot! (Neither `/system/etc/stargate/` nor those
+   `copy` lines exist on our older `vBlake.7a04f24` dev XL.)
+2. `settings get secure user_setup_complete` is `0` and `device_provisioned` is `0` (even though
+   `com.android.provision` is installed), so Stargate 2.8.6's fallback `dpm set-device-owner` would also succeed
+   if Stargate ran before `firstboot` disabled it.
 
-**Fix (boot frame `0.2.1`), hardened across all plausible mechanisms:**
+**Fix (boot frame `0.2.1`), addressing both confirmed mechanisms and hardening against fallbacks:**
+0. **Mask `/system/etc/stargate` owner templates (`stargate_mask_templates` in `frame_boot`):** when
+   `/system/etc/stargate` contains Stargate owner templates (`device_owner_2.xml`, `device_owner.xml`,
+   `device_admins.xml`, `profile_owner.xml`), copies any unrelated files/dotfiles from `/system/etc/stargate`
+   into tmpfs (`/dev/glassworks/stargate-etc`), omits the Stargate owner templates, and bind-mounts that tmpfs
+   dir over `/system/etc/stargate` for the current boot. When `/system/etc/init/stargate.rc` runs seconds later,
+   `init`'s `copy` builtin gets `ENOENT` on the source and leaves `/data/system` untouched—so **both** first
+   installs and Glassworks' own Device Owner across every subsequent reboot are protected. Stock `boot.img` leaves
+   `/system/etc/stargate` completely untouched for Undo.
 1. **`frame_boot` owner clear (verified writes + full path set):** clears every file `Owners.load()` and `DPMS` read
    that names Stargate: `device_owner_2.xml` (placeholder `<root />`), `device_admins.xml` (`<admins />`),
    `device_owner_2.xml.bak`, legacy `device_owner.xml` and `.bak`, `users/*/profile_owner.xml` and `.bak`,

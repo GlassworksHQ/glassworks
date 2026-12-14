@@ -606,6 +606,33 @@ mock umount 'c=$(cat "$T/stack-count"); if [ "$c" -gt 0 ]; then echo $((c - 1)) 
 eq "stargate_unpin: unmounts stacked mounts in a loop" "$(grep -c "$T/sys/device_owner_2.xml" "$T/unpin-calls" || true)" 2
 rm -rf "$T"
 
+# stargate_mask_templates: masks /system/etc/stargate owner templates (vBlake.7d50f31 stargate.rc copy) while keeping
+# unrelated files and dotfiles, and skips when no Stargate templates exist or already mounted (#2291)
+fresh
+mkdir -p "$T/sys" "$T/run" "$T/app" "$T/etc-sg"
+printf '<root><device-owner package="cloud.shelly.stargate" /></root>\n' > "$T/etc-sg/device_owner_2.xml"
+printf '<admins><admin name="cloud.shelly.stargate/.helpers.ShellyDeviceAdminReceiver" /></admins>\n' > "$T/etc-sg/device_admins.xml"
+printf 'keep-me\n' > "$T/etc-sg/other.conf"
+printf 'keep-dot\n' > "$T/etc-sg/.hidden"
+mock mount 'printf "%s\n" "$*" >> "$T/mount-calls"'
+"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_MOUNTS='$T/mounts' GW_STARGATE_ETC='$T/etc-sg' GW_APP_DATA='$T/app' GW_DPM='$T/none' GW_RUN='$T/run' GW_SYSTEM_DIR='$T/sys' frame_boot"
+has "template mask: bind-mounts staged dir over /system/etc/stargate" "$(cat "$T/mount-calls")" "-o bind $T/run/stargate-etc $T/etc-sg"
+has "template mask: logs masked template names" "$(cat "$T/say")" "boot: masked Shelly Stargate templates (device_owner_2.xml device_admins.xml)"
+eq "template mask: omits device_owner_2.xml from staged dir" "$([ -e "$T/run/stargate-etc/device_owner_2.xml" ] && echo yes || echo no)" no
+eq "template mask: omits device_admins.xml from staged dir" "$([ -e "$T/run/stargate-etc/device_admins.xml" ] && echo yes || echo no)" no
+eq "template mask: preserves unrelated files" "$(cat "$T/run/stargate-etc/other.conf" 2>/dev/null)" "keep-me"
+eq "template mask: preserves dotfiles" "$(cat "$T/run/stargate-etc/.hidden" 2>/dev/null)" "keep-dot"
+# Already mounted -> skipped (no stacking)
+printf 'tmpfs %s tmpfs ro 0 0\n' "$T/etc-sg" > "$T/mounts"
+: > "$T/mount-calls"
+"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say2'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_MOUNTS='$T/mounts' GW_STARGATE_ETC='$T/etc-sg' GW_APP_DATA='$T/app' GW_DPM='$T/none' GW_RUN='$T/run' GW_SYSTEM_DIR='$T/sys' frame_boot"
+eq "template mask (already mounted): does not mount twice" "$(cat "$T/mount-calls")" ""
+# Missing dir -> silent no-op (older Blake builds like vBlake.7a04f24)
+: > "$T/say3"
+"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say3'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_MOUNTS='$T/none' GW_STARGATE_ETC='$T/missing' GW_APP_DATA='$T/app' GW_DPM='$T/none' GW_RUN='$T/run' GW_SYSTEM_DIR='$T/sys' frame_boot"
+eq "template mask (absent dir): says nothing" "$(cat "$T/say3")" ""
+rm -rf "$T"
+
 # frame_boot guards dpm: a copy of the stock script that refuses cloud.shelly.stargate is bind-mounted over it (#2291)
 fresh
 mkdir -p "$T/sys" "$T/run" "$T/app"
