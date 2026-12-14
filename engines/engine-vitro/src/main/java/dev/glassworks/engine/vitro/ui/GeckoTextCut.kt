@@ -157,6 +157,7 @@ internal object GeckoTextCut {
      * Gecko clips the visual left edge in an RTL menu. For an embedded English run that
      * keeps its suffix. Pick whole clusters from the right, then let Android shape those
      * characters in their original logical order, with the marker in the RTL paragraph.
+     * If none has ink, Gecko clips the original line without a marker.
      */
     fun rtlPrefix(text: CharSequence, paint: Paint, box: Float, density: Float): String {
         val au = appUnitsPerDevPx(density)
@@ -174,6 +175,7 @@ internal object GeckoTextCut {
             if (room < 0) break
             kept[index] = true
         }
+        if (clusters.indices.none { kept[it] && !text[clusters[it]].isWhitespace() }) return ""
         return buildString {
             for (i in clusters.indices) if (kept[i]) {
                 // Preserve the direction of the remaining suffix, even if the cut

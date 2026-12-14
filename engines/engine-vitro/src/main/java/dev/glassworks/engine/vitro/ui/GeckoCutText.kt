@@ -474,8 +474,13 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
             while (keep < shown.length && Character.isWhitespace(shown[keep]) &&
                 paint.measureText(shown, 0, keep + 1) + paint.measureText(GeckoTextCut.ELLIPSIS) <= box + NativeCut.FIT_EDGE_PX) keep++
         }
-        val rtl = if (rtlEllipsis && box != null && keep >= 0 && keep < shown.length)
-            GeckoTextCut.rtlPrefix(shown, paint, box, resources.displayMetrics.density) else null
+        // In RTL the first logical letter can be wider or narrower than the
+        // rightmost glyph. Only the full-line fit is independent of that order.
+        val rtl = if (rtlEllipsis && box != null && keep != GeckoTextCut.WHOLE) {
+            val prefix = GeckoTextCut.rtlPrefix(shown, paint, box, resources.displayMetrics.density)
+            keep = if (prefix.isEmpty()) GeckoTextCut.CLIP else 0
+            prefix
+        } else null
         if (rtlEllipsis) gravity = Gravity.CENTER_VERTICAL or (if (rtl == null) Gravity.LEFT else Gravity.RIGHT)
         if (current !is Cut || current.keep != keep || current.inner !== inner || current.rtl != rtl) {
             transformationMethod = Cut(inner, keep, rtl)
@@ -494,6 +499,9 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
     private class Cut(val inner: TransformationMethod?, val keep: Int, val rtl: String?) : TransformationMethod {
         override fun getTransformation(source: CharSequence?, view: View?): CharSequence? {
             val t = inner?.getTransformation(source, view) ?: source ?: return null
+            // No visual cluster fits with a marker. Clip the original line on
+            // the left, even when an English word starts the RTL paragraph.
+            if (keep == GeckoTextCut.CLIP && rtl != null) return SpannableStringBuilder("\u200f").append(t)
             if (keep == GeckoTextCut.WHOLE || keep == GeckoTextCut.CLIP || keep >= t.length) return t
             // The "…" is a run of its own, as Gecko's marker is: an empty metric-affecting span makes Minikin shape it
             // apart, so it isn't kerned against the last kept char ("P…" drew its dots 2-3 px early, past the gate).
