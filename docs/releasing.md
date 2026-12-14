@@ -896,7 +896,7 @@ pairing key, options). See [install.md](../frames/aqara-s1-plus/docs/install.md#
 
 The libraries in `libs/` go to Maven Central as `dev.glassworks:<name>` (#153): `esphome-api` (a jar),
 `esphome-api-android`, `improv`, `sendspin`, `voice`, `ha-webrtc`, `raop`, `synced-audio` and `urlcast` (AARs). The shard libraries (#940),
-`zip-listing` (a jar), `shard-sdk` (an AAR), `shard-format` (a jar) and `shard-gradle-plugin` (a jar and the `dev.glassworks.shard` plugin
+`zip-listing` (a jar), `shard-sdk` and `shard-sdk-testing` (AARs), `shard-format` (a jar) and `shard-gradle-plugin` (a jar and the `dev.glassworks.shard` plugin
 marker), and the Photos shard's Immich client, `immich` (a jar), are set up the same way but not released yet. Each has its own semver version, in `version=` in
 `libs/<name>/gradle.properties`, and its own `libs/<name>/CHANGELOG.md`, apart from the app's. Each
 release ships the jar or AAR, a sources jar, a KDoc jar (Dokka), the POM (MIT, the GlassworksHQ org as
@@ -986,7 +986,8 @@ sources, API dump, build file, `gradle.properties` or consumer rules changed sin
 2. `zip-listing`, which `shard-format` reads packages with.
 3. `shard-format`.
 4. `shard-sdk`, whose public API is then binary-stable for good. Review it first (`libs/shard-sdk/api/shard-sdk.api`).
-5. `shard-gradle-plugin`. Its tag also publishes the `dev.glassworks.shard` plugin marker
+5. `shard-sdk-testing`, at the same version as `shard-sdk`: its fakes implement every member of that SDK.
+6. `shard-gradle-plugin`. Its tag also publishes the `dev.glassworks.shard` plugin marker
    (`dev.glassworks.shard:dev.glassworks.shard.gradle.plugin`), which `check-lib-artifact.sh` checks.
 
 Then drop "nothing is on Maven Central yet" from the shard READMEs and `docs/shards-authoring.md`, and the

@@ -1,0 +1,152 @@
+/* SPDX-License-Identifier: MIT */
+
+package dev.glassworks.shard.testing
+
+import android.content.Context
+import android.view.View
+import dev.glassworks.esphome.ApiEntity
+import dev.glassworks.esphome.ButtonEntity
+import dev.glassworks.esphome.EventEntity
+import dev.glassworks.shard.Claim
+import dev.glassworks.shard.HomeAssistantMedia
+import dev.glassworks.shard.OverlayOptions
+import dev.glassworks.shard.Screensaver
+import dev.glassworks.shard.Setting
+import dev.glassworks.shard.SettingEntity
+import dev.glassworks.shard.Shard
+import dev.glassworks.shard.ShardContext
+import dev.glassworks.shard.ShardEvent
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.io.ByteArrayOutputStream
+
+/** The fakes behave as the panel does, and record what a shard did. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class FakeShardContextTest {
+    private val app: Context = RuntimeEnvironment.getApplication()
+
+    /** A shard that touches every host. */
+    private class Busy : Shard {
+        lateinit var ctx: ShardContext
+        val events = ArrayList<ShardEvent>()
+        var hidden = 0
+        lateinit var ring: EventEntity
+        override fun start(context: ShardContext) {
+            ctx = context
+            ring = EventEntity(context.objectId("ring"), "Ring", eventTypes = listOf("pressed"))
+            context.settings.show(listOf(Setting.Switch("chime", context.words("busy.chime"), "", true, SettingEntity.NONE)))
+            context.screensaver.register(object : Screensaver {
+                override fun create(context: Context, media: HomeAssistantMedia): View = View(context)
+                override fun onHidden() { hidden++ }
+            })
+        }
+        override fun stop() {
+            ctx.speaker.release()
+            ctx.microphone.release()
+        }
+        override fun entities(): List<ApiEntity> = listOf(ring, ButtonEntity(ctx.objectId("wave"), "Wave") {})
+        override fun onEvent(event: ShardEvent) { events += event }
+    }
+
+    @Test fun `a shard's settings, entities and events are recorded`() {
+        val context = FakeShardContext(app, id = "busy")
+        context.words.messages["busy.chime"] = "Chime"
+        context.runShard(Busy()) { shard ->
+            assertEquals("Chime", (context.settings.current.single() as Setting.Switch).title)
+            assertEquals(listOf("shard_busy_ring", "shard_busy_wave"), shard.entities().map { it.objectId })
+            context.sendEvent(shard.ring, "pressed")
+            context.entitiesChanged()
+            assertEquals(listOf("shard_busy_ring" to "pressed"), context.sentEvents)
+            assertEquals(1, context.entitiesChangedCount)
+        }
+    }
+
+    @Test fun `events reach the shard, and the context follows them`() {
+        val context = FakeShardContext(app)
+        val shard = Busy()
+        context.runShard(shard) {
+            context.languageChanged(shard, "de")
+            context.settingChanged(shard, "chime", false)
+            context.claimHeld(shard, Claim.Kind.MICROPHONE, true)
+            context.volumeChanged(shard, 0.3f)
+            context.homeAssistantConnected(shard)
+            assertEquals("de", context.words.language)
+            assertFalse(context.prefs.getBoolean("chime", true))
+            assertFalse("another holds it", shard.ctx.microphone.take())
+            assertEquals(0.3f, context.volume.level)
+            assertEquals(
+                listOf("LanguageChanged(de)", "SettingChanged(chime)", "ClaimHeld(MICROPHONE, true)", "VolumeGain(1.0, level 0.3)",
+                    "HomeAssistantConnected(true)"),
+                shard.events.map { it.toString() },
+            )
+        }
+    }
+
+    @Test fun `the screensaver shows with the given media and hides once`() {
+        val context = FakeShardContext(app)
+        val shard = Busy()
+        context.runShard(shard) {
+            val media = FakeHomeAssistantMedia().apply { add("", "Beach", byteArrayOf(1, 2, 3)) }
+            context.screensaver.show(app, media)
+            val image = media.list("").single()
+            val out = ByteArrayOutputStream()
+            assertTrue(media.copy(image.id, out))
+            assertEquals(3, out.size())
+            assertEquals(listOf("list ", "copy ${image.id}"), media.calls)
+        }
+        assertEquals("hidden by runShard before the stop", 1, shard.hidden)
+    }
+
+    @Test fun `runShard fails a shard that keeps a claim or an overlay`() {
+        val keeper = object : Shard {
+            override fun start(context: ShardContext) {
+                context.speaker.take()
+                context.overlays.showText("Hi", "There", OverlayOptions(timeoutMs = 5_000))
+            }
+            override fun stop() {}
+        }
+        try {
+            FakeShardContext(app).runShard(keeper)
+            fail("it kept them")
+        } catch (e: AssertionError) {
+            assertEquals("after stop, the shard still held the speaker, an overlay (Hi)", e.message)
+        }
+    }
+
+    @Test fun `a new overlay replaces the last, which hears onDismissed once`() {
+        val context = FakeShardContext(app)
+        var dismissed = 0
+        val first = context.overlays.showText("One", "", OverlayOptions(timeoutMs = 1_000) { dismissed++ })
+        context.overlays.showText("Two", "", OverlayOptions(timeoutMs = 1_000))
+        assertFalse(first.isShowing)
+        first.dismiss()
+        assertEquals(1, dismissed)
+        assertEquals("Two", context.overlays.current?.title)
+    }
+
+    @Test fun `secrets, claims and volume act as the panel's do`() {
+        val context = FakeShardContext(app)
+        assertTrue(context.secrets.put("key", "s3cret"))
+        context.secrets.canSeal = false
+        assertFalse(context.secrets.put("key", "other"))
+        assertEquals("s3cret", context.secrets.get("key"))
+        context.speaker.available = false
+        assertFalse(context.speaker.take())
+        context.volume.stepUp()
+        context.volume.stepDown()
+        context.volume.set(2f)
+        assertEquals(listOf("up", "down", "set 2.0"), context.volume.changes)
+        assertEquals(1f, context.volume.level)
+        assertNull(context.prefs.getString("missing", null))
+        assertTrue(context.theme.buttonHeightPx > 0)
+    }
+}

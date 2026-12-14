@@ -269,6 +269,39 @@ interrupt Do not disturb. Use `wakeScreen` to wake the screen when the overlay a
 
 The [SDK's README](../libs/shard-sdk/README.md) has the whole surface.
 
+## Testing your shard
+
+Test your shard's code on your computer with [`shard-sdk-testing`](../libs/shard-sdk-testing/README.md), released with
+the SDK at the same version. Its `FakeShardContext` is a whole panel in memory: preferences, secrets, words, the
+speaker and microphone claims, volume, overlays, the screensaver, Home Assistant media, settings and the theme. Each fake
+records what your shard did, so a test can check it. Don't write your own `ShardContext`: the panel's side of the SDK
+gains members with each release, which would break it, while this one is updated with the SDK.
+
+```kotlin
+dependencies {
+    compileOnly("dev.glassworks:shard-sdk:0.1.0")
+    testImplementation("dev.glassworks:shard-sdk-testing:0.1.0")
+    testImplementation("org.robolectric:robolectric:4.17")   // views and the main thread on your computer
+}
+```
+
+`runShard` starts your shard, runs the test, stops it, and fails if the shard kept the speaker, the microphone or an
+overlay. Helpers act as the panel and Home Assistant do: `settingChanged`, `languageChanged`, `claimHeld`,
+`volumeChanged`, `homeAssistantConnected` and `press` (a button entity). From the template's
+[`HelloShardTest`](../shards/hello/src/test/kotlin/dev/glassworks/shard/hello/HelloShardTest.kt):
+
+```kotlin
+context.runShard(HelloShard()) { shard ->
+    val wave = shard.entities().single() as ButtonEntity
+    context.settingChanged(shard, "greeting", "Hi from the hallway")
+    context.press(wave)
+    shadowOf(Looper.getMainLooper()).idle()
+    val card = checkNotNull(context.overlays.current?.view)
+}
+```
+
+Keep a package test as well ([Build](#build)), which checks the `.gwp` a panel will install.
+
 ## Sign
 
 Every package is signed with **your key**: an Ed25519 key and an SLH-DSA-SHA2-128s key, the hybrid pair Glassworks

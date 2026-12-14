@@ -1,0 +1,85 @@
+/* SPDX-License-Identifier: MIT */
+
+package dev.glassworks.shard.testing
+
+import dev.glassworks.esphome.ButtonEntity
+import dev.glassworks.esphome.ProtoMessage
+import dev.glassworks.shard.Claim
+import dev.glassworks.shard.Shard
+import dev.glassworks.shard.ShardEvent
+
+/**
+ * Starts [shard] on this context, runs [block], stops it, and checks it let go of what it took, as the panel expects: the
+ * speaker and the microphone released, no overlay still up, and its screensaver hidden. Fails with an [AssertionError]
+ * naming what it kept. [block] runs whatever the test does with the running shard.
+ */
+public fun <S : Shard> FakeShardContext.runShard(shard: S, block: (S) -> Unit = {}) {
+    shard.start(this)
+    try {
+        block(shard)
+    } finally {
+        screensaver.hide()
+        shard.stop()
+    }
+    val kept = buildList {
+        if (speaker.isHeld) add("the speaker")
+        if (microphone.isHeld) add("the microphone")
+        overlays.current?.let { add("an overlay (${it.title ?: "a view"})") }
+    }
+    if (kept.isNotEmpty()) throw AssertionError("after stop, the shard still held ${kept.joinToString()}")
+}
+
+/** Sends [event] to [shard], as the panel does. */
+public fun FakeShardContext.send(shard: Shard, event: ShardEvent) {
+    shard.onEvent(event)
+}
+
+/** Sets the panel's language to [language] and tells [shard], as the panel does when it changes. */
+public fun FakeShardContext.languageChanged(shard: Shard, language: String) {
+    words.language = language
+    shard.onEvent(ShardEvent.LanguageChanged(language))
+}
+
+/**
+ * Sets [key] in the shard's preferences, as the settings page does when the owner changes it, and tells [shard]. [value]
+ * is a String, Boolean, Int, Long or Float, as a setting of that kind writes; null removes it.
+ */
+public fun FakeShardContext.settingChanged(shard: Shard, key: String, value: Any?) {
+    val edit = prefs.edit()
+    when (value) {
+        null -> edit.remove(key)
+        is String -> edit.putString(key, value)
+        is Boolean -> edit.putBoolean(key, value)
+        is Int -> edit.putInt(key, value)
+        is Long -> edit.putLong(key, value)
+        is Float -> edit.putFloat(key, value)
+        else -> throw IllegalArgumentException("a setting's value is a String, Boolean, Int, Long or Float: $value")
+    }
+    edit.commit()
+    shard.onEvent(ShardEvent.SettingChanged(key))
+}
+
+/** Something else holds the panel's [claim] now, or let it go: tells [shard], as the panel does. */
+public fun FakeShardContext.claimHeld(shard: Shard, claim: Claim.Kind, held: Boolean) {
+    when (claim) {
+        Claim.Kind.SPEAKER -> speaker.available = !held
+        Claim.Kind.MICROPHONE -> microphone.available = !held
+    }
+    shard.onEvent(ShardEvent.ClaimHeld(claim, held))
+}
+
+/** The panel's volume changed: sets [FakePanelVolume.level] and tells [shard], with [gain] for the media stream. */
+public fun FakeShardContext.volumeChanged(shard: Shard, level: Float, gain: Float = 1f) {
+    volume.level = level.coerceIn(0f, 1f)
+    shard.onEvent(ShardEvent.VolumeGain(gain, level))
+}
+
+/** The panel's connection to Home Assistant came up, [authenticated] or not: tells [shard], as the panel does. */
+public fun FakeShardContext.homeAssistantConnected(shard: Shard, authenticated: Boolean = true) {
+    shard.onEvent(ShardEvent.HomeAssistantConnected(authenticated))
+}
+
+/** Home Assistant presses [button], one of the shard's entities, as it does from the device's page or an automation. */
+public fun FakeShardContext.press(button: ButtonEntity) {
+    button.command(ProtoMessage(ByteArray(0)))
+}

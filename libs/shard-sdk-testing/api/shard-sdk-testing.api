@@ -1,0 +1,168 @@
+public final class dev/glassworks/shard/testing/FakeClaim : dev/glassworks/shard/Claim {
+	public fun <init> ()V
+	public final fun getAvailable ()Z
+	public final fun getTakes ()I
+	public fun isHeld ()Z
+	public fun release ()V
+	public final fun setAvailable (Z)V
+	public fun take ()Z
+}
+
+public final class dev/glassworks/shard/testing/FakeHomeAssistantMedia : dev/glassworks/shard/HomeAssistantMedia {
+	public fun <init> ()V
+	public final fun add (Ljava/lang/String;Ljava/lang/String;[B)V
+	public fun copy (Ljava/lang/String;Ljava/io/OutputStream;)Z
+	public final fun getCalls ()Ljava/util/List;
+	public final fun getReachable ()Z
+	public fun list (Ljava/lang/String;)Ljava/util/List;
+	public final fun setReachable (Z)V
+}
+
+public final class dev/glassworks/shard/testing/FakeOverlay : dev/glassworks/shard/Overlay {
+	public fun dismiss ()V
+	public final fun getMessage ()Ljava/lang/String;
+	public final fun getOptions ()Ldev/glassworks/shard/OverlayOptions;
+	public final fun getTitle ()Ljava/lang/String;
+	public final fun getView ()Landroid/view/View;
+	public fun isShowing ()Z
+	public fun update (Landroid/view/View;Ldev/glassworks/shard/OverlayOptions;)V
+}
+
+public final class dev/glassworks/shard/testing/FakeOverlayHost : dev/glassworks/shard/OverlayHost {
+	public fun <init> ()V
+	public final fun getCurrent ()Ldev/glassworks/shard/testing/FakeOverlay;
+	public final fun getShown ()Ljava/util/List;
+	public fun show (Landroid/view/View;Ldev/glassworks/shard/OverlayOptions;)Ldev/glassworks/shard/Overlay;
+	public fun showText (Ljava/lang/String;Ljava/lang/String;Ldev/glassworks/shard/OverlayOptions;)Ldev/glassworks/shard/Overlay;
+}
+
+public final class dev/glassworks/shard/testing/FakePanelVolume : dev/glassworks/shard/PanelVolume {
+	public fun <init> ()V
+	public final fun getChanges ()Ljava/util/List;
+	public fun getLevel ()F
+	public fun set (F)V
+	public fun stepDown ()V
+	public fun stepUp ()V
+}
+
+public final class dev/glassworks/shard/testing/FakePreferences : android/content/SharedPreferences {
+	public fun <init> ()V
+	public fun contains (Ljava/lang/String;)Z
+	public fun edit ()Landroid/content/SharedPreferences$Editor;
+	public fun getAll ()Ljava/util/Map;
+	public fun getBoolean (Ljava/lang/String;Z)Z
+	public fun getFloat (Ljava/lang/String;F)F
+	public fun getInt (Ljava/lang/String;I)I
+	public fun getLong (Ljava/lang/String;J)J
+	public fun getString (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+	public fun getStringSet (Ljava/lang/String;Ljava/util/Set;)Ljava/util/Set;
+	public fun registerOnSharedPreferenceChangeListener (Landroid/content/SharedPreferences$OnSharedPreferenceChangeListener;)V
+	public fun unregisterOnSharedPreferenceChangeListener (Landroid/content/SharedPreferences$OnSharedPreferenceChangeListener;)V
+}
+
+public final class dev/glassworks/shard/testing/FakeScreensaverHost : dev/glassworks/shard/ScreensaverHost {
+	public fun <init> ()V
+	public final fun getRegistered ()Ldev/glassworks/shard/Screensaver;
+	public final fun getShowing ()Landroid/view/View;
+	public final fun hide ()V
+	public fun register (Ldev/glassworks/shard/Screensaver;)V
+	public final fun show (Landroid/content/Context;Ldev/glassworks/shard/HomeAssistantMedia;)Landroid/view/View;
+	public static synthetic fun show$default (Ldev/glassworks/shard/testing/FakeScreensaverHost;Landroid/content/Context;Ldev/glassworks/shard/HomeAssistantMedia;ILjava/lang/Object;)Landroid/view/View;
+}
+
+public final class dev/glassworks/shard/testing/FakeSecretStore : dev/glassworks/shard/SecretStore {
+	public fun <init> ()V
+	public fun get (Ljava/lang/String;)Ljava/lang/String;
+	public final fun getCanSeal ()Z
+	public final fun getValues ()Ljava/util/Map;
+	public fun put (Ljava/lang/String;Ljava/lang/String;)Z
+	public fun remove (Ljava/lang/String;)V
+	public final fun setCanSeal (Z)V
+}
+
+public final class dev/glassworks/shard/testing/FakeSettingsHost : dev/glassworks/shard/SettingsHost {
+	public fun <init> ()V
+	public final fun getCurrent ()Ljava/util/List;
+	public final fun getSections ()Ljava/util/List;
+	public fun show (Ljava/util/List;)V
+}
+
+public final class dev/glassworks/shard/testing/FakeShardContext : dev/glassworks/shard/ShardContext {
+	public fun <init> (Landroid/content/Context;Ljava/lang/String;Ljava/io/File;)V
+	public synthetic fun <init> (Landroid/content/Context;Ljava/lang/String;Ljava/io/File;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun entitiesChanged ()V
+	public fun getApiVersion ()I
+	public fun getAppContext ()Landroid/content/Context;
+	public fun getDevice ()Ldev/glassworks/esphome/DeviceIdentity;
+	public final fun getEntitiesChangedCount ()I
+	public fun getFiles ()Ljava/io/File;
+	public fun getId ()Ljava/lang/String;
+	public synthetic fun getMicrophone ()Ldev/glassworks/shard/Claim;
+	public fun getMicrophone ()Ldev/glassworks/shard/testing/FakeClaim;
+	public synthetic fun getOverlays ()Ldev/glassworks/shard/OverlayHost;
+	public fun getOverlays ()Ldev/glassworks/shard/testing/FakeOverlayHost;
+	public synthetic fun getPrefs ()Landroid/content/SharedPreferences;
+	public fun getPrefs ()Ldev/glassworks/shard/testing/FakePreferences;
+	public final fun getPublishStatesCount ()I
+	public synthetic fun getScreensaver ()Ldev/glassworks/shard/ScreensaverHost;
+	public fun getScreensaver ()Ldev/glassworks/shard/testing/FakeScreensaverHost;
+	public synthetic fun getSecrets ()Ldev/glassworks/shard/SecretStore;
+	public fun getSecrets ()Ldev/glassworks/shard/testing/FakeSecretStore;
+	public final fun getSentEvents ()Ljava/util/List;
+	public synthetic fun getSettings ()Ldev/glassworks/shard/SettingsHost;
+	public fun getSettings ()Ldev/glassworks/shard/testing/FakeSettingsHost;
+	public synthetic fun getSpeaker ()Ldev/glassworks/shard/Claim;
+	public fun getSpeaker ()Ldev/glassworks/shard/testing/FakeClaim;
+	public fun getTheme ()Ldev/glassworks/shard/ShardTheme;
+	public synthetic fun getVolume ()Ldev/glassworks/shard/PanelVolume;
+	public fun getVolume ()Ldev/glassworks/shard/testing/FakePanelVolume;
+	public synthetic fun getWords ()Ldev/glassworks/shard/Words;
+	public fun getWords ()Ldev/glassworks/shard/testing/FakeWords;
+	public fun objectId (Ljava/lang/String;)Ljava/lang/String;
+	public fun publishStates ()V
+	public fun sendEvent (Ldev/glassworks/esphome/EventEntity;Ljava/lang/String;)V
+	public fun setApiVersion (I)V
+	public fun setDevice (Ldev/glassworks/esphome/DeviceIdentity;)V
+	public fun setTheme (Ldev/glassworks/shard/ShardTheme;)V
+}
+
+public final class dev/glassworks/shard/testing/FakeShardTheme : dev/glassworks/shard/ShardTheme {
+	public fun <init> (Landroid/content/Context;)V
+	public fun body (Landroid/content/Context;Ljava/lang/String;)Landroid/widget/TextView;
+	public fun button (Landroid/content/Context;Ljava/lang/String;Ldev/glassworks/shard/ButtonKind;)Landroid/widget/TextView;
+	public fun getAccent ()I
+	public fun getBold ()Landroid/graphics/Typeface;
+	public fun getButtonHeightPx ()I
+	public fun getCornerRadiusPx ()F
+	public fun getMedium ()Landroid/graphics/Typeface;
+	public fun getNegative ()I
+	public fun getPositive ()I
+	public fun getRegular ()Landroid/graphics/Typeface;
+	public fun getSurface ()I
+	public fun getTextPrimary ()I
+	public fun getTextSecondary ()I
+	public fun title (Landroid/content/Context;Ljava/lang/String;)Landroid/widget/TextView;
+}
+
+public final class dev/glassworks/shard/testing/FakeWords : dev/glassworks/shard/Words {
+	public fun <init> ()V
+	public fun getLanguage ()Ljava/lang/String;
+	public final fun getMessages ()Ljava/util/Map;
+	public fun invoke (Ljava/lang/String;[Lkotlin/Pair;)Ljava/lang/String;
+	public fun setLanguage (Ljava/lang/String;)V
+}
+
+public final class dev/glassworks/shard/testing/ShardRunKt {
+	public static final fun claimHeld (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Ldev/glassworks/shard/Claim$Kind;Z)V
+	public static final fun homeAssistantConnected (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Z)V
+	public static synthetic fun homeAssistantConnected$default (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;ZILjava/lang/Object;)V
+	public static final fun languageChanged (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Ljava/lang/String;)V
+	public static final fun press (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/esphome/ButtonEntity;)V
+	public static final fun runShard (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun runShard$default (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public static final fun send (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Ldev/glassworks/shard/ShardEvent;)V
+	public static final fun settingChanged (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Ljava/lang/String;Ljava/lang/Object;)V
+	public static final fun volumeChanged (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;FF)V
+	public static synthetic fun volumeChanged$default (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;FFILjava/lang/Object;)V
+}
+

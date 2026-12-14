@@ -2,26 +2,11 @@
 
 package dev.glassworks.shard.photos
 
-import android.content.Context
-import android.content.SharedPreferences
 import android.os.Looper
-import android.view.View
-import dev.glassworks.esphome.DeviceIdentity
-import dev.glassworks.esphome.EventEntity
 import dev.glassworks.immich.ImmichHttp
-import dev.glassworks.shard.Claim
-import dev.glassworks.shard.Overlay
-import dev.glassworks.shard.OverlayHost
-import dev.glassworks.shard.OverlayOptions
-import dev.glassworks.shard.PanelVolume
-import dev.glassworks.shard.Screensaver
-import dev.glassworks.shard.ScreensaverHost
-import dev.glassworks.shard.SecretStore
 import dev.glassworks.shard.Setting
-import dev.glassworks.shard.SettingsHost
-import dev.glassworks.shard.ShardContext
 import dev.glassworks.shard.ShardEvent
-import dev.glassworks.shard.Words
+import dev.glassworks.shard.testing.FakeShardContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -33,7 +18,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
-import java.io.File
 import java.time.Duration
 import java.util.concurrent.AbstractExecutorService
 import java.util.concurrent.TimeUnit
@@ -82,53 +66,11 @@ class PhotosShardTest {
 
     private fun json(s: String) = ImmichHttp.Response(200, emptyMap(), ByteArrayInputStream(s.toByteArray()))
 
-    private val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("photos-test", Context.MODE_PRIVATE)
-    private val secrets = object : SecretStore {
-        val values = HashMap<String, String>()
-        override fun get(key: String) = values[key]
-        override fun put(key: String, value: String) = true.also { values[key] = value }
-        override fun remove(key: String) { values.remove(key) }
-    }
-    private val sections = ArrayList<List<Setting>>()
-    private val claim = object : Claim {
-        override var isHeld = false
-        override fun take() = true.also { isHeld = true }
-        override fun release() { isHeld = false }
-    }
-    private val context = object : ShardContext {
-        override val apiVersion = 1
-        override val id = "photos"
-        override val appContext: Context = RuntimeEnvironment.getApplication()
-        override val prefs: SharedPreferences = this@PhotosShardTest.prefs
-        override val files: File = RuntimeEnvironment.getApplication().cacheDir
-        override val secrets: SecretStore = this@PhotosShardTest.secrets
-        override val words = object : Words {
-            override val language = "en"
-            override fun invoke(key: String, vararg args: Pair<String, Any?>) = key
-        }
-        override val device = DeviceIdentity("panel", "Panel", "02:00:00:00:00:01", "2026.10.2", "test", "Example", "Test", 0)
-        override val speaker: Claim = claim
-        override val microphone: Claim = claim
-        override val volume = object : PanelVolume {
-            override val level = 0.5f
-            override fun set(level: Float) {}
-            override fun stepUp() {}
-            override fun stepDown() {}
-        }
-        override val overlays = object : OverlayHost {
-            override fun show(view: View, options: OverlayOptions): Overlay = error("no overlay in this test")
-            override fun showText(title: String, message: String, options: OverlayOptions): Overlay = error("no overlay in this test")
-        }
-        override val screensaver = object : ScreensaverHost {
-            override fun register(screensaver: Screensaver) {}
-        }
-        override val settings = object : SettingsHost {
-            override fun show(items: List<Setting>) { sections += items }
-        }
-        override fun entitiesChanged() {}
-        override fun publishStates() {}
-        override fun sendEvent(entity: EventEntity, type: String) {}
-    }
+    // The panel, faked: shard-sdk-testing's context records the settings sections the shard shows.
+    private val context = FakeShardContext(RuntimeEnvironment.getApplication(), id = "photos")
+    private val prefs = context.prefs
+    private val secrets = context.secrets
+    private val sections get() = context.settings.sections
 
     private val shard = PhotosShard(immich) { worker }
 
@@ -175,7 +117,7 @@ class PhotosShardTest {
         answer()
         assertFalse(albumNames().toString(), "Old" in albumNames())
         assertTrue(albumNames().toString(), "New" in albumNames())
-        assertTrue(lastNotes().contains("photos.connected"))
+        assertTrue(lastNotes().toString(), lastNotes().any { it.startsWith("photos.connected") })
     }
 
     @Test fun `a failed connection is tried again at 1, 2, 4 and 8 minutes, then every 15`() {
@@ -199,7 +141,7 @@ class PhotosShardTest {
         assertEquals(1, after(2))
         albums["photos.example.com"] = "Trips"
         assertEquals(1, after(4))
-        assertTrue(lastNotes().contains("photos.connected"))
+        assertTrue(lastNotes().toString(), lastNotes().any { it.startsWith("photos.connected") })
         // Connected: the next look is a quarter hour on. It fails, and the wait starts again from a minute.
         albums.remove("photos.example.com")
         assertEquals(0, after(14))
