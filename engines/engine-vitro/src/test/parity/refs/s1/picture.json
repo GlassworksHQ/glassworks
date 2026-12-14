@@ -2,7 +2,8 @@
  "case": "picture",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "eea88ac92a498ae0b995c23f3e1818526cab8bdc033ce82290c736097163c0d8",
+ "pngSha256": "607eae9fcb36175b8ccd470b216fff737559b5c7eedd236ac486ab16b4fa4902",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -49,5 +50,24 @@
    "entity_component": {},
    "entity": {}
   }
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
 }
