@@ -90,12 +90,21 @@ numeric comparison (commit, then reveal) covers networks where neither works.
    0002 there's no `call_sdp` to link. CI runs it in the intercom job on every run.
    ```
    $ shards/intercom/native/test/run.sh
-   RESULT_PLACEHOLDER
+   …
+   call: answering call on line 1 from sip:a@127.0.0.1 with 200
+   a@127.0.0.1: Call established: sip:b@127.0.0.1:15060
+   OK: the 200 OK's X-Glassworks-Id reached call_get_custom_hdrs(), and call_sdp() reads the answer's session
    ```
    On METIS the host had no C++ compiler and no OpenSSL headers. re's configure needs C++ for an atomics check, and
    re won't build without a crypto backend (`#error missing HMAC-SHA1 backend`). So they came from Ubuntu's own
    packages (`apt-get download`, unpacked into the home directory) and reached the script through `CXX`,
    `CMAKE_ARGS`, `CFLAGS` and `LDFLAGS`. CI's runner has both installed.
+
+   Two dead ends on the way, both in the test, not the patches. baresip leaves loopback out of its local
+   addresses (`ua: no laddr for 127.0.0.1`, `ua_connect` → 22), so the test adds 127.0.0.1 with
+   `net_add_address()`. With `call_accept no`, nothing accepted B's INVITE (`no call within 10 s`), as item 14 of the
+   [baresip note](sip-intercom-baresip.md) found for the shard, so the test sets `call_accept yes` like the shard
+   does.
 
 ## Result
 
