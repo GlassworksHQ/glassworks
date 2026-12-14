@@ -551,7 +551,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
                         icon.setIcon(MdiIcons.resolveIconName(c.text("icon"), s), tint)
                         setLabel(
                             when (info) {
-                                "name" -> HaEntityName.format(c.opt("name"), eid, s.friendlyName) ?: s.friendlyName
+                                "name" -> HaEntityName.format(c.opt("name"), eid, s.friendlyName) ?: s.displayName
                                 "last-changed" -> s.relativeLastChanged(ctx.now() / 1000.0).orEmpty()
                                 "last-updated" -> s.copy(lastChanged = s.lastUpdated.takeIf { it > 0.0 } ?: s.lastChanged)
                                     .relativeLastChanged(ctx.now() / 1000.0).orEmpty()

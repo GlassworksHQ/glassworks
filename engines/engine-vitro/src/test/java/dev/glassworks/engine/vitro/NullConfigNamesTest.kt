@@ -139,8 +139,11 @@ class NullConfigNamesTest : NullConfigFixture() {
                 {"type":"entity","entity":"light.sunset","content_info":"name","name":[]}]}""",
         ))
         lay(chips)
-        for (i in 0..1) assertEquals(listOf("text Sunset Lamp Sunset"), drawn(chips.getChildAt(i)).filter { it.startsWith("text ") })
-        for (i in 2..3) assertTrue(drawn(chips.getChildAt(i)).none { it.startsWith("text ") })
+        fun labels(index: Int) = drawn(chips.getChildAt(index)).filter { it.startsWith("text ") }
+        assertEquals(listOf("text Sunset Lamp Sunset"), labels(0))
+        assertEquals(labels(0), labels(1))
+        assertTrue(labels(2).isEmpty())
+        assertTrue(labels(3).isEmpty())
     }
 
     @Test fun emptyNameWithDefaultContentStillShowsTheState() {
