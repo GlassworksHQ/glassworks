@@ -86,11 +86,12 @@ class LaunchTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_dead_emulator_skips_draw_and_runs_cleanup(self):
         tmp, status, output = await self.run_shard(boot="failed")
+        self.assertIn("did not boot within 600 seconds", output)
         self.assertIn("KVM unavailable", output)
-        self.assertIn("boot diagnostic 2", output)
-        self.assertNotIn("boot diagnostic 1\\n", output)
+        self.assertIn("boot diagnostic 2", output.splitlines())
+        self.assertNotIn("boot diagnostic 1", output.splitlines())
         log = (tmp / "build/vitro-parity-device/parity-emulator.log").read_text()
-        self.assertIn("boot diagnostic 1\\n", log)
+        self.assertIn("boot diagnostic 1", log.splitlines())
         self.assertIn("KVM unavailable", log)
         self.assertNotIn("fake-key-material", log + output)
         self.assertNotEqual(status, 0)

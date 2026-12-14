@@ -5,6 +5,10 @@ set -euo pipefail
 [[ "$EMULATOR_PORT" =~ ^[1-9][0-9]{2}[02468]$ ]]
 (( EMULATOR_PORT >= 5554 && EMULATOR_PORT <= 5682 ))
 
+boot_timeout=${EMULATOR_BOOT_TIMEOUT:-600}
+[[ "$boot_timeout" =~ ^[1-9][0-9]{0,2}$ ]]
+(( boot_timeout <= 600 ))
+
 image='system-images;android-29;default;x86_64'
 sdkmanager --install emulator "$image"
 ANDROID_AVD_HOME=$(mktemp -d "$RUNNER_TEMP/parity-avd.XXXXXXXX")
@@ -29,7 +33,21 @@ emulator=("$ANDROID_HOME/emulator/emulator" -port "$EMULATOR_PORT" -avd test -no
           -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim -skin 1620x8100 -timezone America/Chicago)
 printf -v EMULATOR_CMD '%q ' "${emulator[@]}"
 export EMULATOR_CMD
-trap 'timeout -k 5s 45s python3 tools/vitro-parity/stop_ci_emulator.py || echo "::warning::Parity emulator cleanup failed."' EXIT
+
+# Keep raw SDK output in runner temp. Upload the filtered copy with the shard even on failure.
+out=build/vitro-parity-device
+mkdir -p "$out"
+booted=false
+finish() {
+  timeout -k 5s 45s python3 tools/vitro-parity/stop_ci_emulator.py || echo "::warning::Parity emulator cleanup failed."
+  # QEMU can print the adb public key, authentication details and local network addresses.
+  sed -E '/(key|token|password|secret|serial|auth|([0-9]{1,3}\.){3}[0-9]{1,3}|([[:xdigit:]]{0,4}:){3})/Id' \
+    "$RUNNER_TEMP/parity-emulator.log" > "$out/parity-emulator.log" || echo "::warning::Could not save emulator log."
+  if [[ "$booted" == false ]]; then
+    tail -n 100 "$out/parity-emulator.log" || echo "::warning::No emulator log available."
+  fi
+}
+trap finish EXIT
 echo "Starting emulator."
 "${emulator[@]}" </dev/null >"$RUNNER_TEMP/parity-emulator.log" 2>&1 &
 pid=$!
@@ -38,19 +56,20 @@ adb_shell() {
   timeout -k 2s 15s adb -s "$ANDROID_SERIAL" shell "$@"
 }
 until [[ "$(adb_shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; do
-  if ! kill -0 "$pid" 2>/dev/null || (( SECONDS - start >= 600 )); then
-    echo "::error::Parity emulator exited or did not boot within 600 seconds."
+  if ! kill -0 "$pid" 2>/dev/null || (( SECONDS - start >= boot_timeout )); then
+    echo "::error::Parity emulator exited or did not boot within $boot_timeout seconds."
     exit 1
   fi
   sleep 2
 done
+booted=true
 echo "Emulator booted. Cold boot took $((SECONDS - start)) seconds."
 adb_shell input keyevent 82
 for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
   adb_shell settings put global "$scale" 0.0
 done
 
-args=(--shard "$1/$SHARDS" --out build/vitro-parity-device)
+args=(--shard "$1/$SHARDS" --out "$out")
 if [[ -n "${DEVICE_CASES_FILE:-}" ]]; then
   args+=(--cases-file "$DEVICE_CASES_FILE")
 fi
