@@ -9,7 +9,7 @@ const VERSION = 1;
 
 export const PacketType = { State: 0x01, Error: 0x02, Rpc: 0x03, RpcResult: 0x04 } as const;
 export const Rpc = { WifiSettings: 0x01, RequestState: 0x02, RequestInfo: 0x03, ScanWifi: 0x04 } as const;
-export const State = { Ready: 0x02, Provisioning: 0x03, Provisioned: 0x04 } as const;
+export const State = { Stopped: 0x00, Ready: 0x02, Provisioning: 0x03, Provisioned: 0x04 } as const;
 /** User-facing text for an Improv error code; `device` is what to call the device ("panel", "tablet"…). */
 export function errorMessage(code: number, device = 'device'): string {
   switch (code) {
@@ -18,6 +18,17 @@ export function errorMessage(code: number, device = 'device'): string {
     case 0x03: return `The ${device} could not join that network. Check the password, or that the network is in range.`;
     case 0xff: return `Something went wrong on the ${device}.`;
     default: return `error ${code}`;
+  }
+}
+
+/** User-facing text for an Improv state; `device` is what to call the device ("panel", "tablet"…). */
+export function stateMessage(state: number, device = 'device'): string {
+  switch (state) {
+    case State.Stopped: return `The ${device} isn't ready to set up Wi-Fi right now.`;
+    case State.Ready: return `The ${device} is ready to set up Wi-Fi.`;
+    case State.Provisioning: return `The ${device} is connecting to Wi-Fi…`;
+    case State.Provisioned: return `The ${device} is on Wi-Fi.`;
+    default: return `state ${state}`;
   }
 }
 
@@ -145,7 +156,9 @@ export class ImprovSerialClient {
     this.device = options.deviceLabel ?? 'device';
     io.onData((chunk) => {
       for (const p of this.reader.push(chunk)) {
-        if (p.type === PacketType.State) { this.state = p.data[0] ?? 0; this.onState(this.state); }
+        // An empty State packet is malformed, not Stopped (0x00): ignore it rather than
+        // mapping a missing byte to 0 and reporting a state nobody sent.
+        if (p.type === PacketType.State && p.data.length > 0) { this.state = p.data[0]!; this.onState(this.state); }
         if (p.type === PacketType.Error) this.lastError = p.data[0] ?? 0;
         const i = this.waiters.findIndex((w) => w.match(p));
         if (i >= 0) this.waiters.splice(i, 1)[0]!.resolve(p);
@@ -178,9 +191,9 @@ export class ImprovSerialClient {
   private fresh() { this.inbox = []; }
 
   async requestState(timeoutMs = 5000): Promise<number> {
-    const p = this.next((x) => x.type === PacketType.State, timeoutMs, 'state');
+    const p = this.next((x) => x.type === PacketType.State && x.data.length > 0, timeoutMs, 'state');
     await this.io.write(rpc(Rpc.RequestState));
-    return (await p).data[0] ?? 0;
+    return (await p).data[0]!;
   }
 
   async info(timeoutMs = 5000): Promise<DeviceInfo> {
@@ -215,12 +228,18 @@ export class ImprovSerialClient {
    */
   async provision(ssid: string, psk: string, onProgress: (s: string) => void = () => {}, timeoutMs = 60_000): Promise<string> {
     this.fresh();
-    const done = this.next((x) => (x.type === PacketType.RpcResult && x.data[0] === Rpc.WifiSettings) || !!this.errorOrNot(x), timeoutMs, 'Wi-Fi');
+    // A Stopped state packet also ends the wait (and removes its waiter): the device is not going
+    // to answer with a result or an error, so waiting would only run out the timeout.
+    const done = this.next((x) => (x.type === PacketType.RpcResult && x.data[0] === Rpc.WifiSettings) || (x.type === PacketType.State && x.data.length > 0 && x.data[0] === State.Stopped) || !!this.errorOrNot(x), timeoutMs, 'Wi-Fi');
     const prev = this.onState;
-    this.onState = (s) => { prev(s); if (s === State.Provisioning) onProgress(`Connecting to ${ssid}…`); };
+    this.onState = (s) => {
+      prev(s);
+      if (s === State.Provisioning) onProgress(`Connecting to ${ssid}…`);
+    };
     try {
       await this.io.write(wifiSettings(ssid, psk));
       const p = await done;
+      if (p.type === PacketType.State) throw new Error(stateMessage(State.Stopped, this.device));
       const err = this.errorOrNot(p);
       if (err) throw new Error(err);
       return parseResult(p.data).strings[0] ?? '';

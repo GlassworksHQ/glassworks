@@ -44,15 +44,16 @@ public class VoiceEngine internal constructor(
     private val onActiveWordChanged: (String) -> Unit,
     private val retryDelay: (Int) -> Long = ::retryDelayMs,
     private val download: (URL) -> InputStream = ModelFetcher::httpGet,
+    private val launchMicrophone: (Microphone) -> Unit = Microphone::start,
     loadDetector: ((WakeWord) -> WakeDetector)?,
-) : VoiceInput {
+) : VoiceInput.Releasable {
     /**
      * An engine with the models in [config]'s directory, listening for [initialWord] (a wake word id from
      * [available], or empty for none). [onActiveWordChanged] stores the word Home Assistant picks, so the
      * app can pass it back as [initialWord] next time.
      */
     public constructor(context: Context, config: VoiceConfig, initialWord: String, onActiveWordChanged: (String) -> Unit) :
-        this(context, config, initialWord, onActiveWordChanged, ::retryDelayMs, ModelFetcher::httpGet, null)
+        this(context, config, initialWord, onActiveWordChanged, loadDetector = null)
 
     /** A loaded model and the word it detects. */
     private class Loaded(val id: String, val phrase: String, val detector: WakeDetector)
@@ -73,6 +74,9 @@ public class VoiceEngine internal constructor(
         }
     }
     private val wwLock = Any()
+    // Only detections and a camera handover meet here. Finish an admitted wake (including its
+    // WakeDetected event) before the pane cancels it. Once muted, no later frame can start a run.
+    private val wakeAdmission = Any()
     @Volatile private var loaded: Loaded? = null // written under wwLock
     @Volatile private var activeWord: String = initialWord
     /**
@@ -145,7 +149,16 @@ public class VoiceEngine internal constructor(
         muted = m
         if (m) receivedAudio = false
         VoiceLog.i("Microphone ${if (m) "muted (released)" else "unmuted"}")
-        exec.execute { if (m) stopMic() else startMic() }
+        later { if (m) stopMic() else startMic() }
+    }
+
+    /**
+     * Mute and report from the voice executor when another recorder can start. A blocked read or a concurrent
+     * unmute produces false. Stopping the engine may cancel this callback. Resume with [setMuted] when done.
+     */
+    override fun muteAndAwaitRelease(onReleased: (Boolean) -> Unit) {
+        synchronized(wakeAdmission) { setMuted(true) }
+        later { onReleased(running && muted && VoiceInput.microphoneReleased) }
     }
 
     override fun setGain(g: Float) {
@@ -326,9 +339,12 @@ public class VoiceEngine internal constructor(
         synchronized(micLock) {
             if (!running || muted || mic != null) return
             // onMicFrame copies what it keeps (toBytes for HA, the detectors' own buffers) before it returns: one frame array.
-            val m = Microphone(gain = gain, allowed = ::micAllowed, onError = ::error, onFrame = ::onMicFrame, onOpenFailed = ::micOpenFailed, onReadFailed = ::micReadFailed, reuseFrame = true)
+            val m = Microphone(
+                gain = gain, allowed = ::micAllowed, onError = ::error, onFrame = ::onMicFrame,
+                onOpenFailed = ::micOpenFailed, onReadFailed = ::micReadFailed, reuseFrame = true,
+            )
             mic = m
-            m.start()
+            launchMicrophone(m)
         }
     }
 
@@ -378,7 +394,7 @@ public class VoiceEngine internal constructor(
     }
 
     /** Mic thread. */
-    internal fun onMicFrame(frame: ShortArray) {
+    internal fun onMicFrame(frame: ShortArray, beforeWake: (() -> Unit)? = null) {
         receivedAudio = !muted && running
         micReadFailures = 0
         if (micProblem != null) { micProblem = null; publish() }
@@ -417,10 +433,14 @@ public class VoiceEngine internal constructor(
         }
         val now = nowMs()
         if (now - t0 > 60 && ++slowFrames % 50 == 1) VoiceLog.w("Wake word inference slow: ${now - t0} ms per ${frame.size / 16} ms frame")
-        if (score >= threshold && now >= refractoryUntil && state == VoiceAssistantController.State.IDLE) {
-            refractoryUntil = now + config.refractoryMs
-            VoiceLog.i("Wake word '$phrase' detected (score %.3f)".format(score))
-            c?.onWakeWord(phrase)
+        if (!muted && running && score >= threshold && now >= refractoryUntil && state == VoiceAssistantController.State.IDLE) {
+            beforeWake?.invoke()
+            synchronized(wakeAdmission) {
+                if (muted || !running) return
+                refractoryUntil = now + config.refractoryMs
+                VoiceLog.i("Wake word '$phrase' detected (score %.3f)".format(score))
+                c?.onWakeWord(phrase)
+            }
         }
     }
 

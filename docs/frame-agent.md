@@ -173,17 +173,23 @@ goes with the agent itself; `frame-bundle`'s marker is `ro.glassworks.frame.id` 
 "Glassworks is starting…". SELinux is permissive on its stock firmware, so the S1's threat model holds as it is. The
 app's side is `ShellyXlAgent`, with its contract driver `ShellyXlAgentContractTest`.
 
-## SONOFF NSPanel Pro 120
+### The SONOFF NSPanel Pro 120
 
-The [development agent](../frames/sonoff-nspanel-pro-120/tools/root) starts after Android finishes
-booting on the 120 with stock firmware 3.7.0. Contract 1 advertises only `time-zone`. No first-boot
-job changes HOME, device policy or SONOFF's reboot counter. The existing vendor service owns
+The NSPanel Pro 120's agent ([frames/sonoff-nspanel-pro-120/tools/root](../frames/sonoff-nspanel-pro-120/tools/root))
+uses the shared frame-loader names on Android 8.1 (API 27) with its own app (`dev.glassworks.nspanel_pro_120`). It
+declares `time-zone`, `app-updates`, `bluetooth-address`, `hotspot-portal`, `hotspot-name`, `frame-bundle`,
+`radio-mode`, and `radio-firewall`, reports contract version `2` in `sys.glassworks.agent.version`, and is offered
+when `ro.glassworks.frame.id` = `sonoff-nspanel-pro-120` and `init.svc.glassworks_agent` is `running`. No first-boot
+job changes HOME, device policy, or SONOFF's reboot counter; SONOFF's `rootservice` keeps
 [boot accounting](../frames/sonoff-nspanel-pro-120/research/hardware.md#launcher-and-boot-accounting-2026-12-11).
-The first-boot service checks the existing installer key, USB authentication and the network
-debugging state. It skips setup once the app is present. A prepared image should recognize the
-same Kiln profile and origin without an Android authorization prompt. Only the offline image
-test builds this overlay today. The app-only route does not create or flash a boot image.
-The agent still needs a real-panel test.
+Its `hotspot-name` overlay installs flat into `/vendor/overlay` (where Android 8.1's `idmap --scan` looks) and reads
+zygote's `overlays.list`. For Manage's Security page, the agent configures the shared library for Android 8.1
+(`ADB_LOG_TAG=UsbDebuggingManager`, `ADB_SVC=usb`, `ADB_ALLOW_TX=17`, `ADB_HAS_TIMEOUT=0`), answers Allow / Allow once
+through `IUsbManager.allowUsbDebugging`, dismisses `UsbDebuggingActivity`, keeps `/data/misc/adb/adb_keys` and
+non-revoked installer keys in sync, enforces `ro.adb.secure=1` with port `5555` permanently closed, and supports opt-in
+Network ADB on port `5556` with timed or until-disabled leases. The app's side is `NsPanelAgent` and `NsPanelParts`,
+with its contract driver `NsPanelAgentContractTest`. USB & Network ADB key management and Zigbee coordinator mode still
+need real-panel verification (available over OTA in alpha).
 
 ## In the code
 

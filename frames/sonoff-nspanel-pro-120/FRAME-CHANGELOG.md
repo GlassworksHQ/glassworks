@@ -8,6 +8,17 @@ Assistant's Frame update card shows. Boot images from frame 0.2.0 on carry the v
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-13
+
+**USB and Network ADB can be managed from Manage → Security.**
+
+### Added
+- **Approve or remove ADB computers from Manage → Security,** over USB or the network. On Android 8.1 the frame agent
+  uses the system's own USB debugging approval, and approved keys don't time out after 7 days.
+- **Network ADB, when you turn it on.** The agent opens ADB on port 5556 only while key authentication is on, closes
+  it when the time you picked runs out (also across a restart), and keeps it closed otherwise. Port 5555 stays
+  blocked.
+
 ## [0.2.0] - 2026-12-12
 
 First signed frame bundle for the SONOFF NSPanel Pro 120, adding Zigbee coordinator mode over TCP and the radio firewall.

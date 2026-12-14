@@ -475,6 +475,34 @@ class DeviceParityRun {
                     val vv = VitroDump.vitroView(page.view)
                     if (vv == null) Log.w(TAG, "$id: no Vitro view to open $moreInfo's More Info on") else vv.openMoreInfo(moreInfo)
                 }
+                if (engine == "vitro" && batch.optBoolean("moreInfoLightColor")) {
+                    val deadline = SystemClock.elapsedRealtime() + 10_000
+                    var selected = false
+                    while (!selected && SystemClock.elapsedRealtime() < deadline) {
+                        selected = onMain {
+                            val sheet = VitroDump.vitroView(page.view)?.openSheet ?: return@onMain false
+                            val label = dev.glassworks.engine.vitro.data.HaText.ui("ui.dialogs.more_info_control.light.color")
+                            VitroDump.all(sheet).filterIsInstance<dev.glassworks.engine.vitro.cards.LightModeButton>()
+                                .singleOrNull { it.isShown && it.contentDescription == label }?.performClick() == true
+                        }
+                        if (!selected) SystemClock.sleep(100)
+                    }
+                    check(selected) { "$id: could not switch the light group to color" }
+                    var scrolled = false
+                    while (!scrolled && SystemClock.elapsedRealtime() < deadline) {
+                        scrolled = onMain {
+                            val sheet = VitroDump.vitroView(page.view)?.openSheet ?: return@onMain false
+                            if (VitroDump.all(sheet).none { it.isShown && it.tag == "tile-feature:light-color" && it.height > 0 }) {
+                                return@onMain false
+                            }
+                            VitroDump.all(sheet).filterIsInstance<android.widget.ScrollView>().single { it.isShown }
+                                .apply { scrollTo(0, getChildAt(0).height) }
+                            true
+                        }
+                        if (!scrolled) SystemClock.sleep(100)
+                    }
+                    check(scrolled) { "$id: no light color member to scroll into view" }
+                }
                 // A vacuum's clean-areas view (#1907): opened in Vitro's sheet and its areas picked, as the web probe does
                 // in HA's dialog.
                 val cleanAreas = batch.optJSONArray("moreInfoCleanAreas")?.let { a -> (0 until a.length()).map { a.getString(it) } }

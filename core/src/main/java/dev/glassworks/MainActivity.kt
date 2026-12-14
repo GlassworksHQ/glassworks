@@ -1510,6 +1510,16 @@ open class MainActivity : Activity() {
 
         override fun closeAssistPrompt() { assist?.closeAssistPrompt() }
 
+        override fun acquireCameraMicrophone(ready: (Boolean) -> Unit): () -> Unit {
+            if (!resumed || assistMicMuted) return super.acquireCameraMicrophone(ready)
+            val pane = assist
+            if (pane == null) {
+                ready(AssistLauncher.canTalkWithoutPane(glassworks.paneDefinitions(this@MainActivity)))
+                return {}
+            }
+            return AssistLauncher.acquireForCamera(pane::acquireCameraMicrophone, { pane === assist && resumed && !assistMicMuted }, ready)
+        }
+
         override fun openAssist(startListening: Boolean, typeInstead: () -> Unit): Boolean {
             if (!resumed) return false
             return assist?.openAssist(this@MainActivity, startListening, typeInstead) == true

@@ -8,6 +8,7 @@ import livekit.org.webrtc.EglBase
 import livekit.org.webrtc.PeerConnectionFactory
 import livekit.org.webrtc.SoftwareVideoEncoderFactory
 import livekit.org.webrtc.audio.JavaAudioDeviceModule
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * libwebrtc's process-wide parts, shared by every player: the native library, one EGL context (the decoders draw into
@@ -17,7 +18,7 @@ import livekit.org.webrtc.audio.JavaAudioDeviceModule
  *
  * Decoding is [DefaultVideoDecoderFactory]: the device's hardware decoders through MediaCodec first (H.264, what
  * cameras send, and VP8/VP9 where the chip has them), then libwebrtc's own software VP8, VP9 and AV1, then the
- * platform's software H.264. Nothing is sent, so the encoder factory is software-only and never used.
+ * platform's software H.264. No video is sent, so the encoder factory is software-only and never used.
  */
 internal object WebRtcRuntime {
     class Handle(val factory: PeerConnectionFactory, val egl: EglBase.Context)
@@ -89,8 +90,18 @@ internal object WebRtcRuntime {
         val eglBase = EglBase.create()
         var adm: JavaAudioDeviceModule? = null
         try {
-            // Playout only (recvonly audio), as media: a camera's sound is not a call.
+            // A camera's sound plays as media. Only an explicit talk request attaches an audio sender.
             adm = JavaAudioDeviceModule.builder(appContext)
+                .setSamplesReadyCallback { samples ->
+                    if (samples.audioFormat == android.media.AudioFormat.ENCODING_PCM_16BIT) {
+                        recorder.get()?.meter?.samples(samples.data, samples.sampleRate, samples.channelCount)
+                    }
+                }
+                .setAudioRecordErrorCallback(object : JavaAudioDeviceModule.AudioRecordErrorCallback {
+                    override fun onWebRtcAudioRecordInitError(error: String) = recordingError()
+                    override fun onWebRtcAudioRecordStartError(code: JavaAudioDeviceModule.AudioRecordStartErrorCode, error: String) = recordingError()
+                    override fun onWebRtcAudioRecordError(error: String) = recordingError()
+                })
                 .setUseHardwareAcousticEchoCanceler(false)
                 .setUseHardwareNoiseSuppressor(false)
                 .setAudioAttributes(
@@ -109,6 +120,19 @@ internal object WebRtcRuntime {
             runCatching { eglBase.release() }
             throw e
         }
+    }
+
+    /** The device module is shared. Only one player may take the microphone, even with several cameras visible. */
+    class Recorder(val events: MicrophoneEvents) {
+        val meter = MicrophoneMeter(events::onLevel)
+        fun claim(): Boolean = recorder.compareAndSet(null, this)
+        fun release() { recorder.compareAndSet(this, null) }
+    }
+
+    private val recorder = AtomicReference<Recorder?>()
+
+    private fun recordingError() {
+        recorder.get()?.events?.onRecordingError()
     }
 
     private fun dispose(p: Parts) {

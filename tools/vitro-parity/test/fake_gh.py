@@ -53,6 +53,19 @@ if args[:2] == ["issue", "list"]:
         print(json.dumps([{**i, "labels": [{"name": l} for l in i.get("labels", ["area: vitro"])]} for i in issues]))
     else:
         print("[]")
+elif args[:2] == ["issue", "view"]:
+    p = os.path.join(d, "issues.json")
+    found = None
+    if os.path.isfile(p):
+        with open(p, encoding="utf-8") as fh:
+            for i in json.loads(fh.read()):
+                if str(i.get("number")) == str(args[2]):
+                    found = {**i, "labels": [{"name": l} for l in i.get("labels", ["area: vitro"])]}
+                    break
+    if found is None:
+        print(f"not found: #{args[2]}", file=sys.stderr)
+        sys.exit(1)
+    print(json.dumps(found))
 elif args[:2] == ["issue", "create"]:
     with open(os.path.join(d, "calls.jsonl"), encoding="utf-8") as fh:
         n = 9000 + sum(1 for line in fh if json.loads(line)["args"][:2] == ["issue", "create"])

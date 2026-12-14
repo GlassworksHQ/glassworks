@@ -44,6 +44,7 @@ class DeviceFrameAgentTest {
         val diag = StringBuilder().apply(own.diagnostics).toString()
         assertTrue(diag.contains("Root side:"))
         assertTrue(diag.contains("sys.glassworks.adb.status ="))
+        assertTrue(diag.contains("sys.glassworks.adb.network ="))
         assertTrue(diag.contains("ro.adb.secure ="))
     }
 

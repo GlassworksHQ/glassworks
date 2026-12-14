@@ -134,5 +134,5 @@ while true; do
   adb_list
   bt_publish
   if [ -n "$LOOPS" ]; then LOOPS=$((LOOPS - 1)); [ $LOOPS -le 0 ] && { loops_stop; exit 0; }; fi
-  sleep ${GWA_SLEEP:-5}
+  adb_sleep ${GWA_SLEEP:-5}
 done

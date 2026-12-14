@@ -2,7 +2,8 @@
  "case": "more-info-vacuum-cleaning",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "d34d7c4c8953d80a5bc09c9624f7e9f09d8ddeda39b126f1823eb566cdd135da",
+ "pngSha256": "4255d50d157a1c3a92351696910acf78abc417590ec32b27cb8d25fe84643172",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -38,7 +39,7 @@
    "text": "Robot",
    "x": 60,
    "y": 22,
-   "w": 53.17,
+   "w": 52,
    "h": 24,
    "size": 20,
    "weight": 500,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Cleaning the kitchen",
-   "x": 197.83,
+   "x": 197,
    "y": 92,
-   "w": 324.33,
+   "w": 326,
    "h": 42,
    "size": 36,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "45 minutes ago",
-   "x": 303.81,
+   "x": 303.8,
    "y": 142.19,
-   "w": 112.36,
+   "w": 112.41,
    "h": 19,
    "size": 16,
    "weight": 500,
@@ -77,7 +78,7 @@
    "text": "87",
    "x": 648,
    "y": 143.98,
-   "w": 15.73,
+   "w": 16,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -88,9 +89,9 @@
    "slot": 0,
    "clipped": false,
    "text": "%",
-   "x": 663.73,
+   "x": 664,
    "y": 143.98,
-   "w": 10.27,
+   "w": 10,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -193,6 +194,7 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
     "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.battery.name": "Battery",
     "component.vacuum.entity_component._.state.cleaning": "Cleaning",
     "component.vacuum.entity_component._.state.docked": "Docked",
     "component.vacuum.entity_component._.state.error": "Error",
@@ -207,5 +209,59 @@
  },
  "user": {
   "is_admin": false
- }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "vacuum.robot"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": "dev-robot",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "vacuum.robot",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-vacuum-robot",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {},
+    "original_name": null,
+    "platform": "roborock",
+    "translation_key": null,
+    "unique_id": "vacuum.robot",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  }
+ ]
 }

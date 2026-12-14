@@ -8,3 +8,15 @@ animation. It counts separately from the generic Android app's version. A releas
 Assistant's Frame update card shows. Boot images from frame 0.1.0 on carry the verifier and keyring that install it.
 
 ## [Unreleased]
+
+## [1.1.5] - 2026-12-13
+
+**The first frame update for the lululemon Studio Mirror 1.1 (alpha), with Network ADB from Manage → Security.**
+
+### Added
+- **The Mirror 1.1's frame can now be updated from Home Assistant's Frame update card,** like the other rooted
+  panels. Boot images from frame 0.1.0 on verify and install it.
+- **The frame agent handles USB and Network ADB approvals from Manage → Security,** and covers Android's USB
+  debugging prompt, which the Mirror's display can't answer by touch.
+- **Network ADB, when you turn it on.** The agent opens ADB on port 5556 only while key authentication is on,
+  closes it when the time you picked runs out (also across a restart), and keeps it closed otherwise.

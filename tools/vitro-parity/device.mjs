@@ -407,14 +407,17 @@ async function main() {
         // More Info for it and reads the dialog as the screen's one slot.
         const moreInfo = typeof b.moreInfo === 'string' && current?.more_info === b.moreInfo ? b.moreInfo : null;
         // A vacuum's clean-areas view (#1907): the probe opens it in HA's dialog and picks the areas, in order.
-        const cleanAreas = moreInfo && Array.isArray(current?.more_info_clean_areas) ? { moreInfoCleanAreas: current.more_info_clean_areas } : {};
+        const dialogOpts = moreInfo ? {
+          ...(Array.isArray(current.more_info_clean_areas) ? { moreInfoCleanAreas: current.more_info_clean_areas } : {}),
+          ...(current.more_info_light_color ? { moreInfoLightColor: true } : {}),
+        } : {};
         const panelOpts = current?.panel ? {
           panel: current.panel,
           ...(current.panel_action ? { panelAction: current.panel_action } : {}),
           ...(current.panel_search ? { panelSearch: current.panel_search } : {}),
         } : {};
         const regionsOpt = Array.isArray(current?.regions) && current.regions.length ? { regions: current.regions } : {};
-        probeWanted = { id, src: `(${probe})(${JSON.stringify({ freeze: !!b.freeze, align: !!b.freeze && !current?.panel, ...(moreInfo ? { moreInfo } : {}), ...cleanAreas, ...panelOpts, ...regionsOpt })})` };
+        probeWanted = { id, src: `(${probe})(${JSON.stringify({ freeze: !!b.freeze, align: !!b.freeze && !current?.panel, ...(moreInfo ? { moreInfo } : {}), ...dialogOpts, ...panelOpts, ...regionsOpt })})` };
         return send(res, 200, { id });
       }
       if (req.method === 'GET' && u.pathname === '/probe/next') {
@@ -483,6 +486,7 @@ async function main() {
           // A More Info screen: the entity whose More Info the test opens on each side once the cards have drawn, and
           // whose dialog is then the screen's one slot (lib/batches.mjs).
           ...(current.more_info ? { moreInfo: current.more_info } : {}),
+          ...(current.more_info && current.more_info_light_color ? { moreInfoLightColor: true } : {}),
           // And the vacuum's clean-areas view with its picks, which DeviceParityRun opens in Vitro's sheet (#1907).
           ...(current.more_info && Array.isArray(current.more_info_clean_areas) ? { moreInfoCleanAreas: current.more_info_clean_areas } : {}),
           // A native panel screen (#2122): History or Logbook, optional recorder prefs and Add target picker step.

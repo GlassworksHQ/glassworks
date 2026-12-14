@@ -553,6 +553,7 @@
       "card": { "type": "vertical-stack", "cards": [
         { "type": "tile", "entity": "climate.hall", "features": [{ "type": "climate-hvac-modes", "style": "icons", "hvac_modes": ["heat", "off"] }, { "type": "target-temperature", "style": "buttons" }] },
         { "type": "tile", "entity": "cover.blind", "features": [{ "type": "cover-position" }] },
+        { "type": "tile", "entity": "light.desk", "features": [{ "type": "light-color", "controls": "hue_saturation" }] },
         { "type": "tile", "entity": "light.desk", "features": [{ "type": "light-color-temp" }] },
         { "type": "tile", "entity": "media_player.den", "features": [{ "type": "media-player-volume-slider", "show_mute_button": false }, { "type": "media-player-playback", "controls": ["power", "media_play_pause", "shuffle", "repeat"], "hide_disabled_controls": true }] },
         { "type": "tile", "entity": "vacuum.robo", "features": [{ "type": "vacuum-commands", "commands": ["start_pause", "locate", "return_home"] }] }] } },

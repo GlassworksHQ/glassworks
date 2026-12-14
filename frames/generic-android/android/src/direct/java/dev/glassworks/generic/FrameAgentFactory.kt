@@ -12,7 +12,7 @@ import dev.glassworks.manage.AppManage
 import java.io.File
 
 /**
- * Direct (GitHub / Kiln) build factory: wires [DeviceFrameAgent] and Manage's USB ADB / root-side
+ * Direct (GitHub / Kiln) build factory: wires [DeviceFrameAgent] and Manage's USB / Network ADB & root-side
  * diagnostics on rooted `device` frames whose Kiln boot patch ships the shared `frame-agent/` root
  * helper (e.g. Mirror 1.1), and keeps [NoAgent] / empty [AppManage.Own] on normal tablets, phones,
  * and unrooted frames.
@@ -34,7 +34,7 @@ internal object FrameAgentFactory {
                     for (k in listOf(
                         "ro.glassworks.frame.id", "ro.glassworks.frame.version",
                         "sys.glassworks.agent.version", "sys.glassworks.agent.source",
-                        "sys.glassworks.adb.status", "sys.glassworks.adb.auth",
+                        "sys.glassworks.adb.status", "sys.glassworks.adb.auth", "sys.glassworks.adb.network",
                         "ro.adb.secure", "service.adb.tcp.port",
                         "sys.glassworks.portal.status", "sys.glassworks.hotspot_name.status",
                         "sys.glassworks.timezone.status", "sys.glassworks.update.version",
