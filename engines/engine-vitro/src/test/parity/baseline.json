@@ -1,295 +1,295 @@
 {
-  "_comment": "Known structural drift per frame/case (bounds, font size, texts, card count): the harness fails when a case gets worse than this (plus slack: 1.0 px bounds, 0.5 px font). How a card looks is the device run's to judge (device-known.json), so nothing here is for pixels or for how a host draws text. Regenerate with -PvitroParityUpdateBaseline=true; keep or write each \"reason\". An update records regressions too: read the diff before committing it, and keep the entries of cases with an open regression. #794 empties this file.",
-  "mirror/history-graph-legend-expanded": {
-    "pixel": 0.0496,
-    "bounds": 32.5,
-    "font": 0,
-    "missingText": 0,
-    "region": 0.39,
-    "reason": "the expanded legend's rows: Vitro lays the legend out in HA's content box as GeckoView draws it, a device pixel wider than Chrome's at 1.5x (CardSurface.borderPx, the one border rule every card shares), and at the Mirror's width Hallway and Balcony then fit one row, where Chrome's narrower row wraps them onto two (the card one row taller); the device run matches this card at 324, 498 and 672 px (2026-11-30, fake HA) GeckoView's 1 px card border, not Chromium's (#1284): with the border at GeckoView's 1 device px the legend's box is a hair wider than Chrome's, so 'Hallway' and 'Balcony' share a row where Chrome wraps them and the card is one legend row (32 px) shorter; on the device the legend matches at 324, 498 and 672 px (#1283) (2026-11-30, fake HA)"
-  },
-  "mirror/original-states-view": {
-    "bounds": 3.2,
-    "font": 0,
-    "missingText": 0,
-    "reason": "GeckoView's 1 px card border, not Chromium's (#1284): GeckoView rounds a card's 1 px border to 1 device px at 1.5x, so each entities card HA's original-states strategy generates is 0.8 CSS px shorter than in the Chrome-drawn reference (170 against 170.8) and the cards in a column move up by the sum; the tablet, at another density, matches. The cards, their order, titles and texts match (25 of 25); the device run judges the look (2026-12-06, fake HA)"
-  },
-  "mirror/r-tablet-home": {
-    "pixel": 0.0242,
-    "bounds": 4.4,
-    "font": 0,
-    "missingText": 0,
-    "region": 0.08,
-    "reason": "chips at GeckoView's height: Vitro now draws a Mushroom chip as GeckoView does on the panel (its 1 px border rounded down to one device pixel before layout), so the chips row and the chip-topped stack are under a pixel shorter than in the Chrome-drawn reference, and the slots below it sit up to 2.2 px higher on the Mirror. The device run judges the look (2026-11-30, fake HA). GeckoView's 1 px card border, not Chromium's (#1284): GeckoView rounds a card's 1 px border to 1 device px at 1.5x, so every bordered card on this dashboard is a device px shorter than in the Chrome-drawn reference and the cards below move up by the sum; the device run judges the look (2026-11-30, fake HA)"
-  },
-  "s1/original-states-view": {
-    "bounds": 2.4,
-    "font": 0,
-    "missingText": 0,
-    "reason": "GeckoView's 1 px card border, not Chromium's (#1284): GeckoView rounds a card's 1 px border to 1 device px at 1.5x, so each entities card HA's original-states strategy generates is 0.8 CSS px shorter than in the Chrome-drawn reference (170 against 170.8) and the cards in a column move up by the sum; the tablet, at another density, matches. The cards, their order, titles and texts match (25 of 25); the device run judges the look (2026-12-06, fake HA)"
-  },
-  "s1/view-masonry": {
-    "pixel": 0,
-    "bounds": 2.5,
-    "font": 0,
-    "missingText": 0,
-    "region": 0,
-    "reason": "The glance card's lines rounded edge by edge as GeckoView rounds them (#1285), 34 and 33 device px where Chrome's whole-px lines are 34 each, on top of GeckoView's 1 px card border (#1284): the glance card at the bottom of this masonry column is 2.5 px off Chrome's in all; the device run judges the look (2026-12-01, fake HA)"
-  },
-  "s1/layout-card": {
-    "pixel": 0.0261,
-    "bounds": 1.4,
-    "font": 0,
-    "missingText": 1,
-    "region": 0.13,
-    "reason": "s1 only: Vitro ends 'Reading Lamp Reading' with an ellipsis in the 2-column tile where HA's 146 CSS px run just fits; one name, the rest matches (2026-11-25, fake HA). Tiles at GeckoView's height: each tile in the grid is a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the layout is 1.3 px shorter; the device run judges the look (2026-11-30, fake HA)"
-  },
-  "s1/s-layout-base": {
-    "pixel": 0.0158,
-    "bounds": 2.7,
-    "font": 0,
-    "missingText": 0,
-    "region": 0.03,
-    "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
-  },
-  "s1/s-layout-layout-card-margin-16px-4px": {
-    "pixel": 0.0136,
-    "bounds": 2.7,
-    "font": 0,
-    "missingText": 0,
-    "region": 0.03,
-    "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
-  },
-  "s1/s-layout-layout-margin-0px-4px-0px-4px": {
-    "pixel": 0.0158,
-    "bounds": 2.7,
-    "font": 0,
-    "missingText": 0,
-    "region": 0.03,
-    "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
-  },
-  "s1/s-layout-layout-max-cols-1": {
-    "pixel": 0.0131,
-    "bounds": 2.7,
-    "font": 0,
-    "missingText": 0,
-    "region": 0.03,
-    "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
-  },
-  "s1/s-layout-layout-max-width-400": {
-    "pixel": 0.0145,
-    "bounds": 2.7,
-    "font": 0,
-    "missingText": 0,
-    "region": 0.03,
-    "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
-  },
-  "s1/s-layout-layout-padding-4px-0px-4px-0px": {
-    "pixel": 0.0158,
-    "bounds": 2.7,
-    "font": 0,
-    "missingText": 0,
-    "region": 0.03,
-    "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
-  },
-  "s1/s-layout-layout-width-200": {
-    "pixel": 0.0131,
-    "bounds": 2.7,
-    "font": 0,
-    "missingText": 0,
-    "region": 0.03,
-    "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
-  },
-  "s1/t-layout-added-to-removed": {
-    "pixel": 0.0092,
-    "bounds": 2.4,
-    "font": 0,
-    "missingText": 0,
-    "region": 0.02,
-    "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
-  },
-  "s1/t-layout-available-to-unavailable": {
-    "pixel": 0.016,
-    "bounds": 2.7,
-    "font": 0,
-    "missingText": 0,
-    "region": 0.03,
-    "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
-  },
-  "s1/t-layout-removed-to-added": {
-    "pixel": 0.0158,
-    "bounds": 2.7,
-    "font": 0,
-    "missingText": 0,
-    "region": 0.03,
-    "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
-  },
-  "s1/t-layout-unavailable-to-available": {
-    "pixel": 0.0158,
-    "bounds": 2.7,
-    "font": 0,
-    "missingText": 0,
-    "region": 0.03,
-    "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
-  },
-  "s1/d-masonry-home": {
-    "pixel": 0.0145,
-    "bounds": 3.1,
-    "font": 0,
-    "missingText": 0,
-    "region": 0.04,
-    "reason": "GeckoView's 1 px card border, not Chromium's (#1284): GeckoView rounds a card's 1 px border to 1 device px at 1.5x, so every bordered card on this dashboard is a device px shorter than in the Chrome-drawn reference and the cards in a column move up by the sum, 3.7 px at most; the device run judges the look. Moved from open.json, whose weather and glance entries (#1010) match now that the harness reads only text that shows in its slot on both sides; bounds kept at the open entry's 3.1, which the slack takes to 4.1 (2026-12-02, fake HA)"
-  },
-  "mirror/d-masonry-home": {
-    "pixel": 0.017,
-    "bounds": 5.0,
-    "font": 0,
-    "missingText": 0,
-    "region": 0.07,
-    "reason": "GeckoView's 1 px card border, not Chromium's (#1284): GeckoView rounds a card's 1 px border to 1 device px at 1.5x, so every bordered card on this dashboard is a device px shorter than in the Chrome-drawn reference and the cards below move up by the sum; the device run judges the look (2026-11-30, fake HA) HA's button card laid out as GeckoView lays it out (fractional 4% padding and name lines) makes the horizontal stack of three buttons 2 device px shorter than before, 1 px under Chromium's (151.0 px) and at GeckoView's 150.5, so the cards under it move up by that too (2026-12-01, fake HA)"
-  },
-  "s1/d-sections-home": {
-    "pixel": 0.0168,
-    "bounds": 2.3,
-    "font": 0,
-    "missingText": 0,
-    "region": 0.05,
-    "reason": "GeckoView's 1 px card border, not Chromium's (#1284): GeckoView rounds a card's 1 px border to 1 device px at 1.5x, so every bordered card on this dashboard is a device px shorter than in the Chrome-drawn reference and the cards below move up by the sum; the device run judges the look (2026-11-30, fake HA)"
-  },
-  "s1/r-tablet-home": {
-    "pixel": 0.0166,
-    "bounds": 4.5,
-    "font": 0,
-    "missingText": 0,
-    "region": 0.08,
-    "reason": "GeckoView's 1 px card border, not Chromium's (#1284): GeckoView rounds a card's 1 px border to 1 device px at 1.5x, so every bordered card on this dashboard is a device px shorter than in the Chrome-drawn reference and the cards below move up by the sum; the device run judges the look (2026-11-30, fake HA)"
-  },
-  "mirror/d-sections-home": {
-    "pixel": 0.0162,
-    "bounds": 3.5,
-    "font": 0,
-    "missingText": 0,
-    "region": 0.06,
-    "reason": "GeckoView's 1 px card border, not Chromium's (#1284): GeckoView rounds a card's 1 px border to 1 device px at 1.5x, so every bordered card on this dashboard is a device px shorter than in the Chrome-drawn reference and the cards below move up by the sum; the device run judges the look (2026-11-30, fake HA)"
-  },
-  "s1/r-wall-panel": {
-    "pixel": 0.012,
-    "bounds": 4.0,
-    "font": 0,
-    "missingText": 0,
-    "region": 0.05,
-    "reason": "GeckoView's 1 px card border, not Chromium's (#1284): GeckoView rounds a card's 1 px border to 1 device px at 1.5x, so every bordered card on this dashboard is a device px shorter than in the Chrome-drawn reference and the cards below move up by the sum; the device run judges the look (2026-11-30, fake HA) Mushroom's content box as GeckoView snaps it (#1286) moves each two-row Mushroom card's icon and controls a device px down, so the panel is 4.0 px taller than Chrome's in all (2026-12-01, fake HA)"
-  },
-  "mirror/r-wall-panel": {
-    "pixel": 0.0065,
-    "bounds": 4.0,
-    "font": 0,
-    "missingText": 0,
-    "region": 0.05,
-    "reason": "GeckoView's 1 px card border, not Chromium's (#1284): GeckoView rounds a card's 1 px border to 1 device px at 1.5x, so every bordered card on this dashboard is a device px shorter than in the Chrome-drawn reference and the cards below move up by the sum; the device run judges the look (2026-11-30, fake HA). The Kitchen template card's `.container { margin: -1px }` over that 1 px border, snapped as GeckoView snaps it, makes it 83 device px where Chromium's 1.5 px border keeps 84: the device run's GeckoView draws a horizontal template card sized by its content at 83 (mushroom-template-cut-in-stack, s-mushroom-template-multiline_secondary-true), so the stack-in-card is 0.7 px further from Chrome's and closer to the panel's, 4.0 px in all (2026-12-01, fake HA). HA's button card laid out as GeckoView lays it out (fractional 4% padding and name lines) makes the horizontal stack of three buttons 2 device px shorter than before, 1 px under Chromium's (151.0 px) and at GeckoView's 150.5, so the cards under it move up by that too (2026-12-01, fake HA)"
-  },
-  "s1/s-bubble-card_type-climate": {
-    "pixel": 0.0202,
-    "bounds": 2,
-    "font": 0,
-    "missingText": 0,
-    "region": 0.19,
-    "reason": "Island page drawn by CI's Linux Chromium: just past the threshold there (pixels and the text's region shade), matching HA on macOS where the reference was taken (#1077 is the island text offset)"
-  },
-  "s1/s-chip-template-entity-empty": {
-    "pixel": 0.0091,
-    "bounds": 2,
-    "font": 0,
-    "missingText": 0,
-    "region": 0.11,
-    "reason": "Island page drawn by CI's Linux Chromium: just past the threshold there (pixels and the text's region shade), matching HA on macOS where the reference was taken (#1077 is the island text offset)"
-  },
-  "s1/s-chip-template-icon_color-empty": {
-    "pixel": 0.0091,
-    "bounds": 2,
-    "font": 0,
-    "missingText": 0,
-    "region": 0.11,
-    "reason": "Island page drawn by CI's Linux Chromium: just past the threshold there (pixels and the text's region shade), matching HA on macOS where the reference was taken (#1077 is the island text offset)"
-  },
-  "s1/s-chip-template-picture-empty": {
-    "pixel": 0.0091,
-    "bounds": 2,
-    "font": 0,
-    "missingText": 0,
-    "region": 0.11,
-    "reason": "Island page drawn by CI's Linux Chromium: just past the threshold there (pixels and the text's region shade), matching HA on macOS where the reference was taken (#1077 is the island text offset)"
-  },
-  "s1/s-chip-template-picture-local-vitro-harness-fixtures-images-albu": {
-    "pixel": 0.0089,
-    "bounds": 2,
-    "font": 0,
-    "missingText": 0,
-    "region": 0.12,
-    "reason": "Island page drawn by CI's Linux Chromium: just past the threshold there (pixels and the text's region shade), matching HA on macOS where the reference was taken (#1077 is the island text offset)"
-  },
-  "s1/x-stack-in-card-tile-cardmod-dark": {
-    "pixel": 0.0202,
-    "bounds": 2,
-    "font": 0,
-    "missingText": 0,
-    "region": 0.01,
-    "reason": "sub-pixel text: the same texts and sizes, 1 px apart since Vitro lays its letter-spaced tile text out on linear advances; the stack's 2 px bounds are older (2026-11-29, fake HA)"
-  },
-  "s1/x-stack-in-card-tile-cardmod-light": {
-    "pixel": 0.0205,
-    "bounds": 2,
-    "font": 0,
-    "missingText": 0,
-    "region": 0.04,
-    "reason": "sub-pixel text: the same texts and sizes, 1 px apart since Vitro lays its letter-spaced tile text out on linear advances; the stack's 2 px bounds are older (2026-11-29, fake HA)"
-  },
-  "tablet/more-info-update-notes": {
-    "pixel": 0,
-    "bounds": 4.5,
-    "font": 0.2,
-    "missingText": 0,
-    "region": 0,
-    "reason": "On the tablet, Chromium capture environment 3 and GeckoView round Roboto’s normal line boxes differently across the release notes dialog. Vitro is 4.406 CSS px taller than Chromium. At 2x, GeckoView measures 565.133 CSS px and Vitro 565.500 (#1994, 2026-12-12, fake HA)."
-  },
-  "tablet/more-info-update-skipped": {
-    "pixel": 0,
-    "bounds": 2.3,
-    "font": 0,
-    "missingText": 0,
-    "region": 0,
-    "reason": "On the tablet, Chromium capture environment 3 and GeckoView round Roboto’s normal line boxes differently across the skipped update dialog. Vitro is 2.250 CSS px taller than Chromium. At 2x, GeckoView measures 379.767 CSS px and Vitro 380.000 (#1994, 2026-12-12, fake HA)."
-  },
-  "s1/x-census-button-card-legacy-action-style-list": {
-    "pixel": 0.0042,
-    "bounds": 2.1,
-    "font": 0,
-    "missingText": 0,
-    "region": 0.02,
-    "reason": "GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): button-card's name line is 33 device px at 1.5x on Android's Roboto, where Chromium, which this reference was captured in, gives 30, so the card is about 2.1 CSS px taller than in Chromium. The device run matches GeckoView (2026-12-03, fake HA, batch 8)"
-  },
-  "s1/x-census-button-card-blank": {
-    "pixel": 0.0021,
-    "bounds": 2.1,
-    "font": 0,
-    "missingText": 0,
-    "region": 0.02,
-    "reason": "GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): button-card's name line is 33 device px at 1.5x on Android's Roboto, where Chromium, which this reference was captured in, gives 30, so the card is about 2.1 CSS px taller than in Chromium. The device run matches GeckoView (2026-12-03, fake HA, batch 8)"
-  },
-  "s1/vertical-stack-in-card-nested": {
-    "pixel": 0.02,
-    "bounds": 2.5,
-    "font": 0,
-    "missingText": 0,
-    "region": 0.05,
-    "reason": "vertical-stack-in-card 1.1.4 holding HA's vertical stack of two bordered tiles and an entities card: at 1.5x the card comes out 2.1 CSS px shorter than HA's (each text 0.5 to 0.7 px higher per box above it). HA keeps each bordered tile 56 px tall while Vitro's snaps the tile's 1 px border to one device px, the drift a plain vertical stack of tiles has too (x-vertical-stack-tile-*), here over three boxes; at 2x it's 0.2 px (2026-12-05, fake HA)"
-  },
-  "mirror/vertical-stack-in-card-nested": {
-    "pixel": 0.02,
-    "bounds": 2.5,
-    "font": 0,
-    "missingText": 0,
-    "region": 0.05,
-    "reason": "vertical-stack-in-card 1.1.4 holding HA's vertical stack of two bordered tiles and an entities card: at 1.5x the card comes out 2.1 CSS px shorter than HA's (each text 0.5 to 0.7 px higher per box above it). HA keeps each bordered tile 56 px tall while Vitro's snaps the tile's 1 px border to one device px, the drift a plain vertical stack of tiles has too (x-vertical-stack-tile-*), here over three boxes; at 2x it's 0.2 px (2026-12-05, fake HA)"
-  }
+ "_comment": "Known structural drift per frame/case (bounds, font size, texts, card count): the harness fails when a case gets worse than this (plus slack: 1.0 px bounds, 0.5 px font). How a card looks is the device run's to judge (device-known.json), so nothing here is for pixels or for how a host draws text. Regenerate with -PvitroParityUpdateBaseline=true; keep or write each \"reason\". An update records regressions too: read the diff before committing it, and keep the entries of cases with an open regression. #794 empties this file.",
+ "mirror/history-graph-legend-expanded": {
+  "pixel": 0.0496,
+  "bounds": 32.5,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.39,
+  "reason": "the expanded legend's rows: Vitro lays the legend out in HA's content box as GeckoView draws it, a device pixel wider than Chrome's at 1.5x (CardSurface.borderPx, the one border rule every card shares), and at the Mirror's width Hallway and Balcony then fit one row, where Chrome's narrower row wraps them onto two (the card one row taller); the device run matches this card at 324, 498 and 672 px (2026-11-30, fake HA) GeckoView's 1 px card border, not Chromium's (#1284): with the border at GeckoView's 1 device px the legend's box is a hair wider than Chrome's, so 'Hallway' and 'Balcony' share a row where Chrome wraps them and the card is one legend row (32 px) shorter; on the device the legend matches at 324, 498 and 672 px (#1283) (2026-11-30, fake HA)"
+ },
+ "mirror/original-states-view": {
+  "bounds": 3.2,
+  "font": 0,
+  "missingText": 0,
+  "reason": "GeckoView's 1 px card border, not Chromium's (#1284): GeckoView rounds a card's 1 px border to 1 device px at 1.5x, so each entities card HA's original-states strategy generates is 0.8 CSS px shorter than in the Chrome-drawn reference (170 against 170.8) and the cards in a column move up by the sum; the tablet, at another density, matches. The cards, their order, titles and texts match (25 of 25); the device run judges the look (2026-12-06, fake HA)"
+ },
+ "mirror/r-tablet-home": {
+  "pixel": 0.0242,
+  "bounds": 4.4,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.08,
+  "reason": "chips at GeckoView's height: Vitro now draws a Mushroom chip as GeckoView does on the panel (its 1 px border rounded down to one device pixel before layout), so the chips row and the chip-topped stack are under a pixel shorter than in the Chrome-drawn reference, and the slots below it sit up to 2.2 px higher on the Mirror. The device run judges the look (2026-11-30, fake HA). GeckoView's 1 px card border, not Chromium's (#1284): GeckoView rounds a card's 1 px border to 1 device px at 1.5x, so every bordered card on this dashboard is a device px shorter than in the Chrome-drawn reference and the cards below move up by the sum; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/original-states-view": {
+  "bounds": 2.4,
+  "font": 0,
+  "missingText": 0,
+  "reason": "GeckoView's 1 px card border, not Chromium's (#1284): GeckoView rounds a card's 1 px border to 1 device px at 1.5x, so each entities card HA's original-states strategy generates is 0.8 CSS px shorter than in the Chrome-drawn reference (170 against 170.8) and the cards in a column move up by the sum; the tablet, at another density, matches. The cards, their order, titles and texts match (25 of 25); the device run judges the look (2026-12-06, fake HA)"
+ },
+ "s1/view-masonry": {
+  "pixel": 0,
+  "bounds": 2.5,
+  "font": 0,
+  "missingText": 0,
+  "region": 0,
+  "reason": "The glance card's lines rounded edge by edge as GeckoView rounds them (#1285), 34 and 33 device px where Chrome's whole-px lines are 34 each, on top of GeckoView's 1 px card border (#1284): the glance card at the bottom of this masonry column is 2.5 px off Chrome's in all; the device run judges the look (2026-12-01, fake HA)"
+ },
+ "s1/layout-card": {
+  "pixel": 0.0261,
+  "bounds": 1.4,
+  "font": 0,
+  "missingText": 1,
+  "region": 0.13,
+  "reason": "s1 only: Vitro ends 'Reading Lamp Reading' with an ellipsis in the 2-column tile where HA's 146 CSS px run just fits; one name, the rest matches (2026-11-25, fake HA). Tiles at GeckoView's height: each tile in the grid is a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the layout is 1.3 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/s-layout-base": {
+  "pixel": 0.0158,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/s-layout-layout-card-margin-16px-4px": {
+  "pixel": 0.0136,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/s-layout-layout-margin-0px-4px-0px-4px": {
+  "pixel": 0.0158,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/s-layout-layout-max-cols-1": {
+  "pixel": 0.0131,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/s-layout-layout-max-width-400": {
+  "pixel": 0.0145,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/s-layout-layout-padding-4px-0px-4px-0px": {
+  "pixel": 0.0158,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/s-layout-layout-width-200": {
+  "pixel": 0.0131,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/t-layout-added-to-removed": {
+  "pixel": 0.0092,
+  "bounds": 2.4,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.02,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/t-layout-available-to-unavailable": {
+  "pixel": 0.016,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/t-layout-removed-to-added": {
+  "pixel": 0.0158,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/t-layout-unavailable-to-available": {
+  "pixel": 0.0158,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/d-masonry-home": {
+  "pixel": 0.0145,
+  "bounds": 3.1,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.04,
+  "reason": "GeckoView's 1 px card border, not Chromium's (#1284): GeckoView rounds a card's 1 px border to 1 device px at 1.5x, so every bordered card on this dashboard is a device px shorter than in the Chrome-drawn reference and the cards in a column move up by the sum, 3.7 px at most; the device run judges the look. Moved from open.json, whose weather and glance entries (#1010) match now that the harness reads only text that shows in its slot on both sides; bounds kept at the open entry's 3.1, which the slack takes to 4.1 (2026-12-02, fake HA)"
+ },
+ "mirror/d-masonry-home": {
+  "pixel": 0.017,
+  "bounds": 5.0,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.07,
+  "reason": "GeckoView's 1 px card border, not Chromium's (#1284): GeckoView rounds a card's 1 px border to 1 device px at 1.5x, so every bordered card on this dashboard is a device px shorter than in the Chrome-drawn reference and the cards below move up by the sum; the device run judges the look (2026-11-30, fake HA) HA's button card laid out as GeckoView lays it out (fractional 4% padding and name lines) makes the horizontal stack of three buttons 2 device px shorter than before, 1 px under Chromium's (151.0 px) and at GeckoView's 150.5, so the cards under it move up by that too (2026-12-01, fake HA)"
+ },
+ "s1/d-sections-home": {
+  "pixel": 0.0168,
+  "bounds": 2.3,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.05,
+  "reason": "GeckoView's 1 px card border, not Chromium's (#1284): GeckoView rounds a card's 1 px border to 1 device px at 1.5x, so every bordered card on this dashboard is a device px shorter than in the Chrome-drawn reference and the cards below move up by the sum; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/r-tablet-home": {
+  "pixel": 0.0166,
+  "bounds": 4.5,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.08,
+  "reason": "GeckoView's 1 px card border, not Chromium's (#1284): GeckoView rounds a card's 1 px border to 1 device px at 1.5x, so every bordered card on this dashboard is a device px shorter than in the Chrome-drawn reference and the cards below move up by the sum; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "mirror/d-sections-home": {
+  "pixel": 0.0162,
+  "bounds": 3.5,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.06,
+  "reason": "GeckoView's 1 px card border, not Chromium's (#1284): GeckoView rounds a card's 1 px border to 1 device px at 1.5x, so every bordered card on this dashboard is a device px shorter than in the Chrome-drawn reference and the cards below move up by the sum; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/r-wall-panel": {
+  "pixel": 0.012,
+  "bounds": 4.0,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.05,
+  "reason": "GeckoView's 1 px card border, not Chromium's (#1284): GeckoView rounds a card's 1 px border to 1 device px at 1.5x, so every bordered card on this dashboard is a device px shorter than in the Chrome-drawn reference and the cards below move up by the sum; the device run judges the look (2026-11-30, fake HA) Mushroom's content box as GeckoView snaps it (#1286) moves each two-row Mushroom card's icon and controls a device px down, so the panel is 4.0 px taller than Chrome's in all (2026-12-01, fake HA)"
+ },
+ "mirror/r-wall-panel": {
+  "pixel": 0.0065,
+  "bounds": 4.0,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.05,
+  "reason": "GeckoView's 1 px card border, not Chromium's (#1284): GeckoView rounds a card's 1 px border to 1 device px at 1.5x, so every bordered card on this dashboard is a device px shorter than in the Chrome-drawn reference and the cards below move up by the sum; the device run judges the look (2026-11-30, fake HA). The Kitchen template card's `.container { margin: -1px }` over that 1 px border, snapped as GeckoView snaps it, makes it 83 device px where Chromium's 1.5 px border keeps 84: the device run's GeckoView draws a horizontal template card sized by its content at 83 (mushroom-template-cut-in-stack, s-mushroom-template-multiline_secondary-true), so the stack-in-card is 0.7 px further from Chrome's and closer to the panel's, 4.0 px in all (2026-12-01, fake HA). HA's button card laid out as GeckoView lays it out (fractional 4% padding and name lines) makes the horizontal stack of three buttons 2 device px shorter than before, 1 px under Chromium's (151.0 px) and at GeckoView's 150.5, so the cards under it move up by that too (2026-12-01, fake HA)"
+ },
+ "s1/s-bubble-card_type-climate": {
+  "pixel": 0.0202,
+  "bounds": 2,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.19,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the threshold there (pixels and the text's region shade), matching HA on macOS where the reference was taken (#1077 is the island text offset)"
+ },
+ "s1/s-chip-template-entity-empty": {
+  "pixel": 0.0091,
+  "bounds": 2,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.11,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the threshold there (pixels and the text's region shade), matching HA on macOS where the reference was taken (#1077 is the island text offset)"
+ },
+ "s1/s-chip-template-icon_color-empty": {
+  "pixel": 0.0091,
+  "bounds": 2,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.11,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the threshold there (pixels and the text's region shade), matching HA on macOS where the reference was taken (#1077 is the island text offset)"
+ },
+ "s1/s-chip-template-picture-empty": {
+  "pixel": 0.0091,
+  "bounds": 2,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.11,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the threshold there (pixels and the text's region shade), matching HA on macOS where the reference was taken (#1077 is the island text offset)"
+ },
+ "s1/s-chip-template-picture-local-vitro-harness-fixtures-images-albu": {
+  "pixel": 0.0089,
+  "bounds": 2,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.12,
+  "reason": "Island page drawn by CI's Linux Chromium: just past the threshold there (pixels and the text's region shade), matching HA on macOS where the reference was taken (#1077 is the island text offset)"
+ },
+ "s1/x-stack-in-card-tile-cardmod-dark": {
+  "pixel": 0.0202,
+  "bounds": 2,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.01,
+  "reason": "sub-pixel text: the same texts and sizes, 1 px apart since Vitro lays its letter-spaced tile text out on linear advances; the stack's 2 px bounds are older (2026-11-29, fake HA)"
+ },
+ "s1/x-stack-in-card-tile-cardmod-light": {
+  "pixel": 0.0205,
+  "bounds": 2,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.04,
+  "reason": "sub-pixel text: the same texts and sizes, 1 px apart since Vitro lays its letter-spaced tile text out on linear advances; the stack's 2 px bounds are older (2026-11-29, fake HA)"
+ },
+ "tablet/more-info-update-notes": {
+  "pixel": 0,
+  "bounds": 4.5,
+  "font": 0.2,
+  "missingText": 0,
+  "region": 0,
+  "reason": "On the tablet, Chromium capture environment 3 and GeckoView round Roboto’s normal line boxes differently across the release notes dialog. Vitro is 4.406 CSS px taller than Chromium. At 2x, GeckoView measures 565.133 CSS px and Vitro 565.500 (#1994, 2026-12-12, fake HA)."
+ },
+ "tablet/more-info-update-skipped": {
+  "pixel": 0,
+  "bounds": 2.3,
+  "font": 0,
+  "missingText": 0,
+  "region": 0,
+  "reason": "On the tablet, Chromium capture environment 3 and GeckoView round Roboto’s normal line boxes differently across the skipped update dialog. Vitro is 2.250 CSS px taller than Chromium. At 2x, GeckoView measures 379.767 CSS px and Vitro 380.000 (#1994, 2026-12-12, fake HA)."
+ },
+ "s1/x-census-button-card-legacy-action-style-list": {
+  "pixel": 0.0042,
+  "bounds": 2.1,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.02,
+  "reason": "GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): button-card's name line is 33 device px at 1.5x on Android's Roboto, where Chromium, which this reference was captured in, gives 30, so the card is about 2.1 CSS px taller than in Chromium. The device run matches GeckoView (2026-12-03, fake HA, batch 8)"
+ },
+ "s1/x-census-button-card-blank": {
+  "pixel": 0.0021,
+  "bounds": 2.1,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.02,
+  "reason": "GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): button-card's name line is 33 device px at 1.5x on Android's Roboto, where Chromium, which this reference was captured in, gives 30, so the card is about 2.1 CSS px taller than in Chromium. The device run matches GeckoView (2026-12-03, fake HA, batch 8)"
+ },
+ "s1/vertical-stack-in-card-nested": {
+  "pixel": 0.02,
+  "bounds": 2.5,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.05,
+  "reason": "vertical-stack-in-card 1.1.4 holding HA's vertical stack of two bordered tiles and an entities card: at 1.5x the card comes out 2.1 CSS px shorter than HA's (each text 0.5 to 0.7 px higher per box above it). HA keeps each bordered tile 56 px tall while Vitro's snaps the tile's 1 px border to one device px, the drift a plain vertical stack of tiles has too (x-vertical-stack-tile-*), here over three boxes; at 2x it's 0.2 px (2026-12-05, fake HA)"
+ },
+ "mirror/vertical-stack-in-card-nested": {
+  "pixel": 0.02,
+  "bounds": 2.5,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.05,
+  "reason": "vertical-stack-in-card 1.1.4 holding HA's vertical stack of two bordered tiles and an entities card: at 1.5x the card comes out 2.1 CSS px shorter than HA's (each text 0.5 to 0.7 px higher per box above it). HA keeps each bordered tile 56 px tall while Vitro's snaps the tile's 1 px border to one device px, the drift a plain vertical stack of tiles has too (x-vertical-stack-tile-*), here over three boxes; at 2x it's 0.2 px (2026-12-05, fake HA)"
+ }
 }
