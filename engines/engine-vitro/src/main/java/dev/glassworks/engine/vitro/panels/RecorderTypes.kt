@@ -4,10 +4,21 @@
 
 package dev.glassworks.engine.vitro.panels
 
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.HaStringCompare
 import java.util.Locale
 import org.json.JSONArray
 import org.json.JSONObject
+
+internal data class RecorderOption(val key: String, val label: String, val expandable: Boolean = false, val last: Boolean = false,
+        val expanded: Boolean = false)
+
+internal interface RecorderOptions {
+    fun rows(search: String, expanded: Set<String> = emptySet()): List<RecorderOption>
+
+    fun toggle(value: List<String>, key: String): List<String> = if (key in value) value - key else value + key
+}
 
 /** entity_type.ts and ha-filter-entity-types.ts. Search changes the visible rows, never the sibling set. */
 internal class RecorderTypes(
@@ -15,10 +26,7 @@ internal class RecorderTypes(
     private val locale: Locale = Locale.getDefault(),
     titles: JSONObject? = null,
     components: JSONObject? = null,
-) {
-    data class Row(val key: String, val label: String, val expandable: Boolean = false, val last: Boolean = false,
-        val expanded: Boolean = false)
-
+) : RecorderOptions {
     private val compare = HaStringCompare(locale)
     constructor(states: JSONArray, locale: Locale = Locale.getDefault(), titles: JSONObject? = null, components: JSONObject? = null) :
         this(classesOf(states), locale, titles, components)
@@ -54,13 +62,22 @@ internal class RecorderTypes(
         }
     }
 
-    fun rows(search: String, expanded: Set<String>, fallback: (String) -> String): List<Row> {
+    override fun rows(search: String, expanded: Set<String>) = rows(search, expanded) { key ->
+        val domain = key.substringBefore('/')
+        when (val dc = key.substringAfter('/', "")) {
+            "" -> domain
+            "none" -> HaText.ui("ui.components.filter-entity-types.no_device_class")
+            else -> HaDisplay.deviceClassName(domain, dc) ?: dc
+        }
+    }
+
+    fun rows(search: String, expanded: Set<String>, fallback: (String) -> String): List<RecorderOption> {
         fun label(key: String) = names[key] ?: fallback(key)
         val term = search.lowercase()
-        fun matches(row: Row) = row.key.substringAfter('/').lowercase().contains(term) || row.label.lowercase().contains(term)
-        val sorted = compareBy<Row, String>(compare) { it.label }
+        fun matches(row: RecorderOption) = row.key.substringAfter('/').lowercase().contains(term) || row.label.lowercase().contains(term)
+        val sorted = compareBy<RecorderOption, String>(compare) { it.label }
         return buildList {
-            for (parent in classes.keys.map { Row(it, label(it)) }.sortedWith(sorted)) {
+            for (parent in classes.keys.map { RecorderOption(it, label(it)) }.sortedWith(sorted)) {
                 val domain = parent.key
                 val reveal = !matches(parent)
                 val open = reveal || domain in expanded
@@ -69,8 +86,8 @@ internal class RecorderTypes(
                 val siblings = classes.getValue(domain).takeIf { it.size > 1 }.orEmpty()
                 val children = if (!open) emptyList() else siblings.map { dc ->
                     val key = "$domain/$dc"
-                    Row(key, label(key))
-                }.filter { !reveal || matches(it) }.sortedWith(compareBy<Row> { it.key.endsWith("/none") }.then(sorted))
+                    RecorderOption(key, label(key))
+                }.filter { !reveal || matches(it) }.sortedWith(compareBy<RecorderOption> { it.key.endsWith("/none") }.then(sorted))
                 if (reveal && children.isEmpty()) continue
                 add(parent.copy(expandable = siblings.isNotEmpty(), expanded = open))
                 children.forEachIndexed { index, child -> add(child.copy(last = index == children.lastIndex)) }
@@ -84,7 +101,7 @@ internal class RecorderTypes(
     fun hasClass(key: String): Boolean =
         key.substringAfter('/') in classes[key.substringBefore('/')].orEmpty()
 
-    fun toggle(value: List<String>, key: String): List<String> {
+    override fun toggle(value: List<String>, key: String): List<String> {
         val domain = key.substringBefore('/')
         val selected = value.toMutableSet()
         val siblings = classes[domain].orEmpty().map { "$domain/$it" }

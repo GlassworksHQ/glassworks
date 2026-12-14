@@ -18,6 +18,7 @@ import dev.glassworks.engine.gecko.GeckoEngine
 import dev.glassworks.engine.vitro.panels.HistoryQuery
 import dev.glassworks.engine.vitro.panels.RecorderEdit
 import dev.glassworks.engine.vitro.panels.RecorderFilters
+import dev.glassworks.engine.vitro.panels.RecorderIntegrations
 import dev.glassworks.engine.vitro.panels.RecorderStorage
 import dev.glassworks.engine.vitro.panels.RecorderStorageHost
 import dev.glassworks.engine.vitro.panels.RecorderTypes
@@ -114,6 +115,16 @@ class RecorderWriteProbe {
                 mount(name, "$name-type")
                 save(RecorderEdit.filters(q, RecorderFilters(types = types.toggle(selection, key))))
                 mount(name, "$name-cleared")
+                // Distinct sets for the integration and its removal so no earlier request can pass.
+                save(RecorderEdit.targets(q, mapOf("entity_id" to listOf(light, "sensor.outside", "sensor.spare"))))
+                val options = RecorderIntegrations(JSONArray("""[{"domain":"demo"},{"domain":"group","name":"Group"}]"""),
+                    null, java.util.Locale.ENGLISH)
+                val group = options.rows("Grou").single().key
+                val selected = options.toggle(emptyList(), group)
+                save(RecorderEdit.filters(q, RecorderFilters(integrations = selected)))
+                mount(name, "$name-integration")
+                save(RecorderEdit.filters(q, RecorderFilters(integrations = options.toggle(selected, group))))
+                mount(name, "$name-all")
             }
         } finally {
             ins.runOnMainSync { storage.close(); page?.close(); activity.finish() }

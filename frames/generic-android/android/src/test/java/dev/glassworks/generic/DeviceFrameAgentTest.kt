@@ -76,6 +76,20 @@ class DeviceFrameAgentTest {
         val untrusted = DeviceFrameAgent("lululemon-mirror-1.1", props, btFile, bundleFile, ownerUid = { 10099 })
         assertNull(untrusted.bundle.state())
         assertFalse(untrusted.offers(AgentCapability.FRAME_BUNDLE))
+        // Unreadable root-owned frame-bundle (SELinux Enforcing 0.1.0 boot image) falls back to loader properties
+        val unreadable = File(pubDir, "missing-or-unreadable")
+        val fallbackProps = FakeProps(mutableMapOf(
+            FrameRelease.ID_PROP to "lululemon-mirror-1.1",
+            DeviceFrameAgent.Names.BUNDLE_STATE_PROP to "none",
+            DeviceFrameAgent.Names.BUNDLE_STAGED_PROP to "1.1.6",
+        ))
+        val fallbackAgent = DeviceFrameAgent("lululemon-mirror-1.1", fallbackProps, btFile, unreadable, ownerUid = { 0 })
+        assertEquals("none - 0 1.1.6\n", fallbackAgent.bundle.state())
+        assertTrue(fallbackAgent.offers(AgentCapability.FRAME_BUNDLE))
+        // Non-root owner still cannot trigger the fallback
+        val untrustedFallback = DeviceFrameAgent("lululemon-mirror-1.1", fallbackProps, btFile, unreadable, ownerUid = { 10099 })
+        assertNull(untrustedFallback.bundle.state())
+        assertFalse(untrustedFallback.offers(AgentCapability.FRAME_BUNDLE))
         // Stopped or restarting service must not report as available
         for (state in listOf("", "stopped", "restarting")) {
             val down = FakeProps(mutableMapOf(
