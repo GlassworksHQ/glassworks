@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { aliasTransitions, batchManifest, batchManifestPath, buttonCardTemplates, caseViewports, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, flowRows, gridTheme, holdsClock, GRID, GRID_THEME, halves, islandArea, islandCards, MAX_ISLAND_AREA, MAX_ISLANDS, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, DIALOG_KEY, screenExtras, sectionOrder, shard, sizedCard, skipReason, sortByViewport, spillsRight, VIEWPORTS, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
+import { aliasTransitions, batchManifest, batchManifestPath, buttonCardTemplates, caseViewports, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, flowRows, gridTheme, holdsClock, GRID, GRID_THEME, halves, islandArea, islandCards, MAX_ISLAND_AREA, MAX_ISLANDS, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, DIALOG_KEY, screenExtras, sectionOrder, shard, shardPlan, screenCost, SCREENS_PER_SHARD, sizedCard, skipReason, sortByViewport, spillsRight, VIEWPORTS, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
 import { heightOf as planHeightOf, loadCases, refOf } from '../lib/corpus.mjs';
 
 const light = (id, state, extra = {}) => ({
@@ -352,7 +352,9 @@ test('transitions of one entity get it under ids of their own, renamed wherever 
 test('a failed batch splits in halves until the culprit is alone, and shards interleave', () => {
   assert.deepEqual(halves(['a', 'b', 'c']), [['a', 'b'], ['c']]);
   assert.deepEqual(halves(['a']), [['a']]);
-  assert.deepEqual(shard([0, 1, 2, 3, 4], 1, 2), [1, 3]);
+  const screens = Array.from({ length: 5 }, (_, i) => ({ id: i, cases: ['tile'] }));
+  assert.deepEqual(shard(screens, 0, 2).map(b => b.id), [0, 3, 4]);
+  assert.deepEqual(shard(screens, 1, 2).map(b => b.id), [1, 2]);
 });
 
 test("a screen's profile language: the fixture's user data, else the home's, else none", () => {
@@ -573,5 +575,94 @@ test('chrome_dashboard preserves button_card_templates and batchManifest preserv
   assert.match(batchManifestPath('/tmp/parity-out', 'b000'), /b000[/\\]batch\.json$/);
   for (const bad of ['../escape', '..\\escape', '..', '.', 'a/b', '/abs', '']) {
     assert.throws(() => batchManifestPath('/tmp/parity-out', bad), /invalid batch id|not inside/i, `refuses ${JSON.stringify(bad)}`);
+  }
+});
+
+test('shards distribute expensive screens even when every fourth batch needs a redraw', () => {
+  const batches = Array.from({ length: 40 }, (_, i) => i % 4 === 0
+    ? { id: i, cases: ['a', 'b'] } : { id: i, panel: '/history', viewport: 'wide', cases: ['c'] });
+  const groups = [0, 1, 2, 3].map(i => shard(batches, i, 4));
+  assert.deepEqual(groups.flat().map(b => b.id).sort((a, b) => a - b), batches.map(b => b.id));
+  for (const group of groups) {
+    assert.equal(group.length, 10);
+    assert.ok([2, 3].includes(group.filter(b => !b.panel).length));
+  }
+});
+
+test('every screen kind contributes positive draw time', () => {
+  const kinds = {
+    panel: { panel: '/history' }, chrome: { chrome: {} }, toast: { toast: { message: 'Saved' }, viewport: 'wide' },
+    transition: { transition: {} },
+    dialog: { more_info: 'light.demo' }, sheet: { more_info: 'light.demo', viewport: 'compact' },
+    actionDialog: { dialog: 'confirm' }, actionDialogViewport: { dialog: 'code-number', viewport: 'narrow' },
+    view: { key: 'view:example' }, packed: { cases: ['a', 'b'] }, single: { cases: ['a'] },
+  };
+  for (const [kind, batch] of Object.entries(kinds)) assert.ok(screenCost(batch) > 0, kind);
+  assert.equal(screenCost(kinds.toast), 20);
+  assert.equal(screenCost(kinds.actionDialog), 32);
+  assert.equal(screenCost(kinds.actionDialogViewport), 32);
+});
+
+test('both count and cost limit a shard, with a separate charge for each sheet', () => {
+  const panel = { panel: '/history' };
+  const dialog = { more_info: 'light.demo' };
+  const sheet = { ...dialog, viewport: 'compact' };
+  const packed = { cases: ['a', 'b'] };
+  assert.ok(screenCost(dialog) + 2 * screenCost(sheet) > screenCost(packed));
+  assert.deepEqual(shardPlan(Array(SCREENS_PER_SHARD).fill(panel)).sizes, [SCREENS_PER_SHARD]);
+  assert.equal(shardPlan(Array(SCREENS_PER_SHARD + 1).fill(panel)).sizes.length, 2);
+  assert.ok(shardPlan(Array(SCREENS_PER_SHARD).fill(packed)).sizes.length > 1);
+  const mixed = Array.from({ length: 574 }, (_, i) => [panel, dialog, sheet, packed][i % 4]);
+  const { sizes, seconds } = shardPlan(mixed);
+  assert.ok(sizes.length > 12);
+  assert.ok(Math.max(...sizes) <= SCREENS_PER_SHARD);
+  assert.ok(Math.max(...sizes) - Math.min(...sizes) <= 1);
+  assert.ok(Math.max(...seconds) - Math.min(...seconds) <= screenCost(packed));
+});
+
+test('a matrix case cannot read a reference outside its frame', () => {
+  assert.throws(() => refOf('/corpus', '../other/fixture'), /not inside/);
+});
+
+test('view_config cases expand device_viewports alongside their default canvas screen (#2227)', () => {
+  const withVp = {
+    id: 'view-sidebar',
+    device_viewports: ['narrow'],
+    view_config: { type: 'sidebar', cards: [{ type: 'tile', entity: 'light.a' }] },
+    fixture: { states: { 'light.a': { state: 'on' } } },
+  };
+  const plain = {
+    id: 'view-plain',
+    view_config: { type: 'masonry', cards: [{ type: 'tile', entity: 'light.a' }] },
+    fixture: { states: { 'light.a': { state: 'on' } } },
+  };
+  const batches = planBatches([withVp, plain], { heightOf: () => 200, budget: 5400 });
+  const sidebarBatches = batches.filter((b) => b.cases[0] === 'view-sidebar');
+  assert.equal(sidebarBatches.length, 2, 'default canvas view plus narrow viewport screen');
+  assert.equal(sidebarBatches[0].viewport, undefined);
+  assert.equal(sidebarBatches[1].viewport, 'narrow');
+  assert.deepEqual(sidebarBatches[1].canvas, VIEWPORTS.narrow);
+  const manifest = batchManifest(sidebarBatches[1], [withVp]);
+  assert.equal(manifest.viewport, 'narrow');
+  assert.equal(manifest.sections, null);
+
+  const plainBatches = batches.filter((b) => b.cases[0] === 'view-plain');
+  assert.equal(plainBatches.length, 1, 'view_config without device_viewports stays a single default view screen');
+  assert.equal(plainBatches[0].viewport, undefined);
+});
+
+test('real narrow-view corpus files (view-sidebar, view-masonry, sections-sidebar-tabs) plan narrow screens (#2227)', () => {
+  const ids = ['view-sidebar', 'view-masonry', 'sections-sidebar-tabs'];
+  const cases = ids.map((id) => {
+    const url = new URL(`../../../engines/engine-vitro/src/test/parity/corpus/${id}.json`, import.meta.url);
+    return { id, ...JSON.parse(readFileSync(url, 'utf8')) };
+  });
+  const batches = planBatches(cases, { heightOf: () => 200, budget: 5400 });
+  for (const id of ids) {
+    const forCase = batches.filter((b) => b.cases[0] === id);
+    assert.equal(forCase.length, 2, `${id}: expected default view plus narrow viewport screen`);
+    assert.equal(forCase[0].viewport, undefined, `${id}: default canvas view screen preserved`);
+    assert.equal(forCase[1].viewport, 'narrow', `${id}: narrow viewport screen planned`);
+    assert.deepEqual(forCase[1].canvas, VIEWPORTS.narrow, `${id}: narrow canvas dimensions`);
   }
 });

@@ -795,8 +795,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         /** Drawn from HA's own parts (the state header, the modes select) inside its 24 px `.content`. */
         val ALARM: MoreInfoPresenter = Adapter(setOf("alarm_control_panel"), MoreInfoPadding.CONTENT) { id, _, s -> buildAlarm(id, s) }
 
-        val ACTION: MoreInfoPresenter = Adapter(setOf("script")) { id, _, _ -> buildScript(id) }
-
         /**
          * HA's default dialog with the domain's state row: a select's menu, a button's Press ([MoreInfoStateCard]). Its
          * own presenter, as these are dialogs the sheet draws.
@@ -1144,27 +1142,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 HaCodeDialog.ask(ctx, s.attributes["code_format"]?.toString(), title, title, onCancel = revert) { send(it) }
             }
         }
-    }
-
-    private fun buildScript(id: String): (EntityState?) -> Unit {
-        val timeLabel = timeLabel()
-        val button = text(16f, Color.WHITE, Inter.MEDIUM).apply {
-            this.text = HaText.ui("ui.card.script.run")
-            gravity = Gravity.CENTER
-            setPadding(ctx.px(36f), 0, ctx.px(36f), 0)
-            background = GradientDrawable().apply {
-                cornerRadius = 999f
-                setColor(theme.primaryColor)
-            }
-            isClickable = true
-            ripple(this)
-            // A script with fields never runs from here without them: HA's own dialog, with their form, takes More
-            // Info for such a script (VitroView.openMoreInfo), and this sheet doesn't start it.
-            setOnGuardedClick { EntityRowControls.runScript(ctx, id, onFields = {}) }
-        }
-        addCentered(button, topDp = 24f, heightDp = 52f)
-        addCentered(timeLabel, topDp = 12f)
-        return { s -> timeLabel.text = relativeTime(s) }
     }
 
     /**

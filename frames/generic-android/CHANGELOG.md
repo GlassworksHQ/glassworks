@@ -11,6 +11,9 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 ## [Unreleased]
 
+### Fixed
+- **Climate history graphs in Vitro match Home Assistant's heating and cooling shading** and draw temperature lines on top of the shaded area.
+
 ## [1.1.6] - 2026-12-13
 
 **Lets lululemon Studio Mirror 1.1 panels on frame 0.1.0 install signed frame updates from Home Assistant.**

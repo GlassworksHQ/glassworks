@@ -8,6 +8,15 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ## [Unreleased]
 
+### Changed
+- **Kiln Undo on devices without a `/data` factory reset (Shelly Wall Display XL, SONOFF NSPanel Pro 120, and lululemon Studio Mirror 1.1) now uses a single restore flow** with a *Panel won't start? Restore boot only* rescue skip on the *Remove Glassworks* step, instead of showing a second radio option that doesn't wipe `/data`.
+- **Kiln's reports ask "How can we reach you?" instead of for a GitHub username:** leave an email, a Discord name or
+  anything else, or nothing. It's public with the report; to stay anonymous, copy the report and email it to
+  hi@glassworks.dev.
+
+### Fixed
+- **Climate history graphs in Vitro match Home Assistant's heating and cooling shading** and draw temperature lines on top of the shaded area.
+
 ## [1.1.5] - 2026-12-13
 
 **Vitro follows your Home Assistant theme and draws the sidebar, dashboard title, tabs and menus natively.**

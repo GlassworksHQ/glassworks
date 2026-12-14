@@ -2,8 +2,8 @@
  "case": "more-info-climate-heat-cool-light",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "508348068cbf53f7df29d09d83c5af7466c33f0afd5424c09f7ed5bb4d51097c",
- "captureEnv": 2,
+ "pngSha256": "69f02dce6af2d3173fa318a11415826b8fb8369e2bf3abb73efd702dcf2be7bd",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -29,7 +29,8 @@
    "w": 720,
    "h": 1232,
    "type": "ha-more-info-dialog",
-   "mode": "bottom-sheet"
+   "mode": "bottom-sheet",
+   "toggleButtons": []
   }
  ],
  "texts": [
@@ -181,7 +182,7 @@
    "clipped": false,
    "text": "Mode",
    "x": 340,
-   "y": 1169,
+   "y": 1168,
    "w": 31.61,
    "h": 14,
    "size": 12,
@@ -194,7 +195,7 @@
    "clipped": false,
    "text": "Heat/Cool",
    "x": 340,
-   "y": 1183,
+   "y": 1184,
    "w": 66.25,
    "h": 16,
    "size": 14,

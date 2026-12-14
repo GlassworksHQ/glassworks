@@ -72,6 +72,7 @@ export async function pageProbe(opts, topLevelViewCards) {
   const LAYOUTS = ['hui-masonry-view', 'hui-sections-view', 'hui-panel-view', 'hui-sidebar-view'];
   const panelMode = !!(opts && opts.panel);
   const chromeMode = !!(opts && opts.chrome);
+  const toastMode = !!(opts && opts.toast);
   const loaded = panelMode
     ? !!(opts.panelInfo && opts.panelInfo.el)
     : chromeMode
@@ -130,11 +131,22 @@ export async function pageProbe(opts, topLevelViewCards) {
   // move the card's paint and nothing else's layout (HA's grid `.card` is relative already). Each call takes the cell
   // from where it is now, so a layout that changed is aligned again (the run probes before and after every
   // screenshot, and keeps one only when they agree).
+  const findViewHeaderHeading = () => {
+    const vh = all.find((e) => e.localName === 'hui-view-header');
+    const heading = vh && vh.shadowRoot && vh.shadowRoot.querySelector('.heading');
+    if (!heading) return null;
+    const card = heading.querySelector('hui-card') || heading.firstElementChild;
+    if (!card || card.hidden) return null;
+    const inner = card.localName === 'hui-card' ? [...card.children].find((c) => c.localName !== 'style') : card;
+    return { heading, inner };
+  };
   let alignedCards = 0;
   if (opts && opts.align) {
     const dpr = window.devicePixelRatio || 1;
     const moved = window.__gwAligned || (window.__gwAligned = new WeakMap());
     const cells = [];
+    const vh = findViewHeaderHeading();
+    if (vh) cells.push(vh.heading);
     for (const sec of all) if (sec.localName === 'hui-grid-section' && sec.shadowRoot) cells.push(...sec.shadowRoot.querySelectorAll('.container > .card'));
     if (!cells.length && topLevelViewCards) cells.push(...topLevelViewCards(document));
     for (const el of cells) {
@@ -162,22 +174,23 @@ export async function pageProbe(opts, topLevelViewCards) {
   // Each slot's cell (a section's grid cell, or a view's top-level card), for the texts it holds ([ownerSlot]).
   const owners = new Map();
   const sections = all.filter((e) => e.localName === 'hui-grid-section');
-  const dialogMode = !!(opts && opts.moreInfo);
-  // A More Info dialog still loading what it shows: HA draws a spinner over or in place of it meanwhile (an update's
+  const dialogMode = !!(opts && (opts.moreInfo || opts.dialogKind));
+  // A More Info or action dialog still loading what it shows: HA draws a spinner over or in place of it meanwhile (an update's
   // release notes, fetched after the dialog opens), and a dialog can hold still between two screenshots while it waits
   // (CI caught `more-info-update-notes` captured with its notes missing). The run waits for none
   // (DeviceParityRun: `dialogPending`). Only the dialog's own spinners count: ones in its composed subtree (the
-  // `ha-more-info-dialog` holding it, its shadow trees and the content slotted into them), shown, and drawn inside its
+  // dialog host holding it, its shadow trees and the content slotted into them), shown, and drawn inside its
   // box. A card's spinner on the page under the dialog can't hold the dialog's readiness.
   let dialogPending = 0;
   if (dialogMode && opts.dialog) {
     const r = opts.dialog.el.getBoundingClientRect();
+    const hostTag = opts.dialog.host || 'ha-more-info-dialog';
     owners.set(opts.dialog.el, 0);
-    slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: 'ha-more-info-dialog', mode: opts.dialog.mode, section: -1 });
+    slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: hostTag, mode: opts.dialog.mode, section: -1 });
     // The composed parent: a shadow root's host, else the parent (slotted content's is its light-DOM parent).
     const up = (n) => (n instanceof ShadowRoot ? n.host : n.parentNode);
     let owner = opts.dialog.el;
-    for (let n = opts.dialog.el; n; n = up(n)) if (n.localName === 'ha-more-info-dialog') { owner = n; break; }
+    for (let n = opts.dialog.el; n; n = up(n)) if (n.localName === hostTag) { owner = n; break; }
     const inDialog = (e) => { for (let n = e; n; n = up(n)) if (n === owner) return true; return false; };
     dialogPending = all.filter((e) => {
       if (e.localName !== 'ha-spinner' && e.localName !== 'ha-circular-progress') return false;
@@ -206,7 +219,31 @@ export async function pageProbe(opts, topLevelViewCards) {
     owners.set(document.body || document.documentElement, 0);
     slots.push({ x: 0, y: 0, w: innerWidth, h: innerHeight, type: 'chrome', section: -1 });
   }
-  if (!dialogMode && !panelMode && !chromeMode) sections.forEach((sec, si) => {
+  if (toastMode && opts.toastInfo && opts.toastInfo.el) {
+    const r = opts.toastInfo.el.getBoundingClientRect();
+    if (r.width >= 1 && r.height >= 1) {
+      owners.set(opts.toastInfo.el, 0);
+      slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: opts.toastInfo.host || 'ha-toast', section: -1 });
+    }
+  }
+  let viewHeaderRect = null;
+  if (!dialogMode && !panelMode && !chromeMode && !toastMode) {
+    const vh = findViewHeaderHeading();
+    if (vh) {
+      let r = vh.heading.getBoundingClientRect();
+      if ((r.width < 1 || r.height < 1) && vh.inner) {
+        const ir = vh.inner.getBoundingClientRect();
+        const ha = vh.inner.shadowRoot && vh.inner.shadowRoot.querySelector('ha-card');
+        r = ir.width >= 1 && ir.height >= 1 ? ir : (ha ? ha.getBoundingClientRect() : ir);
+      }
+      if (r.width >= 1 && r.height >= 1) {
+        viewHeaderRect = r;
+        owners.set(vh.heading, slots.length);
+        slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: vh.inner ? vh.inner.localName : null, section: -1 });
+      }
+    }
+  }
+  if (!dialogMode && !panelMode && !chromeMode && !toastMode) sections.forEach((sec, si) => {
     if (!sec.shadowRoot) return;
     for (const cell of sec.shadowRoot.querySelectorAll('.container > .card')) {
       if (cell.classList.contains('hidden')) continue;
@@ -226,7 +263,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: inner ? inner.localName : null, section: si });
     }
   });
-  if (!dialogMode && !panelMode && !chromeMode && !sections.length && topLevelViewCards) {
+  if (!dialogMode && !panelMode && !chromeMode && !toastMode && !sections.length && topLevelViewCards) {
     for (const card of topLevelViewCards(document)) {
       const inner = [...card.children].find((c) => c.localName !== 'style');
       const r = card.getBoundingClientRect();
@@ -442,8 +479,8 @@ export async function pageProbe(opts, topLevelViewCards) {
     // past its card, so the middle of its whole range can lie outside it.
     const first = [...whole.getClientRects()].find((r) => r.width > 0 && r.height > 0) || wr;
     const owned = ownerSlot(box);
-    // A dialog's texts are the ones inside it: a card's text under its scrim isn't the dialog's wherever it lies.
-    const slot = owned >= 0 || dialogMode ? owned : slotOf({ left: first.left, top: first.top, width: Math.min(first.width, 2), height: first.height });
+    // A dialog's or toast's texts are the ones inside it: a card's text under its scrim or toast bar isn't theirs wherever it lies.
+    const slot = owned >= 0 || dialogMode || toastMode ? owned : slotOf({ left: first.left, top: first.top, width: Math.min(first.width, 2), height: first.height });
     if (slot < 0 || !visible(box)) return;
     const st = getComputedStyle(box);
     // Every clipping ancestor up to the card (flat tree): the shown area is their padding boxes' intersection. The
@@ -1007,15 +1044,18 @@ export async function pageProbe(opts, topLevelViewCards) {
         if (inSidebar(holders[i])) { texts.splice(i, 1); holders.splice(i, 1); }
       }
     }
+  } else if (toastMode && opts.toastInfo && opts.toastInfo.el) {
+    addReg('toast', opts.toastInfo.el.getBoundingClientRect(), true);
   } else if (dialogMode && opts.dialog) {
-    const mi = findIn(document, 'ha-more-info-dialog');
+    const hostTag = opts.dialog.host || 'ha-more-info-dialog';
+    const mi = findIn(document, hostTag);
     if (mi && mi.shadowRoot) {
       if (opts.dialog.mode === 'bottom-sheet') {
         const bs = findIn(mi.shadowRoot, 'ha-bottom-sheet');
         if (bs) addReg('handle', handleRectOf(bs), true);
       }
-      const hdr = findIn(mi.shadowRoot, 'ha-dialog-header');
-      if (hdr && visible(hdr)) addReg('header', hdr.getBoundingClientRect(), false);
+      const hdr = findVisibleSelIn(mi.shadowRoot, 'ha-dialog-header');
+      if (hdr) addReg('header', hdr.getBoundingClientRect(), false);
       const footer = findVisibleSelIn(mi.shadowRoot, '[slot="footer"]') || findVisibleSelIn(mi.shadowRoot, 'ha-dialog-footer') || findVisibleSelIn(mi.shadowRoot, '.footer');
       if (footer) {
         const fr = footer.getBoundingClientRect();
@@ -1035,6 +1075,8 @@ export async function pageProbe(opts, topLevelViewCards) {
         }
       }
     }
+  } else if (viewHeaderRect) {
+    addReg('view-header', viewHeaderRect, true);
   }
   return {
     loaded, slots, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, panelPending, chromePending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
@@ -1132,6 +1174,150 @@ export function moreInfoDialog(opts) {
     if (ha) {
       ha.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: opts.moreInfo }, bubbles: true, composed: true }));
       window.__gwMoreInfo = { id: opts.moreInfo, at: Date.now() };
+    }
+  }
+  return null;
+}
+
+/**
+ * HA's confirmation (`dialog-box`) or code-entry (`dialog-enter-code`) dialog for `opts.dialogKind` (#2212):
+ * returns `{el, mode, host}` once the dialog surface is drawn, else clicks the card's real trigger (tile tap for
+ * `confirm`, unselected `alarm-modes` option for `code-number`, enabled `lock-commands` button for `code-text`), once
+ * every 5 s until open. When `opts.freeze` is set and the dialog has a focused text input, hides its blinking caret
+ * (`caretColor = 'transparent'`) without blurring focus so the focused label/border state stays intact across captures.
+ * Runs inside HA's page: self-contained, as [pageProbe].
+ */
+export function actionDialog(opts) {
+  const kind = opts && opts.dialogKind;
+  if (!kind) return null;
+  const find = (root, name) => {
+    if (!root) return null;
+    for (const e of root.querySelectorAll('*')) {
+      if (e.localName === name) return e;
+      if (e.shadowRoot) { const f = find(e.shadowRoot, name); if (f) return f; }
+    }
+    return null;
+  };
+  const findAll = (root, name, out = []) => {
+    if (!root) return out;
+    for (const e of root.querySelectorAll('*')) {
+      if (e.localName === name) out.push(e);
+      if (e.shadowRoot) findAll(e.shadowRoot, name, out);
+    }
+    return out;
+  };
+  const hostTag = kind === 'confirm' ? 'dialog-box' : 'dialog-enter-code';
+  const hostEl = find(document, hostTag);
+  if (hostEl && hostEl.shadowRoot) {
+    for (const wrapper of ['wa-dialog', 'wa-drawer']) {
+      const w = find(hostEl.shadowRoot, wrapper);
+      const d = w && w.shadowRoot && w.shadowRoot.querySelector('dialog');
+      if (!d) continue;
+      const r = d.getBoundingClientRect();
+      if (r.width >= 1 && r.height >= 1) {
+        if (opts && opts.freeze) {
+          for (const inp of findAll(hostEl.shadowRoot, 'input')) {
+            if (inp.style) inp.style.caretColor = 'transparent';
+          }
+        }
+        return { el: d, mode: wrapper === 'wa-drawer' ? 'bottom-sheet' : 'dialog', host: hostTag };
+      }
+    }
+  }
+  const asked = window.__gwActionDialog;
+  // Timed by performance.now() because holdClock freezes Date.now() during parity runs.
+  const now = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+  if (!asked || asked.kind !== kind || now - asked.at > 5000) {
+    let target = null;
+    if (kind === 'confirm') {
+      const tile = find(document, 'hui-tile-card');
+      const tc = tile && tile.shadowRoot && find(tile.shadowRoot, 'ha-tile-container');
+      target = (tc && tc.shadowRoot && (tc.shadowRoot.querySelector('[role="button"]') || tc.shadowRoot.querySelector('.background')))
+        || (tile && tile.shadowRoot && (tile.shadowRoot.querySelector('.background') || tile.shadowRoot.querySelector('ha-card')))
+        || find(document, 'hui-button-card');
+    } else if (kind === 'code-number') {
+      const feat = find(document, 'hui-alarm-modes-card-feature');
+      const sel = feat && feat.shadowRoot && find(feat.shadowRoot, 'ha-control-select');
+      const optsEls = sel && sel.shadowRoot ? [...sel.shadowRoot.querySelectorAll('.option, button')] : [];
+      target = optsEls.find((o) => !o.selected && !(o.classList && o.classList.contains('selected')) && o.getAttribute('aria-checked') !== 'true') || optsEls[0] || null;
+    } else if (kind === 'code-text') {
+      const feat = find(document, 'hui-lock-commands-card-feature');
+      const btns = feat && feat.shadowRoot ? findAll(feat.shadowRoot, 'ha-control-button') : [];
+      target = btns.find((b) => !b.disabled && !b.hasAttribute('disabled')) || null;
+      if (target && target.shadowRoot) target = target.shadowRoot.querySelector('button') || target;
+    }
+    if (target && typeof target.click === 'function') {
+      target.click();
+      window.__gwActionDialog = { kind, at: now };
+    }
+  }
+  return null;
+}
+
+/**
+ * HA's toast notification (`notification-manager` -> `ha-toast`, #2213): dispatches `hass-notification` with
+ * `duration: -1` (held until closed) once every 5 s until `.toast.active.visible` is drawn at full opacity, then
+ * returns `{el, host: 'ha-toast'}`. Runs inside HA's page: self-contained, as [pageProbe].
+ */
+export function toastState(opts) {
+  const cfg = opts && opts.toast;
+  if (!cfg || !cfg.message) return null;
+  const find = (root, name) => {
+    if (!root) return null;
+    for (const e of root.querySelectorAll('*')) {
+      if (e.localName === name) return e;
+      if (e.shadowRoot) { const f = find(e.shadowRoot, name); if (f) return f; }
+    }
+    return null;
+  };
+  const findAll = (root, name, out = []) => {
+    if (!root) return out;
+    for (const e of root.querySelectorAll('*')) {
+      if (e.localName === name) out.push(e);
+      if (e.shadowRoot) findAll(e.shadowRoot, name, out);
+    }
+    return out;
+  };
+  const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+  const textOf = (el) => {
+    if (!el) return '';
+    if (typeof el.textContent === 'string' && el.textContent) return el.textContent;
+    return (el.childNodes || []).map((c) => (c.nodeType === 3 ? (c.data || c.nodeValue || '') : textOf(c))).join('');
+  };
+  const key = JSON.stringify(cfg);
+  const asked = window.__gwToastSent;
+  // Timed by performance.now() because holdClock freezes Date.now() during parity runs.
+  const now = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+  const wantMsg = norm(cfg.message);
+  if (asked && asked.key === key) {
+    const mgr = find(document, 'notification-manager');
+    const toastEls = mgr && mgr.shadowRoot ? findAll(mgr.shadowRoot, 'ha-toast') : [];
+    for (let i = toastEls.length - 1; i >= 0; i--) {
+      const toastEl = toastEls[i];
+      const surface = toastEl && toastEl.shadowRoot && toastEl.shadowRoot.querySelector('.toast.active.visible');
+      if (!surface) continue;
+      const msgEl = surface.querySelector && surface.querySelector('.message');
+      const shownMsg = norm((typeof toastEl.labelText === 'string' && toastEl.labelText) || textOf(msgEl));
+      if (shownMsg !== wantMsg) continue;
+      const r = surface.getBoundingClientRect();
+      const op = parseFloat(getComputedStyle(surface).opacity);
+      if (r.width >= 1 && r.height >= 1 && (Number.isNaN(op) || op >= 0.99)) {
+        return { el: surface, host: 'ha-toast' };
+      }
+      return null;
+    }
+  }
+  if (!asked || asked.key !== key || now - asked.at > 5000) {
+    const ha = document.querySelector('home-assistant');
+    if (ha) {
+      const detail = {
+        message: cfg.message,
+        duration: -1,
+        dismissable: Boolean(cfg.dismissable),
+        ...(cfg.action ? { action: { text: cfg.action, action: () => {} } } : {}),
+      };
+      ha.dispatchEvent(new CustomEvent('hass-notification', { detail, bubbles: true, composed: true }));
+      window.__gwToastSent = { key, at: now };
     }
   }
   return null;
@@ -1366,8 +1552,14 @@ export function panelState(opts) {
   let pickerOpen = false;
   let pickerEl = null;
   const action = opts.panelAction;
-  if (action === 'filter_integrations' || action === 'filter_types' || action === 'filter_types_scrolled') {
-    const filter = find(el.shadowRoot, action === 'filter_integrations' ? 'ha-filter-integrations' : 'ha-filter-entity-types');
+  const filterTag = {
+    filter_integrations: 'ha-filter-integrations',
+    filter_types: 'ha-filter-entity-types',
+    filter_types_scrolled: 'ha-filter-entity-types',
+    filter_causes: 'ha-filter-logbook-causes',
+  }[action];
+  if (filterTag) {
+    const filter = find(el.shadowRoot, filterTag);
     const root = filter?.shadowRoot;
     if (!filter?.expanded) {
       const summary = find(root, 'ha-expansion-panel')?.shadowRoot?.querySelector('#summary');
@@ -1962,8 +2154,10 @@ export function probeSource(topLevelViewCards) {
     const h = (${hasSettle})();
     const extra = {
       ...(opts && opts.moreInfo ? { dialog: (${moreInfoDialog})(opts) } : {}),
+      ...(opts && opts.dialogKind ? { dialog: (${actionDialog})(opts) } : {}),
       ...(opts && opts.panel ? { panelInfo: (${panelState})(opts) } : {}),
       ...(opts && opts.chrome ? { chromeInfo: (${chromeState})(opts) } : {}),
+      ...(opts && opts.toast ? { toastInfo: (${toastState})(opts) } : {}),
     };
     const r = await (${pageProbe})({ ...(opts || {}), ...extra }, ${topLevelViewCards});
     if (m.columnOf.size && r.slots.every((s) => s.section === -1)) {

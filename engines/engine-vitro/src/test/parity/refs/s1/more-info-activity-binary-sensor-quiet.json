@@ -2,7 +2,8 @@
  "case": "more-info-activity-binary-sensor-quiet",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "49a13aa6a16dd0e06416023e32af2c3f4e87a79ef836202f7c43aa2e54c89717",
+ "pngSha256": "8d7e9d2bbb2ac750f3dbf78d1641cb6dcbfc5b2fa80e36e46e772b7711ee2ae3",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -29,7 +30,8 @@
    "w": 960,
    "h": 432,
    "type": "ha-more-info-dialog",
-   "mode": "bottom-sheet"
+   "mode": "bottom-sheet",
+   "toggleButtons": []
   }
  ],
  "texts": [
@@ -39,7 +41,7 @@
    "text": "Front Door",
    "x": 56,
    "y": 18,
-   "w": 65.8,
+   "w": 67,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -52,7 +54,7 @@
    "text": "Contact",
    "x": 56,
    "y": 34,
-   "w": 70.16,
+   "w": 70,
    "h": 24,
    "size": 20,
    "weight": 500,
@@ -65,7 +67,7 @@
    "text": "Contact",
    "x": 72,
    "y": 92.41,
-   "w": 48.92,
+   "w": 50,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -78,7 +80,7 @@
    "text": "Yesterday",
    "x": 72,
    "y": 112.2,
-   "w": 61.23,
+   "w": 62,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -89,9 +91,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Closed",
-   "x": 892.97,
+   "x": 894,
    "y": 103.8,
-   "w": 43.03,
+   "w": 42,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -104,7 +106,7 @@
    "text": "History",
    "x": 24,
    "y": 152,
-   "w": 64.33,
+   "w": 64,
    "h": 24,
    "size": 20,
    "weight": 500,
@@ -115,9 +117,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Show more",
-   "x": 865.72,
+   "x": 866,
    "y": 155.8,
-   "w": 70.28,
+   "w": 70,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -130,7 +132,7 @@
    "text": "Activity",
    "x": 24,
    "y": 268,
-   "w": 66.94,
+   "w": 67,
    "h": 24,
    "size": 20,
    "weight": 500,
@@ -141,9 +143,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Show more",
-   "x": 865.72,
+   "x": 866,
    "y": 271.8,
-   "w": 70.28,
+   "w": 70,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -154,9 +156,9 @@
    "slot": 0,
    "clipped": false,
    "text": "No activity found.",
-   "x": 425.47,
+   "x": 425,
    "y": 323,
-   "w": 109.06,
+   "w": 110,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -221,6 +223,7 @@
    "entity_component": {
     "component.binary_sensor.entity_component._.state.off": "Off",
     "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.door.name": "Door",
     "component.binary_sensor.entity_component.door.state.off": "Closed",
     "component.binary_sensor.entity_component.door.state.on": "Open"
    },
@@ -228,6 +231,58 @@
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "binary_sensor.front_door_contact"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": "dev-front-door",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "binary_sensor.front_door_contact",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-binary_sensor-front_door_contact",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {},
+    "original_name": "Contact",
+    "platform": "zha",
+    "translation_key": null,
+    "unique_id": "binary_sensor.front_door_contact",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  },
   {
    "request": {
     "type": "history/stream",

@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-"""Which corpus cases a pull request can change on the device parity run, and how many shards they need.
+"""Which corpus cases a pull request can change on the device parity run.
 
-What it touches: reads the repo and runs `git diff` and `git show` between two commits. It writes nothing but its
+What it touches: reads the repo, runs `git diff` and `git show` between two commits. It writes nothing but its
 outputs (--github-output, --summary, --cases-file). No device, no network.
 
-    python3 tools/vitro-parity/affected.py --base HEAD^1 [--head HEAD] [--full-label]
-        [--github-output FILE] [--summary FILE] [--cases-file FILE] [--affected-file FILE]
+    python3 tools/vitro-parity/affected.py (--base HEAD^1 | --full REASON) [--head HEAD] [--full-label]
+        [--json] [--github-output FILE] [--summary FILE] [--cases-file FILE] [--affected-file FILE]
 
-pr.yml's `vitro-parity-select` job runs it on a pull request (README.md, "On the device"). Pushes to main and
-exp/vitro and the nightly never do: they draw the whole corpus in 12 shards.
+pr.yml uses this for both selections and full runs. The nightly always draws the whole corpus.
 
 How it decides, with no list of which file draws which card kept by hand:
   - Vitro's own Kotlin (engines/engine-vitro/src/main/java): each changed line belongs to a top-level declaration (a
@@ -24,13 +23,12 @@ How it decides, with no list of which file draws which card kept by hand:
   - The corpus: a changed case (corpus/<id>.json, refs/*/<id>.*), a changed entry of device-known.json, a fixture file
     a case names (or every case, when none names it).
   - What every screen depends on (DEVICE_WIDE: the device harness, the fake HA, the engines' other code, the core, the
-    build, the workflow, this file) draws everything: the full 12 shards.
+    build, the workflow, this file) draws everything.
   - Host-only parts of the harness (capture, sweep, the reporter) change nothing drawn: the smoke set alone checks them.
 Every selection adds the smoke set (SMOKE), so the device harness itself always runs.
 """
 import argparse
 import json
-import math
 import os
 import re
 import subprocess
@@ -56,25 +54,41 @@ ISLAND_RES = "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitr
 # card's entry moves that card between native and island or HA's frontend, nothing else.
 NATIVE_OPTIONS = "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/native-options.json"
 ISLAND = "(island)"  # the card type WebIslandCardView stands for: every case Vitro draws in islands
-# The dialogs and the toast (#1565): each runs only when a tap opens it (`HaCodeDialog.ask`, `HaConfirmDialog.ask` in an
-# action's handler) or an error shows it, and the engine only closes it or clears its caches. A change to one reaches
-# nothing the device draws, whoever names it: the climb stops at it. test_affected.py pins who names each declaration in
-# them today (TAP_ONLY_USERS there), so a card that starts drawing with one (HaCodeDialog's KeypadGrid, say) fails it.
-# (Clarity's hooks are named by code that draws, so a change to them climbs on.)
-TAP_ONLY = (VITRO_SRC + "dev/glassworks/engine/vitro/cards/HaCodeDialog.kt",
-            VITRO_SRC + "dev/glassworks/engine/vitro/cards/HaConfirmDialog.kt",
-            VITRO_SRC + "dev/glassworks/engine/vitro/ui/HaToast.kt")
+# Tap-only files not yet drawn on a device screen (#1565): action dialogs (#2212) and toasts (#2213) are now drawn
+# through DIALOG_FILES and TOAST_FILES below, leaving TAP_ONLY empty. test_affected.py still pins who names
+# DIALOG_FILES declarations so a card that starts drawing with one fails it.
+TAP_ONLY = ()
 
 
 def tap_only(path):
     return matches(path, TAP_ONLY)
 
 
-# Code that runs only once a tap opens a sheet or a dialog (More Info, TAP_ONLY's dialogs and toast), Clarity's
-# hooks, and the native pages (`panels`: HA's History and Activity panels, #1736, #2122): a change there reaches the
-# device run only through a card that uses it to draw, through the More Info cases (MORE_INFO_FILES), or through the
-# panel cases (PANEL_FILES).
-NEVER_DRAWN = (VITRO_SRC + "dev/glassworks/engine/vitro/cards/MoreInfo*.kt",) + TAP_ONLY + (
+# Action dialogs (HaConfirmDialog, HaCodeDialog): the device run opens them on a dialog case's screen (#2212).
+DIALOG_FILES = (VITRO_SRC + "dev/glassworks/engine/vitro/cards/HaCodeDialog.kt",
+                VITRO_SRC + "dev/glassworks/engine/vitro/cards/HaConfirmDialog.kt")
+DIALOG = "(dialog)"
+
+
+def dialog_code(path):
+    return matches(path, DIALOG_FILES)
+
+
+# Native toast notifications (`HaToast`, `HaToastHost`): the device run triggers them on toast cases (#2213).
+TOAST_FILES = (VITRO_SRC + "dev/glassworks/engine/vitro/ui/HaToast.kt",)
+TOAST = "(toast)"
+
+
+def toast_code(path):
+    return matches(path, TOAST_FILES)
+
+
+# Code that runs only once a tap opens a sheet or a dialog (More Info, DIALOG_FILES), toast notifications
+# (TOAST_FILES, #2213), Clarity's hooks, and the native pages (`panels`: HA's History and Activity panels, #1736, #2122):
+# a change there reaches the device run only through a card that uses it to draw, through the More Info cases
+# (MORE_INFO_FILES), through the action dialog cases (DIALOG_FILES), through the panel cases (PANEL_FILES), or
+# through the toast cases (TOAST_FILES).
+NEVER_DRAWN = (VITRO_SRC + "dev/glassworks/engine/vitro/cards/MoreInfo*.kt",) + DIALOG_FILES + TAP_ONLY + TOAST_FILES + (
                # Clarity's hooks: they time and count what Vitro draws for the perf harness, and draw nothing.
                VITRO_SRC + "dev/glassworks/engine/vitro/clarity",
                # Native panels (History, Activity, Add target picker): reach their `panel` cases via PANEL_FILES.
@@ -102,69 +116,8 @@ def more_info_code(path):
 def panel_code(path):
     return matches(path, PANEL_FILES)
 
-# The full run's shard count, and how many screens one shard draws in a selection: the full run's share (494 screens
-# over 12 shards, ~41 screens each, post-#2180), so a selected shard stays well under the 60-minute emulator timeout.
-# Dedicated single-case screens (panels, More Info dialogs/bottom sheets, whole views) count 1 screen per viewport or
-# unit (mirroring lib/batches.mjs caseViewports); packed card cases share screens at CARD_CASES_PER_SCREEN per screen.
-# Shared with .github/workflows/pr.yml (test_pr_yml_and_affected_share_shard_sizing keeps the two in step).
-FULL_SHARDS = 12
-SCREENS_PER_SHARD = 42
-CARD_CASES_PER_SCREEN = 3
-
-
-def panel_viewports(c):
-    """The viewport profiles a panel case draws on the device (mirrors lib/batches.mjs caseViewports)."""
-    profiles = c.get("device_viewports")
-    if isinstance(profiles, list) and profiles:
-        return list(dict.fromkeys(profiles))
-    frames = c.get("frames") if isinstance(c.get("frames"), list) and c.get("frames") else ["s1", "tablet", "mirror"]
-    out = []
-    if "mirror" in frames:
-        out.append("narrow")
-    if c.get("panel_action") and "s1" in frames:
-        out.append("compact")
-    if "tablet" in frames or (not c.get("panel_action") and "s1" in frames):
-        out.append("wide")
-    return out or ["wide"]
-
-
-def case_screens(c):
-    """Dedicated screen count for one case (panels, chrome, More Info dialogs/bottom sheets, whole views), or None for packed cards."""
-    if c.get("panel"):
-        return len(panel_viewports(c))
-    if c.get("chrome"):
-        vps = c.get("device_viewports")
-        return len(set(vps)) if isinstance(vps, list) and vps else 1
-    if c.get("more_info"):
-        vps = c.get("device_viewports")
-        extra = len(set(vps)) if isinstance(vps, list) else 0
-        return 1 + extra
-    if c.get("view_config"):
-        return 1
-    return None
-
-
-def estimate_screens(ids, cases):
-    """Estimated device screens for [ids]: dedicated screens counted exact per viewport/unit, packed card cases grouped
-    at CARD_CASES_PER_SCREEN per screen."""
-    dedicated = 0
-    cards = 0
-    for cid in ids:
-        s = case_screens(cases.get(cid) or {})
-        if s is None:
-            cards += 1
-        else:
-            dedicated += s
-    return dedicated + (math.ceil(cards / CARD_CASES_PER_SCREEN) if cards else 0)
-
-
-def shard_count(screens):
-    """Shards needed for [screens] at SCREENS_PER_SHARD each, clamped to [1, FULL_SHARDS]."""
-    return max(1, min(FULL_SHARDS, math.ceil(screens / SCREENS_PER_SHARD)))
-
 # Always drawn on a pull request, so the device harness runs whatever the change: a native card, cards inside
-# containers, an island, a Sections view drawn whole. (Transitions aren't drawn on the device yet: batches.mjs,
-# skipReason.) test_affected.py checks each exists and the device draws it.
+# containers, an island, a Sections view, a transition and a panel. test_affected.py checks the device draws them.
 SMOKE = (
     "tile-light",       # a native card
     "entities",         # a native card with entity rows
@@ -675,7 +628,13 @@ def card_types(module_pairs, changed):
             nested = nested_types(code.get(key, ""))
             who = {u for u in who if kind.get(u) == "typealias" or not names_as_type_only(code.get(u, ""), name, nested)}
         if tap_only(path):
-            continue  # a dialog's or the toast's own code (TAP_ONLY): whoever names it, it's never on a device screen
+            continue  # TAP_ONLY code: whoever names it, it's never on a device screen
+        if dialog_code(path):
+            types.add(DIALOG)  # confirm/code dialog code (#2212): reaches the dialog cases, never card-wide
+            continue
+        if toast_code(path):
+            types.add(TOAST)  # HaToast / HaToastHost: the toast notification cases' screens (#2213)
+            continue
         if not who:
             if key in private:
                 continue  # private, and its file no longer names it: nothing runs it
@@ -704,9 +663,13 @@ def card_types(module_pairs, changed):
             if never_drawn(u[0]) and not never_drawn(path):
                 if more_info_code(u[0]):
                     types.add(MORE_INFO)  # the More Info sheet draws it: the More Info cases' screens
+                if dialog_code(u[0]):
+                    types.add(DIALOG)  # an action dialog draws it: the dialog cases' screens
                 if panel_code(u[0]):
                     types.add(PANEL)  # a native panel draws it: the panel cases' screens
-                continue  # only a sheet or panel uses it from here
+                if toast_code(u[0]):
+                    types.add(TOAST)  # a toast notification draws it: the toast cases' screens
+                continue  # only a sheet, dialog, panel or toast uses it from here
             if u[0] == ENGINE_FILE and never_drawn(path):
                 if more_info_code(path):
                     types.add(MORE_INFO)
@@ -815,8 +778,12 @@ def cases_for_types(cases, types):
             hit = hit + ["an island"]
         if MORE_INFO in types and c.get("more_info"):
             hit = hit + ["its More Info sheet"]
+        if DIALOG in types and c.get("dialog"):
+            hit = hit + ["its dialog"]
         if PANEL in types and c.get("panel"):
             hit = hit + ["its native panel"]
+        if TOAST in types and c.get("toast"):
+            hit = hit + ["its toast notification"]
         if hit:
             out[cid] = hit
     return out
@@ -946,7 +913,7 @@ def choose(changes, cases, kotlin=None, device_known=None, native_options=None, 
             sel.everything(why)
         else:
             names = ", ".join(sorted(f"`{n}`" for _, n in changed)) or "nothing"
-            shown = ", ".join(sorted({ISLAND: "every island", MORE_INFO: "every More Info case"}.get(t, t) for t in types)) or "no card type"
+            shown = ", ".join(sorted({ISLAND: "every island", MORE_INFO: "every More Info case", PANEL: "every native panel case", TOAST: "every toast case"}.get(t, t) for t in types)) or "no card type"
             hit = cases_for_types(cases, types)
             sel.reasons.append(f"Vitro's code: {names} reach {shown}: {len(hit)} case(s)")
             for cid, ts in hit.items():
@@ -993,28 +960,25 @@ def corpus_change(sel, path, cases, device_known, ref_provenance_only=None):
 
 
 def plan(sel, cases):
-    """{mode: full|selected|skip, cases: [id], shards: [i], count, affected, smoke, affected_cases: [id], summary: [lines]}."""
+    """{mode: full|selected|skip, cases: [id], affected, smoke, affected_cases: [id], summary: [lines]}."""
     lines = ["### Device parity: which cases this pull request draws", ""]
-    if sel.full:
-        lines += [f"**The whole corpus, {FULL_SHARDS} shards:** {sel.full}.", ""]
-        return {"mode": "full", "cases": [], "shards": list(range(FULL_SHARDS)), "count": FULL_SHARDS, "screens": 0, "affected": 0, "smoke": 0,
-                "affected_cases": [], "summary": lines + reason_lines(sel)}
     affected = {c: w for c, w in sel.affected.items() if c in cases and drawn(cases[c])}
     not_drawn = sorted(c for c in sel.affected if c in cases and not drawn(cases[c]))
-    if not affected and not any(r for r in sel.reasons if "host-only" in r):
+    if not sel.full and not affected and not any(r for r in sel.reasons if "host-only" in r):
         lines += ["**Skipped:** nothing this pull request changes is drawn on the device.", ""]
         if not_drawn:
             lines += [f"{len(not_drawn)} affected case(s) the device run doesn't draw (HA's frontend draws them, …): "
                   + ", ".join(not_drawn[:20]), ""]
-        return {"mode": "skip", "cases": [], "shards": [], "count": 0, "screens": 0, "affected": 0, "smoke": 0, "affected_cases": [],
+        return {"mode": "skip", "cases": [], "affected": 0, "smoke": 0, "affected_cases": [],
                 "summary": lines + reason_lines(sel)}
     smoke = [c for c in sel.smoke if c not in affected]
     ids = sorted(affected) + smoke
-    screens = estimate_screens(ids, cases)
-    n = shard_count(screens)
-    lines += [f"**{len(ids)} case(s) (~{screens} screen(s)) in {n} shard(s):** {len(affected)} this change can affect, {len(smoke)} from the "
-              "smoke set (the device harness itself). Pushes to exp/vitro and main and the nightly draw the whole "
-              f"corpus; the `device-full` label does it here.", ""]
+    if sel.full:
+        return {"mode": "full", "cases": [],
+                "affected": 0, "smoke": 0, "affected_cases": [],
+                "summary": lines + [f"**The whole corpus:** {sel.full}.", ""] + reason_lines(sel)}
+    lines += [f"**{len(ids)} case(s):** {len(affected)} this change can affect, {len(smoke)} from the "
+              "smoke set (the device harness itself). The nightly and the `device-full` label draw the whole corpus.", ""]
     if not_drawn:
         lines += [f"{len(not_drawn)} affected case(s) the device run doesn't draw (a More Info case, a case with its own stylesheets, …): "
                   + ", ".join(not_drawn[:20]), ""]
@@ -1027,7 +991,7 @@ def plan(sel, cases):
         lines += ["", "</details>", ""]
     # affected_cases: the cases this change can affect, without the smoke set: where a stale device-known.json check
     # fails the run (DeviceParityReportTest, -PvitroDeviceAffected), since this change is what can have fixed it.
-    return {"mode": "selected", "cases": ids, "shards": list(range(n)), "count": n, "screens": screens, "affected": len(affected), "smoke": len(smoke),
+    return {"mode": "selected", "cases": ids, "affected": len(affected), "smoke": len(smoke),
             "affected_cases": sorted(affected), "summary": lines}
 
 
@@ -1151,17 +1115,21 @@ def device_known_diff(base, head):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--base", required=True)
+    source = ap.add_mutually_exclusive_group(required=True)
+    source.add_argument("--base")
+    source.add_argument("--full", metavar="REASON", help="plan the entire device corpus without a diff")
     ap.add_argument("--head", default="HEAD")
     ap.add_argument("--full-label", action="store_true", help="the PR has the device-full label: draw everything")
+    ap.add_argument("--json", action="store_true", help="emit mode and case IDs for plan-screens.mjs --matrix")
     ap.add_argument("--github-output")
     ap.add_argument("--summary")
     ap.add_argument("--cases-file")
     ap.add_argument("--affected-file")
     a = ap.parse_args(argv)
     cases = load_cases(ROOT)
+    why = a.full or "explicit full run"
     try:
-        changes = changed_files(a.base, a.head)
+        changes = None if a.full is not None else changed_files(a.base, a.head)
     except subprocess.CalledProcessError as e:
         changes = None
         why = f"git couldn't compare {a.base} with {a.head} ({e.stderr.strip()[:200]})"
@@ -1187,7 +1155,7 @@ def main(argv=None):
                      ref_provenance_only=is_prov_only, full_label=a.full_label)
     p = plan(sel, cases)
     text = "\n".join(p["summary"]) + "\n"
-    print(text)
+    print(json.dumps({"mode": p["mode"], "cases": p["cases"]}) if a.json else text)
     if a.summary:
         with open(a.summary, "a", encoding="utf-8") as fh:
             fh.write(text)
@@ -1200,8 +1168,6 @@ def main(argv=None):
     if a.github_output:
         with open(a.github_output, "a", encoding="utf-8") as fh:
             fh.write(f"mode={p['mode']}\n")
-            fh.write(f"shards={json.dumps(p['shards'])}\n")
-            fh.write(f"count={p['count']}\n")
             fh.write(f"cases={','.join(p['cases'])}\n")
             fh.write(f"affected_cases={','.join(p['affected_cases'])}\n")
             fh.write(f"affected={p['affected']}\nsmoke={p['smoke']}\n")

@@ -146,11 +146,11 @@ object ParityGates {
             val dy = abs((vr.box[1] - vitroSlot[1]) - (wr.box[1] - webSlot[1])) / d
             val dw = abs(vr.box[2] - wr.box[2]) / d
             val dh = abs(vr.box[3] - wr.box[3]) / d
-            val screenPos = if (name == "sheet") {
+            val screenPos = if (name == "sheet" || name == "view-header" || name == "toast") {
                 maxOf(abs(vr.box[0] - wr.box[0]) / d, abs(vr.box[1] - wr.box[1]) / d)
             } else 0.0
             val pos = maxOf(dx, dy, dw, dh, screenPos)
-            if (pos > maxPos || posName == null) { maxPos = pos; posName = name }
+            if (pos > maxPos || posName == null || (pos == maxPos && posName == "sheet" && name != "sheet")) { maxPos = pos; posName = name }
             if (wr.checkColor || vr.checkColor) {
                 val wc = meanInteriorColor(webPx, webW, webH, wr.box)
                 val vc = meanInteriorColor(vitroPx, vitroW, vitroH, vr.box)

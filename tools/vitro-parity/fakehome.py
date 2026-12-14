@@ -295,7 +295,11 @@ _SERVICES = {
 
 def services():
     s = {"name": "", "description": "", "fields": {}, "target": {"entity": [{}]}}
-    return {d: {n: s for n in ns} for d, ns in _SERVICES.items()}
+    result = {d: {n: s for n in ns} for d, ns in _SERVICES.items()}
+    for entity_id in fixture().get("states") or {}:
+        if entity_id.startswith("script."):
+            result["script"].setdefault(entity_id.split(".", 1)[1], {"name": "", "description": "", "fields": {}})
+    return result
 
 
 def panels():
@@ -363,7 +367,7 @@ def registry_full():
                     "has_entity_name": bool(e.get("hn")), "hidden_by": None, "icon": e.get("ic"),
                     "id": "reg-" + eid.replace(".", "-"), "labels": [], "modified_at": 0, "name": None,
                     "options": e.get("op") or {}, "original_name": e.get("en"), "platform": e.get("pl"),
-                    "translation_key": e.get("tk"), "unique_id": eid})
+                    "translation_key": e.get("tk"), "unique_id": eid.removeprefix("script.")})
     return out
 
 

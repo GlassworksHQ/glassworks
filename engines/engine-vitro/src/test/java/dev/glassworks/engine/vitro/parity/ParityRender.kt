@@ -829,13 +829,22 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     case.panelSearch?.let { picker.type(it); settle(view, ref, w, h) }
                 }
                 // Template collection has no HA snapshot yet. Filters have no templates and need HA metadata.
-                if (case.panelAction in setOf("filter_types", "filter_types_scrolled", "filter_integrations") && ref != null) {
-                    val label = dev.glassworks.engine.vitro.data.HaText.ui(if (case.panelAction != "filter_integrations")
-                        "ui.components.filter-entity-types.caption" else "ui.panel.config.integrations.caption")
+                val filterKey = when (case.panelAction) {
+                    "filter_types", "filter_types_scrolled" -> "ui.components.filter-entity-types.caption"
+                    "filter_integrations" -> "ui.panel.config.integrations.caption"
+                    "filter_causes" -> "ui.components.logbook.cause_filter.caption"
+                    else -> null
+                }
+                if (filterKey != null && ref != null) {
+                    val label = dev.glassworks.engine.vitro.data.HaText.ui(filterKey)
                     ParityViews.all(panel).first { it.contentDescription == label }.performClick()
                     settle(view, ref, w, h)
-                    val input = ParityViews.all(panel).filterIsInstance<android.widget.EditText>().single()
-                    case.panelSearch?.let { input.requestFocus(); input.setText(it); settle(view, ref, w, h) }
+                    case.panelSearch?.let {
+                        val input = ParityViews.all(panel).filterIsInstance<android.widget.EditText>().single()
+                        input.requestFocus()
+                        input.setText(it)
+                        settle(view, ref, w, h)
+                    }
                     if (case.panelAction == "filter_types_scrolled") {
                         val pane = ParityViews.all(panel).filterIsInstance<dev.glassworks.engine.vitro.panels.SourcesPaneView>().single()
                         ParityViews.all(pane).filterIsInstance<ScrollView>().single().scrollTo(0, h)
