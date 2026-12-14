@@ -48,7 +48,7 @@ internal data class CameraStatus(
             if (shown == CameraStreamKind.MJPEG && visible != shown) {
                 return CameraStatus(shown, connecting = false, upgrading = visible?.takeIf { it in slots })
             }
-            val playing = slots[visible]?.hasFrame == true
+            val playing = visible != null && shown == visible
             val upgrading = if (playing) plan.firstOrNull { !it.visible && it.kind in slots }?.kind else null
             return CameraStatus(visible, !playing, upgrading)
         }

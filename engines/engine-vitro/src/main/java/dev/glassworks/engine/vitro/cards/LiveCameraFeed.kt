@@ -248,14 +248,11 @@ internal class LiveCameraFeed(
     /** The kinds of player running now, in start order (tests, Clarity). */
     val runningKinds: List<CameraStreamKind> get() = slots.keys.toList()
 
-    /** The kind on screen (the visible player that has drawn a frame), or null while only the still shows. */
+    /** Only a frame drawn since resume counts. A retained HLS slot keeps hasFrame for player selection. */
     val shownKind: CameraStreamKind?
-        get() = slots.entries.firstOrNull { (_, s) -> s.hasFrame && s.frame.alpha > 0f }?.key
+        get() = slots.entries.firstOrNull { (_, s) -> s.drawing && s.hasFrame && s.frame.alpha > 0f }?.key
 
-    /**
-     * A live camera whose capabilities this connection already knows (another picture of it asked, on this view or
-     * another): it can start before its card is on screen, its players getting ready while the view builds.
-     */
+    /** A camera with known capabilities can prepare its players while the view builds. */
     val capabilitiesKnown: Boolean get() = stream && knowledge.capabilities(entityId) != null
 
     /** Whether it runs, plays (shown) and is on screen now. Tests. */
@@ -328,7 +325,7 @@ internal class LiveCameraFeed(
             offScreenOut = false
             // Its slot went while it was still active (the pause was posted): it asks for one again.
             if (active) scheduleRecompute() else applyActive()
-        }
+        } else if (onStreamStatus != null) scheduleRecompute()
     }
 
     private fun schedulePark() {
@@ -782,9 +779,10 @@ internal class LiveCameraFeed(
             streamFrames++
             // Its size is read when it changes, not every frame (a player that skips frames says so: onVideoSize).
             sizeFrom(slot)
-            if (!slot.drawing && onScreen) {
+            if (!slot.drawing && active && onScreen) {
                 slot.drawing = true
                 updateStill()
+                if (onStreamStatus != null) scheduleRecompute()
             }
         }
 
