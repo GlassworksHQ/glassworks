@@ -74,13 +74,15 @@ class CameraTwoWayHandOffTest {
         players: CameraPlayers? = null,
         dark: Boolean = true,
         cloud: Boolean = false,
+        entities: EntityStore = store,
+        base: String = FakeHaServer.BASE,
         pageStorage: () -> JSONObject? = { null },
         callWs: (JSONObject, (Boolean, Any?, JSONObject?) -> Unit) -> Unit = { _, done -> done(false, null, null) },
     ) = VitroCardContext(
         haConfig = { JSONObject().put("components", JSONArray().apply { if (cloud) put("cloud") }) },
         callWs = callWs,
         cameraPlayers = players, pageStorage = pageStorage,
-        context = activity, haBase = FakeHaServer.BASE, store = store,
+        context = activity, haBase = base, store = entities,
         theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
         navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
@@ -594,7 +596,25 @@ class CameraTwoWayHandOffTest {
         checkViewport(720, 1280, 720 to 360, 720 to 540, 720 to 180, JSONObject().put(id, 2).toString())
     }
 
-    private fun checkViewport(w: Int, h: Int, start: Pair<Int, Int>, first: Pair<Int, Int>, next: Pair<Int, Int>, stored: String? = null) {
+    @Test @Config(qualifiers = "w720dp-h1280dp-port-mdpi")
+    fun shrinkingTheWindowKeepsTalkVisibleBelowPortraitVideo() {
+        checkViewport(720, 1280, 720 to 405, 720 to 540, 720 to 180, shrink = true)
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun rotationChangesTheDialogToASheetAndBackWithoutReplacingThePeer() {
+        checkViewport(1280, 800, 1031 to 580, 773 to 580, 1216 to 304, rotate = true)
+    }
+
+    @Test @Config(qualifiers = "w720dp-h1280dp-port-mdpi")
+    fun aFreshConnectionRemembersTheLastVideoOnlyForItsOwnOrigin() {
+        checkViewport(720, 1280, 720 to 405, 720 to 540, 720 to 180, restart = true)
+    }
+
+    private fun checkViewport(
+        width: Int, height: Int, start: Pair<Int, Int>, first: Pair<Int, Int>, next: Pair<Int, Int>,
+        stored: String? = null, shrink: Boolean = false, rotate: Boolean = false, restart: Boolean = false,
+    ) {
         store.putLocal(camera())
         answer(capabilities(true))
         var stream = LiveCameraFeedTest.FakeStream(CameraStreamKind.WEB_RTC, activity)
@@ -611,7 +631,7 @@ class CameraTwoWayHandOffTest {
         activity.setContentView(sheet)
         showWindow(activity.window.decorView)
         sheet.show(id)
-        fun checkFrame(size: Pair<Int, Int>) {
+        fun checkFrame(size: Pair<Int, Int>, w: Int = width, h: Int = height) {
             idle()
             sheet.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
             sheet.layout(0, 0, w, h)
@@ -621,6 +641,8 @@ class CameraTwoWayHandOffTest {
             val talk = body.getChildAt(body.indexOfChild(frame) + 1) as CameraTalkRow
             assertTrue(talk.isShown)
             assertEquals(size.first, panel.width)
+            assertEquals(if (w > 870 && h > 500) 40 else 48, panel.top)
+            assertEquals((w - panel.width) / 2, panel.left)
             assertEquals(size.first, frame.width)
             assertEquals(size.second, frame.height)
             assertEquals(0, frame.top)
@@ -632,6 +654,36 @@ class CameraTwoWayHandOffTest {
         checkFrame(start)
         stream.frame(800, 600)
         checkFrame(first)
+        if (shrink) {
+            stream.resize(900, 1600)
+            checkFrame(720 to 1060)
+            checkFrame(720 to 680, 720, 900)
+        }
+        if (rotate) {
+            stream.resize(1600, 900)
+            checkFrame(start)
+            checkFrame(800 to 450, 800, 1280)
+            checkFrame(start)
+        }
+        if (restart) {
+            sheet.dismiss()
+            fun reopen(base: String, expected: Pair<Int, Int>) {
+                val fresh = EntityStore().apply { putLocal(camera()) }
+                CameraKnowledge.of(fresh).ask(id, { reply -> reply(true, capabilities(true)) }) { _, _ -> }
+                stream = LiveCameraFeedTest.FakeStream(CameraStreamKind.WEB_RTC, activity)
+                val newContext = ctx(CameraPlayers(mapOf(CameraStreamKind.WEB_RTC to factory)), entities = fresh, base = base)
+                newContext.session.cameraTalk = CameraTalkPage(RecordingHost())
+                sheet = MoreInfoSheet(newContext) {}
+                activity.setContentView(sheet)
+                showWindow(activity.window.decorView)
+                sheet.show(id)
+                checkFrame(expected)
+                sheet.dismiss()
+            }
+            reopen("https://homeassistant.local:8124", start)
+            reopen(FakeHaServer.BASE, first)
+            return
+        }
         stream.resize(1200, 300)
         checkFrame(next)
         assertFalse(stream.closed)
