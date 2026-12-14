@@ -5,7 +5,7 @@
 package dev.glassworks.frame
 
 /**
- * A device frame (frames/README.md, kind `device`) that runs the generic app and is one product, which the app
+ * A device or full frame (frames/README.md, kind `device` or `full`) that runs the generic app and is one product, which the app
  * recognises by a [mark] the device carries. On one, [GenericAndroid] goes by the frame instead of its ROM's
  * `Build` values: frame.json's `id` ([id]) and `name` ([name]) for Home Assistant, its `brand` ([brand]) as the maker.
  * A mark must never match another device: a wrong name is worse than the ROM's. `DeviceFrameTest` checks each against
