@@ -229,7 +229,8 @@ internal class SourcesPaneView(
                 text = HaText.ui(if (query.isLogbook) "ui.panel.logbook.no_targets" else "ui.panel.history.no_targets")
                 gravity = Gravity.CENTER
             }
-            lineBox(ctx, text, 14f, 1.5f)
+            // ha-sources-picker .description inherits the body line height.
+            lineBox(ctx, text, 14f, 1.6f)
             box.addView(text, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
             content.addView(box, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
                 setMargins(ctx.px(16f), ctx.px(16f), ctx.px(16f), 0)

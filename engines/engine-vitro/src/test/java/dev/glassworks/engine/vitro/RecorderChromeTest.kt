@@ -1,0 +1,215 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.content.pm.ApplicationInfo
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Rect
+import android.graphics.drawable.ColorDrawable
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.panels.HistoryQuery
+import dev.glassworks.engine.vitro.panels.LogbookPanelView
+import dev.glassworks.engine.vitro.panels.RecorderFilterView
+import dev.glassworks.engine.vitro.panels.RecorderIntegrations
+import dev.glassworks.engine.vitro.panels.SourceCheckbox
+import dev.glassworks.engine.vitro.panels.filterBadge
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Shared Activity and History chrome against the 1.5x GeckoView crops in #2285. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w1080dp-h720dp-hdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class RecorderChromeTest {
+    private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+
+    private fun panel(dark: Boolean = false, vars: Map<String, String> = emptyMap()): LogbookPanelView {
+        val ctx = testContext(activity, theme = testTheme(dark).copy(vars = vars))
+        val panel = LogbookPanelView(ctx, HistoryQuery.of("/logbook", 1700000000000L), {}, {}, {}, true)
+        panel.measure(View.MeasureSpec.makeMeasureSpec(1620, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY))
+        panel.layout(0, 0, 1620, 1080)
+        return panel
+    }
+
+    @Test fun toolbarUsesTheHeaderSurfaceInBothThemesAndFollowsTheColorChain() {
+        fun surface(dark: Boolean, vars: Map<String, String> = emptyMap()) =
+            (panel(dark, vars).getChildAt(0).background as ColorDrawable).color
+        assertEquals(Color.WHITE, surface(false))
+        assertEquals(Color.rgb(28, 28, 28), surface(true))
+        val sidebar = mapOf("sidebar-background-color" to "var(--example)", "example" to "#123456")
+        assertEquals(Color.rgb(18, 52, 86), surface(true, sidebar))
+        assertEquals(Color.BLACK, surface(true, sidebar + ("app-header-background-color" to "#000000")))
+    }
+
+    private fun descendants(view: View): Sequence<View> = sequence {
+        yield(view)
+        if (view is ViewGroup) for (i in 0 until view.childCount) yieldAll(descendants(view.getChildAt(i)))
+    }
+
+    @Test fun titleAndBothToolbarIconsFollowTheSidebarInkWithHeaderOverride() {
+        fun check(vars: Map<String, String>, expected: Int) {
+            val header = panel(vars = vars).getChildAt(0)
+            val title = descendants(header).filterIsInstance<TextView>().single()
+            assertEquals(expected, title.currentTextColor)
+            val icons = descendants(header).filterIsInstance<MdiIconView>().map { it.tintColor }.toList()
+            assertEquals(listOf(expected, expected), icons)
+        }
+
+        val sidebar = mapOf(
+            "sidebar-background-color" to "#123456",
+            "sidebar-text-color" to "var(--ink)",
+            "ink" to "#ffddcc",
+        )
+        check(sidebar, Color.rgb(255, 221, 204))
+        check(sidebar + ("app-header-text-color" to "var(--accent)") + ("accent" to "#abcdef"),
+            Color.rgb(171, 205, 239))
+        check(emptyMap(), testTheme(false).primaryTextColor)
+    }
+
+    private fun baselines(key: String): List<Int> {
+        val root = panel()
+        val label = descendants(root).filterIsInstance<TextView>().single { it.text.toString() == HaText.ui(key) }
+        val box = Rect(0, 0, label.width, label.height)
+        root.offsetDescendantRectToMyCoords(label, box)
+        return (0 until label.lineCount).map {
+            box.top + label.baseline + label.layout.getLineBaseline(it) - label.layout.getLineBaseline(0)
+        }
+    }
+
+    @Test fun activityTitleAlignsWithTheMenu() {
+        assertEquals(listOf(52), baselines("panel.logbook"))
+    }
+
+    @Test @Config(qualifiers = "w1080dp-h720dp-xhdpi")
+    fun aTwoPixelRuleMovesTheAppBarContentUpOnePixel() {
+        val bar = panel().getChildAt(0) as ViewGroup
+        val title = descendants(bar).filterIsInstance<TextView>().single()
+        val icon = descendants(bar).filterIsInstance<MdiIconView>().first()
+        fun center(view: View): Int {
+            val rect = Rect(0, 0, view.width, view.height)
+            bar.offsetDescendantRectToMyCoords(view, rect)
+            return rect.centerY()
+        }
+        assertEquals(112, bar.height)
+        assertEquals(112, title.height)
+        assertEquals(55, center(title))
+        assertEquals(55, center(icon))
+    }
+
+    @Test fun theHintUsesTheInheritedLineHeightAroundItsCenter() {
+        assertEquals(listOf(251, 285), baselines("ui.panel.logbook.no_targets"))
+    }
+
+    private fun inkCenter(view: View): Pair<Float, Float> {
+        val size = view.width
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+        // The fill has no red. Weight by the white ink, including its antialiased edges.
+        var total = 0
+        var xSum = 0
+        var ySum = 0
+        for (y in 0 until size) for (x in 0 until size) {
+            val weight = Color.red(bitmap.getPixel(x, y))
+            total += weight
+            xSum += x * weight
+            ySum += y * weight
+        }
+        return xSum.toFloat() / total to ySum.toFloat() / total
+    }
+
+    @Test fun theCountIsCenteredInTheBadgeInBothDirections() {
+        val info = activity.applicationInfo
+        val flags = info.flags
+        fun digitCenter(direction: Int): Float {
+            val badge = filterBadge(testContext(activity), 2)
+            val row = FrameLayout(activity).apply {
+                layoutDirection = direction
+                textDirection = if (direction == View.LAYOUT_DIRECTION_RTL) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
+                addView(badge)
+            }
+            row.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+            row.layout(0, 0, row.measuredWidth, row.measuredHeight)
+            assertEquals(24, badge.width)
+            assertEquals(direction, badge.layoutDirection)
+            return inkCenter(badge).first
+        }
+        try {
+            info.flags = flags or ApplicationInfo.FLAG_SUPPORTS_RTL
+            val center = digitCenter(View.LAYOUT_DIRECTION_LTR)
+            // On the wide Activity crop the badge starts at 189 and the 2 is centered at 201.10.
+            assertEquals(12.10f, center, 0.35f)
+            assertEquals(center, digitCenter(View.LAYOUT_DIRECTION_RTL), 0.01f)
+        } finally {
+            info.flags = flags
+        }
+    }
+
+    @Test fun theTickIsCenteredInsideTheOddSizedIconBox() {
+        val box = SourceCheckbox(testContext(activity), checked = true, mixed = false)
+        box.layout(0, 0, 30, 30)
+        val (x, y) = inkCenter(box)
+        assertEquals(15.28f, x, 0.3f)
+        assertEquals(16.59f, y, 0.3f)
+    }
+
+    @Test fun integrationRowsDrawTheSelectedDomainWithTheSnappedTick() {
+        val options = RecorderIntegrations(
+            org.json.JSONArray("""[{"domain":"demo","name":"Demo"},{"domain":"hue","name":"Hue"}]"""),
+            null, java.util.Locale.ENGLISH,
+        )
+        val state = RecorderFilterView.State(RecorderFilterView.Kind.INTEGRATIONS, emptySet(), options = options)
+        val filter = RecorderFilterView(testContext(activity), listOf("hue"), state, null, false,
+            java.util.concurrent.Executor { it.run() }, { error("Unexpected handoff") }, {})
+        activity.setContentView(filter)
+        filter.measure(View.MeasureSpec.makeMeasureSpec(509, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY))
+        filter.layout(0, 0, 509, 360)
+
+        fun checkbox(domain: String): SourceCheckbox {
+            val row = descendants(filter).single { it.tag == domain }
+            return descendants(row).filterIsInstance<SourceCheckbox>().single()
+        }
+        val selected = checkbox("hue")
+        assertEquals(30, selected.width)
+        assertEquals(30, selected.height)
+        val (x, y) = inkCenter(selected)
+        assertEquals(15.28f, x, 0.3f)
+        assertEquals(16.59f, y, 0.3f)
+        val empty = Bitmap.createBitmap(30, 30, Bitmap.Config.ARGB_8888)
+        checkbox("demo").draw(Canvas(empty))
+        assertEquals(Color.TRANSPARENT, empty.getPixel(15, 15))
+    }
+
+    @Test fun fractionalIconSizesDoNotSnapLikeOddWholePixels() {
+        for ((dpi, fontScale) in listOf(240 to 1.2f, 200 to 1f, 213 to 1f, 360 to 1f)) {
+            val context = activity.createConfigurationContext(Configuration().apply { densityDpi = dpi })
+            val ctx = testContext(context, theme = testTheme().copy(fontScale = fontScale))
+            val box = SourceCheckbox(ctx, checked = true, mixed = false)
+            val side = ctx.px(20f)
+            box.layout(0, 0, side, side)
+            // The tick occupies 14 of the 16 SVG units. Its ink sits just under one unit
+            // left of center when the unsnapped origin is retained.
+            val unit = 14f * ctx.dp * fontScale * 0.9f / 16
+            val (x, _) = inkCenter(box)
+            assertEquals("dpi=$dpi scale=$fontScale", (side - 1) / 2f - unit, x, 0.55f)
+        }
+    }
+}
