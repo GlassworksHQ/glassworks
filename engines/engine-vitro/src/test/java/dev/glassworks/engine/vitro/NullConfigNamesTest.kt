@@ -14,6 +14,8 @@ import dev.glassworks.engine.vitro.cards.LegacyWeatherCardView
 import dev.glassworks.engine.vitro.cards.MiniGraphConfig
 import dev.glassworks.engine.vitro.cards.MushroomChipsCardView
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -21,6 +23,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 
 /**
  * #1659's remaining sites: a `name:`, `icon:` or `title:` left empty in YAML (JSON null, which Android's org.json reads
@@ -86,6 +89,61 @@ class NullConfigNamesTest : NullConfigFixture() {
         val nul = drawn(lay(MushroomChipsCardView(ctx(), card(chips(""", "name": null, "icon": null""")))))
         assertTrue(nul.toString(), nul.none { "null" in it })
         assertEquals(absent, nul)
+    }
+
+    @Test fun chipsWaitForTheirFirstStateAndDisappearWhenTheStoreClears() {
+        val chips = MushroomChipsCardView(ctx(), card(
+            """{"type":"custom:mushroom-chips-card","chips":[
+                {"type":"entity","entity":"light.desk"},
+                {"type":"weather","entity":"weather.home","show_temperature":true},
+                {"type":"action"}]}""",
+        ))
+        lay(chips)
+        val entity = chips.getChildAt(0)
+        val weather = chips.getChildAt(1)
+        val action = chips.getChildAt(2)
+        for (chip in listOf(entity, weather)) {
+            assertEquals(View.INVISIBLE, chip.visibility)
+            assertEquals(0, chip.width)
+            assertEquals(0, chip.height)
+        }
+        assertEquals(chips.paddingLeft + 16, action.left) // two 8 px flex gaps, even with both chips empty
+        put("light.desk", "on")
+        ShadowLooper.idleMainLooper()
+        assertEquals(View.VISIBLE, entity.visibility)
+        assertEquals(View.INVISIBLE, weather.visibility)
+        put("weather.home", "sunny", "temperature" to 21, "temperature_unit" to "°C")
+        ShadowLooper.idleMainLooper()
+        assertEquals(View.VISIBLE, weather.visibility)
+        assertTrue("text 21 °C" in drawn(weather))
+        store.clear()
+        ShadowLooper.idleMainLooper()
+        assertEquals(View.INVISIBLE, entity.visibility)
+        assertEquals(View.INVISIBLE, weather.visibility)
+    }
+
+    private fun entityChip(content: String?, name: Any? = null): List<String> {
+        put("light.desk", "on", "friendly_name" to "Desk")
+        val chip = JSONObject().put("type", "entity").put("entity", "light.desk")
+            .put("content_info", content ?: JSONObject.NULL).put("name", name)
+        val config = card("""{"type":"custom:mushroom-chips-card","chips":[$chip]}""")
+        return drawn(lay(MushroomChipsCardView(ctx(), config)))
+    }
+
+    @Test fun emptyContentInfoShowsOnlyTheIconWhileNullShowsTheState() {
+        val iconOnly = entityChip("none")
+        assertTrue(iconOnly.any { it.startsWith("icon ") })
+        assertEquals(iconOnly, entityChip(""))
+        assertEquals(entityChip("state"), entityChip(null))
+        assertTrue(entityChip(null).any { it.startsWith("text ") })
+    }
+
+    @Test fun emptyChipNamesHideTheLabelWhileNullKeepsTheFriendlyName() {
+        val iconOnly = entityChip("none")
+        assertEquals(iconOnly, entityChip("name", ""))
+        assertEquals(iconOnly, entityChip("name", JSONArray()))
+        assertTrue("text Desk" in entityChip("name", JSONObject.NULL))
+        assertTrue("text Reading" in entityChip("name", "Reading"))
     }
 
     @Test fun aMiniGraphsNameAndIconLeftEmptyAreNone() {

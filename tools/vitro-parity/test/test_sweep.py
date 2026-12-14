@@ -52,6 +52,13 @@ class SweepTest(unittest.TestCase):
         self.assertIn("s-mushroom-template-icon-empty", self.cases)
         self.assertIn("s-tile-features_position-inline", self.cases)
 
+    def test_empty_chip_options_exercise_the_label_they_control(self):
+        content = self.cases["s-chip-entity-content_info-empty"]["card"]["chips"][0]
+        self.assertEqual(content["content_info"], "")
+        for arm in ("empty", "empty-list", "reading-lamp"):
+            chip = self.cases["s-chip-entity-name-" + arm]["card"]["chips"][0]
+            self.assertEqual(chip["content_info"], "name")
+
     def test_a_string_field_left_empty_is_a_case(self):
         # #1866: `name:` in YAML is JSON null, which HA's checks read as left out or as set, and Android's optString as
         # the text "null": each string field Vitro claims, on the null axis's targets, gets a case with it null.
