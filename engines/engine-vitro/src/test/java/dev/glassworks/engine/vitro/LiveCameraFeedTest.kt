@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.camera.CameraStreamKind.MJPEG
 import dev.glassworks.engine.vitro.camera.CameraStreamKind.WEB_RTC
 import dev.glassworks.engine.vitro.camera.CameraStreamVideoSize
 import dev.glassworks.engine.vitro.camera.CameraVideoBudget
+import dev.glassworks.engine.vitro.cards.CameraStatus
 import dev.glassworks.engine.vitro.cards.LiveCameraFeed
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -475,6 +476,8 @@ class LiveCameraFeedTest {
     fun aFailedCapabilitiesRequestIsAskedAgainNotKept() {
         capabilitiesOk = false
         val f = feed(context(store(), kinds = setOf(HLS, MJPEG)))
+        var badge: CameraStatus? = null
+        f.onStreamStatus = { badge = it }
         f.start()
         idle()
         // MJPEG at once, as before.
@@ -491,10 +494,12 @@ class LiveCameraFeedTest {
         // MJPEG stays on screen until HLS draws (no blank meanwhile), then goes.
         assertEquals(listOf(MJPEG, HLS), f.runningKinds)
         assertEquals(MJPEG, f.shownKind)
+        assertEquals(CameraStatus(MJPEG, connecting = false, upgrading = HLS), badge)
         live(HLS).frame()
         idle()
         assertEquals(listOf(HLS), f.runningKinds)
         assertEquals(HLS, f.shownKind)
+        assertEquals(CameraStatus(HLS, connecting = false), badge)
         // HA's answer is kept now: started again, the camera doesn't ask.
         f.stop()
         f.start()
