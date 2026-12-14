@@ -258,10 +258,10 @@ internal class SourcesPaneView(
             if (query.isLogbook) add(Triple("ui.components.logbook.cause_filter.caption", query.filters.causes.size,
                 query.filters.copy(causes = emptyList())))
         }
+        val column = LinearLayout(context).apply { orientation = VERTICAL }
         // sourceFiltersStyles sets min-height on the content box. Its top border
         // comes before that box and must not take a pixel from the open list.
         content.addView(divider(), LayoutParams(MATCH_PARENT, hairline()))
-        val column = LinearLayout(context).apply { orientation = VERTICAL }
         val open = filterState
         for (filter in filters) {
             val (key, count, cleared) = filter
