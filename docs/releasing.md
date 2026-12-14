@@ -641,7 +641,29 @@ gh release upload generic-android-v<version> google-play-<version>.txt
   back uses, so the Play manifest sets `android:enableOnBackInvokedCallback="false"`. On large screens Android 16
   also ignores a requested orientation; the generic app follows the device's rotation, so nothing changes there.
 
-PR CI (`size-generic`) builds the bundle and checks its id, target, ABIs and that none of those permissions are in it.
+- **Shrunk and obfuscated by R8** (#2287), as Play asks: `isMinifyEnabled` with AGP's optimize rules,
+  `proguard-rules.pro` (every class keeps its package) and each library's own `consumer-rules.pro` for what it reaches
+  by name. The bundle carries R8's mapping (`BUNDLE-METADATA/…/proguard.map`), and Play reads it from there to
+  deobfuscate crash reports. The mapping says nothing the public source doesn't, so it rides along in the bundle and in
+  the workflow's artifact. The GitHub and legacy builds aren't shrunk.
+
+PR CI (`size-generic`) builds the bundle and checks its id, target, ABIs and that none of those permissions are in it,
+that R8 ran, that no class landed in the package with no name and that Vitro's code stayed in Vitro's classes
+(`tools/release/r8-mapping.py`).
+
+**Before the first upload built with R8, once, on a real Android device.** R8's mistakes show up at run time, and an
+emulator couldn't cover everything (#2287). Install that bundle with bundletool, sign in and check what reaches code by
+name:
+
+```sh
+java -jar bundletool.jar build-apks --bundle=glassworks-play-<version>.aab --output=play.apks --connected-device
+java -jar bundletool.jar install-apks --apks=play.apks
+```
+
+- say the wake word ("Hey Jarvis") and hear Assist answer;
+- open a camera card that plays over WebRTC;
+- with Bluetooth LE on, see the Bluetooth proxy pane offered;
+- watch a markdown card whose text changes (an entity in it) update in place, on Vitro.
 
 **Signing.** Play App Signing: Play signs what it serves with its own key. The bundle is signed with Glassworks'
 release key (`GENERIC_*`) as the upload key. The two ids keep a Play install and a GitHub one apart either way.
