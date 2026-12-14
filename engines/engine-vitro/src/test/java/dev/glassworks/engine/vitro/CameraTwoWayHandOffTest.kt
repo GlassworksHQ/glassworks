@@ -46,8 +46,7 @@ import org.robolectric.annotation.Config
  * (frontend 20261125.1, `more-info-camera.ts` `_capabilitiesChanged`; the button is drawn whatever the stream, and only
  * disabled off WebRTC). Without a talk-capable player the dialog is HA's: from the start when the
  * connection already knows, and as soon as the answer comes while the sheet shows (HA's dialog has no button until
- * then either). A camera without the STREAM feature is never asked (`ha-camera-stream` `_getCapabilities`), so it
- * stays the sheet's.
+ * then either). One-way cameras and stills use HA's player for playback, audio, zoom and fullscreen.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -67,7 +66,12 @@ class CameraTwoWayHandOffTest {
     private fun answer(result: JSONObject, ok: Boolean = true, entityId: String = id) =
         CameraKnowledge.of(store).ask(entityId, { reply -> reply(ok, result) }) { _, _ -> }
 
-    private fun ctx(players: CameraPlayers? = null, dark: Boolean = true) = VitroCardContext(
+    private fun ctx(
+        players: CameraPlayers? = null,
+        dark: Boolean = true,
+        callWs: (JSONObject, (Boolean, Any?, JSONObject?) -> Unit) -> Unit = { _, done -> done(false, null, null) },
+    ) = VitroCardContext(
+        callWs = callWs,
         cameraPlayers = players,
         context = activity, haBase = FakeHaServer.BASE, store = store,
         theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(),
@@ -244,19 +248,84 @@ class CameraTwoWayHandOffTest {
         assertNull("unknown: HA's dialog has no button yet", MoreInfoRoute.handOff(id, camera(), store))
         answer(capabilities(true))
         assertEquals(dev.glassworks.engine.vitro.cards.MoreInfoCameraPresenter.TWO_WAY, MoreInfoRoute.handOff(id, camera(), store))
-        // HA never asks a camera without the STREAM feature: no button.
-        assertNull(MoreInfoRoute.handOff(id, camera(features = 0), store))
+        // A still must not inherit the old stream's Talk route.
+        assertEquals(PLAYER, MoreInfoRoute.handOff(id, camera(features = 0), store, cameraTalk = true))
         // Nothing to ask without the connection's knowledge.
         assertNull(MoreInfoRoute.handOff(id, camera(), null))
         assertNull(MoreInfoRoute.handOff(id, camera()))
     }
 
     @Test
-    fun aCameraWithoutTwoWayAudioStaysTheSheets() {
+    fun oneWayStreamsAndStillsOpenThePlayerEvenOnATalkBuild() {
+        for (twoWay in listOf(false, null)) {
+            CameraKnowledge.of(store).forget()
+            answer(capabilities(twoWay))
+            for (talk in listOf(true, false)) {
+                for (state in listOf("streaming", "idle", "unavailable")) {
+                    assertEquals(PLAYER, MoreInfoRoute.handOff(id, camera().copy(state = state), store, talk))
+                    assertEquals(PLAYER, MoreInfoRoute.handOff(id, camera(0).copy(state = state), store, talk))
+                }
+            }
+        }
+    }
+
+    @Test fun aStillDoesNotWaitForCapabilities() {
+        assertEquals(PLAYER, MoreInfoRoute.handOff(id, camera(0), store))
+        assertNull(MoreInfoRoute.handOff(id, null, store, cameraTalk = true))
+    }
+
+    @Test fun aOneWayOrFailedReplyNeverStartsAPlayerBehindHa() {
+        for (ok in listOf(true, false)) {
+            CameraKnowledge.of(store).forget()
+            val created = mutableListOf<CameraStreamKind>()
+            val factory = object : CameraStreamFactory {
+                override val supportsTalk = true
+                override fun create(entityId: String, kind: CameraStreamKind): CameraStream? {
+                    created += kind
+                    return null
+                }
+            }
+            val players = CameraPlayers(CameraStreamKind.entries.associateWith { factory })
+            var reply: ((Boolean, Any?, JSONObject?) -> Unit)? = null
+            val context = ctx(players) { msg, done ->
+                if (msg.optString("type") == "camera/capabilities") reply = done else done(false, null, null)
+            }
+            context.session.cameraTalk = CameraTalkPage(RecordingHost())
+            store.putLocal(camera())
+            val routes = mutableListOf<String>()
+            val sheet = MoreInfoSheet(context) {}.apply { inFrontend = { entity, view, reason -> routes += "$entity $view $reason" } }
+            activity.setContentView(sheet)
+            showWindow(activity.window.decorView)
+            sheet.show(id)
+            idle()
+            assertTrue(routes.isEmpty())
+            requireNotNull(reply)(ok, if (ok) capabilities(false) else null, null)
+            idle()
+            assertEquals(listOf("$id info More Info: $PLAYER"), routes)
+            assertTrue("unneeded decoder: $created", created.isEmpty())
+            sheet.dismiss()
+        }
+    }
+
+    @Test fun aReconnectCanReplaceTheTalkCameraWithAOneWayStream() {
+        store.putLocal(camera())
+        answer(capabilities(true))
+        val factory = object : CameraStreamFactory {
+            override val supportsTalk = true
+            override fun create(entityId: String, kind: CameraStreamKind): CameraStream? = null
+        }
+        val context = ctx(CameraPlayers(mapOf(CameraStreamKind.WEB_RTC to factory)))
+        context.session.cameraTalk = CameraTalkPage(RecordingHost())
+        val routes = mutableListOf<String>()
+        val sheet = MoreInfoSheet(context) {}.apply { inFrontend = { _, _, reason -> routes += reason } }
+        sheet.show(id)
+        idle()
+        assertTrue(routes.isEmpty())
+        CameraKnowledge.of(store).forget()
         answer(capabilities(false))
-        assertNull(MoreInfoRoute.handOff(id, camera(), store))
-        answer(capabilities(null), entityId = "camera.yard")
-        assertNull(MoreInfoRoute.handOff("camera.yard", EntityState("camera.yard", "idle", mapOf("supported_features" to 2)), store))
+        idle()
+        assertEquals(listOf("More Info: $PLAYER"), routes)
+        sheet.dismiss()
     }
 
     @Test
@@ -273,7 +342,7 @@ class CameraTwoWayHandOffTest {
     }
 
     @Test
-    fun theSheetStaysWhenTheAnswerSaysNoTwoWay() {
+    fun theSheetHandsOffOnceOnALateOneWayAnswerAndStopsListeningOnDismiss() {
         store.putLocal(camera())
         val handedOff = ArrayList<String>()
         val sheet = MoreInfoSheet(ctx()) {}.apply { inFrontend = { _, _, reason -> handedOff += reason } }
@@ -281,7 +350,7 @@ class CameraTwoWayHandOffTest {
         idle()
         answer(capabilities(false))
         idle()
-        assertEquals(emptyList<String>(), handedOff)
+        assertEquals(listOf("More Info: $PLAYER"), handedOff)
         assertEquals("the open sheet listens", 1, CameraKnowledge.of(store).listeners(id))
         // Closed, the sheet hears no later answer (a reconnect's), and the connection holds nothing of it.
         sheet.dismiss()
@@ -290,7 +359,11 @@ class CameraTwoWayHandOffTest {
         CameraKnowledge.of(store).forget()
         answer(capabilities(true))
         idle()
-        assertEquals(emptyList<String>(), handedOff)
+        assertEquals(listOf("More Info: $PLAYER"), handedOff)
+    }
+
+    private companion object {
+        const val PLAYER = "camera player controls"
     }
 
     @Test
