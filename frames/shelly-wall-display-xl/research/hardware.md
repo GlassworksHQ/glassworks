@@ -784,7 +784,7 @@ disabled.
    debugging off (`adb_enabled=0`). When stock Android rejects direct writes into `/data/system/`, Stargate never
    becomes Device Owner and repeats the reboot on every boot.
 
-**Fix (`frames/shelly-wall-display-xl/installer/src/provision.ts`, `verified` `dpm.jar` invocation on dev XL).**
+**Fix (`frames/shelly-wall-display-xl/installer/src/provision.ts`, `verified` end-to-end on real Wall Display XL `2.8.6` hardware, 2026-12-14).**
 - Drop `am start -a android.intent.action.MAIN -c android.intent.category.HOME` from `unprovision()` so Stargate is
   not launched while Glassworks' `boot.img` is still active.
 - Immediately after `pm enable` (in the same adb shell command), run
@@ -795,3 +795,6 @@ disabled.
   `/data/system/device_owner_2.xml` and `/data/system/device_policies.xml` before Step 2 restores stock `boot.img`.
   When stock Android boots, `isDeviceOwnerApp()` and `isAdminActive()` are already `true`, so `lockLauncher()` skips
   both file writes and the reboot.
+- **Real-panel verification (2026-12-14, `verified`):** Reproduced #2346 on a Wall Display XL running Shelly `2.8.6`,
+  then ran local Kiln Install → Undo (*Keep your settings*) with this fix; the panel booted straight back into stock
+  Shelly `2.8.6` with no reboot loop.
