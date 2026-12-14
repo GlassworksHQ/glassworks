@@ -605,11 +605,11 @@ also fails (`read`, `verified`).
   `cloud.shelly.stargate` and `cloud.shelly.placeholder`, and removes the empty `<root />` /
   `<admins />` placeholders only after `pm disable-user --user 0 cloud.shelly.stargate` succeeds.
 - **Undo:** standard Kiln Undo (`remove_admin` + `pm uninstall dev.glassworks.shelly_xl` first, then `pm enable`
-  for both Shelly packages and a HOME start as the last adb command, since Stargate's `adb_enabled=0` cuts adb right
-  after it; `verified` 2026-12-13: the old enable-first order lost the `pm uninstall` answer and Kiln waited forever),
-  read-back-verified restore of stock `boot.img` and `uboot` Copy A
-  without wiping `/data`). On stock boot without Glassworks' `boot.img`, Stargate `2.8.5` boots
-  straight to its homescreen with provisioning intact and re-initializes its own Device Owner XML.
+  for both Shelly packages and `CLASSPATH=/system/framework/dpm.jar app_process /system/bin com.android.commands.dpm.Dpm
+  set-device-owner cloud.shelly.stargate/cloud.shelly.stargate.helpers.ShellyDeviceAdminReceiver` in the same last adb
+  command — intentionally *without* `am start ... HOME` while Glassworks' `boot.img` is still flashed; see #2346 below),
+  followed by read-back-verified restore of stock `boot.img` and `uboot` Copy A without wiping `/data`. On stock boot
+  without Glassworks' `boot.img`, Stargate boots straight to its homescreen with provisioning and Device Owner intact.
 
 Verified end-to-end on real `2.8.5` hardware: Shelly Device Owner cleared at `post-fs-data`, both
 Shelly packages disabled, ADB stayed up (`sys.usb.config=adb`), `dpm set-device-owner
@@ -761,3 +761,37 @@ the boot image and work either way. A first install has no bundle, and the repor
 - From the reporter, in the five-second adb window: `settings get secure user_setup_complete`,
   `pm list packages com.android.provision`, `ls -la /data/system | grep -i owner`, and `dmesg | grep glassworks`
   after a run with the fixed boot image.
+
+### Undo (*Keep your settings*) on Shelly `2.8.5`/`2.8.6`: Stargate left disabled or in a reboot loop (#2346, 2026-12-13)
+
+**Observation.** On a Wall Display XL running Shelly `2.8.6`, running Kiln Undo (*Keep your settings*) left
+`cloud.shelly.stargate` and `cloud.shelly.placeholder` disabled on stock `boot.img` (booting to `FallbackHome`), and
+manually running `pm enable` on stock `boot.img` caused Stargate to reboot every 1–2 minutes with USB debugging
+disabled.
+
+**Cause (`read` from Stargate `2.8.6` `DeviceAdminBridge.java:19–77` and `frame-agent/glassworks_firstboot.sh`).**
+1. **Why Undo left Stargate disabled:** Kiln's `unprovision()` ran `pm enable` followed immediately by
+   `am start -a android.intent.action.MAIN -c android.intent.category.HOME` while Glassworks' `boot.img` was still
+   flashed (Step 1 of Undo, before Step 2 restores stock `boot.img`). Because `dropAdmin()` had removed
+   `/data/system/device_owner_2.xml`, a cloud-provisioned Stargate saw `!isDeviceOwnerApp()` and `!file2.exists()`
+   and called `mainActivity.reboot()` (`DeviceAdminBridge.java:41–43`). That reboot booted back into Glassworks'
+   `boot.img`, where `frame_boot` cleared Stargate's owner XMLs and `glassworks_firstboot` (`app_missing=1` after
+   `pm uninstall`) ran `frame_firstboot_pre_adb` and re-disabled both `cloud.shelly.stargate` and
+   `cloud.shelly.placeholder` before Step 2 flashed stock `boot.img`.
+2. **Why `pm enable` alone looped on stock `boot.img`:** `DeviceAdminBridge.lockLauncher()` calls
+   `FileHelper.writeToFile()` for `/data/system/device_admins.xml` and `/data/system/device_owner_2.xml`, ignores
+   the `boolean` return value, sets its reboot flag unconditionally (`DeviceAdminBridge.java:25–43`), and turns USB
+   debugging off (`adb_enabled=0`). When stock Android rejects direct writes into `/data/system/`, Stargate never
+   becomes Device Owner and repeats the reboot on every boot.
+
+**Fix (`frames/shelly-wall-display-xl/installer/src/provision.ts`, `verified` `dpm.jar` invocation on dev XL).**
+- Drop `am start -a android.intent.action.MAIN -c android.intent.category.HOME` from `unprovision()` so Stargate is
+  not launched while Glassworks' `boot.img` is still active.
+- Immediately after `pm enable` (in the same adb shell command), run
+  `CLASSPATH=/system/framework/dpm.jar app_process /system/bin com.android.commands.dpm.Dpm set-device-owner
+  cloud.shelly.stargate/cloud.shelly.stargate.helpers.ShellyDeviceAdminReceiver` (best-effort, so pre-2.8.5 firmware
+  without `ShellyDeviceAdminReceiver` still succeeds). Calling `dpm.jar` directly over adb (`uid 2000`, verified on
+  the dev XL) bypasses boot frame `0.2.1`'s `/system/bin/dpm` guard and lets `DevicePolicyManagerService` write valid
+  `/data/system/device_owner_2.xml` and `/data/system/device_policies.xml` before Step 2 restores stock `boot.img`.
+  When stock Android boots, `isDeviceOwnerApp()` and `isAdminActive()` are already `true`, so `lockLauncher()` skips
+  both file writes and the reboot.
