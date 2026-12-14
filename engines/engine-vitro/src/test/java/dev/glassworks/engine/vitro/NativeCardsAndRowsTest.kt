@@ -662,18 +662,40 @@ class NativeCardsAndRowsTest {
         assertTrue(all(v).any { it.contentDescription == "Turn all off" })
     }
 
+    @Test fun aNullToggleGroupMemberNeverBecomesAnEntityNamedNull() {
+        put("light.a", "on")
+        val config = card("""{"type":"toggle-group","entities":[{"entity":null},{"entity":"light.a"}]}""")
+        val view = ToggleGroupCardView(ctx(), config)
+        assertEquals(listOf("All on"), texts(view))
+        all(view).single { it.contentDescription == "Turn all off" }.performClick()
+        assertEquals("""["light.a"]""", calls.single().third!!.getJSONArray("entity_id").toString())
+    }
+
+    private fun graphRequest(options: String): JSONObject {
+        ws.clear()
+        val config = card("""{"type":"statistics-graph","entities":["sensor.temperature","sensor.other"]$options}""")
+        activity.setContentView(StatisticsGraphCardView(ctx(), config))
+        idle()
+        return ws.single { it.getString("type") == "recorder/statistics_during_period" }
+    }
+
     @Test fun aNullStatisticsGraphPeriodReachesTheRecorderAsJsonNull() {
-        fun sentPeriod(option: String): Any {
-            ws.clear()
-            val config = card("""{"type":"statistics-graph","entities":["sensor.temperature"]$option}""")
-            activity.setContentView(StatisticsGraphCardView(ctx(), config))
-            idle()
-            return ws.single { it.getString("type") == "recorder/statistics_during_period" }.get("period")
-        }
-        assertTrue(sentPeriod(""","period":null""") === JSONObject.NULL)
-        assertEquals("hour", sentPeriod(""))
-        assertEquals("hour", sentPeriod(""","period":"auto""""))
-        assertEquals("day", sentPeriod(""","period":"day""""))
+        assertTrue(graphRequest(""","period":null""").get("period") === JSONObject.NULL)
+        assertEquals("hour", graphRequest("").get("period"))
+        assertEquals("hour", graphRequest(""","period":"auto"""").get("period"))
+        assertEquals("day", graphRequest(""","period":"day"""").get("period"))
+    }
+
+    @Test fun aNullStatisticsGraphUnitDoesNotSelectTheLiteralStringNull() {
+        val metadata = JSONArray("""[
+            {"statistic_id":"sensor.temperature","unit_class":"temperature","display_unit_of_measurement":"°C"},
+            {"statistic_id":"sensor.other","unit_class":"length","display_unit_of_measurement":"null"}
+        ]""")
+        put("sensor.other", "1", "unit_of_measurement" to "null")
+        wsAnswer = { Triple(true, metadata, null) }
+        val units = graphRequest(""","unit":null""").getJSONObject("units")
+        assertEquals("°C", units.getString("temperature"))
+        assertFalse(units.has("length"))
     }
 
     @Test fun aToggleGroupTurnsItsEntitiesOnOrOffTogether() {
