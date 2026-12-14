@@ -130,13 +130,17 @@ class CameraTwoWayHandOffTest {
             val aria = row.getString("aria")
             val button = requireNotNull(badge(sheet, aria)) { "missing $aria" }
             assertTrue(button.isClickable && button.isFocusable)
+            assertEquals(android.widget.Button::class.java.name, button.accessibilityClassName)
             button.measure(0, 0)
             assertEquals(row.getInt("height"), button.measuredHeight)
             val children = button as android.widget.LinearLayout
             val label = children.getChildAt(1) as android.widget.TextView
             assertEquals(row.getString("label"), label.text.toString())
             assertEquals(row.getInt("size"), label.textSize.toInt())
-            assertEquals(row.getInt("dot"), children.getChildAt(0).measuredWidth)
+            val dot = children.getChildAt(0)
+            assertEquals(row.getInt("dot"), dot.measuredWidth)
+            val fill = dot.background as android.graphics.drawable.GradientDrawable
+            assertEquals(requireNotNull(ThemeResolver.parseColor(row.getString("color"))), fill.color?.defaultColor)
             assertEquals(row.getBoolean("spinner"), children.getChildAt(2).isShown)
             val lp = button.layoutParams as android.view.ViewGroup.MarginLayoutParams
             assertEquals(row.getInt("x"), lp.marginStart)
