@@ -66,8 +66,9 @@ internal class SourcesPaneView(
     private var filterColumn: LinearLayout? = null
     private val scroll = object : ScrollView(ctx.context) {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            // ha-sources-picker sourceFiltersStyles: flex: 1 1 auto, min-height: min(360px, 100%).
-            val floor = minOf(ctx.px(360f), MeasureSpec.getSize(heightMeasureSpec))
+            // sourceFiltersStyles sets min-height on the content box. Our column also
+            // contains the top border, which HA adds outside min(360px, 100%).
+            val floor = minOf(ctx.px(360f), MeasureSpec.getSize(heightMeasureSpec)) + hairline()
             filterColumn?.let { if (it.minimumHeight != floor) it.minimumHeight = floor }
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         }
