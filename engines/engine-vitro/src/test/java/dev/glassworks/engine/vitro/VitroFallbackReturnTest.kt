@@ -1333,7 +1333,7 @@ class VitroFallbackReturnTest {
         // make-dialog-manager.ts pushes the dialog history entry before awaiting its import.
         fp.canGoBack = true
         ha.onPageStop(true)
-        clock.idleFor(java.time.Duration.ofMinutes(2))
+        clock.idleFor(java.time.Duration.ofSeconds(19))
         assertFallback(page, fp)
         ha.onLocationChange("$target&more-info-view=info")
         fp.canGoBack = false
@@ -1463,6 +1463,49 @@ class VitroFallbackReturnTest {
         ha.onLocationChange(living)
         idle()
         assertNative(page, fp)
+    }
+
+    @Test fun aFailedDialogImportWithHistoryReturnsNinetySecondsAfterTheFirstStrip() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        vitroView(page).openMoreInfo("person.alex")
+        val fp = fb.fallbackPage()
+        val ha = fb.fallbackOpen().host
+        val clock = shadowOf(Looper.getMainLooper())
+        ha.onLocationChange(fp.loads.single())
+        clock.idleFor(java.time.Duration.ofSeconds(10))
+        ha.onLocationChange(living)
+        // HA pushes an entry even when importing the dialog fails. A repeated location
+        // must neither confirm the dialog nor restart the recovery budget.
+        fp.canGoBack = true
+        clock.idleFor(java.time.Duration.ofSeconds(65))
+        ha.onLocationChange(living)
+        clock.idleFor(java.time.Duration.ofSeconds(24))
+        assertFallback(page, fp)
+        clock.idleFor(java.time.Duration.ofSeconds(1))
+        assertNative(page, fp)
+        assertFalse(page.canGoBack)
+    }
+
+    @Test fun oneBackPopsTheEmptyDialogEntryAndReturnsToTheNativeView() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        page.load(wall)
+        idle()
+        vitroView(page).openMoreInfo("person.alex")
+        val fp = fb.fallbackPage()
+        val ha = fb.fallbackOpen().host
+        ha.onLocationChange(fp.loads.single())
+        ha.onLocationChange(wall)
+        fp.canGoBack = true
+        page.goBack()
+        idle()
+        assertEquals(1, fp.backs)
+        assertNative(page, fp)
+        assertEquals(wall, host.locations.last())
+        page.goBack()
+        idle()
+        assertEquals(living, host.locations.last())
     }
 
     @Test fun aDialogThatNeverOpensDoesNotStrandTheDashboardInTheFrontend() {

@@ -100,7 +100,9 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
 
   return {
     posted, toPage, window, appended, events, items, gets, huiRoot, huiElement,
-    emit(type, detail) { for (const fn of winListeners[type] || []) fn({ wrappedJSObject: { detail } }); },
+    emit(type, detail, source) {
+      for (const fn of winListeners[type] || []) fn({ wrappedJSObject: { detail }, composedPath: () => [{ localName: source }] });
+    },
     /** The styles in hui-root's shadow root, not removed. */
     huiStyles: () => huiStyles.filter((st) => !st.removed),
     /** How often the script looked at localStorage. */
@@ -631,7 +633,7 @@ test("a failed or ignored storage write gets no successful acknowledgement", () 
 test("More Info reports Close only for a Vitro hand-off in the top document", () => {
   const search = "?more-info-entity-id=person.alex";
   const signal = { type: "watchMoreInfo" };
-  const close = (p) => p.emit("dialog-closed", { dialog: "ha-more-info-dialog" });
+  const close = (p, source = "ha-more-info-dialog") => p.emit("dialog-closed", { dialog: "ha-more-info-dialog" }, source);
   const plain = page({ search });
   const before = plain.posted.slice();
   close(plain);
@@ -645,7 +647,9 @@ test("More Info reports Close only for a Vitro hand-off in the top document", ()
   p.send(signal);
   p.send(signal);
   const reports = () => p.posted.filter((m) => m.type === "moreInfoClosed");
-  p.emit("dialog-closed", { dialog: "ha-other-dialog" });
+  p.emit("dialog-closed", { dialog: "ha-other-dialog" }, "ha-more-info-dialog");
+  close(p, "custom-card");
+  assert.equal(reports().length, 0, "a card cannot close a dialog that is still loading");
   assert.equal(reports().length, 0);
   close(p);
   close(p);
