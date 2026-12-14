@@ -312,30 +312,29 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private var builtStateless = false // built with no state: its first, unknown too, builds it again (for its Activity)
 
     /**
-     * A state for the entity showing: the first available state of a sheet opened without one (or unavailable) decides
-     * the route again, and any available update whose [MoreInfoControlShape] changed (unavailable -> available, or
-     * changed features or colour modes) rebuilds the dialog and History button so newly available controls appear
-     * without reopening the sheet (#1711). Clarity's harness ([trace]) times the sheet whatever the route.
+     * The first state and newly reported features can change the route even while the entity is unavailable.
+     * Keep mounted controls during an outage, then rebuild if the available shape changed (#1711).
      */
     private fun onState(id: String, s: EntityState?) {
         // A child view stays as it is (its own view of the entity); only the header's name follows.
         if (child != null) return run { updater?.invoke(s) }
-        val available = s != null && !s.isUnavailable
-        // Going available -> unavailable deliberately keeps mounted controls and only re-binds (HA keeps supported_* on unavailable entities).
-        if (available && !showingHistory && (!routed || MoreInfoControlShape.of(id.substringBefore('.'), s) != controlShape)) {
-            routed = true
+        if (s != null && !showingHistory) {
+            val shape = MoreInfoControlShape.of(id.substringBefore('.'), s)
+            val rebuild = builtStateless || (!s.isUnavailable && (!routed || shape != controlShape))
             val handOff = inFrontend
-            if (trace == null && handOff != null) {
+            if (trace == null && handOff != null && (rebuild || shape.features != controlShape?.features)) {
                 MoreInfoRoute.handOff(id, s, ctx.store, ctx.haConfig)?.let { reason ->
                     handOff(id, "info", "More Info: $reason")
                     return
                 }
             }
-            showHistoryButton(id)
-            buildBody()
-            return
+            if (rebuild) {
+                routed = !s.isUnavailable
+                showHistoryButton(id)
+                buildBody()
+                return
+            }
         }
-        if (builtStateless && s != null && !showingHistory) return run { showHistoryButton(id); buildBody() }
         if (!routed && s != null) showHistoryButton(id)
         updater?.invoke(s)
     }
@@ -1016,7 +1015,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
         return { s ->
             bindFavorites(s, presets.values)
-            val pos = (s?.attributes?.get("current_position") as? Number)?.toInt()
+            val pos = CoverLogic.number(s, "current_position")
             if (!slider.adjusting) {
                 stateLabel.text = when {
                     s == null -> HaText.ui("state.default.unknown")
@@ -1025,7 +1024,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                     else -> s.formattedState()
                 }
             }
-            slider.setPercent(pos ?: 0)
+            slider.setPercent(pos?.let(CoverLogic::jsRound) ?: 0)
             timeLabel.text = relativeTime(s)
         }
     }
