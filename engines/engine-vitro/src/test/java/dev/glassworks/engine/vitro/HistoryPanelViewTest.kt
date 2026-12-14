@@ -746,6 +746,46 @@ class HistoryPanelViewTest {
     }
 
     @Test
+    @Config(qualifiers = "w960dp-h480dp-hdpi")
+    fun theExpandedFilterKeepsItsContentHeightInsideTheScrolledSourcesPane() {
+        val pane = openSources(dark = true)
+        val scroll = all(pane).filterIsInstance<android.widget.ScrollView>().single()
+        val field = all(pane).filterIsInstance<android.widget.EditText>().single().parent as View
+        for (height in listOf(636, 564)) {
+            pane.measure(View.MeasureSpec.makeMeasureSpec(509, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+            pane.layout(0, 0, 509, height)
+            scroll.scrollTo(0, Int.MAX_VALUE)
+            val rect = android.graphics.Rect(0, 0, field.width, field.height)
+            pane.offsetDescendantRectToMyCoords(field, rect)
+            // From the bottom: min(360 CSS px, scrollport) of filter content, including
+            // the Type header (48), gap (4) and field (40). The border sits outside it.
+            assertEquals(height - minOf(540, height - 84) + 138, rect.bottom)
+        }
+    }
+
+    @Test
+    fun theSearchClearButtonUsesTheInputTintAndRestoresTheUnfilteredList() {
+        for (dark in listOf(false, true)) {
+            val pane = openSources(dark)
+            val search = all(pane).filterIsInstance<android.widget.EditText>().single()
+            val clear = all(search.parent as View).single { it.contentDescription == HaText.ui("ui.common.clear") }
+                as dev.glassworks.engine.vitro.ui.MdiIconView
+            assertEquals(View.GONE, clear.visibility)
+            search.setText("absent")
+            val list = all(pane).filterIsInstance<android.widget.ListView>().single()
+            assertEquals(0, list.count)
+            assertEquals(View.VISIBLE, clear.visibility)
+            assertEquals(if (dark) 0xFFCCCCCC.toInt() else 0xFF5E5E5E.toInt(), clear.tintColor)
+            clear.performClick()
+            assertTrue(search.hasFocus())
+            assertTrue(search.text.isEmpty())
+            assertTrue(list.count > 0)
+            assertEquals(View.GONE, clear.visibility)
+        }
+    }
+
+    @Test
     @Config(qualifiers = "w1080dp-h1920dp-mdpi")
     fun sourcesActionsAlignAndSearchUsesTheInputPalette() {
         for (dark in listOf(false, true)) {
