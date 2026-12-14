@@ -654,7 +654,7 @@ class CameraTwoWayHandOffTest {
     }
 
     @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
-    fun rotationChangesTheDialogToASheetAndBackWithoutReplacingThePeer() {
+    fun rotationRefitsTheSameCameraDialogWithoutReplacingThePeer() {
         checkViewport(1280, 800, 1031 to 580, 773 to 580, 1216 to 304, rotate = true)
     }
 
@@ -699,7 +699,7 @@ class CameraTwoWayHandOffTest {
             val talk = body.getChildAt(body.indexOfChild(frame) + 1) as CameraTalkRow
             assertTrue(talk.isShown)
             assertEquals(size.first, panel.width)
-            assertEquals(if (w > 870 && h > 500) 40 else 48, panel.top)
+            assertEquals(if (width > 870 && height > 500) 40 else 48, panel.top)
             assertEquals((w - panel.width) / 2, panel.left)
             assertEquals(size.first, frame.width)
             assertEquals(size.second, frame.height)
@@ -716,11 +716,6 @@ class CameraTwoWayHandOffTest {
             stream.resize(900, 1600)
             checkFrame(720 to 1060)
             checkFrame(720 to 680, 720, 900)
-        }
-        if (rotate) {
-            stream.resize(1600, 900)
-            checkFrame(start)
-            checkFrame(800 to 450, 800, 1280)
             val down = android.os.SystemClock.uptimeMillis()
             fun touch(action: Int, ms: Long, y: Float) {
                 val event = android.view.MotionEvent.obtain(down, down + ms, action, 300f, y, 0)
@@ -731,11 +726,17 @@ class CameraTwoWayHandOffTest {
             touch(android.view.MotionEvent.ACTION_MOVE, 40, 212f)
             assertTrue(sheet.swipeDragging)
             assertTrue(sheet.surface.translationY > 0f)
-            checkFrame(start)
+            checkFrame(1280 to 580, 1280, 800)
             touch(android.view.MotionEvent.ACTION_UP, 60, 252f)
-            assertFalse("a drag from the sheet cannot dismiss the dialog", sheet.isDismissed)
+            assertFalse("rotation must cancel the old drag", sheet.isDismissed)
             assertFalse(sheet.swipeDragging)
             assertEquals(0f, sheet.surface.translationY, 0f)
+        }
+        if (rotate) {
+            stream.resize(1600, 900)
+            checkFrame(start)
+            checkFrame(760 to 428, 800, 1280)
+            checkFrame(start)
         }
         if (restart) {
             // Losing the surface can report 0 × 0. Only an actual picture should replace the stored ratio.

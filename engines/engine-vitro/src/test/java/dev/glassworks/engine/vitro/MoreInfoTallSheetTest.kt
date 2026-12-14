@@ -81,30 +81,44 @@ class MoreInfoTallSheetTest {
     }
 
     @Test @Config(qualifiers = "w1000dp-h700dp-land-mdpi")
-    fun theSameLightFitsAfterResizingAcrossBothDialogBreakpoints() {
+    fun aLightOpenedAsADialogKeepsItsModeButFollowsCssViewportLimits() {
         val s = sheet(EntityState("light.ceiling", "on", mapOf(
             "friendly_name" to "Ceiling", "supported_color_modes" to listOf("hs"), "brightness" to 180,
         )))
         val panel = s.surface as dev.glassworks.engine.vitro.cards.DialogSurface
         val slider = s.one<VerticalSliderPillView>()
-        fun check(w: Int, h: Int, dialog: Boolean, sliderHeight: Int) {
+        // ha-adaptive-dialog keeps its opening mode. ha-dialog clamps to 95vw or fills a short window.
+        fun check(w: Int, h: Int, panelWidth: Int, top: Int, sliderHeight: Int) {
             s.resize(w, h)
-            assertEquals("panel width at ${w}x$h", if (dialog) 580 else w, panel.width)
+            assertEquals("panel width at ${w}x$h", panelWidth, panel.width)
             assertEquals((w - panel.width) / 2, panel.left)
-            assertEquals(if (dialog) 40 else 48, panel.top)
-            assertEquals(!dialog, panel.handleBounds() != null)
+            assertEquals(top, panel.top)
+            if (top == 0) assertEquals(h, panel.height)
+            assertTrue(panel.handleBounds() == null)
             assertEquals(if (w >= 450 && h >= 500) 8 else 4, s.headerChromeView.paddingLeft)
             assertTrue("both header buttons stay on screen", panel.left >= 0 && panel.right <= w)
             assertTrue("keep the mounted control", slider === s.one<VerticalSliderPillView>())
             assertEquals("45vh of the resized window", sliderHeight, slider.height)
         }
-        check(1000, 700, true, 315)
-        check(480, 800, false, 320)
-        check(870, 700, false, 315)
-        check(1000, 501, true, 225)
-        check(1000, 500, false, 225)
-        check(1000, 480, false, 216)
-        check(1000, 700, true, 315)
+        check(1000, 700, 580, 40, 315)
+        check(480, 700, 456, 40, 315)
+        check(870, 700, 580, 40, 315)
+        check(1000, 501, 580, 40, 225)
+        check(1000, 500, 1000, 0, 225)
+        check(450, 700, 450, 0, 315)
+        check(1000, 480, 1000, 0, 216)
+        check(1000, 700, 580, 40, 315)
+    }
+
+    @Test @Config(qualifiers = "w480dp-h800dp-port-mdpi")
+    fun aLightOpenedAsASheetStaysASheetWhenTheWindowGrows() {
+        val s = sheet(EntityState("light.desk", "on", mapOf("supported_color_modes" to listOf("brightness"))))
+        val panel = s.surface as dev.glassworks.engine.vitro.cards.DialogSurface
+        s.resize(1080, 720)
+        assertEquals(1080, panel.width)
+        assertEquals(48, panel.top)
+        assertEquals(720, panel.bottom)
+        assertNotNull(panel.handleBounds())
     }
 
     @Test @Config(qualifiers = "w480dp-h800dp-port-mdpi")
