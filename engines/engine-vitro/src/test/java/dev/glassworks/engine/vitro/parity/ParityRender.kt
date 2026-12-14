@@ -21,6 +21,7 @@ import android.text.Layout
 import android.text.TextPaint
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.EntityRowView
+import dev.glassworks.engine.vitro.cards.HaStateControlToggle
 import dev.glassworks.engine.vitro.testSession
 import dev.glassworks.engine.vitro.useTestSession
 import com.sun.net.httpserver.HttpServer
@@ -278,6 +279,29 @@ object ParityViews {
             cur = cur.parent as? View
         }
         return true
+    }
+
+    /** The HA toggle's explicit commands are icon-only. Require named buttons in the same order. */
+    private fun toggleButtons(surface: View): List<String> = all(surface).filterIsInstance<HaStateControlToggle>()
+        .flatMap { all(it) }
+        .filter { it.width > 0 && it.height > 0 && it.isClickable && shown(it, surface) }
+        .map { it.createAccessibilityNodeInfo() }
+        .filter { it.className == "android.widget.Button" }
+        .map { it.contentDescription?.toString().orEmpty() }
+        .toList()
+
+    fun checkToggleButtons(entityId: String, slot: JSONObject?, surface: View) {
+        // The five more-info controls that mount ha-state-control-toggle at 20261125.1,
+        // plus group, whose commands the shared control routes through homeassistant.
+        val domain = entityId.substringBefore('.')
+        val required = domain in setOf("light", "fan", "switch", "input_boolean", "siren", "group")
+        if (slot?.has("toggleButtons") != true && !required) return
+        val names = checkNotNull(slot?.optJSONArray("toggleButtons")) {
+            "$domain More Info needs a measured toggleButtons list. Refresh the HA reference."
+        }
+        val expected = List(names.length()) { names.getString(it) }
+        val actual = toggleButtons(surface)
+        check(actual == expected) { "$entityId: expected toggle buttons $expected, got $actual" }
     }
 
     fun textViews(slot: View): List<TextView> = all(slot).filterIsInstance<TextView>()
@@ -766,6 +790,10 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 }
                 val sheet = view.openSheet ?: error("${case.id}: the More Info sheet didn't open")
                 val surface = sheet.surface
+                // Template collection reads the previous ref before HA can replace its measurements.
+                if (ref != null && !ParityFiles.collect) {
+                    ParityViews.checkToggleButtons(id, ref.json.optJSONArray("slots")?.optJSONObject(0), surface)
+                }
                 val bmp = if (drawBitmap) {
                     Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
                         Canvas(it).apply { drawColor(Color.BLACK) }.also { c -> view.draw(c) }

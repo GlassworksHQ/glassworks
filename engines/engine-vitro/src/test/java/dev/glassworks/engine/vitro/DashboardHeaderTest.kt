@@ -14,12 +14,14 @@ import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.HorizontalScrollView
+import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.HeaderAction
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
@@ -69,10 +71,10 @@ class DashboardHeaderTest {
         }
     }
 
-    private fun VitroView.measureAt(w: Int) {
+    private fun VitroView.measureAt(w: Int, h: Int = 300) {
         ShadowLooper.idleMainLooper()
-        measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(300, MeasureSpec.EXACTLY))
-        layout(0, 0, w, 300)
+        measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+        layout(0, 0, w, h)
     }
 
     private fun VitroView.tab(i: Int) = ParityViews.all(this).first { it.tag == i && it.isClickable }
@@ -194,6 +196,78 @@ class DashboardHeaderTest {
         }
     }
 
+    private fun assertButtonTops(bar: View, count: Int) {
+        fun y(v: View) = IntArray(2).also { v.getLocationInWindow(it) }[1]
+        assertEquals(84, bar.height)
+        val icons = ParityViews.all(bar).filterIsInstance<MdiIconView>().filter { it.isShown && it.isClickable }.toList()
+        assertEquals(count, icons.size)
+        // hui-root.ts:1506, 84 px toolbar minus a 1 px rule and a 72 px button.
+        // GeckoView snaps the resulting 5.5 px top to 6, including the leading toggle or Back.
+        for (icon in icons) assertEquals(icon.icon, 6, y(icon) - y(bar))
+    }
+
+    @Test
+    @Config(qualifiers = "w1080dp-h720dp-land-hdpi")
+    fun singleViewButtonsRoundToTheNearestPixelInsideTheDivider() {
+        for (dark in listOf(false, true)) dashboard(views("single"), dark, conversation = true) {
+            for (w in listOf(1080, 1620)) {
+                measureAt(w)
+                assertButtonTops(header, if (w == 1080) 2 else 5)
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1080dp-h720dp-land-hdpi")
+    fun subviewBackAndActionsShareTheSingleViewButtonTop() {
+        for (dark in listOf(false, true)) dashboard(views("subview"), dark, conversation = true) {
+            navigateToView("home")
+            for (w in listOf(1080, 1620)) {
+                measureAt(w)
+                assertButtonTops(label("Upstairs bedroom").parent as View, if (w == 1080) 2 else 5)
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1280dp-port-hdpi")
+    fun strategyPanelBackUsesTheSameVerticalCenterWithFixedInsets() = dashboard(views("subview")) {
+        drawnDashboard = { "light" }
+        navigateToView("home")
+        measureAt(1080)
+        assertButtonTops(label("Upstairs bedroom").parent as View, 1)
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1280dp-port-hdpi")
+    fun overflowMatchesTheGeckoViewMenuAtPanelDensity() {
+        for (dark in listOf(false, true)) dashboard(views("single"), dark, conversation = true) {
+            measureAt(1080, 1920)
+            val button = ParityViews.all(header).single { it.isShown && it.contentDescription == HeaderAction.OVERFLOW.label }
+            assertTrue(button.performClick())
+            measureAt(1080, 1920)
+            val menu = generateSequence<View>(label(HeaderAction.ADD.label)) { it.parent as? View }.filterIsInstance<ScrollView>().first()
+            // chrome-header-overflow-{light,dark}: 218.2 × 169.3 CSS px at 1.5 device px per CSS px.
+            assertEquals(327, menu.width)
+            assertEquals(254, menu.height)
+            assertEquals(1065, menu.right)
+            assertTrue(button.isSelected)
+            val focused = label(HeaderAction.ADD.label)
+            val row = focused.parent as View
+            val pixels = Bitmap.createBitmap(menu.width, menu.height, Bitmap.Config.ARGB_8888)
+            menu.draw(Canvas(pixels))
+            // The 2 CSS px focus outline is outside the row, in the menu's 4 CSS px padding.
+            assertEquals(0xff989898.toInt(), pixels.getPixel(row.left - 2, row.top + row.height / 2))
+            pixels.recycle()
+            // GeckoView puts the 21 px Roboto baseline 37 device pixels below the row top.
+            assertEquals(37f, focused.y + focused.baseline, 0f)
+            val second = label(HeaderAction.SEARCH.label)
+            assertEquals(37f, second.y + second.baseline, 0f)
+            assertTrue(goBack())
+            assertFalse(button.isSelected)
+        }
+    }
+
     @Test
     fun menusMatchTheMobileFrontendForBothRoles() {
         val expected = reference.getJSONArray("expected")
@@ -213,7 +287,7 @@ class DashboardHeaderTest {
                 fun menuLabels() = ParityViews.all(this).filterIsInstance<TextView>().filter { it.isShown }
                     .map { it.text.toString() }.filter { it != row.getString("title") && it.isNotEmpty() }.toList()
                 assertEquals((0 until items.length()).map { items.getString(it) }, menuLabels())
-                // ha-dropdown-item on the pin has a 24px icon at x=14 and text at x=38.
+                // Web Awesome's #icon ::slotted(*) adds .75em after the 24px icon in GeckoView.
                 val first = label(items.getString(0))
                 val scrim = generateSequence<View>(first) { it.parent as? View }.first { it.parent === this }
                 assertTrue(scrim.isClickable)
@@ -222,10 +296,14 @@ class DashboardHeaderTest {
                 val icon = ParityViews.all(menuRow).filterIsInstance<MdiIconView>().single()
                 assertEquals(14, icon.left)
                 assertEquals(24, icon.width)
-                assertEquals(38, first.left)
+                assertEquals(48, first.left)
+                assertEquals(if (row.getBoolean("dark")) 0xff989898.toInt() else 0xff5e5e5e.toInt(), icon.tintColor)
+                assertTrue(menuRow.isFocused)
+                assertTrue(button.isSelected)
                 assertEquals(40, menuRow.height)
                 if (w == 150) assertEquals(120, menuRow.width)
                 assertTrue(goBack())
+                assertFalse(button.isSelected)
                 measureAt(w)
                 assertTrue(menuLabels().isEmpty())
                 assertTrue(label(row.getString("title")).isShown)
