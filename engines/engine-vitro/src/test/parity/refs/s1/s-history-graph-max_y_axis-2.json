@@ -2,7 +2,8 @@
  "case": "s-history-graph-max_y_axis-2",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "bc99a60abeb7dfff3b5d4e767ed5e641ce8648cc9998f353dd752dd18d652748",
+ "pngSha256": "a2a611d65a30a24929eb0c958dbc70007b1c6e68dd8d2227b6ede78110c674d1",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -36,9 +37,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Living room",
-   "x": 133.41,
+   "x": 130.5,
    "y": 266.8,
-   "w": 62.58,
+   "w": 64,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -49,9 +50,9 @@
    "slot": 0,
    "clipped": false,
    "text": "1,017 hPa",
-   "x": 199.98,
+   "x": 198.5,
    "y": 267,
-   "w": 52.92,
+   "w": 55,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -62,9 +63,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Bedroom",
-   "x": 293.91,
+   "x": 294.5,
    "y": 266.8,
-   "w": 48.75,
+   "w": 49,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -75,9 +76,9 @@
    "slot": 0,
    "clipped": false,
    "text": "1,017 hPa",
-   "x": 346.66,
+   "x": 347.5,
    "y": 267,
-   "w": 52.92,
+   "w": 55,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -168,12 +169,30 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.atmospheric_pressure.name": "Atmospheric pressure"
    },
    "entity": {}
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "history/stream",
