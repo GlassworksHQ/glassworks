@@ -194,6 +194,29 @@ class CameraTwoWayHandOffTest {
         }
     }
 
+    @Test @Config(qualifiers = "w720dp-h1280dp-mdpi")
+    fun streamDetailsSheetWrapsItsContentAndGrowsWhenExpanded() {
+        val button = CameraStreamBadge(ctx()) { listOf(CameraStreamKind.WEB_RTC) }
+        activity.setContentView(button)
+        button.performClick()
+        idle()
+        val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        val root = dialog.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as android.view.ViewGroup
+        fun sheetHeight(): Int {
+            root.measure(MeasureSpec.makeMeasureSpec(720, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(1280, MeasureSpec.EXACTLY))
+            root.layout(0, 0, 720, 1280)
+            val sheet = root.getChildAt(0)
+            assertEquals("bottom sheet", 1280, sheet.bottom)
+            return sheet.height
+        }
+        val collapsed = sheetHeight()
+        val rows = ArrayList<View>()
+        root.findViewsWithText(rows, "Not supported by this camera", View.FIND_VIEWS_WITH_TEXT)
+        (rows.single().parent as View).performClick()
+        assertTrue("the sheet must grow with HLS details, collapsed height was $collapsed", sheetHeight() > collapsed)
+        dialog.dismiss()
+    }
+
     @Test fun expandingOtherConnectionsKeepsTheSheetMountedAndDismissClosesTheDetails() {
         val requests = mutableListOf<String>()
         store.putLocal(camera())
