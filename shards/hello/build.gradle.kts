@@ -38,10 +38,14 @@ dependencies {
     testImplementation("dev.glassworks:shard-format:0.1.0")
 }
 
-// The package test reads the .gwp, so the package comes first.
+// The package test reads the .gwp this build made, so the package comes first. Its path, id, version and main class
+// come from shard { } above: a copy with a new id tests its own package, not one left over from the template.
 tasks.withType<Test>().configureEach {
     dependsOn("packageShard")
-    val gwp = layout.buildDirectory.file("outputs/shard/hello-1.0.0.gwp")
+    val gwp = layout.buildDirectory.file(shard.id.zip(shard.version) { id, version -> "outputs/shard/$id-$version.gwp" })
     inputs.file(gwp).withPropertyName("shardPackage").withPathSensitivity(PathSensitivity.NONE)
-    systemProperty("hello.package", gwp.get().asFile.path)
+    systemProperty("shard.package", gwp.get().asFile.path)
+    systemProperty("shard.id", shard.id.get())
+    systemProperty("shard.version", shard.version.get())
+    systemProperty("shard.main", shard.main.get())
 }

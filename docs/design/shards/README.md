@@ -1,6 +1,6 @@
 # Shards
 
-**Status: decided** for v1.2 (tracking [#940](https://github.com/GlassworksHQ/glassworks/issues/940)). Step 2 is built: the SDK ([`libs/shard-sdk`](../../../libs/shard-sdk/README.md)), the package format ([`libs/shard-format`](../../../libs/shard-format/README.md)), the Gradle plugin ([`libs/shard-gradle-plugin`](../../../libs/shard-gradle-plugin/README.md)) and the hello shard ([`shards/hello`](../../../shards/hello)). Authors start at [Writing a shard](../../shards-authoring.md).
+**Status: built** for v1.2, in beta (tracking [#940](https://github.com/GlassworksHQ/glassworks/issues/940)). Every step in [How it gets built](#how-it-gets-built) is in: the SDK ([`libs/shard-sdk`](../../../libs/shard-sdk/README.md)), the package format ([`libs/shard-format`](../../../libs/shard-format/README.md)), the Gradle plugin ([`libs/shard-gradle-plugin`](../../../libs/shard-gradle-plugin/README.md)), Core's store, loader and hosts, the Shards pages, and the first shards. None of the libraries is on Maven Central yet: they're published with 1.2. Authors start at [Writing a shard](../../shards-authoring.md).
 
 **Distribution.** The Google Play version of the Android app is built without Shards. Its Shards page on the panel
 and in Manage links to [glassworks.dev](https://glassworks.dev). Manage refuses installs before reading the upload.
@@ -193,21 +193,24 @@ Glassworks publishes some shards itself, starting with the [first shards](#the-f
 
 ## The first shards
 
-1. **SIP intercom**, on [baresip](https://github.com/baresip/baresip) (BSD-3-Clause). It answers and places calls with a door station or another panel, and shows a call overlay with the caller's video. It claims the microphone and the speaker from voice while a call is on. HA starts and ends calls with ESPHome actions. This is the shard that proves the native path: baresip, re and a TLS library are built for both ABIs. We pick codecs with licenses we can ship (no GPL builds of FFmpeg).
-2. **Photo screensaver**, showing a clock over a folder on the panel or Home Assistant’s My media. A shard registers a view factory. Core chooses one, places its view below overlays, and calls the shard when it goes away. The screen policy still owns sleep. Core alone handles the panel’s sign-in for read-only photo access. An Immich album is a follow-up.
+1. **SIP intercom**, on [baresip](https://github.com/baresip/baresip) (BSD-3-Clause). It answers and places calls with a door station or another panel, and shows a call overlay. Audio only so far ([`shards/intercom`](../../../shards/intercom)); the caller's video comes later. It claims the microphone and the speaker from voice while a call is on. HA starts and ends calls with ESPHome actions. This is the shard that proves the native path: baresip, re and a TLS library are built for both ABIs. We pick codecs with licenses we can ship (no GPL builds of FFmpeg).
+2. **Photo screensaver** ([`shards/photos`](../../../shards/photos)), showing a clock over a folder in Home Assistant’s My media or an Immich album. A shard registers a view factory. Core chooses one, places its view below overlays, and calls the shard when it goes away. The screen policy still owns sleep. Core alone handles the panel’s sign-in for read-only photo access.
 3. **Hello shard**, the template for authors: one entity, one setting, one overlay, words in two languages.
 
 ## How it gets built
 
-| Step | What | Needs |
-|---|---|---|
-| 1 | This page, and the Shards section in [principles.md](../../principles.md) | Maintainer OK |
-| 2 | `shard-sdk` and the `dev.glassworks.shard` Gradle plugin, plus the hello shard | 1 |
-| 3 | Core: the store, signature check, loader, entity namespace, sentinel | 2 |
-| 4 | Manage and panel Shards pages, with install, update, remove and the on-panel code | 3 |
-| 5 | Overlay and settings hosts; microphone claim in voice | 3 |
-| 6 | Photo screensaver shard | 4, 5 |
-| 7 | baresip spike for both ABIs, then the SIP intercom shard; S1 Plus and Shelly runs | 5 |
+| Step | What | Needs | Built |
+|---|---|---|---|
+| 1 | This page, and the Shards section in [principles.md](../../principles.md) | Maintainer OK | #2128 |
+| 2 | `shard-sdk` and the `dev.glassworks.shard` Gradle plugin, plus the hello shard | 1 | #2154 |
+| 3 | Core: the store, signature check, loader, entity namespace, sentinel | 2 | #2173, #2182, #2185 |
+| 4 | Manage and panel Shards pages, with install, update, remove and the on-panel code | 3 | #2194, #2222 |
+| 5 | Overlay and settings hosts; microphone claim in voice | 3 | #2193 |
+| 6 | Photo screensaver shard | 4, 5 | #2217, #2218; Immich in #2302 |
+| 7 | baresip spike for both ABIs, then the SIP intercom shard; S1 Plus and Shelly runs | 5 | #2191, #2216, #2245 (audio) |
+
+Since then: official shards signed by Glassworks (#2236, #2257), `Setting.Password` (#2279), and the Google Play build
+without Shards (#2314). Before 1.2: the libraries' first release on Maven Central (#2366).
 
 ## Decided
 
