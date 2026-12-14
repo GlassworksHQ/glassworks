@@ -572,6 +572,64 @@ class CameraTwoWayHandOffTest {
         }
     }
 
+    // ha-more-info-dialog.ts reserves 80px of margins, a 68px header and the 72px microphone row.
+    @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi")
+    fun theCompactPlayerLeavesTalkOnScreenBeforeAndAfterTheFirstFrame() {
+        checkViewport(960, 480, 960 to 260, 960 to 260, 960 to 240)
+    }
+
+    @Test @Config(qualifiers = "w720dp-h1280dp-port-mdpi")
+    fun theNarrowPlayerUsesThePosterThenTheVisibleStreamSize() {
+        checkViewport(720, 1280, 720 to 405, 720 to 540, 720 to 180)
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun theDialogGrowsWithTheActualCameraAspectRatio() {
+        checkViewport(1280, 800, 1031 to 580, 773 to 580, 1216 to 304)
+    }
+
+    private fun checkViewport(w: Int, h: Int, start: Pair<Int, Int>, first: Pair<Int, Int>, next: Pair<Int, Int>) {
+        store.putLocal(camera())
+        answer(capabilities(true))
+        val stream = LiveCameraFeedTest.FakeStream(CameraStreamKind.WEB_RTC, activity)
+        val factory = object : CameraStreamFactory {
+            override val supportsTalk = true
+            override fun createForTalk(entityId: String) = stream
+            override fun create(entityId: String, kind: CameraStreamKind) = error("expected the Talk player")
+        }
+        val context = ctx(CameraPlayers(mapOf(CameraStreamKind.WEB_RTC to factory)))
+        context.session.cameraTalk = CameraTalkPage(RecordingHost())
+        val sheet = MoreInfoSheet(context) {}
+        activity.setContentView(sheet)
+        showWindow(activity.window.decorView)
+        sheet.show(id)
+        fun checkFrame(size: Pair<Int, Int>) {
+            idle()
+            sheet.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+            sheet.layout(0, 0, w, h)
+            val panel = sheet.surface as android.view.ViewGroup
+            val frame = stream.view.parent.parent.parent as View
+            val body = frame.parent as android.view.ViewGroup
+            val talk = body.getChildAt(body.indexOfChild(frame) + 1) as CameraTalkRow
+            assertTrue(talk.isShown)
+            assertEquals(size.first, panel.width)
+            assertEquals(size.first, frame.width)
+            assertEquals(size.second, frame.height)
+            assertEquals(0, frame.top)
+            assertEquals(frame.bottom, talk.top)
+            assertEquals(72, talk.height)
+            assertTrue("Talk must fit without scrolling", talk.bottom <= panel.height - 68)
+            assertEquals("no extra status row", 2, body.childCount)
+        }
+        checkFrame(start)
+        stream.frame(800, 600)
+        checkFrame(first)
+        stream.resize(1200, 300)
+        checkFrame(next)
+        assertFalse(stream.closed)
+        sheet.dismiss()
+    }
+
     @Test fun aStillDoesNotWaitForCapabilities() {
         assertEquals(PLAYER, MoreInfoRoute.handOff(id, camera(0), store))
         assertNull(MoreInfoRoute.handOff(id, null, store, cameraTalk = true))
