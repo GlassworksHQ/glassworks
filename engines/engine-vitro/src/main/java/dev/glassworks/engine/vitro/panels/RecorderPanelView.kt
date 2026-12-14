@@ -594,6 +594,9 @@ internal fun sourceLabelParams(label: TextView): LinearLayout.LayoutParams {
 internal fun filterBadge(ctx: VitroCardContext, count: Int) =
     cssText(ctx, 10f, ThemeResolver.parseColor(ctx.theme.vars["text-primary-color"] ?: "#ffffff") ?: android.graphics.Color.WHITE).apply {
         text = count.toString()
+        // This is an unsigned decimal run in either layout direction. An RTL paragraph
+        // gives it a different fractional origin even with centered gravity.
+        textDirection = View.TEXT_DIRECTION_LTR
         gravity = Gravity.CENTER
         // Center the run before rounding its advance. Give Android the remaining whole pixels
         // on the right so the text plus padding still fits in the 16 CSS px minimum width.
