@@ -192,6 +192,24 @@ class GlanceCardTest {
         assertEquals(3, warning.left)
     }
 
+    private fun icons(card: View): List<MdiIconView> {
+        val icons = ArrayList<MdiIconView>()
+        fun collect(v: View) { if (v is MdiIconView) icons += v else if (v is ViewGroup) for (i in 0 until v.childCount) collect(v.getChildAt(i)) }
+        collect(card)
+        return icons
+    }
+
+    @Test
+    fun aNullGlanceColorLeavesStateColorToLightsUnlessAnEntityOverridesIt() {
+        val amber = 0xFFFFC107.toInt()
+        val normal = context().theme.stateIconColor
+        fun colors(card: View) = icons(card).map { it.tintColor }
+        assertEquals(listOf(amber, amber), colors(glance()))
+        assertEquals(listOf(amber, normal), colors(glance(""", "color": null""")))
+        val overrides = """[{"entity":"light.kitchen","color":"none"},{"entity":"switch.patio","color":"state"}]"""
+        assertEquals(listOf(normal, amber), colors(glance(""", "color": null""", overrides)))
+    }
+
     /**
      * The five `.entity` boxes of a 672 px card are 191.6 device px wide each (a fifth of 958), and GeckoView rounds
      * each icon's left edge to the nearest device px from its exact position: 103, 294, 486, 678 and 869 from the
@@ -202,9 +220,7 @@ class GlanceCardTest {
     fun anIconSitsWhereGeckoViewSnapsIt() {
         val five = """["light.kitchen", "switch.patio", "sensor.living_temp", "light.kitchen", "switch.patio"]"""
         val card = glance(entities = five, cssWidth = 672)
-        val icons = ArrayList<MdiIconView>()
-        fun collect(v: View) { if (v is MdiIconView) icons += v else if (v is ViewGroup) for (i in 0 until v.childCount) collect(v.getChildAt(i)) }
-        collect(card)
+        val icons = icons(card)
         assertEquals(5, icons.size)
         assertEquals(1008, card.width)
         val border = card.contentInsetPx
