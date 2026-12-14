@@ -1405,26 +1405,22 @@ export function panelState(opts) {
           pending++;
         }
       }
-      // A recycled entry can still have an earlier hass snapshot (#2381). The list has a dedicated value.
-      // In the timeline the state is direct text, alongside the subject and arrow spans (ha-logbook-entry).
+      // Recycled entries can still have an earlier hass snapshot (#2381). Let ha-logbook-entry
+      // compute its own labels, including events and triggers without a state. Each assignment
+      // gets its own tracker so an older Lit update cannot settle a newer one.
       for (const row of entries) {
-        const item = row.item;
-        if (!item?.state || !item.entity_id) continue;
-        const current = hass?.states?.[item.entity_id];
-        let expected = item.state;
-        if (current) {
-          try { expected = hass.formatEntityState({ ...current, state: item.state }, item.state); }
-          catch { pending++; continue; }
+        if (row.hass !== hass) {
+          if (typeof row.requestUpdate !== 'function') { pending++; continue; }
+          row.hass = hass;
+          row.requestUpdate();
+          const render = { pending: true };
+          row.__gwLogbookRender = render;
+          row.updateComplete.then(
+            () => { render.pending = false; },
+            () => { /* A failed render stays pending until the panel wait budget expires. */ },
+          );
         }
-        const value = row.shadowRoot?.querySelector('.value');
-        const timeline = !value && row.shadowRoot?.querySelector('.primary-text');
-        const text = value ? value.textContent : Array.from(timeline?.childNodes ?? [])
-          .filter((node) => node.nodeType === 3).map((node) => node.textContent).join('');
-        if (text.trim() === expected) continue;
-        // Let HA render the replacement. Never substitute expected text in the capture.
-        if (row.hass !== hass) row.hass = hass;
-        else if (!row.isUpdatePending) row.requestUpdate?.();
-        pending++;
+        if (row.__gwLogbookRender?.pending || row.isUpdatePending) pending++;
       }
     }
   }
