@@ -74,12 +74,15 @@ class CameraTwoWayHandOffTest {
         players: CameraPlayers? = null,
         dark: Boolean = true,
         cloud: Boolean = false,
+        entities: EntityStore = store,
+        base: String = FakeHaServer.BASE,
+        pageStorage: () -> JSONObject? = { null },
         callWs: (JSONObject, (Boolean, Any?, JSONObject?) -> Unit) -> Unit = { _, done -> done(false, null, null) },
     ) = VitroCardContext(
         haConfig = { JSONObject().put("components", JSONArray().apply { if (cloud) put("cloud") }) },
         callWs = callWs,
-        cameraPlayers = players,
-        context = activity, haBase = FakeHaServer.BASE, store = store,
+        cameraPlayers = players, pageStorage = pageStorage,
+        context = activity, haBase = base, store = entities,
         theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
         navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
@@ -622,6 +625,153 @@ class CameraTwoWayHandOffTest {
                 }
             }
         }
+    }
+
+    // ha-more-info-dialog.ts reserves 80px of margins, a 68px header and the 72px microphone row.
+    @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi")
+    fun theCompactPlayerLeavesTalkOnScreenBeforeAndAfterTheFirstFrame() {
+        checkViewport(960, 480, 960 to 260, 960 to 260, 960 to 240)
+    }
+
+    @Test @Config(qualifiers = "w720dp-h1280dp-port-mdpi")
+    fun theNarrowPlayerUsesThePosterThenTheVisibleStreamSize() {
+        checkViewport(720, 1280, 720 to 405, 720 to 540, 720 to 180)
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun theDialogGrowsWithTheActualCameraAspectRatio() {
+        checkViewport(1280, 800, 1031 to 580, 773 to 580, 1216 to 304)
+    }
+
+    @Test @Config(qualifiers = "w720dp-h1280dp-port-mdpi")
+    fun theFirstNativeOpenRespectsTheRatioStoredByHomeAssistant() {
+        checkViewport(720, 1280, 720 to 360, 720 to 540, 720 to 180, JSONObject().put(id, 2).toString())
+    }
+
+    @Test @Config(qualifiers = "w720dp-h1280dp-port-mdpi")
+    fun shrinkingTheWindowKeepsTalkVisibleBelowPortraitVideo() {
+        checkViewport(720, 1280, 720 to 405, 720 to 540, 720 to 180, shrink = true)
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun rotationChangesTheDialogToASheetAndBackWithoutReplacingThePeer() {
+        checkViewport(1280, 800, 1031 to 580, 773 to 580, 1216 to 304, rotate = true)
+    }
+
+    @Test @Config(qualifiers = "w720dp-h1280dp-port-mdpi")
+    fun aFreshConnectionRemembersTheLastVideoOnlyForItsOwnOrigin() {
+        checkViewport(720, 1280, 720 to 405, 720 to 540, 720 to 180, restart = true)
+    }
+
+    @Test @Config(qualifiers = "w720dp-h1280dp-port-mdpi")
+    fun anUnderscoreInTheConfiguredHostStillKeepsItsOwnCameraRatios() {
+        checkViewport(720, 1280, 720 to 405, 720 to 540, 720 to 180, restart = true, base = "http://home_assistant:8123")
+    }
+
+    private fun checkViewport(
+        width: Int, height: Int, start: Pair<Int, Int>, first: Pair<Int, Int>, next: Pair<Int, Int>,
+        stored: String? = null, shrink: Boolean = false, rotate: Boolean = false, restart: Boolean = false,
+        base: String = FakeHaServer.BASE,
+    ) {
+        store.putLocal(camera())
+        answer(capabilities(true))
+        var stream = LiveCameraFeedTest.FakeStream(CameraStreamKind.WEB_RTC, activity)
+        val factory = object : CameraStreamFactory {
+            override val supportsTalk = true
+            override fun createForTalk(entityId: String) = stream
+            override fun create(entityId: String, kind: CameraStreamKind) = error("expected the Talk player")
+        }
+        val context = ctx(CameraPlayers(mapOf(CameraStreamKind.WEB_RTC to factory)), base = base, pageStorage = {
+            JSONObject().put("cameraAspectRatios", stored)
+        })
+        context.session.cameraTalk = CameraTalkPage(RecordingHost())
+        var sheet = MoreInfoSheet(context) {}
+        activity.setContentView(sheet)
+        showWindow(activity.window.decorView)
+        sheet.show(id)
+        fun checkFrame(size: Pair<Int, Int>, w: Int = width, h: Int = height) {
+            idle()
+            sheet.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+            sheet.layout(0, 0, w, h)
+            val panel = sheet.surface as android.view.ViewGroup
+            val frame = stream.view.parent.parent.parent as View
+            val body = frame.parent as android.view.ViewGroup
+            val talk = body.getChildAt(body.indexOfChild(frame) + 1) as CameraTalkRow
+            assertTrue(talk.isShown)
+            assertEquals(size.first, panel.width)
+            assertEquals(if (w > 870 && h > 500) 40 else 48, panel.top)
+            assertEquals((w - panel.width) / 2, panel.left)
+            assertEquals(size.first, frame.width)
+            assertEquals(size.second, frame.height)
+            assertEquals(0, frame.top)
+            assertEquals(frame.bottom, talk.top)
+            assertEquals(72, talk.height)
+            assertTrue("Talk must fit without scrolling", talk.bottom <= panel.height - 68)
+            assertEquals("no extra status row", 2, (0 until body.childCount).count { body.getChildAt(it).visibility == View.VISIBLE })
+        }
+        checkFrame(start)
+        stream.frame(800, 600)
+        checkFrame(first)
+        if (shrink) {
+            stream.resize(900, 1600)
+            checkFrame(720 to 1060)
+            checkFrame(720 to 680, 720, 900)
+        }
+        if (rotate) {
+            stream.resize(1600, 900)
+            checkFrame(start)
+            checkFrame(800 to 450, 800, 1280)
+            val down = android.os.SystemClock.uptimeMillis()
+            fun touch(action: Int, ms: Long, y: Float) {
+                val event = android.view.MotionEvent.obtain(down, down + ms, action, 300f, y, 0)
+                sheet.dispatchTouchEvent(event)
+                event.recycle()
+            }
+            touch(android.view.MotionEvent.ACTION_DOWN, 0, 62f)
+            touch(android.view.MotionEvent.ACTION_MOVE, 40, 212f)
+            assertTrue(sheet.swipeDragging)
+            assertTrue(sheet.surface.translationY > 0f)
+            checkFrame(start)
+            touch(android.view.MotionEvent.ACTION_UP, 60, 252f)
+            assertFalse("a drag from the sheet cannot dismiss the dialog", sheet.isDismissed)
+            assertFalse(sheet.swipeDragging)
+            assertEquals(0f, sheet.surface.translationY, 0f)
+        }
+        if (restart) {
+            // Losing the surface can report 0 × 0. Only an actual picture should replace the stored ratio.
+            stream.resize(0, 0)
+            idle()
+            sheet.dismiss()
+            fun reopen(base: String, expected: Pair<Int, Int>) {
+                val fresh = EntityStore().apply { putLocal(camera()) }
+                CameraKnowledge.of(fresh).ask(id, { reply -> reply(true, capabilities(true)) }) { _, _ -> }
+                stream = LiveCameraFeedTest.FakeStream(CameraStreamKind.WEB_RTC, activity)
+                val newContext = ctx(CameraPlayers(mapOf(CameraStreamKind.WEB_RTC to factory)), entities = fresh, base = base)
+                newContext.session.cameraTalk = CameraTalkPage(RecordingHost())
+                sheet = MoreInfoSheet(newContext) {}
+                activity.setContentView(sheet)
+                showWindow(activity.window.decorView)
+                sheet.show(id)
+                checkFrame(expected)
+                sheet.dismiss()
+            }
+            reopen("https://homeassistant.local:8124", start)
+            reopen(base, first)
+            return
+        }
+        stream.resize(1200, 300)
+        checkFrame(next)
+        assertFalse(stream.closed)
+        sheet.dismiss()
+
+        // Reopening starts at the last stream's ratio, even before a new peer has a picture.
+        stream = LiveCameraFeedTest.FakeStream(CameraStreamKind.WEB_RTC, activity)
+        sheet = MoreInfoSheet(context) {}
+        activity.setContentView(sheet)
+        showWindow(activity.window.decorView)
+        sheet.show(id)
+        checkFrame(next)
+        sheet.dismiss()
     }
 
     @Test fun aStillDoesNotWaitForCapabilities() {

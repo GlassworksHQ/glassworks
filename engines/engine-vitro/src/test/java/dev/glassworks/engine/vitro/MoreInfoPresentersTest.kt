@@ -105,6 +105,7 @@ class MoreInfoPresentersTest {
         val compact = activity.resources.displayMetrics.heightPixels / ctx.dp < 580
         fun pad(l: Float, t: Float, r: Float, b: Float) = listOf(ctx.px(l), ctx.px(t), ctx.px(r), ctx.px(b))
         fun expected(domain: String) = when (oldPadding(domain)) {
+            MoreInfoPadding.CAMERA -> pad(0f, 0f, 0f, 0f)
             MoreInfoPadding.UPDATE -> pad(0f, 24f, 0f, 0f)
             MoreInfoPadding.CONTENT -> pad(24f, 24f, 24f, 24f)
             MoreInfoPadding.SENSOR -> pad(0f, 24f, 0f, 24f)
@@ -238,6 +239,7 @@ class MoreInfoPresentersTest {
 
         /** The sheet's old body padding outside the History tab (buildBody). */
         fun oldPadding(domain: String): MoreInfoPadding = when {
+            domain == "camera" -> MoreInfoPadding.CAMERA
             domain == "update" -> MoreInfoPadding.UPDATE
             // HA 2026.12's cover dialog sits in HA's `.content` (the older one keeps its control padding, set at mount).
             domain == "cover" -> MoreInfoPadding.CONTENT

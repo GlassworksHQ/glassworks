@@ -18,7 +18,6 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
@@ -131,12 +130,27 @@ internal fun dialogSurface(theme: ResolvedTheme): Int =
  */
 internal class DialogSurface(
     context: Context,
-    private val wide: Boolean,
+    private var wide: Boolean,
     private val dp: Float,
     private val wrapSheet: Boolean = false,
     private val hasChildFooter: () -> Boolean,
 ) : LinearLayout(context) {
     var handle: android.graphics.drawable.Drawable? = null
+    fun style(theme: ResolvedTheme, dialog: Boolean, radius: Float) {
+        wide = dialog
+        background = GradientDrawable().apply {
+            setColor(dialogSurface(theme))
+            // A single radius gives a round-rect outline that clips sticky footers even before Android 13.
+            if (wide) cornerRadius = radius
+            else cornerRadii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
+        }
+        clipToOutline = true
+        handle = if (wide) null else GradientDrawable().apply {
+            cornerRadius = 8f * dp
+            setColor(theme.dividerColor)
+        }
+    }
+
     private val handleRect = android.graphics.Rect()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -239,18 +253,6 @@ internal class DialogShadow(
  */
 internal fun moreInfoBreadcrumbWeight(user: JSONObject?): Int =
     if (user?.optBoolean("is_admin", false) == true) Inter.REGULAR else Inter.MEDIUM
-
-/** An ImageView that keeps a 16:9 frame at whatever width it gets. Internal for [MoreInfoSheet], its only user. */
-internal class AspectImageView(context: Context) : ImageView(context) {
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val w = MeasureSpec.getSize(widthMeasureSpec)
-        if (w <= 0) {
-            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-            return
-        }
-        setMeasuredDimension(w, w * 9 / 16)
-    }
-}
 
 /**
  * HA's big vertical slider (light brightness, fan speed, cover position): a 36 dp rounded pill whose
