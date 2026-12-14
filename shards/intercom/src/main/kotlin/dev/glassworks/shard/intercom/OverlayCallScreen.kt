@@ -88,6 +88,18 @@ class OverlayCallScreen(
         o.dismiss()
     }.let {}
 
+    /**
+     * The call card goes, and a plain one says why for a moment: the person who tapped Call sees it, so it wakes the
+     * screen like the call card did, but it has nothing to answer.
+     */
+    override fun failed(name: String, message: String) = main.post {
+        stopTimer()
+        levelView = null
+        overlay?.let { cards.dismissedByUs(); it.dismiss() }
+        overlay = null
+        shard.overlays.showText(name, message, OverlayOptions(timeoutMs = FAILED_MS))
+    }.let {}
+
     private fun stopTimer() {
         timer?.let(main::removeCallbacks)
         timer = null
@@ -185,6 +197,9 @@ class OverlayCallScreen(
         private val ANSWER = Color.rgb(0x2E, 0x7D, 0x32)
         private val HANG_UP = Color.rgb(0xC6, 0x28, 0x28)
         private val NEUTRAL = Color.argb(0x40, 0xFF, 0xFF, 0xFF)
+
+        /** How long a panel call that didn't go through says why. */
+        private const val FAILED_MS = 8_000L
 
         /** The video area's id, for step 7c. */
         const val VIDEO_ID = 0x6c0001

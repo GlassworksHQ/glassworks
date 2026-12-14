@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The intercom's baresip patches on a real call (#2289): builds re and the patched baresip for this machine (Linux,
-# no TLS, three modules), then runs patches_test.c. Fails if a patch doesn't apply, doesn't link, or doesn't work.
+# The intercom's baresip patches on a real call (#2289): builds re and the patched baresip for this machine (Linux, with
+# the system OpenSSL, three modules), then runs patches_test.c. Fails if a patch doesn't apply, doesn't link, or doesn't work.
 #
 #   shards/intercom/native/test/run.sh
 #
@@ -30,14 +30,21 @@ grep -E '^  "baresip\|[0-9]{4}-' "$NATIVE/build.sh" | tr -d '" ' | while IFS='|'
     || { echo "patches/$f doesn't apply cleanly" >&2; exit 1; }
 done
 
+# Quiet unless a step fails; then its last lines. CMAKE_ARGS, CFLAGS and LDFLAGS pass through (say, to point at an
+# OpenSSL that isn't in the system paths).
+quiet() { "$@" >"$B/step.log" 2>&1 || { tail -40 "$B/step.log" >&2; echo "failed: $*" >&2; exit 1; }; }
 P=$B/prefix
-cmake -S "$B/src/re" -B "$B/re" -G Ninja -DCMAKE_BUILD_TYPE=Release -DUSE_OPENSSL=OFF -DLIBRE_BUILD_SHARED=OFF \
-  -DCMAKE_INSTALL_PREFIX="$P" >/dev/null
-cmake --build "$B/re" -j"$JOBS" >/dev/null
-cmake --install "$B/re" >/dev/null
-cmake -S "$B/src/baresip" -B "$B/baresip" -G Ninja -DCMAKE_BUILD_TYPE=Release -DSTATIC=ON -DMODULES="g711;ausine;aufile" \
-  -DCMAKE_PREFIX_PATH="$P" -DRE_INCLUDE_DIR="$P/include/re" -DRE_LIBRARY="$P/lib/libre.a" -DUSE_OPENSSL=OFF >/dev/null
-cmake --build "$B/baresip" -j"$JOBS" --target baresip >/dev/null
-cc -O1 -DHAVE_PTHREAD -I"$B/src/baresip/include" -I"$P/include/re" -o "$B/patches_test" "$HERE/patches_test.c" \
-  "$B/baresip/libbaresip.a" "$P/lib/libre.a" -lpthread -lm -lz
+# shellcheck disable=SC2086
+quiet cmake -S "$B/src/re" -B "$B/re" -G Ninja -DCMAKE_BUILD_TYPE=Release -DLIBRE_BUILD_SHARED=OFF \
+  -DCMAKE_INSTALL_PREFIX="$P" ${CMAKE_ARGS:-}
+quiet cmake --build "$B/re" -j"$JOBS"
+quiet cmake --install "$B/re"
+# shellcheck disable=SC2086
+quiet cmake -S "$B/src/baresip" -B "$B/baresip" -G Ninja -DCMAKE_BUILD_TYPE=Release -DSTATIC=ON \
+  -DMODULES="g711;ausine;aufile" -DCMAKE_PREFIX_PATH="$P" -DRE_INCLUDE_DIR="$P/include/re" \
+  -DRE_LIBRARY="$P/lib/libre.a" ${CMAKE_ARGS:-}
+quiet cmake --build "$B/baresip" -j"$JOBS" --target baresip
+# shellcheck disable=SC2086
+cc ${CFLAGS:-} -O1 -DHAVE_PTHREAD -I"$B/src/baresip/include" -I"$P/include/re" -o "$B/patches_test" "$HERE/patches_test.c" \
+  "$B/baresip/libbaresip.a" "$P/lib/libre.a" ${LDFLAGS:-} -lssl -lcrypto -lpthread -lm -lz
 "$B/patches_test"

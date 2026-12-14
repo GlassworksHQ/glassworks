@@ -60,6 +60,12 @@ class SipConfigTest {
         assertEquals("\"Hall panel\" <sip:panel@192.0.2.10>;regint=60;answermode=manual", SipConfig.aor(SipConfig.Account("192.0.2.10", "panel", "Hall \"panel\"\\")))
     }
 
+    @Test fun `the panel-to-panel account: no registrar, encrypted media required, a name that can't break out`() {
+        assertEquals("\"Kitchen\" <sip:gw-panel@panel.invalid>;regint=0;mediaenc=dtls_srtp;answermode=manual", SipConfig.panelAor(" Kitchen "))
+        assertEquals("\"Hall panel\" <sip:gw-panel@panel.invalid>;regint=0;mediaenc=dtls_srtp;answermode=manual", SipConfig.panelAor("Hall \"panel\"\\\n"))
+        assertEquals("<sip:gw-panel@panel.invalid>;regint=0;mediaenc=dtls_srtp;answermode=manual", SipConfig.panelAor(""))
+    }
+
     @Test fun `a target is a SIP URI, or an extension on the account's server`() {
         assertEquals("sip:101@192.0.2.10", SipConfig.target("101", "192.0.2.10"))
         assertEquals("sip:door@192.0.2.20", SipConfig.target(" sip:door@192.0.2.20 ", "192.0.2.10"))
