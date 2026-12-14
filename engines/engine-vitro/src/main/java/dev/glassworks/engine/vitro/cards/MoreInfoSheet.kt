@@ -62,6 +62,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     /** Window viewport size in CSS dp: actual window bounds first (matches CSS vw/vh in multi-window frames), else display metrics. */
     private var viewportDp = viewportDp(ctx.context, ctx.dp)
 
+    // The fullscreen 45vh controls include the status bar area even when Android excludes it from configuration.
+    private var controlHeightDp = ctx.context.resources.displayMetrics.heightPixels / ctx.dp
+
     /** HA's dialog mode: not `(max-width: 870px), (max-height: 500px)`, else its bottom sheet. */
     private val wide get() = viewportDp.first > SHEET_MAX_WIDTH_DP && viewportDp.second > SHEET_MAX_HEIGHT_DP
 
@@ -202,14 +205,19 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val camera = body.getChildAt(0) as? CameraViewport
-        if (!dismissed) guarded("measure") {
-            val w = MeasureSpec.getSize(widthMeasureSpec) / ctx.dp
-            val h = MeasureSpec.getSize(heightMeasureSpec) / ctx.dp
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val height = MeasureSpec.getSize(heightMeasureSpec)
+        // At open, keep the actual window bounds. The first measure can offer the full display even in multi-window.
+        val resized = measuredWidth > 0 && measuredHeight > 0 && (width != measuredWidth || height != measuredHeight)
+        if (!dismissed && (resized || camera != null)) guarded("measure") {
+            val w = width / ctx.dp
+            val h = height / ctx.dp
             if (w > 0 && h > 0 && (w != viewportDp.first || h != viewportDp.second)) {
-                // MainActivity handles rotation in place. Keep the peer and mic attached across the breakpoint.
+                // MainActivity handles rotation in place. Keep controls, the camera peer and the mic mounted.
                 val wasWide = wide
                 val wasCompact = compact
                 viewportDp = w to h
+                controlHeightDp = h
                 header.resize(wideHeader)
                 if (wide != wasWide) {
                     resetSheetMotion()
@@ -599,7 +607,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
         val sheet: MoreInfoSheet get() = this@MoreInfoSheet
         override val ctx: VitroCardContext get() = this@MoreInfoSheet.ctx
-        override val viewportDp get() = this@MoreInfoSheet.viewportDp
+        override val controlHeightPx get() = ctx.px((controlHeightDp * 0.45f).coerceIn(200f, 320f))
         override fun onResize(resize: () -> Unit) { resizers += resize }
         override val compact: Boolean get() = this@MoreInfoSheet.compact
         override val pillW: Float get() = this@MoreInfoSheet.pillW

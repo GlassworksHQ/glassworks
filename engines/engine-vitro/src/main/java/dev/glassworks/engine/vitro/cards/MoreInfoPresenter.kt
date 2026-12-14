@@ -85,9 +85,8 @@ internal interface MoreInfoHost {
 
     val ctx: VitroCardContext
 
-    /** CSS viewport units follow the measured window, including after rotation or multi-window resize. */
-    val viewportDp: Pair<Float, Float>
-    val controlHeightPx: Int get() = ctx.px((viewportDp.second * 0.45f).coerceIn(200f, 320f))
+    /** The 45vh controls, limited to 200–320 CSS pixels, in device pixels. */
+    val controlHeightPx: Int
 
     /** Adjust mounted controls before the resized sheet measures them. Cleared with the body. */
     fun onResize(resize: () -> Unit)
