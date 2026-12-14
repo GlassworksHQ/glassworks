@@ -2,7 +2,8 @@
  "case": "statistics-graph",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "1b18d720df5fa5fe414972a374be31720a4efbb587975050af3d7fe8b6a687dc",
+ "pngSha256": "9ca668836f6c02302ad99950955f5042fe3f7702d3ea2eca4ac4d6bc3699c49e",
+ "captureEnv": 3,
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
  "stable": true,
@@ -37,7 +38,7 @@
    "text": "Temperature",
    "x": 17,
    "y": 21,
-   "w": 132.33,
+   "w": 132.84,
    "h": 28,
    "size": 24,
    "weight": 400,
@@ -48,9 +49,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Living room (min)",
-   "x": 79.73,
+   "x": 76.5,
    "y": 299.59,
-   "w": 93.88,
+   "w": 96,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -61,9 +62,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Living room (mean)",
-   "x": 207.61,
+   "x": 206.5,
    "y": 299.59,
-   "w": 103.84,
+   "w": 106,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -74,9 +75,9 @@
    "slot": 0,
    "clipped": false,
    "text": "Living room (max)",
-   "x": 345.45,
+   "x": 346.5,
    "y": 299.59,
-   "w": 96.81,
+   "w": 99,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -144,12 +145,30 @@
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
     "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
     "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
-    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
    },
    "entity": {}
   }
  },
  "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
   {
    "request": {
     "type": "recorder/get_statistics_metadata",
