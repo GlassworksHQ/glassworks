@@ -42,7 +42,9 @@ internal data class CameraStatus(
     val upgrading: CameraStreamKind? = null,
 ) {
     companion object {
-        fun of(plan: List<PlannedStream>, slots: Map<CameraStreamKind, CameraSlot>, shown: CameraStreamKind?): CameraStatus {
+        fun of(plan: List<PlannedStream>, slots: Map<CameraStreamKind, CameraSlot>, selected: CameraStreamKind?): CameraStatus {
+            // A retained HLS player clears its output on resume. Wait for a picture from this run.
+            val shown = selected?.takeIf { slots[it]?.drawing == true }
             val visible = plan.firstOrNull { it.visible }?.kind
             // LiveCameraFeed keeps the old MJPEG picture until video has a frame. The new player is still an upgrade.
             if (shown == CameraStreamKind.MJPEG && visible != shown) {
