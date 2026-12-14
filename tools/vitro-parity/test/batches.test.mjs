@@ -470,6 +470,8 @@ test('panel and bottom-sheet viewports fit inside the emulator skin and sort to 
     id: 'more-info-timer-active', card: { type: 'tile', entity: 'timer.a' }, more_info: 'timer.a',
     device_viewports: ['narrow', 'compact'], fixture: { states: { 'timer.a': { state: 'active' } } },
   };
+  assert.deepEqual(caseViewports({ ...picker, frames: ['s1'], panel_action: 'filter_types_scrolled',
+    device_viewports: ['compact', 'wide'] }), ['compact', 'wide']);
   assert.deepEqual(caseViewports(narrowPanel), ['narrow']);
   assert.deepEqual(caseViewports(widePanel), ['wide']);
   assert.deepEqual(caseViewports(picker), ['compact', 'wide']);

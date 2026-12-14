@@ -72,6 +72,13 @@
       "source": "https://github.com/GlassworksHQ/glassworks/tree/main/frames/sonoff-nspanel-pro-120/tools/root/overlays/hotspot-name (built with frames/sonoff-nspanel-pro-120/tools/root/overlays/build.sh)"
     },
     {
+      "name": "mirror11-rro-hotspot-name",
+      "url": "https://github.com/GlassworksHQ/glassworks/releases/download/blobs/mirror11-overlays/v1.0.0/hotspot-name.apk",
+      "sha256": "572c88c5d543b479154ac4e0bdbe6348118021f2046b19026819cd182f69eac5",
+      "license": "MIT",
+      "source": "https://github.com/GlassworksHQ/glassworks/tree/main/frames/lululemon-mirror-1.1/tools/root/overlays/hotspot-name (built with frames/lululemon-mirror-1.1/tools/root/overlays/build.sh)"
+    },
+    {
       "name": "magisk",
       "url": "https://github.com/topjohnwu/Magisk/releases/download/v31.1/Magisk-v31.1.apk",
       "sha256": "89cefac0a318afa39fb3880c45c87b036c05bc1ebf02a7a715b7f8d7c26ac6e7",

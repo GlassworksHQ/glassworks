@@ -90,6 +90,7 @@ const assets = [
   { name: 'mirror11-frame-sh', file: repo('frames/lululemon-mirror-1.1/tools/root/glassworks_frame.sh'), license: 'MIT', source: SRC },
   { name: 'mirror11-agent-sh', file: repo('frames/lululemon-mirror-1.1/tools/root/glassworks_agent.sh'), license: 'MIT', source: SRC },
   { name: 'mirror11-verify', file: repo('frame-agent/verify/out/glassworks_verify-pq-aarch64'), license: 'MIT AND BSD-2-Clause', source: `${SRC}/tree/main/frame-agent/verify (glassworks_verify.c --pq: Monocypher 4.0.3 + slhdsa-c + musl, frame-agent/verify/build.sh --pq --arch aarch64)` },
+  { name: 'mirror11-rro-hotspot-name', file: repo('frames/lululemon-mirror-1.1/tools/root/overlays/out/hotspot-name.apk'), license: 'MIT', source: `${SRC}/tree/main/frames/lululemon-mirror-1.1/tools/root/overlays/hotspot-name` },
   { name: 'mirror11-bootanimation', file: repo('branding/lululemon-mirror-1.1/bootanimation.zip'), license: 'MIT', source: `${SRC}/tree/main/branding/lululemon-mirror-1.1` },
   { name: 'kiosk-apk', file: KIOSK, license: 'MIT', source: `${SRC}/tree/main/app` },
   ...(process.env.XL_APK || existsSync(XL_APK) ? [{ name: 'xl-apk', file: XL_APK, license: 'MIT', source: `${SRC}/tree/main/frames/shelly-wall-display-xl/android` }] : []),

@@ -9,8 +9,20 @@ Home Assistant shows on the update card.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-14
+
+**USB and Network ADB can be managed from Manage → Security.**
+
 ### Added
-- **Manage → Security USB & Network ADB (port 5556) management and root-side diagnostics:** Wires `AgentAdbComputers` so Home Assistant administrators can approve or remove computers connecting over USB or opt-in Network ADB (port 5556, off by default, timed or until disabled), labels Radio and Time zone entries in Manage's Log, and exports full root-side agent, ADB, and radio properties in Manage's diagnostics.
+- **Approve or remove ADB computers from Manage → Security,** over USB or, once you turn it on, over the network on
+  port 5556 (off by default, for a time you choose or until you turn it off; Home Assistant admins only). It needs
+  frame 0.3.0, which is out; until the panel has it, the card says *Update needed*.
+- **Manage's diagnostics include the frame agent's ADB and radio state,** and Manage's Log names Radio and Time zone
+  entries.
+
+### Changed
+- **Vitro gets the improvements from Glassworks 1.1.5:** it follows your Home Assistant theme, and draws the sidebar,
+  the dashboard title, tabs and menus, and more of History, Activity and More Info natively.
 
 ## [0.2.0] - 2026-12-12
 

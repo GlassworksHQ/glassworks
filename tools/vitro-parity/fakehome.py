@@ -1064,8 +1064,8 @@ _MANIFEST_NAMES = {"group": "Group", "esphome": "ESPHome", "template": "Template
 
 def _manifest(domain):
     """`manifest/list`'s entry for [domain]: what the History panel's integrations filter reads of it."""
-    return {"domain": domain, "name": _MANIFEST_NAMES.get(domain, domain.replace("_", " ").title()), "is_built_in": True,
-            "integration_type": "hub", "config_flow": True, "documentation": f"https://www.home-assistant.io/integrations/{domain}"}
+    return {"domain": domain, "name": _MANIFEST_NAMES.get(domain, domain.replace("_", " ").title()),
+            "integration_type": "hub"}
 
 
 def _const(fn):
