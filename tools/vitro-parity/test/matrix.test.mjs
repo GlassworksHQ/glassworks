@@ -24,6 +24,7 @@ test('full and selected use the same packed screens and can exceed twelve shards
 
 test('incomplete selections cannot silently shrink the matrix', () => {
   for (const input of [{}, { mode: 'selected', cases: [] }, { mode: 'selected', cases: ['unknown'] },
+    { mode: 'selected', cases: ['tile-0', 'unknown'] }, { mode: 'selected', cases: ['tile-1', 'tile-1'] },
     { mode: 'full', cases: ['tile-0'] }, { mode: 'skip', cases: ['tile-0'] }]) {
     assert.throws(() => plan(tiles(2), input));
   }
