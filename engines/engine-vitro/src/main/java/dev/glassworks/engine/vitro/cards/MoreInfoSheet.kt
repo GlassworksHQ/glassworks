@@ -72,14 +72,14 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
      * Compact landscape wall panels (the S1 Plus at 1440×720 is 480 dp tall): the pills, wheel and dial shrink
      * and the gaps tighten so the header, the control and its dock fit without scrolling.
      */
-    private val compact = viewportDp.second < COMPACT_HEIGHT_DP
-    private val pillW = if (compact) 116f else 132f
-    private val pillH = if (compact) 196f else 276f
-    private val wheelDp = if (compact) 196f else 248f
-    private val dialDp = if (compact) 204f else 260f
-    private val controlGap = if (compact) 10f else 24f
-    private val dockGap = if (compact) 10f else 20f
-    private val dialGap = if (compact) 6f else 12f
+    private val compact get() = viewportDp.second < COMPACT_HEIGHT_DP
+    private val pillW get() = if (compact) 116f else 132f
+    private val pillH get() = if (compact) 196f else 276f
+    private val wheelDp get() = if (compact) 196f else 248f
+    private val dialDp get() = if (compact) 204f else 260f
+    private val controlGap get() = if (compact) 10f else 24f
+    private val dockGap get() = if (compact) 10f else 20f
+    private val dialGap get() = if (compact) 6f else 12f
     private val panel = DialogSurface(ctx.context, wide, ctx.dp) { child?.footer != null }
     private val header = MoreInfoSheetHeader(
         ctx = ctx,
@@ -202,12 +202,13 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val camera = body.getChildAt(0) as? CameraViewport
-        if (camera != null && !dismissed) guarded("measure") {
+        if (!dismissed) guarded("measure") {
             val w = MeasureSpec.getSize(widthMeasureSpec) / ctx.dp
             val h = MeasureSpec.getSize(heightMeasureSpec) / ctx.dp
             if (w > 0 && h > 0 && (w != viewportDp.first || h != viewportDp.second)) {
                 // MainActivity handles rotation in place. Keep the peer and mic attached across the breakpoint.
                 val wasWide = wide
+                val wasCompact = compact
                 viewportDp = w to h
                 header.resize(wideHeader)
                 if (wide != wasWide) {
@@ -215,7 +216,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                     panel.style(theme, wide, (if (wide) DIALOG_RADIUS else SHEET_RADIUS) * ctx.dp)
                     panel.layoutParams = panelParams()
                 }
-                camera.resize()
+                camera?.resize()
+                if (compact != wasCompact && controlPadding) pad(MoreInfoPadding.CONTROL)
+                resizers.forEach { it() }
             }
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
@@ -508,18 +511,26 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         releaseBody()
     }
 
+    private val resizers = mutableListOf<() -> Unit>()
+    private var controlPadding = false
+
     private fun releaseBody() {
+        resizers.clear()
+        controlPadding = false
         releasers.forEach { runCatching { it() } }
         releasers.clear()
     }
 
     /** The body's padding for [padding] (the History tab has its own). */
-    private fun pad(padding: MoreInfoPadding) = when (padding) {
-        MoreInfoPadding.CAMERA -> body.setPadding(0, 0, 0, 0)
-        MoreInfoPadding.UPDATE -> body.setPadding(0, ctx.px(24f), 0, 0)
-        MoreInfoPadding.CONTENT -> body.setPadding(ctx.px(24f), ctx.px(24f), ctx.px(24f), ctx.px(24f))
-        MoreInfoPadding.SENSOR -> body.setPadding(0, ctx.px(24f), 0, ctx.px(24f))
-        MoreInfoPadding.CONTROL -> body.setPadding(ctx.px(24f), ctx.px(if (compact) 4f else 8f), ctx.px(24f), ctx.px(if (compact) 12f else 24f))
+    private fun pad(padding: MoreInfoPadding) {
+        controlPadding = padding == MoreInfoPadding.CONTROL
+        when (padding) {
+            MoreInfoPadding.CAMERA -> body.setPadding(0, 0, 0, 0)
+            MoreInfoPadding.UPDATE -> body.setPadding(0, ctx.px(24f), 0, 0)
+            MoreInfoPadding.CONTENT -> body.setPadding(ctx.px(24f), ctx.px(24f), ctx.px(24f), ctx.px(24f))
+            MoreInfoPadding.SENSOR -> body.setPadding(0, ctx.px(24f), 0, ctx.px(24f))
+            MoreInfoPadding.CONTROL -> body.setPadding(ctx.px(24f), ctx.px(if (compact) 4f else 8f), ctx.px(24f), ctx.px(if (compact) 12f else 24f))
+        }
     }
 
     private fun buildBody() {
@@ -588,6 +599,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
         val sheet: MoreInfoSheet get() = this@MoreInfoSheet
         override val ctx: VitroCardContext get() = this@MoreInfoSheet.ctx
+        override val viewportDp get() = this@MoreInfoSheet.viewportDp
+        override fun onResize(resize: () -> Unit) { resizers += resize }
         override val compact: Boolean get() = this@MoreInfoSheet.compact
         override val pillW: Float get() = this@MoreInfoSheet.pillW
         override val pillH: Float get() = this@MoreInfoSheet.pillH
@@ -805,6 +818,13 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             onToggle = { on -> optimisticToggle(id, domain, on) }
         }
         addPill(pill)
+        host.onResize {
+            pill.layoutParams = (pill.layoutParams as LinearLayout.LayoutParams).apply {
+                width = ctx.px(pillW)
+                height = ctx.px(pillH)
+                topMargin = ctx.px(controlGap)
+            }
+        }
         controlsGap()
         return { s ->
             val on = s?.state == "on"
@@ -927,6 +947,15 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         switcher.addView(buttonsBtn, LinearLayout.LayoutParams(ctx.px(44f), ctx.px(44f)).apply { marginStart = ctx.px(4f) })
         showSlider(true)
         addCentered(switcher, topDp = dockGap)
+        host.onResize {
+            slider.layoutParams = LayoutParams(ctx.px(pillW), ctx.px(pillH), Gravity.CENTER)
+            center.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(pillH)).apply { topMargin = ctx.px(controlGap) }
+            switcher.layoutParams = (switcher.layoutParams as LinearLayout.LayoutParams).apply { topMargin = ctx.px(dockGap) }
+            for (i in 0 until buttons.childCount) {
+                val button = buttons.getChildAt(i)
+                button.layoutParams = button.layoutParams.apply { height = ctx.px(if (compact) 56f else 80f) }
+            }
+        }
         // Nothing to switch to: a cover that only sets a position.
         if (actions.isEmpty()) switcher.visibility = GONE
 
@@ -990,9 +1019,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         val select = AlarmModesSelect(ctx) { mode, revert -> setAlarmMode(id, mode, revert) }
         val n = AlarmModes.supported(initial).size
         // `height: 45vh` between `max(200px, n * 80px)` and `max(320px, n * 80px)`, 130 px thick.
-        val screenH = viewportDp.second
-        val selectH = (screenH * 0.45f).coerceIn(maxOf(200f, n * 80f), maxOf(320f, n * 80f))
-        addCentered(select, widthDp = 130f, heightDp = selectH)
+        fun selectHeight() = (viewportDp.second * 0.45f).coerceIn(maxOf(200f, n * 80f), maxOf(320f, n * 80f))
+        addCentered(select, widthDp = 130f, heightDp = selectHeight())
+        host.onResize { select.layoutParams = select.layoutParams.apply { height = ctx.px(selectHeight()) } }
         // `.controls:not(:last-child)`: the Disarm container always follows it (empty unless triggered, arming or
         // pending), so the controls keep their 24 px under them.
         (select.layoutParams as LinearLayout.LayoutParams).bottomMargin = ctx.px(24f)
@@ -1292,9 +1321,14 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
      * HA's 45vh controls fill its sheet, and these smaller ones would centre where HA's sit under the header.
      */
     private fun controlsGap() {
-        if (compact) return
-        MoreInfoFlex.addGap(body)
-        fillHeight()
+        val gap = MoreInfoFlex.gap(ctx.context)
+        body.addView(gap, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        fun resize() {
+            gap.visibility = if (compact) GONE else VISIBLE
+            fillHeight(!compact)
+        }
+        resize()
+        host.onResize(::resize)
     }
 
     /** HA's ripple on a sheet control, clipped to [radiusPx] (a pill or circle by default). */

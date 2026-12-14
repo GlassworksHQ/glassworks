@@ -85,6 +85,13 @@ internal interface MoreInfoHost {
 
     val ctx: VitroCardContext
 
+    /** CSS viewport units follow the measured window, including after rotation or multi-window resize. */
+    val viewportDp: Pair<Float, Float>
+    val controlHeightPx: Int get() = ctx.px((viewportDp.second * 0.45f).coerceIn(200f, 320f))
+
+    /** Adjust mounted controls before the resized sheet measures them. Cleared with the body. */
+    fun onResize(resize: () -> Unit)
+
     /** A compact landscape wall panel (the S1 Plus is 480 dp tall): smaller controls, tighter gaps. */
     val compact: Boolean
 

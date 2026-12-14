@@ -123,6 +123,15 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         // `.controls` (flex: 1): centred between the header and the effect menu ([MoreInfoFlex]).
         MoreInfoFlex.addGap(this)
         addView(controls, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        host.onResize {
+            val h = host.controlHeightPx
+            for (view in listOfNotNull(toggle, main, slider, temp, picker)) {
+                val lp = view.layoutParams ?: continue
+                lp.height = h
+                if (view === picker) lp.width = h
+                view.layoutParams = lp
+            }
+        }
         MoreInfoFlex.addGap(this)
         // `.controls:not(:last-child)`: the select container's `<div>` always follows, so 24 px under the controls.
         addView(View(ctx.context), LayoutParams(MATCH_PARENT, ctx.px(24f)))
@@ -186,9 +195,6 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         setBackgroundColor(CardSurface.withAlpha(ctx.theme.primaryTextColor, 0.15f))
     }
 
-    /** `45vh` uses the fullscreen viewport. Android can exclude the status bar from screenHeightDp. */
-    private fun controlHeightDp(): Float = (resources.displayMetrics.heightPixels / ctx.dp * 0.45f).coerceIn(200f, 320f)
-
     /** Builds `.controls` for the light's capabilities, again only when they change. */
     private fun build(caps: Caps, s: EntityState) {
         val key = "$caps ${s.attributes["min_color_temp_kelvin"]} ${s.attributes["max_color_temp_kelvin"]}"
@@ -197,7 +203,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         controls.removeAllViews()
         main.removeAllViews()
         bar.removeAllViews()
-        val h = ctx.px(controlHeightDp())
+        val h = host.controlHeightPx
         // `.controls > *:not(:last-child)`: 24 px between its children.
         fun add(v: View, lp: LayoutParams) {
             if (controls.childCount > 0) lp.topMargin = ctx.px(24f)

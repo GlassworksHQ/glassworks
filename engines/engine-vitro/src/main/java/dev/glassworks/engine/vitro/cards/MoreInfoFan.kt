@@ -113,6 +113,9 @@ internal class MoreInfoFanView(private val host: MoreInfoHost, private val entit
         // `.controls` (flex: 1): centred between the header and the menus ([MoreInfoFlex]).
         MoreInfoFlex.addGap(this)
         addView(controls, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        host.onResize {
+            controls.getChildAt(0)?.let { it.layoutParams = it.layoutParams.apply { height = host.controlHeightPx } }
+        }
         MoreInfoFlex.addGap(this)
         // `.controls:not(:last-child)`: the select container always follows, so 24 px under the controls.
         addView(View(ctx.context), LayoutParams(MATCH_PARENT, ctx.px(24f)))
@@ -143,9 +146,6 @@ internal class MoreInfoFanView(private val host: MoreInfoHost, private val entit
     private var presetMode: String? = null
     private var boundState: EntityState? = null
 
-    /** `45vh` uses the fullscreen viewport. Android can exclude the status bar from screenHeightDp. */
-    private fun controlHeightDp(): Float = (resources.displayMetrics.heightPixels / ctx.dp * 0.45f).coerceIn(200f, 320f)
-
     /** Builds `.controls` for the fan's features, again only when they change. */
     private fun build(s: EntityState) {
         val step = step(s)
@@ -156,7 +156,7 @@ internal class MoreInfoFanView(private val host: MoreInfoHost, private val entit
         if (key == built) return
         built = key
         controls.removeAllViews()
-        val h = ctx.px(controlHeightDp())
+        val h = host.controlHeightPx
         // `.controls > *:not(:last-child)`: 24 px between its children.
         fun add(v: View, lp: LayoutParams) {
             if (controls.childCount > 0) lp.topMargin = ctx.px(24f)
