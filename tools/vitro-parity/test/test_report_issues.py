@@ -1684,6 +1684,36 @@ class ScopedEntryTest(unittest.TestCase):
             fx2.run(rd2, "--apply")
             self.assertEqual(fx2.calls("comment"), [])
 
+    def test_backfilled_entry_not_in_current_capture_stays_unscoped_legacy(self):
+        # An unlinked entry that was NOT drawn in the current capture and is linked only via backfill_device_known
+        # must stay unscoped legacy (not converted to `"level": "scoped"` without rechecking).
+        fx = Fixture(
+            self.tmp.name,
+            issues=[reporter_issue(1303, "device · native · glance", ["w320/glance-a"])],
+            device_known={
+                "w320/tile-a": {"ink": ""},
+                "w320/glance-a": {"shape": "pending"},
+            },
+        )
+        # Only tile-a is in the current capture; glance-a is linked only by backfill.
+        rd = fx.device_report([device_card("tile-a", ink=0.25)])
+        fx.run(rd, "--apply", "--write-device-known")
+        known = json.loads(read(fx.device_known))
+        self.assertEqual(known["w320/tile-a"]["level"], "scoped")
+        self.assertEqual(known["w320/glance-a"], {"shape": "#1303"})
+        self.assertNotIn("level", known["w320/glance-a"])
+
+        # Because glance-a stayed unscoped legacy, a later failure on another check (ink) is tracked without escalation.
+        with tempfile.TemporaryDirectory() as d:
+            fx2 = Fixture(
+                d,
+                issues=[{"number": 1303, "title": "Vitro parity (device): Glance card differs from HA's", "body": "hand-filed", "comments": []}],
+                device_known={"w320/glance-a": known["w320/glance-a"]},
+            )
+            rd2 = fx2.device_report([device_card("glance-a", ink=0.25, status="open")])
+            fx2.run(rd2, "--apply")
+            self.assertEqual(fx2.calls("comment"), [])
+
 
 if __name__ == "__main__":
     unittest.main()
