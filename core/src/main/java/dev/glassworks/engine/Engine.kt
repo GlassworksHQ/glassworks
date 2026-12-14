@@ -167,7 +167,8 @@ interface PageHost {
     val assistMicMuted: Boolean get() = false
     /**
      * Returns a main-thread release action, including while waiting for Assist. On setActive(false)
-     * or dismissal, stop any camera recorder before releasing the request.
+     * or dismissal, stop any camera recorder before releasing the request. After a grant, Assist
+     * can call [ready] with false to revoke it. Stop and release in the same order then.
      */
     fun acquireCameraMicrophone(ready: (Boolean) -> Unit): () -> Unit {
         ready(false)

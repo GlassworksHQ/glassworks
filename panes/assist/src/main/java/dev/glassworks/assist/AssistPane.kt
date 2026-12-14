@@ -103,7 +103,8 @@ class AssistPane(
         resume = { input?.setMuted(false) },
     )
 
-    override fun acquireCameraMicrophone(ready: (Boolean) -> Unit): () -> Unit = cameraTalk.acquire(ready)
+    override fun acquireCameraMicrophone(revoked: (() -> Unit)?, ready: (Boolean) -> Unit): () -> Unit =
+        cameraTalk.acquire(revoked, ready)
 
     @Volatile private var input: VoiceInput? = null
     @Volatile private var controller: VoiceAssistantController? = null

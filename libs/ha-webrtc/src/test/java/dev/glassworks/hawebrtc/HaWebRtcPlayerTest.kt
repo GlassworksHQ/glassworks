@@ -2,6 +2,7 @@ package dev.glassworks.hawebrtc
 
 import android.Manifest
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
 import android.view.TextureView
 import org.junit.Assert.assertEquals
@@ -24,6 +25,48 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 class HaWebRtcPlayerTest {
     private val context = RuntimeEnvironment.getApplication()
+
+    @Test fun aStopOnAQuitWorkerStillReturnsTheGrant() {
+        val player = HaWebRtcPlayer(context, FakeChannel(), "camera.door")
+        val thread = HandlerThread("retired-player").apply { start() }
+        ReflectionHelpers.setField(player, "worker", Handler(thread.looper))
+        thread.quitSafely()
+        thread.join(2000)
+        assertFalse(thread.isAlive)
+        var releases = 0
+        player.stopMicrophone { releases++ }
+        assertEquals(1, releases)
+        player.close()
+        player.stopMicrophone { releases++ }
+        assertEquals(2, releases)
+    }
+
+    @Test fun aStopAfterCloseWaitsForOutstandingTeardownThenAnswersInline() {
+        val player = HaWebRtcPlayer(context, FakeChannel(), "camera.door")
+        val queue = Handler(Looper.getMainLooper())
+        ReflectionHelpers.setField(player, "worker", queue)
+        val log = mutableListOf<String>()
+        queue.post { log += "worker" }
+        player.close()
+        player.stopMicrophone { log += "during" }
+        assertTrue(log.isEmpty())
+        shadowOf(Looper.getMainLooper()).idle()
+        player.stopMicrophone { log += "after" }
+        assertEquals(listOf("worker", "during", "after"), log)
+    }
+
+    @Test fun microphoneReleaseWaitsForTheWorkerEvenWhenTheSheetClosesImmediately() {
+        val player = HaWebRtcPlayer(context, FakeChannel(), "camera.door")
+        val queue = Handler(Looper.getMainLooper())
+        ReflectionHelpers.setField(player, "worker", queue)
+        val order = mutableListOf<String>()
+        queue.post { order += "worker" }
+        player.stopMicrophone { order += "released" }
+        player.close()
+        assertTrue(order.isEmpty())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf("worker", "released"), order)
+    }
 
     @Test fun microphoneRequestsRequirePermissionAnActivePlayerAndAudio() {
         val app = shadowOf(context)
